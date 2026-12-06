@@ -52,7 +52,16 @@ Check 2, tripped, slopes for each degree by the flap chord squared (central diff
 
 Free setting, ratios in the same order: incidence -0.10, 0.13, 0.46, 0.61, 2.10, 0.57; flap 1.30, 1.27, 1.24, 1.20, 1.61, 1.40. The whole probe took 2.1 s.
 
-## Bands (for the approval of Denis with this plan; hard after it)
+The sections of the crafts of Denis against Toll's correlation (per degree, `c_h_alpha = -0.006 - 0.02 E + 0.0005 phi`, `c_h_delta = -0.0105 - 0.02 E + 0.0004 phi`, `E` the flap chord ratio, `phi` the trailing-edge angle in degrees), tripped XFOIL, probes `minipoc.py` and `poc.py` of the probe folder. A correlation is not a measurement of these sections.
+
+| Section | Thickness, flap chord, trailing-edge angle | XFOIL incidence slope, flap slope | Ratio to the correlation |
+|---|---|---|---|
+| MiniPOC front foil (`YAN_Minipoc_v6`), Re 6e5 | 16.3 %, 0.405, 6.4 deg | -0.01128, -0.01560 | 1.03, 0.97 |
+| POC front foil (`POC_fwd_cfdv7_260507`, file `260617_lowermain_front_B.foil`), Re 1e6 to 3e6 | 16.0 %, 0.351, 10.5 deg at the edge (17.9 deg mean over the last 20 %) | -0.00732 to -0.00800, -0.01197 to -0.01352 | 0.94 to 1.03, 0.90 to 1.01 (with 17.9 deg: 1.8 to 2.0, 1.15 to 1.30) |
+
+For the POC section the hinge coefficient at incidence 0 and flap 0 (the camber) is -0.19 (tripped) to -0.24 (free), by the flap chord squared. It is larger than the flap term at 5 degrees (-0.06) and the incidence term at 2 degrees (-0.015). No source of the corpus has a measurement of this term (`grumman1965` 3.3.4.1: "neglected in the literature").
+
+## Bands (approved by Denis with this plan, "ok", 2026-12-06; hard)
 
 - **B0** (check 0): the runner gives the 12 values above, digit by digit.
 - **B2** (check 2), tripped, the four NACA 0009 cases: the flap slope is within 20 % of Toll and the incidence slope within 25 % (measured: 8 to 12 % and 6 to 16 % high).
@@ -67,7 +76,7 @@ Free setting, ratios in the same order: incidence -0.10, 0.13, 0.46, 0.61, 2.10,
 - **H4.** The test against Toll needs XFOIL, so it has the mark `tables` (run by `pixi run -e tables test-tables`), not the default tier.
 - **H5.** The script builds the preload library into a temporary folder at each run (0.05 s). No kept build.
 - **H6.** `FlapLoad` is not kept in the store and no command or studio view shows it (design, call 6).
-- **H7.** The incidence slope of the NACA 0015 is 2.1 times Toll, with the two settings. It is a stated limit for a thick section, in the README.
+- **H7.** The incidence slope of the NACA 0015 is 2.1 times Toll, with the two settings. The measured slope falls with the trailing-edge angle (Toll's correlation, `grumman1965` Eq. 3.3.4.2-6 and 3.3.4.3-8) and XFOIL does not follow it. It is a stated limit, in the README: the error grows with the trailing-edge angle. Denis, 2026-12-06 ("but t poc/minipoc section are thick no ?", then "ok"): build as planned, state the limit, record the two craft sections.
 
 ## Review Focus
 
@@ -234,6 +243,7 @@ Free setting, ratios in the same order: incidence -0.10, 0.13, 0.46, 0.61, 2.10,
 
 - [ ] **Step 1: Read the source.** In the corpus (`silverstein1940`; use the marine-alexandria tools, queries as full questions): the plan form, the section, the elevator chord ratio, the Reynolds number and the hinge-moment curves of tails 2, 4, 8 and 11 (figures 31, 33, 37, 40), and how the report makes the coefficient non-dimensional (elevator chord and span) and its sign. `fcs-sandbox2` (`/home/denis/chGit/fcs-sandbox2/docs/validation/hinge_moment.qmd`, read-only) has digitised points: check each one that you use against the figure of the corpus; a point that you cannot check is not used. A tail that the craft cannot describe (a balance, a cut-out) is left out, with the reason.
 - [ ] **Step 2: Write the crafts** (one `hs.Craft` for each tail, a foil with its plan form and an elevator flap, in air: the density and the viscosity of the tests of the report) and make their tables with the script.
+- [ ] **Step 2b: The two craft sections.** Put the table "The sections of the crafts of Denis" of this plan into `docs/validation/flap_hinge.md`, with the words that a correlation is not a measurement, that the error of XFOIL grows with the trailing-edge angle, and that the camber term has no measurement. Do not run the probes again.
 - [ ] **Step 3: Measure.** For each tail, with the tripped setting: the hinge-moment coefficient against the elevator angle at incidence 0 and 10 degrees, from `section_nm` and from `lattice_nm` of a settled flight step (or the captive form if `advance` cannot hold a wing at an incidence: say which). Write the slopes, the ratios to the measured slopes and the offset with the incidence into `docs/validation/flap_hinge.md`, with the Toll table of this plan and the lattice ratios of Task 5.
 - [ ] **Step 4: Write the test**: it pins the computed slopes of each tail within 2 % (a pin; the band against the measurement is not set: ruling H3). Mark it as the slow tests of `tests/validation` are marked if it takes more than 10 s; say its time.
 - [ ] **Step 5: Run** the new test file. Expected: PASS. **Step 6: Commit.**
@@ -244,7 +254,7 @@ Free setting, ratios in the same order: incidence -0.10, 0.13, 0.46, 0.61, 2.10,
 - Modify: `README.md` (the outputs of a step; the section tables; the limits), `docs/write-a-craft.md` (the section on a trim and a flight: one `Part of` or `Run` block that shows `flap_load_of`, in the grammar that `tests/test_guide.py` checks), the design (a block "Results (2026-12-xx)")
 - Test: `tests/test_readme.py`, `tests/test_guide.py`
 
-- [ ] **Step 1: The documents.** README: `out.flap_load_of(flap)`, `hs.FlapLoad`, the sign, the two values and which one to use, how to make a table with a hinge (`xfoil` and `cc` of the system), and the limits of the design (quasi-steady; free against tripped; the thick section, ruling H7; a gap and separated flow; 6 decimals; not locked by pixi). The guide: the path of a person, no ruling id and no stage number.
+- [ ] **Step 1: The documents.** README: `out.flap_load_of(flap)`, `hs.FlapLoad`, the sign, the two values and which one to use, how to make a table with a hinge (`xfoil` and `cc` of the system), and the limits of the design (quasi-steady; free against tripped; the error grows with the trailing-edge angle, ruling H7; the camber term has no measurement; a gap and separated flow; 6 decimals; not locked by pixi). The guide: the path of a person, no ruling id and no stage number.
 - [ ] **Step 2: The cost.** Measure the step time of the MiniPOC flight of `docs/validation/stage3.md` (the same command, a quiet machine: read `uptime`) on the commit before Task 3 and on the head: median of 5 runs each. Write the two numbers into the results.
 - [ ] **Step 3: The gate "nothing that exists changes"** (check 1): the recorder of the baseline with `--check` for each craft: 0 changed keys, or only keys that hold a table identity. A changed key of another kind stops the task: report it.
 - [ ] **Step 4 (the controller):** `pixi run lint`, `pixi run typecheck`, then one time each `pixi run test-all`, `pixi run -e tables test-tables`, `pixi run -e studio test-studio`. Then the results block of the design: what was built, each measured number, each band and its value, each ruling, what waits for Denis (the band of check 3 first).

@@ -1,6 +1,6 @@
 # The flap hinge load: the moment of the water about the hinge of a flap
 
-Date: 2026-12-06. State: written for the approval of Denis. It adds to the simulator design
+Date: 2026-12-06. State: approved by Denis ("ok", 2026-12-06); the plan and its bands too. It adds to the simulator design
 `2026-11-19-simulator-design.md` (19.34 "The joint load", 19.36 "The section tables" and "The
 section drag of a strip"). A throw-away spike gave the facts on the tools; its files are in
 `~/claude-scratch/2026-12-06/cmplxfoil-spike/`.
@@ -264,6 +264,13 @@ go to approach D or B without his word.
   that the section value does not have.
 - The free and the tripped setting differ by a factor of 7 on the slope with the incidence in
   the one case that was measured. The setting is a choice of the person.
+- The error of XFOIL grows with the trailing-edge angle of the section. Measured, tripped: the
+  four NACA 0009 flaps (11.9 degrees) are 6 to 16 % above Toll; the NACA 0015 (19.8 degrees) is
+  2.1 times Toll on the slope with the incidence. The front foil of the MiniPOC has 6.4
+  degrees; the front foil of the POC has 10.5 degrees at the edge and 17.9 degrees over the
+  last 20 % of the chord (the plan has the numbers).
+- The part of the hinge moment from the camber (incidence 0, flap 0) is the largest part on
+  the sections of the MiniPOC and the POC, and no source has a measurement of it.
 - A flap with a gap, and a flap with separated flow, are outside the tool.
 - The lattice has no flap factor today, so its lift coefficient at a flap angle is a little
   high; the table is then read at a lift that is a little high. Estimate for the case of the
