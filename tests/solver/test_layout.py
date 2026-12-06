@@ -297,3 +297,20 @@ def test_the_hinge_cosine_of_a_kinked_line_is_in_0_1_for_each_span_direction():
     for sections in (kinked, kinked[::-1]):
         lay = _wing(sections)
         assert (lay.strip_hinge_cos > 0.0).all() and (lay.strip_hinge_cos < 1.0).all()
+
+
+def test_the_hinge_cosine_is_one_when_the_hinge_axis_is_flipped(monkeypatch):
+    import hydrosandbox.solver.layout as layout_module
+
+    ends = [(0.0, -1.0, 0.0), (0.0, 1.0, 0.0)]
+    plain = _wing(ends)
+    real = layout_module._hinge
+
+    def flipped(lattice, number):
+        point, axis = real(lattice, number)
+        return point, -axis
+
+    monkeypatch.setattr(layout_module, "_hinge", flipped)
+    lay = _wing(ends)
+    np.testing.assert_allclose(lay.hinge_axis, -plain.hinge_axis, rtol=1e-12)
+    np.testing.assert_allclose(lay.strip_hinge_cos, 1.0, rtol=1e-12)
