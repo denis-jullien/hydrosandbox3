@@ -120,3 +120,44 @@ def test_a_missing_program_is_named(monkeypatch):
     with pytest.raises(SystemExit) as stop:
         xfoil_hinge.programs()
     assert "xfoil" in str(stop.value)
+
+
+def _block(alpha: float, moment: str, *, failed: bool = False) -> str:
+    """The text that XFOIL prints for one point: a CL line, an optional failure, one FMOM print."""
+    return (
+        f"       a = {alpha:6.3f}      CL =  0.2096\n"
+        + ("\n VISCAL:  Convergence failed\n" if failed else "")
+        + f" Hinge moment/span = {moment}  x  1/2 rho V  c \n\n"
+    )
+
+
+def _read(text: str, alphas: list[float]):
+    marks = list(range(len(alphas)))
+    return xfoil_hinge._assign(marks, np.array(alphas), xfoil_hinge._points(text))
+
+
+def test_a_cut_text_gives_a_hole_not_a_number():
+    whole = _block(0.0, "0.000049") + _block(2.0, "-0.001234")
+    cut = whole[: whole.rindex("-0.001234") + 5]  # "-0.00" and no more
+    ch, cl = _read(cut, [0.0, 2.0])
+    assert np.isfinite(ch[0]) and np.isnan(ch[1]) and np.isnan(cl[1])
+    cut_failure = (
+        _block(0.0, "0.000049") + "       a =  2.000      CL =  0.2096\n VISCAL:  Convergence fai"
+    )
+    ch, _ = _read(cut_failure, [0.0, 2.0])
+    assert np.isfinite(ch[0]) and np.isnan(ch[1])
+
+
+def test_a_lost_print_does_not_move_the_values_to_other_incidences():
+    text = _block(0.0, "0.000010") + _block(4.0, "0.000040") + _block(6.0, "0.000060")
+    ch, _ = _read(text, [0.0, 2.0, 4.0, 6.0])
+    assert -ch[0] == pytest.approx(0.00001)
+    assert np.isnan(ch[1])
+    assert -ch[2] == pytest.approx(0.00004)
+    assert -ch[3] == pytest.approx(0.00006)
+
+
+def test_a_failed_point_does_not_mark_the_next_one():
+    text = _block(0.0, "0.000010", failed=True) + _block(2.0, "0.000020")
+    ch, _ = _read(text, [0.0, 2.0])
+    assert np.isnan(ch[0]) and -ch[1] == pytest.approx(0.00002)

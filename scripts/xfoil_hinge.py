@@ -26,8 +26,9 @@ from numpy.typing import NDArray
 
 NOFPE_SOURCE = Path(__file__).with_name("nofpe.c")
 
-_HINGE = re.compile(r"Hinge moment/span =\s*(\S+)")
-_LIFT = re.compile(r"\bCL =\s*(\S+)")
+_HINGE = re.compile(r"Hinge moment/span =\s*(\S+)\s+x\s+1/2 rho V\s+c\b")
+_LIFT = re.compile(r"^\s*a =\s*(\S+)\s+CL =\s*(\S+)")
+ALPHA_TOLERANCE_DEG = 1e-3
 _VERSION = re.compile(r"XFOIL Version\s+\S+")
 _FAILED = "Convergence failed"
 
@@ -112,27 +113,61 @@ def _number(text: str) -> float:
     return value if np.isfinite(value) else float("nan")
 
 
-def _points(text: str) -> list[tuple[float, float]]:
-    """One (minus FMOM, CL) pair for each `FMOM` print. A failed point gives NaN."""
-    points: list[tuple[float, float]] = []
-    lift = float("nan")
+def _points(text: str) -> list[tuple[float, float, float]]:
+    """One (incidence, minus FMOM, CL) triple for each complete `FMOM` print.
+
+    The incidence is the one of the last `a = ... CL = ...` line before the print; it is NaN
+    when there is none. A failed point keeps its incidence and has NaN for the other two.
+    """
+    points: list[tuple[float, float, float]] = []
+    incidence = lift = float("nan")
     failed = False
     for line in text.splitlines():
         if _FAILED in line:
             failed = True
         found = _LIFT.search(line)
         if found:
-            lift = _number(found.group(1))
+            incidence = _number(found.group(1))
+            lift = _number(found.group(2))
         found = _HINGE.search(line)
         if found:
             moment = _number(found.group(1))
             if failed or not np.isfinite(lift) or not np.isfinite(moment):
-                points.append((float("nan"), float("nan")))
+                points.append((incidence, float("nan"), float("nan")))
             else:
-                points.append((-moment, lift))
-            lift = float("nan")
+                points.append((incidence, -moment, lift))
+            incidence = lift = float("nan")
             failed = False
     return points
+
+
+def _assign(
+    marks: list[int],
+    alpha: NDArray[np.float64],
+    points: list[tuple[float, float, float]],
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Give each asked point the print that has its own incidence. Else it is a hole.
+
+    The prints are read in order. A print that does not match the next asked incidence is
+    kept for the next asked point, so one lost print makes one hole and not a shift.
+    """
+    ch = np.full(alpha.shape, np.nan)
+    cl = np.full(alpha.shape, np.nan)
+    seen: set[int] = set()
+    cursor = 0
+    for item in marks:
+        matched = (
+            cursor < len(points) and abs(points[cursor][0] - alpha[item]) <= ALPHA_TOLERANCE_DEG
+        )
+        if not matched:
+            continue
+        _, moment, lift = points[cursor]
+        cursor += 1
+        # The repeated start point of the downward part is read but not stored.
+        if item not in seen:
+            seen.add(item)
+            ch[item], cl[item] = moment, lift
+    return ch, cl
 
 
 def hinge_sweep(
@@ -154,10 +189,8 @@ def hinge_sweep(
     """
     programs()
     alpha = np.asarray(alpha_deg, dtype=np.float64).reshape(-1)
-    ch = np.full(alpha.shape, np.nan)
-    cl = np.full(alpha.shape, np.nan)
     if alpha.size == 0:
-        return HingeSweep(ch, cl, "")
+        return HingeSweep(np.empty(0), np.empty(0), "")
     order = _order(alpha)
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env["LD_PRELOAD"] = str(_preload_library())
@@ -178,16 +211,11 @@ def hinge_sweep(
             raw = done.stdout
         except subprocess.TimeoutExpired as error:
             raw = error.stdout or b""
+            # The cut can fall inside a line: drop the text after the last line end.
+            raw = raw[: raw.rfind(b"\n") + 1]
     text = raw.decode(errors="replace")
     version = _VERSION.search(text)
-    points = _points(text)
-    # An `INIT` mark has no print. The repeated start point is read but not stored.
+    # An `INIT` mark has no print.
     marks = [item for item in order if item is not None]
-    seen: set[int] = set()
-    for item, (moment, lift) in zip(marks, points, strict=False):
-        if item in seen:
-            continue
-        seen.add(item)
-        ch[item] = moment
-        cl[item] = lift
+    ch, cl = _assign(marks, alpha, _points(text))
     return HingeSweep(ch, cl, version.group(0) if version else "")
