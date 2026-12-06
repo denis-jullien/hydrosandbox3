@@ -769,6 +769,25 @@ The README gives these records and their limits: [Drag and thrust](../README.md#
 case](../README.md#run-a-case)), and how to fly the craft from the trim ([Free
 flight](../README.md#free-flight)).
 
+**The load of a flap.** A step of a flight also gives the moment of the water on a flap about its
+hinge. `out.flap_load_of(flap)` gives a `hs.FlapLoad` with two values in N m: `section_nm` and
+`lattice_nm`. A test of the repository calls it on a boat that has no section tables:
+
+Part of `tests/sim/test_advance_flap_load.py`:
+
+```python
+    out = _step(boat, boat_solved, FLAP_STEP_RAD)
+    load = out.flap_load_of(boat.craft.thing("flap_port", hs.Flap))
+    assert load.section_nm is None
+```
+
+The boat of this guide solves with `tables=None` too, so its `section_nm` is None: the value comes
+from the hinge values of the section tables, and the boat has none. Its `lattice_nm` is the only
+value. For a `section_nm`, solve with `tables="kept"` (section 7). The command that the build
+gives makes the hinge value of a section with a flap too, and it needs the program `xfoil` on
+the system. The README gives the sign, the two values, the tool and the limits: [The flap hinge
+load](../README.md#the-flap-hinge-load).
+
 ### Your own craft
 
 Copy the three files of the boat into a folder of your own, and change `boat.py`. For example,

@@ -1738,11 +1738,13 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis
   origin). It gives `hs.Outputs`: `out[handle]`, `out.time_s`, `out.acceleration_of(velocity)`,
   `out.loads.of(part)` (a lifting part, a pod, or a propeller with an open-water record: its thrust,
   torque, power and advance ratio), `out.joint_load_of(joint)` (a `hs.JointLoad` with `flow_nm`,
-  `buoyancy_nm`, `weight_nm`, `inertia_nm` and `total_nm`), `out.held_wrench`, `out.mass_rigid`,
+  `buoyancy_nm`, `weight_nm`, `inertia_nm` and `total_nm`), `out.flap_load_of(flap)` (a
+  `hs.FlapLoad`), `out.held_wrench`, `out.mass_rigid`,
   `out.mass_added`, `out.health`, `out.flow_step_s`, `out.stepped` (True when the call made a step)
   and `out.made_by` (the identities of the simulator). `total_nm` is the moment of the loads about
   the axis of the joint, about its pivot (`joint.at_m`); the actuator applies minus that moment.
-  A flap has no joint load.
+  A flap has no joint load. Its load is `out.flap_load_of(flap)`, a `hs.FlapLoad` with
+  `section_nm` and `lattice_nm` ("The flap hinge load" below).
 - **A speed outside the solve.** When the speed of a step (`hs.flight.speed` before the step) is
   below or above `Solve.speed_range_ms`, `out.health` gets one line with the speed and the range,
   at each such step. The ends of the range give no line. The mesh gates checked the step ratio of
@@ -1758,7 +1760,8 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis
   ahead of the body). Each later `advance` gives the same line and makes no step, and a copy of
   the state is faulted too: make a new state. When no step is made, `out.stepped` is False;
   `out[handle]` and `out.time_s` give the state as it is, `out.held_wrench` is zero, and
-  `out.loads` and `out.joint_load_of` raise `hs.UnknownKeys` (no loads exist). A loop that reads
+  `out.loads`, `out.joint_load_of` and `out.flap_load_of` raise `hs.UnknownKeys` (no loads
+  exist). A loop that reads
   the loads at each step reads `out.stepped` first.
 - **The linear model.** `sim.linear_model(trim)` gives a `hs.LinearModel`: the matrices `a`
   (8 by 8) and `b` (8 by the inputs), read with `a_of(state_row, state_column)` and
@@ -1875,7 +1878,7 @@ The limits of 19.34:
 - A joint is driven by its actuator. A point mass has no inertia about its own centre: a leg needs
   two or three point masses. No craft gives the mass of its moving parts: the rule is tested on
   a craft made for the test. A joint that moves under its loads comes later.
-- A flap has no joint load.
+- A flap has no joint load. It has the hinge load of `out.flap_load_of` ("The flap hinge load").
 - The held velocities are set when the state is made (`held=`): a held velocity cannot be
   released, and a free one cannot be held later.
 - The kitefoil trim is straight, but it leaves small lateral loads (Fy -0.22 N, Mx -0.104 N m,
@@ -1905,6 +1908,109 @@ What the run found:
 - A matrix `M + K` that is nearly singular is expected to give finite values, not a fault (not
   tested). The reading of the final review: `M` is positive definite and the measured `K` is
   positive, so the sum does not come near a singular matrix in use.
+
+## The flap hinge load
+
+`out.flap_load_of(flap)` gives the moment of the water on a flap about its hinge axis, in N m, for
+one step. It is a `hs.FlapLoad` with two values. `flap` is a flap of the craft
+(`craft.thing("flap_port", hs.Flap)`). A joint, a propeller or a flap of another craft raises
+`hs.UnknownKeys`.
+
+- **`section_nm`**: the value from the section tables. XFOIL made the hinge value with the
+  tripped setting only (the transition is forced at `trip_x_over_c`). Each strip of the flap reads
+  it with the lift coefficient of the lattice, the Reynolds number and the flap angle, as the
+  section drag reads its table. It is None when the solve has no section tables. A solve with
+  `transition="free"` reads the same value, and the build says so in `out.health`.
+- **`lattice_nm`**: the moment of the lattice ring forces behind the hinge. It has no viscosity,
+  and it depends on the number of rings along the chord (at the ring counts of a flight a flap is
+  one or two rows of rings). The engine gives it at each step, with or without tables.
+
+The sign: a value is positive in the direction of a positive flap angle (the trailing edge toward
+the lower side). It is the moment of the water on the flap. In normal flight it is negative: the
+water pushes the trailing edge up. XFOIL prints the opposite sign, and the tool changes it.
+
+Which value to use: `section_nm`, for a section with a small trailing-edge angle. The record
+`docs/validation/flap_hinge.md` shows where it fails: a trailing-edge angle of 17 to 18 degrees
+gives less than half of the measured slope with the elevator angle (0.35 to 0.45) and the wrong
+sign for its change with the incidence, and a sharp nose gives no value at all. `lattice_nm` is a
+check value. On the tails of NACA Report 688 that a rectangle describes, its slope with the
+elevator angle was 0.98 to 1.26 times the measured slope (1.86 and 2.04 times on the one tail with
+a sharp nose). The section value was within 12 % of the measured slope on the tail with a
+trailing-edge angle of 10 degrees, and 6 to 16 % above Toll's slopes on four NACA 0009 flaps.
+
+```python
+import hydrosandbox as hs
+
+hinge_craft = hs.reference_boat()
+hinge_port = hinge_craft.thing("flap_port", hs.Flap)
+hinge_tables = hs.read_section_tables("tests/data/tables/boat")  # made with XFOIL, tripped
+hinge_solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                       tables=hinge_tables, transition="tripped")
+hinge_sim = hs.build(hinge_craft, hs.mesh(hinge_craft, hinge_solve), hinge_solve)
+hinge_trim = hinge_sim.trim_problem(motion=hs.STRAIGHT).solve(
+    {
+        hs.flight.speed: 6.0,
+        hinge_port.command: 0.0,
+        hinge_craft.thing("flap_stbd", hs.Flap).command: 0.0,
+        hinge_craft.thing("yaw", hs.Joint).command: 0.0,
+    }
+)
+hinge_state = hinge_sim.state(hinge_trim)
+hinge_command = hinge_sim.command(hinge_trim)
+for _ in range(20):  # a release: the commands are held
+    hinge_out = hinge_sim.advance(hinge_state, hinge_command,
+                                  outside=hinge_sim.thrust_of(hinge_trim))
+load = hinge_out.flap_load_of(hinge_port)
+print(f"section {load.section_nm:.4f} N m, lattice {load.lattice_nm:.4f} N m")
+```
+
+The output of this run (measured on the GPU engine, flap at 0 rad, 6 m/s):
+
+```text
+section -0.3062 N m, lattice -0.6469 N m
+```
+
+Both values are negative, as in normal flight. They differ by a factor of 2.1. No measurement of
+this flap exists, so the run does not say which one is nearer. With `tables=None` (the default)
+`section_nm` is None and `lattice_nm` is the only value.
+
+To make a table with a hinge value, give the same command as for any kept table (see "The drag
+tables step"):
+
+```bash
+pixi run -e tables make-tables <jobs file>
+```
+
+For a section with a flap, the script needs two programs of the system: `xfoil` (Ubuntu: `apt
+install xfoil`) and a C compiler (`cc`). pixi does not lock them. The hinge values depend on the
+XFOIL of the machine (6.99 of Ubuntu was used). XFOIL runs with no screen: no window opens, and
+the script needs no display. On this machine a table takes 3 to 16 s (measured). A table that
+the script made has `ch`, `ch_cl`, `hinge_tool`, `ch_filled`, `ch_empty` and `ch_cl_gap`
+(`hs.SectionTable`).
+
+The limits:
+
+- The value is quasi-steady. It has no lag and no added inertia of the water, so a fast motion of
+  the flap needs more than this value.
+- The error of XFOIL grows with the trailing-edge angle of the section (NACA 0009, 11.9 degrees:
+  6 to 16 % above Toll; NACA 0015, 19.8 degrees: 2.1 times Toll on the slope with the incidence;
+  the tail of 17 to 18 degrees above). The front foil of the MiniPOC has 6.4 degrees. The front
+  foil of the POC has 10.5 degrees at the edge and 17.9 degrees over the last 20 % of the chord.
+- The part from the camber (incidence 0, flap 0) has no measurement behind it. On the POC section
+  it is larger than the flap term at 5 degrees (-0.19 against -0.06, tripped, by `1/2 rho V^2
+  c^2`). The corpus has no source for it.
+- The tables have holes where XFOIL did not converge. A reading outside a table cell takes the
+  end value and gives a health line. An empty cell uses the nearest flap angle and gives a health
+  line. The build gives a note for a table whose lift coefficient from XFOIL differs from that
+  of the tripped table by more than 0.10 at the flap angle nearest 0: the hinge value of that
+  table is not reliable.
+- A flap with a gap, and a flap with separated flow, are outside the tool. A flap with an
+  aerodynamic balance is not described by the craft.
+- The lattice has no flap factor, so its lift coefficient at a flap angle is a little high, and
+  the table is read at that lift. Estimate for one case of the spike: below 2 % of the hinge
+  moment at 10 degrees. It is not measured in the tool.
+- XFOIL prints 6 decimals: a step of 1e-6 of `1/2 rho V^2 c^2`.
+- The output is on the outputs of a step only. No command and no view of the studio shows it.
 
 ## Kept results and the store
 
