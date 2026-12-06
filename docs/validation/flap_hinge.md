@@ -175,7 +175,10 @@ change before the record was made.
   I on the chord of the craft: 1.458e-5, 1.468e-5, 1.455e-5 and 1.451e-5 m2/s. Density 1.225
   kg/m3: the report does not give it, and `C_he` does not depend on it.
 - **Mesh.** 16 rings along the chord (check 4: the flap ratio is 1.025 at 16 rings), 24 strips,
-  free tip width 0.25 of a strip.
+  free tip width 0.25 of a strip. With 32 rings each lattice ratio falls by 1.0 to 2.8 % (tail 4
+  at 0: 2.04 to 1.99; 11: 1.22 to 1.19; 13: 1.18 to 1.15 and 1.27 to 1.24; 14: 1.11 to 1.09) and
+  each section ratio moves by 0.3 % or less. With 48 strips each ratio moves by 0.8 % or less.
+  The tables do not depend on the mesh.
 
 ### The form of the solve
 

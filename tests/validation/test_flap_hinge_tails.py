@@ -46,7 +46,10 @@ PINNED: dict[int, dict[str, dict[float, float] | None]] = {
 OUTSIDE: dict[int, dict[float, int]] = {
     4: {0.0: 9, 10.0: 9}, 11: {0.0: 0, 10.0: 0}, 13: {0.0: 0, 10.0: 0}, 14: {0.0: 1, 10.0: 1},
 }
-"""The count of the points of `SLOPE_DEG` whose section reading has the flag `outside`."""
+"""The count of the points of `SLOPE_DEG` whose section reading has the flag `outside`. The flag
+of today compares the lift coefficient with the ends after they are mixed over the cells, so it
+misses an end value of one cell (the record, result 6): a check of each cell gives 9, 9 / 0, 1 /
+2, 3 / 4, 4. A fix of the flag changes these counts; that is the fix, not a fault of this test."""
 
 _FOUND: dict[int, Summary] = {}
 
