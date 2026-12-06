@@ -1,0 +1,354 @@
+"""The hinge moment of a flap, read from the section tables (design "The hinge moment of a flap").
+
+A table with a hinge holds the hinge-moment coefficient `ch` against the lift coefficient `ch_cl`
+of the hinge tool, for one setting, the tripped one (`SectionTable.ch`, `SectionTable.ch_cl`).
+`hinge_branch_of` cuts it into a `HingeBranch`: for each flap and Reynolds node, `ch` on a uniform
+grid of the lift coefficient. It follows the rule of `drag_tables.branch_of`. `flap_tables` matches
+the branches to the strips of a layout, and `flap_section_moments` sums the moment of each flap
+(host, fp64). The reading is that of `drag_tables.read_branch`: it is not copied.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import NamedTuple
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.section_table import SectionTable
+from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.mesh.solve import KEPT, Solve
+from hydrosandbox.solver.drag_tables import (
+    CL_NODES,
+    StripDrag,
+    _axis,
+    _cell,
+    _pad,
+    match_strips,
+    read_branch,
+)
+from hydrosandbox.solver.layout import Layout, read_only
+
+
+@dataclass(frozen=True, eq=False)
+class HingeBranch:
+    """The hinge value of a table, as `ch` by lift coefficient.
+
+    - `log_re0`, `dlog_re`, `n_re`, `flap0`, `dflap`, `n_flap`: the axes, as in `DragBranch`.
+    - `cl_low`, `cl_high` `(F, R)`: the smallest and the largest `ch_cl` of the part of the sweep
+      that the cell holds.
+    - `ch (F, R, CL_NODES)`: `ch` at `CL_NODES` values of the lift coefficient, uniform from
+      `cl_low` to `cl_high`.
+    - `borrowed (F, R)`: true for a cell with no branch of its own, which holds the arrays of the
+      nearest cell that has one (`hinge_branch_of`).
+
+    The arrays are read-only. A branch is a computed value: it compares and hashes by identity.
+    """
+
+    log_re0: float
+    dlog_re: float
+    n_re: int
+    flap0: float
+    dflap: float
+    n_flap: int
+    cl_low: NDArray[np.float64]
+    cl_high: NDArray[np.float64]
+    ch: NDArray[np.float64]
+    borrowed: NDArray[np.bool_]
+
+    def __post_init__(self) -> None:
+        for name in ("cl_low", "cl_high", "ch", "borrowed"):
+            array = np.array(getattr(self, name))
+            array.setflags(write=False)
+            object.__setattr__(self, name, array)
+
+
+def _own_cell(
+    ch: NDArray[np.float64], ch_cl: NDArray[np.float64]
+) -> tuple[float, float, NDArray[np.float64]] | None:
+    """The branch of one cell, or None when the cell has none (see `hinge_branch_of`)."""
+    have = np.isfinite(ch) & np.isfinite(ch_cl)
+    if have.sum() < 2:
+        return None
+    cl, value = ch_cl[have], ch[have]
+    first, last = int(np.argmin(cl)), int(np.argmax(cl))
+    if first >= last:
+        return None
+    part = np.maximum.accumulate(cl[first : last + 1])
+    grid = np.linspace(cl[first], cl[last], CL_NODES)
+    return float(cl[first]), float(cl[last]), np.interp(grid, part, value[first : last + 1])
+
+
+def hinge_branch_of(table: SectionTable) -> HingeBranch:
+    """The hinge branch of `table`. Raise `InvalidDefinition` for a table with no hinge, for an
+    axis that is not uniform, and for a table with no cell that has a branch.
+
+    Rule (a call of the design; the part of the sweep and its resampling are those of
+    `drag_tables.branch_of`):
+
+    1. In a cell (flap node, Reynolds node), keep the points of the incidence sweep that have
+       a value: `ch` and `ch_cl` are both finite.
+    2. Take the part from the smallest `ch_cl` to the largest. Make `ch_cl` there non-decreasing
+       (running maximum). Resample `ch` linearly on `CL_NODES` values, uniform from the
+       smallest to the largest `ch_cl`.
+    3. A cell with fewer than 2 points, or with its smallest `ch_cl` after its largest, has no
+       branch of its own. It takes the arrays of the nearest cell of the flap axis that has
+       one, at the same Reynolds node (a tie: the smaller flap angle in absolute value). Else it
+       takes the same from the nearest Reynolds node (a tie: the smaller node). `borrowed` is
+       true for it.
+    """
+    if table.ch is None or table.ch_cl is None:
+        raise InvalidDefinition(
+            "hinge branch: the table has no hinge value (a table with no hinge)",
+            data={"section": table.section},
+        )
+    log_re0, dlog_re = _axis(np.log10(table.re), "re")
+    flap0, dflap = _axis(table.flap_rad, "flap_rad")
+    n_flap, n_re = table.flap_rad.size, table.re.size
+    own = {
+        (f, r): _own_cell(table.ch[f, r], table.ch_cl[f, r])
+        for f in range(n_flap) for r in range(n_re)
+    }
+    if all(cell is None for cell in own.values()):
+        raise InvalidDefinition(
+            "hinge branch: no cell of the table has two points with a hinge value",
+            data={"section": table.section},
+        )
+    low = np.zeros((n_flap, n_re))
+    high = np.zeros((n_flap, n_re))
+    value = np.zeros((n_flap, n_re, CL_NODES))
+    borrowed = np.zeros((n_flap, n_re), dtype=bool)
+    for f in range(n_flap):
+        for r in range(n_re):
+            source = (f, r)
+            if own[source] is None:
+                borrowed[f, r] = True
+                for r2 in sorted(range(n_re), key=lambda node: (abs(node - r), node)):
+                    near = [g for g in range(n_flap) if own[(g, r2)] is not None]
+                    if near:
+                        source = (min(near, key=lambda g: (
+                            abs(g - f), abs(float(table.flap_rad[g])))), r2)
+                        break
+            cell = own[source]
+            assert cell is not None
+            low[f, r], high[f, r], value[f, r] = cell
+    return HingeBranch(
+        log_re0=log_re0, dlog_re=dlog_re, n_re=n_re, flap0=flap0, dflap=dflap, n_flap=n_flap,
+        cl_low=low, cl_high=high, ch=value, borrowed=borrowed,
+    )
+
+
+@dataclass(frozen=True, eq=False)
+class FlapTables:
+    """The hinge branches of a simulator, in the padded form of `StripTables` (host, fp64).
+
+    `T` is the number of tables that a strip of a flap uses, `S` the number of strips, `Fmax` and
+    `Rmax` the largest flap and Reynolds counts. A table with fewer cells repeats its last cell.
+
+    - `log_re0, dlog_re, flap0, dflap` `(T,)`, `n_re, n_flap` `(T,)` int: the axes.
+    - `cl_low, cl_high` `(T, Fmax, Rmax)`, `ch (T, Fmax, Rmax, CL_NODES)`, `borrowed
+      (T, Fmax, Rmax)`: the arrays of `HingeBranch`.
+    - `strip_table (S, 2)` int and `strip_mix (S,)`: the matching of `StripTables`, in the rows of
+      these arrays. A strip with no flap has `[0, 0]` and 0.0: it is not read.
+    - `viscosity_m2s`: the kinematic viscosity.
+
+    The hinge branch has one setting, so it is the same for a solve with the free setting and a
+    solve with the tripped one. The arrays are read-only. The record compares and hashes by
+    identity.
+    """
+
+    log_re0: NDArray[np.float64]
+    dlog_re: NDArray[np.float64]
+    flap0: NDArray[np.float64]
+    dflap: NDArray[np.float64]
+    n_re: NDArray[np.int64]
+    n_flap: NDArray[np.int64]
+    cl_low: NDArray[np.float64]
+    cl_high: NDArray[np.float64]
+    ch: NDArray[np.float64]
+    borrowed: NDArray[np.bool_]
+    strip_table: NDArray[np.int64]
+    strip_mix: NDArray[np.float64]
+    viscosity_m2s: float
+
+    def __post_init__(self) -> None:
+        for name in (
+            "log_re0", "dlog_re", "flap0", "dflap", "n_re", "n_flap", "cl_low", "cl_high", "ch",
+            "borrowed", "strip_table", "strip_mix",
+        ):
+            array = np.array(getattr(self, name))
+            array.setflags(write=False)
+            object.__setattr__(self, name, array)
+
+
+def flap_tables(craft: Craft, lay: Layout, solve: Solve) -> FlapTables | None:
+    """The hinge branches for the strips of the flaps of `lay`, or None for a craft with no flap.
+
+    A strip takes the tables of its two sections as `drag_tables.strip_tables` does
+    (`match_strips`). Only the tables of strips with a flap are cut into branches. Raise
+    `InvalidDefinition` for a solve with no tables, as `strip_tables` does.
+    """
+    if not (lay.strip_flap >= 0).any():
+        return None
+    found = solve.tables
+    if found is None or found == KEPT:
+        raise InvalidDefinition(
+            f"hinge: the solve has no section tables (tables={found!r}); give the tables of the "
+            "craft, or build with tables=\"kept\"",
+            data={"field": "tables"},
+        )
+    matched, mix, _ = match_strips(craft, lay, found)
+    flapped = lay.strip_flap >= 0
+    used = sorted({int(t) for t in matched[flapped].reshape(-1)})
+    row = {table: i for i, table in enumerate(used)}
+    branches = [hinge_branch_of(found[table]) for table in used]
+    strip_table = np.zeros_like(matched)
+    strip_table[flapped] = np.vectorize(row.__getitem__)(matched[flapped])
+    flaps = max(b.n_flap for b in branches)
+    res = max(b.n_re for b in branches)
+    return FlapTables(
+        log_re0=np.array([b.log_re0 for b in branches]),
+        dlog_re=np.array([b.dlog_re for b in branches]),
+        flap0=np.array([b.flap0 for b in branches]),
+        dflap=np.array([b.dflap for b in branches]),
+        n_re=np.array([b.n_re for b in branches], dtype=np.int64),
+        n_flap=np.array([b.n_flap for b in branches], dtype=np.int64),
+        cl_low=np.stack([_pad(b.cl_low, flaps, res) for b in branches]),
+        cl_high=np.stack([_pad(b.cl_high, flaps, res) for b in branches]),
+        ch=np.stack([_pad(b.ch, flaps, res) for b in branches]),
+        borrowed=np.stack(
+            [_pad(b.borrowed.astype(np.float64), flaps, res) > 0.5 for b in branches]
+        ),
+        strip_table=strip_table,
+        strip_mix=np.where(flapped, mix, 0.0),
+        viscosity_m2s=solve.viscosity_m2s,
+    )
+
+
+class FlapMoments(NamedTuple):
+    """The moment of each flap about its hinge axis, N m (F flaps, S strips).
+
+    - `flap_nm` `(F,)`: the sum over the strips of the flap, positive toward a positive flap
+      angle.
+    - `strip_ch` `(S,)`: the hinge-moment coefficient of each strip, mixed from its two tables;
+      0 for a strip with no flap.
+    - `outside` `(S,)` bool: the strip read at the end value of its branch (the lift
+      coefficient, the Reynolds number or the flap angle was outside the axes or the range of a
+      table that the strip uses, as `sim.validity.DragCheck` says), or the reading used a cell
+      that borrowed its arrays.
+
+    In a march of K steps each array has the axis of the steps first: `(K, F)`, `(K, S)`.
+    """
+
+    flap_nm: NDArray[np.float64]
+    strip_ch: NDArray[np.float64]
+    outside: NDArray[np.bool_]
+
+
+def _read_strips(
+    tables: FlapTables, lay: Layout, cl: NDArray[np.float64], speed: NDArray[np.float64],
+    flap: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
+    """`ch` of each strip (S,) and the flag `outside` (S,) for one step."""
+    reynolds = speed * lay.strip_chord_m / tables.viscosity_m2s
+    log_re = np.log10(np.maximum(reynolds, 1e-300))
+    count = len(cl)
+    out = np.zeros((2, 3, count))
+    edge = np.zeros(count, dtype=bool)
+    for column in range(2):
+        weight = (1.0 - tables.strip_mix) if column == 0 else tables.strip_mix
+        for table in np.unique(tables.strip_table[:, column]):
+            rows = tables.strip_table[:, column] == table
+            n_re, n_flap = int(tables.n_re[table]), int(tables.n_flap[table])
+            log_re0, dlog_re = float(tables.log_re0[table]), float(tables.dlog_re[table])
+            flap0, dflap = float(tables.flap0[table]), float(tables.dflap[table])
+            out[column][:, rows] = np.stack(read_branch(
+                cl[rows], log_re[rows], flap[rows], log_re0, dlog_re, n_re, flap0, dflap, n_flap,
+                tables.cl_low[table], tables.cl_high[table], tables.ch[table],
+            ))
+            # The axes of this table, and the cells that the reading uses.
+            x = np.clip((flap[rows] - flap0) / dflap, 0.0, n_flap - 1) if n_flap > 1 else (
+                np.zeros(int(rows.sum())))
+            y = np.clip((log_re[rows] - log_re0) / dlog_re, 0.0, n_re - 1)
+            f0, f1, wf = _cell(x, n_flap)
+            r0, r1, wr = _cell(y, n_re)
+            used = np.zeros(int(rows.sum()), dtype=bool)
+            for f, wf_node in ((f0, 1.0 - wf), (f1, wf)):
+                for r, wr_node in ((r0, 1.0 - wr), (r1, wr)):
+                    used |= tables.borrowed[table][f, r] & (wf_node * wr_node > 0.0)
+            beyond = (
+                (log_re[rows] < log_re0) | (log_re[rows] > log_re0 + dlog_re * (n_re - 1))
+                | (flap[rows] < flap0) | (flap[rows] > flap0 + dflap * (n_flap - 1))
+            )
+            edge[rows] |= (used | beyond) & (weight[rows] > 0.0)
+    mixed = (1.0 - tables.strip_mix) * out[0] + tables.strip_mix * out[1]
+    value, low, high = mixed
+    return value, edge | (cl > high) | (cl < low)
+
+
+def flap_section_moments(
+    lay: Layout,
+    tables: FlapTables,
+    drag: StripDrag,
+    flap_rad: ArrayLike,
+    density_kgm3: float,
+) -> FlapMoments:
+    """The moment of each flap of `lay` about its hinge axis, from the lift coefficient and the
+    speed of the strips in `drag` (`StripDrag.strip_cl`, `strip_speed_ms`), the flap angles
+    `flap_rad` (F,) in rad (the order of `Layout.flap_signals`) and the density `density_kgm3`.
+
+    The rule, for each strip `s` with a flap (`strip_flap[s] >= 0`):
+
+    1. `c_l = drag.strip_cl[s]` and `|V| = drag.strip_speed_ms[s]` (`reference.drag.section_drag`).
+    2. `Re = |V| c / nu`, with `c = Layout.strip_chord_m` and `nu = tables.viscosity_m2s`.
+    3. `c_h` is read from the hinge branches of the two tables of the strip at `(c_l, Re, flap)`,
+       with the rule of `drag_tables.read_drag` (linear in the lift coefficient, in `log10 Re`
+       and in the flap angle; the end value outside an axis), then mixed with `strip_mix`.
+    4. `dM = 1/2 rho |V|^2 c^2 w c_h cos`, with `w = Layout.strip_width_m` and
+       `cos = Layout.strip_hinge_cos`: the projection of the strip on the hinge axis. A strip
+       with `|V| = 0` has `dM = 0`.
+    5. `flap_nm[f]` is the sum of `dM` over the strips of flap `f`. The sign is that of the
+       flap angle: positive when it turns the trailing edge toward the lower side. In normal
+       flight (positive lift, flap near 0) it is negative.
+
+    `outside` says where step 3 took an end value or used a borrowed cell (`FlapMoments`).
+
+    The use of the lift coefficient of the lattice in place of the one of the hinge tool, the
+    place of the hinge value in the chord (`c_h` by `1/2 rho V^2 c^2` on the whole strip chord)
+    and a strip with sweep (`cos`) have no source: they are calls of the design.
+    """
+    flap = np.asarray(flap_rad, dtype=np.float64)
+    cl = np.asarray(drag.strip_cl, dtype=np.float64)
+    speed = np.abs(np.asarray(drag.strip_speed_ms, dtype=np.float64))
+    if cl.ndim == 2:
+        steps = [
+            flap_section_moments(
+                lay, tables,
+                StripDrag(drag.strip_drag_n[k], drag.part_wrench[k], cl[k], speed[k]),
+                flap[k], density_kgm3,
+            )
+            for k in range(len(cl))
+        ]
+        return FlapMoments(
+            read_only(np.stack([m.flap_nm for m in steps]), np.float64),
+            read_only(np.stack([m.strip_ch for m in steps]), np.float64),
+            read_only(np.stack([m.outside for m in steps]), np.bool_),
+        )
+    has = lay.strip_flap >= 0
+    moving = speed > 0.0
+    strip_flap = np.append(flap, 0.0)[lay.strip_flap]
+    value, outside = _read_strips(tables, lay, cl, speed, strip_flap)
+    ch = np.where(has, value, 0.0)
+    moment = (
+        0.5 * float(density_kgm3) * speed**2 * lay.strip_chord_m**2 * lay.strip_width_m
+        * ch * lay.strip_hinge_cos
+    )
+    flaps = len(lay.flap_signals)
+    flap_nm = np.bincount(lay.strip_flap[has], weights=moment[has], minlength=flaps)
+    return FlapMoments(
+        read_only(flap_nm, np.float64),
+        read_only(ch, np.float64),
+        read_only(outside & has & moving, np.bool_),
+    )

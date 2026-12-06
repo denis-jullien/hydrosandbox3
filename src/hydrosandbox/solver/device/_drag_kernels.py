@@ -88,7 +88,7 @@ def table_drag(
         # device. Such a step has a fault: fault 1 (`find_fault`, a circulation that is not a
         # number) is set before this launch, or else the drag wrench is not finite and
         # `drag_out` sets fault 2; so the step gives no wrench. The host rule
-        # (`drag_tables._read`) gives a drag that is not a number there.
+        # (`drag_tables.read_branch`) gives a drag that is not a number there.
         j = wp.min(int(wp.floor(z)), NODES - 2)
         wz = z - wp.float32(j)
         first = cell * NODES + j

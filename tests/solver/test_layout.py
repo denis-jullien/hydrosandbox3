@@ -231,3 +231,44 @@ def test_strip_point_moves_with_its_joint():
         np.testing.assert_allclose(geo.strip_point[rows], pose.apply(lay.strip_point[rows]),
                                    atol=1e-12)
     np.testing.assert_allclose(lay.geometry().strip_point, lay.strip_point, atol=1e-12)
+
+
+def _hinge_cosines(lay, mesh, vessel):
+    """The cosine of each strip with a flap, from the hinge nodes of the mesh."""
+    out = np.zeros(len(lay.strip_part))
+    for index, part in enumerate(vessel.lifting_parts()):
+        lattice = mesh.of(part)
+        rows = np.flatnonzero(lay.strip_part == index)
+        for local, row in enumerate(rows):
+            if lay.strip_flap[row] < 0:
+                continue
+            side = lattice.nodes[local + 1, lattice.hinge_index] - lattice.nodes[local, lattice.hinge_index]
+            out[row] = side @ lay.hinge_axis[lay.strip_flap[row]] / np.linalg.norm(side)
+    return out
+
+
+def test_the_hinge_cosine_is_one_for_a_straight_hinge():
+    vessel, mesh = _reference()
+    lay = layout(vessel, mesh)
+    has = lay.strip_flap >= 0
+    assert has.any() and (~has).any()
+    np.testing.assert_allclose(lay.strip_hinge_cos[has], 1.0, atol=1e-12)
+    assert (lay.strip_hinge_cos[~has] == 0.0).all()
+    assert not lay.strip_hinge_cos.flags.writeable
+
+
+def test_the_hinge_cosine_of_a_flap_across_a_break():
+    af = hs.Airfoil.naca4("0012")
+    sections = (hs.Section((0.0, -1.0, 0.3), 0.1, af), hs.Section((0.0, 0.0, 0.0), 0.1, af),
+                hs.Section((0.0, 1.0, 0.3), 0.1, af))
+    foil = hs.Foil("wing", sections=sections,
+                   flaps=(hs.Flap("flap", 0.75, limits_rad=(-0.3, 0.3)),))
+    body = hs.Body(mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
+                   inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
+    vessel = hs.Craft("wing", [foil], body=body)
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    mesh = hs.mesh_unchecked(vessel, plan)
+    lay = layout(vessel, mesh)
+    want = _hinge_cosines(lay, mesh, vessel)
+    np.testing.assert_allclose(lay.strip_hinge_cos, want, atol=1e-14)
+    assert (lay.strip_hinge_cos > 0.0).all() and (lay.strip_hinge_cos < 1.0).all()

@@ -179,20 +179,21 @@ def read_drag(
 
     So a table is never read outside its axes: the end value is taken.
     """
-    return _read(
+    return read_branch(
         np.asarray(cl, dtype=np.float64), np.asarray(log_re, dtype=np.float64),
         np.asarray(flap, dtype=np.float64), branch.log_re0, branch.dlog_re, branch.n_re,
         branch.flap0, branch.dflap, branch.n_flap, branch.cl_low, branch.cl_high, branch.cd,
     )
 
 
-def _read(
+def read_branch(
     cl_a: NDArray[np.float64], log_re: NDArray[np.float64], flap: NDArray[np.float64],
     log_re0: float, dlog_re: float, n_re: int, flap0: float, dflap: float, n_flap: int,
     cl_low: NDArray[np.float64], cl_high: NDArray[np.float64], cd: NDArray[np.float64],
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """The rule of `read_drag` on the arrays of one table (`(F, R)` and `(F, R, CL_NODES)`
-    at least; a larger axis is not read past `n_flap` and `n_re`)."""
+    at least; a larger axis is not read past `n_flap` and `n_re`). `cd` is any value on the
+    grid of the lift coefficient (the hinge branch reads its moment coefficient with it)."""
     x = np.clip((flap - flap0) / dflap, 0.0, n_flap - 1)
     y = np.clip((log_re - log_re0) / dlog_re, 0.0, n_re - 1)
     if n_flap == 1:
@@ -385,6 +386,38 @@ def strip_runs(lay: Layout, part: int) -> Iterator[tuple[int, AirfoilRun, float]
             yield int(s), run, mix
 
 
+def match_strips(
+    craft: Craft, lay: Layout, found: tuple[SectionTable, ...]
+) -> tuple[NDArray[np.int64], NDArray[np.float64], dict[tuple[int, int], None]]:
+    """The matching of the strips of `lay` to the tables `found` (the rule of `strip_tables`):
+    `strip_table (S, 2)`, `strip_mix (S,)` and the used pairs `(part, table)` in order of first
+    use."""
+    parts = craft.lifting_parts()
+    # The flaps are in the order of the layout: by part, then in the order of `Foil.flaps`.
+    hinges = [
+        flap_hinge(part, flap) for part in parts if isinstance(part, Foil) for flap in part.flaps
+    ]
+    count = len(lay.strip_part)
+    strip_table = np.zeros((count, 2), dtype=np.int64)
+    strip_mix = np.zeros(count)
+    used: dict[tuple[int, int], None] = {}
+    for p, part in enumerate(parts):
+        for s, run, mix in strip_runs(lay, p):
+            flap = int(lay.strip_flap[s])
+            hinge = hinges[flap] if flap >= 0 else None
+            if run.step:
+                # One airfoil in the run: one table and no mix (ruling W14).
+                table = _table_for(part, run.airfoil_from, hinge, found)
+                strip_table[s] = [table, table]
+            else:
+                strip_table[s] = [_table_for(part, run.airfoil_from, hinge, found),
+                                  _table_for(part, run.airfoil_to, hinge, found)]
+            strip_mix[s] = mix
+            for index in strip_table[s]:
+                used[(p, int(index))] = None
+    return strip_table, strip_mix, used
+
+
 def strip_tables(
     craft: Craft, lay: Layout, solve: Solve
 ) -> tuple[StripTables, tuple[str, ...]]:
@@ -420,29 +453,8 @@ def strip_tables(
             data={"field": "tables"},
         )
     parts = craft.lifting_parts()
-    # The flaps are in the order of the layout: by part, then in the order of `Foil.flaps`.
-    hinges = [
-        flap_hinge(part, flap) for part in parts if isinstance(part, Foil) for flap in part.flaps
-    ]
     branches = [branch_of(table, solve.transition) for table in found]
-    count = len(lay.strip_part)
-    strip_table = np.zeros((count, 2), dtype=np.int64)
-    strip_mix = np.zeros(count)
-    used: dict[tuple[int, int], None] = {}
-    for p, part in enumerate(parts):
-        for s, run, mix in strip_runs(lay, p):
-            flap = int(lay.strip_flap[s])
-            hinge = hinges[flap] if flap >= 0 else None
-            if run.step:
-                # One airfoil in the run: one table and no mix (ruling W14).
-                table = _table_for(part, run.airfoil_from, hinge, found)
-                strip_table[s] = [table, table]
-            else:
-                strip_table[s] = [_table_for(part, run.airfoil_from, hinge, found),
-                                  _table_for(part, run.airfoil_to, hinge, found)]
-            strip_mix[s] = mix
-            for index in strip_table[s]:
-                used[(p, int(index))] = None
+    strip_table, strip_mix, used = match_strips(craft, lay, found)
     notes: list[str] = []
     for p, index in sorted(used):
         branch, table = branches[index], found[index]
@@ -506,7 +518,7 @@ def read_strip_drag(
         for table in np.unique(tables.strip_table[:, column]):
             rows = tables.strip_table[:, column] == table
             out[column][:, rows] = np.stack(
-                _read(
+                read_branch(
                     cl_a[rows], log_re[rows], flap_a[rows], float(tables.log_re0[table]),
                     float(tables.dlog_re[table]), int(tables.n_re[table]),
                     float(tables.flap0[table]), float(tables.dflap[table]),

@@ -110,7 +110,10 @@ class Layout:
       joint angles: the point on the line from the middle of the two leading-edge nodes of the
       strip to the middle of its two trailing-edge nodes, at 0.25 of that line. The section drag
       of the strip acts there (design 19.36). `strip_flap` (S,): the flap of the strip
-      (`ring_flap` of `te_ring`: the last ring is behind the hinge), or -1. `strip_eta` (S,):
+      (`ring_flap` of `te_ring`: the last ring is behind the hinge), or -1. `strip_hinge_cos`
+      (S,): for a strip of a flap, the scalar product of the unit direction between its two hinge
+      nodes (from span index i to i + 1) and `hinge_axis` of its flap; 0.0 for a strip with no
+      flap. It is 1 for a straight hinge line and less for a strip across a break. `strip_eta` (S,):
       the place of the middle of the strip along the span of its part, 0 to 1 (the mean of the
       two `LatticeMesh.eta` at the ends of the strip).
     - `group_frames` (G,); `flap_signals` (F,): the angle signal of each flap, in part order
@@ -160,6 +163,7 @@ class Layout:
     strip_chord_m: NDArray[np.float64]
     strip_point: NDArray[np.float64]
     strip_flap: NDArray[np.int64]
+    strip_hinge_cos: NDArray[np.float64]
     strip_eta: NDArray[np.float64]
     group_frames: tuple[Frame, ...]
     flap_signals: tuple[Signal, ...]
@@ -277,7 +281,7 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         name: []
         for name in (
             "corners", "collocation", "normals", "area", "te_nodes", "width", "chord",
-            "side_start", "side_end", "point", "eta",
+            "side_start", "side_end", "point", "eta", "hinge_cos",
         )
     }
     flap_signals: list[Signal] = []
@@ -329,9 +333,15 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
             ints[name].append(values)
 
         flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
+        hinge_cos = np.zeros(n_span)
         for number, item in enumerate(flaps):
             flap_signals.append(item.angle)
             hinges.append(_hinge(lattice, number))
+            rows = np.flatnonzero(lattice.flap[:, -1] == number)
+            line = lattice.nodes[:, lattice.hinge_index]
+            along = line[rows + 1] - line[rows]
+            hinge_cos[rows] = (along / np.linalg.norm(along, axis=1)[:, None]) @ hinges[-1][1]
+        floats["hinge_cos"].append(hinge_cos)
         first_line[part.name] = lines
         span_count[part.name] = n_span
         rings += n_span * n_chord
@@ -384,6 +394,7 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         strip_chord_m=joined("chord", (0,)),
         strip_point=joined("point", (0, 3)),
         strip_flap=read_only(ring_flap[te_ring], np.int64),
+        strip_hinge_cos=joined("hinge_cos", (0,)),
         strip_eta=joined("eta", (0,)),
         group_frames=group_frames,
         flap_signals=tuple(flap_signals),

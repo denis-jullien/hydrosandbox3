@@ -1,0 +1,228 @@
+"""The hinge branch of a section table and the moment of a flap about its hinge (host)."""
+
+import dataclasses
+import warnings
+
+import numpy as np
+import pytest
+from helpers import AF, BODY_PART
+from numpy.typing import ArrayLike
+from table_fixture import FLAPS_RAD, RE, make_table
+
+import hydrosandbox as hs
+from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.solver.drag_tables import StripDrag, read_branch
+from hydrosandbox.solver.hinge import (
+    FlapMoments,
+    flap_section_moments,
+    flap_tables,
+    hinge_branch_of,
+)
+from hydrosandbox.solver.layout import layout
+
+CHORD_M = 0.1
+RHO = 1025.0
+ALPHA = np.arange(-16.0, 20.25, 0.5)
+AF_TIP = hs.Airfoil.naca4("0015")
+RE_MID = 5.5  # log10 of the middle Reynolds node of the fixture
+
+
+def _arrays(scale=1.0):
+    """`ch = 0.03 ch_cl - 0.5 flap_rad` and `ch_cl = 0.1 alpha + 2 flap_rad`, each `(F, R, A)`."""
+    flap = FLAPS_RAD[:, None, None] + np.zeros((1, len(RE), 1))
+    ch_cl = 0.1 * ALPHA[None, None, :] + 2.0 * flap
+    return scale * (0.03 * ch_cl - 0.5 * flap), ch_cl
+
+
+def _table(airfoil=AF, scale=1.0):
+    ch, ch_cl = _arrays(scale)
+    return make_table(hinge=0.75, airfoil=airfoil, alpha=ALPHA, ch=ch, ch_cl=ch_cl)
+
+
+def _plate(tip=AF):
+    """A foil of span 1 m and chord 0.1 m, one flap on the whole span, 10 strips: the craft, its
+    layout and the solve with the tables of the sections."""
+    sections = (hs.Section((0.25 * CHORD_M, -0.5, 0.0), CHORD_M, AF),
+                hs.Section((0.25 * CHORD_M, 0.5, 0.0), CHORD_M, tip))
+    foil = hs.Foil("plate", sections=sections, flaps=(hs.Flap("flap", 0.75, limits_rad=(-0.2, 0.2)),))
+    craft = hs.Craft("plate", [foil], body=BODY_PART)
+    aspect = (1.0 / 10) / (CHORD_M / 4) * (1.0 + 1e-9)
+    part_plan = hs.PartMesh(chordwise=4, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
+    plan = hs.Solve(dt_s=CHORD_M / 24.0, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    parts={"plate": part_plan},
+                    tables=(_table(), _table(AF_TIP, 2.0)) if tip is not AF else (_table(),))
+    return craft, layout(craft, hs.mesh_unchecked(craft, plan)), plan
+
+
+def _drag(lay, cl, speed: ArrayLike = 6.0):  # speed: a number or an array of the shape of cl
+    count = len(lay.strip_part)
+    shape = np.shape(cl) if np.ndim(cl) else (count,)
+    return StripDrag(np.zeros(shape + (3,)), np.zeros(shape[:-1] + (1, 6)), np.broadcast_to(cl, shape).copy(),
+                     np.broadcast_to(speed, shape).copy())
+
+
+def _moments(lay, tables, cl, flap, speed: ArrayLike = 6.0) -> FlapMoments:
+    return flap_section_moments(lay, tables, _drag(lay, cl, speed), flap, RHO)
+
+
+def test_the_branch_reads_the_table_at_its_points():
+    table = _table()
+    assert table.ch is not None and table.ch_cl is not None
+    branch = hinge_branch_of(table)
+    assert not branch.borrowed.any()
+    for f in range(len(FLAPS_RAD)):
+        for r in range(len(RE)):
+            k = 10
+            got, _, _ = read_branch(
+                np.array([table.ch_cl[f, r, k]]), np.array([np.log10(RE[r])]),
+                np.array([FLAPS_RAD[f]]), branch.log_re0, branch.dlog_re, branch.n_re,
+                branch.flap0, branch.dflap, branch.n_flap, branch.cl_low, branch.cl_high,
+                branch.ch)
+            assert got[0] == pytest.approx(table.ch[f, r, k], abs=1e-12)
+
+
+def test_the_branch_ends_at_the_points_that_have_a_value():
+    ch, ch_cl = _arrays()
+    ch[..., :3] = np.nan
+    ch_cl[..., -2:] = np.nan
+    want_ch_cl = _arrays()[1]
+    table = make_table(hinge=0.75, alpha=ALPHA, ch=ch, ch_cl=ch_cl)
+    branch = hinge_branch_of(table)
+    np.testing.assert_array_equal(branch.cl_low, want_ch_cl[..., 3])
+    np.testing.assert_array_equal(branch.cl_high, want_ch_cl[..., -3])
+    assert not branch.borrowed.any()
+
+
+def test_a_table_with_no_hinge_has_no_branch():
+    with pytest.raises(InvalidDefinition):
+        hinge_branch_of(make_table(hinge=None))
+
+
+def test_a_table_with_no_cell_that_has_a_branch_is_refused():
+    ch, ch_cl = _arrays()
+    ch[:] = np.nan
+    with pytest.raises(InvalidDefinition):
+        hinge_branch_of(make_table(hinge=0.75, alpha=ALPHA, ch=ch, ch_cl=ch_cl))
+
+
+def test_the_moment_of_a_flap_is_the_sum_of_its_strips():
+    craft, lay, plan = _plate()
+    tables = flap_tables(craft, lay, plan)
+    assert tables is not None
+    moments = _moments(lay, tables, 0.4, [0.1])
+    strips = lay.strip_flap == 0
+    assert strips.all()
+    want = np.sum(0.5 * RHO * 36.0 * lay.strip_chord_m**2 * lay.strip_width_m
+                  * (0.03 * 0.4 - 0.5 * 0.1) * lay.strip_hinge_cos)
+    assert moments.flap_nm.shape == (1,)
+    assert moments.flap_nm[0] == pytest.approx(want, rel=1e-12)
+    assert moments.flap_nm[0] < 0.0
+    assert moments.strip_ch == pytest.approx(0.03 * 0.4 - 0.05, rel=1e-12)
+    assert not moments.outside.any()
+
+
+def test_a_strip_between_two_sections_mixes_the_two_values():
+    craft, lay, plan = _plate(tip=AF_TIP)
+    tables = flap_tables(craft, lay, plan)
+    assert tables is not None
+    assert (tables.strip_table == [0, 1]).all()
+    ch = 0.03 * 0.4 - 0.5 * 0.1
+    tables = dataclasses.replace(tables, strip_mix=np.full(len(lay.strip_part), 0.25))
+    moments = _moments(lay, tables, 0.4, [0.1])
+    assert moments.strip_ch == pytest.approx(1.25 * ch, rel=1e-12)
+
+
+def test_outside_the_branch_takes_the_end_value_and_says_so():
+    craft, lay, plan = _plate()
+    tables = flap_tables(craft, lay, plan)
+    assert tables is not None
+    count = len(lay.strip_part)
+    high = np.arange(count) % 2 == 0
+    cl = np.where(high, 3.0, 0.4)
+    moments = _moments(lay, tables, cl, [0.1])
+    # cl_high is 2.0 at flap node 0.0 and 2.4 at 0.2; ch there is 0.06 and -0.028.
+    np.testing.assert_array_equal(moments.outside, high)
+    np.testing.assert_allclose(moments.strip_ch[high], 0.5 * (0.06 - 0.028), rtol=1e-12)
+    np.testing.assert_allclose(moments.strip_ch[~high], 0.03 * 0.4 - 0.05, rtol=1e-12)
+    over = _moments(lay, tables, 0.4, [0.5])
+    assert over.outside.all()
+    np.testing.assert_allclose(over.strip_ch, 0.03 * 0.4 - 0.5 * 0.2, rtol=1e-12)
+    nu = tables.viscosity_m2s
+    fast = _moments(lay, tables, 0.4, [0.1], speed=10.0 ** 7.0 * nu / CHORD_M)
+    assert fast.outside.all()
+
+
+def test_an_empty_cell_borrows_the_nearest_flap_cell_and_says_so():
+    ch, ch_cl = _arrays()
+    ch[2, 1] = np.nan
+    ch_cl[2, 1] = np.nan
+    table = make_table(hinge=0.75, alpha=ALPHA, ch=ch, ch_cl=ch_cl)
+    branch = hinge_branch_of(table)
+    want = np.zeros(branch.borrowed.shape, dtype=bool)
+    want[2, 1] = True
+    np.testing.assert_array_equal(branch.borrowed, want)
+    np.testing.assert_array_equal(branch.ch[2, 1], branch.ch[1, 1])
+    np.testing.assert_array_equal(branch.cl_low[2, 1], branch.cl_low[1, 1])
+    np.testing.assert_array_equal(branch.cl_high[2, 1], branch.cl_high[1, 1])
+    craft, lay, _ = _plate()
+    plan = dataclasses.replace(_plate()[2], tables=(table,))
+    tables = flap_tables(craft, lay, plan)
+    assert tables is not None
+    speed = 10.0 ** RE_MID * tables.viscosity_m2s / CHORD_M
+    inside = _moments(lay, tables, 0.4, [0.2], speed=speed)
+    assert inside.outside.all()
+    elsewhere = _moments(lay, tables, 0.4, [-0.2], speed=speed)
+    assert not elsewhere.outside.any()
+
+
+
+def test_an_empty_row_of_a_reynolds_node_borrows_the_nearest_reynolds_node():
+    ch, ch_cl = _arrays()
+    ch[:, 2] = np.nan
+    ch_cl[:, 2] = np.nan
+    branch = hinge_branch_of(make_table(hinge=0.75, alpha=ALPHA, ch=ch, ch_cl=ch_cl))
+    np.testing.assert_array_equal(branch.borrowed[:, 2], True)
+    assert not branch.borrowed[:, :2].any()
+    np.testing.assert_array_equal(branch.ch[:, 2], branch.ch[:, 1])
+
+
+def test_a_strip_with_no_speed_has_no_moment():
+    craft, lay, plan = _plate()
+    tables = flap_tables(craft, lay, plan)
+    assert tables is not None
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        moments = _moments(lay, tables, 0.0, [0.1], speed=0.0)
+    assert moments.flap_nm[0] == 0.0
+    assert not np.isnan(moments.strip_ch).any()
+    assert not moments.outside.any()
+
+
+def test_a_craft_with_no_flap_has_no_flap_tables():
+    foil = hs.Foil("plate", sections=(hs.Section((0.0, -0.5, 0.0), CHORD_M, AF),
+                                      hs.Section((0.0, 0.5, 0.0), CHORD_M, AF)))
+    craft = hs.Craft("plate", [foil], body=BODY_PART)
+    plan = hs.Solve(dt_s=CHORD_M / 24.0, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    tables=(make_table(hinge=None),))
+    lay = layout(craft, hs.mesh_unchecked(craft, plan))
+    assert flap_tables(craft, lay, plan) is None
+
+
+def test_the_march_form_has_the_step_axis_first():
+    craft, lay, plan = _plate()
+    tables = flap_tables(craft, lay, plan)
+    assert tables is not None
+    count = len(lay.strip_part)
+    cl = np.array([0.2, 0.5, 3.0])[:, None] + np.zeros((3, count))
+    flap = np.array([[0.1], [-0.05], [0.0]])
+    speed = np.array([6.0, 4.0, 0.0])[:, None] + np.zeros((3, count))
+    together = flap_section_moments(lay, tables, _drag(lay, cl, speed), flap, RHO)
+    assert together.flap_nm.shape == (3, 1)
+    assert together.strip_ch.shape == (3, count) and together.outside.shape == (3, count)
+    for k in range(3):
+        one = flap_section_moments(
+            lay, tables, StripDrag(np.zeros((count, 3)), np.zeros((1, 6)), cl[k], speed[k]),
+            flap[k], RHO)
+        np.testing.assert_array_equal(together.flap_nm[k], one.flap_nm)
+        np.testing.assert_array_equal(together.strip_ch[k], one.strip_ch)
+        np.testing.assert_array_equal(together.outside[k], one.outside)
