@@ -196,6 +196,21 @@ def test_a_strip_with_no_speed_has_no_moment():
     assert moments.flap_nm[0] == 0.0
     assert not np.isnan(moments.strip_ch).any()
     assert not moments.outside.any()
+    cl = np.full(len(lay.strip_part), np.nan)
+    again = _moments(lay, tables, cl, [0.1], speed=0.0)
+    assert again.flap_nm[0] == 0.0 and not np.isnan(again.strip_ch).any()
+    assert not again.outside.any()
+    speed = np.where(np.arange(len(cl)) == 0, 0.0, 6.0)
+    mixed = _moments(lay, tables, np.where(speed == 0.0, np.nan, 0.4), [0.1], speed=speed)
+    assert np.isfinite(mixed.flap_nm).all() and mixed.strip_ch[0] == 0.0 and mixed.flap_nm[0] < 0.0
+
+
+def test_a_flap_angle_vector_of_the_wrong_size_is_refused():
+    craft, lay, plan = _plate()
+    tables = flap_tables(craft, lay, plan)
+    assert tables is not None
+    with pytest.raises(InvalidDefinition):
+        _moments(lay, tables, 0.4, [0.1, 0.2])
 
 
 def test_a_craft_with_no_flap_has_no_flap_tables():

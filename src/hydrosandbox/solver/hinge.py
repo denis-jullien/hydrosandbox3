@@ -23,11 +23,11 @@ from hydrosandbox.mesh.solve import KEPT, Solve
 from hydrosandbox.solver.drag_tables import (
     CL_NODES,
     StripDrag,
-    _axis,
-    _cell,
-    _pad,
     match_strips,
+    node_cell,
+    pad_cells,
     read_branch,
+    uniform_axis,
 )
 from hydrosandbox.solver.layout import Layout, read_only
 
@@ -104,8 +104,8 @@ def hinge_branch_of(table: SectionTable) -> HingeBranch:
             "hinge branch: the table has no hinge value (a table with no hinge)",
             data={"section": table.section},
         )
-    log_re0, dlog_re = _axis(np.log10(table.re), "re")
-    flap0, dflap = _axis(table.flap_rad, "flap_rad")
+    log_re0, dlog_re = uniform_axis(np.log10(table.re), "re")
+    flap0, dflap = uniform_axis(table.flap_rad, "flap_rad")
     n_flap, n_re = table.flap_rad.size, table.re.size
     own = {
         (f, r): _own_cell(table.ch[f, r], table.ch_cl[f, r])
@@ -215,11 +215,11 @@ def flap_tables(craft: Craft, lay: Layout, solve: Solve) -> FlapTables | None:
         dflap=np.array([b.dflap for b in branches]),
         n_re=np.array([b.n_re for b in branches], dtype=np.int64),
         n_flap=np.array([b.n_flap for b in branches], dtype=np.int64),
-        cl_low=np.stack([_pad(b.cl_low, flaps, res) for b in branches]),
-        cl_high=np.stack([_pad(b.cl_high, flaps, res) for b in branches]),
-        ch=np.stack([_pad(b.ch, flaps, res) for b in branches]),
+        cl_low=np.stack([pad_cells(b.cl_low, flaps, res) for b in branches]),
+        cl_high=np.stack([pad_cells(b.cl_high, flaps, res) for b in branches]),
+        ch=np.stack([pad_cells(b.ch, flaps, res) for b in branches]),
         borrowed=np.stack(
-            [_pad(b.borrowed.astype(np.float64), flaps, res) > 0.5 for b in branches]
+            [pad_cells(b.borrowed.astype(np.float64), flaps, res) > 0.5 for b in branches]
         ),
         strip_table=strip_table,
         strip_mix=np.where(flapped, mix, 0.0),
@@ -233,7 +233,7 @@ class FlapMoments(NamedTuple):
     - `flap_nm` `(F,)`: the sum over the strips of the flap, positive toward a positive flap
       angle.
     - `strip_ch` `(S,)`: the hinge-moment coefficient of each strip, mixed from its two tables;
-      0 for a strip with no flap.
+      0 for a strip with no flap and for a strip with no speed.
     - `outside` `(S,)` bool: the strip read at the end value of its branch (the lift
       coefficient, the Reynolds number or the flap angle was outside the axes or the range of a
       table that the strip uses, as `sim.validity.DragCheck` says), or the reading used a cell
@@ -272,8 +272,8 @@ def _read_strips(
             x = np.clip((flap[rows] - flap0) / dflap, 0.0, n_flap - 1) if n_flap > 1 else (
                 np.zeros(int(rows.sum())))
             y = np.clip((log_re[rows] - log_re0) / dlog_re, 0.0, n_re - 1)
-            f0, f1, wf = _cell(x, n_flap)
-            r0, r1, wr = _cell(y, n_re)
+            f0, f1, wf = node_cell(x, n_flap)
+            r0, r1, wr = node_cell(y, n_re)
             used = np.zeros(int(rows.sum()), dtype=bool)
             for f, wf_node in ((f0, 1.0 - wf), (f1, wf)):
                 for r, wr_node in ((r0, 1.0 - wr), (r1, wr)):
@@ -320,6 +320,12 @@ def flap_section_moments(
     and a strip with sweep (`cos`) have no source: they are calls of the design.
     """
     flap = np.asarray(flap_rad, dtype=np.float64)
+    if flap.ndim == 0 or flap.shape[-1] != len(lay.flap_signals):
+        raise InvalidDefinition(
+            f"hinge moment: the flap angles have the shape {flap.shape}, the layout has "
+            f"{len(lay.flap_signals)} flaps",
+            data={"shape": flap.shape, "flaps": len(lay.flap_signals)},
+        )
     cl = np.asarray(drag.strip_cl, dtype=np.float64)
     speed = np.abs(np.asarray(drag.strip_speed_ms, dtype=np.float64))
     if cl.ndim == 2:
@@ -338,9 +344,11 @@ def flap_section_moments(
         )
     has = lay.strip_flap >= 0
     moving = speed > 0.0
+    # A strip with no speed has no moment, whatever its lift coefficient holds.
+    cl = np.where(moving, cl, 0.0)
     strip_flap = np.append(flap, 0.0)[lay.strip_flap]
     value, outside = _read_strips(tables, lay, cl, speed, strip_flap)
-    ch = np.where(has, value, 0.0)
+    ch = np.where(has & moving, value, 0.0)
     moment = (
         0.5 * float(density_kgm3) * speed**2 * lay.strip_chord_m**2 * lay.strip_width_m
         * ch * lay.strip_hinge_cos

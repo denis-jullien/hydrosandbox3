@@ -272,3 +272,28 @@ def test_the_hinge_cosine_of_a_flap_across_a_break():
     want = _hinge_cosines(lay, mesh, vessel)
     np.testing.assert_allclose(lay.strip_hinge_cos, want, atol=1e-14)
     assert (lay.strip_hinge_cos > 0.0).all() and (lay.strip_hinge_cos < 1.0).all()
+
+
+def _wing(sections, name="wing"):
+    af = hs.Airfoil.naca4("0012")
+    foil = hs.Foil(name, sections=tuple(hs.Section(p, 0.1, af) for p in sections),
+                   flaps=(hs.Flap("flap", 0.75, limits_rad=(-0.3, 0.3)),))
+    body = hs.Body(mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
+                   inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
+    vessel = hs.Craft(name, [foil], body=body)
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    return layout(vessel, hs.mesh_unchecked(vessel, plan))
+
+
+def test_the_hinge_cosine_is_one_for_a_span_index_in_each_direction():
+    ends = [(0.0, -1.0, 0.0), (0.0, 1.0, 0.0)]
+    for sections in (ends, ends[::-1]):
+        lay = _wing(sections)
+        np.testing.assert_allclose(lay.strip_hinge_cos, 1.0, atol=1e-12)
+
+
+def test_the_hinge_cosine_of_a_kinked_line_is_in_0_1_for_each_span_direction():
+    kinked = [(0.0, -1.0, 0.3), (0.0, 0.0, 0.0), (0.0, 1.0, 0.3)]
+    for sections in (kinked, kinked[::-1]):
+        lay = _wing(sections)
+        assert (lay.strip_hinge_cos > 0.0).all() and (lay.strip_hinge_cos < 1.0).all()

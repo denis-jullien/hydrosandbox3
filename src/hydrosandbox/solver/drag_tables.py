@@ -83,7 +83,7 @@ class DragBranch:
             object.__setattr__(self, name, array)
 
 
-def _axis(axis: NDArray[np.float64], what: str) -> tuple[float, float]:
+def uniform_axis(axis: NDArray[np.float64], what: str) -> tuple[float, float]:
     """The first value and the step of a uniform axis (`uniform_step`)."""
     step = uniform_step(axis)
     if step is None:
@@ -107,8 +107,8 @@ def branch_of(table: SectionTable, setting: str) -> DragBranch:
             f"drag branch: setting {setting!r} is not one of {SETTINGS}", data={"setting": setting}
         )
     s = SETTINGS.index(setting)
-    log_re0, dlog_re = _axis(np.log10(table.re), "re")
-    flap0, dflap = _axis(table.flap_rad, "flap_rad")
+    log_re0, dlog_re = uniform_axis(np.log10(table.re), "re")
+    flap0, dflap = uniform_axis(table.flap_rad, "flap_rad")
     n_flap, n_re, n_alpha = table.flap_rad.size, table.re.size, table.alpha_deg.size
     low = np.zeros((n_flap, n_re))
     high = np.zeros((n_flap, n_re))
@@ -148,7 +148,7 @@ def branch_of(table: SectionTable, setting: str) -> DragBranch:
     )
 
 
-def _cell(
+def node_cell(
     position: NDArray[np.float64], count: int
 ) -> tuple[NDArray[np.intp], NDArray[np.intp], NDArray[np.float64]]:
     """The two node indices around `position` (already clipped to `0 .. count - 1`) and the
@@ -198,8 +198,8 @@ def read_branch(
     y = np.clip((log_re - log_re0) / dlog_re, 0.0, n_re - 1)
     if n_flap == 1:
         x = np.zeros_like(x)
-    f0, f1, wf = _cell(x, n_flap)
-    r0, r1, wr = _cell(y, n_re)
+    f0, f1, wf = node_cell(x, n_flap)
+    r0, r1, wr = node_cell(y, n_re)
     drag = np.zeros(cl_a.shape)
     low = np.zeros(cl_a.shape)
     high = np.zeros(cl_a.shape)
@@ -293,7 +293,7 @@ class StripDrag(NamedTuple):
     strip_speed_ms: NDArray[np.float64]
 
 
-def _pad(array: NDArray[np.float64], flaps: int, res: int) -> NDArray[np.float64]:
+def pad_cells(array: NDArray[np.float64], flaps: int, res: int) -> NDArray[np.float64]:
     """`array` `(F, R, ...)` with the last cell repeated up to `(flaps, res, ...)`."""
     extra = [(0, flaps - array.shape[0]), (0, res - array.shape[1])]
     return np.pad(array, extra + [(0, 0)] * (array.ndim - 2), mode="edge")
@@ -483,9 +483,9 @@ def strip_tables(
         dflap=np.array([b.dflap for b in branches]),
         n_re=np.array([b.n_re for b in branches], dtype=np.int64),
         n_flap=np.array([b.n_flap for b in branches], dtype=np.int64),
-        cl_low=np.stack([_pad(b.cl_low, flaps, res) for b in branches]),
-        cl_high=np.stack([_pad(b.cl_high, flaps, res) for b in branches]),
-        cd=np.stack([_pad(b.cd, flaps, res) for b in branches]),
+        cl_low=np.stack([pad_cells(b.cl_low, flaps, res) for b in branches]),
+        cl_high=np.stack([pad_cells(b.cl_high, flaps, res) for b in branches]),
+        cd=np.stack([pad_cells(b.cd, flaps, res) for b in branches]),
         strip_table=strip_table,
         strip_mix=strip_mix,
         viscosity_m2s=solve.viscosity_m2s,

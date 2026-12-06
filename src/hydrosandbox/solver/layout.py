@@ -113,7 +113,9 @@ class Layout:
       (`ring_flap` of `te_ring`: the last ring is behind the hinge), or -1. `strip_hinge_cos`
       (S,): for a strip of a flap, the scalar product of the unit direction between its two hinge
       nodes (from span index i to i + 1) and `hinge_axis` of its flap; 0.0 for a strip with no
-      flap. It is 1 for a straight hinge line and less for a strip across a break. `strip_eta` (S,):
+      flap. The strip direction is oriented like `hinge_axis` (the sign of the whole hinge line
+      against the axis), so it is 1 for a straight hinge line in each span direction, and the
+      cosine of the angle to the flap axis for a strip across a break. `strip_eta` (S,):
       the place of the middle of the strip along the span of its part, 0 to 1 (the mean of the
       two `LatticeMesh.eta` at the ends of the strip).
     - `group_frames` (G,); `flap_signals` (F,): the angle signal of each flap, in part order
@@ -340,7 +342,10 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
             rows = np.flatnonzero(lattice.flap[:, -1] == number)
             line = lattice.nodes[:, lattice.hinge_index]
             along = line[rows + 1] - line[rows]
-            hinge_cos[rows] = (along / np.linalg.norm(along, axis=1)[:, None]) @ hinges[-1][1]
+            # The axis can run against the span index (`_hinge`): orient the strips like it.
+            axis = hinges[-1][1]
+            sign = 1.0 if float((line[rows[-1] + 1] - line[rows[0]]) @ axis) >= 0.0 else -1.0
+            hinge_cos[rows] = sign * ((along / np.linalg.norm(along, axis=1)[:, None]) @ axis)
         floats["hinge_cos"].append(hinge_cos)
         first_line[part.name] = lines
         span_count[part.name] = n_span
