@@ -1943,7 +1943,7 @@ import hydrosandbox as hs
 
 hinge_craft = hs.reference_boat()
 hinge_port = hinge_craft.thing("flap_port", hs.Flap)
-hinge_tables = hs.read_section_tables("tests/data/tables/boat")  # made with XFOIL, tripped
+hinge_tables = hs.read_section_tables("tests/data/tables/boat")  # XFOIL, tripped; from the root
 hinge_solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
                        tables=hinge_tables, transition="tripped")
 hinge_sim = hs.build(hinge_craft, hs.mesh(hinge_craft, hinge_solve), hinge_solve)
@@ -1981,10 +1981,12 @@ tables step"):
 pixi run -e tables make-tables <jobs file>
 ```
 
-For a section with a flap, the script needs two programs of the system: `xfoil` (Ubuntu: `apt
-install xfoil`) and a C compiler (`cc`). pixi does not lock them. The hinge values depend on the
-XFOIL of the machine (6.99 of Ubuntu was used). XFOIL runs with no screen: no window opens, and
-the script needs no display. On this machine a table takes 3 to 16 s (measured). A table that
+For a section with a flap, the script needs two programs of the system: `xfoil` (on Ubuntu: `apt
+install xfoil`, the package `xfoil`, version 6.99) and a C compiler (`cc`). pixi does not lock
+them. The hinge values depend on the XFOIL of the machine. XFOIL runs with no screen: no window
+opens, and the script needs no display. Measured on this machine (12 cores): the 20 test tables
+with a hinge value took 137 s in all, with 12 workers, and a table of the kitefoil took 3.2 to
+9.7 s. A table that
 the script made has `ch`, `ch_cl`, `hinge_tool`, `ch_filled`, `ch_empty` and `ch_cl_gap`
 (`hs.SectionTable`).
 
@@ -1994,8 +1996,9 @@ The limits:
   the flap needs more than this value.
 - The error of XFOIL grows with the trailing-edge angle of the section (NACA 0009, 11.9 degrees:
   6 to 16 % above Toll; NACA 0015, 19.8 degrees: 2.1 times Toll on the slope with the incidence;
-  the tail of 17 to 18 degrees above). The front foil of the MiniPOC has 6.4 degrees. The front
-  foil of the POC has 10.5 degrees at the edge and 17.9 degrees over the last 20 % of the chord.
+  for the tail of 17 to 18 degrees see "Which value to use"). From a probe of 2026-12-06, the
+  front foil of the MiniPOC has 6.4 degrees. The front foil of the POC has 10.5 degrees at the
+  edge and 17.9 degrees over the last 20 % of the chord.
 - The part from the camber (incidence 0, flap 0) has no measurement behind it. On the POC section
   it is larger than the flap term at 5 degrees (-0.19 against -0.06, tripped, by `1/2 rho V^2
   c^2`). The corpus has no source for it.

@@ -783,9 +783,10 @@ Part of `tests/sim/test_advance_flap_load.py`:
 
 The boat of this guide solves with `tables=None` too, so its `section_nm` is None: the value comes
 from the hinge values of the section tables, and the boat has none. Its `lattice_nm` is the only
-value. For a `section_nm`, solve with `tables="kept"` (section 7). The command that the build
-gives makes the hinge value of a section with a flap too, and it needs the program `xfoil` on
-the system. The README gives the sign, the two values, the tool and the limits: [The flap hinge
+value. For a `section_nm`, solve with `tables="kept"` (section 7). The command `pixi run -e
+tables make-tables <jobs file>` that the build gives makes the hinge value of a section with a
+flap too, and it needs the program `xfoil` on the system ([how to make
+it](../README.md#the-flap-hinge-load)). The README gives the sign, the two values, the tool and the limits: [The flap hinge
 load](../README.md#the-flap-hinge-load).
 
 ### Your own craft
