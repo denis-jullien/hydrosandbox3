@@ -356,7 +356,9 @@ class Summary:
     """The main numbers of one tail, each a `C_he` of the craft (per degree for a slope).
 
     - `slope[kind][alpha]`: the slope over `SLOPE_DEG` at the incidence `alpha` (0 or 10 deg),
-      for `kind` "measured", "section" and "lattice"; no "section" for a tail of `NO_TABLE`.
+      for `kind` "measured", "section" (all points), "unmarked" (the section value of the points
+      with no flag `outside` only; none with fewer than `LEAST_UNMARKED` such points) and
+      "lattice"; no "section" or "unmarked" for a tail of `NO_TABLE`.
     - `offset[kind]`: the value at 0 deg of the line at 10 deg less that at 0 deg: the change of
       `C_he` with the incidence.
     - `outside[alpha]`: the count of the points of `SLOPE_DEG` whose section reading was outside
@@ -369,13 +371,16 @@ class Summary:
 
 
 INCIDENCES_DEG = (0.0, 10.0)
+LEAST_UNMARKED = 3
+"""The least count of unmarked points for the slope of the unmarked points."""
 
 
 def summary(number: int) -> Summary:
     """The main numbers of tail `number` (`Summary`): 2 x 9 captive solves."""
     tail = TAILS[number]
-    slopes: dict[str, dict[float, float]] = {"measured": {}, "section": {}, "lattice": {}}
-    zero: dict[str, dict[float, float]] = {"measured": {}, "section": {}, "lattice": {}}
+    kinds = ("measured", "section", "unmarked", "lattice")
+    slopes: dict[str, dict[float, float]] = {kind: {} for kind in kinds}
+    zero: dict[str, dict[float, float]] = {kind: {} for kind in kinds}
     outside: dict[float, int] = {}
     for alpha in INCIDENCES_DEG:
         points = {d: point(number, alpha, d) for d in SLOPE_DEG}
@@ -383,16 +388,21 @@ def summary(number: int) -> Summary:
                   "lattice": {d: p.lattice for d, p in points.items()}}
         if number not in NO_TABLE:
             series["section"] = {d: p.section for d, p in points.items() if p.section is not None}
+            unmarked = {d: p.section for d, p in points.items()
+                        if p.section is not None and not p.outside}
+            if len(unmarked) >= LEAST_UNMARKED:
+                series["unmarked"] = unmarked
         for kind, values in series.items():
             slopes[kind][alpha], zero[kind][alpha] = line(values)
         outside[alpha] = sum(p.outside for p in points.values())
     slopes = {kind: values for kind, values in slopes.items() if values}
-    offset = {kind: zero[kind][10.0] - zero[kind][0.0] for kind in zero if zero[kind]}
+    offset = {kind: zero[kind][10.0] - zero[kind][0.0] for kind in zero
+              if set(zero[kind]) == set(INCIDENCES_DEG)}
     return Summary(slopes, offset, outside)
 
 
 def _ratio(s: Summary, kind: str, alpha: float) -> str:
-    if kind not in s.slope:
+    if alpha not in s.slope.get(kind, {}):
         return "none"
     value = s.slope[kind][alpha]
     return f"{value:.5f} ({value / s.slope['measured'][alpha]:.2f})"
@@ -400,14 +410,15 @@ def _ratio(s: Summary, kind: str, alpha: float) -> str:
 
 def main() -> None:
     """Print the tables of the record `docs/validation/flap_hinge.md` (check 3)."""
-    print("| Tail | Incidence | Measured slope | Section slope (ratio) | Lattice slope (ratio) "
-          "| Outside |")
-    print("|---|---|---|---|---|---|")
+    print("| Tail | Incidence | Measured slope | Section, all points (ratio) | Section, unmarked "
+          "points (ratio) | Lattice (ratio) | Marked |")
+    print("|---|---|---|---|---|---|---|")
     found = {n: summary(n) for n in TAILS}
     for n, s in found.items():
         for alpha in INCIDENCES_DEG:
             print(f"| {n} | {alpha:g} | {s.slope['measured'][alpha]:.5f} | "
-                  f"{_ratio(s, 'section', alpha)} | {_ratio(s, 'lattice', alpha)} | "
+                  f"{_ratio(s, 'section', alpha)} | {_ratio(s, 'unmarked', alpha)} | "
+                  f"{_ratio(s, 'lattice', alpha)} | "
                   f"{'-' if n in NO_TABLE else f'{s.outside[alpha]} of {len(SLOPE_DEG)}'} |")
     print()
     print("| Tail | Measured offset | Section offset | Lattice offset | Table I scale |")

@@ -33,16 +33,19 @@ PIN = 0.02
 """The relative tolerance of a pin (not a band)."""
 
 PINNED: dict[int, dict[str, dict[float, float] | None]] = {
-    4: {"section": None, "lattice": {0.0: -0.011922, 10.0: -0.011993}},
-    11: {"section": {0.0: -0.00454, 10.0: -0.003519},
+    4: {"section": None, "unmarked": None, "lattice": {0.0: -0.011922, 10.0: -0.011993}},
+    11: {"section": {0.0: -0.00454, 10.0: -0.003519}, "unmarked": {0.0: -0.00454, 10.0: -0.003609},
          "lattice": {0.0: -0.012361, 10.0: -0.012398}},
     13: {"section": {0.0: -0.011611, 10.0: -0.010668},
+         "unmarked": {0.0: -0.011604, 10.0: -0.011134},
          "lattice": {0.0: -0.01221, 10.0: -0.012268}},
     14: {"section": {0.0: -0.012492, 10.0: -0.010574},
+         "unmarked": {0.0: -0.011708, 10.0: -0.011196},
          "lattice": {0.0: -0.01135, 10.0: -0.011434}},
 }
 """`C_he` of the craft per degree, the least-squares slope over `SLOPE_DEG` at incidence 0 and
-10 deg (`flap_hinge_tails.summary`)."""
+10 deg (`flap_hinge_tails.summary`): the section value of all points, of the points with no flag
+`outside` only ("unmarked"), and the lattice value."""
 
 OUTSIDE: dict[int, dict[float, int]] = {
     4: {0.0: 0, 10.0: 0}, 11: {0.0: 0, 10.0: 1}, 13: {0.0: 2, 10.0: 3}, 14: {0.0: 4, 10.0: 4},
@@ -62,7 +65,7 @@ def _summary(number: int) -> Summary:
 @pytest.mark.parametrize("number", sorted(TAILS))
 def test_the_computed_slopes_are_those_of_the_record(number):
     found = _summary(number)
-    for kind in ("section", "lattice"):
+    for kind in ("section", "unmarked", "lattice"):
         pinned = PINNED[number][kind]
         if pinned is None:
             assert kind not in found.slope

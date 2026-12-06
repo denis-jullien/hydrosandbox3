@@ -13,23 +13,27 @@ lattice ring forces behind the hinge (a check value, inviscid).
 ## The results in short
 
 1. **Check 3, the tails of NACA Report 688.** Four tails with no balance: 4, 11, 13 and 14
-   (controller ruling R17; tails 2 and 8 are left out because of their balances). The slope of `C_he`
-   with the elevator angle, from -8 to +8 deg, as a ratio to the measured slope:
+   (controller ruling R17; tails 2 and 8 are left out because of their balances). The slope of
+   `C_he` with the elevator angle, from -8 to +8 deg, as a ratio to the measured slope: the
+   section value of all points, of the unmarked points only, and the lattice value:
 
-   | Tail | Incidence 0: section, lattice | Incidence 10: section, lattice |
+   | Tail | Incidence 0: all, unmarked, lattice | Incidence 10: all, unmarked, lattice |
    |---|---|---|
-   | 4 | none, 2.04 | none, 1.86 |
-   | 11 | 0.45, 1.22 | 0.35, 1.22 |
-   | 13 (added) | 1.12, 1.18 | 1.10, 1.26 |
-   | 14 (added) | 1.23, 1.11 | 0.91, 0.98 |
+   | 4 | none, none, 2.04 | none, none, 1.86 |
+   | 11 | 0.45, 0.45, 1.22 | 0.35, 0.35, 1.22 |
+   | 13 (added) | 1.12, 1.12, 1.18 | 1.10, 1.15, 1.26 |
+   | 14 (added) | 1.23, 1.15, 1.11 | 0.91, 0.96, 0.98 |
+
+   Use the slope of the unmarked points: a marked point takes the end value of a short cell of
+   the table, not a value of XFOIL at that lift.
 
 2. **The lattice slope is 0.98 to 1.26 times the measured slope** on tails 11, 13 and 14, and
    1.9 to 2.0 times on tail 4. The report says the same of thin-airfoil theory: it predicts hinge moments
    "somewhat larger than the experimental values".
-3. **The section value is within 12 % on tail 13** (8.08 % thick, trailing-edge angle 10 deg),
-   at both incidences, and its change with the incidence is 0.86 of the measured change.
+3. **The section value is within 15 % on tail 13** (8.08 % thick, trailing-edge angle 10 deg),
+   at both incidences (unmarked points: 1.12 and 1.15), and its change with the incidence is 0.86 of the measured change.
 4. **The section value fails on tail 11** (Goettingen 409, 12.7 % thick, trailing-edge angle 17
-   to 18 deg): 0.35 to 0.45 of the measured slope, and the change with the incidence has the
+   to 18 deg). It is far from the measurement: 0.35 to 0.45 of the measured slope, and the change with the incidence has the
    wrong sign (+0.0018 against -0.0384). The XFOIL hinge moment of this section stops growing
    between 4.8 and 9.6 deg of flap. This is limit H7 of the plan: the error of XFOIL grows with
    the trailing-edge angle. Here XFOIL is too low; on the NACA 0015 of check 2 it is too high.
@@ -265,19 +269,27 @@ points. This record uses no point of `fcs-sandbox2`; each point is read again fr
 ### The slopes
 
 `C_he` of the craft per degree, least squares over -8 to +8 deg in steps of 2 deg (the main
-number), and the ratio to the measured slope. "Outside" counts the points with the flag
-`outside` (result 6).
+number), and the ratio to the measured slope. The section value has two slopes: (a) all 9
+points; (b) the unmarked points only, the points with no flag `outside` (a slope needs 3 points
+or more). "Marked" counts the points with the flag (result 6). Use (b): a marked point takes
+the end value of a short cell of the table (the lift of the strip is outside the branch of that
+cell, which ends where the XFOIL sweep stopped), not a value of XFOIL at that lift.
 
-| Tail | Incidence | Measured | Section (ratio) | Lattice (ratio) | Outside (of 9) |
-|---|---|---|---|---|---|
-| 4 | 0 | -0.00585 | none | -0.01192 (2.04) | - |
-| 4 | 10 | -0.00646 | none | -0.01199 (1.86) | - |
-| 11 | 0 | -0.01015 | -0.00454 (0.45) | -0.01236 (1.22) | 0 |
-| 11 | 10 | -0.01018 | -0.00352 (0.35) | -0.01240 (1.22) | 1 |
-| 13 | 0 | -0.01033 | -0.01161 (1.12) | -0.01221 (1.18) | 2 |
-| 13 | 10 | -0.00970 | -0.01067 (1.10) | -0.01227 (1.26) | 3 |
-| 14 | 0 | -0.01019 | -0.01249 (1.23) | -0.01135 (1.11) | 4 |
-| 14 | 10 | -0.01163 | -0.01057 (0.91) | -0.01143 (0.98) | 4 |
+| Tail | Incidence | Measured | Section (a), all (ratio) | Section (b), unmarked (ratio) | Lattice (ratio) | Marked (of 9) |
+|---|---|---|---|---|---|---|
+| 4 | 0 | -0.00585 | none | none | -0.01192 (2.04) | - |
+| 4 | 10 | -0.00646 | none | none | -0.01199 (1.86) | - |
+| 11 | 0 | -0.01015 | -0.00454 (0.45) | -0.00454 (0.45) | -0.01236 (1.22) | 0 |
+| 11 | 10 | -0.01018 | -0.00352 (0.35) | -0.00361 (0.35) | -0.01240 (1.22) | 1 (+8) |
+| 13 | 0 | -0.01033 | -0.01161 (1.12) | -0.01160 (1.12) | -0.01221 (1.18) | 2 (+6, +8) |
+| 13 | 10 | -0.00970 | -0.01067 (1.10) | -0.01113 (1.15) | -0.01227 (1.26) | 3 (+4 to +8) |
+| 14 | 0 | -0.01019 | -0.01249 (1.23) | -0.01171 (1.15) | -0.01135 (1.11) | 4 (+2 to +8) |
+| 14 | 10 | -0.01163 | -0.01057 (0.91) | -0.01120 (0.96) | -0.01143 (0.98) | 4 (+2 to +8) |
+
+Each (b) slope uses only the angles of the negative side and 0 to +2 deg where the positive
+side is marked: on tail 14 it is the slope from -8 to 0 deg. A marked point uses a cell with a
+short branch (for example tail 14, flap +4.8 deg, Re 3.4e5: the XFOIL sweep has no point below
+incidence 0).
 
 Over -4 to +4 deg the ratios are (section, lattice): tail 4 at 0: none, 2.19; at 10: none, 1.90.
 Tail 11 at 0: 0.58, 1.20; at 10: 0.23, 1.19. Tail 13 at 0: 1.11, 1.17; at 10: 1.12, 1.28. Tail
@@ -288,6 +300,14 @@ of result 6). The measured curve of tail 14 at 10 deg grows steeper past +4 deg.
 Tail 4: its measured slope is about half that of the other tails, and the lattice is 2 times it.
 The plan form is the first suspect (an elliptic tail with a straight hinge: the elevator chord
 ratio changes along the span), and a rectangle cannot test it.
+
+Tail 11: the section value is far from the measurement. Its slope is 0.45 (incidence 0) and
+0.35 (incidence 10) of the measured slope, and its change with the incidence has the wrong sign
+(+0.0018 against -0.0384 measured). The section is the Goettingen 409, with a trailing-edge
+angle of 17.1 deg over the last 20 % of the chord (18.5 deg at the edge of the fit). This is the
+limit of the design, now seen on a wing: the error of XFOIL grows with the trailing-edge angle.
+The XFOIL hinge moment of this section stops growing between 4.8 and 9.6 deg of flap, and its
+slope with the incidence is small (-0.0004 per degree by the section chord squared at flap 0).
 
 ### The change with the incidence
 
