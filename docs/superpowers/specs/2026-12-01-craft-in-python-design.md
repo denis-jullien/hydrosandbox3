@@ -2248,6 +2248,18 @@ archived to `~/claude-scratch/2026-12-01/python-craft/stage6-sdd/`. The logs of 
 
 ### For Denis first: the merge
 
+**Merged on 2026-12-06.** Denis chose the merge ("ok 1"). `main` moved by fast-forward from
+`6f546ba` to `930d191` (511 commits). The commit after it, `dad8a1f`, moves `FROZEN_AT` to
+`c51749a`: no commit after `c51749a` changed `tests/baseline/typed_crafts.json`. Measured on
+`main` after the merge: `tests/baseline/test_frozen_keys.py`, `tests/test_readme.py` and
+`tests/test_guide.py` 32 passed, 1 deselected; lint clean; the page built again;
+`test-page` 585 passed; `test-studio` 247 passed in 22.9 s. The core tier, the end-to-end tier
+and the reference tiers were not run again: the tree of `main` at the merge is equal to the
+tree of the branch (same tree id), and only the main checkout and its environment were new.
+The worktree and the branch `craft-python` are deleted. The files of stage 4 that were only in
+the worktree are now in `~/claude-scratch/2026-12-01/python-craft/stage4-sdd/`. The steps of
+the look in Zed now name the main checkout. The items below are the record before the merge.
+
 1. **The merge is your decision.** Nothing merges without your word. The plan does not merge.
 2. **A fast-forward is possible.** `main` is at `6f546ba`. It is an ancestor of the branch
    (508 commits after it, read with git).
