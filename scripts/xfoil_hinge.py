@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import atexit
 import functools
+import io
 import os
 import re
 import shutil
@@ -20,7 +21,7 @@ import subprocess
 import tempfile
 import threading
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -78,6 +79,7 @@ def _run(commands: str, folder: str, env: dict[str, str], time_limit_s: float,
         cwd=folder, env=env,
     )
     assert process.stdin is not None and process.stdout is not None
+    stream = cast(io.BufferedReader, process.stdout)
     chunks: list[bytes] = []
     cut = threading.Event()
 
@@ -90,7 +92,7 @@ def _run(commands: str, folder: str, env: dict[str, str], time_limit_s: float,
 
     def read() -> None:
         size = 0
-        while chunk := process.stdout.read1(1 << 16):  # pyright: ignore[reportOptionalMemberAccess]
+        while chunk := stream.read1(1 << 16):
             chunks.append(chunk)
             size += len(chunk)
             if size > output_limit:
