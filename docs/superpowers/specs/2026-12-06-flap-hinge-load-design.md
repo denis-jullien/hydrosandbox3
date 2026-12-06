@@ -1,7 +1,7 @@
 # The flap hinge load: the moment of the water about the hinge of a flap
 
 Date: 2026-12-06. State: approved by Denis ("ok", 2026-12-06); the plan and its bands too.
-BUILT on the branch `flap-hinge-load` (code head 5c0618e) and NOT merged: `main` is at f7176ba
+BUILT on the branch `flap-hinge-load` (code head 5c0618e) and MERGED to `main` on 2026-12-06
 (see "Results (2026-12-06)" at the end). It adds to the simulator design
 `2026-11-19-simulator-design.md` (19.34 "The joint load", 19.36 "The section tables" and "The
 section drag of a strip"). A throw-away spike gave the facts on the tools; its files are in
