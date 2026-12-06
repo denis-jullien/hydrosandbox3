@@ -22,8 +22,35 @@ The flap is `aerosandbox.Airfoil.add_control_surface(deflection=<deg, down posit
 hinge_point_x=<hinge>)`. A positive flap angle of `hs` moves the trailing edge toward the lower
 side, so the two signs are the same; the script checks it with `cl` and stops when it fails.
 
-It prints, for each table and setting, the smallest confidence of all cells and of the cells at
-the flap node nearest 0, and the ends of the sweep that are open. The rules are in the package
+A table with a hinge has the hinge value too (`ch`, `ch_cl`): XFOIL makes it, one process for each
+sweep of the incidence at one setting, flap node and Reynolds node (`scripts/xfoil_hinge.py`; no
+screen opens). The sweeps of one table run at the same time in threads: the cores of the machine
+less 2, 12 at most. XFOIL (`xfoil`) and the C compiler (`cc`) are programs of the system; the
+script needs them only for a job with a hinge, and it stops at the start, with their names,
+when one is missing. Rules of the hinge value:
+
+- The coordinates of a sweep are the coordinates that NeuralFoil gets for that flap angle
+  (`flap_shape`), so the lift, the drag and the hinge moment of a table are of one shape.
+- The hinge point given to XFOIL is `(hinge, y)`: `y` is the camber line of the section with no
+  flap at the hinge place, for each flap angle. Aerosandbox turns the aft part about a point of
+  the lower side for a positive angle and of the upper side for a negative angle, so the point of
+  the turn is two points. A flap has one hinge axis, and the hinge axis of XFOIL is on the mean
+  surface.
+- A point that did not converge is a hole. A hole between two converged points of its sweep gets
+  the value on the line between them in the incidence (`fill_holes`), and the table counts them
+  (`ch_filled`). A hole at an end of a sweep stays a hole. Nothing is extrapolated. A sweep
+  with fewer than `LEAST_POINTS` converged points is an empty cell: all NaN, no failure, and the
+  table counts it (`ch_empty`). The job fails only when, for a setting, no cell of the flap node
+  nearest 0 has a value; the message names the section and the setting.
+- XFOIL is killed at a line with NaN, after 3 failed points in a row, at the output limit and at
+  the time limit (`scripts/xfoil_hinge.py`); the points not reached are holes.
+- `ch_cl_gap` is the largest `abs(ch_cl - cl)` from -5 to +5 deg. The script prints it and the
+  largest value over the whole range with its cell.
+
+It prints, for each table: the time, the count of holes filled, the count of holes left in `ch`,
+and the largest `abs(ch_cl - cl)` with its cell. It prints, for each table and setting, the
+smallest confidence of all cells and of the cells at the flap node nearest 0, and the ends of
+the sweep that are open. The rules are in the package
 (`hydrosandbox.definition.section_table`) beside `TABLE_MAKER_VERSION`: raise the version when
 this script or a rule changes. Each table has the tool text `TABLE_TOOL`; the script stops before
 it makes a table when the installed NeuralFoil and aerosandbox are not the versions of that text
@@ -33,15 +60,23 @@ dependency of `src/` or `tests/`.
 
 import argparse
 import math
+import os
+import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import aerosandbox as asb  # pyright: ignore[reportMissingImports]
 import neuralfoil  # pyright: ignore[reportMissingImports]
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # the runner of XFOIL is beside this file
+import xfoil_hinge
+
 import hydrosandbox as hs
 from hydrosandbox.definition.section_table import (
+    HINGE_TOOL,
     SETTINGS,
     TABLE_ALPHA_DEG,
     TABLE_FREE_XTR,
@@ -51,8 +86,23 @@ from hydrosandbox.definition.section_table import (
     table_re_axis,
 )
 from hydrosandbox.solver.drag_tables import branch_of
-from hydrosandbox.solver.table_jobs import TableJob, keep_table, kept_table, read_jobs
+from hydrosandbox.solver.table_jobs import (
+    TableJob,
+    keep_table,
+    kept_table,
+    read_jobs,
+)
 from hydrosandbox.store import Store
+
+MAX_WORKERS = 12
+"""The most XFOIL processes at the same time (the cores of the machine)."""
+
+LEAST_POINTS = 5
+"""A sweep with fewer converged points is an empty cell (all NaN)."""
+
+GAP_ALPHA_DEG = 5.0
+"""`ch_cl_gap` is taken over the incidences from `-GAP_ALPHA_DEG` to `GAP_ALPHA_DEG`."""
+"""The least count of converged points of one sweep of the hinge value (a call of the plan)."""
 
 
 def installed_tool() -> str:
@@ -68,16 +118,123 @@ def selig(airfoil: hs.Airfoil) -> np.ndarray:
     return np.vstack([upper[::-1], lower[1:]])
 
 
-def aero(airfoil: hs.Airfoil, hinge: float | None, flap_rad: float, re: float, xtr: float,
-         n_crit: float):
+def flap_shape(airfoil: hs.Airfoil, hinge: float | None, flap_rad: float) -> asb.Airfoil:
+    """The section with the flap turned by `flap_rad` (positive: trailing edge toward the lower
+    side). NeuralFoil and XFOIL both get these coordinates."""
     shape = asb.Airfoil(name=airfoil.name, coordinates=selig(airfoil))
     if hinge is not None and flap_rad != 0.0:
         shape = shape.add_control_surface(deflection=math.degrees(flap_rad), hinge_point_x=hinge)
+    return shape
+
+
+def aero(airfoil: hs.Airfoil, hinge: float | None, flap_rad: float, re: float, xtr: float,
+         n_crit: float):
+    shape = flap_shape(airfoil, hinge, flap_rad)
     out = neuralfoil.get_aero_from_airfoil(
         shape, TABLE_ALPHA_DEG, re, n_crit=n_crit, xtr_upper=xtr, xtr_lower=xtr,
         model_size=TABLE_MODEL,
     )
     return {k: np.asarray(out[k], float) for k in ("CL", "CD", "CM", "analysis_confidence")}
+
+
+def fill_holes(alpha_deg: np.ndarray, values: np.ndarray) -> tuple[np.ndarray, int]:
+    """`values` with each hole (NaN) between two converged points on the line between them in
+    `alpha_deg`, and the count of the holes that were filled. A hole at an end of the sweep stays
+    a hole. `alpha_deg` is increasing."""
+    values = np.asarray(values, float)
+    alpha = np.asarray(alpha_deg, float)
+    good = np.isfinite(values)
+    if not good.any():
+        return values.copy(), 0
+    first, last = np.flatnonzero(good)[[0, -1]]
+    inside = ~good & (np.arange(values.size) > first) & (np.arange(values.size) < last)
+    filled = values.copy()
+    filled[inside] = np.interp(alpha[inside], alpha[good], values[good])
+    return filled, int(inside.sum())
+
+
+class _Sweep(NamedTuple):
+    ch: np.ndarray
+    cl: np.ndarray
+    filled: int
+    version: str
+    killed: bool
+    cell: str
+    empty: bool
+
+
+def _hinge_sweep(job: TableJob, flap: float, re: float, setting: str) -> _Sweep:
+    """One sweep of XFOIL at one flap angle, Reynolds number and setting, holes filled. A sweep
+    with fewer than `LEAST_POINTS` converged points is an empty cell: all NaN."""
+    assert job.hinge_x_over_c is not None
+    hinge = job.hinge_x_over_c
+    shape = flap_shape(job.airfoil, hinge, flap)
+    point = (hinge, float(flap_shape(job.airfoil, hinge, 0.0).local_camber(hinge)))
+    xtr = TABLE_FREE_XTR if setting == "free" else job.trip_x_over_c
+    sweep = xfoil_hinge.hinge_sweep(np.asarray(shape.coordinates, float), point, TABLE_ALPHA_DEG,
+                                    re, job.n_crit, xtr)
+    cell = f"{setting}, flap {math.degrees(flap):g} deg, Re {re:.4g}"
+    if int(np.isfinite(sweep.ch).sum()) < LEAST_POINTS:  # an empty cell: no value at all
+        nothing = np.full(TABLE_ALPHA_DEG.shape, np.nan)
+        return _Sweep(nothing, nothing.copy(), 0, sweep.version, sweep.killed, cell, True)
+    ch, filled = fill_holes(TABLE_ALPHA_DEG, sweep.ch)
+    cl, _ = fill_holes(TABLE_ALPHA_DEG, sweep.cl)
+    return _Sweep(ch, cl, filled, sweep.version, sweep.killed, cell, False)
+
+
+def largest_gap(ch_cl: np.ndarray, cl: np.ndarray,
+                limit_deg: float | None = None) -> tuple[float, tuple[int, ...] | None]:
+    """The largest `abs(ch_cl - cl)` over the points that have both, and its index. With
+    `limit_deg`, only the points with an incidence from `-limit_deg` to `limit_deg`. NaN and None
+    when no point has both."""
+    difference = np.abs(ch_cl - cl)
+    if limit_deg is not None:
+        difference = np.where(np.abs(TABLE_ALPHA_DEG) <= limit_deg, difference, np.nan)
+    difference[~np.isfinite(difference)] = -1.0
+    at = np.unravel_index(int(np.argmax(difference)), difference.shape)
+    if difference[at] < 0.0:
+        return float("nan"), None
+    return float(difference[at]), tuple(int(i) for i in at)
+
+
+def hinge_value(job: TableJob, flaps: np.ndarray, re: np.ndarray) -> dict[str, Any]:
+    """The fields of the hinge value of `job` (the arguments of `hs.SectionTable` but
+    `ch_cl_gap`, which needs `cl`): the sweeps run in threads, one XFOIL process each. Stop with
+    the names of the programs when XFOIL or the C compiler is missing."""
+    xfoil_hinge.programs()
+    shape = (len(SETTINGS), flaps.size, re.size, TABLE_ALPHA_DEG.size)
+    ch, ch_cl = np.full(shape, np.nan), np.full(shape, np.nan)
+    cells = [(s, f, r) for s in range(len(SETTINGS)) for f in range(flaps.size)
+             for r in range(re.size)]
+    workers = max(1, min(MAX_WORKERS, (os.cpu_count() or 1) - 2))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(_hinge_sweep, job, float(flaps[f]), float(re[r]), SETTINGS[s])
+                   for s, f, r in cells]
+        try:
+            sweeps = [future.result() for future in futures]
+        except BaseException:
+            pool.shutdown(wait=True, cancel_futures=True)
+            raise
+    for (s, f, r), sweep in zip(cells, sweeps, strict=True):
+        ch[s, f, r], ch_cl[s, f, r] = sweep.ch, sweep.cl
+    versions = {sweep.version for sweep in sweeps}
+    if len(versions) != 1 or "" in versions:
+        raise SystemExit(f"XFOIL printed no one version text: {sorted(versions)}")
+    near = int(np.argmin(np.abs(flaps)))
+    for s, setting in enumerate(SETTINGS):
+        if all(sweep.empty for (cs, f, _), sweep in zip(cells, sweeps, strict=True)
+               if cs == s and f == near):
+            raise SystemExit(
+                f"the section {job.airfoil.name} ({job.section}), setting {setting}: no sweep at "
+                f"the flap node nearest 0 ({math.degrees(flaps[near]):g} deg) has a value"
+            )
+    cut = [sweep.cell for sweep in sweeps if sweep.killed]
+    if cut:
+        print(f"  {job.airfoil.name}: {len(cut)} of {len(sweeps)} sweeps ended by a kill "
+              f"(cap, time limit, NaN or failed points): {'; '.join(cut)}", flush=True)
+    return {"ch": ch, "ch_cl": ch_cl, "hinge_tool": f"{HINGE_TOOL}, {versions.pop()}",
+            "ch_filled": sum(sweep.filled for sweep in sweeps),
+            "ch_empty": sum(sweep.empty for sweep in sweeps)}
 
 
 def make_table(job: TableJob) -> hs.SectionTable:
@@ -107,11 +264,16 @@ def make_table(job: TableJob) -> hs.SectionTable:
                 f"{zero[at]:.4f} at flap 0: a positive flap angle must give more lift (the sign "
                 "of the flap of aerosandbox is not the sign of hs)"
             )
+    hinge_fields: dict[str, Any] = {}
+    if hinge is not None:
+        hinge_fields = hinge_value(job, flaps, re)
+        hinge_fields["ch_cl_gap"] = largest_gap(hinge_fields["ch_cl"], arrays["cl"],
+                                                GAP_ALPHA_DEG)[0]
     return hs.SectionTable(
         section=job.section, name=airfoil.name, hinge_x_over_c=hinge,
         tool=TABLE_TOOL, n_crit=n_crit,
         trip_x_over_c=job.trip_x_over_c, alpha_deg=TABLE_ALPHA_DEG, re=re, flap_rad=flaps,
-        **arrays,
+        **arrays, **hinge_fields,
     )
 
 
@@ -129,6 +291,8 @@ def main() -> None:
     folder, jobs = read_jobs(args.jobs)
     store = Store(folder)
     print(f"{len(jobs)} jobs, store {folder}")
+    if any(job.hinge_x_over_c is not None and kept_table(store, job) is None for job in jobs):
+        xfoil_hinge.programs()
     for job in jobs:
         if kept_table(store, job) is not None:
             print(f"{job.key} {job.airfoil.name}: kept already")
@@ -140,6 +304,19 @@ def main() -> None:
               f"Re {table.re[0]:.4g}..{table.re[-1]:.4g} ({table.re.size}), "
               f"flap nodes {table.flap_rad.size}, digest {table.digest}, "
               f"{time.perf_counter() - start:.1f} s")
+        if table.ch is not None and table.ch_cl is not None:
+            _, at = largest_gap(table.ch_cl, table.cl)
+            whole = largest_gap(table.ch_cl, table.cl)[0]
+            cell = "no cell" if at is None else (
+                f"setting {SETTINGS[at[0]]}, flap {math.degrees(table.flap_rad[at[1]]):g} deg, "
+                f"Re {table.re[at[2]]:.4g}, incidence {table.alpha_deg[at[3]]:g} deg")
+            print(f"  hinge value: {table.ch_filled} holes filled, "
+                  f"{int(np.isnan(table.ch).sum())} left, {table.ch_empty} empty cells; "
+                  f"largest |ch_cl - cl| {table.ch_cl_gap:.4f} within {GAP_ALPHA_DEG:g} deg, "
+                  f"{whole:.4f} over the whole range at {cell}")
+            for s_i, f_i, r_i in zip(*np.nonzero(np.isnan(table.ch).all(axis=-1)), strict=True):
+                print(f"  empty cell: {SETTINGS[s_i]}, flap "
+                      f"{math.degrees(table.flap_rad[f_i]):g} deg, Re {table.re[r_i]:.4g}")
         for setting in SETTINGS:
             branch = branch_of(table, setting)
             near = int(np.argmin(abs(table.flap_rad)))

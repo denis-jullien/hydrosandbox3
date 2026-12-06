@@ -12,9 +12,12 @@ The key of a table (`TableJob.key`) is the hash of: the kind, the version of the
 (`TABLE_MAKER_VERSION`, raised by hand; not the code id: design 6.6), `section_id` of the
 airfoil, the hinge (None: no flap), the flap range (the travel of the flaps; None: no flap), the
 Reynolds range (the two integers `k` of the grid below) and the two transition settings
-(`TABLE_N_CRIT`, `TABLE_TRIP`). The viscosity and the speed range enter through the Reynolds
-range only. `Solve.transition` is not in the key: a table holds the two settings. The name of the
-airfoil is not in the key: the build gives a kept table the name of the airfoil of its craft.
+(`TABLE_N_CRIT`, `TABLE_TRIP`). A job with a hinge has the version of the hinge value
+(`HINGE_MAKER_VERSION`) at the end of the key; a job with no hinge has nothing there, so its key
+is the key of the form with no hinge value. The viscosity and the speed range enter through the
+Reynolds range only. `Solve.transition` is not in the key: a table holds the two settings. The
+name of the airfoil is not in the key: the build gives a kept table the name of the airfoil of
+its craft.
 
 The Reynolds range of a table: from `0.8 U_low c_min / nu` to `1.25 U_high c_max / nu` (the
 margins of the maker of today), `U` the speed range of the solve, `c` the chords of the strips
@@ -64,6 +67,8 @@ from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.parts import Foil, flap_hinge, travel_of
 from hydrosandbox.definition.section_table import (
+    HINGE_MAKER_VERSION,
+    HINGE_TOOL,
     TABLE_ALPHA_DEG,
     TABLE_MAKER_VERSION,
     TABLE_N_CRIT,
@@ -147,6 +152,8 @@ class TableJob:
     - `parts`: the names of the parts that read the table (for a person; not in the key).
     - `n_crit`, `trip_x_over_c`: the two transition settings of the maker.
     - `maker_version`: the version of the maker.
+    - `hinge_version`: the version of the hinge value (`HINGE_MAKER_VERSION`). None when the
+      hinge is None. A job with a hinge and no version takes `HINGE_MAKER_VERSION`.
     - `key`: the key of the table in the store (module docstring), made from the other fields
       but `parts`.
 
@@ -162,6 +169,7 @@ class TableJob:
     n_crit: float = TABLE_N_CRIT
     trip_x_over_c: float = TABLE_TRIP
     maker_version: int = TABLE_MAKER_VERSION
+    hinge_version: int | None = None
     key: str = field(init=False)
 
     def __post_init__(self) -> None:
@@ -196,16 +204,25 @@ class TableJob:
                     data={"field": "re_grid", "value": repr(self.re_grid)},
                 )
             object.__setattr__(self, "re_grid", cast(tuple[int, int], grid))
+        if self.hinge_x_over_c is None and self.hinge_version is not None:
+            raise InvalidDefinition(f"{owner}: a job with no hinge has no hinge_version",
+                                    data={"hinge_version": self.hinge_version})
+        if self.hinge_x_over_c is not None:
+            object.__setattr__(self, "hinge_version", int(
+                HINGE_MAKER_VERSION if self.hinge_version is None else self.hinge_version))
         object.__setattr__(self, "parts", tuple(self.parts))
         object.__setattr__(self, "n_crit", float(self.n_crit))
         object.__setattr__(self, "trip_x_over_c", float(self.trip_x_over_c))
         reynolds = (list(self.re_range) if self.re_grid is None
                     else {"grid": list(self.re_grid)})
-        object.__setattr__(self, "key", key_of(
+        parts = [
             KIND, int(self.maker_version), self.section, self.hinge_x_over_c,
             None if self.flap_range_rad is None else list(self.flap_range_rad),
             reynolds, self.n_crit, self.trip_x_over_c,
-        ))
+        ]
+        if self.hinge_version is not None:
+            parts.append(self.hinge_version)
+        object.__setattr__(self, "key", key_of(*parts))
 
     @property
     def section(self) -> str:
@@ -225,8 +242,9 @@ class TableJob:
 
 
 def job_document(job: TableJob) -> dict[str, Any]:
-    """The job as JSON data (`job_from_document` reads it back)."""
-    return {
+    """The job as JSON data (`job_from_document` reads it back). A job with no hinge has no
+    `hinge_version` in it."""
+    doc: dict[str, Any] = {
         "key": job.key,
         "section": job.section,
         "name": job.airfoil.name,
@@ -241,6 +259,9 @@ def job_document(job: TableJob) -> dict[str, Any]:
         "trip_x_over_c": job.trip_x_over_c,
         "maker_version": job.maker_version,
     }
+    if job.hinge_version is not None:
+        doc["hinge_version"] = job.hinge_version
+    return doc
 
 
 def job_from_document(doc: Mapping[str, Any], where: str) -> TableJob:
@@ -258,6 +279,7 @@ def job_from_document(doc: Mapping[str, Any], where: str) -> TableJob:
             n_crit=doc["n_crit"],
             trip_x_over_c=doc["trip_x_over_c"],
             maker_version=doc["maker_version"],
+            hinge_version=doc.get("hinge_version"),
         )
     except (KeyError, IndexError, TypeError) as error:
         raise InvalidDefinition(f"table job {where}: a field is missing or wrong ({error!r})",
@@ -362,7 +384,8 @@ def _mismatch(job: TableJob, table: SectionTable) -> str | None:
     airfoil points), the hinge, `n_crit` and the trip, the tool text (`TABLE_TOOL`), the
     incidence axis (`TABLE_ALPHA_DEG`), the Reynolds axis (`table_re_axis` of the Reynolds range
     of the job) and the flap axis (`table_flap_axis` of the flap range of the job; the one value
-    0.0 for a job with no hinge). The name of the airfoil is not compared: it is not in the key
+    0.0 for a job with no hinge) and, for a job with a hinge, the hinge tool (`HINGE_TOOL`). The
+    name of the airfoil is not compared: it is not in the key
     (`kept_solve` gives a kept table the name of the airfoil of the craft)."""
     if table.section != job.section:
         return f"the section is {table.section}, the key is of the section {job.section}"
@@ -373,6 +396,8 @@ def _mismatch(job: TableJob, table: SectionTable) -> str | None:
                 f"n_crit {job.n_crit:g} and trip {job.trip_x_over_c:g}")
     if table.tool != TABLE_TOOL:
         return f"the tool is {table.tool!r}, the maker of the key is {TABLE_TOOL!r}"
+    if job.hinge_version is not None and not (table.hinge_tool or "").startswith(HINGE_TOOL):
+        return f"the hinge tool is {table.hinge_tool!r}, the maker of the key is {HINGE_TOOL!r}"
     flaps = (np.zeros(1) if job.flap_range_rad is None
              else table_flap_axis(job.flap_range_rad))
     for word, have, want in (("incidence axis alpha_deg", table.alpha_deg, TABLE_ALPHA_DEG),

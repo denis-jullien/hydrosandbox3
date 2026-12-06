@@ -60,6 +60,20 @@ in `TABLE_TOOL`, and raise this version by 1. The maker refuses to start when th
 versions are not those of `TABLE_TOOL`. A kept table of an older version is not read: its key
 is another key."""
 
+HINGE_MAKER_VERSION: Final = 1
+"""The version of the hinge value of a table, a number raised by hand. It is in the key of a
+table with a hinge (`hydrosandbox.solver.table_jobs`) and not in the key of a table with no hinge.
+`TABLE_MAKER_VERSION` is not changed by the hinge value.
+
+Raise it by 1 when a change can change `ch` or `ch_cl` of a table: the code of
+`scripts/xfoil_hinge.py`, the hinge point or the rules of the holes in `scripts/make_tables.py`, or
+the settings of XFOIL."""
+
+HINGE_TOOL: Final = "scripts/xfoil_hinge.py"
+"""The name of the tool of the hinge value. The text `SectionTable.hinge_tool` is this name, a
+comma and the version that XFOIL prints (for example `scripts/xfoil_hinge.py, XFOIL Version
+6.99`)."""
+
 TABLE_TOOL: Final = "scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10"
 """The tool text of a made table (`SectionTable.tool`): the maker, the NeuralFoil version and
 model, and the aerosandbox version (the two versions of `pixi.lock`). The maker writes it in each
@@ -111,6 +125,11 @@ _AXIS_TOL = 1e-6
 """A relative tolerance on the step of an axis that must be uniform."""
 
 _ARRAYS = ("alpha_deg", "re", "flap_rad", "cl", "cd", "cm", "confidence")
+_HINGE_ARRAYS = ("ch", "ch_cl")
+_HINGE_FIELDS = (*_HINGE_ARRAYS, "hinge_tool", "ch_filled", "ch_empty", "ch_cl_gap")
+REMAKE_COMMAND: Final = "pixi run -e tables make-tables"
+"""The command that makes the tables of a jobs file (the task of the pixi environment
+`tables`)."""
 
 
 def section_id(airfoil: Airfoil) -> str:
@@ -182,6 +201,19 @@ class SectionTable:
     - `cl`, `cd`, `cm`, `confidence`: each `(2, F, R, A)`, the first axis in the order of
       `SETTINGS`. The arrays are read-only.
 
+    A table with a hinge has these fields too, and a table with no hinge has them all as None:
+
+    - `ch (2, F, R, A)`: the hinge-moment coefficient about the hinge, by `1/2 rho V^2 c^2`. It
+      is positive in the direction of a positive flap angle. NaN at a point with no value.
+    - `ch_cl (2, F, R, A)`: the lift coefficient of the hinge tool at the same point.
+    - `hinge_tool`: the text of the tool (`HINGE_TOOL` and the version of XFOIL).
+    - `ch_filled`: the count of the points that the maker filled between two converged points.
+    - `ch_empty`: the count of empty cells: a sweep (one setting, flap node and Reynolds node)
+      with too few converged points is all NaN in `ch` and `ch_cl`. A reading of the table uses
+      the nearest cell of the flap axis and gives a health line.
+    - `ch_cl_gap`: the largest `abs(ch_cl - cl)` over the points that have both and an incidence
+      from -5 to +5 deg (the check of the lift).
+
     `digest` is a short fingerprint of all the fields.
     """
 
@@ -198,6 +230,12 @@ class SectionTable:
     cd: NDArray[np.float64]
     cm: NDArray[np.float64]
     confidence: NDArray[np.float64]
+    ch: NDArray[np.float64] | None = None
+    ch_cl: NDArray[np.float64] | None = None
+    hinge_tool: str | None = None
+    ch_filled: int | None = None
+    ch_empty: int | None = None
+    ch_cl_gap: float | None = None
 
     def __post_init__(self) -> None:
         for name in ("alpha_deg", "re", "flap_rad"):
@@ -216,6 +254,34 @@ class SectionTable:
         shape = (len(SETTINGS), self.flap_rad.size, self.re.size, self.alpha_deg.size)
         for name in ("cl", "cd", "cm", "confidence"):
             object.__setattr__(self, name, _frozen(getattr(self, name), shape))
+        self._check_hinge_value(shape)
+
+    def _check_hinge_value(self, shape: tuple[int, ...]) -> None:
+        """Check that the hinge value is there when the table has a hinge, and only then."""
+        given = [name for name in _HINGE_FIELDS if getattr(self, name) is not None]
+        if self.hinge_x_over_c is None:
+            if given:
+                raise InvalidDefinition(
+                    f"section table: a table with no hinge has no hinge value, but it has "
+                    f"{', '.join(given)}",
+                    data={"fields": given},
+                )
+            return
+        missing = [name for name in _HINGE_FIELDS if name not in given]
+        if missing:
+            raise InvalidDefinition(
+                f"section table: a table with a hinge needs the hinge value, {', '.join(missing)} "
+                "is missing; scripts/make_tables.py makes it "
+                f"({REMAKE_COMMAND} <jobs file>)",
+                data={"missing": missing},
+            )
+        for name in _HINGE_ARRAYS:
+            object.__setattr__(self, name, _frozen(getattr(self, name), shape))
+        assert self.ch_filled is not None and self.ch_empty is not None
+        assert self.ch_cl_gap is not None
+        object.__setattr__(self, "ch_filled", int(self.ch_filled))
+        object.__setattr__(self, "ch_empty", int(self.ch_empty))
+        object.__setattr__(self, "ch_cl_gap", float(self.ch_cl_gap))
 
     @property
     def digest(self) -> str:
@@ -240,12 +306,32 @@ class SectionTable:
             array: NDArray[np.float64] = getattr(self, name)
             sha.update(struct.pack(f"<q{array.ndim}q", array.ndim, *array.shape))
             sha.update(np.ascontiguousarray(array, dtype="<f8").tobytes())
+        if self.ch is not None and self.ch_cl is not None:
+            # A marker byte first: no table of the old form can give the same bytes. A NaN is
+            # the one NaN of NumPy, so the hash does not depend on the bits of a NaN.
+            sha.update(b"H")
+            text(self.hinge_tool or "")
+            sha.update(struct.pack("<qq", self.ch_filled or 0, self.ch_empty or 0))
+            number(self.ch_cl_gap)
+            for array in (self.ch, self.ch_cl):
+                sha.update(struct.pack(f"<q{array.ndim}q", array.ndim, *array.shape))
+                clean = np.where(np.isnan(array), np.nan, array)
+                sha.update(np.ascontiguousarray(clean, dtype="<f8").tobytes())
         return sha.hexdigest()[:16]
 
     def file_arrays(self) -> dict[str, Any]:
         """The arrays of the file of the table, by name: `read` reads them. A text is a 0-d
         array of text; a hinge of None is NaN."""
         hinge = np.nan if self.hinge_x_over_c is None else self.hinge_x_over_c
+        hinge_value: dict[str, Any] = {}
+        if self.ch is not None:
+            hinge_value = {
+                "ch": self.ch, "ch_cl": self.ch_cl,
+                "hinge_tool": np.asarray(self.hinge_tool),
+                "ch_filled": np.asarray(self.ch_filled),
+                "ch_empty": np.asarray(self.ch_empty),
+                "ch_cl_gap": np.asarray(self.ch_cl_gap),
+            }
         return {
             "section": np.asarray(self.section),
             "name": np.asarray(self.name),
@@ -254,6 +340,7 @@ class SectionTable:
             "n_crit": np.asarray(self.n_crit),
             "trip_x_over_c": np.asarray(self.trip_x_over_c),
             **{name: getattr(self, name) for name in _ARRAYS},
+            **hinge_value,
         }
 
     def write(self, path: Path) -> None:
@@ -266,6 +353,21 @@ class SectionTable:
         when the axis `re` is not uniform in `log10` or the axis `flap_rad` is not uniform (a
         branch reads them by index); the message names `where`."""
         hinge = float(arrays["hinge_x_over_c"])
+        hinge_value: dict[str, Any] = {}
+        if not np.isnan(hinge) and "ch" not in arrays:
+            raise InvalidDefinition(
+                f"section table {where}: the file has a hinge and no hinge value (a file of the "
+                f"old form); make the table again with `{REMAKE_COMMAND} <jobs file>`",
+                data={"path": where},
+            )
+        if "ch" in arrays:
+            hinge_value = {
+                "ch": arrays["ch"], "ch_cl": arrays["ch_cl"],
+                "hinge_tool": str(arrays["hinge_tool"]),
+                "ch_filled": int(arrays["ch_filled"]),
+                "ch_empty": int(arrays["ch_empty"]),
+                "ch_cl_gap": float(arrays["ch_cl_gap"]),
+            }
         table = cls(
             section=str(arrays["section"]),
             name=str(arrays["name"]),
@@ -274,6 +376,7 @@ class SectionTable:
             n_crit=float(arrays["n_crit"]),
             trip_x_over_c=float(arrays["trip_x_over_c"]),
             **{name: arrays[name] for name in _ARRAYS},
+            **hinge_value,
         )
         for name, axis in (("re", np.log10(table.re)), ("flap_rad", table.flap_rad)):
             if uniform_step(axis) is None:

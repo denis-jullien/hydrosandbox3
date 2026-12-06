@@ -22,6 +22,7 @@ from table_fixture import make_table
 
 import hydrosandbox as hs
 from hydrosandbox.definition.section_table import (
+    HINGE_MAKER_VERSION,
     SETTINGS,
     TABLE_ALPHA_DEG,
     TABLE_FLAP_STEP_DEG,
@@ -150,6 +151,27 @@ def test_the_key_changes_with_each_input_and_not_with_the_parts():
     assert base.key not in keys and len(set(keys)) == len(keys)
     assert _job(parts=("a", "b")).key == base.key
     assert len(base.key) == 16 and base.section == hs.section_id(NACA4412)
+
+
+def test_the_key_of_a_job_with_no_hinge_does_not_change():
+    # Pinned from the tree before the hinge value (a table with no hinge keeps its key).
+    grid = re_grid(1e5, 1e6)
+    job = TableJob(NACA0012, None, None, grid_re_range(grid), re_grid=grid)
+    assert job.key == "d74643ac10ff1212"
+    assert job.hinge_version is None and "hinge_version" not in job_document(job)
+    with pytest.raises(hs.InvalidDefinition, match="no hinge_version"):
+        _job(hinge_x_over_c=None, flap_range_rad=None, hinge_version=1)
+
+
+def test_the_key_of_a_job_with_a_hinge_has_the_hinge_version():
+    grid = re_grid(1e5, 1e6)
+    job = TableJob(NACA4412, 0.7, (-0.2, 0.2), grid_re_range(grid), re_grid=grid)
+    assert job.hinge_version == HINGE_MAKER_VERSION == 1
+    assert job.key == "3f909b4d3fbd2669"
+    assert job.key != "9632f32fa8486df4"  # the key of the job before the hinge value
+    assert _job(hinge_version=HINGE_MAKER_VERSION + 1).key != _job().key
+    assert job_document(job)["hinge_version"] == 1
+    assert job_from_document(job_document(job), "test") == job
 
 
 def test_a_job_has_a_hinge_and_a_flap_range_or_neither():

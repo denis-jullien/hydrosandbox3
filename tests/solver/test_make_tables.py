@@ -13,6 +13,8 @@ today, with one field changed by ruling M1 of the fix round: the tool text is no
 """
 
 import dataclasses
+import importlib.util
+import os
 import shlex
 import subprocess
 import sys
@@ -30,6 +32,12 @@ from hydrosandbox.store import Store
 pytestmark = pytest.mark.tables
 
 ROOT = Path(__file__).parents[2]
+SCRIPT = ROOT / "scripts" / "make_tables.py"
+sys.path.insert(0, str(SCRIPT.parent))
+_spec = importlib.util.spec_from_file_location("make_tables", SCRIPT)
+assert _spec is not None and _spec.loader is not None
+make_tables = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(make_tables)
 TODAY = ROOT / "tests" / "data" / "crafts" / "minipoc_typed" / "tables"
 
 
@@ -133,3 +141,64 @@ def test_the_minipoc_craft_file_with_its_own_solve_end_to_end(tmp_path):
     drag = np.asarray(result.loads.of(craft.part("front_foil", hs.Foil)).strip_drag_n)
     # The section drag of each strip opposes the forward motion (+x forward): not zero, aft.
     assert drag.shape[-1] == 3 and np.all(drag[..., 0] < 0.0)
+
+
+def test_the_script_fills_a_hole_between_two_points_and_counts_it():
+    alpha = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+    values, count = make_tables.fill_holes(alpha, np.array([1.0, np.nan, 3.0, np.nan, np.nan]))
+    assert np.array_equal(values, [1.0, 2.0, 3.0, np.nan, np.nan], equal_nan=True) and count == 1
+    # A hole at the start stays, and the points are not on a uniform axis.
+    values, count = make_tables.fill_holes(np.array([0.0, 1.0, 3.0, 4.0]),
+                                           np.array([np.nan, 1.0, np.nan, 5.0]))
+    assert np.allclose(values, [np.nan, 1.0, 11 / 3, 5.0], equal_nan=True) and count == 1
+    values, count = make_tables.fill_holes(alpha, np.full(5, np.nan))
+    assert np.isnan(values).all() and count == 0
+
+
+def _fake_sweeps(monkeypatch, converged):
+    """Make `hinge_sweep` give `converged(flap_deg, re, setting)` converged points (the rest NaN)."""
+    def sweep(coordinates, hinge, alpha, re, n_crit, xtr, **_kwargs):
+        count = converged(re, xtr)
+        values = np.full(alpha.size, np.nan)
+        values[:count] = 0.1
+        return make_tables.xfoil_hinge.HingeSweep(values, values.copy(), "XFOIL Version 6.99")
+
+    monkeypatch.setattr(make_tables.xfoil_hinge, "hinge_sweep", sweep)
+    monkeypatch.setattr(make_tables.xfoil_hinge, "programs", lambda: None)
+
+
+def test_a_sweep_with_too_few_points_is_an_empty_cell_that_the_table_counts(monkeypatch):
+    job = TableJob(hs.Airfoil.naca4("4412"), 0.75, (-0.1, 0.1), (3e5, 1e6))
+    # Four converged points (the least is 5) at the highest Reynolds node: an empty cell.
+    top = make_tables.table_re_axis(*job.re_range)[-1]
+    _fake_sweeps(monkeypatch, lambda re, xtr: 4 if re == top else 20)
+    table = make_tables.make_table(job)
+    assert table.ch is not None and table.ch_empty == 2 * table.flap_rad.size  # two settings
+    assert np.isnan(table.ch[:, :, -1]).all() and np.isnan(table.ch_cl[:, :, -1]).all()
+    assert np.isfinite(table.ch[:, :, 0, :20]).all()
+
+
+def test_a_setting_with_no_value_at_the_flap_node_nearest_zero_fails_the_job(monkeypatch):
+    job = TableJob(hs.Airfoil.naca4("4412"), 0.75, (-0.1, 0.1), (3e5, 1e6))
+    _fake_sweeps(monkeypatch, lambda re, xtr: 0 if xtr == job.trip_x_over_c else 20)
+    with pytest.raises(SystemExit) as error:
+        make_tables.make_table(job)
+    text = str(error.value)
+    assert "NACA 4412" in text and job.section in text and "tripped" in text
+    assert "free" not in text
+
+
+def test_a_job_with_no_hinge_needs_no_xfoil(tmp_path):
+    job = TableJob(hs.Airfoil.naca4("0012"), None, None, (3e5, 1e6))
+    jobs_file = write_jobs([job], tmp_path)
+    # An empty PATH: no `xfoil` and no `cc`. The script gets the Python of this run by its path.
+    subprocess.run([sys.executable, str(SCRIPT), str(jobs_file)], check=True, cwd=ROOT,
+                   env={**os.environ, "PATH": ""})
+    table = kept_table(Store(tmp_path), job)
+    assert table is not None and table.ch is None and table.hinge_x_over_c is None
+    # With a hinge the same run stops and names the programs.
+    hinged = TableJob(hs.Airfoil.naca4("4412"), 0.75, (-0.1, 0.1), (3e5, 1e6))
+    done = subprocess.run([sys.executable, str(SCRIPT), str(write_jobs([hinged], tmp_path))],
+                          check=False, cwd=ROOT, env={**os.environ, "PATH": ""},
+                          capture_output=True, text=True)
+    assert done.returncode != 0 and "xfoil" in done.stderr and "cc" in done.stderr
