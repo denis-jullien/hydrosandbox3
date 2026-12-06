@@ -113,7 +113,7 @@ neuralfoil = "==0.3.3"   # the version that installs with Python 3.14
 # pixi run -e tables make-tables <jobs file>: makes the jobs of the file and keeps the tables.
 make-tables = "python scripts/make_tables.py"
 # The test of the maker (mark `tables`; deselected in the default environment).
-test-tables = "pytest -q -m tables tests/solver/test_make_tables.py"
+test-tables = "pytest -q -m tables tests/solver/test_make_tables.py tests/solver/test_xfoil_hinge.py"
 
 # The studio: the page (studio/web), with Node.js for its build and its tests, and the server
 # (studio/server, the package hydrosandbox-studio). The npm packages of the page are pinned in
