@@ -69,7 +69,15 @@ from numpy.typing import NDArray
 from hydrosandbox._checks import is_real
 from hydrosandbox.case.result import LoadsView, PartLoads, PartStrips, PodLoads, PropellerLoad
 from hydrosandbox.definition.craft import frame_tree_of
-from hydrosandbox.definition.parts import BODY_NAME, Joint, LiftingPart, Pod, Propeller, frame_of
+from hydrosandbox.definition.parts import (
+    BODY_NAME,
+    Flap,
+    Joint,
+    LiftingPart,
+    Pod,
+    Propeller,
+    frame_of,
+)
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
@@ -162,6 +170,23 @@ class JointLoad:
     total_nm: float
 
 
+@dataclass(frozen=True)
+class FlapLoad:
+    """The load of a flap over one step (design "The output"), in N m.
+
+    - `section_nm`: the moment of the water on the flap about its hinge axis, positive in the
+      direction of a positive flap angle (the trailing edge toward the lower side). It comes from
+      the hinge value of the section tables (`solver.hinge`) at the flap angle of the step. It is
+      None when the solve has no section tables. It is quasi-steady: the value of the tables
+      for the lift coefficient and the speed of each strip at this step, with no part from the
+      rate of the flap or from the added mass.
+
+    In normal flight (positive lift, the flap near 0) the value is negative.
+    """
+
+    section_nm: float | None
+
+
 SPEED_RANGE_TEXT = "outside the speed range of the solve"
 """The words of the line of `speed_line`."""
 
@@ -216,6 +241,8 @@ class StepTable:
         self.speed_range_ms = (float(low), float(high))
         self.wired = frozenset((*lay.joint_signals, *lay.flap_signals))
         self.flaps = frozenset(lay.flap_signals)
+        by_signal = {t.angle: t for t in craft.things() if isinstance(t, Flap)}
+        self.flap_things: tuple[Flap, ...] = tuple(by_signal[s] for s in lay.flap_signals)
         self.controls: tuple[Control, ...] = tuple(craft.controls())
         rigid = craft.body
         self.rigid = statics.PointLoad(BODY_NAME, rigid.mass_kg, np.array(rigid.cg_m, float))
@@ -520,7 +547,9 @@ class _StepLoads(NamedTuple):
     `pod_wrench` (pods, 6): None with no section tables. `propellers`: the loads of the
     propellers with an `OpenWater` record (empty with none). `strip_moment` (S, 3): the moment of
     the lattice loads of each strip; `strip_drag_moment` (S, 3): the moment of the section drag
-    of each strip, None with no section tables (`LoadsView.element` reads them)."""
+    of each strip, None with no section tables (`LoadsView.element` reads them).
+    `flap_section_nm` (F,): the moment of each flap from the section tables, in the order of
+    `Layout.flap_signals`; None with no section tables or no flap."""
 
     table: StepTable
     part_wrench: NDArray[np.float64]
@@ -536,6 +565,7 @@ class _StepLoads(NamedTuple):
     propellers: tuple[PropellerLoad, ...]
     strip_moment: NDArray[np.float64] | None
     strip_drag_moment: NDArray[np.float64] | None
+    flap_section_nm: NDArray[np.float64] | None
 
 
 @dataclass(frozen=True, eq=False)
@@ -562,6 +592,7 @@ class Outputs:
         no record has no loads (`UnknownKeys`).
       The wrench of the step is the sum of all these, the weight, the buoyancy and `outside`.
     - `joint_load_of(joint)`: the `JointLoad` of the joint `joint` (an `hs.Joint`).
+    - `flap_load_of(flap)`: the `FlapLoad` of the flap `flap` (an `hs.Flap`).
     - `held_wrench`: the wrench that the holder gives, a read-only mapping by the rows of
       `hs.rows` (0 in a row that is not held): the held rows of
       `(M + K) a_n - f_n - K a_{n-1} + (M nu_n + b - p_n) / dt` (design 19.34, "Held degrees of
@@ -591,8 +622,8 @@ class Outputs:
     - `health`: the line that says why no step was made, after the lines of the actuators, of
       the engine and of the speed (`speed_line`) when the step had a fault.
     - `flow_step_s`: 0, or the time of a flow step that had a fault.
-    - `loads` and `joint_load_of` raise `UnknownKeys` ("no step was made: read `out.stepped`
-      and `out.health`"): no loads exist.
+    - `loads`, `joint_load_of` and `flap_load_of` raise `UnknownKeys` ("no step was made: read
+      `out.stepped` and `out.health`"): no loads exist.
     """
 
     time_s: float
@@ -694,7 +725,7 @@ class Outputs:
                 own = None
         if own is None:
             reason = (
-                "; a flap has no joint load in this design (19.34)"
+                "; a flap has no joint load in this design (19.34): ask `flap_load_of`"
                 if getattr(joint, "angle", None) in table.flaps else ""
             )
             joints = (
@@ -740,6 +771,38 @@ class Outputs:
             flow_nm, buoyancy_nm, weight_nm, inertia_nm,
             flow_nm + buoyancy_nm + weight_nm + inertia_nm,
         )
+
+    def flap_load_of(self, flap: Flap) -> FlapLoad:
+        """The `FlapLoad` of the flap `flap` over the step: the moment of the water about its
+        hinge axis, from the section tables (`FlapLoad`).
+
+        `flap` is a flap of the craft (`craft.thing(name)`), an equal flap, or the flap as the
+        craft file writes it (`Craft.own`: a craft in other axes). A joint, a propeller, a flap
+        of another craft and a craft with no flap: `UnknownKeys`, with the flaps of the craft in
+        the text."""
+        step = self._made("flap loads")
+        table = step.table
+        own: Flap | None = None
+        if isinstance(flap, Flap):
+            try:
+                found = table.craft.own(flap)
+            except UnknownKeys:
+                found = None
+            own = found if isinstance(found, Flap) and found in table.flap_things else None
+        if own is None:
+            flaps = (
+                f"the flaps are {', '.join(f.name for f in table.flap_things)}"
+                if table.flap_things else "the craft has no flap"
+            )
+            raise UnknownKeys(
+                f"outputs: flap_load_of takes a flap of the craft; not "
+                f"{getattr(flap, 'name', flap)!r}; {flaps}",
+                data={"keys": [str(getattr(flap, "name", flap))]},
+            )
+        if step.flap_section_nm is None:
+            return FlapLoad(section_nm=None)
+        index = table.flap_things.index(own)
+        return FlapLoad(section_nm=float(step.flap_section_nm[index]))
 
 
 def _held(held: Sequence[Quantity]) -> tuple[Quantity, ...]:
@@ -1056,7 +1119,7 @@ def advance(
     part_wrench = np.asarray(flow.part_wrench, dtype=np.float64)
     flow_wrench = part_wrench.sum(axis=0)
     terms: Terms | None = None
-    viscous = strip_drag = pod_wrench = None
+    viscous = strip_drag = pod_wrench = flap_section_nm = None
     table_lines: tuple[str, ...] = ()
     if table.terms:
         # Design 19.36, "Where the terms enter": the section drag of the engine step, then the
@@ -1069,6 +1132,8 @@ def advance(
             strip_drag = np.asarray(flow.drag.strip_drag_n, dtype=np.float64)
             viscous = drag_wrench.copy()
             table_lines = state._context.drag_lines(flow.drag, angles)
+            flap_section_nm, hinge_lines = state._context.flap_section(flow.drag, angles)
+            table_lines = (*table_lines, *hinge_lines)
         terms = terms_of(state._context, state._nu, angles, act.speeds, poses)
         flow_wrench = terms.add_to(flow_wrench)
         if terms.appendages is not None and viscous is not None:
@@ -1132,7 +1197,7 @@ def advance(
             table, part_wrench, np.asarray(flow.strip_force_n, dtype=np.float64), poses,
             statics.attitude(roll, pitch).T @ np.array([0.0, 0.0, 1.0]), places, mass_accel,
             loft_places, viscous, strip_drag, pod_wrench, () if terms is None else terms.propellers,
-            flow.strip_moment_nm, flow.strip_drag_moment_nm,
+            flow.strip_moment_nm, flow.strip_drag_moment_nm, flap_section_nm,
         ),
     )
 

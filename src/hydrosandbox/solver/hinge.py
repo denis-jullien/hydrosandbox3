@@ -360,3 +360,44 @@ def flap_section_moments(
         read_only(ch, np.float64),
         read_only(outside & has & moving, np.bool_),
     )
+
+
+LIFT_GAP_NOTE = 0.10
+"""The size of `SectionTable.ch_cl_gap` above which a build gives a note (a call of the design)."""
+
+
+def hinge_notes(craft: Craft, lay: Layout, solve: Solve) -> tuple[str, ...]:
+    """The build notes of the hinge value, for a craft with a flap and a solve with section tables
+    (none for a craft with no flap):
+
+    1. A solve with the free setting: the hinge value has one setting, the tripped one, so it is
+       the same for the two settings. One note.
+    2. For each part and table that a strip with a flap uses, in order of the part and the table:
+       a note when `ch_cl_gap` is above `LIFT_GAP_NOTE`. The lift coefficient of the hinge tool
+       is then far from that of the tripped table, and the hinge value there is not reliable.
+    """
+    found = solve.tables
+    if not (lay.strip_flap >= 0).any() or found is None or found == KEPT:
+        return ()
+    notes: list[str] = []
+    if solve.transition == "free":
+        notes.append(
+            "hinge: the solve has the free setting; the hinge value is that of the tripped "
+            "setting (the hinge value has one setting)"
+        )
+    matched, _, _ = match_strips(craft, lay, found)
+    parts = craft.lifting_parts()
+    used: set[tuple[int, int]] = set()
+    for strip in np.flatnonzero(lay.strip_flap >= 0):
+        used.update((int(lay.strip_part[strip]), int(table)) for table in matched[strip])
+    for part, index in sorted(used):
+        table = found[index]
+        gap = table.ch_cl_gap
+        if gap is not None and gap > LIFT_GAP_NOTE:
+            notes.append(
+                f"hinge: part {parts[part].name!r}, section {table.name!r} ({table.section}): "
+                f"the lift coefficient of the hinge tool differs from the tripped table by "
+                f"{gap:.3g} at the flap angle nearest 0, above {LIFT_GAP_NOTE:g}; the hinge value "
+                "there is not reliable"
+            )
+    return tuple(notes)

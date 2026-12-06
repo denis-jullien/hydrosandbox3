@@ -505,6 +505,11 @@ class TrimContext:
     - `drag_lines(drag, angles)`: the lines of the section tables (`DragCheck.captive_lines`)
       for the section drag `drag` of one step at the joint and flap `angles`; `settle` and `advance`
       call it.
+    - `flap_section(drag, angles)`: the moment of each flap from the section tables, for the
+      section drag `drag` of one step at the joint and flap `angles`: the pair `(flap_nm, lines)`
+      with `flap_nm` (F,) in N m in the order of `Layout.flap_signals` and the health lines of the
+      hinge value (`HingeCheck`). `(None, ())` with no section tables or no flap; `advance` calls
+      it.
     - `drag_solve`: the solve when it has section tables, or None. `appendages`: the junction
       and pod items of the simulator (`sim.appendages`), None with no section tables.
       `propellers`: the items of the propellers with an `OpenWater` record
@@ -532,6 +537,9 @@ class TrimContext:
     ]
     check_angles: Callable[[Mapping[Signal, float]], None]
     drag_lines: Callable[[StripDrag, Mapping[Signal, float]], tuple[str, ...]]
+    flap_section: Callable[
+        [StripDrag, Mapping[Signal, float]], tuple[NDArray[np.float64] | None, tuple[str, ...]]
+    ]
     drag_solve: Solve | None
     appendages: Appendages | None
     propellers: tuple[PropellerItem, ...]

@@ -82,6 +82,7 @@ and `hs.write_params`).
   - `property angle: Signal`
   - `property rate: Signal`
   - `property command: Control`
+- `class FlapLoad(section_nm: float | None)`
 - `class FlightQuantities()`
 - `class Foil(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, flaps: tuple[Flap, ...] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
@@ -163,6 +164,7 @@ and `hs.write_params`).
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
   - `def joint_load_of(self, joint: Joint) -> JointLoad`
+  - `def flap_load_of(self, flap: Flap) -> FlapLoad`
 - `class OutsideFile(path: Path, sha256: str, kind: Literal['foil_file', 'solid_file', 'reference'], parts: tuple[str, ...], references: tuple[str, ...])`
 - `class OverBudget(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
@@ -211,7 +213,7 @@ and `hs.write_params`).
 - `class Samples(time_s: tuple[float, ...], values: tuple[float, ...], declared_at: str = <factory>)`
 - `class Sampling(loft_tolerance: float, solid_cuts: Literal['tolerance', 'lattice'], solid_tolerance: float)`
 - `class Section(le_m: Vec3, chord_m: float, airfoil: Airfoil, twist_rad: float = 0.0, declared_at: str = <factory>)`
-- `class SectionTable(section: str, name: str, hinge_x_over_c: float | None, tool: str, n_crit: float, trip_x_over_c: float, alpha_deg: NDArray[np.float64], re: NDArray[np.float64], flap_rad: NDArray[np.float64], cl: NDArray[np.float64], cd: NDArray[np.float64], cm: NDArray[np.float64], confidence: NDArray[np.float64])`
+- `class SectionTable(section: str, name: str, hinge_x_over_c: float | None, tool: str, n_crit: float, trip_x_over_c: float, alpha_deg: NDArray[np.float64], re: NDArray[np.float64], flap_rad: NDArray[np.float64], cl: NDArray[np.float64], cd: NDArray[np.float64], cm: NDArray[np.float64], confidence: NDArray[np.float64], ch: NDArray[np.float64] | None = None, ch_cl: NDArray[np.float64] | None = None, hinge_tool: str | None = None, ch_filled: int | None = None, ch_empty: int | None = None, ch_cl_gap: float | None = None)`
   - `property digest: str`
   - `def file_arrays(self) -> dict[str, Any]`
   - `def write(self, path: Path) -> None`
@@ -316,7 +318,7 @@ and `hs.write_params`).
   - `def records(self, kind: str) -> tuple[Entry, ...]`
 - `class Strut(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
-- `class TableJob(airfoil: Airfoil, hinge_x_over_c: float | None, flap_range_rad: tuple[float, float] | None, re_range: tuple[float, float], re_grid: tuple[int, int] | None = None, parts: tuple[str, ...] = (), n_crit: float = 9.0, trip_x_over_c: float = 0.05, maker_version: int = 1)`
+- `class TableJob(airfoil: Airfoil, hinge_x_over_c: float | None, flap_range_rad: tuple[float, float] | None, re_range: tuple[float, float], re_grid: tuple[int, int] | None = None, parts: tuple[str, ...] = (), n_crit: float = 9.0, trip_x_over_c: float = 0.05, maker_version: int = 1, hinge_version: int | None = None)`
   - `property section: str`
 - `Thing`: Union, `Joint | Flap | Propeller`
 - `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health: tuple[str, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], speeds: Mapping[Signal, float], case: TrimCase, _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`

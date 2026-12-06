@@ -110,8 +110,9 @@ from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import Appendages, appendage_loads, appendages
 from hydrosandbox.sim.body import cg_of, mass_matrix
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
-from hydrosandbox.sim.validity import ChordCheck, DragCheck, captive_line, march_lines
+from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive_line, march_lines
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
+from hydrosandbox.solver.hinge import FlapTables, flap_section_moments, flap_tables, hinge_notes
 from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
@@ -574,12 +575,18 @@ class Simulator:
         self._strip_tables: StripTables | None = None
         self._appendages: Appendages | None = None
         self._drag_check: DragCheck | None = None
+        self._flap_tables: FlapTables | None = None
+        self._hinge_check: HingeCheck | None = None
         if solve.tables is not None:
             self._strip_tables, notes = strip_tables(craft, lay, solve)
             self._build_health += (viscous_line(solve),) + notes
             self._appendages = appendages(craft, mesh, lay)
             self._build_health += self._appendages.notes
             self._drag_check = DragCheck(lay, self._strip_tables)
+            self._flap_tables = flap_tables(craft, lay, solve)
+            if self._flap_tables is not None:
+                self._build_health += hinge_notes(craft, lay, solve)
+                self._hinge_check = HingeCheck(lay)
         self._chord_check = ChordCheck(lay)
         # The travel of each joint and flap bounds its angle (the command map holds the travel).
         travels = {
@@ -761,6 +768,7 @@ class Simulator:
             captive=self._trim_captive,
             check_angles=self._trim_check_angles,
             drag_lines=self._trim_drag_lines,
+            flap_section=self._trim_flap_section,
             drag_solve=self._solve if self._solve.tables is not None else None,
             appendages=self._appendages,
             propellers=self._propellers,
@@ -966,6 +974,22 @@ class Simulator:
             return ()
         flap = np.array([float(angles.get(signal, 0.0)) for signal in self._layout.flap_signals])
         return self._drag_check.captive_lines(drag, flap)
+
+    def _trim_flap_section(
+        self, drag: StripDrag, angles: Mapping[Signal, float]
+    ) -> tuple[NDArray[np.float64] | None, tuple[str, ...]]:
+        """The moment of each flap from the section tables (`flap_section_moments`) for the section
+        drag of one step at the flap `angles`, with the health lines of the hinge value
+        (`HingeCheck.captive_lines`); `(None, ())` with no section tables or no flap."""
+        if self._flap_tables is None or self._hinge_check is None:
+            return None, ()
+        flap = np.array([float(angles.get(signal, 0.0)) for signal in self._layout.flap_signals])
+        moments = flap_section_moments(
+            self._layout, self._flap_tables, drag, flap, self._solve.density_kgm3
+        )
+        return np.asarray(moments.flap_nm, dtype=np.float64), self._hinge_check.captive_lines(
+            moments
+        )
 
     def prescribed(self, case: Prescribed) -> Result:
         """The loads of `case` in time (module docstring). `health` is the health of the march;

@@ -90,7 +90,7 @@ from hydrosandbox.project.project import Project
 from hydrosandbox.project.sensitivity import Sensitivity, sensitivity
 from hydrosandbox.project.status import Status, StatusLine, status
 from hydrosandbox.sim.actuators import Command
-from hydrosandbox.sim.advance import JointLoad, Outputs, State, WrenchMatrix
+from hydrosandbox.sim.advance import FlapLoad, JointLoad, Outputs, State, WrenchMatrix
 from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.linearize import Jacobian
 from hydrosandbox.sim.simulator import Simulator, build
@@ -119,6 +119,7 @@ __all__ = [
     "Element",
     "FirstOrder",
     "Flap",
+    "FlapLoad",
     "FlightQuantities",
     "Foil",
     "FoilFile",
