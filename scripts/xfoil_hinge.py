@@ -31,6 +31,9 @@ NOFPE_SOURCE = Path(__file__).with_name("nofpe.c")
 _HINGE = re.compile(r"Hinge moment/span =\s*(\S+)\s+x\s+1/2 rho V\s+c\b")
 _LIFT = re.compile(r"^\s*a =\s*(\S+)\s+CL =\s*(\S+)")
 ALPHA_TOLERANCE_DEG = 1e-3
+FAILED_IN_A_ROW = 3
+"""A process is killed after this many points in a row that did not converge: past the stall
+each point costs 200 iterations."""
 OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024
 """The most text that one process may print. A normal sweep prints about 1 MB. XFOIL prints
 `TRCHEK2 ... NaN` without end after its viscous solve goes to NaN (16 MB/s measured), so the
@@ -45,6 +48,8 @@ class HingeSweep(NamedTuple):
     ch: NDArray[np.float64]
     cl: NDArray[np.float64]
     version: str
+    killed: bool = False
+    """True when a process of the sweep was killed (output limit or time limit)."""
 
 
 def programs() -> None:
@@ -72,8 +77,9 @@ def _preload_library() -> Path:
 def _run(commands: str, folder: str, env: dict[str, str], time_limit_s: float,
          output_limit: int) -> tuple[bytes, bool]:
     """Run XFOIL on `commands` and give its text and whether the process was killed. The process
-    is killed at the time limit or at the output limit, and the text is cut at the last line end
-    then."""
+    is killed at the time limit, at the output limit, at the first line with `NaN` and after
+    `FAILED_IN_A_ROW` points in a row that did not converge. The text is cut at the last line end
+    then. The points not reached are holes."""
     process = subprocess.Popen(
         ["xfoil"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         cwd=folder, env=env,
@@ -92,13 +98,23 @@ def _run(commands: str, folder: str, env: dict[str, str], time_limit_s: float,
 
     def read() -> None:
         size = 0
+        failed = False
+        streak = 0
+        rest = b""
         while chunk := stream.read1(1 << 16):
             chunks.append(chunk)
             size += len(chunk)
-            if size > output_limit:
-                cut.set()
-                process.kill()
-                return
+            lines = (rest + chunk).split(b"\n")
+            rest = lines.pop()
+            for line in lines:
+                failed = failed or _FAILED.encode() in line
+                if _HINGE.search(line.decode(errors="replace")):
+                    streak = streak + 1 if failed else 0
+                    failed = False
+                if b"NaN" in line or streak >= FAILED_IN_A_ROW or size > output_limit:
+                    cut.set()
+                    process.kill()
+                    return
 
     threads = [threading.Thread(target=write, daemon=True),
                threading.Thread(target=read, daemon=True)]
@@ -261,13 +277,14 @@ def hinge_sweep(
     up_count = order.index(None) if None in order else len(order)
     if killed and None in order and len(_points(text)) <= up_count:
         again = order[up_count + 1:]
-        text2, _ = _text(again, alpha, hinge, re, n_crit, xtr, coordinates, env,
+        text2, killed2 = _text(again, alpha, hinge, re, n_crit, xtr, coordinates, env,
                          time_limit_s, output_limit)
         ch2, cl2 = _assign([i for i in again if i is not None], alpha, _points(text2))
         fill = np.isnan(ch)
         ch[fill], cl[fill] = ch2[fill], cl2[fill]
         version = version or _VERSION.search(text2)
-    return HingeSweep(ch, cl, version.group(0) if version else "")
+        killed = killed or killed2
+    return HingeSweep(ch, cl, version.group(0) if version else "", killed)
 
 
 def _text(order, alpha, hinge, re, n_crit, xtr, coordinates, env, time_limit_s, output_limit):

@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-import aerosandbox as asb
+import aerosandbox as asb  # pyright: ignore[reportMissingImports]
 import numpy as np
 import pytest
 
@@ -131,6 +131,65 @@ for line in text.splitlines():
             while True:
                 print("TRCHEK2: N2 convergence failed. NaN")
 """
+
+
+FAKE_PLAN = """#!{python}
+import sys, time
+plan = {plan!r}
+print(" XFOIL Version 6.99")
+for line in sys.stdin.read().splitlines():
+    if line.startswith("ALFA"):
+        alpha = float(line.split()[1])
+        what = plan.get(alpha, "ok")
+        if what == "stall":
+            time.sleep(60)
+        print(f"       a = {{alpha:6.3f}}      CL =  0.2096")
+        if what == "nan":
+            print(" rms: NaN")
+            sys.stdout.flush()
+            time.sleep(60)
+        if what == "fail":
+            print(" VISCAL:  Convergence failed")
+        print(" Hinge moment/span = 0.000100  x  1/2 rho V  c ")
+        sys.stdout.flush()
+"""
+"""A fake `xfoil` with a plan for each incidence: "ok", "fail" (a point that did not converge),
+"nan" (a line with NaN, then it hangs), "stall" (it hangs before the print)."""
+
+
+def _plan_xfoil(tmp_path, monkeypatch, plan: dict[float, str]) -> None:
+    fake = tmp_path / "xfoil"
+    fake.write_text(FAKE_PLAN.format(python=sys.executable, plan=plan))
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+
+
+def _up_sweep(tmp_path, monkeypatch, plan):
+    _plan_xfoil(tmp_path, monkeypatch, plan)
+    xy, hinge = section("naca0009", 0.8, 0.0)
+    start = time.perf_counter()
+    result = xfoil_hinge.hinge_sweep(xy, hinge, np.arange(0.0, 12.0, 2.0), RE, *FREE,
+                                     time_limit_s=30.0)
+    return result, time.perf_counter() - start
+
+
+def test_a_line_with_nan_ends_the_run_at_once(tmp_path, monkeypatch):
+    result, seconds = _up_sweep(tmp_path, monkeypatch, {4.0: "nan"})
+    assert seconds < 10.0 and result.killed
+    assert np.isfinite(result.ch[:2]).all() and np.isnan(result.ch[2:]).all()
+
+
+def test_three_failed_points_in_a_row_end_the_run(tmp_path, monkeypatch):
+    result, seconds = _up_sweep(tmp_path, monkeypatch,
+                                {2.0: "fail", 4.0: "fail", 6.0: "fail", 8.0: "stall"})
+    assert seconds < 10.0 and result.killed
+    assert np.isfinite(result.ch[0]) and np.isnan(result.ch[1:]).all()
+
+
+def test_two_failed_points_and_then_a_good_one_do_not_end_the_run(tmp_path, monkeypatch):
+    result, _ = _up_sweep(tmp_path, monkeypatch, {2.0: "fail", 4.0: "fail", 8.0: "fail"})
+    assert not result.killed
+    assert np.isnan(result.ch[[1, 2, 4]]).all() and np.isfinite(result.ch[[0, 3, 5]]).all()
 
 
 def _fake_xfoil(tmp_path, monkeypatch, *, flood_after: float, first_run: bool = True) -> Path:
