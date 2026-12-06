@@ -420,7 +420,9 @@ to R24b of the ledger) are listed in "Rulings made in your place".
    | 88ea0a4 (first build) | 2.728 | +0.443 (+19 %) | 373 us |
    | be1d602 (after the speed round, R20, R21) | 2.417 | +0.13 (+6 %) | 86.5 us |
 
-   The MiniPOC step that the design and the plan named was not measured. The value is always
+   The fix wave changed `_read_table` (the four causes) after be1d602; the step on the final
+   tree 5c0618e was not measured. The MiniPOC step that the design and the plan named was not
+   measured. The value is always
    computed; there is no switch. A craft with a flap and section tables reads the tables for
    its flap strips at each step. A craft with a flap gets one more device launch in a step (88
    to 89 on the boat) for `lattice_nm`. A craft with no flap gets no launch and no table work.
@@ -460,10 +462,11 @@ to R24b of the ledger) are listed in "Rulings made in your place".
     that XFOIL prints as `-0.000000` in one point order and `0.000000` in the other. R2 compares
     the 12 values as numbers at 6 decimals, so the two zeros are equal. You decide: accept that
     reading of B0.
-14. **The 10-minute rule of the design (call 11) was not applied.** Before rulings R5 and R8, a
-    survey of the 1020 kitefoil sweeps with a 30 s limit ran past 15 minutes (killed), and the
-    estimate for the 17 kitefoil tables was 21 minutes. The ledger has no report of this to
-    you; the controller made rulings R5 and R8. The final build of the 17 tables took 132 s.
+14. **The 10-minute rule of the design (call 11) was not applied.** Before ruling R5, a survey
+    of the 1020 kitefoil sweeps with a 30 s limit ran past 15 minutes (killed). After R5 and
+    before R8, the estimate for the 17 kitefoil tables was 21 minutes. The ledger has no report
+    of this to you; the controller made rulings R5 and R8. The final build of the 17 tables
+    took 132 s.
 15. **The open question from before the design.** "flap control has long line" (Why, above):
     what is at each end of the long line on the POC, and where is the position sensor? The
     hydraulic actuator model, the next work, needs the answer. It is not in a file of the build.
@@ -605,7 +608,8 @@ converged points. The kills by silence did not go down; they are clock events.
 **The time of the tables** (measured, 12 workers, 6 GB memory scope):
 
 - Before R5 and R8: a survey of the 1020 kitefoil sweeps (30 s limit) ran past 15 minutes and
-  was killed. After R5: one kitefoil table 75.4 s at load 5 (a stalled sweep took 60.3 s).
+  was killed. After R5: one kitefoil table 75.4 s at load 5 (a stalled sweep took 60.3 s);
+  estimate for the 17 kitefoil tables 21 min.
 - After R8 (two settings): 20 tables in about 4 min (kitefoil 17 in 3 min 4 s).
 - After R9 and R10 (tripped only): 137 s for each of two builds. A kitefoil table 3.2 to 9.7 s.
 - After R22 (final): MiniPOC 3 s, boat 8 s, user 6 to 7 s, kitefoil 17 tables 132 s; about
@@ -798,7 +802,8 @@ The plan (`docs/superpowers/plans/2026-12-06-flap-hinge-load.md`):
 - **The first whole run failed two tests.** `pixi run test-all` on 0ad73a7: 2 failed, 3173
   passed. The two failures are in `tests/validation/test_force_balance.py`: the stage 2a record
   holds the viscous id of the solve, and that id changes with the digest of a table with a
-  hinge. No task ran that file (`validation_slow`). The fix wave made the record again (R24).
+  hinge. No task ran that file. (The ledger says that it is `validation_slow`; the file has no
+  mark, read at 5c0618e.) The fix wave made the record again (R24).
 - **Real tables showed faults that the tests of Task 1 did not.**
   - An output without end: after its viscous solve goes to NaN, XFOIL prints `TRCHEK2: N2
     convergence failed ... NaN` at 16 MB/s; the runner kept all of it and the first build was
@@ -864,9 +869,11 @@ Open Minor findings of the task reviews (the fix wave closed the others):
 - `tests/solver/test_hinge.py`: no test of the tie rules, of a cell whose smallest lift comes
   after its largest, of a non-monotone `ch_cl` (the usual case past the stall), of the low side
   of the Reynolds and lift ranges; blank lines, long lines, a long docstring.
-- `sim/validity.py`: duplication with `DragCheck`; `_trim_flap_section` repeats the flap-angle
-  code of `_trim_drag_lines`; `hinge_notes` runs `match_strips` a second time; the "no flap"
-  test edits a copied `StepTable`; `StepTable.flap_things` can raise a bare `KeyError`.
+- `sim/validity.py`: `HingeCheck` duplicates code of `DragCheck` and its run-grouping loop.
+- `_trim_flap_section` repeats the flap-angle array code of `_trim_drag_lines`.
+- `hinge_notes` (`solver/hinge.py`) runs `match_strips` a second time; the "no flap" test edits a
+  copied `StepTable`.
+- `StepTable.flap_things` can raise a bare `KeyError`.
 - `solver/layout.py`, `device/loads.py`: the group of the first ring of a flap is taken (the
   mesh refuses a flap with no ring); `advance.py` raises `MissingKeys` when an engine gives no
   lattice value (a test fake only).
