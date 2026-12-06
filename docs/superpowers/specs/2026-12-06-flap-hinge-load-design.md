@@ -347,7 +347,11 @@ to R24b of the ledger) are listed in "Rulings made in your place".
    each (measured): `pixi run test-all` 3180 passed, 1 skipped, 2 xfailed in 614.18 s;
    `pixi run -e tables test-tables` 35 passed in 26.76 s; `pixi run -e studio test-studio` 247
    passed in 23.43 s; lint and typecheck clean. Not run: `test-page` and `e2e-page` (no change
-   under `studio/web`); `test-reference` and `test-oracle-runs` (the reason is not recorded).
+   under `studio/web`); `test-reference` and `test-oracle-runs`, a choice of the controller:
+   they march the fp64 reference solver for bands that exist, the gate shows no changed number
+   (baseline 0 keys less, 0 values changed; stage 2a record 0 result numbers changed), and the
+   length of the test runs is a cost by your rule. Cost if wrong: a change of a reference-tier
+   number that the default tiers do not see. They can run by hand (about 13 and 9 minutes).
    The 20 test tables with a hinge are in the history three times (87764c7, 1fd1e54, dc37535).
    You decide: merge or not; a fast-forward (it keeps the three copies) or a squash.
 2. **Which value to use on your crafts.** The section value fails on a steep trailing edge.
@@ -419,15 +423,18 @@ to R24b of the ledger) are listed in "Rulings made in your place".
    | c4fb0ae (before the host code) | 2.285 | - | - |
    | 88ea0a4 (first build) | 2.728 | +0.443 (+19 %) | 373 us |
    | be1d602 (after the speed round, R20, R21) | 2.417 | +0.13 (+6 %) | 86.5 us |
+   | 433b60a (the code of 5c0618e, final) | 2.433 | +0.148 (+6.5 %) | not measured |
 
-   The fix wave changed `_read_table` (the four causes) after be1d602; the step on the final
-   tree 5c0618e was not measured. The MiniPOC step that the design and the plan named was not
-   measured. The value is always
-   computed; there is no switch. A craft with a flap and section tables reads the tables for
+   The final line: measured by the controller with
+   `~/claude-scratch/2026-12-06/task7/step_time.py`, load average 0.3 at the start; five
+   medians 2.436, 2.416, 2.433, 2.435, 2.419 ms; the base 2.285 ms was measured in Task 7 at
+   another time of the day. Reading `flap_load_of` takes 3.1 us. The MiniPOC step that the
+   design and the plan named was not measured. The value is always computed; there is no
+   switch. A craft with a flap and section tables reads the tables for
    its flap strips at each step. A craft with a flap gets one more device launch in a step (88
    to 89 on the boat) for `lattice_nm`. A craft with no flap gets no launch and no table work.
    The time of the new launch alone is not measured (estimate of R14: about 0.006 ms). You
-   decide: accept +0.13 ms, or ask for a switch.
+   decide: accept +0.148 ms, or ask for a switch.
 9. **After a merge, the kept tables and results are made again.** The key of a table job with
    a hinge now holds `HINGE_MAKER_VERSION`, so each kept table with a hinge is "not kept" and
    must be made again. That needs `xfoil` and `cc` of the system. Each kept trim and result of
@@ -462,14 +469,17 @@ to R24b of the ledger) are listed in "Rulings made in your place".
     that XFOIL prints as `-0.000000` in one point order and `0.000000` in the other. R2 compares
     the 12 values as numbers at 6 decimals, so the two zeros are equal. You decide: accept that
     reading of B0.
-14. **The 10-minute rule of the design (call 11) was not applied.** Before ruling R5, a survey
-    of the 1020 kitefoil sweeps with a 30 s limit ran past 15 minutes (killed). After R5 and
-    before R8, the estimate for the 17 kitefoil tables was 21 minutes. The ledger has no report
-    of this to you; the controller made rulings R5 and R8. The final build of the 17 tables
-    took 132 s.
-15. **The open question from before the design.** "flap control has long line" (Why, above):
-    what is at each end of the long line on the POC, and where is the position sensor? The
-    hydraulic actuator model, the next work, needs the answer. It is not in a file of the build.
+14. **The 10-minute rule of the design (call 11).** Before ruling R5, a survey of the 1020
+    kitefoil sweeps with a 30 s limit ran past 15 minutes (killed). After R5 and before R8, the
+    estimate for the 17 kitefoil tables was 21 minutes. The controller reported this overrun to
+    you in the conversation of 2026-12-06, in the same message as ruling R8. After R8 the 17
+    tables took about 3 minutes, so the build went on. You gave no answer on that point. The
+    final build of the 17 tables took 132 s.
+15. **The open question from before the design.** You said, before the design: "my goal is to
+    include hydrolics actuator model for poc, as flap control has long line". The controller
+    asked what is at each end of the long line on the POC, and where the position sensor is.
+    You have not answered yet ("ok we will do later"). The hydraulic actuator model, the next
+    work, needs the answer.
 
 ### What was built
 
