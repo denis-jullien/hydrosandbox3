@@ -251,7 +251,11 @@ def _read_strips(
     tables: FlapTables, lay: Layout, cl: NDArray[np.float64], speed: NDArray[np.float64],
     flap: NDArray[np.float64],
 ) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
-    """`ch` of each strip (S,) and the flag `outside` (S,) for one step."""
+    """`ch` of each strip (S,) and the flag `outside` (S,) for one step.
+
+    `read_branch` reads each of the four cells at the lift coefficient of the strip itself,
+    clamped to the ends of that cell (`cl_low[f, r]`, `cl_high[f, r]`), and mixes the cell values
+    in the flap angle and in `log10 Re`. The flag looks at the same cells."""
     reynolds = speed * lay.strip_chord_m / tables.viscosity_m2s
     log_re = np.log10(np.maximum(reynolds, 1e-300))
     count = len(cl)
@@ -277,15 +281,18 @@ def _read_strips(
             used = np.zeros(int(rows.sum()), dtype=bool)
             for f, wf_node in ((f0, 1.0 - wf), (f1, wf)):
                 for r, wr_node in ((r0, 1.0 - wr), (r1, wr)):
-                    used |= tables.borrowed[table][f, r] & (wf_node * wr_node > 0.0)
+                    cell_cl = cl[rows]
+                    low, high = tables.cl_low[table][f, r], tables.cl_high[table][f, r]
+                    used |= (wf_node * wr_node > 0.0) & (
+                        tables.borrowed[table][f, r] | (cell_cl < low) | (cell_cl > high)
+                    )
             beyond = (
                 (log_re[rows] < log_re0) | (log_re[rows] > log_re0 + dlog_re * (n_re - 1))
                 | (flap[rows] < flap0) | (flap[rows] > flap0 + dflap * (n_flap - 1))
             )
             edge[rows] |= (used | beyond) & (weight[rows] > 0.0)
-    mixed = (1.0 - tables.strip_mix) * out[0] + tables.strip_mix * out[1]
-    value, low, high = mixed
-    return value, edge | (cl > high) | (cl < low)
+    value = ((1.0 - tables.strip_mix) * out[0] + tables.strip_mix * out[1])[0]
+    return value, edge
 
 
 def flap_section_moments(
@@ -303,9 +310,12 @@ def flap_section_moments(
 
     1. `c_l = drag.strip_cl[s]` and `|V| = drag.strip_speed_ms[s]` (`reference.drag.section_drag`).
     2. `Re = |V| c / nu`, with `c = Layout.strip_chord_m` and `nu = tables.viscosity_m2s`.
-    3. `c_h` is read from the hinge branches of the two tables of the strip at `(c_l, Re, flap)`,
-       with the rule of `drag_tables.read_drag` (linear in the lift coefficient, in `log10 Re`
-       and in the flap angle; the end value outside an axis), then mixed with `strip_mix`.
+    3. `c_h` of a strip: its cells are, in each of its two tables, the two flap nodes and the
+       two Reynolds nodes around the flap angle and `log10 Re` (the end node outside an axis).
+       Each cell is read at `c_l` of the strip, clamped to the ends of that cell
+       (`cl_low[f, r]`, `cl_high[f, r]`), linear between its `CL_NODES` values. The cell
+       values mix linearly in the flap angle, in `log10 Re` and between the two tables
+       (`strip_mix`). This is `drag_tables.read_branch`, which reads each cell with its own ends.
     4. `dM = 1/2 rho |V|^2 c^2 w c_h cos`, with `w = Layout.strip_width_m` and
        `cos = Layout.strip_hinge_cos`: the projection of the strip on the hinge axis. A strip
        with `|V| = 0` has `dM = 0`.
@@ -313,7 +323,10 @@ def flap_section_moments(
        flap angle: positive when it turns the trailing edge toward the lower side. In normal
        flight (positive lift, flap near 0) it is negative.
 
-    `outside` says where step 3 took an end value or used a borrowed cell (`FlapMoments`).
+    `outside` is true for a strip when `c_l` is below `cl_low` or above `cl_high` of any cell
+    of step 3 that has a weight above zero, when such a cell is `borrowed`, or when the flap
+    angle or `Re` is outside the axis of a table that the strip uses (`FlapMoments`). A strip
+    with no speed or no flap: false.
 
     The use of the lift coefficient of the lattice in place of the one of the hinge tool, the
     place of the hinge value in the chord (`c_h` by `1/2 rho V^2 c^2` on the whole strip chord)

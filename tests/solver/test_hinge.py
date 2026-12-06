@@ -177,6 +177,62 @@ def test_an_empty_cell_borrows_the_nearest_flap_cell_and_says_so():
 
 
 
+def _tables_of(ch, ch_cl, alpha=ALPHA):
+    craft, lay, plan = _plate()
+    table = make_table(hinge=0.75, alpha=alpha, ch=ch, ch_cl=ch_cl)
+    tables = flap_tables(craft, lay, dataclasses.replace(plan, tables=(table,)))
+    assert tables is not None
+    return lay, tables
+
+
+SLOPE = np.array([0.02, 0.03, 0.05])  # `ch` by `ch_cl` of each flap node: no cell is like another
+
+
+def _short_cell_tables():
+    """The linear law of the file, with a slope for each flap node (`SLOPE`); flap node 2 has no value at the last 10 points of its sweep, so
+    its lift range ends at 1.9 (the others at 2.0 and 2.4 for the nodes 0 and 1)."""
+    ch, ch_cl = _arrays()
+    ch = SLOPE[:, None, None] * ch_cl - 0.5 * FLAPS_RAD[:, None, None]
+    ch[2, :, -10:] = np.nan
+    ch_cl[2, :, -10:] = np.nan
+    return _tables_of(ch, ch_cl)
+
+
+def test_a_cell_is_read_at_the_lift_of_the_strip():
+    lay, tables = _short_cell_tables()
+    speed = 10.0**RE_MID * tables.viscosity_m2s / CHORD_M
+    moments = _moments(lay, tables, 0.4, [0.1], speed=speed)
+    want = 0.5 * 0.03 * 0.4 + 0.5 * (0.05 * 0.4 - 0.1)
+    np.testing.assert_allclose(moments.strip_ch, want, rtol=0.0, atol=1e-12)
+    assert not moments.outside.any()
+
+
+def test_a_lift_outside_one_cell_is_flagged():
+    lay, tables = _short_cell_tables()
+    speed = 10.0**RE_MID * tables.viscosity_m2s / CHORD_M
+    moments = _moments(lay, tables, 1.95, [0.1], speed=speed)
+    assert moments.outside.all()
+    # Flap node 1 (0.0) at the lift 1.95; flap node 2 (0.2) at its end, 1.9.
+    want = 0.5 * (0.03 * 1.95) + 0.5 * (0.05 * 1.9 - 0.5 * 0.2)
+    np.testing.assert_allclose(moments.strip_ch, want, rtol=0.0, atol=1e-12)
+
+
+def test_a_symmetric_table_gives_opposite_moments():
+    alpha = np.arange(-16.0, 16.25, 0.5)
+    flap = FLAPS_RAD[:, None, None] + np.zeros((1, len(RE), 1))
+    ch_cl = 0.1 * alpha[None, None, :] + 2.0 * flap
+    ch = np.array([0.05, 0.03, 0.05])[:, None, None] * ch_cl - 0.5 * flap
+    ch[2, 0, -10:] = np.nan  # holes on one side of one cell
+    ch_cl[2, 0, -10:] = np.nan
+    lay, tables = _tables_of(ch, ch_cl, alpha)
+    speed = 10.0**5.0 * tables.viscosity_m2s / CHORD_M
+    up = _moments(lay, tables, 0.5, [0.1], speed=speed)
+    down = _moments(lay, tables, -0.5, [-0.1], speed=speed)
+    np.testing.assert_allclose(up.strip_ch, -down.strip_ch, rtol=1e-12)
+    assert not up.outside.any() and not down.outside.any()
+    assert up.flap_nm[0] == pytest.approx(-down.flap_nm[0], rel=1e-12)
+
+
 def test_an_empty_row_of_a_reynolds_node_borrows_the_nearest_reynolds_node():
     ch, ch_cl = _arrays()
     ch[:, 2] = np.nan
