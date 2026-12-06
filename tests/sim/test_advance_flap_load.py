@@ -282,6 +282,8 @@ def test_a_table_with_empty_cells_gives_a_build_note() -> None:
     assert f"2 of the {cells} cells of the hinge value are empty" in note
     assert "nearest flap angle" in note
     assert hinge_notes(*_plate(0.0)) == ()
+    (one,) = hinge_notes(*_plate(0.0, empty=1))
+    assert f"1 of the {cells} cells of the hinge value is empty" in one
 
 
 def test_a_free_solve_says_that_the_hinge_value_is_tripped() -> None:

@@ -510,8 +510,8 @@ def hinge_notes(craft: Craft, lay: Layout, solve: Solve) -> tuple[str, ...]:
         if table.ch_empty:
             cells = table.flap_rad.size * table.re.size
             notes.append(
-                f"{where}{table.ch_empty} of the {cells} cells of the hinge value are empty "
-                "(XFOIL gave too few points); a reading there uses the cell of the nearest flap "
-                "angle and gives a health line"
+                f"{where}{table.ch_empty} of the {cells} cells of the hinge value "
+                f"{'is' if table.ch_empty == 1 else 'are'} empty (XFOIL gave too few points); a "
+                "reading there uses the cell of the nearest flap angle and gives a health line"
             )
     return tuple(notes)
