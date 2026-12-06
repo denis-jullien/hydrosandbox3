@@ -99,7 +99,7 @@ not run again for this record.
 
 | Section | Thickness, flap chord, trailing-edge angle | XFOIL incidence slope, flap slope | Ratio to the correlation |
 |---|---|---|---|
-| MiniPOC front foil (`YAN_Minipoc_v6`), Re 6e5 | 16.3 %, 0.405, 6.4 deg (the probe does not say which measure) | -0.01128, -0.01560 | 1.03, 0.97 |
+| MiniPOC front foil (`YAN_Minipoc_v6`), Re 6e5 | 16.3 %, 0.405, 6.4 deg at the edge (over the last 5 % of the chord), 10.6 deg mean over the last 20 %, from a probe of 2026-12-06 (not run again); the ratios use 6.4 deg | -0.01128, -0.01560 | 1.03, 0.97 |
 | POC front foil (`POC_fwd_cfdv7_260507`, file `260617_lowermain_front_B.foil`), Re 1e6 to 3e6 | 16.0 %, 0.351, 10.5 deg at the edge (17.9 deg mean over the last 20 %) | -0.00732 to -0.00800, -0.01197 to -0.01352 | 0.94 to 1.03, 0.90 to 1.01 (with 17.9 deg: 1.8 to 2.0, 1.15 to 1.30) |
 
 - A correlation is not a measurement of these sections. The ratios say only that XFOIL and

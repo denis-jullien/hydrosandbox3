@@ -2035,8 +2035,11 @@ The limits:
   the flap needs more than this value.
 - The error of XFOIL grows with the trailing-edge angle of the section, and it goes both ways
   (the cases are under "Which value to use"). From a probe of 2026-12-06, the front foil of the
-  MiniPOC has 6.4 degrees (the probe does not say which measure). The front foil of the POC has
-  10.5 degrees at the edge and 17.9 degrees over the last 20 % of the chord; no check covers it.
+  MiniPOC has 6.4 degrees at the edge (over the last 5 % of the chord) and 10.6 degrees as the
+  mean over the last 20 % (not run again): below the two 8.08 % tails at the edge (6.4 against
+  11.3) and 0.4 degrees above them over the last 20 % (10.6 against 10.2). The front foil of the
+  POC has 10.5 degrees at the edge and 17.9 degrees over the last 20 % of the chord; no check
+  covers it.
 - The part from the camber (incidence 0, flap 0) has no measurement behind it. On the POC section
   it is larger than the flap term at 5 degrees (-0.19 against -0.06, tripped, by `1/2 rho V^2
   c^2`; computed by XFOIL in a probe of 2026-12-06, not measured). The corpus has no source for
