@@ -107,27 +107,35 @@ def _run(commands: str, folder: str, env: dict[str, str], time_limit_s: float,
             pass
 
     def read() -> None:
-        size = 0
+        size = 0  # bytes of the text kept before this chunk
         failed = False
         streak = 0
         rest = b""
         while chunk := stream.read1(1 << 16):
             last[0] = time.monotonic()
-            chunks.append(chunk)
-            size += len(chunk)
-            lines = (rest + chunk).split(b"\n")
+            rest_before = rest
+            buffer = rest + chunk
+            lines = buffer.split(b"\n")
             rest = lines.pop()
+            end = 0  # end of the line in `buffer`
             for line in lines:
+                end += len(line) + 1
                 failed = failed or _FAILED.encode() in line
                 if _HINGE.search(line.decode(errors="replace")):
                     streak = streak + 1 if failed else 0
                     failed = False
+                kept = size + end - len(rest_before)
                 why = ("nan" if b"NaN" in line else "failed" if streak >= FAILED_IN_A_ROW
-                       else "cap" if size > output_limit else "")
+                       else "cap" if kept > output_limit else "")
                 if why:
+                    # The text ends at the end of this line: what came after it in the same
+                    # chunk is dropped, so the result does not depend on the size of a chunk.
+                    chunks.append(chunk[: max(0, end - len(rest_before))])
                     reason.append(why)
                     process.kill()
                     return
+            chunks.append(chunk)
+            size += len(chunk)
 
     reader = threading.Thread(target=read, daemon=True)
     try:

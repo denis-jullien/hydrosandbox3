@@ -71,8 +71,8 @@ the settings of XFOIL."""
 
 HINGE_TOOL: Final = "scripts/xfoil_hinge.py"
 """The name of the tool of the hinge value. The text `SectionTable.hinge_tool` is this name, a
-comma and the version that XFOIL prints (for example `scripts/xfoil_hinge.py, XFOIL Version
-6.99`)."""
+comma, the version that XFOIL prints, a comma and the setting (for example
+`scripts/xfoil_hinge.py, XFOIL Version 6.99, tripped`)."""
 
 TABLE_TOOL: Final = "scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10"
 """The tool text of a made table (`SectionTable.tool`): the maker, the NeuralFoil version and
@@ -211,7 +211,8 @@ class SectionTable:
     - `ch (F, R, A)`: the hinge-moment coefficient about the hinge, by `1/2 rho V^2 c^2`. It
       is positive in the direction of a positive flap angle. NaN at a point with no value.
     - `ch_cl (F, R, A)`: the lift coefficient of the hinge tool at the same point.
-    - `hinge_tool`: the text of the tool (`HINGE_TOOL` and the version of XFOIL).
+    - `hinge_tool`: the text of the tool (`HINGE_TOOL`, the version of XFOIL and the setting,
+      ", tripped").
     - `ch_filled`: the count of the points that the maker filled between two converged points.
     - `ch_empty`: the count of empty cells: a sweep (one flap node and Reynolds node)
       with too few converged points is all NaN in `ch` and `ch_cl`. A reading of the table uses

@@ -43,10 +43,10 @@ when one is missing. Rules of the hinge value:
   the value on the line between them in the incidence (`fill_holes`), and the table counts them
   (`ch_filled`). A hole at an end of a sweep stays a hole. Nothing is extrapolated. A sweep
   with fewer than `LEAST_POINTS` converged points is an empty cell: all NaN, no failure, and the
-  table counts it (`ch_empty`). The job fails only when, for a setting, no cell of the flap node
-  nearest 0 has a value; the message names the section and the setting.
-- XFOIL is killed at a line with NaN, after 3 failed points in a row, at the output limit and at
-  the time limit (`scripts/xfoil_hinge.py`); the points not reached are holes.
+  table counts it (`ch_empty`). The job fails only when no cell of the flap node nearest 0
+  has a value; the message names the section.
+- XFOIL is killed at a line with NaN, after 3 failed points in a row, at the output limit, after
+  3 s of silence and at the time limit (`scripts/xfoil_hinge.py`); the points not reached are holes.
 - `ch_cl_gap` is the largest `abs(ch_cl - cl[tripped])` at the flap node nearest 0 from -5 to
   +5 deg.
   The script prints it and the largest value of the whole table with its cell.

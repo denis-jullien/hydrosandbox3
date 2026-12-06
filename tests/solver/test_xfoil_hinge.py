@@ -222,6 +222,49 @@ def test_the_output_of_xfoil_is_unbuffered_and_has_no_display(tmp_path, monkeypa
     assert seen.read_text() == "1 none"
 
 
+FAKE_ONE_WRITE = """#!{python}
+import sys, time
+plan = {plan!r}
+sys.stdin.read()
+text = " XFOIL Version 6.99\\n"
+for alpha in {alphas!r}:
+    what = plan.get(alpha, "ok")
+    text += f"       a = {{alpha:6.3f}}      CL =  0.2096\\n"
+    if what == "nan":
+        text += " rms: NaN\\n"
+    if what == "fail":
+        text += " VISCAL:  Convergence failed\\n"
+    text += " Hinge moment/span = 0.000100  x  1/2 rho V  c \\n"
+sys.stdout.write(text)  # one write: the reader sees all the lines in one chunk
+sys.stdout.flush()
+time.sleep(60)
+"""
+
+
+def _one_write_sweep(tmp_path, monkeypatch, plan):
+    fake = tmp_path / "xfoil"
+    alphas = [0.0, 2.0, 4.0, 6.0, 8.0]
+    fake.write_text(FAKE_ONE_WRITE.format(python=sys.executable, plan=plan, alphas=alphas))
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    xy, hinge = section("naca0009", 0.8, 0.0)
+    return xfoil_hinge.hinge_sweep(xy, hinge, np.array(alphas), RE, *FREE, time_limit_s=30.0)
+
+
+def test_the_text_ends_at_the_third_failed_point_even_when_a_good_one_is_in_the_same_chunk(
+        tmp_path, monkeypatch):
+    result = _one_write_sweep(tmp_path, monkeypatch, {2.0: "fail", 4.0: "fail", 6.0: "fail"})
+    assert result.killed == "failed"
+    assert np.isfinite(result.ch[0]) and np.isnan(result.ch[1:]).all()  # 8 deg is a hole
+
+
+def test_the_text_ends_at_a_nan_line_even_when_a_good_point_is_in_the_same_chunk(
+        tmp_path, monkeypatch):
+    result = _one_write_sweep(tmp_path, monkeypatch, {4.0: "nan"})
+    assert result.killed == "nan"
+    assert np.isfinite(result.ch[:2]).all() and np.isnan(result.ch[2:]).all()
+
+
 def test_two_failed_points_and_then_a_good_one_do_not_end_the_run(tmp_path, monkeypatch):
     result, _ = _up_sweep(tmp_path, monkeypatch, {2.0: "fail", 4.0: "fail", 8.0: "fail"})
     assert result.killed == ""
