@@ -267,6 +267,12 @@ def job_document(job: TableJob) -> dict[str, Any]:
 def job_from_document(doc: Mapping[str, Any], where: str) -> TableJob:
     """The job of `job_document`. Refuse (`InvalidDefinition`, naming `where`) a document whose
     `key` or `section` is not the key or the section made from its other fields."""
+    if doc.get("hinge_x_over_c") is not None and "hinge_version" not in doc:
+        raise InvalidDefinition(
+            f"table job {where}: the job has a hinge and no hinge_version (a jobs file of the old "
+            "form); write the jobs file again (hs.tables_needed, then write_jobs)",
+            data={"where": where},
+        )
     try:
         flap, grid = doc["flap_range_rad"], doc["re_grid"]
         job = TableJob(

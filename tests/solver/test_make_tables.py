@@ -2,7 +2,8 @@
 
 Mark `tables`: deselected by default; run with `pixi run -e tables pytest -m tables
 tests/solver/test_make_tables.py` (the task `pixi run -e tables test-tables`). This file does not
-import NeuralFoil: it starts the script with the Python of the environment.
+import NeuralFoil or aerosandbox when it is imported: the tests start the script with the
+Python of the environment, and the tests of its functions load it in a fixture.
 
 Measured before the test was written (stage 3, Task 6 report): two runs of the maker on one job
 give bit-equal tables, and the tables of the MiniPOC of today come again bit for bit from the
@@ -33,11 +34,21 @@ pytestmark = pytest.mark.tables
 
 ROOT = Path(__file__).parents[2]
 SCRIPT = ROOT / "scripts" / "make_tables.py"
-sys.path.insert(0, str(SCRIPT.parent))
-_spec = importlib.util.spec_from_file_location("make_tables", SCRIPT)
-assert _spec is not None and _spec.loader is not None
-make_tables = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(make_tables)
+
+
+@pytest.fixture(scope="module")
+def make_tables():
+    """The script as a module. It imports aerosandbox and NeuralFoil, so it is loaded here, in
+    the environment `tables`, and not when this file is imported (the default environment
+    collects this file too)."""
+    pytest.importorskip("aerosandbox")
+    pytest.importorskip("neuralfoil")
+    sys.path.insert(0, str(SCRIPT.parent))
+    spec = importlib.util.spec_from_file_location("make_tables", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 TODAY = ROOT / "tests" / "data" / "crafts" / "minipoc_typed" / "tables"
 
 
@@ -143,7 +154,7 @@ def test_the_minipoc_craft_file_with_its_own_solve_end_to_end(tmp_path):
     assert drag.shape[-1] == 3 and np.all(drag[..., 0] < 0.0)
 
 
-def test_the_script_fills_a_hole_between_two_points_and_counts_it():
+def test_the_script_fills_a_hole_between_two_points_and_counts_it(make_tables):
     alpha = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
     values, count = make_tables.fill_holes(alpha, np.array([1.0, np.nan, 3.0, np.nan, np.nan]))
     assert np.array_equal(values, [1.0, 2.0, 3.0, np.nan, np.nan], equal_nan=True) and count == 1
@@ -155,8 +166,9 @@ def test_the_script_fills_a_hole_between_two_points_and_counts_it():
     assert np.isnan(values).all() and count == 0
 
 
-def _fake_sweeps(monkeypatch, converged):
-    """Make `hinge_sweep` give `converged(flap_deg, re, setting)` converged points (the rest NaN)."""
+def _fake_sweeps(make_tables, monkeypatch, converged):
+    """Make `hinge_sweep` give `converged(re, xtr)` converged points, the rest NaN (`xtr` is
+    1.0 for the free setting and the trip place for the tripped one)."""
     def sweep(coordinates, hinge, alpha, re, n_crit, xtr, **_kwargs):
         count = converged(re, xtr)
         values = np.full(alpha.size, np.nan)
@@ -164,23 +176,24 @@ def _fake_sweeps(monkeypatch, converged):
         return make_tables.xfoil_hinge.HingeSweep(values, values.copy(), "XFOIL Version 6.99")
 
     monkeypatch.setattr(make_tables.xfoil_hinge, "hinge_sweep", sweep)
-    monkeypatch.setattr(make_tables.xfoil_hinge, "programs", lambda: None)
 
 
-def test_a_sweep_with_too_few_points_is_an_empty_cell_that_the_table_counts(monkeypatch):
+def test_a_sweep_with_too_few_points_is_an_empty_cell_that_the_table_counts(
+        make_tables, monkeypatch):
     job = TableJob(hs.Airfoil.naca4("4412"), 0.75, (-0.1, 0.1), (3e5, 1e6))
     # Four converged points (the least is 5) at the highest Reynolds node: an empty cell.
     top = make_tables.table_re_axis(*job.re_range)[-1]
-    _fake_sweeps(monkeypatch, lambda re, xtr: 4 if re == top else 20)
+    _fake_sweeps(make_tables, monkeypatch, lambda re, xtr: 4 if re == top else 20)
     table = make_tables.make_table(job)
     assert table.ch is not None and table.ch_empty == 2 * table.flap_rad.size  # two settings
     assert np.isnan(table.ch[:, :, -1]).all() and np.isnan(table.ch_cl[:, :, -1]).all()
     assert np.isfinite(table.ch[:, :, 0, :20]).all()
 
 
-def test_a_setting_with_no_value_at_the_flap_node_nearest_zero_fails_the_job(monkeypatch):
+def test_a_setting_with_no_value_at_the_flap_node_nearest_zero_fails_the_job(
+        make_tables, monkeypatch):
     job = TableJob(hs.Airfoil.naca4("4412"), 0.75, (-0.1, 0.1), (3e5, 1e6))
-    _fake_sweeps(monkeypatch, lambda re, xtr: 0 if xtr == job.trip_x_over_c else 20)
+    _fake_sweeps(make_tables, monkeypatch, lambda re, xtr: 0 if xtr == job.trip_x_over_c else 20)
     with pytest.raises(SystemExit) as error:
         make_tables.make_table(job)
     text = str(error.value)

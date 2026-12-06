@@ -211,8 +211,9 @@ class SectionTable:
     - `ch_empty`: the count of empty cells: a sweep (one setting, flap node and Reynolds node)
       with too few converged points is all NaN in `ch` and `ch_cl`. A reading of the table uses
       the nearest cell of the flap axis and gives a health line.
-    - `ch_cl_gap`: the largest `abs(ch_cl - cl)` over the points that have both and an incidence
-      from -5 to +5 deg (the check of the lift).
+    - `ch_cl_gap`: the largest `abs(ch_cl - cl)` at the flap node nearest 0, over the points
+      that have both and an incidence from -5 to +5 deg, both settings and all Reynolds nodes
+      (the check of the lift; at large flap angles the two tools differ by nature).
 
     `digest` is a short fingerprint of all the fields.
     """

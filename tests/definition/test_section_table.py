@@ -152,7 +152,6 @@ def test_the_hinge_value_is_in_the_digest_and_the_file(tmp_path):
     assert dataclasses.replace(holed, ch=other).digest != holed.digest
     assert dataclasses.replace(holed, ch_filled=4).digest != holed.digest
     assert dataclasses.replace(holed, ch_empty=3).digest != holed.digest
-    assert dataclasses.replace(holed, ch_empty=3).digest != holed.digest
     assert dataclasses.replace(holed, ch_cl_gap=0.05).digest != holed.digest
     assert dataclasses.replace(holed, hinge_tool="other").digest != holed.digest
     assert holed.digest != table.digest
@@ -170,7 +169,6 @@ def test_the_hinge_value_is_in_the_digest_and_the_file(tmp_path):
     assert np.array_equal(again.ch_cl, ch_cl, equal_nan=True)
     assert (again.hinge_tool, again.ch_filled, again.ch_cl_gap) == ("formula", 3, 0.04)
     assert again.ch_empty == 2
-    assert again.ch_empty == 2
     assert not again.ch.flags.writeable
 
 
@@ -180,5 +178,5 @@ def test_an_old_file_with_a_hinge_is_refused(tmp_path):
            if k not in ("ch", "ch_cl", "hinge_tool", "ch_filled", "ch_empty", "ch_cl_gap")}
     path = tmp_path / "old.npz"
     np.savez_compressed(path, **old)
-    with pytest.raises(hs.InvalidDefinition, match="pixi run -e tables make-tables"):
+    with pytest.raises(hs.InvalidDefinition, match="old form.*pixi run -e tables make-tables"):
         hs.SectionTable.read(path)

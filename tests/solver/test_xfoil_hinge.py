@@ -10,7 +10,6 @@ import sys
 import time
 from pathlib import Path
 
-import aerosandbox as asb  # pyright: ignore[reportMissingImports]
 import numpy as np
 import pytest
 
@@ -39,6 +38,7 @@ TABLE = [
 
 def section(name: str, hinge_x: float, flap_deg: float):
     """Coordinates (Selig order) and the hinge point of a section with a flap."""
+    asb = pytest.importorskip("aerosandbox")  # only the environment `tables` has it
     foil = asb.Airfoil(name).repanel(n_points_per_side=120)
     if flap_deg != 0.0:
         foil = foil.add_control_surface(deflection=flap_deg, hinge_point_x=hinge_x)

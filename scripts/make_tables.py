@@ -44,8 +44,8 @@ when one is missing. Rules of the hinge value:
   nearest 0 has a value; the message names the section and the setting.
 - XFOIL is killed at a line with NaN, after 3 failed points in a row, at the output limit and at
   the time limit (`scripts/xfoil_hinge.py`); the points not reached are holes.
-- `ch_cl_gap` is the largest `abs(ch_cl - cl)` from -5 to +5 deg. The script prints it and the
-  largest value over the whole range with its cell.
+- `ch_cl_gap` is the largest `abs(ch_cl - cl)` at the flap node nearest 0 from -5 to +5 deg.
+  The script prints it and the largest value of the whole table with its cell.
 
 It prints, for each table: the time, the count of holes filled, the count of holes left in `ch`,
 and the largest `abs(ch_cl - cl)` with its cell. It prints, for each table and setting, the
@@ -96,14 +96,16 @@ from hydrosandbox.solver.table_jobs import (
 from hydrosandbox.store import Store
 
 MAX_WORKERS = 12
-"""The most XFOIL processes at the same time (the cores of the machine)."""
+"""The most XFOIL processes at the same time: a cap of 12, or the cores of the machine less 2
+when there are fewer."""
 
 LEAST_POINTS = 5
-"""A sweep with fewer converged points is an empty cell (all NaN)."""
+"""The least count of converged points of one sweep of the hinge value (a call of the plan). A
+sweep with fewer is an empty cell (all NaN)."""
 
 GAP_ALPHA_DEG = 5.0
-"""`ch_cl_gap` is taken over the incidences from `-GAP_ALPHA_DEG` to `GAP_ALPHA_DEG`."""
-"""The least count of converged points of one sweep of the hinge value (a call of the plan)."""
+"""`ch_cl_gap` is taken over the incidences from `-GAP_ALPHA_DEG` to `GAP_ALPHA_DEG`, at the flap
+node nearest 0."""
 
 
 def installed_tool() -> str:
@@ -200,9 +202,9 @@ def largest_gap(ch_cl: np.ndarray, cl: np.ndarray,
 
 def hinge_value(job: TableJob, flaps: np.ndarray, re: np.ndarray) -> dict[str, Any]:
     """The fields of the hinge value of `job` (the arguments of `hs.SectionTable` but
-    `ch_cl_gap`, which needs `cl`): the sweeps run in threads, one XFOIL process each. Stop with
+    `ch_cl_gap`, which needs `cl`): the sweeps run in threads, one XFOIL process each. `main`
+    checks the programs one time, before the first job with a hinge; a sweep stops with
     the names of the programs when XFOIL or the C compiler is missing."""
-    xfoil_hinge.programs()
     shape = (len(SETTINGS), flaps.size, re.size, TABLE_ALPHA_DEG.size)
     ch, ch_cl = np.full(shape, np.nan), np.full(shape, np.nan)
     cells = [(s, f, r) for s in range(len(SETTINGS)) for f in range(flaps.size)
@@ -272,8 +274,9 @@ def make_table(job: TableJob) -> hs.SectionTable:
     hinge_fields: dict[str, Any] = {}
     if hinge is not None:
         hinge_fields = hinge_value(job, flaps, re)
-        hinge_fields["ch_cl_gap"] = largest_gap(hinge_fields["ch_cl"], arrays["cl"],
-                                                GAP_ALPHA_DEG)[0]
+        near = int(np.argmin(np.abs(flaps)))
+        hinge_fields["ch_cl_gap"] = largest_gap(hinge_fields["ch_cl"][:, near],
+                                                arrays["cl"][:, near], GAP_ALPHA_DEG)[0]
     return hs.SectionTable(
         section=job.section, name=airfoil.name, hinge_x_over_c=hinge,
         tool=TABLE_TOOL, n_crit=n_crit,
@@ -310,14 +313,14 @@ def main() -> None:
               f"flap nodes {table.flap_rad.size}, digest {table.digest}, "
               f"{time.perf_counter() - start:.1f} s")
         if table.ch is not None and table.ch_cl is not None:
-            _, at = largest_gap(table.ch_cl, table.cl)
-            whole = largest_gap(table.ch_cl, table.cl)[0]
+            whole, at = largest_gap(table.ch_cl, table.cl)
             cell = "no cell" if at is None else (
                 f"setting {SETTINGS[at[0]]}, flap {math.degrees(table.flap_rad[at[1]]):g} deg, "
                 f"Re {table.re[at[2]]:.4g}, incidence {table.alpha_deg[at[3]]:g} deg")
             print(f"  hinge value: {table.ch_filled} holes filled, "
                   f"{int(np.isnan(table.ch).sum())} left, {table.ch_empty} empty cells; "
-                  f"largest |ch_cl - cl| {table.ch_cl_gap:.4f} within {GAP_ALPHA_DEG:g} deg, "
+                  f"largest |ch_cl - cl| {table.ch_cl_gap:.4f} within {GAP_ALPHA_DEG:g} deg at "
+                  "the flap node nearest 0, "
                   f"{whole:.4f} over the whole range at {cell}")
             for s_i, name in enumerate(SETTINGS):
                 print(f"  {name}: {table.ch[s_i].size} ch values, "

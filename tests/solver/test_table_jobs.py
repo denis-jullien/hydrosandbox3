@@ -174,6 +174,9 @@ def test_the_key_of_a_job_with_a_hinge_has_the_hinge_version():
     assert _job(hinge_version=HINGE_MAKER_VERSION + 1).key != _job().key
     assert job_document(job)["hinge_version"] == 1
     assert job_from_document(job_document(job), "test") == job
+    old = {k: v for k, v in job_document(job).items() if k != "hinge_version"}
+    with pytest.raises(hs.InvalidDefinition, match="old form.*write the jobs file again"):
+        job_from_document(old, "test")
 
 
 def test_a_job_has_a_hinge_and_a_flap_range_or_neither():
@@ -587,6 +590,7 @@ def _nudged(axis, at):
     (lambda t: dataclasses.replace(t, n_crit=7.0), "n_crit 7"),
     (lambda t: dataclasses.replace(t, trip_x_over_c=0.1), "trip 0.1"),
     (lambda t: dataclasses.replace(t, tool="neuralfoil 0.3.3 xlarge"), "the tool is"),
+    (lambda t: dataclasses.replace(t, hinge_tool="other"), "the hinge tool is"),
     (lambda t: dataclasses.replace(t, alpha_deg=t.alpha_deg + 0.25), "the incidence axis"),
     (lambda t: dataclasses.replace(t, re=_nudged(t.re, 1)), "the Reynolds axis re: value 1"),
     (lambda t: dataclasses.replace(
