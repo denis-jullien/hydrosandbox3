@@ -175,20 +175,40 @@ def _up_sweep(tmp_path, monkeypatch, plan):
 
 def test_a_line_with_nan_ends_the_run_at_once(tmp_path, monkeypatch):
     result, seconds = _up_sweep(tmp_path, monkeypatch, {4.0: "nan"})
-    assert seconds < 10.0 and result.killed
+    assert seconds < 10.0 and result.killed == "nan"
     assert np.isfinite(result.ch[:2]).all() and np.isnan(result.ch[2:]).all()
 
 
 def test_three_failed_points_in_a_row_end_the_run(tmp_path, monkeypatch):
     result, seconds = _up_sweep(tmp_path, monkeypatch,
                                 {2.0: "fail", 4.0: "fail", 6.0: "fail", 8.0: "stall"})
-    assert seconds < 10.0 and result.killed
+    assert seconds < 10.0 and result.killed == "failed"
     assert np.isfinite(result.ch[0]) and np.isnan(result.ch[1:]).all()
+
+
+def test_a_process_that_prints_nothing_is_killed_and_not_run_again(tmp_path, monkeypatch):
+    log = tmp_path / "pids"
+    _plan_xfoil(tmp_path, monkeypatch, {2.0: "stall"})
+    fake = tmp_path / "xfoil"
+    fake.write_text(fake.read_text().replace(
+        "print(\" XFOIL Version 6.99\")",
+        f"import os; open({str(log)!r}, 'a').write(str(os.getpid()) + '\\n')\n"
+        "print(\" XFOIL Version 6.99\")"))
+    xy, hinge = section("naca0009", 0.8, 0.0)
+    start = time.perf_counter()
+    result = xfoil_hinge.hinge_sweep(xy, hinge, np.array([-2.0, 0.0, 2.0]), RE, *FREE,
+                                     time_limit_s=30.0)
+    assert 2.5 < time.perf_counter() - start < 5.0
+    assert result.killed == "silence" and xfoil_hinge.SILENCE_LIMIT_S == 3.0
+    assert np.isfinite(result.ch[1]) and np.isnan(result.ch[[0, 2]]).all()
+    pids = log.read_text().split()
+    assert len(pids) == 1  # no second process after a hang
+    assert not Path(f"/proc/{pids[0]}").exists()  # the child is ended
 
 
 def test_two_failed_points_and_then_a_good_one_do_not_end_the_run(tmp_path, monkeypatch):
     result, _ = _up_sweep(tmp_path, monkeypatch, {2.0: "fail", 4.0: "fail", 8.0: "fail"})
-    assert not result.killed
+    assert result.killed == ""
     assert np.isnan(result.ch[[1, 2, 4]]).all() and np.isfinite(result.ch[[0, 3, 5]]).all()
 
 

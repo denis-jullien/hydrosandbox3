@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import NamedTuple, cast
 
@@ -34,6 +35,10 @@ ALPHA_TOLERANCE_DEG = 1e-3
 FAILED_IN_A_ROW = 3
 """A process is killed after this many points in a row that did not converge: past the stall
 each point costs 200 iterations."""
+SILENCE_LIMIT_S = 3.0
+"""A process that prints nothing for this long is hung and is killed. A normal run prints a
+chunk at least every 0.01 s (measured at flap 0 on two sections); XFOIL can also hang without
+output. The points before the hang stay; the points of that direction after it are holes."""
 OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024
 """The most text that one process may print. A normal sweep prints about 1 MB. XFOIL prints
 `TRCHEK2 ... NaN` without end after its viscous solve goes to NaN (16 MB/s measured), so the
@@ -48,8 +53,9 @@ class HingeSweep(NamedTuple):
     ch: NDArray[np.float64]
     cl: NDArray[np.float64]
     version: str
-    killed: bool = False
-    """True when a process of the sweep was killed (output limit or time limit)."""
+    killed: str = ""
+    """Why a process of the sweep was killed: "nan", "failed", "cap", "silence" or "time"
+    (see `_run`); "" when none was. The reasons of two processes are joined by a comma."""
 
 
 def programs() -> None:
@@ -75,24 +81,28 @@ def _preload_library() -> Path:
 
 
 def _run(commands: str, folder: str, env: dict[str, str], time_limit_s: float,
-         output_limit: int) -> tuple[bytes, bool]:
-    """Run XFOIL on `commands` and give its text and whether the process was killed. The process
-    is killed at the time limit, at the output limit, at the first line with `NaN` and after
-    `FAILED_IN_A_ROW` points in a row that did not converge. The text is cut at the last line end
-    then. The points not reached are holes."""
+         output_limit: int) -> tuple[bytes, str]:
+    """Run XFOIL on `commands` and give its text and the reason of a kill ("" when the process
+    ended by itself). The process is killed (the reason in brackets): at the first line with
+    `NaN` ("nan"), after `FAILED_IN_A_ROW` points in a row that did not converge ("failed"), at
+    the output limit ("cap"), when it prints nothing for `SILENCE_LIMIT_S` ("silence") and at
+    the time limit ("time"). The text is cut at the last line end then. The points not reached
+    are holes. The process is always ended before this function returns."""
     process = subprocess.Popen(
         ["xfoil"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         cwd=folder, env=env,
     )
     assert process.stdin is not None and process.stdout is not None
     stream = cast(io.BufferedReader, process.stdout)
+    stdin = process.stdin
     chunks: list[bytes] = []
-    cut = threading.Event()
+    reason: list[str] = []
+    last = [time.monotonic()]
 
     def write() -> None:
         try:
-            process.stdin.write(commands.encode())  # pyright: ignore[reportOptionalMemberAccess]
-            process.stdin.close()  # pyright: ignore[reportOptionalMemberAccess]
+            stdin.write(commands.encode())
+            stdin.close()
         except OSError:  # the process ended before it read all
             pass
 
@@ -102,6 +112,7 @@ def _run(commands: str, folder: str, env: dict[str, str], time_limit_s: float,
         streak = 0
         rest = b""
         while chunk := stream.read1(1 << 16):
+            last[0] = time.monotonic()
             chunks.append(chunk)
             size += len(chunk)
             lines = (rest + chunk).split(b"\n")
@@ -111,25 +122,34 @@ def _run(commands: str, folder: str, env: dict[str, str], time_limit_s: float,
                 if _HINGE.search(line.decode(errors="replace")):
                     streak = streak + 1 if failed else 0
                     failed = False
-                if b"NaN" in line or streak >= FAILED_IN_A_ROW or size > output_limit:
-                    cut.set()
+                why = ("nan" if b"NaN" in line else "failed" if streak >= FAILED_IN_A_ROW
+                       else "cap" if size > output_limit else "")
+                if why:
+                    reason.append(why)
                     process.kill()
                     return
 
-    threads = [threading.Thread(target=write, daemon=True),
-               threading.Thread(target=read, daemon=True)]
-    for thread in threads:
-        thread.start()
-    threads[1].join(time_limit_s)
-    if threads[1].is_alive():
-        cut.set()
-        process.kill()
-        threads[1].join()
-    process.wait()
-    process.stdout.close()
+    reader = threading.Thread(target=read, daemon=True)
+    try:
+        threading.Thread(target=write, daemon=True).start()
+        reader.start()
+        start = time.monotonic()
+        while reader.is_alive():
+            reader.join(min(0.05, time_limit_s / 4))
+            now = time.monotonic()
+            if reader.is_alive() and (now - last[0] > SILENCE_LIMIT_S
+                                      or now - start > time_limit_s):
+                reason.append("silence" if now - last[0] > SILENCE_LIMIT_S else "time")
+                break
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+        reader.join()
+        stream.close()
     raw = b"".join(chunks)
     # The cut can fall inside a line: drop the text after the last line end.
-    return (raw[: raw.rfind(b"\n") + 1] if cut.is_set() else raw), cut.is_set()
+    return (raw[: raw.rfind(b"\n") + 1] if reason else raw), (reason[0] if reason else "")
 
 
 def _order(alpha_deg: NDArray[np.float64]) -> list[int | None]:
@@ -257,8 +277,8 @@ def hinge_sweep(
     forced transition place on both sides; 1.0 is the free setting. `ch` is by
     `1/2 rho V^2 c^2`, minus the print of `FMOM`. A point that did not converge is a hole.
     A process that ends early, that passes the time limit or that prints more than
-    `output_limit` bytes leaves holes for the rest. A killed process that did not reach its
-    downward part is run once more for that part.
+    `output_limit` bytes leaves holes for the rest. A process killed (not by silence) before
+    its downward part is run once more for that part.
     """
     programs()
     alpha = np.asarray(alpha_deg, dtype=np.float64).reshape(-1)
@@ -275,7 +295,8 @@ def hinge_sweep(
     # A process killed before its downward part gets one more process for that part only: the
     # start point first, then the points below it. A kill inside the downward part is not run again.
     up_count = order.index(None) if None in order else len(order)
-    if killed and None in order and len(_points(text)) <= up_count:
+    # A hang (silence) is not run again: the points after it stay holes.
+    if killed not in ("", "silence") and None in order and len(_points(text)) <= up_count:
         again = order[up_count + 1:]
         text2, killed2 = _text(again, alpha, hinge, re, n_crit, xtr, coordinates, env,
                          time_limit_s, output_limit)
@@ -283,12 +304,12 @@ def hinge_sweep(
         fill = np.isnan(ch)
         ch[fill], cl[fill] = ch2[fill], cl2[fill]
         version = version or _VERSION.search(text2)
-        killed = killed or killed2
+        killed = f"{killed},{killed2}" if killed2 else killed
     return HingeSweep(ch, cl, version.group(0) if version else "", killed)
 
 
 def _text(order, alpha, hinge, re, n_crit, xtr, coordinates, env, time_limit_s, output_limit):
-    """The text that one XFOIL process prints for `order`, and whether it was killed."""
+    """The text that one XFOIL process prints for `order`, and the reason of a kill."""
     with tempfile.TemporaryDirectory(prefix="xfoil-") as folder:
         rows = "".join(f"{x:.7f} {y:+.7f}\n" for x, y in np.asarray(coordinates))
         Path(folder, "section.dat").write_text("section\n" + rows)
