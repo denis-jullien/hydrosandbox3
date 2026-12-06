@@ -22,6 +22,7 @@ import hydrosandbox as hs
 import hydrosandbox._version
 import hydrosandbox.store
 from hydrosandbox.definition.section_table import (
+    HINGE_TOOL,
     TABLE_ALPHA_DEG,
     TABLE_TOOL,
     table_flap_axis,
@@ -365,7 +366,8 @@ def _fake_table(job: hs.TableJob) -> hs.SectionTable:
              else table_flap_axis(job.flap_range_rad))
     return make_table(hinge=job.hinge_x_over_c, re=table_re_axis(*job.re_range),
                       airfoil=job.airfoil, alpha=TABLE_ALPHA_DEG, flaps=flaps, tool=TABLE_TOOL,
-                      n_crit=job.n_crit, trip_x_over_c=job.trip_x_over_c)
+                      n_crit=job.n_crit, trip_x_over_c=job.trip_x_over_c,
+                      hinge_tool=f"{HINGE_TOOL}, XFOIL Version 6.99")
 
 
 def test_a_missing_drag_table_is_listed_and_puts_the_viscous_results_out_of_date(tmp_path,

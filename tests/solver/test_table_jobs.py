@@ -23,6 +23,7 @@ from table_fixture import make_table
 import hydrosandbox as hs
 from hydrosandbox.definition.section_table import (
     HINGE_MAKER_VERSION,
+    HINGE_TOOL,
     SETTINGS,
     TABLE_ALPHA_DEG,
     TABLE_FLAP_STEP_DEG,
@@ -114,7 +115,8 @@ def _fake_table(job):
              else table_flap_axis(job.flap_range_rad))
     return make_table(hinge=job.hinge_x_over_c, re=table_re_axis(*job.re_range),
                       airfoil=job.airfoil, alpha=TABLE_ALPHA_DEG, flaps=flaps, tool=TABLE_TOOL,
-                      n_crit=job.n_crit, trip_x_over_c=job.trip_x_over_c)
+                      n_crit=job.n_crit, trip_x_over_c=job.trip_x_over_c,
+                      hinge_tool=f"{HINGE_TOOL}, XFOIL Version 6.99")
 
 
 def _make_kept(craft, solve, store):
@@ -587,8 +589,9 @@ def _nudged(axis, at):
     (lambda t: dataclasses.replace(t, tool="neuralfoil 0.3.3 xlarge"), "the tool is"),
     (lambda t: dataclasses.replace(t, alpha_deg=t.alpha_deg + 0.25), "the incidence axis"),
     (lambda t: dataclasses.replace(t, re=_nudged(t.re, 1)), "the Reynolds axis re: value 1"),
-    (lambda t: dataclasses.replace(t, re=t.re[:-1], **{k: getattr(t, k)[:, :, :-1]
-                                                        for k in ("cl", "cd", "cm", "confidence")}),
+    (lambda t: dataclasses.replace(
+        t, re=t.re[:-1],
+        **{k: getattr(t, k)[:, :, :-1] for k in ("cl", "cd", "cm", "confidence", "ch", "ch_cl")}),
      "the Reynolds axis re: "),
     (lambda t: dataclasses.replace(t, flap_rad=_nudged(t.flap_rad, 2)), "the flap axis flap_rad"),
 ])

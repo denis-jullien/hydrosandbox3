@@ -63,6 +63,7 @@ import math
 import os
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -158,7 +159,7 @@ class _Sweep(NamedTuple):
     cl: np.ndarray
     filled: int
     version: str
-    killed: bool
+    killed: str
     cell: str
     empty: bool
 
@@ -228,10 +229,14 @@ def hinge_value(job: TableJob, flaps: np.ndarray, re: np.ndarray) -> dict[str, A
                 f"the section {job.airfoil.name} ({job.section}), setting {setting}: no sweep at "
                 f"the flap node nearest 0 ({math.degrees(flaps[near]):g} deg) has a value"
             )
-    cut = [sweep.cell for sweep in sweeps if sweep.killed]
-    if cut:
-        print(f"  {job.airfoil.name}: {len(cut)} of {len(sweeps)} sweeps ended by a kill "
-              f"(cap, time limit, NaN or failed points): {'; '.join(cut)}", flush=True)
+    for s_i, setting in enumerate(SETTINGS):
+        kinds = Counter(reason for (cs, _, _), sweep in zip(cells, sweeps, strict=True)
+                        if cs == s_i for reason in sweep.killed.split(",") if reason)
+        count = sum(1 for (cs, _, _), sweep in zip(cells, sweeps, strict=True)
+                    if cs == s_i and sweep.killed)
+        total = sum(1 for cs, _, _ in cells if cs == s_i)
+        print(f"  {job.airfoil.name} {setting}: {count} of {total} sweeps ended by a kill "
+              f"{dict(sorted(kinds.items()))}", flush=True)
     return {"ch": ch, "ch_cl": ch_cl, "hinge_tool": f"{HINGE_TOOL}, {versions.pop()}",
             "ch_filled": sum(sweep.filled for sweep in sweeps),
             "ch_empty": sum(sweep.empty for sweep in sweeps)}
@@ -314,6 +319,10 @@ def main() -> None:
                   f"{int(np.isnan(table.ch).sum())} left, {table.ch_empty} empty cells; "
                   f"largest |ch_cl - cl| {table.ch_cl_gap:.4f} within {GAP_ALPHA_DEG:g} deg, "
                   f"{whole:.4f} over the whole range at {cell}")
+            for s_i, name in enumerate(SETTINGS):
+                print(f"  {name}: {table.ch[s_i].size} ch values, "
+                      f"{int(np.isnan(table.ch[s_i]).sum())} holes left, "
+                      f"{int(np.isnan(table.ch[s_i]).all(axis=-1).sum())} empty cells")
             for s_i, f_i, r_i in zip(*np.nonzero(np.isnan(table.ch).all(axis=-1)), strict=True):
                 print(f"  empty cell: {SETTINGS[s_i]}, flap "
                       f"{math.degrees(table.flap_rad[f_i]):g} deg, Re {table.re[r_i]:.4g}")

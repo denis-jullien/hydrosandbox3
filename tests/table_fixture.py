@@ -19,11 +19,12 @@ RE = np.array([1e5, 10**5.5, 1e6])
 
 def make_table(alpha_max_deg: float = 20.0, hinge: float | None = 0.7, re=RE, *,
                airfoil: hs.Airfoil | None = None, alpha=None, flaps=None, tool: str = "formula",
-               n_crit: float = 9.0, trip_x_over_c: float = 0.05, ch=None, ch_cl=None):
+               n_crit: float = 9.0, trip_x_over_c: float = 0.05, ch=None, ch_cl=None,
+               hinge_tool: str = "formula"):
     """The formula table. With no keyword: NACA 0012, incidence -16 deg to `alpha_max_deg`,
     `FLAPS_RAD` (one flap value 0.0 with no hinge). The keywords give the airfoil, the axes and
     the other fields (the fake maker of `tests/solver/test_table_jobs.py`). `ch` and `ch_cl` (each of
-the shape of `cl`) replace the formulas of the hinge value; a table with no hinge has none."""
+the shape of `cl`) replace the formulas of the hinge value, `hinge_tool` its tool text; a table with no hinge has none."""
     alpha = np.arange(-16.0, alpha_max_deg + 0.25, 0.5) if alpha is None else np.asarray(alpha)
     if flaps is None:
         flaps = FLAPS_RAD if hinge is not None else np.zeros(1)
@@ -41,7 +42,7 @@ the shape of `cl`) replace the formulas of the hinge value; a table with no hing
         hinge_value = {
             "ch": -0.02 * cl - 0.3 * flap_rad + np.zeros(shape) if ch is None else ch,
             "ch_cl": cl.copy() if ch_cl is None else ch_cl,
-            "hinge_tool": "formula", "ch_filled": 0, "ch_empty": 0, "ch_cl_gap": 0.0,
+            "hinge_tool": hinge_tool, "ch_filled": 0, "ch_empty": 0, "ch_cl_gap": 0.0,
         }
     return hs.SectionTable(
         section=hs.section_id(foil), name=foil.name, hinge_x_over_c=hinge, tool=tool,
