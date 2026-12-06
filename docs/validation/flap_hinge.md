@@ -1,0 +1,397 @@
+# The flap hinge load: the checks against measurements and theory
+
+This record holds the checks of the flap hinge load (design
+`docs/superpowers/specs/2026-12-06-flap-hinge-load-design.md`, "Checks and exit") that are
+records: no band, except the band B2 of check 2. The owner sets the band of check 3 after he
+reads this record.
+
+Sign: the hinge moment is positive in the direction of a positive flap angle (the trailing edge
+toward the lower side). `section_nm` is the value from the section tables (XFOIL, tripped
+setting, read with the lift coefficient of the lattice). `lattice_nm` is the moment of the
+lattice ring forces behind the hinge (a check value, inviscid).
+
+## The results in short
+
+1. **Check 3, the tails of NACA Report 688.** Four tails with no balance. The slope of `C_he`
+   with the elevator angle, from -8 to +8 deg, as a ratio to the measured slope:
+
+   | Tail | Incidence 0: section, lattice | Incidence 10: section, lattice |
+   |---|---|---|
+   | 4 | none, 2.04 | none, 1.86 |
+   | 11 | 0.45, 1.22 | 0.35, 1.22 |
+   | 13 (added) | 1.12, 1.18 | 1.10, 1.26 |
+   | 14 (added) | 1.23, 1.11 | 0.91, 0.98 |
+
+2. **The lattice slope is 0.98 to 1.26 times the measured slope** on tails 11, 13 and 14, and
+   1.9 to 2.0 times on tail 4. The report says the same of thin-airfoil theory: it predicts hinge moments
+   "somewhat larger than the experimental values".
+3. **The section value is within 12 % on tail 13** (8.08 % thick, trailing-edge angle 10 deg),
+   at both incidences, and its change with the incidence is 0.86 of the measured change.
+4. **The section value fails on tail 11** (Goettingen 409, 12.7 % thick, trailing-edge angle 17
+   to 18 deg): 0.35 to 0.45 of the measured slope, and the change with the incidence has the
+   wrong sign (+0.0018 against -0.0384). The XFOIL hinge moment of this section stops growing
+   between 4.8 and 9.6 deg of flap. This is limit H7 of the plan: the error of XFOIL grows with
+   the trailing-edge angle. Here XFOIL is too low; on the NACA 0015 of check 2 it is too high.
+5. **Tail 4 has no section value.** Its section has a sharp nose (Table II: 3.01 % thick at 5 %
+   of the chord). XFOIL fails in the boundary layer at the leading edge: 20 of 33 cells of the
+   table are empty and every reading of the check is outside the hinge branch.
+6. **The flag `outside` of the section value misses readings.** It compares the lift
+   coefficient with the ends of the branch after they are mixed over the cells. A cell with a
+   shorter branch can give its end value with no flag. On tails 11, 13 and 14 the flag marks 2
+   of the 54 points of the slopes; a check of each cell finds 14. This is a fault of the code of
+   the hinge reading (Task 3), not of this check. The tail 14 section slope at incidence 0 (ratio
+   1.23) holds such readings: its value at +2 deg is -0.0375 and at -2 deg +0.0233, on a
+   symmetric section.
+
+## Check 2: the section value against Toll (`grumman1965`)
+
+Measured before the plan (2026-12-06), probe `~/claude-scratch/2026-12-06/hinge-probe/toll.py`.
+Tripped XFOIL, slopes for each degree by the flap chord squared (central differences over 2
+degrees), against Toll (`grumman1965`, tables 3.3.4.2-II and 3.3.4.3-II, the rows of the true
+contour, read in the corpus on 2026-12-06). Band B2 (hard, approved): the four NACA 0009 cases,
+the flap slope within 20 % of Toll and the incidence slope within 25 %. The NACA 0015 and the
+NACA 23012 have no band.
+
+| Section, flap chord, Reynolds | Incidence slope: Toll, XFOIL, ratio | Flap slope: Toll, XFOIL, ratio |
+|---|---|---|
+| NACA 0009, 0.15, 1.43e6 | -0.00350, -0.00404, 1.16 | -0.0101, -0.01136, 1.12 |
+| NACA 0009, 0.20, 1.43e6 | -0.00450, -0.00521, 1.16 | -0.0112, -0.01237, 1.10 |
+| NACA 0009, 0.30, 1.43e6 | -0.00700, -0.00774, 1.11 | -0.0127, -0.01375, 1.08 |
+| NACA 0009, 0.40, 1.43e6 | -0.00950, -0.01007, 1.06 | -0.0140, -0.01522, 1.09 |
+| NACA 0015, 0.30, 1.43e6 | -0.00235, -0.00495, 2.11 | -0.0085, -0.01135, 1.33 |
+| NACA 23012, 0.20, 2.19e6 | -0.00400, -0.00423, 1.06 | -0.0088, -0.01141, 1.30 |
+
+The free setting (`n_crit` 9), ratios in the same order: incidence -0.10, 0.13, 0.46, 0.61, 2.10,
+0.57; flap 1.30, 1.27, 1.24, 1.20, 1.61, 1.40. The table script makes the hinge value with the
+tripped setting only.
+
+### The sections of the crafts of Denis
+
+Toll's correlation (per degree, `c_h_alpha = -0.006 - 0.02 E + 0.0005 phi`, `c_h_delta = -0.0105
+- 0.02 E + 0.0004 phi`, `E` the flap chord ratio, `phi` the trailing-edge angle in degrees)
+against tripped XFOIL, probes `minipoc.py` and `poc.py` of the probe folder. These probes were
+not run again for this record.
+
+| Section | Thickness, flap chord, trailing-edge angle | XFOIL incidence slope, flap slope | Ratio to the correlation |
+|---|---|---|---|
+| MiniPOC front foil (`YAN_Minipoc_v6`), Re 6e5 | 16.3 %, 0.405, 6.4 deg | -0.01128, -0.01560 | 1.03, 0.97 |
+| POC front foil (`POC_fwd_cfdv7_260507`, file `260617_lowermain_front_B.foil`), Re 1e6 to 3e6 | 16.0 %, 0.351, 10.5 deg at the edge (17.9 deg mean over the last 20 %) | -0.00732 to -0.00800, -0.01197 to -0.01352 | 0.94 to 1.03, 0.90 to 1.01 (with 17.9 deg: 1.8 to 2.0, 1.15 to 1.30) |
+
+- A correlation is not a measurement of these sections. The ratios say only that XFOIL and
+  Toll's fit of other sections agree here.
+- The error of XFOIL grows with the trailing-edge angle (ruling H7: NACA 0009, 11.9 deg, 6 to
+  16 % above Toll; NACA 0015, 19.8 deg, 2.1 times Toll on the incidence slope; tail 11 below,
+  17 to 18 deg, 0.35 to 0.45 of the measured flap slope). The POC section has 10.5 deg at the
+  edge but 17.9 deg over the last 20 % of the chord: the ratio depends on which angle is used.
+- The camber term has no measurement. For the POC section the hinge coefficient at incidence 0
+  and flap 0 is -0.19 (tripped) to -0.24 (free), by the flap chord squared. It is larger than
+  the flap term at 5 deg (-0.06) and the incidence term at 2 deg (-0.015). No source of the
+  corpus has a measurement of this term (`grumman1965` 3.3.4.1: "neglected in the literature").
+
+## Check 4: the lattice value against a 2-D solution
+
+From the Task 5 report (`tests/solver/test_hinge.py::test_the_lattice_value_against_thin_airfoil_theory`).
+The wing: aspect ratio 20, chord 0.1 m, a flap of 25 % of the chord on the whole span, 41
+strips, steady solve, straight wake, slopes from 0.01 rad; the value of the middle strip per
+metre. The reference: the 2-D lumped-vortex element of `katz1991` §9.8 (Eq. 9.31) on a flat plate
+of 400 panels: incidence slope -6.518941, flap slope -10.904270 N m / m / rad (6 m/s, 1025
+kg/m3). The design names the thin-airfoil value of `grumman1965` 3.3.4; its equations are not
+readable in the corpus markdown, so the build used the lumped-vortex solution (controller ruling
+Q4). There is no closed-form cross-check.
+
+| Rings along the chord | Incidence slope ratio | Flap slope ratio |
+|---|---|---|
+| 4 | 0.8182 | 1.1194 |
+| 8 | 0.9069 | 1.0632 |
+| 16 | 0.9327 | 1.0249 |
+| 32 | 0.9397 | 1.0024 |
+
+The test pins the 32-ring ratios within 1 % (a pin, not a band). The incidence ratio stays below
+1: the induced flow of aspect ratio 20 (about 20/22 = 0.91 for the lift). The flap ratio goes to
+1 as the rings get smaller.
+
+## Check 3: the tails of NACA Report 688 (`silverstein1940`)
+
+### The source
+
+Read in the page images of the corpus PDF on 2026-12-06 (the tables of the corpus markdown are
+not reliable: rows and numbers are mixed):
+
+- `C_he = H_e / (q c_e^2 b_e)` (list of symbols): `H_e` the elevator hinge moment, `c_e^2` the
+  mean of the squares of the elevator chord, `b_e` the elevator span. The elevator angle is
+  positive down. The curves fall with the elevator angle and with the incidence, so the sign is
+  that of `FlapLoad`. No sign change.
+- Table I: span, tail area, elevator area, the mean chords, the balance, the test speed and the
+  Reynolds number. The Reynolds number is on the mean chord of the tail (`V c_t / R` = 1.46e-5
+  m2/s on each tail).
+- Table II: the section of each tail, as thickness at 12 stations.
+- The gap between the stabilizer and the elevator is open on these tails (the text at figure
+  26); its size is not given. Each tail has a cut-out at the root of the elevator (for the
+  rudder). The report gives the effect of a cut-out only on the normal force (about -6 % on the
+  slope, figures 22 and 23).
+
+### The tails
+
+The plan named the tails of `fcs-sandbox2` (2, 4, 8 and 11). Two of them have a balance, which
+the craft cannot describe:
+
+- Tail 2: an offset-hinge balance (Table I: `c_b` 0.88 in, `S_b/S_e` 0.25) and end plates. Left
+  out.
+- Tail 8: a horn balance (`c_b` 1.85 in, `S_b/S_e` 0.14; the drawing shows it). Left out.
+
+Tails 13 and 14 were added in the build. They are rectangles with no balance, and figure 48 of
+the report lists them with the unbalanced tails. The controller did not give a word on this
+change before the record was made.
+
+| Tail | Real plan form (Table I drawing) | Section (Table II) | Figure | A | Table I: b, S_t, S_e | Test V, R |
+|---|---|---|---|---|---|---|
+| 4 | elliptic leading and trailing edges, a straight hinge line, root chord 11.1 in (7.3 in stabilizer, 3.8 in elevator), a cut-out | 7.74 %, no name | 33 | 3.1 | 23.6 in, 181 in2, 68 in2 | 110 ft/s, 448,000 |
+| 11 | a rectangle with round tips (radius 2.7 in), chord 5.4 in (3.2 in stabilizer), a cut-out | Goettingen 409, 12.7 % | 40 | 3.6 | 17.7 in, 87 in2, 35 in2 | 98.4 ft/s, 255,000 |
+| 13 | a rectangle, chord 5.9 in (3.8 in stabilizer, 2.1 in elevator), a cut-out 2.0 in wide | 8.08 %, no name | 42 | 3.1 | 17.7 in, 103 in2, 34 in2 | 110 ft/s, 340,500 |
+| 14 | a rectangle, chord 5.9 in (2.9 in stabilizer, 3.0 in elevator), a cut-out 2.9 in wide | 8.08 %, no name | 43 | 3.1 | 17.7 in, 100 in2, 50 in2 | 110 ft/s, 331,500 |
+
+### The crafts (stated approximations)
+
+- **Plan form.** Each tail is a rectangular foil: span `b`, chord `S_t / b`, a flap on the
+  whole span with the chord ratio `S_e / S_t` (0.376, 0.402, 0.330, 0.500). So the areas of the
+  tail and of the elevator are those of Table I; the cut-out is folded into the elevator area.
+  For tails 13 and 14 the drawn chord (5.9 in, elevator 2.1 and 3.0 in) in place of the area
+  rule moves the lattice slope by -2.1 % (13: -0.01221 to -0.01195; 14: -0.01135 to -0.01111,
+  incidence 0). The section value of the drawn chord was not made (it needs new tables). For
+  tail 4 the stand-in is a large change: the real chord goes from 11.1 in at the root to 0 at
+  the tips.
+- **Section.** A smooth fit of the 12 ordinates of Table II: `t(x) = a0 sqrt(x) + a1 x + a2 x^2
+  + a3 x^3 + a4 x^4` (the form of the NACA four-digit thickness, `phillips2004` problem 1.12,
+  with free factors), least squares, with `t(1)` equal to the ordinate at 100 %. A free fit gave
+  a thickness below 0 near the trailing edge of the Goettingen 409, and XFOIL failed on it. The
+  fit is within 0.07 % (tail 4), 0.12 % (tail 11) and 0.02 % (tails 13, 14) of the chord at the
+  stations. Table II gives no point between 0 and 5 % of the chord, so the nose is a call of
+  the fit. For the Goettingen 409 the coordinates of `fcs-sandbox2` (`goe_409.dat`, source not
+  given) equal Table II at the 12 stations; at their 5 other stations the fit is within 0.29 %
+  of the chord (largest at 95 %).
+- **Trailing-edge angle** (over the last 20 % of Table II, and at the edge of the fit): tail 4
+  8.6 and 8.8 deg; tail 11 17.1 and 18.5 deg; tails 13 and 14 10.2 and 11.3 deg.
+- **Air.** The test speed of Table I. The kinematic viscosity gives the Reynolds number of Table
+  I on the chord of the craft: 1.458e-5, 1.468e-5, 1.455e-5 and 1.451e-5 m2/s. Density 1.225
+  kg/m3: the report does not give it, and `C_he` does not depend on it.
+- **Mesh.** 16 rings along the chord (check 4: the flap ratio is 1.025 at 16 rings), 24 strips,
+  free tip width 0.25 of a strip.
+
+### The form of the solve
+
+The captive form: the steady solve of the reference engine (`simulator.captive_solve`) with the
+section tables, at each incidence and elevator angle. `section_nm` is `flap_section_moments` of
+that solve; `lattice_nm` is `Loads.flap_moment_nm`. The two are the code of `Outputs.flap_load_of`
+in a step of `advance`, on a steady solve. The tunnel holds the tail at a fixed incidence; a
+flight step cannot hold a craft so. Each moment is made a coefficient with the elevator of the
+craft: `C_he = M / (q c_e^2 b)`, `c_e` the flap chord of the craft.
+
+With the normalisation of Table I (`c_e^2` and `b_e = S_e / c_e` of Table I) each computed
+`C_he` and each ratio is smaller by the factor 0.922 (tail 4), 0.869 (11), 0.900 (13) and 0.907
+(14). The mean of the squares of a chord that changes along the span is larger than the square
+of the mean, and the rectangle has one chord.
+
+### The section tables
+
+Made by `scripts/make_tables.py` with the jobs of `hs.tables_needed` of each craft and solve
+(`tables="kept"`), in a store in `~/claude-scratch/2026-12-06/tails-task6/store`; copied to
+`tests/validation/data/flap_hinge/tail<N>/`. Flap axis -24 to +24 deg in 11 nodes of 4.8 deg (the
+travel of the elevator), 3 Reynolds nodes, 73 incidences.
+
+| Tail | Reynolds axis | Time | Size | Hinge values filled, holes left, empty cells (of 2409, 2409, 33) | Lift gap near flap 0 |
+|---|---|---|---|---|---|
+| 4 | 3.117e5 to 6.235e5 | 9.4 s | 198,734 B | 17, 2183, 20 | 0.0071 |
+| 11 | 1.854e5 to 3.707e5 | 5.9 s | 198,738 B | 101, 274, 0 | 0.0245 |
+| 13 | 2.621e5 to 4.409e5 | 10.1 s | 198,738 B | 172, 997, 1 (flap 24 deg, Re 3.4e5) | 0.0017 |
+| 14 | 2.621e5 to 4.409e5 | 9.1 s | 198,734 B | 116, 1184, 1 (flap 24 deg, Re 2.62e5) | 0.0017 |
+
+Total 0.79 MB. Tail 4: XFOIL fails at incidence 1 deg in the boundary layer at stations 4 to 8
+of the upper side, near the nose and ahead of the trip at 5 % of the chord.
+
+### The measured points
+
+Read from the page images of the corpus PDF at 220 dpi (figures 33, 40, 42 and 43, incidence 0
+and 10 deg):
+
+- The gridlines of each panel give the scale (2 deg and 0.04 for each grid step, about 43 px).
+  The scan is turned a little: the row of `C_he` = 0 moves by 0 px (page of figure 33), 3.5 and
+  7.5 px (figures 40 and 42) and 11 px (figure 43) from the left edge to the right edge of the
+  panel. The scale uses a line through the two places.
+- At each angle, the crossings of the curves with the pixel columns within 0.3 deg that do not
+  touch a gridline, moved along a common slope and taken as one cluster for each curve, top to
+  bottom.
+- Each point was drawn again on the image and checked by eye. One reading was wrong and was
+  corrected (tail 14 at -16 deg: a label was read as the curve).
+- Uncertainty about +-0.003 (the width of a line).
+- A point on a gridline is not used: tail 4 at incidence 0 and 0 deg, and at incidence 10 and
+  -2 deg (both on the line `C_he` = 0). Points where the curve ends or a label covers it are not
+  used (the dashes of the tables below).
+- No point of `fcs-sandbox2` is used. Its case list does not agree with the corpus: its "tail 2"
+  has the elevator chord ratio of tail 3 (0.24); its "tail 8" is a Goettingen 409 with A 3.1, 0.30
+  and R 448,000 (tail 8 is A 3.0, 0.42, R 470,000, the 8.75 % section of tails 7 to 9); its tails
+  4 and 11 are a NACA 0009 (Table II gives 7.74 % with a sharp nose and the Goettingen 409); its
+  points at incidence 0 are exactly antisymmetric.
+
+### The slopes
+
+`C_he` of the craft per degree, least squares over -8 to +8 deg in steps of 2 deg (the main
+number), and the ratio to the measured slope. "Flag" counts the points with the flag `outside`;
+"cells" counts the points where a check of each cell finds a reading outside the branch of that
+cell (scratch script `~/claude-scratch/2026-12-06/tails-task6/true_outside.py`; result 6).
+
+| Tail | Incidence | Measured | Section (ratio) | Lattice (ratio) | Outside: flag, cells (of 9) |
+|---|---|---|---|---|---|
+| 4 | 0 | -0.00585 | none | -0.01192 (2.04) | 9, 9 |
+| 4 | 10 | -0.00646 | none | -0.01199 (1.86) | 9, 9 |
+| 11 | 0 | -0.01015 | -0.00454 (0.45) | -0.01236 (1.22) | 0, 0 |
+| 11 | 10 | -0.01018 | -0.00352 (0.35) | -0.01240 (1.22) | 0, 1 |
+| 13 | 0 | -0.01033 | -0.01161 (1.12) | -0.01221 (1.18) | 0, 2 |
+| 13 | 10 | -0.00970 | -0.01067 (1.10) | -0.01227 (1.26) | 0, 3 |
+| 14 | 0 | -0.01019 | -0.01249 (1.23) | -0.01135 (1.11) | 1, 4 |
+| 14 | 10 | -0.01163 | -0.01057 (0.91) | -0.01143 (0.98) | 1, 4 |
+
+Tail 4: the readings of the table give section slopes of -0.00953 and -0.00927, but each is
+an end value or from a borrowed cell. They are not a result.
+
+Over -4 to +4 deg the ratios are (section, lattice): tail 4 at 0: none, 2.19; at 10: none, 1.90.
+Tail 11 at 0: 0.58, 1.20; at 10: 0.23, 1.19. Tail 13 at 0: 1.11, 1.17; at 10: 1.12, 1.28. Tail
+14 at 0: 1.48, 1.17; at 10: 0.96, 1.01. The window moves the tail 11 section ratios most (the
+XFOIL curve flattens past 4.8 deg) and the tail 14 section ratio at 0 (the one-sided readings
+of result 6). The measured curve of tail 14 at 10 deg grows steeper past +4 deg.
+
+Tail 4: its measured slope is about half that of the other tails, and the lattice is 2 times it.
+The plan form is the first suspect (an elliptic tail with a straight hinge: the elevator chord
+ratio changes along the span), and a rectangle cannot test it.
+
+### The change with the incidence
+
+The value at 0 deg of the line at incidence 10 less that at incidence 0:
+
+| Tail | Measured | Section | Lattice |
+|---|---|---|---|
+| 4 | -0.0152 | none | -0.0532 |
+| 11 | -0.0384 | +0.0018 | -0.0616 |
+| 13 | -0.0438 | -0.0375 | -0.0488 |
+| 14 | -0.0558 | -0.0525 | -0.0648 |
+
+### The whole curves
+
+`C_he` against the elevator angle. `*`: the reading has the flag `outside`. `+`: no flag, but a
+cell that the reading uses gives its end value (result 6). `-`: no measured point.
+
+#### Tail 4 (figure 33)
+
+| Elevator, deg | Measured, 0 | Section, 0 | Lattice, 0 | Measured, 10 | Section, 10 | Lattice, 10 |
+|---|---|---|---|---|---|---|
+| -24 | 0.2229 | 0.0774 * | 0.2785 | 0.1849 | 0.0746 * | 0.2278 |
+| -20 | 0.1712 | 0.0772 * | 0.2342 | 0.1340 | 0.0640 * | 0.1829 |
+| -16 | 0.1095 | 0.0767 * | 0.1887 | 0.0867 | 0.0488 * | 0.1370 |
+| -12 | 0.0727 | 0.0753 * | 0.1424 | 0.0582 | 0.0428 * | 0.0902 |
+| -8 | 0.0468 | 0.0681 * | 0.0953 | 0.0338 | 0.0428 * | 0.0427 |
+| -6 | 0.0337 | 0.0613 * | 0.0716 | 0.0218 | 0.0428 * | 0.0188 |
+| -4 | 0.0216 | 0.0475 * | 0.0478 | 0.0100 | 0.0352 * | -0.0052 |
+| -2 | 0.0102 | 0.0246 * | 0.0239 | - | 0.0162 * | -0.0292 |
+| 0 | - | 0.0020 * | 0.0000 | -0.0126 | -0.0028 * | -0.0533 |
+| 2 | -0.0112 | -0.0207 * | -0.0239 | -0.0264 | -0.0351 * | -0.0773 |
+| 4 | -0.0222 | -0.0452 * | -0.0478 | -0.0409 | -0.0669 * | -0.1013 |
+| 6 | -0.0359 | -0.0613 * | -0.0716 | -0.0557 | -0.0798 * | -0.1252 |
+| 8 | -0.0492 | -0.0681 * | -0.0953 | -0.0707 | -0.0796 * | -0.1490 |
+| 12 | -0.0799 | -0.0787 * | -0.1424 | -0.1017 | -0.0794 * | -0.1961 |
+| 16 | -0.1134 | -0.0803 * | -0.1887 | -0.1391 | -0.0797 * | -0.2424 |
+| 20 | -0.1547 | -0.0797 * | -0.2342 | -0.1797 | -0.0800 * | -0.2875 |
+| 24 | -0.2051 | -0.0796 * | -0.2785 | -0.2193 | -0.0794 * | -0.3313 |
+
+#### Tail 11 (figure 40)
+
+| Elevator, deg | Measured, 0 | Section, 0 | Lattice, 0 | Measured, 10 | Section, 10 | Lattice, 10 |
+|---|---|---|---|---|---|---|
+| -24 | - | 0.1485 | 0.2887 | - | 0.1104 | 0.2295 |
+| -20 | 0.1776 | 0.0997 | 0.2428 | 0.1290 | 0.0681 | 0.1830 |
+| -16 | 0.1488 | 0.0596 | 0.1957 | 0.1058 | 0.0528 | 0.1353 |
+| -12 | 0.1160 | 0.0335 | 0.1476 | 0.0771 | 0.0628 | 0.0868 |
+| -8 | 0.0796 | 0.0300 | 0.0988 | 0.0411 | 0.0390 | 0.0376 |
+| -6 | 0.0596 | 0.0306 | 0.0742 | 0.0214 | 0.0254 | 0.0128 |
+| -4 | 0.0389 | 0.0239 | 0.0495 | 0.0010 | 0.0121 | -0.0120 |
+| -2 | 0.0178 | 0.0124 | 0.0248 | -0.0210 | 0.0015 | -0.0369 |
+| 0 | -0.0039 | -0.0000 | 0.0000 | -0.0419 | -0.0086 | -0.0617 |
+| 2 | -0.0244 | -0.0124 | -0.0248 | -0.0624 | -0.0066 | -0.0866 |
+| 4 | -0.0436 | -0.0239 | -0.0495 | -0.0824 | -0.0079 | -0.1114 |
+| 6 | -0.0627 | -0.0306 | -0.0742 | -0.1015 | -0.0144 | -0.1360 |
+| 8 | -0.0814 | -0.0301 | -0.0988 | -0.1201 | -0.0247 + | -0.1606 |
+| 12 | -0.1171 | -0.0336 | -0.1476 | -0.1549 | -0.0562 * | -0.2092 |
+| 16 | -0.1478 | -0.0597 | -0.1957 | -0.1868 | -0.0936 * | -0.2569 |
+| 20 | - | -0.0996 | -0.2428 | - | -0.1338 * | -0.3035 |
+| 24 | - | -0.1484 | -0.2887 | - | -0.1737 * | -0.3485 |
+
+#### Tail 13 (figure 42)
+
+| Elevator, deg | Measured, 0 | Section, 0 | Lattice, 0 | Measured, 10 | Section, 10 | Lattice, 10 |
+|---|---|---|---|---|---|---|
+| -24 | - | 0.2480 | 0.2852 | - | 0.2274 | 0.2393 |
+| -20 | 0.2125 | 0.2075 | 0.2398 | 0.1690 | 0.1873 | 0.1932 |
+| -16 | 0.1860 | 0.1683 | 0.1933 | 0.1309 | 0.1445 | 0.1461 |
+| -12 | 0.1380 | 0.1351 | 0.1458 | 0.0873 | 0.0980 | 0.0980 |
+| -8 | 0.0856 | 0.0928 | 0.0976 | 0.0403 | 0.0508 | 0.0494 |
+| -6 | 0.0635 | 0.0697 | 0.0733 | 0.0167 | 0.0272 | 0.0249 |
+| -4 | 0.0437 | 0.0464 | 0.0489 | -0.0040 | 0.0043 | 0.0003 |
+| -2 | 0.0237 | 0.0232 | 0.0245 | -0.0236 | -0.0179 | -0.0242 |
+| 0 | 0.0039 | -0.0000 | 0.0000 | -0.0432 | -0.0395 | -0.0489 |
+| 2 | -0.0181 | -0.0232 | -0.0245 | -0.0619 | -0.0607 | -0.0734 |
+| 4 | -0.0398 | -0.0464 | -0.0489 | -0.0805 | -0.0813 + | -0.0980 |
+| 6 | -0.0604 | -0.0698 + | -0.0733 | -0.0984 | -0.1011 + | -0.1224 |
+| 8 | -0.0793 | -0.0929 + | -0.0976 | -0.1165 | -0.1196 + | -0.1467 |
+| 12 | -0.1143 | -0.1353 + | -0.1458 | -0.1508 | -0.1504 * | -0.1948 |
+| 16 | -0.1502 | -0.1686 | -0.1933 | -0.1835 | -0.1802 * | -0.2421 |
+| 20 | -0.1845 | -0.2005 * | -0.2398 | -0.2137 | -0.1970 * | -0.2881 |
+| 24 | - | -0.2001 * | -0.2852 | - | -0.1972 * | -0.3327 |
+
+#### Tail 14 (figure 43)
+
+| Elevator, deg | Measured, 0 | Section, 0 | Lattice, 0 | Measured, 10 | Section, 10 | Lattice, 10 |
+|---|---|---|---|---|---|---|
+| -24 | 0.2895 | 0.2563 | 0.2651 | 0.2130 | 0.2207 | 0.2023 |
+| -20 | 0.2394 | 0.2224 | 0.2230 | 0.1567 | 0.1747 + | 0.1598 |
+| -16 | 0.1687 | 0.1845 | 0.1797 | 0.1049 | 0.1264 | 0.1162 |
+| -12 | 0.1186 | 0.1401 | 0.1355 | 0.0616 | 0.0778 | 0.0718 |
+| -8 | 0.0724 | 0.0936 | 0.0907 | 0.0229 | 0.0300 | 0.0266 |
+| -6 | 0.0516 | 0.0702 | 0.0681 | 0.0034 | 0.0067 | 0.0039 |
+| -4 | 0.0321 | 0.0467 | 0.0455 | -0.0161 | -0.0161 | -0.0190 |
+| -2 | 0.0130 | 0.0233 | 0.0228 | -0.0363 | -0.0381 | -0.0419 |
+| 0 | -0.0056 | -0.0000 | 0.0000 | -0.0585 | -0.0596 | -0.0648 |
+| 2 | -0.0248 | -0.0375 + | -0.0228 | -0.0812 | -0.0822 + | -0.0877 |
+| 4 | -0.0464 | -0.0669 * | -0.0455 | -0.1069 | -0.1024 + | -0.1106 |
+| 6 | -0.0691 | -0.0812 + | -0.0681 | -0.1355 | -0.1202 + | -0.1334 |
+| 8 | -0.0941 | -0.0956 + | -0.0907 | -0.1652 | -0.1379 * | -0.1562 |
+| 12 | -0.1545 | -0.1401 | -0.1355 | -0.2183 | -0.1687 * | -0.2012 |
+| 16 | -0.2334 | -0.1846 | -0.1797 | -0.2601 | -0.1931 * | -0.2454 |
+| 20 | - | -0.2222 * | -0.2230 | - | -0.2158 * | -0.2886 |
+| 24 | - | -0.2524 * | -0.2651 | - | -0.2455 * | -0.3306 |
+
+## The limits
+
+- The craft is a rectangle with the areas of the tail. The cut-out at the root of the elevator,
+  the open gap and the real plan form are not in it. On tail 4 the plan form is far from a
+  rectangle.
+- The section is a fit of 12 ordinates. Between 0 and 5 % of the chord it is a call of the
+  fit. On tail 4 that call gives the sharp nose that XFOIL cannot solve.
+- XFOIL gives the section value of a closed, smooth section with attached flow. A gap, a stall
+  of the flap and a separated flow are outside the tool. Its error grows with the trailing-edge
+  angle (H7).
+- The section value is read with the lift coefficient of the lattice. The lattice has no viscous
+  loss of flap lift, so on a flap it reads the table at a lift that is a little high.
+- The flag `outside` misses end values in a cell that the reading mixes in (result 6). Read the
+  `+` marks of the curves with it.
+- The measured points have an uncertainty of about +-0.003 of reading. The report: "the
+  experimental precision is, in most cases, unknown". The Reynolds numbers are low (2.6e5 to
+  4.5e5).
+- The steady captive solve has no unsteady part; the tunnel values are steady too.
+
+## Make it again
+
+- The record tables (slopes, offsets, whole curves with the flag only):
+  `PYTHONPATH=tests pixi run python -m validation.flap_hinge_tails` (about 30 s).
+- The pin test: `pixi run pytest -m validation_slow tests/validation/test_flap_hinge_tails.py`
+  (9.7 s).
+- The tables: `hs.tables_needed(craft, solve, store=store)` of `flap_hinge_tails.craft(tail,
+  "kept")`, `table_jobs.write_jobs`, then `pixi run -e tables make-tables <jobs file>` under a
+  memory limit.
