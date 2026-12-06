@@ -7,7 +7,6 @@ The values come from the probe of 2026-12-06 (XFOIL 6.99, NACA 0009, `VISC 1.43e
 import importlib.util
 import os
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
@@ -57,19 +56,20 @@ def table_values(setting_index: int) -> tuple[list[float], list[float]]:
     for flap in (0.0, 2.0, -2.0, 10.0):
         rows = [r for r in TABLE if r[0] == flap]
         result = sweep("naca0009", 0.8, flap, [r[1] for r in rows], (FREE, TRIPPED)[setting_index])
+        assert result.killed == ""  # a normal run of the real XFOIL ends by itself
         got += [-float(v) for v in result.ch]
         want += [float(r[2 + setting_index]) for r in rows]
     return got, want
 
 
-def assert_values_equal(setting_index: int, count: int | None = None) -> None:
+def assert_values_equal(setting_index: int) -> None:
     """Equal at 6 decimals: the difference is under half of the last printed digit.
 
     The sign of a zero is not compared. The point at incidence 0 and flap 0 is solved here from
     a cold boundary layer, and in the probe after -2 degrees; both print zero.
     """
     got, want = table_values(setting_index)
-    for g, w in zip(got[:count], want[:count], strict=True):
+    for g, w in zip(got, want, strict=True):
         assert abs(g - w) < 5e-7, (g, w)
 
 
@@ -109,6 +109,7 @@ def test_a_point_that_does_not_converge_is_a_hole():
 def test_the_time_limit_makes_holes_not_an_error():
     xy, hinge = section("naca0009", 0.8, 0.0)
     result = xfoil_hinge.hinge_sweep(xy, hinge, np.array([0.0, 2.0]), RE, *FREE, time_limit_s=0.01)
+    assert result.killed == "time"
     assert np.isnan(result.ch).all() and np.isnan(result.cl).all()
 
 
@@ -129,18 +130,24 @@ for line in text.splitlines():
         sys.stdout.flush()
         if alpha == flood_after and ("INIT" in text) == {first_run}:
             while True:
-                print("TRCHEK2: N2 convergence failed. NaN")
+                print(" TRCHEK2: N2 convergence failed")  # no NaN: only the cap ends it
 """
 
 
 FAKE_PLAN = """#!{python}
 import sys, time
 plan = {plan!r}
+runs = open({log!r}, "a"); runs.write("run\\n"); runs.close()
+text = sys.stdin.read()
+seen = {{}}
 print(" XFOIL Version 6.99")
-for line in sys.stdin.read().splitlines():
+for line in text.splitlines():
     if line.startswith("ALFA"):
         alpha = float(line.split()[1])
         what = plan.get(alpha, "ok")
+        if isinstance(what, list):  # one plan for each time the incidence is asked
+            what = what[seen.get(alpha, 0)]
+        seen[alpha] = seen.get(alpha, 0) + 1
         if what == "stall":
             time.sleep(60)
         print(f"       a = {{alpha:6.3f}}      CL =  0.2096")
@@ -150,40 +157,81 @@ for line in sys.stdin.read().splitlines():
             time.sleep(60)
         if what == "fail":
             print(" VISCAL:  Convergence failed")
+        if what == "march":
+            print(" MRCHDU: Convergence failed at  45  side 1    Res =  0.123E+00")
+            print(" MRCHUE: Convergence failed at  46  side 2    Res =  0.456E+00")
         print(" Hinge moment/span = 0.000100  x  1/2 rho V  c ")
         sys.stdout.flush()
+        if what.startswith("exit") and "INIT" in text:
+            sys.exit(int(what[4:] or 0))
 """
 """A fake `xfoil` with a plan for each incidence: "ok", "fail" (a point that did not converge),
-"nan" (a line with NaN, then it hangs), "stall" (it hangs before the print)."""
+"march" (warnings of the boundary-layer march, then the point converges), "nan" (a line with
+NaN, then it hangs), "stall" (it hangs before the print), "exit<code>" (the first process ends
+after this point with the return code). A list gives one plan for each time the incidence is
+asked. Each process writes one line to the log."""
 
 
-def _plan_xfoil(tmp_path, monkeypatch, plan: dict[float, str]) -> None:
+def _plan_xfoil(tmp_path, monkeypatch, plan: dict[float, object]) -> Path:
+    log = tmp_path / "runs.log"
     fake = tmp_path / "xfoil"
-    fake.write_text(FAKE_PLAN.format(python=sys.executable, plan=plan))
+    fake.write_text(FAKE_PLAN.format(python=sys.executable, plan=plan, log=str(log)))
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    return log
 
 
 def _up_sweep(tmp_path, monkeypatch, plan):
+    """A sweep of 0 to 10 deg (no downward part) with the fake of `plan`. The time limit is
+    30 s and the fake sleeps 60 s: a kill reason other than "time" says that the rule acted."""
     _plan_xfoil(tmp_path, monkeypatch, plan)
     xy, hinge = section("naca0009", 0.8, 0.0)
-    start = time.perf_counter()
-    result = xfoil_hinge.hinge_sweep(xy, hinge, np.arange(0.0, 12.0, 2.0), RE, *FREE,
-                                     time_limit_s=30.0)
-    return result, time.perf_counter() - start
+    return xfoil_hinge.hinge_sweep(xy, hinge, np.arange(0.0, 12.0, 2.0), RE, *FREE,
+                                   time_limit_s=30.0)
 
 
 def test_a_line_with_nan_ends_the_run_at_once(tmp_path, monkeypatch):
-    result, seconds = _up_sweep(tmp_path, monkeypatch, {4.0: "nan"})
-    assert seconds < 10.0 and result.killed == "nan"
+    result = _up_sweep(tmp_path, monkeypatch, {4.0: "nan"})
+    assert result.killed == "nan"
     assert np.isfinite(result.ch[:2]).all() and np.isnan(result.ch[2:]).all()
 
 
 def test_three_failed_points_in_a_row_end_the_run(tmp_path, monkeypatch):
-    result, seconds = _up_sweep(tmp_path, monkeypatch,
-                                {2.0: "fail", 4.0: "fail", 6.0: "fail", 8.0: "stall"})
-    assert seconds < 10.0 and result.killed == "failed"
+    result = _up_sweep(tmp_path, monkeypatch,
+                       {2.0: "fail", 4.0: "fail", 6.0: "fail", 8.0: "stall"})
+    assert result.killed == "failed"
     assert np.isfinite(result.ch[0]) and np.isnan(result.ch[1:]).all()
+
+
+def test_a_march_warning_is_not_a_failed_point(tmp_path, monkeypatch):
+    # XFOIL prints `MRCHDU: Convergence failed at ...` inside an iteration of a point that can
+    # converge after it. Only `VISCAL:  Convergence failed` is a point that did not converge.
+    result = _up_sweep(tmp_path, monkeypatch, {2.0: "march", 4.0: "march", 6.0: "march"})
+    assert result.killed == ""
+    assert np.isfinite(result.ch).all() and np.isfinite(result.cl).all()
+
+
+def test_the_failed_points_of_the_upward_part_do_not_count_in_the_downward_part(
+        tmp_path, monkeypatch):
+    # Up: 0 good, 2 and 4 failed. Down, after INIT: the repeat of 0 fails, -2 and -4 are good.
+    log = _plan_xfoil(tmp_path, monkeypatch, {0.0: ["ok", "fail"], 2.0: "fail", 4.0: "fail"})
+    xy, hinge = section("naca0009", 0.8, 0.0)
+    result = xfoil_hinge.hinge_sweep(xy, hinge, np.array([-4.0, -2.0, 0.0, 2.0, 4.0]), RE,
+                                     *FREE, time_limit_s=30.0)
+    assert result.killed == "" and log.read_text().count("run") == 1
+    assert np.isfinite(result.ch[[0, 1, 2]]).all() and np.isnan(result.ch[[3, 4]]).all()
+
+
+@pytest.mark.parametrize("code", [0, 3])
+def test_a_process_that_ends_early_is_a_kill_and_the_downward_part_is_run_again(
+        tmp_path, monkeypatch, code):
+    # The first process ends by itself after the point at 0 deg (a crash when `code` is not 0).
+    log = _plan_xfoil(tmp_path, monkeypatch, {0.0: f"exit{code}"})
+    xy, hinge = section("naca0009", 0.8, 0.0)
+    result = xfoil_hinge.hinge_sweep(xy, hinge, np.array([-2.0, 0.0, 2.0]), RE, *FREE,
+                                     time_limit_s=30.0)
+    assert result.killed == "ended" and log.read_text().count("run") == 2
+    assert np.isfinite(result.ch[[0, 1]]).all() and np.isnan(result.ch[2])
 
 
 def test_a_process_that_prints_nothing_is_killed_and_not_run_again(tmp_path, monkeypatch):
@@ -195,10 +243,8 @@ def test_a_process_that_prints_nothing_is_killed_and_not_run_again(tmp_path, mon
         f"import os; open({str(log)!r}, 'a').write(str(os.getpid()) + '\\n')\n"
         "print(\" XFOIL Version 6.99\")"))
     xy, hinge = section("naca0009", 0.8, 0.0)
-    start = time.perf_counter()
     result = xfoil_hinge.hinge_sweep(xy, hinge, np.array([-2.0, 0.0, 2.0]), RE, *FREE,
                                      time_limit_s=30.0)
-    assert 2.5 < time.perf_counter() - start < 5.0
     assert result.killed == "silence" and xfoil_hinge.SILENCE_LIMIT_S == 3.0
     assert np.isfinite(result.ch[1]) and np.isnan(result.ch[[0, 2]]).all()
     pids = log.read_text().split()
@@ -213,13 +259,15 @@ def test_the_output_of_xfoil_is_unbuffered_and_has_no_display(tmp_path, monkeypa
     fake.write_text(
         f"#!{sys.executable}\nimport os, sys\nsys.stdin.read()\n"
         f"open({str(seen)!r}, 'w').write(os.environ.get('GFORTRAN_UNBUFFERED_ALL', '') + ' ' "
-        "+ os.environ.get('DISPLAY', 'none'))\nprint(' XFOIL Version 6.99')\n")
+        "+ os.environ.get('DISPLAY', 'none') + ' ' + os.environ.get('WAYLAND_DISPLAY', 'none'))"
+        "\nprint(' XFOIL Version 6.99')\n")
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("DISPLAY", ":99999")
+    monkeypatch.setenv("WAYLAND_DISPLAY", "no-such-socket")
     xy, hinge = section("naca0009", 0.8, 0.0)
     xfoil_hinge.hinge_sweep(xy, hinge, np.array([0.0]), RE, *FREE)
-    assert seen.read_text() == "1 none"
+    assert seen.read_text() == "1 none none"
 
 
 FAKE_ONE_WRITE = """#!{python}
@@ -266,7 +314,7 @@ def test_the_text_ends_at_a_nan_line_even_when_a_good_point_is_in_the_same_chunk
 
 
 def test_two_failed_points_and_then_a_good_one_do_not_end_the_run(tmp_path, monkeypatch):
-    result, _ = _up_sweep(tmp_path, monkeypatch, {2.0: "fail", 4.0: "fail", 8.0: "fail"})
+    result = _up_sweep(tmp_path, monkeypatch, {2.0: "fail", 4.0: "fail", 8.0: "fail"})
     assert result.killed == ""
     assert np.isnan(result.ch[[1, 2, 4]]).all() and np.isfinite(result.ch[[0, 3, 5]]).all()
 
@@ -288,11 +336,9 @@ def test_a_process_that_prints_without_end_is_cut_and_the_downward_part_is_run_a
     # before its downward part; one more process gives the downward part.
     log = _fake_xfoil(tmp_path, monkeypatch, flood_after=0.0)
     xy, hinge = section("naca0009", 0.8, 0.0)
-    start = time.perf_counter()
     result = xfoil_hinge.hinge_sweep(xy, hinge, np.array([-2.0, 0.0, 2.0, 4.0]), RE, *FREE,
                                      time_limit_s=30.0, output_limit=1_000_000)
-    assert time.perf_counter() - start < 10.0
-    assert log.read_text().count("run") == 2
+    assert result.killed == "cap" and log.read_text().count("run") == 2
     assert np.isfinite(result.ch[[0, 1]]).all()  # the start point and the one below it
     assert np.isnan(result.ch[[2, 3]]).all() and np.isnan(result.cl[[2, 3]]).all()
     assert result.version == "XFOIL Version 6.99"
@@ -309,12 +355,6 @@ def test_a_process_cut_in_its_downward_part_is_not_run_again(tmp_path, monkeypat
     assert np.isfinite(result.ch).all()
 
 
-def test_no_display_reaches_xfoil(monkeypatch):
-    monkeypatch.setenv("DISPLAY", ":99999")
-    monkeypatch.setenv("WAYLAND_DISPLAY", "no-such-socket")
-    assert_values_equal(0, 3)
-
-
 def test_a_missing_program_is_named(monkeypatch):
     monkeypatch.setenv("PATH", "")
     with pytest.raises(SystemExit) as stop:
@@ -322,10 +362,12 @@ def test_a_missing_program_is_named(monkeypatch):
     assert "xfoil" in str(stop.value)
 
 
-def _block(alpha: float, moment: str, *, failed: bool = False) -> str:
-    """The text that XFOIL prints for one point: a CL line, an optional failure, one FMOM print."""
+def _block(alpha: float, moment: str, *, failed: bool = False, march: bool = False) -> str:
+    """The text that XFOIL prints for one point: a CL line, an optional failure or warning of
+    the boundary-layer march, one FMOM print."""
     return (
         f"       a = {alpha:6.3f}      CL =  0.2096\n"
+        + (" MRCHDU: Convergence failed at  60  side 2    Res =  0.211E+00\n" if march else "")
         + ("\n VISCAL:  Convergence failed\n" if failed else "")
         + f" Hinge moment/span = {moment}  x  1/2 rho V  c \n\n"
     )
@@ -361,3 +403,9 @@ def test_a_failed_point_does_not_mark_the_next_one():
     text = _block(0.0, "0.000010", failed=True) + _block(2.0, "0.000020")
     ch, _ = _read(text, [0.0, 2.0])
     assert np.isnan(ch[0]) and -ch[1] == pytest.approx(0.00002)
+
+
+def test_a_point_with_a_march_warning_keeps_its_value():
+    text = _block(0.0, "0.000010", march=True) + _block(2.0, "0.000020", march=True, failed=True)
+    ch, _ = _read(text, [0.0, 2.0])
+    assert -ch[0] == pytest.approx(0.00001) and np.isnan(ch[1])

@@ -45,10 +45,14 @@ when one is missing. Rules of the hinge value:
   with fewer than `LEAST_POINTS` converged points is an empty cell: all NaN, no failure, and the
   table counts it (`ch_empty`). The job fails only when no cell of the flap node nearest 0
   has a value; the message names the section.
-- XFOIL is killed at a line with NaN, after 3 failed points in a row, at the output limit, after
-  3 s of silence and at the time limit (`scripts/xfoil_hinge.py`); the points not reached are holes.
+- A point did not converge when XFOIL prints `VISCAL:  Convergence failed` for it. The warnings
+  of the boundary-layer march (`MRCHDU: Convergence failed at ...`) are not a failure.
+- XFOIL is killed at a line with NaN, after 3 failed points in a row (the count starts again at
+  the downward part), at the output limit, after 3 s of silence and at the time limit
+  (`scripts/xfoil_hinge.py`); a process that ends by itself before its last point is a kill of
+  the kind "ended". The points not reached are holes.
 - `ch_cl_gap` is the largest `abs(ch_cl - cl[tripped])` at the flap node nearest 0 from -5 to
-  +5 deg.
+  +5 deg; NaN when no point there has the two values (the gap is not checked).
   The script prints it and the largest value of the whole table with its cell.
 
 It prints, for each table: the time, the count of holes filled, the count of holes left in `ch`,
@@ -213,6 +217,7 @@ def hinge_value(job: TableJob, flaps: np.ndarray, re: np.ndarray) -> dict[str, A
     ch, ch_cl = np.full(shape, np.nan), np.full(shape, np.nan)
     cells = [(f, r) for f in range(flaps.size) for r in range(re.size)]
     workers = max(1, min(MAX_WORKERS, (os.cpu_count() or 1) - 2))
+    xfoil_hinge.preload_library()  # one build, before the threads start
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(_hinge_sweep, job, float(flaps[f]), float(re[r]))
                    for f, r in cells]
@@ -223,9 +228,18 @@ def hinge_value(job: TableJob, flaps: np.ndarray, re: np.ndarray) -> dict[str, A
             raise
     for (f, r), sweep in zip(cells, sweeps, strict=True):
         ch[f, r], ch_cl[f, r] = sweep.ch, sweep.cl
+    silent = [sweep.cell for sweep in sweeps if not sweep.version]
+    if silent:
+        raise SystemExit(
+            f"the section {job.airfoil.name} ({job.section}): XFOIL printed no version text in "
+            f"{len(silent)} sweeps (first: {silent[0]}); XFOIL did not start or printed nothing"
+        )
     versions = {sweep.version for sweep in sweeps}
-    if len(versions) != 1 or "" in versions:
-        raise SystemExit(f"XFOIL printed no one version text: {sorted(versions)}")
+    if len(versions) != 1:
+        raise SystemExit(
+            f"the section {job.airfoil.name} ({job.section}): the sweeps give more than one "
+            f"XFOIL version: {sorted(versions)}"
+        )
     near = int(np.argmin(np.abs(flaps)))
     if all(sweep.empty for (f, _), sweep in zip(cells, sweeps, strict=True) if f == near):
         raise SystemExit(
@@ -272,8 +286,9 @@ def make_table(job: TableJob) -> hs.SectionTable:
     if hinge is not None:
         hinge_fields = hinge_value(job, flaps, re)
         near = int(np.argmin(np.abs(flaps)))
+        tripped = SETTINGS.index("tripped")
         hinge_fields["ch_cl_gap"] = largest_gap(hinge_fields["ch_cl"][near],
-                                                arrays["cl"][1, near], GAP_ALPHA_DEG)[0]
+                                                arrays["cl"][tripped, near], GAP_ALPHA_DEG)[0]
     return hs.SectionTable(
         section=job.section, name=airfoil.name, hinge_x_over_c=hinge,
         tool=TABLE_TOOL, n_crit=n_crit,
@@ -310,13 +325,16 @@ def main() -> None:
               f"flap nodes {table.flap_rad.size}, digest {table.digest}, "
               f"{time.perf_counter() - start:.1f} s")
         if table.ch is not None and table.ch_cl is not None:
-            whole, at = largest_gap(table.ch_cl, table.cl[1])
+            whole, at = largest_gap(table.ch_cl, table.cl[SETTINGS.index("tripped")])
             cell = "no cell" if at is None else (
                 f"flap {math.degrees(table.flap_rad[at[0]]):g} deg, Re {table.re[at[1]]:.4g}, "
                 f"incidence {table.alpha_deg[at[2]]:g} deg")
+            gap = ("not checked (no point with the two values)"
+                   if table.ch_cl_gap is None or math.isnan(table.ch_cl_gap)
+                   else f"{table.ch_cl_gap:.4f}")
             print(f"  hinge value (tripped): {table.ch.size} ch values, {table.ch_filled} holes "
                   f"filled, {int(np.isnan(table.ch).sum())} left, {table.ch_empty} empty cells; "
-                  f"largest |ch_cl - cl| {table.ch_cl_gap:.4f} within {GAP_ALPHA_DEG:g} deg at "
+                  f"largest |ch_cl - cl| {gap} within {GAP_ALPHA_DEG:g} deg at "
                   f"the flap node nearest 0, {whole:.4f} over the whole table at {cell}")
             for f_i, r_i in zip(*np.nonzero(np.isnan(table.ch).all(axis=-1)), strict=True):
                 print(f"  empty cell: flap {math.degrees(table.flap_rad[f_i]):g} deg, "

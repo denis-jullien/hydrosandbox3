@@ -166,19 +166,24 @@ def test_the_script_fills_a_hole_between_two_points_and_counts_it(make_tables):
     assert np.isnan(values).all() and count == 0
 
 
-def _fake_sweeps(make_tables, monkeypatch, converged):
-    """Make `hinge_sweep` give `converged(re)` converged points, the rest NaN. Give the list of
-    the `xtr` values of the calls."""
-    calls: list[float] = []
+def _fake_sweeps(make_tables, monkeypatch, converged,
+                 version: object = "XFOIL Version 6.99"):
+    """Make `hinge_sweep` give `converged(re)` converged points, the rest NaN, and the version
+    text `version(re)` (or `version`). Give the list of the calls: "preload" for a build of the
+    preload library, else the `xtr` value of a sweep."""
+    calls: list[float | str] = []
 
     def sweep(coordinates, hinge, alpha, re, n_crit, xtr, **_kwargs):
         calls.append(xtr)
         count = converged(re)
         values = np.full(alpha.size, np.nan)
         values[:count] = 0.1
-        return make_tables.xfoil_hinge.HingeSweep(values, values.copy(), "XFOIL Version 6.99")
+        text = version(re) if callable(version) else version
+        return make_tables.xfoil_hinge.HingeSweep(values, values.copy(), text)
 
     monkeypatch.setattr(make_tables.xfoil_hinge, "hinge_sweep", sweep)
+    monkeypatch.setattr(make_tables.xfoil_hinge, "preload_library",
+                        lambda: calls.append("preload"))
     return calls
 
 
@@ -194,8 +199,11 @@ def test_a_sweep_with_too_few_points_is_an_empty_cell_that_the_table_counts(
     assert table.ch_empty == table.flap_rad.size
     assert np.isnan(table.ch[:, -1]).all() and np.isnan(table.ch_cl[:, -1]).all()
     assert np.isfinite(table.ch[:, 0, :20]).all()
+    # The preload library is built one time, before the threads of the sweeps start.
+    assert calls[0] == "preload" and calls.count("preload") == 1
     # Only the tripped setting is made: one sweep for each flap node and Reynolds node.
-    assert set(calls) == {job.trip_x_over_c} and len(calls) == table.ch[..., 0].size
+    sweeps = calls[1:]
+    assert set(sweeps) == {job.trip_x_over_c} and len(sweeps) == table.ch[..., 0].size
     assert table.hinge_tool is not None and table.hinge_tool.endswith("tripped")
 
 
@@ -209,6 +217,18 @@ def test_a_table_with_no_value_at_the_flap_node_nearest_zero_fails_the_job(
     assert "NACA 4412" in text and job.section in text and "flap node nearest 0" in text
 
 
+def test_a_sweep_with_no_version_text_names_the_cell(make_tables, monkeypatch):
+    job = TableJob(hs.Airfoil.naca4("4412"), 0.75, (-0.1, 0.1), (3e5, 1e6))
+    top = make_tables.table_re_axis(*job.re_range)[-1]
+    _fake_sweeps(make_tables, monkeypatch, lambda re: 20,
+                 version=lambda re: "" if re == top else "XFOIL Version 6.99")
+    with pytest.raises(SystemExit) as error:
+        make_tables.make_table(job)
+    text = str(error.value)
+    assert "NACA 4412" in text and "no version text" in text and "did not start" in text
+    assert f"Re {top:.4g}" in text
+
+
 def test_a_job_with_no_hinge_needs_no_xfoil(tmp_path):
     job = TableJob(hs.Airfoil.naca4("0012"), None, None, (3e5, 1e6))
     jobs_file = write_jobs([job], tmp_path)
@@ -217,9 +237,13 @@ def test_a_job_with_no_hinge_needs_no_xfoil(tmp_path):
                    env={**os.environ, "PATH": ""})
     table = kept_table(Store(tmp_path), job)
     assert table is not None and table.ch is None and table.hinge_x_over_c is None
-    # With a hinge the same run stops and names the programs.
+    # A file with a job with no hinge first and a job with a hinge: the run stops at the start,
+    # names the programs, and makes no table (not even the first one).
     hinged = TableJob(hs.Airfoil.naca4("4412"), 0.75, (-0.1, 0.1), (3e5, 1e6))
-    done = subprocess.run([sys.executable, str(SCRIPT), str(write_jobs([hinged], tmp_path))],
+    second = tmp_path / "second"
+    second.mkdir()
+    done = subprocess.run([sys.executable, str(SCRIPT), str(write_jobs([job, hinged], second))],
                           check=False, cwd=ROOT, env={**os.environ, "PATH": ""},
                           capture_output=True, text=True)
     assert done.returncode != 0 and "xfoil" in done.stderr and "cc" in done.stderr
+    assert kept_table(Store(second), job) is None and kept_table(Store(second), hinged) is None
