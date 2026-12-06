@@ -281,8 +281,9 @@ def craft(tail: Tail, tables: tuple[hs.SectionTable, ...] | Literal["kept"] | No
 
 NO_TABLE: dict[int, str] = {
     4: ("the section of Table II has a sharp nose (3.01 % thick at 5 % of the chord); XFOIL fails "
-        "in the boundary layer at the leading edge, ahead of the trip, and the table of the "
-        "script has 20 of 33 cells empty and 2183 of 2409 hinge values as holes"),
+        "at most points, and the table of the script has 17 of 33 cells empty and 2094 of 2409 "
+        "hinge values as holes; at -8 to +8 deg only 2 of 9 (incidence 0) and 0 of 9 (incidence "
+        "10) readings are inside the hinge branch"),
 }
 """The tails with no section table: the reason. Their table is not kept; they have the lattice
 value only."""
