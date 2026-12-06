@@ -53,7 +53,7 @@ from numpy.typing import ArrayLike
 import hydrosandbox as hs
 from hydrosandbox.cad import solid_file
 from hydrosandbox.definition.parts import Body, flap_range
-from hydrosandbox.definition.section_table import section_id
+from hydrosandbox.definition.section_table import make_command, section_id
 from hydrosandbox.errors import MissingKeys
 from hydrosandbox.mesh.solve import KEPT
 from hydrosandbox.sim.simulator import largest_span_m
@@ -64,7 +64,6 @@ from hydrosandbox.solver.table_jobs import (
     RE_MARGINS,
     TableJob,
     kept_table,
-    make_command,
     table_jobs,
     write_jobs,
 )

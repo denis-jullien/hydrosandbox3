@@ -104,8 +104,8 @@ def hinge_branch_of(table: SectionTable) -> HingeBranch:
             "hinge branch: the table has no hinge value (a table with no hinge)",
             data={"section": table.section},
         )
-    log_re0, dlog_re = uniform_axis(np.log10(table.re), "re")
-    flap0, dflap = uniform_axis(table.flap_rad, "flap_rad")
+    log_re0, dlog_re = uniform_axis(np.log10(table.re), "re", "hinge branch")
+    flap0, dflap = uniform_axis(table.flap_rad, "flap_rad", "hinge branch")
     n_flap, n_re = table.flap_rad.size, table.re.size
     own = {
         (f, r): _own_cell(table.ch[f, r], table.ch_cl[f, r])
@@ -229,24 +229,30 @@ def flap_tables(craft: Craft, lay: Layout, solve: Solve) -> FlapTables | None:
     )
 
 
+HINGE_CAUSES = ("lift", "borrowed", "flap", "reynolds")
+"""The causes of a reading at an end value, in the order of the columns of `FlapMoments.causes`:
+the lift coefficient is outside the range of a cell (`cl_low`, `cl_high` of that cell), the
+reading uses a cell that borrowed its arrays, the flap angle is outside the flap axis, the
+Reynolds number is outside the Reynolds axis."""
+
+
 class FlapMoments(NamedTuple):
-    """The moment of each flap about its hinge axis, N m (F flaps, S strips).
+    """The moment of each flap about its hinge axis, N m (F flaps, S strips), for one step.
 
     - `flap_nm` `(F,)`: the sum over the strips of the flap, positive toward a positive flap
       angle.
     - `strip_ch` `(S,)`: the hinge-moment coefficient of each strip, mixed from its two tables;
-      0 for a strip with no flap and for a strip with no speed.
-    - `outside` `(S,)` bool: the strip read at the end value of its branch (the lift
-      coefficient, the Reynolds number or the flap angle was outside the axes or the range of a
-      table that the strip uses, as `sim.validity.DragCheck` says), or the reading used a cell
-      that borrowed its arrays.
-
-    In a march of K steps each array has the axis of the steps first: `(K, F)`, `(K, S)`.
+      0 for a strip with no flap and for a strip with no speed; NaN for a speed that is not a
+      number.
+    - `outside` `(S,)` bool: one or more of the causes is true for the strip.
+    - `causes` `(S, 4)` bool: the causes of `HINGE_CAUSES` for each strip, in the cells and
+      tables that have a weight above zero in the reading (`flap_section_moments`, step 3).
     """
 
     flap_nm: NDArray[np.float64]
     strip_ch: NDArray[np.float64]
     outside: NDArray[np.bool_]
+    causes: NDArray[np.bool_]
 
 
 @dataclass(frozen=True, eq=False)
@@ -294,24 +300,21 @@ def _read_table(
     tables: FlapTables, table: int, cl: NDArray[np.float64], log_re: NDArray[np.float64],
     flap: NDArray[np.float64],
 ) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
-    """`c_h` and the flag `outside` of one table for the strips `cl`, `log_re` (`log10 Re`) and
-    `flap` (rad), three arrays of one shape.
+    """`c_h` and the causes `(4, n)` (rows in the order of `HINGE_CAUSES`) of one table for the
+    strips `cl`, `log_re` (`log10 Re`) and `flap` (rad), three arrays of one shape `(n,)`.
 
     The value is the rule of `drag_tables.read_branch` (same operations in the same order, so
     the same bits): the axis position `x`, `y` clipped to the table, the four cells around it
     (`node_cell`), each cell read at the lift coefficient of the strip clamped to its own ends and
-    linear between its `CL_NODES` values, then the bilinear weights. The flag is made in the same
-    pass: it is true when a cell with a weight above zero is `borrowed` or has the lift
-    coefficient outside `cl_low`, `cl_high` of that cell, or when `log_re` or `flap` is outside the
-    axes (`flap_section_moments`, step 3).
+    linear between its `CL_NODES` values, then the bilinear weights. The causes are made in the
+    same pass, from the cells with a weight above zero: the lift coefficient outside `cl_low`,
+    `cl_high` of a cell, a `borrowed` cell; and `flap` or `log_re` outside its axis
+    (`flap_section_moments`, step 3).
 
     It is a second function because `read_branch` also gives the two ends `cl_low` and `cl_high`
     that the host does not use, it loops over the four cells with many small array calls, and the
-    flag needs a second pass over the same cells. This function takes the four cells as one array
-    of 4 rows. On the boat of `tests/sim/test_advance_flap_load.py` (16 strips with a flap)
-    `read_branch` alone takes 88 us, this function 59 us with the flag; a whole
-    `flap_section_moments` takes 86 us, against 157 us with `read_branch` and a separate flag
-    pass.
+    causes need a second pass over the same cells. This function takes the four cells as one
+    array of 4 rows (a call of the build, for the step time of `advance`).
     """
     n_re, n_flap = int(tables.n_re[table]), int(tables.n_flap[table])
     log_re0, dlog_re = float(tables.log_re0[table]), float(tables.dlog_re[table])
@@ -338,38 +341,40 @@ def _read_table(
     wz = z - j0
     node = weight * (ch[f, r, j0] * (1.0 - wz) + ch[f, r, j0 + 1] * wz)
     value = 0.0 + node[0] + node[1] + node[2] + node[3]
-    used = (
-        (log_re < log_re0) | (log_re > log_re0 + dlog_re * (n_re - 1))
-        | (flap < flap0) | (flap > flap0 + dflap * (n_flap - 1))
-        | ((weight > 0.0) & (borrowed[f, r] | (cl < lo) | (cl > hi))).any(axis=0)
-    )
+    weighted = weight > 0.0
+    causes = np.stack((
+        (weighted & ((cl < lo) | (cl > hi))).any(axis=0),
+        (weighted & borrowed[f, r]).any(axis=0),
+        (flap < flap0) | (flap > flap0 + dflap * (n_flap - 1)),
+        (log_re < log_re0) | (log_re > log_re0 + dlog_re * (n_re - 1)),
+    ))
     if not_number.any():
         value = np.where(not_number, np.nan, value)
-    return value, used
+    return value, causes
 
 
 def _read_strips(
     tables: FlapTables, prep: _Prepared, cl: NDArray[np.float64], speed: NDArray[np.float64],
     flap: NDArray[np.float64],
 ) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
-    """`ch` and the flag `outside` of the strips with a flap (`prep.rows`) for one step; the
+    """`ch` and the causes `(4, n)` of the strips with a flap (`prep.rows`) for one step; the
     arguments are the values of those strips.
 
     `_read_table` reads each of the four cells at the lift coefficient of the strip itself,
     clamped to the ends of that cell (`cl_low[f, r]`, `cl_high[f, r]`), and mixes the cell values
-    in the flap angle and in `log10 Re`. The flag looks at the same cells. A strip whose two
-    tables are one table reads it one time."""
+    in the flap angle and in `log10 Re`. The causes look at the same cells, in each table with
+    a weight above zero. A strip whose two tables are one table reads it one time."""
     log_re = np.log10(np.maximum(speed * prep.chord / tables.viscosity_m2s, 1e-300))
     first = np.zeros(cl.shape)
     second = np.zeros(cl.shape)
-    edge = np.zeros(cl.shape, dtype=bool)
+    edge = np.zeros((len(HINGE_CAUSES), *cl.shape), dtype=bool)
     for sel, t0, t1 in prep.groups:
         part = slice(None) if sel is None else sel
         args = (cl[part], log_re[part], flap[part])
         value0, used0 = _read_table(tables, t0, *args)
         value1, used1 = (value0, used0) if t1 == t0 else _read_table(tables, t1, *args)
         first[part], second[part] = value0, value1
-        edge[part] = (used0 & prep.first_weight[part]) | (used1 & prep.second_weight[part])
+        edge[:, part] = (used0 & prep.first_weight[part]) | (used1 & prep.second_weight[part])
     return prep.rest * first + prep.mix * second, edge
 
 
@@ -384,7 +389,8 @@ def flap_section_moments(
     speed of the strips in `drag` (`StripDrag.strip_cl`, `strip_speed_ms`), the flap angles
     `flap_rad` (F,) in rad (the order of `Layout.flap_signals`) and the density `density_kgm3`.
 
-    The rule, for each strip `s` with a flap (`strip_flap[s] >= 0`):
+    `drag` is the section drag of one step: its strip arrays are `(S,)`. The rule, for each
+    strip `s` with a flap (`strip_flap[s] >= 0`):
 
     1. `c_l = drag.strip_cl[s]` and `|V| = drag.strip_speed_ms[s]` (`reference.drag.section_drag`).
     2. `Re = |V| c / nu`, with `c = Layout.strip_chord_m` and `nu = tables.viscosity_m2s`.
@@ -401,58 +407,56 @@ def flap_section_moments(
        flap angle: positive when it turns the trailing edge toward the lower side. In normal
        flight (positive lift, flap near 0) it is negative.
 
-    `outside` is true for a strip when `c_l` is below `cl_low` or above `cl_high` of any cell
-    of step 3 that has a weight above zero, when such a cell is `borrowed`, or when the flap
-    angle or `Re` is outside the axis of a table that the strip uses (`FlapMoments`). A strip
-    with no speed or no flap: false.
+    `causes` (`HINGE_CAUSES`) of a strip: `c_l` is below `cl_low` or above `cl_high` of a cell
+    of step 3 that has a weight above zero ("lift"), such a cell is `borrowed` ("borrowed"),
+    the flap angle ("flap") or `Re` ("reynolds") is outside the axis of a table that the strip
+    uses with a weight above zero. `outside` is true when one cause is true. A strip with no
+    speed or no flap: all false. A speed that is not a number gives a moment that is not a
+    number for its flap, and no cause.
 
     The use of the lift coefficient of the lattice in place of the one of the hinge tool, the
     place of the hinge value in the chord (`c_h` by `1/2 rho V^2 c^2` on the whole strip chord)
     and a strip with sweep (`cos`) have no source: they are calls of the design.
     """
     flap = np.asarray(flap_rad, dtype=np.float64)
-    if flap.ndim == 0 or flap.shape[-1] != len(lay.flap_signals):
+    if flap.shape != (len(lay.flap_signals),):
         raise InvalidDefinition(
             f"hinge moment: the flap angles have the shape {flap.shape}, the layout has "
-            f"{len(lay.flap_signals)} flaps",
+            f"{len(lay.flap_signals)} flaps: give one angle for each flap",
             data={"shape": flap.shape, "flaps": len(lay.flap_signals)},
         )
     cl = np.asarray(drag.strip_cl, dtype=np.float64)
     speed = np.abs(np.asarray(drag.strip_speed_ms, dtype=np.float64))
-    if cl.ndim == 2:
-        steps = [
-            flap_section_moments(
-                lay, tables,
-                StripDrag(drag.strip_drag_n[k], drag.part_wrench[k], cl[k], speed[k]),
-                flap[k], density_kgm3,
-            )
-            for k in range(len(cl))
-        ]
-        return FlapMoments(
-            read_only(np.stack([m.flap_nm for m in steps]), np.float64),
-            read_only(np.stack([m.strip_ch for m in steps]), np.float64),
-            read_only(np.stack([m.outside for m in steps]), np.bool_),
+    if cl.shape != (len(lay.strip_part),) or speed.shape != cl.shape:
+        raise InvalidDefinition(
+            f"hinge moment: the section drag has the strip shape {cl.shape}, the layout has "
+            f"{len(lay.strip_part)} strips: give the section drag of one step",
+            data={"shape": cl.shape, "strips": len(lay.strip_part)},
         )
     prep = _prepare(tables, lay)
     rows = prep.rows
     speed_r = speed[rows]
     moving = speed_r > 0.0
-    # A strip with no speed has no moment, whatever its lift coefficient holds.
+    # A strip with no speed has no moment, whatever its lift coefficient holds. A speed that is
+    # not a number is not moving: the reading gets 0 (an index needs a number), the moment
+    # below gets the speed itself and is not a number.
     cl_r = np.where(moving, cl[rows], 0.0)
-    value, outside = _read_strips(tables, prep, cl_r, speed_r, flap[prep.flap])
-    ch = np.where(moving, value, 0.0)
+    value, causes = _read_strips(tables, prep, cl_r, np.where(moving, speed_r, 0.0),
+                                 flap[prep.flap])
+    ch = np.where(moving, value, np.where(np.isnan(speed_r), np.nan, 0.0))
     moment = (
         0.5 * float(density_kgm3) * speed_r**2 * prep.chord**2 * prep.width * ch * prep.hinge_cos
     )
     flap_nm = np.bincount(prep.flap, weights=moment, minlength=len(lay.flap_signals))
     strip_ch = np.zeros(cl.shape)
     strip_ch[rows] = ch
-    flag = np.zeros(cl.shape, dtype=bool)
-    flag[rows] = outside & moving
+    strip_causes = np.zeros((len(cl), len(HINGE_CAUSES)), dtype=bool)
+    strip_causes[rows] = (causes & moving).T
     return FlapMoments(
         read_only(flap_nm, np.float64),
         read_only(strip_ch, np.float64),
-        read_only(flag, np.bool_),
+        read_only(strip_causes.any(axis=1), np.bool_),
+        read_only(strip_causes, np.bool_),
     )
 
 
@@ -467,8 +471,12 @@ def hinge_notes(craft: Craft, lay: Layout, solve: Solve) -> tuple[str, ...]:
     1. A solve with the free setting: the hinge value has one setting, the tripped one, so it is
        the same for the two settings. One note.
     2. For each part and table that a strip with a flap uses, in order of the part and the table:
-       a note when `ch_cl_gap` is above `LIFT_GAP_NOTE`. The lift coefficient of the hinge tool
-       is then far from that of the tripped table, and the hinge value there is not reliable.
+       - a note when `ch_cl_gap` is above `LIFT_GAP_NOTE`. The lift coefficient of the hinge
+         tool is then far from that of the tripped table, and the hinge value there is not
+         reliable;
+       - a note when `ch_cl_gap` is NaN: no point had the two values, so the gap is not checked;
+       - a note when the table has empty cells (`ch_empty`): a reading there uses the cell of
+         the nearest flap angle (`hinge_branch_of`) and gives a health line at each step.
     """
     found = solve.tables
     if not (lay.strip_flap >= 0).any() or found is None or found == KEPT:
@@ -486,12 +494,24 @@ def hinge_notes(craft: Craft, lay: Layout, solve: Solve) -> tuple[str, ...]:
         used.update((int(lay.strip_part[strip]), int(table)) for table in matched[strip])
     for part, index in sorted(used):
         table = found[index]
+        where = f"hinge: part {parts[part].name!r}, section {table.name!r} ({table.section}): "
         gap = table.ch_cl_gap
         if gap is not None and gap > LIFT_GAP_NOTE:
             notes.append(
-                f"hinge: part {parts[part].name!r}, section {table.name!r} ({table.section}): "
-                f"the lift coefficient of the hinge tool differs from the tripped table by "
+                f"{where}the lift coefficient of the hinge tool differs from the tripped table by "
                 f"{gap:.3g} at the flap angle nearest 0, above {LIFT_GAP_NOTE:g}; the hinge value "
                 "there is not reliable"
+            )
+        elif gap is not None and np.isnan(gap):
+            notes.append(
+                f"{where}the lift coefficient of the hinge tool is not checked against the "
+                "tripped table: no point at the flap angle nearest 0 has the two values"
+            )
+        if table.ch_empty:
+            cells = table.flap_rad.size * table.re.size
+            notes.append(
+                f"{where}{table.ch_empty} of the {cells} cells of the hinge value are empty "
+                "(XFOIL gave too few points); a reading there uses the cell of the nearest flap "
+                "angle and gives a health line"
             )
     return tuple(notes)

@@ -178,5 +178,5 @@ def test_an_old_file_with_a_hinge_is_refused(tmp_path):
            if k not in ("ch", "ch_cl", "hinge_tool", "ch_filled", "ch_empty", "ch_cl_gap")}
     path = tmp_path / "old.npz"
     np.savez_compressed(path, **old)
-    with pytest.raises(hs.InvalidDefinition, match="old form.*pixi run -e tables make-tables"):
+    with pytest.raises(hs.InvalidDefinition, match="old form.*pixi run .*-e tables make-tables <jobs file>"):
         hs.SectionTable.read(path)

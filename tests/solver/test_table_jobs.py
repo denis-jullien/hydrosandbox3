@@ -404,6 +404,9 @@ def test_a_kept_solve_with_a_missing_table_is_refused_with_the_jobs_and_the_comm
     assert path.parent == folder / "jobs" and path.is_file()
     assert data["command"] in text
     assert "-e tables make-tables" in data["command"] and str(path) in data["command"]
+    # The boat has a flap, so one job has a hinge: the text names the programs of XFOIL.
+    assert any(job.hinge_x_over_c is not None for job in hs.tables_needed(craft, solve, store=store))
+    assert "also needs the programs `xfoil` and `cc`" in text
     got, jobs = read_jobs(path)
     assert got == folder and jobs == hs.tables_needed(craft, solve, store=store)
     # One table kept: the other is refused alone.

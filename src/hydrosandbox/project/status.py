@@ -102,6 +102,7 @@ from hydrosandbox._checks import check_type
 from hydrosandbox._site import caller_site
 from hydrosandbox._version import NO_SOURCE, code_id
 from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.section_table import make_command
 from hydrosandbox.errors import InvalidDefinition, NoDevice
 from hydrosandbox.mesh.mesh import MESH_IDS, mesh_unchecked
 from hydrosandbox.mesh.solve import ENGINES, KEPT, Solve
@@ -113,7 +114,6 @@ from hydrosandbox.solver.table_jobs import (
     check_kept_store,
     jobs_path,
     kept_solve,
-    make_command,
     tables_needed,
 )
 from hydrosandbox.store import NEW_KINDS, Entry, Store

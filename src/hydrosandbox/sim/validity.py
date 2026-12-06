@@ -28,14 +28,14 @@ a small angle (design 19.29).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import NamedTuple
+from typing import ClassVar, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.handles import Signal
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, read_strip_drag
-from hydrosandbox.solver.hinge import FlapMoments
+from hydrosandbox.solver.hinge import HINGE_CAUSES, FlapMoments
 from hydrosandbox.solver.layout import Layout
 
 FLOW_FROM_TRAILING_EDGE = "flow from the trailing edge of {parts}: outside the lattice model"
@@ -318,23 +318,24 @@ class DragCheck:
 
 
 class HingeEvent(NamedTuple):
-    """One health event of the hinge value at one step: the part, the flap (the name of its
-    thing) and the strips (the index in the part, in the order of the lattice) that read the
-    value at the end of its branch."""
+    """One health event of the hinge value at one step: the cause (one of `HINGE_CAUSES`), the
+    part, the flap (the name of its thing) and the strips (the index in the part, in the order
+    of the lattice) that read the value at an end value or from a borrowed cell."""
 
+    cause: str
     part: str
     flap: str
     strips: tuple[int, ...]
 
 
 class HingeCheck:
-    """The health line of the hinge value of a flap (design "The hinge moment of a flap").
+    """The health lines of the hinge value of a flap (design "The hinge moment of a flap").
 
-    A hinge branch has its own range of the lift coefficient, its own Reynolds and flap axes, and
-    cells that borrow the arrays of a cell near them. The reading takes the end value outside an
-    axis or the range, and uses the borrowed arrays of a cell with no value of its own.
-    `FlapMoments.outside` says where. This check gives one line for each part, flap and set of
-    strips, and one line for each run of steps in a march (as `DragCheck`).
+    A cell of a hinge branch has its own range of the lift coefficient; a table has its own
+    Reynolds and flap axes, and cells that borrow the arrays of a cell near them. The reading
+    takes the end value outside a range or an axis, and uses the borrowed arrays of a cell with
+    no value of its own. `FlapMoments.causes` says where and why. This check gives one line for
+    each part, flap and cause of one step (`advance` adds the step number).
 
     The check is on the host, in fp64, for the two engines. A strip with no flap is not checked.
     """
@@ -346,61 +347,42 @@ class HingeCheck:
             rows = np.flatnonzero(lay.strip_part == index)
             self._local[rows] = np.arange(len(rows))
 
-    def _events(self, outside: NDArray[np.bool_]) -> tuple[HingeEvent, ...]:
+    def _events(self, causes: NDArray[np.bool_]) -> tuple[HingeEvent, ...]:
         lay = self._layout
         events: list[HingeEvent] = []
-        if not outside.any():
+        if not causes.any():
             return ()
         for index, name in enumerate(lay.part_names):
             for flap, signal in enumerate(lay.flap_signals):
                 here = (lay.strip_part == index) & (lay.strip_flap == flap)
-                rows = np.flatnonzero(here & outside)
-                if len(rows):
-                    events.append(HingeEvent(
-                        name, signal.part, tuple(int(n) for n in self._local[rows])
-                    ))
+                for column, cause in enumerate(HINGE_CAUSES):
+                    rows = np.flatnonzero(here & causes[:, column])
+                    if len(rows):
+                        events.append(HingeEvent(
+                            cause, name, signal.part, tuple(int(n) for n in self._local[rows])
+                        ))
         return tuple(events)
+
+    _WHY: ClassVar[dict[str, str]] = {
+        "lift": "the lift coefficient is outside the range of a cell of the hinge table; the "
+                "hinge value is the end value of that cell",
+        "borrowed": "the reading uses a cell of the hinge table with no hinge value of its own; "
+                    "the cell holds the value of the nearest cell that has one",
+        "flap": "the flap angle is outside the flap axis of the hinge table; the hinge value is "
+                "the value at the end node",
+        "reynolds": "the Reynolds number is outside the Reynolds axis of the hinge table; the "
+                    "hinge value is the value at the end node",
+    }
 
     @staticmethod
     def _text(event: HingeEvent) -> str:
         strips = ", ".join(str(n) for n in event.strips)
         where = f"{event.part}, flap {event.flap}, " + (
             f"strip {strips}" if len(event.strips) == 1 else f"strips {strips}")
-        return (
-            f"{where}: the hinge value is read at the end value of its branch (the lift "
-            "coefficient, the Reynolds number or the flap angle is outside the table, or the "
-            "reading uses a cell with no value of its own)"
-        )
+        return f"{where}: {HingeCheck._WHY[event.cause]}"
 
     def captive_lines(self, moments: FlapMoments) -> tuple[str, ...]:
-        """The health lines of a settled case: one for each part and flap with a strip that
-        reads outside the branch. `moments` is the value of `flap_section_moments` of the
-        case."""
-        return tuple(self._text(event) for event in self._events(moments.outside))
-
-    def steps(self, moments: FlapMoments) -> tuple[tuple[HingeEvent, ...], ...]:
-        """The events of each step of a march: `moments` with the axis of the steps first."""
-        return tuple(self._events(row) for row in moments.outside)
-
-    @staticmethod
-    def march_lines(steps: Sequence[Sequence[HingeEvent]]) -> tuple[str, ...]:
-        """The health lines of a march from the events of each step (`steps`): one line
-        `"steps <first> to <last>: ..."` (or `"step <n>: ..."`) for each run of consecutive
-        steps with an event in one part and flap at the same strips."""
-        done: list[tuple[int, int, HingeEvent]] = []
-        open_runs: dict[HingeEvent, tuple[int, int]] = {}
-        for number, events in enumerate(steps):
-            now = set(events)
-            for key in [key for key in open_runs if key not in now]:
-                first, last = open_runs.pop(key)
-                done.append((first, last, key))
-            for key in events:
-                first, _ = open_runs.get(key, (number, number))
-                open_runs[key] = (first, number)
-        done.extend((first, last, key) for key, (first, last) in open_runs.items())
-        done.sort(key=lambda run: run[0])
-        lines = []
-        for first, last, event in done:
-            said = f"step {first}" if first == last else f"steps {first} to {last}"
-            lines.append(f"{said}: {HingeCheck._text(event)}")
-        return tuple(lines)
+        """The health lines of one step: one for each part, flap and cause with a strip that
+        reads at an end value or from a borrowed cell. `moments` is the value of
+        `flap_section_moments` of the step."""
+        return tuple(self._text(event) for event in self._events(moments.causes))

@@ -54,7 +54,6 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
-import shlex
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -75,6 +74,7 @@ from hydrosandbox.definition.section_table import (
     TABLE_TOOL,
     TABLE_TRIP,
     SectionTable,
+    make_command,
     same_hinge,
     section_id,
     table_flap_axis,
@@ -99,9 +99,6 @@ a grid of factor `2 ** 0.25`)."""
 
 JOBS_FOLDER: Final = "jobs"
 """The folder of the job files in the store folder."""
-
-_MANIFEST = Path(__file__).resolve().parents[3] / "pixi.toml"
-"""The pixi manifest of the repository of an editable install, for the command."""
 
 
 def re_grid(low: float, high: float) -> tuple[int, int]:
@@ -483,13 +480,6 @@ def read_jobs(path: Path) -> tuple[Path, tuple[TableJob, ...]]:
     return Path(doc["store"]), jobs
 
 
-def make_command(path: Path) -> str:
-    """The one command that makes the jobs of the file `path`: the task `make-tables` of the
-    pixi environment `tables` (`scripts/make_tables.py`)."""
-    manifest = f"--manifest-path {shlex.quote(str(_MANIFEST))} " if _MANIFEST.is_file() else ""
-    return f"pixi run {manifest}-e tables make-tables {shlex.quote(str(path))}"
-
-
 def tables_needed(craft: Craft, solve: Solve, *, store: Store) -> tuple[TableJob, ...]:
     """The jobs of the drag tables that a solve of `craft` with the settings `solve` reads and
     that `store` does not keep, in the order of `table_jobs`. The layout is the layout of the
@@ -559,8 +549,11 @@ def kept_solve(craft: Craft, lay: Layout, solve: Solve, store: Store | None) -> 
             f"the {len(jobs)} tables that the craft {craft.name!r} needs are not in the store "
             f"{folder}:"
         )
-        tail = ("Make them with this command (NeuralFoil, in the pixi environment `tables`; "
-                f"the jobs are in {path}), then build again:")
+        hinged = any(job.hinge_x_over_c is not None for job in missing)
+        programs = ("; a table with a hinge also needs the programs `xfoil` and `cc` of the "
+                    "system" if hinged else "")
+        tail = ("Make them with this command (NeuralFoil, in the pixi environment `tables`"
+                f"{programs}; the jobs are in {path}), then build again:")
         lines = [head, *(f"  - {job}" for job in missing), tail, f"  {command}"]
         raise MissingKeys(
             "\n".join(lines),

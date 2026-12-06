@@ -11,7 +11,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.sim.validity import ChordCheck, HingeCheck, captive_line, march_lines
-from hydrosandbox.solver.hinge import FlapMoments
+from hydrosandbox.solver.hinge import HINGE_CAUSES, FlapMoments
 
 FL = hs.flight
 SPEED_MS = 6.0
@@ -168,30 +168,38 @@ def test_the_lines_of_a_march_follow_the_runs_of_equal_parts():
         "flow from the trailing edge of a, b: outside the lattice model",)
 
 
-def test_a_reading_outside_the_hinge_branch_gives_one_line_for_a_march():
-    """`HingeCheck`: the strips of a flap that read the hinge value at the end of its branch, in
-    one line for each run of steps (the same runs as `DragCheck.march_lines`)."""
+def test_a_reading_outside_the_hinge_branch_gives_one_line_for_each_cause():
+    """`HingeCheck`: the strips of a flap that read the hinge value at the end of a cell or an
+    axis, or from a borrowed cell, in one line for each part, flap and cause."""
     lay = _sim().layout
     check = HingeCheck(lay)
     strips = np.flatnonzero(lay.strip_flap == 0)
     assert len(strips) >= 2
-    outside = np.zeros((5, len(lay.strip_part)), dtype=bool)
-    outside[1:3, strips[:2]] = True
-    outside[4, strips[0]] = True
-    moments = FlapMoments(np.zeros((5, len(lay.flap_signals))), np.zeros(outside.shape), outside)
-    lines = check.march_lines(check.steps(moments))
+    count = len(lay.strip_part)
+    causes = np.zeros((count, len(HINGE_CAUSES)), dtype=bool)
+    causes[strips[:2], HINGE_CAUSES.index("lift")] = True
+    causes[strips[0], HINGE_CAUSES.index("borrowed")] = True
+    causes[strips[1], HINGE_CAUSES.index("reynolds")] = True
+    lines = check.captive_lines(
+        FlapMoments(np.zeros(len(lay.flap_signals)), np.zeros(count), causes.any(axis=1), causes))
     part = lay.part_names[int(lay.strip_part[strips[0]])]
     flap = lay.flap_signals[0].part
     rows = np.flatnonzero(lay.strip_part == lay.strip_part[strips[0]])
     local = [int(np.flatnonzero(rows == s)[0]) for s in strips[:2]]
-    assert len(lines) == 2
-    assert lines[0].startswith(f"steps 1 to 2: {part}, flap {flap}, strips {local[0]}, {local[1]}: ")
-    assert lines[1].startswith(f"step 4: {part}, flap {flap}, strip {local[0]}: ")
-    assert "hinge value" in lines[0] and "end value" in lines[0]
-    # A settled case has the same text with no step number.
+    assert len(lines) == 3
+    assert lines[0].startswith(f"{part}, flap {flap}, strips {local[0]}, {local[1]}: ")
+    assert "lift coefficient" in lines[0] and "end value of that cell" in lines[0]
+    assert lines[1].startswith(f"{part}, flap {flap}, strip {local[0]}: ")
+    assert "no hinge value of its own" in lines[1] and "nearest" in lines[1]
+    assert lines[2].startswith(f"{part}, flap {flap}, strip {local[1]}: ")
+    assert "Reynolds number" in lines[2] and "end node" in lines[2]
+    assert all("hinge value" in line for line in lines)
+    assert not any("flap angle" in line for line in lines)
+    causes[:] = False
+    causes[strips[0], HINGE_CAUSES.index("flap")] = True
+    (line,) = check.captive_lines(
+        FlapMoments(np.zeros(len(lay.flap_signals)), np.zeros(count), causes.any(axis=1), causes))
+    assert line.startswith(f"{part}, flap {flap}, strip {local[0]}: the flap angle")
+    nothing = np.zeros((count, len(HINGE_CAUSES)), dtype=bool)
     assert check.captive_lines(FlapMoments(
-        np.zeros(len(lay.flap_signals)), np.zeros(len(lay.strip_part)), outside[1]
-    )) == (lines[0].removeprefix("steps 1 to 2: "),)
-    assert check.march_lines(check.steps(FlapMoments(
-        np.zeros((2, len(lay.flap_signals))), np.zeros((2, len(lay.strip_part))),
-        np.zeros((2, len(lay.strip_part)), dtype=bool)))) == ()
+        np.zeros(len(lay.flap_signals)), np.zeros(count), nothing.any(axis=1), nothing)) == ()

@@ -49,6 +49,9 @@ def _step(setup: TrimSetup, solved: Solved, flap_rad: float, steps: int = 1) -> 
 def test_the_flap_load_is_the_section_moment_of_the_step(
     propelled: TrimSetup, propelled_solved: Solved
 ) -> None:
+    """A test of the wiring: `advance` gives `flap_section_moments` the tables, the flap angles,
+    the section drag of the step and the density. The expected value comes from the function
+    under test; `tests/solver/test_hinge.py` tests the value against a formula."""
     sim, trim, craft = propelled.sim, propelled_solved.trim, propelled.craft
     lay = sim.layout
     # The same step again on a copy of the flow state: the engine is deterministic.
@@ -71,6 +74,30 @@ def test_the_flap_load_is_the_section_moment_of_the_step(
     # The flap as the craft file writes it and an equal flap give the same load.
     port = craft.thing("flap_port", hs.Flap)
     assert out.flap_load_of(copy.copy(port)) == out.flap_load_of(port)
+
+
+@pytest.mark.gpu
+def test_a_hinge_health_line_reaches_the_outputs_of_advance(
+    propelled: TrimSetup, propelled_solved: Solved, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The tables of the boat have no empty cell, so a step has no "borrowed" line. With each
+    # cell marked borrowed, each strip of the two flaps reads a borrowed cell: one line for each
+    # part and flap in `out.health`, with the step number.
+    sim, craft = propelled.sim, propelled.craft
+    def borrowed_lines(out: hs.Outputs) -> list[str]:
+        return [line for line in out.health if "no hinge value of its own" in line]
+    assert borrowed_lines(_step(propelled, propelled_solved, FLAP_STEP_RAD)) == []
+    tables = sim._flap_tables  # pyright: ignore[reportPrivateUsage]
+    assert tables is not None
+    marked = dataclasses.replace(tables, borrowed=np.ones(tables.borrowed.shape, dtype=bool))
+    monkeypatch.setattr(sim, "_flap_tables", marked)
+    lines = borrowed_lines(_step(propelled, propelled_solved, FLAP_STEP_RAD))
+    print("\n" + "\n".join(lines))
+    assert len(lines) == len(sim.layout.flap_signals) == 2
+    for line, signal in zip(lines, sim.layout.flap_signals, strict=True):
+        assert line.startswith("advance: step ") and f"flap {signal.part}, strips " in line
+    assert {signal.part for signal in sim.layout.flap_signals} == {
+        craft.thing(name, hs.Flap).name for name in ("flap_port", "flap_stbd")}
 
 
 @pytest.mark.gpu
@@ -219,13 +246,13 @@ def test_the_two_engines_agree(gpu: object) -> None:
 # The build notes
 
 
-def _plate(gap: float, transition: str = "tripped"):
+def _plate(gap: float, transition: str = "tripped", empty: int = 0):
     """A foil of span 1 m and chord 0.1 m with one flap, and a solve with a made table whose lift
-    gap is `gap`."""
+    gap is `gap` and with `empty` empty cells (the count only; the arrays have no hole)."""
     sections = (hs.Section((0.025, -0.5, 0.0), 0.1, AF), hs.Section((0.025, 0.5, 0.0), 0.1, AF))
     foil = hs.Foil("plate", sections=sections, flaps=(hs.Flap("flap", 0.75, limits_rad=(-0.2, 0.2)),))
     craft = hs.Craft("plate", [foil], body=BODY_PART)
-    table = dataclasses.replace(make_table(hinge=0.75, airfoil=AF), ch_cl_gap=gap)
+    table = dataclasses.replace(make_table(hinge=0.75, airfoil=AF), ch_cl_gap=gap, ch_empty=empty)
     plan = hs.Solve(dt_s=0.1 / 24.0, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
                     tables=(table,), transition=transition)  # type: ignore[arg-type]
     return craft, layout(craft, hs.mesh_unchecked(craft, plan)), plan
@@ -238,6 +265,23 @@ def test_a_large_lift_gap_gives_a_build_note() -> None:
     assert "part 'plate'" in notes[0] and "NACA 0012" in notes[0] and "0.2" in notes[0]
     assert hinge_notes(*_plate(0.05)) == ()
     assert hinge_notes(*_plate(0.10)) == ()  # the limit is "above 0.10"
+
+
+def test_a_lift_gap_that_is_not_a_number_gives_a_build_note() -> None:
+    (note,) = hinge_notes(*_plate(float("nan")))
+    assert "part 'plate'" in note and "NACA 0012" in note and "not checked" in note
+
+
+def test_a_table_with_empty_cells_gives_a_build_note() -> None:
+    craft, lay, plan = _plate(0.0, empty=2)
+    (note,) = hinge_notes(craft, lay, plan)
+    assert isinstance(plan.tables, tuple)
+    table = plan.tables[0]
+    cells = table.flap_rad.size * table.re.size
+    assert "part 'plate'" in note and "NACA 0012" in note and table.section in note
+    assert f"2 of the {cells} cells of the hinge value are empty" in note
+    assert "nearest flap angle" in note
+    assert hinge_notes(*_plate(0.0)) == ()
 
 
 def test_a_free_solve_says_that_the_hinge_value_is_tripped() -> None:

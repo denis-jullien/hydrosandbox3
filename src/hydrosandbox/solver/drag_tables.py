@@ -83,12 +83,13 @@ class DragBranch:
             object.__setattr__(self, name, array)
 
 
-def uniform_axis(axis: NDArray[np.float64], what: str) -> tuple[float, float]:
-    """The first value and the step of a uniform axis (`uniform_step`)."""
+def uniform_axis(axis: NDArray[np.float64], what: str, branch: str) -> tuple[float, float]:
+    """The first value and the step of a uniform axis (`uniform_step`). `what` names the axis
+    and `branch` the branch of the caller ("drag branch", "hinge branch") in the error."""
     step = uniform_step(axis)
     if step is None:
         raise InvalidDefinition(
-            f"drag branch: the axis {what} is not uniform and increasing", data={"axis": what}
+            f"{branch}: the axis {what} is not uniform and increasing", data={"axis": what}
         )
     return float(axis[0]), step
 
@@ -107,8 +108,8 @@ def branch_of(table: SectionTable, setting: str) -> DragBranch:
             f"drag branch: setting {setting!r} is not one of {SETTINGS}", data={"setting": setting}
         )
     s = SETTINGS.index(setting)
-    log_re0, dlog_re = uniform_axis(np.log10(table.re), "re")
-    flap0, dflap = uniform_axis(table.flap_rad, "flap_rad")
+    log_re0, dlog_re = uniform_axis(np.log10(table.re), "re", "drag branch")
+    flap0, dflap = uniform_axis(table.flap_rad, "flap_rad", "drag branch")
     n_flap, n_re, n_alpha = table.flap_rad.size, table.re.size, table.alpha_deg.size
     low = np.zeros((n_flap, n_re))
     high = np.zeros((n_flap, n_re))

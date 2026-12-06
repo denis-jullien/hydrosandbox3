@@ -14,6 +14,7 @@ import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.solver.drag_tables import StripDrag, node_cell, read_branch
 from hydrosandbox.solver.hinge import (
+    HINGE_CAUSES,
     FlapMoments,
     flap_section_moments,
     flap_tables,
@@ -144,14 +145,24 @@ def test_outside_the_branch_takes_the_end_value_and_says_so():
     moments = _moments(lay, tables, cl, [0.1])
     # cl_high is 2.0 at flap node 0.0 and 2.4 at 0.2; ch there is 0.06 and -0.028.
     np.testing.assert_array_equal(moments.outside, high)
+    np.testing.assert_array_equal(moments.causes, _only("lift", high))
     np.testing.assert_allclose(moments.strip_ch[high], 0.5 * (0.06 - 0.028), rtol=1e-12)
     np.testing.assert_allclose(moments.strip_ch[~high], 0.03 * 0.4 - 0.05, rtol=1e-12)
     over = _moments(lay, tables, 0.4, [0.5])
     assert over.outside.all()
+    np.testing.assert_array_equal(over.causes, _only("flap", np.ones(count, dtype=bool)))
     np.testing.assert_allclose(over.strip_ch, 0.03 * 0.4 - 0.5 * 0.2, rtol=1e-12)
     nu = tables.viscosity_m2s
     fast = _moments(lay, tables, 0.4, [0.1], speed=10.0 ** 7.0 * nu / CHORD_M)
     assert fast.outside.all()
+    np.testing.assert_array_equal(fast.causes, _only("reynolds", np.ones(count, dtype=bool)))
+
+
+def _only(cause: str, strips) -> np.ndarray:
+    """The array `FlapMoments.causes` with `cause` true at `strips` and nothing else."""
+    causes = np.zeros((len(strips), len(HINGE_CAUSES)), dtype=bool)
+    causes[:, HINGE_CAUSES.index(cause)] = strips
+    return causes
 
 
 def test_an_empty_cell_borrows_the_nearest_flap_cell_and_says_so():
@@ -173,6 +184,8 @@ def test_an_empty_cell_borrows_the_nearest_flap_cell_and_says_so():
     speed = 10.0 ** RE_MID * tables.viscosity_m2s / CHORD_M
     inside = _moments(lay, tables, 0.4, [0.2], speed=speed)
     assert inside.outside.all()
+    np.testing.assert_array_equal(
+        inside.causes, _only("borrowed", np.ones(len(lay.strip_part), dtype=bool)))
     elsewhere = _moments(lay, tables, 0.4, [-0.2], speed=speed)
     assert not elsewhere.outside.any()
 
@@ -264,12 +277,36 @@ def test_a_strip_with_no_speed_has_no_moment():
     assert np.isfinite(mixed.flap_nm).all() and mixed.strip_ch[0] == 0.0 and mixed.flap_nm[0] < 0.0
 
 
+def test_a_strip_with_a_speed_that_is_not_a_number_gives_a_moment_that_is_not_a_number():
+    craft, lay, plan = _plate()
+    tables = flap_tables(craft, lay, plan)
+    assert tables is not None
+    speed = np.where(np.arange(len(lay.strip_part)) == 3, np.nan, 6.0)
+    moments = _moments(lay, tables, 0.4, [0.1], speed=speed)
+    assert np.isnan(moments.flap_nm[0]) and np.isnan(moments.strip_ch[3])
+    assert np.isfinite(np.delete(moments.strip_ch, 3)).all() and not moments.outside.any()
+    np.testing.assert_array_equal(
+        np.delete(moments.strip_ch, 3), np.delete(_moments(lay, tables, 0.4, [0.1]).strip_ch, 3))
+
+
 def test_a_flap_angle_vector_of_the_wrong_size_is_refused():
     craft, lay, plan = _plate()
     tables = flap_tables(craft, lay, plan)
     assert tables is not None
     with pytest.raises(InvalidDefinition):
         _moments(lay, tables, 0.4, [0.1, 0.2])
+
+
+def test_the_input_is_one_step():
+    # The flap angles are (F,) and the strip arrays of `StripDrag` are (S,): no march form.
+    craft, lay, plan = _plate()
+    tables = flap_tables(craft, lay, plan)
+    assert tables is not None
+    count = len(lay.strip_part)
+    with pytest.raises(InvalidDefinition, match="flap angles"):
+        _moments(lay, tables, 0.4, [[0.1], [0.1]])
+    with pytest.raises(InvalidDefinition, match="one step"):
+        _moments(lay, tables, np.full((2, count), 0.4), [0.1])
 
 
 def test_a_craft_with_no_flap_has_no_flap_tables():
@@ -280,26 +317,6 @@ def test_a_craft_with_no_flap_has_no_flap_tables():
                     tables=(make_table(hinge=None),))
     lay = layout(craft, hs.mesh_unchecked(craft, plan))
     assert flap_tables(craft, lay, plan) is None
-
-
-def test_the_march_form_has_the_step_axis_first():
-    craft, lay, plan = _plate()
-    tables = flap_tables(craft, lay, plan)
-    assert tables is not None
-    count = len(lay.strip_part)
-    cl = np.array([0.2, 0.5, 3.0])[:, None] + np.zeros((3, count))
-    flap = np.array([[0.1], [-0.05], [0.0]])
-    speed = np.array([6.0, 4.0, 0.0])[:, None] + np.zeros((3, count))
-    together = flap_section_moments(lay, tables, _drag(lay, cl, speed), flap, RHO)
-    assert together.flap_nm.shape == (3, 1)
-    assert together.strip_ch.shape == (3, count) and together.outside.shape == (3, count)
-    for k in range(3):
-        one = flap_section_moments(
-            lay, tables, StripDrag(np.zeros((count, 3)), np.zeros((1, 6)), cl[k], speed[k]),
-            flap[k], RHO)
-        np.testing.assert_array_equal(together.flap_nm[k], one.flap_nm)
-        np.testing.assert_array_equal(together.strip_ch[k], one.strip_ch)
-        np.testing.assert_array_equal(together.outside[k], one.outside)
 
 
 # The check value of the lattice against the 2-D lumped-vortex solution (design check 4)
@@ -398,7 +415,8 @@ def _two_flap_plate(tables, tip=AF_TIP):
 
 def _equal_to_reference(lay, tables, rng, steps=12):
     """Compare `flap_section_moments` with the old body for random steps (one step each, with
-    a NaN lift at a strip with no speed and at a moving strip), and for the march form."""
+    a NaN lift at a strip with no speed and at a moving strip). The flag `outside` is the
+    union of the causes."""
     count = len(lay.strip_part)
     drags, angles = [], []
     for k in range(steps):
@@ -411,16 +429,9 @@ def _equal_to_reference(lay, tables, rng, steps=12):
         angles.append(rng.uniform(-0.4, 0.4, 2))
         got = flap_section_moments(lay, tables, drags[-1], angles[-1], RHO)
         want = _reference_moments(lay, tables, drags[-1], angles[-1], RHO)
-        for have, expected in zip(got, want, strict=True):
+        for have, expected in zip(got[:3], want, strict=True):
             np.testing.assert_array_equal(have, expected)
-    march = StripDrag(
-        np.zeros((steps, count, 3)), np.zeros((steps, 1, 6)),
-        np.stack([d.strip_cl for d in drags]), np.stack([d.strip_speed_ms for d in drags]))
-    got = flap_section_moments(lay, tables, march, np.stack(angles), RHO)
-    for k in range(steps):
-        want = _reference_moments(lay, tables, drags[k], angles[k], RHO)
-        for have, expected in zip(got, want, strict=True):
-            np.testing.assert_array_equal(have[k], expected)
+        np.testing.assert_array_equal(got.causes.any(axis=1), got.outside)
 
 
 def _holed_tables():
@@ -473,3 +484,9 @@ def test_the_fast_path_equals_the_slow_reference_bit_for_bit(name):
         assert other is not lay
         _equal_to_reference(other, flap_tables_of, rng, steps=3)
         assert len(flap_tables_of._prepared) == 2
+
+
+def test_an_axis_that_is_not_uniform_names_the_hinge_branch():
+    table = make_table(hinge=0.75, re=np.array([1e5, 3e5, 2e6]))
+    with pytest.raises(InvalidDefinition, match="^hinge branch: the axis re is not uniform"):
+        hinge_branch_of(table)

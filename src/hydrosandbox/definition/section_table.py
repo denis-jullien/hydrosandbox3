@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import shlex
 import struct
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -127,9 +128,17 @@ _AXIS_TOL = 1e-6
 _ARRAYS = ("alpha_deg", "re", "flap_rad", "cl", "cd", "cm", "confidence")
 _HINGE_ARRAYS = ("ch", "ch_cl")
 _HINGE_FIELDS = (*_HINGE_ARRAYS, "hinge_tool", "ch_filled", "ch_empty", "ch_cl_gap")
-REMAKE_COMMAND: Final = "pixi run -e tables make-tables"
-"""The command that makes the tables of a jobs file (the task of the pixi environment
-`tables`)."""
+_MANIFEST = Path(__file__).resolve().parents[3] / "pixi.toml"
+"""The pixi manifest of the repository of an editable install, for the command."""
+
+
+def make_command(path: Path | None) -> str:
+    """The one command that makes the jobs of the file `path`: the task `make-tables` of the
+    pixi environment `tables` (`scripts/make_tables.py`). With `path` None the command ends
+    with `<jobs file>`."""
+    manifest = f"--manifest-path {shlex.quote(str(_MANIFEST))} " if _MANIFEST.is_file() else ""
+    jobs = "<jobs file>" if path is None else shlex.quote(str(path))
+    return f"pixi run {manifest}-e tables make-tables {jobs}"
 
 
 def section_id(airfoil: Airfoil) -> str:
@@ -201,12 +210,11 @@ class SectionTable:
     - `cl`, `cd`, `cm`, `confidence`: each `(2, F, R, A)`, the first axis in the order of
       `SETTINGS`. The arrays are read-only.
 
-    A table with a hinge has these fields too, and a table with no hinge has them all as None:
-
-    The hinge value is of the tripped setting only (transition forced at `trip_x_over_c` on the
-    two sides, `n_crit` of the table): XFOIL tripped is 6 to 16 % above the measured slopes of
-    Toll on the NACA 0009, and the free setting is far off on the slope with the incidence and
-    XFOIL fails on many of its cells.
+    A table with a hinge has the hinge value too. The hinge value is of the tripped setting only
+    (transition forced at `trip_x_over_c` on the two sides, `n_crit` of the table): XFOIL
+    tripped is 6 to 16 % above the measured slopes of Toll on the NACA 0009, and the free setting
+    is far off on the slope with the incidence and XFOIL fails on many of its cells. A table
+    with no hinge has all these fields as None:
 
     - `ch (F, R, A)`: the hinge-moment coefficient about the hinge, by `1/2 rho V^2 c^2`. It
       is positive in the direction of a positive flap angle. NaN at a point with no value.
@@ -220,7 +228,7 @@ class SectionTable:
     - `ch_cl_gap`: the largest `abs(ch_cl - cl)` against `cl` of the tripped setting, at the flap
       node nearest 0, over the points that have both and an incidence from -5 to +5 deg, all
       Reynolds nodes (the check of the lift; at large flap angles the two tools differ by
-      nature).
+      nature). NaN when no point has the two values: the lift is not checked.
 
     `digest` is a short fingerprint of all the fields.
     """
@@ -280,7 +288,7 @@ class SectionTable:
             raise InvalidDefinition(
                 f"section table: a table with a hinge needs the hinge value, {', '.join(missing)} "
                 "is missing; scripts/make_tables.py makes it "
-                f"({REMAKE_COMMAND} <jobs file>)",
+                f"({make_command(None)})",
                 data={"missing": missing},
             )
         for name in _HINGE_ARRAYS:
@@ -365,7 +373,7 @@ class SectionTable:
         if not np.isnan(hinge) and "ch" not in arrays:
             raise InvalidDefinition(
                 f"section table {where}: the file has a hinge and no hinge value (a file of the "
-                f"old form); make the table again with `{REMAKE_COMMAND} <jobs file>`",
+                f"old form); make the table again with `{make_command(None)}`",
                 data={"path": where},
             )
         if "ch" in arrays:

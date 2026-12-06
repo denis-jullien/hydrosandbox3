@@ -74,9 +74,9 @@ OUTSIDE_ALLOWED = {
     # tests/: the tests of the GPU engine (tests/solver/device, tests/validation) drive warp.
     # scripts/: stage 2a validation (warp), the cross-check of the `crosscheck` environment
     # (pterasoftware) and the maker of the drag tables of the `tables` environment
-    # (scripts/make_tables.py: neuralfoil and aerosandbox; the test of the maker starts the script
-    # and imports neither). scipy is in none: it is in the default environment only because
-    # libigl needs it.
+    # (scripts/make_tables.py: neuralfoil and aerosandbox; the test of the maker loads the script
+    # in a fixture, in the environment `tables`, and imports neither at the top). scipy is in
+    # none: it is in the default environment only because libigl needs it.
     "tests": {"warp"},
     "scripts": {"warp", "pterasoftware", "aerosandbox", "neuralfoil"},
     "vessels": set(),
