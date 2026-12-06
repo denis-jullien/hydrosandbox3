@@ -279,6 +279,27 @@ go to approach D or B without his word.
 - XFOIL and the C compiler are not locked by pixi. The hinge values depend on the XFOIL of
   the machine (here 6.99 of Ubuntu).
 
+## Changed during the build (2026-12-06; the plan and the ledger have the rulings)
+
+- The hinge value is made with the tripped setting only (Denis: "could we always run triped? i
+  thought for most hydrofoil in real condition ncrit was 0 to very low"). `ch` and `ch_cl` are
+  `(F, R, A)`. A solve with the free setting reads the same value, with a build note. Where
+  this file says "the two settings of the table" for the hinge value, read "the tripped
+  setting".
+- The hinge point of `FNEW` is on the camber line of the base section at the hinge place, for
+  each flap angle, not "the point of that turn": aerosandbox turns the aft part about a point
+  of the lower surface for a positive angle and of the upper surface for a negative angle.
+- A sweep with too few converged points does not fail the job. It is an empty cell. A reading
+  there uses the nearest cell of the flap axis that has values and gives the health line; the
+  table counts its empty cells. (The elevator of the kitefoil at its 20 degree stop has cells
+  with no converged point.)
+- XFOIL has three faults that the script handles: it can print a `NaN` line without end (an
+  output cap), it can hang with no output (killed after 3 s of silence), and its output on a
+  pipe is block-buffered (`GFORTRAN_UNBUFFERED_ALL=1`). A direction of a sweep also stops
+  after 3 points in a row that do not converge. Two builds of a table are equal bit by bit.
+- The check of the lift is taken at the flap node nearest 0, incidence -5 to +5 degrees. At
+  large flap angles the two tools differ by up to 0.75 in lift coefficient.
+
 ## Calls of this design (for Denis to check)
 
 1. The strip reads the hinge value with the lift coefficient of the lattice, as the drag, and
