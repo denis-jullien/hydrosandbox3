@@ -12,7 +12,7 @@ from table_fixture import FLAPS_RAD, RE, make_table
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
-from hydrosandbox.solver.drag_tables import StripDrag, read_branch
+from hydrosandbox.solver.drag_tables import StripDrag, node_cell, read_branch
 from hydrosandbox.solver.hinge import (
     FlapMoments,
     flap_section_moments,
@@ -322,3 +322,86 @@ def test_the_lattice_value_against_thin_airfoil_theory():
         print(f"{chordwise:2d} rings: incidence {incidence:.6f} (ratio "
               f"{ratios[chordwise][0]:.4f}), flap {flap:.6f} (ratio {ratios[chordwise][1]:.4f})")
     assert ratios[32] == pytest.approx(RATIOS_32, rel=0.01)
+
+
+# The function body of before the fast path (all strips, one read for each table of each column).
+def _reference_read(tables, lay, cl, speed, flap):
+    reynolds = speed * lay.strip_chord_m / tables.viscosity_m2s
+    log_re = np.log10(np.maximum(reynolds, 1e-300))
+    count = len(cl)
+    out = np.zeros((2, 3, count))
+    edge = np.zeros(count, dtype=bool)
+    for column in range(2):
+        weight = (1.0 - tables.strip_mix) if column == 0 else tables.strip_mix
+        for table in np.unique(tables.strip_table[:, column]):
+            rows = tables.strip_table[:, column] == table
+            n_re, n_flap = int(tables.n_re[table]), int(tables.n_flap[table])
+            log_re0, dlog_re = float(tables.log_re0[table]), float(tables.dlog_re[table])
+            flap0, dflap = float(tables.flap0[table]), float(tables.dflap[table])
+            out[column][:, rows] = np.stack(read_branch(
+                cl[rows], log_re[rows], flap[rows], log_re0, dlog_re, n_re, flap0, dflap, n_flap,
+                tables.cl_low[table], tables.cl_high[table], tables.ch[table],
+            ))
+            # The axes of this table, and the cells that the reading uses.
+            x = np.clip((flap[rows] - flap0) / dflap, 0.0, n_flap - 1) if n_flap > 1 else (
+                np.zeros(int(rows.sum())))
+            y = np.clip((log_re[rows] - log_re0) / dlog_re, 0.0, n_re - 1)
+            f0, f1, wf = node_cell(x, n_flap)
+            r0, r1, wr = node_cell(y, n_re)
+            used = np.zeros(int(rows.sum()), dtype=bool)
+            for f, wf_node in ((f0, 1.0 - wf), (f1, wf)):
+                for r, wr_node in ((r0, 1.0 - wr), (r1, wr)):
+                    cell_cl = cl[rows]
+                    low, high = tables.cl_low[table][f, r], tables.cl_high[table][f, r]
+                    used |= (wf_node * wr_node > 0.0) & (
+                        tables.borrowed[table][f, r] | (cell_cl < low) | (cell_cl > high)
+                    )
+            beyond = (
+                (log_re[rows] < log_re0) | (log_re[rows] > log_re0 + dlog_re * (n_re - 1))
+                | (flap[rows] < flap0) | (flap[rows] > flap0 + dflap * (n_flap - 1))
+            )
+            edge[rows] |= (used | beyond) & (weight[rows] > 0.0)
+    value = ((1.0 - tables.strip_mix) * out[0] + tables.strip_mix * out[1])[0]
+    return value, edge
+
+
+def _reference_moments(lay, tables, drag, flap, density):
+    flap = np.asarray(flap, dtype=np.float64)
+    cl, speed = np.asarray(drag.strip_cl), np.abs(np.asarray(drag.strip_speed_ms))
+    has, moving = lay.strip_flap >= 0, speed > 0.0
+    cl = np.where(moving, cl, 0.0)
+    value, outside = _reference_read(tables, lay, cl, speed, np.append(flap, 0.0)[lay.strip_flap])
+    ch = np.where(has & moving, value, 0.0)
+    moment = 0.5 * density * speed**2 * lay.strip_chord_m**2 * lay.strip_width_m * ch * lay.strip_hinge_cos
+    flap_nm = np.bincount(lay.strip_flap[has], weights=moment[has], minlength=len(lay.flap_signals))
+    return flap_nm, ch, outside & has & moving
+
+
+def test_the_fast_path_equals_the_slow_reference_bit_for_bit():
+    sections = (hs.Section((0.25 * CHORD_M, -0.5, 0.0), CHORD_M, AF),
+                hs.Section((0.25 * CHORD_M, 0.5, 0.0), CHORD_M, AF_TIP))
+    flaps = (hs.Flap("left", 0.75, limits_rad=(-0.2, 0.2), eta=(0.0, 0.45)),
+             hs.Flap("right", 0.75, limits_rad=(-0.2, 0.2), eta=(0.55, 1.0)))
+    foil = hs.Foil("plate", sections=sections, flaps=flaps)
+    craft = hs.Craft("plate", [foil], body=BODY_PART)
+    aspect = (1.0 / 10) / (CHORD_M / 4) * (1.0 + 1e-9)
+    part_plan = hs.PartMesh(chordwise=4, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
+    plan = hs.Solve(dt_s=CHORD_M / 24.0, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    parts={"plate": part_plan}, tables=(_table(), _table(AF_TIP, 2.0)))
+    lay = layout(craft, hs.mesh_unchecked(craft, plan))
+    tables = flap_tables(craft, lay, plan)
+    assert tables is not None
+    assert (lay.strip_flap == 0).any() and (lay.strip_flap == 1).any() and (lay.strip_flap < 0).any()
+    assert 0.0 < tables.strip_mix[lay.strip_flap >= 0].min()
+    rng = np.random.default_rng(3)
+    count = len(lay.strip_part)
+    for _ in range(20):
+        cl = rng.uniform(-3.0, 3.0, count)
+        speed = rng.uniform(0.0, 12.0, count) * (rng.uniform(size=count) > 0.2)
+        angle = rng.uniform(-0.4, 0.4, 2)
+        drag = StripDrag(np.zeros((count, 3)), np.zeros((1, 6)), cl, speed)
+        got = flap_section_moments(lay, tables, drag, angle, RHO)
+        want = _reference_moments(lay, tables, drag, angle, RHO)
+        np.testing.assert_array_equal(got.flap_nm, want[0])
+        np.testing.assert_array_equal(got.strip_ch, want[1])
+        np.testing.assert_array_equal(got.outside, want[2])

@@ -10,7 +10,7 @@ the branches to the strips of a layout, and `flap_section_moments` sums the mome
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
 import numpy as np
@@ -172,6 +172,7 @@ class FlapTables:
     strip_table: NDArray[np.int64]
     strip_mix: NDArray[np.float64]
     viscosity_m2s: float
+    _prepared: list[_Prepared] = field(init=False, repr=False, compare=False, default_factory=list)
 
     def __post_init__(self) -> None:
         for name in (
@@ -247,52 +248,101 @@ class FlapMoments(NamedTuple):
     outside: NDArray[np.bool_]
 
 
-def _read_strips(
-    tables: FlapTables, lay: Layout, cl: NDArray[np.float64], speed: NDArray[np.float64],
+@dataclass(frozen=True, eq=False)
+class _Prepared:
+    """What `flap_section_moments` needs of a layout, made one time for a `FlapTables`: only the
+    strips with a flap (`rows`), their chord, width, hinge cosine and flap, and the groups of
+    strips that read the same pair of tables."""
+
+    layout: Layout
+    rows: NDArray[np.intp]
+    flap: NDArray[np.intp]
+    chord: NDArray[np.float64]
+    width: NDArray[np.float64]
+    hinge_cos: NDArray[np.float64]
+    mix: NDArray[np.float64]
+    rest: NDArray[np.float64]
+    first_weight: NDArray[np.bool_]
+    second_weight: NDArray[np.bool_]
+    groups: tuple[tuple[NDArray[np.intp] | None, int, int], ...]
+
+
+def _prepare(tables: FlapTables, lay: Layout) -> _Prepared:
+    """The record of `lay` for `tables`; kept in `tables` for the next call with the same layout."""
+    for kept in tables._prepared:
+        if kept.layout is lay:
+            return kept
+    rows = np.flatnonzero(lay.strip_flap >= 0)
+    pairs = tables.strip_table[rows]
+    mix = tables.strip_mix[rows]
+    groups: list[tuple[NDArray[np.intp] | None, int, int]] = []
+    for pair in np.unique(pairs, axis=0):
+        sel = np.flatnonzero((pairs == pair).all(axis=1))
+        groups.append((None if len(sel) == len(rows) else sel, int(pair[0]), int(pair[1])))
+    made = _Prepared(
+        layout=lay, rows=rows, flap=lay.strip_flap[rows], chord=lay.strip_chord_m[rows],
+        width=lay.strip_width_m[rows], hinge_cos=lay.strip_hinge_cos[rows], mix=mix,
+        rest=1.0 - mix, first_weight=(1.0 - mix) > 0.0, second_weight=mix > 0.0,
+        groups=tuple(groups),
+    )
+    tables._prepared.append(made)
+    return made
+
+
+def _read_table(
+    tables: FlapTables, table: int, cl: NDArray[np.float64], log_re: NDArray[np.float64],
     flap: NDArray[np.float64],
 ) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
-    """`ch` of each strip (S,) and the flag `outside` (S,) for one step.
+    """`c_h` and the flag of the cells of one table (`flap_section_moments`, step 3) for the
+    strips `cl`, `log_re`, `flap`: the flag is true when a cell with a weight above zero is
+    outside or borrowed, or the flap angle or `Re` is outside the axes."""
+    n_re, n_flap = int(tables.n_re[table]), int(tables.n_flap[table])
+    log_re0, dlog_re = float(tables.log_re0[table]), float(tables.dlog_re[table])
+    flap0, dflap = float(tables.flap0[table]), float(tables.dflap[table])
+    cl_low, cl_high = tables.cl_low[table], tables.cl_high[table]
+    value = read_branch(
+        cl, log_re, flap, log_re0, dlog_re, n_re, flap0, dflap, n_flap, cl_low, cl_high,
+        tables.ch[table],
+    )[0]
+    x = np.clip((flap - flap0) / dflap, 0.0, n_flap - 1) if n_flap > 1 else np.zeros(cl.shape)
+    y = np.clip((log_re - log_re0) / dlog_re, 0.0, n_re - 1)
+    f0, f1, wf = node_cell(x, n_flap)
+    r0, r1, wr = node_cell(y, n_re)
+    used = (
+        (log_re < log_re0) | (log_re > log_re0 + dlog_re * (n_re - 1))
+        | (flap < flap0) | (flap > flap0 + dflap * (n_flap - 1))
+    )
+    for f, wf_node in ((f0, 1.0 - wf), (f1, wf)):
+        for r, wr_node in ((r0, 1.0 - wr), (r1, wr)):
+            used |= (wf_node * wr_node > 0.0) & (
+                tables.borrowed[table][f, r] | (cl < cl_low[f, r]) | (cl > cl_high[f, r])
+            )
+    return value, used
+
+
+def _read_strips(
+    tables: FlapTables, prep: _Prepared, cl: NDArray[np.float64], speed: NDArray[np.float64],
+    flap: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
+    """`ch` and the flag `outside` of the strips with a flap (`prep.rows`) for one step; the
+    arguments are the values of those strips.
 
     `read_branch` reads each of the four cells at the lift coefficient of the strip itself,
     clamped to the ends of that cell (`cl_low[f, r]`, `cl_high[f, r]`), and mixes the cell values
-    in the flap angle and in `log10 Re`. The flag looks at the same cells."""
-    reynolds = speed * lay.strip_chord_m / tables.viscosity_m2s
-    log_re = np.log10(np.maximum(reynolds, 1e-300))
-    count = len(cl)
-    out = np.zeros((2, 3, count))
-    edge = np.zeros(count, dtype=bool)
-    for column in range(2):
-        weight = (1.0 - tables.strip_mix) if column == 0 else tables.strip_mix
-        for table in np.unique(tables.strip_table[:, column]):
-            rows = tables.strip_table[:, column] == table
-            n_re, n_flap = int(tables.n_re[table]), int(tables.n_flap[table])
-            log_re0, dlog_re = float(tables.log_re0[table]), float(tables.dlog_re[table])
-            flap0, dflap = float(tables.flap0[table]), float(tables.dflap[table])
-            out[column][:, rows] = np.stack(read_branch(
-                cl[rows], log_re[rows], flap[rows], log_re0, dlog_re, n_re, flap0, dflap, n_flap,
-                tables.cl_low[table], tables.cl_high[table], tables.ch[table],
-            ))
-            # The axes of this table, and the cells that the reading uses.
-            x = np.clip((flap[rows] - flap0) / dflap, 0.0, n_flap - 1) if n_flap > 1 else (
-                np.zeros(int(rows.sum())))
-            y = np.clip((log_re[rows] - log_re0) / dlog_re, 0.0, n_re - 1)
-            f0, f1, wf = node_cell(x, n_flap)
-            r0, r1, wr = node_cell(y, n_re)
-            used = np.zeros(int(rows.sum()), dtype=bool)
-            for f, wf_node in ((f0, 1.0 - wf), (f1, wf)):
-                for r, wr_node in ((r0, 1.0 - wr), (r1, wr)):
-                    cell_cl = cl[rows]
-                    low, high = tables.cl_low[table][f, r], tables.cl_high[table][f, r]
-                    used |= (wf_node * wr_node > 0.0) & (
-                        tables.borrowed[table][f, r] | (cell_cl < low) | (cell_cl > high)
-                    )
-            beyond = (
-                (log_re[rows] < log_re0) | (log_re[rows] > log_re0 + dlog_re * (n_re - 1))
-                | (flap[rows] < flap0) | (flap[rows] > flap0 + dflap * (n_flap - 1))
-            )
-            edge[rows] |= (used | beyond) & (weight[rows] > 0.0)
-    value = ((1.0 - tables.strip_mix) * out[0] + tables.strip_mix * out[1])[0]
-    return value, edge
+    in the flap angle and in `log10 Re`. The flag looks at the same cells. A strip whose two
+    tables are one table reads it one time."""
+    log_re = np.log10(np.maximum(speed * prep.chord / tables.viscosity_m2s, 1e-300))
+    first = np.zeros(cl.shape)
+    second = np.zeros(cl.shape)
+    edge = np.zeros(cl.shape, dtype=bool)
+    for sel, t0, t1 in prep.groups:
+        part = (slice(None) if sel is None else sel)
+        args = (cl[part], log_re[part], flap[part])
+        value0, used0 = _read_table(tables, t0, *args)
+        value1, used1 = (value0, used0) if t1 == t0 else _read_table(tables, t1, *args)
+        first[part], second[part] = value0, value1
+        edge[part] = (used0 & prep.first_weight[part]) | (used1 & prep.second_weight[part])
+    return prep.rest * first + prep.mix * second, edge
 
 
 def flap_section_moments(
@@ -355,23 +405,26 @@ def flap_section_moments(
             read_only(np.stack([m.strip_ch for m in steps]), np.float64),
             read_only(np.stack([m.outside for m in steps]), np.bool_),
         )
-    has = lay.strip_flap >= 0
-    moving = speed > 0.0
+    prep = _prepare(tables, lay)
+    rows = prep.rows
+    speed_r = speed[rows]
+    moving = speed_r > 0.0
     # A strip with no speed has no moment, whatever its lift coefficient holds.
-    cl = np.where(moving, cl, 0.0)
-    strip_flap = np.append(flap, 0.0)[lay.strip_flap]
-    value, outside = _read_strips(tables, lay, cl, speed, strip_flap)
-    ch = np.where(has & moving, value, 0.0)
+    cl_r = np.where(moving, cl[rows], 0.0)
+    value, outside = _read_strips(tables, prep, cl_r, speed_r, flap[prep.flap])
+    ch = np.where(moving, value, 0.0)
     moment = (
-        0.5 * float(density_kgm3) * speed**2 * lay.strip_chord_m**2 * lay.strip_width_m
-        * ch * lay.strip_hinge_cos
+        0.5 * float(density_kgm3) * speed_r**2 * prep.chord**2 * prep.width * ch * prep.hinge_cos
     )
-    flaps = len(lay.flap_signals)
-    flap_nm = np.bincount(lay.strip_flap[has], weights=moment[has], minlength=flaps)
+    flap_nm = np.bincount(prep.flap, weights=moment, minlength=len(lay.flap_signals))
+    strip_ch = np.zeros(cl.shape)
+    strip_ch[rows] = ch
+    flag = np.zeros(cl.shape, dtype=bool)
+    flag[rows] = outside & moving
     return FlapMoments(
         read_only(flap_nm, np.float64),
-        read_only(ch, np.float64),
-        read_only(outside & has & moving, np.bool_),
+        read_only(strip_ch, np.float64),
+        read_only(flag, np.bool_),
     )
 
 
