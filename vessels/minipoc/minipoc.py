@@ -48,9 +48,9 @@ def aft_unit(side: str, y_m: float) -> tuple[list[hs.Part], hs.Joint, hs.Joint]:
     file = hs.FoilFile(AFT, at_m=(0.084641, y_m, 0.066301))     # Parameters.bic:114, 117
     yaw = hs.Joint(f"yaw_{side}", at_m=file.at_m,
                    axis=(0.013361, 0.0, 0.154423),               # AftFoil03.bic:10
-                   # physical.py:56 (the servo scales the helm to +-30). Gomboc gives Helm
-                   # -15 to 15 (States.bic:39); kept as in the earlier typed MiniPOC.
-                   limits_deg=(-30, 30))
+                   # States.bic:39 (Helm -15 to 15). The old plant and the earlier typed
+                   # MiniPOC have +-30 (physical.py:56, the servo scales the helm to +-30).
+                   limits_deg=(-15, 15))
     rake = hs.Joint(f"rake_{side}", parent=yaw, at_m=file.at_m,
                     axis=(0, -1, 0),                             # AftFoil03.bic:96
                     limits_deg=(-4, 10))                         # AftFoil03.bic:66
@@ -63,15 +63,15 @@ def aft_unit(side: str, y_m: float) -> tuple[list[hs.Part], hs.Joint, hs.Joint]:
 
 def drive(side: str, y_m: float) -> tuple[hs.Propeller, hs.Pod]:
     """A propeller with the pod that runs forward from it."""
-    # K_T and K_Q = 10KQ / 10 (Propeller01.bic:92) from CFD. Wake fraction 0: physical.py:87
-    # ("a pod in clean flow"). Gomboc takes Va = 0.91 U (Propeller01.bic:84), a wake fraction
-    # of 0.09; kept as in the earlier typed MiniPOC.
-    curve = hs.OpenWater.read("assets/minipoc_propeller_cfd_curves.csv", wake_fraction=0.0)
+    # K_T and K_Q = 10KQ / 10 (Propeller01.bic:92) from CFD. Wake fraction 0.09: Gomboc takes
+    # Va = 0.91 U (Propeller01.bic:84). The old plant and the earlier typed MiniPOC have 0
+    # (physical.py:87, "a pod in clean flow").
+    curve = hs.OpenWater.read("assets/minipoc_propeller_cfd_curves.csv", wake_fraction=0.09)
     prop = hs.Propeller(f"prop_{side}", position_m=(0.662, y_m, -0.29),  # Parameters.bic:121-123
                         diameter_m=0.1,                          # Propeller01.bic:83
-                        # 120 rev/s: physical.py:88, "assumed". Gomboc gives 7000 rpm, 116.7
-                        # rev/s (Propeller01.bic:15); kept as in the earlier typed MiniPOC.
-                        open_water=curve, limits_revps=(0, 120))
+                        # Propeller01.bic:15: 7000 rpm, 116.7 rev/s. The old plant and the
+                        # earlier typed MiniPOC have 120 rev/s (physical.py:88, "assumed").
+                        open_water=curve, limits_revps=(0, 116.7))
     # The pod bulb (physical.py:110-111, there from the aft end): x from the nose, radius. The
     # nose is the propeller place plus the length of the pod, computed here.
     profile_m = ((0.0, 0.0063), (0.0314, 0.0229), (0.0629, 0.0273), (0.0943, 0.0275),
@@ -134,9 +134,9 @@ def craft(p: hs.Params) -> hs.Craft:
 def solve(p: hs.Params) -> hs.Solve:
     """The settings that this boat is solved with by default. Not a part of the craft."""
     return hs.Solve(
-        # 5 ms as the earlier typed MiniPOC; no source found. The step_ratio gate passes at
-        # 4.5 and 8 m/s (largest 1.846 at 8 m/s, limit 2).
-        dt_s=0.005,
+        # 5 ms as the earlier typed MiniPOC. The step_ratio gate passes at 4.5 and 8 m/s
+        # (largest 1.846 at 8 m/s, limit 2).
+        dt_s=0.005,                    # no source; see the open item 'MiniPOC step above 4 ms'
         reference_speed_ms=6.0,        # physical.py:43, the design speed
         # The speeds of the side-slope trims of the old plant (SIDE_SLOPE_SPEEDS,
         # surfaces.py:64-67).

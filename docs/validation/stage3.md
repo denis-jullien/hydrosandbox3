@@ -1,5 +1,7 @@
 # Stage 3: the craft files against the typed crafts of stage 2
 
+Note (2026-12-07): after this record, the MiniPOC craft file took three Gomboc values (yaw travel 15 deg, propeller limit 116.7 rev/s, wake fraction 0.09; design 2026-12-07-craft-decisions, B1). This record shows the values before that change; it is not made again.
+
 Axes: body axes, +x forward, +y starboard, +z down. Point: each wrench and each moment is about the body origin of the typed craft of stage 2 (MiniPOC: CAD point (0.85, 0, 0.135) m; kitefoil: CAD point (0, 0.088, 0) m), where no other point is named.
 
 ## The results in short

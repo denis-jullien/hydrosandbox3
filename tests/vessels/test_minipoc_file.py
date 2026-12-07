@@ -96,11 +96,13 @@ def test_the_numbers_in_body_axes(loaded):
         assert isinstance(yaw, hs.Joint) and isinstance(rake, hs.Joint) and rake.parent == yaw
         assert yaw.at_m == rake.at_m == (0.084641, sign * 0.381541, -0.066301)
         assert yaw.axis == (0.013361, 0.0, -0.154423) and rake.axis == (0.0, 1.0, 0.0)
-        assert yaw.limits_rad == (-30 * DEG, 30 * DEG) and rake.limits_rad == (-4 * DEG, 10 * DEG)
+        # States.bic:39, Propeller01.bic:15 and 84 (decision B1 of 2026-12-07).
+        assert yaw.limits_rad == (-15 * DEG, 15 * DEG) and rake.limits_rad == (-4 * DEG, 10 * DEG)
         prop = craft.part(f"prop_{side}", hs.Propeller)
         assert prop.position_m == (0.662, sign * 0.249, 0.29) and prop.diameter_m == 0.1
-        assert prop.limits_revps == (0.0, 120.0) and prop.axis == (1.0, 0.0, 0.0)
-        assert prop.open_water == hs.OpenWater.read(ASSETS / "minipoc_propeller_cfd_curves.csv")
+        assert prop.limits_revps == (0.0, 116.7) and prop.axis == (1.0, 0.0, 0.0)
+        assert prop.open_water == hs.OpenWater.read(ASSETS / "minipoc_propeller_cfd_curves.csv",
+                                                    wake_fraction=0.09)
         pod = craft.part(f"pod_{side}", hs.Pod)
         assert pod.nose_m == (0.662 + 0.3774, sign * 0.249, 0.29)
         assert pod.stations == ((0.0, 0.0063), (0.0314, 0.0229), (0.0629, 0.0273),

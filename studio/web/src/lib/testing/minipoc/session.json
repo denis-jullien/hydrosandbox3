@@ -24,7 +24,7 @@
    "picture": 1,
    "name": "minipoc",
    "set": null,
-   "code": "f980555a27a59e3b5bc02a9d4844579a1a15a29b7c4e50afda6130a381cc30d3",
+   "code": "aaed9e41d14d770c2da1b931ad375b6a71997184a564ce6d4bd0e6fedfb3c413",
    "things": {
     "body": {
      "kind": "body",
@@ -241,7 +241,7 @@
       },
       {
        "label": "speed travel",
-       "text": "0 to 120 rev/s"
+       "text": "0 to 116.7 rev/s"
       },
       {
        "label": "open-water curve",
@@ -365,7 +365,7 @@
       },
       {
        "label": "speed travel",
-       "text": "0 to 120 rev/s"
+       "text": "0 to 116.7 rev/s"
       },
       {
        "label": "open-water curve",
@@ -441,7 +441,7 @@
       },
       {
        "label": "travel",
-       "text": "-30 to 30 deg"
+       "text": "-15 to 15 deg"
       },
       {
        "label": "command",
@@ -497,7 +497,7 @@
       },
       {
        "label": "travel",
-       "text": "-30 to 30 deg"
+       "text": "-15 to 15 deg"
       },
       {
        "label": "command",
@@ -605,7 +605,7 @@
       },
       {
        "label": "command limits",
-       "text": "-30 to 30 deg"
+       "text": "-15 to 15 deg"
       }
      ],
      "moves": [
@@ -657,7 +657,7 @@
       },
       {
        "label": "command limits",
-       "text": "-30 to 30 deg"
+       "text": "-15 to 15 deg"
       }
      ],
      "moves": [
@@ -709,7 +709,7 @@
       },
       {
        "label": "command limits",
-       "text": "0 to 120 rev/s"
+       "text": "0 to 116.7 rev/s"
       }
      ],
      "moves": [
@@ -735,7 +735,7 @@
       },
       {
        "label": "command limits",
-       "text": "0 to 120 rev/s"
+       "text": "0 to 116.7 rev/s"
       }
      ],
      "moves": [
@@ -2030,8 +2030,8 @@
       -0.9962778495893827
      ],
      "limits_rad": [
-      -0.5235987755982988,
-      0.5235987755982988
+      -0.2617993877991494,
+      0.2617993877991494
      ],
      "signal": "yaw_stbd.angle"
     },
@@ -2070,8 +2070,8 @@
       -0.9962778495893827
      ],
      "limits_rad": [
-      -0.5235987755982988,
-      0.5235987755982988
+      -0.2617993877991494,
+      0.2617993877991494
      ],
      "signal": "yaw_port.angle"
     },
