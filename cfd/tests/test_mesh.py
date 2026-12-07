@@ -4,7 +4,6 @@ No test here runs OpenFOAM."""
 import re
 from pathlib import Path
 
-import aerosandbox as asb  # pyright: ignore[reportMissingImports]
 import numpy as np
 import pytest
 from hydrosandbox_cfd.mesh import MeshRefused, first_cell, plan_mesh
@@ -25,13 +24,6 @@ def _front(path: Path, tmp_path_factory) -> tuple[hs.Airfoil, float]:
                if j.hinge_x_over_c is not None)
     assert job.hinge_x_over_c is not None
     return job.airfoil, job.hinge_x_over_c
-
-
-@pytest.fixture(scope="module")
-def naca0009() -> hs.Airfoil:
-    """The NACA 0009 of the Toll check: blunt trailing edge, gap 0.00189 c."""
-    shape = asb.Airfoil("naca0009").repanel(n_points_per_side=120)
-    return hs.Airfoil.from_points("naca0009", np.asarray(shape.coordinates, float))
 
 
 @pytest.fixture(scope="module")

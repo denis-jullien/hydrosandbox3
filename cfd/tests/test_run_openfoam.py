@@ -1,0 +1,51 @@
+"""One OpenFOAM run of a coarse NACA 0009 case (marker `openfoam`, tier `test-cfd-run`, by hand).
+
+The case is the Toll section with the hinge at 0.8, alpha 2 deg, Re 1.43e6, f = sqrt(2). The
+spike ran this case on 2026-12-07 with its own chain (`runs/pf_naca_f141_te`, ruling R2): 33 434
+cells; the steady run is a limit cycle (period 12.5 iterations) that the watcher stops at about
+4 200 iterations, in 5 to 6 min on one core; cycle means cl 0.217735, ch_f -0.0089863. The test
+runs no URANS (`urans_limit=0`), so the class is "not settled" and the case gives no value.
+"""
+
+import json
+
+import pytest
+from hydrosandbox_cfd.case import CaseResult, SectionCase
+from hydrosandbox_cfd.foam import Scope
+from hydrosandbox_cfd.run import run_case
+
+pytestmark = pytest.mark.openfoam
+
+
+def test_a_coarse_naca_0009_case_runs(naca0009, tmp_path):
+    case = SectionCase(naca0009, hinge=0.8, flap_deg=0.0, alpha_deg=2.0, re=1.43e6,
+                       f=1.41421356)
+    folder = tmp_path / "case"
+    with Scope() as scope:
+        result = run_case(case, folder, scope, urans_limit=0.0)
+
+    assert result.mesh["n_cells"] == 33434
+    assert result.convergence == "not settled"
+    assert result.steady["stop"] == "limit cycle"
+    assert result.value is None
+    assert result.urans is None
+    means = result.steady["means"]
+    assert means["cl"] == pytest.approx(0.217735, rel=5e-3)
+    assert means["ch_f"] == pytest.approx(-0.0089863, rel=1e-2)
+    # The flags of the spec rules on this grid (measured 2026-12-07): the resolved base gives
+    # high aspect ratio cells (ruling R3), and the coarse first cell (3.2e-5 c) gives y+ 2.19 on
+    # 2 faces at the leading-edge suction peak (x < 0.003), above the limit 2 of spec 5.6.
+    flags = result.health["flags"]
+    assert len(flags) == 3
+    assert flags[0].startswith("checkMesh: high aspect ratio")
+    assert flags[1].startswith("y+ max ")
+    assert flags[2] == "cd not verified"
+    assert result.key == case.key
+
+    # result.json is the last file written, and it reads back.
+    record = folder / "result.json"
+    newest = max((p for p in folder.rglob("*") if p.is_file()), key=lambda p: p.stat().st_mtime)
+    assert newest == record
+    assert CaseResult.from_json(record.read_text()) == result
+    print(json.dumps({"steady": result.steady, "mesh": result.mesh["check_mesh"],
+                      "health": result.health, "wall_s": result.wall_s}, indent=1))

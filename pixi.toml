@@ -131,7 +131,7 @@ pyvista = "*"
 
 [feature.cfd.tasks]
 test-cfd = "pytest -q cfd/tests -m 'not openfoam'"   # no OpenFOAM, each test well below 10 s
-test-cfd-run = "pytest -q cfd/tests -m openfoam"      # the coarse NACA 0009 case, about 3 min
+test-cfd-run = "pytest -q cfd/tests -m openfoam"      # the coarse NACA 0009 case, about 6 min
 typecheck-cfd = "basedpyright -p cfd"
 cfd-hinge = "python -m hydrosandbox_cfd hinge"
 
