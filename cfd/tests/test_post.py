@@ -172,3 +172,41 @@ def test_wall_distribution():
     assert np.all(d["cf"][attached] > 0.0)
     upper, lower = d["side"] > 0, d["side"] < 0
     assert d["y"][upper].mean() > d["y"][lower].mean()
+
+
+def _case_with_reversed_zone(tmp_path: Path, x_lo: float, x_hi: float) -> Path:
+    """A copy of the spike wall sample with the wall shear sign flipped for x_lo < x < x_hi.
+    The flip makes cf negative there."""
+    dst = tmp_path / "case"
+    sample = dst / "postProcessing" / "wallSample" / "1607"
+    sample.mkdir(parents=True)
+    src = CASE / "postProcessing" / "wallSample" / "1607"
+    for f in src.glob("*.raw"):
+        (sample / f.name).write_text(f.read_text())
+    path = sample / "wallShearStress_walls.raw"
+    lines = []
+    for line in path.read_text().splitlines():
+        if not line.startswith("#"):
+            v = line.split()
+            if x_lo < float(v[0]) < x_hi:
+                v[3], v[4] = f"{-float(v[3]):.10g}", f"{-float(v[4]):.10g}"
+                line = " ".join(v)
+        lines.append(line)
+    path.write_text("\n".join(lines) + "\n")
+    return dst
+
+
+def test_reversed_flow_on_the_flap_is_found(tmp_path):
+    case = _case_with_reversed_zone(tmp_path, 0.85, 0.9)
+    w = post.wall_check(case, (0.8, 0.0), ALPHA, HINGE)
+    assert w.reversed_x is not None
+    assert 0.85 < w.reversed_x < 0.9
+    assert w.near_separation_x is not None
+    assert w.near_separation_x <= w.reversed_x
+
+
+def test_reversed_flow_on_the_main_foil_is_not_flap_separation(tmp_path):
+    case = _case_with_reversed_zone(tmp_path, 0.4, 0.5)
+    w = post.wall_check(case, (0.8, 0.0), ALPHA, HINGE)
+    assert w.reversed_x is None
+    assert w.near_separation_x is None

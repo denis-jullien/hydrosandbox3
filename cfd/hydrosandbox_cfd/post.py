@@ -366,9 +366,11 @@ def wall_check(
     """Health of the wall (spec 5.6): own hinge moment, y+ and the start of reversed flow.
 
     `ch_own` is `ch` (not `ch_f`): the moment of pressure and shear on all faces aft of the
-    hinge, about the hinge point. `reversed_x` is the first x aft of 0.02 with cf < 0.
-    `near_separation_x` is the first x aft of 0.3 with cf < 5e-4. Both skip the trailing-edge
-    corner cells."""
+    hinge, about the hinge point. The scan for reversed flow and near separation covers the
+    flap only (spec 5.6):
+    the wall faces with x > hinge x on both sides. The base and the trailing-edge corner cells
+    are not scanned. `reversed_x` is the smallest x there with cf < 0. `near_separation_x` is
+    the smallest x there with cf < 5e-4. Each is `None` when no face qualifies."""
     del alpha_deg, hinge
     w = _wall_faces(case_dir)
     xh, yh = hinge_xy
@@ -388,8 +390,9 @@ def wall_check(
 
     cf = Q**-1 * np.sum(w.tau * w.tangent, axis=1)
     x = w.centre[:, 0]
-    neg = x[away & (cf < 0.0) & (x > 0.02)]
-    low = x[away & (cf < NEAR_SEPARATION_CF) & (x > 0.3)]
+    flap = away & (x > xh)  # the scan covers the flap only: no base, no corner cells
+    neg = x[flap & (cf < 0.0)]
+    low = x[flap & (cf < NEAR_SEPARATION_CF)]
     return WallCheck(
         ch_own,
         yplus_mean,
