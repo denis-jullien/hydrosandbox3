@@ -94,7 +94,7 @@ def case_objects(cases: dict[str, Any]) -> dict[str, SectionCase]:
     """The `SectionCase` of each key of `cases.json`, made again from the case list with the
     maker and OpenFOAM versions of the file (so the record needs no OpenFOAM)."""
     found = {case.key_of(maker=cases["maker"], openfoam=cases["openfoam"]): case
-             for _, case in rc.record_groups()}
+             for case in rc.RECORD_CASES}
     missing = [e["key"] for e in cases["cases"] if e["key"] not in found]
     if missing:
         raise SystemExit(f"{rc.CASES_FILE} has keys that the case list does not make "
@@ -212,8 +212,9 @@ def xfoil_point(case: SectionCase) -> dict[str, Any]:
 
 def make_rows(cases: dict[str, Any], kept: dict[str, dict[str, Any]],
               objects: dict[str, SectionCase], tables: dict[str, dict[str, Any]],
-              xfoil: bool = True) -> list[dict[str, Any]]:
-    """One row for each case of `cases.json`, in its order."""
+              failed: dict[str, str], xfoil: bool = True) -> list[dict[str, Any]]:
+    """One row for each case of `cases.json`, in its order. `failed`: the cases whose runner
+    stopped with an error (`failed.json`)."""
     rows = []
     done: dict[tuple, dict[str, Any]] = {}
     for entry in cases["cases"]:
@@ -221,7 +222,7 @@ def make_rows(cases: dict[str, Any], kept: dict[str, dict[str, Any]],
         case = objects[key]
         result = kept.get(key)
         row: dict[str, Any] = {"key": key, "groups": entry["groups"], "case": values,
-                               "kept": result is not None}
+                               "kept": result is not None, "failed": failed.get(key)}
         if result is not None:
             steady, urans = result["steady"], result.get("urans")
             row.update({
@@ -284,10 +285,11 @@ def _value(row: dict[str, Any] | None, name: str) -> float | None:
 
 
 def _why(rows: Sequence[dict[str, Any] | None]) -> str:
-    """Why a value is missing among `rows`: "not run" or "not settled"."""
-    if any(r is None or not r["kept"] for r in rows):
+    """Why a value is missing among `rows`: "not run", or "no value" (a case that is not
+    settled or that failed)."""
+    if any(r is None or (not r["kept"] and not r.get("failed")) for r in rows):
         return "not run"
-    return "not settled"
+    return "no value"
 
 
 def slopes(rows: Sequence[dict[str, Any]], airfoil: str, hinge: float, re: float,
@@ -380,7 +382,8 @@ def bands(rows: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         name = (f"{c['airfoil']} hinge {c['hinge']:g} incidence {c['alpha_deg']:g} flap "
                 f"{c['flap_deg']:g} Re {c['re']:.3g} f {c['f']:.3g} R {c['radius_c']:g}")
         error = row.get("ch_error") if row["kept"] else None
-        b5.append(_item(name, error, B5_HINGE, "" if row["kept"] else "not run"))
+        b5.append(_item(name, error, B5_HINGE,
+                        "" if row["kept"] or row.get("failed") else "not run"))
     return {"B1": _band(b1), "B2": _band(b2), "B3": _band(b3), "B4": _band(b4),
             "B5": _band(b5), "B6": _band(b6)}
 
@@ -445,8 +448,10 @@ def flags_text(row: dict[str, Any]) -> str:
 
 
 def class_text(row: dict[str, Any] | None) -> str:
-    if row is None or not row["kept"]:
+    if row is None:
         return "not run"
+    if not row["kept"]:
+        return "failed" if row.get("failed") else "not run"
     return row["class"]
 
 
@@ -465,9 +470,16 @@ def document(record: dict[str, Any]) -> str:
     w("")
     w(f"**State: {n_kept} of {len(rows)} cases have a kept result.** "
       f"Maker version {record['maker']}, {record['openfoam']}.")
+    failed = [r for r in rows if r.get("failed")]
     if n_kept < len(rows):
         w("The cases with no kept result show \"not run\". A band that needs them is not "
           "evaluated (\"not run\"). Run `scripts/rans_section_cases.py` for the missing cases.")
+    if failed:
+        w("")
+        w(f"**{len(failed)} cases failed** (the runner stopped with an error; no value):")
+        w("")
+        for r in failed:
+            w(f"- {case_text(r['case'])}: {r['failed']}")
     w("")
     w("Read this first:")
     w("")
@@ -668,8 +680,8 @@ def document(record: dict[str, Any]) -> str:
     for flap in rc.POC_FLAPS:
         row = find(rows, airfoil=poc, re=rc.POC_RES[0], alpha_deg=0.0, flap_deg=flap)
         if row is None or not row["kept"]:
-            w(f"| {flap:g} | not run | - | - | - | - | - | {table_text(row and row['table'])} | "
-              f"{table_text(row and row.get('xfoil'))} | - |")
+            w(f"| {flap:g} | {class_text(row)} | - | - | - | - | - | "
+              f"{table_text(row and row['table'])} | {table_text(row and row.get('xfoil'))} | - |")
             continue
         wall = row["wall"]
         w(f"| {flap:g} | {row['class']} | {row['steady']['stop']} | {fmt(_value(row, 'cl'), 5)}"
@@ -696,7 +708,8 @@ def document(record: dict[str, Any]) -> str:
               f"{table_text(row.get('xfoil'))} | {pct(row.get('ch_error'))} | "
               f"{flags_text(row)} |")
         else:
-            w(f"| {case_text(row['case'])} | not run | - | - | - | {table_text(row['table'])} | "
+            w(f"| {case_text(row['case'])} | {class_text(row)} | - | - | - | "
+              f"{table_text(row['table'])} | "
               f"{table_text(row.get('xfoil'))} | - | - |")
     w("")
 
@@ -749,7 +762,8 @@ def make_record(data: Path, stores: Sequence[Path], xfoil: bool = True) -> dict[
     cases, kept = load(data)
     objects = case_objects(cases)
     tables = owner_tables(stores)
-    rows = make_rows(cases, kept, objects, tables, xfoil=xfoil)
+    failed = rc.read_failed(data)
+    rows = make_rows(cases, kept, objects, tables, failed, xfoil=xfoil)
     poc_job = tables[_sha(part_jobs(rc.POC_FILE, rc.PART)[0].airfoil)]["job"]
     minipoc_job = tables[_sha(part_jobs(rc.MINIPOC_FILE, rc.PART)[0].airfoil)]["job"]
 
@@ -783,7 +797,8 @@ def make_record(data: Path, stores: Sequence[Path], xfoil: bool = True) -> dict[
             "flap_range_deg": [math.degrees(v) for v in job.flap_range_rad]}
     return clean({
         "maker": cases["maker"], "openfoam": cases["openfoam"],
-        "made_from": {"keys": [e["key"] for e in cases["cases"]], "kept": sorted(kept)},
+        "made_from": {"keys": [e["key"] for e in cases["cases"]], "kept": sorted(kept),
+                      "failed": failed},
         "stores": [str(s) for s in stores],
         "tables": table_info,
         "poc_airfoil": poc_name,

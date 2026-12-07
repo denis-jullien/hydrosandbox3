@@ -6,13 +6,15 @@
 The command writes `tests/validation/data/rans_section/cases.json` (the key, the values and the
 groups of each case of `RECORD_CASES`). Then it runs each case that has no kept result with its
 current key, and copies each `result.json` to `tests/validation/data/rans_section/<key>.json`.
-A kept result with a key that is not in `cases.json` is old: the command deletes it.
+A kept result with a key that is not in `cases.json` is old: the command deletes it (not with
+`--list`). A case whose runner stops with an error gets its key and the reason in `failed.json`
+beside them; a later result of that case removes it from the file.
 
 - `--work`: the folder of the case folders (outside the repository, about 20 MB a case). Each
   set of cases to run gets its own task folder `task-<digest of the keys>` in it, so a run that
   stops can start again: `attach` finds the cases that are finished.
 - `--only KEY`: run only this case (give it one time or more).
-- `--list`: write `cases.json`, print the cases, and run nothing.
+- `--list`: write `cases.json`, print the cases, and run or delete nothing.
 
 All OpenFOAM processes run in one systemd user slice with a memory cap (`hydrosandbox_cfd.Local`).
 `scripts/rans_section_record.py` then writes the record from the kept results and runs no CFD.
@@ -36,6 +38,7 @@ from hydrosandbox_cfd import (  # pyright: ignore[reportMissingImports]
 )
 from hydrosandbox_cfd.__main__ import part_jobs  # pyright: ignore[reportMissingImports]
 from hydrosandbox_cfd.foam import openfoam_version  # pyright: ignore[reportMissingImports]
+from hydrosandbox_cfd.task import ERROR, STOPPED  # pyright: ignore[reportMissingImports]
 
 import hydrosandbox as hs
 
@@ -43,6 +46,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "tests" / "validation" / "data" / "rans_section"
 CASES_FILE = "cases.json"
 RECORD_FILE = "record.json"
+FAILED_FILE = "failed.json"
+"""The cases whose runner stopped with an error (key -> reason); absent when none did."""
 POC_FILE = ROOT / "vessels" / "poc" / "poc.py"
 MINIPOC_FILE = ROOT / "vessels" / "minipoc" / "minipoc.py"
 PART = "front_foil"
@@ -114,17 +119,28 @@ def record_groups() -> list[tuple[str, SectionCase]]:
     return out
 
 
-def unique_cases(groups: Sequence[tuple[str, SectionCase]],
-                 openfoam: str) -> list[tuple[SectionCase, str, list[str]]]:
-    """The cases with no repeat (one key, one case), each with its key and its groups."""
+def _record() -> tuple[tuple[SectionCase, tuple[str, ...]], ...]:
+    """The cases of `record_groups` with no repeat, each with its groups. Two cases are one case
+    when all their values are equal (their key with no maker and no OpenFOAM version)."""
     found: dict[str, tuple[SectionCase, list[str]]] = {}
-    for group, case in groups:
-        key = case.key_of(maker=_maker(), openfoam=openfoam)
-        if key not in found:
-            found[key] = (case, [])
-        if group not in found[key][1]:
-            found[key][1].append(group)
-    return [(case, key, names) for key, (case, names) in found.items()]
+    for group, case in record_groups():
+        same = case.key_of(maker=0, openfoam="")
+        names = found.setdefault(same, (case, []))[1]
+        if group not in names:
+            names.append(group)
+    return tuple((case, tuple(names)) for case, names in found.values())
+
+
+RECORD = _record()
+"""Each case of the record (no repeat) with its groups."""
+RECORD_CASES: tuple[SectionCase, ...] = tuple(case for case, _ in RECORD)
+"""The cases of the record (spec section 6): 44 cases."""
+
+
+def unique_cases(openfoam: str) -> list[tuple[SectionCase, str, list[str]]]:
+    """Each case of `RECORD` with its key for the OpenFOAM version `openfoam` and its groups."""
+    return [(case, case.key_of(maker=_maker(), openfoam=openfoam), list(groups))
+            for case, groups in RECORD]
 
 
 def _maker() -> int:
@@ -154,6 +170,22 @@ def kept_key(path: Path) -> str | None:
         return None
 
 
+def read_failed(data: Path) -> dict[str, str]:
+    """The cases whose runner stopped with an error: key -> the first line of the error."""
+    path = data / FAILED_FILE
+    return dict(json.loads(path.read_text())) if path.is_file() else {}
+
+
+def write_failed(data: Path, failed: dict[str, str], keys: Sequence[str]) -> None:
+    """Write `failed.json` (only the keys of the record), or delete it when no case failed."""
+    path = data / FAILED_FILE
+    failed = {k: v for k, v in failed.items() if k in keys}
+    if failed:
+        path.write_text(json.dumps(failed, indent=1) + "\n")
+    else:
+        path.unlink(missing_ok=True)
+
+
 def task_folder(work: Path, keys: Sequence[str]) -> Path:
     """The task folder of a set of cases: one folder for each set, so `submit` never sees a task
     of other cases, and a set that stops is found again."""
@@ -174,16 +206,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     openfoam = openfoam_version()
-    entries = unique_cases(record_groups(), openfoam)
+    entries = unique_cases(openfoam)
     path = write_cases(entries, openfoam, args.data)
     keys = [key for _, key, _ in entries]
     print(f"{len(entries)} cases, {path}")
 
-    old = [p for p in sorted(args.data.glob("*.json"))
-           if p.name not in (CASES_FILE, RECORD_FILE) and p.stem not in keys]
-    for p in old:
-        print(f"old result deleted: {p.name} (its key is not in {CASES_FILE})")
-        p.unlink()
     kept = {key for key in keys if kept_key(args.data / f"{key}.json") == key}
 
     for i, (case, key, groups) in enumerate(entries):
@@ -193,6 +220,11 @@ def main(argv: Sequence[str] | None = None) -> int:
               f"radius {case.radius_c:g} ({', '.join(groups)})")
     if args.list:
         return 0
+    old = [p for p in sorted(args.data.glob("*.json"))
+           if p.name not in (CASES_FILE, RECORD_FILE, FAILED_FILE) and p.stem not in keys]
+    for p in old:
+        print(f"old result deleted: {p.name} (its key is not in {CASES_FILE})")
+        p.unlink()
     unknown = sorted(set(args.only) - set(keys))
     if unknown:
         print(f"--only: no case has the key {', '.join(unknown)}", file=sys.stderr)
@@ -212,19 +244,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         task.wait()
     finally:
-        # Each case with a result is kept, also when another case failed or the run stopped.
-        failed = 0
-        for case, outcome in zip(task.cases, task.outcomes(), strict=True):
+        # Each case with a result is kept, also when another case failed or the run stopped. A
+        # case whose runner stopped with an error goes to `failed.json` (key and reason), so the
+        # test sees a failure and not a case that did not run.
+        failed = read_failed(args.data)
+        count = 0
+        for case, key, folder, outcome in zip(task.cases, [k for _, k in todo], task.folders,
+                                              task.outcomes(), strict=True):
             if isinstance(outcome, CaseResult):
                 (args.data / f"{outcome.key}.json").write_text(outcome.to_json() + "\n")
+                failed.pop(outcome.key, None)
                 value = "no value" if outcome.value is None else f"ch_f {outcome.value.ch_f:.6g}"
                 print(f"kept {outcome.key}: {outcome.convergence}, {value}, "
                       f"{outcome.wall_s:.0f} s")
-            else:
-                failed += 1
-                print(f"no result: {case.label} incidence {case.alpha_deg:g} flap "
-                      f"{case.flap_deg:g}: {outcome.reason}", file=sys.stderr)
-    return 1 if failed else 0
+                continue
+            count += 1
+            print(f"no result: {case.label} incidence {case.alpha_deg:g} flap "
+                  f"{case.flap_deg:g}: {outcome.reason}", file=sys.stderr)
+            if (folder / ERROR).is_file() and outcome.reason != STOPPED:
+                failed[key] = outcome.reason
+        write_failed(args.data, failed, keys)
+    return 1 if count else 0
 
 
 if __name__ == "__main__":
