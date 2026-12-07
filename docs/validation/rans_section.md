@@ -7,7 +7,7 @@ This record is made by `scripts/rans_section_record.py` from the kept results in
 Read this first:
 
 - The values are 2-D RANS (`simpleFoam`, k-omega SST, fully turbulent). A case that does not converge goes on with URANS (`pimpleFoam`); its value is the time mean of the last window of 0.1 c/U (spec 5.4). The steady cycle mean and its half amplitude are always beside it.
-- Each stop is judged at fixed checkpoints (steady: every 100 iterations; URANS: every 0.01 c/U), so the stop is a function of the case only (ruling R13, maker 2). But the URANS level of a case that sheds depends on its start state by about 1.4 % in `ch_f` (measured before R13; section 1, "The URANS level and its start state").
+- Each stop is judged at fixed checkpoints (steady: every 100 iterations; URANS: every 0.01 c/U), so the stop is a function of the case only (ruling R13, maker 2). But on the one case measured (NACA 0009, hinge 0.8, incidence 2, f 1.41421356), the URANS level changed with its start state by about 1.4 % in `ch_f` (measured before R13; section 1, "The URANS level and its start state"). The other cases that shed were not measured.
 - The y+ check and the side labels of `views/wall.json` take a wall face as base when abs(n_x) > 0.9 (`post.py`). This rule also takes faces at the nose. Measured on the test data `cfd/tests/data/n0_a2_f1`: 36 faces are base, 10 of them at the nose (x from 1e-5 to 7.4e-4 c). So the y+ mean and the y+ maximum away from the base skip the nose, the base y+ maximum holds nose values, and `wall.json` labels the nose "base" with no cf. On that case the nose y+ maximum is 1.587 and the reported maximum away is 1.495 (both below 2). `ch`, `ch_own` and band B5 do not use these faces (they use x > hinge). The fix changes the content of a result: it waits for the next maker version (spec, section 5.4, "The next maker version").
 - RANS includes the wall shear in `ch`. XFOIL `FMOM` uses the pressure only.
 - `ch` is positive toward a positive flap angle (trailing edge down), by `1/2 rho U^2 c^2`; `ch_f = ch / (1 - hinge)^2`. The slopes are per degree.
@@ -166,14 +166,14 @@ Mirror pairs (band B6, `abs(v(+) + v(-))`, limit 1e-5):
 | flap chord 0.40, flap +-2: abs(cl(+) + cl(-)) | 2.53e-05 | miss |
 | flap chord 0.40, flap +-2: abs(ch_f(+) + ch_f(-)) | 5.59e-06 | pass |
 
-The B6 values sit inside the start-state spread of the URANS level (section 1, "The URANS level and its start state").
+The B6 values are smaller than the start-state spread of the URANS level that was measured on one case (section 1, "The URANS level and its start state").
 
 ## 3. The owner's sections: POC front foil and MiniPOC front foil
 
 No measured hinge data exist for these sections: this is a comparison, with no band. Slopes per degree; (a) the table read at the RANS `cl`, (b) a new tripped XFOIL run.
 
-- Table of `POC_fwd_cfdv7_260507` (hinge 0.6486, key `b138a94c547b9ebe`): kept, store `~/claude-scratch/2026-12-07/poc-store`; Reynolds axis 1.049e+06 to 1.678e+07; flap axis -10 to 15 deg.
-- Table of `YAN_Minipoc_v6` (hinge 0.5948, key `673e1f77d5078e4a`): kept, store `~/claude-scratch/2026-12-07/minipoc-store`; Reynolds axis 3.117e+05 to 1.049e+06; flap axis -7 to 15 deg.
+- Table of `POC_fwd_cfdv7_260507` (hinge 0.6486, key `b138a94c547b9ebe`): kept, store `~/claude-scratch/stores/xfoil/poc`; Reynolds axis 1.049e+06 to 1.678e+07; flap axis -10 to 15 deg.
+- Table of `YAN_Minipoc_v6` (hinge 0.5948, key `673e1f77d5078e4a`): kept, store `~/claude-scratch/stores/xfoil/minipoc`; Reynolds axis 3.117e+05 to 1.049e+06; flap axis -7 to 15 deg.
 
 | Section, Re | Incidence slope: RANS, (a), (b) | Flap slope: RANS, (a), (b) | `ch_f(0, 0)`: RANS, (a), (b) | `cl` slopes RANS: incidence, flap | Causes of (a) |
 |---|---|---|---|---|---|

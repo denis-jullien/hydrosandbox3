@@ -24,8 +24,8 @@ The two XFOIL columns of each check point (spec section 9):
   (`section_points`). Only through `scripts/xfoil_hinge.py`.
 
 The tables are not in the repository. `--store` gives the store folders to search (default:
-the POC store that Task 2 made, `~/claude-scratch/2026-12-07/poc-store`, and the MiniPOC store,
-`~/claude-scratch/2026-12-07/minipoc-store`). A store folder that does not exist is skipped.
+the POC store, `~/claude-scratch/stores/xfoil/poc`, and the MiniPOC store,
+`~/claude-scratch/stores/xfoil/minipoc`). A store folder that does not exist is skipped.
 """
 
 import argparse
@@ -57,8 +57,8 @@ import rans_section_cases as rc
 import xfoil_hinge
 
 DOC = rc.ROOT / "docs" / "validation" / "rans_section.md"
-DEFAULT_STORES = tuple(Path.home() / "claude-scratch" / "2026-12-07" / name
-                       for name in ("poc-store", "minipoc-store"))
+DEFAULT_STORES = tuple(Path.home() / "claude-scratch" / "stores" / "xfoil" / name
+                       for name in ("poc", "minipoc"))
 
 # Toll (`grumman1965`, tables 3.3.4.2-II and 3.3.4.3-II, the rows of the true contour), the
 # values of `tests/solver/test_xfoil_hinge.py`: flap chord -> (incidence slope, flap slope) of
@@ -625,9 +625,10 @@ def document(record: dict[str, Any]) -> str:
       "last window of 0.1 c/U (spec 5.4). The steady cycle mean and its half amplitude are "
       "always beside it.")
     w("- Each stop is judged at fixed checkpoints (steady: every 100 iterations; URANS: every "
-      "0.01 c/U), so the stop is a function of the case only (ruling R13, maker 2). But the "
-      "URANS level of a case that sheds depends on its start state by about 1.4 % in `ch_f` "
-      "(measured before R13; section 1, \"The URANS level and its start state\").")
+      "0.01 c/U), so the stop is a function of the case only (ruling R13, maker 2). But on the "
+      "one case measured (NACA 0009, hinge 0.8, incidence 2, f 1.41421356), the URANS level "
+      "changed with its start state by about 1.4 % in `ch_f` (measured before R13; section 1, "
+      "\"The URANS level and its start state\"). The other cases that shed were not measured.")
     w("- The y+ check and the side labels of `views/wall.json` take a wall face as base when "
       "abs(n_x) > 0.9 (`post.py`). This rule also takes faces at the nose. Measured on the test "
       "data `cfd/tests/data/n0_a2_f1`: 36 faces are base, 10 of them at the nose (x from 1e-5 "
@@ -773,8 +774,8 @@ def document(record: dict[str, Any]) -> str:
     for i in band["B6"]["items"]:
         w(f"| {i['name']} | {fmt(i['value'], 3)} | {i['status']} |")
     w("")
-    w("The B6 values sit inside the start-state spread of the URANS level (section 1, \"The "
-      "URANS level and its start state\").")
+    w("The B6 values are smaller than the start-state spread of the URANS level that was "
+      "measured on one case (section 1, \"The URANS level and its start state\").")
     w("")
 
     w("## 3. The owner's sections: POC front foil and MiniPOC front foil")

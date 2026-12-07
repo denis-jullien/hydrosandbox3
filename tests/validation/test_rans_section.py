@@ -212,8 +212,8 @@ LIMITS = {"B1": B1_FLAP, "B2": B2_INCIDENCE, "B3": B3_SPREAD, "B4": B4_RADIUS, "
 SPREAD_NOTE = ("above the start-state spread of the URANS level (1.40 % in ch_f, measured on "
                "the f 1.41421356 case, ruling R14); f = 1 is settled by URANS, f = 0.71 and 0.5 "
                "converged steady; no cause given (docs/validation/rans_section.md)")
-MIRROR_NOTE = ("absolute; inside the start-state spread of the URANS level (measured, ruling "
-               "R14; docs/validation/rans_section.md)")
+MIRROR_NOTE = ("absolute; smaller than the start-state spread of the URANS level measured on "
+               "one case (ruling R14; docs/validation/rans_section.md)")
 
 
 def _ch_near_0(where: str, forces: str, diff: str) -> str:

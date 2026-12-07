@@ -1,7 +1,7 @@
 # Section CFD, first slice: RANS check points of the flap hinge moment
 
 Date: 2026-12-06. State: approved by Denis on 2026-12-06; amended on 2026-12-07 (section 5.10,
-the view files, approved "ok"); built on the branch `section-cfd` on 2026-12-07, not merged
+the view files, approved "ok"); built on the branch `section-cfd` and merged to `main` on 2026-12-07
 (section 11).
 Spike (throwaway, measured): `~/claude-scratch/2026-12-06/rans2d-spike/notes.md`, with its scripts,
 cases and figures.
@@ -401,7 +401,7 @@ history plots. It reads only the files of part 1.
 ## 11. Results of the build (2026-12-07)
 
 Built on the branch `section-cfd` (base `main` d0d0ef1), in 8 tasks, one later fix (R13) and one
-final fix wave. Not merged. The record is `docs/validation/rans_section.md`.
+final fix wave. Merged to `main` on 2026-12-07 (Denis: "ok, do both and merge"). The record is `docs/validation/rans_section.md`.
 
 ### Measured
 
@@ -469,12 +469,12 @@ final fix wave. Not merged. The record is `docs/validation/rans_section.md`.
 2. B3, B5, B6 miss. Keep the bands and the expected failures (R16), or change the checks?
 3. The B5 relative error uses ch as the denominator; near ch = 0 it misses with absolute
    differences of 1e-7. Keep it relative, or add an absolute floor?
-4. Parked minors: the record and two test notes state the 1.4 % for every shedding case (it was
-   measured on one case); a Ctrl-C race that can put a stopped case in `failed.json`; machine
+4. Parked minors: a Ctrl-C race that can put a stopped case in `failed.json`; machine
    paths in failure texts; hand-written numbers in two test notes; one commit that is red
    alone.
-5. The POC and MiniPOC XFOIL stores are in `~/claude-scratch/2026-12-07/`. They must move to a
-   lasting place before that folder is cleaned.
+5. Done before the merge (Denis, "ok"): the record and two test notes now say that the 1.4 % was
+   measured on one case; the POC and MiniPOC XFOIL stores moved to
+   `~/claude-scratch/stores/xfoil/` (`poc`, `minipoc`).
 6. For the next MAKER_VERSION: the nose faces counted as base faces (y+ and the wall side labels
    near the nose), the aerosandbox version and the OpenFOAM build id in the key, and
    `overrun_steps`.
