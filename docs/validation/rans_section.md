@@ -129,13 +129,13 @@ Mirror pairs (band B6, `abs(v(+) + v(-))`, limit 1e-5):
 No measured hinge data exist for these sections: this is a comparison, with no band. Slopes per degree; (a) the table read at the RANS `cl`, (b) a new tripped XFOIL run.
 
 - Table of `POC_fwd_cfdv7_260507` (hinge 0.6486, key `b138a94c547b9ebe`): kept, store `/home/denis/claude-scratch/2026-12-07/poc-store`; Reynolds axis 1.049e+06 to 1.678e+07; flap axis -10 to 15 deg.
-- Table of `YAN_Minipoc_v6` (hinge 0.5948, key `673e1f77d5078e4a`): no table; Reynolds axis 3.117e+05 to 1.049e+06; flap axis -7 to 15 deg.
+- Table of `YAN_Minipoc_v6` (hinge 0.5948, key `673e1f77d5078e4a`): kept, store `/home/denis/claude-scratch/2026-12-07/minipoc-store`; Reynolds axis 3.117e+05 to 1.049e+06; flap axis -7 to 15 deg.
 
 | Section, Re | Incidence slope: RANS, (a), (b) | Flap slope: RANS, (a), (b) | `ch_f(0, 0)`: RANS, (a), (b) | `cl` slopes RANS: incidence, flap | Causes of (a) |
 |---|---|---|---|---|---|
 | POC_fwd_cfdv7_260507 0.6486 1e+06 | -, -, -0.007323 | -, -, -0.01197 | -, -, -0.1914 | -, - | no RANS cl |
 | POC_fwd_cfdv7_260507 0.6486 3e+06 | -, -, -0.007997 | -, -, -0.01352 | -, -, -0.207 | -, - | no RANS cl |
-| YAN_Minipoc_v6 0.5948 6e+05 | -, -, -0.01128 | -, -, -0.0156 | -, -, -0.2517 | -, - | no table |
+| YAN_Minipoc_v6 0.5948 6e+05 | -, -, -0.01128 | -, -, -0.0156 | -, -, -0.2517 | -, - | no RANS cl |
 
 ## 4. Grid study of one POC case: Re 1e6, incidence 2 deg, flap 0
 
@@ -204,11 +204,11 @@ For each case settled by URANS (and each case not settled): the steady run stopp
 | POC_fwd_cfdv7_260507, hinge 0.6486, incidence 2, flap 0, Re 3e+06, f 1, R 30 c | not run | - | - | - | (no RANS cl) | -0.22154 | - | - |
 | POC_fwd_cfdv7_260507, hinge 0.6486, incidence 0, flap -2, Re 3e+06, f 1, R 30 c | not run | - | - | - | (no RANS cl) | -0.18074 | - | - |
 | POC_fwd_cfdv7_260507, hinge 0.6486, incidence 0, flap 2, Re 3e+06, f 1, R 30 c | not run | - | - | - | (no RANS cl) | -0.23483 | - | - |
-| YAN_Minipoc_v6, hinge 0.5948, incidence -2, flap 0, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no table) | -0.22695 | - | - |
-| YAN_Minipoc_v6, hinge 0.5948, incidence 0, flap 0, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no table) | -0.25166 | - | - |
-| YAN_Minipoc_v6, hinge 0.5948, incidence 2, flap 0, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no table) | -0.27209 | - | - |
-| YAN_Minipoc_v6, hinge 0.5948, incidence 0, flap -2, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no table) | -0.22167 | - | - |
-| YAN_Minipoc_v6, hinge 0.5948, incidence 0, flap 2, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no table) | -0.28409 | - | - |
+| YAN_Minipoc_v6, hinge 0.5948, incidence -2, flap 0, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no RANS cl) | -0.22695 | - | - |
+| YAN_Minipoc_v6, hinge 0.5948, incidence 0, flap 0, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no RANS cl) | -0.25166 | - | - |
+| YAN_Minipoc_v6, hinge 0.5948, incidence 2, flap 0, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no RANS cl) | -0.27209 | - | - |
+| YAN_Minipoc_v6, hinge 0.5948, incidence 0, flap -2, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no RANS cl) | -0.22167 | - | - |
+| YAN_Minipoc_v6, hinge 0.5948, incidence 0, flap 2, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no RANS cl) | -0.28409 | - | - |
 | POC_fwd_cfdv7_260507, hinge 0.6486, incidence 2, flap 0, Re 1e+06, f 1.41, R 30 c | settled by URANS | 0.61638 | -0.19235 | -0.19227 +- 0.00022 | -0.20384 (outside (reynolds)) | -0.20421 | own -0.023743, forces -0.0237514, abs 8.4e-06, rel 0.04 % | checkMesh: high aspect ratio 1279 (31 cells); near separation (cf < 0.0005) on the flap from x = 0.9456 |
 | POC_fwd_cfdv7_260507, hinge 0.6486, incidence 2, flap 0, Re 1e+06, f 0.707, R 30 c | not run | - | - | - | (no RANS cl) | -0.20421 | - | - |
 | POC_fwd_cfdv7_260507, hinge 0.6486, incidence 0, flap 5, Re 1e+06, f 1, R 30 c | not run | - | - | - | (no RANS cl) | -0.23406 | - | - |

@@ -78,8 +78,8 @@
    "airfoil": "YAN_Minipoc_v6",
    "hinge": 0.5948,
    "key": "673e1f77d5078e4a",
-   "state": "no table",
-   "store": null,
+   "state": "kept",
+   "store": "/home/denis/claude-scratch/2026-12-07/minipoc-store",
    "re_range": [
     311743.5099552733,
     1048576.0
@@ -1403,10 +1403,11 @@
    "kept": false,
    "failed": null,
    "table": {
-    "state": "no table",
+    "state": "kept",
     "key": "673e1f77d5078e4a",
+    "store": "/home/denis/claude-scratch/2026-12-07/minipoc-store",
     "causes": [
-     "no table"
+     "no RANS cl"
     ]
    },
    "xfoil": {
@@ -1438,10 +1439,11 @@
    "kept": false,
    "failed": null,
    "table": {
-    "state": "no table",
+    "state": "kept",
     "key": "673e1f77d5078e4a",
+    "store": "/home/denis/claude-scratch/2026-12-07/minipoc-store",
     "causes": [
-     "no table"
+     "no RANS cl"
     ]
    },
    "xfoil": {
@@ -1473,10 +1475,11 @@
    "kept": false,
    "failed": null,
    "table": {
-    "state": "no table",
+    "state": "kept",
     "key": "673e1f77d5078e4a",
+    "store": "/home/denis/claude-scratch/2026-12-07/minipoc-store",
     "causes": [
-     "no table"
+     "no RANS cl"
     ]
    },
    "xfoil": {
@@ -1508,10 +1511,11 @@
    "kept": false,
    "failed": null,
    "table": {
-    "state": "no table",
+    "state": "kept",
     "key": "673e1f77d5078e4a",
+    "store": "/home/denis/claude-scratch/2026-12-07/minipoc-store",
     "causes": [
-     "no table"
+     "no RANS cl"
     ]
    },
    "xfoil": {
@@ -1543,10 +1547,11 @@
    "kept": false,
    "failed": null,
    "table": {
-    "state": "no table",
+    "state": "kept",
     "key": "673e1f77d5078e4a",
+    "store": "/home/denis/claude-scratch/2026-12-07/minipoc-store",
     "causes": [
-     "no table"
+     "no RANS cl"
     ]
    },
    "xfoil": {
@@ -1935,7 +1940,7 @@
     "dcl_ddelta": null,
     "ch_f0": null,
     "causes": [
-     "no table"
+     "no RANS cl"
     ]
    },
    "xfoil": {
