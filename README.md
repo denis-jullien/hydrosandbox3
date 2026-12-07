@@ -2882,9 +2882,8 @@ Other limits:
   runs along the velocity of the body origin (both engines, by a reading of the code; measured
   on the reference engine only). A move of the origin of the MiniPOC by 0.86 m moves the loads
   at the rates of the baseline by up to 0.00336 of the force (`docs/validation/stage3.md`,
-  result 1). A trim has no rate. Denis decided on 2026-12-07 to keep it so: the straight wake of a captive
-  case follows the body origin, so a captive case with rotation rates depends on where the
-  origin is.
+  result 1). A trim has no rate. Kept so (decision of
+  2026-12-07).
 - A part cut from a solid: a section that is truly thicker aft than at its nose (a wedge, a
   blunt base, a plate with a long bevel at the nose and a square tail) is refused by the
   round-nose check of the cuts, with no way out.
@@ -2904,9 +2903,9 @@ Other limits:
   18.5 N at the rule to 1.96 N with 64 strips on the front foil (the moved case).
   The side loads of the two front struts follow the front foil, not the struts
   (`docs/validation/stage3.md`, result 2).
-  The default strip rule is not converged: the lift of the typed MiniPOC moves 14.5 N (1.28 %)
-  from the default rule to 64 strips. The strut differences do not fall after 32 strips
-  (stage 3 record, result 2). Denis decided on 2026-12-07 to keep the default rule.
+  The default strip rule is not converged: the vertical force of the typed MiniPOC moves 14.5 N
+  (1.28 %) from the default rule to 64 strips straight ahead. The strut differences do not fall
+  after 32 strips (moved, port strut). Kept so (decision of 2026-12-07).
 - The kept drag tables: an airfoil with two hinge places is refused (see "The drag tables
   step").
 - The fuselage of the kitefoil is a body of revolution with the area of the CAD section at each

@@ -449,7 +449,9 @@ folder stays as the written form of a craft (it holds the laws of a spline shape
 is complete without the `.foil` file); it is written by a command, never by hand.
 
 Amended 2026-12-07 (A1): a saved project holds the path and the SHA-256 of each `.foil` file.
-It does not load without them. No command writes a saved project today (call 12 is not built).
+A saved project with a spline part does not load without the `.foil` file of that part. No `hs`
+command writes a saved project today (decision 12 is not built). `python -m vessels.projects`
+writes those of `vessels/`.
 
 ## 8. The viewer
 
