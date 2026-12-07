@@ -448,6 +448,9 @@ Each command that took a YAML top file takes a craft file: `describe`, `check`, 
 folder stays as the written form of a craft (it holds the laws of a spline shape, so that it
 is complete without the `.foil` file); it is written by a command, never by hand.
 
+Amended 2026-12-07 (A1): a saved project holds the path and the SHA-256 of each `.foil` file.
+It does not load without them. No command writes a saved project today (call 12 is not built).
+
 ## 8. The viewer
 
 `hs studio craft.py`. The page shows; it changes only the parameters.
@@ -2725,3 +2728,21 @@ The documents and the words:
   `README.md:29` ("In stage 2a").
 - README "A part cut from a solid": "A build from the store takes 0.24 s there" is a number of the
   record. The record of this stage gave 0.24 s again; the next record can move it.
+
+## Decided by Denis (2026-12-07)
+
+Denis ruled on the open decisions of this design on 2026-12-07. The spec is
+`docs/superpowers/specs/2026-12-07-craft-decisions-design.md`. What was built:
+
+| Id | Decision | Built |
+|---|---|---|
+| B1 | The MiniPOC craft file takes the Gomboc values: yaw limit +-15 deg, propeller limit 116.7 rev/s, wake fraction 0.09. `dt_s` 0.005 stays, marked "no source". | Done. The baseline craft `file_minipoc` was removed whole, with a ruling in `tests/baseline/rulings.md`. It came back as `file_minipoc_gomboc`. 41 keys changed, 19 of them frozen. The trimmed shaft speed went from 39.870 to 36.530 rev/s. |
+| A2 | One default folder for the kept results of `hs`, `hs studio` and `hs lsp`. | Done. The folder is `$HYDROSANDBOX_KEPT`, else `$XDG_CACHE_HOME/hydrosandbox/kept`, else `~/.cache/hydrosandbox/kept`. `--no-kept` turns it off. `hs studio` passes the default as `--kept-default`; this does not stop the reuse of a running server. |
+| C2 | The server that `hs lsp` starts runs under a hard memory cap. | Done. It runs under `systemd-run --user --scope` with `MemoryMax` = worker limit + `SERVER_GB`. `SERVER_GB` is 2 GB, to be measured. |
+| C1 | A params file is git-ignored. The tests refuse to run when a params file sits beside a craft file. | Done. `*.params.json` is git-ignored, except in `examples/guide/`. The guard stops only for params files that git does not track (ruling R6): the guide tracks two params files on purpose. |
+| A1 | A saved project keeps the path and the SHA-256 of each `.foil` file. | Text only (section 7.5, amended). |
+| B3 | The default strip rule stays. | Text only (README: the lift moves 14.5 N, 1.28 %, to 64 strips). |
+| B2 | The straight wake of a captive case follows the body origin. | Text only (README limit). |
+
+The other 46 open decisions stay as built. The list is in
+`~/claude-scratch/2026-12-07/craft-decisions/digest.md`.
