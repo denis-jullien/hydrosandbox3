@@ -16,7 +16,7 @@ from hydrosandbox.reference.reader import read as read_reference
 from vessels import projects
 
 ROOT = Path(__file__).resolve().parents[2]
-CRAFTS = ("minipoc", "kitefoil")
+CRAFTS = ("minipoc", "kitefoil", "poc")
 
 
 @pytest.mark.parametrize("name", CRAFTS)

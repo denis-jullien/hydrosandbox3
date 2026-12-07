@@ -1,6 +1,6 @@
 """Write the saved projects of `vessels/` again from the craft files (stage 3, Task 9).
 
-    pixi run python -m vessels.projects            # both crafts
+    pixi run python -m vessels.projects            # all crafts
     pixi run python -m vessels.projects kitefoil   # one craft
 
 A saved project (`vessels/<craft>/project/`: `craft.json` and `solve.json`) is the written form of
@@ -28,7 +28,7 @@ from typing import Any, cast
 import hydrosandbox as hs
 
 HERE = Path(__file__).resolve().parent
-CRAFTS = ("minipoc", "kitefoil")
+CRAFTS = ("minipoc", "kitefoil", "poc")
 """The craft files of `vessels/`: `vessels/<name>/<name>.py`."""
 
 

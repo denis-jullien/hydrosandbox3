@@ -1,0 +1,142 @@
+{
+ "actuators": [
+  {
+   "declared_at": "vessels/poc/poc.py",
+   "drives": [
+    "flap_port"
+   ],
+   "limits": null,
+   "name": "flap_port",
+   "time_constant_s": 0.05,
+   "type": "FirstOrder"
+  },
+  {
+   "declared_at": "vessels/poc/poc.py",
+   "drives": [
+    "flap_stbd"
+   ],
+   "limits": null,
+   "name": "flap_stbd",
+   "time_constant_s": 0.05,
+   "type": "FirstOrder"
+  }
+ ],
+ "axes": [
+  "+x",
+  "-y",
+  "-z"
+ ],
+ "body": {
+  "cg_m": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "declared_at": "vessels/poc/poc.py, turned to body axes",
+  "inertia_cg_kgm2": [
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "mass_kg": 1.0,
+  "type": "Body"
+ },
+ "declared_at": "vessels/poc/poc.py",
+ "format": 1,
+ "name": "poc",
+ "parts": [
+  {
+   "declared_at": "vessels/poc/poc.py, turned to body axes",
+   "ends_on": null,
+   "flaps": [
+    {
+     "declared_at": "vessels/poc/poc.py",
+     "eta": null,
+     "hinge_x_over_c": null,
+     "limits_rad": [
+      -0.17453292519943295,
+      0.2617993877991494
+     ],
+     "name": "flap_port",
+     "span_m": [
+      [
+       "WingIBPort",
+       [
+        0.0,
+        1.44486
+       ]
+      ],
+      [
+       "WingOBPort",
+       [
+        0.0,
+        1.86814
+       ]
+      ]
+     ],
+     "type": "Flap"
+    },
+    {
+     "declared_at": "vessels/poc/poc.py",
+     "eta": null,
+     "hinge_x_over_c": null,
+     "limits_rad": [
+      -0.17453292519943295,
+      0.2617993877991494
+     ],
+     "name": "flap_stbd",
+     "span_m": [
+      [
+       "WingIBStbd",
+       [
+        0.0,
+        1.441821
+       ]
+      ],
+      [
+       "WingOBStbd",
+       [
+        0.0,
+        1.874179
+       ]
+      ]
+     ],
+     "type": "Flap"
+    }
+   ],
+   "name": "front_foil",
+   "on": null,
+   "source": {
+    "at_m": [
+     6.285,
+     -2.2918125,
+     -0.075
+    ],
+    "elements": [
+     "WingOBPort",
+     "WingIBPort",
+     "WingIBStbd",
+     "WingOBStbd"
+    ],
+    "incidence_deg": 2.0,
+    "kind": "foil_file",
+    "path": "assets/260617_lowermain_front_B.foil",
+    "sha256": "587bf5d6de4a79fcdde749b1f8a80f803fd2c4de79d6ddba1f56c7404eb86c6b"
+   },
+   "type": "Foil"
+  }
+ ],
+ "type": "Craft"
+}
