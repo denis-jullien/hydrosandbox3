@@ -6,7 +6,8 @@ and the hinge are exactly those of the XFOIL table), runs the 5 check points of 
 for each hinged table of the part and each Reynolds number, and prints one JSON object: for each
 check, the slopes and, for each case, the convergence class, the value, the health flags and the
 error. Exit codes: 0 all cases have a value; 1 a case has no value; 2 the command cannot start
-(no such part, a part with no flap, a craft file that does not load).
+(no such part, a part with no flap, a craft file that does not load, no OpenFOAM,
+no systemd user session).
 """
 
 import argparse
@@ -20,6 +21,7 @@ import hydrosandbox as hs
 from hydrosandbox.solver.table_jobs import TableJob
 from hydrosandbox.store import Store
 from hydrosandbox_cfd.case import CaseResult
+from hydrosandbox_cfd.foam import NoSystemdSession, OpenFoamMissing
 from hydrosandbox_cfd.run import run_case
 from hydrosandbox_cfd.task import (
     MAX_CASES,
@@ -49,14 +51,21 @@ def part_jobs(craft_file: Path, part: str) -> tuple[TableJob, ...]:
     if solve is None:
         raise Refused(f"the craft file {craft_file} has no solve settings (`solve(p)`): the table "
                       "jobs need its speed range")
-    names = [p.name for p in craft.lifting_parts()]
-    if part not in names:
+    parts = {p.name: p for p in craft.lifting_parts()}
+    if part not in parts:
         raise Refused(f"the craft {craft.name!r} has no lifting part {part!r}; its lifting parts: "
-                      f"{', '.join(names)}")
-    jobs = tuple(job for job in hs.tables_needed(craft, solve, store=Store())
-                 if part in job.parts and job.hinge_x_over_c is not None)
+                      f"{', '.join(parts)}")
+    # A table gets the hinge of any part that reads it, and lists all the parts that read it. So
+    # the flap test is on the part itself, not on its tables.
+    if not getattr(parts[part], "flaps", ()):
+        raise Refused(f"the part {part!r} has no flap")
+    try:
+        jobs = tuple(job for job in hs.tables_needed(craft, solve, store=Store())
+                     if part in job.parts and job.hinge_x_over_c is not None)
+    except hs.HsError as exc:
+        raise Refused(str(exc)) from exc
     if not jobs:
-        raise Refused(f"the part {part!r} has no flap: it reads no table with a hinge")
+        raise Refused(f"the part {part!r} has a flap but reads no table with a hinge")
     return jobs
 
 
@@ -121,7 +130,11 @@ def main(argv: Sequence[str] | None = None, *, runner: Runner = run_case) -> int
     except (Refused, ValueError, FileExistsError) as exc:
         print(f"hinge: {exc}", file=sys.stderr)
         return 2
-    task.wait()
+    try:
+        task.wait()
+    except (OpenFoamMissing, NoSystemdSession) as exc:
+        print(f"hinge: {exc}", file=sys.stderr)
+        return 2
     data, complete = report(task, jobs, args.re)
     print(json.dumps(data, indent=1))
     return 0 if complete else 1

@@ -28,6 +28,12 @@ ROOT = Path(__file__).resolve().parents[2]
 MINIPOC = ROOT / "vessels/minipoc/minipoc.py"
 
 
+@pytest.fixture(autouse=True)
+def no_openfoam(monkeypatch):
+    """The key reads the OpenFOAM version: a fixed text, so that no test starts `simpleFoam`."""
+    monkeypatch.setattr(foam, "openfoam_version", lambda: "OpenFOAM-v2412 (2412), build v2412")
+
+
 def synthetic(case: SectionCase) -> CaseResult:
     """A result record with linear coefficients in the incidence `a` and the flap `d` (deg)."""
     a, d = case.alpha_deg, case.flap_deg
@@ -240,6 +246,24 @@ def test_the_command_finds_the_part(tmp_path, capsys):
                  str(tmp_path / "k")], runner=fake)
     assert code == 2
     assert "keel" in capsys.readouterr().err
+
+
+def test_a_part_with_no_flap_on_a_hinged_table_is_refused(tmp_path, capsys, monkeypatch):
+    # The table of a section gets the hinge of any part that reads it, and lists every part that
+    # reads it. So a part with no flap can be in the parts of a hinged table.
+    found = hs.tables_needed
+
+    def shared(craft, solve, *, store):
+        return tuple(dataclasses.replace(j, parts=(*j.parts, "rudder_stbd"))
+                     if "front_foil" in j.parts else j for j in found(craft, solve, store=store))
+
+    monkeypatch.setattr(hs, "tables_needed", shared)
+    fake = Fake()
+    code = main(["hinge", str(MINIPOC), "rudder_stbd", "--re", "1e6", "--work",
+                 str(tmp_path / "r")], runner=fake)
+    assert code == 2
+    assert "rudder_stbd" in capsys.readouterr().err
+    assert fake.calls == []
 
 
 def test_the_command_exits_1_when_a_case_has_no_value(tmp_path, capsys):
