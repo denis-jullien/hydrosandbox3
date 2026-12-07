@@ -1,6 +1,7 @@
 # Section CFD, first slice: RANS check points of the flap hinge moment
 
-Date: 2026-12-06. State: draft, waits for Denis's approval.
+Date: 2026-12-06. State: approved by Denis on 2026-12-06; amended on 2026-12-07 (section 5.10,
+the view files, approved "ok").
 Spike (throwaway, measured): `~/claude-scratch/2026-12-06/rans2d-spike/notes.md`, with its scripts,
 cases and figures.
 
@@ -59,7 +60,8 @@ Non-goals of this slice:
 - No transition model. Fully turbulent k-omega SST stands for the tripped setting of the tables
   (ruling R9 of the hinge load). The spike's `kOmegaSSTLM` runs did not converge and gave an
   incidence slope with the opposite sign to XFOIL free.
-- No window, no GUI, no ParaView.
+- No drawing on the server: no window, no picture, no ParaView. PyVista only computes the view
+  files (section 5.10). The studio page that shows them is a later slice.
 
 Anti-goals (a failure even if the code works):
 
@@ -249,6 +251,55 @@ slopes = cfd.hinge_slopes(results)   # d ch_f / d alpha, d ch_f / d delta, ch_f(
 - Parallel runs of one case need `mpirun -genv LD_PRELOAD $CONDA_PREFIX/lib/mpich-3.3/libPstream.so`
   (the conda package has a wrong RPATH). This slice runs one core for each case and does not
   need it.
+- PyVista from conda-forge in the feature `cfd` (section 5.10). A probe on 2026-12-07 solved
+  Python 3.14, `openfoam 2412`, `foamlib 1.10.7`, `pyvista 0.49.3` and `vtk-base 9.6.2` in one
+  environment.
+
+### 5.10 The view files (amendment of 2026-12-07)
+
+Denis, 2026-12-07: he wants a simple post-processing that is the same for each case ("i want to
+use pyvista and have a simple predernimined postprocessing displayed"), and "studio stays
+view/inspector": the case setup stays in Python (craft file and `cfd.submit`), the studio only
+shows. He pointed at trame, VTK.wasm and dicehub; the dicehub "Ship hydro (OpenFOAM)" page (steps
+panel, property panel, objects tree, "colour by" toolbar) is close to the look he wants.
+
+Approaches considered:
+
+| | What it gives | Against | Chosen |
+|---|---|---|---|
+| A. PyVista computes the view files on the server; the studio draws them with vtk.js | One fixed set for each case; no drawing on the server; the studio keeps its look; vtk.js reads `.vtp` and has colour maps and scale bars | vtk.js beside three.js in the page | Yes |
+| B. A trame app (Python UI, Vue) | Open-ended post-processing with live VTK filters, almost no code | A second GUI in Vue, apart from the Svelte studio | No (it can open the same files later, for the large 3-D cases) |
+| C. Three.js draws the files | One 3-D engine in the page | Colour maps, scale bars and the file reader written by hand | No |
+| D. PyVista pictures or a PyVista window | No studio work | Not in the studio; the tools open no window (headless rule) | No |
+
+VTK.wasm (Kitware, October 2024) draws real VTK in the browser, but the post shows it only through
+trame (`trame-vtklocal`) and names no package for a plain web page. The view files of approach A
+are plain `.vtp` and JSON, so a later change of the drawing library does not change them.
+
+**Part 1, in this slice (the CFD package).** After each case, before `result.json`, the package
+writes the folder `views/` in the case folder. PyVista reads the case with its OpenFOAM reader and
+only computes:
+
+- `views/field.vtp`: the mid-plane of the cells in the box x from -1 c to 3 c, y from -1.5 c to
+  1.5 c, with the point fields U, p, k, omega and nut (float32).
+- `views/streamlines.vtp`: streamlines from 31 seeds on a line 0.4 c ahead of the leading edge,
+  across the section (-0.12 c to 0.18 c), forward, at most 3 c long.
+- `views/wall.json`: x, y, side (upper, lower, base), Cp and cf (signed: negative is reversed
+  flow) along the wall, and the x where reversed flow and near-separation start (section 5.6).
+- `views/history.json`: `cl`, `cd`, `cm`, `ch_f` and the residuals over the iterations, thinned
+  to at most 500 samples (the last one kept), with the window that gave the value; for a URANS
+  case also the time series, thinned the same way.
+
+The probe of 2026-12-07 on the spike case `p1_d0_a2` (POC, Re 1e6, 60 376 cells) read, sliced
+and traced the streamlines in 2.5 s with no display (`DISPLAY` and `WAYLAND_DISPLAY` unset);
+`field.vtp` of the near field was 4.0 MB. The view files stay in the work folder; the repository
+keeps only the JSON results (45 cases x 4 MB is too large for the repository).
+
+**Part 2, a later slice with its own design (the studio).** A CFD-case page, read only, in the
+look of the dicehub page: a steps panel (geometry, mesh, settings, run state, result, each with
+its health flag, from `result.json`), an objects tree (patches, fields, streamlines, wall plots),
+a toolbar with "colour by" and the representation, the view drawn by vtk.js, and the Cp, cf and
+history plots. It reads only the files of part 1.
 
 ## 6. The validation record
 
@@ -276,6 +327,8 @@ slopes = cfd.hinge_slopes(results)   # d ch_f / d alpha, d ch_f / d delta, ch_f(
   the vertex at the hinge; the fold test; the mirror mesh; the cell count scales with `f`; the
   case files that foamlib writes; the coefficients and the second hinge moment from a small
   stored force file; the convergence classes on stored histories.
+- The view files: fast tests on small synthetic PyVista grids (no OpenFOAM); the slow test
+  below also checks that the four view files of a real case are written and read back.
 - One slow test that runs OpenFOAM on a coarse NACA 0009 case (about 3 min), in its own task
   `test-cfd-run`, by hand only, never in `test-all` (Denis, 2026-12-06).
 
@@ -293,6 +346,14 @@ slopes = cfd.hinge_slopes(results)   # d ch_f / d alpha, d ch_f / d delta, ch_f(
   table come from the Gomboc project; where the project does not give them, the builder stops
   and asks.
 - **The slow test**: a by-hand tier, never in `test-all` (section 7).
+
+## 8b. Decisions of Denis (2026-12-07)
+
+- **The view files** (section 5.10): PyVista computes a fixed set for each case, with no
+  drawing on the server; the studio shows them later.
+- **"studio stays view/inspector"**: no case setup in the studio; the setup stays in Python.
+- **Two parts**: the view files in this slice; the studio CFD-case page in a later slice with
+  its own design.
 
 ## 9. Calls made after the builder check (my calls, for Denis to check)
 

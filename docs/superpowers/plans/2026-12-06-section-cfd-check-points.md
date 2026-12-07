@@ -4,11 +4,11 @@
 
 **Goal:** A separate package `hydrosandbox-cfd` that runs steady 2-D RANS (URANS when steady does not settle) of a flapped section on the exact table geometry, and a validation record `docs/validation/rans_section.md` that compares the hinge slopes with Toll and with XFOIL on the NACA 0009, the POC and the MiniPOC front sections.
 
-**Architecture:** The package lives in `cfd/` (as `studio/server`) and uses the public interface of `hydrosandbox`. It writes OpenFOAM cases with foamlib, meshes them with a structured C-grid that it writes as a `blockMeshDict`, runs `simpleFoam` (then `pimpleFoam` if needed) in systemd scopes, and gives one JSON result record for each case. Two scripts in `scripts/` run the cases of the record and write the record; a fast default-tier test checks the bands on the kept results.
+**Architecture:** The package lives in `cfd/` (as `studio/server`) and uses the public interface of `hydrosandbox`. It writes OpenFOAM cases with foamlib, meshes them with a structured C-grid that it writes as a `blockMeshDict`, runs `simpleFoam` (then `pimpleFoam` if needed) in systemd scopes, and gives one JSON result record for each case, plus a fixed set of view files that PyVista computes (no drawing) for the later studio page. Two scripts in `scripts/` run the cases of the record and write the record; a fast default-tier test checks the bands on the kept results.
 
-**Tech Stack:** Python 3.14, numpy, foamlib 1.10.7, OpenFOAM v2412 (openfoam.com, conda-forge), aerosandbox (through the `tables` feature), pixi, pytest.
+**Tech Stack:** Python 3.14, numpy, foamlib 1.10.7, OpenFOAM v2412 (openfoam.com, conda-forge), aerosandbox (through the `tables` feature), PyVista 0.49 / VTK 9.6 (conda-forge, feature `cfd`, compute only), pixi, pytest.
 
-**Spec:** `docs/superpowers/specs/2026-12-06-section-cfd-check-points-design.md` (approved 2026-12-06, commit 96fdc31). Spike with the working prototype, read only: `~/claude-scratch/2026-12-06/rans2d-spike/` (`notes.md`, `scripts/case.py`, `scripts/mesh_block.py`, `scripts/run_urans.py`, `scripts/wall_post.py`, `scripts/slopes.py`).
+**Spec:** `docs/superpowers/specs/2026-12-06-section-cfd-check-points-design.md` (approved 2026-12-06, commit 96fdc31; amended 2026-12-07 with section 5.10, the view files). Spike with the working prototype, read only: `~/claude-scratch/2026-12-06/rans2d-spike/` (`notes.md`, `scripts/case.py`, `scripts/mesh_block.py`, `scripts/run_urans.py`, `scripts/wall_post.py`, `scripts/slopes.py`).
 
 ## Global Constraints
 
@@ -30,6 +30,7 @@
 - Each implementer checks `pixi run lint`, `pixi run typecheck` and `pixi run -e cfd typecheck-cfd` on its change.
 - XFOIL runs only through `scripts/xfoil_hinge.py`. Other repositories (`~/chGit/poc_sim`) and `references/` are read only.
 - Bands are hard: a miss is reported, never tuned.
+- PyVista (spec 5.10) only computes: no `Plotter`, no `show`, no screenshot, no render window. It is imported only inside the functions of `views.py`, so `import hydrosandbox_cfd` does not load VTK. The view code runs with `DISPLAY` and `WAYLAND_DISPLAY` unset. View files stay in the work folder, never in the repository.
 
 ## Bands (proposed here; Denis approves them with the plan)
 
@@ -46,8 +47,8 @@
 ## Review Focus
 
 1. A section with a closed (sharp) trailing edge, such as `hs.Airfoil.naca4("0009")`: base = 0, so hTE = 0 and there is no base block. Expected: the mesher refuses with an error that names the section and says this slice needs a blunt trailing edge; no crash inside the geometry code. Test in Task 3.
-2. A check point outside the Reynolds or flap axis of the XFOIL table (the POC at Re 3e6 may be outside its table): the table column must show the "outside" cause, not a silently clipped value. Test in Task 7.
-3. A case folder left by a killed run (mesh and some times written, no result): a task found again must run that case again from the start, never read a partial history as a result. Test in Task 6.
+2. A check point outside the Reynolds or flap axis of the XFOIL table (the POC at Re 3e6 may be outside its table): the table column must show the "outside" cause, not a silently clipped value. Test in Task 8.
+3. A case folder left by a killed run (mesh and some times written, no result): a task found again must run that case again from the start, never read a partial history as a result. Test in Task 7.
 4. A flap angle where the turned flap folds the inner mesh layer (thick section, flap 10 deg and more): the fold test refuses with the case and the place of the fold before `blockMesh` runs. Test in Task 3 (POC flap 15 deg must either mesh with no fold or refuse with that message; flap 10 deg must mesh, as in the spike).
 5. OpenFOAM not on the path (the call made from the default environment): a clear error that says to use `pixi run -e cfd`. Test in Task 5.
 
@@ -62,7 +63,7 @@
 **Interfaces:**
 - Produces: `hydrosandbox_cfd.MAKER_VERSION: int = 1`; `hydrosandbox_cfd.shape.flap_shape(airfoil: hs.Airfoil, hinge: float | None, flap_rad: float) -> asb.Airfoil` (moved as it is); `hinge_point(airfoil: hs.Airfoil, hinge: float) -> tuple[float, float]`; `section_points(airfoil: hs.Airfoil, hinge: float | None, flap_rad: float) -> NDArray[np.float64]` (Selig order, shape `(N, 2)`, the exact `flap_shape(...).coordinates`); `trailing_edge_gap(points) -> float` (distance between the first and the last point).
 
-- [ ] **Step 1: pixi.** Feature `tables` gets `hydrosandbox-cfd = { path = "cfd", editable = true }` (pypi) and `foamlib` (conda). New feature `cfd` with `openfoam = "2412.*"` (conda) and tasks `test-cfd = "pytest -q cfd/tests -m 'not openfoam'"`, `test-cfd-run = "pytest -q cfd/tests -m openfoam"`, `typecheck-cfd = "basedpyright -p cfd"`, `cfd-hinge = "python -m hydrosandbox_cfd hinge"`. Environment `cfd = ["tables", "cfd"]`. `cfd/pyproject.toml` as `studio/server/pyproject.toml` (hatchling; dependencies `hydrosandbox`, `numpy`, `foamlib`, `aerosandbox`; basedpyright include `hydrosandbox_cfd`, `tests`). Register the marker `openfoam` in `cfd/tests/conftest.py`. Comment the new pixi lines as the other features are commented.
+- [ ] **Step 1: pixi.** Feature `tables` gets `hydrosandbox-cfd = { path = "cfd", editable = true }` (pypi) and `foamlib` (conda). New feature `cfd` with `openfoam = "2412.*"` and `pyvista` (conda) and tasks `test-cfd = "pytest -q cfd/tests -m 'not openfoam'"`, `test-cfd-run = "pytest -q cfd/tests -m openfoam"`, `typecheck-cfd = "basedpyright -p cfd"`, `cfd-hinge = "python -m hydrosandbox_cfd hinge"`. Environment `cfd = ["tables", "cfd"]`. `cfd/pyproject.toml` as `studio/server/pyproject.toml` (hatchling; dependencies `hydrosandbox`, `numpy`, `foamlib`, `aerosandbox`; optional extra `views = ["pyvista"]`, so that the `tables` environment does not pull VTK from PyPI; basedpyright include `hydrosandbox_cfd`, `tests`). Register the marker `openfoam` in `cfd/tests/conftest.py`. Comment the new pixi lines as the other features are commented.
 - [ ] **Step 2: Failing tests** in `cfd/tests/test_shape.py`:
   - `test_section_points_are_the_flap_shape_coordinates`: for the MiniPOC front airfoil (from `hs.load("vessels/minipoc/minipoc.py")`, the job of `hs.tables_needed` with a hinge) at flap -2, 0, 2, 10 deg: `np.array_equal(section_points(a, h, f), flap_shape(a, h, f).coordinates)`.
   - `test_hinge_point_is_on_the_camber_line_of_the_unturned_section`: `hinge_point(a, h) == (h, float(flap_shape(a, h, 0.0).local_camber(h)))`; for the MiniPOC, `abs(y - 0.02125) < 1e-4`.
@@ -122,7 +123,7 @@
 - Port from: spike `scripts/case.py` (`history`, `conv_state`, the cycle mean), `scripts/wall_post.py`
 
 **Interfaces:**
-- Produces: `class Coefficients(NamedTuple): cl, cd, cm, ch, ch_f: float`; `coefficients(force: NDArray, moment_all: NDArray, moment_flap: NDArray, alpha_deg: float, hinge: float) -> Coefficients` (rows of the raw totals, slab depth 1); `history(case_dir: Path, alpha_deg: float, hinge: float) -> dict[str, NDArray]` (keys `it`, `cl`, `cd`, `cm`, `ch`, `ch_f`, and residuals `Ux`, `Uy`, `p`, `k`, `omega`); `classify_steady(h: dict) -> Steady` with `Steady(NamedTuple): converged: bool; means: Coefficients; half_amplitudes: Coefficients; residual_drops: dict[str, float]; iterations: int`; `settled_urans(t: NDArray, values: dict[str, NDArray], window: float = 0.1, tolerance: float = 0.001) -> Coefficients | None`; `wall_check(case_dir: Path, hinge_xy, alpha_deg, hinge) -> WallCheck` with `WallCheck(NamedTuple): ch_own: float; yplus_mean: float; yplus_max_away: float; yplus_base_max: float; reversed_x: float | None; near_separation_x: float | None`.
+- Produces: `class Coefficients(NamedTuple): cl, cd, cm, ch, ch_f: float`; `coefficients(force: NDArray, moment_all: NDArray, moment_flap: NDArray, alpha_deg: float, hinge: float) -> Coefficients` (rows of the raw totals, slab depth 1); `history(case_dir: Path, alpha_deg: float, hinge: float) -> dict[str, NDArray]` (keys `it`, `cl`, `cd`, `cm`, `ch`, `ch_f`, and residuals `Ux`, `Uy`, `p`, `k`, `omega`); `classify_steady(h: dict) -> Steady` with `Steady(NamedTuple): converged: bool; means: Coefficients; half_amplitudes: Coefficients; residual_drops: dict[str, float]; iterations: int`; `settled_urans(t: NDArray, values: dict[str, NDArray], window: float = 0.1, tolerance: float = 0.001) -> Coefficients | None`; `wall_distribution(case_dir: Path, alpha_deg: float) -> dict[str, NDArray]` (keys `x`, `y`, `side` (+1 upper, -1 lower, 0 base), `cp`, `cf`; `cf` signed, negative = reversed flow; used by `wall_check` and by the view files of Task 6); `wall_check(case_dir: Path, hinge_xy, alpha_deg, hinge) -> WallCheck` with `WallCheck(NamedTuple): ch_own: float; yplus_mean: float; yplus_max_away: float; yplus_base_max: float; reversed_x: float | None; near_separation_x: float | None`.
 
 - [ ] **Step 1: Failing tests** in `cfd/tests/test_post.py`:
   - `test_coefficients_of_the_spike_case`: from the data of `n0_a2_f1` (alpha 2, hinge 0.8): last row gives `cl` 0.21723, `ch_f` -0.00887 (abs 5e-6).
@@ -131,6 +132,7 @@
   - `test_a_limit_cycle_is_not_converged`: a synthetic `cl = 0.2 + 1e-4 sin(2 pi it / 120)` history with dropping residuals -> `converged is False`, `half_amplitudes.cl` within 2 % of 1e-4, mean within 1e-6 of 0.2.
   - `test_the_urans_window_rule`: a series that settles to -0.191 with a decaying oscillation settles (value within 1e-5 of the last-window mean); a series that drifts 0.5 % per 0.1 does not (`None`).
   - `test_the_second_hinge_moment`: from the `wallSample` data, `abs(ch_own / ch_forces - 1) < 0.001`.
+  - `test_wall_distribution`: from the `wallSample` data (NACA 0009, alpha 2, attached): `abs(cp.max() - 1) < 0.02`; `cf > 0` at every upper and lower point with `x < 0.95`.
 - [ ] **Step 2:** Run `pixi run -e cfd pytest -q cfd/tests/test_post.py`. Expected: FAIL.
 - [ ] **Step 3:** Implement `post.py` (numpy only; the FFT of the cycle mean with `numpy.fft`). Note from the spike: OpenFOAM `wallShearStress` is the stress on the fluid, the force on the body is minus it.
 - [ ] **Step 4:** Run the test file. Expected: PASS.
@@ -157,21 +159,44 @@
 - [ ] **Step 5:** Run `pixi run -e cfd pytest -q cfd/tests/test_case.py`, then `pixi run -e cfd test-cfd-run`. Expected: PASS.
 - [ ] **Step 6:** Commit.
 
-### Task 6: The task and the command
+### Task 6: The view files
+
+**Files:**
+- Create: `cfd/hydrosandbox_cfd/views.py`, `cfd/tests/test_views.py`
+- Modify: `cfd/hydrosandbox_cfd/run.py` (`run_case` writes the views after the post and before `result.json`), `cfd/hydrosandbox_cfd/case.py` (`CaseResult` gets `views: dict[str, str]`, names relative to the case folder; `write_case` also writes an empty `case.foam` for the reader), `cfd/tests/test_run_openfoam.py`
+- Probe to port from (read only): `~/claude-scratch/2026-12-07/pyvista-probe/probe.py`
+
+**Interfaces:**
+- Consumes: `wall_distribution`, `wall_check`, `history`, `Steady` (Task 4); `SectionCase`, `CaseResult`, `run_case` (Task 5).
+- Produces: `NEAR_BOX = (-1.0, 3.0, -1.5, 1.5)` (x and y, chords); `FIELDS = ("U", "p", "k", "omega", "nut")`; `near_field(mesh: pv.DataSet) -> pv.PolyData` (mid-plane in z, cell data to point data, clipped to `NEAR_BOX`, only `FIELDS`, float32); `streamlines(mesh: pv.DataSet) -> pv.PolyData` (31 seeds on x = -0.4, y from -0.12 to 0.18, forward, `max_length` 3.0, `initial_step_length` 0.2, `max_steps` 20000); `thin(n: int, limit: int = 500) -> NDArray[np.intp]` (indices, evenly spaced, last index kept); `write_views(folder: Path, case: SectionCase, steady: Steady, urans: dict | None) -> dict[str, str]` (writes `views/field.vtp`, `views/streamlines.vtp`, `views/wall.json`, `views/history.json` of spec 5.10; returns name -> relative path).
+
+- [ ] **Step 1: Failing tests** in `cfd/tests/test_views.py` (no OpenFOAM; synthetic `pv.ImageData` slab, x from -2 to 4, y from -2 to 2, one cell in z; each test well below 10 s):
+  - `test_streamlines_of_a_uniform_flow_are_straight`: U = (cos 2 deg, sin 2 deg, 0) everywhere -> 31 lines; on each line the slope dy/dx is tan 2 deg within 1e-6.
+  - `test_the_near_field_is_clipped_and_keeps_the_fields`: the bounds of `near_field` are inside `NEAR_BOX` (tolerance one cell); its point arrays are exactly `FIELDS`, each float32; the z of every point is the mid-plane.
+  - `test_thin_keeps_the_last_sample`: `thin(5818)` has at most 500 indices, strictly rising, first 0, last 5817; `thin(300)` is `arange(300)`.
+  - `test_views_need_no_display`: a subprocess with `DISPLAY` and `WAYLAND_DISPLAY` removed from its environment imports `hydrosandbox_cfd.views` and runs `near_field` on the slab; exit code 0. Also `import hydrosandbox_cfd` alone does not put `vtkmodules` in `sys.modules` (subprocess check).
+- [ ] **Step 2:** Run `pixi run -e cfd pytest -q cfd/tests/test_views.py`. Expected: FAIL.
+- [ ] **Step 3:** Implement `views.py` (PyVista `OpenFOAMReader` on `case.foam`, last time; for a URANS case the last time of the URANS run) and call `write_views` in `run_case` after the post, before `result.json`.
+- [ ] **Step 4:** Add to `test_a_coarse_naca_0009_case_runs` (marker `openfoam`): `result.views` names the four files; each exists; `pv.read(field.vtp)` has `FIELDS`; `wall.json` has the keys of `wall_distribution`; `history.json` has at most 500 samples and the last iteration of the run.
+- [ ] **Step 5:** Run `pixi run -e cfd pytest -q cfd/tests/test_views.py`, then `pixi run -e cfd test-cfd-run`. Expected: PASS.
+- [ ] **Step 6:** Commit.
+
+### Task 7: The task and the command
 
 **Files:**
 - Create: `cfd/hydrosandbox_cfd/task.py`, `cfd/hydrosandbox_cfd/__main__.py`, `cfd/tests/test_task.py`
 - Modify: `cfd/hydrosandbox_cfd/__init__.py` (public names)
 
 **Interfaces:**
-- Consumes: `SectionCase`, `CaseResult`, `run_case`, `Scope` (Task 5).
-- Produces: `dataclass(frozen=True) class Local: cores: int = 12; memory_gb: int = 24`; `submit(cases: Sequence[SectionCase], on: Local, work: Path, runner: Callable = run_case) -> Task`; `class Task: work: Path; def wait(self) -> None; def results(self) -> list[CaseResult]` (in the order of the cases; a case with no result raises); `attach(work: Path) -> Task` (from the folders on disk); `hinge_points(airfoil, hinge, re, *, step_deg: float = 2.0, f: float = 1.0) -> tuple[SectionCase, ...]` (alpha -2, 0, +2 at flap 0; flap -2, +2 at alpha 0); `class Slopes(NamedTuple): dch_f_dalpha: float; dch_f_ddelta: float; ch_f0: float; dcl_dalpha: float; dcl_ddelta: float`; `hinge_slopes(results: Sequence[CaseResult]) -> Slopes` (central differences, per degree). Command: `python -m hydrosandbox_cfd hinge <craft file> <part> --re <Re> [--re ...] --work <folder> [--cores 12]` prints one JSON object (the slopes and the health flags of each case) and exits 1 when a case has no value.
+- Consumes: `SectionCase`, `CaseResult`, `run_case`, `Scope` (Task 5); the view files (Task 6).
+- Produces: `dataclass(frozen=True) class Local: cores: int = 12; memory_gb: int = 24`; `submit(cases: Sequence[SectionCase], on: Local, work: Path, runner: Callable = run_case) -> Task`; `class Task: work: Path; def wait(self) -> None; def results(self) -> list[CaseResult]` (in the order of the cases; a case with no result raises); `Task.clean() -> None` (in each finished case folder, deletes everything except `result.json` and `views/`); `attach(work: Path) -> Task` (from the folders on disk); `hinge_points(airfoil, hinge, re, *, step_deg: float = 2.0, f: float = 1.0) -> tuple[SectionCase, ...]` (alpha -2, 0, +2 at flap 0; flap -2, +2 at alpha 0); `class Slopes(NamedTuple): dch_f_dalpha: float; dch_f_ddelta: float; ch_f0: float; dcl_dalpha: float; dcl_ddelta: float`; `hinge_slopes(results: Sequence[CaseResult]) -> Slopes` (central differences, per degree). Command: `python -m hydrosandbox_cfd hinge <craft file> <part> --re <Re> [--re ...] --work <folder> [--cores 12]` prints one JSON object (the slopes and the health flags of each case) and exits 1 when a case has no value.
 
 - [ ] **Step 1: Failing tests** in `cfd/tests/test_task.py`, with a fake runner (no OpenFOAM) that writes a `result.json` after a short sleep and counts the runs at the same time:
   - `test_at_most_cores_cases_run_at_once`: 30 cases, `Local(cores=4)` -> the largest count at the same time is 4.
   - `test_a_task_found_again_skips_finished_cases`: submit 5, finish 3 (fake runner raises for the last 2), `attach(work)` and wait with a good runner -> it runs only the 2.
   - `test_a_killed_case_runs_again_from_the_start`: a case folder with `constant/`, `system/`, a time folder and no `result.json` -> the runner is called for it with an empty folder (the old content removed).
   - `test_an_old_key_runs_again`: a `result.json` with another key -> the case runs again.
+  - `test_clean_keeps_the_result_and_the_views`: a finished case folder with `constant/`, `system/`, a time folder, `views/` and `result.json` -> after `clean()` only `result.json` and `views/` are left; an unfinished case folder is not touched.
   - `test_hinge_slopes`: synthetic results with `ch_f = -0.18 - 0.007 alpha - 0.011 delta` -> slopes -0.007 and -0.011 within 1e-12, `ch_f0 = -0.18`.
   - `test_the_command_finds_the_part`: `hinge` on `vessels/minipoc/minipoc.py` part `front_foil` with a fake runner gives 5 cases with hinge 0.5948 (abs 1e-4) and the airfoil of the table job of that part; a part with no flap exits 2 with a message that names the part.
 - [ ] **Step 2:** Run `pixi run -e cfd pytest -q cfd/tests/test_task.py`. Expected: FAIL.
@@ -179,14 +204,14 @@
 - [ ] **Step 4:** Run the test file. Expected: PASS.
 - [ ] **Step 5:** Commit.
 
-### Task 7: The record
+### Task 8: The record
 
 **Files:**
 - Create: `scripts/rans_section_cases.py`, `scripts/rans_section_record.py`, `tests/validation/test_rans_section.py`, `tests/validation/data/rans_section/*.json` (kept results), `docs/validation/rans_section.md`
 - Modify: `README.md` (one short section: what the CFD package does, how to run `cfd-hinge` and the record)
 
 **Interfaces:**
-- Consumes: the package (Tasks 1 to 6), the POC craft and its table (Task 2), `scripts/xfoil_hinge.hinge_sweep`, `hydrosandbox.solver.hinge.hinge_branch_of`, `hydrosandbox.solver.drag_tables.read_branch`, `hydrosandbox.solver.table_jobs.kept_table`.
+- Consumes: the package (Tasks 1 to 7), the POC craft and its table (Task 2), `scripts/xfoil_hinge.hinge_sweep`, `hydrosandbox.solver.hinge.hinge_branch_of`, `hydrosandbox.solver.drag_tables.read_branch`, `hydrosandbox.solver.table_jobs.kept_table`.
 - Produces: `RECORD_CASES: tuple[SectionCase, ...]` in `scripts/rans_section_cases.py`; the command `pixi run -e cfd python scripts/rans_section_cases.py --work <folder>` runs the missing or old cases and copies each `result.json` to `tests/validation/data/rans_section/<key>.json`; `pixi run -e cfd python scripts/rans_section_record.py` writes the record from the kept results and runs no CFD.
 
 The cases of the record (spec section 6):
