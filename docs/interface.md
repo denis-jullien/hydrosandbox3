@@ -17,8 +17,8 @@ commands. `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER | --no-kep
 `--json`). The studio shows the craft of the file and makes a new picture when a file of the
 craft changes. `hs lsp [--kept FOLDER | --no-kept] [--editor COMMAND] [--alone-s N]` replaces
 its process with the language server of craft files (`python -m hydrosandbox_studio.lsp`, it
-takes no `--json`): an editor starts it, and it shows in the editor what the studio server made of the
-craft file. The studio and its language server are not part of this interface: the server is
+takes no `--json`): an editor starts it, and it shows in the editor what the studio server made
+of the craft file. The studio and its language server are not part of this interface: the server is
 the package `hydrosandbox_studio` in `studio/server/`, and the page is in `studio/web/`. Both
 are in the pixi environment `studio`, and no module of `hydrosandbox` imports them. The server
 uses names of this list (for example `hs.load`, `hs.outside_files`, `hs.export.shape_scene`
