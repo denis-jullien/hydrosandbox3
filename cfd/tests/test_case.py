@@ -126,6 +126,7 @@ def test_the_key_changes_with_each_value(case, monkeypatch):
     changed = {
         "hinge": 0.75, "flap_deg": 2.0, "alpha_deg": 0.0, "re": 1e6, "f": 1.0, "radius_c": 60.0,
         "name": "front foil",
+        "urans_limit": 0.0,
         "airfoil": hs.Airfoil(case.airfoil.name, case.airfoil.upper, moved),
     }
     keys = {key}
@@ -248,3 +249,23 @@ def test_the_result_record_reads_back(case, monkeypatch):
     assert back.convergence == "converged"
     empty = dataclasses.replace(result, value=None, urans={"t_end": 2.0})
     assert CaseResult.from_json(empty.to_json()) == empty
+
+
+def test_the_stop_write_replaces_the_control_dict_in_one_step(case, tmp_path):
+    folder = tmp_path / "c"
+    write_case(case, folder)
+    before = sorted(p.name for p in (folder / "system").iterdir())
+    run._write_stop(folder)
+    control = _read(folder / "system/controlDict")
+    assert control["stopAt"] == "writeNow"
+    assert control["application"] == "simpleFoam"
+    assert len(control["functions"]) == 5
+    assert sorted(p.name for p in (folder / "system").iterdir()) == before  # no temporary file
+
+
+def test_the_wall_samples_have_ten_digits(case, tmp_path):
+    folder = tmp_path / "c"
+    write_case(case, folder)
+    sample = _read(folder / "system/wallSample")["functions"]["wallSample"]
+    assert sample["surfaceFormat"] == "raw"
+    assert sample["formatOptions"]["raw"]["precision"] == 10

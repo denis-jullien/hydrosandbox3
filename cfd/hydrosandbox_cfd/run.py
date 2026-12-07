@@ -7,7 +7,9 @@ when the class is known: the steady run meets the rule of spec 5.4, or it is in 
 The URANS watcher stops the run when the window rule holds. `result.json` is written last.
 """
 
+import os
 import re
+import shutil
 import subprocess
 import time
 from collections.abc import Callable
@@ -28,8 +30,6 @@ CYCLE_AFTER = 4000
 CYCLE_RATIO = 0.7
 """Limit cycle: the `cl` span of the last 500 iterations is above 1e-5 and not below this
 fraction of the span of the 500 iterations before (spike)."""
-URANS_LIMIT = 2.0
-"""The URANS time limit, in c / U (Global Constraints)."""
 URANS_WINDOW = 0.1
 """The URANS window, in c / U (spec 5.4)."""
 HINGE_CHECK = 1e-3
@@ -107,6 +107,11 @@ def read_check_mesh(text: str) -> tuple[dict[str, Any], list[str]]:
 # ---------------------------------------------------------------- health
 
 
+def hinge_error(check: post.WallCheck, ch_forces: float) -> float:
+    """The relative difference of the second hinge moment from the `forces` value."""
+    return abs(check.ch_own - ch_forces) / max(abs(ch_forces), 1e-12)
+
+
 def health_flags(check: post.WallCheck, ch_forces: float) -> list[str]:
     """The flags of spec 5.6 from the wall check and the `forces` hinge moment at the same time.
     The last flag is always "cd not verified". checkMesh flags come from `read_check_mesh`."""
@@ -116,7 +121,7 @@ def health_flags(check: post.WallCheck, ch_forces: float) -> list[str]:
     if check.yplus_max_away >= YPLUS_MAX_AWAY:
         flags.append(f"y+ max {check.yplus_max_away:.3g} away from the trailing-edge corner "
                      f"(limit {YPLUS_MAX_AWAY:g})")
-    error = abs(check.ch_own - ch_forces) / max(abs(ch_forces), 1e-12)
+    error = hinge_error(check, ch_forces)
     if error > HINGE_CHECK:
         flags.append(f"second hinge moment {check.ch_own:.6g} differs from forces "
                      f"{ch_forces:.6g} by {100 * error:.3g} % (limit {100 * HINGE_CHECK:g} %)")
@@ -133,10 +138,22 @@ def health_flags(check: post.WallCheck, ch_forces: float) -> list[str]:
 
 
 def _write_stop(folder: Path) -> None:
+    """Write `stopAt writeNow` into `system/controlDict` in one step.
+
+    The solver reads `controlDict` again when its time stamp changes. foamlib writes a file by
+    truncate and write, so the solver can read an empty file and stop with an error. So the edit
+    goes to a temporary file in the same folder, and `os.replace` puts it in place."""
     from foamlib import FoamFile  # pyright: ignore[reportMissingImports]
 
-    with FoamFile(folder / "system/controlDict") as f:
-        f["stopAt"] = "writeNow"
+    path = folder / "system/controlDict"
+    temp = path.with_name(f".controlDict.{os.getpid()}.tmp")
+    try:
+        shutil.copyfile(path, temp)
+        with FoamFile(temp) as f:
+            f["stopAt"] = "writeNow"
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def _watch(proc: subprocess.Popen, program: str, folder: Path,
@@ -239,12 +256,12 @@ def _sample_wall(scope: foam.Scope, folder: Path) -> None:
 
 
 def run_case(case: SectionCase, folder: Path, scope: foam.Scope, *,
-             urans_limit: float = URANS_LIMIT, poll_s: float = POLL_S) -> CaseResult:
+             poll_s: float = POLL_S) -> CaseResult:
     """Run one case in `folder` (absent or empty) and give its result record.
 
     The steps: the case files, `blockMesh`, `checkMesh`, `simpleFoam` with the watcher; when the
-    steady run does not meet the rule, the URANS continuation to `urans_limit` (c/U; 0 runs no
-    URANS); the wall sample of the last run; the health. `folder/result.json` is written last.
+    steady run does not meet the rule, the URANS continuation to `case.urans_limit` (c/U; 0 runs
+    no URANS); the wall sample of the last run; the health. `folder/result.json` is written last.
     Each OpenFOAM process runs in a capped scope of `scope`."""
     t0 = time.monotonic()
     folder = Path(folder)
@@ -262,8 +279,8 @@ def run_case(case: SectionCase, folder: Path, scope: foam.Scope, *,
         klass, value = "converged", steady.means
     else:
         value = None
-        if urans_limit > 0.0:
-            urans_info, value, run_dir = _run_urans(case, folder, scope, urans_limit, poll_s)
+        if case.urans_limit > 0.0:
+            urans_info, value, run_dir = _run_urans(case, folder, scope, case.urans_limit, poll_s)
         klass = "not settled" if value is None else "settled by URANS"
     steady_info = {"class": klass, **steady_info}
 
@@ -284,6 +301,7 @@ def run_case(case: SectionCase, folder: Path, scope: foam.Scope, *,
         value=value,
         health={
             "wall": {**check._asdict(), "ch_forces": ch_forces,
+                     "ch_error": hinge_error(check, ch_forces),
                      "sampled": str(run_dir.relative_to(folder)),
                      "time": time_folders(run_dir)[-1].name},
             "flags": flags,

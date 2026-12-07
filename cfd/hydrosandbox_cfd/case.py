@@ -31,8 +31,12 @@ NUT_RATIO = 1.0
 """nut / nu of the free stream (spec 5.3)."""
 STEADY_MAX_ITER = 20000
 """The iteration limit of the steady run (the spike value; the watcher stops the run before)."""
+URANS_LIMIT = 2.0
+"""The URANS time limit, in c / U (Global Constraints)."""
 URANS_DT = 2e-4
 """The URANS time step, in c / U (spec 5.4)."""
+SAMPLE_DIGITS = 10
+"""The significant digits of the raw wall samples."""
 WALLS = ("foil_main", "foil_flap")
 FIELDS = ("U", "p", "k", "omega", "nut")
 """The fields that the URANS run takes from the last steady time."""
@@ -47,7 +51,8 @@ def _points_digest(airfoil: hs.Airfoil) -> str:
 @dataclass(frozen=True)
 class SectionCase:
     """One CFD case: the section, the hinge (x / c), the flap and the incidence (degrees), the
-    Reynolds number, the grid factor `f` (1 = medium), the far-field radius (chords) and a name.
+    Reynolds number, the grid factor `f` (1 = medium), the far-field radius (chords), a name and
+    the URANS time limit (c / U; 0 runs no URANS).
 
     An empty name means the name of the airfoil."""
 
@@ -59,6 +64,7 @@ class SectionCase:
     f: float = 1.0
     radius_c: float = 30.0
     name: str = ""
+    urans_limit: float = URANS_LIMIT
 
     @property
     def label(self) -> str:
@@ -78,6 +84,7 @@ class SectionCase:
             "re": float(self.re),
             "f": float(self.f),
             "radius_c": float(self.radius_c),
+            "urans_limit": float(self.urans_limit),
         }
 
     def key_of(self, *, maker: int, openfoam: str) -> str:
@@ -232,6 +239,9 @@ def write_case(case: SectionCase, folder: Path) -> MeshPlan:
         f["FoamFile"] = _header("wallSample")
         f["functions"] = {"wallSample": {
             "type": "surfaces", "libs": ["sampling"], "surfaceFormat": "raw", "interpolate": False,
+            # 10 digits: `post` makes the face lengths and normals from the face centres, and the
+            # default 6 digits give about 0.5 % on a 1e-4 c face at x = 1.
+            "formatOptions": {"raw": {"precision": SAMPLE_DIGITS}},
             "fields": ["p", "wallShearStress", "yPlus"],
             "surfaces": {"walls": {"type": "patch", "patches": list(WALLS), "interpolate": False,
                                    "triangulate": False}},
