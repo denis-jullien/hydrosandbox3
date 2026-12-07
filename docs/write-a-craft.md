@@ -1324,15 +1324,15 @@ The limits:
 - Each slider has 1000 steps of its range. When a value is not on a step, a slider move to the
   nearest step is not sent: type the value in the number field.
 - The studio measures no distance from a part to a reference: use `hs distance` (section 10).
-- With `--kept`, a read of the platform of the GPU that fails (see the option `--kept` above)
+- With a store folder, a read of the platform of the GPU that fails (see the option `--kept` above)
   is not tried again: start the server again (see "Start the server again" above).
 - RESULTS is read again when the craft changes, not when a script writes to the store. Change
   the craft file to see a new kept result.
-- With `--kept`, the list of the kept results (the job `results`) runs at the end of each
+- With a store folder, the list of the kept results (the job `results`) runs at the end of each
   picture: 2 to 11 ms on the MiniPOC. The check of the kept drag tables takes about 0.15 s.
   After a change that keeps the mesh, it runs after the shape; after a change of the shape, it
-  runs at the end of the mesh job (with `--kept` the mesh job takes about 0.3 s, against about
-  0.2 s with no `--kept`). A newer change does not stop the check: a save that comes while it
+  runs at the end of the mesh job (with a store folder the mesh job takes about 0.3 s, against about
+  0.2 s with `--no-kept`). A newer change does not stop the check: a save that comes while it
   runs waits for its end.
 - A `--kept` folder that does not exist is accepted, and the studio makes it at its first
   write. The server prints one line that says so, and RESULTS says so while the folder has no

@@ -92,7 +92,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     chosen: Path | None = args.kept
     if chosen is None and not args.no_kept:
         chosen = args.kept_default
-    fault = craft_fault(args.craft) or (None if chosen is None else kept_fault(chosen))
+    # the folder of `--kept-default` is checked only when a server starts (below): a default
+    # that cannot be written does not stop the reuse of a server that runs
+    fault = craft_fault(args.craft) or (None if args.kept is None else kept_fault(args.kept))
     limit = DEFAULT_LIMIT if args.memory_gb is None else memory_limit(args.memory_gb)
     load = LOAD_LIMIT_S if args.load_limit_s is None else positive(args.load_limit_s)
     if fault is None and limit is None:
@@ -120,6 +122,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not args.no_open:
             webbrowser.open(url)
         return 0
+    fault = None if chosen is None or chosen is args.kept else kept_fault(chosen)
+    if fault is not None:
+        print(f"hs studio: {fault}", file=sys.stderr)
+        return 2
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     # a port of a server that just ended can be bound again (its closed links wait in
     # TIME_WAIT); on Linux this does not let two servers listen on one port
@@ -160,7 +166,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not args.no_open:
             webbrowser.open(url)
         kept = None if chosen is None else chosen.resolve()
-        where = "in memory (--no-kept)" if kept is None else f"in {kept}"
+        where = ("in memory (--no-kept)" if args.no_kept else "in memory") if kept is None \
+            else f"in {kept}"
         print(f"hs: kept results {where}", file=sys.stderr, flush=True)
         # No compression of the websocket: the link is local, and the compression of the
         # arrays took 0.8 s on the loop of the server for each open of the MiniPOC.

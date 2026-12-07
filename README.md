@@ -2677,8 +2677,9 @@ module docstring of `hydrosandbox.cli` and in `pixi run hs <command> --help`.
 `$HYDROSANDBOX_KEPT` when it is set and not empty, else `$XDG_CACHE_HOME/hydrosandbox/kept`,
 else `~/.cache/hydrosandbox/kept`. `--kept FOLDER` gives another folder. `--no-kept` keeps the
 results in the memory of the process. The two options cannot be used together. Each of these
-commands but `hs lsp` prints one line on stderr (`hs: kept results in <folder>` or `hs: kept
-results in memory (--no-kept)`); stdout and `--json` do not change. The Python API has no default
+commands but `hs lsp` prints one line on stderr when it keeps results (`hs: kept results in
+<folder>` or `hs: kept results in memory (--no-kept)`); `hs studio` prints it when its server
+starts, and prints none when it opens the page of a server that runs already; stdout and `--json` do not change. The Python API has no default
 folder. You can delete the folder at any time: the next run makes the results again.
 
 - `hs describe <path> [--kept FOLDER] [--json]`: print the parts, the frames, the controls, the
@@ -2712,12 +2713,12 @@ folder. You can delete the folder at any time: the next run makes the results ag
   The options make the placement of the file (`hs.Placement`): `--unit` is the unit of the file
   (`mm`, `m` or `inch`), `--axes` names the CAD axes that are body x, y and z, and `--at-m` is
   the place of the origin of the file in body axes, in metres. It needs the CAD kernel.
-- `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]
+- `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER | --no-kept] [--memory-gb N]
   [--load-limit-s N]`: show the craft file in the studio page (guide [section
   13](docs/write-a-craft.md#13-see-the-craft-in-the-studio)). It needs the pixi environment
   `studio`. When a studio server of the file runs already, it opens the page
   of that server (only with no option but `--no-open`).
-- `hs lsp [--kept FOLDER] [--editor COMMAND] [--alone-s N]`: the language server of craft
+- `hs lsp [--kept FOLDER | --no-kept] [--editor COMMAND] [--alone-s N]`: the language server of craft
   files for an editor. The editor starts it. For each open craft file it uses the studio
   server that runs, or starts one with no window (it ends `--alone-s` seconds after its last
   page and editor, default 10). It needs the pixi environment `studio` (guide [section

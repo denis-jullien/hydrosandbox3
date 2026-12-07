@@ -401,6 +401,29 @@ def test_a_server_that_runs_already_gets_the_page_and_no_second_server(tmp_path,
     assert "already" not in capsys.readouterr().out
 
 
+def test_an_unwritable_default_folder_does_not_stop_the_reuse(tmp_path, monkeypatch, capsys,
+                                                              configs):
+    blocked = tmp_path / "a file"
+    blocked.write_text("")
+    monkeypatch.setattr(webbrowser, "open", lambda url: None)
+    monkeypatch.setattr(registry, "find", lambda craft_file: Entry(
+        SMALL, 4321, 1, tmp_path / "studio-1.json"))
+    assert main([str(SMALL), "--kept-default", str(blocked / "kept")]) == 0
+    assert "(the server that runs already)" in capsys.readouterr().out and configs == []
+    # an explicit folder that cannot be made is refused, as before
+    assert main([str(SMALL), "--kept", str(blocked / "kept")]) == 2
+    monkeypatch.setattr(registry, "find", lambda craft_file: None)
+    capsys.readouterr()
+    # with no server that runs, the default folder is checked, and the server does not start
+    assert main([str(SMALL), "--no-open", "--kept-default", str(blocked / "kept")]) == 2
+    assert "cannot be made" in capsys.readouterr().err and configs == []
+    # the line of the folder: "(--no-kept)" only when the option was given
+    assert main([str(SMALL), "--no-open"]) == 0
+    assert capsys.readouterr().err == "hs: kept results in memory\n"
+    assert main([str(SMALL), "--no-open", "--no-kept"]) == 0
+    assert capsys.readouterr().err == "hs: kept results in memory (--no-kept)\n"
+
+
 def test_the_alone_time_goes_to_the_session_and_its_call_ends_the_server(capsys, monkeypatch,
                                                                           configs):
     for value in ("0", "x", "nan"):
