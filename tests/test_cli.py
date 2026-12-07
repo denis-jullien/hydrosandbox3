@@ -712,7 +712,7 @@ def test_references_prints_each_reference_and_keeps_its_triangles_in_kept(tmp_pa
         "  groups: 1", "    plate  2"]
     code, out, err = run_all(capsys, "references", path)
     assert (code, err, out.splitlines()) == (0, "", expected)
-    assert _files(tmp_path) == ["boat.py", "plate.stl", "small.py"]  # no folder made
+    assert _files(tmp_path) == ["boat.py", "plate.stl", "small.py"]  # nothing written into the tree
     code, out, _ = run_all(capsys, "references", path, "--kept", "kept")
     assert code == 0 and out.splitlines() == expected
     assert len(list(Path("kept", "reference").glob("*.npz"))) == 1
@@ -806,7 +806,7 @@ def test_distance_prints_a_row_for_each_part(tmp_path, capsys, monkeypatch):
     assert capped["front_strut"]["no_counterpart"] == 400  # each point is over 1 mm
     assert document["references"] == [{"name": "plate", "file": "plate.stl",
                                        "deflection_m": None}]
-    assert _files(tmp_path) == ["boat.py", "plate.stl"]  # no folder made
+    assert _files(tmp_path) == ["boat.py", "plate.stl"]  # nothing written into the tree
 
 
 def test_distance_of_a_part_that_is_not_measured_and_of_no_measured_reference(tmp_path, capsys,
@@ -1011,7 +1011,7 @@ def test_pose_moves_one_joint_and_the_things_of_its_frames(tmp_path, capsys, mon
     x = _axis(doc, "yaw", "x")
     assert row.split()[1:4] == ["(-0.8300,", "0.0000,", "0.0000)"]
     assert f"({x[0]:.4f}, {x[1]:.4f}, {x[2]:.4f})" in row
-    assert _files(tmp_path) == ["boat.py", "plate.stl"]  # no folder made
+    assert _files(tmp_path) == ["boat.py", "plate.stl"]  # nothing written into the tree
 
 
 def test_pose_with_no_set_is_the_pose_at_zero(tmp_path, capsys, monkeypatch):
@@ -1511,8 +1511,14 @@ def test_hs_studio_gives_the_craft_file_and_each_option_to_the_server(monkeypatc
                                "--no-open", "--kept", "kept", "--memory-gb", "16",
                                "--load-limit-s", "20"]
     assert main(["studio", "craft.py", "--no-kept"]) == 0
-    assert commands[1][1:] == ["-m", "hydrosandbox_studio", "craft.py", "--port", "0"]
-    assert len(commands) == 2
+    assert commands[1][1:] == ["-m", "hydrosandbox_studio", "craft.py", "--port", "0",
+                               "--no-kept"]
+    # With no option the server gets the default folder as a default, not as `--kept`: a server
+    # of the craft that runs already is used (ruling R3).
+    assert main(["studio", "craft.py", "--no-open"]) == 0
+    assert "--kept" not in commands[2] and "--no-kept" not in commands[2]
+    assert commands[2][commands[2].index("--kept-default") + 1] == os.environ["HYDROSANDBOX_KEPT"]
+    assert len(commands) == 3
 
 
 def test_hs_studio_refuses_a_path_that_is_not_a_craft_file(capsys, monkeypatch):

@@ -25,11 +25,25 @@ TEST_BLAS_THREADS = 1
 os.environ["OPENBLAS_NUM_THREADS"] = str(TEST_BLAS_THREADS)
 
 # The default folder of the kept results of `hs` (decision A2): one temporary folder for the
-# session, so that no test writes into the cache of the user. Not under `tmp_path` (the workers of
-# pytest-xdist share it). Never set XDG_CACHE_HOME: Warp keeps its kernels there.
+# session, so that no test writes into the cache of the user, and an exported value does not reach
+# the tests. The controller (or a run with no xdist) makes it; a worker of pytest-xdist inherits
+# it. Not under `tmp_path`. Never set XDG_CACHE_HOME: Warp keeps its kernels there.
+import shutil  # isort: skip
 import tempfile  # isort: skip
 
-os.environ.setdefault("HYDROSANDBOX_KEPT", tempfile.mkdtemp(prefix="hs-test-kept-"))
+KEPT_FOLDER = None
+"""The folder of the kept results of this session, made by this process (None in a worker)."""
+
+if "PYTEST_XDIST_WORKER" not in os.environ:
+    KEPT_FOLDER = tempfile.mkdtemp(prefix="hs-test-kept-")
+    os.environ["HYDROSANDBOX_KEPT"] = KEPT_FOLDER
+
+
+def pytest_unconfigure(config):
+    """Remove the folder of the kept results at the end of the session."""
+    if KEPT_FOLDER is not None:
+        shutil.rmtree(KEPT_FOLDER, ignore_errors=True)
+
 
 import oracle  # isort: skip
 

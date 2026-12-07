@@ -1,14 +1,29 @@
 """The fixtures of each test of the server tier."""
 
 import os
+import shutil
 import tempfile
 
 import pytest
 from hydrosandbox_studio.registry import RUN_VARIABLE
 
 # The default folder of the kept results of `hs lsp` and `hs studio` (decision A2): one temporary
-# folder for the session, shared by the workers. Not XDG_CACHE_HOME: Warp keeps its kernels there.
-os.environ.setdefault("HYDROSANDBOX_KEPT", tempfile.mkdtemp(prefix="hs-test-kept-"))
+# folder for the session. The controller (or a run with no xdist) makes it and assigns the
+# variable (an exported value does not reach the tests); a worker inherits it. Not
+# XDG_CACHE_HOME: Warp keeps its kernels there.
+KEPT_FOLDER = None
+"""The folder of the kept results of this session, made by this process (None in a worker)."""
+
+if "PYTEST_XDIST_WORKER" not in os.environ:
+    KEPT_FOLDER = tempfile.mkdtemp(prefix="hs-test-kept-")
+    os.environ["HYDROSANDBOX_KEPT"] = KEPT_FOLDER
+
+
+def pytest_unconfigure(config):
+    """Remove the folder of the kept results at the end of the session."""
+    if KEPT_FOLDER is not None:
+        shutil.rmtree(KEPT_FOLDER, ignore_errors=True)
+
 
 
 @pytest.fixture(autouse=True)

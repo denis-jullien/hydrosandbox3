@@ -388,9 +388,16 @@ def test_a_server_that_runs_already_gets_the_page_and_no_second_server(tmp_path,
     # an option of the server makes a server of its own
     assert main([str(SMALL), "--kept", str(tmp_path / "kept")]) == 0
     assert len(configs) == 1 and opened[1] != "http://127.0.0.1:4321"
+    # the default folder of `hs studio` is not an option of the server: the reuse stays
+    assert main([str(SMALL), "--no-open", "--kept-default", str(tmp_path / "default")]) == 0
+    assert "(the server that runs already)" in capsys.readouterr().out
+    assert len(configs) == 1
+    # `--no-kept` is an option of its own
+    assert main([str(SMALL), "--no-open", "--no-kept"]) == 0
+    assert len(configs) == 2
     for option in (["--memory-gb", "8"], ["--load-limit-s", "10"], ["--alone-s", "10"]):
         assert main([str(SMALL), "--no-open", *option]) == 0
-    assert len(configs) == 4
+    assert len(configs) == 5
     assert "already" not in capsys.readouterr().out
 
 
@@ -551,7 +558,9 @@ def test_a_server_for_an_editor_with_no_entry_does_not_start(tmp_path, capsys, c
     assert configs == []
     # with no --alone-s the server runs all the same (the look and the write say so)
     assert main([str(SMALL), "--no-open"]) == 0
-    assert len(capsys.readouterr().err.splitlines()) == 2 and len(configs) == 1
+    lines = [each for each in capsys.readouterr().err.splitlines()
+             if not each.startswith("hs: kept results ")]  # the line of the kept folder
+    assert len(lines) == 2 and len(configs) == 1
 
 
 def started(craft, ignore_hang_up=False):

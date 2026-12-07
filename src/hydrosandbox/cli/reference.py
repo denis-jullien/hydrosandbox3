@@ -3,7 +3,8 @@
 
 With `--kept FOLDER` the triangles of each reference and the distance of each part are kept in
 the store of that folder: a second run reads them and does not read the file again. With no
-`--kept` they are kept in the memory of the command only: no command writes into the tree.
+`--kept` they are kept in the default folder (`hydrosandbox.cli.kept`); with `--no-kept` they
+are kept in the memory of the command only. No command writes into the tree.
 """
 
 from __future__ import annotations
@@ -47,7 +48,8 @@ REFERENCES_HELP = (
     "Read each reference file of the craft (hs.Craft(references=...)) and print its path as "
     "the craft gives it, its unit, its axes, the deflection used, its triangle count, its box in "
     "body axes and its groups. With --kept FOLDER the triangles are kept in that folder, and a "
-    "second run reads them from it; with no --kept nothing is written.")
+    "second run reads them from it; with --no-kept they are kept in memory only. With neither "
+    "option the default folder is used.")
 """The description of `hs references`."""
 
 DISTANCE_HELP = (

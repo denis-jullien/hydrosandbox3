@@ -1,17 +1,22 @@
-"""`python -m hydrosandbox_studio <craft.py> [--port N] [--no-open] [--kept FOLDER]
-[--memory-gb N] [--load-limit-s N] [--alone-s N]`: serve one session of a craft file.
+"""`python -m hydrosandbox_studio <craft.py> [--port N] [--no-open] [--kept FOLDER | --no-kept]
+[--kept-default FOLDER] [--memory-gb N] [--load-limit-s N] [--alone-s N]`: serve one session
+of a craft file.
 
-With the port 0 and none of `--kept`, `--memory-gb`, `--load-limit-s` and `--alone-s`, it
-first looks for a server of the craft file that runs (`registry.find`). When it finds one, it
-prints one line `hs studio: http://127.0.0.1:<port> (the server that runs already)`, opens
-that page in the browser (not with `--no-open`) and ends with exit code 0.
+With the port 0 and none of `--kept`, `--no-kept`, `--memory-gb`, `--load-limit-s` and
+`--alone-s`, it first looks for a server of the craft file that runs (`registry.find`). When it
+finds one, it prints one line
+`hs studio: http://127.0.0.1:<port> (the server that runs already)`, opens that page in the
+browser (not with `--no-open`) and ends with exit code 0.
 
 The server binds `127.0.0.1` only. Port 0 (the default) is a free port. After the bind it
 writes its entry into the run folder (`registry.write`; it removes it at its end), prints one
 line `hs studio: http://127.0.0.1:<port>`, then it opens the page in the browser (not with
 `--no-open`). With `--alone-s N` the server ends itself when no page and no editor was open
 for N seconds (default: it never ends alone). `--kept` is the store folder of the kept results
-(no default: with no `--kept` the worker has a store in memory). `--memory-gb` is the memory
+(no default: with no `--kept` the worker has a store in memory); `--no-kept` says the store in
+memory on purpose. `--kept-default` is the folder that `hs studio` gives as the default: the
+server uses it only when it starts (it does not stop the reuse of a server that runs, and it is
+not used with `--kept` or `--no-kept`). `--memory-gb` is the memory
 limit of the worker process in GB of address space (default 8, at least `MEMORY_FLOOR_GB`).
 `--load-limit-s` is the time limit of a load of the craft file (default 10 s). Ctrl-C stops it
 with exit code 0; SIGTERM or SIGHUP stops it, and then it ends by the signal (a server that
@@ -63,9 +68,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("craft", type=Path)
     parser.add_argument("--port", type=int, default=0, help="the port (default 0: a free port)")
     parser.add_argument("--no-open", action="store_true", help="do not open the browser")
-    parser.add_argument("--kept", type=Path, default=None,
-                        help="the store folder of the kept results (default: none, a store in "
-                             "memory)")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--kept", type=Path, default=None,
+                       help="the store folder of the kept results (default: none, a store in "
+                            "memory)")
+    group.add_argument("--no-kept", action="store_true",
+                       help="a store in memory on purpose (a server of its own)")
+    parser.add_argument("--kept-default", type=Path, default=None,
+                        help="the store folder when none of --kept and --no-kept is given and "
+                             "this server starts; it does not stop the reuse of a server that "
+                             "runs")
     parser.add_argument("--memory-gb", default=None, metavar="N",
                         help=f"the memory limit of the worker process, GB of address space "
                              f"(default {DEFAULT_LIMIT / 2**30:g}, at least "
@@ -77,7 +89,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="end the server when no page and no editor was open for N "
                              "seconds (default: it never ends alone)")
     args = parser.parse_args(argv)
-    fault = craft_fault(args.craft) or (None if args.kept is None else kept_fault(args.kept))
+    chosen: Path | None = args.kept
+    if chosen is None and not args.no_kept:
+        chosen = args.kept_default
+    fault = craft_fault(args.craft) or (None if chosen is None else kept_fault(chosen))
     limit = DEFAULT_LIMIT if args.memory_gb is None else memory_limit(args.memory_gb)
     load = LOAD_LIMIT_S if args.load_limit_s is None else positive(args.load_limit_s)
     if fault is None and limit is None:
@@ -95,7 +110,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"hs studio: {fault}", file=sys.stderr)
         return 2
     craft = args.craft.expanduser().resolve()
-    own = (args.port != 0 or args.kept is not None or args.memory_gb is not None
+    own = (args.port != 0 or args.kept is not None or args.no_kept
+           or args.memory_gb is not None
            or args.load_limit_s is not None or args.alone_s is not None)
     running = None if own else running_server(craft)
     if running is not None:
@@ -143,7 +159,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"hs studio: {url}", flush=True)
         if not args.no_open:
             webbrowser.open(url)
-        kept = None if args.kept is None else args.kept.resolve()
+        kept = None if chosen is None else chosen.resolve()
+        where = "in memory (--no-kept)" if kept is None else f"in {kept}"
+        print(f"hs: kept results {where}", file=sys.stderr, flush=True)
         # No compression of the websocket: the link is local, and the compression of the
         # arrays took 0.8 s on the loop of the server for each open of the MiniPOC.
         server = uvicorn.Server(uvicorn.Config(

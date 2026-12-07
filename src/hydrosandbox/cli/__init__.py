@@ -81,8 +81,9 @@ Commands:
   no `--json`. Its exit code is that of the server (2 for a wrong option, a path that is not a
   file or a port that cannot be bound), 0 after Ctrl-C, or 128 + the signal number after SIGTERM
   or SIGHUP. When a server of the craft file runs already (the registry of the studio servers),
-  `hs studio` with no option but `--no-open` opens the page of that server and ends with 0: it
-  starts no second server.
+  `hs studio` with no option but `--no-open` (the default folder is no option) opens the page
+  of that server and ends with 0: it starts no second server. `--kept`, `--no-kept`, `--port`,
+  `--memory-gb` and `--load-limit-s` start a server of their own.
 - `hs lsp [--kept F | --no-kept] [--editor COMMAND] [--alone-s N]`: the language server of craft
   files for an editor (the package of `studio/server`, environment `studio` of pixi). The
   editor starts it; it talks the Language Server Protocol on stdin and stdout. `hs lsp`

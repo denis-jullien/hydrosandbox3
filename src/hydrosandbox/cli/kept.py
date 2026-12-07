@@ -19,9 +19,9 @@ def default_kept_folder() -> Path:
     made here. It can be deleted at any time."""
     given = os.environ.get(VARIABLE, "")
     if given:
-        return Path(given)
+        return Path(given).expanduser()
     cache = os.environ.get("XDG_CACHE_HOME", "")
-    base = Path(cache) if cache else Path.home() / ".cache"
+    base = Path(cache).expanduser() if cache else Path.home() / ".cache"
     return base / "hydrosandbox" / "kept"
 
 

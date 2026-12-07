@@ -409,8 +409,8 @@ Part of `vessels/kitefoil/kitefoil.py`:
   chooses the cuts so that the blend between two cuts is near the solid; the gate
   `source_distance` measures the blend against the solid.
 - The cuts take time. The first build of the kitefoil cuts its file 217 times, for about one
-  minute. Give a store folder (section 8; `--kept FOLDER` of each command, or
-  `store=hs.Store(folder)` in Python) to keep the cuts: the next build reads them.
+  minute. A command keeps the cuts in its default folder (section 8), so the next build
+  reads them. In Python, give `store=hs.Store(folder)`.
 
 The README gives the rules of each kind: [A part from a `.foil`
 file](../README.md#a-part-from-a-foil-file) and [A part cut from a
@@ -740,7 +740,10 @@ Limits that you meet here (the README gives each one:
 [Kept results and the store](../README.md#kept-results-and-the-store) and
 [`hs.status`](../README.md#hsstatus)):
 
-- With no `--kept`, a command keeps nothing from one run to the next.
+- A command keeps its results in a default folder: `$HYDROSANDBOX_KEPT`, else
+  `$XDG_CACHE_HOME/hydrosandbox/kept`, else `~/.cache/hydrosandbox/kept`. `--kept FOLDER` gives
+  another folder. With `--no-kept` a command keeps nothing from one run to the next. You can
+  delete the folder at any time.
 - A mesh is kept in memory only. Each new process makes it again.
 - A kept result holds the code id of the package. So each change of the package source makes
   each kept mesh, trim, linear model and case result out of date, and the next run makes it
@@ -1201,7 +1204,7 @@ see [section 15](#15-read-a-refusal).
   that the store does not keep has a mark: it is a warning, not an error.
 - RESULTS: the kept results of the craft in the store folder (`hs.status`, section 8). Each one
   is `current`, or `out of date` with the names of what changed. RESULTS needs a store folder
-  and a `solve(p)` in the craft file. With no store folder, RESULTS shows no kept result: it has
+  and a `solve(p)` in the craft file. With `--no-kept` (a store in memory), RESULTS shows no kept result: it has
   one row with the note `no store folder: start with --kept FOLDER`.
 
 A click on a row, or on a thing in the view, selects it. The card beside the tree shows the
@@ -1212,9 +1215,9 @@ a parameter, when the params file has a set, or when a change was refused. It ha
 the sets of the params file, with the set in use. Below it, it has one row for each parameter
 that the craft file asks for (`p.number`, section 6): its name, a number field and a slider of
 its range. The card writes one file: `<stem>.params.json` beside the craft file. So start the
-studio on your own copy of a craft, not on a file of the repository. With no `--kept`, the
-params file is the only file that the studio writes. With `--kept`, the store also writes the
-kept results into that folder.
+studio on your own copy of a craft, not on a file of the repository. With `--no-kept`, the
+params file is the only file that the studio writes. Otherwise the store also writes the kept
+results into the kept folder (by default the default folder of the commands, section 8).
 
 - A change of a value goes into the set in use, and the worker makes a new picture at once.
   With no params file, the first change makes the file with one set `default` in use.
@@ -1247,20 +1250,23 @@ selection and camera.
 
 - `--port N`: the port (default 0: a free port).
 - `--no-open`: do not open the browser.
-- `--kept FOLDER`: the store folder of the kept results (section 8). There is no default
-  folder. With no `--kept` the store is in the memory of the worker process, and the studio
-  keeps no result on the disk. With `--kept`, the cut of a solid part and the read of a
-  reference stay in the folder: the next start reads them and does not do them again. With
-  `--kept`, one short child process also reads the platform of the GPU one time, after the
-  first shape.
+- `--kept FOLDER`: the store folder of the kept results (section 8). The default is the
+  default folder of the commands (`$HYDROSANDBOX_KEPT`, else `$XDG_CACHE_HOME/hydrosandbox/kept`,
+  else `~/.cache/hydrosandbox/kept`). The cut of a solid part and the read of a reference stay
+  in the folder: the next start reads them and does not do them again. With a folder, one short
+  child process also reads the platform of the GPU one time, after the first shape.
+- `--no-kept`: the store is in the memory of the worker process, and the studio keeps no result
+  on the disk.
 - `--memory-gb N`: the memory limit of the worker process, in GB (default 8). The limit is on
   the virtual memory of the process, not only on the memory that it uses.
 - `--load-limit-s N`: the time limit of a load of the craft file, in seconds (default 10).
 
 **One server for each craft file.** When a studio server of the file runs already, `hs studio`
-with no option, or with `--no-open` only, starts no second server. It prints the address of the
+with no option, or with `--no-open` only, starts no second server (the default folder is not an
+option here: it does not start a second server). It prints the address of the
 server that runs, opens its page (not with `--no-open`) and ends with the exit code 0. With
-another option (for example `--kept` or `--port`), it starts a second server of the file. An
+another option (for example `--kept`, `--no-kept` or `--port`), it starts a second server of
+the file. An
 editor that is linked to the first server stays on it.
 
 **Start the server again.** A new server starts a new worker process. `hs studio` with no option
@@ -1284,7 +1290,7 @@ The limits:
   change that a craft file makes to an object of `hydrosandbox` (for example a value that it
   sets on a class of `hs`) stays for the life of the worker process, also after the next save.
   Start the server again to remove it.
-- With no `--kept`, each new worker process cuts each solid part again (the kitefoil: about one
+- With `--no-kept`, each new worker process cuts each solid part again (the kitefoil: about one
   minute).
 - The page makes no set of your own and does not rename or delete a set: edit the params file
   for that. It makes the set `default`, and puts it in use, at the first change of a value when
@@ -1515,12 +1521,14 @@ reference of the link.
 
 **The studio server that the editor starts.**
 
-- It has no store folder: the settings give only `["lsp"]`, with no `--kept`. So RESULTS shows
-  no kept result (see the tree in section 13). The drag tables give the hint "no store folder"
-  at each open, and the server cuts each solid part again at each start. Measured: the
-  kitefoil cuts for about 65 to 91 s before its first shape and before the first finding in
-  the editor; with a store folder its second open takes 0.73 s. To keep the results, give
-  `--kept` with an absolute folder in the arguments (the options below).
+- It has the default store folder: the settings give only `["lsp"]`, and `hs lsp` gives the
+  default folder of the commands (`$HYDROSANDBOX_KEPT`, else `$XDG_CACHE_HOME/hydrosandbox/kept`,
+  else `~/.cache/hydrosandbox/kept`) to the server that it starts. So RESULTS shows the kept
+  results (see the tree in section 13), and a solid part is cut one time. Measured before this
+  default (no store folder): the kitefoil cut for about 65 to 91 s before its first shape and
+  before the first finding in the editor; with a store folder its second open took 0.73 s. To
+  use another folder, give `--kept` with an absolute folder in the arguments (the options
+  below); to keep nothing, give `--no-kept`.
 - It runs in a session of its own, but in the memory unit of Zed: the system counts the memory
   of the server and of its worker as memory of Zed. `hs lsp` gives no memory limit of its own:
   the worker has the default limit of `hs studio`, 8 GB of address space. A heavy craft that
@@ -1540,8 +1548,8 @@ craft file uses the same studio server.
 **The options of `hs lsp`.** Put them in `lsp.hs-lsp.binary.arguments`, after `"lsp"`.
 
 - `--kept FOLDER`: the store folder of the kept results of a studio server that `hs lsp`
-  starts (default: none, a store in memory). Give an absolute path. With no `--kept`, see "The
-  studio server that the editor starts" above.
+  starts (default: the default folder of the commands). Give an absolute path. `--no-kept`: a
+  store in memory. See "The studio server that the editor starts" above.
 - `--editor COMMAND`: the command that shows a line in the editor, for example `"zed -e"`. It
   gets `FILE:LINE:COLUMN`. With no `--editor`, `hs lsp` asks the editor to show the line.
 - `--alone-s N`: a studio server that `hs lsp` starts ends N seconds after its last page and

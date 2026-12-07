@@ -33,6 +33,10 @@ NO_STORE = ("there is no store: --no-kept keeps no result from one command to th
 NO_FOLDER = "the folder {folder} does not exist: no result is kept there"
 """The text of `hs status` with a `--kept` folder that does not exist (it makes no folder)."""
 
+NO_DEFAULT_FOLDER = ("the default folder {folder} does not exist yet: the first kept result makes "
+                     "it")
+"""The text of `hs status` with the default folder when it does not exist yet."""
+
 NOT_FOLDER = "{folder} is not a folder: no result is kept there"
 """The text of `hs status` with a `--kept` path that exists and is not a folder (a file)."""
 
@@ -51,6 +55,7 @@ def run_status(args: argparse.Namespace) -> int:
         # (`Status.document`).
         message = (NO_STORE if kept is None else
                    NOT_FOLDER.format(folder=kept) if kept.exists() else
+                   NO_DEFAULT_FOLDER.format(folder=kept) if args.kept is None else
                    NO_FOLDER.format(folder=kept))
         if args.json:
             emit({**head, "craft": target.craft.name,

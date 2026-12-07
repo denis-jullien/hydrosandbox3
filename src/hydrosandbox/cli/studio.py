@@ -19,7 +19,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from types import FrameType
 
-from hydrosandbox.cli.kept import kept_folder, say_kept
+from hydrosandbox.cli.kept import kept_folder
 from hydrosandbox.cli.output import ERROR, SUCCESS
 
 SERVER = "hydrosandbox_studio"
@@ -61,10 +61,15 @@ def run_studio(args: argparse.Namespace) -> int:
     command = [sys.executable, "-m", SERVER, str(args.craft), "--port", str(args.port)]
     if args.no_open:
         command.append("--no-open")
-    kept = kept_folder(args)
-    say_kept(kept)
-    if kept is not None:
-        command += ["--kept", str(kept)]
+    # An explicit option makes a server of its own. The default folder does not: with no
+    # option, a server of the craft that runs already is used (the server prints the folder
+    # when it starts).
+    if args.no_kept:
+        command.append("--no-kept")
+    elif args.kept is not None:
+        command += ["--kept", str(args.kept)]
+    else:
+        command += ["--kept-default", str(kept_folder(args))]
     if args.memory_gb is not None:
         command += ["--memory-gb", args.memory_gb]
     if args.load_limit_s is not None:

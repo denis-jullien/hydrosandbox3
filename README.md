@@ -2160,7 +2160,7 @@ with tempfile.TemporaryDirectory() as folder:
 ```
 
 - **The store.** `hs.Store(folder)` keeps on disk in `folder` (a relative folder is made
-  absolute) and in memory; `hs.Store()` keeps in memory only. One store holds all the kinds. A
+  absolute) and in memory; `hs.Store()` keeps in memory only (the Python API has no default folder). One store holds all the kinds. A
   store folder is not a folder of the repository: `build/` is in `.gitignore`.
 - **Who keeps.** `hs.mesh(craft, solve, store=store)` keeps the mesh in the memory of the
   store only (a new process has no kept mesh). `hs.build(craft, mesh, solve, store=store)`
@@ -2214,8 +2214,9 @@ with tempfile.TemporaryDirectory() as folder:
   | its linear model | 42.2 s | 0.6 ms |
   | a prescribed case of 21 steps | 0.137 s | 6.2 ms |
 
-- **`--kept FOLDER`** of each `hs` command on a craft is the store folder. With no `--kept` the
-  store is in memory only: no command writes into the tree by default.
+- **`--kept FOLDER`** of each `hs` command on a craft is the store folder. With neither
+  `--kept` nor `--no-kept`, the command uses the default folder (see "The `hs` command");
+  with `--no-kept` the store is in memory only. No command writes into the tree by default.
 
 The limits of the keys (each but the last is also under "Known limits"):
 
@@ -2726,10 +2727,10 @@ The rules of each command on a craft:
 
 - **`--kept FOLDER`** is the folder of the kept results (an `hs.Store`, see "Kept results and
   the store"): a part cut from a STEP file keeps its cuts there, a reference its triangles and
-  the distances of the parts. A second run reads them. With no `--kept` the store is in the
-  memory of the command only and nothing is written: a solid craft cuts again on
-  each call (the kitefoil: about one minute). For example give
-  `build/<stem>/kept/` (`build/` is in `.gitignore`).
+  the distances of the parts. A second run reads them. With no `--kept` the
+  command uses the default folder (above); with `--no-kept` the store is in the memory of the
+  command only and nothing is written: a solid craft cuts again on each call (the kitefoil:
+  about one minute).
 - **The first line.** The text of `check`, `mesh`, `status`, `references`, `distance`, `pose`
   and `export rhino` starts with the path and the values of the parameters, as
   `vessels/minipoc/minipoc.py (craft file, the values written in the craft file)`, `<path>
@@ -2952,8 +2953,6 @@ The limits of the kept results (see "Kept results and the store"):
 - A mesh is kept in memory only: each new process makes it again. A kept mesh given to another
   call holds the solve and the parts of that call and shares the arrays of the kept mesh.
 - The result of a captive case is not kept.
-- `--kept` of each command is memory only by default: no result is kept from one command to the
-  next with no `--kept`.
 - The memory of a store holds 16 keys of each kind of `hs.store.NEW_KINDS`: a larger study
   reads the others from disk (a mesh: makes it again). The bound is a count, not bytes: a kept
   case result of the MiniPOC is about 15.6 kB a step in memory.

@@ -119,22 +119,35 @@ def _recorded(monkeypatch, run, **options):
 def test_hs_studio_and_hs_lsp_give_the_folder_to_the_server(run, monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("HYDROSANDBOX_KEPT", str(tmp_path / "k"))
     command = _recorded(monkeypatch, run)
-    assert command[command.index("--kept") + 1] == str(tmp_path / "k")
+    # `hs studio` gives the default as a default (it does not stop the reuse of a server that
+    # runs); `hs lsp` gives it as `--kept` (the link finds a server that runs by itself).
+    option = "--kept-default" if run is studio_module.run_studio else "--kept"
+    assert command[command.index(option) + 1] == str(tmp_path / "k")
     capsys.readouterr()
     command = _recorded(monkeypatch, lambda a: run(SimpleNamespace(**{**vars(a), "kept": tmp_path / "f"})))
     assert command[command.index("--kept") + 1] == str(tmp_path / "f")
     command = _recorded(monkeypatch, lambda a: run(SimpleNamespace(**{**vars(a), "no_kept": True})))
-    assert "--kept" not in command
+    assert "--kept" not in command and "--kept-default" not in command
+    assert ("--no-kept" in command) is (run is studio_module.run_studio)
 
 
-def test_hs_lsp_writes_nothing_on_stdout_and_hs_studio_says_where(monkeypatch, tmp_path, capsys):
+def test_hs_lsp_and_hs_studio_write_no_line_themselves(monkeypatch, tmp_path, capsys):
+    # `hs lsp` talks on stdout and its stderr is the editor log; the server of `hs studio` prints
+    # the line when it starts (a server that runs already may keep elsewhere).
     monkeypatch.setenv("HYDROSANDBOX_KEPT", str(tmp_path / "k"))
     _recorded(monkeypatch, studio_module.run_lsp)
-    lsp = capsys.readouterr()
-    assert lsp.out == "" and lsp.err == ""
     _recorded(monkeypatch, studio_module.run_studio)
-    studio = capsys.readouterr()
-    assert studio.out == "" and studio.err == f"hs: kept results in {tmp_path / 'k'}\n"
+    shown = capsys.readouterr()
+    assert shown.out == "" and shown.err == ""
+
+
+def test_expanduser_for_the_variables(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("HYDROSANDBOX_KEPT", "~/k")
+    assert default_kept_folder() == tmp_path / "k"
+    monkeypatch.setenv("HYDROSANDBOX_KEPT", "")
+    monkeypatch.setenv("XDG_CACHE_HOME", "~/c")
+    assert default_kept_folder() == tmp_path / "c" / "hydrosandbox" / "kept"
 
 
 def test_the_python_api_has_no_default_folder():
