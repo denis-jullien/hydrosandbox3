@@ -13,7 +13,7 @@ from hydrosandbox_studio.lsp import link
 from hydrosandbox_studio.lsp.link import scope_prefix
 from hydrosandbox_studio.worker import DEFAULT_LIMIT
 
-PREFIX = ["systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=10G", "-p", "MemorySwapMax=0"]
+PREFIX = ["systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=9G", "-p", "MemorySwapMax=0"]
 
 
 def _fake_systemd_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -29,7 +29,7 @@ def _fake_systemd_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def test_the_prefix_caps_the_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _fake_systemd_run(monkeypatch, tmp_path)
     assert scope_prefix(8) == PREFIX
-    assert scope_prefix(8.2)[5] == "MemoryMax=11G"  # whole GB, rounded up
+    assert scope_prefix(8.2)[5] == "MemoryMax=10G"  # whole GB, rounded up
 
 
 def test_no_systemd_run_gives_no_prefix(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

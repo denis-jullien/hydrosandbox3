@@ -56,9 +56,11 @@ process is ready, after at most 20 s. A page that does not read can hold the ses
 to `PAGE_SEND_S`, 30 s, for each such page): then this limit can end the link first."""
 CLOSE_S = 2.0
 """The time limit of the close of the websocket."""
-SERVER_GB = 2
-"""The memory of the server process itself, in GB, on top of the worker limit. Until measured,
-Task 6 of the plan "craft decisions of 2026-12-07"."""
+SERVER_GB = 1
+"""The memory of the server process itself, in GB, on top of the worker limit. Measured
+(2026-12-07, MemoryPeak of the scope of the server and its worker, open and one edit): the
+MiniPOC 0.51 GB, the kitefoil 0.66 GB (its first open cuts the solids). Rounded up: 1 GB. The
+worker keeps its own address-space limit."""
 NO_CAP_LINE = "hs lsp: no memory cap: systemd-run is not available\n"
 
 
