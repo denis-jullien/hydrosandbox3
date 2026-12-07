@@ -80,3 +80,51 @@ def test_views_need_no_display(tmp_path):
           "assert not any(m.startswith('vtkmodules') for m in sys.modules)")],
         check=False, env=env, capture_output=True, text=True)
     assert light.returncode == 0, light.stderr
+
+
+def _case(naca0009):
+    from hydrosandbox_cfd.case import SectionCase
+
+    return SectionCase(naca0009, hinge=0.8, flap_deg=0.0, alpha_deg=2.0, re=1.43e6)
+
+
+@pytest.mark.parametrize(
+    ("child", "reason"),
+    [
+        (["-c", "import sys; sys.exit(3)"], "exit code 3"),
+        (["-c", "import os, signal; os.kill(os.getpid(), signal.SIGSEGV)"], "signal 11"),
+        (["-c", "import time; time.sleep(30)"], "timeout"),
+    ],
+)
+def test_a_failed_view_child_gives_no_views_and_a_reason(naca0009, tmp_path, monkeypatch,
+                                                         child, reason):
+    monkeypatch.setattr(views, "CHILD", [sys.executable, *child])
+    names, flag = views.run_views(tmp_path, tmp_path, _case(naca0009), timeout=2.0)
+    assert names == {}
+    assert flag is not None
+    assert flag.startswith("views not written: ")
+    assert reason in flag
+
+
+def test_a_good_view_child_gives_its_names(naca0009, tmp_path, monkeypatch):
+    code = "import json; print('noise'); print(json.dumps({'field': 'views/field.vtp'}))"
+    monkeypatch.setattr(views, "CHILD", [sys.executable, "-c", code])
+    assert views.run_views(tmp_path, tmp_path, _case(naca0009)) == (
+        {"field": "views/field.vtp"}, None)
+
+
+def test_the_history_has_a_urans_block_only_for_a_urans_run_folder(tmp_path, monkeypatch):
+    def fake(folder, alpha_deg, hinge):
+        n = 5818 if folder.name != "urans" else 1400
+        it = np.arange(n, dtype=float) * (1.0 if folder.name != "urans" else 2e-4)
+        return {k: np.full(n, 0.5) for k in ("cl", "cd", "cm", "ch", "ch_f")} | {"it": it}
+
+    monkeypatch.setattr(views.post, "history", fake)
+    steady = views._history_file(tmp_path, tmp_path, 2.0, 0.8)
+    assert steady["urans"] is None
+    assert len(steady["steady"]["samples"]["it"]) == 500
+    both = views._history_file(tmp_path, tmp_path / "urans", 2.0, 0.8)
+    assert both["urans"]["steps"] == 1400
+    assert len(both["urans"]["samples"]["it"]) <= 500
+    assert both["urans"]["window"]["last"] == pytest.approx(1399 * 2e-4)
+    assert both["urans"]["window"]["first"] > 0.0

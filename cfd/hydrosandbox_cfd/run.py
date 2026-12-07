@@ -291,7 +291,9 @@ def run_case(case: SectionCase, folder: Path, scope: foam.Scope, *,
     h = post.history(run_dir, case.alpha_deg, case.hinge)
     ch_forces = float(h["ch"][-1])  # the forces at the time of the sampled fields
     flags = mesh_flags + health_flags(check, ch_forces)
-    view_files = views.write_views(folder, case, steady, urans_info)
+    view_files, view_flag = views.run_views(folder, run_dir, case)
+    if view_flag is not None:
+        flags.insert(-1, view_flag)  # "cd not verified" stays the last flag
 
     result = CaseResult(
         key=key,

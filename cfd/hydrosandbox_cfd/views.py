@@ -8,6 +8,9 @@ case folder, never in the repository.
 
 import json
 import math
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -115,8 +118,8 @@ def _series(h: dict[str, NDArray], idx: NDArray[np.intp]) -> dict[str, list[floa
     return {k: _clean(np.asarray(v)[idx]) for k, v in h.items()}
 
 
-def _history_file(folder: Path, case: SectionCase, urans: dict[str, Any] | None) -> dict[str, Any]:
-    h = post.history(folder, case.alpha_deg, case.hinge)
+def _history_file(folder: Path, run_dir: Path, alpha_deg: float, hinge: float) -> dict[str, Any]:
+    h = post.history(folder, alpha_deg, hinge)
     n = len(h["it"])
     out: dict[str, Any] = {
         "steady": {
@@ -127,8 +130,8 @@ def _history_file(folder: Path, case: SectionCase, urans: dict[str, Any] | None)
         },
         "urans": None,
     }
-    if urans is not None:
-        u = post.history(folder / "urans", case.alpha_deg, case.hinge)
+    if run_dir != folder:  # the last run is the URANS run
+        u = post.history(run_dir, alpha_deg, hinge)
         t = u["it"]
         first = float(t[np.searchsorted(t, t[-1] - URANS_WINDOW, side="right")])
         out["urans"] = {
@@ -139,10 +142,10 @@ def _history_file(folder: Path, case: SectionCase, urans: dict[str, Any] | None)
     return out
 
 
-def _wall_file(run_dir: Path, case: SectionCase) -> dict[str, Any]:
-    wall = post.wall_distribution(run_dir, case.alpha_deg)
-    check = post.wall_check(run_dir, hinge_point(case.airfoil, case.hinge), case.alpha_deg,
-                            case.hinge)
+def _wall_file(run_dir: Path, alpha_deg: float, hinge: float,
+               hinge_xy: tuple[float, float]) -> dict[str, Any]:
+    wall = post.wall_distribution(run_dir, alpha_deg)
+    check = post.wall_check(run_dir, hinge_xy, alpha_deg, hinge)
     side = {1.0: "upper", -1.0: "lower", 0.0: "base"}
     return _clean({
         "x": wall["x"],
@@ -155,29 +158,74 @@ def _wall_file(run_dir: Path, case: SectionCase) -> dict[str, Any]:
     })
 
 
-def write_views(folder: Path, case: SectionCase, steady: post.Steady,
-                urans: dict[str, Any] | None) -> dict[str, str]:
+def write_views(folder: Path, run_dir: Path, alpha_deg: float, hinge: float,
+                hinge_xy: tuple[float, float]) -> dict[str, str]:
     """Write the four view files of the case in `folder` into `folder/views` and give their
     names (relative to `folder`) by kind: `field`, `streamlines`, `wall`, `history`.
 
-    The field, the streamlines and the wall come from the last time of the last run: the URANS
-    run in `folder/urans` when `urans` is not `None`, else the steady run. The history holds the
-    steady iterations and, for a URANS case, the URANS time series. `steady` is the steady
-    class of the run; it is not used for the numbers."""
-    del steady
-    folder = Path(folder)
-    run_dir = folder / "urans" if urans is not None else folder
+    The field, the streamlines and the wall come from the last time of `run_dir`: the run that
+    gave the result (`folder`, or `folder/urans`). The history holds the steady iterations
+    and, when `run_dir` is not `folder`, the URANS time series."""
+    folder, run_dir = Path(folder), Path(run_dir)
     out_dir = folder / VIEW_DIR
     out_dir.mkdir(exist_ok=True)
 
     mesh = read_mesh(run_dir)
     near_field(mesh).save(out_dir / "field.vtp")
     streamlines(mesh).save(out_dir / "streamlines.vtp")
-    (out_dir / "wall.json").write_text(json.dumps(_wall_file(run_dir, case)))
-    (out_dir / "history.json").write_text(json.dumps(_history_file(folder, case, urans)))
+    (out_dir / "wall.json").write_text(
+        json.dumps(_wall_file(run_dir, alpha_deg, hinge, hinge_xy)))
+    (out_dir / "history.json").write_text(
+        json.dumps(_history_file(folder, run_dir, alpha_deg, hinge)))
     return {
         "field": f"{VIEW_DIR}/field.vtp",
         "streamlines": f"{VIEW_DIR}/streamlines.vtp",
         "wall": f"{VIEW_DIR}/wall.json",
         "history": f"{VIEW_DIR}/history.json",
     }
+
+
+# ---------------------------------------------------------------- the child process
+
+CHILD = [sys.executable, "-m", "hydrosandbox_cfd.views"]
+"""The command of the child process that writes the views."""
+TIMEOUT_S = 300.0
+"""The time limit of the child process, in seconds."""
+
+
+def run_views(folder: Path, run_dir: Path, case: SectionCase,
+              timeout: float = TIMEOUT_S) -> tuple[dict[str, str], str | None]:
+    """Write the views in a child process, so that a VTK crash cannot kill the runner.
+
+    Give the view names and `None`, or an empty dict and a short reason when the child fails
+    (a non-zero exit, a signal or a timeout)."""
+    args = json.dumps({"folder": str(folder), "run_dir": str(run_dir),
+                       "alpha_deg": case.alpha_deg, "hinge": case.hinge,
+                       "hinge_xy": hinge_point(case.airfoil, case.hinge)})
+    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    try:
+        done = subprocess.run([*CHILD, args], env=env, capture_output=True, text=True,
+                              timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        return {}, f"views not written: timeout after {timeout:g} s"
+    if done.returncode != 0:
+        if done.returncode < 0:
+            reason = f"signal {-done.returncode}"
+        else:
+            lines = done.stderr.strip().splitlines()
+            reason = f"exit code {done.returncode}" + (f" ({lines[-1][:120]})" if lines else "")
+        return {}, f"views not written: {reason}"
+    return json.loads(done.stdout.strip().splitlines()[-1]), None
+
+
+def main() -> None:
+    """The entry of the child process: the one argument is a JSON text; the last line of the
+    output is the dict of the view names."""
+    a = json.loads(sys.argv[1])
+    names = write_views(Path(a["folder"]), Path(a["run_dir"]), a["alpha_deg"], a["hinge"],
+                        (a["hinge_xy"][0], a["hinge_xy"][1]))
+    print(json.dumps(names))
+
+
+if __name__ == "__main__":
+    main()
