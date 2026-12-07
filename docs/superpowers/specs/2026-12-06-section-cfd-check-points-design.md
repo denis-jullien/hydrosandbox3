@@ -462,20 +462,24 @@ final fix wave. Merged to `main` on 2026-12-07 (Denis: "ok, do both and merge").
   If wrong: a small test change.
 - R17: five minor findings of the last review are parked (see "Open").
 
-### Open, for Denis
+### Decided by Denis (2026-12-07, "ok as recomanded")
 
-1. The settled rule of 5.4 passes on the shedding NACA cases but does not give one value:
-   the start state moves ch_f by 1.4 % on the case measured. What must the record do with that?
-2. B3, B5, B6 miss. Keep the bands and the expected failures (R16), or change the checks?
-3. The B5 relative error uses ch as the denominator; near ch = 0 it misses with absolute
-   differences of 1e-7. Keep it relative, or add an absolute floor?
-4. Parked minors: a Ctrl-C race that can put a stopped case in `failed.json`; machine
-   paths in failure texts; hand-written numbers in two test notes; one commit that is red
-   alone.
-5. Done before the merge (Denis, "ok"): the record and two test notes now say that the 1.4 % was
-   measured on one case; the POC and MiniPOC XFOIL stores moved to
-   `~/claude-scratch/stores/xfoil/` (`poc`, `minipoc`).
-6. For the next MAKER_VERSION: the nose faces counted as base faces (y+ and the wall side labels
+1. The start-state spread: it is a stated uncertainty of the shedding cases (1.4 % in ch_f,
+   measured on one case). No more compute for it now. If it matters later, run each shedding
+   case from 3 starts and report the mean and the spread (about 3 times the URANS time).
+2. B3, B5 and B6 stay as approved. The misses stay as strict expected failures, one per check
+   (R16 confirmed).
+3. B5 stays relative (no absolute floor): a floor chosen after the data is tuning.
+4. Done before the merge: the record and two test notes say that the 1.4 % was measured on one
+   case; the POC and MiniPOC XFOIL stores moved to `~/claude-scratch/stores/xfoil/` (`poc`,
+   `minipoc`).
+
+### Still open
+
+1. R4, R5, R6 (POC project readings): Denis checks them when he next has the POC `.bic` files
+   open. They change the 3-D flap span and load only, not the 2-D sections.
+2. Parked minors: a Ctrl-C race that can put a stopped case in `failed.json`; machine paths in
+   failure texts; hand-written numbers in two test notes; one commit that is red alone.
+3. For the next MAKER_VERSION: the nose faces counted as base faces (y+ and the wall side labels
    near the nose), the aerosandbox version and the OpenFOAM build id in the key, and
    `overrun_steps`.
-7. R4, R5, R6 (POC project readings) and R16.
