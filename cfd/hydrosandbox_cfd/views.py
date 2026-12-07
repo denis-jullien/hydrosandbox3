@@ -9,6 +9,7 @@ case folder, never in the repository.
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -198,7 +199,9 @@ def run_views(folder: Path, run_dir: Path, case: SectionCase,
     """Write the views in a child process, so that a VTK crash cannot kill the runner.
 
     Give the view names and `None`, or an empty dict and a short reason when the child fails
-    (a non-zero exit, a signal or a timeout)."""
+    (a non-zero exit, a signal, a timeout, or a last output line that is not a JSON dict). The
+    reason holds no text of the child but the name of its exception, so that no path goes into
+    the result; the full error output of a failed child is in `views/child.log`."""
     args = json.dumps({"folder": str(folder), "run_dir": str(run_dir),
                        "alpha_deg": case.alpha_deg, "hinge": case.hinge,
                        "hinge_xy": hinge_point(case.airfoil, case.hinge)})
@@ -209,13 +212,35 @@ def run_views(folder: Path, run_dir: Path, case: SectionCase,
     except subprocess.TimeoutExpired:
         return {}, f"views not written: timeout after {timeout:g} s"
     if done.returncode != 0:
+        _keep_log(folder, done.stderr)
         if done.returncode < 0:
             reason = f"signal {-done.returncode}"
         else:
             lines = done.stderr.strip().splitlines()
-            reason = f"exit code {done.returncode}" + (f" ({lines[-1][:120]})" if lines else "")
+            name = ERROR_NAME.match(lines[-1]) if lines else None
+            reason = f"exit code {done.returncode}" + (f" ({name.group(1)})" if name else "")
         return {}, f"views not written: {reason}"
-    return json.loads(done.stdout.strip().splitlines()[-1]), None
+    try:
+        names = json.loads(done.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        names = None
+    if not isinstance(names, dict):
+        _keep_log(folder, done.stdout + done.stderr)
+        return {}, "views not written: bad output"
+    return names, None
+
+
+ERROR_NAME = re.compile(r"([A-Za-z_][\w.]*)(?::|$)")
+"""The name of the exception on the last error line of the child."""
+
+
+def _keep_log(folder: Path, text: str) -> None:
+    """Keep the output of a failed child in `views/child.log` (no error if it cannot)."""
+    try:
+        (folder / VIEW_DIR).mkdir(parents=True, exist_ok=True)
+        (folder / VIEW_DIR / "child.log").write_text(text)
+    except OSError:
+        pass
 
 
 def main() -> None:

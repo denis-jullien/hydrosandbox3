@@ -2,8 +2,9 @@
 
 The case is the Toll section with the hinge at 0.8, alpha 2 deg, Re 1.43e6, f = sqrt(2). The
 spike ran this case on 2026-12-07 with its own chain (`runs/pf_naca_f141_te`, ruling R2): 33 434
-cells; the steady run is a limit cycle (period 12.5 iterations) that the watcher stops at about
-4 200 iterations, in 5 to 6 min on one core; cycle means cl 0.217735, ch_f -0.0089863. The test
+cells; the steady run is a limit cycle (period 12.5 iterations). Since ruling R13 the watcher
+stops it at the fixed checkpoint of 4 000 iterations (measured), in 5 to 6 min on one core; cycle
+means cl 0.217735, ch_f -0.0089863. The test
 runs no URANS (`urans_limit=0`), so the class is "not settled" and the case gives no value.
 """
 

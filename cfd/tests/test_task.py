@@ -278,9 +278,26 @@ def test_ctrl_c_stops_the_task_at_once(tmp_path):
     assert scope.closed
     assert not any((f / "result.json").exists() for f in made.folders)
     first, second = made.folders[:2]
-    assert (first / "error.txt").read_text().startswith("ScopeClosed")
+    # Both cut cases say "stopped" on the first line (the cases script then does not keep them
+    # as failed); the first one keeps the error of its runner after it.
+    first_lines = (first / "error.txt").read_text().splitlines()
+    assert first_lines[0] == task.STOPPED and first_lines[1].startswith("ScopeClosed")
     assert (second / "error.txt").read_text().strip() == task.STOPPED
+    cut = made.outcomes()[:2]
+    assert all(isinstance(o, CaseFailed) and o.reason == task.STOPPED for o in cut)
     assert not any(f.exists() for f in made.folders[2:])  # the queued cases did not start
+
+
+def test_a_case_folder_that_cannot_be_cleared_does_not_stop_the_other_cases(tmp_path):
+    fake = Fake()
+    made = submit(cases(3), on=Local(cores=2), work=tmp_path / "w", runner=fake,
+                  scope=FakeScope)
+    made.folders[1].write_text("a file where the case folder goes")  # rmtree and mkdir fail
+    made.wait()  # does not raise
+    found = made.outcomes()
+    assert isinstance(found[0], CaseResult) and isinstance(found[2], CaseResult)
+    assert isinstance(found[1], CaseFailed)
+    assert "did not run to its end" in found[1].reason
 
 
 def test_hinge_points():

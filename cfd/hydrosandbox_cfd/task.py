@@ -210,14 +210,18 @@ class Task:
 
     def _run(self, index: int, scope: Scope) -> None:
         folder = self.folders[index]
-        if folder.exists():
-            shutil.rmtree(folder)
-        folder.mkdir(parents=True)
         try:
+            if folder.exists():
+                shutil.rmtree(folder)
+            folder.mkdir(parents=True)
             self.runner(self.cases[index], folder, scope)
         except Exception as exc:  # noqa: BLE001 (any error of one case is kept; the others go on)
             text = f"{type(exc).__name__}: {exc}\n\n{traceback.format_exc()}"
-            (folder / ERROR).write_text(text)
+            if self._stopping.is_set():
+                # The stop cut the runner (`ScopeClosed`, or a solver ended by the stop): the
+                # first line says so, and the error follows it.
+                text = f"{STOPPED}\n{text}"
+            _write_error(folder, text)
             return
         if self._stopping.is_set():
             # The runner can be in its Python steps when the task stops, and write its record
@@ -238,6 +242,17 @@ class Task:
                     shutil.rmtree(entry)
                 else:
                     entry.unlink()
+
+
+def _write_error(folder: Path, text: str) -> None:
+    """Write `text` in `folder/error.txt`. When the folder cannot be made, write nothing: the
+    case then has no `result.json` and no error, and `outcomes` says that it did not run to its
+    end. The other cases go on."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / ERROR).write_text(text)
+    except OSError:
+        pass
 
 
 def submit(cases: Sequence[SectionCase], on: Local, work: Path,

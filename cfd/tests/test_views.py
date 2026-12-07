@@ -72,13 +72,13 @@ def test_views_need_no_display(tmp_path):
         assert views.near_field(g).n_points > 0
     """)
     run = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
-                         check=False)
+                         check=False, timeout=60)
     assert run.returncode == 0, run.stderr
     light = subprocess.run(
         [sys.executable, "-c",
          ("import sys, hydrosandbox_cfd\n"
           "assert not any(m.startswith('vtkmodules') for m in sys.modules)")],
-        check=False, env=env, capture_output=True, text=True)
+        check=False, env=env, capture_output=True, text=True, timeout=60)
     assert light.returncode == 0, light.stderr
 
 
@@ -104,6 +104,28 @@ def test_a_failed_view_child_gives_no_views_and_a_reason(naca0009, tmp_path, mon
     assert flag is not None
     assert flag.startswith("views not written: ")
     assert reason in flag
+
+
+@pytest.mark.parametrize("code", [
+    "pass",  # exit 0 and no output
+    "print('noise at exit')",  # a last line that is not JSON
+    "print('[1, 2]')",  # JSON, but not a dict
+])
+def test_a_view_child_with_bad_output_gives_no_views_and_a_reason(naca0009, tmp_path,
+                                                                    monkeypatch, code):
+    monkeypatch.setattr(views, "CHILD", [sys.executable, "-c", code])
+    assert views.run_views(tmp_path, tmp_path, _case(naca0009), timeout=10.0) == (
+        {}, "views not written: bad output")
+
+
+def test_the_reason_of_a_failed_view_child_holds_no_path(naca0009, tmp_path, monkeypatch):
+    code = ("import sys; print('Traceback ...', file=sys.stderr); "
+            "print('FileNotFoundError: /home/someone/case/views/field.vtp', file=sys.stderr); "
+            "sys.exit(1)")
+    monkeypatch.setattr(views, "CHILD", [sys.executable, "-c", code])
+    names, flag = views.run_views(tmp_path, tmp_path, _case(naca0009), timeout=10.0)
+    assert (names, flag) == ({}, "views not written: exit code 1 (FileNotFoundError)")
+    assert "/home/someone" in (tmp_path / "views" / "child.log").read_text()
 
 
 def test_a_good_view_child_gives_its_names(naca0009, tmp_path, monkeypatch):
