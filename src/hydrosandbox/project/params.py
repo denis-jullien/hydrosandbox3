@@ -46,7 +46,7 @@ import math
 import os
 import secrets
 import stat
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -55,10 +55,14 @@ from typing import Any, cast
 from hydrosandbox._checks import is_real
 from hydrosandbox.errors import InvalidDefinition
 
-__all__ = ["SUFFIX", "ParamSets", "params_path", "read_params", "write_params"]
+__all__ = ["GUARDED", "SUFFIX", "ParamSets", "params_files_in", "params_path", "read_params",
+           "write_params"]
 
 SUFFIX = ".params.json"
 """The end of the name of a params file: `<stem>.params.json` beside the craft file `<stem>.py`."""
+
+GUARDED = ("vessels", "examples", "tests", "studio/server/tests")
+"""The folders of the repository that the guard of the test sessions reads (decision C1)."""
 
 _KEYS = ("use", "sets")
 """The keys of the object of a params file, in the order of the written file."""
@@ -137,6 +141,12 @@ def checked_sets(sets: object, use: object, where: str
         raise _refused(where, f"use={use!r} is not a set; {_sets_text(made)}; give one of them "
                        "or null", field="use", use=repr(use), sets=list(made))
     return MappingProxyType(made), use
+
+
+def params_files_in(root: Path, folders: Sequence[str] = GUARDED) -> list[Path]:
+    """The params files (`SUFFIX`) under the `folders` of `root`, in sorted order. A folder that
+    does not exist gives none. No git here: the test guard keeps the tracked files out."""
+    return sorted(path for folder in folders for path in (root / folder).rglob(f"*{SUFFIX}"))
 
 
 def params_path(craft_path: str | os.PathLike[str]) -> Path:

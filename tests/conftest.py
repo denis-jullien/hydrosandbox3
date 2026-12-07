@@ -31,12 +31,22 @@ os.environ["OPENBLAS_NUM_THREADS"] = str(TEST_BLAS_THREADS)
 import shutil  # isort: skip
 import tempfile  # isort: skip
 
+from pathlib import Path  # isort: skip
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
 KEPT_FOLDER = None
 """The folder of the kept results of this session, made by this process (None in a worker)."""
 
 if "PYTEST_XDIST_WORKER" not in os.environ:
     KEPT_FOLDER = tempfile.mkdtemp(prefix="hs-test-kept-")
     os.environ["HYDROSANDBOX_KEPT"] = KEPT_FOLDER
+
+
+def pytest_sessionstart(session):
+    """Stop the session when git does not track a params file in a guarded folder (C1, R6).
+    On a worker of pytest-xdist this runs too: the stop is the same."""
+    stop_on_params_files(REPO_ROOT)
 
 
 def pytest_unconfigure(config):
@@ -46,6 +56,7 @@ def pytest_unconfigure(config):
 
 
 import oracle  # isort: skip
+from params_guard import stop_on_params_files  # isort: skip
 
 from typing import Any, cast
 

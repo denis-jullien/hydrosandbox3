@@ -13,3 +13,7 @@ editors/zed/target/
 editors/zed/extension.wasm
 editors/zed/grammars/
 tests/validation/data/rans_section/old/
+
+# params files of the guide are examples; any other params file is personal
+*.params.json
+!/examples/guide/**/*.params.json
