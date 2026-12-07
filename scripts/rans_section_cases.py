@@ -3,12 +3,14 @@
     pixi run -e cfd python scripts/rans_section_cases.py --work FOLDER [--only KEY ...]
         [--cores 12] [--list]
 
-The command writes `tests/validation/data/rans_section/cases.json` (the key, the values and the
-groups of each case of `RECORD_CASES`). Then it runs each case that has no kept result with its
-current key, and copies each `result.json` to `tests/validation/data/rans_section/<key>.json`.
-A kept result with a key that is not in `cases.json` is old: the command deletes it (not with
-`--list`). A case whose runner stops with an error gets its key and the reason in `failed.json`
-beside them; a later result of that case removes it from the file.
+The command first checks all its arguments; no file changes before. Then it writes
+`tests/validation/data/rans_section/cases.json` (the key, the values and the groups of each case
+of `RECORD_CASES`), runs each case that has no kept result with its current key, and copies each
+`result.json` to `tests/validation/data/rans_section/<key>.json`. A kept result with a key that
+is not in `cases.json` is old: the command moves it to `tests/validation/data/rans_section/old/`
+(git-ignored) and prints it; it never deletes a kept result (not with `--list` either). A case
+whose runner stops with an error gets its key and the reason in `failed.json` beside them; a
+later result of that case removes it from the file.
 
 - `--work`: the folder of the case folders (outside the repository, about 20 MB a case). Each
   set of cases to run gets its own task folder `task-<digest of the keys>` in it, so a run that
@@ -48,6 +50,8 @@ CASES_FILE = "cases.json"
 RECORD_FILE = "record.json"
 FAILED_FILE = "failed.json"
 """The cases whose runner stopped with an error (key -> reason); absent when none did."""
+OLD_FOLDER = "old"
+"""The folder (in the data folder, git-ignored) of the kept results with an old key."""
 POC_FILE = ROOT / "vessels" / "poc" / "poc.py"
 MINIPOC_FILE = ROOT / "vessels" / "minipoc" / "minipoc.py"
 PART = "front_foil"
@@ -186,6 +190,25 @@ def write_failed(data: Path, failed: dict[str, str], keys: Sequence[str]) -> Non
         path.unlink(missing_ok=True)
 
 
+def move_old_results(data: Path, keys: Sequence[str]) -> list[Path]:
+    """Move each kept result whose key is not in `keys` to `data/old/` (git-ignored) and print
+    it. A kept result is never deleted: a new OpenFOAM build changes every key."""
+    moved = []
+    for p in sorted(data.glob("*.json")):
+        if p.name in (CASES_FILE, RECORD_FILE, FAILED_FILE) or p.stem in keys:
+            continue
+        (data / OLD_FOLDER).mkdir(exist_ok=True)
+        target = data / OLD_FOLDER / p.name
+        n = 1
+        while target.exists():
+            target = data / OLD_FOLDER / f"{p.stem}.{n}.json"
+            n += 1
+        p.rename(target)
+        print(f"old result moved: {p.name} -> {target} (its key is not in {CASES_FILE})")
+        moved.append(target)
+    return moved
+
+
 def task_folder(work: Path, keys: Sequence[str]) -> Path:
     """The task folder of a set of cases: one folder for each set, so `submit` never sees a task
     of other cases, and a set that stops is found again."""
@@ -207,31 +230,34 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     openfoam = openfoam_version()
     entries = unique_cases(openfoam)
-    path = write_cases(entries, openfoam, args.data)
     keys = [key for _, key, _ in entries]
+    # All the arguments are checked before a file changes.
+    on = None
+    if not args.list:
+        unknown = sorted(set(args.only) - set(keys))
+        if unknown:
+            print(f"--only: no case has the key {', '.join(unknown)}", file=sys.stderr)
+            return 2
+        if args.work is None:
+            print("give --work FOLDER (outside the repository)", file=sys.stderr)
+            return 2
+        try:
+            on = Local(cores=args.cores)
+        except ValueError as exc:
+            print(f"--cores: {exc}", file=sys.stderr)
+            return 2
+
+    path = write_cases(entries, openfoam, args.data)
     print(f"{len(entries)} cases, {path}")
-
     kept = {key for key in keys if kept_key(args.data / f"{key}.json") == key}
-
     for i, (case, key, groups) in enumerate(entries):
         state = "kept" if key in kept else "to run"
         print(f"{i:2d} {key} {state:6s} {case.label} hinge {case.hinge:g} incidence "
               f"{case.alpha_deg:g} flap {case.flap_deg:g} Re {case.re:.3g} f {case.f:.4g} "
               f"radius {case.radius_c:g} ({', '.join(groups)})")
-    if args.list:
+    if args.list or on is None:
         return 0
-    old = [p for p in sorted(args.data.glob("*.json"))
-           if p.name not in (CASES_FILE, RECORD_FILE, FAILED_FILE) and p.stem not in keys]
-    for p in old:
-        print(f"old result deleted: {p.name} (its key is not in {CASES_FILE})")
-        p.unlink()
-    unknown = sorted(set(args.only) - set(keys))
-    if unknown:
-        print(f"--only: no case has the key {', '.join(unknown)}", file=sys.stderr)
-        return 2
-    if args.work is None:
-        print("give --work FOLDER (outside the repository)", file=sys.stderr)
-        return 2
+    move_old_results(args.data, keys)
     todo = [(case, key) for case, key, _ in entries
             if key not in kept and (not args.only or key in args.only)]
     if not todo:
@@ -240,7 +266,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     folder = task_folder(args.work.expanduser().resolve(), [key for _, key in todo])
     print(f"{len(todo)} cases to run in {folder}", flush=True)
-    task = submit([case for case, _ in todo], on=Local(cores=args.cores), work=folder)
+    task = submit([case for case, _ in todo], on=on, work=folder)
     try:
         task.wait()
     finally:

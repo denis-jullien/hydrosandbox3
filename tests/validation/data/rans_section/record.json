@@ -55,7 +55,8 @@
   "failed": {}
  },
  "stores": [
-  "/home/denis/claude-scratch/2026-12-07/poc-store"
+  "/home/denis/claude-scratch/2026-12-07/poc-store",
+  "/home/denis/claude-scratch/2026-12-07/minipoc-store"
  ],
  "tables": {
   "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0": {
@@ -2060,265 +2061,441 @@
      "name": "naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 1.41 R 30",
      "value": 0.0007092117095674381,
      "limit": 0.001,
-     "status": "pass"
+     "status": "pass",
+     "ch_own": -0.0003978491602242383,
+     "ch_forces": -0.00039813151976,
+     "abs_difference": 2.8235953576167183e-07,
+     "relative_error": 0.0007092117095674381
     },
     {
      "name": "naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 0.707 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 0.5 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 1 R 60",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.8 incidence 0 flap 2 Re 1.43e+06 f 1 R 60",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.85 incidence -2 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.85 incidence 0 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.85 incidence 2 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.85 incidence 0 flap -2 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.85 incidence 0 flap 2 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.8 incidence -2 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.8 incidence 0 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.8 incidence 0 flap -2 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.8 incidence 0 flap 2 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.7 incidence -2 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.7 incidence 0 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.7 incidence 2 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.7 incidence 0 flap -2 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.7 incidence 0 flap 2 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.6 incidence -2 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.6 incidence 0 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.6 incidence 2 flap 0 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.6 incidence 0 flap -2 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "naca0009 hinge 0.6 incidence 0 flap 2 Re 1.43e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence -2 flap 0 Re 1e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 0 Re 1e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 1e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap -2 Re 1e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 2 Re 1e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence -2 flap 0 Re 3e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 0 Re 3e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 3e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap -2 Re 3e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 2 Re 3e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "YAN_Minipoc_v6 hinge 0.5948 incidence -2 flap 0 Re 6e+05 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "YAN_Minipoc_v6 hinge 0.5948 incidence 0 flap 0 Re 6e+05 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "YAN_Minipoc_v6 hinge 0.5948 incidence 2 flap 0 Re 6e+05 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "YAN_Minipoc_v6 hinge 0.5948 incidence 0 flap -2 Re 6e+05 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "YAN_Minipoc_v6 hinge 0.5948 incidence 0 flap 2 Re 6e+05 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 1e+06 f 1.41 R 30",
      "value": 0.0003547180142879676,
      "limit": 0.001,
-     "status": "pass"
+     "status": "pass",
+     "ch_own": -0.023743004705996905,
+     "ch_forces": -0.023751429766,
+     "abs_difference": 8.425060003095647e-06,
+     "relative_error": 0.0003547180142879676
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 1e+06 f 0.707 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 5 Re 1e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     },
     {
      "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 10 Re 1e+06 f 1 R 30",
      "value": null,
      "limit": 0.001,
-     "status": "not run"
+     "status": "not run",
+     "ch_own": null,
+     "ch_forces": null,
+     "abs_difference": null,
+     "relative_error": null
     }
    ]
   },

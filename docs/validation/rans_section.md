@@ -24,6 +24,55 @@ Read this first:
 | B5 | every case: second hinge moment against `forces` | 0.1 % | not run | 0.07 % |
 | B6 | NACA 0009 mirror pairs, `cl` and `ch_f` | 1e-5 absolute | not run | - |
 
+Band B5 for each case. The band value is the relative error `abs(own - forces) / max(abs(forces), 1e-12)` (`run.py`). Where `ch` is near 0 (the NACA 0009 at incidence 0 and flap 0, by symmetry), the small denominator makes the relative error large; the absolute difference is beside it. The band is not changed.
+
+| Case | `ch_own` | `ch_forces` | Absolute difference | Relative error | Status |
+|---|---|---|---|---|---|
+| naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 1.41 R 30 | -0.000397849 | -0.000398132 | 2.8e-07 | 0.07 % | pass |
+| naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 0.707 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 0.5 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 1 R 60 | - | - | - | - | not run |
+| naca0009 hinge 0.8 incidence 0 flap 2 Re 1.43e+06 f 1 R 60 | - | - | - | - | not run |
+| naca0009 hinge 0.85 incidence -2 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.85 incidence 0 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.85 incidence 2 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.85 incidence 0 flap -2 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.85 incidence 0 flap 2 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.8 incidence -2 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.8 incidence 0 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.8 incidence 0 flap -2 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.8 incidence 0 flap 2 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.7 incidence -2 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.7 incidence 0 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.7 incidence 2 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.7 incidence 0 flap -2 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.7 incidence 0 flap 2 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.6 incidence -2 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.6 incidence 0 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.6 incidence 2 flap 0 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.6 incidence 0 flap -2 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| naca0009 hinge 0.6 incidence 0 flap 2 Re 1.43e+06 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence -2 flap 0 Re 1e+06 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 0 Re 1e+06 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 1e+06 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap -2 Re 1e+06 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 2 Re 1e+06 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence -2 flap 0 Re 3e+06 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 0 Re 3e+06 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 3e+06 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap -2 Re 3e+06 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 2 Re 3e+06 f 1 R 30 | - | - | - | - | not run |
+| YAN_Minipoc_v6 hinge 0.5948 incidence -2 flap 0 Re 6e+05 f 1 R 30 | - | - | - | - | not run |
+| YAN_Minipoc_v6 hinge 0.5948 incidence 0 flap 0 Re 6e+05 f 1 R 30 | - | - | - | - | not run |
+| YAN_Minipoc_v6 hinge 0.5948 incidence 2 flap 0 Re 6e+05 f 1 R 30 | - | - | - | - | not run |
+| YAN_Minipoc_v6 hinge 0.5948 incidence 0 flap -2 Re 6e+05 f 1 R 30 | - | - | - | - | not run |
+| YAN_Minipoc_v6 hinge 0.5948 incidence 0 flap 2 Re 6e+05 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 1e+06 f 1.41 R 30 | -0.023743 | -0.0237514 | 8.4e-06 | 0.04 % | pass |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 1e+06 f 0.707 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 5 Re 1e+06 f 1 R 30 | - | - | - | - | not run |
+| POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 10 Re 1e+06 f 1 R 30 | - | - | - | - | not run |
+
 ## 1. Verification: NACA 0009, hinge 0.80, incidence 2 deg, Re 1.43e6
 
 | f | Cells | Class | `cl` | `ch_f` | `cd` |
@@ -116,11 +165,11 @@ For each case settled by URANS (and each case not settled): the steady run stopp
 
 ## 7. All check points
 
-`ch_f`: the value of the case ("-" when it has none). Steady: the cycle mean +- the half amplitude of the steady run. Error: the second hinge moment against `forces` (band B5).
+`ch_f`: the value of the case ("-" when it has none). Steady: the cycle mean +- the half amplitude of the steady run. Error: the second hinge moment `ch_own` against the `forces` value `ch_forces`, their absolute difference and the relative error (band B5).
 
 | Case | Class | `cl` | `ch_f` | Steady `ch_f` | (a) `ch_f` (causes) | (b) `ch_f` | Error | Flags |
 |---|---|---|---|---|---|---|---|---|
-| naca0009, hinge 0.8, incidence 2, flap 0, Re 1.43e+06, f 1.41, R 30 c | settled by URANS | 0.2181 | -0.0093368 | -0.0089819 +- 0.00071 | (no table) | -0.010425 | 0.07 % | checkMesh: high aspect ratio 1732 (212 cells); y+ max 2.19 away from the trailing-edge corner (limit 2) |
+| naca0009, hinge 0.8, incidence 2, flap 0, Re 1.43e+06, f 1.41, R 30 c | settled by URANS | 0.2181 | -0.0093368 | -0.0089819 +- 0.00071 | (no table) | -0.010425 | own -0.000397849, forces -0.000398132, abs 2.8e-07, rel 0.07 % | checkMesh: high aspect ratio 1732 (212 cells); y+ max 2.19 away from the trailing-edge corner (limit 2) |
 | naca0009, hinge 0.8, incidence 2, flap 0, Re 1.43e+06, f 1, R 30 c | not run | - | - | - | (no table) | -0.010425 | - | - |
 | naca0009, hinge 0.8, incidence 2, flap 0, Re 1.43e+06, f 0.707, R 30 c | not run | - | - | - | (no table) | -0.010425 | - | - |
 | naca0009, hinge 0.8, incidence 2, flap 0, Re 1.43e+06, f 0.5, R 30 c | not run | - | - | - | (no table) | -0.010425 | - | - |
@@ -160,7 +209,7 @@ For each case settled by URANS (and each case not settled): the steady run stopp
 | YAN_Minipoc_v6, hinge 0.5948, incidence 2, flap 0, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no table) | -0.27209 | - | - |
 | YAN_Minipoc_v6, hinge 0.5948, incidence 0, flap -2, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no table) | -0.22167 | - | - |
 | YAN_Minipoc_v6, hinge 0.5948, incidence 0, flap 2, Re 6e+05, f 1, R 30 c | not run | - | - | - | (no table) | -0.28409 | - | - |
-| POC_fwd_cfdv7_260507, hinge 0.6486, incidence 2, flap 0, Re 1e+06, f 1.41, R 30 c | settled by URANS | 0.61638 | -0.19235 | -0.19227 +- 0.00022 | -0.20384 (outside (reynolds)) | -0.20421 | 0.04 % | checkMesh: high aspect ratio 1279 (31 cells); near separation (cf < 0.0005) on the flap from x = 0.9456 |
+| POC_fwd_cfdv7_260507, hinge 0.6486, incidence 2, flap 0, Re 1e+06, f 1.41, R 30 c | settled by URANS | 0.61638 | -0.19235 | -0.19227 +- 0.00022 | -0.20384 (outside (reynolds)) | -0.20421 | own -0.023743, forces -0.0237514, abs 8.4e-06, rel 0.04 % | checkMesh: high aspect ratio 1279 (31 cells); near separation (cf < 0.0005) on the flap from x = 0.9456 |
 | POC_fwd_cfdv7_260507, hinge 0.6486, incidence 2, flap 0, Re 1e+06, f 0.707, R 30 c | not run | - | - | - | (no RANS cl) | -0.20421 | - | - |
 | POC_fwd_cfdv7_260507, hinge 0.6486, incidence 0, flap 5, Re 1e+06, f 1, R 30 c | not run | - | - | - | (no RANS cl) | -0.23406 | - | - |
 | POC_fwd_cfdv7_260507, hinge 0.6486, incidence 0, flap 10, Re 1e+06, f 1, R 30 c | not run | - | - | - | (no RANS cl) | -0.28394 | - | - |

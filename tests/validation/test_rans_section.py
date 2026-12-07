@@ -10,8 +10,9 @@ The bands are those of the plan, approved by Denis on 2026-12-07. They are hard:
 here and is reported, never tuned. This test computes each band again from the kept results; it
 does not read the pass flags of `record.json`.
 
-The skip rule: a band test skips only when a case that the band reads has no kept result and is
-not in `failed.json` (the full run of the cases is not done yet). A kept result with no value (a
+The skip rule: a band test first asserts each check whose cases all have a kept result. Then it
+skips, and names them, only when checks remain that read a case with no kept result that is not
+in `failed.json` (the full run of the cases is not done yet). A kept result with no value (a
 case "not settled"), a case in `failed.json` (its runner stopped with an error) and a kept
 result with no second hinge moment are misses, not skips. B5 reads only the kept results, so it
 never skips.
@@ -150,8 +151,14 @@ def bands(kept: Kept) -> list[Item]:
         if key in kept.failed:
             items.append(Item("B5", f"case {key} failed: {kept.failed[key]}", None, B5_HINGE))
         elif key in kept.results:
-            error = kept.results[key].get("health", {}).get("wall", {}).get("ch_error")
-            items.append(Item("B5", f"case {key} {entry['case']}",
+            # The band value is the relative error of `run.py`; the two moments and their
+            # absolute difference are in the text, because the relative error is large where
+            # ch is near 0 (the NACA 0009 at incidence 0, flap 0).
+            wall = kept.results[key].get("health", {}).get("wall", {})
+            error, own, forces = wall.get("ch_error"), wall.get("ch_own"), wall.get("ch_forces")
+            diff = None if own is None or forces is None else abs(own - forces)
+            items.append(Item("B5", f"case {key} {entry['case']}: ch_own {own}, ch_forces "
+                              f"{forces}, absolute difference {diff}, relative error {error}",
                               None if error is None else float(error), B5_HINGE))
     return items
 
@@ -197,13 +204,23 @@ def test_every_case_of_the_record_has_a_kept_result():
 
 @pytest.mark.parametrize("band", ["B1", "B2", "B3", "B4", "B5", "B6"])
 def test_the_band(band):
-    items = [i for i in bands(read(DATA)) if i.band == band]
-    waiting = [i.name for i in items if i.waiting]
+    waiting = check_band(bands(read(DATA)), band)
     if waiting:
-        pytest.skip(f"{len(waiting)} checks of {band} read cases that did not run yet")
-    found = misses(items, band)
+        pytest.skip(waiting)
+
+
+def check_band(items: list[Item], band: str) -> str:
+    """Assert each check of `band` whose cases all have a result (so a known miss is never
+    hidden by a check that waits). Give the skip reason that names the checks that wait, or ""
+    when none waits."""
+    items = [i for i in items if i.band == band]
+    found = misses([i for i in items if not i.waiting], band)
     assert not found, f"{len(found)} checks of {band} miss (report them; never tune):\n" + \
         "\n".join(found)
+    waiting = [i.name for i in items if i.waiting]
+    if not waiting:
+        return ""
+    return f"{len(waiting)} checks of {band} read cases that did not run yet: " + "; ".join(waiting)
 
 
 def test_the_record_is_made_from_the_kept_results():
@@ -304,6 +321,15 @@ def test_a_case_not_run_yet_skips_only_the_checks_that_read_it():
     assert not [i for i in items if i.band in ("B1", "B3", "B4", "B5") and i.waiting]
     poc = bands(_without(_made_up(), "k24", failed=False))  # the POC case: no band reads it
     assert not any(i.waiting for i in poc)
+
+
+def test_a_check_that_waits_does_not_hide_a_miss_of_another_check():
+    # Slopes 12 % off Toll (out of B1); the flap -2 case of flap chord 0.15 did not run yet.
+    items = bands(_without(_made_up(slope_scale=1.12), "k03", failed=False))
+    with pytest.raises(AssertionError, match="3 checks of B1 miss"):
+        check_band(items, "B1")
+    reason = check_band(bands(_without(_made_up(), "k03", failed=False)), "B1")
+    assert reason.startswith("1 checks of B1") and "flap chord 0.15" in reason
 
 
 def test_the_read_rule(tmp_path):

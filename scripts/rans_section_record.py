@@ -24,7 +24,8 @@ The two XFOIL columns of each check point (spec section 9):
   (`section_points`). Only through `scripts/xfoil_hinge.py`.
 
 The tables are not in the repository. `--store` gives the store folders to search (default:
-the POC store that Task 2 made, `~/claude-scratch/2026-12-07/poc-store`).
+the POC store that Task 2 made, `~/claude-scratch/2026-12-07/poc-store`, and the MiniPOC store,
+`~/claude-scratch/2026-12-07/minipoc-store`). A store folder that does not exist is skipped.
 """
 
 import argparse
@@ -56,7 +57,8 @@ import rans_section_cases as rc
 import xfoil_hinge
 
 DOC = rc.ROOT / "docs" / "validation" / "rans_section.md"
-DEFAULT_STORES = (Path.home() / "claude-scratch" / "2026-12-07" / "poc-store",)
+DEFAULT_STORES = tuple(Path.home() / "claude-scratch" / "2026-12-07" / name
+                       for name in ("poc-store", "minipoc-store"))
 
 # Toll (`grumman1965`, tables 3.3.4.2-II and 3.3.4.3-II, the rows of the true contour), the
 # values of `tests/solver/test_xfoil_hinge.py`: flap chord -> (incidence slope, flap slope) of
@@ -330,6 +332,24 @@ def _band(status_items: list[dict[str, Any]]) -> dict[str, Any]:
     return {"status": status, "items": status_items}
 
 
+def hinge_check(row: dict[str, Any]) -> dict[str, float | None]:
+    """The numbers of the B5 check of a row: `ch_own` (the second integration), `ch_forces`
+    (the `forces` value at the same time), their absolute difference, and the relative error
+    `ch_error = abs(ch_own - ch_forces) / max(abs(ch_forces), 1e-12)` of `run.py` (the band
+    value). All None when the row has no kept result or the wall check has no such number."""
+    wall = row.get("wall") or {}
+    own, forces = wall.get("ch_own"), wall.get("ch_forces")
+    return {"ch_own": own, "ch_forces": forces,
+            "abs_difference": None if own is None or forces is None else abs(own - forces),
+            "relative_error": row.get("ch_error") if row["kept"] else None}
+
+
+def b5_text(item: dict[str, Any]) -> str:
+    """`ch_own`, `ch_forces`, the absolute difference and the relative error of a B5 item."""
+    return (f"own {fmt(item.get('ch_own'), 6)}, forces {fmt(item.get('ch_forces'), 6)}, "
+            f"abs {fmt(item.get('abs_difference'), 2)}, rel {pct(item.get('relative_error'))}")
+
+
 def _item(name: str, value: float | None, limit: float, why: str = "") -> dict[str, Any]:
     if value is None:
         return {"name": name, "value": None, "limit": limit,
@@ -382,8 +402,9 @@ def bands(rows: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         name = (f"{c['airfoil']} hinge {c['hinge']:g} incidence {c['alpha_deg']:g} flap "
                 f"{c['flap_deg']:g} Re {c['re']:.3g} f {c['f']:.3g} R {c['radius_c']:g}")
         error = row.get("ch_error") if row["kept"] else None
-        b5.append(_item(name, error, B5_HINGE,
-                        "" if row["kept"] or row.get("failed") else "not run"))
+        b5.append({**_item(name, error, B5_HINGE,
+                           "" if row["kept"] or row.get("failed") else "not run"),
+                   **hinge_check(row)})
     return {"B1": _band(b1), "B2": _band(b2), "B3": _band(b3), "B4": _band(b4),
             "B5": _band(b5), "B6": _band(b6)}
 
@@ -525,14 +546,27 @@ def document(record: dict[str, Any]) -> str:
         w("")
         for b, i in misses:
             shown = fmt(i["value"], 3) if b == "B6" else pct(i["value"])
+            extra = f" ({b5_text(i)})" if b == "B5" else ""
             w(f"- {b}: {i['name']}: {shown} (limit "
-              f"{fmt(i['limit'], 3) if b == 'B6' else pct(i['limit'])})")
+              f"{fmt(i['limit'], 3) if b == 'B6' else pct(i['limit'])}){extra}")
         w("")
     no_value = [(b, i) for b in band for i in band[b]["items"] if i["status"] == "no value"]
     if no_value:
         w("No value (a case did not settle, or has no second hinge moment): "
           + "; ".join(f"{b} {i['name']}" for b, i in no_value) + ".")
         w("")
+    w("Band B5 for each case. The band value is the relative error `abs(own - forces) / "
+      "max(abs(forces), 1e-12)` (`run.py`). Where `ch` is near 0 (the NACA 0009 at incidence 0 "
+      "and flap 0, by symmetry), the small denominator makes the relative error large; the "
+      "absolute difference is beside it. The band is not changed.")
+    w("")
+    w("| Case | `ch_own` | `ch_forces` | Absolute difference | Relative error | Status |")
+    w("|---|---|---|---|---|---|")
+    for i in band["B5"]["items"]:
+        w(f"| {i['name']} | {fmt(i.get('ch_own'), 6)} | {fmt(i.get('ch_forces'), 6)} | "
+          f"{fmt(i.get('abs_difference'), 2)} | {pct(i.get('relative_error'))} | "
+          f"{i['status']} |")
+    w("")
 
     w("## 1. Verification: NACA 0009, hinge 0.80, incidence 2 deg, Re 1.43e6")
     w("")
@@ -693,8 +727,8 @@ def document(record: dict[str, Any]) -> str:
     w("## 7. All check points")
     w("")
     w("`ch_f`: the value of the case (\"-\" when it has none). Steady: the cycle mean +- the "
-      "half amplitude of the steady run. Error: the second hinge moment against `forces` "
-      "(band B5).")
+      "half amplitude of the steady run. Error: the second hinge moment `ch_own` against the "
+      "`forces` value `ch_forces`, their absolute difference and the relative error (band B5).")
     w("")
     w("| Case | Class | `cl` | `ch_f` | Steady `ch_f` | (a) `ch_f` (causes) | (b) `ch_f` | "
       "Error | Flags |")
@@ -705,7 +739,7 @@ def document(record: dict[str, Any]) -> str:
             steady = (f"{fmt(st['means']['ch_f'], 5)} +- {fmt(st['half_amplitudes']['ch_f'], 2)}")
             w(f"| {case_text(row['case'])} | {row['class']} | {fmt(_value(row, 'cl'), 5)} | "
               f"{fmt(_value(row, 'ch_f'), 5)} | {steady} | {table_text(row['table'])} | "
-              f"{table_text(row.get('xfoil'))} | {pct(row.get('ch_error'))} | "
+              f"{table_text(row.get('xfoil'))} | {b5_text(hinge_check(row))} | "
               f"{flags_text(row)} |")
         else:
             w(f"| {case_text(row['case'])} | {class_text(row)} | - | - | - | "
