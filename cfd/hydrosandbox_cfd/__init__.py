@@ -7,3 +7,34 @@ OpenFOAM.
 # The version of the maker. A result key holds it. Change it when a change of the code can change
 # a result.
 MAKER_VERSION: int = 1
+
+# The public names. They come after MAKER_VERSION: `case` reads it.
+from hydrosandbox_cfd.case import CaseResult, SectionCase
+from hydrosandbox_cfd.foam import Scope
+from hydrosandbox_cfd.run import run_case
+from hydrosandbox_cfd.task import (
+    CaseFailed,
+    Local,
+    Slopes,
+    Task,
+    attach,
+    hinge_points,
+    hinge_slopes,
+    submit,
+)
+
+__all__ = [
+    "MAKER_VERSION",
+    "CaseFailed",
+    "CaseResult",
+    "Local",
+    "Scope",
+    "SectionCase",
+    "Slopes",
+    "Task",
+    "attach",
+    "hinge_points",
+    "hinge_slopes",
+    "run_case",
+    "submit",
+]

@@ -1,0 +1,253 @@
+"""The task (resource / case / task, state on disk), the hinge slopes and the command. A fake runner
+stands in for `run_case`: no test here runs OpenFOAM."""
+
+import dataclasses
+import json
+import threading
+import time
+from pathlib import Path
+
+import pytest
+from hydrosandbox_cfd import foam
+from hydrosandbox_cfd.__main__ import main
+from hydrosandbox_cfd.case import CaseResult, SectionCase
+from hydrosandbox_cfd.post import Coefficients
+from hydrosandbox_cfd.task import (
+    CaseFailed,
+    Local,
+    attach,
+    hinge_points,
+    hinge_slopes,
+    submit,
+)
+
+import hydrosandbox as hs
+from hydrosandbox.store import Store
+
+ROOT = Path(__file__).resolve().parents[2]
+MINIPOC = ROOT / "vessels/minipoc/minipoc.py"
+
+
+def synthetic(case: SectionCase) -> CaseResult:
+    """A result record with linear coefficients in the incidence `a` and the flap `d` (deg)."""
+    a, d = case.alpha_deg, case.flap_deg
+    ch_f = -0.18 - 0.007 * a - 0.011 * d
+    value = Coefficients(cl=0.2 + 0.11 * a + 0.05 * d, cd=0.01, cm=-0.03,
+                         ch=ch_f * (1.0 - case.hinge) ** 2, ch_f=ch_f)
+    return CaseResult(
+        key=case.key, case=case.as_dict(), mesh={}, steady={"class": "converged"}, urans=None,
+        value=value, health={"flags": ["cd not verified"]}, wall_s=0.0,
+        openfoam=foam.openfoam_version(),
+    )
+
+
+class Fake:
+    """A runner that writes a synthetic `result.json` after `sleep_s`, keeps each case it gets
+    and what its folder held at the call, and counts the runs at the same time."""
+
+    def __init__(self, sleep_s: float = 0.0, fail=lambda case: False):
+        self.sleep_s = sleep_s
+        self.fail = fail
+        self.lock = threading.Lock()
+        self.now = 0
+        self.most = 0
+        self.calls: list[SectionCase] = []
+        self.seen: list[list[str] | None] = []
+
+    def __call__(self, case: SectionCase, folder: Path, scope: foam.Scope) -> CaseResult:
+        with self.lock:
+            self.calls.append(case)
+            self.seen.append(sorted(p.name for p in folder.iterdir()) if folder.exists() else None)
+            self.now += 1
+            self.most = max(self.most, self.now)
+        try:
+            time.sleep(self.sleep_s)
+            if self.fail(case):
+                raise foam.OpenFoamFailed(f"simpleFoam failed with code 1 in {folder}")
+            result = synthetic(case)
+            (folder / "result.json").write_text(result.to_json())
+            return result
+        finally:
+            with self.lock:
+                self.now -= 1
+
+
+def cases(n: int, hinge: float = 0.8) -> list[SectionCase]:
+    airfoil = hs.Airfoil.naca4("0009")
+    return [SectionCase(airfoil, hinge=hinge, flap_deg=0.0, alpha_deg=0.5 * i, re=1e6)
+            for i in range(n)]
+
+
+def debris(folder: Path) -> None:
+    """The files of a killed run: mesh, settings, a time folder, a log; no result."""
+    for sub in ("constant/polyMesh", "system", "1200", "postProcessing/forcesAll/0"):
+        (folder / sub).mkdir(parents=True, exist_ok=True)
+    (folder / "1200/U").write_text("partial")
+    (folder / "log.simpleFoam").write_text("Time = 1200")
+
+
+def test_at_most_cores_cases_run_at_once(tmp_path):
+    fake = Fake(sleep_s=0.05)
+    task = submit(cases(30), on=Local(cores=4), work=tmp_path / "w", runner=fake)
+    task.wait()
+    assert len(fake.calls) == 30
+    assert fake.most == 4
+    assert all(seen == [] for seen in fake.seen)  # each runner gets an empty folder
+    assert [r.case["alpha_deg"] for r in task.results()] == [0.5 * i for i in range(30)]
+
+
+def test_a_task_found_again_skips_finished_cases(tmp_path):
+    work = tmp_path / "w"
+    bad = Fake(fail=lambda case: case.alpha_deg >= 1.5)
+    task = submit(cases(5), on=Local(cores=2), work=work, runner=bad)
+    task.wait()  # a failed case does not stop the others
+    assert len(bad.calls) == 5
+    with pytest.raises(CaseFailed, match="simpleFoam failed"):
+        task.results()
+    assert [isinstance(o, CaseResult) for o in task.outcomes()] == [
+        True, True, True, False, False]
+    assert (task.folders[3] / "error.txt").is_file()
+    assert not (task.folders[3] / "result.json").exists()
+
+    good = Fake()
+    again = attach(work, runner=good)
+    assert again.cases == task.cases and again.on == Local(cores=2)
+    again.wait()
+    assert sorted(c.alpha_deg for c in good.calls) == [1.5, 2.0]
+    assert good.seen == [[], []]  # error.txt is removed before the run
+    assert len(again.results()) == 5
+
+
+def test_a_killed_case_runs_again_from_the_start(tmp_path):
+    fake = Fake()
+    task = submit(cases(1), on=Local(cores=1), work=tmp_path / "w", runner=fake)
+    debris(task.folders[0])
+    task.wait()
+    assert fake.seen == [[]]
+    assert sorted(p.name for p in task.folders[0].iterdir()) == ["result.json"]
+    assert task.results()[0].key == task.cases[0].key
+
+
+def test_an_old_key_runs_again(tmp_path):
+    fake = Fake()
+    task = submit(cases(1), on=Local(cores=1), work=tmp_path / "w", runner=fake)
+    folder = task.folders[0]
+    folder.mkdir(parents=True)
+    old = dataclasses.replace(synthetic(task.cases[0]), key="0123456789abcdef")
+    (folder / "result.json").write_text(old.to_json())
+    with pytest.raises(CaseFailed, match="0123456789abcdef"):
+        task.results()
+    task.wait()
+    assert len(fake.calls) == 1 and fake.seen == [[]]
+    assert task.results()[0].key == task.cases[0].key
+
+
+def test_a_partial_result_runs_again(tmp_path):
+    fake = Fake()
+    task = submit(cases(1), on=Local(cores=1), work=tmp_path / "w", runner=fake)
+    task.folders[0].mkdir(parents=True)
+    (task.folders[0] / "result.json").write_text('{"key": "')
+    task.wait()
+    assert len(fake.calls) == 1
+
+
+def test_clean_keeps_the_result_and_the_views(tmp_path):
+    task = submit(cases(2), on=Local(cores=1), work=tmp_path / "w", runner=Fake())
+    done, open_ = task.folders
+    debris(done)
+    (done / "views").mkdir()
+    (done / "views/wall.json").write_text("{}")
+    (done / "result.json").write_text(synthetic(task.cases[0]).to_json())
+    debris(open_)
+    before = sorted(p.relative_to(open_) for p in open_.rglob("*"))
+    task.clean()
+    assert sorted(p.name for p in done.iterdir()) == ["result.json", "views"]
+    assert (done / "views/wall.json").is_file()
+    assert sorted(p.relative_to(open_) for p in open_.rglob("*")) == before
+
+
+def test_submit_refuses_a_work_folder_of_other_cases(tmp_path):
+    work = tmp_path / "w"
+    submit(cases(2), on=Local(cores=1), work=work, runner=Fake())
+    same = submit(cases(2), on=Local(cores=3), work=work, runner=Fake())
+    assert attach(work).on == Local(cores=3)
+    assert len(same.cases) == 2
+    with pytest.raises(FileExistsError, match="other cases"):
+        submit(cases(3), on=Local(cores=1), work=work, runner=Fake())
+
+
+def test_local_keeps_the_process_limits():
+    with pytest.raises(ValueError, match="12"):
+        Local(cores=13)
+    with pytest.raises(ValueError, match="cores"):
+        Local(cores=0)
+    with pytest.raises(ValueError, match="memory"):
+        Local(memory_gb=0)
+
+
+def test_hinge_points():
+    airfoil = hs.Airfoil.naca4("0009")
+    points = hinge_points(airfoil, 0.8, 1e6, step_deg=2.0, f=0.71)
+    assert [(c.alpha_deg, c.flap_deg) for c in points] == [
+        (-2.0, 0.0), (0.0, 0.0), (2.0, 0.0), (0.0, -2.0), (0.0, 2.0)]
+    assert all(c.hinge == 0.8 and c.re == 1e6 and c.f == 0.71 and c.airfoil == airfoil
+               for c in points)
+
+
+def test_hinge_slopes():
+    points = hinge_points(hs.Airfoil.naca4("0009"), 0.8, 1e6)
+    results = [synthetic(c) for c in reversed(points)]  # the order does not matter
+    slopes = hinge_slopes(results)
+    assert slopes.dch_f_dalpha == pytest.approx(-0.007, abs=1e-12)
+    assert slopes.dch_f_ddelta == pytest.approx(-0.011, abs=1e-12)
+    assert slopes.ch_f0 == pytest.approx(-0.18, abs=1e-12)
+    assert slopes.dcl_dalpha == pytest.approx(0.11, abs=1e-12)
+    assert slopes.dcl_ddelta == pytest.approx(0.05, abs=1e-12)
+
+    no_value = dataclasses.replace(results[0], value=None, steady={"class": "not settled"})
+    with pytest.raises(ValueError, match="not settled"):
+        hinge_slopes([no_value, *results[1:]])
+    with pytest.raises(ValueError, match="incidence"):
+        hinge_slopes(results[:4])  # results[4] is the case alpha -2
+
+
+def test_the_command_finds_the_part(tmp_path, capsys):
+    fake = Fake()
+    code = main(["hinge", str(MINIPOC), "front_foil", "--re", "1e6", "--work",
+                 str(tmp_path / "w"), "--cores", "2"], runner=fake)
+    out = capsys.readouterr().out
+    assert code == 0
+    loaded = hs.load(MINIPOC)
+    assert loaded.solve is not None
+    (job,) = [j for j in hs.tables_needed(loaded.craft, loaded.solve, store=Store())
+              if "front_foil" in j.parts]
+    assert len(fake.calls) == 5
+    for case in fake.calls:
+        assert case.hinge == pytest.approx(0.5948, abs=1e-4)
+        assert case.airfoil == job.airfoil
+        assert case.re == 1e6
+    report = json.loads(out)
+    (check,) = report["checks"]
+    assert check["airfoil"] == job.airfoil.name
+    assert check["slopes"]["dch_f_ddelta"] == pytest.approx(-0.011, abs=1e-12)
+    assert [c["flags"] for c in check["cases"]] == [["cd not verified"]] * 5
+
+    code = main(["hinge", str(MINIPOC), "rudder_stbd", "--re", "1e6", "--work",
+                 str(tmp_path / "r")], runner=fake)
+    assert code == 2
+    assert "rudder_stbd" in capsys.readouterr().err
+    code = main(["hinge", str(MINIPOC), "keel", "--re", "1e6", "--work",
+                 str(tmp_path / "k")], runner=fake)
+    assert code == 2
+    assert "keel" in capsys.readouterr().err
+
+
+def test_the_command_exits_1_when_a_case_has_no_value(tmp_path, capsys):
+    fake = Fake(fail=lambda case: case.flap_deg > 0.0)
+    code = main(["hinge", str(MINIPOC), "front_foil", "--re", "1e6", "--work",
+                 str(tmp_path / "w")], runner=fake)
+    assert code == 1
+    (check,) = json.loads(capsys.readouterr().out)["checks"]
+    assert check["slopes"] is None
+    assert "simpleFoam failed" in check["cases"][4]["error"]
+    assert check["cases"][4]["value"] is None
