@@ -40,8 +40,7 @@ DEFAULT_TOLERANCE_MM = 1.0
 MM_PER_M = 1000.0
 
 KEPT = ("the folder of the kept results: the triangles of each reference, the distances of the "
-        "parts and the cuts of a part from a STEP file; a second run reads them (default: none, "
-        "the memory of the command only: nothing is written)")
+        "parts and the cuts of a part from a STEP file; a second run reads them")
 """The help text of `--kept` of `hs references` and `hs distance`."""
 
 REFERENCES_HELP = (

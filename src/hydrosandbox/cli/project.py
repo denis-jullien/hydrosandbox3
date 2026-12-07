@@ -9,6 +9,7 @@ from typing import Any, cast
 
 from hydrosandbox.axes import axes_of
 from hydrosandbox.cad.session import open_step
+from hydrosandbox.cli.kept import kept_folder, say_kept
 from hydrosandbox.cli.output import SUCCESS, emit, vec
 from hydrosandbox.cli.target import Target, as_given, load_target
 from hydrosandbox.definition.reference import reference_boat
@@ -35,16 +36,17 @@ CAD_SOLIDS_SITE = "hs cad solids"
 """The declaration site of the placement and the CAD session that `hs cad solids` makes: the
 command, not the line of the launcher script of one machine."""
 
-KEPT = ("the folder of the kept results: the cuts of a part from a STEP file (default: none, the "
-        "memory of the command only: nothing is written). Without it a solid craft cuts again on "
-        "each call (the kitefoil: about 70 s, the first build of docs/validation/stage3.md); for "
-        "example build/<stem>/kept/ (build/ is in .gitignore)")
+KEPT = ("the folder of the kept results: the cuts of a part from a STEP file. With "
+        "--no-kept a solid craft cuts again on each call (the kitefoil: about 70 s, the first "
+        "build of docs/validation/stage3.md)")
 """The help text of `--kept` of `hs describe`, `check`, `mesh`, `pose` and `export rhino`."""
 
 
 def store_of(args: argparse.Namespace) -> Store | None:
-    """The store of the kept results of `--kept`, or None."""
-    kept: Path | None = args.kept
+    """The store of the kept results (`kept_folder`), or None with `--no-kept`. It prints one
+    line on stderr that says where the results are kept."""
+    kept = kept_folder(args)
+    say_kept(kept)
     return None if kept is None else Store(kept)
 
 

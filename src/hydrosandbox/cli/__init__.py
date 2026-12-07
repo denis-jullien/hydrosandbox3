@@ -6,29 +6,28 @@ Commands:
   speed 6 m/s, speed range 4 to 10 m/s). Each `declared_at` in the files is the text
   `hs new-reference`. Refuse a folder that holds a project file already (`craft.json` or
   `solve.json`).
-- `hs describe <path> [--kept FOLDER] [--json]`: the description of the craft and the mesh
+- `hs describe <path> [--kept F | --no-kept] [--json]`: the description of the craft and the mesh
   settings of its solve. For a craft file, also its parameters: the value, the range and the
   written value of each, and the set in use of its params file. A craft file with no
   `solve(p)` is described with no solve.
-- `hs check <path> [--kept FOLDER] [--json]`: make the mesh and print the gate report.
-- `hs mesh <path> --out <dir> [--pictures] [--kept FOLDER] [--json]`: make the mesh; when all
+- `hs check <path> [--kept F | --no-kept] [--json]`: make the mesh and print the gate report.
+- `hs mesh <path> --out <dir> [--pictures] [--kept F | --no-kept] [--json]`: make the mesh; when all
   gates pass, write the ParaView files (and with `--pictures` the PNG files) and print the list of
   files. When a gate fails, print the report and write no file.
-- `hs status <path> [--kept FOLDER] [--json]`: list the kept results of the craft in the store of
-  `--kept` (`hs.status` with the solve of the path): one line for each kind and label, current
-  or out of date with the ids that changed, and the drag tables that the store does not keep.
-  The first line names the path and, for a craft file, the values of its parameters (a set of
-  the params file or the written values). With no `--kept`, a `--kept` folder that does not
-  exist or a `--kept` path that is not a folder (a file), it says so (exit 0; no folder is
-  made). A mesh is kept in the memory of one process
-  only: the command lists no mesh. It writes no file (but the cuts of a solid part when its
-  solve takes the kept tables).
-- `hs references <path> [--kept FOLDER] [--json]`: read each reference file of the craft
+- `hs status <path> [--kept F | --no-kept] [--json]`: list the kept results of the craft in
+  the store of `--kept` (`hs.status` with the solve of the path): one line for each kind and
+  label, current or out of date with the ids that changed, and the drag tables that the store does
+  not keep. The first line names the path and, for a craft file, the values of its parameters (a
+  set of the params file or the written values). With `--no-kept`, a folder that does not exist
+  or a path that is not a folder (a file), it says so (exit 0; no folder is made). A mesh is kept in
+  the memory of one process only: the command lists no mesh. It writes no file (but the cuts of a
+  solid part when its solve takes the kept tables).
+- `hs references <path> [--kept F | --no-kept] [--json]`: read each reference file of the craft
   (`hs.Craft(references=...)`, `hs.reference.read`) and print its path as the craft gives it,
   its unit, its axes (against the body axes), whether it is measured, the deflection used, its
   triangle count, its box in body axes, its groups with their counts (a group with faces that
   gave no triangles is marked) and the notes.
-- `hs distance <path> [--tolerance-mm X] [--cap-mm Y] [--kept FOLDER] [--json]`: measure each
+- `hs distance <path> [--tolerance-mm X] [--cap-mm Y] [--kept F | --no-kept] [--json]`: measure each
   foil, strut and pod of the craft against the references with `measure=True`
   (`hs.reference.distances`): the vertices of each loft, at zero joint angles, to the nearest
   triangle. One row for each part: the part, the points in the numbers, the mean, the 95th
@@ -41,7 +40,7 @@ Commands:
   with no reference with `measure=True` gives one line. A craft that fails a gate is measured
   all the same (the output names each failed gate); the exit code is 0: a distance is a
   measure, not a gate.
-- `hs pose <path> [--set NAME=VALUE ...] [--kept FOLDER] [--json]`: move the joints and the
+- `hs pose <path> [--set NAME=VALUE ...] [--kept F | --no-kept] [--json]`: move the joints and the
   flaps and print, in body axes, the position and the three axes of each frame, the points
   `first.le`, `first.te`, `last.le`, `last.te` of each foil and strut (`hs.export.points`) moved
   by the frame of their part, and for each flap that is not at 0 how far the middle of its
@@ -53,7 +52,7 @@ Commands:
   that fails a gate is shown all the same: the output names each failed gate, and the exit code
   is 0 (a pose is a picture; `hs check` is the gate).
 - `hs export rhino <path> --out FILE.3dm [--reference NAME | --body] [--unit mm|m|inch]
-  [--kept FOLDER] [--json]`: write the built craft at zero joint angles as a Rhino file
+  [--kept F | --no-kept] [--json]`: write the built craft at zero joint angles as a Rhino file
   (`hs.export.rhino.write`), in the axes and the unit of a CAD model, so that it lies on that
   model in Rhino. `--reference NAME` takes the placement of that reference of the craft (its
   axes, its origin and its unit); the default is the first reference; with no reference, or
@@ -68,30 +67,32 @@ Commands:
   options make the placement of the file (`hs.Placement`): `--axes` names the CAD axes that are
   body x, y and z; `--at-m` is the place of the origin of the file in body axes, in metres. The
   default placement is the body axes, at 0.
-- `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]
+- `hs studio <craft.py> [--port N] [--no-open] [--kept F | --no-kept] [--memory-gb N]
   [--load-limit-s N]`: start the studio server of the craft file (the package of
   `studio/server`, environment `studio` of pixi) as a child process and wait for it. The studio
   shows the craft and makes a new picture when a file of the craft changes. The server prints
   the address `http://127.0.0.1:<port>` and opens the page in the browser. Ctrl-C ends it. A
   path that does not end with `.py` is refused with the words of `hs.load` (exit 2); `hs
-  studio` reads no file. `--kept` is the store folder of the kept results; with no `--kept`
-  the store is in memory and nothing is kept. `--memory-gb` is the memory limit of the worker
-  process of the server, in GB of address space (default 8, at least 4). `--load-limit-s` is
-  the time limit of a load of the craft file, in seconds (default 10). Outside the environment
-  `studio`, it says so (exit 2). `hs studio` takes no `--json`. Its exit code is that of the
-  server (2 for a wrong option, a path that is not a file or a port that cannot be bound), 0
-  after Ctrl-C, or 128 + the signal number after SIGTERM or SIGHUP. When a server of the craft
-  file runs already (the registry of the studio servers), `hs studio` with no option but
-  `--no-open` opens the page of that server and ends with 0: it starts no second server.
-- `hs lsp [--kept FOLDER] [--editor COMMAND] [--alone-s N]`: the language server of craft
+  studio` reads no file. `--kept` is the store folder of the kept results (default: the
+  default folder, see below); with `--no-kept` the store is in memory and nothing is kept.
+  `--memory-gb` is the memory limit of the worker process of the server, in GB of address space
+  (default 8, at least 4). `--load-limit-s` is the time limit of a load of the craft file, in
+  seconds (default 10). Outside the environment `studio`, it says so (exit 2). `hs studio` takes
+  no `--json`. Its exit code is that of the server (2 for a wrong option, a path that is not a
+  file or a port that cannot be bound), 0 after Ctrl-C, or 128 + the signal number after SIGTERM
+  or SIGHUP. When a server of the craft file runs already (the registry of the studio servers),
+  `hs studio` with no option but `--no-open` opens the page of that server and ends with 0: it
+  starts no second server.
+- `hs lsp [--kept F | --no-kept] [--editor COMMAND] [--alone-s N]`: the language server of craft
   files for an editor (the package of `studio/server`, environment `studio` of pixi). The
   editor starts it; it talks the Language Server Protocol on stdin and stdout. `hs lsp`
   replaces its process with the language server of that package, with the same options. For
   each open craft file it uses the studio server that runs, or starts one with no window.
-  `--kept` is the store folder of a studio server that it starts; `--editor` is the command
-  that shows a line in the editor (it gets `FILE:LINE:COLUMN`); `--alone-s` is the time after
-  the last page and editor at which a studio server that it started ends (default 10).
-  Outside the environment `studio`, it says so (exit 2). `hs lsp` takes no `--json`.
+  `--kept` is the store folder of a studio server that it starts (default: the default
+  folder; `--no-kept`: a store in memory); `--editor` is the command that shows a line in the
+  editor (it gets `FILE:LINE:COLUMN`); `--alone-s` is the time after the last page and editor at
+  which a studio server that it started ends (default 10). Outside the environment `studio`, it
+  says so (exit 2). `hs lsp` takes no `--json`.
 
 The `<path>` of each command on a craft is a craft file (`.py`, `hs.load`) or a saved project
 folder (`hs.Project.load`), `hydrosandbox.cli.target`. A craft file takes the set in use of its
@@ -108,11 +109,17 @@ written values, or a project); `describe` gives it under `"params"`.
 `--kept FOLDER` of `describe`, `check`, `mesh`, `references`, `distance`, `pose` and
 `export rhino` is the folder of the kept results (`hs.Store`): a part cut from a STEP file keeps
 its cuts there, and a reference its triangles and the distances of the parts, so a second run
-cuts and reads nothing. With no `--kept` the cuts are kept in the memory of the command only (a
-first build of the kitefoil cuts for about one minute: `docs/validation/stage3.md`). No command
-writes into the tree by default. The relative paths of the outside files of a project folder are
-read from the parent of the folder (`hs.Project.load`); those of a craft file from the folder of
-the craft file (`hs.load`).
+cuts and reads nothing. With `--no-kept` the cuts are kept in the memory of the command only (a
+first build of the kitefoil cuts for about one minute: `docs/validation/stage3.md`). The
+commands that use kept results (the commands above and `hs studio`, `hs lsp`) have one default
+folder: `$HYDROSANDBOX_KEPT` when it is set and not empty, else
+`$XDG_CACHE_HOME/hydrosandbox/kept`, else `~/.cache/hydrosandbox/kept`. `--kept` and `--no-kept`
+cannot be used together. The folder can be deleted at any time. Each of these commands but
+`hs lsp` prints one line on stderr (`hs: kept results in <folder>` or `hs: kept results in
+memory (--no-kept)`); stdout and `--json` do not change. The Python API has no default folder.
+No command writes into the tree by default. The relative paths of the outside files of a
+project folder are read from the parent of the folder (`hs.Project.load`); those of a craft file
+from the folder of the craft file (`hs.load`).
 
 An object that a command makes itself has the command text as its declaration site (`hs
 new-reference`, `hs cad solids`), not the line of the launcher script of one machine.
@@ -139,6 +146,7 @@ from typing import NoReturn
 
 from hydrosandbox.cli.craft import run_check, run_mesh
 from hydrosandbox.cli.export import EXPORT_RHINO_HELP, run_export_rhino
+from hydrosandbox.cli.kept import add_kept
 from hydrosandbox.cli.motion import POSE_HELP, SET_HELP, run_pose
 from hydrosandbox.cli.output import ERROR, GATE_FAILED, emit, fail
 from hydrosandbox.cli.project import (
@@ -245,32 +253,32 @@ def _parser() -> argparse.ArgumentParser:
 
     show = commands.add_parser("describe", parents=[common], help="describe the craft")
     show.add_argument("path", type=Path, help=TARGET)
-    show.add_argument("--kept", type=Path, default=None, help=KEPT)
+    add_kept(show, KEPT)
     show.set_defaults(run=run_describe)
 
     check = commands.add_parser("check", parents=[common], help="run the mesh gates")
     check.add_argument("path", type=Path, help=TARGET)
-    check.add_argument("--kept", type=Path, default=None, help=KEPT)
+    add_kept(check, KEPT)
     check.set_defaults(run=run_check)
 
     make = commands.add_parser("mesh", parents=[common], help="write the mesh files")
     make.add_argument("path", type=Path, help=TARGET)
     make.add_argument("--out", type=Path, required=True, help="folder for the files")
     make.add_argument("--pictures", action="store_true", help="also write the PNG files")
-    make.add_argument("--kept", type=Path, default=None, help=KEPT)
+    add_kept(make, KEPT)
     make.set_defaults(run=run_mesh)
 
     state = commands.add_parser("status", parents=[common], help="list the kept results",
                                 description=STATUS_HELP)
     state.add_argument("path", type=Path, help=TARGET)
-    state.add_argument("--kept", type=Path, default=None, help=STATUS_KEPT)
+    add_kept(state, STATUS_KEPT)
     state.set_defaults(run=run_status)
 
     references = commands.add_parser("references", parents=[common],
                                      help="read the reference files of the craft",
                                      description=REFERENCES_HELP)
     references.add_argument("path", type=Path, help=TARGET)
-    references.add_argument("--kept", type=Path, default=None, help=REFERENCE_KEPT)
+    add_kept(references, REFERENCE_KEPT)
     references.set_defaults(run=run_references)
 
     measured = commands.add_parser("distance", parents=[common],
@@ -287,7 +295,7 @@ def _parser() -> argparse.ArgumentParser:
              "triangle has no counterpart (the reference has no surface there) and is not in "
              "the numbers (default: 5 %% of the longest side of the box of the lofts). A part "
              "with named groups has each point in the numbers")
-    measured.add_argument("--kept", type=Path, default=None, help=REFERENCE_KEPT)
+    add_kept(measured, REFERENCE_KEPT)
     measured.set_defaults(run=run_distance)
 
     moved = commands.add_parser("pose", parents=[common],
@@ -295,7 +303,7 @@ def _parser() -> argparse.ArgumentParser:
                                 description=POSE_HELP)
     moved.add_argument("path", type=Path, help=TARGET)
     moved.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help=SET_HELP)
-    moved.add_argument("--kept", type=Path, default=None, help=KEPT)
+    add_kept(moved, KEPT)
     moved.set_defaults(run=run_pose)
 
     export = commands.add_parser("export", parents=[common],
@@ -317,7 +325,7 @@ def _parser() -> argparse.ArgumentParser:
     to_rhino.add_argument("--unit", choices=tuple(UNITS), default=None,
                           help="the unit of the file (default: the unit of the placement of the "
                                "reference; m for the body axes)")
-    to_rhino.add_argument("--kept", type=Path, default=None, help=KEPT)
+    add_kept(to_rhino, KEPT)
     to_rhino.set_defaults(run=run_export_rhino)
 
     studio = commands.add_parser(
@@ -328,9 +336,7 @@ def _parser() -> argparse.ArgumentParser:
     studio.add_argument("craft", type=Path, help="the craft file (.py)")
     studio.add_argument("--port", type=int, default=0, help="the port (default 0: a free port)")
     studio.add_argument("--no-open", action="store_true", help="do not open the browser")
-    studio.add_argument("--kept", type=Path, default=None,
-                        help="the store folder of the kept results (default: none, a store in "
-                             "memory)")
+    add_kept(studio, "the store folder of the kept results")
     studio.add_argument("--memory-gb", default=None, metavar="N",
                         help="the memory limit of the worker process of the server, GB of "
                              "address space (default 8, at least 4)")
@@ -345,9 +351,7 @@ def _parser() -> argparse.ArgumentParser:
                     "An editor starts it and talks to it on stdin and stdout. For each open "
                     "craft file it uses the studio server that runs, or starts one with no "
                     "window.")
-    lsp.add_argument("--kept", default=None, metavar="FOLDER",
-                     help="the store folder of the kept results of a studio server that it "
-                          "starts (default: none, a store in memory)")
+    add_kept(lsp, "the store folder of the kept results of a studio server that it starts")
     lsp.add_argument("--editor", default=None, metavar="COMMAND",
                      help="the command that shows a line in the editor, as 'zed -e'; it gets "
                           "FILE:LINE:COLUMN (default: the editor shows the line)")

@@ -42,10 +42,16 @@ def test_cli_reports_a_failed_gate_and_a_bad_document(tmp_path, capsys):
 
 # Tests added after the brief's tests: the behaviours that the brief and the rulings mandate.
 
+def without_kept_line(err):
+    """`err` without the line that each command with kept results prints (decision A2)."""
+    return "".join(line for line in err.splitlines(keepends=True)
+                   if not line.startswith("hs: kept results "))
+
+
 def run_all(capsys, *args):
     code = main(list(args))
     captured = capsys.readouterr()
-    return code, captured.out, captured.err
+    return code, captured.out, without_kept_line(captured.err)
 
 
 def _new(tmp_path, capsys):
@@ -581,12 +587,12 @@ def test_hs_status_with_no_kept_folder_says_that_there_is_no_store(tmp_path, cap
                                                                    monkeypatch):
     monkeypatch.chdir(tmp_path)
     Path("small.py").write_text(SMALL_SOLVED)
-    code, out, err = run_all(capsys, "status", "small.py")
+    code, out, err = run_all(capsys, "status", "small.py", "--no-kept")
     assert code == 0 and err == "" and out.splitlines() == [
         "small.py (craft file, the values written in the craft file)",
-        ("there is no store: give --kept FOLDER, the folder of the kept results; with no store, "
-        "no result is kept from one command to the next")]
-    code, out, _ = run_all(capsys, "--json", "status", "small.py")
+        ("there is no store: --no-kept keeps no result from one command to the next; "
+        "leave it out, or give --kept FOLDER")]
+    code, out, _ = run_all(capsys, "--json", "status", "small.py", "--no-kept")
     doc = json.loads(out)
     assert code == 0 and doc["store"] is None
     # The JSON form has the keys of a status with no line (review of Task 8, M8), also
@@ -763,7 +769,7 @@ def test_distance_prints_a_row_for_each_part(tmp_path, capsys, monkeypatch):
         return original(path)
 
     monkeypatch.setattr(reader, "file_hash", counted)
-    code, out, err = run_all(capsys, "distance", path)
+    code, out, err = run_all(capsys, "distance", path, "--no-kept")
     assert len(hashed) == 1                                    # one hash of the reference
     assert code == 0 and err == ""
     lines = out.splitlines()
@@ -1504,7 +1510,7 @@ def test_hs_studio_gives_the_craft_file_and_each_option_to_the_server(monkeypatc
     assert commands[0][1:] == ["-m", "hydrosandbox_studio", "craft.py", "--port", "8791",
                                "--no-open", "--kept", "kept", "--memory-gb", "16",
                                "--load-limit-s", "20"]
-    assert main(["studio", "craft.py"]) == 0
+    assert main(["studio", "craft.py", "--no-kept"]) == 0
     assert commands[1][1:] == ["-m", "hydrosandbox_studio", "craft.py", "--port", "0"]
     assert len(commands) == 2
 
@@ -1553,7 +1559,7 @@ def test_hs_lsp_replaces_its_process_with_the_language_server_and_its_options(mo
     assert calls == [(sys.executable, [sys.executable, "-m", "hydrosandbox_studio.lsp",
                                        "--kept", "k", "--editor", "zed -e", "--alone-s", "30"])]
     with pytest.raises(_Replaced):
-        main(["lsp"])
+        main(["lsp", "--no-kept"])
     assert calls[1] == (sys.executable, [sys.executable, "-m", "hydrosandbox_studio.lsp"])
 
 

@@ -19,6 +19,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from types import FrameType
 
+from hydrosandbox.cli.kept import kept_folder, say_kept
 from hydrosandbox.cli.output import ERROR, SUCCESS
 
 SERVER = "hydrosandbox_studio"
@@ -60,8 +61,10 @@ def run_studio(args: argparse.Namespace) -> int:
     command = [sys.executable, "-m", SERVER, str(args.craft), "--port", str(args.port)]
     if args.no_open:
         command.append("--no-open")
-    if args.kept is not None:
-        command += ["--kept", str(args.kept)]
+    kept = kept_folder(args)
+    say_kept(kept)
+    if kept is not None:
+        command += ["--kept", str(kept)]
     if args.memory_gb is not None:
         command += ["--memory-gb", args.memory_gb]
     if args.load_limit_s is not None:
@@ -92,8 +95,9 @@ def run_lsp(args: argparse.Namespace) -> int:
               "studio: pixi run -e studio hs lsp", file=sys.stderr)
         return ERROR
     command = [sys.executable, "-m", LANGUAGE_SERVER]
-    if args.kept is not None:
-        command += ["--kept", args.kept]
+    kept = kept_folder(args)
+    if kept is not None:
+        command += ["--kept", str(kept)]
     if args.editor is not None:
         command += ["--editor", args.editor]
     if args.alone_s is not None:

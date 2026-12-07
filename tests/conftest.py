@@ -24,6 +24,13 @@ TEST_BLAS_THREADS = 1
 # get it too.
 os.environ["OPENBLAS_NUM_THREADS"] = str(TEST_BLAS_THREADS)
 
+# The default folder of the kept results of `hs` (decision A2): one temporary folder for the
+# session, so that no test writes into the cache of the user. Not under `tmp_path` (the workers of
+# pytest-xdist share it). Never set XDG_CACHE_HOME: Warp keeps its kernels there.
+import tempfile  # isort: skip
+
+os.environ.setdefault("HYDROSANDBOX_KEPT", tempfile.mkdtemp(prefix="hs-test-kept-"))
+
 import oracle  # isort: skip
 
 from typing import Any, cast

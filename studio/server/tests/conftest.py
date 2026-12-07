@@ -1,7 +1,14 @@
 """The fixtures of each test of the server tier."""
 
+import os
+import tempfile
+
 import pytest
 from hydrosandbox_studio.registry import RUN_VARIABLE
+
+# The default folder of the kept results of `hs lsp` and `hs studio` (decision A2): one temporary
+# folder for the session, shared by the workers. Not XDG_CACHE_HOME: Warp keeps its kernels there.
+os.environ.setdefault("HYDROSANDBOX_KEPT", tempfile.mkdtemp(prefix="hs-test-kept-"))
 
 
 @pytest.fixture(autouse=True)

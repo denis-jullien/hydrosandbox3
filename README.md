@@ -561,7 +561,7 @@ work when it is made: the mesh opens the file and cuts the solid. A flap must gi
   not see a part of the solid outside the blend at the trailing edge.
 - **The store.** The cuts are kept in the memory of the process, and in a store when you give
   one: `hs.mesh(craft, solve, store=hs.Store(folder))`, or `--kept FOLDER` of each `hs`
-  command on a craft. A first build of the kitefoil cuts its file 217 times, for about one
+  command on a craft (each has a default folder; `--no-kept` keeps the cuts in memory). A first build of the kitefoil cuts its file 217 times, for about one
   minute; the record `docs/validation/stage3.md` gives the time of its last run. A build from
   the store takes 0.24 s there.
 - **Guards.** A cut that is thinner at 0.05 of the chord than at 0.95 (its round end is aft) is
@@ -2301,7 +2301,7 @@ assert (line.state, line.changed) == ("out of date", ("solve mesh",))
   that reads it).
 - **The command.** `hs status <path> [--kept FOLDER] [--json]` gives the status of the craft of
   `path` with the solve of `path`, in the store of `FOLDER`. A craft file takes the set in use
-  of its params file. With no `--kept` it says that there is no store; with a `--kept` folder
+  of its params file. With `--no-kept` it says that there is no store; with a folder
   that does not exist, or a path that is not a folder, it says so. It lists nothing, makes no
   folder and gives exit 0. `--json` adds `path`, `target` and `set`.
 
@@ -2670,6 +2670,15 @@ that ends with `.py`, read by `hs.load`) or a saved project folder (it holds `cr
 are read from its folder; those of a project folder from the parent of the folder. A path that
 does not exist, or a file that is not `.py`, is refused. The full text of each command is in the
 module docstring of `hydrosandbox.cli` and in `pixi run hs <command> --help`.
+
+**Kept results.** The commands that use kept results (`describe`, `check`, `mesh`, `status`,
+`references`, `distance`, `pose`, `export rhino`, `studio`, `lsp`) have one default folder:
+`$HYDROSANDBOX_KEPT` when it is set and not empty, else `$XDG_CACHE_HOME/hydrosandbox/kept`,
+else `~/.cache/hydrosandbox/kept`. `--kept FOLDER` gives another folder. `--no-kept` keeps the
+results in the memory of the process. The two options cannot be used together. Each of these
+commands but `hs lsp` prints one line on stderr (`hs: kept results in <folder>` or `hs: kept
+results in memory (--no-kept)`); stdout and `--json` do not change. The Python API has no default
+folder. You can delete the folder at any time: the next run makes the results again.
 
 - `hs describe <path> [--kept FOLDER] [--json]`: print the parts, the frames, the controls, the
   signals and the solve. For a craft file also each parameter (the value, the range and the

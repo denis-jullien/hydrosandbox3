@@ -249,7 +249,10 @@ def _run(line: str, root: Path) -> tuple[int, list[str]]:
             assert argv[0] == "python", f"a command is `hs ...` or `python ...`: {line!r}"
             code = _script(argv[1:])
     text = (out.getvalue() + err.getvalue()).replace(f"{root}/", "").replace(str(root), ".")
-    return code, [each.rstrip() for each in text.splitlines()]
+    # The line that says where the results are kept (decision A2) names a folder of this machine:
+    # the guide does not show it.
+    return code, [each.rstrip() for each in text.splitlines()
+                  if not each.startswith("hs: kept results ")]
 
 
 def _files(folder: Path) -> list[tuple[str, int]]:
