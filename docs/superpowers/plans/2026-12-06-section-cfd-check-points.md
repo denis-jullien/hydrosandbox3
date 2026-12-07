@@ -32,7 +32,7 @@
 - Bands are hard: a miss is reported, never tuned.
 - PyVista (spec 5.10) only computes: no `Plotter`, no `show`, no screenshot, no render window. It is imported only inside the functions of `views.py`, so `import hydrosandbox_cfd` does not load VTK. The view code runs with `DISPLAY` and `WAYLAND_DISPLAY` unset. View files stay in the work folder, never in the repository.
 
-## Bands (proposed here; Denis approves them with the plan)
+## Bands (approved by Denis on 2026-12-07, "ok"; B3 and B6 may miss on the shedding NACA cases: a miss is reported, not tuned)
 
 | Id | Check | Band | Why this value |
 |---|---|---|---|
