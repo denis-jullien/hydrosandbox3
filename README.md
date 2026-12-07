@@ -2059,6 +2059,44 @@ The limits:
 - XFOIL prints 6 decimals: a step of 1e-6 of `1/2 rho V^2 c^2`.
 - The output is on the outputs of a step only. No command and no view of the studio shows it.
 
+### The CFD check points of the hinge moment (`hydrosandbox-cfd`)
+
+The package `hydrosandbox-cfd` (folder `cfd/`, import name `hydrosandbox_cfd`) runs 2-D
+OpenFOAM RANS cases of a flapped section on the exact geometry of the XFOIL table
+(design `docs/superpowers/specs/2026-12-06-section-cfd-check-points-design.md`). It gives check
+points of `ch`, not a new table: the simulator still reads the XFOIL table. It needs the
+environment `cfd` (OpenFOAM v2412, foamlib, PyVista) and a systemd user session (each OpenFOAM
+process runs in a scope with a memory cap). No file of `src/` or `tests/` imports it.
+
+The 5 check points of a part (incidence -2, 0, +2 deg at flap 0; flap -2, +2 deg at incidence
+0) for each Reynolds number, and the slopes of `ch_f = ch / (1 - hinge)^2` per degree:
+
+```
+pixi run -e cfd cfd-hinge vessels/poc/poc.py front_foil --re 1e6 --work ~/cfd-work
+```
+
+The case folders go in `--work` (about 20 MB a case; never in the repository). A run that stops
+starts again from the same folder and skips the finished cases. One core runs one case; up to 12
+cases run at the same time. A case that does not converge goes on with URANS (measured: the
+coarse NACA 0009 case, steady and URANS, took 12 min on one core).
+
+The validation record `docs/validation/rans_section.md` (44 cases: NACA 0009 against Toll, grid
+and domain checks, the POC and MiniPOC front foils beside two XFOIL columns):
+
+```
+pixi run -e cfd python scripts/rans_section_cases.py --work ~/cfd-work   # the missing cases
+pixi run -e cfd python scripts/rans_section_record.py                   # the record, no CFD
+pixi run pytest -q tests/validation/test_rans_section.py                # the bands B1 to B6
+```
+
+The first command keeps each result as `tests/validation/data/rans_section/<key>.json`. The key
+holds the case values, the maker version of the package and the OpenFOAM version: a result with
+another key is old and runs again. The record script reads the XFOIL tables from the store
+folders of `--store` (the tables are not in the repository); a section with no kept table shows
+"no table". RANS includes the wall shear in `ch`; XFOIL `FMOM` does not. `cd` is not verified.
+The test skips the bands until each case has a kept result; then a band miss fails the test and
+is reported, never tuned.
+
 ## Kept results and the store
 
 A store keeps the results that cost seconds to make, under a key that holds all their inputs

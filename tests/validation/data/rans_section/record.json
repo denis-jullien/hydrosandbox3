@@ -1,0 +1,2382 @@
+{
+ "maker": 1,
+ "openfoam": "OpenFOAM-v2412 (2412), build v2412",
+ "made_from": {
+  "keys": [
+   "9db2157abbd8e09c",
+   "8ee9cf16b8c74b17",
+   "38d82802b0ba9e20",
+   "94d041d5d2eaae15",
+   "bcbb4ac2f982431d",
+   "e10d6ecd46f4e402",
+   "c478e680eca107cf",
+   "ee0bce68718a6fbc",
+   "8b4414339f706341",
+   "d139160bd2ec562a",
+   "82cff7d90afd7618",
+   "b72679eda80770bb",
+   "66d27a0dabef9450",
+   "7bf0ea14767460fd",
+   "69bd258cd2958cdf",
+   "c7d358da48c0feb0",
+   "4aecf23eef8a0594",
+   "f914109c80823a58",
+   "0d916a42e7e16f9e",
+   "4caf5447525556cb",
+   "ef5ae33c82c8463f",
+   "beaaed84bda6062c",
+   "29e30cbb3ea6f378",
+   "e202ce7d9032ad81",
+   "a5030a191010819f",
+   "b3b363fa404f71c1",
+   "60bd9feb82616e52",
+   "6f4f4f7147bc6fbe",
+   "c554ded87c4668af",
+   "31085ecaf88020a8",
+   "baef45ae8dee6dbf",
+   "91f034fbbd732eb9",
+   "bbb854ddaa271486",
+   "89e27de1ee531fcc",
+   "519e0336a455b540",
+   "51080719a84d6bdf",
+   "b5e8ca64831dcb68",
+   "32aef6bb777c1c1a",
+   "07e9afc5c4384565",
+   "c1427e53b9428543",
+   "d61fde7b40365685",
+   "4dfa2b09cd5cae42",
+   "f5c59707786a0ea7",
+   "09cd829b2e4579f3"
+  ],
+  "kept": [
+   "9db2157abbd8e09c",
+   "d61fde7b40365685"
+  ]
+ },
+ "stores": [
+  "/home/denis/claude-scratch/2026-12-07/poc-store"
+ ],
+ "tables": {
+  "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0": {
+   "airfoil": "POC_fwd_cfdv7_260507",
+   "hinge": 0.6486,
+   "key": "b138a94c547b9ebe",
+   "state": "kept",
+   "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+   "re_range": [
+    1048576.0,
+    16777216.0
+   ],
+   "flap_range_deg": [
+    -10.0,
+    14.999999999999998
+   ]
+  },
+  "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542": {
+   "airfoil": "YAN_Minipoc_v6",
+   "hinge": 0.5948,
+   "key": "673e1f77d5078e4a",
+   "state": "no table",
+   "store": null,
+   "re_range": [
+    311743.5099552733,
+    1048576.0
+   ],
+   "flap_range_deg": [
+    -7.0,
+    14.999999999999998
+   ]
+  }
+ },
+ "poc_airfoil": "POC_fwd_cfdv7_260507",
+ "rows": [
+  {
+   "key": "9db2157abbd8e09c",
+   "groups": [
+    "verification grid"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.41421356,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": true,
+   "class": "settled by URANS",
+   "value": {
+    "cl": 0.21809815114643147,
+    "cd": 0.009438434133307378,
+    "cm": 0.000375207648058832,
+    "ch": -0.00037347015057476,
+    "ch_f": -0.009336753764369005
+   },
+   "steady": {
+    "stop": "limit cycle",
+    "means": {
+     "cl": 0.21773207167133085,
+     "cd": 0.009457609170325704,
+     "cm": 0.00047852753772620966,
+     "ch": -0.00035927679268693547,
+     "ch_f": -0.008981919817173391
+    },
+    "half_amplitudes": {
+     "cl": 0.0002533703113715008,
+     "cd": 9.614771517427873e-06,
+     "cm": 0.0001504429145,
+     "ch": 2.8287947209999992e-05,
+     "ch_f": 0.0007071986802500005
+    },
+    "iterations": 4179,
+    "residual_drops": {
+     "Ux": 6.0025688970990965,
+     "Uy": 4.999672992659424,
+     "p": 4.529426534674093,
+     "k": 6.353401206540561,
+     "omega": 4.4298281334421405
+    }
+   },
+   "urans": {
+    "stop": "settled",
+    "value": {
+     "cl": 0.21809815114643147,
+     "cd": 0.009438434133307378,
+     "cm": 0.000375207648058832,
+     "ch": -0.00037347015057476,
+     "ch_f": -0.009336753764369005
+    },
+    "ptp": {
+     "cl": 0.0010492209894719384,
+     "cd": 3.700151861147673e-05,
+     "cm": 0.000528336191454,
+     "ch": 7.9113341e-05,
+     "ch_f": 0.001977833525000002
+    },
+    "period": 0.024999999999999994,
+    "t_end": 0.274,
+    "limit": 2.0,
+    "steps": 1370
+   },
+   "flags": [
+    "checkMesh: high aspect ratio 1732 (212 cells)",
+    "y+ max 2.19 away from the trailing-edge corner (limit 2)",
+    "cd not verified"
+   ],
+   "wall": {
+    "ch_own": -0.0003978491602242383,
+    "yplus_mean": 0.9652616299832955,
+    "yplus_max_away": 2.190041417,
+    "yplus_base_max": 2.21420933,
+    "reversed_x": null,
+    "near_separation_x": null,
+    "ch_forces": -0.00039813151976,
+    "ch_error": 0.0007092117095674381,
+    "sampled": "urans",
+    "time": "0.274"
+   },
+   "ch_error": 0.0007092117095674381,
+   "cost": {
+    "wall_s": 724.513759423,
+    "cells": 33434,
+    "iterations": 4179,
+    "urans_steps": 1370,
+    "urans_t_end": 0.274
+   },
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.000417,
+    "ch_f": -0.010425000000000005,
+    "cl": 0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "8ee9cf16b8c74b17",
+   "groups": [
+    "verification grid",
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.000417,
+    "ch_f": -0.010425000000000005,
+    "cl": 0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "38d82802b0ba9e20",
+   "groups": [
+    "verification grid"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 0.70710678,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.000417,
+    "ch_f": -0.010425000000000005,
+    "cl": 0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "94d041d5d2eaae15",
+   "groups": [
+    "verification grid"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 0.5,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.000417,
+    "ch_f": -0.010425000000000005,
+    "cl": 0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "bcbb4ac2f982431d",
+   "groups": [
+    "verification radius"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 60.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.000417,
+    "ch_f": -0.010425000000000005,
+    "cl": 0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "e10d6ecd46f4e402",
+   "groups": [
+    "verification radius"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 60.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.00099,
+    "ch_f": -0.02475000000000001,
+    "cl": 0.1168,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "c478e680eca107cf",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.85,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": 0.000182,
+    "ch_f": 0.008088888888888887,
+    "cl": -0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "ee0bce68718a6fbc",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.85,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.0,
+    "ch_f": -0.0,
+    "cl": 0.0,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "8b4414339f706341",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.85,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.000182,
+    "ch_f": -0.008088888888888887,
+    "cl": 0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "d139160bd2ec562a",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.85,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": 0.000511,
+    "ch_f": 0.022711111111111102,
+    "cl": -0.0997,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "82cff7d90afd7618",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.85,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.000511,
+    "ch_f": -0.022711111111111102,
+    "cl": 0.0997,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "b72679eda80770bb",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": 0.000417,
+    "ch_f": 0.010425000000000005,
+    "cl": -0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "66d27a0dabef9450",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.0,
+    "ch_f": -0.0,
+    "cl": 0.0,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "7bf0ea14767460fd",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": 0.000989,
+    "ch_f": 0.024725000000000014,
+    "cl": -0.1168,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "69bd258cd2958cdf",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.00099,
+    "ch_f": -0.02475000000000001,
+    "cl": 0.1168,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "c7d358da48c0feb0",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.7,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": 0.001394,
+    "ch_f": 0.015488888888888885,
+    "cl": -0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "4aecf23eef8a0594",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.7,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.0,
+    "ch_f": -0.0,
+    "cl": 0.0,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "f914109c80823a58",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.7,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.001394,
+    "ch_f": -0.015488888888888885,
+    "cl": 0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "0d916a42e7e16f9e",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.7,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": 0.002475,
+    "ch_f": 0.027499999999999993,
+    "cl": -0.1446,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "4caf5447525556cb",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.7,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.002475,
+    "ch_f": -0.027499999999999993,
+    "cl": 0.1446,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "ef5ae33c82c8463f",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.6,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": 0.003222,
+    "ch_f": 0.020137499999999996,
+    "cl": -0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "beaaed84bda6062c",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.6,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.0,
+    "ch_f": -0.0,
+    "cl": 0.0,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "29e30cbb3ea6f378",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.6,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.003222,
+    "ch_f": -0.020137499999999996,
+    "cl": 0.2245,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "e202ce7d9032ad81",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.6,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": 0.00487,
+    "ch_f": 0.030437499999999996,
+    "cl": -0.1664,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "a5030a191010819f",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.6,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table (no table of this section in the craft files)",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.004871,
+    "ch_f": -0.030443749999999995,
+    "cl": 0.1664,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "b3b363fa404f71c1",
+   "groups": [
+    "poc 1e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.021599,
+    "ch_f": -0.17491623877690307,
+    "cl": 0.1899,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "60bd9feb82616e52",
+   "groups": [
+    "poc 1e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.02363,
+    "ch_f": -0.19136398547609704,
+    "cl": 0.4171,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "6f4f4f7147bc6fbe",
+   "groups": [
+    "poc 1e+06",
+    "poc grid"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.025216,
+    "ch_f": -0.20420796689654094,
+    "cl": 0.6371,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "c554ded87c4668af",
+   "groups": [
+    "poc 1e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.020643,
+    "ch_f": -0.1671742171892963,
+    "cl": 0.2635,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "31085ecaf88020a8",
+   "groups": [
+    "poc 1e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.026553,
+    "ch_f": -0.21503545943067306,
+    "cl": 0.5591,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "baef45ae8dee6dbf",
+   "groups": [
+    "poc 3e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 3000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.023406,
+    "ch_f": -0.1895499553133105,
+    "cl": 0.2171,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "91f034fbbd732eb9",
+   "groups": [
+    "poc 3e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 3000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.025557,
+    "ch_f": -0.20696950388542582,
+    "cl": 0.4494,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "bbb854ddaa271486",
+   "groups": [
+    "poc 3e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 3000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.027356,
+    "ch_f": -0.22153843363030512,
+    "cl": 0.6765,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "89e27de1ee531fcc",
+   "groups": [
+    "poc 3e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 3000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.022318,
+    "ch_f": -0.1807389516654902,
+    "cl": 0.2888,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "519e0336a455b540",
+   "groups": [
+    "poc 3e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 3000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.028997,
+    "ch_f": -0.23482782424250467,
+    "cl": 0.6033,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "51080719a84d6bdf",
+   "groups": [
+    "minipoc 6e+05"
+   ],
+   "case": {
+    "name": "YAN_Minipoc_v6",
+    "airfoil": "YAN_Minipoc_v6",
+    "airfoil_sha256": "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542",
+    "hinge": 0.5948,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 600000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table",
+    "key": "673e1f77d5078e4a",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.037263,
+    "ch_f": -0.22695457570828975,
+    "cl": 0.2017,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "b5e8ca64831dcb68",
+   "groups": [
+    "minipoc 6e+05"
+   ],
+   "case": {
+    "name": "YAN_Minipoc_v6",
+    "airfoil": "YAN_Minipoc_v6",
+    "airfoil_sha256": "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542",
+    "hinge": 0.5948,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 600000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table",
+    "key": "673e1f77d5078e4a",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.04132,
+    "ch_f": -0.25166419956167063,
+    "cl": 0.4421,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "32aef6bb777c1c1a",
+   "groups": [
+    "minipoc 6e+05"
+   ],
+   "case": {
+    "name": "YAN_Minipoc_v6",
+    "airfoil": "YAN_Minipoc_v6",
+    "airfoil_sha256": "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542",
+    "hinge": 0.5948,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 600000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table",
+    "key": "673e1f77d5078e4a",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.044673,
+    "ch_f": -0.2720860306635651,
+    "cl": 0.676,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "07e9afc5c4384565",
+   "groups": [
+    "minipoc 6e+05"
+   ],
+   "case": {
+    "name": "YAN_Minipoc_v6",
+    "airfoil": "YAN_Minipoc_v6",
+    "airfoil_sha256": "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542",
+    "hinge": 0.5948,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 600000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table",
+    "key": "673e1f77d5078e4a",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.036396,
+    "ch_f": -0.22167401276008142,
+    "cl": 0.2648,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "c1427e53b9428543",
+   "groups": [
+    "minipoc 6e+05"
+   ],
+   "case": {
+    "name": "YAN_Minipoc_v6",
+    "airfoil": "YAN_Minipoc_v6",
+    "airfoil_sha256": "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542",
+    "hinge": 0.5948,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 600000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "no table",
+    "key": "673e1f77d5078e4a",
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.046644,
+    "ch_f": -0.28409063224478615,
+    "cl": 0.6138,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "d61fde7b40365685",
+   "groups": [
+    "poc grid"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1000000.0,
+    "f": 1.41421356,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": true,
+   "class": "settled by URANS",
+   "value": {
+    "cl": 0.6163828129015503,
+    "cd": 0.01367607619535653,
+    "cm": -0.11254629053839199,
+    "ch": -0.023751890233588,
+    "ch_f": -0.19235109512019402
+   },
+   "steady": {
+    "stop": "limit cycle",
+    "means": {
+     "cl": 0.6158913002632761,
+     "cd": 0.013729573176196278,
+     "cm": -0.11252659546717021,
+     "ch": -0.023741864848880852,
+     "ch_f": -0.19226990605656766
+    },
+    "half_amplitudes": {
+     "cl": 0.00027804960691002467,
+     "cd": 2.9907306823713162e-05,
+     "cm": 0.00012797028599999954,
+     "ch": 2.7239204999999697e-05,
+     "ch_f": 0.00022059258696573159
+    },
+    "iterations": 4039,
+    "residual_drops": {
+     "Ux": 5.227607970942425,
+     "Uy": 4.110277488434034,
+     "p": 4.5551472119371015,
+     "k": 5.869108714455621,
+     "omega": 4.86364347329874
+    }
+   },
+   "urans": {
+    "stop": "settled",
+    "value": {
+     "cl": 0.6163828129015503,
+     "cd": 0.01367607619535653,
+     "cm": -0.11254629053839199,
+     "ch": -0.023751890233588,
+     "ch_f": -0.19235109512019402
+    },
+    "ptp": {
+     "cl": 5.60436360008687e-06,
+     "cd": 6.684744910350274e-06,
+     "cm": 5.1258159999983954e-06,
+     "ch": 1.120197999998629e-06,
+     "ch_f": 9.071754287021117e-06
+    },
+    "period": 0.006320000000000001,
+    "t_end": 0.2828,
+    "limit": 2.0,
+    "steps": 1414
+   },
+   "flags": [
+    "checkMesh: high aspect ratio 1279 (31 cells)",
+    "near separation (cf < 0.0005) on the flap from x = 0.9456",
+    "cd not verified"
+   ],
+   "wall": {
+    "ch_own": -0.023743004705996905,
+    "yplus_mean": 0.9428143568405823,
+    "yplus_max_away": 1.881862905,
+    "yplus_base_max": 2.295978457,
+    "reversed_x": null,
+    "near_separation_x": 0.9456414653,
+    "ch_forces": -0.023751429766,
+    "ch_error": 0.0003547180142879676,
+    "sampled": "urans",
+    "time": "0.2828"
+   },
+   "ch_error": 0.0003547180142879676,
+   "cost": {
+    "wall_s": 624.3538077119993,
+    "cells": 32287,
+    "iterations": 4039,
+    "urans_steps": 1414,
+    "urans_t_end": 0.2828
+   },
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "ch": -0.025170501934769853,
+    "ch_f": -0.20383950768816633,
+    "at_cl": 0.6163828129015503,
+    "causes": [
+     "outside"
+    ],
+    "outside": [
+     "reynolds"
+    ],
+    "re_axis": [
+     1048576.0000000007,
+     16777215.999999985
+    ],
+    "flap_axis_deg": [
+     -10.0,
+     14.999999999999996
+    ]
+   },
+   "xfoil": {
+    "ch": -0.025216,
+    "ch_f": -0.20420796689654094,
+    "cl": 0.6371,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "4dfa2b09cd5cae42",
+   "groups": [
+    "poc grid"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1000000.0,
+    "f": 0.70710678,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.025216,
+    "ch_f": -0.20420796689654094,
+    "cl": 0.6371,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "f5c59707786a0ea7",
+   "groups": [
+    "poc flap"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 5.0,
+    "alpha_deg": 0.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.028902,
+    "ch_f": -0.23405848109310862,
+    "cl": 0.721,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  },
+  {
+   "key": "09cd829b2e4579f3",
+   "groups": [
+    "poc flap"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 10.0,
+    "alpha_deg": 0.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   },
+   "kept": false,
+   "table": {
+    "state": "kept",
+    "key": "b138a94c547b9ebe",
+    "store": "/home/denis/claude-scratch/2026-12-07/poc-store",
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "ch": -0.035061,
+    "ch_f": -0.28393621222079723,
+    "cl": 0.9295,
+    "causes": [],
+    "killed": "",
+    "version": "XFOIL Version 6.99"
+   }
+  }
+ ],
+ "slopes": {
+  "naca0009 0.85 1.43e+06": {
+   "rans": {
+    "dch_f_dalpha": null,
+    "dch_f_ddelta": null,
+    "dcl_dalpha": null,
+    "dcl_ddelta": null,
+    "ch_f0": null,
+    "missing": "not run"
+   },
+   "xfoil": {
+    "dch_f_dalpha": -0.004044444444444443,
+    "dch_f_ddelta": -0.011355555555555551,
+    "dcl_dalpha": 0.11225,
+    "dcl_ddelta": 0.04985,
+    "ch_f0": -0.0
+   }
+  },
+  "naca0009 0.8 1.43e+06": {
+   "rans": {
+    "dch_f_dalpha": null,
+    "dch_f_ddelta": null,
+    "dcl_dalpha": null,
+    "dcl_ddelta": null,
+    "ch_f0": null,
+    "missing": "not run"
+   },
+   "xfoil": {
+    "dch_f_dalpha": -0.005212500000000003,
+    "dch_f_ddelta": -0.012368750000000006,
+    "dcl_dalpha": 0.11225,
+    "dcl_ddelta": 0.0584,
+    "ch_f0": -0.0
+   }
+  },
+  "naca0009 0.7 1.43e+06": {
+   "rans": {
+    "dch_f_dalpha": null,
+    "dch_f_ddelta": null,
+    "dcl_dalpha": null,
+    "dcl_ddelta": null,
+    "ch_f0": null,
+    "missing": "not run"
+   },
+   "xfoil": {
+    "dch_f_dalpha": -0.007744444444444443,
+    "dch_f_ddelta": -0.013749999999999997,
+    "dcl_dalpha": 0.11225,
+    "dcl_ddelta": 0.0723,
+    "ch_f0": -0.0
+   }
+  },
+  "naca0009 0.6 1.43e+06": {
+   "rans": {
+    "dch_f_dalpha": null,
+    "dch_f_ddelta": null,
+    "dcl_dalpha": null,
+    "dcl_ddelta": null,
+    "ch_f0": null,
+    "missing": "not run"
+   },
+   "xfoil": {
+    "dch_f_dalpha": -0.010068749999999998,
+    "dch_f_ddelta": -0.015220312499999998,
+    "dcl_dalpha": 0.11225,
+    "dcl_ddelta": 0.0832,
+    "ch_f0": -0.0
+   }
+  },
+  "POC_fwd_cfdv7_260507 0.6486 1e+06": {
+   "rans": {
+    "dch_f_dalpha": null,
+    "dch_f_ddelta": null,
+    "dcl_dalpha": null,
+    "dcl_ddelta": null,
+    "ch_f0": null,
+    "missing": "not run"
+   },
+   "table": {
+    "dch_f_dalpha": null,
+    "dch_f_ddelta": null,
+    "dcl_dalpha": null,
+    "dcl_ddelta": null,
+    "ch_f0": null,
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "dch_f_dalpha": -0.007322932029909468,
+    "dch_f_ddelta": -0.011965310560344194,
+    "dcl_dalpha": 0.1118,
+    "dcl_ddelta": 0.07390000000000001,
+    "ch_f0": -0.19136398547609704
+   }
+  },
+  "POC_fwd_cfdv7_260507 0.6486 3e+06": {
+   "rans": {
+    "dch_f_dalpha": null,
+    "dch_f_ddelta": null,
+    "dcl_dalpha": null,
+    "dcl_ddelta": null,
+    "ch_f0": null,
+    "missing": "not run"
+   },
+   "table": {
+    "dch_f_dalpha": null,
+    "dch_f_ddelta": null,
+    "dcl_dalpha": null,
+    "dcl_ddelta": null,
+    "ch_f0": null,
+    "causes": [
+     "no RANS cl"
+    ]
+   },
+   "xfoil": {
+    "dch_f_dalpha": -0.007997119579248653,
+    "dch_f_ddelta": -0.013522218144253619,
+    "dcl_dalpha": 0.11485000000000001,
+    "dcl_ddelta": 0.07862499999999999,
+    "ch_f0": -0.20696950388542582
+   }
+  },
+  "YAN_Minipoc_v6 0.5948 6e+05": {
+   "rans": {
+    "dch_f_dalpha": null,
+    "dch_f_ddelta": null,
+    "dcl_dalpha": null,
+    "dcl_ddelta": null,
+    "ch_f0": null,
+    "missing": "not run"
+   },
+   "table": {
+    "dch_f_dalpha": null,
+    "dch_f_ddelta": null,
+    "dcl_dalpha": null,
+    "dcl_ddelta": null,
+    "ch_f0": null,
+    "causes": [
+     "no table"
+    ]
+   },
+   "xfoil": {
+    "dch_f_dalpha": -0.011282863738818844,
+    "dch_f_ddelta": -0.015604154871176182,
+    "dcl_dalpha": 0.11857500000000001,
+    "dcl_ddelta": 0.08725000000000001,
+    "ch_f0": -0.25166419956167063
+   }
+  }
+ },
+ "owner_checks": [
+  "POC_fwd_cfdv7_260507 0.6486 1e+06",
+  "POC_fwd_cfdv7_260507 0.6486 3e+06",
+  "YAN_Minipoc_v6 0.5948 6e+05"
+ ],
+ "verification": {
+  "richardson_cl": {
+   "order": null,
+   "value": null,
+   "note": "Not all three grids have a value."
+  }
+ },
+ "poc_grid": {
+  "spread_ch_f": null,
+  "richardson_ch_f": {
+   "order": null,
+   "value": null,
+   "note": "Not all three grids have a value."
+  }
+ },
+ "bands": {
+  "B1": {
+   "status": "not run",
+   "items": [
+    {
+     "name": "flap chord 0.15: abs(flap slope / Toll - 1)",
+     "value": null,
+     "limit": 0.1,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.20: abs(flap slope / Toll - 1)",
+     "value": null,
+     "limit": 0.1,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.30: abs(flap slope / Toll - 1)",
+     "value": null,
+     "limit": 0.1,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.40: abs(flap slope / Toll - 1)",
+     "value": null,
+     "limit": 0.1,
+     "status": "not run"
+    }
+   ]
+  },
+  "B2": {
+   "status": "not run",
+   "items": [
+    {
+     "name": "flap chord 0.15: abs(incidence slope / Toll - 1)",
+     "value": null,
+     "limit": 0.15,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.20: abs(incidence slope / Toll - 1)",
+     "value": null,
+     "limit": 0.15,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.30: abs(incidence slope / Toll - 1)",
+     "value": null,
+     "limit": 0.15,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.40: abs(incidence slope / Toll - 1)",
+     "value": null,
+     "limit": 0.15,
+     "status": "not run"
+    }
+   ]
+  },
+  "B3": {
+   "status": "not run",
+   "items": [
+    {
+     "name": "ch_f of f = 1, 0.71, 0.5: (max - min) / abs(medium)",
+     "value": null,
+     "limit": 0.01,
+     "status": "not run"
+    }
+   ]
+  },
+  "B4": {
+   "status": "not run",
+   "items": [
+    {
+     "name": "incidence slope (ch_f at incidence 2): abs(60 c / 30 c - 1)",
+     "value": null,
+     "limit": 0.02,
+     "status": "not run"
+    },
+    {
+     "name": "flap slope (ch_f at flap 2): abs(60 c / 30 c - 1)",
+     "value": null,
+     "limit": 0.02,
+     "status": "not run"
+    }
+   ]
+  },
+  "B5": {
+   "status": "not run",
+   "items": [
+    {
+     "name": "naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 1.41 R 30",
+     "value": 0.0007092117095674381,
+     "limit": 0.001,
+     "status": "pass"
+    },
+    {
+     "name": "naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 0.707 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 0.5 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.8 incidence 2 flap 0 Re 1.43e+06 f 1 R 60",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.8 incidence 0 flap 2 Re 1.43e+06 f 1 R 60",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.85 incidence -2 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.85 incidence 0 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.85 incidence 2 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.85 incidence 0 flap -2 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.85 incidence 0 flap 2 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.8 incidence -2 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.8 incidence 0 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.8 incidence 0 flap -2 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.8 incidence 0 flap 2 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.7 incidence -2 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.7 incidence 0 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.7 incidence 2 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.7 incidence 0 flap -2 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.7 incidence 0 flap 2 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.6 incidence -2 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.6 incidence 0 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.6 incidence 2 flap 0 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.6 incidence 0 flap -2 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "naca0009 hinge 0.6 incidence 0 flap 2 Re 1.43e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence -2 flap 0 Re 1e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 0 Re 1e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 1e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap -2 Re 1e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 2 Re 1e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence -2 flap 0 Re 3e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 0 Re 3e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 3e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap -2 Re 3e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 2 Re 3e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "YAN_Minipoc_v6 hinge 0.5948 incidence -2 flap 0 Re 6e+05 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "YAN_Minipoc_v6 hinge 0.5948 incidence 0 flap 0 Re 6e+05 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "YAN_Minipoc_v6 hinge 0.5948 incidence 2 flap 0 Re 6e+05 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "YAN_Minipoc_v6 hinge 0.5948 incidence 0 flap -2 Re 6e+05 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "YAN_Minipoc_v6 hinge 0.5948 incidence 0 flap 2 Re 6e+05 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 1e+06 f 1.41 R 30",
+     "value": 0.0003547180142879676,
+     "limit": 0.001,
+     "status": "pass"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 2 flap 0 Re 1e+06 f 0.707 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 5 Re 1e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    },
+    {
+     "name": "POC_fwd_cfdv7_260507 hinge 0.6486 incidence 0 flap 10 Re 1e+06 f 1 R 30",
+     "value": null,
+     "limit": 0.001,
+     "status": "not run"
+    }
+   ]
+  },
+  "B6": {
+   "status": "not run",
+   "items": [
+    {
+     "name": "flap chord 0.15, incidence +-2: abs(cl(+) + cl(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.15, incidence +-2: abs(ch_f(+) + ch_f(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.15, flap +-2: abs(cl(+) + cl(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.15, flap +-2: abs(ch_f(+) + ch_f(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.20, incidence +-2: abs(cl(+) + cl(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.20, incidence +-2: abs(ch_f(+) + ch_f(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.20, flap +-2: abs(cl(+) + cl(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.20, flap +-2: abs(ch_f(+) + ch_f(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.30, incidence +-2: abs(cl(+) + cl(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.30, incidence +-2: abs(ch_f(+) + ch_f(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.30, flap +-2: abs(cl(+) + cl(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.30, flap +-2: abs(ch_f(+) + ch_f(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.40, incidence +-2: abs(cl(+) + cl(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.40, incidence +-2: abs(ch_f(+) + ch_f(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.40, flap +-2: abs(cl(+) + cl(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    },
+    {
+     "name": "flap chord 0.40, flap +-2: abs(ch_f(+) + ch_f(-))",
+     "value": null,
+     "limit": 1e-05,
+     "status": "not run"
+    }
+   ]
+  }
+ }
+}

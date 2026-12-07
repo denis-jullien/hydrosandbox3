@@ -1,0 +1,800 @@
+{
+ "maker": 1,
+ "openfoam": "OpenFOAM-v2412 (2412), build v2412",
+ "cases": [
+  {
+   "key": "9db2157abbd8e09c",
+   "groups": [
+    "verification grid"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.41421356,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "8ee9cf16b8c74b17",
+   "groups": [
+    "verification grid",
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "38d82802b0ba9e20",
+   "groups": [
+    "verification grid"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 0.70710678,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "94d041d5d2eaae15",
+   "groups": [
+    "verification grid"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 0.5,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "bcbb4ac2f982431d",
+   "groups": [
+    "verification radius"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 60.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "e10d6ecd46f4e402",
+   "groups": [
+    "verification radius"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 60.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "c478e680eca107cf",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.85,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "ee0bce68718a6fbc",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.85,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "8b4414339f706341",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.85,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "d139160bd2ec562a",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.85,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "82cff7d90afd7618",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.85,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "b72679eda80770bb",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "66d27a0dabef9450",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "7bf0ea14767460fd",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "69bd258cd2958cdf",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.8,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "c7d358da48c0feb0",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.7,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "4aecf23eef8a0594",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.7,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "f914109c80823a58",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.7,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "0d916a42e7e16f9e",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.7,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "4caf5447525556cb",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.7,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "ef5ae33c82c8463f",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.6,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "beaaed84bda6062c",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.6,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "29e30cbb3ea6f378",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.6,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "e202ce7d9032ad81",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.6,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "a5030a191010819f",
+   "groups": [
+    "validation"
+   ],
+   "case": {
+    "name": "naca0009",
+    "airfoil": "naca0009",
+    "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+    "hinge": 0.6,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1430000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "b3b363fa404f71c1",
+   "groups": [
+    "poc 1e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "60bd9feb82616e52",
+   "groups": [
+    "poc 1e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "6f4f4f7147bc6fbe",
+   "groups": [
+    "poc 1e+06",
+    "poc grid"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "c554ded87c4668af",
+   "groups": [
+    "poc 1e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "31085ecaf88020a8",
+   "groups": [
+    "poc 1e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "baef45ae8dee6dbf",
+   "groups": [
+    "poc 3e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 3000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "91f034fbbd732eb9",
+   "groups": [
+    "poc 3e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 3000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "bbb854ddaa271486",
+   "groups": [
+    "poc 3e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 3000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "89e27de1ee531fcc",
+   "groups": [
+    "poc 3e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 3000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "519e0336a455b540",
+   "groups": [
+    "poc 3e+06"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 3000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "51080719a84d6bdf",
+   "groups": [
+    "minipoc 6e+05"
+   ],
+   "case": {
+    "name": "YAN_Minipoc_v6",
+    "airfoil": "YAN_Minipoc_v6",
+    "airfoil_sha256": "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542",
+    "hinge": 0.5948,
+    "flap_deg": 0.0,
+    "alpha_deg": -2.0,
+    "re": 600000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "b5e8ca64831dcb68",
+   "groups": [
+    "minipoc 6e+05"
+   ],
+   "case": {
+    "name": "YAN_Minipoc_v6",
+    "airfoil": "YAN_Minipoc_v6",
+    "airfoil_sha256": "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542",
+    "hinge": 0.5948,
+    "flap_deg": 0.0,
+    "alpha_deg": 0.0,
+    "re": 600000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "32aef6bb777c1c1a",
+   "groups": [
+    "minipoc 6e+05"
+   ],
+   "case": {
+    "name": "YAN_Minipoc_v6",
+    "airfoil": "YAN_Minipoc_v6",
+    "airfoil_sha256": "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542",
+    "hinge": 0.5948,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 600000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "07e9afc5c4384565",
+   "groups": [
+    "minipoc 6e+05"
+   ],
+   "case": {
+    "name": "YAN_Minipoc_v6",
+    "airfoil": "YAN_Minipoc_v6",
+    "airfoil_sha256": "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542",
+    "hinge": 0.5948,
+    "flap_deg": -2.0,
+    "alpha_deg": 0.0,
+    "re": 600000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "c1427e53b9428543",
+   "groups": [
+    "minipoc 6e+05"
+   ],
+   "case": {
+    "name": "YAN_Minipoc_v6",
+    "airfoil": "YAN_Minipoc_v6",
+    "airfoil_sha256": "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542",
+    "hinge": 0.5948,
+    "flap_deg": 2.0,
+    "alpha_deg": 0.0,
+    "re": 600000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "d61fde7b40365685",
+   "groups": [
+    "poc grid"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1000000.0,
+    "f": 1.41421356,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "4dfa2b09cd5cae42",
+   "groups": [
+    "poc grid"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 0.0,
+    "alpha_deg": 2.0,
+    "re": 1000000.0,
+    "f": 0.70710678,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "f5c59707786a0ea7",
+   "groups": [
+    "poc flap"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 5.0,
+    "alpha_deg": 0.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  },
+  {
+   "key": "09cd829b2e4579f3",
+   "groups": [
+    "poc flap"
+   ],
+   "case": {
+    "name": "POC_fwd_cfdv7_260507",
+    "airfoil": "POC_fwd_cfdv7_260507",
+    "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+    "hinge": 0.6486,
+    "flap_deg": 10.0,
+    "alpha_deg": 0.0,
+    "re": 1000000.0,
+    "f": 1.0,
+    "radius_c": 30.0,
+    "urans_limit": 2.0
+   }
+  }
+ ]
+}

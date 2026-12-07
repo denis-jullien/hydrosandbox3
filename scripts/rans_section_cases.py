@@ -1,0 +1,231 @@
+"""The cases of the RANS section record (spec section 6) and the command that runs them.
+
+    pixi run -e cfd python scripts/rans_section_cases.py --work FOLDER [--only KEY ...]
+        [--cores 12] [--list]
+
+The command writes `tests/validation/data/rans_section/cases.json` (the key, the values and the
+groups of each case of `RECORD_CASES`). Then it runs each case that has no kept result with its
+current key, and copies each `result.json` to `tests/validation/data/rans_section/<key>.json`.
+A kept result with a key that is not in `cases.json` is old: the command deletes it.
+
+- `--work`: the folder of the case folders (outside the repository, about 20 MB a case). Each
+  set of cases to run gets its own task folder `task-<digest of the keys>` in it, so a run that
+  stops can start again: `attach` finds the cases that are finished.
+- `--only KEY`: run only this case (give it one time or more).
+- `--list`: write `cases.json`, print the cases, and run nothing.
+
+All OpenFOAM processes run in one systemd user slice with a memory cap (`hydrosandbox_cfd.Local`).
+`scripts/rans_section_record.py` then writes the record from the kept results and runs no CFD.
+"""
+
+import argparse
+import hashlib
+import json
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+import aerosandbox as asb  # pyright: ignore[reportMissingImports]
+import numpy as np
+from hydrosandbox_cfd import (  # pyright: ignore[reportMissingImports]
+    CaseResult,
+    Local,
+    SectionCase,
+    hinge_points,
+    submit,
+)
+from hydrosandbox_cfd.__main__ import part_jobs  # pyright: ignore[reportMissingImports]
+from hydrosandbox_cfd.foam import openfoam_version  # pyright: ignore[reportMissingImports]
+
+import hydrosandbox as hs
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "tests" / "validation" / "data" / "rans_section"
+CASES_FILE = "cases.json"
+RECORD_FILE = "record.json"
+POC_FILE = ROOT / "vessels" / "poc" / "poc.py"
+MINIPOC_FILE = ROOT / "vessels" / "minipoc" / "minipoc.py"
+PART = "front_foil"
+"""The part with the flap of the two craft files."""
+
+RE_TOLL = 1.43e6
+"""The Reynolds number of the Toll check (`grumman1965`; the XFOIL check of the flap hinge load)."""
+HINGE_TOLL = 0.80
+"""The hinge of the verification cases (flap chord 0.20)."""
+TOLL_HINGES = (0.85, 0.80, 0.70, 0.60)
+"""The hinges of the validation: flap chords 0.15, 0.20, 0.30 and 0.40."""
+GRIDS = (1.41421356, 1.0, 0.70710678, 0.5)
+"""The grid factors of the verification (spec 6, item 1). 1 is the medium grid."""
+POC_GRIDS = (1.41421356, 1.0, 0.70710678)
+"""The three grids of the POC grid study (spec 6, item 4)."""
+RADIUS_FAR = 60.0
+"""The far-field radius of the domain check, chords (the default is 30)."""
+POC_RES = (1e6, 3e6)
+MINIPOC_RE = 6e5
+POC_FLAPS = (5.0, 10.0)
+"""The flap angles of the POC at incidence 0 (spec 6, item 6), degrees."""
+
+
+def naca0009() -> hs.Airfoil:
+    """The NACA 0009 of the Toll check: the aerosandbox points with 120 points on each side
+    (blunt trailing edge, gap 0.00189 c), as the XFOIL check and `cfd/tests/conftest.py`."""
+    shape = asb.Airfoil("naca0009").repanel(n_points_per_side=120)
+    return hs.Airfoil.from_points("naca0009", np.asarray(shape.coordinates, float))
+
+
+def owner_section(craft_file: Path) -> tuple[hs.Airfoil, float]:
+    """The airfoil and the hinge of the one hinged table of the front foil of a craft file: the
+    section of the XFOIL table (`hydrosandbox_cfd.__main__.part_jobs`)."""
+    jobs = part_jobs(craft_file, PART)
+    if len(jobs) != 1:
+        raise SystemExit(f"{craft_file}: the part {PART!r} reads {len(jobs)} hinged tables; "
+                         "the record expects one")
+    hinge = jobs[0].hinge_x_over_c
+    assert hinge is not None
+    return jobs[0].airfoil, float(hinge)
+
+
+def record_groups() -> list[tuple[str, SectionCase]]:
+    """Each case of the record with its group, in the order of spec section 6. A case can be in
+    two groups (the medium grid of the verification is a validation point)."""
+    naca = naca0009()
+    poc, poc_hinge = owner_section(POC_FILE)
+    minipoc, minipoc_hinge = owner_section(MINIPOC_FILE)
+    out: list[tuple[str, SectionCase]] = []
+    for f in GRIDS:
+        out.append(("verification grid", SectionCase(naca, hinge=HINGE_TOLL, flap_deg=0.0,
+                                                     alpha_deg=2.0, re=RE_TOLL, f=f)))
+    for alpha, flap in ((2.0, 0.0), (0.0, 2.0)):
+        out.append(("verification radius",
+                    SectionCase(naca, hinge=HINGE_TOLL, flap_deg=flap, alpha_deg=alpha,
+                                re=RE_TOLL, radius_c=RADIUS_FAR)))
+    for hinge in TOLL_HINGES:
+        out += [("validation", case) for case in hinge_points(naca, hinge, RE_TOLL)]
+    for re in POC_RES:
+        out += [(f"poc {re:.0e}", case) for case in hinge_points(poc, poc_hinge, re)]
+    out += [(f"minipoc {MINIPOC_RE:.0e}", case)
+            for case in hinge_points(minipoc, minipoc_hinge, MINIPOC_RE)]
+    for f in POC_GRIDS:
+        out.append(("poc grid", SectionCase(poc, hinge=poc_hinge, flap_deg=0.0, alpha_deg=2.0,
+                                            re=POC_RES[0], f=f)))
+    for flap in POC_FLAPS:
+        out.append(("poc flap", SectionCase(poc, hinge=poc_hinge, flap_deg=flap, alpha_deg=0.0,
+                                            re=POC_RES[0])))
+    return out
+
+
+def unique_cases(groups: Sequence[tuple[str, SectionCase]],
+                 openfoam: str) -> list[tuple[SectionCase, str, list[str]]]:
+    """The cases with no repeat (one key, one case), each with its key and its groups."""
+    found: dict[str, tuple[SectionCase, list[str]]] = {}
+    for group, case in groups:
+        key = case.key_of(maker=_maker(), openfoam=openfoam)
+        if key not in found:
+            found[key] = (case, [])
+        if group not in found[key][1]:
+            found[key][1].append(group)
+    return [(case, key, names) for key, (case, names) in found.items()]
+
+
+def _maker() -> int:
+    import hydrosandbox_cfd  # pyright: ignore[reportMissingImports]
+
+    return int(hydrosandbox_cfd.MAKER_VERSION)
+
+
+def write_cases(entries: Sequence[tuple[SectionCase, str, list[str]]], openfoam: str,
+                data: Path) -> Path:
+    """Write `cases.json`: the maker version, the OpenFOAM version and, for each case, its key,
+    its values (`SectionCase.as_dict`) and its groups."""
+    doc = {"maker": _maker(), "openfoam": openfoam,
+           "cases": [{"key": key, "groups": groups, "case": case.as_dict()}
+                     for case, key, groups in entries]}
+    data.mkdir(parents=True, exist_ok=True)
+    path = data / CASES_FILE
+    path.write_text(json.dumps(doc, indent=1) + "\n")
+    return path
+
+
+def kept_key(path: Path) -> str | None:
+    """The key in a kept result, or None when the file does not read."""
+    try:
+        return str(json.loads(path.read_text())["key"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def task_folder(work: Path, keys: Sequence[str]) -> Path:
+    """The task folder of a set of cases: one folder for each set, so `submit` never sees a task
+    of other cases, and a set that stops is found again."""
+    digest = hashlib.sha256(" ".join(sorted(keys)).encode()).hexdigest()[:12]
+    return work / f"task-{digest}"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
+    parser.add_argument("--work", type=Path, help="the folder of the case folders "
+                        "(outside the repository)")
+    parser.add_argument("--only", action="append", default=[], metavar="KEY",
+                        help="run only this case (give it one time or more)")
+    parser.add_argument("--cores", type=int, default=12, help="cases at the same time, 1 to 12")
+    parser.add_argument("--list", action="store_true",
+                        help="write cases.json, print the cases and run nothing")
+    parser.add_argument("--data", type=Path, default=DATA, help="the folder of the kept results")
+    args = parser.parse_args(argv)
+
+    openfoam = openfoam_version()
+    entries = unique_cases(record_groups(), openfoam)
+    path = write_cases(entries, openfoam, args.data)
+    keys = [key for _, key, _ in entries]
+    print(f"{len(entries)} cases, {path}")
+
+    old = [p for p in sorted(args.data.glob("*.json"))
+           if p.name not in (CASES_FILE, RECORD_FILE) and p.stem not in keys]
+    for p in old:
+        print(f"old result deleted: {p.name} (its key is not in {CASES_FILE})")
+        p.unlink()
+    kept = {key for key in keys if kept_key(args.data / f"{key}.json") == key}
+
+    for i, (case, key, groups) in enumerate(entries):
+        state = "kept" if key in kept else "to run"
+        print(f"{i:2d} {key} {state:6s} {case.label} hinge {case.hinge:g} incidence "
+              f"{case.alpha_deg:g} flap {case.flap_deg:g} Re {case.re:.3g} f {case.f:.4g} "
+              f"radius {case.radius_c:g} ({', '.join(groups)})")
+    if args.list:
+        return 0
+    unknown = sorted(set(args.only) - set(keys))
+    if unknown:
+        print(f"--only: no case has the key {', '.join(unknown)}", file=sys.stderr)
+        return 2
+    if args.work is None:
+        print("give --work FOLDER (outside the repository)", file=sys.stderr)
+        return 2
+    todo = [(case, key) for case, key, _ in entries
+            if key not in kept and (not args.only or key in args.only)]
+    if not todo:
+        print("all cases to run have a kept result")
+        return 0
+
+    folder = task_folder(args.work.expanduser().resolve(), [key for _, key in todo])
+    print(f"{len(todo)} cases to run in {folder}", flush=True)
+    task = submit([case for case, _ in todo], on=Local(cores=args.cores), work=folder)
+    try:
+        task.wait()
+    finally:
+        # Each case with a result is kept, also when another case failed or the run stopped.
+        failed = 0
+        for case, outcome in zip(task.cases, task.outcomes(), strict=True):
+            if isinstance(outcome, CaseResult):
+                (args.data / f"{outcome.key}.json").write_text(outcome.to_json() + "\n")
+                value = "no value" if outcome.value is None else f"ch_f {outcome.value.ch_f:.6g}"
+                print(f"kept {outcome.key}: {outcome.convergence}, {value}, "
+                      f"{outcome.wall_s:.0f} s")
+            else:
+                failed += 1
+                print(f"no result: {case.label} incidence {case.alpha_deg:g} flap "
+                      f"{case.flap_deg:g}: {outcome.reason}", file=sys.stderr)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
