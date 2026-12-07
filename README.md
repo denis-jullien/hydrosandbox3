@@ -1950,10 +1950,15 @@ edge, and the mean angle over the last 20 % of the chord.
   0015 (19.8 degrees at the edge) 2.11 and 1.33; the NACA 23012 (cambered; its angle is not in a
   record) 1.06 and 1.30. The mean over the last 20 % of these sections is not in a record.
 - So the error goes both ways: too high on the NACA 0015, too low on the Goettingen 409 tail.
-- No check covers a section whose two angles differ much, as the POC front foil (10.5 degrees at
-  the edge, 17.9 over the last 20 %). For such a section give the two values: the error at the
-  angle at the edge (as the 8.08 % tails: 1.10 to 1.20) and at the mean angle (as the
-  Goettingen 409 tail: 0.35 to 0.45). Take the difference as the uncertainty.
+- No measurement covers a section whose two angles differ much, as the POC front foil (10.5
+  degrees at the edge, 17.9 over the last 20 %), or the MiniPOC front foil. The 2-D RANS record
+  `docs/validation/rans_section.md` (section 3) runs these two sections on the exact table
+  geometry. Its slopes are 7 to 15 % lower than those of the table, and its value at incidence 0
+  and flap 0 is 6 to 9 % lower (Reynolds 6e5 to 3e6). RANS is not a measurement: on the four
+  NACA 0009 flaps its flap slope is within 7.3 % of Toll's slope. For these two sections use
+  `section_nm` (the XFOIL table) and take 15 % as the uncertainty of the hinge value (decision of
+  2026-12-07). The value at incidence 0 and flap 0 (from the camber) has no measurement in the
+  corpus (`grumman1965` 3.3.4.1).
 - A sharp nose (tail 4 of the report: 3.01 % thick at 5 % of the chord): XFOIL fails at most
   points. The table then has many empty cells (17 of 33) and short branches, the build gives a
   note for the empty cells, and `section_nm` comes from borrowed cells and the end values of

@@ -938,3 +938,20 @@ Left by ruling or by the build:
   repository (`~/claude-scratch/2026-12-06/tails-task6/`, `tails-wave-b/`, `task2/`).
 - `docs/validation/stage3.json` holds digests of the old hinged tables (item 9).
 - The cost of R3 is not measured; the MiniPOC step time is not measured.
+
+### Decided by Denis (2026-12-07, "ok 1 as recommended")
+
+- Items 2 and 4 of "For Denis first" (which value on the crafts, the part from the camber): the
+  crafts use the XFOIL table value (`section_nm`) with a stated uncertainty of 15 % on the POC
+  and MiniPOC front sections. The source of the band: the 2-D RANS record
+  `docs/validation/rans_section.md` (section 3, measured on the exact table geometry): RANS
+  slopes 7 to 15 % lower than the table, the value at incidence 0 and flap 0 6 to 9 % lower.
+- No correction factor from RANS: the corpus gives no basis for one. `hariharan1996` says the
+  hinge moment is "probably the most difficult quantity to predict accurately since it is
+  sensitive to viscous effects" (they inferred a hinge moment effectiveness of 68 % from their
+  own measurements); `grumman1965` 3.3.4.1 has no experience for the part at incidence 0 and
+  flap 0. RANS is not a measurement either (its NACA 0009 flap slopes are within 7.3 % of Toll).
+- On these sections the table value is larger than the RANS value; if RANS is nearer the truth,
+  the table is on the safe side for the actuator load. The README states the band.
+- The CFD work is set aside for now (Denis, 2026-12-07).
+
