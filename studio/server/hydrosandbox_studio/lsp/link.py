@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -38,6 +40,7 @@ from websockets.sync.client import ClientConnection, connect
 
 from hydrosandbox_studio import registry
 from hydrosandbox_studio.protocol import PROTOCOL
+from hydrosandbox_studio.worker import DEFAULT_LIMIT
 
 ALONE_S = 10.0
 """The default time after which a studio server that a link started ends when it is alone."""
@@ -53,6 +56,10 @@ process is ready, after at most 20 s. A page that does not read can hold the ses
 to `PAGE_SEND_S`, 30 s, for each such page): then this limit can end the link first."""
 CLOSE_S = 2.0
 """The time limit of the close of the websocket."""
+SERVER_GB = 2
+"""The memory of the server process itself, in GB, on top of the worker limit. Until measured,
+Task 6 of the plan "craft decisions of 2026-12-07"."""
+NO_CAP_LINE = "hs lsp: no memory cap: systemd-run is not available\n"
 
 
 class LinkError(Exception):
@@ -190,11 +197,25 @@ def _message(data: str | bytes) -> dict[str, Any] | None:
     return found if isinstance(found, dict) else None
 
 
+def scope_prefix(memory_gb: float) -> list[str]:
+    """The `systemd-run` words that put a server in a scope with a hard memory cap: the worker
+    limit `memory_gb` plus `SERVER_GB`, in whole GB rounded up. No swap. `systemd-run --scope`
+    runs the command in place, so the process id stays the id of the server. The list is empty
+    when `systemd-run` is not on the path or `XDG_RUNTIME_DIR` is not set (no user manager)."""
+    if shutil.which("systemd-run") is None or not os.environ.get("XDG_RUNTIME_DIR"):
+        return []
+    cap_gb = math.ceil(memory_gb + SERVER_GB)
+    return ["systemd-run", "--user", "--scope", "-q", "-p", f"MemoryMax={cap_gb}G",
+            "-p", "MemorySwapMax=0"]
+
+
 def _start(craft_file: Path, kept: Path | None, alone_s: float) -> registry.Entry:
     """Start a studio server of `craft_file` with no window; give its entry when it is there.
     A server that ends first, or that has no entry after `START_WAIT_S`, raises `LinkError`
     (the second is ended)."""
-    command = [sys.executable, "-m", "hydrosandbox_studio", str(craft_file), "--no-open",
+    # No `--memory-gb` is given: the server uses its default worker limit.
+    prefix = scope_prefix(DEFAULT_LIMIT / 2**30)
+    command = [*prefix, sys.executable, "-m", "hydrosandbox_studio", str(craft_file), "--no-open",
                "--alone-s", f"{alone_s:g}", *([] if kept is None else ["--kept", str(kept)])]
     log = registry.log_path(craft_file)
     # One log for each craft file, made new at each start (inside the lock, with no server of
@@ -202,6 +223,8 @@ def _start(craft_file: Path, kept: Path | None, alone_s: float) -> registry.Entr
     # user put in place of the log is not followed.
     handle = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     try:
+        if not prefix:
+            os.write(handle, NO_CAP_LINE.encode())
         child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=handle, start_new_session=True, close_fds=True)
     finally:
