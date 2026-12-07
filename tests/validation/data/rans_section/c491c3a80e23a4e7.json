@@ -1,0 +1,99 @@
+{
+ "key": "c491c3a80e23a4e7",
+ "case": {
+  "name": "POC_fwd_cfdv7_260507",
+  "airfoil": "POC_fwd_cfdv7_260507",
+  "airfoil_sha256": "399ea5afebdab560a8c12ce589ac4acf856c188363e33a57f6e2a8bc1bc205e0",
+  "hinge": 0.6486,
+  "flap_deg": 0.0,
+  "alpha_deg": 0.0,
+  "re": 1000000.0,
+  "f": 1.0,
+  "radius_c": 30.0,
+  "urans_limit": 2.0
+ },
+ "mesh": {
+  "n_cells": 64070,
+  "n_cells_plan": 64070,
+  "hte": 0.00020000320000000002,
+  "base_cells": 35,
+  "layer": {
+   "n_normal": 80,
+   "n_inner": 41,
+   "first_cell": 2.977746824845508e-05,
+   "growth": 1.161862632691994,
+   "inner_height": 0.08613124187263767
+  },
+  "check_mesh": {
+   "cells": 64070,
+   "max_non_orthogonality": 82.05875012,
+   "mean_non_orthogonality": 9.569407722,
+   "max_skewness": 0.7880466476,
+   "max_aspect_ratio": 1319.323598,
+   "ok": false
+  }
+ },
+ "steady": {
+  "class": "converged",
+  "stop": "converged",
+  "converged": true,
+  "means": {
+   "cl": 0.39955172196,
+   "cd": 0.0125394897998,
+   "cm": -0.110532560646,
+   "ch": -0.022080873696,
+   "ch_f": -0.17881862011260588
+  },
+  "half_amplitudes": {
+   "cl": 4.186739999995082e-06,
+   "cd": 1.4102450000049588e-07,
+   "cm": 1.063911000000195e-06,
+   "ch": 2.7158599999986544e-07,
+   "ch_f": 2.1993981954987474e-06
+  },
+  "residual_drops": {
+   "Ux": 7.627887771344674,
+   "Uy": 7.129797828587315,
+   "p": 7.308870079013739,
+   "k": 6.574592767735277,
+   "omega": 6.659029110196738
+  },
+  "iterations": 2900,
+  "wall_s": 2512.209660943001
+ },
+ "urans": null,
+ "value": {
+  "cl": 0.39955172196,
+  "cd": 0.0125394897998,
+  "cm": -0.110532560646,
+  "ch": -0.022080873696,
+  "ch_f": -0.17881862011260588
+ },
+ "health": {
+  "wall": {
+   "ch_own": -0.022076953730299886,
+   "yplus_mean": 0.6597498549617274,
+   "yplus_max_away": 1.203561501,
+   "yplus_base_max": 1.555545308,
+   "reversed_x": null,
+   "near_separation_x": 0.9684698064,
+   "ch_forces": -0.022080873696,
+   "ch_error": 0.0001775276537551713,
+   "sampled": ".",
+   "time": "2900"
+  },
+  "flags": [
+   "checkMesh: high aspect ratio 1319 (66 cells)",
+   "near separation (cf < 0.0005) on the flap from x = 0.9685",
+   "cd not verified"
+  ]
+ },
+ "wall_s": 2521.7891677859952,
+ "openfoam": "OpenFOAM-v2412 (2412), build v2412",
+ "views": {
+  "field": "views/field.vtp",
+  "streamlines": "views/streamlines.vtp",
+  "wall": "views/wall.json",
+  "history": "views/history.json"
+ }
+}

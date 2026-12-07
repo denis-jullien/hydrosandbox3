@@ -1,0 +1,119 @@
+{
+ "key": "dd27f18a96433915",
+ "case": {
+  "name": "naca0009",
+  "airfoil": "naca0009",
+  "airfoil_sha256": "c68031e9b045e88b877641f587a97142ea3329ddaab89a443de84f46cc69cb83",
+  "hinge": 0.85,
+  "flap_deg": -2.0,
+  "alpha_deg": 0.0,
+  "re": 1430000.0,
+  "f": 1.0,
+  "radius_c": 30.0,
+  "urans_limit": 2.0
+ },
+ "mesh": {
+  "n_cells": 66928,
+  "n_cells_plan": 66928,
+  "hte": 9.449999999999853e-05,
+  "base_cells": 30,
+  "layer": {
+   "n_normal": 82,
+   "n_inner": 43,
+   "first_cell": 2.1622981216676206e-05,
+   "growth": 1.1621723591250714,
+   "inner_height": 0.08528912091576696
+  },
+  "check_mesh": {
+   "cells": 66928,
+   "max_non_orthogonality": 86.01496848,
+   "mean_non_orthogonality": 9.110828215,
+   "max_skewness": 0.8139489383,
+   "max_aspect_ratio": 2302.018982,
+   "ok": false
+  }
+ },
+ "steady": {
+  "class": "settled by URANS",
+  "stop": "limit cycle",
+  "converged": false,
+  "means": {
+   "cl": -0.09594450619189451,
+   "cd": 0.00927660762091138,
+   "cm": 0.018722057499938084,
+   "ch": 0.00048323261614904275,
+   "ch_f": 0.021477005162179673
+  },
+  "half_amplitudes": {
+   "cl": 0.00014861763199999767,
+   "cd": 4.770055699999595e-06,
+   "cm": 8.845608780000055e-05,
+   "ch": 1.1470255239999977e-05,
+   "ch_f": 0.0005097891217777772
+  },
+  "residual_drops": {
+   "Ux": 6.395345276953247,
+   "Uy": 4.711854576450567,
+   "p": 4.8080130068216995,
+   "k": 6.548339895460939,
+   "omega": 5.1166649302982155
+  },
+  "iterations": 4000,
+  "wall_s": 2995.848742356
+ },
+ "urans": {
+  "stop": "settled",
+  "value": {
+   "cl": -0.096123846602816,
+   "cd": 0.009279532176009202,
+   "cm": 0.0187835969266124,
+   "ch": 0.00048843429509884,
+   "ch_f": 0.02170819089328177
+  },
+  "ptp": {
+   "cl": 0.0011888003700000066,
+   "cd": 1.9195760799999018e-05,
+   "cm": 0.0005947756321999995,
+   "ch": 5.8509897720000054e-05,
+   "ch_f": 0.0026004398986666684
+  },
+  "period": 0.024866666666666665,
+  "t_end": 0.26,
+  "limit": 2.0,
+  "steps": 1300,
+  "wall_s": 2008.5313280370028
+ },
+ "value": {
+  "cl": -0.096123846602816,
+  "cd": 0.009279532176009202,
+  "cm": 0.0187835969266124,
+  "ch": 0.00048843429509884,
+  "ch_f": 0.02170819089328177
+ },
+ "health": {
+  "wall": {
+   "ch_own": 0.0005172079130189623,
+   "yplus_mean": 0.6690996182788468,
+   "yplus_max_away": 1.270718929,
+   "yplus_base_max": 1.477384574,
+   "reversed_x": null,
+   "near_separation_x": null,
+   "ch_forces": 0.0005175315675,
+   "ch_error": 0.0006253811387799343,
+   "sampled": "urans",
+   "time": "0.26"
+  },
+  "flags": [
+   "checkMesh: high aspect ratio 2302 (436 cells)",
+   "cd not verified"
+  ]
+ },
+ "wall_s": 5013.0855891470055,
+ "openfoam": "OpenFOAM-v2412 (2412), build v2412",
+ "views": {
+  "field": "views/field.vtp",
+  "streamlines": "views/streamlines.vtp",
+  "wall": "views/wall.json",
+  "history": "views/history.json"
+ }
+}

@@ -1,0 +1,98 @@
+{
+ "key": "c980e9a8ca1caffc",
+ "case": {
+  "name": "YAN_Minipoc_v6",
+  "airfoil": "YAN_Minipoc_v6",
+  "airfoil_sha256": "b3568068f9529ed6bc74d829760ebccea3f1e25409df658c8f322abbafab2542",
+  "hinge": 0.5948,
+  "flap_deg": 0.0,
+  "alpha_deg": -2.0,
+  "re": 600000.0,
+  "f": 1.0,
+  "radius_c": 30.0,
+  "urans_limit": 2.0
+ },
+ "mesh": {
+  "n_cells": 59478,
+  "n_cells_plan": 59478,
+  "hte": 0.0005,
+  "base_cells": 40,
+  "layer": {
+   "n_normal": 77,
+   "n_inner": 38,
+   "first_cell": 4.711510366462977e-05,
+   "growth": 1.1617167876967875,
+   "inner_height": 0.08644779951171579
+  },
+  "check_mesh": {
+   "cells": 59478,
+   "max_non_orthogonality": 68.30013071,
+   "mean_non_orthogonality": 10.38960104,
+   "max_skewness": 0.825335964,
+   "max_aspect_ratio": 660.7681842,
+   "ok": true
+  }
+ },
+ "steady": {
+  "class": "converged",
+  "stop": "converged",
+  "converged": true,
+  "means": {
+   "cl": 0.16921302531389865,
+   "cd": 0.013695971175024451,
+   "cm": -0.117123825518,
+   "ch": -0.033753389742,
+   "ch_f": -0.20557889186625203
+  },
+  "half_amplitudes": {
+   "cl": 2.943816991188286e-06,
+   "cd": 5.265369244665183e-07,
+   "cm": 1.7009850000054838e-06,
+   "ch": 7.81108999998309e-07,
+   "ch_f": 4.757433960680957e-06
+  },
+  "residual_drops": {
+   "Ux": 8.560537155979175,
+   "Uy": 7.485030885663856,
+   "p": 7.265481197005793,
+   "k": 8.946003065269153,
+   "omega": 6.8605305223256545
+  },
+  "iterations": 3600,
+  "wall_s": 2795.4687601449987
+ },
+ "urans": null,
+ "value": {
+  "cl": 0.16921302531389865,
+  "cd": 0.013695971175024451,
+  "cm": -0.117123825518,
+  "ch": -0.033753389742,
+  "ch_f": -0.20557889186625203
+ },
+ "health": {
+  "wall": {
+   "ch_own": -0.033746371143398374,
+   "yplus_mean": 0.6419297721357357,
+   "yplus_max_away": 1.243480844,
+   "yplus_base_max": 2.105909798,
+   "reversed_x": null,
+   "near_separation_x": 0.7557600037,
+   "ch_forces": -0.033753389742,
+   "ch_error": 0.00020793759249876904,
+   "sampled": ".",
+   "time": "3600"
+  },
+  "flags": [
+   "near separation (cf < 0.0005) on the flap from x = 0.7558",
+   "cd not verified"
+  ]
+ },
+ "wall_s": 2805.0819706630064,
+ "openfoam": "OpenFOAM-v2412 (2412), build v2412",
+ "views": {
+  "field": "views/field.vtp",
+  "streamlines": "views/streamlines.vtp",
+  "wall": "views/wall.json",
+  "history": "views/history.json"
+ }
+}
