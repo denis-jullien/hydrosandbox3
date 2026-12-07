@@ -384,3 +384,38 @@ def test_the_command_exits_1_when_a_case_has_no_value(tmp_path, capsys):
     assert check["slopes"] is None
     assert "simpleFoam failed" in check["cases"][4]["error"]
     assert check["cases"][4]["value"] is None
+
+
+def test_the_reason_of_a_failed_case_holds_no_path_of_this_machine(tmp_path):
+    def runner(case, folder, scope):
+        raise foam.OpenFoamFailed(f"simpleFoam failed with code 1 in {Path.home()}/w/c "
+                                  "(see log.simpleFoam)")
+    made = submit(cases(1), on=Local(cores=1), work=tmp_path / "w", runner=runner,
+                  scope=FakeScope)
+    made.wait()
+    (found,) = made.outcomes()
+    assert isinstance(found, CaseFailed)
+    assert "in ~/w/c" in found.reason
+    assert str(Path.home()) not in found.reason
+    assert str(Path.home()) in (made.folders[0] / "error.txt").read_text()  # the full text stays
+
+
+def test_a_solver_starts_in_its_own_session(tmp_path, monkeypatch):
+    seen = {}
+
+    class Recorder:
+        def __init__(self, argv, **kwargs):
+            seen.update(kwargs)
+
+        def poll(self):
+            return 0
+
+    class Quiet(FakeScope):
+        def _start(self) -> None:
+            pass
+
+    monkeypatch.setattr(foam.subprocess, "Popen", Recorder)
+    scope = Quiet()
+    scope.start(["simpleFoam"], tmp_path, "simpleFoam")
+    scope.close()
+    assert seen["start_new_session"] is True  # a Ctrl-C in the terminal goes to Python only

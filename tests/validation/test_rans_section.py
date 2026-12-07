@@ -487,3 +487,30 @@ def test_the_read_rule(tmp_path):
     assert read(tmp_path).waiting == ["k03"]
     (tmp_path / FAILED).write_text(json.dumps({"k03": "MeshRefused: made up"}))
     assert read(tmp_path).waiting == [] and read(tmp_path).failed == {"k03": "MeshRefused: made up"}
+
+
+def test_the_notes_of_the_reported_misses_hold_the_kept_values():
+    """The numbers and words written by hand in the notes of the reported misses are those of
+    the kept results, so a note does not go old."""
+    kept = read(DATA)
+    for check, miss in REPORTED_MISSES.items():
+        if not check.startswith("B5 case "):
+            continue
+        result = kept.results[check.removeprefix("B5 case ")]
+        found = re.search(r"hinge ([\d.]+), incidence (-?[\d.]+), flap (-?[\d.]+): ch_forces "
+                          r"(\S+), absolute difference (\S+);", miss.note)
+        assert found, f"{check}: the note does not read: {miss.note}"
+        hinge, alpha, flap, forces, diff = (float(v) for v in found.groups())
+        case, wall = result["case"], result["health"]["wall"]
+        assert (hinge, alpha, flap) == (case["hinge"], case["alpha_deg"], case["flap_deg"])
+        assert forces == pytest.approx(wall["ch_forces"], rel=5e-3), check
+        assert diff == pytest.approx(abs(wall["ch_own"] - wall["ch_forces"]), rel=5e-2), check
+    spread = json.loads((DATA / RECORD).read_text())["start_state"]["spread_ch_f_1_to_2"]
+    assert f"({100 * spread:.2f} % in ch_f" in SPREAD_NOTE
+    grid = [next(r for r in kept.results.values()
+                 if r["case"]["name"] == NACA and r["case"]["hinge"] == HINGE_TOLL
+                 and r["case"]["alpha_deg"] == 2.0 and r["case"]["flap_deg"] == 0.0
+                 and r["case"]["f"] == f and r["case"]["radius_c"] == 30.0)
+            for f in GRIDS_FINE]
+    assert [r["steady"]["class"] for r in grid] == [
+        "settled by URANS", "converged", "converged"], "the classes that SPREAD_NOTE gives"

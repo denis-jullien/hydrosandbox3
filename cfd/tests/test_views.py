@@ -150,3 +150,15 @@ def test_the_history_has_a_urans_block_only_for_a_urans_run_folder(tmp_path, mon
     assert len(both["urans"]["samples"]["it"]) <= 500
     assert both["urans"]["window"]["last"] == pytest.approx(1399 * 2e-4)
     assert both["urans"]["window"]["first"] > 0.0
+
+
+def test_the_view_child_starts_in_its_own_session(naca0009, tmp_path, monkeypatch):
+    seen = {}
+
+    def run(argv, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+    monkeypatch.setattr(views.subprocess, "run", run)
+    views.run_views(tmp_path, tmp_path, _case(naca0009), timeout=2.0)
+    assert seen["start_new_session"] is True

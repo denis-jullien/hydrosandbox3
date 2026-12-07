@@ -208,7 +208,7 @@ def run_views(folder: Path, run_dir: Path, case: SectionCase,
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     try:
         done = subprocess.run([*CHILD, args], env=env, capture_output=True, text=True,
-                              timeout=timeout, check=False)
+                              timeout=timeout, check=False, start_new_session=True)
     except subprocess.TimeoutExpired:
         return {}, f"views not written: timeout after {timeout:g} s"
     if done.returncode != 0:

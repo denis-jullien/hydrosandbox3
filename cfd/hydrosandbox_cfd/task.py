@@ -159,7 +159,8 @@ class Task:
         error = folder / ERROR
         if error.is_file():
             lines = error.read_text().splitlines()
-            return CaseFailed(case.label, folder, lines[0] if lines else "the runner stopped")
+            return CaseFailed(case.label, folder,
+                              home_text(lines[0]) if lines else "the runner stopped")
         return CaseFailed(case.label, folder, f"no {RESULT}: the case did not run to its end")
 
     def outcomes(self) -> list[CaseResult | CaseFailed]:
@@ -242,6 +243,14 @@ class Task:
                     shutil.rmtree(entry)
                 else:
                     entry.unlink()
+
+
+def home_text(text: str) -> str:
+    """`text` with the home folder written as `~`, so that a reason that goes into a record
+    holds no path of this machine. `error.txt` keeps the full text."""
+    for home in {str(Path.home().resolve()), str(Path.home())}:
+        text = text.replace(home, "~")
+    return text
 
 
 def _write_error(folder: Path, text: str) -> None:

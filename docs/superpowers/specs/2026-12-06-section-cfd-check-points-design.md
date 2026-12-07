@@ -478,8 +478,12 @@ final fix wave. Merged to `main` on 2026-12-07 (Denis: "ok, do both and merge").
 
 1. R4, R5, R6 (POC project readings): Denis checks them when he next has the POC `.bic` files
    open. They change the 3-D flap span and load only, not the 2-D sections.
-2. Parked minors: a Ctrl-C race that can put a stopped case in `failed.json`; machine paths in
-   failure texts; hand-written numbers in two test notes; one commit that is red alone.
+2. Parked minors, fixed on 2026-12-07 (Denis: "do the small fixes"): the solvers and the view
+   child start in their own session, so a Ctrl-C in the terminal goes to Python only and the
+   task marks the cut cases; the reason of a failed case writes the home folder as `~`
+   (`error.txt` keeps the full text); a test checks the hand-written numbers and classes of
+   the notes of the reported misses against the kept results. Not fixed: commit da299ea is red
+   alone (history; only a bisect sees it).
 3. For the next MAKER_VERSION: the nose faces counted as base faces (y+ and the wall side labels
    near the nose), the aerosandbox version and the OpenFOAM build id in the key, and
    `overrun_steps`.

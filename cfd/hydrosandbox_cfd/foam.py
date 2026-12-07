@@ -143,6 +143,9 @@ class Scope:
                 proc = subprocess.Popen(
                     self.command(argv), cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
                     env=dict(os.environ, PWD=str(cwd)),  # OpenFOAM reads the case path from PWD
+                    # Its own session: a Ctrl-C in the terminal goes to Python only. The task
+                    # then marks the cut cases before `close` ends the processes by their pids.
+                    start_new_session=True,
                 )
             self._procs.append(proc)
             return proc
