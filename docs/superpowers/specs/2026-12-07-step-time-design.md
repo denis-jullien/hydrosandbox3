@@ -1,6 +1,6 @@
 # MiniPOC step time under 4 ms
 
-Date: 2026-12-07. State: draft for Denis.
+Date: 2026-12-07. State: approved by Denis on 2026-12-07 (route (a) of the frozen keys).
 Recon: `~/claude-scratch/2026-12-07/step-time/recon.md` (measurements, profiles, scripts).
 
 ## 1. Intent
@@ -19,6 +19,8 @@ close-out said to plan the work before stage 5. This design makes the step fast 
 - **Buffer reuse:** Denis asked about the buffer reuse of fcs-sandbox2 (JAX `donate_argnums`).
   The Warp engine already writes its state in place in a captured graph. The host copies of the
   inputs and the output are the part that is left (H2).
+- **Frozen keys (route a):** a new mode of the baseline tool, "ruled change", writes the changed
+  values of frozen keys with a ruling (section 6, "Accuracy"). `FROZEN_AT` does not move.
 
 ## 3. What was measured (main 3f5caa9, 2026-12-07)
 
@@ -154,7 +156,8 @@ faster by more than its noise is not kept (the measurement goes in the Results).
   (K1), and with H3 also the frozen keys of the reference engine that pass through the shared host
   code. Today the tool and the test allow a ruling to remove a frozen key, never to change it
   (`update.py` remove mode: "No value changes"; `test_frozen_keys.lost_keys`: "a licence to remove
-  a key, not to change it"). The route is Denis's decision (section 10). Pinned values in tests and
+  a key, not to change it"). Denis chose route (a) (section 10): a new mode of the tool, "ruled
+  change", and a "change" section in `rulings.md` that `lost_keys` reads. Pinned values in tests and
   records are written again with the old value in the commit message (the rule of B1).
 - `hs.code_id()` changes, so the kept results of each store are made again at their next use. The
   test store is made again by `test-all`; `test-reference` runs one time by hand (about 11 min).
@@ -182,10 +185,12 @@ faster by more than its noise is not kept (the measurement goes in the Results).
 - The bound-ring sums by segment (a model change, section 6, K1).
 - The thick tier and the CFD work.
 
-## 10. Open for Denis
+## 10. Decided by Denis: the route of the frozen keys
+
+Denis chose (a) on 2026-12-07.
 
 - The route of the changed frozen keys (section 6, "Accuracy"):
-  - (a) Recommended. A new mode of the tool, "ruled change": it writes new values of frozen keys
+  - (a) Chosen. A new mode of the tool, "ruled change": it writes new values of frozen keys
     below named prefixes. Each run appends a section to `rulings.md` with the ruling text, the
     count of keys and the largest absolute and relative change. `lost_keys` accepts a changed
     value below a prefix that a "change" section names. `FROZEN_AT` does not move. This needs new
