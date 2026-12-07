@@ -1,6 +1,7 @@
 # Open decisions of the craft-in-Python design: four changes
 
-Date: 2026-12-07. State: approved by Denis on 2026-12-07 ("yes"). Plan:
+Date: 2026-12-07. State: approved by Denis on 2026-12-07 ("yes"); built on the branch
+`craft-decisions` (not merged). Plan:
 `docs/superpowers/plans/2026-12-07-craft-decisions.md`.
 Source: the open decisions of `2026-12-01-craft-in-python-design.md` (Results of stages 2 to 6),
 collected in `~/claude-scratch/2026-12-07/craft-decisions/digest.md` (53 decisions, 12 items to
@@ -52,7 +53,8 @@ reported, not tuned.
 ### A2. One default folder for kept results
 
 - The default folder is `$XDG_CACHE_HOME/hydrosandbox/kept`, or `~/.cache/hydrosandbox/kept`
-  when `XDG_CACHE_HOME` is not set. It is made at the first write.
+  when `XDG_CACHE_HOME` is not set. It is made at the first write (amended while building: see
+  "Changed while planning", R7).
 - `--kept FOLDER` gives another folder, as today. A new `--no-kept` gives the store in memory
   (the behaviour of today with no `--kept`).
 - The same rule in each command that has `--kept`: `hs describe`, `check`, `mesh`, `status`,
@@ -134,3 +136,41 @@ than 2 s at the second open (measured today with a kept folder: 0.73 s).
 - C1: the guard also lists `studio/server/tests/`.
 - C2: the cap starts at the worker limit + 2 GB; the measurement of the plan's Task 6 sets the
   server part.
+- A2, the printed folder (plan): one line on stderr, `hs: kept results in <folder>` (or `in memory
+  (--no-kept)`); stdout and `--json` do not change. `hs lsp` prints nothing: its stdout is the
+  editor link.
+- A2, reuse (ruling R3 of the build): the options that the person gives decide if `hs studio`
+  uses a server that runs already. The default folder does not count. `hs studio` gives the
+  default to the server as `--kept-default`, which the server uses only when it starts.
+- A2, the folder at start (ruling R7 of the build): `hs studio` and `hs lsp` make the default
+  folder before the server starts (an error is ignored: the server then reports the folder). Else
+  the first start on a new machine said "the store folder does not exist ... check the path" for
+  a path that the person did not give. A folder given by `--kept` is not made.
+- C1, the guard (ruling R6 of the build): the repository tracks two params files of the guide on
+  purpose (`examples/guide/boat/boat.params.json`, `examples/guide/mistakes/too_heavy.params.json`).
+  The guard stops a test session only for a params file that git does not track; with no git, it
+  does nothing. `.gitignore` has `*.params.json` and `!/examples/guide/**/*.params.json`. A file
+  that someone adds by force (`git add -f`) is not guarded.
+- B1, the baseline (ruling R2 of the build): the baseline keeps frozen keys that no update may
+  change. The craft `file_minipoc` is removed whole with a ruling (`tests/baseline/rulings.md`)
+  and comes back as `file_minipoc_gomboc`. The frozen-key test (`FROZEN_AT` c51749a) does not see
+  the new craft; the comparison test of the baseline does.
+
+## Results (2026-12-07, branch `craft-decisions`)
+
+All numbers are measured on this machine (RTX 5060 Ti, 62 GB RAM) unless marked.
+
+| Item | Result |
+|---|---|
+| B1 values | yaw ±15 deg (`States.bic:39`), 116.7 rev/s (`Propeller01.bic:15`, 7000 rpm), wake fraction 0.09 (`Propeller01.bic:84`, Va = 0.91 U; hs uses Va = (1 - w) U, the same meaning). |
+| B1 effect | Baseline MiniPOC: 1225 keys, 1184 equal, 41 changed (19 frozen: 6 limits, 13 Warp trim). Trimmed shaft 39.870 -> 36.530 rev/s; pitch, heave, thrust needed and the flap and yaw values bit-equal. |
+| A2 check | Second open with a kept folder, first shape: kitefoil 0.41 s, MiniPOC 0.42 s (limit 2 s). First open of the kitefoil 67 s (the cuts of the solids); of the MiniPOC 6.9 s. |
+| C2 measure | MemoryPeak of the scope of the server and its worker, open and one edit: MiniPOC 0.51 GB, kitefoil 0.66 GB. `SERVER_GB` = 1, cap 9 GB for the 8 GB worker. A run (a trim in the studio) was not measured; the worker keeps its own 8 GB address-space limit. |
+| C1 check | An empty `vessels/minipoc/minipoc.params.json` stops `pytest -n 4` at its start with exit 2 and the message; no temporary kept folder is left. |
+
+Open for Denis (the build did not decide these):
+
+- The frozen-key test does not cover `file_minipoc_gomboc` until `FROZEN_AT` moves.
+- With `systemd-run` on the path and a user manager that refuses, the editor's server does not
+  start (the link error shows the reason); there is no start without the cap.
+- Small text and test items that the reviews left (ledger of the build).
