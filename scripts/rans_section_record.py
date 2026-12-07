@@ -572,10 +572,14 @@ def start_state_text(w: Callable[[str], None], record: dict[str, Any]) -> None:
           for name in ("cl", "ch_f")}
     w("So:")
     w("")
+    b3 = band["B3"]["items"][0]["value"]
+    above = ("" if b3 is None else " above" if b3 > st["spread_ch_f_1_to_2"] else " inside")
     w(f"- B3 (1 %) and B4 (2 %) cannot be judged below that spread on the NACA cases that shed "
-      f"(settled by URANS: {len(shed)} of the {len(naca)} kept NACA cases of this record). The "
-      f"B3 cases are of the classes {', '.join(class_text(r) for r in grid)} (f = 1, 0.71, "
-      f"0.5); B3 measured {pct(band['B3']['items'][0]['value'])}.")
+      f"(settled by URANS: {len(shed)} of the {len(naca)} kept NACA cases of this record). B3 "
+      f"measured {pct(b3)},{above} the spread of {pct(st['spread_ch_f_1_to_2'])} (measured on "
+      f"the f {st['case']['f']:.9g} case). The B3 cases are of the classes "
+      f"{', '.join(class_text(r) for r in grid)} (f = 1, 0.71, 0.5): a steady converged case "
+      "has no URANS level. This record gives no cause for the B3 miss.")
     w(f"- The B6 values sit inside that spread: the largest B6 value is {fmt(b6['cl'], 2)} in "
       f"`cl` and {fmt(b6['ch_f'], 2)} in `ch_f` (absolute), against the measured gaps of "
       f"{fmt(gap_cl['t_0.3_to_0.4'], 2)} to {fmt(gap_cl['t_1.9_to_2.0'], 2)} in `cl` and "

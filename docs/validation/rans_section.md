@@ -122,7 +122,7 @@ Ruling R13 (maker 2) judges each stop at fixed checkpoints, so the stop is now a
 
 So:
 
-- B3 (1 %) and B4 (2 %) cannot be judged below that spread on the NACA cases that shed (settled by URANS: 23 of the 25 kept NACA cases of this record). The B3 cases are of the classes settled by URANS, converged, converged (f = 1, 0.71, 0.5); B3 measured 2.47 %.
+- B3 (1 %) and B4 (2 %) cannot be judged below that spread on the NACA cases that shed (settled by URANS: 23 of the 25 kept NACA cases of this record). B3 measured 2.47 %, above the spread of 1.40 % (measured on the f 1.41421356 case). The B3 cases are of the classes settled by URANS, converged, converged (f = 1, 0.71, 0.5): a steady converged case has no URANS level. This record gives no cause for the B3 miss.
 - The B6 values sit inside that spread: the largest B6 value is 4.1e-05 in `cl` and 8.9e-05 in `ch_f` (absolute), against the measured gaps of 8e-05 to 0.00013 in `cl` and 0.00011 to 0.00013 in `ch_f`. The spread is measured on one case only (f 1.41421356); the B6 pairs are at f = 1. A B6 pass would not show that each case sits on the right level.
 - The B5 misses are cases with `ch` near 0, where the relative error has a small denominator (the absolute differences are in the B5 table above).
 - The bands stay as approved.

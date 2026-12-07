@@ -209,8 +209,9 @@ class Miss(NamedTuple):
 
 LIMITS = {"B1": B1_FLAP, "B2": B2_INCIDENCE, "B3": B3_SPREAD, "B4": B4_RADIUS, "B5": B5_HINGE,
           "B6": B6_MIRROR}
-SPREAD_NOTE = ("the URANS level of one key depends on its start state by about 1.4 % in ch_f "
-               "(measured, ruling R14; docs/validation/rans_section.md)")
+SPREAD_NOTE = ("above the start-state spread of the URANS level (1.40 % in ch_f, measured on "
+               "the f 1.41421356 case, ruling R14); f = 1 is settled by URANS, f = 0.71 and 0.5 "
+               "converged steady; no cause given (docs/validation/rans_section.md)")
 MIRROR_NOTE = ("absolute; inside the start-state spread of the URANS level (measured, ruling "
                "R14; docs/validation/rans_section.md)")
 
@@ -285,6 +286,18 @@ def test_the_kept_data_and_the_record_hold_no_machine_path():
     files = [*sorted(DATA.glob("*.json")), RECORD_DOC]
     bad = [f.name for f in files if "/home/" in f.read_text()]
     assert not bad, f"a path of this machine is in: {bad} (use a path from the home folder)"
+
+
+def test_the_record_carries_the_start_state_measurement():
+    """Ruling R14: the three measured runs of one key, and the value of that key in this
+    record."""
+    kept = read(DATA)
+    block = json.loads((DATA / RECORD).read_text())["start_state"]
+    assert [r["urans_ch_f"] for r in block["runs"]] == [-0.0094344, -0.0093158, -0.0093368]
+    assert block["spread_ch_f_1_to_2"] == pytest.approx(0.01396, rel=1e-3)
+    now = block["this_record"]
+    assert now["ch_f"] == kept.results[now["key"]]["value"]["ch_f"]
+    assert kept.results[now["key"]]["case"]["f"] == block["case"]["f"]
 
 
 def test_every_case_of_the_record_has_a_kept_result():
