@@ -1,0 +1,17 @@
+{
+ "alpha": 2.0,
+ "Re": 1430000.0,
+ "hinge": [
+  0.8,
+  0.0
+ ],
+ "Tu": 0.001,
+ "nut_ratio": 1.0,
+ "k": 1.5e-06,
+ "omega": 2.145,
+ "dz": 1.0,
+ "model": "kOmegaSST",
+ "scheme": "linearUpwind",
+ "algo": "SIMPLEC",
+ "decay": true
+}
