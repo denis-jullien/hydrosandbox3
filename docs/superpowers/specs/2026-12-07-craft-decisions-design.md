@@ -1,6 +1,7 @@
 # Open decisions of the craft-in-Python design: four changes
 
-Date: 2026-12-07. State: draft, for Denis to approve.
+Date: 2026-12-07. State: approved by Denis on 2026-12-07 ("yes"). Plan:
+`docs/superpowers/plans/2026-12-07-craft-decisions.md`.
 Source: the open decisions of `2026-12-01-craft-in-python-design.md` (Results of stages 2 to 6),
 collected in `~/claude-scratch/2026-12-07/craft-decisions/digest.md` (53 decisions, 12 items to
 look at). Denis approved the recommendations on 2026-12-07 ("ok as recommended").
@@ -121,3 +122,15 @@ than 2 s at the second open (measured today with a kept folder: 0.73 s).
 - The 12 items that need a look by Denis (the digest lists them).
 - The MiniPOC time step and the open item "MiniPOC step above 4 ms".
 - The studio CFD page and the other CFD work (set aside on 2026-12-07).
+
+## Changed while planning (2026-12-07)
+
+- A2, tests: the tests do not set `XDG_CACHE_HOME`: Warp keeps its compiled kernels under that
+  folder, and a new one in each session compiles them again. The default rule reads a variable
+  `HYDROSANDBOX_KEPT` first; the tests set it to a temporary folder.
+- B1, the stage 3 record is not made again. It proves that the craft file equals the typed
+  craft of stage 2; after B1 the two differ on purpose. It gets a dated note on the three new
+  values.
+- C1: the guard also lists `studio/server/tests/`.
+- C2: the cap starts at the worker limit + 2 GB; the measurement of the plan's Task 6 sets the
+  server part.
