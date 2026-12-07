@@ -3,6 +3,7 @@ runs OpenFOAM."""
 
 import dataclasses
 import math
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,7 @@ import numpy as np
 import pytest
 from foamlib import FoamFile  # pyright: ignore[reportMissingImports]
 from hydrosandbox_cfd import foam, post, run
-from hydrosandbox_cfd.case import CaseResult, SectionCase, write_case, write_urans
+from hydrosandbox_cfd.case import CaseResult, SectionCase, time_folders, write_case, write_urans
 from hydrosandbox_cfd.mesh import MeshRefused
 from hydrosandbox_cfd.shape import hinge_point
 
@@ -135,9 +136,10 @@ def test_the_key_changes_with_each_value(case, monkeypatch):
         keys.add(dataclasses.replace(case, **{field_name: value}).key)
     assert len(keys) == 1 + len(changed)
 
-    monkeypatch.setattr(hydrosandbox_cfd, "MAKER_VERSION", 2)
+    maker = hydrosandbox_cfd.MAKER_VERSION
+    monkeypatch.setattr(hydrosandbox_cfd, "MAKER_VERSION", maker + 1)
     assert case.key not in keys
-    monkeypatch.setattr(hydrosandbox_cfd, "MAKER_VERSION", 1)
+    monkeypatch.setattr(hydrosandbox_cfd, "MAKER_VERSION", maker)
     assert case.key == key
     monkeypatch.setattr(foam, "openfoam_version", lambda: "OpenFOAM-v2506 (2506), build v2506")
     assert case.key not in keys
@@ -260,7 +262,7 @@ def test_the_stop_write_replaces_the_control_dict_in_one_step(case, tmp_path):
     before = sorted(p.name for p in (folder / "system").iterdir())
     run._write_stop(folder)
     control = _read(folder / "system/controlDict")
-    assert control["stopAt"] == "writeNow"
+    assert control["stopAt"] == "noWriteNow"
     assert control["application"] == "simpleFoam"
     assert len(control["functions"]) == 5
     assert sorted(p.name for p in (folder / "system").iterdir()) == before  # no temporary file
@@ -272,3 +274,133 @@ def test_the_wall_samples_have_ten_digits(case, tmp_path):
     sample = _read(folder / "system/wallSample")["functions"]["wallSample"]
     assert sample["surfaceFormat"] == "raw"
     assert sample["formatOptions"]["raw"]["precision"] == 10
+
+
+class FakeSolver:
+    """A solver that writes `rows` steps of force and residual output for each `wait`, and a time
+    folder every `write_every` steps, as OpenFOAM does. It stops one step after it reads
+    `stopAt noWriteNow`, or at `end` steps. The speed (`rows`) stands for the machine speed and
+    the time between two reads of the watcher."""
+
+    def __init__(self, folder: Path, series, dt: float, write_every: int, end: int, rows: int):
+        self.folder, self.series, self.dt = folder, series, dt
+        self.write_every, self.end, self.rows = write_every, end, rows
+        self.step = 0
+        self.returncode: int | None = None
+        pp = folder / "postProcessing"
+        self.files = {}
+        for name, head in (("forcesAll/0/force.dat", "total_x total_y total_z"),
+                           ("forcesAll/0/moment.dat", "total_x total_y total_z"),
+                           ("forcesFlap/0/moment.dat", "total_x total_y total_z"),
+                           ("residuals/0/solverInfo.dat",
+                            "Ux_initial Uy_initial p_initial k_initial omega_initial")):
+            (pp / name).parent.mkdir(parents=True, exist_ok=True)
+            (pp / name).write_text(f"# Time {head}\n")
+            self.files[name] = pp / name
+
+    def _time(self, step: int) -> str:
+        return f"{step * self.dt:.8g}"
+
+    def _advance(self) -> None:
+        self.step += 1
+        t = self._time(self.step)
+        v = self.series(self.step * self.dt)
+        rows = {
+            "forcesAll/0/force.dat": (post.Q * v["cd"], post.Q * v["cl"], 0.0),
+            "forcesAll/0/moment.dat": (0.0, 0.0, -post.Q * v["cm"]),
+            "forcesFlap/0/moment.dat": (0.0, 0.0, -post.Q * v["ch"]),
+            "residuals/0/solverInfo.dat": (v["res"],) * 5,
+        }
+        for name, values in rows.items():
+            with open(self.files[name], "a") as out:
+                out.write(t + " " + " ".join(f"{x:.12e}" for x in values) + "\n")
+        if self.step % self.write_every == 0 or self.step == self.end:  # OpenFOAM writes at the end
+            (self.folder / t).mkdir()
+            (self.folder / t / "U").write_text(t)
+
+    def wait(self, timeout=None):
+        if self.returncode is not None:
+            return self.returncode
+        if "noWriteNow" in (self.folder / "system/controlDict").read_text():
+            self._advance()  # the step that runs while the solver reads the stop
+            self.returncode = 0
+            return 0
+        for _ in range(self.rows):
+            self._advance()
+            if self.step >= self.end:
+                self.returncode = 0
+                return 0
+        raise subprocess.TimeoutExpired("fake", timeout or 0.0)
+
+    def poll(self):
+        return self.returncode
+
+
+def _steady_series(t: float) -> dict[str, float]:
+    """A limit cycle of period 12.5 iterations, residuals falling 5 orders."""
+    wave = math.sin(2.0 * math.pi * t / 12.5)
+    return {"cl": 0.2177 + 2.5e-4 * wave, "cd": 0.0095 + 1e-5 * wave,
+            "cm": 5e-4 + 1.5e-4 * wave, "ch": -3.6e-4 + 2.8e-5 * wave,
+            "res": 10.0 ** (-5.0 * min(t, 3000.0) / 3000.0)}
+
+
+def _urans_series(t: float) -> dict[str, float]:
+    """An oscillation of period 0.025 c/U that decays: it settles near t = 0.3."""
+    wave = math.exp(-t / 0.04) * math.sin(2.0 * math.pi * t / 0.025)
+    return {"cl": 0.2 + 0.05 * wave, "cd": 0.0095 + 1e-3 * wave, "cm": 5e-4 + 1e-3 * wave,
+            "ch": -3.6e-4 + 1e-4 * wave, "res": 1e-6}
+
+
+def _fake_run(case, folder: Path, series, dt: float, write_every: int, end: int, rows: int,
+              grid: list[float], rule):
+    write_case(case, folder)
+    proc = FakeSolver(folder, series, dt, write_every, end, rows)
+
+    def read():
+        return post.history(folder, 0.0, 0.8)
+
+    judge = run._Judge(folder, grid, rule)
+    run._watch(proc, "fake", folder, read, judge, 0.0)  # pyright: ignore[reportArgumentType]
+    times = [d.name for d in time_folders(folder)]
+    return judge.reason, judge.stop, read(), times, proc.step
+
+
+@pytest.mark.parametrize("kind", ["steady", "urans"])
+def test_the_stop_does_not_depend_on_the_speed(case, tmp_path, kind):
+    if kind == "steady":
+        series, dt, write_every, end, rule = _steady_series, 1.0, 100, 20000, run.steady_stop
+        grid, speeds = run.checkpoints(100, 20000), (157, 1013)
+    else:
+        series, dt, write_every, end, rule = _urans_series, 2e-4, 50, 10000, run.urans_stop
+        grid, speeds = run.checkpoints(0.01, 2.0), (61, 487)
+    out = [_fake_run(case, tmp_path / f"{kind}{rows}", series, dt, write_every, end, rows, grid,
+                     rule) for rows in speeds]
+    (reason_a, stop_a, h_a, times_a, steps_a), (reason_b, stop_b, h_b, times_b, steps_b) = out
+    assert steps_a != steps_b  # the solvers ran to different steps before they stopped
+    assert reason_a == reason_b == ("limit cycle" if kind == "steady" else "settled")
+    assert stop_a == stop_b
+    assert h_a["it"][-1] == pytest.approx(stop_a)
+    for k in ("it", "cl", "cd", "cm", "ch_f"):
+        np.testing.assert_array_equal(h_a[k], h_b[k])
+    assert times_a == times_b == [f"{stop_a:.8g}"]  # only the fields of the stop point are kept
+    if kind == "steady":
+        assert stop_a == 4000.0
+        assert run.steady_stop(h_a) == "limit cycle"
+        assert post.classify_steady(h_a) == post.classify_steady(h_b)
+    else:
+        value = post.settled_urans(h_a["it"], h_a)
+        assert value is not None and value == post.settled_urans(h_b["it"], h_b)
+
+
+def test_a_run_that_ends_alone_stops_at_its_last_checkpoint(case, tmp_path):
+    def flat(t: float) -> dict[str, float]:
+        return {"cl": 0.2 + 1e-3 * math.sin(t), "cd": 0.01, "cm": 0.0, "ch": -1e-4, "res": 1.0}
+
+    reason, stop, h, times, _ = _fake_run(
+        case, tmp_path / "c", flat, dt=1.0, write_every=100, end=1050, rows=300,
+        grid=run.checkpoints(100, 1050), rule=run.steady_stop)
+    assert reason is None
+    assert stop is None
+    assert h["it"][-1] == 1050.0
+    assert times == ["1050"]
+    assert run.checkpoints(100, 1050)[-2:] == [1000.0, 1050.0]

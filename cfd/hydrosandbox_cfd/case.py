@@ -35,6 +35,12 @@ URANS_LIMIT = 2.0
 """The URANS time limit, in c / U (Global Constraints)."""
 URANS_DT = 2e-4
 """The URANS time step, in c / U (spec 5.4)."""
+STEADY_CHECK = 100
+"""The steady run writes its fields every this many iterations. The watcher judges the stop rule
+at these points only, so the stop is a function of the case, not of the machine speed."""
+URANS_CHECK = 0.01
+"""The URANS run writes its fields every this time (c / U, 50 steps). The watcher judges the
+window rule at these points only."""
 SAMPLE_DIGITS = 10
 """The significant digits of the raw wall samples."""
 WALLS = ("foil_main", "foil_flap")
@@ -193,7 +199,7 @@ def write_case(case: SectionCase, folder: Path) -> MeshPlan:
         f.update({
             "application": "simpleFoam", "startFrom": "latestTime", "startTime": 0,
             "stopAt": "endTime", "endTime": STEADY_MAX_ITER, "deltaT": 1,
-            "writeControl": "timeStep", "writeInterval": STEADY_MAX_ITER, "purgeWrite": 1,
+            "writeControl": "timeStep", "writeInterval": STEADY_CHECK, "purgeWrite": 0,
             "writeFormat": "binary", "writePrecision": 10, "writeCompression": False,
             "timeFormat": "general", "timePrecision": 8, "runTimeModifiable": True,
         })
@@ -326,7 +332,7 @@ def write_urans(folder: Path, limit: float) -> Path:
     with FoamFile(urans / "system/controlDict") as f:
         f.update({"application": "pimpleFoam", "startFrom": "startTime", "startTime": 0,
                   "stopAt": "endTime", "endTime": float(limit), "deltaT": URANS_DT,
-                  "writeControl": "runTime", "writeInterval": float(limit)})
+                  "writeControl": "runTime", "writeInterval": URANS_CHECK})
     with FoamFile(urans / "system/fvSchemes") as f:
         f["ddtSchemes"] = {"default": "backward"}
     with FoamFile(urans / "system/fvSolution") as f:

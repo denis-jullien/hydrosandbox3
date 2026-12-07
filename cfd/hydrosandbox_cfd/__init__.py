@@ -6,7 +6,7 @@ OpenFOAM.
 
 # The version of the maker. A result key holds it. Change it when a change of the code can change
 # a result.
-MAKER_VERSION: int = 1
+MAKER_VERSION: int = 2  # 2: the stop of each run is at a fixed checkpoint (ruling R13)
 
 # The public names. They come after MAKER_VERSION: `case` reads it.
 from hydrosandbox_cfd.case import CaseResult, SectionCase
