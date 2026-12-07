@@ -56,9 +56,9 @@ def _plan(airfoil: hs.Airfoil, hinge: float, flap_deg: float, re: float = 1e6, f
 
 
 def _mesh_points(plan) -> np.ndarray:
-    """The x, y of each vertex and of each polyLine point of the plan."""
+    """The x, y of each vertex, of each polyLine point and of each wall mesh point of the plan."""
     d = plan.block_mesh_dict
-    pts = [np.asarray(d["vertices"], float)[:, :2]]
+    pts = [np.asarray(d["vertices"], float)[:, :2], plan.wall_points]
     edges = d["edges"]
     for i, item in enumerate(edges):
         if item == "polyLine":
@@ -83,6 +83,14 @@ def test_the_wall_layer_of_the_medium_grid(naca_medium):
     assert abs(layer["first_cell"] - 2.16e-5) < 0.01 * 2.16e-5
     assert abs(layer["growth"] - 1.162) < 5e-4
     assert abs(layer["inner_height"] - 0.085) < 0.002
+
+
+@pytest.mark.parametrize("re", [6e5, 1e6, 3e6])
+def test_the_first_cell_follows_the_reynolds_number(naca0009, re):
+    """The first cell of the plan is `first_cell(re)` within 1 % (the cell count normal to the
+    wall is a whole number, so the value moves a little: -0.6 % at Re 3e6)."""
+    plan = _plan(naca0009, 0.8, 0.0, re=re)
+    assert abs(plan.layer["first_cell"] / first_cell(re) - 1) < 0.01
 
 
 def test_a_vertex_is_at_the_hinge_on_each_side(naca0009):
