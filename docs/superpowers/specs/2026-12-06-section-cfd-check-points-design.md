@@ -142,8 +142,9 @@ The settings of the spike (`notes.md`, section 3), unchanged:
 
 ### 5.4 The run and its stop
 
-- A watcher reads the force output during the run. It stops the solver with `stopAt writeNow`
+- A watcher reads the force output during the run. It stops the solver with `stopAt noWriteNow`
   (written with foamlib) when the convergence class is known.
+  (Ruling R13, 2026-12-07, maker 2: the class is judged at fixed checkpoints, steady every 100 iterations and URANS every 0.01 c/U, and the output is cut at the checkpoint of the stop, so the stop does not depend on the poll; was `stopAt writeNow`.)
 - Convergence classes:
   - **converged**: over the last 500 iterations, the span of `cl`, `cd`, `cm` and `ch_f` is
     below 1e-5, and each initial residual is 4 orders or more below its maximum in the first
@@ -161,6 +162,16 @@ The settings of the spike (`notes.md`, section 3), unchanged:
 - Each OpenFOAM process runs in its own `systemd-run --user --scope -p MemoryMax=8G
   -p MemorySwapMax=0`, inside one parent scope with a total cap (section 9). One core for each case; the runner runs at most 12 cases at the same
   time. (The spike measured the best output with one core for each case.)
+
+**The next maker version.** These changes alter the content or the key of a kept result, so
+they wait for the next `MAKER_VERSION` change (and a full record run):
+- The base rule of the wall faces (`post.py`, `abs(n_x) > 0.9`) also takes nose faces (10 of 36:
+  measured on `cfd/tests/data/n0_a2_f1`): the y+ check and the `wall.json` side labels near the
+  nose are wrong; `ch`, `ch_own` and B5 are not affected (final review I6; stated in the
+  record).
+- The aerosandbox version in the CFD key (the flapped geometry comes from aerosandbox).
+- The OpenFOAM build id in the key, and the record label against the key name.
+- An optional `overrun_steps` field (the steps after the stop checkpoint, ruling R13).
 
 ### 5.5 The coefficients
 

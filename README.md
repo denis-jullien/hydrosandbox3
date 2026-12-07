@@ -2094,8 +2094,10 @@ holds the case values, the maker version of the package and the OpenFOAM version
 another key is old and runs again. The record script reads the XFOIL tables from the store
 folders of `--store` (the tables are not in the repository); a section with no kept table shows
 "no table". RANS includes the wall shear in `ch`; XFOIL `FMOM` does not. `cd` is not verified.
-The test skips the bands until each case has a kept result; then a band miss fails the test and
-is reported, never tuned.
+The test skips a check of a band only while a case that the check reads has no kept result. A
+measured miss is reported, never tuned: each missed check is a strict expected failure in the
+test (`REPORTED_MISSES`, ruling R16). A miss that is not in that list fails the test, and so does
+a check of the list that starts to pass.
 
 ## Kept results and the store
 

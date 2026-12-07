@@ -32,7 +32,7 @@ import argparse
 import json
 import math
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +73,43 @@ B3_SPREAD = 0.01
 B4_RADIUS = 0.02
 B5_HINGE = 1e-3
 B6_MIRROR = 1e-5
+
+# Ruling R14: three runs of one key before ruling R13 (maker 1), measured on 2026-12-07 (the
+# ledger of the plan, "Controller probe" and "Controller probe 2"). The case is the coarse NACA
+# case of the grid study: NACA 0009, hinge 0.80, incidence 2, flap 0, Re 1.43e6, f 1.41421356.
+START_STATE = {
+    "case": {"airfoil": "naca0009", "hinge": 0.8, "alpha_deg": 2.0, "flap_deg": 0.0,
+             "re": 1.43e6, "f": 1.41421356, "radius_c": 30.0},
+    "maker": 1,
+    "runs": [
+        {"run": "run 1 (probe)", "steady_stop_it": 4260, "urans_ch_f": -0.0094344,
+         "mean_ch_f_1_to_2": -0.0094304},
+        {"run": "run 3", "steady_stop_it": 4229, "urans_ch_f": -0.0093158,
+         "mean_ch_f_1_to_2": -0.0093006},
+        {"run": "proof run", "steady_stop_it": 4179, "urans_ch_f": -0.0093368,
+         "mean_ch_f_1_to_2": None},
+    ],
+    "gap_ch_f": {"t_0.3_to_0.4": 1.10e-4, "t_1.9_to_2.0": 1.30e-4},
+    "gap_cl": {"t_0.3_to_0.4": 8e-5, "t_1.9_to_2.0": 1.3e-4},
+    "after_r13": {"steady_stop_it": 4000, "urans_t_end": 0.26,
+                  "ch_f": -0.009431944559866005, "cl": 0.21816469785837325,
+                  "polls_s": [5.0, 20.0]},
+    "folders": ["~/claude-scratch/2026-12-07/urans-probe/",
+                "~/claude-scratch/2026-12-07/urans-long/",
+                "~/claude-scratch/2026-12-07/urans-rerun/"],
+}
+"""The values are measured. The gaps are between run 1 and run 3 (window means, c/U). The
+means over 1 to 2 c/U are of the two runs continued to 2.0 c/U. `after_r13`: two fresh runs
+with a poll of 5 s and of 20 s gave these values, equal to the last digit."""
+
+
+def home_text(path: Path) -> str:
+    """`path` from the home folder (`~/...`) when it is in it: no path of this machine goes in
+    the record."""
+    try:
+        return "~/" + path.resolve().relative_to(Path.home().resolve()).as_posix()
+    except ValueError:
+        return str(path)
 
 
 # ---------------------------------------------------------------- reading the kept data
@@ -125,7 +162,7 @@ def owner_tables(stores: Sequence[Path]) -> dict[str, dict[str, Any]]:
                 state = f"table refused: {exc}"
                 continue
             if table is not None:
-                state, where = "kept", str(folder)
+                state, where = "kept", home_text(folder)
                 break
         out[_sha(job.airfoil)] = {"job": job, "table": table, "state": state, "store": where}
     return out
@@ -409,6 +446,18 @@ def bands(rows: Sequence[dict[str, Any]]) -> dict[str, dict[str, Any]]:
             "B5": _band(b5), "B6": _band(b6)}
 
 
+def start_state(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """The block of ruling R14: the measured runs of `START_STATE`, the spread of the two long
+    runs (computed from the measured means), and the value of the same case in this record."""
+    means = [r["mean_ch_f_1_to_2"] for r in START_STATE["runs"]
+             if r["mean_ch_f_1_to_2"] is not None]
+    row = find(rows, **START_STATE["case"])
+    return {**START_STATE,
+            "spread_ch_f_1_to_2": (max(means) - min(means)) / min(abs(m) for m in means),
+            "this_record": None if row is None or not row["kept"] else {
+                "key": row["key"], "ch_f": _value(row, "ch_f"), "cl": _value(row, "cl")}}
+
+
 def spread(values: Sequence[float | None], medium: int) -> float | None:
     """(largest - smallest) / abs(values[medium]), or None when a value is missing."""
     known = [v for v in values if v is not None]
@@ -476,6 +525,69 @@ def class_text(row: dict[str, Any] | None) -> str:
     return row["class"]
 
 
+def start_state_text(w: Callable[[str], None], record: dict[str, Any]) -> None:
+    """The text of ruling R14 in section 1: the measured runs and what they mean for B3, B4 and
+    B6."""
+    st, rows, band = record["start_state"], record["rows"], record["bands"]
+    gap_ch, gap_cl, r13, now = st["gap_ch_f"], st["gap_cl"], st["after_r13"], st["this_record"]
+    w("### The URANS level and its start state (ruling R14)")
+    w("")
+    w(f"Before ruling R13 (maker {st['maker']}), one key ran three times: NACA 0009, hinge "
+      f"{st['case']['hinge']:g}, incidence {st['case']['alpha_deg']:g}, flap "
+      f"{st['case']['flap_deg']:g}, f {st['case']['f']:.9g} (the coarse grid). The steady "
+      "stop then came from the wall-time poll, so each URANS run started from another steady "
+      "state. All values below are measured (folders: "
+      + ", ".join(f"`{f}`" for f in st["folders"]) + ").")
+    w("")
+    w("| Run | Steady stop, iterations | URANS `ch_f` (settled) | Mean `ch_f`, 1 to 2 c/U |")
+    w("|---|---|---|---|")
+    for r in st["runs"]:
+        w(f"| {r['run']} | {r['steady_stop_it']} | {fmt(r['urans_ch_f'], 5)} | "
+          f"{fmt(r['mean_ch_f_1_to_2'], 5)} |")
+    w("")
+    w(f"The gap between run 1 and run 3 does not close up to 2.0 c/U: `ch_f` "
+      f"{fmt(gap_ch['t_0.3_to_0.4'], 3)} at 0.3 to 0.4 c/U and {fmt(gap_ch['t_1.9_to_2.0'], 3)} "
+      f"at 1.9 to 2.0 c/U; `cl` {fmt(gap_cl['t_0.3_to_0.4'], 2)} and "
+      f"{fmt(gap_cl['t_1.9_to_2.0'], 2)}. The spread of the two means over 1 to 2 c/U is "
+      f"{pct(st['spread_ch_f_1_to_2'])} in `ch_f` (computed from the measured means); the `cl` "
+      "gap is about 0.06 % of `cl`. This record gives no cause for the two levels.")
+    w("")
+    this = ("" if now is None else
+            f" The run of this record (key `{now['key']}`) gives `ch_f` {now['ch_f']!r} and "
+            f"`cl` {now['cl']!r}.")
+    w(f"Ruling R13 (maker 2) judges each stop at fixed checkpoints, so the stop is now a "
+      f"function of the case only. Measured: two fresh runs of the same case with a poll of "
+      f"{r13['polls_s'][0]:g} s and {r13['polls_s'][1]:g} s gave a steady stop at "
+      f"{r13['steady_stop_it']} iterations, a URANS end at {r13['urans_t_end']:g} c/U and "
+      f"`ch_f` {r13['ch_f']!r}, equal to the last digit.{this} But R13 does not remove the "
+      "dependence of the URANS level on the start state: it fixes one start state for each "
+      "key.")
+    w("")
+    naca = [r for r in rows if r["case"]["airfoil"] == "naca0009" and r["kept"]]
+    shed = [r for r in naca if r["urans"] is not None]
+    grid = [find(rows, airfoil="naca0009", hinge=rc.HINGE_TOLL, re=rc.RE_TOLL, alpha_deg=2.0,
+                 flap_deg=0.0, f=f) for f in rc.GRIDS[1:]]
+    b6 = {name: max((i["value"] for i in band["B6"]["items"]
+                     if i["value"] is not None and f"abs({name}(+)" in i["name"]), default=None)
+          for name in ("cl", "ch_f")}
+    w("So:")
+    w("")
+    w(f"- B3 (1 %) and B4 (2 %) cannot be judged below that spread on the NACA cases that shed "
+      f"(settled by URANS: {len(shed)} of the {len(naca)} kept NACA cases of this record). The "
+      f"B3 cases are of the classes {', '.join(class_text(r) for r in grid)} (f = 1, 0.71, "
+      f"0.5); B3 measured {pct(band['B3']['items'][0]['value'])}.")
+    w(f"- The B6 values sit inside that spread: the largest B6 value is {fmt(b6['cl'], 2)} in "
+      f"`cl` and {fmt(b6['ch_f'], 2)} in `ch_f` (absolute), against the measured gaps of "
+      f"{fmt(gap_cl['t_0.3_to_0.4'], 2)} to {fmt(gap_cl['t_1.9_to_2.0'], 2)} in `cl` and "
+      f"{fmt(gap_ch['t_0.3_to_0.4'], 3)} to {fmt(gap_ch['t_1.9_to_2.0'], 3)} in `ch_f`. The "
+      "spread is measured on one case only (f 1.41421356); the B6 pairs are at f = 1. A B6 "
+      "pass would not show that each case sits on the right level.")
+    w("- The B5 misses are cases with `ch` near 0, where the relative error has a small "
+      "denominator (the absolute differences are in the B5 table above).")
+    w("- The bands stay as approved.")
+    w("")
+
+
 def document(record: dict[str, Any]) -> str:
     rows, band = record["rows"], record["bands"]
     n_kept = sum(r["kept"] for r in rows)
@@ -508,6 +620,19 @@ def document(record: dict[str, Any]) -> str:
       "does not converge goes on with URANS (`pimpleFoam`); its value is the time mean of the "
       "last window of 0.1 c/U (spec 5.4). The steady cycle mean and its half amplitude are "
       "always beside it.")
+    w("- Each stop is judged at fixed checkpoints (steady: every 100 iterations; URANS: every "
+      "0.01 c/U), so the stop is a function of the case only (ruling R13, maker 2). But the "
+      "URANS level of a case that sheds depends on its start state by about 1.4 % in `ch_f` "
+      "(measured before R13; section 1, \"The URANS level and its start state\").")
+    w("- The y+ check and the side labels of `views/wall.json` take a wall face as base when "
+      "abs(n_x) > 0.9 (`post.py`). This rule also takes faces at the nose. Measured on the test "
+      "data `cfd/tests/data/n0_a2_f1`: 36 faces are base, 10 of them at the nose (x from 1e-5 "
+      "to 7.4e-4 c). So the y+ mean and the y+ maximum away from the base skip the nose, the "
+      "base y+ maximum holds nose values, and `wall.json` labels the nose \"base\" with no cf. "
+      "On that case the nose y+ maximum is 1.587 and the reported maximum away is 1.495 (both "
+      "below 2). `ch`, `ch_own` and band B5 do not use these faces (they use x > hinge). The "
+      "fix changes the content of a result: it waits for the next maker version (spec, section "
+      "5.4, \"The next maker version\").")
     w("- RANS includes the wall shear in `ch`. XFOIL `FMOM` uses the pressure only.")
     w("- `ch` is positive toward a positive flap angle (trailing edge down), by "
       "`1/2 rho U^2 c^2`; `ch_f = ch / (1 - hinge)^2`. The slopes are per degree.")
@@ -542,7 +667,10 @@ def document(record: dict[str, Any]) -> str:
     misses = [(b, i) for b in band for i in band[b]["items"] if i["status"] == "miss"]
     w("")
     if misses:
-        w("The misses (reported, not tuned):")
+        w("The misses (reported, not tuned). Each missed check is a strict expected failure in "
+          "`tests/validation/test_rans_section.py` (`REPORTED_MISSES`, ruling R16): the tier "
+          "fails when one of them starts to pass, or when a check that is not in the list "
+          "misses.")
         w("")
         for b, i in misses:
             shown = fmt(i["value"], 3) if b == "B6" else pct(i["value"])
@@ -556,9 +684,16 @@ def document(record: dict[str, Any]) -> str:
           + "; ".join(f"{b} {i['name']}" for b, i in no_value) + ".")
         w("")
     w("Band B5 for each case. The band value is the relative error `abs(own - forces) / "
-      "max(abs(forces), 1e-12)` (`run.py`). Where `ch` is near 0 (the NACA 0009 at incidence 0 "
-      "and flap 0, by symmetry), the small denominator makes the relative error large; the "
-      "absolute difference is beside it. The band is not changed.")
+      "max(abs(forces), 1e-12)` (`run.py`). Where `ch` is near 0, the small denominator makes "
+      "the relative error large; the absolute difference is beside it. The band is not "
+      "changed.")
+    b5_miss = [i for i in band["B5"]["items"] if i["status"] == "miss"]
+    if b5_miss:
+        forces = max(abs(i["ch_forces"]) for i in b5_miss)
+        diffs = [i["abs_difference"] for i in b5_miss]
+        w(f"The {len(b5_miss)} misses of B5 are cases with `ch` near 0 (measured: "
+          f"abs(`ch_forces`) at most {fmt(forces, 3)}; absolute differences {fmt(min(diffs), 2)}"
+          f" to {fmt(max(diffs), 2)}).")
     w("")
     w("| Case | `ch_own` | `ch_forces` | Absolute difference | Relative error | Status |")
     w("|---|---|---|---|---|---|")
@@ -587,6 +722,7 @@ def document(record: dict[str, Any]) -> str:
     w(f"Spread of `ch_f` over f = 1, 0.71, 0.5 (band B3): {pct(band['B3']['items'][0]['value'])}"
       f" of the medium value ({band['B3']['status']}).")
     w("")
+    start_state_text(w, record)
     w("Domain radius (band B4). The 60 c domain has two cases only: incidence +2 and flap +2. "
       "The section is symmetric, so `ch_f` is 0 at incidence 0 and flap 0, and a slope is "
       "`ch_f / 2` at the two radii. So the ratio of the slopes is the ratio of the `ch_f` "
@@ -632,6 +768,9 @@ def document(record: dict[str, Any]) -> str:
     w("|---|---|---|")
     for i in band["B6"]["items"]:
         w(f"| {i['name']} | {fmt(i['value'], 3)} | {i['status']} |")
+    w("")
+    w("The B6 values sit inside the start-state spread of the URANS level (section 1, \"The "
+      "URANS level and its start state\").")
     w("")
 
     w("## 3. The owner's sections: POC front foil and MiniPOC front foil")
@@ -833,7 +972,8 @@ def make_record(data: Path, stores: Sequence[Path], xfoil: bool = True) -> dict[
         "maker": cases["maker"], "openfoam": cases["openfoam"],
         "made_from": {"keys": [e["key"] for e in cases["cases"]], "kept": sorted(kept),
                       "failed": failed},
-        "stores": [str(s) for s in stores],
+        "stores": [home_text(s) for s in stores],
+        "start_state": start_state(rows),
         "tables": table_info,
         "poc_airfoil": poc_name,
         "rows": rows,
