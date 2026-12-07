@@ -69,3 +69,9 @@ The keys that `--remove` deleted from `typed_crafts.json`, with the ruling of ea
 - prefixes: `sim/viscous`
 - keys removed: 378
 - ruling: the owner's decision of 2026-12-04, the test diet: the reference-engine viscous flight keys of this craft (sim/viscous) are removed; its Warp keys, its reference flight keys (sim/trim, sim/advance) and all its other keys stay; the reference engine keeps the flight of the reference boat
+
+## 2026-12-07: file_minipoc
+
+- prefixes: `*`
+- keys removed: 1225
+- ruling: B1 (design 2026-12-07-craft-decisions): the MiniPOC craft file takes three Gomboc values (yaw +-15 deg, 116.7 rev/s, wake fraction 0.09); 19 frozen keys change (6 sim/limits, 13 sim/warp/trim: trimmed shaft 39.870 -> 36.530 rev/s); the craft comes back as file_minipoc_gomboc

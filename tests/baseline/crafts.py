@@ -19,8 +19,8 @@ This module reaches the plan and the saved project through `adapter`.
 The crafts `defined_minipoc` and `defined_kitefoil` (the crafts of the two `define.py` of
 `vessels/`) were removed in stage 3, Task 9, with their source (ruling W4; `rulings.md`).
 
-`file_minipoc` and `file_kitefoil` are the craft files of `vessels/` (`hs.load`; stage 3, Task 9),
-with the solve of the file and no drag tables (ruling X25). `file_kitefoil` cuts the solids of
+`file_minipoc_gomboc` and `file_kitefoil` are the craft files of `vessels/` (`hs.load`; stage 3,
+Task 9), with the solve of the file and no drag tables (ruling X25). `file_kitefoil` cuts the solids of
 its STEP file (about 100 s for its keys): it is in `CAD_CRAFTS` (its test has the mark
 `cad_slow`, so the default tier does not run it), and its mesh gets a store in a
 new temporary folder (`store`).
@@ -61,7 +61,7 @@ type Made = adapter.Made
 CAD_CRAFTS = ("file_kitefoil",)
 """The crafts that open a STEP file. Their tests have the mark `cad_slow`."""
 
-FILE_CRAFTS = ("file_minipoc", "file_kitefoil")
+FILE_CRAFTS = ("file_minipoc_gomboc", "file_kitefoil")
 """The crafts of the craft files of `vessels/` (`hs.load`; stage 3, Task 9): their parts are not
 typed (a `.foil` file, a STEP file)."""
 
@@ -129,8 +129,10 @@ def _loaded(path: str) -> Made:
     return loaded.craft, loaded.solve.with_(tables=None)
 
 
-def file_minipoc() -> Made:
-    """The MiniPOC craft file `vessels/minipoc/minipoc.py` (its parts from two `.foil` files)."""
+def file_minipoc_gomboc() -> Made:
+    """The MiniPOC craft file `vessels/minipoc/minipoc.py` (its parts from two `.foil` files).
+    Its name was `file_minipoc` before the three Gomboc values of B1 (2026-12-07, ruling R2 in
+    `rulings.md`): the old craft was removed whole and this craft was added new."""
     return _loaded("vessels/minipoc/minipoc.py")
 
 
@@ -262,7 +264,7 @@ def crafts() -> dict[str, Callable[[], Made]]:
         "twin_elevators": twin_elevators,
         "saved_minipoc": saved_minipoc,
         "saved_kitefoil": saved_kitefoil,
-        "file_minipoc": file_minipoc,
+        "file_minipoc_gomboc": file_minipoc_gomboc,
         "file_kitefoil": file_kitefoil,
         "rectangular": rectangular_wing,
         "elliptic": elliptic_wing,
@@ -333,7 +335,7 @@ WARP_TRIMS: dict[str, TrimCase] = {
     "user_boat": USER_BOAT_TRIM,
     "mass_on_joint": MASS_ON_JOINT_TRIM,
     "saved_kitefoil": TrimCase(4.0, {}, {}),
-    "file_minipoc": MINIPOC_TRIM,
+    "file_minipoc_gomboc": MINIPOC_TRIM,
 }
 """The trim problem of each craft with Warp keys (`sim/warp/...`, `adapter.WARP`): `MINIPOC_TRIM`
 for `saved_minipoc`, the problem of `TRIMS` for the reference boat and `USER_BOAT_TRIM` for the
@@ -400,7 +402,7 @@ MOVED: dict[str, dict[str, float]] = {
                        "yaw_port": -0.03, "rake_stbd": 0.08, "rake_port": -0.06},
     "saved_minipoc": {"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
                       "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
-    "file_minipoc": {"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
+    "file_minipoc_gomboc": {"rake_port": 0.05, "rake_stbd": -0.04, "yaw_port": 0.03,
                      "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
     "saved_kitefoil": {"elevator": 0.1},
     "file_kitefoil": {"elevator": 0.1},
@@ -433,9 +435,9 @@ STATICS: dict[str, dict[str, tuple[dict[str, float], float, float]]] = {
         "rest": ({}, 0.0, 0.0),
         "moved": (MOVED["reference_boat"], 0.02, 0.05),
     },
-    "file_minipoc": {
+    "file_minipoc_gomboc": {
         "rest": ({}, 0.0, 0.0),
-        "moved": (MOVED["file_minipoc"], 0.02, 0.05),
+        "moved": (MOVED["file_minipoc_gomboc"], 0.02, 0.05),
     },
     "twin_elevators": {
         "rest": ({}, 0.0, 0.0),
@@ -457,7 +459,7 @@ STATICS: dict[str, dict[str, tuple[dict[str, float], float, float]]] = {
     },
 }
 """For each craft, the cases of the static loads: the joint angles by neutral name (0 for
-another), the roll and the pitch in rad. The cases of `reference_boat`, `file_minipoc`
+another), the roll and the pitch in rad. The cases of `reference_boat`, `file_minipoc_gomboc`
 (the inertia from radii, ruling T8; `defined_minipoc` before stage 3, Task 9) and
 `twin_elevators` (the child rake joint 0.05 m below
 its yaw joint) take the angles of `MOVED`."""

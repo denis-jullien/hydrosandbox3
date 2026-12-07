@@ -809,7 +809,7 @@ def minipoc_part(cache: Cache, store: Store, tables: Mapping[str, Any]) -> dict[
         "trim": trim_check("saved_minipoc", "sim/warp/trim", results["today"]["trim"]),
         "trim_tables": trim_check("saved_minipoc", "sim/warp/viscous/trim",
                                   results["today"]["trim_tables"]),
-        "step4_trim": trim_check("file_minipoc", "sim/warp/trim", results["4"]["trim"]),
+        "step4_trim": trim_check("file_minipoc_gomboc", "sim/warp/trim", results["4"]["trim"]),
     })
     craft_ids = {step: dict(v.craft.ids._asdict()) for step, v in variants.items()}
     for step in MADE_FRONT_FILE:
@@ -1469,7 +1469,7 @@ def _results(record: Mapping[str, Any]) -> list[str]:
         f"7. **All {done} of {count} trims converged.**",
         (f"8. **The today column is the baseline** where the baseline can check it: {equal} of "
          f"{checked} digests and trim values are equal. The trim of step 4 equals the baseline "
-         f"of the craft file (`file_minipoc`): {four_check.get('equal', 0)} of "
+         f"of the craft file (`file_minipoc_gomboc`): {four_check.get('equal', 0)} of "
          f"{four_check.get('of', 0)}. Repeat: {_repeat_words(record)}."),
         "",
     ]
