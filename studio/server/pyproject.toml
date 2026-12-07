@@ -15,5 +15,6 @@ packages = ["hydrosandbox_studio"]
 [tool.basedpyright]
 include = ["hydrosandbox_studio", "tests"]
 typeCheckingMode = "standard"
+extraPaths = ["../../tests"]   # params_guard (pytest finds it through `pythonpath`)
 pythonVersion = "3.14"
 pythonPlatform = "Linux"   # the workspace has the platform linux-64 only (pixi.toml)

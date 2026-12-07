@@ -87,7 +87,8 @@ Commands:
 - `hs lsp [--kept F | --no-kept] [--editor COMMAND] [--alone-s N]`: the language server of craft
   files for an editor (the package of `studio/server`, environment `studio` of pixi). The
   editor starts it; it talks the Language Server Protocol on stdin and stdout. `hs lsp`
-  replaces its process with the language server of that package, with the same options. For
+  replaces its process with the language server of that package, with the same options (it
+  adds `--kept <default folder>` unless `--no-kept` is given). For
   each open craft file it uses the studio server that runs, or starts one with no window.
   `--kept` is the store folder of a studio server that it starts (default: the default
   folder; `--no-kept`: a store in memory); `--editor` is the command that shows a line in the

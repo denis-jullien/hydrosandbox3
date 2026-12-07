@@ -1529,11 +1529,11 @@ reference of the link.
   before the first finding in the editor; with a store folder its second open took 0.73 s. To
   use another folder, give `--kept` with an absolute folder in the arguments (the options
   below); to keep nothing, give `--no-kept`.
-- It runs in a session of its own, but in the memory unit of Zed: the system counts the memory
-  of the server and of its worker as memory of Zed. `hs lsp` gives no memory limit of its own:
-  the worker has the default limit of `hs studio`, 8 GB of address space. A heavy craft that
-  you open in Zed shares the memory of Zed. The memory that the server and its worker use there
-  was not measured.
+- It runs in a session of its own and in its own `systemd-run --user --scope`, with
+  `MemoryMax` = the worker limit (8 GB) + 1 GB = 9 GB and `MemorySwapMax=0`. The memory of the
+  whole scope was measured on 2026-12-07 (open and one edit): the MiniPOC 0.51 GB, the kitefoil
+  0.66 GB. With no `systemd-run` on the PATH, or with no `XDG_RUNTIME_DIR`, there is no cap, and
+  the log of the server has one line that says so. `hs studio` that you start by hand has no cap.
 - It ends 10 s after its last page and its last editor closed (`--alone-s`).
 
 **When nothing shows.** First look at the project that Zed opened. The link starts only when

@@ -1,7 +1,7 @@
-"""`hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER] [--memory-gb N]
+"""`hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER | --no-kept] [--memory-gb N]
 [--load-limit-s N]`: start the studio server of a craft file as a child process.
-`hs lsp [--kept FOLDER] [--editor COMMAND] [--alone-s N]`: replace this process with the
-language server of the studio package.
+`hs lsp [--kept FOLDER | --no-kept] [--editor COMMAND] [--alone-s N]`: replace this process
+with the language server of the studio package.
 
 The core does not import the server package: this module names it only as a text, for
 `find_spec` and `python -m`. The server package is in the environment `studio` of pixi only.
@@ -69,7 +69,10 @@ def run_studio(args: argparse.Namespace) -> int:
     elif args.kept is not None:
         command += ["--kept", str(args.kept)]
     else:
-        command += ["--kept-default", str(kept_folder(args))]
+        default = kept_folder(args)
+        assert default is not None
+        make_default_folder(default)
+        command += ["--kept-default", str(default)]
     if args.memory_gb is not None:
         command += ["--memory-gb", args.memory_gb]
     if args.load_limit_s is not None:
@@ -102,6 +105,8 @@ def run_lsp(args: argparse.Namespace) -> int:
     command = [sys.executable, "-m", LANGUAGE_SERVER]
     kept = kept_folder(args)
     if kept is not None:
+        if args.kept is None:
+            make_default_folder(kept)
         command += ["--kept", str(kept)]
     if args.editor is not None:
         command += ["--editor", args.editor]
@@ -110,6 +115,16 @@ def run_lsp(args: argparse.Namespace) -> int:
     sys.stdout.flush()
     sys.stderr.flush()
     os.execv(sys.executable, command)
+
+
+def make_default_folder(folder: Path) -> None:
+    """Make the default folder of the kept results (ruling R7), so that the first start on a
+    new machine does not say that the folder does not exist. If it cannot be made, the server
+    reports it (`kept_fault`)."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
 
 
 def craft_fault(path: Path) -> str | None:

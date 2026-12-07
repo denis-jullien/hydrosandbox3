@@ -479,6 +479,9 @@ assert "mass_kg" in refusal and "95" in refusal
   empty mapping gives the written values and reads no file. A parameter that a set or a
   mapping does not name takes its written value. `loaded.path` is the resolved path of the
   craft file and `loaded.set_name` the name of the set (None with no set).
+- **Git.** `*.params.json` files are git-ignored (except those in `examples/guide/`). A test
+  session stops when an untracked params file sits under `vessels/`, `examples/`, `tests/` or
+  `studio/server/tests/`.
 - **The checks** (`hs.InvalidDefinition`). The whole file is checked when it is read: JSON with
   the two keys `use` and `sets` only, each value a finite number, `use` null or the name of a
   set. A value outside `low..high` is refused with the parameter, the value and the range. A set
@@ -1609,7 +1612,8 @@ four junctions 5.78 N, the two pods 9.92 N, less 31.53 N of the weight and the b
 pitch of the trim they have a part along +x). The probe of design 19.36 (no junction term) gave
 55.3 and 51.9 rev/s. With no viscous record the thrust holds the induced drag only. A release of
 2 s from the tripped trim changes a body velocity by 2.1e-4 m/s at most (band 1e-3). The speed
-limit of each propeller is 120 rev/s.
+limit of each propeller of the typed MiniPOC is 120 rev/s (the craft file takes 116.7 rev/s
+since 2026-12-07).
 
 The limits of 19.36:
 
@@ -1625,7 +1629,8 @@ The limits of 19.36:
   gives no thrust and a line; a propeller that turns backward is out of the range.
 - A pod has a drag along the onset only: no side force, no moment and no added mass. The pod
   formula is for an axial flow; the junction formula is for aircraft junctions with no fairing.
-- The wake fraction and the thrust deduction are 0. The struts are wet over their full span.
+- The wake fraction and the thrust deduction of the typed MiniPOC are 0 (the craft file takes a
+  wake fraction of 0.09 since 2026-12-07). The struts are wet over their full span.
 - The cubic of the MiniPOC propeller is within the fit band of the design (0.19 % of the largest
   `K_T`), but at single points of the file it misses by more: the thrust is 2.10 % low at `J` 1.5
   and 1.67 % low at 1.6, the torque 1.43 % high at 1.4 (measured). The trim with no viscous
@@ -2300,11 +2305,11 @@ assert (line.state, line.changed) == ("out of date", ("solve mesh",))
   keeps its cuts in the store (on disk with a folder).
 - **The forms.** `Status.text()` for a person; `Status.document()` is plain JSON (for a program
   that reads it).
-- **The command.** `hs status <path> [--kept FOLDER] [--json]` gives the status of the craft of
-  `path` with the solve of `path`, in the store of `FOLDER`. A craft file takes the set in use
-  of its params file. With `--no-kept` it says that there is no store; with a folder
-  that does not exist, or a path that is not a folder, it says so. It lists nothing, makes no
-  folder and gives exit 0. `--json` adds `path`, `target` and `set`.
+- **The command.** `hs status <path> [--kept FOLDER | --no-kept] [--json]` gives the status of the
+  craft of `path` with the solve of `path`, in the store of `FOLDER`. A craft file takes the set in
+  use of its params file. With `--no-kept` it says that there is no store; with a folder that does
+  not exist, or a path that is not a folder, it says so. It lists nothing, makes no folder and gives
+  exit 0. `--json` adds `path`, `target` and `set`.
 
 The MiniPOC craft file after the measure of `hs.sensitivity` below, as the command prints it
 (1.29 s of wall time, with the start of pixi and Python; the folder shortened):
@@ -2679,33 +2684,36 @@ else `~/.cache/hydrosandbox/kept`. `--kept FOLDER` gives another folder. `--no-k
 results in the memory of the process. The two options cannot be used together. Each of these
 commands but `hs lsp` prints one line on stderr when it keeps results (`hs: kept results in
 <folder>` or `hs: kept results in memory (--no-kept)`); `hs studio` prints it when its server
-starts, and prints none when it opens the page of a server that runs already; stdout and `--json` do not change. The Python API has no default
+starts, and prints none when it opens the page of a server that runs already; stdout and
+`--json` do not change. The Python API has no default
 folder. You can delete the folder at any time: the next run makes the results again.
 
-- `hs describe <path> [--kept FOLDER] [--json]`: print the parts, the frames, the controls, the
-  signals and the solve. For a craft file also each parameter (the value, the range and the
-  written value) and the set in use. A craft file with no `solve(p)` is described with no solve.
-- `hs check <path> [--kept FOLDER] [--json]`: make the mesh and print one line for each gate
-  and part.
-- `hs mesh <path> --out <out> [--pictures] [--kept FOLDER] [--json]`: when each gate passes,
-  write the ParaView files (`.vtp`) and `index.json` into `<out>` (with `--pictures` also four
-  PNG pictures; needs `pvpython`). When a gate fails, it prints the gate report and writes no file.
-- `hs status <path> [--kept FOLDER] [--json]`: the state of each kept result of the craft in the
-  store of `--kept` (see "`hs.status`").
-- `hs references <path> [--kept FOLDER] [--json]`: read each reference file of the craft and print
-  its path as the craft gives it, its unit, its axes, whether it is measured, its triangle count,
-  its box in body axes and its groups.
-- `hs distance <path> [--tolerance-mm X] [--cap-mm Y] [--kept FOLDER] [--json]`: measure each
-  foil, strut and pod against the references with `measure=True`: one row for each part (the
-  mean, the 95th percentile and the largest distance in mm, the share within the tolerance,
-  default 1 mm).
-- `hs pose <path> [--set NAME=VALUE ...] [--kept FOLDER] [--json]`: move the joints and the flaps
-  and print, in body axes, each frame and the end points of each foil and strut. `NAME` is a
-  command (`rake_cmd`), a joint or a flap (`rake`) or its angle signal (`rake.angle`); `VALUE` is
+- `hs describe <path> [--kept FOLDER | --no-kept] [--json]`: print the parts, the frames, the
+  controls, the signals and the solve. For a craft file also each parameter (the value, the range
+  and the written value) and the set in use. A craft file with no `solve(p)` is described with no
+  solve.
+- `hs check <path> [--kept FOLDER | --no-kept] [--json]`: make the mesh and print one line for each
+  gate and part.
+- `hs mesh <path> --out <out> [--pictures] [--kept FOLDER | --no-kept] [--json]`: when each gate
+  passes, write the ParaView files (`.vtp`) and `index.json` into `<out>` (with `--pictures` also
+  four PNG pictures; needs `pvpython`). When a gate fails, it prints the gate report and writes no
+  file.
+- `hs status <path> [--kept FOLDER | --no-kept] [--json]`: the state of each kept result of the
+  craft in the store of `--kept` (see "`hs.status`").
+- `hs references <path> [--kept FOLDER | --no-kept] [--json]`: read each reference file of the craft
+  and print its path as the craft gives it, its unit, its axes, whether it is measured, its triangle
+  count, its box in body axes and its groups.
+- `hs distance <path> [--tolerance-mm X] [--cap-mm Y] [--kept FOLDER | --no-kept] [--json]`: measure
+  each foil, strut and pod against the references with `measure=True`: one row for each part (the
+  mean, the 95th percentile and the largest distance in mm, the share within the tolerance, default
+  1 mm).
+- `hs pose <path> [--set NAME=VALUE ...] [--kept FOLDER | --no-kept] [--json]`: move the joints and
+  the flaps and print, in body axes, each frame and the end points of each foil and strut. `NAME` is
+  a command (`rake_cmd`), a joint or a flap (`rake`) or its angle signal (`rake.angle`); `VALUE` is
   `<number>deg` or `<number>rad`. A thing that no `--set` names is at 0.
 - `hs export rhino <path> --out FILE.3dm [--reference NAME | --body] [--unit mm|m|inch]
-  [--kept FOLDER] [--json]`: write the built craft at zero joint angles as a Rhino file, in the
-  axes and the unit of a reference of the craft (default: the first reference), or in body axes
+  [--kept FOLDER | --no-kept] [--json]`: write the built craft at zero joint angles as a Rhino
+  file, in the axes and the unit of a reference of the craft (default: the first reference), or in body axes
   and metres. `--out` is required: a command writes no file in the tree by default.
 - `hs new-reference <folder>`: write the reference boat project into `<folder>`.
 - `hs cad solids <file> --unit <u> [--axes "-x,+y,-z"] [--at-m "0,0,0"]`: print the
@@ -2718,10 +2726,12 @@ folder. You can delete the folder at any time: the next run makes the results ag
   13](docs/write-a-craft.md#13-see-the-craft-in-the-studio)). It needs the pixi environment
   `studio`. When a studio server of the file runs already, it opens the page
   of that server (only with no option but `--no-open`).
-- `hs lsp [--kept FOLDER | --no-kept] [--editor COMMAND] [--alone-s N]`: the language server of craft
-  files for an editor. The editor starts it. For each open craft file it uses the studio
-  server that runs, or starts one with no window (it ends `--alone-s` seconds after its last
-  page and editor, default 10). It needs the pixi environment `studio` (guide [section
+- `hs lsp [--kept FOLDER | --no-kept] [--editor COMMAND] [--alone-s N]`: the language server of
+  craft files for an editor. The editor starts it. For each open craft file it uses the studio
+  server that runs, or starts one with no window (it ends `--alone-s` seconds after its last page
+  and editor, default 10). The server that it starts runs in its own `systemd-run --user --scope`
+  with a memory cap of 9 GB and no swap (with no `systemd-run` or no `XDG_RUNTIME_DIR`: no cap). It
+  needs the pixi environment `studio` (guide [section
   14](docs/write-a-craft.md#14-follow-the-craft-in-zed)).
 
 The rules of each command on a craft:

@@ -1,5 +1,6 @@
 """The default folder of the kept results of the `hs` commands (decision A2 of 2026-12-07)."""
 
+import argparse
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -81,7 +82,7 @@ def test_status_has_its_messages_for_a_folder_that_does_not_exist_and_for_no_sto
 
 
 def _args(**options):
-    return SimpleNamespace(craft=Path("craft.py"), port=0, no_open=True, kept=None, no_kept=False,
+    return argparse.Namespace(craft=Path("craft.py"), port=0, no_open=True, kept=None, no_kept=False,
                            memory_gb=None, load_limit_s=None, editor=None, alone_s=None,
                            **options)
 
@@ -155,3 +156,51 @@ def test_the_python_api_has_no_default_folder():
 
     for function in (hs.mesh, hs.describe):
         assert inspect.signature(function).parameters["store"].default is None
+
+
+def test_hs_studio_makes_the_default_folder_before_the_server_starts(monkeypatch, tmp_path):
+    folder = tmp_path / "new" / "k"
+    monkeypatch.setenv("HYDROSANDBOX_KEPT", str(folder))
+    seen: list[bool] = []
+    real = studio_module.subprocess
+
+    class Child:
+        def __init__(self, _command):
+            seen.append(folder.is_dir())
+
+        def wait(self):
+            return 0
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(studio_module, "find_spec", lambda _name: object())
+    monkeypatch.setattr(studio_module, "craft_fault", lambda _path: None)
+    monkeypatch.setattr(real, "Popen", Child)
+    assert not folder.exists()
+    assert studio_module.run_studio(_args()) == 0
+    assert seen == [True]
+
+
+def test_hs_lsp_makes_the_default_folder_before_it_execs(monkeypatch, tmp_path):
+    folder = tmp_path / "new" / "k"
+    monkeypatch.setenv("HYDROSANDBOX_KEPT", str(folder))
+    seen: list[bool] = []
+
+    def execv(_program, _command):
+        seen.append(folder.is_dir())
+        raise SystemExit(0)
+
+    monkeypatch.setattr(studio_module, "find_spec", lambda _name: object())
+    monkeypatch.setattr(studio_module.os, "execv", execv)
+    with pytest.raises(SystemExit):
+        studio_module.run_lsp(_args())
+    assert seen == [True]
+
+
+def test_hs_studio_does_not_make_an_explicit_kept_folder(monkeypatch, tmp_path):
+    monkeypatch.setenv("HYDROSANDBOX_KEPT", str(tmp_path / "default"))
+    given = tmp_path / "given"
+    _recorded(monkeypatch, lambda a: studio_module.run_studio(
+        argparse.Namespace(**{**vars(a), "kept": given})))
+    assert not given.exists() and not (tmp_path / "default").exists()

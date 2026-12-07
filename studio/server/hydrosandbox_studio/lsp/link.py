@@ -3,9 +3,10 @@ with the role `editor`.
 
 A link finds the studio server of its craft file in the run folder (`registry.find`). When none
 runs, it starts one with no window: `python -m hydrosandbox_studio <craft.py> --no-open
---alone-s N` (and `--kept` when it is given), in a session of its own, with its stderr in the log
-file of the run folder (`registry.log_path`: one file for each craft file, made new at each
-start). That server ends itself when no page and no editor
+--alone-s N` (and `--kept` when it is given), in a session of its own, in a `systemd-run --user
+--scope` with a memory cap (`scope_prefix`; no cap when `systemd-run` or `XDG_RUNTIME_DIR` is
+missing), with its stderr in the log file of the run folder (`registry.log_path`: one file for
+each craft file, made new at each start). That server ends itself when no page and no editor
 is open for N seconds. The look and the start are inside the lock of a start (`registry.lock`):
 two language servers start one server. The lock is held for the look and the start only.
 
@@ -61,7 +62,7 @@ SERVER_GB = 1
 (2026-12-07, MemoryPeak of the scope of the server and its worker, open and one edit): the
 MiniPOC 0.51 GB, the kitefoil 0.66 GB (its first open cuts the solids). Rounded up: 1 GB. The
 worker keeps its own address-space limit."""
-NO_CAP_LINE = "hs lsp: no memory cap: systemd-run is not available\n"
+NO_CAP_LINE = ("hs lsp: no memory cap: systemd-run or XDG_RUNTIME_DIR is not available\n")
 
 
 class LinkError(Exception):

@@ -78,5 +78,5 @@ def test_with_no_prefix_the_log_has_one_line(monkeypatch: pytest.MonkeyPatch,
     monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
     command = _start_command(monkeypatch, tmp_path)
     assert command[0] == link.sys.executable
-    assert (tmp_path / "log").read_text() == "hs lsp: no memory cap: systemd-run is not available\n"
+    assert (tmp_path / "log").read_text() == link.NO_CAP_LINE
     assert os.environ.get("XDG_RUNTIME_DIR") is None
