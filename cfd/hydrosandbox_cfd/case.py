@@ -12,7 +12,7 @@ import hashlib
 import json
 import math
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
 
@@ -120,6 +120,7 @@ class CaseResult:
     health: dict[str, Any]
     wall_s: float
     openfoam: str
+    views: dict[str, str] = field(default_factory=dict)
 
     @property
     def convergence(self) -> str:
@@ -170,6 +171,7 @@ def write_case(case: SectionCase, folder: Path) -> MeshPlan:
 
     for sub in ("0", "constant", "system"):
         (folder / sub).mkdir(parents=True, exist_ok=True)
+    (folder / "case.foam").touch()  # the marker file of the PyVista reader
     nu = 1.0 / case.re
     a = math.radians(case.alpha_deg)
     u_inf = np.array([math.cos(a), math.sin(a), 0.0])
@@ -317,6 +319,7 @@ def write_urans(folder: Path, limit: float) -> Path:
     shutil.copytree(folder / "constant", urans / "constant")
     shutil.copytree(folder / "system", urans / "system")
     (urans / "0").mkdir()
+    (urans / "case.foam").touch()
     for name in FIELDS:
         shutil.copy(last / name, urans / "0" / name)
 

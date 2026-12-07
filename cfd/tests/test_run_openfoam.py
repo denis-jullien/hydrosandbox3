@@ -10,6 +10,7 @@ runs no URANS (`urans_limit=0`), so the class is "not settled" and the case give
 import json
 
 import pytest
+from hydrosandbox_cfd import views
 from hydrosandbox_cfd.case import CaseResult, SectionCase
 from hydrosandbox_cfd.foam import Scope
 from hydrosandbox_cfd.run import run_case
@@ -45,6 +46,23 @@ def test_a_coarse_naca_0009_case_runs(naca0009, tmp_path):
     assert all(f.startswith("second hinge moment") for f in others), others
     assert 0.0 <= result.health["wall"]["ch_error"] < 0.01
     assert result.key == case.key
+
+    # The four view files (spec 5.10).
+    assert set(result.views) == {"field", "streamlines", "wall", "history"}
+    for name in result.views.values():
+        assert (folder / name).is_file()
+    import pyvista as pv  # pyright: ignore[reportMissingImports]
+
+    field = pv.read(folder / result.views["field"])
+    assert sorted(field.point_data.keys()) == sorted(views.FIELDS)
+    wall = json.loads((folder / result.views["wall"]).read_text())
+    assert {"x", "y", "side", "cp", "cf"} <= set(wall)
+    assert {"reversed_x", "near_separation_x"} <= set(wall)
+    history = json.loads((folder / result.views["history"]).read_text())
+    samples = history["steady"]["samples"]
+    assert len(samples["it"]) <= 500
+    assert samples["it"][-1] == result.steady["iterations"]
+    assert history["urans"] is None
 
     # result.json is the last file written, and it reads back.
     record = folder / "result.json"

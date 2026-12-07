@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox_cfd import foam, post
+from hydrosandbox_cfd import foam, post, views
 from hydrosandbox_cfd.case import CaseResult, SectionCase, time_folders, write_case, write_urans
 from hydrosandbox_cfd.shape import hinge_point
 
@@ -261,7 +261,8 @@ def run_case(case: SectionCase, folder: Path, scope: foam.Scope, *,
 
     The steps: the case files, `blockMesh`, `checkMesh`, `simpleFoam` with the watcher; when the
     steady run does not meet the rule, the URANS continuation to `case.urans_limit` (c/U; 0 runs
-    no URANS); the wall sample of the last run; the health. `folder/result.json` is written last.
+    no URANS); the wall sample of the last run; the health. The four view files of spec 5.10 come
+    before the record. `folder/result.json` is written last.
     Each OpenFOAM process runs in a capped scope of `scope`."""
     t0 = time.monotonic()
     folder = Path(folder)
@@ -290,6 +291,7 @@ def run_case(case: SectionCase, folder: Path, scope: foam.Scope, *,
     h = post.history(run_dir, case.alpha_deg, case.hinge)
     ch_forces = float(h["ch"][-1])  # the forces at the time of the sampled fields
     flags = mesh_flags + health_flags(check, ch_forces)
+    view_files = views.write_views(folder, case, steady, urans_info)
 
     result = CaseResult(
         key=key,
@@ -308,6 +310,7 @@ def run_case(case: SectionCase, folder: Path, scope: foam.Scope, *,
         },
         wall_s=time.monotonic() - t0,
         openfoam=openfoam,
+        views=view_files,
     )
     (folder / "result.json").write_text(result.to_json())
     return result

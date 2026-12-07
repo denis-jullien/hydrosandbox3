@@ -42,6 +42,7 @@ def test_the_case_files_have_the_settings_of_the_spec(case, tmp_path):
     folder = tmp_path / "c"
     plan = write_case(case, folder)
     assert plan.n_cells == 33434
+    assert (folder / "case.foam").is_file()  # the marker of the PyVista reader
 
     schemes = _read(folder / "system/fvSchemes")
     for name in ("U", "k", "omega"):
@@ -242,9 +243,11 @@ def test_the_result_record_reads_back(case, monkeypatch):
         health={"flags": ["cd not verified"]},
         wall_s=340.0,
         openfoam="OpenFOAM-v2412 (2412), build v2412",
+        views={"field": "views/field.vtp"},
     )
     back = CaseResult.from_json(result.to_json())
     assert back == result
+    assert back.views == {"field": "views/field.vtp"}
     assert isinstance(back.value, post.Coefficients)
     assert back.convergence == "converged"
     empty = dataclasses.replace(result, value=None, urans={"t_end": 2.0})
