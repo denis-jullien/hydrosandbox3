@@ -33,7 +33,8 @@ script needs them only for a job with a hinge, and it stops at the start, with t
 when one is missing. Rules of the hinge value:
 
 - The coordinates of a sweep are the coordinates that NeuralFoil gets for that flap angle
-  (`flap_shape`), so the lift, the drag and the hinge moment of a table are of one shape.
+  (`hydrosandbox_cfd.shape.flap_shape`, also the shape of the CFD tool), so the lift, the
+  drag and the hinge moment of a table are of one shape.
 - The hinge point given to XFOIL is `(hinge, y)`: `y` is the camber line of the section with no
   flap at the hinge place, for each flap angle. Aerosandbox turns the aft part about a point of
   the lower side for a positive angle and of the upper side for a negative angle, so the point of
@@ -82,6 +83,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the runner of XFOIL is beside this file
 import xfoil_hinge
+from hydrosandbox_cfd.shape import flap_shape, hinge_point  # pyright: ignore[reportMissingImports]
 
 import hydrosandbox as hs
 from hydrosandbox.definition.section_table import (
@@ -120,22 +122,6 @@ def installed_tool() -> str:
     """The tool text of the installed maker (the form of `TABLE_TOOL`)."""
     return (f"scripts/make_tables.py, neuralfoil {neuralfoil.__version__} {TABLE_MODEL}, "
             f"aerosandbox {asb.__version__}")
-
-
-def selig(airfoil: hs.Airfoil) -> np.ndarray:
-    """Coordinates in Selig order: upper surface from the trailing edge to the leading edge, then
-    the lower surface to the trailing edge."""
-    upper, lower = np.array(airfoil.upper, float), np.array(airfoil.lower, float)
-    return np.vstack([upper[::-1], lower[1:]])
-
-
-def flap_shape(airfoil: hs.Airfoil, hinge: float | None, flap_rad: float) -> asb.Airfoil:
-    """The section with the flap turned by `flap_rad` (positive: trailing edge toward the lower
-    side). NeuralFoil and XFOIL both get these coordinates."""
-    shape = asb.Airfoil(name=airfoil.name, coordinates=selig(airfoil))
-    if hinge is not None and flap_rad != 0.0:
-        shape = shape.add_control_surface(deflection=math.degrees(flap_rad), hinge_point_x=hinge)
-    return shape
 
 
 def aero(airfoil: hs.Airfoil, hinge: float | None, flap_rad: float, re: float, xtr: float,
@@ -181,7 +167,7 @@ def _hinge_sweep(job: TableJob, flap: float, re: float) -> _Sweep:
     assert job.hinge_x_over_c is not None
     hinge = job.hinge_x_over_c
     shape = flap_shape(job.airfoil, hinge, flap)
-    point = (hinge, float(flap_shape(job.airfoil, hinge, 0.0).local_camber(hinge)))
+    point = hinge_point(job.airfoil, hinge)
     sweep = xfoil_hinge.hinge_sweep(np.asarray(shape.coordinates, float), point, TABLE_ALPHA_DEG,
                                     re, job.n_crit, job.trip_x_over_c)
     cell = f"flap {math.degrees(flap):g} deg, Re {re:.4g}"

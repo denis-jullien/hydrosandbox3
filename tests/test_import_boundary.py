@@ -4,7 +4,8 @@ import sys
 from pathlib import Path
 
 FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "neuralfoil", "rclpy", "fcs_poc_pycontrol",
-             "vtk", "pyvista", "scipy", "cadquery", "OCP", "fcs_vessels", "pterasoftware"}
+             "vtk", "pyvista", "scipy", "cadquery", "OCP", "fcs_vessels", "pterasoftware",
+             "hydrosandbox_cfd", "foamlib"}
 ALLOWED_THIRD_PARTY = {"numpy"}
 KERNEL = "hydrosandbox.cad.kernel"  # the one module that imports OCP, inside its functions only
 RHINO = "hydrosandbox.rhino"  # the one module that imports rhino3dm, inside its functions only
@@ -76,9 +77,11 @@ OUTSIDE_ALLOWED = {
     # (pterasoftware) and the maker of the drag tables of the `tables` environment
     # (scripts/make_tables.py: neuralfoil and aerosandbox; the test of the maker loads the script
     # in a fixture, in the environment `tables`, and imports neither at the top). scipy is in
-    # none: it is in the default environment only because libigl needs it.
+    # none: it is in the default environment only because libigl needs it. The maker also imports
+    # the shared section shape of the CFD package (hydrosandbox_cfd.shape).
     "tests": {"warp"},
-    "scripts": {"warp", "pterasoftware", "aerosandbox", "neuralfoil"},
+    "scripts": {"warp", "pterasoftware", "aerosandbox", "neuralfoil",
+                "hydrosandbox_cfd"},
     "vessels": set(),
     "examples": set(),  # the examples and the crafts of the guide docs/write-a-craft.md
     "studio/server": set(),  # the studio server (environment `studio`)

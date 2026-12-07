@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hydrosandbox-cfd"
+version = "0.1.0"
+description = "2-D OpenFOAM RANS of a flapped foil section, on the exact geometry of the XFOIL section tables."
+requires-python = ">=3.14"
+dependencies = ["hydrosandbox", "numpy", "foamlib", "aerosandbox"]
+
+[project.optional-dependencies]
+# The `cfd` pixi feature takes pyvista from conda-forge. This extra keeps VTK off the `tables`
+# environment, which would pull it from PyPI.
+views = ["pyvista"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["hydrosandbox_cfd"]
+
+[tool.basedpyright]
+include = ["hydrosandbox_cfd", "tests"]
+typeCheckingMode = "standard"
+pythonVersion = "3.14"
+pythonPlatform = "Linux"   # the workspace has the platform linux-64 only (pixi.toml)

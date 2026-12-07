@@ -108,12 +108,32 @@ crosscheck-ptera = "python scripts/crosscheck_ptera.py"
 # (hydrosandbox/definition/section_table.py); scripts/make_tables.py checks the two versions.
 [feature.tables.pypi-dependencies]
 neuralfoil = "==0.3.3"   # the version that installs with Python 3.14
+# The CFD package (cfd/): the maker imports its section shape (`flap_shape`, `hinge_point`), so
+# the table maker and the CFD tool use one function. It brings aerosandbox.
+hydrosandbox-cfd = { path = "cfd", editable = true }
+
+[feature.tables.dependencies]
+foamlib = "*"   # Python control of OpenFOAM cases (conda-forge), imported by hydrosandbox_cfd only
 
 [feature.tables.tasks]
 # pixi run -e tables make-tables <jobs file>: makes the jobs of the file and keeps the tables.
 make-tables = "python scripts/make_tables.py"
 # The test of the maker (mark `tables`; deselected in the default environment).
 test-tables = "pytest -q -m tables tests/solver/test_make_tables.py tests/solver/test_xfoil_hinge.py"
+
+# The CFD check points of the flap hinge moment (cfd/, the package hydrosandbox-cfd): OpenFOAM
+# v2412 (conda-forge) and PyVista (conda-forge, computes the view files, never draws). The
+# environment `cfd` is `tables` plus this feature. No file of src/ imports the package
+# (tests/test_import_boundary.py). The tests are by hand, never in `test-all`.
+[feature.cfd.dependencies]
+openfoam = "2412.*"
+pyvista = "*"
+
+[feature.cfd.tasks]
+test-cfd = "pytest -q cfd/tests -m 'not openfoam'"   # no OpenFOAM, each test well below 10 s
+test-cfd-run = "pytest -q cfd/tests -m openfoam"      # the coarse NACA 0009 case, about 3 min
+typecheck-cfd = "basedpyright -p cfd"
+cfd-hinge = "python -m hydrosandbox_cfd hinge"
 
 # The studio: the page (studio/web), with Node.js for its build and its tests, and the server
 # (studio/server, the package hydrosandbox-studio). The npm packages of the page are pinned in
@@ -146,4 +166,5 @@ hydrosandbox-studio = { path = "studio/server", editable = true }
 [environments]
 crosscheck = ["crosscheck"]
 tables = ["tables"]
+cfd = ["tables", "cfd"]
 studio = ["studio"]
