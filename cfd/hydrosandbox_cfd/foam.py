@@ -13,6 +13,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import Self
 
@@ -28,6 +29,10 @@ class OpenFoamMissing(RuntimeError):
 
 class OpenFoamFailed(RuntimeError):
     """An OpenFOAM command stopped with an error."""
+
+
+class ScopeClosed(RuntimeError):
+    """A process cannot start: its `Scope` is closed (the task stops)."""
 
 
 class NoSystemdSession(RuntimeError):
@@ -66,11 +71,26 @@ class Scope:
 
     Each command runs in `systemd-run --user --scope -q --slice=<slice> -p MemoryMax=<process>G
     -p MemorySwapMax=0`. The slice has the cap `MemoryMax=<total>G`, `MemorySwapMax=0`. The slice
-    starts at the first command. `close` stops the slice and removes its runtime cap. Raises
-    `NoSystemdSession` when there is no systemd user session (no `XDG_RUNTIME_DIR`, or no
-    `systemd-run`)."""
+    starts at the first command. `close` ends the processes of the scope by their pids, stops the
+    slice and removes its runtime cap. After `close`, the scope is closed: `start` and `run`
+    raise `ScopeClosed` and start no process. Raises `NoSystemdSession` when there is no systemd
+    user session (no `XDG_RUNTIME_DIR`, or no `systemd-run`)."""
 
     def __init__(self, memory_gb: float = TOTAL_GB, process_gb: float = PROCESS_GB):
+        self._check_session()
+        self.memory_gb = float(memory_gb)
+        self.process_gb = float(process_gb)
+        # A dash in a slice name makes a child slice: the name has none.
+        self.slice = f"hydrosandbox_cfd_{os.getpid()}_{secrets.token_hex(4)}.slice"
+        self._started = False
+        self._closed = False
+        # The lock makes "closed?" and the process start one step, so `close` cannot come
+        # between them: each process starts before `close` (and `close` ends it) or not at all.
+        self._lock = threading.Lock()
+        self._procs: list[subprocess.Popen] = []
+
+    @staticmethod
+    def _check_session() -> None:
         if not os.environ.get("XDG_RUNTIME_DIR"):
             raise NoSystemdSession(
                 "no systemd user session (XDG_RUNTIME_DIR is not set): the OpenFOAM runs need "
@@ -82,11 +102,11 @@ class Scope:
                     f"no `{tool}` on the path: the OpenFOAM runs need a systemd user session for "
                     "their memory caps"
                 )
-        self.memory_gb = float(memory_gb)
-        self.process_gb = float(process_gb)
-        # A dash in a slice name makes a child slice: the name has none.
-        self.slice = f"hydrosandbox_cfd_{os.getpid()}_{secrets.token_hex(4)}.slice"
-        self._started = False
+
+    @property
+    def closed(self) -> bool:
+        """True after `close`."""
+        return self._closed
 
     def __enter__(self) -> Self:
         return self
@@ -112,14 +132,20 @@ class Scope:
     def start(self, argv: list[str], cwd: Path, log: str) -> subprocess.Popen:
         """Start `argv` in the case folder `cwd`; the output goes to `cwd/log.<log>`. The pid of
         the process is the pid of the OpenFOAM program (`systemd-run --scope` executes it in
-        place)."""
-        self._start()
+        place). Raises `ScopeClosed` after `close`."""
         cwd = Path(cwd).resolve()
-        with open(cwd / f"log.{log}", "w") as out:
-            return subprocess.Popen(
-                self.command(argv), cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
-                env=dict(os.environ, PWD=str(cwd)),  # OpenFOAM reads the case path from PWD
-            )
+        with self._lock:
+            if self._closed:
+                raise ScopeClosed(f"the scope {self.slice} is closed: {argv[0]} does not start "
+                                  f"in {cwd}")
+            self._start()
+            with open(cwd / f"log.{log}", "w") as out:
+                proc = subprocess.Popen(
+                    self.command(argv), cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
+                    env=dict(os.environ, PWD=str(cwd)),  # OpenFOAM reads the case path from PWD
+                )
+            self._procs.append(proc)
+            return proc
 
     def run(self, argv: list[str], cwd: Path, log: str) -> None:
         """Run `argv` to its end. Raises `OpenFoamFailed` when it stops with an error."""
@@ -133,7 +159,15 @@ class Scope:
             raise OpenFoamFailed(f"{argv[0]} failed with code {code} in {cwd} (see log.{log})")
 
     def close(self) -> None:
-        """Stop the slice and remove its runtime cap. Nothing happens if it did not start."""
+        """Close the scope: no process starts after this. Send SIGTERM to each process of the
+        scope that runs (by its pid), then stop the slice (it ends any process that is left)
+        and remove its runtime cap. The slice part is skipped if the slice did not start."""
+        with self._lock:
+            self._closed = True
+            procs, self._procs = self._procs, []
+        for proc in procs:
+            if proc.poll() is None:
+                proc.terminate()
         if not self._started:
             return
         for verb in ("stop", "revert"):

@@ -21,13 +21,14 @@ import hydrosandbox as hs
 from hydrosandbox.solver.table_jobs import TableJob
 from hydrosandbox.store import Store
 from hydrosandbox_cfd.case import CaseResult
-from hydrosandbox_cfd.foam import NoSystemdSession, OpenFoamMissing
+from hydrosandbox_cfd.foam import NoSystemdSession, OpenFoamMissing, Scope
 from hydrosandbox_cfd.run import run_case
 from hydrosandbox_cfd.task import (
     MAX_CASES,
     CaseFailed,
     Local,
     Runner,
+    ScopeMaker,
     Task,
     hinge_points,
     hinge_slopes,
@@ -105,7 +106,8 @@ def report(task: Task, jobs: Sequence[TableJob], res: Sequence[float]) -> tuple[
     return {"work": str(task.work), "slopes_unit": "per degree", "checks": checks}, complete
 
 
-def main(argv: Sequence[str] | None = None, *, runner: Runner = run_case) -> int:
+def main(argv: Sequence[str] | None = None, *, runner: Runner = run_case,
+         scope: ScopeMaker = Scope) -> int:
     parser = argparse.ArgumentParser(prog="python -m hydrosandbox_cfd",
                                      description="2-D OpenFOAM RANS checks of flapped sections.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -126,7 +128,7 @@ def main(argv: Sequence[str] | None = None, *, runner: Runner = run_case) -> int
         jobs = part_jobs(args.craft, args.part)
         cases = [case for job in jobs for re in args.re
                  for case in hinge_points(job.airfoil, cast(float, job.hinge_x_over_c), re)]
-        task = submit(cases, on=on, work=args.work, runner=runner)
+        task = submit(cases, on=on, work=args.work, runner=runner, scope=scope)
     except (Refused, ValueError, FileExistsError) as exc:
         print(f"hinge: {exc}", file=sys.stderr)
         return 2

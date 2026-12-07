@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import threading
 import traceback
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -45,6 +46,10 @@ FORMAT = 1
 
 Runner = Callable[[SectionCase, Path, Scope], CaseResult]
 """The runner of one case: `run_case(case, folder, scope)`. The folder is empty."""
+ScopeMaker = Callable[[float], Scope]
+"""What makes the scope of a run from the total memory cap in GB: `Scope` (a systemd user
+slice). The tests give a scope that starts no systemd unit."""
+STOPPED = "stopped by Ctrl-C before its end"
 
 
 @dataclass(frozen=True)
@@ -128,12 +133,14 @@ class Task:
     """The cases of one `work` folder and their runs. Make it with `submit` or `attach`."""
 
     def __init__(self, work: Path, cases: Sequence[SectionCase], folders: Sequence[Path],
-                 on: Local, runner: Runner):
+                 on: Local, runner: Runner, scope: ScopeMaker = Scope):
         self.work = work
         self.cases = tuple(cases)
         self.folders = tuple(folders)
         self.on = on
         self.runner = runner
+        self.scope = scope
+        self._stopping = threading.Event()
 
     def _read(self, index: int, key: str) -> CaseResult | CaseFailed:
         """The result of the case `index` on disk, or why there is none."""
@@ -173,15 +180,20 @@ class Task:
     def wait(self) -> None:
         """Run each case that is not finished, `on.cores` at the same time, and return when all
         have stopped. A case whose runner raises gets `error.txt` and does not stop the others
-        (`results` gives the error). All runs are in one `Scope` with the cap `on.memory_gb`; the
-        scope closes after the last runner stops. On Ctrl-C the cases not started are dropped and
-        the scope closes at once, which ends the OpenFOAM processes."""
+        (`results` gives the error). All runs are in one scope (`self.scope`, made with the cap
+        `on.memory_gb`); the scope closes after the last runner stops.
+
+        On Ctrl-C (any `BaseException` in this thread) the cases not started are dropped, and the
+        scope closes at once: this ends the OpenFOAM processes that run, and a runner that wants
+        to start one more gets `ScopeClosed`. Then the workers are joined and the exception goes
+        up. A case cut by the stop never keeps a `result.json`: it gets `error.txt`."""
         keys = [case.key for case in self.cases]
         todo = [i for i, key in enumerate(keys)
                 if not isinstance(self._read(i, key), CaseResult)]
         if not todo:
             return
-        with Scope(memory_gb=self.on.memory_gb) as scope:
+        self._stopping.clear()
+        with self.scope(self.on.memory_gb) as scope:
             pool = concurrent.futures.ThreadPoolExecutor(
                 max_workers=min(self.on.cores, len(todo)), thread_name_prefix="cfd-case")
             try:
@@ -189,8 +201,9 @@ class Task:
                 for future in futures:
                     future.result()
             except BaseException:
+                self._stopping.set()
                 pool.shutdown(wait=False, cancel_futures=True)
-                scope.close()  # ends the OpenFOAM processes that run now
+                scope.close()  # ends the OpenFOAM processes that run now; no new one starts
                 raise
             finally:
                 pool.shutdown(wait=True)
@@ -205,6 +218,12 @@ class Task:
         except Exception as exc:  # noqa: BLE001 (any error of one case is kept; the others go on)
             text = f"{type(exc).__name__}: {exc}\n\n{traceback.format_exc()}"
             (folder / ERROR).write_text(text)
+            return
+        if self._stopping.is_set():
+            # The runner can be in its Python steps when the task stops, and write its record
+            # after: a cut case keeps no record.
+            (folder / RESULT).unlink(missing_ok=True)
+            (folder / ERROR).write_text(f"{STOPPED}\n")
 
     def clean(self) -> None:
         """In each finished case folder, delete all but `result.json` and `views/`. A case
@@ -222,9 +241,10 @@ class Task:
 
 
 def submit(cases: Sequence[SectionCase], on: Local, work: Path,
-           runner: Runner = run_case) -> Task:
+           runner: Runner = run_case, *, scope: ScopeMaker = Scope) -> Task:
     """A task of `cases` on the resource `on`, with its state in the folder `work` (outside the
-    repository). It writes `work/task.json`; `wait()` runs the cases.
+    repository). It writes `work/task.json`; `wait()` runs the cases, each in a scope made by
+    `scope` (default: `Scope`, a systemd user slice).
 
     A `work` folder with a task of the same cases is taken again (its finished cases do not run
     again), with the resource `on`. A `work` folder with a task of other cases is refused
@@ -247,18 +267,19 @@ def submit(cases: Sequence[SectionCase], on: Local, work: Path,
                 "with it, or give another work folder")
     work.mkdir(parents=True, exist_ok=True)
     _write_manifest(work, on, docs)
-    return Task(work, cases, [work / d["folder"] for d in docs], on, runner)
+    return Task(work, cases, [work / d["folder"] for d in docs], on, runner, scope)
 
 
-def attach(work: Path, *, runner: Runner = run_case, on: Local | None = None) -> Task:
+def attach(work: Path, *, runner: Runner = run_case, on: Local | None = None,
+           scope: ScopeMaker = Scope) -> Task:
     """The task of the folder `work` (from `work/task.json`), with the resource of the file or
-    `on`. Its `wait()` runs only the cases that are not finished."""
+    `on`, and the scope maker `scope`. Its `wait()` runs only the cases that are not finished."""
     work = Path(work).resolve()
     data = _read_manifest(work)
     resource = Local(**{k: v for k, v in data["on"].items() if k != "kind"})
     cases = [_case_of(doc) for doc in data["cases"]]
     return Task(work, cases, [work / doc["folder"] for doc in data["cases"]],
-                on or resource, runner)
+                on or resource, runner, scope)
 
 
 # ---------------------------------------------------------------- the hinge check points

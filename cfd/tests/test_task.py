@@ -1,14 +1,17 @@
 """The task (resource / case / task, state on disk), the hinge slopes and the command. A fake runner
-stands in for `run_case`: no test here runs OpenFOAM."""
+stands in for `run_case` and a fake scope for `Scope`: no test here runs OpenFOAM or makes a
+systemd unit."""
 
 import dataclasses
+import inspect
 import json
+import signal
 import threading
 import time
 from pathlib import Path
 
 import pytest
-from hydrosandbox_cfd import foam
+from hydrosandbox_cfd import foam, task
 from hydrosandbox_cfd.__main__ import main
 from hydrosandbox_cfd.case import CaseResult, SectionCase
 from hydrosandbox_cfd.post import Coefficients
@@ -32,6 +35,26 @@ MINIPOC = ROOT / "vessels/minipoc/minipoc.py"
 def no_openfoam(monkeypatch):
     """The key reads the OpenFOAM version: a fixed text, so that no test starts `simpleFoam`."""
     monkeypatch.setattr(foam, "openfoam_version", lambda: "OpenFOAM-v2412 (2412), build v2412")
+
+
+SCOPES: list[foam.Scope] = []
+"""Each fake scope that a test made, in order."""
+
+
+class FakeScope(foam.Scope):
+    """The `Scope` with its closed state, but no systemd: no session check, and a start of the
+    slice is a test failure."""
+
+    def __init__(self, memory_gb: float = foam.TOTAL_GB):
+        super().__init__(memory_gb)
+        SCOPES.append(self)
+
+    @staticmethod
+    def _check_session() -> None:
+        pass
+
+    def _start(self) -> None:
+        raise AssertionError("a test scope must not start a systemd slice")
 
 
 def synthetic(case: SectionCase) -> CaseResult:
@@ -94,7 +117,7 @@ def debris(folder: Path) -> None:
 
 def test_at_most_cores_cases_run_at_once(tmp_path):
     fake = Fake(sleep_s=0.05)
-    task = submit(cases(30), on=Local(cores=4), work=tmp_path / "w", runner=fake)
+    task = submit(cases(30), on=Local(cores=4), work=tmp_path / "w", runner=fake, scope=FakeScope)
     task.wait()
     assert len(fake.calls) == 30
     assert fake.most == 4
@@ -105,7 +128,7 @@ def test_at_most_cores_cases_run_at_once(tmp_path):
 def test_a_task_found_again_skips_finished_cases(tmp_path):
     work = tmp_path / "w"
     bad = Fake(fail=lambda case: case.alpha_deg >= 1.5)
-    task = submit(cases(5), on=Local(cores=2), work=work, runner=bad)
+    task = submit(cases(5), on=Local(cores=2), work=work, runner=bad, scope=FakeScope)
     task.wait()  # a failed case does not stop the others
     assert len(bad.calls) == 5
     with pytest.raises(CaseFailed, match="simpleFoam failed"):
@@ -116,7 +139,7 @@ def test_a_task_found_again_skips_finished_cases(tmp_path):
     assert not (task.folders[3] / "result.json").exists()
 
     good = Fake()
-    again = attach(work, runner=good)
+    again = attach(work, runner=good, scope=FakeScope)
     assert again.cases == task.cases and again.on == Local(cores=2)
     again.wait()
     assert sorted(c.alpha_deg for c in good.calls) == [1.5, 2.0]
@@ -126,7 +149,7 @@ def test_a_task_found_again_skips_finished_cases(tmp_path):
 
 def test_a_killed_case_runs_again_from_the_start(tmp_path):
     fake = Fake()
-    task = submit(cases(1), on=Local(cores=1), work=tmp_path / "w", runner=fake)
+    task = submit(cases(1), on=Local(cores=1), work=tmp_path / "w", runner=fake, scope=FakeScope)
     debris(task.folders[0])
     task.wait()
     assert fake.seen == [[]]
@@ -136,7 +159,7 @@ def test_a_killed_case_runs_again_from_the_start(tmp_path):
 
 def test_an_old_key_runs_again(tmp_path):
     fake = Fake()
-    task = submit(cases(1), on=Local(cores=1), work=tmp_path / "w", runner=fake)
+    task = submit(cases(1), on=Local(cores=1), work=tmp_path / "w", runner=fake, scope=FakeScope)
     folder = task.folders[0]
     folder.mkdir(parents=True)
     old = dataclasses.replace(synthetic(task.cases[0]), key="0123456789abcdef")
@@ -150,7 +173,7 @@ def test_an_old_key_runs_again(tmp_path):
 
 def test_a_partial_result_runs_again(tmp_path):
     fake = Fake()
-    task = submit(cases(1), on=Local(cores=1), work=tmp_path / "w", runner=fake)
+    task = submit(cases(1), on=Local(cores=1), work=tmp_path / "w", runner=fake, scope=FakeScope)
     task.folders[0].mkdir(parents=True)
     (task.folders[0] / "result.json").write_text('{"key": "')
     task.wait()
@@ -158,7 +181,7 @@ def test_a_partial_result_runs_again(tmp_path):
 
 
 def test_clean_keeps_the_result_and_the_views(tmp_path):
-    task = submit(cases(2), on=Local(cores=1), work=tmp_path / "w", runner=Fake())
+    task = submit(cases(2), on=Local(cores=1), work=tmp_path / "w", runner=Fake(), scope=FakeScope)
     done, open_ = task.folders
     debris(done)
     (done / "views").mkdir()
@@ -174,12 +197,12 @@ def test_clean_keeps_the_result_and_the_views(tmp_path):
 
 def test_submit_refuses_a_work_folder_of_other_cases(tmp_path):
     work = tmp_path / "w"
-    submit(cases(2), on=Local(cores=1), work=work, runner=Fake())
-    same = submit(cases(2), on=Local(cores=3), work=work, runner=Fake())
+    submit(cases(2), on=Local(cores=1), work=work, runner=Fake(), scope=FakeScope)
+    same = submit(cases(2), on=Local(cores=3), work=work, runner=Fake(), scope=FakeScope)
     assert attach(work).on == Local(cores=3)
     assert len(same.cases) == 2
     with pytest.raises(FileExistsError, match="other cases"):
-        submit(cases(3), on=Local(cores=1), work=work, runner=Fake())
+        submit(cases(3), on=Local(cores=1), work=work, runner=Fake(), scope=FakeScope)
 
 
 def test_local_keeps_the_process_limits():
@@ -189,6 +212,75 @@ def test_local_keeps_the_process_limits():
         Local(cores=0)
     with pytest.raises(ValueError, match="memory"):
         Local(memory_gb=0)
+
+
+def test_the_default_scope_is_the_systemd_scope(tmp_path):
+    made = submit(cases(1), on=Local(cores=1), work=tmp_path / "w")
+    assert made.scope is foam.Scope
+    assert attach(tmp_path / "w").scope is foam.Scope
+    assert inspect.signature(main).parameters["scope"].default is foam.Scope
+
+
+def test_a_closed_scope_starts_no_process(tmp_path):
+    scope = FakeScope()
+    scope.close()
+    assert scope.closed
+    with pytest.raises(foam.ScopeClosed, match="blockMesh"):
+        scope.run(["blockMesh"], tmp_path, "blockMesh")
+    assert not (tmp_path / "log.blockMesh").exists()
+
+    def closes_then_runs(case, folder, scope):
+        scope.close()  # as the task does on Ctrl-C, between two processes of the runner
+        scope.run(["simpleFoam"], folder, "simpleFoam")
+        return synthetic(case)
+
+    made = submit(cases(1), on=Local(cores=1), work=tmp_path / "w", runner=closes_then_runs,
+                  scope=FakeScope)
+    made.wait()
+    folder = made.folders[0]
+    assert (folder / "error.txt").read_text().startswith("ScopeClosed")
+    assert not (folder / "result.json").exists()
+    assert not (folder / "log.simpleFoam").exists()
+
+
+def test_ctrl_c_stops_the_task_at_once(tmp_path):
+    """Ctrl-C while two cases run: one waits for its next process, one is in its Python post
+    step and writes its record after the stop. Three cases wait in the queue."""
+    running = threading.Barrier(3)
+
+    def blocked(case, folder, scope):
+        running.wait(timeout=5)
+        end = time.monotonic() + 5
+        while not scope.closed and time.monotonic() < end:
+            time.sleep(0.01)
+        if case.alpha_deg == 0.0:
+            scope.run(["pimpleFoam"], folder, "pimpleFoam")  # its next process
+        result = synthetic(case)  # the post step: no process
+        (folder / "result.json").write_text(result.to_json())
+        return result
+
+    SCOPES.clear()
+    made = submit(cases(5), on=Local(cores=2), work=tmp_path / "w", runner=blocked,
+                  scope=FakeScope)
+    main_thread = threading.main_thread().ident
+    assert main_thread is not None
+
+    def ctrl_c():
+        running.wait(timeout=5)
+        signal.pthread_kill(main_thread, signal.SIGINT)
+
+    threading.Thread(target=ctrl_c, daemon=True).start()
+    t0 = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        made.wait()
+    assert time.monotonic() - t0 < 2.0
+    (scope,) = SCOPES
+    assert scope.closed
+    assert not any((f / "result.json").exists() for f in made.folders)
+    first, second = made.folders[:2]
+    assert (first / "error.txt").read_text().startswith("ScopeClosed")
+    assert (second / "error.txt").read_text().strip() == task.STOPPED
+    assert not any(f.exists() for f in made.folders[2:])  # the queued cases did not start
 
 
 def test_hinge_points():
@@ -220,7 +312,7 @@ def test_hinge_slopes():
 def test_the_command_finds_the_part(tmp_path, capsys):
     fake = Fake()
     code = main(["hinge", str(MINIPOC), "front_foil", "--re", "1e6", "--work",
-                 str(tmp_path / "w"), "--cores", "2"], runner=fake)
+                 str(tmp_path / "w"), "--cores", "2"], runner=fake, scope=FakeScope)
     out = capsys.readouterr().out
     assert code == 0
     loaded = hs.load(MINIPOC)
@@ -239,11 +331,11 @@ def test_the_command_finds_the_part(tmp_path, capsys):
     assert [c["flags"] for c in check["cases"]] == [["cd not verified"]] * 5
 
     code = main(["hinge", str(MINIPOC), "rudder_stbd", "--re", "1e6", "--work",
-                 str(tmp_path / "r")], runner=fake)
+                 str(tmp_path / "r")], runner=fake, scope=FakeScope)
     assert code == 2
     assert "rudder_stbd" in capsys.readouterr().err
     code = main(["hinge", str(MINIPOC), "keel", "--re", "1e6", "--work",
-                 str(tmp_path / "k")], runner=fake)
+                 str(tmp_path / "k")], runner=fake, scope=FakeScope)
     assert code == 2
     assert "keel" in capsys.readouterr().err
 
@@ -260,7 +352,7 @@ def test_a_part_with_no_flap_on_a_hinged_table_is_refused(tmp_path, capsys, monk
     monkeypatch.setattr(hs, "tables_needed", shared)
     fake = Fake()
     code = main(["hinge", str(MINIPOC), "rudder_stbd", "--re", "1e6", "--work",
-                 str(tmp_path / "r")], runner=fake)
+                 str(tmp_path / "r")], runner=fake, scope=FakeScope)
     assert code == 2
     assert "rudder_stbd" in capsys.readouterr().err
     assert fake.calls == []
@@ -269,7 +361,7 @@ def test_a_part_with_no_flap_on_a_hinged_table_is_refused(tmp_path, capsys, monk
 def test_the_command_exits_1_when_a_case_has_no_value(tmp_path, capsys):
     fake = Fake(fail=lambda case: case.flap_deg > 0.0)
     code = main(["hinge", str(MINIPOC), "front_foil", "--re", "1e6", "--work",
-                 str(tmp_path / "w")], runner=fake)
+                 str(tmp_path / "w")], runner=fake, scope=FakeScope)
     assert code == 1
     (check,) = json.loads(capsys.readouterr().out)["checks"]
     assert check["slopes"] is None
