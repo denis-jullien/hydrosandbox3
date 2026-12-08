@@ -137,7 +137,13 @@ document with the field at its default, then mean another value. A new field kee
 when a document with no field means the behaviour of before the field (`_ABSENT`).
 `Solve.wake_core` (it came in as `Lattice.wake_core`, commit 8b47c13) has a default that is not
 the behaviour of before it: a solve document with no field reads as 1.0 (the core), in format
-1. This stays as it is. Its question is open and waits for Denis (design 19.31, amendment 1)."""
+1. This stays as it is. Its question is open and waits for Denis (design 19.31, amendment 1).
+`Solve.lift` and `Solve.lift_passes` are a second exception. Their default `"factors"` is not the
+behaviour of before them (the lift of the lattice). A saved solve document with tables from
+before them now reads as `lift="factors"`, in format 1. This is decision D1 of
+`docs/superpowers/specs/2026-12-08-lift-corrections-design.md`: every result of a craft with
+tables changes, by one ruled change. A kept result stays safe, because `Solve.viscous_id` holds
+`lift_setting`."""
 
 _ABSENT: Mapping[tuple[str, str], object] = MappingProxyType({})
 """The value that a document with no such field means: the behaviour of before the field. The
