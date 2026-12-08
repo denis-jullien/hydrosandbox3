@@ -59,7 +59,8 @@ Quadrature (numerical method, not physics):
   position_sign`).
 - I3: `t = tan(theta)` (`hally1994` Eq. 2, `godo2023` §2.8). Two rules, each a sum of
   Gauss-Legendre panels of 8 nodes with a panel count that is a power of 2 from the pair alone
-  (so a pair does not depend on its batch). Upstream (`dx <= 0`) I3 is 0 and is not evaluated
+  (so the rule of a pair does not depend on its batch; the NumPy sums can differ in the last
+  bit). Upstream (`dx <= 0`) I3 is 0 and is not evaluated
   (`morch1992` App. A).
   The real `t` rule: the range is cut where `e^(k0 zsum (1 + t^2)) < e^-40`, `T_PANELS_PER_WAVE`
   panels per wave of the phase and 8 panels per width of the Gauss envelope. Its count is about
@@ -98,9 +99,11 @@ __all__ = ["CONTOUR_PANELS_MAX", "CONTOUR_SWITCH", "N_HAVELOCK", "N_THETA", "T_P
 N_THETA = 96
 """Gauss-Legendre nodes of the I2 rule on each side of the pole theta*. Measured against 600
 nodes: 3e-10 relative or better at k0 (z + zeta) = -9, -20 and -88 (48 nodes gave 9e-4 at -88).
-The deep end -88 is where the wave part falls to about e^-88 of its surface value, the smallest
-normal fp32 number (1.2e-38) that the stored table can hold; a deeper pair is 0 in fp32. The
-convergence test holds the rule to 1e-6 from -0.01 to -88."""
+The deep end -88: there the I3 train (it carries `e^(k0 zsum sec^2(theta))`, at most
+`e^(k0 zsum)`) is below the smallest normal fp32 number of the stored table (1.2e-38, about
+e^-87.3). I2 is algebraic and not small there (2.6e-4 at dy = 1, measured), so a table deeper than
+-88 needs this rule checked deeper. The convergence test holds the rule to 1e-6 from -0.01 to
+-88."""
 
 N_HAVELOCK = 256
 """Gauss-Legendre nodes on each of the two panels of the Havelock rule (the arbiter)."""
@@ -528,20 +531,17 @@ def _contour_rule(x, y, depth, per_wave):
 
 
 def _edges(s, cost, n):
-    """Panel edges (R, n + 1) at equal steps of the cumulative cost (R, M) of each row."""
-    rows, m = cost.shape
-    total = cost[:, -1:]
-    norm = np.where(total > 0.0, cost / np.where(total > 0.0, total, 1.0),
-                    np.linspace(0.0, 1.0, m))
-    key = (norm + 2.0 * np.arange(rows)[:, None]).ravel()
-    target = (np.linspace(0.0, 1.0, n + 1) + 2.0 * np.arange(rows)[:, None]).ravel()
-    j = np.searchsorted(key, target, side="right") - 1
-    base = (np.arange(rows)[:, None] * m + np.zeros((1, n + 1), np.int64)).ravel()
-    j = np.clip(j, base, base + m - 2)
-    flat = s.reshape(-1)
-    k0, k1 = key[j], key[j + 1]
-    frac = np.where(k1 > k0, (target - k0) / np.where(k1 > k0, k1 - k0, 1.0), 0.0)
-    return (flat[j] + np.clip(frac, 0.0, 1.0) * (flat[j + 1] - flat[j])).reshape(rows, n + 1)
+    """Panel edges (R, n + 1) at equal steps of the cumulative cost (R, M) of each row. One
+    `np.interp` per row, so a row does not depend on the other rows of its batch."""
+    target = np.linspace(0.0, 1.0, n + 1)
+    out = np.empty((cost.shape[0], n + 1))
+    for r in range(cost.shape[0]):
+        total = cost[r, -1]
+        if total > 0.0:
+            out[r] = np.interp(target, cost[r] / total, s[r])
+        else:
+            out[r] = s[r, 0]
+    return out
 
 
 def _contour_integrals(x, y, depth, kfuns, per_wave):

@@ -84,8 +84,9 @@ def test_newman_and_havelock_agree():
 def test_app_a_is_the_sheet_integral_of_the_source_kernel():
     """App. A (the integral over the trailing sheet in closed form) against a quadrature over xi of
     the eta and zeta derivatives of the source-level Newman kernel (d/deta = -d/d(dy)). The xi
-    rule is graded and reaches xi = 4000 / k0; the tail beyond falls as 1 / xi^2. The band is
-    relative to the larger of the two components (dI/deta is 0 at dy = 0)."""
+    rule is graded and reaches xi = 4000 / k0; the tail beyond falls as 1 / xi^2. The zeta band
+    is relative to dI/dzeta; the eta band is relative to the larger of the two components, as
+    dI/deta is 0 at dy = 0."""
     for x, dy, zs in ((3.0, 0.0, -0.8), (6.0, 1.5, -1.2), (-2.5, 0.7, -0.6), (0.4, -0.5, -1.0)):
         closed = wk.wave_part_d1(np.array([x]), np.array([dy]), np.array([zs]), 1.0)[0]
         edges = np.concatenate([[0.0], np.geomspace(0.02, 4000.0, 60)])
@@ -103,7 +104,8 @@ def test_app_a_is_the_sheet_integral_of_the_source_kernel():
             dn = wk.newman_wave_part(x - xi, np.full_like(xi, dy - step_y),
                                      np.full_like(xi, zs - step_z), 1.0)
             numeric[k] = sign * float(np.sum(w * (up - dn) / (2.0 * h)))
-        assert np.max(np.abs(numeric - closed)) <= 1e-5 * np.max(np.abs(closed)), \
+        assert numeric[1] == pytest.approx(closed[1], rel=1e-5), (x, dy, zs, numeric, closed)
+        assert abs(numeric[0] - closed[0]) <= 1e-5 * np.max(np.abs(closed)), \
             (x, dy, zs, numeric, closed)
 
 
@@ -453,8 +455,11 @@ def test_planted_train_sign_in_the_contour_fails(monkeypatch):
 def test_contour_reaches_the_shallow_wide_corner():
     """zsum = -2 mm, |dy| up to 6 m, dx in +-5 m, k0 0.5 to 6: the real t rule needs up to 131072
     panels there (past its cap); the contour is converged (doubling its panels moves the result by
-    3e-11 or less, measured) and `pair_cost` is finite."""
-    dxs, dys = np.linspace(-5.0, 5.0, 11), (0.0, 1e-3, 0.01, 0.1, 0.5, 1.5, 3.0, 6.0, -6.0)
+    3e-11 or less, measured; dx = 0.01 and 0.1 m, where the steady and train parts cancel,
+    included) and `pair_cost` is finite. A contour pair alone gives the value it has in a mixed
+    batch: its rule is from the pair alone (the NumPy sums can differ in the last bit)."""
+    dxs = np.concatenate([np.linspace(-5.0, 5.0, 11), [0.01, 0.1]])
+    dys = (0.0, 1e-3, 0.01, 0.1, 0.5, 1.5, 3.0, 6.0, -6.0)
     dx, dy = np.array(list(itertools.product(dxs, dys))).T
     zs = np.full(dx.shape, -0.002)
     for k0 in (0.5, 2.0, 6.0):
@@ -465,6 +470,8 @@ def test_contour_reaches_the_shallow_wide_corner():
         base = wk.wave_part_d2(dx, dy, zs, k0)
         fine = wk.wave_part_d2(dx, dy, zs, k0, t_panels_per_wave=4.0)
         assert _worst_per_pair(base, fine) < CONTOUR_BAND, k0
+        alone = wk.wave_part_d2(dx[-5:-4], dy[-5:-4], zs[-5:-4], k0)     # (0.1, 0.5): contour
+        assert _worst_per_pair(alone, base[-5:-4]) < 1e-14
 
 
 def test_no_valid_rule_raises_and_pair_cost_shows_it():
