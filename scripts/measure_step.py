@@ -62,6 +62,8 @@ def _minipoc(store_folder: Path, speeds: Sequence[float]) -> list[tuple[str, Cas
 
     loaded = hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py", params={})
     craft, solve = loaded.craft, loaded.solve
+    if solve is None:
+        raise ValueError("measure_step: the MiniPOC craft file has no solve")
     sim = hs.build(craft, hs.mesh(craft, solve), solve, store=Store(store_folder))
     flap, yaw = craft.thing("flap_port", hs.Flap), craft.thing("yaw_port", hs.Joint)
     ties = {
@@ -172,7 +174,7 @@ def _run_record() -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--store", type=Path, required=True, help="folder of the kept tables")
     parser.add_argument("--out", type=Path, required=True, help="the JSON file to write")
     parser.add_argument("--craft", nargs="+", choices=CASES, default=list(CASES))
