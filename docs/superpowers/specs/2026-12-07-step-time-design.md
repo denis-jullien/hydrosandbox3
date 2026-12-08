@@ -292,9 +292,9 @@ The record: `docs/validation/step_time.md` and `.json`.
   steps, 440 arrays, each against the tree before). The Warp captive loads of the 16 baseline
   crafts at `NU` change by 2.9e-07 of the largest old value at most (small_reference_boat). The
   boat flight with the controller (`tests/sim/test_flight_control.py`, 2000 steps): roll 5.1e-06
-  deg and pitch 3.3e-06 deg at most. The Warp trims, marches and Jacobians of the baseline change more
-  (up to 5.3e-05 of their group, next item); the cause is not measured (a likely cause: a settle
-  test passes at another step). Each band against the reference engine passes.
+  deg and pitch 3.3e-06 deg at most. The Warp trims, marches and Jacobians of the baseline
+  change more (up to 5.3e-05 of their group, next item); the cause is not measured (a likely
+  cause: a settle test passes at another step). Each band against the reference engine passes.
 - **The baseline.** Route (a), commit ae9c327: 1142 frozen keys below `sim/warp` of 6
   crafts written again with the ruling of 2026-12-08 in `rulings.md`. Outside `sim/warp`: 0
   changed, so no key of the reference engine changed. The largest relative change is 5.3e-05 of

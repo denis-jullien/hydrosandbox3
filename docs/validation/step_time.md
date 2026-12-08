@@ -182,8 +182,8 @@ numbers below.
   7.4e-08 m/s (heave).
 - **Values near 0.** The lateral loads and motions of a symmetric craft and the residual rows of
   a converged trim can change by more than their own size. Examples: the yaw joint load of
-  mass_on_joint after step 1 changes by 3.2e-07 N m (largest old value 9.7e-09 N m); the residual row `force_z` of its
-  trim changes by 3.1e-04 N (old value 4.1e-04 N).
+  mass_on_joint after step 1 changes by 3.2e-07 N m (largest old value 9.7e-09 N m); the
+  residual row `force_z` of its trim changes by 3.1e-04 N (old value 4.1e-04 N).
 - **The spread of the Jacobian** (the matrix at the step `h` minus the matrix at `2 h`, a
   measure of the error of the finite difference) changes by up to 1.1 times its largest value
   (saved_minipoc: largest old value 0.093, largest change 0.10).
@@ -192,7 +192,8 @@ numbers below.
   where the settle test passes.
 - The eigenvalues of the linear models, sorted, change by 1.3e-04 1/s at most; the largest is
   38.1 1/s. In the stored array of saved_minipoc two eigenvalues changed places (-20.0005 and
-  -10.3917 1/s), so the digest compares them in a new order; the compare sorts them. The unstable poles stay (for example saved_minipoc +0.3032 and +0.6665 1/s).
+  -10.3917 1/s), so the digest compares them in a new order; the compare sorts them. The
+  unstable poles stay (for example saved_minipoc +0.3032 and +0.6665 1/s).
 
 ## Scripts
 
