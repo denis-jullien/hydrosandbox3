@@ -1,6 +1,6 @@
 """The direct fp64 wave kernel `solver.wave_kernel` and the W1 identities (free-surface design 5.5, 8).
 
-The checks compare the kernel with an other spelling of the same Green function, with the free
+The checks compare the kernel with another spelling of the same Green function, with the free
 surface condition, with the two Froude limits of `morch1992` §2.2.3, with the far-downstream
 identity of `morch1992` §2.2.3 and with finite differences of `morch1992` App. A. None compares
 with a number that this task chose. Each check that could pass with no content has a planted
@@ -83,10 +83,11 @@ def test_newman_and_havelock_agree():
 
 def test_app_a_is_the_sheet_integral_of_the_source_kernel():
     """App. A (the integral over the trailing sheet in closed form) against a quadrature over xi of
-    the zeta derivative of the source-level Newman kernel. The xi rule is graded and reaches
-    xi = 4000 / k0; the tail beyond falls as 1 / xi^2."""
+    the eta and zeta derivatives of the source-level Newman kernel (d/deta = -d/d(dy)). The xi
+    rule is graded and reaches xi = 4000 / k0; the tail beyond falls as 1 / xi^2. The band is
+    relative to the larger of the two components (dI/deta is 0 at dy = 0)."""
     for x, dy, zs in ((3.0, 0.0, -0.8), (6.0, 1.5, -1.2), (-2.5, 0.7, -0.6), (0.4, -0.5, -1.0)):
-        closed = wk.wave_part_d1(np.array([x]), np.array([dy]), np.array([zs]), 1.0)[0, 1]
+        closed = wk.wave_part_d1(np.array([x]), np.array([dy]), np.array([zs]), 1.0)[0]
         edges = np.concatenate([[0.0], np.geomspace(0.02, 4000.0, 60)])
         if x > 0.0:
             edges = np.unique(np.concatenate([edges, [x]]))
@@ -95,10 +96,15 @@ def test_app_a_is_the_sheet_integral_of_the_source_kernel():
         xi = (mid[:, None] + rad[:, None] * g).ravel()
         w = (rad[:, None] * gw).ravel()
         h = 1e-4
-        up = wk.newman_wave_part(x - xi, np.full_like(xi, dy), np.full_like(xi, zs + h), 1.0)
-        dn = wk.newman_wave_part(x - xi, np.full_like(xi, dy), np.full_like(xi, zs - h), 1.0)
-        numeric = float(np.sum(w * (up - dn) / (2.0 * h)))
-        assert numeric == pytest.approx(closed, rel=1e-5), (x, dy, zs, numeric, closed)
+        numeric = np.zeros(2)
+        for k, (step_y, step_z, sign) in enumerate(((h, 0.0, -1.0), (0.0, h, 1.0))):
+            up = wk.newman_wave_part(x - xi, np.full_like(xi, dy + step_y),
+                                     np.full_like(xi, zs + step_z), 1.0)
+            dn = wk.newman_wave_part(x - xi, np.full_like(xi, dy - step_y),
+                                     np.full_like(xi, zs - step_z), 1.0)
+            numeric[k] = sign * float(np.sum(w * (up - dn) / (2.0 * h)))
+        assert np.max(np.abs(numeric - closed)) <= 1e-5 * np.max(np.abs(closed)), \
+            (x, dy, zs, numeric, closed)
 
 
 # --- W1: the far-downstream identity ---------------------------------------------------------
@@ -340,14 +346,28 @@ def test_i2_pole_position_sign(monkeypatch):
 # --- the parts that replace scipy and set the default rule -------------------------------------
 
 def test_e1_scaled_matches_its_integral_and_its_branch():
-    """exp(w) E1(w) without scipy: against int_0^inf exp(-t) / (w + t) dt (Gauss-Laguerre, for
-    Re w > 0 and away from 0), against the branch from above on the negative real axis
+    """exp(w) E1(w) without scipy: against int_0^inf exp(-t) / (w + t) dt (Gauss-Laguerre for
+    Re w > 0 and away from 0, composite Gauss-Legendre for Re w < 0), refused for Im w < 0, against the branch from above on the negative real axis
     (Im = -pi exp(w), from E1(-x + i0) = -Ei(x) - i pi), and continuous at the seams of its
     three regions (|w| = 5, |w| = 40 and Re w = -2 |Im w|)."""
     t, wt = np.polynomial.laguerre.laggauss(120)
     w = np.array([2.0, 3.0 + 2.0j, 12.0j + 6.0, 30.0 + 1.0j, 45.0 + 20.0j, 4.0 + 0.5j])
     ref = np.array([np.sum(wt / (wi + t)) for wi in w])
     assert _rel(wk._e1_scaled(w), ref) < 1e-12
+
+    # Re w < 0, |Im w| >= 4: the pole t = -w of the integrand is near the axis for Gauss-Laguerre,
+    # so the reference is composite Gauss-Legendre on [0, 120] (e^-120 tail). 400 and 800 panels
+    # agree to 2e-16; the kernel agrees to 7e-16.
+    g, gw = np.polynomial.legendre.leggauss(40)
+    edges = np.linspace(0.0, 120.0, 401)
+    mid, rad = 0.5 * (edges[1:] + edges[:-1]), 0.5 * (edges[1:] - edges[:-1])
+    tl, wl = (mid[:, None] + rad[:, None] * g).ravel(), (rad[:, None] * gw).ravel()
+    w = np.array([-3.0 + 4.0j, -1.0 + 4.0j, -10.0 + 5.0j, -12.0 + 4.5j, -25.0 + 6.0j, -30.0 + 40.0j,
+                  -60.0 + 4.0j])
+    ref = np.array([np.sum(wl * np.exp(-tl) / (wi + tl)) for wi in w])
+    assert _rel(wk._e1_scaled(w), ref) < 1e-12
+    with pytest.raises(ValueError, match="Im w >= 0"):
+        wk._e1_scaled(np.array([-4.0 - 6.0j]))
 
     x = np.array([0.3, 2.0, 4.9, 5.1, 12.0, 39.0, 41.0, 80.0])
     neg = wk._e1_scaled(-x + 0.0j)
@@ -370,17 +390,101 @@ def test_e1_scaled_matches_its_integral_and_its_branch():
 
 def test_wave_part_d2_is_converged_at_its_default_rule():
     """Doubling the I2 rule and the I3 panels moves wave_part_d2 by much less than the W2 band
-    (1e-3) of the table, from the shallow end (k0 (z + zeta) = -0.05) to the deep end (-88).
-    A shallow pair far apart (|dy / (z + zeta)| = 200) is past the panel cap of the t rule and
-    raises; it does not give a wrong number."""
-    with pytest.raises(ValueError, match="hally1994"):
-        wk.wave_part_d2(np.array([0.2]), np.array([4.0]), np.array([-0.02]), 1.0)
+    (1e-3) of the table, from the shallow end (k0 (z + zeta) = -0.01) to the deep end (-88). The
+    last pair (|dy / (z + zeta)| = 200) is past the cap of the real t rule; the contour takes it."""
     pairs = np.array([(dx, dy, zs) for dx in (-3.0, 0.0, 0.2, 2.5) for dy in (0.0, 1.0, 4.0)
                       for zs in (-0.1, -0.3, -2.0, -20.0, -88.0)]
-                     + [(dx, dy, -0.01) for dx in (-0.5, 0.0, 0.3) for dy in (0.0, 0.2)])
+                     + [(dx, dy, -0.01) for dx in (-0.5, 0.0, 0.3) for dy in (0.0, 0.2)]
+                     + [(0.2, 4.0, -0.02)])
     dx, dy, zs = pairs.T
     base = wk.wave_part_d2(dx, dy, zs, 1.0)
     fine = wk.wave_part_d2(dx, dy, zs, 1.0, n_theta=2 * wk.N_THETA, t_panels_per_wave=4.0)
     scale = np.max(np.abs(fine), axis=(1, 2))
     worst = float(np.max(np.max(np.abs(base - fine), axis=(1, 2)) / scale))
     assert worst < 1e-6, worst
+
+
+# --- I3: the hally1994 contour against the real t rule -----------------------------------------
+
+def _worst_per_pair(got, ref):
+    """Largest difference of each pair over its largest component, then the worst pair."""
+    n = got.shape[0]
+    return float(np.max(np.abs(got - ref).reshape(n, -1).max(axis=1)
+                        / np.abs(ref).reshape(n, -1).max(axis=1)))
+
+
+CONTOUR_BAND = 1e-9
+"""Contour against the real t rule (both valid). Measured: 2.2e-12 (d1), 6.4e-13 (d2), 2.3e-13
+(source), 1e-15 (far): the fp64 floor of the sums, with a margin."""
+
+
+def test_contour_equals_the_real_rule_where_both_are_valid():
+    """The hally1994 contour and the real t rule are two paths of one integral (Cauchy): on a grid
+    of pairs where the real rule is inside its cap (at 4 panels per wave), all forms agree."""
+    grid = np.array([(dx, dy, zs) for dx in (0.05, 0.4, 1.5, 4.0, 9.0)
+                     for dy in (0.0, 0.3, -1.2, 5.0) for zs in (-0.05, -0.3, -1.5, -6.0)])
+    need, _ = wk._real_need(grid[:, 0], np.abs(grid[:, 1]), -grid[:, 2], 4.0)
+    dx, dy, zs = grid[wk._pow2(need, 4.0) <= wk.T_PANELS_MAX].T
+    assert dx.size == 75
+    for fn in (wk._i3_d2_unit, wk._i3_d1_unit, wk._i3_source_unit):
+        real = fn(dx, dy, zs, rule="real", per_wave=4.0)
+        contour = fn(dx, dy, zs, rule="contour")
+        assert _worst_per_pair(contour, real) < CONTOUR_BAND, fn.__name__
+    real = wk._i3_d2_unit(dx, dy, zs, far=True, rule="real", per_wave=4.0)
+    contour = wk._i3_d2_unit(dx, dy, zs, far=True, rule="contour")
+    assert _worst_per_pair(contour, real) < CONTOUR_BAND
+
+
+def test_planted_train_sign_in_the_contour_fails(monkeypatch):
+    """The contour has its own exponent; with the train phase sign flipped there (Eq. 2.2.9 as
+    printed) it no longer equals the real rule."""
+    real_exponent = wk._exponent
+
+    def flipped(t, x, y, depth):
+        u, q = real_exponent(t, x, y, depth)
+        return u + 2j * x * q, q
+
+    dx, dy, zs = np.array([1.5, 4.0]), np.array([0.3, -1.2]), np.array([-0.3, -0.3])
+    real = wk._i3_d2_unit(dx, dy, zs, rule="real", per_wave=4.0)
+    monkeypatch.setattr(wk, "_exponent", flipped)
+    assert _worst_per_pair(wk._i3_d2_unit(dx, dy, zs, rule="contour"), real) > 1e-2
+
+
+def test_contour_reaches_the_shallow_wide_corner():
+    """zsum = -2 mm, |dy| up to 6 m, dx in +-5 m, k0 0.5 to 6: the real t rule needs up to 131072
+    panels there (past its cap); the contour is converged (doubling its panels moves the result by
+    3e-11 or less, measured) and `pair_cost` is finite."""
+    dxs, dys = np.linspace(-5.0, 5.0, 11), (0.0, 1e-3, 0.01, 0.1, 0.5, 1.5, 3.0, 6.0, -6.0)
+    dx, dy = np.array(list(itertools.product(dxs, dys))).T
+    zs = np.full(dx.shape, -0.002)
+    for k0 in (0.5, 2.0, 6.0):
+        need, _ = wk._real_need(k0 * np.maximum(dx, 0.0), k0 * np.abs(dy), -k0 * zs, 2.0)
+        assert wk._pow2(need, 4.0).max() > wk.T_PANELS_MAX
+        cost = wk.pair_cost(dx, dy, zs, k0)
+        assert np.all(np.isfinite(cost)) and np.all(cost[dx <= 0.0] == 0.0)
+        base = wk.wave_part_d2(dx, dy, zs, k0)
+        fine = wk.wave_part_d2(dx, dy, zs, k0, t_panels_per_wave=4.0)
+        assert _worst_per_pair(base, fine) < CONTOUR_BAND, k0
+
+
+def test_no_valid_rule_raises_and_pair_cost_shows_it():
+    """hally1994 §2: the contour fails with the source on the surface and the receiver directly
+    downstream. Far past the 1 mm depth floor (k0 |zsum| = 1e-14, dy = 0) neither rule is valid:
+    ValueError, and `pair_cost` is inf. At 1e-8 the contour still holds."""
+    args = (np.array([30.0]), np.array([0.0]), np.array([-1e-14]))
+    with pytest.raises(ValueError, match="hally1994"):
+        wk.wave_part_d2(*args, 1.0)
+    assert np.isinf(wk.pair_cost(*args, 1.0)[0])
+    assert np.isfinite(wk.pair_cost(np.array([30.0]), np.array([0.0]), np.array([-1e-8]), 1.0)[0])
+
+
+def test_pair_cost_follows_the_rule_switch():
+    """Below `CONTOUR_SWITCH` the cost is the real rule (panels x 8); past it the contour
+    (2 halves x 2 parts x 4 legs x panels x 8); upstream 0."""
+    dx, dy, zs = np.array([1.0, 0.2, -1.0]), np.array([0.5, 4.0, 0.5]), np.array([-1.0, -0.02, -1.0])
+    need, _ = wk._real_need(dx[:2], np.abs(dy[:2]), -zs[:2], wk.T_PANELS_PER_WAVE)
+    assert need[0] <= wk.CONTOUR_SWITCH < need[1]
+    cost = wk.pair_cost(dx, dy, zs, 1.0)
+    assert cost[0] == wk._pow2(need[:1], 4.0)[0] * 8
+    assert cost[1] % (2 * 2 * 4 * 8) == 0 and cost[1] < wk._pow2(need[1:2], 4.0)[0] * 8
+    assert cost[2] == 0.0
