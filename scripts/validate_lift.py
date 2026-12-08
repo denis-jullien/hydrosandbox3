@@ -854,7 +854,8 @@ def c10_wadlin(store: Path | None) -> dict[str, Any]:
             slope, alpha0 = _line_fit(C10_ALPHA_DEG, cls)
             speeds.append({"speed_fps": fps, "speed_ms": speed, "re": speed * chord / viscosity,
                            "cl": cls, "slope_per_deg": slope, "alpha0_deg": alpha0,
-                           "residual_max": max(residuals), "health": lines})
+                           "residual_max": max(residuals), "health": lines,
+                           "notes": list(sim._build_health)})
         runs[name] = {"lift": lift, "transition": transition, "speeds": speeds}
         print(f"c10: {name} done", flush=True)
     mesh: dict[str, Any] = {}
@@ -1375,6 +1376,12 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
     residual = max(s["residual_max"] for n in names if n.startswith("coupled")
                    for s in runs[n]["speeds"])
     lines = sorted({line for n in names for s in runs[n]["speeds"] for line in s["health"]})
+    notes: dict[str, list[str]] = {}
+    for n in names:
+        for s in runs[n]["speeds"]:
+            for note in s["notes"]:
+                where = notes.setdefault(note, [])
+                where += [] if n in where else [n]
     mesh = [c10["mesh"][f"{rings} x {strips}"] for rings, strips in C10_MESH]
     mesh_spread = 100 * max(abs(m["slope_per_deg"] / mesh[0]["slope_per_deg"] - 1) for m in mesh)
     header = ("Speed (fps)", "Re (1e6)", *names, "Fig. 10, tank no. 1")
@@ -1390,7 +1397,9 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
          "section table is made by `scripts/make_tables.py` for 5 to 40 fps (key "
          f"`{table['key']}`, digest `{table['digest']}`, Reynolds axis "
          f"{_g(table['re_axis'][0])} to {_g(table['re_axis'][1])}, {table['tool']}; store "
-         f"`{c10['store']}`)."),
+         f"`{c10['store']}`). The jobs file is the job of `hs.tables_needed(craft, solve)` "
+         "with the speed range 5 to 40 fps (`write_jobs`); the command of the table: "
+         f"`{WRAP} pixi run -e tables make-tables <jobs file>`."),
         "",
         ("The cases: captive, reference engine, the water of tank no. 1 at 44 F (density "
          f"{_f(c10['density_kgm3'], 1)} kg/m3, viscosity {_g(c10['viscosity_m2s'], 4)} m2/s), so "
@@ -1454,6 +1463,14 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
          f"{_f(mesh_spread, 2)} % at most). Largest residual of part B: "
          f"{_g(residual, 2)}. Health lines of the runs: "
          + ("none." if not lines else "; ".join(f"\"{line}\"" for line in lines) + ".")),
+        "",
+        ("Build notes of the runs (the notes of the section table at the build, at each speed "
+         "of the runs named; not in the health lines above): " + ("none." if not notes else
+         "; ".join(f"\"{note}\" ({', '.join(where)})" for note, where in sorted(notes.items()))
+         + ".") + " The table has a low confidence at the low Reynolds numbers of these runs "
+         "(the lowest value at Re 2.89e5, between 7 and 9 fps). The values of the `free` runs at "
+         "5 fps (slope and zero-lift angle) are apart from their values at 7 fps and above; the "
+         "points of Fig. 10 below 5 fps compare with the run at 5 fps (held at the end speed)."),
         "",
     ]
 

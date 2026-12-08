@@ -4695,8 +4695,8 @@
   },
   "rings": 6,
   "run": {
-   "commit": "05d7d4b",
-   "date": "2026-12-08 15:04"
+   "commit": "e385a40",
+   "date": "2026-12-08 15:08"
   },
   "runs": {
    "coupled free": {
@@ -4715,6 +4715,11 @@
        0.626141196789
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 192678.22736,
       "residual_max": 0.00011859344123,
       "slope_per_deg": 0.0882080338855,
@@ -4734,6 +4739,11 @@
        0.620636180963
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 269749.518304,
       "residual_max": 2.28509732929e-05,
       "slope_per_deg": 0.0846764860928,
@@ -4753,6 +4763,11 @@
        0.617878049178
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 346820.809249,
       "residual_max": 3.02594787804e-06,
       "slope_per_deg": 0.0842027215827,
@@ -4772,6 +4787,11 @@
        0.616361201927
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 423892.100193,
       "residual_max": 1.03912714802e-06,
       "slope_per_deg": 0.0844760666058,
@@ -4791,6 +4811,11 @@
        0.617006983371
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 500963.391137,
       "residual_max": 1.35782094221e-06,
       "slope_per_deg": 0.0846246213423,
@@ -4810,6 +4835,11 @@
        0.617703658067
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 578034.682081,
       "residual_max": 1.62615235423e-06,
       "slope_per_deg": 0.0847446408107,
@@ -4829,6 +4859,11 @@
        0.618438474462
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 655105.973025,
       "residual_max": 1.70927471621e-06,
       "slope_per_deg": 0.0848566696129,
@@ -4848,6 +4883,11 @@
        0.62010041985
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 770712.909441,
       "residual_max": 1.17190826168e-06,
       "slope_per_deg": 0.0850424760272,
@@ -4867,6 +4907,11 @@
        0.622340422525
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 963391.136802,
       "residual_max": 8.98686204419e-07,
       "slope_per_deg": 0.0852967071039,
@@ -4886,6 +4931,11 @@
        0.623657380521
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1156069.36416,
       "residual_max": 3.43701051703e-07,
       "slope_per_deg": 0.0854901145137,
@@ -4905,6 +4955,11 @@
        0.624770860527
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1348747.59152,
       "residual_max": 2.40079552669e-07,
       "slope_per_deg": 0.0856534209858,
@@ -4924,6 +4979,11 @@
        0.625312707488
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1541425.81888,
       "residual_max": 1.69354483062e-07,
       "slope_per_deg": 0.0857342477851,
@@ -4949,6 +5009,11 @@
        0.555123042974
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 192678.22736,
       "residual_max": 2.09289507946e-09,
       "slope_per_deg": 0.0802084014934,
@@ -4968,6 +5033,11 @@
        0.562855423271
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 269749.518304,
       "residual_max": 3.36399270592e-09,
       "slope_per_deg": 0.0810937340234,
@@ -4987,6 +5057,11 @@
        0.56815829814
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 346820.809249,
       "residual_max": 3.55559150698e-09,
       "slope_per_deg": 0.0817031785755,
@@ -5006,6 +5081,11 @@
        0.572263283693
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 423892.100193,
       "residual_max": 3.42027382978e-09,
       "slope_per_deg": 0.0821745438997,
@@ -5025,6 +5105,11 @@
        0.575415040657
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 500963.391137,
       "residual_max": 2.65541365285e-09,
       "slope_per_deg": 0.0825079777989,
@@ -5044,6 +5129,11 @@
        0.57809296752
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 578034.682081,
       "residual_max": 2.07750342623e-09,
       "slope_per_deg": 0.08278871133,
@@ -5063,6 +5153,11 @@
        0.58039422157
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 655105.973025,
       "residual_max": 1.64105434103e-09,
       "slope_per_deg": 0.0830273325412,
@@ -5082,6 +5177,11 @@
        0.583166714456
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 770712.909441,
       "residual_max": 1.1099678815e-09,
       "slope_per_deg": 0.0833008676285,
@@ -5101,6 +5201,11 @@
        0.586950137574
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 963391.136802,
       "residual_max": 7.27784194021e-10,
       "slope_per_deg": 0.0836737079213,
@@ -5120,6 +5225,11 @@
        0.589770652926
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1156069.36416,
       "residual_max": 5.1783163868e-10,
       "slope_per_deg": 0.0839482960648,
@@ -5139,6 +5249,11 @@
        0.592154977911
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1348747.59152,
       "residual_max": 4.08868605639e-10,
       "slope_per_deg": 0.0841803369221,
@@ -5158,6 +5273,11 @@
        0.594086111702
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1541425.81888,
       "residual_max": 3.72405550841e-10,
       "slope_per_deg": 0.0843688284122,
@@ -5183,6 +5303,11 @@
        0.618654511956
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 192678.22736,
       "residual_max": 0.0,
       "slope_per_deg": 0.0882916489287,
@@ -5202,6 +5327,11 @@
        0.615572748832
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 269749.518304,
       "residual_max": 0.0,
       "slope_per_deg": 0.0847086220548,
@@ -5221,6 +5351,11 @@
        0.615677920492
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 346820.809249,
       "residual_max": 0.0,
       "slope_per_deg": 0.084079363406,
@@ -5240,6 +5375,11 @@
        0.61684652934
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 423892.100193,
       "residual_max": 0.0,
       "slope_per_deg": 0.0841913873361,
@@ -5259,6 +5399,11 @@
        0.617580748216
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 500963.391137,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842941206609,
@@ -5278,6 +5423,11 @@
        0.618190108257
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 578034.682081,
       "residual_max": 0.0,
       "slope_per_deg": 0.0843828960366,
@@ -5297,6 +5447,11 @@
        0.618753938122
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 655105.973025,
       "residual_max": 0.0,
       "slope_per_deg": 0.0844661014975,
@@ -5316,6 +5471,11 @@
        0.619649010526
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 770712.909441,
       "residual_max": 0.0,
       "slope_per_deg": 0.0846034737591,
@@ -5335,6 +5495,11 @@
        0.620888045439
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 963391.136802,
       "residual_max": 0.0,
       "slope_per_deg": 0.0847953516017,
@@ -5354,6 +5519,11 @@
        0.622026746377
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1156069.36416,
       "residual_max": 0.0,
       "slope_per_deg": 0.0849910722088,
@@ -5373,6 +5543,11 @@
        0.622988443908
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1348747.59152,
       "residual_max": 0.0,
       "slope_per_deg": 0.0851565513736,
@@ -5392,6 +5567,11 @@
        0.62341940916
       ],
       "health": [],
+      "notes": [
+       "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1541425.81888,
       "residual_max": 0.0,
       "slope_per_deg": 0.085223201839,
@@ -5417,6 +5597,11 @@
        0.555440214936
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 192678.22736,
       "residual_max": 0.0,
       "slope_per_deg": 0.0800730360758,
@@ -5436,6 +5621,11 @@
        0.563286722996
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 269749.518304,
       "residual_max": 0.0,
       "slope_per_deg": 0.0809738189952,
@@ -5455,6 +5645,11 @@
        0.568643928422
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 346820.809249,
       "residual_max": 0.0,
       "slope_per_deg": 0.0815964875772,
@@ -5474,6 +5669,11 @@
        0.572787240784
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 423892.100193,
       "residual_max": 0.0,
       "slope_per_deg": 0.0820788484301,
@@ -5493,6 +5693,11 @@
        0.575932901033
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 500963.391137,
       "residual_max": 0.0,
       "slope_per_deg": 0.0824182386808,
@@ -5512,6 +5717,11 @@
        0.578607253936
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 578034.682081,
       "residual_max": 0.0,
       "slope_per_deg": 0.0827038932476,
@@ -5531,6 +5741,11 @@
        0.580904231672
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 655105.973025,
       "residual_max": 0.0,
       "slope_per_deg": 0.0829465133816,
@@ -5550,6 +5765,11 @@
        0.583649072961
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 770712.909441,
       "residual_max": 0.0,
       "slope_per_deg": 0.0832234102175,
@@ -5569,6 +5789,11 @@
        0.587401878579
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 963391.136802,
       "residual_max": 0.0,
       "slope_per_deg": 0.0836010697884,
@@ -5588,6 +5813,11 @@
        0.590180575852
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1156069.36416,
       "residual_max": 0.0,
       "slope_per_deg": 0.0838795069609,
@@ -5607,6 +5837,11 @@
        0.592534176918
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1348747.59152,
       "residual_max": 0.0,
       "slope_per_deg": 0.0841149198017,
@@ -5626,6 +5861,11 @@
        0.59442959937
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1541425.81888,
       "residual_max": 0.0,
       "slope_per_deg": 0.0843060112846,
@@ -5651,6 +5891,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 192678.22736,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5670,6 +5915,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 269749.518304,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5689,6 +5939,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 346820.809249,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5708,6 +5963,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 423892.100193,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5727,6 +5987,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 500963.391137,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5746,6 +6011,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 578034.682081,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5765,6 +6035,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 655105.973025,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5784,6 +6059,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 770712.909441,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5803,6 +6083,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 963391.136802,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5822,6 +6107,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1156069.36416,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5841,6 +6131,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1348747.59152,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5860,6 +6155,11 @@
        0.60947165938
       ],
       "health": [],
+      "notes": [
+       "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
+      ],
       "re": 1541425.81888,
       "residual_max": 0.0,
       "slope_per_deg": 0.0842929597272,
@@ -5897,7 +6197,7 @@
    "tool": "scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10"
   },
   "viscosity_m2s": 1.607222592e-06,
-  "wall_s": 62.492527636
+  "wall_s": 53.193713444
  },
  "c4": {
   "crafts": {
@@ -11367,17 +11667,14 @@
    "scripts/validate_lift.py",
    "tests/validation/test_lift_record.py"
   ],
-  "commit": "05d7d4b",
-  "date": "2026-12-08 15:03",
-  "gpu": "NVIDIA GeForce RTX 5060 Ti, 12708 MiB",
+  "commit": "e385a40",
+  "date": "2026-12-08 15:07",
+  "gpu": "NVIDIA GeForce RTX 5060 Ti, 12712 MiB",
   "load_average": [
-   2.4306640625,
-   3.14453125,
-   1.92529296875
+   1.35693359375,
+   3.62841796875,
+   2.54736328125
   ],
-  "new": [
-   "tests/validation/data/grumman1965_64a309_flap.json",
-   "tests/validation/data/wadlin1955_ar10.json"
-  ]
+  "new": []
  }
 }

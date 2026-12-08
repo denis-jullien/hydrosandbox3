@@ -102,6 +102,7 @@ def test_c10_the_three_modes_give_a_finite_slope_and_zero_lift_angle_at_each_spe
         for speed in speeds:
             assert _finite([speed["re"], speed["slope_per_deg"], speed["alpha0_deg"],
                             *speed["cl"]]), (run, speed["speed_fps"])
+            assert isinstance(speed["notes"], list), (run, speed["speed_fps"])
         if run.startswith("coupled"):
             assert _finite([s["residual_max"] for s in speeds]), run
     assert set(c10["fig_10"]) == set(c10["runs"])
