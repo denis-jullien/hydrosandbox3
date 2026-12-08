@@ -11,10 +11,13 @@ Design: `docs/superpowers/specs/2026-12-07-step-time-design.md` (approved by Den
    4.529 ms.
 2. **The boat and the kitefoil are faster.** Boat: 1.997 to 1.296 - 1.298 ms (-35 %). Kitefoil:
    1.955 to 1.286 - 1.287 ms (-34 %). The limit was +5 %.
-3. **The model did not change.** Only the last bits of the Warp results changed. The largest
-   relative change of a Warp captive load is 2.89e-07 (small_reference_boat). In the boat flight
-   with the controller (2000 steps) the roll and the pitch move by 5.1e-06 deg and 3.3e-06 deg
-   at most.
+3. **The model did not change.** K1 changes the last bits of the Warp flow; the other levers
+   keep the bits. The largest relative change of a Warp captive load is 2.89e-07
+   (small_reference_boat). In the boat flight with the controller (2000 steps) the roll and the
+   pitch move by 5.1e-06 deg and 3.3e-06 deg at most. The Warp trims, marches and Jacobians of
+   the baseline change more (up to 5.3e-05 of their group, item 4). The cause of that larger
+   change is not measured; a likely cause is that a settle test passes at another step (the step
+   counts moved). Each band against the reference engine passes.
 4. **The baseline.** A ruled change (route a) wrote 1142 frozen keys below `sim/warp` again, of 6
    crafts. The largest relative change is 5.3e-05 of its group (a joint load). No other key
    changed.
@@ -188,7 +191,8 @@ numbers below.
   329), the Jacobians by -2 to -14 steps (of 4379 to 5992). A last-bit change moves the step
   where the settle test passes.
 - The eigenvalues of the linear models, sorted, change by 1.3e-04 1/s at most; the largest is
-  38.1 1/s. The unstable poles stay (for example saved_minipoc +0.3032 and +0.6665 1/s).
+  38.1 1/s. In the stored array of saved_minipoc two eigenvalues changed places (-20.0005 and
+  -10.3917 1/s), so the digest compares them in a new order; the compare sorts them. The unstable poles stay (for example saved_minipoc +0.3032 and +0.6665 1/s).
 
 ## Scripts
 
