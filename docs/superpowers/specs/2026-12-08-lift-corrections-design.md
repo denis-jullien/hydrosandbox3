@@ -1,6 +1,6 @@
 # Lift corrections (stage 3, second design)
 
-Date: 2026-12-08. State: decisions D1 to D5 taken by Denis (section 7); his read of the whole text is open. Approach C chosen by Denis on 2026-12-08 ("ok c").
+Date: 2026-12-08. State: APPROVED by Denis 2026-12-08 ("ok"), decisions D1 to D5 in section 7. Approach C chosen by Denis on 2026-12-08 ("ok c").
 
 This is the second design of stage 3 (the first is the force balance, design 19.36 of
 `docs/superpowers/specs/2026-11-19-simulator-design.md`). It corrects the lift of the lattice for
