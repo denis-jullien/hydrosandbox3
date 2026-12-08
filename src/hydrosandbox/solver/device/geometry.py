@@ -99,8 +99,9 @@ class StepInputs:
     The nine arrays are views of parts of `packed` (T,) fp32 on the device, in the order above
     (no copy of their own). `host` (T,) fp32 is a pinned host array with the same order, and
     `values` its numpy view: `write_inputs` writes there, and `launch_geometry` copies `host` to
-    `packed`. Write `host` only when no launch that reads it runs (the step reads its output
-    after a synchronize, so the next `write_inputs` comes after the copy).
+    `packed`. Write `host` only when no launch that reads it runs: one step at a time is pending
+    on `DeviceEngine` (`start` writes and launches, `finish` synchronizes), so the next
+    `write_inputs` comes after the copy.
     """
 
     nu: wp.array

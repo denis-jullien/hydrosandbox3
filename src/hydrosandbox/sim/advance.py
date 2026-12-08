@@ -1092,6 +1092,10 @@ def advance(
       marked as faulted with the line;
     - a body update that is not finite: the state is marked as faulted with the line; its flow
       state has made the step, so the flow is one step ahead of the body.
+
+    An error in the host work between `start` and `finish` of the engine (module docstring,
+    item 4; not an error of the user) ends the pending step with `finish`, marks the state as
+    faulted with a line, and is raised again.
     """
     table = state._table
     _check_command(table, command)
@@ -1133,12 +1137,12 @@ def advance(
         terms = (terms_of(state._context, state._nu, angles, act.speeds, poses)
                  if table.terms else None)
     except BaseException:
-        # The engine must not stay with a pending step. The flow state has made the step, so it
-        # is one step ahead of the body: the state gets a fault.
-        engine.finish(pending)
+        # The engine must not stay with a pending step. A flow step that is done is one step
+        # ahead of the body: the state gets a fault.
+        ahead = engine.finish(pending).part_wrench is not None
         state._faulted = (
-            f"advance: step {number}: an error stopped the step after the flow step started; "
-            "the flow state is one step ahead of the body; make a new state"
+            f"advance: step {number}: an error stopped the step after the flow step started"
+            f"{'; the flow state is one step ahead of the body' if ahead else ''}; make a new state"
         )
         raise
     began = time.perf_counter()

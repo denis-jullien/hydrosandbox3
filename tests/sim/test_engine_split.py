@@ -129,40 +129,74 @@ def test_a_step_that_is_not_finite_makes_no_launch_and_the_next_step_works(
 
 class _Clocked:
     """The seam of an engine whose `start` and `finish` move the clock of `advance` by 1 s and
-    by 10 s. The work between them moves it by 100 s (`body.mass_matrix_of`)."""
+    by 10 s, and write their names into `events`."""
 
-    def __init__(self, engine: Any, clock: list[float]) -> None:
-        self._engine, self._clock = engine, clock
+    def __init__(self, engine: Any, clock: list[float], events: list[str]) -> None:
+        self._engine, self._clock, self._events = engine, clock, events
 
     def start(self, state: Any, nu: Any, angles: Any) -> Any:
         self._clock[0] += 1.0
+        self._events.append("start")
         return self._engine.start(state, nu, angles)
 
     def finish(self, pending: Any) -> EngineStep:
         self._clock[0] += 10.0
+        self._events.append("finish")
         return self._engine.finish(pending)  # type: ignore[no-any-return]
+
+
+def _clocked_state(sim: hs.Simulator, trim: hs.Trim, clock: list[float], events: list[str]
+                   ) -> hs.State:
+    state = sim.state(trim)
+    context = state._context  # pyright: ignore[reportPrivateUsage]
+    state._context = dataclasses.replace(  # pyright: ignore[reportPrivateUsage]
+        context, engine=_Clocked(context.engine, clock, events))
+    return state
 
 
 @pytest.mark.gpu
 def test_flow_step_s_is_start_plus_finish(
     boat: TrimSetup, boat_solved: Solved, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`Outputs.flow_step_s` is the time of `start` plus the time of `finish`: the host work
-    between them is not in it."""
+    """`Outputs.flow_step_s` is the time of `start` plus the time of `finish`. The host work of
+    the mass (`body.mass_matrix_of`, +100 s) runs between them and is not in it."""
     sim, trim = boat.sim, boat_solved.trim
-    state = sim.state(trim)
-    clock = [0.0]
-    context = state._context  # pyright: ignore[reportPrivateUsage]
-    state._context = dataclasses.replace(  # pyright: ignore[reportPrivateUsage]
-        context, engine=_Clocked(context.engine, clock))
+    clock, events = [0.0], []
+    state = _clocked_state(sim, trim, clock, events)
     mass_matrix_of = advance_module.body.mass_matrix_of
 
     def slow_mass(*args: Any, **kwargs: Any) -> Any:
         clock[0] += 100.0
+        events.append("mass")
         return mass_matrix_of(*args, **kwargs)
 
     monkeypatch.setattr(advance_module, "time", SimpleNamespace(perf_counter=lambda: clock[0]))
     monkeypatch.setattr(advance_module.body, "mass_matrix_of", slow_mass)
     out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
     assert out.stepped
+    assert events == ["start", "mass", "finish"]
     assert out.flow_step_s == 11.0
+
+
+@pytest.mark.gpu
+def test_an_error_between_start_and_finish_ends_the_step_and_faults_the_state(
+    boat: TrimSetup, boat_solved: Solved, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An error in the host work between `start` and `finish` ends the pending step, so the
+    engine can start again; the state has a fault (its flow is one step ahead)."""
+    sim, trim = boat.sim, boat_solved.trim
+    events: list[str] = []
+    state = _clocked_state(sim, trim, [0.0], events)
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise ZeroDivisionError("a test error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(advance_module.body, "mass_matrix_of", broken)
+        with pytest.raises(ZeroDivisionError, match="a test error"):
+            sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
+    assert events == ["start", "finish"]
+    assert state.faulted
+    out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
+    assert not out.stepped and "one step ahead of the body" in out.health[0]
+    assert sim.advance(sim.state(trim), sim.command(trim), outside=sim.thrust_of(trim)).stepped
