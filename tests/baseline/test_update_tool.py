@@ -142,7 +142,7 @@ def test_dry_run_with_no_mode_is_refused(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit) as stop:
         record.main(["--dry-run"])
     assert stop.value.code == 2
-    assert "--dry-run needs --add or --update" in capsys.readouterr().err
+    assert "--dry-run needs --add, --update, --remove or --change" in capsys.readouterr().err
 
 
 def test_update_writes_again_the_keys_below_a_prefix_only(tmp_path, capsys):
@@ -245,6 +245,16 @@ def test_add_writes_a_new_craft_in_front_and_no_old_line_changes(tmp_path):
     assert list(written) == ["plate", "boat", "wing"]
     new_lines = path.read_text().splitlines()
     assert _removed(old_lines, new_lines) == 0
+
+
+def test_ruled_sections_read_the_kind():
+    text = ("## 2026-12-02: wing\n\n- prefixes: `sim`\n- keys removed: 1\n- ruling: a\n\n"
+            "## 2026-12-08: boat, wing\n\n- kind: change\n- prefixes: `sim/warp`\n"
+            "- keys changed: 2\n- ruling: b\n")
+    remove, change = ruled_sections(text)
+    assert (remove.kind, remove.crafts) == ("remove", ("wing",))
+    assert (change.kind, change.crafts, change.prefixes) == (
+        "change", ("boat", "wing"), ("sim/warp",))
 
 
 # The remove mode (ruling T19 of stage 2, Task 5).
@@ -414,7 +424,7 @@ def test_each_ruled_remove_matches_no_key_of_the_baseline_of_today():
         assert section.crafts and section.prefixes, section
         assert len(section.ruling) > len("- ruling: "), section
     removes = [(craft, prefix, section.ruling) for section in sections
-               for craft in section.crafts for prefix in section.prefixes]
+               if section.kind == "remove" for craft in section.crafts for prefix in section.prefixes]
     for craft, prefix, ruling in removes:
         if prefix == "*":
             assert craft not in baseline, (craft, ruling)  # a whole craft went
@@ -424,3 +434,90 @@ def test_each_ruled_remove_matches_no_key_of_the_baseline_of_today():
         else:
             back = [key for key in baseline.get(craft, {}) if under(key, [prefix])]
             assert back == [], (craft, prefix, ruling)
+
+
+# The change mode (the ruled change of a frozen key, route a of the step time design).
+
+WARP = {"ids/plan": "aaa", "sim/warp/a": 1.0, "sim/warp/b": 2.0, "sim/other": 3.0}
+
+
+def _warp(tmp_path):
+    return _file(tmp_path, {"boat": WARP, "wing": {"sim/warp/a": 5.0}})
+
+
+def test_change_writes_the_new_values_below_the_prefix_and_the_ruling(tmp_path, capsys):
+    path = _warp(tmp_path)
+    found = {"boat": {**WARP, "sim/warp/a": 1.0000001}, "wing": {"sim/warp/a": 5.0}}
+    assert apply(path, found, prefixes=[], change=("sim/warp",), ruling="K1",
+                 today="2026-12-08") == 0
+    assert json.loads(path.read_text()) == found
+    assert "changed: 1 keys of boat" in capsys.readouterr().out
+    text = (tmp_path / "rulings.md").read_text()
+    assert text.endswith("\n## 2026-12-08: boat\n\n- kind: change\n- prefixes: `sim/warp`\n"
+                         "- keys changed: 1\n- ruling: K1\n")
+    section, = ruled_sections(text)
+    assert (section.kind, section.crafts, section.prefixes, section.ruling) == (
+        "change", ("boat",), ("sim/warp",), "- ruling: K1")
+
+
+@pytest.mark.parametrize("fault", ["new", "gone"])
+def test_change_fails_on_a_new_or_gone_key_below_the_prefix_and_writes_nothing(
+        tmp_path, capsys, fault):
+    path = _warp(tmp_path)
+    before = path.read_text()
+    boat = {**WARP, "sim/warp/a": 1.5}
+    if fault == "new":
+        boat["sim/warp/c"] = 1.0
+    else:
+        del boat["sim/warp/b"]
+    assert apply(path, {"boat": boat}, prefixes=[], change=("sim/warp",), ruling="K1") == 1
+    assert path.read_text() == before and not (tmp_path / "rulings.md").exists()
+    assert f"key {fault} (a change keeps the names): boat: sim/warp/" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("outside", [
+    {"sim/other": 3.5}, {"ids/plan": "bbb"}, {"mesh/n": 1}, {"sim/other": None}])
+def test_change_fails_on_a_difference_outside_the_prefix_and_writes_nothing(
+        tmp_path, capsys, outside):
+    path = _warp(tmp_path)
+    before = path.read_text()
+    boat = {**WARP, "sim/warp/a": 1.5, **outside}
+    boat = {key: value for key, value in boat.items() if value is not None}
+    assert apply(path, {"boat": boat}, prefixes=[], change=("sim/warp",), ruling="K1") == 1
+    assert path.read_text() == before and not (tmp_path / "rulings.md").exists()
+    assert "faults; nothing written" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("ruling", [None, "", "  "])
+def test_change_with_no_ruling_is_refused(tmp_path, capsys, ruling):
+    path = _warp(tmp_path)
+    before = path.read_text()
+    found = {"boat": {**WARP, "sim/warp/a": 1.5}}
+    assert apply(path, found, prefixes=[], change=("sim/warp",), ruling=ruling) == 1
+    assert path.read_text() == before and not (tmp_path / "rulings.md").exists()
+    assert "needs the text of its ruling" in capsys.readouterr().out
+
+
+def test_change_with_no_changed_key_is_refused(tmp_path, capsys):
+    path = _warp(tmp_path)
+    assert apply(path, {"boat": dict(WARP)}, prefixes=[], change=("sim/warp",), ruling="K1") == 1
+    assert not (tmp_path / "rulings.md").exists()
+    assert "no key below sim/warp changes" in capsys.readouterr().out
+
+
+def test_change_goes_not_with_update_or_remove_or_a_skipped_prefix(tmp_path):
+    path = _warp(tmp_path)
+    found = {"boat": {**WARP, "sim/warp/a": 1.5}}
+    assert apply(path, found, prefixes=["ids"], change=("sim/warp",), ruling="K1") == 1
+    assert apply(path, found, prefixes=[], change=("sim/warp",), ruling="K1",
+                 remove=("boat", ["sim/other"])) == 1
+    assert apply(path, found, prefixes=[], change=("sim/warp",), ruling="K1",
+                 skipped=["sim/warp/b"]) == 1
+    assert json.loads(path.read_text())["boat"]["sim/warp/a"] == 1.0
+
+
+def test_the_command_line_takes_change_with_a_ruling_only():
+    with pytest.raises(SystemExit):
+        record.main(["--change", "sim/warp"])
+    with pytest.raises(SystemExit):
+        record.main(["--change", "sim/warp", "--add", "--ruling", "K1"])

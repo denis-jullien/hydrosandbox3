@@ -1,6 +1,6 @@
 """The update tool of the baseline file `typed_crafts.json` (stage 2 of the craft in Python,
 Task 1). The file changes only through `apply`, which `record.py` calls with `--add` or
-`--update PREFIX ...`.
+`--update PREFIX ...`, `--remove` or `--change`.
 
 A key is the path of a value below its craft name, for example `describe/parts/3/name`. A prefix
 matches whole path segments: `describe/parts` matches `describe/parts` and
@@ -25,6 +25,15 @@ with the import report in stage 3, Task 9.)
   new or is gone (outside the update prefixes) is a fault. With no fault the tool appends a
   record to `rulings.md` (next to the file): the date, the craft, the prefixes, the count of
   keys removed and the ruling text. A remove with no ruling text is refused.
+- Change mode (`change=prefixes` with a `ruling` text; alone, with `prefixes=[]`): the new
+  values of the keys below these prefixes are written, for each craft of the run. Frozen families
+  are allowed here only (the ruled change of a frozen key, route a of the step time design). A
+  key below a prefix that is new or gone is a fault: a change keeps the names. A key outside the
+  prefixes that differs, is new or is gone is a fault. The mode refuses a run with no changed key
+  below the prefixes. With no fault the tool appends a record to `rulings.md` with the line
+  `- kind: change`: the date, the crafts that changed, the prefixes, the count of keys changed
+  and the ruling text. A change with no ruling text is refused. A change goes not with the
+  update mode or the remove mode.
 - Remove mode for a craft that the list of crafts no longer has (`known` does not name it: its
   source is deleted, stage 3, Task 9): no run can record it, so its keys below the prefixes are
   deleted with no compare (the prefix `*` takes each key). A craft with no key left goes from
@@ -101,12 +110,14 @@ class Merge:
 
 
 def merge(old: Record, found: Record, prefixes: Sequence[str] | None,
-          skipped: Sequence[str] = (), remove: tuple[str, Sequence[str]] | None = None) -> Merge:
+          skipped: Sequence[str] = (), remove: tuple[str, Sequence[str]] | None = None,
+          change: Sequence[str] | None = None) -> Merge:
     """The record `old` with the values of `found` (module docstring). An old key below a
     prefix of `skipped` was not recorded by the run: it is not compared and does not change. A
     key of `found` below a prefix of `skipped` is an error (`ValueError`): the old value would
     win with no fault. `remove` is `(craft, prefixes)` of the remove mode: a gone key of that
-    craft below these prefixes is deleted."""
+    craft below these prefixes is deleted. `change` is the prefix list of the change mode: a
+    changed value below it is written, a new or gone key below it is a fault."""
     for name, values in found.items():
         hidden = [key for key in values if under(key, skipped)]
         if hidden:
@@ -121,6 +132,9 @@ def merge(old: Record, found: Record, prefixes: Sequence[str] | None,
         def allowed(key: str) -> bool:
             return prefixes is not None and under(key, prefixes)
 
+        def changeable(key: str) -> bool:
+            return change is not None and under(key, change)
+
         def removed(key: str, craft: str = name) -> bool:
             return remove is not None and craft == remove[0] and under(key, remove[1])
 
@@ -133,6 +147,10 @@ def merge(old: Record, found: Record, prefixes: Sequence[str] | None,
                     continue
                 if kind == "key gone" and removed(key):
                     continue
+                if changeable(key):
+                    if kind != "value changed":
+                        out.faults.append(f"{kind} (a change keeps the names): {name}: {key}")
+                    continue
                 if not allowed(key) or removed(key):
                     out.faults.append(f"{kind}: {name}: {key}")
         kept_removed = [key for key in before if removed(key) and key in values]
@@ -142,7 +160,8 @@ def merge(old: Record, found: Record, prefixes: Sequence[str] | None,
         out.new += [(name, key) for key in new]
         out.gone += [(name, key) for key in gone]
         written = [key for key in new if prefixes is None or allowed(key)]
-        kept = {key: (values[key] if key in changed and allowed(key) else whole[key])
+        kept = {key: (values[key] if key in changed and (allowed(key) or changeable(key))
+                                  else whole[key])
                 for key in whole if not (key in gone and (allowed(key) or removed(key)))}
         record[name] = {**{key: values[key] for key in written}, **kept}
     if remove is not None and remove[0] not in found and remove[0] in old:
@@ -180,17 +199,19 @@ def _counts(result: Merge, prefixes: Sequence[str] | None) -> list[str]:
 def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
           dry_run: bool = False, skipped: Sequence[str] = (),
           remove: tuple[str, Sequence[str]] | None = None, ruling: str | None = None,
-          today: str | None = None, known: Collection[str] | None = None) -> int:
+          change: Sequence[str] | None = None, today: str | None = None, known: Collection[str] | None = None) -> int:
     """Merge `found` into the file `path` (add mode with `prefixes` None, else update mode;
-    `skipped` and `remove` as in `merge`), print the counts and the faults, and write the file
-    when there is no fault and `dry_run` is False. With `remove`, append the record of the
-    ruling to `rulings.md` next to `path` (`today`: the date of the record, None: the date of
+    `skipped`, `remove` and `change` as in `merge`), print the counts and the faults, and write the file
+    when there is no fault and `dry_run` is False. With `remove` or `change`, append the record of
+    the ruling to `rulings.md` next to `path` (`today`: the date of the record, None: the date of
     today). `known`: the names of the crafts of the list (`crafts.crafts()`), or None. Give 0,
     or 1 when there is a fault, when a prefix of the update mode can match a key of a frozen
     family (`frozen`), when a remove has no ruling text, when the run did not record the craft
     of the remove and `known` names it (or is None), when a remove prefix matches no key of
     that craft in the file, or when a remove prefix is below or above a prefix of `skipped`
-    (nothing is written)."""
+    (nothing is written). A change is refused with no ruling text, with `remove` or with
+    `prefixes` that are not empty, below or above a prefix of `skipped`, or when no key below
+    its prefixes changes."""
     refused = [prefix for prefix in prefixes or () if frozen(prefix)]
     if refused:
         print(f"{path.name}: the prefixes {', '.join(refused)} can match a key of a frozen "
@@ -199,11 +220,20 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
     if remove is not None and not (ruling and ruling.strip()):
         print(f"{path.name}: a remove needs the text of its ruling (--ruling); nothing written")
         return 1
-    if remove is not None:
-        mixed = [prefix for prefix in remove[1]
+    if change is not None:
+        if not (ruling and ruling.strip()):
+            print(f"{path.name}: a change needs the text of its ruling (--ruling); "
+                  "nothing written")
+            return 1
+        if remove is not None or prefixes:
+            print(f"{path.name}: a change goes not with --update or --remove; nothing written")
+            return 1
+    if remove is not None or change is not None:
+        gone_prefixes_all = remove[1] if remove is not None else change or ()
+        mixed = [prefix for prefix in gone_prefixes_all
                  if any(_overlaps(_segments(prefix), _segments(skip)) for skip in skipped)]
         if mixed:
-            print(f"{path.name}: the remove prefixes {', '.join(mixed)} are below or above a "
+            print(f"{path.name}: the {'remove' if remove is not None else 'change'} prefixes {', '.join(mixed)} are below or above a "
                   f"skipped prefix ({', '.join(skipped)}): the run did not record all their "
                   "keys; remove with a run that records them; nothing written")
             return 1
@@ -220,12 +250,14 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
             print(f"{path.name}: the remove prefixes {', '.join(empty)} match no key of {craft}; "
                   "nothing written")
             return 1
-    result = merge(old, found, prefixes, skipped, remove)
+    result = merge(old, found, prefixes, skipped, remove, change)
     mode = "add" if prefixes is None else f"update {' '.join(prefixes)}"
+    if change is not None:
+        mode = f"change {' '.join(change)}"
     if remove is not None:
         mode += f", remove {remove[0]} {' '.join(remove[1])}"
     print(f"{path.name}, {mode}, crafts {', '.join(found)}:")
-    for line in _counts(result, prefixes):
+    for line in _counts(result, change if change is not None else prefixes):
         print(line)
     if result.faults:
         print(f"{len(result.faults)} faults; nothing written:")
@@ -233,6 +265,13 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
             print(f"  {fault}")
         return 1
     count = 0
+    changed = sorted({name for name, _ in result.changed})
+    if change is not None:
+        count = len(result.changed)
+        if not count:
+            print(f"{path.name}: no key below {' '.join(change)} changes; nothing written")
+            return 1
+        print(f"  changed: {count} keys of {', '.join(changed)}")
     if remove is not None:
         count = sum(1 for name, key in result.gone
                     if name == remove[0] and under(key, remove[1]))
@@ -243,19 +282,25 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
     path.write_text(json.dumps(result.record, indent=1) + "\n")
     print(f"written: {path}")
     if remove is not None and ruling is not None:
-        _ruling_record(path.parent / "rulings.md", remove, count, ruling, today)
+        _ruling_record(path.parent / "rulings.md", "remove", [remove[0]], remove[1], count,
+                       ruling, today)
+    if change is not None and ruling is not None:
+        _ruling_record(path.parent / "rulings.md", "change", changed, change, count, ruling,
+                       today)
     return 0
 
 
 @dataclass(frozen=True)
 class Ruled:
     """One section of `rulings.md` (`_ruling_record`): its heading `<day>: <crafts>`, the
-    crafts, the prefixes and the line `- ruling: ...`."""
+    crafts, the prefixes, the line `- ruling: ...` and the kind (`"remove"`, or `"change"` with
+    the line `- kind: change`)."""
 
     heading: str
     crafts: tuple[str, ...]
     prefixes: tuple[str, ...]
     ruling: str
+    kind: str = "remove"
 
 
 def ruled_sections(text: str) -> list[Ruled]:
@@ -268,23 +313,25 @@ def ruled_sections(text: str) -> list[Ruled]:
                        if name.strip())
         listed = next((x for x in lines if x.startswith("- prefixes:")), "")
         ruling = next((x for x in lines if x.startswith("- ruling: ")), "")
-        found.append(Ruled(heading, crafts, tuple(re.findall(r"`([^`]+)`", listed)), ruling))
+        kind = "change" if "- kind: change" in lines else "remove"
+        found.append(Ruled(heading, crafts, tuple(re.findall(r"`([^`]+)`", listed)), ruling,
+                           kind))
     return found
 
 
-def _ruling_record(path: Path, remove: tuple[str, Sequence[str]], count: int, ruling: str,
-                   today: str | None) -> None:
-    """Append the record of a remove to `path` (made with a title when it is not there)."""
+def _ruling_record(path: Path, kind: str, crafts: Sequence[str], prefixes: Sequence[str],
+                   count: int, ruling: str, today: str | None) -> None:
+    """Append the record of a remove or a change (`kind`) to `path` (made with a title when it
+    is not there). Only a change has the line `- kind: change`."""
     day = today if today is not None else datetime.date.today().isoformat()
-    craft, prefixes = remove
     head = "" if path.exists() else (
-        "# Rulings of the baseline\n\nThe keys that `--remove` deleted from `typed_crafts.json`,"
-        " with the ruling of each remove (`tests/baseline/update.py`).\n"
+        "# Rulings of the baseline\n\nThe keys that `--remove` deleted from or `--change` wrote "
+        "again in `typed_crafts.json`, with the ruling of each run (`tests/baseline/update.py`).\n"
     )
-    entry = (
-        f"\n## {day}: {craft}\n\n- prefixes: {', '.join(f'`{p}`' for p in prefixes)}\n"
-        f"- keys removed: {count}\n- ruling: {ruling.strip()}\n"
-    )
+    listed = ", ".join(f"`{p}`" for p in prefixes)
+    lines = (f"- prefixes: {listed}\n- keys removed: {count}\n" if kind == "remove" else
+             f"- kind: change\n- prefixes: {listed}\n- keys changed: {count}\n")
+    entry = f"\n## {day}: {', '.join(crafts)}\n\n{lines}- ruling: {ruling.strip()}\n"
     with path.open("a") as out:
         out.write(head + entry)
     print(f"ruling written: {path}")
