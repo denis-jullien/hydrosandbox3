@@ -234,9 +234,18 @@ def rotating_axes_term(
     `momentum` is `(P, H)`. `nu` is `(v, w)`. With `momentum = M nu` this is `C(nu) nu` of
     `fossen2011` Eq. 3.46.
     """
-    force, moment = momentum[:3], momentum[3:]
-    v, w = nu[:3], nu[3:]
-    return np.concatenate([np.cross(w, force), np.cross(w, moment) + np.cross(v, force)])
+    px, py, pz, hx, hy, hz = momentum.tolist()
+    vx, vy, vz, wx, wy, wz = nu.tolist()
+    # Plain arithmetic: `np.cross` of two 3-vectors makes the same products and differences, but
+    # it costs 30 us a call. This term is on the critical path of a step (after `finish`).
+    return np.array([
+        wy * pz - wz * py,
+        wz * px - wx * pz,
+        wx * py - wy * px,
+        (wy * hz - wz * hy) + (vy * pz - vz * py),
+        (wz * hx - wx * hz) + (vz * px - vx * pz),
+        (wx * hy - wy * hx) + (vx * py - vy * px),
+    ])
 
 
 def rotation(q: NDArray[np.float64]) -> NDArray[np.float64]:

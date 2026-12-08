@@ -161,6 +161,14 @@ class FrameJoint:
         return f"{self.frame}: revolute at {at} m, axis {_show(self.axis)}, angle {self.angle}"
 
 
+_MotionChain = tuple[
+    tuple[tuple[Signal | None, NDArray[np.float64] | None, NDArray[np.float64] | None,
+                NDArray[np.float64]], ...],
+    NDArray[np.float64],
+    NDArray[np.float64],
+]
+
+
 class FrameTree:
     """The frames of a craft and their records. `BODY` is the root. The craft makes it
     (`frame_tree`); it has no builder and does not change.
@@ -186,6 +194,7 @@ class FrameTree:
                 )
             joints[record.frame] = record
         self._joints: dict[Frame, FrameJoint] = joints
+        self._chains: dict[Frame, _MotionChain] = {}
 
     # Reading
 
@@ -280,32 +289,47 @@ class FrameTree:
         real number in rad for each revolute joint on the chain of `frame`; a missing one
         raises `KeyError`). For `BODY` the result is the identity and zeros.
         """
+        steps, inverse_rotation, rest_position = self._motion_chain(frame)
+        rotation, position = np.eye(3), np.zeros(3)
+        for signal, axis, constant, at in steps:
+            turn = constant if signal is None else _rodrigues(axis, angles[signal])
+            position = rotation @ at + position
+            rotation = rotation @ turn
+        return (
+            rotation @ inverse_rotation,
+            rotation @ -(inverse_rotation @ rest_position) + position,
+        )
+
+    def _motion_chain(self, frame: Frame) -> _MotionChain:
+        """The parts of `motion_arrays` that do not depend on the angles, made one time for each
+        frame (the tree does not change): for each joint from the body to `frame` the angle
+        signal (None for a mount), the unit axis, the constant turn of a mount and the place;
+        then the transposed rotation and the place of the frame at zero angles."""
+        made = self._chains.get(frame)
+        if made is not None:
+            return made
         chain: list[FrameJoint] = []
         current = frame
         while current != BODY:
             joint = self._joint(current)
             chain.append(joint)
             current = joint.parent
-        rotation, position = np.eye(3), np.zeros(3)
+        steps = []
         rest_rotation, rest_position = np.eye(3), np.zeros(3)
         for joint in reversed(chain):
+            at = np.array(joint.at_m)
             if joint.axis is None:
                 turn = np.array(joint.rotation)
+                steps.append((None, None, turn, at))
                 rest_turn = turn
             else:
-                axis = np.array(joint.axis)
-                turn = _rodrigues(axis, angles[cast(Signal, joint.angle)])
+                steps.append((cast(Signal, joint.angle), np.array(joint.axis), None, at))
                 rest_turn = np.eye(3)
-            at = np.array(joint.at_m)
-            position = rotation @ at + position
-            rotation = rotation @ turn
             rest_position = rest_rotation @ at + rest_position
             rest_rotation = rest_rotation @ rest_turn
-        inverse_rotation = rest_rotation.T
-        return (
-            rotation @ inverse_rotation,
-            rotation @ -(inverse_rotation @ rest_position) + position,
-        )
+        made = (tuple(steps), rest_rotation.T, rest_position)
+        self._chains[frame] = made
+        return made
 
     def __str__(self) -> str:
         lines = [str(BODY)]
