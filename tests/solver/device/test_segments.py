@@ -413,8 +413,11 @@ def test_live_rows_only_gives_the_bits_of_the_full_sum(gpu):
     engine, wake, points = march_to("minipoc free", None, gpu, wake_length_m=0.3, motion=slow)
     live = assert_live_bound_is_exact(wake, engine._segments, points, gpu, "full")
     assert live == wake.capacity
-    # Rows with a gap after a step with no shed.
+    # Rows with a gap after a step with no shed: at least one pair is not one line, so the case
+    # goes through the two-sides path.
     engine, wake, points = march_to("boat free stop and go", 21, gpu)
+    line, *_ = line_flags(engine, gpu)
+    assert np.any(line == 0)
     assert_live_bound_is_exact(wake, engine._segments, points, gpu, "stop and go")
 
 

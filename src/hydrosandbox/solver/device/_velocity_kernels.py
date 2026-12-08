@@ -318,8 +318,8 @@ def wake_chunks(
     wake segments `c * chunk` to `min((c + 1) * chunk, count) - 1` (`segments.WakeSegments`),
     summed in their order, and only the segments of the live rows (`live_end`): the segments
     after them add 0, so the bits of the sum stay. A chunk past `count` or past the live rows
-    gives 0. The threads of one warp have one chunk
-    and 32 points, so each branch on a segment is the same in the warp.
+    gives 0. The threads of one warp have one chunk and 32 points, so each branch on a segment
+    is the same in the warp.
 
     Segment j is side `side_a[j]` of ring `a = ring_a[j]`, from corner `side_a[j]` to the next
     corner, in the form `pair[j]` of `wake_lines`: -1, side a with `gamma[a]`; `b >= 0` (a pair
