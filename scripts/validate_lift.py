@@ -1,0 +1,927 @@
+"""Make the record of the lift corrections (lift-corrections design 6.4: checks C4 to C9) in
+`docs/validation/lift.json`, and the page `docs/validation/lift.md` from that file.
+
+Run it as one heavy job (house rules: read the free GPU memory first, leave 1 GB):
+
+    nvidia-smi --query-gpu=memory.free --format=csv
+    systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 \\
+        pixi run python scripts/validate_lift.py --store ~/claude-scratch/2026-12-07/step-time/kept
+
+Options:
+
+- `--parts c8 c4 ...`: run these parts only (default: all of `PARTS`, in that order). The file
+  keeps the parts that the run does not make.
+- `--store FOLDER`: the store of the kept tables of the MiniPOC craft file (C8 needs it).
+- `--out FILE`: write the record to `FILE` (default `RECORD`), and no page.
+- `--coarse`: short runs, to see that the script runs. Use it with `--out`; never for the record.
+- `--page`: make the page from the record file again (no case runs).
+
+The parts (one function each; a part that fails does not stop the others, the exit code is 1):
+
+- C8 `c8_step_time`: `scripts/measure_step.py` two times in its own process (`--lift factors`,
+  `--lift coupled`), the MiniPOC, the boat and the kitefoil at their speed. Gate: the MiniPOC
+  median under `STEP_GATE_MS` with each mode (decision D5). It runs first, before this process
+  makes a GPU engine.
+- C4 `c4_a_against_b`: the boat, the MiniPOC and the kitefoil in captive cases (`C4_CASES`) on
+  the reference engine with `lift` `"lattice"`, `"factors"` and `"coupled"`: the body `Fz` of
+  the whole craft and of each lifting part. No band.
+- C5 `c5_table_slopes`: the lift slopes of the stored section tables (`fit_viscous_line`, the fit
+  of part A) against the 2-D RANS slopes of `docs/validation/rans_section.md`. No new CFD run.
+  No band.
+- C6 `c6_twins`: the twin tests of the two engines (`tests/solver/device/test_lift_a.py` and
+  `test_lift_b.py`, `-k twin`) in a child process; the values that they print. Band `TWIN_BAND`.
+- C7 `c7_free_flights`: the flights of design 19.34 (test 7, the release of the trim; test 8,
+  the kick in heave; test 10, the flight of the boat with the controller) with
+  `lift="coupled"` and the section tables, on the GPU engine. Faults, health lines, and the
+  residual of part B of each step. No band on the residual (its health line is the band).
+- C9 `c9_kitefoil`: the tank rows of design 19.36 (`martinezbarbera2025`) with each lift mode,
+  through `validate_stage2a._kitefoil_case`. No band.
+
+The residual of part B is not in the result of `Simulator`: the script reads it below the
+simulator. C4 and C9 wrap `sim.engines.captive_solve` (the reference engine calls it; its result
+has `lift_residual`). C7 wraps `DeviceEngine.finish` of the engine of the simulator (its
+output has `lift_residual`). The wraps read the value only; they change no number.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+RECORD = ROOT / "docs" / "validation" / "lift.json"
+PAGE = ROOT / "docs" / "validation" / "lift.md"
+RANS_RECORD = ROOT / "tests" / "validation" / "data" / "rans_section" / "record.json"
+
+PARTS = ("c8", "c4", "c5", "c6", "c7", "c9")
+MODES = ("lattice", "factors", "coupled")
+TWIN_BAND = 1e-4
+"""`RUN_BAND` of `solver/device/compare.py` (decision D5, C6)."""
+STEP_GATE_MS = 4.0
+"""The gate of C8 (decision D5): the MiniPOC median of `sim.advance` at 6 m/s."""
+COUPLING_BAND = 0.005
+"""`lift_tables.COUPLING_BAND` (decision D5): the residual band of part B in `cl`."""
+DIGITS = 12
+
+WRAP = "systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0"
+RUN = f"{WRAP} pixi run python scripts/validate_lift.py --store <kept tables>"
+
+C4_SPEED_MS = {"boat": 6.0, "minipoc": 6.0, "kitefoil": 5.0}
+"""The speed of the captive cases of C4: the reference speed of the boat and the MiniPOC, and
+the speed of the twin tests for the kitefoil (inside its speed range, 3 to 5 m/s)."""
+C4_CASES = ((-2.0, 0.0), (0.0, 0.0), (2.0, 0.0), (4.0, 0.0), (2.0, 3.0))
+"""(incidence, flap angle of each flap), deg. No source: a few points of the attached range
+(spec 6.4 asks for "the attached range" and gives no points); the flap case is that of the
+twin tests. Cost if wrong: a point past the stall of a strip is left out of the comparison (the
+rule of `_attached`), so fewer points."""
+
+C7_STEPS = 400
+"""Steps of the release and of the kick (design 19.34, tests 7 and 8: 400 steps, 2 s)."""
+C7_KICK_MS = 0.05
+"""The kick in heave of test 8 (`tests/sim/test_advance.py`, `KICK_MS`)."""
+C7_CONTROL_STEPS = 2000
+C7_ROLL_KICK_RAD_S = 0.02
+"""Test 10 (`tests/sim/test_flight_control.py`): 2000 steps, a kick of 0.02 rad/s in roll rate."""
+
+C8_SPEEDS = ("6",)
+C8_CRAFT = ("minipoc", "boat", "kitefoil")
+
+STALL_TEXTS = ("is past the stall incidence of the section table",
+               "is outside the range of the section table")
+"""The texts of the stall line of `DragCheck` with `"coupled"` and with the other modes."""
+COUPLING_TEXT = "lift coupling: residual"
+"""The text of `lift_tables.coupling_line`."""
+
+
+# The file
+
+
+def rounded(value: Any) -> Any:
+    """`value` with each float to `DIGITS` significant digits (lists and dicts too)."""
+    if isinstance(value, float):
+        return float(f"{value:.{DIGITS}g}") if math.isfinite(value) else value
+    if isinstance(value, dict):
+        return {str(k): rounded(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [rounded(v) for v in value]
+    return value
+
+
+def _write(path: Path, record: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(rounded(record), indent=1, sort_keys=True) + "\n")
+
+
+def _version() -> dict[str, Any]:
+    """The tree and the machine of the run: the commit, the tracked files that differ from it,
+    the GPU and the Warp version, the load."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
+                              check=False).stdout.rstrip("\n")
+
+    changed = [line[3:] for line in git("status", "--porcelain").splitlines()
+               if not line.startswith("??")]
+    new = [line[3:] for line in git("status", "--porcelain").splitlines()
+           if line.startswith(("?? scripts/", "?? tests/validation/", "?? docs/validation/"))]
+    gpu = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.free", "--format=csv,noheader"],
+                         capture_output=True, text=True, check=False).stdout.strip()
+    return {"commit": git("rev-parse", "--short", "HEAD"), "changed": changed, "new": new,
+            "gpu": gpu, "load_average": list(os.getloadavg()),
+            "date": time.strftime("%Y-%m-%d %H:%M")}
+
+
+def _path() -> None:
+    for folder in (str(ROOT), str(ROOT / "tests")):
+        if folder not in sys.path:
+            sys.path.insert(0, folder)
+
+
+def _module(name: str) -> Any:
+    """A module of `tests/` (`trim_craft`, `built_crafts`, `flight_craft`) or of the repository
+    (`scripts.validate_stage2a`), as pytest finds them."""
+    import importlib
+
+    _path()
+    return importlib.import_module(name)
+
+
+# The residual of part B, read below the simulator
+
+
+@contextmanager
+def _captive_residuals() -> Iterator[list[float]]:
+    """The residual of part B of each captive solve of the reference engine in the block
+    (`CaptiveSolve.lift_residual`; 0.0 with no part B)."""
+    from hydrosandbox.sim import engines
+
+    found: list[float] = []
+    original = engines.captive_solve
+
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        solved = original(*args, **kwargs)
+        found.append(float(solved.lift_residual))
+        return solved
+
+    engines.captive_solve = wrapped
+    try:
+        yield found
+    finally:
+        engines.captive_solve = original
+
+
+@contextmanager
+def _step_residuals(sim: Any) -> Iterator[list[float]]:
+    """The residual of part B of each step of the GPU engine of `sim` in the block
+    (`DeviceStepOutput.lift_residual`; NaN for a step with a fault)."""
+    device = sim._engine._engine  # WarpEngine, then its DeviceEngine
+    found: list[float] = []
+    original = device.finish
+
+    def wrapped(pending: Any) -> Any:
+        out = original(pending)
+        found.append(float(getattr(out, "lift_residual", math.nan)))
+        return out
+
+    device.finish = wrapped
+    try:
+        yield found
+    finally:
+        del device.finish
+
+
+# C8
+
+
+def c8_step_time(store: Path | None, coarse: bool) -> dict[str, Any]:
+    """C8: `scripts/measure_step.py` with `--lift factors`, then `--lift coupled`, each in its
+    own process: the MiniPOC craft file with its kept tables at 6 m/s, the boat and the kitefoil
+    with their section tables (1000 steps after 100; `--coarse`: 100 after 20)."""
+    if store is None:
+        raise ValueError("C8 needs --store (the kept tables of the MiniPOC craft file)")
+    found: dict[str, Any] = {"gate_ms": STEP_GATE_MS}
+    with tempfile.TemporaryDirectory() as folder:
+        for mode in ("factors", "coupled"):
+            out = Path(folder) / f"{mode}.json"
+            command = [sys.executable, str(ROOT / "scripts" / "measure_step.py"),
+                       "--store", str(store), "--out", str(out), "--craft", *C8_CRAFT,
+                       "--speeds", *C8_SPEEDS, "--lift", mode]
+            if coarse:
+                command += ["--steps", "100", "--warm", "20"]
+            print(f"c8: {mode}", flush=True)
+            subprocess.run(command, cwd=ROOT, check=True)
+            found[mode] = json.loads(out.read_text())
+    found["command"] = ("pixi run python scripts/measure_step.py --store <kept tables> --out "
+                        f"<file> --craft {' '.join(C8_CRAFT)} --speeds {' '.join(C8_SPEEDS)} "
+                        "--lift <mode>")
+    found["store"] = str(store).replace(str(Path.home()), "~")
+    return found
+
+
+# C4
+
+
+def _craft(name: str, lift: str, engine: str = "reference") -> tuple[Any, Any]:
+    """The craft `name` and a simulator with its section tables (setting `tripped`, the default)
+    and `lift`: the reference boat with `tests/data/tables/boat` (the solve of
+    `trim_craft.boat_solve`), or the frozen typed MiniPOC or kitefoil with its tables."""
+    import hydrosandbox as hs
+
+    if name == "boat":
+        craft = hs.reference_boat()
+        solve = _module("trim_craft").boat_solve("tripped")
+    else:
+        typed = _module("built_crafts")
+        project = typed.typed_project(name)
+        craft = project.craft
+        solve = project.solve.with_(tables=typed.typed_tables(name), transition="tripped")
+    solve = solve.with_(lift=lift, engine=engine)
+    return craft, hs.build(craft, hs.mesh(craft, solve), solve)
+
+
+def _lines(sim: Any, result: Any) -> list[str]:
+    """The health lines of `result` that are not build notes of `sim`."""
+    notes = set(sim._build_health)
+    return [line for line in result.health if line not in notes]
+
+
+def _has(lines: Sequence[str], texts: Sequence[str]) -> bool:
+    return any(text in line for line in lines for text in texts)
+
+
+def _attached(case: dict[str, Any]) -> bool:
+    """A case is in the attached range: no stall line with `"factors"` (the lift coefficient of
+    each strip inside the range of its table) and with `"coupled"` (the effective incidence of
+    each strip inside the attached branch, ruling R16), and no line of the coupling."""
+    return not any(_has(case[mode]["health"], STALL_TEXTS) for mode in ("factors", "coupled")) \
+        and not _has(case["coupled"]["health"], (COUPLING_TEXT,))
+
+
+def _error(a: float, b: float) -> float:
+    """The error of part A against part B in per cent: `100 (A - B) / |B|`."""
+    return 100.0 * (a - b) / abs(b)
+
+
+def c4_a_against_b(coarse: bool) -> dict[str, Any]:
+    """C4: for each craft and each case of `C4_CASES` (`--coarse`: the first two), the body
+    `Fz` of the whole craft and of each lifting part with each lift mode on the reference
+    engine, the health lines, the residual of part B and the error of A against B."""
+    import hydrosandbox as hs
+
+    cases = C4_CASES[:2] if coarse else C4_CASES
+    crafts: dict[str, Any] = {}
+    for name, speed in C4_SPEED_MS.items():
+        found: dict[str, Any] = {}
+        for mode in MODES:
+            craft, sim = _craft(name, mode)
+            parts = craft.lifting_parts()
+            for alpha_deg, flap_deg in cases:
+                alpha = math.radians(alpha_deg)
+                motion = {hs.flight.surge: speed * math.cos(alpha),
+                          hs.flight.heave: speed * math.sin(alpha)}
+                angles = {s: math.radians(flap_deg) for s in sim.layout.flap_signals}
+                with _captive_residuals() as residuals:
+                    result = sim.captive(hs.Captive(motion, angles))
+                label = f"incidence {alpha_deg:g} deg, flap {flap_deg:g} deg"
+                found.setdefault(label, {"alpha_deg": alpha_deg, "flap_deg": flap_deg})
+                found[label][mode] = {
+                    "fz_n": float(result.total_wrench_body[2]),
+                    "parts_fz_n": {p.name: float(result.loads.of(p).wrench_body[2])
+                                   for p in parts},
+                    "health": _lines(sim, result),
+                    "residual": residuals[-1],
+                }
+        for case in found.values():
+            a, b = case["factors"], case["coupled"]
+            case["attached"] = _attached(case)
+            case["error_pct"] = _error(a["fz_n"], b["fz_n"])
+            case["parts_error_pct"] = {p: _error(a["parts_fz_n"][p], b["parts_fz_n"][p])
+                                       for p in a["parts_fz_n"]}
+        crafts[name] = found
+        print(f"c4: {name} done", flush=True)
+    return {"speed_ms": C4_SPEED_MS, "crafts": crafts}
+
+
+# C5
+
+
+def c5_table_slopes() -> dict[str, Any]:
+    """C5: for each owner case of the RANS record (`record.json`, `owner_checks`), the lift
+    slope and the flap slope (per deg) of the RANS record and of the stored section table that
+    the record names (the `tripped` setting: the RANS is fully turbulent). The table values come
+    from `fit_viscous_line` (the fit of part A: least squares over incidence +-4 deg and flap
+    +-5 deg) at each Reynolds node, read linearly in `log10 Re` and clamped at the axis end, as
+    `read_factors` reads them. For the MiniPOC also the frozen typed table of the craft of C4
+    and C7 (another table of the same section). No RANS case runs."""
+    import numpy as np
+
+    from hydrosandbox.definition.section_table import SETTINGS, SectionTable
+    from hydrosandbox.solver.drag_tables import node_cell
+    from hydrosandbox.solver.lift_tables import fit_viscous_line, lift_branch_of
+
+    rans = json.loads(RANS_RECORD.read_text())
+    tables = {(entry["airfoil"], entry["hinge"]): entry for entry in rans["tables"].values()}
+    typed = {"YAN_Minipoc_v6": ROOT / "tests" / "data" / "crafts" / "minipoc_typed" / "tables"
+             / "8a77d3465f72688d.npz"}
+    setting = "tripped"
+
+    def table_values(path: Path, reynolds: float) -> dict[str, Any]:
+        table = SectionTable.read(path)
+        branch = lift_branch_of(table, setting)
+        fit = fit_viscous_line(branch, table.confidence[SETTINGS.index(setting)], table.name)
+        x = (math.log10(reynolds) - branch.log_re0) / branch.dlog_re
+        i0, i1, w = node_cell(np.clip(np.array([x]), 0, branch.n_re - 1), branch.n_re)
+        a_v = float((1.0 - w[0]) * fit.a_v[i0[0]] + w[0] * fit.a_v[i1[0]])
+        tau_v = float((1.0 - w[0]) * fit.tau_v[i0[0]] + w[0] * fit.tau_v[i1[0]])
+        alpha_0v = float((1.0 - w[0]) * fit.alpha_0v[i0[0]] + w[0] * fit.alpha_0v[i1[0]])
+        per_deg = math.pi / 180.0
+        shown = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+        return {"file": str(shown).replace(str(Path.home()), "~"), "tool": table.tool,
+                "section": table.section, "re_axis": [float(table.re[0]), float(table.re[-1])],
+                "clamped": bool(x < 0.0 or x > branch.n_re - 1),
+                "dcl_dalpha": a_v * per_deg, "dcl_ddelta": a_v * tau_v * per_deg,
+                "tau_v": tau_v, "alpha_0v_deg": math.degrees(alpha_0v),
+                "notes": list(fit.notes)}
+
+    rows: dict[str, Any] = {}
+    for key in rans["owner_checks"]:
+        airfoil, hinge, reynolds = key.split()
+        slope = rans["slopes"].get(key, {}).get("rans")
+        row: dict[str, Any] = {"airfoil": airfoil, "hinge": float(hinge), "re": float(reynolds),
+                               "rans": None, "tables": {}}
+        if slope is None or slope.get("dcl_dalpha") is None:
+            row["rans"] = "not in the RANS record"
+        else:
+            row["rans"] = {"dcl_dalpha": slope["dcl_dalpha"], "dcl_ddelta": slope["dcl_ddelta"]}
+        entry = tables.get((airfoil, float(hinge)))
+        stored = (None if entry is None else
+                  Path(entry["store"]).expanduser() / "drag_table" / f"{entry['key']}.npz")
+        if stored is not None and stored.exists():
+            row["tables"]["store"] = table_values(stored, float(reynolds))
+        else:
+            row["tables"]["store"] = "no stored table"
+        if airfoil in typed:
+            row["tables"]["typed"] = table_values(typed[airfoil], float(reynolds))
+        rows[key] = row
+    return {"setting": setting, "rows": rows}
+
+
+# C6
+
+
+TWIN_LINE = re.compile(r"^(\w+) (captive|march) with part (A|B): force ([0-9.e+-]+), moment "
+                       r"([0-9.e+-]+)(?:, D ([0-9.e+-]+))?")
+
+
+def c6_twins() -> dict[str, Any]:
+    """C6: the twin tests in a child process (`pytest -s -k twin`), and the force, moment and
+    `D` differences that they print (`test_lift_a.wrench_errors`, the measure of `RUN_BAND`)."""
+    command = [sys.executable, "-m", "pytest", "-q", "-s", "-p", "no:cacheprovider",
+               "tests/solver/device/test_lift_a.py", "tests/solver/device/test_lift_b.py",
+               "-k", "twin"]
+    done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
+    cases: dict[str, Any] = {}
+    for line in done.stdout.splitlines():
+        match = TWIN_LINE.match(line.strip())
+        if match:
+            craft, kind, part, force, moment, incidence = match.groups()
+            cases[f"{craft} {kind} {part}"] = {
+                "force": float(force), "moment": float(moment),
+                "d_rad": None if incidence is None else float(incidence)}
+    summary = [line for line in done.stdout.splitlines() if " passed" in line or " failed" in line]
+    return {"exit_code": done.returncode, "cases": cases, "summary": summary[-1:],
+            "band": TWIN_BAND,
+            "command": "pixi run pytest -q -s tests/solver/device/test_lift_a.py "
+                       "tests/solver/device/test_lift_b.py -k twin"}
+
+
+# C7
+
+
+def _setup(name: str) -> Any:
+    """The `TrimSetup` of `tests/trim_craft.py` on the GPU engine with the section tables
+    (`tripped`) and `lift="coupled"`: the reference boat (`boat_craft`, the solve of
+    `boat_solve`) or the frozen typed MiniPOC (`minipoc_craft`, built again with the lift)."""
+    import hydrosandbox as hs
+
+    trim_craft = _module("trim_craft")
+    if name == "boat":
+        return trim_craft.boat_craft(settings=trim_craft.boat_solve("tripped", lift="coupled"))
+    setup = trim_craft.minipoc_craft(transition="tripped")
+    sim = hs.build(setup.craft, setup.sim.mesh, setup.sim.solve.with_(lift="coupled"))
+    return setup._replace(sim=sim)
+
+
+def _fly(setup: Any, trim: Any, steps: int, kick: Callable[[Any], None] | None = None,
+         controller: Callable[[Any], Any] | None = None) -> dict[str, Any]:
+    """`steps` of `advance` from `trim` (`kick` changes the state first; `controller` gives the
+    command of each step, else the command of the trim). Faults, health lines and the residual
+    of part B of each step."""
+    import numpy as np
+
+    sim = setup.sim
+    state = sim.state(trim)
+    if kick is not None:
+        kick(state)
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    lines: dict[str, int] = {}
+    notes = set(sim._build_health)
+    faults, done, worst = 0, 0, np.zeros(6)
+    with _step_residuals(sim) as residuals:
+        for _ in range(steps):
+            out = sim.advance(state, controller(state) if controller else command, outside=push)
+            if state.faulted or not out.stepped:
+                faults += 1
+                break
+            done += 1
+            for line in out.health:
+                if line not in notes:
+                    lines[line] = lines.get(line, 0) + 1
+            nu = np.array([out[q] for q in _nu_quantities()])
+            worst = np.maximum(worst, np.abs(nu - np.asarray(trim.nu)))
+    values = [float(v) for v in residuals]
+    return {"steps": steps, "steps_done": done, "faults": faults,
+            "health": [f"{line} (steps: {count})" for line, count in lines.items()],
+            "residual": values,
+            "residual_max": max(values) if values else math.nan,
+            "residual_median": float(np.median(values)) if values else math.nan,
+            "steps_above_band": int(sum(v > COUPLING_BAND for v in values)),
+            "largest_change_of_nu": worst.tolist()}
+
+
+def _nu_quantities() -> tuple[Any, ...]:
+    import hydrosandbox as hs
+
+    f = hs.flight
+    return (f.surge, f.sway, f.heave, f.roll_rate, f.pitch_rate, f.yaw_rate)
+
+
+def _controller_flight(setup: Any, trim: Any, record: dict[str, Any]) -> dict[str, Any]:
+    """Test 10 of design 19.34: the gains of `flight_craft.controller_gains` from `linearize`
+    of `trim` (its wall time goes in `record`), the pitch and roll loops with the pitch step of
+    `flight_craft.pitch_step`, a kick in roll rate, `C7_CONTROL_STEPS` steps."""
+    import hydrosandbox as hs
+
+    flight = _module("flight_craft")
+    start = time.perf_counter()
+    jac = setup.sim.linearize(trim)
+    record["linearize_s"] = time.perf_counter() - start
+    gains = flight.controller_gains(setup.sim, trim, jac)
+    controller = flight.pitch_and_roll_loops(gains, setup.craft, setup.sim.command(trim),
+                                             flight.pitch_step(trim))
+
+    def roll_kick(state: Any) -> None:
+        state[hs.flight.roll_rate] = C7_ROLL_KICK_RAD_S
+
+    return _fly(setup, trim, C7_CONTROL_STEPS, kick=roll_kick, controller=controller)
+
+
+def c7_free_flights(coarse: bool) -> dict[str, Any]:
+    """C7: for the boat and the MiniPOC with `lift="coupled"`: the trim, then the release of the
+    trim (design 19.34 test 7) and the kick of `C7_KICK_MS` in heave (test 8); for the boat also
+    the flight with the controller of test 10 (its gains from `linearize` of the trim). Each on
+    the GPU engine (`--coarse`: 40 steps, no controller flight)."""
+    import hydrosandbox as hs
+
+    trim_craft = _module("trim_craft")
+    steps = 40 if coarse else C7_STEPS
+    flights: dict[str, Any] = {}
+    trims: dict[str, Any] = {}
+    for name in ("boat", "minipoc"):
+        setup = _setup(name)
+        solved = trim_craft.solve(setup)
+        trim = solved.trim
+        notes = set(setup.sim._build_health)
+        trims[name] = {"pitch_deg": math.degrees(trim[hs.flight.pitch]),
+                       "rake_deg": math.degrees(trim[setup.rake]),
+                       "solve_s": solved.wall_s,
+                       "health": [line for line in trim.health if line not in notes],
+                       "viscous_id": setup.sim.solve.viscous_id}
+
+        def kick(state: Any, nu: Any = trim.nu) -> None:
+            state[hs.flight.heave] = nu[2] + C7_KICK_MS
+
+        flights[f"{name} release"] = _fly(setup, trim, steps)
+        flights[f"{name} kick"] = _fly(setup, trim, steps, kick=kick)
+        print(f"c7: {name} release and kick done", flush=True)
+        if name == "boat" and not coarse:
+            try:
+                flights["boat controller"] = _controller_flight(setup, trim, trims[name])
+            except Exception as error:  # noqa: BLE001 - a record: the release and the kick stay
+                trims[name]["controller_error"] = f"{type(error).__name__}: {error}"
+            print("c7: boat controller done", flush=True)
+    return {"trims": trims, "flights": flights, "band": COUPLING_BAND}
+
+
+# C9
+
+
+def c9_kitefoil(coarse: bool) -> dict[str, Any]:
+    """C9: the kitefoil of item 18 of the record of stage 2a (design 19.36), each tank row of
+    `martinezbarbera2025` with each lift mode and each transition setting, on the reference
+    engine (`validate_stage2a._kitefoil_case`; `--coarse`: two rows, `tripped` only). The
+    residual of part B of each row; the largest difference of `cl` and `cd` of the `"factors"`
+    rows against item 18 of `docs/validation/stage2a.json` (made with the default lift)."""
+    import hydrosandbox as hs
+
+    stage2a = _module("scripts.validate_stage2a")
+    tank = json.loads(stage2a.MARTINEZ_FILE.read_text())
+    water = tank["water"]
+    rows = tank["rows"][:2] if coarse else tank["rows"]
+    typed = _module("built_crafts")
+    project = typed.typed_project("kitefoil")
+    craft, solve = project.craft, project.solve
+    tables = typed.typed_tables("kitefoil")
+    wet_m = tank["submergence_h_over_c"] * tank["mean_chord_m"]
+    item_18 = json.loads(stage2a.RECORD_FILE.read_text())["kitefoil_drag"]
+    found: dict[str, Any] = {"tank": [{k: row[k] for k in ("alpha_deg", "speed_ms", "cl", "u_cl",
+                                                           "cd", "u_cd")} for row in rows]}
+    for transition in ("tripped",) if coarse else ("tripped", "free"):
+        found[transition] = {}
+        for mode in MODES:
+            viscous = solve.with_(
+                density_kgm3=water["density_kgm3"], free_wake_m=stage2a.FREE_WAKE_M,
+                tables=tables, transition=transition, viscosity_m2s=water["viscosity_m2s"],
+                engine="reference", lift=mode)
+            sim = hs.build(craft, hs.mesh(craft, solve), viscous)
+            cases = []
+            for row in rows:
+                with _captive_residuals() as residuals:
+                    case = stage2a._kitefoil_case(sim, craft, row["speed_ms"], row["alpha_deg"],
+                                                  water, tank["reference_area_m2"], wet_m)
+                cases.append({"cl": case["cl"], "cd": case["cd"], "health": case["health"],
+                              "residual": residuals[-1]})
+            found[transition][mode] = cases
+            print(f"c9: {transition} {mode} done", flush=True)
+        kept = item_18[transition]["tank"]
+        found[transition]["factors_against_item_18"] = {
+            key: max(abs(a[key] - b[key]) for a, b in
+                     zip(found[transition]["factors"], kept, strict=False))
+            for key in ("cl", "cd")}
+    return found
+
+
+# The page
+
+
+def _f(value: float, digits: int = 3) -> str:
+    return f"{value:.{digits}f}"
+
+
+def _g(value: float, digits: int = 3) -> str:
+    return f"{value:.{digits}g}"
+
+
+def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
+    return ["| " + " | ".join(header) + " |", "|" + "---|" * len(header),
+            *("| " + " | ".join(row) + " |" for row in rows)]
+
+
+def _c8_section(record: dict[str, Any]) -> list[str]:
+    c8 = record["c8"]
+    rows = []
+    for label in ("minipoc 6 m/s", "boat 6 m/s", "kitefoil 4 m/s"):
+        cells = [label]
+        for mode in ("factors", "coupled"):
+            case = c8[mode]["cases"][label]
+            p, s = case["percentiles"], case["split"]
+            cells.append(f"{_f(p['p50'])} / {_f(p['p99'])} (graph {_f(s['graph_ms'])})")
+        rows.append(cells)
+    minipoc = [c8[mode]["cases"]["minipoc 6 m/s"]["percentiles"]["p50"]
+               for mode in ("factors", "coupled")]
+    gate = "holds" if max(minipoc) < c8["gate_ms"] else "fails"
+    runs = [c8[mode]["run"] for mode in ("factors", "coupled")]
+    notes = [f"- {mode}, {label}: {case['note']}." for mode in ("factors", "coupled")
+             for label, case in c8[mode]["cases"].items() if "note" in case]
+    return [
+        "## C8. Step time (gate)",
+        "",
+        (f"Command (two runs, one for each mode): `{WRAP} {c8['command']}`, with the store "
+        f"`{c8['store']}`. 1000 steps after 100 warm steps, from the trim, with the six body "
+        "velocities held. The MiniPOC is the craft file `vessels/minipoc/minipoc.py` with its "
+        "kept tables. The boat (`tests/data/tables/boat`) and the kitefoil (its frozen typed "
+        "tables) get their section tables from `--lift`. `lift_passes` is 2 (the default)."),
+        "",
+        *_table(("Case", "factors: p50 / p99 ms (graph mean)", ("coupled: p50 / p99 ms "
+                 "(graph mean)")), rows),
+        "",
+        (f"Gate (decision D5): the MiniPOC median under {c8['gate_ms']:g} ms with each mode: "
+        f"{_f(minipoc[0])} ms and {_f(minipoc[1])} ms. The gate {gate}. The boat and the "
+        "kitefoil are records with no band."),
+        "",
+        (f"The runs: commit {runs[0]['commit']}, {runs[0]['gpu']}, Warp {runs[0]['warp']}; load "
+        f"average before {_f(runs[0]['load_average'][0], 2)} and "
+        f"{_f(runs[1]['load_average'][0], 2)}."),
+        "",
+        *(["Notes on the trims of the runs:", "", *notes, ""] if notes else []),
+    ]
+
+
+def _part_difference(case: dict[str, Any], part: str) -> float:
+    """A minus B of the `Fz` of `part` (N)."""
+    return case["factors"]["parts_fz_n"][part] - case["coupled"]["parts_fz_n"][part]
+
+
+def _c4_section(record: dict[str, Any]) -> list[str]:
+    c4 = record["c4"]
+    lines = [
+        "## C4. Part A against part B (captive, attached range)",
+        "",
+        f"Command: `{RUN} --parts c4`. Reference engine, section tables in the `tripped` "
+        "setting, `lift_passes` 2. Speeds: " + ", ".join(
+            f"{name} {speed:g} m/s" for name, speed in c4["speed_ms"].items()) + ". The motion "
+        "is a surge `U cos(alpha)` and a heave `U sin(alpha)`; each flap of the craft is at the "
+        "flap angle of the case. The values are the body `Fz` (N, +z down, so a lift is "
+        "negative) of the whole craft (lattice, section drag and pods), and of the lattice of "
+        "each lifting part (with A minus B in N: a part with a small `Fz` has a large per "
+        "cent). The error of A is "
+        "`100 (A - B) / |B|` with A the `factors` value and B the `coupled` value. No band "
+        "(decision D5). A case is in the attached range when no lift mode of A or B gives a "
+        "stall line and B gives no coupling line; the other cases are listed apart.",
+        "",
+    ]
+    for name, cases in c4["crafts"].items():
+        rows, outside = [], []
+        for label, case in cases.items():
+            row = [label, _f(case["lattice"]["fz_n"], 2), _f(case["factors"]["fz_n"], 2),
+                   _f(case["coupled"]["fz_n"], 2), f"{case['error_pct']:+.2f} %",
+                   ", ".join(f"{p} {e:+.2f} % ({_part_difference(case, p):+.2f} N)"
+                             for p, e in case["parts_error_pct"].items()),
+                   _g(case["coupled"]["residual"], 2)]
+            (rows if case["attached"] else outside).append(row)
+        lines += [f"**{name}**", ""]
+        header = ("Case", "lattice Fz", "factors Fz", "coupled Fz", "error of A",
+                  "error of A, each part", "residual of B")
+        lines += _table(header, rows) if rows else ["No case in the attached range."]
+        if outside:
+            lines += ["", "Not in the attached range (a stall line or a coupling line):", "",
+                      *_table(header, outside)]
+        lines.append("")
+    attached = [case["error_pct"] for cases in c4["crafts"].values() for case in cases.values()
+                if case["attached"]]
+    if attached:
+        lines += [(f"Over all the cases in the attached range, the error of A is "
+                  f"{min(attached):+.2f} % to {max(attached):+.2f} % of the total `Fz`."), ""]
+    return lines
+
+
+def _c5_section(record: dict[str, Any]) -> list[str]:
+    c5 = record["c5"]
+    rows = []
+    for key, row in c5["rows"].items():
+        rans = row["rans"]
+        for which, table in row["tables"].items():
+            if isinstance(table, str):
+                rows.append([key, which, table, "", "", ""])
+                continue
+            if isinstance(rans, str):
+                incidence, flap = (f"{_f(table['dcl_dalpha'], 4)} / {rans}",
+                                   f"{_f(table['dcl_ddelta'], 4)} / {rans}")
+            else:
+                incidence = (f"{_f(table['dcl_dalpha'], 4)} / {_f(rans['dcl_dalpha'], 4)} = "
+                             f"{_f(table['dcl_dalpha'] / rans['dcl_dalpha'])}")
+                flap = (f"{_f(table['dcl_ddelta'], 4)} / {_f(rans['dcl_ddelta'], 4)} = "
+                        f"{_f(table['dcl_ddelta'] / rans['dcl_ddelta'])}")
+            axis = f"{_g(table['re_axis'][0])} to {_g(table['re_axis'][1])}"
+            rows.append([key, f"{which}: `{Path(table['file']).name}`", incidence, flap,
+                         f"{axis}{' (read at the end node)' if table['clamped'] else ''}",
+                         str(len(table["notes"]))])
+    tool = sorted({t["tool"] for row in c5["rows"].values() for t in row["tables"].values()
+                   if not isinstance(t, str)})
+    return [
+        "## C5. Lift slopes of the tables against the 2-D RANS",
+        "",
+        f"Command: `{RUN} --parts c5`. No CFD case runs: the RANS slopes are those of "
+        "`docs/validation/rans_section.md` section 3 (file "
+        "`tests/validation/data/rans_section/record.json`, key `slopes`, the cases of "
+        "`owner_checks`). The table slopes come from `fit_viscous_line` (the fit of part A) on "
+        f"the `{c5['setting']}` setting (the RANS is fully turbulent), at the Reynolds number "
+        "of the case, read linearly in `log10 Re` between the Reynolds nodes and at the end node "
+        "outside the axis (as `read_factors`). Slopes per degree. The flap slope of a table is "
+        "`a_v tau_v`. `store` is the table that the RANS record names (the store of the "
+        "hinge tables, the same file as the kept table of the MiniPOC craft file); `typed` is the "
+        "frozen typed table of the MiniPOC of C4 and C7 (the same section, another make). Tool "
+        "of the tables: " + "; ".join(f"`{t}`" for t in tool) + ".",
+        "",
+        ("The two methods differ: the RANS slope is a central difference over +-2 deg about 0; "
+        "the table slope is a least-squares line over incidence -4 to +4 deg and flap -5 to "
+        "+5 deg. No band (decision D5): this is a record of the input that A and B use."),
+        "",
+        *_table(("RANS case (section, hinge, Re)", "Table", "Lift slope: table / RANS = ratio",
+                 "Flap slope: table / RANS = ratio", "Reynolds axis of the table",
+                 "Fit notes"), rows),
+        "",
+    ]
+
+
+def _c6_section(record: dict[str, Any]) -> list[str]:
+    c6 = record["c6"]
+    rows = [[name, _g(case["force"], 2), _g(case["moment"], 2),
+             "" if case["d_rad"] is None else _g(case["d_rad"], 2)]
+            for name, case in sorted(c6["cases"].items())]
+    worst = max(max(c["force"], c["moment"]) for c in c6["cases"].values())
+    return [
+        "## C6. The two engines (twins)",
+        "",
+        f"Command: `{c6['command']}` (run by `{RUN} --parts c6`). Exit code "
+        f"{c6['exit_code']}; " + " ".join(c6["summary"]) + ". The values are those that the "
+        "tests print: the largest force and moment difference over the largest part force and "
+        "moment of the reference (`RUN_BAND`), and the largest difference of `D` (rad, part B). "
+        "Captive: each flap at 3 deg, incidence 2 deg (the boat also rake 1 deg); march: the "
+        "boat, 20 steps with the flaps in motion.",
+        "",
+        *_table(("Case", "Force", "Moment", "D (rad)"), rows),
+        "",
+        (f"Band `RUN_BAND` {c6['band']:g} (decision D5): the largest value is {_g(worst, 2)}; "
+        f"the band {'holds' if worst <= c6['band'] else 'fails'}."),
+        "",
+    ]
+
+
+def _c7_section(record: dict[str, Any]) -> list[str]:
+    c7 = record["c7"]
+    trims = [[name, _f(t["pitch_deg"]), _f(t["rake_deg"]), _f(t["solve_s"], 1),
+              "; ".join(t["health"]) or "none"] for name, t in c7["trims"].items()]
+    rows = []
+    for name, flight in c7["flights"].items():
+        rows.append([name, f"{flight['steps_done']} of {flight['steps']}", str(flight["faults"]),
+                     _g(flight["residual_max"], 3), _g(flight["residual_median"], 3),
+                     str(flight["steps_above_band"]), _g(max(flight["largest_change_of_nu"]), 3),
+                     "; ".join(flight["health"]) or "none"])
+    linearize = c7["trims"].get("boat", {}).get("linearize_s")
+    error = c7["trims"].get("boat", {}).get("controller_error")
+    failed = [] if error is None else [f"The flight of test 10 did not run: {error}", ""]
+    return [
+        "## C7. Free flights with part B",
+        "",
+        f"Command: `{RUN} --parts c7`. GPU engine, section tables in the `tripped` setting, "
+        "`lift=\"coupled\"`, `lift_passes` 2. The craft are those of `tests/trim_craft.py` (the "
+        "reference boat with `tests/data/tables/boat`; the frozen typed MiniPOC with its tables), "
+        "at 6 m/s. The flights are those of design 19.34: test 7 (release of the trim, "
+        f"{C7_STEPS} steps), test 8 (a kick of {C7_KICK_MS:g} m/s in heave, {C7_STEPS} steps) "
+        f"and, for the boat, test 10 (the controller of `tests/flight_craft.py`, a kick of "
+        f"{C7_ROLL_KICK_RAD_S:g} rad/s in roll rate, {C7_CONTROL_STEPS} steps; gains from "
+        "`linearize` of the trim"
+        + (f", {_f(linearize, 1)} s" if linearize is not None else "") + "). The residual of "
+        "part B is the largest `|cl_t - cl_l|` of the strips after the last pass of a step "
+        "(`DeviceStepOutput.lift_residual`). Its band is the health line of part B "
+        f"({c7['band']:g} in `cl`, decision D5).",
+        "",
+        "The trims (`lift=\"coupled\"`):",
+        "",
+        *_table(("Craft", "Pitch deg", "Rake deg", "Solve s", "Health"), trims),
+        "",
+        *_table(("Flight", "Steps", "Faults", "Residual max", "Residual median",
+                 "Steps above band", "Largest change of nu", "Health lines"), rows),
+        "",
+        *failed,
+    ]
+
+
+def _c9_section(record: dict[str, Any]) -> list[str]:
+    c9 = record["c9"]
+    tank = c9["tank"]
+    lines = [
+        "## C9. The kitefoil against the tank",
+        "",
+        (f"Command: `{RUN} --parts c9`. The rows of item 18 of `docs/validation/stage2a.md` "
+        "(design 19.36): the kitefoil of `martinezbarbera2025` (Tables B1 to B3, h/c 9.5), the "
+        "reference engine, `validate_stage2a._kitefoil_case`, each lift mode. `cl` on the "
+        "planform of the main wing. No band."),
+        "",
+        ("Why the rows move: the tank lift of this kitefoil is above the potential code and the "
+        "RANS of the same geometry; the authors name transition (Re 5e5 or less), "
+        "hydroelasticity and tank blockage (`martinezbarbera2025` section 4.2, spec section 4). "
+        "So a viscous correction that lowers the lift moves the rows away from the tank. The "
+        "column \"coupled against lattice\" gives the measured direction of each row: "
+        "\"closer\" when the `coupled` value is nearer to the tank value than the `lattice` "
+        "value, else \"away\"."),
+        "",
+    ]
+    for transition in ("tripped", "free"):
+        if transition not in c9:
+            continue
+        found = c9[transition]
+        rows = []
+        for k, row in enumerate(tank):
+            cells = [f"{row['alpha_deg']:g}", f"{row['speed_ms']:g}", _f(row["cl"], 4)]
+            for mode in MODES:
+                cells.append(_f(found[mode][k]["cl"], 4))
+            lattice, coupled = found["lattice"][k]["cl"], found["coupled"][k]["cl"]
+            closer = abs(coupled - row["cl"]) < abs(lattice - row["cl"])
+            cells.append("closer" if closer else "away")
+            cells.append(_g(found["coupled"][k]["residual"], 2))
+            lines_b = found["coupled"][k]["health"]
+            cells.append(f"{len(lines_b)} line(s)" + (
+                ", stall" if _has(lines_b, STALL_TEXTS) else "")
+                + (", coupling" if _has(lines_b, (COUPLING_TEXT,)) else ""))
+            rows.append(cells)
+        check = found["factors_against_item_18"]
+        lines += [
+            f"**{transition}**", "",
+            *_table(("alpha deg", "U m/s", "tank cl", "lattice cl", "factors cl", "coupled cl",
+                     "coupled against lattice, to the tank", "residual of B", "health of B"),
+                    rows),
+            "",
+            (f"The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with the "
+            f"default lift): largest difference {_g(check['cl'], 2)} in `cl`, "
+            f"{_g(check['cd'], 2)} in `cd`."),
+            "",
+        ]
+    return lines
+
+
+def page(record: dict[str, Any]) -> str:
+    """The page `docs/validation/lift.md`, made from the record only."""
+    version = record["version"]
+    changed = version["changed"] + version["new"]
+    lines = [
+        "# The lift corrections: the record of checks C4 to C9",
+        "",
+        ("This page is made by `scripts/validate_lift.py` from `docs/validation/lift.json`. Do "
+        "not edit it by hand: `pixi run python scripts/validate_lift.py --page`. The design is "
+        "`docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (section 6.4 for the "
+        "checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan, C10 and "
+        "C11 have their own records."),
+        "",
+        f"The run: commit {version['commit']}"
+        + (f" with the changes of the commit of this record ({', '.join(changed)})"
+           if changed else "") + f", {version['date']}, GPU {version['gpu']}, load average "
+        f"{_f(version['load_average'][0], 2)}. Each value on this page is measured; each "
+        "section gives the command that made it.",
+        "",
+        ("Bands (decision D5): C6 `RUN_BAND` 1e-4; C8 4 ms; the residual of part B 0.005 in `cl` "
+        "(a health line). C4, C5 and C9 are records with no band. The test "
+        "`tests/validation/test_lift_record.py` reads the record file and checks the bands."),
+        "",
+    ]
+    for key, make in (("c4", _c4_section), ("c5", _c5_section), ("c6", _c6_section),
+                      ("c7", _c7_section), ("c8", _c8_section), ("c9", _c9_section)):
+        if key in record:
+            lines += make(record)
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+# The run
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--parts", nargs="+", choices=PARTS, default=list(PARTS))
+    parser.add_argument("--store", type=Path, default=None)
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--coarse", action="store_true")
+    parser.add_argument("--page", action="store_true")
+    args = parser.parse_args(argv)
+    if args.page:
+        PAGE.write_text(page(json.loads(RECORD.read_text())))
+        return 0
+    if args.coarse and args.out is None:
+        parser.error("--coarse writes a test file only: give --out")
+    out = RECORD if args.out is None else args.out
+    record: dict[str, Any] = json.loads(out.read_text()) if out.exists() else {}
+    record["version"] = _version()
+    makers: dict[str, Callable[[], dict[str, Any]]] = {
+        "c8": lambda: c8_step_time(args.store, args.coarse),
+        "c4": lambda: c4_a_against_b(args.coarse),
+        "c5": c5_table_slopes,
+        "c6": c6_twins,
+        "c7": lambda: c7_free_flights(args.coarse),
+        "c9": lambda: c9_kitefoil(args.coarse),
+    }
+    failed = []
+    for part in PARTS:
+        if part not in args.parts:
+            continue
+        start = time.perf_counter()
+        try:
+            record[part] = makers[part]()
+            record[part]["wall_s"] = time.perf_counter() - start
+        except Exception:  # noqa: BLE001 - each failed part is named at the end
+            traceback.print_exc()
+            failed.append(part)
+            continue
+        print(f"{part}: done in {time.perf_counter() - start:.1f} s", flush=True)
+        _write(out, record)
+    _write(out, record)
+    if args.out is None:
+        PAGE.write_text(page(json.loads(RECORD.read_text())))
+    if failed:
+        print(f"failed parts: {failed}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

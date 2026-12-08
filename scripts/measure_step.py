@@ -15,10 +15,15 @@ an upper estimate: the patched pass adds a synchronize and timers. The cases:
 
 - `minipoc`: the craft file `vessels/minipoc/minipoc.py` with its kept tables, at each of
   `--speeds`. The propellers give the thrust. `--lift` sets `Solve.lift` of its solve (the lift
-  corrections; default: the value of the craft file). The boat and the kitefoil of this script
-  have no section tables, so the lift setting does not change them.
+  corrections; default: the value of the craft file).
 - `boat`: the reference boat at 6 m/s. A stand-in thrust comes from outside.
 - `kitefoil`: the frozen typed kitefoil at 4 m/s, a stand-in thrust from outside.
+
+With no `--lift` the boat and the kitefoil have no section tables (the cases of the step-time
+record `docs/validation/step_time.md`). With `--lift` they get their section tables, so that the
+lift setting acts (check C8 of the lift corrections): the boat the tables of
+`tests/data/tables/boat`, the kitefoil the tables of its frozen typed folder. The transition is
+the default of `hs.Solve` (`tripped`).
 
 The boat and the kitefoil run at their own trim speed only. One line is printed for each case.
 The JSON has the step percentiles, the split, and the run (commit, load, GPU, Warp version).
@@ -57,10 +62,13 @@ def percentiles(ms: Sequence[float]) -> dict[str, float]:
 
 
 class Case:
-    """One case: a simulator, its trim, and the wrench from outside (None: no wrench)."""
+    """One case: a simulator, its trim, the wrench from outside (None: no wrench), and a note on
+    the trim (None: no note)."""
 
-    def __init__(self, sim: Any, trim: Any, outside: Any, speed: float) -> None:
+    def __init__(self, sim: Any, trim: Any, outside: Any, speed: float,
+                 note: str | None = None) -> None:
         self.sim, self.trim, self.outside, self.speed = sim, trim, outside, speed
+        self.note = note
 
 
 def _minipoc(store_folder: Path, speeds: Sequence[float], lift: str | None
@@ -91,11 +99,14 @@ def _minipoc(store_folder: Path, speeds: Sequence[float], lift: str | None
     return found
 
 
-def _boat() -> list[tuple[str, Case]]:
+def _boat(lift: str | None) -> list[tuple[str, Case]]:
     import hydrosandbox as hs
 
     craft = hs.reference_boat()
     solve = hs.Solve(dt_s=0.005, reference_speed_ms=BOAT_SPEED_MS, speed_range_ms=(4.0, 10.0))
+    if lift is not None:
+        solve = solve.with_(tables=hs.read_section_tables(ROOT / "tests" / "data" / "tables"
+                                                          / "boat"), lift=lift)
     sim = hs.build(craft, hs.mesh(craft, solve), solve.with_(engine="warp"))
     pins = {
         hs.flight.speed: BOAT_SPEED_MS,
@@ -107,17 +118,37 @@ def _boat() -> list[tuple[str, Case]]:
     return [(f"boat {BOAT_SPEED_MS:g} m/s", Case(sim, trim, sim.thrust_of(trim), BOAT_SPEED_MS))]
 
 
-def _kitefoil(store_folder: Path) -> list[tuple[str, Case]]:
+def _kitefoil(store_folder: Path, lift: str | None) -> list[tuple[str, Case]]:
     import hydrosandbox as hs
+    from hydrosandbox.errors import TrimFailed
     from hydrosandbox.store import Store
 
-    project = hs.Project.load(ROOT / "tests" / "data" / "crafts" / "kitefoil_typed")
+    folder = ROOT / "tests" / "data" / "crafts" / "kitefoil_typed"
+    project = hs.Project.load(folder)
     craft, solve = project.craft, project.solve
+    if lift is not None:
+        solve = solve.with_(tables=hs.read_section_tables(folder / "tables"), lift=lift)
     made = hs.mesh_unchecked(craft, solve, store=Store(store_folder))
     sim = hs.build(craft, made, solve.with_(engine="warp"))
-    trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve({hs.flight.speed: KITEFOIL_SPEED_MS})
+    pins: dict[hs.Handle, float] = {hs.flight.speed: KITEFOIL_SPEED_MS}
+    note = None
+    try:
+        trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve(pins)
+    except TrimFailed as error:
+        if lift != "coupled":
+            raise
+        # Measured (2026-12-08): from zero, the first step of the trim puts the elevator flap at
+        # 28.6 deg (its limits are 0 to 20 deg); the next step goes to 186 deg and the trim
+        # fails. With part A only, the same trim converges; so it gives the start. The cause
+        # after the first step is not examined.
+        start = hs.build(craft, made, solve.with_(engine="warp", lift="factors"))
+        first = start.trim_problem(motion=hs.STRAIGHT, ties={}).solve(pins)
+        guess = {h: v for h, v in first.values.items() if first.role(h) == "solved"}
+        trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve(pins, guess)
+        note = (f"the trim from zero failed ({error.data.get('reason', error.message)}); the trim "
+                "started from the trim with lift=factors")
     return [(f"kitefoil {KITEFOIL_SPEED_MS:g} m/s",
-             Case(sim, trim, sim.thrust_of(trim), KITEFOIL_SPEED_MS))]
+             Case(sim, trim, sim.thrust_of(trim), KITEFOIL_SPEED_MS, note))]
 
 
 def measure(case: Case, warm: int, steps: int) -> dict[str, Any]:
@@ -195,15 +226,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--warm", type=int, default=100)
     parser.add_argument("--lift", choices=("lattice", "factors", "coupled"), default=None,
-                        help="Solve.lift of the MiniPOC (default: that of its craft file)")
+                        help="Solve.lift of the MiniPOC (default: that of its craft file); "
+                             "the boat and the kitefoil then get their section tables")
     args = parser.parse_args(argv)
 
     from hydrosandbox.errors import MissingKeys
 
     builders: dict[str, Callable[[], list[tuple[str, Case]]]] = {
         "minipoc": lambda: _minipoc(args.store, args.speeds, args.lift),
-        "boat": _boat,
-        "kitefoil": lambda: _kitefoil(args.store),
+        "boat": lambda: _boat(args.lift),
+        "kitefoil": lambda: _kitefoil(args.store, args.lift),
     }
     document: dict[str, Any] = {"run": None, "lift": args.lift, "cases": {}}
     for name in args.craft:
@@ -215,6 +247,8 @@ def main(argv: list[str] | None = None) -> int:
         for label, case in cases:
             result = measure(case, args.warm, args.steps)
             result["craft"] = name
+            if case.note is not None:
+                result["note"] = case.note
             document["cases"][label] = result
             p, s = result["percentiles"], result["split"]
             print(f"{label}: p50 {p['p50']:.3f} p90 {p['p90']:.3f} p99 {p['p99']:.3f} "

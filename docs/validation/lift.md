@@ -1,0 +1,160 @@
+# The lift corrections: the record of checks C4 to C9
+
+This page is made by `scripts/validate_lift.py` from `docs/validation/lift.json`. Do not edit it by hand: `pixi run python scripts/validate_lift.py --page`. The design is `docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (section 6.4 for the checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan, C10 and C11 have their own records.
+
+The run: commit 2377073 with the changes of the commit of this record (scripts/measure_step.py, scripts/validate_lift.py, tests/validation/test_lift_record.py), 2026-12-08 13:48, GPU NVIDIA GeForce RTX 5060 Ti, 12714 MiB, load average 1.65. Each value on this page is measured; each section gives the command that made it.
+
+Bands (decision D5): C6 `RUN_BAND` 1e-4; C8 4 ms; the residual of part B 0.005 in `cl` (a health line). C4, C5 and C9 are records with no band. The test `tests/validation/test_lift_record.py` reads the record file and checks the bands.
+
+## C4. Part A against part B (captive, attached range)
+
+Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c4`. Reference engine, section tables in the `tripped` setting, `lift_passes` 2. Speeds: boat 6 m/s, kitefoil 5 m/s, minipoc 6 m/s. The motion is a surge `U cos(alpha)` and a heave `U sin(alpha)`; each flap of the craft is at the flap angle of the case. The values are the body `Fz` (N, +z down, so a lift is negative) of the whole craft (lattice, section drag and pods), and of the lattice of each lifting part (with A minus B in N: a part with a small `Fz` has a large per cent). The error of A is `100 (A - B) / |B|` with A the `factors` value and B the `coupled` value. No band (decision D5). A case is in the attached range when no lift mode of A or B gives a stall line and B gives no coupling line; the other cases are listed apart.
+
+**boat**
+
+| Case | lattice Fz | factors Fz | coupled Fz | error of A | error of A, each part | residual of B |
+|---|---|---|---|---|---|---|
+| incidence -2 deg, flap 0 deg | -188.52 | -147.79 | -147.11 | -0.46 % | elevator -0.02 % (-0.02 N), front_foil -0.24 % (-0.66 N), front_strut -81.29 % (-0.00 N), rudder +62.71 % (+0.00 N) | 3.5e-09 |
+| incidence 0 deg, flap 0 deg | -520.42 | -464.30 | -466.32 | +0.43 % | elevator -0.58 % (-0.39 N), front_foil +0.45 % (+2.41 N), front_strut -2.60 % (-0.00 N), rudder -90.56 % (-0.00 N) | 5.6e-10 |
+| incidence 2 deg, flap 0 deg | -857.20 | -785.16 | -788.45 | +0.42 % | elevator -5.85 % (-0.47 N), front_foil +0.47 % (+3.75 N), front_strut +0.98 % (+0.00 N), rudder -30.33 % (-0.00 N) | 1e-09 |
+| incidence 2 deg, flap 3 deg | -1057.00 | -968.98 | -967.87 | -0.12 % | elevator +0.74 % (+0.24 N), front_foil -0.14 % (-1.36 N), front_strut +21.35 % (+0.00 N), rudder -47.60 % (-0.00 N) | 1.3e-09 |
+| incidence 4 deg, flap 0 deg | -1198.34 | -1110.11 | -1111.88 | +0.16 % | elevator -0.17 % (-0.10 N), front_foil +0.18 % (+1.86 N), front_strut -0.34 % (-0.00 N), rudder -84.73 % (-0.00 N) | 2.4e-09 |
+
+**kitefoil**
+
+| Case | lattice Fz | factors Fz | coupled Fz | error of A | error of A, each part | residual of B |
+|---|---|---|---|---|---|---|
+| incidence -2 deg, flap 0 deg | -37.53 | -27.88 | -28.11 | +0.80 % | front_wing +0.50 % (+0.60 N), mast -0.11 % (-0.00 N), stabiliser -0.41 % (-0.38 N) | 1.9e-11 |
+| incidence 0 deg, flap 0 deg | -179.59 | -168.03 | -168.26 | +0.13 % | front_wing +0.21 % (+0.50 N), mast -0.07 % (-0.00 N), stabiliser -0.40 % (-0.28 N) | 2.1e-11 |
+| incidence 2 deg, flap 0 deg | -323.21 | -309.70 | -309.63 | -0.02 % | front_wing +0.01 % (+0.03 N), mast +0.01 % (+0.00 N), stabiliser -0.22 % (-0.10 N) | 2.1e-11 |
+| incidence 2 deg, flap 3 deg | -347.67 | -335.69 | -335.83 | +0.04 % | front_wing +0.01 % (+0.04 N), mast +0.01 % (+0.00 N), stabiliser +0.55 % (+0.11 N) | 1.6e-10 |
+| incidence 4 deg, flap 0 deg | -467.67 | -452.23 | -451.39 | -0.19 % | front_wing -0.21 % (-1.00 N), mast +0.10 % (+0.00 N), stabiliser +0.86 % (+0.16 N) | 9.4e-10 |
+
+**minipoc**
+
+| Case | lattice Fz | factors Fz | coupled Fz | error of A | error of A, each part | residual of B |
+|---|---|---|---|---|---|---|
+| incidence -2 deg, flap 0 deg | -734.21 | -615.05 | -621.27 | +1.00 % | elevator_port -1.61 % (-0.46 N), elevator_stbd -1.61 % (-0.46 N), front_foil +1.06 % (+7.42 N), front_strut_port -1.65 % (-0.14 N), front_strut_stbd -1.65 % (-0.14 N), rudder_port -4.72 % (-0.00 N), rudder_stbd -4.72 % (-0.00 N) | 2e-09 |
+| incidence 0 deg, flap 0 deg | -1136.13 | -1040.04 | -1045.70 | +0.54 % | elevator_port -3.12 % (-0.35 N), elevator_stbd -3.12 % (-0.35 N), front_foil +0.60 % (+6.44 N), front_strut_port -4.21 % (-0.03 N), front_strut_stbd -4.21 % (-0.03 N), rudder_port -4.70 % (-0.00 N), rudder_stbd -4.70 % (-0.00 N) | 1.3e-08 |
+| incidence 2 deg, flap 0 deg | -1556.32 | -1480.50 | -1477.78 | -0.18 % | elevator_port +0.73 % (+0.11 N), elevator_stbd +0.73 % (+0.11 N), front_foil -0.21 % (-2.97 N), front_strut_port +0.35 % (+0.02 N), front_strut_stbd +0.35 % (+0.02 N), rudder_port +2.61 % (+0.00 N), rudder_stbd +2.61 % (+0.00 N) | 2.3e-08 |
+| incidence 2 deg, flap 3 deg | -1882.37 | -1833.83 | -1779.49 | -3.05 % | elevator_port +519.96 % (+1.39 N), elevator_stbd +519.86 % (+1.39 N), front_foil -3.22 % (-56.80 N), front_strut_port -2.63 % (-0.16 N), front_strut_stbd -2.63 % (-0.16 N), rudder_port +12.73 % (+0.00 N), rudder_stbd +12.73 % (+0.00 N) | 1.7e-06 |
+| incidence 4 deg, flap 0 deg | -2010.39 | -1953.63 | -1930.95 | -1.17 % | elevator_port +1.42 % (+0.83 N), elevator_stbd +1.42 % (+0.83 N), front_foil -1.36 % (-24.28 N), front_strut_port -0.19 % (-0.03 N), front_strut_stbd -0.19 % (-0.03 N), rudder_port +5.04 % (+0.00 N), rudder_stbd +5.04 % (+0.00 N) | 4e-07 |
+
+Over all the cases in the attached range, the error of A is -3.05 % to +1.00 % of the total `Fz`.
+
+## C5. Lift slopes of the tables against the 2-D RANS
+
+Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c5`. No CFD case runs: the RANS slopes are those of `docs/validation/rans_section.md` section 3 (file `tests/validation/data/rans_section/record.json`, key `slopes`, the cases of `owner_checks`). The table slopes come from `fit_viscous_line` (the fit of part A) on the `tripped` setting (the RANS is fully turbulent), at the Reynolds number of the case, read linearly in `log10 Re` between the Reynolds nodes and at the end node outside the axis (as `read_factors`). Slopes per degree. The flap slope of a table is `a_v tau_v`. `store` is the table that the RANS record names (the store of the hinge tables, the same file as the kept table of the MiniPOC craft file); `typed` is the frozen typed table of the MiniPOC of C4 and C7 (the same section, another make). Tool of the tables: `neuralfoil 0.3.3 xlarge`; `scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10`.
+
+The two methods differ: the RANS slope is a central difference over +-2 deg about 0; the table slope is a least-squares line over incidence -4 to +4 deg and flap -5 to +5 deg. No band (decision D5): this is a record of the input that A and B use.
+
+| RANS case (section, hinge, Re) | Table | Lift slope: table / RANS = ratio | Flap slope: table / RANS = ratio | Reynolds axis of the table | Fit notes |
+|---|---|---|---|---|---|
+| POC_fwd_cfdv7_260507 0.6486 1e+06 | store: `b138a94c547b9ebe.npz` | 0.1079 / 0.1078 = 1.001 | 0.0732 / 0.0729 = 1.005 | 1.05e+06 to 1.68e+07 (read at the end node) | 0 |
+| POC_fwd_cfdv7_260507 0.6486 3e+06 | store: `b138a94c547b9ebe.npz` | 0.1110 / 0.1109 = 1.001 | 0.0783 / 0.0767 = 1.021 | 1.05e+06 to 1.68e+07 | 0 |
+| YAN_Minipoc_v6 0.5948 6e+05 | store: `673e1f77d5078e4a.npz` | 0.1170 / 0.1134 = 1.032 | 0.0870 / 0.0833 = 1.045 | 3.12e+05 to 1.05e+06 | 0 |
+| YAN_Minipoc_v6 0.5948 6e+05 | typed: `8a77d3465f72688d.npz` | 0.1170 / 0.1134 = 1.031 | 0.0844 / 0.0833 = 1.014 | 3.21e+05 to 8.91e+05 | 0 |
+
+## C6. The two engines (twins)
+
+Command: `pixi run pytest -q -s tests/solver/device/test_lift_a.py tests/solver/device/test_lift_b.py -k twin` (run by `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c6`). Exit code 0; 9 passed, 13 deselected in 7.93s. The values are those that the tests print: the largest force and moment difference over the largest part force and moment of the reference (`RUN_BAND`), and the largest difference of `D` (rad, part B). Captive: each flap at 3 deg, incidence 2 deg (the boat also rake 1 deg); march: the boat, 20 steps with the flaps in motion.
+
+| Case | Force | Moment | D (rad) |
+|---|---|---|---|
+| boat captive A | 4.3e-08 | 4.9e-07 |  |
+| boat captive B | 3e-07 | 7.8e-07 | 3.5e-08 |
+| boat march A | 5.6e-07 | 1.1e-06 |  |
+| boat march B | 6.2e-07 | 9.8e-07 | 5.1e-08 |
+| kitefoil captive A | 4e-08 | 7.8e-07 |  |
+| kitefoil captive B | 1e-07 | 1.6e-06 | 3.1e-08 |
+| minipoc captive A | 4e-07 | 5.8e-07 |  |
+| minipoc captive B | 3.4e-07 | 7.7e-07 | 3.5e-08 |
+
+Band `RUN_BAND` 0.0001 (decision D5): the largest value is 1.6e-06; the band holds.
+
+## C7. Free flights with part B
+
+Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c7`. GPU engine, section tables in the `tripped` setting, `lift="coupled"`, `lift_passes` 2. The craft are those of `tests/trim_craft.py` (the reference boat with `tests/data/tables/boat`; the frozen typed MiniPOC with its tables), at 6 m/s. The flights are those of design 19.34: test 7 (release of the trim, 400 steps), test 8 (a kick of 0.05 m/s in heave, 400 steps) and, for the boat, test 10 (the controller of `tests/flight_craft.py`, a kick of 0.02 rad/s in roll rate, 2000 steps; gains from `linearize` of the trim, 8.6 s). The residual of part B is the largest `|cl_t - cl_l|` of the strips after the last pass of a step (`DeviceStepOutput.lift_residual`). Its band is the health line of part B (0.005 in `cl`, decision D5).
+
+The trims (`lift="coupled"`):
+
+| Craft | Pitch deg | Rake deg | Solve s | Health |
+|---|---|---|---|---|
+| boat | 1.723 | -1.590 | 0.7 | none |
+| minipoc | -2.146 | 1.568 | 1.1 | none |
+
+| Flight | Steps | Faults | Residual max | Residual median | Steps above band | Largest change of nu | Health lines |
+|---|---|---|---|---|---|---|---|
+| boat controller | 2000 of 2000 | 0 | 3.28e-07 | 1.84e-07 | 0 | 0.0869 | none |
+| boat kick | 400 of 400 | 0 | 2.68e-07 | 1.89e-07 | 0 | 0.0412 | none |
+| boat release | 400 of 400 | 0 | 2.68e-07 | 1.86e-07 | 0 | 1.74e-05 | none |
+| minipoc kick | 400 of 400 | 0 | 2.98e-07 | 2.03e-07 | 0 | 0.0394 | none |
+| minipoc release | 400 of 400 | 0 | 2.68e-07 | 1.97e-07 | 0 | 0.000341 | none |
+
+## C8. Step time (gate)
+
+Command (two runs, one for each mode): `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/measure_step.py --store <kept tables> --out <file> --craft minipoc boat kitefoil --speeds 6 --lift <mode>`, with the store `~/claude-scratch/2026-12-07/step-time/kept`. 1000 steps after 100 warm steps, from the trim, with the six body velocities held. The MiniPOC is the craft file `vessels/minipoc/minipoc.py` with its kept tables. The boat (`tests/data/tables/boat`) and the kitefoil (its frozen typed tables) get their section tables from `--lift`. `lift_passes` is 2 (the default).
+
+| Case | factors: p50 / p99 ms (graph mean) | coupled: p50 / p99 ms (graph mean) |
+|---|---|---|
+| minipoc 6 m/s | 2.528 / 2.635 (graph 2.062) | 3.622 / 3.690 (graph 3.146) |
+| boat 6 m/s | 1.499 / 1.605 (graph 1.073) | 2.159 / 2.190 (graph 1.725) |
+| kitefoil 4 m/s | 2.297 / 2.353 (graph 1.111) | 2.819 / 2.883 (graph 1.631) |
+
+Gate (decision D5): the MiniPOC median under 4 ms with each mode: 2.528 ms and 3.622 ms. The gate holds. The boat and the kitefoil are records with no band.
+
+The runs: commit 2377073, NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0; load average before 1.50 and 1.39.
+
+Notes on the trims of the runs:
+
+- coupled, kitefoil 4 m/s: the trim from zero failed (trim: angles[elevator.angle]=3.24518 looks like degrees (3.24518 rad = 186 deg): give radians); the trim started from the trim with lift=factors.
+
+## C9. The kitefoil against the tank
+
+Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c9`. The rows of item 18 of `docs/validation/stage2a.md` (design 19.36): the kitefoil of `martinezbarbera2025` (Tables B1 to B3, h/c 9.5), the reference engine, `validate_stage2a._kitefoil_case`, each lift mode. `cl` on the planform of the main wing. No band.
+
+Why the rows move: the tank lift of this kitefoil is above the potential code and the RANS of the same geometry; the authors name transition (Re 5e5 or less), hydroelasticity and tank blockage (`martinezbarbera2025` section 4.2, spec section 4). So a viscous correction that lowers the lift moves the rows away from the tank. The column "coupled against lattice" gives the measured direction of each row: "closer" when the `coupled` value is nearer to the tank value than the `lattice` value, else "away".
+
+**tripped**
+
+| alpha deg | U m/s | tank cl | lattice cl | factors cl | coupled cl | coupled against lattice, to the tank | residual of B | health of B |
+|---|---|---|---|---|---|---|---|---|
+| -5 | 3.5 | -0.1145 | -0.2285 | -0.2374 | -0.2380 | away | 8.9e-11 | 0 line(s) |
+| -5 | 4 | -0.1126 | -0.2285 | -0.2377 | -0.2383 | away | 1e-10 | 0 line(s) |
+| -2.5 | 3.5 | 0.1206 | 0.0048 | -0.0078 | -0.0076 | away | 1.5e-11 | 0 line(s) |
+| -2.5 | 4 | 0.1221 | 0.0048 | -0.0075 | -0.0072 | away | 2e-11 | 0 line(s) |
+| -1.25 | 3.5 | 0.2415 | 0.1209 | 0.1063 | 0.1067 | away | 1.5e-11 | 0 line(s) |
+| -1.25 | 4 | 0.2407 | 0.1209 | 0.1070 | 0.1073 | away | 2e-11 | 0 line(s) |
+| 0 | 4 | 0.3708 | 0.2376 | 0.2219 | 0.2222 | away | 1.9e-11 | 0 line(s) |
+| 0 | 3.5 | 0.3643 | 0.2376 | 0.2210 | 0.2213 | away | 1.5e-11 | 0 line(s) |
+| 1.25 | 3.5 | 0.4793 | 0.3551 | 0.3365 | 0.3366 | away | 1.4e-11 | 0 line(s) |
+| 1.25 | 4 | 0.4791 | 0.3551 | 0.3377 | 0.3378 | away | 1.8e-11 | 0 line(s) |
+| 2.5 | 3.5 | 0.5927 | 0.4733 | 0.4527 | 0.4525 | away | 5.7e-11 | 0 line(s) |
+| 2.5 | 4 | 0.5954 | 0.4733 | 0.4542 | 0.4540 | away | 5.8e-11 | 0 line(s) |
+| 5 | 3.5 | 0.8308 | 0.7112 | 0.6865 | 0.6845 | away | 1.4e-08 | 0 line(s) |
+| 5 | 4 | 0.8426 | 0.7112 | 0.6887 | 0.6867 | away | 1.6e-08 | 0 line(s) |
+| 10 | 3.5 | 1.1505 | 1.1906 | 1.1580 | 1.1127 | closer | 0.00046 | 0 line(s) |
+
+The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with the default lift): largest difference 4.8e-13 in `cl`, 3.6e-13 in `cd`.
+
+**free**
+
+| alpha deg | U m/s | tank cl | lattice cl | factors cl | coupled cl | coupled against lattice, to the tank | residual of B | health of B |
+|---|---|---|---|---|---|---|---|---|
+| -5 | 3.5 | -0.1145 | -0.2285 | -0.2515 | -0.2555 | away | 8e-05 | 0 line(s) |
+| -5 | 4 | -0.1126 | -0.2285 | -0.2429 | -0.2456 | away | 5.8e-05 | 0 line(s) |
+| -2.5 | 3.5 | 0.1206 | 0.0048 | -0.0028 | -0.0078 | away | 0.00054 | 0 line(s) |
+| -2.5 | 4 | 0.1221 | 0.0048 | 0.0002 | -0.0049 | away | 0.00014 | 0 line(s) |
+| -1.25 | 3.5 | 0.2415 | 0.1209 | 0.1210 | 0.1103 | away | 0.00097 | 0 line(s) |
+| -1.25 | 4 | 0.2407 | 0.1209 | 0.1212 | 0.1119 | away | 0.00027 | 0 line(s) |
+| 0 | 4 | 0.3708 | 0.2376 | 0.2427 | 0.2325 | away | 0.00078 | 0 line(s) |
+| 0 | 3.5 | 0.3643 | 0.2376 | 0.2453 | 0.2344 | away | 0.00098 | 0 line(s) |
+| 1.25 | 3.5 | 0.4793 | 0.3551 | 0.3703 | 0.3663 | closer | 0.00018 | 0 line(s) |
+| 1.25 | 4 | 0.4791 | 0.3551 | 0.3649 | 0.3604 | closer | 0.00041 | 0 line(s) |
+| 2.5 | 3.5 | 0.5927 | 0.4733 | 0.4960 | 0.4964 | closer | 0.00054 | 0 line(s) |
+| 2.5 | 4 | 0.5954 | 0.4733 | 0.4878 | 0.4889 | closer | 0.00037 | 0 line(s) |
+| 5 | 3.5 | 0.8308 | 0.7112 | 0.7484 | 0.7355 | closer | 0.00088 | 0 line(s) |
+| 5 | 4 | 0.8426 | 0.7112 | 0.7348 | 0.7248 | closer | 0.00067 | 0 line(s) |
+| 10 | 3.5 | 1.1505 | 1.1906 | 1.2561 | 1.1575 | closer | 0.0031 | 0 line(s) |
+
+The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with the default lift): largest difference 2.6e-12 in `cl`, 2.7e-13 in `cd`.
