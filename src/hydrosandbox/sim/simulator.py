@@ -1119,16 +1119,18 @@ class Simulator:
         return self._drag_check.captive_lines(drag, flap, incidence, stall)
 
     def _trim_flap_section(
-        self, drag: StripDrag, angles: Mapping[Signal, float]
+        self, drag: StripDrag, angles: Mapping[Signal, float],
+        wet: NDArray[np.float64] | None = None,
     ) -> tuple[NDArray[np.float64] | None, tuple[str, ...]]:
         """The moment of each flap from the section tables (`flap_section_moments`) for the section
-        drag of one step at the flap `angles`, with the health lines of the hinge value
+        drag of one step at the flap `angles` and the area fraction `wet` of each strip of the cut
+        at the plane (None: no cut), with the health lines of the hinge value
         (`HingeCheck.captive_lines`); `(None, ())` with no section tables or no flap."""
         if self._flap_tables is None or self._hinge_check is None:
             return None, ()
         flap = np.array([float(angles.get(signal, 0.0)) for signal in self._layout.flap_signals])
         moments = flap_section_moments(
-            self._layout, self._flap_tables, drag, flap, self._solve.density_kgm3
+            self._layout, self._flap_tables, drag, flap, self._solve.density_kgm3, wet=wet
         )
         return np.asarray(moments.flap_nm, dtype=np.float64), self._hinge_check.captive_lines(
             moments

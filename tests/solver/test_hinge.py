@@ -21,6 +21,8 @@ from hydrosandbox.solver.hinge import (
     hinge_branch_of,
 )
 from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.reference.cut import cut
+from hydrosandbox.solver.surface import pose_of
 
 CHORD_M = 0.1
 RHO = 1025.0
@@ -490,3 +492,27 @@ def test_an_axis_that_is_not_uniform_names_the_hinge_branch():
     table = make_table(hinge=0.75, re=np.array([1e5, 3e5, 2e6]))
     with pytest.raises(InvalidDefinition, match="^hinge branch: the axis re is not uniform"):
         hinge_branch_of(table)
+
+
+def test_a_dry_strip_has_no_moment_and_a_laid_out_strip_its_width():
+    """Free-surface design 5.3, zero form: the plate 10 mm above the calm-water plane is dry (each
+    strip fraction 0) and its flap has a moment of 0, whatever c_l the strips hold. 10 mm below,
+    the fractions are 1 and the moment keeps the bits of no cut. A fraction 0.5 on each strip
+    (the laid-out width of a strut strip) gives half the moment."""
+    craft, lay, plan = _plate()
+    tables = flap_tables(craft, lay, plan)
+    assert tables is not None
+    geometry = lay.geometry()
+    drag = _drag(lay, 0.3)
+    flap = [0.1]
+    rest = flap_section_moments(lay, tables, drag, flap, RHO)
+    assert np.all(rest.flap_nm != 0.0)
+    dry = cut(lay, geometry, pose_of(0.01, 0.0, 0.0)).strip_wet
+    assert np.all(dry == 0.0)
+    assert np.all(flap_section_moments(lay, tables, drag, flap, RHO, wet=dry).flap_nm == 0.0)
+    wet = cut(lay, geometry, pose_of(-0.01, 0.0, 0.0)).strip_wet
+    assert np.all(wet == 1.0)
+    deep = flap_section_moments(lay, tables, drag, flap, RHO, wet=wet)
+    assert np.array_equal(deep.flap_nm, rest.flap_nm)
+    half = flap_section_moments(lay, tables, drag, flap, RHO, wet=np.full(len(dry), 0.5))
+    np.testing.assert_allclose(half.flap_nm, 0.5 * rest.flap_nm, rtol=1e-15, atol=0.0)

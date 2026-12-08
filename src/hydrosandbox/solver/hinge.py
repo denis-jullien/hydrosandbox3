@@ -384,6 +384,8 @@ def flap_section_moments(
     drag: StripDrag,
     flap_rad: ArrayLike,
     density_kgm3: float,
+    *,
+    wet: ArrayLike | None = None,
 ) -> FlapMoments:
     """The moment of each flap of `lay` about its hinge axis, from the lift coefficient and the
     speed of the strips in `drag` (`StripDrag.strip_cl`, `strip_speed_ms`), the flap angles
@@ -402,7 +404,11 @@ def flap_section_moments(
        (`strip_mix`). This is the rule of `drag_tables.read_branch`: each cell has its own ends.
     4. `dM = 1/2 rho |V|^2 c^2 w c_h cos`, with `w = Layout.strip_width_m` and
        `cos = Layout.strip_hinge_cos`: the projection of the strip on the hinge axis. A strip
-       with `|V| = 0` has `dM = 0`.
+       with `|V| = 0` has `dM = 0`. With `wet` (S,), the area fraction of each strip of the cut
+       at the calm-water plane (`reference.cut.Cut.strip_wet`, free-surface design 5.3), `w` is
+       `Layout.strip_width_m * wet`: a dry strip (0) has `dM = 0` (the zero form of 5.3: a dry
+       ring carries no load) and a laid-out strut strip has its laid-out width. None: the rest
+       width (no cut).
     5. `flap_nm[f]` is the sum of `dM` over the strips of flap `f`. The sign is that of the
        flap angle: positive when it turns the trailing edge toward the lower side. In normal
        flight (positive lift, flap near 0) it is negative.
@@ -444,9 +450,10 @@ def flap_section_moments(
     value, causes = _read_strips(tables, prep, cl_r, np.where(moving, speed_r, 0.0),
                                  flap[prep.flap])
     ch = np.where(moving, value, np.where(np.isnan(speed_r), np.nan, 0.0))
-    moment = (
-        0.5 * float(density_kgm3) * speed_r**2 * prep.chord**2 * prep.width * ch * prep.hinge_cos
-    )
+    width = prep.width
+    if wet is not None:
+        width = width * np.asarray(wet, dtype=np.float64)[rows]
+    moment = 0.5 * float(density_kgm3) * speed_r**2 * prep.chord**2 * width * ch * prep.hinge_cos
     flap_nm = np.bincount(prep.flap, weights=moment, minlength=len(lay.flap_signals))
     strip_ch = np.zeros(cl.shape)
     strip_ch[rows] = ch

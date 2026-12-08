@@ -227,7 +227,7 @@ def test_the_two_engines_agree(gpu: object) -> None:
         step = engine.step(state, nu, angles)
         step = engine.step(state, nu, angles)
         assert step.drag is not None
-        nm, _ = context.flap_section(step.drag, angles)
+        nm, _ = context.flap_section(step.drag, angles, step.strip_wet)
         assert nm is not None and step.flap_moment_nm is not None
         found.append(np.asarray(nm))
         lattice.append(np.asarray(step.flap_moment_nm))

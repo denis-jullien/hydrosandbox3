@@ -1173,7 +1173,8 @@ def advance(
             viscous = drag_wrench.copy()
             table_lines = state._context.drag_lines(flow.drag, angles, flow.lift_incidence,
                                                     flow.lift_stall)
-            flap_section_nm, hinge_lines = state._context.flap_section(flow.drag, angles)
+            flap_section_nm, hinge_lines = state._context.flap_section(flow.drag, angles,
+                                                                       flow.strip_wet)
             table_lines = (*table_lines, *hinge_lines)
         flow_wrench = terms.add_to(flow_wrench)
         if terms.appendages is not None and viscous is not None:

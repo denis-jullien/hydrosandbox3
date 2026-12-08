@@ -515,6 +515,8 @@ class StepOutput:
       0.0 with no part B.
     - `lift_incidence` (S,), rad: the summed corrections of part B that the last solve of the
       step used (the new `FlowState.lift_incidence`); with no part B, that of the state.
+    - `strip_wet` (S,) or None: the area fraction of each strip of the cut at the calm-water
+      plane (`cut.Cut.strip_wet`, 0 for a dry strip); None with no cut (`free_surface` "none").
 
     The arrays are read-only. `gamma` and `wake_gamma` can be arrays of the state;
     `patch_gamma` is a copy.
@@ -531,6 +533,7 @@ class StepOutput:
     drag: StripDrag | None
     lift_residual: float = 0.0
     lift_incidence: NDArray[np.float64] | None = None
+    strip_wet: NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -1113,4 +1116,5 @@ def step(
         drag=drag,
         lift_residual=residual,
         lift_incidence=state.lift_incidence,
+        strip_wet=None if made is None else made.strip_wet,
     )

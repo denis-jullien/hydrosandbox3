@@ -163,6 +163,10 @@ class EngineStep(NamedTuple):
       (`StripStall`, ruling R18 of the lift-corrections plan); `DragCheck` takes it in place of
       a host read of the tables. None from the reference engine (it checks on the host), with
       no part B and when the step has a fault.
+    - `strip_wet`: (S,), the area fraction of each strip of the cut at the calm-water plane
+      (`reference.cut.Cut.strip_wet`, 0 for a dry strip; free-surface design 5.3). None with no
+      cut, when the step has a fault, and from an engine that gives none. The section hinge
+      moment reads it (`hinge.flap_section_moments`, `wet`).
     """
 
     part_wrench: NDArray[np.float64] | None
@@ -174,6 +178,7 @@ class EngineStep(NamedTuple):
     flap_moment_nm: NDArray[np.float64] | None = None
     lift_incidence: NDArray[np.float64] | None = None
     lift_stall: StripStall | None = None
+    strip_wet: NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -351,6 +356,7 @@ class ReferenceEngine:
                 None if out.drag is None else strip_drag_moments(out.geometry, out.drag),
                 np.array(out.loads.flap_moment_nm, dtype=np.float64),
                 out.lift_incidence,
+                strip_wet=out.strip_wet,
             )
         self._pending = PendingStep(made)
         return self._pending

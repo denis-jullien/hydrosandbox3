@@ -261,7 +261,71 @@ def test_a_strut_with_its_root_line_cut_takes_the_zero_form(minipoc):
     assert np.all(made.dry[lay.ring_part == part])
     assert np.all(solved.gamma[made.dry] == 0.0)
     assert np.all(np.isfinite(solved.loads.part_wrench))
-    assert "strut front_strut_port" in STRUT_CUTS_SURFACE.format(names=", ".join(made.struts_cut))
+    # The health line of the strut comes from one march step at the same pose.
+    line = STRUT_CUTS_SURFACE.format(names=", ".join(made.struts_cut))
+    assert "strut front_strut_port" in line
+    out = step(lay, _settings(lay, solve), FlowState.start(lay),
+               StepInput(NU, {}, None, pose_of(height, 0.0, pitch)))
+    assert not isinstance(out, StepFault), out.health
+    assert line in out.health
+
+
+@pytest.fixture(scope="module")
+def minipoc_sim():
+    """The MiniPOC on the reference engine with the image and the section tables (the flap
+    tables too): the simulator and its layout."""
+    craft, solve = typed_minipoc()
+    solve = solve.with_(engine="reference", free_surface="image",
+                        tables=typed_tables("minipoc"), transition="tripped")
+    sim = hs.build(craft, hs.mesh(craft, solve), solve)
+    return sim, sim.layout
+
+
+def test_the_engine_captive_gives_the_cut_health_lines(minipoc_sim):
+    # Review item 1: `ReferenceEngine.captive` adds the lines of the cut. At h 0.42 the
+    # elevators are dry and the front foil is about 5 mm deep (shallow); at the pose of ruling
+    # R3 the front port strut is in the zero form.
+    sim, lay = minipoc_sim
+    engine = sim._engine  # pyright: ignore[reportPrivateUsage]
+    run = engine.captive(NU, {}, pose=pose_of(0.42, 0.0, 0.0))
+    made = cut(lay, lay.geometry(), pose_of(0.42, 0.0, 0.0))
+    assert "front_foil" in made.shallow
+    assert FOIL_CUTS_SURFACE.format(names=", ".join(made.foils_cut)) in run.health
+    assert SHALLOW_PART.format(names=", ".join(made.shallow)) in run.health
+    part = lay.part_names.index(STRUT)
+    pitch = math.radians(5.0)
+    height = _height_on(np.asarray(lay.lattice_of(part).nodes)[-1].mean(axis=0), pitch)
+    run = engine.captive(NU, {}, pose=pose_of(height, 0.0, pitch))
+    made = cut(lay, lay.geometry(), pose_of(height, 0.0, pitch))
+    assert STRUT in made.struts_cut
+    assert STRUT_CUTS_SURFACE.format(names=", ".join(made.struts_cut)) in run.health
+    assert not any("cuts the surface" in line or "shallower" in line
+                   for line in engine.captive(NU, {}, pose=pose_of(-1.0, 0.0, 0.0)).health)
+
+
+def test_a_dry_flap_has_no_section_hinge_moment(minipoc_sim):
+    # Review item 2 (controller ruling, zero form of 5.3): the front foil with its flaps fully
+    # above the plane gives a section hinge moment of 0 (the rest width with c_l 0 gives a moment
+    # that is not 0). Deep, the strip fractions are 1 and the moment keeps its bits.
+    sim, lay = minipoc_sim
+    engine = sim._engine  # pyright: ignore[reportPrivateUsage]
+    angles = {signal: 0.05 for signal in lay.flap_signals}
+    foil = lay.ring_part == lay.part_names.index("front_foil")
+    high = float(lay.geometry().corners[foil, :, 2].max()) + 0.01
+    out = engine.step(engine.new_state(), NU, angles, pose=pose_of(high, 0.0, 0.0))
+    assert out.drag is not None and out.strip_wet is not None
+    flap_strips = lay.strip_flap >= 0
+    assert np.all(out.strip_wet[flap_strips] == 0.0)
+    dry, _ = sim._trim_flap_section(out.drag, angles, out.strip_wet)  # pyright: ignore[reportPrivateUsage]
+    rest, _ = sim._trim_flap_section(out.drag, angles)  # pyright: ignore[reportPrivateUsage]
+    assert dry is not None and rest is not None
+    assert np.all(dry == 0.0) and np.all(rest != 0.0)
+    out = engine.step(engine.new_state(), NU, angles, pose=pose_of(-1.0, 0.0, 0.0))
+    assert out.drag is not None and out.strip_wet is not None
+    assert np.all(out.strip_wet == 1.0)
+    deep, _ = sim._trim_flap_section(out.drag, angles, out.strip_wet)  # pyright: ignore[reportPrivateUsage]
+    same, _ = sim._trim_flap_section(out.drag, angles)  # pyright: ignore[reportPrivateUsage]
+    assert deep is not None and np.array_equal(deep, same) and np.all(deep != 0.0)
 
 
 def test_strip_drag_uses_the_area_fraction(minipoc):

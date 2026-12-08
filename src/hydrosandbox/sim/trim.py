@@ -508,8 +508,10 @@ class TrimContext:
       `angles`, with the summed corrections of part B of that step (`EngineStep.lift_incidence`)
       and the stall test of the Warp graph (`EngineStep.lift_stall`), read with
       `lift="coupled"`; `settle` and `advance` call it.
-    - `flap_section(drag, angles)`: the moment of each flap from the section tables, for the
-      section drag `drag` of one step at the joint and flap `angles`: the pair `(flap_nm, lines)`
+    - `flap_section(drag, angles, wet)`: the moment of each flap from the section tables, for
+      the section drag `drag` of one step at the joint and flap `angles`, with the area fraction
+      `wet` (S,) of each strip of the cut at the plane (`EngineStep.strip_wet`, None with no
+      cut): the pair `(flap_nm, lines)`
       with `flap_nm` (F,) in N m in the order of `Layout.flap_signals` and the health lines of the
       hinge value (`HingeCheck`). `(None, ())` with no section tables or no flap; `advance` calls
       it.
@@ -544,7 +546,8 @@ class TrimContext:
         tuple[str, ...]
     ]
     flap_section: Callable[
-        [StripDrag, Mapping[Signal, float]], tuple[NDArray[np.float64] | None, tuple[str, ...]]
+        [StripDrag, Mapping[Signal, float], NDArray[np.float64] | None],
+        tuple[NDArray[np.float64] | None, tuple[str, ...]],
     ]
     drag_solve: Solve | None
     appendages: Appendages | None
