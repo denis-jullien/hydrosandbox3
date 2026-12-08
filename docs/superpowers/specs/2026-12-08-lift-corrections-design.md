@@ -1,6 +1,6 @@
 # Lift corrections (stage 3, second design)
 
-Date: 2026-12-08. State: draft for Denis. Approach C chosen by Denis on 2026-12-08 ("ok c").
+Date: 2026-12-08. State: decisions D1 to D5 taken by Denis (section 7); his read of the whole text is open. Approach C chosen by Denis on 2026-12-08 ("ok c").
 
 This is the second design of stage 3 (the first is the force balance, design 19.36 of
 `docs/superpowers/specs/2026-11-19-simulator-design.md`). It corrects the lift of the lattice for
@@ -285,22 +285,20 @@ geometry, is in the corpus. The design has no validation band on 3-D lift; this 
 - The design 19.36 text "the lift is that of the lattice" changes; section 9.6 of the simulator
   design gets an amendment (19.37) that points here.
 
-## 7. Decisions for Denis
+## 7. Decisions of Denis (2026-12-08: "ok for recommended and default tripped")
 
-- D1. The default of `lift` when the tables are on: `"factors"` (A on) or `"lattice"` (today's
-  lift, A only when asked)? (My recommendation: `"factors"`. Cost: every result of a craft with
-  tables changes, by one ruled change.)
-- D2. The transition setting for the lift: the setting of the solve (`tripped` today, the open
-  default of 19.36), or always tripped for the lift? (My recommendation: the setting of the solve,
-  one setting for lift and drag.)
-- D3. B behind a switch, off by default. (Recommended.)
-- D4. My calls, listed for your check: the fit window and the potential model of 6.1 (the
-  lattice's own 2-D values, not thin-wing theory); the fit checks of 6.1 (notes, a refused table,
-  no clamp); the camber as a uniform incidence and the rate terms with `f_s` (6.2); no factor on
-  the wake term; the fall-back rules of B and B as a state of the march (6.3); the field names
-  (6.5).
-- D5. The bands, set before any result: the residual of B (proposal: 0.005 in `cl`), C4 (proposal:
-  record only, no band, because no source gives the right value), C6 `RUN_BAND`, C8 4 ms.
+- D1. The default of `lift` when the tables are on is `"factors"` (A on). Every result of a craft
+  with tables changes, by one ruled change. `"lattice"` stays for the lift of today.
+- D2. The lift tables use the transition setting of the solve, one setting for lift and drag. The
+  default of that setting is `tripped`; this also closes the open default of 19.36.
+- D3. B is behind a switch (`lift="coupled"`), off by default.
+- D4. My calls stand unless Denis says otherwise in his read: the fit window and the potential
+  model of 6.1 (the lattice's own 2-D values, not thin-wing theory); the fit checks of 6.1 (notes,
+  a refused table, no clamp); the camber as a uniform incidence and the rate terms with `f_s`
+  (6.2); no factor on the wake term; the fall-back rules of B and B as a state of the march (6.3);
+  the field names (6.5).
+- D5. The bands, set before any result: the residual of B 0.005 in `cl`; C4 recorded, no band
+  (no source gives the right value); C6 `RUN_BAND` (1e-4); C8 4 ms.
 
 ## 8. What is left to the builder
 
