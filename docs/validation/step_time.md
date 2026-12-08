@@ -4,6 +4,13 @@ Design: `docs/superpowers/specs/2026-12-07-step-time-design.md` (approved by Den
 2026-12-07). Branch `step-time`, base 8159653, final tree 9b9817d. The numbers are in
 `step_time.json` and in the files that it names.
 
+After 9b9817d, the fix wave of the final review changed `segments.py` and `advance.py`. A line
+that is side 0 or side 1 of more than one strip of one part is now not merged (before: an
+error at the Warp build). No real craft has such a line: the segment tables of the 16 crafts of
+the baseline are the same arrays before and after. The fault rule of `advance` changed only in
+the path of an error in the window of the step. So no bit and no step time of this record
+changes.
+
 ## The results in short
 
 1. **The gate holds.** The median of `sim.advance` of the MiniPOC craft file at 6 m/s is
@@ -11,16 +18,24 @@ Design: `docs/superpowers/specs/2026-12-07-step-time-design.md` (approved by Den
    4.529 ms.
 2. **The boat and the kitefoil are faster.** Boat: 1.997 to 1.296 - 1.298 ms (-35 %). Kitefoil:
    1.955 to 1.286 - 1.287 ms (-34 %). The limit was +5 %.
-3. **The model did not change.** K1 changes the last bits of the Warp flow; the other levers
-   keep the bits. The largest relative change of a Warp captive load is 2.89e-07
-   (small_reference_boat). In the boat flight with the controller (2000 steps) the roll and the
-   pitch move by 5.1e-06 deg and 3.3e-06 deg at most. The Warp trims, marches and Jacobians of
-   the baseline change more (up to 5.3e-05 of their group, item 4). The cause of that larger
-   change is not measured; a likely cause is that a settle test passes at another step (the step
-   counts moved). Each band against the reference engine passes.
+3. **The model did not change; the numerical result of a settle rule moves.** The evidence
+   that K1 keeps the model: the sum by segment against the sum by ring
+   (`tests/solver/device/test_segments.py`) differs by 1.3e-06 of the largest velocity at most,
+   on a free march, a captive wake and a wake after a step with no shed. The other levers keep
+   the bits. K1 changes the Warp results at the level of fp32 round-off: a Warp captive load by
+   2.89e-07 at most (small_reference_boat); a flow march of 2000 steps from one start state by
+   about 1e-06 at most, with no growth (section "A march of a fixed step count"). In the boat
+   flight with the controller (2000 steps) the roll and the pitch move by 5.1e-06 deg and
+   3.3e-06 deg at most. The Warp trims, marches and Jacobians of the baseline change more (up
+   to 5.3e-05 of their group, item 4). The key of the 5.3e-05 moves by 4.6e-05 also from one
+   start state after one step: it is a small joint moment beside much larger loads, not a
+   drift. The trims and Jacobians go through a settle rule, and their step counts move by up to
+   14 steps; this part is not measured apart. The bands against the reference engine pass, but
+   `RUN_BAND` is 1e-4, so they do not show a change of 5.3e-05.
 4. **The baseline.** A ruled change (route a) wrote 1142 frozen keys below `sim/warp` again, of 6
    crafts. The largest relative change is 5.3e-05 of its group (a joint load). No other key
-   changed.
+   changed. The fix wave added the digest of each of the 6 crafts to the change section of
+   `rulings.md`: a later edit of these keys fails `test_frozen_keys`.
 
 ## The run
 
@@ -68,8 +83,9 @@ and timers.
 
 ## The kept levers, in their order (p50, ms, two runs each)
 
-Each lever was measured on its tree before its commit. So the commit in a file is the commit
-before the lever.
+The column "Commit" is the commit of the lever. Each lever was measured on its tree before
+that commit, so the commit written in a measurement file is the commit before the lever (for
+example, the files of H1 carry 3496203).
 
 | Lever | Commit | MiniPOC 6 m/s | Boat | Kitefoil |
 |---|---|---|---|---|
@@ -104,8 +120,8 @@ before the lever.
 | 32 points in a warp alone (sum by ring, no K1) | 4.137 | 1.996 | The reference of K1; K1 on top of it is 0.20 ms faster |
 | Full merge, launch order of `launch_induced` | 9.938 | 3.457 | The gathers of the table diverge in a warp: 2.2 times slower |
 | Ring-major order, shared sides skipped by flags | 5.061 | 2.092 | Slower than before |
-| Exact, v1: a separate flag array | 4.034 / 4.029 | 1.958 / 1.964 | 0.1 ms slower than the flag packed in `pair` |
-| Exact, v2: one call of `segment` in the loop | 3.993 | 1.950 | Slower than the flag packed in `pair` |
+| Exact, v1: a separate flag array, two calls of `segment` in the loop | 4.034 / 4.029 | 1.958 / 1.964 | 0.1 ms slower than the flag packed in `pair` |
+| Exact, v2: a separate flag array, one call of `segment` in the loop | 3.993 | 1.950 | Slower than the flag packed in `pair` (the kept form, also one call of `segment` in the loop) |
 
 ## The old and the new Warp engine
 
@@ -138,7 +154,9 @@ captive keys of the baseline are solves of the reference engine, so they cannot 
 | tilted_propeller | 5 | 3 | 3.70e-09 | mast/strip_force_n | 5.96e-08 |
 
 The largest relative change of all: 2.89e-07 (small_reference_boat, `elevator/wrench_body`).
-The units of the absolute change are N and N m. Each change is at the level of fp32 round-off.
+The units of the absolute change are N and N m. Each change of a captive load is at the level
+of fp32 round-off. A captive solve has no settle rule and no march; for the march see the
+section "A march of a fixed step count".
 
 ### The boat flight with the controller
 
@@ -150,6 +168,43 @@ the two trees. The series were taken by a pytest plugin that wraps `_fly`. Both 
 |---|---|---|---|
 | Roll | 5.07e-06 deg (8.85e-08 rad) | t = 0.350 s | 0.0839 deg |
 | Pitch | 3.31e-06 deg (5.78e-08 rad) | t = 0.720 s | 1.4483 deg |
+
+### A march of a fixed step count
+
+The fix wave of the final review ran these marches on the base tree 8159653 (a temporary
+detached worktree) and on the head 0f41ecd. Each run printed `hydrosandbox.__file__` to show
+its tree. Scripts and npz files: `~/claude-scratch/2026-12-07/step-time/fixwave/`.
+
+**The flow only, from rest** (`fixed_march.py`): the Warp engine with no body and no settle
+rule; the flow state at rest, then 2000 steps at `NU` with no angles, the free wake on. The
+change is the largest absolute change of the part wrench at step N divided by the largest old
+value of all steps.
+
+| Craft | N = 1 | N = 10 | N = 100 | N = 300 | N = 1000 | N = 2000 | All steps (wrench / strips) |
+|---|---|---|---|---|---|---|---|
+| user_boat | 0 | 1.1e-07 | 1.1e-07 | 2.8e-08 | 1.1e-07 | 1.1e-07 | 1.0e-06 / 2.0e-06 |
+| file_minipoc_gomboc | 0 | 8.4e-08 | 3.3e-07 | 4.2e-07 | 5.0e-07 | 3.3e-07 | 1.1e-06 / 2.1e-06 |
+
+The free wake feeds the change back into the flow, but it does not grow over 2000 steps.
+
+- **The body, from one start state** (`body_march.py`): user_boat on Warp. The trim of the
+  baseline case was made on the base tree (290 settle steps) and kept in a store that both trees
+  read (one code id on both trees). The head tree read it back with the same bits, so no settle
+  rule ran on the head tree. Then the march of the baseline (5 steps with the command step of
+  the case), and 400 steps with the trim command held.
+  - At the start, `K` and `Ma` (24 flow steps on each tree) change by 3.8e-06 and 1.0e-05 of
+    their largest value.
+  - After step 1 the part wrenches change by 3.2e-07 of the largest value (765 N).
+  - The key of the 5.3e-05 of the baseline (`step1/joint_load/pitch/flow_nm`) changes by
+    1.45e-05 N m (-0.315942 to -0.315928 N m): 4.6e-05 of its group. So this change is not a
+    drift through the settle. The joint moment is small (0.32 N m) beside part loads of up to
+    765 N: a change of 3.2e-07 of 765 N is 2.4e-04 N, and at an arm of 0.1 m that is
+    2.4e-05 N m, the size of this change.
+  - In the march with the command held the attitude (quaternion) changes by 1.3e-11 at step 1,
+    6.7e-10 at step 10, 4.4e-08 at step 100 and 1.3e-06 at step 400; the attitude moves by
+    7.0e-05 from its start in that time.
+- **Not measured apart:** the share of the settle rule in the changes of the trims and of the
+  Jacobians (their step counts move by up to 14 steps).
 
 ### The baseline (`tests/baseline/typed_crafts.json`)
 

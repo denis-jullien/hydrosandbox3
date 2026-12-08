@@ -596,7 +596,7 @@
    "why": "slower than before"
   },
   {
-   "variant": "K1 exact v1 (separate flag array)",
+   "variant": "K1 exact v1 (separate flag array, two calls of segment in the loop)",
    "files": [
     "k1-exact-run1.json",
     "k1-exact-run2.json"
@@ -612,7 +612,7 @@
    "why": "0.1 ms slower than the flag packed in `pair`"
   },
   {
-   "variant": "K1 exact v2 (one call of segment in the loop)",
+   "variant": "K1 exact v2 (separate flag array, one call of segment in the loop)",
    "files": [
     "k1-exact-onecall-run1.json"
    ],
@@ -622,10 +622,10 @@
    "boat_p50": [
     1.95
    ],
-   "why": "slower than the flag packed in `pair`"
+   "why": "slower than the flag packed in `pair` (the kept form, also one call of segment in the loop)"
   }
  ],
- "note_on_commits": "the commit of a lever file is the tree that the lever changed: each lever was measured on the tree before its commit",
+ "note_on_commits": "the commit of each lever in levers_in_order is the commit of the lever; each lever was measured on the tree before that commit, so the commit written in a measurement file is the commit before the lever (the files of H1 carry 3496203)",
  "accuracy": {
   "warp_captive_at_NU": {
    "how": "Warp captive solve of each baseline craft at record.NU, no angles, base 8159653 against head 9b9817d (t9/captive_warp.py); relative to max |old| of each array",
@@ -1048,6 +1048,63 @@
     "user_boat: changed int64 key sim/warp/jacobian/steps: array(4383) -> array(4379)",
     "user_boat: changed int64 key sim/warp/trim/steps: array(290) -> array(289)"
    ]
+  },
+  "fixed_step_marches": {
+   "how": "fix wave of the final review, base 8159653 against head 0f41ecd (temp detached worktree; hydrosandbox.__file__ of each run printed); scripts and npz in ~/claude-scratch/2026-12-07/step-time/fixwave",
+   "flow_march_from_rest": {
+    "how": "fixed_march.py: Warp engine only (no body, no settle rule), flow state at rest, 2000 steps at record.NU, no angles, free wake on (default); relative to the largest |old| of the array over all steps",
+    "user_boat": {
+     "wrench_at_step": {
+      "1": 0.0,
+      "10": 1.12e-07,
+      "100": 1.12e-07,
+      "300": 2.8e-08,
+      "1000": 1.12e-07,
+      "2000": 1.12e-07
+     },
+     "wrench_all_steps": 1.01e-06,
+     "strips_all_steps": 2.02e-06
+    },
+    "file_minipoc_gomboc": {
+     "wrench_at_step": {
+      "1": 0.0,
+      "10": 8.35e-08,
+      "100": 3.34e-07,
+      "300": 4.17e-07,
+      "1000": 5.01e-07,
+      "2000": 3.34e-07
+     },
+     "wrench_all_steps": 1.08e-06,
+     "strips_all_steps": 2.11e-06
+    }
+   },
+   "body_march_from_one_start_state": {
+    "how": "body_march.py: user_boat on Warp, the trim of WARP_TRIMS made on the base tree (290 settle steps) and kept in a shared store with one code id on both trees; the head tree reads it back (no settle on the head tree); the baseline march (5 steps, command step of the case), then 400 steps with the trim command held",
+    "start_keys_that_differ": {
+     "step_inertia_rel": 3.84e-06,
+     "mass_added_rel": 1.01e-05,
+     "note": "K and Ma are measured by 24 flow steps on each tree"
+    },
+    "step1_part_wrench_rel_of_group": 3.19e-07,
+    "step1_joint_load_pitch_flow_nm": {
+     "base": -0.3159423828125027,
+     "head": -0.315927886962888,
+     "abs": 1.45e-05,
+     "rel_of_group": 4.59e-05,
+     "baseline_rel_of_group": 5.3e-05
+    },
+    "held_400_steps_attitude_abs": {
+     "1": 1.25e-11,
+     "10": 6.72e-10,
+     "100": 4.43e-08,
+     "400": 1.27e-06
+    },
+    "held_400_steps_attitude_motion_from_start": {
+     "400": 7.05e-05
+    }
+   },
+   "finding": "the 5.3e-05 key of the baseline moves by 4.6e-05 of its group after one step from one start state, so it is not drift through the settle: the part loads change by 3.2e-07 of 765 N (2.4e-04 N; 2.4e-05 N m at an arm of 0.1 m), and the joint moment is only 0.32 N m. The flow march with the wake feedback does not grow the change (1e-07 at steps 10 to 2000). The trim, Jacobian and settle-count changes go through the settle rule; they are not measured apart."
   }
- }
+ },
+ "fix_wave": "after the measured tree 9b9817d the fix wave of the final review changed segments.py (a line of more than two strip sides of one part is not merged; the segment tables of the 16 baseline crafts are the same arrays) and advance.py (the fault rule of the window, outside the step path of a step with no error): no bit and no step time of this record changes"
 }

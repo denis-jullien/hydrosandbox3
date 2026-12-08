@@ -279,6 +279,11 @@ worktree). Each item gives what changed against the text above.
 - **The captive loads of section 6 "Accuracy".** The captive keys of the baseline are solves of
   the reference engine. The difference of the old and the new Warp engine comes from a separate
   Warp captive solve of each baseline craft on the two trees (the record says how).
+- **Fix wave of the final review (2026-12-08).** The change record has a digest of each craft
+  (Important 1). The record and these Results state the evidence of the accuracy and the
+  marches of a fixed step count (Important 2). The fault rule of the window: T6-M2 above
+  (Minor 1, Minor 2). A line of more than two strip sides of one part is not merged (Minor 3).
+  A test of the pending-step guards (Minor 4). Text (Minor 5).
 
 ## Results (2026-12-08, branch `step-time`)
 
@@ -296,19 +301,32 @@ The record: `docs/validation/step_time.md` and `.json`.
 - **The levers, in order (MiniPOC 6 m/s p50, two runs).** K1 3.921 / 3.941; K2 3.663 / 3.665;
   K3 3.236 / 3.227; H2 3.050 / 3.055; H1 2.597 / 2.606; H3 2.530 / 2.530 ms. All six are kept.
   No extra lever of Task 8 was needed.
-- **Accuracy.** Only K1 changes bits; K2, K3, H2, H1 and H3 kept the bits (20 MiniPOC
-  steps, 440 arrays, each against the tree before). The Warp captive loads of the 16 baseline
-  crafts at `NU` change by 2.9e-07 of the largest old value at most (small_reference_boat). The
-  boat flight with the controller (`tests/sim/test_flight_control.py`, 2000 steps): roll 5.1e-06
-  deg and pitch 3.3e-06 deg at most. The Warp trims, marches and Jacobians of the baseline
-  change more (up to 5.3e-05 of their group, next item); the cause is not measured (a likely
-  cause: a settle test passes at another step). Each band against the reference engine passes.
+- **Accuracy.** The model did not change; the numerical result of a settle rule moves. Only
+  K1 changes bits; K2, K3, H2, H1 and H3 kept the bits (20 MiniPOC steps, 440 arrays, each
+  against the tree before). The evidence that K1 keeps the model is the sum by segment against
+  the sum by ring (`tests/solver/device/test_segments.py`): 1.3e-06 at most, on a free march, a
+  captive wake and a wake after a step with no shed. The Warp captive loads of the 16 baseline
+  crafts at `NU` change by 2.9e-07 of the largest old value at most (small_reference_boat). A
+  flow march of 2000 steps from rest (user_boat, the MiniPOC craft file) changes by about 1e-06
+  at most, with no growth. The boat flight with the controller
+  (`tests/sim/test_flight_control.py`, 2000 steps): roll 5.1e-06 deg and pitch 3.3e-06 deg at
+  most. The Warp trims, marches and Jacobians of the baseline change more (up to 5.3e-05 of
+  their group, next item). The key of the 5.3e-05 changes by 4.6e-05 also after one step from
+  one start state (fix wave of the final review): a small joint moment (0.32 N m) beside part
+  loads of up to 765 N that change by 3.2e-07, not a drift. The share of the settle rule in the
+  trim and Jacobian changes (step counts move by up to 14 steps) is not measured apart. The
+  bands against the reference engine pass, but `RUN_BAND` is 1e-4, so they do not show a change
+  of 5.3e-05.
 - **The baseline.** Route (a), commit ae9c327: 1142 frozen keys below `sim/warp` of 6
   crafts written again with the ruling of 2026-12-08 in `rulings.md`. Outside `sim/warp`: 0
   changed, so no key of the reference engine changed. The largest relative change is 5.3e-05 of
   the largest value of its group (a joint load of user_boat); the Jacobian matrix 2.7e-05. Values
   near 0 (lateral loads, trim residual rows) and the Jacobian spread change by more than their
   own size. The settle step counts move: trims -3 to +4 steps, Jacobians -2 to -14 steps.
+  The fix wave of the final review added the digest of each craft to the change section
+  (`update.digest`: sha256 of the sorted `key=value` lines below `sim/warp`).
+  `test_frozen_keys` excuses a changed frozen value only while today's file has the digest of
+  the latest change section that covers the key, so a later edit of these keys is found.
 - **The tiers on the final tree.** `lint` clean; `typecheck` 0 errors; `typecheck-studio` 0
   errors; `test-all` 3281 passed, 1 failed, 1 skipped, 18 xfailed in 538 s (the store computed
   49 reference results again); `-e studio test-studio` 253 passed in 23 s; `test-oracle-runs` 25
