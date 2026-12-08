@@ -102,8 +102,24 @@ Anti-goals (what makes this a failure even if it runs):
 - `martinezbarbera2025` §4.2: the tank lift of the kitefoil is above the potential code and the
   RANS of the same geometry; the authors name transition (Re 5e5 or less), hydroelasticity and
   tank blockage. A viscous correction lowers the lift, so the kitefoil moves away from the tank.
+- `wadlin1955` (NACA Report 1232): rectangular hydrofoils of aspect ratio 10 and 4, NACA 64A412,
+  8-inch chord, no twist, measured in a towing tank. Fig. 7 gives the lift coefficient of the
+  aspect-ratio-10 foil against incidence (-3.5 to 4 deg); Fig. 10 gives its lift-curve slope and
+  zero-lift angle against Reynolds number (up to about 2e6) at depths 0.84c and 3.84c. A 3-D check
+  of the slope and zero-lift parts of A, with no flap. At 3.84c the free surface still acts on the
+  lift (Wadlin's own depth ratios); our solver has no free surface until stage 5.
+- `grumman1965` §3.3.5, Fig. 3.3.5-1 and 3.3.5-2: the measured lift curve of the 64A309 section
+  (Re 2.425e6) and its flap lift curve with a 25 % chord flap, credited there to Baloga 1979
+  (Caltech water tunnel, HSWT 1131). A 2-D check of the flap efficiency that the tables give to A.
+  Water tunnel: the text notes cavitation-number effects on some points.
 - Checked and not usable as a 3-D check: `day2019` (the geometry of the foil is "not publicly
-  available"); `grumman1965` (2-D section data at Re about 2.4e6).
+  available").
+- Data of fcs-sandbox2 (Denis, 2026-12-08: "do not take previous fcs-sandbox interpretation /
+  digitisation of the validation case for granted, they may be error"): its digitised points,
+  geometry guesses and source names are not used. A survey of its pages (2026-12-08) found faults:
+  `day2019` figures that disagree with each other, an aspect-ratio-4 `wadlin1955` slope that
+  changes by a factor of 2 at zero incidence, the 64A309 flap data credited to another report, and
+  citations that disagree. Each check of this design reads its data again from the corpus source.
 
 ## 5. Approaches (Denis chose C)
 
@@ -264,8 +280,24 @@ runs again today (ruling P19).
 - C9 (kitefoil tank, recorded). The kitefoil rows of 19.36 again with A and with B. Expected to
   move away from the tank (section 4). Recorded with the reason; no band.
 
+- C10 (Wadlin aspect ratio 10, recorded). The rectangular NACA 64A412 foil of `wadlin1955` as a
+  test craft (aspect ratio 10, 8-inch chord, no twist; the strut not modelled), with section tables
+  made for it by `scripts/make_tables.py`. Lift against incidence at the speeds of Fig. 7, and the
+  slope and the zero-lift angle against Reynolds number as in Fig. 10, with `lattice`, `factors`
+  and `coupled`. Compared with the points at 3.84c; the free-surface effect at that depth is stated
+  next to the result, not removed. Recorded; no band.
+- C11 (64A309 flap, 2-D, recorded). The lift of the 64A309 section with a 25 % flap from a section
+  table made for it, against Fig. 3.3.5-1 and 3.3.5-2 of `grumman1965`: the lift slope, the
+  zero-lift angle and the flap efficiency. This checks the table data that A and B use, not the
+  lattice. Recorded; no band.
+- Data rule of C10 and C11: each point is digitised again from the figure image in the corpus
+  (`get_image` of the figure), with the figure, the axis calibration and the points kept in a data
+  file under `tests/validation/data/` with the source and page. No number from fcs-sandbox2 is
+  copied. When a figure cannot be read to better than its scatter, the record says so.
+
 No measured 3-D lift data with flaps in deep water, at these Reynolds numbers and with a known
 geometry, is in the corpus. The design has no validation band on 3-D lift; this is a stated limit.
+C10 checks A in 3-D with no flap; C11 checks the flap input in 2-D only.
 
 ### 6.5 What changes outside the two engines
 
