@@ -39,8 +39,9 @@ The parts (one function each; a part that fails does not stop the others, the ex
 - `axis_flap_slope`: ruling R22 (part B past the flap axis of a table) measured on the kitefoil:
   the coupled trims from zero, the flap slope of the stabiliser at the axis ends. No band.
 
-At the end the run compares C4, C7 and C9 with the record file that it replaces, and the C8
-medians (`moved`): the page names each value that moved.
+At the end a run of all parts compares C4, C7 and C9 with the record file that it replaces, and
+the C8 medians (`moved`): the page names each value that moved. A run of some parts keeps the
+comparison of the record file.
 
 The residual of part B is not in the result of `Simulator`: the script reads it below the
 simulator. C4 and C9 wrap `sim.engines.captive_solve` (the reference engine calls it; its result
@@ -997,10 +998,10 @@ def _axis_section(record: dict[str, Any]) -> list[str]:
         "`delta_c` and adds the flap term of the viscous line of the fit: "
         "`cl_t = cl_table(alpha_e, Re, delta_c) + a_v tau_v (delta - delta_c)`. The viscous "
         "line is `walree1999` eq. 2.86; its flap term is the flap increment of eq. 2.84. The "
-        "two terms are continuous at the axis ends. The composition has no source: no paper of "
-        "the corpus gives the flap lift past the data of a table. Before R22 (a81bedf), part B "
-        "held the lift at the value of the axis end, so the flap had no lift past the axis. In "
-        "coupled mode the health line of a flap outside the axis also names the lift of part B."),
+        "two terms are continuous at the axis ends. The composition has no source. Before R22 "
+        "(a81bedf), part B held the lift at the value of the axis end, so the flap had no lift "
+        "past the axis. In coupled mode the health line of a flap outside the axis also names "
+        "the lift of part B."),
         "",
         ("The likely direction of the error: `walree1999` section 2.6 (Table 2.10, Fig. 2.26) "
         "gives flap data that hold below about 15 deg of flap, and the flap efficiency falls "
@@ -1010,8 +1011,9 @@ def _axis_section(record: dict[str, Any]) -> list[str]:
         (f"Command: `{RUN} --parts axis`. The frozen typed kitefoil, tables `tripped`; its "
         "stabiliser tables have the flap nodes 0, 5, 10, 15 and 20 deg, and the travel of the "
         "elevator flap is 0 to 20 deg, so the trim starts at an axis end. The trims are from "
-        "zero (no guess), on the GPU engine. Before R22 the coupled trim from zero failed at 4 "
-        "and 5 m/s (the first step of the trim went to 28.6 deg, the next to 186 deg)."),
+        "zero (no guess), on the GPU engine. Before R22 (a81bedf) the coupled trim from zero "
+        "failed at 4 m/s (the first step of the trim went to 28.6 deg, the next to 186 deg) and "
+        "at 5 m/s (the last step went to 211 deg)."),
         "",
         *_table(("Trim", "Pitch deg", "Elevator deg", "Health"), trims),
         "",
@@ -1115,7 +1117,9 @@ def main(argv: list[str] | None = None) -> int:
     out = RECORD if args.out is None else args.out
     record: dict[str, Any] = json.loads(out.read_text()) if out.exists() else {}
     before = json.loads(json.dumps(record))
-    record.pop("moved", None)
+    every = set(args.parts) == set(PARTS)
+    if every:
+        record.pop("moved", None)
     record["version"] = _version()
     makers: dict[str, Callable[[], dict[str, Any]]] = {
         "c8": lambda: c8_step_time(args.store, args.coarse),
@@ -1140,7 +1144,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         print(f"{part}: done in {time.perf_counter() - start:.1f} s", flush=True)
         _write(out, record)
-    if "version" in before:
+    if every and "version" in before:
         against = subprocess.run(["git", "log", "-1", "--format=%h", "--", str(out)], cwd=ROOT,
                                  capture_output=True, text=True, check=False).stdout.strip()
         record["moved"] = moved(before, json.loads(json.dumps(rounded(record))),
