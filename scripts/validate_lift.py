@@ -1,4 +1,4 @@
-"""Make the record of the lift corrections (lift-corrections design 6.4: checks C4 to C10) in
+"""Make the record of the lift corrections (lift-corrections design 6.4: checks C4 to C11) in
 `docs/validation/lift.json`, and the page `docs/validation/lift.md` from that file.
 
 Run it as one heavy job (house rules: read the free GPU memory first, leave 1 GB):
@@ -73,7 +73,7 @@ RECORD = ROOT / "docs" / "validation" / "lift.json"
 PAGE = ROOT / "docs" / "validation" / "lift.md"
 RANS_RECORD = ROOT / "tests" / "validation" / "data" / "rans_section" / "record.json"
 
-PARTS = ("c8", "c4", "c5", "c6", "c7", "c9", "axis", "c10")
+PARTS = ("c8", "c4", "c5", "c6", "c7", "c9", "axis", "c10", "c11")
 MODES = ("lattice", "factors", "coupled")
 TWIN_BAND = 1e-4
 """`RUN_BAND` of `solver/device/compare.py` (decision D5, C6)."""
@@ -884,6 +884,192 @@ def c10_wadlin(store: Path | None) -> dict[str, Any]:
     }
 
 
+# C11: grumman1965, the 2-D section NACA 64A309 with a 25 % flap
+
+
+C11_DATA = ROOT / "tests" / "validation" / "data" / "grumman1965_64a309_flap.json"
+C11_SCALE = 0.75
+"""The scale from the 64A412 of `wadlin1955` Table I to the 64A309 (route b of controller
+ruling R24): the camber (design lift coefficient 0.4 -> 0.3, the mean line is linear in its
+design lift coefficient, `phillips2004` section 1.6) and the thickness (12 -> 9 %: no source; cost:
+the error of the thickness form is in the slope, the zero-lift angle and the flap efficiency of
+the table, the record has no band)."""
+C11_HINGE = 0.75
+"""The hinge of the 25 % chord flap of Fig. 3.3.5-2 (`grumman1965`)."""
+C11_FLAP_DEG = (-5.0, 10.0)
+"""The flap travel of the table: the flap angles of Fig. 3.3.5-2."""
+C11_CHORD_M = 0.2
+C11_VISCOSITY_M2S = 1.0e-6
+"""The chord and the water of the solve that gives the table job. No source (the report of the
+tunnel is not in the corpus): the table reads only the Reynolds number, which is that of the
+figure."""
+
+
+def _wadlin_table_i() -> tuple[Any, Any]:
+    """The 64A412 ordinates of `wadlin1955` Table I (inches) from the craft file of C10."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("wadlin_ar10", C10_CRAFT)
+    if spec is None or spec.loader is None:
+        raise ValueError(f"C11: cannot load {C10_CRAFT}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.UPPER_IN, module.LOWER_IN
+
+
+def c11_split(upper: Sequence[tuple[float, float]], lower: Sequence[tuple[float, float]]
+              ) -> tuple[list[float], list[float], list[float], list[float]]:
+    """Each upper and lower pair (fractions of the chord, the same base station) split into the
+    base station `x`, the mean line `y_c`, the half thickness `y_t` and the slope angle `theta`
+    of the mean line (rad): the construction of `leishman2006` section 7.3 (the thickness at
+    right angles to the mean line), turned round: `x_l - x_u = 2 y_t sin theta`,
+    `y_u - y_l = 2 y_t cos theta`."""
+    xs, camber, thickness, angles = [], [], [], []
+    for (xu, yu), (xl, yl) in zip(upper, lower, strict=True):
+        xs.append(0.5 * (xu + xl))
+        camber.append(0.5 * (yu + yl))
+        thickness.append(0.5 * math.hypot(xl - xu, yu - yl))
+        angles.append(math.atan2(xl - xu, yu - yl))
+    return xs, camber, thickness, angles
+
+
+def c11_ordinates(scale: float = C11_SCALE) -> tuple[list[tuple[float, float]],
+                                                     list[tuple[float, float]]]:
+    """The upper and lower ordinates (fractions of the chord) of the 64A412 of Table I with the
+    mean line, its slope and the half thickness times `scale` (`C11_SCALE`: the 64A309)."""
+    upper_in, lower_in = _wadlin_table_i()
+    chord = upper_in[-1][0]
+    xs, camber, thickness, angles = c11_split(
+        [(x / chord, y / chord) for x, y in upper_in],
+        [(x / chord, y / chord) for x, y in lower_in])
+    upper, lower = [], []
+    for x, yc, yt, theta in zip(xs, camber, thickness, angles, strict=True):
+        slope = math.atan(scale * math.tan(theta))
+        yc, yt = scale * yc, scale * yt
+        upper.append((x - yt * math.sin(slope), yc + yt * math.cos(slope)))
+        lower.append((x + yt * math.sin(slope), yc - yt * math.cos(slope)))
+    return upper, lower
+
+
+def _c11_craft_and_solve() -> tuple[Any, Any]:
+    """A rectangular foil of the 64A309 with a flap of 25 % of the chord over the whole span, and
+    a solve at the Reynolds number of the figures: only to give the job of the section table."""
+    import hydrosandbox as hs
+
+    data = json.loads(C11_DATA.read_text())
+    upper, lower = c11_ordinates()
+    section = hs.Airfoil.from_points("NACA 64A309 (wadlin1955 Table I x 0.75, ruling R24)",
+                                     [*reversed(upper), (0.0, 0.0), *lower])
+    span = 5.0 * C11_CHORD_M
+    foil = hs.Foil("section", sections=(
+        hs.Section((0.25 * C11_CHORD_M, -0.5 * span, 0.0), C11_CHORD_M, section),
+        hs.Section((0.25 * C11_CHORD_M, 0.5 * span, 0.0), C11_CHORD_M, section)),
+        flaps=(hs.Flap("flap", C11_HINGE, limits_deg=C11_FLAP_DEG),))
+    craft = hs.Craft("grumman_64a309", axes=hs.Axes.BODY, parts=[foil],
+                     body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.1, 0.5)))
+    speed = data["fig_3_3_5_1"]["reynolds"] * C11_VISCOSITY_M2S / C11_CHORD_M
+    solve = hs.Solve(dt_s=C11_CHORD_M / (6 * speed), reference_speed_ms=speed,
+                     speed_range_ms=(0.95 * speed, 1.05 * speed),
+                     parts={"section": hs.PartMesh(6)}, density_kgm3=1000.0,
+                     viscosity_m2s=C11_VISCOSITY_M2S, tables="kept")
+    return craft, solve
+
+
+def _c11_fit(table: Any, setting: str, reynolds: float) -> dict[str, Any]:
+    """The fit of part A (`fit_viscous_line`) of `table` and `setting`, read linearly in
+    `log10 Re` at `reynolds`, as `read_factors` reads it (the pattern of C5)."""
+    import numpy as np
+
+    from hydrosandbox.definition.section_table import SETTINGS
+    from hydrosandbox.solver.drag_tables import node_cell
+    from hydrosandbox.solver.lift_tables import fit_viscous_line, lift_branch_of
+
+    branch = lift_branch_of(table, setting)
+    fit = fit_viscous_line(branch, table.confidence[SETTINGS.index(setting)], table.name)
+    x = (math.log10(reynolds) - branch.log_re0) / branch.dlog_re
+    i0, i1, w = node_cell(np.clip(np.array([x]), 0, branch.n_re - 1), branch.n_re)
+
+    def at(values: Any) -> float:
+        return float((1.0 - w[0]) * values[i0[0]] + w[0] * values[i1[0]])
+
+    a_v, tau_v, alpha_0v = at(fit.a_v), at(fit.tau_v), at(fit.alpha_0v)
+    per_deg = math.pi / 180.0
+    return {"slope_per_deg": a_v * per_deg, "alpha0_deg": math.degrees(alpha_0v), "tau": tau_v,
+            "dcl_ddelta_per_deg": a_v * tau_v * per_deg, "cl0": -a_v * alpha_0v,
+            "clamped": bool(x < 0.0 or x > branch.n_re - 1), "notes": list(fit.notes)}
+
+
+def c11_flap_section(store: Path | None) -> dict[str, Any]:
+    """C11 (lift-corrections design 6.4): the section table of the 64A309 with a 25 % flap
+    (`_c11_craft_and_solve`, geometry route in the data file) read at the Reynolds number of
+    `grumman1965` Fig. 3.3.5-1 and 3.3.5-2 (`_c11_fit`, the `tripped` and the `free` setting):
+    the slope, the zero-lift angle, the flap efficiency `tau` and the flap slope, against the
+    printed lines of the figures and against each digitised point with no cavitation (the line
+    of the fit at the incidence and flap angle of the point; Fig. 3.3.5-1 up to 8 deg, the
+    window of the refit in the data file). No solver run. No band (decision D5). With no kept
+    table, writes the jobs file into the store and stops with the command that makes it."""
+    from hydrosandbox.mesh.mesh import mesh_unchecked
+    from hydrosandbox.solver.layout import layout
+    from hydrosandbox.solver.table_jobs import kept_table, table_jobs, write_jobs
+    from hydrosandbox.store import Store
+
+    if store is None:
+        raise ValueError("C11 needs --store (the kept section table of the 64A309)")
+    data = json.loads(C11_DATA.read_text())
+    craft, solve = _c11_craft_and_solve()
+    (job,) = table_jobs(craft, layout(craft, mesh_unchecked(craft, solve)), solve)
+    table = kept_table(Store(store), job)
+    if table is None:
+        jobs = write_jobs([job], store)
+        raise ValueError(f"C11: no kept table {job.key}; make it: {WRAP} pixi run -e tables "
+                         f"make-tables {jobs}")
+    reynolds = float(data["fig_3_3_5_1"]["reynolds"])
+    lift_fig, flap_fig = data["fig_3_3_5_1"], data["fig_3_3_5_2"]
+    settings: dict[str, Any] = {}
+    for setting in ("tripped", "free"):
+        row = _c11_fit(table, setting, reynolds)
+        per_rad = 180.0 / math.pi
+        slope = row["slope_per_deg"] * per_rad
+
+        def line(alpha_deg: float, flap_deg: float, fit: dict[str, Any] = row,
+                 a: float = slope) -> float:
+            return a * math.radians(alpha_deg - fit["alpha0_deg"] + fit["tau"] * flap_deg)
+
+        points_1 = [{"alpha_deg": p["alpha_deg"], "measured": p["cl"],
+                     "table": line(p["alpha_deg"], 0.0),
+                     "difference": line(p["alpha_deg"], 0.0) - p["cl"]}
+                    for p in lift_fig["points"] if not p["cavitating"] and p["alpha_deg"] <= 8]
+        alpha = flap_fig["alpha_deg"]
+        points_2 = [{"flap_deg": p["flap_deg"], "measured": p["cl"],
+                     "table": line(alpha, p["flap_deg"]),
+                     "difference": line(alpha, p["flap_deg"]) - p["cl"]}
+                    for p in flap_fig["points"] if not p["cavitating"]]
+        for name, points in (("fig_3_3_5_1", points_1), ("fig_3_3_5_2", points_2)):
+            differences = [p["difference"] for p in points]
+            row[name] = {"points": points, "mean": sum(differences) / len(differences),
+                         "smallest": min(differences), "largest": max(differences)}
+        settings[setting] = row
+    printed_1, printed_2 = lift_fig["printed_lines"], flap_fig["printed_lines"]
+    return {
+        "re": reynolds, "hinge_x_over_c": C11_HINGE, "flap_deg": list(C11_FLAP_DEG),
+        "table": {"key": job.key, "digest": table.digest, "name": table.name, "tool": table.tool,
+                  "re_axis": [float(table.re[0]), float(table.re[-1])]},
+        "data": str(C11_DATA.relative_to(ROOT)), "geometry": data["geometry"],
+        "settings": settings,
+        "figures": {"slope_per_deg": printed_1["measured_slope_per_deg"],
+                    "cl0": printed_1["measured_cl0"],
+                    "dcl_ddelta_per_deg": printed_2["measured_slope_per_deg"],
+                    "dcl_ddelta_band": printed_2["measured_band"],
+                    "alpha0_deg": data["derived"]["alpha0_deg"], "tau": data["derived"]["tau"],
+                    "refit_slope_per_deg": lift_fig["refit_no_cavitation_alpha_to_8"][
+                        "slope_per_deg"],
+                    "refit_dcl_ddelta_per_deg": flap_fig["refit_no_cavitation"]["slope_per_deg"],
+                    "other_fit": data["derived"]["other_fit"]},
+        "run": {"commit": _version()["commit"], "date": time.strftime("%Y-%m-%d %H:%M")},
+        "store": str(store).replace(str(Path.home()), "~"),
+    }
+
+
 # The comparison with the record before this run
 
 
@@ -1475,6 +1661,72 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
     ]
 
 
+def _c11_section(record: dict[str, Any]) -> list[str]:
+    c11 = record["c11"]
+    figures, table, geometry = c11["figures"], c11["table"], c11["geometry"]
+    settings = c11["settings"]
+    rows = []
+    for label, key, digits, measured in (
+            ("Slope per deg", "slope_per_deg", 4,
+             f"{_f(figures['slope_per_deg'], 4)} (refit {_f(figures['refit_slope_per_deg'], 4)})"),
+            ("Zero-lift angle (deg)", "alpha0_deg", 3, _f(figures["alpha0_deg"], 3)),
+            ("`cl` at 0 deg, flap 0", "cl0", 4, _f(figures["cl0"], 4)),
+            ("Flap slope per deg", "dcl_ddelta_per_deg", 4,
+             (f"{_f(figures['dcl_ddelta_per_deg'], 4)} +- {_f(figures['dcl_ddelta_band'], 4)} "
+              f"(refit {_f(figures['refit_dcl_ddelta_per_deg'], 4)})")),
+            ("Flap efficiency `tau`", "tau", 3, _f(figures["tau"], 3))):
+        rows.append([label, *(_f(settings[s][key], digits) for s in ("tripped", "free")),
+                     measured])
+
+    def spread(block: dict[str, Any]) -> str:
+        return (f"{_f(block['mean'], 3)} ({_f(block['smallest'], 3)} to "
+                f"{_f(block['largest'], 3)}), {len(block['points'])} points")
+
+    points = [[name, *(spread(settings[s][key]) for s in ("tripped", "free"))]
+              for name, key in (("Fig. 3.3.5-1 (incidence to 8 deg, flap 0)", "fig_3_3_5_1"),
+                                ("Fig. 3.3.5-2 (incidence 0, flap -5 to 10 deg)",
+                                 "fig_3_3_5_2"))]
+    notes = sorted({note for s in settings.values() for note in s["notes"]})
+    return [
+        "## C11. grumman1965: the section NACA 64A309 with a 25 % flap (recorded, no band)",
+        "",
+        (f"Command: `{RUN} --parts c11` (run on commit {c11['run']['commit']}, "
+         f"{c11['run']['date']}). No solver run: the values are the fit of part A "
+         "(`fit_viscous_line`, incidence -4 to 4 deg, flap -5 to 5 deg) of the section table, "
+         f"read at Re {_g(c11['re'])}, the Reynolds number of the figures. The table: hinge "
+         f"{_g(c11['hinge_x_over_c'])} of the chord, flap {_g(c11['flap_deg'][0])} to "
+         f"{_g(c11['flap_deg'][1])} deg, key `{table['key']}`, digest `{table['digest']}`, "
+         f"Reynolds axis {_g(table['re_axis'][0])} to {_g(table['re_axis'][1])}, "
+         f"{table['tool']}, with the hinge values of `scripts/xfoil_hinge.py` (ruling R24); "
+         f"store `{c11['store']}`. When the store has no table, `--parts c11` writes the jobs "
+         f"file and gives the command: `{WRAP} pixi run -e tables make-tables <jobs file>`."),
+        "",
+        ("The geometry is estimated, not measured: the corpus has no ordinates of the 64A309. "
+         f"{geometry['route']} Camber: {geometry['camber']} Thickness: {geometry['thickness']} "
+         f"Cost: {geometry['cost'][0].lower()}{geometry['cost'][1:]}"),
+        "",
+        (f"The data are in `{c11['data']}`: each point is read again from the figure image of "
+         "the corpus (the file gives the calibration of each figure and the scatter). The "
+         "figure values are measured in the water tunnel (Baloga 1979, as `grumman1965` "
+         "section 3.3.5 cites it): the printed lines of the figures, the refit of the "
+         "digitised points with no cavitation, and the zero-lift angle and `tau` of the "
+         "printed lines (`tau` = flap slope / slope). The table values are computed."),
+        "",
+        *_table(("Value", "Table, tripped", "Table, free", "Figures (printed line)"), rows),
+        "",
+        "**The line of the table against each digitised point with no cavitation (`cl`)**",
+        "",
+        *_table(("Figure", "Tripped: table - figure, mean (smallest to largest)",
+                 "Free: table - figure"), points),
+        "",
+        ("The line of the table is `cl = a (alpha - alpha0 + tau delta)`, with `a` the slope. "
+         f"Another fit of the same data in `grumman1965`: {figures['other_fit']}. Fit "
+         "notes of the table (confidence below 0.5 inside the window of the fit): "
+         + ("none." if not notes else "; ".join(f"\"{note}\"" for note in notes) + ".")),
+        "",
+    ]
+
+
 def _moved_section(record: dict[str, Any]) -> list[str]:
     found = record["moved"]
     against = found["against"]
@@ -1511,13 +1763,12 @@ def page(record: dict[str, Any]) -> str:
     version = record["version"]
     changed = version["changed"] + version["new"]
     lines = [
-        "# The lift corrections: the record of checks C4 to C10",
+        "# The lift corrections: the record of checks C4 to C11",
         "",
         ("This page is made by `scripts/validate_lift.py` from `docs/validation/lift.json`. Do "
         "not edit it by hand: `pixi run python scripts/validate_lift.py --page`. The design is "
         "`docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (section 6.4 for the "
-        "checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan. C11 is not "
-        "in this record yet."),
+        "checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan."),
         "",
         f"The run: commit {version['commit']}"
         + (f" with the changes of the commit of this record ({', '.join(changed)})"
@@ -1527,13 +1778,14 @@ def page(record: dict[str, Any]) -> str:
         "section gives the command that made it.",
         "",
         ("Bands (decision D5): C6 `RUN_BAND` 1e-4; C8 4 ms; the residual of part B 0.005 in `cl` "
-        "(a health line). C4, C5, C9 and C10 are records with no band. The test "
+        "(a health line). C4, C5, C9, C10 and C11 are records with no band. The test "
         "`tests/validation/test_lift_record.py` reads the record file and checks the bands."),
         "",
     ]
     for key, make in (("c4", _c4_section), ("c5", _c5_section), ("c6", _c6_section),
                       ("c7", _c7_section), ("c8", _c8_section), ("c9", _c9_section),
                       ("axis", _axis_section), ("c10", _c10_section),
+                      ("c11", _c11_section),
                       ("moved", _moved_section)):
         if key in record:
             lines += make(record)
@@ -1574,6 +1826,7 @@ def main(argv: list[str] | None = None) -> int:
         "c9": lambda: c9_kitefoil(args.coarse),
         "axis": axis_flap_slope,
         "c10": lambda: c10_wadlin(args.store),
+        "c11": lambda: c11_flap_section(args.store),
     }
     failed = []
     for part in PARTS:

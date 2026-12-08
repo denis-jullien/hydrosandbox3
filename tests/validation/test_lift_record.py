@@ -10,6 +10,8 @@ with no band. C7 records the residual of part B of each flight and its faults.
 import json
 import math
 
+import pytest
+
 from scripts.validate_lift import PAGE, PARTS, RECORD, STEP_GATE_MS, TWIN_BAND, page
 
 
@@ -138,3 +140,34 @@ def test_c10_the_craft_has_the_ordinates_of_the_data_file():
     table = json.loads(WADLIN.read_text())["table_i"]
     assert [list(p) for p in module.UPPER_IN] == table["upper"]
     assert [list(p) for p in module.LOWER_IN] == table["lower"]
+
+
+def test_c11_the_64a309_has_nine_percent_thickness_and_three_quarters_of_the_camber():
+    from scripts.validate_lift import c11_ordinates, c11_split
+
+    upper, lower = c11_ordinates()
+    assert len(upper) == len(lower) == 25
+    _, camber, thickness, _ = c11_split(upper, lower)
+    wadlin_upper, wadlin_lower = c11_ordinates(scale=1.0)
+    _, wadlin_camber, wadlin_thickness, _ = c11_split(wadlin_upper, wadlin_lower)
+    assert 2 * max(wadlin_thickness) == pytest.approx(0.12, abs=0.0005)
+    assert 2 * max(thickness) == pytest.approx(0.09, abs=0.0005)
+    assert max(camber) == pytest.approx(0.75 * max(wadlin_camber), rel=1e-9)
+
+
+def test_c11_the_data_file_gives_the_route_of_the_geometry():
+    geometry = json.loads(GRUMMAN.read_text())["geometry"]
+    assert "wadlin1955" in geometry["route"] and "no source" in geometry["thickness"]
+    assert geometry["sources"] and geometry["cost"]
+
+
+def test_c11_the_table_gives_a_finite_slope_zero_lift_angle_and_flap_efficiency():
+    c11 = _record()["c11"]
+    assert c11["table"]["key"] and c11["table"]["digest"]
+    for setting in ("tripped", "free"):
+        row = c11["settings"][setting]
+        assert _finite([row["slope_per_deg"], row["alpha0_deg"], row["tau"],
+                        row["dcl_ddelta_per_deg"], row["cl0"]]), setting
+        assert _finite([p["difference"] for p in row["fig_3_3_5_1"]["points"]]), setting
+        assert _finite([p["difference"] for p in row["fig_3_3_5_2"]["points"]]), setting
+    assert c11["re"] == json.loads(GRUMMAN.read_text())["fig_3_3_5_1"]["reynolds"]

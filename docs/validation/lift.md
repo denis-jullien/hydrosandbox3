@@ -1,10 +1,10 @@
-# The lift corrections: the record of checks C4 to C10
+# The lift corrections: the record of checks C4 to C11
 
-This page is made by `scripts/validate_lift.py` from `docs/validation/lift.json`. Do not edit it by hand: `pixi run python scripts/validate_lift.py --page`. The design is `docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (section 6.4 for the checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan. C11 is not in this record yet.
+This page is made by `scripts/validate_lift.py` from `docs/validation/lift.json`. Do not edit it by hand: `pixi run python scripts/validate_lift.py --page`. The design is `docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (section 6.4 for the checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan.
 
-The run: commit e385a40 with the changes of the commit of this record (scripts/validate_lift.py, tests/validation/test_lift_record.py), 2026-12-08 15:07, GPU NVIDIA GeForce RTX 5060 Ti, 12712 MiB, load average 1.36. Each value on this page is measured by a run, except the values that a section names as read from a figure or as estimated; each section gives the command that made it.
+The run: commit c6d4f8d with the changes of the commit of this record (scripts/validate_lift.py, tests/validation/data/grumman1965_64a309_flap.json, tests/validation/test_lift_record.py), 2026-12-08 15:12, GPU NVIDIA GeForce RTX 5060 Ti, 12028 MiB, load average 1.66. Each value on this page is measured by a run, except the values that a section names as read from a figure or as estimated; each section gives the command that made it.
 
-Bands (decision D5): C6 `RUN_BAND` 1e-4; C8 4 ms; the residual of part B 0.005 in `cl` (a health line). C4, C5, C9 and C10 are records with no band. The test `tests/validation/test_lift_record.py` reads the record file and checks the bands.
+Bands (decision D5): C6 `RUN_BAND` 1e-4; C8 4 ms; the residual of part B 0.005 in `cl` (a health line). C4, C5, C9, C10 and C11 are records with no band. The test `tests/validation/test_lift_record.py` reads the record file and checks the bands.
 
 ## C4. Part A against part B (captive, attached range)
 
@@ -254,6 +254,31 @@ Free surface (estimated): the solver has no free surface (stage 5). `wadlin1955`
 Mesh check of the lattice slope at 20 fps: 6 rings x 40 strips: 0.08429 per deg, -3.235 deg; 6 rings x 80 strips: 0.08433 per deg, -3.236 deg; 10 rings x 40 strips: 0.08431 per deg, -3.193 deg (the first is the mesh of the runs; the slopes differ from it by 0.05 % at most). Largest residual of part B: 0.00012. Health lines of the runs: none.
 
 Build notes of the runs (the notes of the section table at the build, at each speed of the runs named; not in the health lines above): "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable" (factors free, coupled free); "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable" (lattice, factors tripped, coupled tripped); "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value" (factors free, coupled free); "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value" (lattice, factors tripped, coupled tripped); "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables" (factors free, coupled free); "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables" (lattice, factors tripped, coupled tripped). The table has a low confidence at the low Reynolds numbers of these runs (the lowest value at Re 2.89e5, between 7 and 9 fps). The values of the `free` runs at 5 fps (slope and zero-lift angle) are apart from their values at 7 fps and above; the points of Fig. 10 below 5 fps compare with the run at 5 fps (held at the end speed).
+
+## C11. grumman1965: the section NACA 64A309 with a 25 % flap (recorded, no band)
+
+Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c11` (run on commit c6d4f8d, 2026-12-08 15:12). No solver run: the values are the fit of part A (`fit_viscous_line`, incidence -4 to 4 deg, flap -5 to 5 deg) of the section table, read at Re 2.42e+06, the Reynolds number of the figures. The table: hinge 0.75 of the chord, flap -5 to 10 deg, key `4ecad7dfc3c70456`, digest `4d26042adc0b31bd`, Reynolds axis 1.76e+06 to 3.53e+06, scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10, with the hinge values of `scripts/xfoil_hinge.py` (ruling R24); store `~/claude-scratch/2026-12-07/step-time/kept`. When the store has no table, `--parts c11` writes the jobs file and gives the command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run -e tables make-tables <jobs file>`.
+
+The geometry is estimated, not measured: the corpus has no ordinates of the 64A309. Route b of controller ruling R24: from the NACA 64A412 of wadlin1955 Table I (the ordinates of tests/data/crafts/wadlin_ar10.py, inches, chord 8 in). Each upper and lower pair of Table I is split into the base station x, the mean line y_c, the half thickness y_t and the mean-line slope angle theta (x = (x_u + x_l)/2, y_c = (y_u + y_l)/2, x_l - x_u = 2 y_t sin theta, y_u - y_l = 2 y_t cos theta). The stations come out at the standard stations 0.5 to 100 % of the chord, and the largest thickness is 11.99 %. Then y_c x 0.75, y_t x 0.75 and tan theta x 0.75, and the surfaces are made again with the same construction. The leading-edge point (0, 0) is added as for the 64A412. The code is c11_ordinates and c11_split of scripts/validate_lift.py. Camber: x 0.75 (design lift coefficient 0.4 -> 0.3): for one mean-line form the ordinates are proportional to the design lift coefficient (thin-airfoil theory: the load of a mean line is linear in its ordinates, phillips2004 section 1.6; the NACA mean lines are given for a design lift coefficient of 1 and scaled, controller ruling R24). Thickness: x 0.75 (12 -> 9 %): no source. The NACA 6-series thickness forms are not a scaled copy of each other at each thickness; the 64A009 form is not in the corpus. Cost: the 2-D slope, the zero-lift angle and the flap efficiency of the table of C11 carry the error of the geometry (the thickness form most; the camber scale has a source). C11 is a record with no band.
+
+The data are in `tests/validation/data/grumman1965_64a309_flap.json`: each point is read again from the figure image of the corpus (the file gives the calibration of each figure and the scatter). The figure values are measured in the water tunnel (Baloga 1979, as `grumman1965` section 3.3.5 cites it): the printed lines of the figures, the refit of the digitised points with no cavitation, and the zero-lift angle and `tau` of the printed lines (`tau` = flap slope / slope). The table values are computed.
+
+| Value | Table, tripped | Table, free | Figures (printed line) |
+|---|---|---|---|
+| Slope per deg | 0.1101 | 0.1068 | 0.1015 (refit 0.1046) |
+| Zero-lift angle (deg) | -2.269 | -2.456 | -2.266 |
+| `cl` at 0 deg, flap 0 | 0.2497 | 0.2622 | 0.2300 |
+| Flap slope per deg | 0.0653 | 0.0672 | 0.0596 +- 0.0121 (refit 0.0602) |
+| Flap efficiency `tau` | 0.594 | 0.630 | 0.587 |
+
+**The line of the table against each digitised point with no cavitation (`cl`)**
+
+| Figure | Tripped: table - figure, mean (smallest to largest) | Free: table - figure |
+|---|---|---|
+| Fig. 3.3.5-1 (incidence to 8 deg, flap 0) | 0.015 (-0.052 to 0.105), 11 points | 0.022 (-0.053 to 0.091), 11 points |
+| Fig. 3.3.5-2 (incidence 0, flap -5 to 10 deg) | 0.023 (-0.053 to 0.070), 8 points | 0.043 (-0.050 to 0.102), 8 points |
+
+The line of the table is `cl = a (alpha - alpha0 + tau delta)`, with `a` the slope. Another fit of the same data in `grumman1965`: section 3.3.1.5 (Fig. 3.3.1.5-4, the same GALCIT data) gives another fit: c_l = 0.2368 + 0.1057 (alpha + 0.5515 delta), so slope 0.1057 per deg and tau 0.5515. Fit notes of the table (confidence below 0.5 inside the window of the fit): none.
 
 ## What moved against the record of a81bedf
 

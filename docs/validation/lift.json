@@ -6199,6 +6199,331 @@
   "viscosity_m2s": 1.607222592e-06,
   "wall_s": 53.193713444
  },
+ "c11": {
+  "data": "tests/validation/data/grumman1965_64a309_flap.json",
+  "figures": {
+   "alpha0_deg": -2.26600985222,
+   "cl0": 0.23,
+   "dcl_ddelta_band": 0.0121,
+   "dcl_ddelta_per_deg": 0.05956,
+   "other_fit": "section 3.3.1.5 (Fig. 3.3.1.5-4, the same GALCIT data) gives another fit: c_l = 0.2368 + 0.1057 (alpha + 0.5515 delta), so slope 0.1057 per deg and tau 0.5515",
+   "refit_dcl_ddelta_per_deg": 0.0602470588235,
+   "refit_slope_per_deg": 0.104601572739,
+   "slope_per_deg": 0.1015,
+   "tau": 0.586798029557
+  },
+  "flap_deg": [
+   -5.0,
+   10.0
+  ],
+  "geometry": {
+   "camber": "x 0.75 (design lift coefficient 0.4 -> 0.3): for one mean-line form the ordinates are proportional to the design lift coefficient (thin-airfoil theory: the load of a mean line is linear in its ordinates, phillips2004 section 1.6; the NACA mean lines are given for a design lift coefficient of 1 and scaled, controller ruling R24).",
+   "cost": "The 2-D slope, the zero-lift angle and the flap efficiency of the table of C11 carry the error of the geometry (the thickness form most; the camber scale has a source). C11 is a record with no band.",
+   "route": "Route b of controller ruling R24: from the NACA 64A412 of wadlin1955 Table I (the ordinates of tests/data/crafts/wadlin_ar10.py, inches, chord 8 in). Each upper and lower pair of Table I is split into the base station x, the mean line y_c, the half thickness y_t and the mean-line slope angle theta (x = (x_u + x_l)/2, y_c = (y_u + y_l)/2, x_l - x_u = 2 y_t sin theta, y_u - y_l = 2 y_t cos theta). The stations come out at the standard stations 0.5 to 100 % of the chord, and the largest thickness is 11.99 %. Then y_c x 0.75, y_t x 0.75 and tan theta x 0.75, and the surfaces are made again with the same construction. The leading-edge point (0, 0) is added as for the 64A412. The code is c11_ordinates and c11_split of scripts/validate_lift.py.",
+   "section": "NACA 64A309 (Fig. 3.3.5-1 and 3.3.5-2; reference 1 of 3.3.5, Baloga 1979). The corpus has no ordinates of this section: searched (marine-alexandria, 2026-12-08) for 64A-series thickness ordinates (64A009, 64A010), the a = 0.8 (modified) mean line, and in grumman1965 itself; none found (Abbott and von Doenhoff 1959 is cited by grumman1965 but is not in the corpus).",
+   "sources": [
+    "wadlin1955 Table I (the 64A412 ordinates, read from the page image)",
+    "leishman2006 section 7.3 (the construction: the thickness at right angles to the mean line)",
+    "phillips2004 section 1.6 (thin-airfoil theory: the lift of the mean line is linear in its ordinates)",
+    "controller ruling R24 (route b)"
+   ],
+   "thickness": "x 0.75 (12 -> 9 %): no source. The NACA 6-series thickness forms are not a scaled copy of each other at each thickness; the 64A009 form is not in the corpus."
+  },
+  "hinge_x_over_c": 0.75,
+  "re": 2425000.0,
+  "run": {
+   "commit": "c6d4f8d",
+   "date": "2026-12-08 15:12"
+  },
+  "settings": {
+   "free": {
+    "alpha0_deg": -2.45586678081,
+    "cl0": 0.262205006816,
+    "clamped": false,
+    "dcl_ddelta_per_deg": 0.0672396179705,
+    "fig_3_3_5_1": {
+     "largest": 0.0913393071468,
+     "mean": 0.0223203341491,
+     "points": [
+      {
+       "alpha_deg": -4,
+       "difference": 0.00513785665109,
+       "measured": -0.17,
+       "table": -0.164862143349
+      },
+      {
+       "alpha_deg": -2,
+       "difference": 0.0486714317337,
+       "measured": 0.0,
+       "table": 0.0486714317337
+      },
+      {
+       "alpha_deg": -2,
+       "difference": 0.0186714317337,
+       "measured": 0.03,
+       "table": 0.0486714317337
+      },
+      {
+       "alpha_deg": -1,
+       "difference": 0.022438219275,
+       "measured": 0.133,
+       "table": 0.155438219275
+      },
+      {
+       "alpha_deg": 0,
+       "difference": 0.0302050068163,
+       "measured": 0.232,
+       "table": 0.262205006816
+      },
+      {
+       "alpha_deg": 1,
+       "difference": 0.0239717943576,
+       "measured": 0.345,
+       "table": 0.368971794358
+      },
+      {
+       "alpha_deg": 2,
+       "difference": 0.00573858189892,
+       "measured": 0.47,
+       "table": 0.475738581899
+      },
+      {
+       "alpha_deg": 4,
+       "difference": 0.0162721569815,
+       "measured": 0.673,
+       "table": 0.689272156982
+      },
+      {
+       "alpha_deg": 4,
+       "difference": -0.0527278430185,
+       "measured": 0.742,
+       "table": 0.689272156982
+      },
+      {
+       "alpha_deg": 6,
+       "difference": 0.0358057320641,
+       "measured": 0.867,
+       "table": 0.902805732064
+      },
+      {
+       "alpha_deg": 8,
+       "difference": 0.0913393071468,
+       "measured": 1.025,
+       "table": 1.11633930715
+      }
+     ],
+     "smallest": -0.0527278430185
+    },
+    "fig_3_3_5_2": {
+     "largest": 0.101601186521,
+     "mean": 0.0427285742056,
+     "points": [
+      {
+       "difference": -0.028993083036,
+       "flap_deg": -5,
+       "measured": -0.045,
+       "table": -0.073993083036
+      },
+      {
+       "difference": -0.049993083036,
+       "flap_deg": -5,
+       "measured": -0.024,
+       "table": -0.073993083036
+      },
+      {
+       "difference": 0.0302050068163,
+       "flap_deg": 0,
+       "measured": 0.232,
+       "table": 0.262205006816
+      },
+      {
+       "difference": 0.0553040517425,
+       "flap_deg": 2.5,
+       "measured": 0.375,
+       "table": 0.430304051742
+      },
+      {
+       "difference": 0.0765021415949,
+       "flap_deg": 7.5,
+       "measured": 0.69,
+       "table": 0.766502141595
+      },
+      {
+       "difference": 0.074601186521,
+       "flap_deg": 10,
+       "measured": 0.86,
+       "table": 0.934601186521
+      },
+      {
+       "difference": 0.082601186521,
+       "flap_deg": 10,
+       "measured": 0.852,
+       "table": 0.934601186521
+      },
+      {
+       "difference": 0.101601186521,
+       "flap_deg": 10,
+       "measured": 0.833,
+       "table": 0.934601186521
+      }
+     ],
+     "smallest": -0.049993083036
+    },
+    "notes": [],
+    "slope_per_deg": 0.106766787541,
+    "tau": 0.629780285788
+   },
+   "tripped": {
+    "alpha0_deg": -2.26880984273,
+    "cl0": 0.249700020798,
+    "clamped": false,
+    "dcl_ddelta_per_deg": 0.0653360035932,
+    "fig_3_3_5_1": {
+     "largest": 0.105161718716,
+     "mean": 0.0146021476923,
+     "points": [
+      {
+       "alpha_deg": -4,
+       "difference": -0.0205308281611,
+       "measured": -0.17,
+       "table": -0.190530828161
+      },
+      {
+       "alpha_deg": -2,
+       "difference": 0.0295845963185,
+       "measured": 0.0,
+       "table": 0.0295845963185
+      },
+      {
+       "alpha_deg": -2,
+       "difference": -0.000415403681543,
+       "measured": 0.03,
+       "table": 0.0295845963185
+      },
+      {
+       "alpha_deg": -1,
+       "difference": 0.00664230855825,
+       "measured": 0.133,
+       "table": 0.139642308558
+      },
+      {
+       "alpha_deg": 0,
+       "difference": 0.017700020798,
+       "measured": 0.232,
+       "table": 0.249700020798
+      },
+      {
+       "alpha_deg": 1,
+       "difference": 0.0147577330378,
+       "measured": 0.345,
+       "table": 0.359757733038
+      },
+      {
+       "alpha_deg": 2,
+       "difference": -0.000184554722372,
+       "measured": 0.47,
+       "table": 0.469815445278
+      },
+      {
+       "alpha_deg": 4,
+       "difference": 0.0169308697572,
+       "measured": 0.673,
+       "table": 0.689930869757
+      },
+      {
+       "alpha_deg": 4,
+       "difference": -0.0520691302428,
+       "measured": 0.742,
+       "table": 0.689930869757
+      },
+      {
+       "alpha_deg": 6,
+       "difference": 0.0430462942368,
+       "measured": 0.867,
+       "table": 0.910046294237
+      },
+      {
+       "alpha_deg": 8,
+       "difference": 0.105161718716,
+       "measured": 1.025,
+       "table": 1.13016171872
+      }
+     ],
+     "smallest": -0.0520691302428
+    },
+    "fig_3_3_5_2": {
+     "largest": 0.0700600567304,
+     "mean": 0.0230850342727,
+     "points": [
+      {
+       "difference": -0.0319799971681,
+       "flap_deg": -5,
+       "measured": -0.045,
+       "table": -0.0769799971681
+      },
+      {
+       "difference": -0.0529799971681,
+       "flap_deg": -5,
+       "measured": -0.024,
+       "table": -0.0769799971681
+      },
+      {
+       "difference": 0.017700020798,
+       "flap_deg": 0,
+       "measured": 0.232,
+       "table": 0.249700020798
+      },
+      {
+       "difference": 0.0380400297811,
+       "flap_deg": 2.5,
+       "measured": 0.375,
+       "table": 0.413040029781
+      },
+      {
+       "difference": 0.0497200477473,
+       "flap_deg": 7.5,
+       "measured": 0.69,
+       "table": 0.739720047747
+      },
+      {
+       "difference": 0.0430600567304,
+       "flap_deg": 10,
+       "measured": 0.86,
+       "table": 0.90306005673
+      },
+      {
+       "difference": 0.0510600567304,
+       "flap_deg": 10,
+       "measured": 0.852,
+       "table": 0.90306005673
+      },
+      {
+       "difference": 0.0700600567304,
+       "flap_deg": 10,
+       "measured": 0.833,
+       "table": 0.90306005673
+      }
+     ],
+     "smallest": -0.0529799971681
+    },
+    "notes": [],
+    "slope_per_deg": 0.11005771224,
+    "tau": 0.593652205407
+   }
+  },
+  "store": "~/claude-scratch/2026-12-07/step-time/kept",
+  "table": {
+   "digest": "4d26042adc0b31bd",
+   "key": "4ecad7dfc3c70456",
+   "name": "NACA 64A309 (wadlin1955 Table I x 0.75, ruling R24)",
+   "re_axis": [
+    1763487.59904,
+    3526975.19808
+   ],
+   "tool": "scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10"
+  },
+  "wall_s": 0.193984472018
+ },
  "c4": {
   "crafts": {
    "boat": {
@@ -11665,15 +11990,16 @@
  "version": {
   "changed": [
    "scripts/validate_lift.py",
+   "tests/validation/data/grumman1965_64a309_flap.json",
    "tests/validation/test_lift_record.py"
   ],
-  "commit": "e385a40",
-  "date": "2026-12-08 15:07",
-  "gpu": "NVIDIA GeForce RTX 5060 Ti, 12712 MiB",
+  "commit": "c6d4f8d",
+  "date": "2026-12-08 15:12",
+  "gpu": "NVIDIA GeForce RTX 5060 Ti, 12028 MiB",
   "load_average": [
-   1.35693359375,
-   3.62841796875,
-   2.54736328125
+   1.6640625,
+   3.31201171875,
+   2.95556640625
   ],
   "new": []
  }

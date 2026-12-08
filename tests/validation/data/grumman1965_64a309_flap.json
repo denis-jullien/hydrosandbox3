@@ -544,5 +544,18 @@
   "text": "from the printed measured lines: zero-lift angle -c_l0 / slope of Fig. 3.3.5-1; flap efficiency tau = (dcl/ddelta of Fig. 3.3.5-2) / (dcl/dalpha of Fig. 3.3.5-1). tau is a ratio of two figures and two fits: Fig. 3.3.5-2 spans flap -5 to 10 deg at alpha 0, the fit of the tables of part A spans -5 to +5 deg (design 6.1).",
   "other_fit": "section 3.3.1.5 (Fig. 3.3.1.5-4, the same GALCIT data) gives another fit: c_l = 0.2368 + 0.1057 (alpha + 0.5515 delta), so slope 0.1057 per deg and tau 0.5515",
   "cavitation": "water tunnel; section 3.3.5 notes cavitation-number effects on some points"
+ },
+ "geometry": {
+  "section": "NACA 64A309 (Fig. 3.3.5-1 and 3.3.5-2; reference 1 of 3.3.5, Baloga 1979). The corpus has no ordinates of this section: searched (marine-alexandria, 2026-12-08) for 64A-series thickness ordinates (64A009, 64A010), the a = 0.8 (modified) mean line, and in grumman1965 itself; none found (Abbott and von Doenhoff 1959 is cited by grumman1965 but is not in the corpus).",
+  "route": "Route b of controller ruling R24: from the NACA 64A412 of wadlin1955 Table I (the ordinates of tests/data/crafts/wadlin_ar10.py, inches, chord 8 in). Each upper and lower pair of Table I is split into the base station x, the mean line y_c, the half thickness y_t and the mean-line slope angle theta (x = (x_u + x_l)/2, y_c = (y_u + y_l)/2, x_l - x_u = 2 y_t sin theta, y_u - y_l = 2 y_t cos theta). The stations come out at the standard stations 0.5 to 100 % of the chord, and the largest thickness is 11.99 %. Then y_c x 0.75, y_t x 0.75 and tan theta x 0.75, and the surfaces are made again with the same construction. The leading-edge point (0, 0) is added as for the 64A412. The code is c11_ordinates and c11_split of scripts/validate_lift.py.",
+  "camber": "x 0.75 (design lift coefficient 0.4 -> 0.3): for one mean-line form the ordinates are proportional to the design lift coefficient (thin-airfoil theory: the load of a mean line is linear in its ordinates, phillips2004 section 1.6; the NACA mean lines are given for a design lift coefficient of 1 and scaled, controller ruling R24).",
+  "thickness": "x 0.75 (12 -> 9 %): no source. The NACA 6-series thickness forms are not a scaled copy of each other at each thickness; the 64A009 form is not in the corpus.",
+  "sources": [
+   "wadlin1955 Table I (the 64A412 ordinates, read from the page image)",
+   "leishman2006 section 7.3 (the construction: the thickness at right angles to the mean line)",
+   "phillips2004 section 1.6 (thin-airfoil theory: the lift of the mean line is linear in its ordinates)",
+   "controller ruling R24 (route b)"
+  ],
+  "cost": "The 2-D slope, the zero-lift angle and the flap efficiency of the table of C11 carry the error of the geometry (the thickness form most; the camber scale has a source). C11 is a record with no band."
  }
 }
