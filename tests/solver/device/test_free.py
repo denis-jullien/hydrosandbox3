@@ -75,6 +75,15 @@ class FreeRun:
     def live(self) -> int:
         return len(self.case.phase.rows)
 
+    def set_surge(self, surge: float) -> None:
+        """Write `nu[0]` of the step: into the pinned host inputs (`StepInputs.values`, `nu`
+        first), then the copy to the device, as `launch_geometry` does. The other inputs keep the
+        values of `write_inputs`. (A write into the device view `inputs.nu` would be lost at the
+        next `launch_geometry`.)"""
+        inputs = self.run.inputs
+        inputs.values[0] = surge
+        wp.copy(inputs.packed, inputs.host)
+
     def reset(self) -> None:
         """The wake corners and the start corners of before the launch."""
         self.wake.corners.assign(self.rows)
@@ -293,9 +302,7 @@ def test_a_small_forward_speed_gives_finite_weights(gpu):
     # Amendment 2, review focus 3: with `nu[0]` 1e-30 the ramp length is 1e-32 in fp32 and the
     # limit plus the length is the limit: each weight is 0 or 1 and finite.
     found = free_run(gpu, "boat")
-    nu = found.run.inputs.nu.numpy()
-    nu[0] = 1e-30
-    found.run.inputs.nu.assign(nu)
+    found.set_surge(1e-30)
     for free_wake_m in (0.0, 0.4, math.inf):
         found.launch(gpu, free_wake_m)
         weight = found.free.weight.numpy()
@@ -570,9 +577,7 @@ def test_no_corner_changes_when_the_step_has_no_forward_motion(gpu, surge, free_
     # Rule 9 (design 19.31, amendment 1): with `nu[0] <= 0` the step has no source, so no node
     # is active and each corner keeps its bits.
     found = free_run(gpu, "boat")
-    nu = found.run.inputs.nu.numpy()
-    nu[0] = surge
-    found.run.inputs.nu.assign(nu)
+    found.set_surge(surge)
     found.launch(gpu, free_wake_m)
     assert not np.any(found.free.active.numpy())
     assert not np.any(found.free.weight.numpy())
@@ -583,9 +588,7 @@ def test_no_corner_changes_when_the_step_has_no_forward_motion(gpu, surge, free_
 @pytest.mark.gpu
 def test_the_limit_with_forward_motion_is_the_limit_of_before(gpu):
     found = free_run(gpu, "boat")
-    nu = found.run.inputs.nu.numpy()
-    nu[0] = 6.0
-    found.run.inputs.nu.assign(nu)
+    found.set_surge(6.0)
     te_nodes = found.run.geometry.te_nodes.numpy()
     for free_wake_m in (0.0, 0.4):
         found.launch(gpu, free_wake_m)
@@ -622,16 +625,16 @@ def test_active_list_gives_the_bits_of_the_launch_with_active(gpu):
     existing = found.existing()
     nan = wp.vec3(math.nan, math.nan, math.nan)
     cases = [(math.inf, 6.0), (0.4, 6.0), (0.0, 6.0), (0.0, 0.0)]
+    counts = []
     for free_wake_m, surge in cases:
-        nu = found.run.inputs.nu.numpy()
-        nu[0] = surge
-        found.run.inputs.nu.assign(nu)
+        found.set_surge(surge)
         free.velocity.fill_(nan)
         free.bound_velocity.fill_(nan)
         found.launch(gpu, free_wake_m)
         active = free.active.numpy()
         listed = np.flatnonzero(active)
         count = int(free.active_count.numpy()[0])
+        counts.append(count)
         assert count == len(listed), (free_wake_m, surge)
         assert np.array_equal(free.active_index.numpy()[:count], listed)
         on = active == 1
@@ -646,3 +649,6 @@ def test_active_list_gives_the_bits_of_the_launch_with_active(gpu):
         wake_each, bound_each = sums_at_each_node(found, gpu)
         assert np.array_equal(as_bits(velocity[on]), as_bits(wake_each[on]))
         assert np.array_equal(as_bits(bound[on]), as_bits(bound_each[on]))
+    # The second list is shorter than the first, so places after its count hold nodes of the
+    # first list: the check of the nodes that are not written reads such places.
+    assert counts[1] < counts[0], counts

@@ -1920,7 +1920,12 @@ def _step_timing(engine: Any, lay: Layout, speed_ms: float
     phases["graph"] = _p50_ms(partial(_graph_call, engine._graph, device), ENGINE_REPEATS)
     phases["write inputs"] = _p50_ms(write, ENGINE_REPEATS)
     phases["poses"] = _p50_ms(partial(_poses, lay, {}), ENGINE_REPEATS)
-    phases["read output"] = _p50_ms(engine._out.numpy, ENGINE_REPEATS)
+    def read_output() -> None:
+        # As `DeviceEngine.step`: wait for the copy to the pinned output, then a new fp64 array.
+        wp.synchronize_device(device)
+        engine._out_values.astype(np.float64)
+
+    phases["read output"] = _p50_ms(read_output, ENGINE_REPEATS)
     steps_ms = np.array(times[ENGINE_WARM_STEPS:]) * 1e3
     return ({"p50_ms": float(np.percentile(steps_ms, 50)),
              "p99_ms": float(np.percentile(steps_ms, 99)), "mean_ms": float(steps_ms.mean()),
@@ -4440,7 +4445,8 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
          "\"graph\" is the graph of the whole step. The host part of a step: \"write inputs\" "
          "(`write_inputs`: the poses of one step from the frame tree in fp64 and the values in one "
          "pinned host array; the graph copies it to the device), \"poses\" (the frame tree "
-         "alone), \"read output\" (one copy from the device)."),
+         "alone), \"read output\" (a synchronize, then the pinned output that the graph wrote "
+         "into a new fp64 array, as `DeviceEngine.step`)."),
         "",
         *_table(("Craft", "Surge (m/s)", *_PHASES, "sum", "graph", "write inputs", "poses",
                  "read output"), phase_rows),

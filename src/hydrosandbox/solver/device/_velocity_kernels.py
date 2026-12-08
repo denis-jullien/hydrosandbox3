@@ -180,7 +180,8 @@ def induced_chunks(
     chunk: int,
     partial: wp.array2d(dtype=wp.vec3),
 ):
-    """One thread for each (point i, chunk c): `partial[i, c]`, the velocity at point i of the
+    """One thread for each (thread t, chunk c): thread t works for point i = t, or for point
+    `index[t]` with a list (below). It writes `partial[i, c]`, the velocity at point i of the
     rings `c * chunk` to `min((c + 1) * chunk, count) - 1` with circulation `gamma`, summed in
     the order of the rings (`kernels.induced_velocity`). A chunk past `count` gives 0.
 
