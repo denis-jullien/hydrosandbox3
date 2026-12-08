@@ -783,35 +783,35 @@ Reading. The lift coefficient of ours is -3.50 % to +3.63 % from the experiment 
 
 What is recorded: the trim of three rows (design 19.36, test 6) of the propelled boat and of the MiniPOC at 6 m/s, with the tripped and with the free tables: the solved values, the force along x of each term at the point of the trim, the load of each propeller, and the speed that the trim finds with the shaft pinned at its value and the surge free (guess 5.5 m/s). Then the linear model of the MiniPOC. This is a record. The bands of test 6 are in `tests/sim/test_trim_force_x.py`; its pins are the same values.
 
-Conditions. The craft of `tests/trim_craft.py` on the GPU engine (fp32), the defaults of `hs.Solve` (the free wake is on), density 1025 kg/m^3, viscosity 1.189e-6 m^2/s. The propelled boat is the reference boat with the cubics of `tests/sim/test_propulsion.py` on its propeller and the tables of `tests/data/tables/boat`; the unknowns are the pitch, the rake command and the shaft command (the flaps and the yaw at 0). The MiniPOC is the saved project with the open-water records of its two propellers and its tables; the two shafts are tied; the unknowns are the pitch, the rake command and the shaft command. The force of each term is along body x: the lattice term has the lift turned by the pitch, and the weight and the buoyancy have a part along x at the pitch of the trim.
+Conditions. The craft of `tests/trim_craft.py` on the GPU engine (fp32), the defaults of `hs.Solve` (the free wake is on; with the tables, the lift factors of the default `lift="factors"`), density 1025 kg/m^3, viscosity 1.189e-6 m^2/s. The propelled boat is the reference boat with the cubics of `tests/sim/test_propulsion.py` on its propeller and the tables of `tests/data/tables/boat`; the unknowns are the pitch, the rake command and the shaft command (the flaps and the yaw at 0). The MiniPOC is the saved project with the open-water records of its two propellers and its tables; the two shafts are tied; the unknowns are the pitch, the rake command and the shaft command. The force of each term is along body x: the lattice term has the lift turned by the pitch, and the weight and the buoyancy have a part along x at the pitch of the trim.
 
 The propelled boat at 6 m/s.
 
 | Quantity | tripped | free | tripped over free |
 |---|---|---|---|
-| Pitch (deg) | 1.2285 | 1.1587 | - |
-| Rake command (deg) | -1.2191 | -0.9599 | - |
-| Shaft speed (rev/s) | 60.73 | 54.10 | 1.123 |
-| Thrust of the propellers (N) | 63.91 | 40.16 | 1.591 |
-| Lattice, minus its force along x (N) | -0.84 | -0.21 | - |
-| Section drag (N) | 49.57 | 26.00 | 1.907 |
+| Pitch (deg) | 1.7499 | 0.9612 | - |
+| Rake command (deg) | -1.6141 | -0.8188 | - |
+| Shaft speed (rev/s) | 60.68 | 54.12 | 1.121 |
+| Thrust of the propellers (N) | 63.72 | 40.22 | 1.584 |
+| Lattice, minus its force along x (N) | -7.09 | 2.16 | - |
+| Section drag (N) | 49.54 | 26.00 | 1.905 |
 | Junction drag (N) | 0.85 | 0.85 | - |
 | Pod drag (N) | 0.00 | 0.00 | - |
-| Weight and buoyancy, minus their force along x (N) | 14.34 | 13.52 | - |
-| Thrust minus the drag terms (N) | 0.00003 | 0.00003 | - |
+| Weight and buoyancy, minus their force along x (N) | 20.42 | 11.22 | - |
+| Thrust minus the drag terms (N) | 0.00001 | 0.00002 | - |
 | Tolerance of the row `force_x` (N) | 0.00686 | 0.00686 | - |
-| `prop`: advance ratio J | 0.9877 | 1.1088 | - |
-| `prop`: shaft power (W) | 594.0 | 357.0 | 1.664 |
-| Speed with the shaft pinned and the surge free (m/s) | 5.999999 | 5.999998 | - |
+| `prop`: advance ratio J | 0.9884 | 1.1085 | - |
+| `prop`: shaft power (W) | 591.9 | 357.6 | 1.655 |
+| Speed with the shaft pinned and the surge free (m/s) | 6.000000 | 5.999998 | - |
 
 Section drag of each part (N):
 
 | Part | tripped | free | tripped over free |
 |---|---|---|---|
-| `elevator` | 8.46 | 4.48 | 1.888 |
-| `front_foil` | 22.39 | 12.26 | 1.827 |
-| `front_strut` | 10.12 | 4.92 | 2.059 |
-| `rudder` | 8.59 | 4.34 | 1.980 |
+| `elevator` | 8.46 | 4.49 | 1.883 |
+| `front_foil` | 22.37 | 12.26 | 1.826 |
+| `front_strut` | 10.12 | 4.92 | 2.058 |
+| `rudder` | 8.59 | 4.34 | 1.979 |
 
 Health of the two trims: the build notes of the tables only (0 other lines). The confidence of each part is in the field `confidence` of this item; that of the kitefoil is in item 18.
 
@@ -819,32 +819,32 @@ The MiniPOC at 6 m/s.
 
 | Quantity | tripped | free | tripped over free |
 |---|---|---|---|
-| Pitch (deg) | -2.7504 | -2.7435 | - |
-| Rake command (deg) | 1.9626 | 1.8998 | - |
-| Shaft speed (rev/s) | 56.06 | 52.50 | 1.068 |
-| Thrust of the propellers (N) | 93.71 | 70.29 | 1.333 |
-| Lattice, minus its force along x (N) | 39.61 | 39.46 | - |
-| Section drag (N) | 69.94 | 48.72 | 1.435 |
+| Pitch (deg) | -2.1109 | -2.7068 | - |
+| Rake command (deg) | 1.5504 | 1.7117 | - |
+| Shaft speed (rev/s) | 55.99 | 52.50 | 1.067 |
+| Thrust of the propellers (N) | 93.14 | 70.24 | 1.326 |
+| Lattice, minus its force along x (N) | 31.71 | 39.00 | - |
+| Section drag (N) | 69.94 | 48.71 | 1.436 |
 | Junction drag (N) | 5.78 | 5.78 | - |
-| Pod drag (N) | 9.92 | 7.78 | - |
-| Weight and buoyancy, minus their force along x (N) | -31.53 | -31.45 | - |
-| Thrust minus the drag terms (N) | -0.00042 | -0.00042 | - |
+| Pod drag (N) | 9.93 | 7.79 | - |
+| Weight and buoyancy, minus their force along x (N) | -24.20 | -31.03 | - |
+| Thrust minus the drag terms (N) | -0.00053 | -0.00052 | - |
 | Tolerance of the row `force_x` (N) | 0.00697 | 0.00697 | - |
-| `prop_port`: advance ratio J | 1.0690 | 1.1415 | - |
-| `prop_port`: shaft power (W) | 420.9 | 310.0 | 1.358 |
-| `prop_stbd`: advance ratio J | 1.0690 | 1.1415 | - |
-| `prop_stbd`: shaft power (W) | 420.9 | 310.0 | 1.358 |
-| Speed with the shaft pinned and the surge free (m/s) | 6.000002 | 6.000002 | - |
+| `prop_port`: advance ratio J | 1.0708 | 1.1416 | - |
+| `prop_port`: shaft power (W) | 418.3 | 309.8 | 1.350 |
+| `prop_stbd`: advance ratio J | 1.0708 | 1.1416 | - |
+| `prop_stbd`: shaft power (W) | 418.3 | 309.8 | 1.350 |
+| Speed with the shaft pinned and the surge free (m/s) | 6.000000 | 6.000002 | - |
 
 Section drag of each part (N):
 
 | Part | tripped | free | tripped over free |
 |---|---|---|---|
-| `elevator_port` | 4.64 | 4.60 | 1.008 |
-| `elevator_stbd` | 4.64 | 4.60 | 1.008 |
-| `front_foil` | 29.85 | 17.97 | 1.661 |
-| `front_strut_port` | 8.44 | 5.54 | 1.525 |
-| `front_strut_stbd` | 8.44 | 5.54 | 1.525 |
+| `elevator_port` | 4.64 | 4.59 | 1.010 |
+| `elevator_stbd` | 4.64 | 4.59 | 1.010 |
+| `front_foil` | 29.86 | 17.98 | 1.661 |
+| `front_strut_port` | 8.44 | 5.54 | 1.524 |
+| `front_strut_stbd` | 8.44 | 5.54 | 1.524 |
 | `rudder_port` | 6.96 | 5.24 | 1.329 |
 | `rudder_stbd` | 6.96 | 5.24 | 1.329 |
 
@@ -854,11 +854,11 @@ The linear model of the MiniPOC at its trim at 6 m/s (`sim.linear_model`, GPU en
 
 | Setting | Pitch (deg) | Shaft (rev/s) | dT/du (N s/m) | a(u, u) (1/s) | Slow poles | Fast poles |
 |---|---|---|---|---|---|---|
-| none | -2.7278 | 40.48 | -25.73 | -0.5455 | -0.743, +0.303, +0.667 | -38.140, -24.068, -20.001, -18.453, -10.392 |
-| tripped | -2.7504 | 56.06 | -33.36 | -1.0171 | -1.464, +0.553, +0.670 | -38.666, -24.218, -20.670, -18.847, -10.439 |
-| free | -2.7435 | 52.50 | -31.31 | -0.8320 | -1.213, +0.489, +0.668 | -38.516, -24.170, -20.532, -18.712, -10.429 |
+| none | -2.7278 | 40.48 | -25.73 | -0.5455 | -0.743, +0.303, +0.667 | -38.141, -24.067, -20.001, -18.453, -10.392 |
+| tripped | -2.1109 | 55.99 | -33.32 | -0.9756 | -1.475, +0.565, +0.626 | -29.788, -25.366, -21.223, -17.404, -10.038 |
+| free | -2.7068 | 52.50 | -31.31 | -0.8435 | -1.270, +0.548, +0.639 | -39.512, -25.862, -21.253, -19.260, -10.666 |
 
-Reading (measured, no band). With the drag the two real slow poles of the MiniPOC move apart: -0.743, +0.303 with no viscous record, -1.464, +0.553 tripped and -1.213, +0.489 free; the pole of the roll stays near +0.67 (the largest slow pole of each row). The free MiniPOC has two unstable poles in each setting. The thrust slope is steeper at the higher shaft speed of a trim with drag. The cause of the move of the poles with the drag is not measured. With no viscous record, task 11 of the plan 2026-11-27-force-balance measured the cause of the two real poles (a probe outside the repository): the thrust falls with the surge and acts 0.425 m below the body origin; with only the row `force_x` of these slopes the pair stays a damped pair.
+Reading (measured, no band). With the drag the two real slow poles of the MiniPOC move apart: -0.743, +0.303 with no viscous record, -1.475, +0.565 tripped and -1.270, +0.548 free; the pole of the roll stays near +0.67 (the largest slow pole of each row). The free MiniPOC has two unstable poles in each setting. The thrust slope is steeper at the higher shaft speed of a trim with drag. The cause of the move of the poles with the drag is not measured. With no viscous record, task 11 of the plan 2026-11-27-force-balance measured the cause of the two real poles (a probe outside the repository): the thrust falls with the surge and acts 0.425 m below the body origin; with only the row `force_x` of these slopes the pair stays a damped pair.
 
 ## 18. The kitefoil against the towing tank and the RANS
 
@@ -868,7 +868,7 @@ Our model. The frozen typed kitefoil (`tests/data/crafts/kitefoil_typed`, a copy
 
 Limits of the comparison:
 
-- The lift is that of the lattice (no viscous correction of the lift).
+- The lift has the lift factors (part A of the lift corrections design, the default `lift="factors"`), from the tables of each setting: the lift of the two settings differs. There is no stall in the lift.
 - The mast is wet over its full span here (0.896 m in the model; 0.889 m in Table 1 of the paper). In the tank only about 0.698 m of it is wet (`h_c` 9.5 times 0.0735 m); the RANS has a mast of 0.200 m. The columns "mast cut" take the section drag of the mast strips with their point less than that height above the body origin (a cut at the strip point, at the body axes). The cut does not model the free surface.
 - The kitefoil has no junction term: its mast does not meet the wing in the mesh (the leading edge of the mast is 24.7 mm aft of the trailing edge of the wing).
 - The Reynolds number of the tank (2.6e5 to 2.9e5 on the mean chord) is in the laminar-turbulent transition regime; the paper gives the same warning, and the tests have no turbulence stimulator.
@@ -876,73 +876,73 @@ Limits of the comparison:
 
 Lift and drag coefficients. The last column is the cut drag of ours over the drag of the tank (free to tripped).
 
-| alpha (deg) | U (m/s) | CL tank | CL ours | CD tank | CD free | CD tripped | CD free, mast cut | CD tripped, mast cut | cut over tank |
-|---|---|---|---|---|---|---|---|---|---|
-| -5 | 3.5 | -0.1145 +- 0.0057 | -0.2285 | 0.0465 +- 0.0020 | 0.0312 | 0.0511 | 0.0286 | 0.0456 | 0.62 to 0.98 |
-| -5 | 4 | -0.1126 +- 0.0046 | -0.2285 | 0.0446 +- 0.0016 | 0.0300 | 0.0497 | 0.0275 | 0.0444 | 0.62 to 1.00 |
-| -2.5 | 3.5 | 0.1206 +- 0.0058 | 0.0048 | 0.0481 +- 0.0020 | 0.0267 | 0.0473 | 0.0241 | 0.0418 | 0.50 to 0.87 |
-| -2.5 | 4 | 0.1221 +- 0.0047 | 0.0048 | 0.0462 +- 0.0016 | 0.0254 | 0.0460 | 0.0229 | 0.0407 | 0.50 to 0.88 |
-| -1.25 | 3.5 | 0.2415 +- 0.0074 | 0.1209 | 0.0518 +- 0.0020 | 0.0267 | 0.0475 | 0.0242 | 0.0420 | 0.47 to 0.81 |
-| -1.25 | 4 | 0.2407 +- 0.0066 | 0.1209 | 0.0500 +- 0.0017 | 0.0254 | 0.0462 | 0.0230 | 0.0409 | 0.46 to 0.82 |
-| 0 | 4 | 0.3708 +- 0.0091 | 0.2376 | 0.0660 +- 0.0020 | 0.0269 | 0.0478 | 0.0244 | 0.0425 | 0.37 to 0.64 |
-| 0 | 3.5 | 0.3643 +- 0.0096 | 0.2376 | 0.0649 +- 0.0023 | 0.0282 | 0.0492 | 0.0256 | 0.0437 | 0.39 to 0.67 |
-| 1.25 | 3.5 | 0.4793 +- 0.0117 | 0.3551 | 0.0702 +- 0.0023 | 0.0311 | 0.0523 | 0.0286 | 0.0468 | 0.41 to 0.67 |
-| 1.25 | 4 | 0.4791 +- 0.0113 | 0.3551 | 0.0677 +- 0.0020 | 0.0298 | 0.0509 | 0.0274 | 0.0456 | 0.40 to 0.67 |
-| 2.5 | 3.5 | 0.5927 +- 0.0140 | 0.4733 | 0.0818 +- 0.0025 | 0.0356 | 0.0568 | 0.0330 | 0.0513 | 0.40 to 0.63 |
-| 2.5 | 4 | 0.5954 +- 0.0137 | 0.4733 | 0.0792 +- 0.0022 | 0.0343 | 0.0555 | 0.0318 | 0.0502 | 0.40 to 0.63 |
-| 5 | 3.5 | 0.8308 +- 0.0193 | 0.7112 | 0.1116 +- 0.0030 | 0.0496 | 0.0703 | 0.0471 | 0.0648 | 0.42 to 0.58 |
-| 5 | 4 | 0.8426 +- 0.0194 | 0.7112 | 0.1081 +- 0.0028 | 0.0486 | 0.0689 | 0.0461 | 0.0635 | 0.43 to 0.59 |
-| 10 | 3.5 | 1.1505 +- 0.0259 | 1.1906 | 0.2272 +- 0.0053 | 0.1118 | 0.1258 | 0.1092 | 0.1203 | 0.48 to 0.53 |
+| alpha (deg) | U (m/s) | CL tank | CL free | CL tripped | CD tank | CD free | CD tripped | CD free, mast cut | CD tripped, mast cut | cut over tank |
+|---|---|---|---|---|---|---|---|---|---|---|
+| -5 | 3.5 | -0.1145 +- 0.0057 | -0.2515 | -0.2374 | 0.0465 +- 0.0020 | 0.0318 | 0.0508 | 0.0292 | 0.0453 | 0.63 to 0.97 |
+| -5 | 4 | -0.1126 +- 0.0046 | -0.2429 | -0.2377 | 0.0446 +- 0.0016 | 0.0303 | 0.0495 | 0.0279 | 0.0442 | 0.63 to 0.99 |
+| -2.5 | 3.5 | 0.1206 +- 0.0058 | -0.0028 | -0.0078 | 0.0481 +- 0.0020 | 0.0266 | 0.0470 | 0.0240 | 0.0415 | 0.50 to 0.86 |
+| -2.5 | 4 | 0.1221 +- 0.0047 | 0.0002 | -0.0075 | 0.0462 +- 0.0016 | 0.0253 | 0.0457 | 0.0228 | 0.0403 | 0.49 to 0.87 |
+| -1.25 | 3.5 | 0.2415 +- 0.0074 | 0.1210 | 0.1063 | 0.0518 +- 0.0020 | 0.0266 | 0.0471 | 0.0240 | 0.0416 | 0.46 to 0.80 |
+| -1.25 | 4 | 0.2407 +- 0.0066 | 0.1212 | 0.1070 | 0.0500 +- 0.0017 | 0.0253 | 0.0458 | 0.0229 | 0.0404 | 0.46 to 0.81 |
+| 0 | 4 | 0.3708 +- 0.0091 | 0.2427 | 0.2219 | 0.0660 +- 0.0020 | 0.0269 | 0.0473 | 0.0244 | 0.0419 | 0.37 to 0.64 |
+| 0 | 3.5 | 0.3643 +- 0.0096 | 0.2453 | 0.2210 | 0.0649 +- 0.0023 | 0.0282 | 0.0485 | 0.0257 | 0.0431 | 0.40 to 0.66 |
+| 1.25 | 3.5 | 0.4793 +- 0.0117 | 0.3703 | 0.3365 | 0.0702 +- 0.0023 | 0.0315 | 0.0514 | 0.0290 | 0.0459 | 0.41 to 0.65 |
+| 1.25 | 4 | 0.4791 +- 0.0113 | 0.3649 | 0.3377 | 0.0677 +- 0.0020 | 0.0301 | 0.0502 | 0.0276 | 0.0448 | 0.41 to 0.66 |
+| 2.5 | 3.5 | 0.5927 +- 0.0140 | 0.4960 | 0.4527 | 0.0818 +- 0.0025 | 0.0365 | 0.0557 | 0.0339 | 0.0502 | 0.41 to 0.61 |
+| 2.5 | 4 | 0.5954 +- 0.0137 | 0.4878 | 0.4542 | 0.0792 +- 0.0022 | 0.0348 | 0.0545 | 0.0324 | 0.0491 | 0.41 to 0.62 |
+| 5 | 3.5 | 0.8308 +- 0.0193 | 0.7484 | 0.6865 | 0.1116 +- 0.0030 | 0.0524 | 0.0685 | 0.0499 | 0.0630 | 0.45 to 0.56 |
+| 5 | 4 | 0.8426 +- 0.0194 | 0.7348 | 0.6887 | 0.1081 +- 0.0028 | 0.0503 | 0.0672 | 0.0478 | 0.0619 | 0.44 to 0.57 |
+| 10 | 3.5 | 1.1505 +- 0.0259 | 1.2561 | 1.1580 | 0.2272 +- 0.0053 | 0.1233 | 0.1192 | 0.1208 | 0.1137 | 0.53 to 0.50 |
 
 Drag coefficient of each term, tripped (the column "mast below" is the part of the mast drag of the strips less than 0.698 m above the body origin):
 
 | alpha (deg) | U (m/s) | induced | front wing | stabiliser | mast | mast below | fuselage | Re |
 |---|---|---|---|---|---|---|---|---|
-| -5 | 3.5 | 0.00555 | 0.01296 | 0.00523 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
-| -5 | 4 | 0.00555 | 0.01255 | 0.00505 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
-| -2.5 | 3.5 | 0.00201 | 0.01289 | 0.00508 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
-| -2.5 | 4 | 0.00201 | 0.01250 | 0.00491 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
-| -1.25 | 3.5 | 0.00216 | 0.01300 | 0.00503 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
-| -1.25 | 4 | 0.00216 | 0.01260 | 0.00486 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
-| 0 | 4 | 0.00366 | 0.01279 | 0.00482 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
-| 0 | 3.5 | 0.00366 | 0.01318 | 0.00498 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
-| 1.25 | 3.5 | 0.00653 | 0.01345 | 0.00494 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
-| 1.25 | 4 | 0.00653 | 0.01304 | 0.00478 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
-| 2.5 | 3.5 | 0.01078 | 0.01380 | 0.00492 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
-| 2.5 | 4 | 0.01078 | 0.01338 | 0.00475 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
-| 5 | 3.5 | 0.02327 | 0.01476 | 0.00491 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
-| 5 | 4 | 0.02327 | 0.01429 | 0.00474 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
-| 10 | 3.5 | 0.06380 | 0.02889 | 0.00577 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
+| -5 | 3.5 | 0.00530 | 0.01299 | 0.00518 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
+| -5 | 4 | 0.00533 | 0.01258 | 0.00501 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
+| -2.5 | 3.5 | 0.00171 | 0.01288 | 0.00505 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
+| -2.5 | 4 | 0.00173 | 0.01249 | 0.00489 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
+| -1.25 | 3.5 | 0.00176 | 0.01296 | 0.00500 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
+| -1.25 | 4 | 0.00178 | 0.01257 | 0.00484 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
+| 0 | 4 | 0.00314 | 0.01274 | 0.00480 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
+| 0 | 3.5 | 0.00311 | 0.01313 | 0.00496 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
+| 1.25 | 3.5 | 0.00579 | 0.01337 | 0.00493 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
+| 1.25 | 4 | 0.00584 | 0.01297 | 0.00477 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
+| 2.5 | 3.5 | 0.00978 | 0.01369 | 0.00491 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
+| 2.5 | 4 | 0.00985 | 0.01328 | 0.00475 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
+| 5 | 3.5 | 0.02164 | 0.01458 | 0.00491 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
+| 5 | 4 | 0.02178 | 0.01413 | 0.00475 | 0.02377 | 0.01843 | 0.00281 | 2.93e+05 |
+| 10 | 3.5 | 0.06037 | 0.02564 | 0.00585 | 0.02444 | 0.01896 | 0.00289 | 2.56e+05 |
 
 Drag coefficient of each term, free (the column "mast below" is the part of the mast drag of the strips less than 0.698 m above the body origin):
 
 | alpha (deg) | U (m/s) | induced | front wing | stabiliser | mast | mast below | fuselage | Re |
 |---|---|---|---|---|---|---|---|---|
-| -5 | 3.5 | 0.00555 | 0.00836 | 0.00313 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
-| -5 | 4 | 0.00555 | 0.00794 | 0.00291 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
-| -2.5 | 3.5 | 0.00201 | 0.00745 | 0.00309 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
-| -2.5 | 4 | 0.00201 | 0.00693 | 0.00285 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
-| -1.25 | 3.5 | 0.00216 | 0.00731 | 0.00309 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
-| -1.25 | 4 | 0.00216 | 0.00683 | 0.00284 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
-| 0 | 4 | 0.00366 | 0.00680 | 0.00285 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
-| 0 | 3.5 | 0.00366 | 0.00726 | 0.00311 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
-| 1.25 | 3.5 | 0.00653 | 0.00732 | 0.00313 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
-| 1.25 | 4 | 0.00653 | 0.00686 | 0.00286 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
-| 2.5 | 3.5 | 0.01078 | 0.00748 | 0.00317 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
-| 2.5 | 4 | 0.01078 | 0.00704 | 0.00290 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
-| 5 | 3.5 | 0.02327 | 0.00897 | 0.00327 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
-| 5 | 4 | 0.02327 | 0.00870 | 0.00303 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
-| 10 | 3.5 | 0.06380 | 0.02938 | 0.00444 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
+| -5 | 3.5 | 0.00594 | 0.00857 | 0.00315 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
+| -5 | 4 | 0.00577 | 0.00807 | 0.00292 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
+| -2.5 | 3.5 | 0.00187 | 0.00747 | 0.00309 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
+| -2.5 | 4 | 0.00191 | 0.00695 | 0.00285 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
+| -1.25 | 3.5 | 0.00203 | 0.00731 | 0.00309 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
+| -1.25 | 4 | 0.00207 | 0.00683 | 0.00284 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
+| 0 | 4 | 0.00368 | 0.00680 | 0.00285 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
+| 0 | 3.5 | 0.00370 | 0.00726 | 0.00312 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
+| 1.25 | 3.5 | 0.00691 | 0.00733 | 0.00315 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
+| 1.25 | 4 | 0.00677 | 0.00687 | 0.00287 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
+| 2.5 | 3.5 | 0.01165 | 0.00750 | 0.00319 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
+| 2.5 | 4 | 0.01132 | 0.00705 | 0.00291 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
+| 5 | 3.5 | 0.02559 | 0.00938 | 0.00332 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
+| 5 | 4 | 0.02470 | 0.00892 | 0.00307 | 0.01126 | 0.00881 | 0.00230 | 2.93e+05 |
+| 10 | 3.5 | 0.07078 | 0.03245 | 0.00595 | 0.01183 | 0.00928 | 0.00231 | 2.56e+05 |
 
 Against the RANS at 10 m/s and 0 deg (the values of the RANS are read from Fig. 14):
 
 | Quantity | RANS | ours free | ours tripped | Note |
 |---|---|---|---|---|
-| Total drag | 0.02594 | 0.02161 | 0.04065 | ours: the mast over its full span |
-| Total drag, the mast cut at 0.200 m | 0.02594 | 0.01394 | 0.02347 | ours: the mast strips less than 0.200 m above the body origin |
-| Pressure (RANS) and induced (ours) | 0.00942 | 0.00366 | 0.00366 | the RANS pressure drag has the induced drag and the form drag |
-| Potential (Apame) and induced (ours) | 0.00618 | 0.00366 | 0.00366 | the same kind of drag |
-| Friction (RANS); section and fuselage, mast cut (ours) | 0.01583 +- 0.00069 | 0.01028 | 0.01981 | ours has the form drag of the sections in it |
+| Total drag | 0.02594 | 0.02157 | 0.04027 | ours: the mast over its full span |
+| Total drag, the mast cut at 0.200 m | 0.02594 | 0.01390 | 0.02310 | ours: the mast strips less than 0.200 m above the body origin |
+| Pressure (RANS) and induced (ours) | 0.00942 | 0.00362 | 0.00332 | the RANS pressure drag has the induced drag and the form drag |
+| Potential (Apame) and induced (ours) | 0.00618 | 0.00362 | 0.00332 | the same kind of drag |
+| Friction (RANS); section and fuselage, mast cut (ours) | 0.01583 +- 0.00069 | 0.01028 | 0.01978 | ours has the form drag of the sections in it |
 | Reynolds number on 0.0735 m | 1e+06 | 7.33e+05 | 7.33e+05 | the RANS does not state its fluid |
 
 NeuralFoil confidence of the kitefoil tables (the build notes; the smallest value of each table over its branch, the range over the tables of a part; the flap angle of the smallest value; the value at the flap node nearest 0; the cells of a tripped table with a sweep that does not reach the stall at the high end):
@@ -955,10 +955,9 @@ NeuralFoil confidence of the kitefoil tables (the build notes; the smallest valu
 
 Health lines of the cases other than the build notes (the stall line):
 
-- tripped at 10 deg and 3.5 m/s: front_wing, strips 0, 15: lift coefficient 1.21 is outside the range of the section table, limit 1.17.
-- free at 10 deg and 3.5 m/s: front_wing, strips 0, 1, 14, 15: lift coefficient 1.21 is outside the range of the section table, limit 1.15.
+- free at 10 deg and 3.5 m/s: front_wing, strips 0, 1, 2, 13, 14, 15: lift coefficient 1.36 is outside the range of the section table, limit 1.15.
 
-Reading (measured, no band). The lift coefficient of the lattice is -0.133 to +0.040 from the tank. The cut drag of ours is 0.37 to 0.62 (free) and 0.53 to 1.00 (tripped) of the tank drag. Against the RANS the drag with the mast cut at 0.200 m is 0.54 (free) and 0.90 (tripped) of the RANS total. The causes of the differences are not examined.
+Reading (measured, no band). The lift coefficient of ours is -0.137 to +0.106 (free) and -0.154 to +0.008 (tripped) from the tank. The cut drag of ours is 0.37 to 0.63 (free) and 0.50 to 0.99 (tripped) of the tank drag. Against the RANS the drag with the mast cut at 0.200 m is 0.54 (free) and 0.89 (tripped) of the RANS total. The causes of the differences are not examined.
 
 ## 19. The step time with the terms of design 19.36
 

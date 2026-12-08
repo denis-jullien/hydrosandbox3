@@ -2,8 +2,13 @@
 (`silverstein1940`), a record with no band. The crafts, the measured points and the solve are in
 `flap_hinge_tails.py`; the record is `docs/validation/flap_hinge.md`.
 
-The test pins the computed slopes of 2026-12-06 within 2 %, so that a later change of the code
-shows here. It is not a band against the measurement: the owner sets that band after he reads
+The test pins the computed slopes within 2 %, so that a later change of the code shows here.
+The pins of 2026-12-06 had the lift of the lattice. Since 2026-12-08 the solve has the lift
+factors of the default `lift="factors"` (the simulator path; ruling R11 of the lift
+corrections), and the pins of tails 11, 13 and 14 are those of that solve. Old to new: tail 11
+section -0.00454 to -0.004727 (+4.1 %) and -0.00352 to -0.003572 (+1.5 %), lattice -0.012361 to
+-0.010379 (-16.0 %) and -0.012398 to -0.010379 (-16.3 %), marked at incidence 10 1 to 0; tails 13
+and 14 within 1.3 %. Tail 4 has no table, so no lift factors: no change. It is not a band against the measurement: the owner sets that band after he reads
 the record. Tails 4 and 11 are the tails of the plan; tails 13 and 14 were added in the build
 (the plan's tails 2 and 8 have a balance). Tail 4 has the lattice value only: XFOIL gives no
 usable table for its section, so no table is kept (the record says why).
@@ -34,29 +39,30 @@ PIN = 0.02
 
 PINNED: dict[int, dict[str, dict[float, float] | None]] = {
     4: {"section": None, "unmarked": None, "lattice": {0.0: -0.011922, 10.0: -0.011993}},
-    11: {"section": {0.0: -0.00454, 10.0: -0.00352}, "unmarked": {0.0: -0.00454, 10.0: -0.003609},
-         "lattice": {0.0: -0.012361, 10.0: -0.012398}},
-    13: {"section": {0.0: -0.011611, 10.0: -0.010757},
-         "unmarked": {0.0: -0.011604, 10.0: -0.011134},
-         "lattice": {0.0: -0.01221, 10.0: -0.012268}},
-    14: {"section": {0.0: -0.012492, 10.0: -0.010899},
-         "unmarked": {0.0: -0.011708, 10.0: -0.011196},
-         "lattice": {0.0: -0.01135, 10.0: -0.011434}},
+    11: {"section": {0.0: -0.004727, 10.0: -0.003572},
+         "unmarked": {0.0: -0.004727, 10.0: -0.003572},
+         "lattice": {0.0: -0.010379, 10.0: -0.010379}},
+    13: {"section": {0.0: -0.011646, 10.0: -0.010785},
+         "unmarked": {0.0: -0.01164, 10.0: -0.011165},
+         "lattice": {0.0: -0.012357, 10.0: -0.012416}},
+    14: {"section": {0.0: -0.01248, 10.0: -0.010896},
+         "unmarked": {0.0: -0.011693, 10.0: -0.011195},
+         "lattice": {0.0: -0.011318, 10.0: -0.011397}},
 }
 """`C_he` of the craft per degree, the least-squares slope over `SLOPE_DEG` at incidence 0 and
 10 deg (`flap_hinge_tails.summary`): the section value of all points, of the points with no flag
 `outside` only ("unmarked"), and the lattice value."""
 
 OUTSIDE: dict[int, dict[float, int]] = {
-    4: {0.0: 0, 10.0: 0}, 11: {0.0: 0, 10.0: 1}, 13: {0.0: 2, 10.0: 3}, 14: {0.0: 4, 10.0: 4},
+    4: {0.0: 0, 10.0: 0}, 11: {0.0: 0, 10.0: 0}, 13: {0.0: 2, 10.0: 3}, 14: {0.0: 4, 10.0: 4},
 }
 """The count of the points of `SLOPE_DEG` whose section reading has the flag `outside` (each cell
 that the reading uses is tested at its own ends). Tail 4 has no section table: 0."""
 
 UNMARKED_RATIO: dict[int, dict[float, tuple[float, float]]] = {
-    11: {0.0: (0.4472, 8.0), 10.0: (0.3509, 6.0)},
-    13: {0.0: (1.122, 4.0), 10.0: (1.0973, 2.0)},
-    14: {0.0: (1.2033, 0.0), 10.0: (1.1058, 0.0)},
+    11: {0.0: (0.4657, 8.0), 10.0: (0.3509, 8.0)},
+    13: {0.0: (1.1254, 4.0), 10.0: (1.1003, 2.0)},
+    14: {0.0: (1.2017, 0.0), 10.0: (1.1057, 0.0)},
 }
 """The ratio of the slope of the unmarked points to the measured slope over the same angles, and
 the last angle of that window (the window starts at -8 deg), at incidence 0 and 10 deg."""

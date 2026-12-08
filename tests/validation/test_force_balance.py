@@ -168,8 +168,14 @@ def test_the_kitefoil_record_is_finite_and_has_the_two_settings():
             assert case["cd"] == pytest.approx(terms, rel=1e-9)
             assert 0.0 < case["cd_mast_wet"] < case["cd_section"]["mast"]
     for tripped, free in zip(item["tripped"]["tank"], item["free"]["tank"], strict=True):
-        assert tripped["cl"] == pytest.approx(free["cl"], rel=1e-12)  # the lift of the lattice
-        assert tripped["cd"] > free["cd"]
+        # The lift factors (the default `lift="factors"`) come from the tables of the setting
+        # (decision D2 of the lift corrections): the lift of the two settings differs. With the
+        # lift of the lattice it was the same.
+        assert tripped["cl"] != pytest.approx(free["cl"], rel=1e-6)
+        # The section drag of the tripped setting is the larger. The total is not compared any
+        # more: with the lift factors the free lift is higher (at 10 deg 1.256 against 1.158),
+        # and its induced drag makes the free total the larger there (0.1233 against 0.1192).
+        assert sum(tripped["cd_section"].values()) > sum(free["cd_section"].values())
 
 
 def test_the_record_of_the_step_times_has_each_case():
@@ -193,7 +199,7 @@ def test_the_page_has_the_sections_of_items_17_to_19():
                   "## 18. The kitefoil against the towing tank and the RANS",
                   "## 19. The step time with the terms of design 19.36"):
         assert title in text
-    for words in ("This is a comparison with no band", "The lift is that of the lattice",
+    for words in ("This is a comparison with no band", "The lift has the lift factors",
                   "The mast is wet over its full span here", "The kitefoil has no junction term",
                   "laminar-turbulent transition regime", "The confidence of NeuralFoil is low"):
         assert words in text

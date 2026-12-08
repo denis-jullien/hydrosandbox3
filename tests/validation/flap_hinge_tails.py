@@ -26,8 +26,9 @@ Table I on the chord of the craft, and the density 1.225 kg/m3 (the report does 
 `C_he` does not depend on it).
 
 The solve: the steady captive solve of the reference engine (`simulator.captive_solve`) with the
-section tables of `data/flap_hinge/tail<N>` (tripped setting), at the incidence and the flap
-angle of each point. The tunnel holds the tail at a fixed incidence; a flight step cannot. The
+section tables of `data/flap_hinge/tail<N>` (tripped setting) and their lift tables (the lift
+factors of the default `lift="factors"`, as in the simulator; since 2026-12-08), at the
+incidence and the flap angle of each point. The tunnel holds the tail at a fixed incidence; a flight step cannot. The
 two values are `flap_section_moments` (the section value of `FlapLoad.section_nm`) and
 `Loads.flap_moment_nm` (the lattice value of `FlapLoad.lattice_nm`). Each is made a coefficient
 with the elevator of the craft: `C_he = M / (q c_e^2 b)`, `c_e` the flap chord, `b` the span.
@@ -50,6 +51,7 @@ from hydrosandbox.sim.simulator import captive_solve, largest_span_m
 from hydrosandbox.solver.drag_tables import StripTables, strip_tables
 from hydrosandbox.solver.hinge import FlapTables, flap_section_moments, flap_tables
 from hydrosandbox.solver.layout import Layout, layout
+from hydrosandbox.solver.lift_tables import StripLift, strip_lift
 
 DATA = Path(__file__).parent / "data" / "flap_hinge"
 INCH_M = 0.0254
@@ -308,20 +310,35 @@ class Point:
     outside: bool
 
 
+@dataclass(frozen=True)
+class _Setup:
+    """The layout, the solve, the tables of the strips, the lift tables of the strips and the
+    tables of the flap (each None with no section table), and the span of one tail."""
+
+    lay: Layout
+    solve: hs.Solve
+    strips: StripTables | None
+    lift: StripLift | None
+    flaps: FlapTables | None
+    span_m: float
+
+
 @functools.cache
-def _setup(number: int) -> tuple[Layout, hs.Solve, StripTables | None, FlapTables | None, float]:
-    """The layout, the solve, the tables of the strips and of the flap (None with no section
-    table) and the span of tail `number` (one time for each tail)."""
+def _setup(number: int) -> _Setup:
+    """The setup of tail `number` (one time for each tail). The lift tables are those that the
+    simulator makes (`strip_lift`, the lift of `solve.lift`, default `"factors"`): the check is
+    of the hinge load that the simulator gives (ruling R11 of the lift corrections)."""
     tail = TAILS[number]
     tables = tables_of(tail)
     body, solve = craft(tail, tables)
     lay = layout(body, hs.mesh(body, solve))
     if tables is None:
-        return lay, solve, None, None, largest_span_m(lay)
+        return _Setup(lay, solve, None, None, None, largest_span_m(lay))
     strips, _ = strip_tables(body, lay, solve)
+    lift, _ = strip_lift(body, lay, solve, strips)
     flaps = flap_tables(body, lay, solve)
     assert flaps is not None
-    return lay, solve, strips, flaps, largest_span_m(lay)
+    return _Setup(lay, solve, strips, lift, flaps, largest_span_m(lay))
 
 
 def point(number: int, alpha_deg: float, delta_deg: float) -> Point:
@@ -329,12 +346,14 @@ def point(number: int, alpha_deg: float, delta_deg: float) -> Point:
     `delta_deg`: the body moves forward at the test speed, the onset comes from below at a
     positive incidence (body axes forward, starboard, down)."""
     tail = TAILS[number]
-    lay, solve, strips, flaps, span = _setup(number)
+    setup = _setup(number)
+    lay, solve, flaps = setup.lay, setup.solve, setup.flaps
     alpha, delta = math.radians(alpha_deg), math.radians(delta_deg)
     speed = tail.speed_ms
     nu = np.array([speed * math.cos(alpha), 0.0, speed * math.sin(alpha), 0.0, 0.0, 0.0])
     angles = {lay.flap_signals[0]: delta}
-    result = captive_solve(lay, solve, nu, angles, span, tables=strips)
+    result = captive_solve(lay, solve, nu, angles, setup.span_m, tables=setup.strips,
+                           lift=setup.lift)
     scale = 0.5 * solve.density_kgm3 * speed**2 * (tail.flap_ratio * tail.chord_m) ** 2 * tail.span_m
     lattice = float(result.loads.flap_moment_nm[0]) / scale
     if flaps is None:

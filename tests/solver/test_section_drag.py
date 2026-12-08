@@ -191,6 +191,9 @@ def test_the_point_of_the_force_gives_the_moment(boat):
     angles = {vessel.thing("rake", hs.Joint).angle: 0.05, vessel.thing("flap_port", hs.Flap).angle: 0.1}
     nu = np.array([6.0, 0.3, 0.2, 0.0, 0.0, 0.2])
     tables = sim._strip_tables
+    # No `lift`: the lift of the lattice (ruling R11 of the lift corrections). This test checks
+    # the point of the section drag and its read at `strip_cl`, not the lift. The simulator
+    # passes its lift factors; the drag read at `strip_cl` is the same function with them.
     solved = captive_solve(lay, sim.solve, nu, angles, largest_span_m(lay), tables=tables)
     drag = _present(solved.drag)
     point = lay.geometry(angles).strip_point

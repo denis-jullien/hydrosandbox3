@@ -90,3 +90,15 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - ruling: K1 and H3 of the step-time design (wake sum by segment, exact; host arithmetic, same bits in its own check): last bits of the Warp flow; largest change rel 5.3e-05 of the largest value of its group (user_boat sim/warp/advance/step1/joint_load/pitch/flow_nm), Jacobian matrix rel 2.7e-05, sorted eigenvalues abs 1.3e-04, part loads abs 5.5e-04 N; near-zero values: lateral loads of a symmetric craft up to 3.2e-07 N m abs, trim residual rows up to 3.1e-04 N abs; the Jacobian spread (the matrix at h minus the matrix at 2 h) up to rel 1.1, the settle step counts by 1 to 14 steps; record docs/validation/step_time.md; Denis 2026-12-07 route a
 - note (2026-12-08, written by hand after the change): the first text of the ruling line gave 3.2e-07 abs for the trim residual rows too; they change by up to 3.1e-04 N (mass_on_joint `sim/warp/trim/row/force_z`, old value 4.1e-04 N)
 - note (2026-12-08, written after the change by the fix wave of the final review): the digest lines were not written by the change; the fix wave computed them with `update.digest` from `typed_crafts.json` of commit ae9c327 (no change of the file since then)
+
+## 2026-12-08: hard_part, reference_boat, saved_kitefoil, saved_minipoc, user_boat
+
+- kind: change
+- prefixes: `captive/tables`, `sim/result`, `sim/warp`
+- keys changed: 633
+- digest hard_part: f5145518b75e12eb858bee3780ac4ab422fb4afddfec7b894aad1a518df012f1
+- digest reference_boat: f0a31e90a1bc78a12dde850df937c62ef44b431d829bb952e68ffccaed313f7c
+- digest saved_kitefoil: 47056cbc1a76c0d0a8dd96882a860bad92398c68399d4fcdd67a2bff3238d438
+- digest saved_minipoc: 145252dccf5ef67ca238fca87192843b56c682a8f4a585d1ed597bbbfc199747
+- digest user_boat: 751a45820c1b342465040c33f74d980307236b5425b2a7500f24dcb51e823258
+- ruling: lift corrections design D1: lift=factors default with tables (part A, Denis 2026-12-08; the adapter passes lift as the simulator does, ruling R10 of its plan); keys changed: reference_boat 87, user_boat 13, saved_minipoc 511 (138 reference engine, 373 sim/warp/viscous), saved_kitefoil 12, hard_part 10; no craft with no tables changes and the reference flight of reference_boat does not change; MiniPOC Warp viscous trim: pitch -2.750 -> -2.111 deg, rake 1.963 -> 1.550 deg, shaft 56.06 -> 55.99 rev/s, steps 329 -> 322; the other keys are array digests; prefix sim/warp, not sim/warp/viscous, so that the digest of saved_minipoc also covers the keys of the step-time change

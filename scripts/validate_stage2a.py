@@ -5034,7 +5034,8 @@ def _force_balance_trim_section(record: dict[str, Any]) -> list[str]:
          "same values."),
         "",
         ("Conditions. The craft of `tests/trim_craft.py` on the GPU engine (fp32), the defaults "
-         "of `hs.Solve` (the free wake is on), density 1025 kg/m^3, viscosity 1.189e-6 m^2/s. "
+         "of `hs.Solve` (the free wake is on; with the tables, the lift factors of the default "
+         "`lift=\"factors\"`), density 1025 kg/m^3, viscosity 1.189e-6 m^2/s. "
          "The propelled boat is the reference boat with the cubics of "
          "`tests/sim/test_propulsion.py` on its propeller and the tables of "
          "`tests/data/tables/boat`; the unknowns are the pitch, the rake command and the shaft "
@@ -5102,6 +5103,7 @@ def _kitefoil_rows(item: dict[str, Any], tank: dict[str, Any]) -> list[list[str]
                for case in (free, tripped)]
         rows.append([f"{row['alpha_deg']:g}", f"{row['speed_ms']:g}",
                      f"{row['cl']:.4f} +- {row['u_cl']:.4f}", f"{free['cl']:.4f}",
+                     f"{tripped['cl']:.4f}",
                      f"{row['cd']:.4f} +- {row['u_cd']:.4f}", f"{free['cd']:.4f}",
                      f"{tripped['cd']:.4f}", f"{cut[0]:.4f}", f"{cut[1]:.4f}",
                      f"{cut[0] / row['cd']:.2f} to {cut[1] / row['cd']:.2f}"])
@@ -5196,7 +5198,9 @@ def _kitefoil_drag_section(record: dict[str, Any]) -> list[str]:
         "",
         "Limits of the comparison:",
         "",
-        "- The lift is that of the lattice (no viscous correction of the lift).",
+        ("- The lift has the lift factors (part A of the lift corrections design, the default "
+         "`lift=\"factors\"`), from the tables of each setting: the lift of the two settings "
+         "differs. There is no stall in the lift."),
         (f"- The mast is wet over its full span here ({item['free']['mast_span_m']:.3f} m in "
          "the model; 0.889 m in Table 1 of the paper). In the tank only about "
          f"{wet_m:.3f} m of it is wet (`h_c` 9.5 times 0.0735 m); the RANS has a mast of "
@@ -5214,7 +5218,8 @@ def _kitefoil_drag_section(record: dict[str, Any]) -> list[str]:
         ("Lift and drag coefficients. The last column is the cut drag of ours over the drag of "
          "the tank (free to tripped)."),
         "",
-        *_table(("alpha (deg)", "U (m/s)", "CL tank", "CL ours", "CD tank", "CD free",
+        *_table(("alpha (deg)", "U (m/s)", "CL tank", "CL free", "CL tripped", "CD tank",
+                 "CD free",
                  "CD tripped", "CD free, mast cut", "CD tripped, mast cut", "cut over tank"),
                 _kitefoil_rows(item, tank)),
         "",
@@ -5242,7 +5247,7 @@ def _kitefoil_drag_section(record: dict[str, Any]) -> list[str]:
         "",
         *([f"- {line}." for line in stall] or ["- none."]),
         "",
-        ("Reading (measured, no band). The lift coefficient of the lattice is "
+        ("Reading (measured, no band). The lift coefficient of ours is "
          f"{_kitefoil_cl_text(item, tank)} from the tank. The cut drag of ours is "
          f"{_kitefoil_cd_text(item, tank)} of the tank drag. Against the RANS the drag with "
          f"the mast cut at 0.200 m is {cut_rans[0]:.2f} (free) and {cut_rans[1]:.2f} "
@@ -5252,8 +5257,10 @@ def _kitefoil_drag_section(record: dict[str, Any]) -> list[str]:
 
 
 def _kitefoil_cl_text(item: dict[str, Any], tank: dict[str, Any]) -> str:
-    differences = [item["free"]["tank"][k]["cl"] - row["cl"] for k, row in enumerate(tank["rows"])]
-    return f"{min(differences):+.3f} to {max(differences):+.3f}"
+    differences = {s: [item[s]["tank"][k]["cl"] - row["cl"] for k, row in enumerate(tank["rows"])]
+                   for s in TRANSITIONS}
+    return (f"{min(differences['free']):+.3f} to {max(differences['free']):+.3f} (free) and "
+            f"{min(differences['tripped']):+.3f} to {max(differences['tripped']):+.3f} (tripped)")
 
 
 def _kitefoil_cd_text(item: dict[str, Any], tank: dict[str, Any]) -> str:

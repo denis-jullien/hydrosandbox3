@@ -10,6 +10,13 @@ toward the lower side). `section_nm` is the value from the section tables (XFOIL
 setting, read with the lift coefficient of the lattice). `lattice_nm` is the moment of the
 lattice ring forces behind the hinge (a check value, inviscid).
 
+*Since 2026-12-08* the lift of a craft with tables has the lift factors (the lift corrections
+design, part A, the default `lift="factors"`). The solve of check 3 now has them too, as the
+simulator. The two values are then read with the corrected lift, and `lattice_nm` is the moment
+of the corrected ring forces. The section "Check 3 since the lift factors (2026-12-08)" gives the
+new values. The other values of check 3 in this record are those of 2026-12-06, with the lift of
+the lattice.
+
 ## The results in short
 
 1. **Check 3, the tails of NACA Report 688.** Four tails with no balance: 4, 11, 13 and 14.
@@ -216,6 +223,46 @@ tail out.
   (tail 4 at 0: 2.04 to 1.99; 11: 1.22 to 1.19; 13: 1.18 to 1.15 and 1.27 to 1.24; 14: 1.11 to 1.09) and
   each section ratio moves by 0.3 % or less. With 48 strips each ratio moves by 0.8 % or less.
   The tables do not depend on the mesh.
+
+### Check 3 since the lift factors (2026-12-08)
+
+The solve has the lift factors of the default `lift="factors"` (ruling R11 of the lift
+corrections). Commit of the run: the branch `lift-corrections` after 838fac9. The ratios to the
+measured slope, as in "The results in short":
+
+| Tail | Incidence 0: all, unmarked, lattice | Incidence 10: all, unmarked, lattice |
+|---|---|---|
+| 4 | none, none, 2.04 | none, none, 1.86 |
+| 11 | 0.47, 0.47 (-8..+8), 1.02 | 0.35, 0.35 (-8..+8), 1.02 |
+| 13 | 1.13, 1.13 (-8..+4), 1.20 | 1.11, 1.10 (-8..+2), 1.28 |
+| 14 | 1.22, 1.20 (-8..0), 1.11 | 0.94, 1.11 (-8..0), 0.98 |
+
+The change with the incidence (as in "The change with the incidence"):
+
+| Tail | Kind | Window, deg | Measured | Computed | Ratio |
+|---|---|---|---|---|---|
+| 4 | lattice | -8..+8 less -2, 0 | -0.0158 | -0.0532 | 3.37 |
+| 11 | section, all | -8..+8 | -0.0384 | +0.0007 | -0.02 |
+| 11 | section, unmarked | -8..+8 | -0.0384 | +0.0007 | -0.02 |
+| 11 | lattice | -8..+8 | -0.0384 | -0.0552 | 1.44 |
+| 13 | section, all | -8..+8 | -0.0438 | -0.0380 | 0.87 |
+| 13 | section, unmarked | -8..+2 | -0.0460 | -0.0393 | 0.85 |
+| 13 | lattice | -8..+8 | -0.0438 | -0.0487 | 1.11 |
+| 14 | section, all | -8..+8 | -0.0558 | -0.0536 | 0.96 |
+| 14 | section, unmarked | -8..0 | -0.0512 | -0.0596 | 1.16 |
+| 14 | lattice | -8..+8 | -0.0558 | -0.0640 | 1.15 |
+
+What changes:
+
+- Tail 11 (Goettingen 409, 12.7 %): the lattice slope falls by 16 % (ratio 1.22 to 1.02). The
+  section slope grows by 4.1 % at incidence 0 and 1.5 % at 10 (ratio 0.45 to 0.47; 0.35 stays).
+  At incidence 10 no point is marked now (1 before), so the unmarked window is -8 to +8 deg.
+  The section value still fails on this tail (result 4).
+- Tails 13 and 14: each slope changes by 1.3 % or less.
+- Tail 4 has no table, so no lift factors: no change.
+
+The whole curves: `PYTHONPATH=tests pixi run python -m validation.flap_hinge_tails` gives them
+with the lift factors; the curves below are those of 2026-12-06.
 
 ### The form of the solve
 
@@ -483,6 +530,8 @@ has the flag `outside` (result 6). `-`: no value.
   angle.
 - The section value is read with the lift coefficient of the lattice. The lattice has no viscous
   loss of flap lift, so on a flap it reads the table at a lift that is a little high.
+  *Since 2026-12-08* it is read with the corrected lift of the lift factors (see "Check 3 since
+  the lift factors").
 - A reading outside the hinge branch takes the end value of the branch. The `*` marks of the
   curves show where; there the section value is not a result.
 - The measured points have an uncertainty of about +-0.003 of reading. The report: "the

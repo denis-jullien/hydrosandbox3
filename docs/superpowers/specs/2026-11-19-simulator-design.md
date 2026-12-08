@@ -422,6 +422,13 @@ measured.
   (`savinoa_unknown` eq. 1.32–1.35; `kontogiannis2021` eq. 9). This corrects lift slope,
   zero-lift angle and flap effectiveness, because the tables have a flap axis. A one-pass rule
   does not: in attached flow it returns the inviscid lift.
+  *Amended by 19.37 (2026-12-08).* The lift has two parts (lift corrections design, approach C).
+  Part A is the default with tables (`lift="factors"`): factors from the linear fit of each
+  table (`walree1999` eq. 2.86 to 2.88) change the lattice to the viscous lift slope, zero-lift
+  angle and flap efficiency, with no extra solve. Part A does not read the table at the
+  incidence of the lattice, so the sentence above does not apply to it. Part B
+  (`lift="coupled"`) is the iterated coupling of this item (`kontogiannis2021` eq. 9), 2 passes
+  for each step, behind a switch.
 - **Drag:** profile drag from the table, read by the local lift coefficient
   (`alvarez2024a` §II.D.3).
 - **Tables:** incidence, Reynolds number, flap angle. NeuralFoil first; tables from 2-D RANS are
@@ -7496,7 +7503,8 @@ The config does not know the vessel: the tables are matched to the parts by the 
 identity when the simulator is built. The document of the config holds, for each table, its
 hash, its section identity and its tool settings, not its arrays; so the record is in the
 identity of the config. The default of the setting is `"tripped"`: a call of this design, for
-Denis to check.
+Denis to check. *Closed by 19.37 (2026-12-08):* Denis kept `"tripped"` (decision D2 of the lift
+corrections design); the lift tables use the same setting.
 The reasons: a craft at sea has no clean laminar flow; the free tables gave 12 to 40 % too
 little total drag on a T-foil in a tank at 5.5e5 (`patterson2022`, with XFOIL tables); the
 free tables of `hydrosandbox2` gave 0.58 to 0.76 of the friction of the RANS of
@@ -7582,7 +7590,10 @@ is tuned to pass.
 - The lift is that of the lattice. The drag is read at the lift coefficient of the lattice,
   which is too high where a flap or the camber gives the lift (an estimate of 20 to 45 % for
   a flap from the factors of `walree1999` for another section). The effect on the drag is of
-  the second order near the least drag and is not measured.
+  the second order near the least drag and is not measured. *Amended by 19.37 (2026-12-08):*
+  with the tables on, the lift now has the lift factors (part A, the default `lift="factors"`),
+  and the drag is read at the corrected lift coefficient. `lift="lattice"` gives the lift of
+  this text.
 - The jet of each MiniPOC propeller meets the inner fifth of an elevator. It changes the load
   of the aft foil, which is the main interest of Denis. Sources for a later model:
   `molland2007` (a rudder in a propeller race), `alvarez2024a` (a propeller wake on a lattice
@@ -7827,7 +7838,8 @@ fix wave, scratch folder `~/claude-scratch/2026-11-27/force-balance/fix-wave/`).
 *Waits for Denis.*
 
 1. The default setting is "tripped": a call of this design. Tripped over free at the trim is
-   1.435 (MiniPOC) and 1.907 (boat).
+   1.435 (MiniPOC) and 1.907 (boat). *Closed by 19.37 (2026-12-08):* Denis kept "tripped"
+   (decision D2 of the lift corrections design).
 2. The section drag is computed in the two engines (a call of this design). Measured: the
    flow step of the MiniPOC is 0.022 ms (Task 12) and 0.028 ms (the fix wave) longer with the
    tables.
@@ -7874,3 +7886,39 @@ fix wave, scratch folder `~/claude-scratch/2026-11-27/force-balance/fix-wave/`).
 16. Two foils with one section and two hinge places are refused (ruling F11): the table script
     writes one table for each section. A file name that carries the hinge would remove the
     limit.
+
+### 19.37 The lift corrections (2026-12-08; approved by Denis on 2026-12-08)
+
+The design is `docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (the second design
+of stage 3). It corrects the lift of the lattice for viscosity, from the section tables of 19.36.
+This section gives what changes here. The design has the physics, the sources and the checks.
+
+- **Approach C.** Part A, the lift factors: the default when the tables are on
+  (`hs.Solve.lift="factors"`, decision D1). The linear fit of each table gives the viscous lift
+  slope, zero-lift angle and flap efficiency (`walree1999` eq. 2.86 to 2.88). The factors change
+  the right side of the lattice; there is no extra solve. Part B, the table coupling
+  (`kontogiannis2021` eq. 9): behind the switch `lift="coupled"` (decision D3), off by default,
+  `K = 2` passes for each step (`hs.Solve.lift_passes`). `lift="lattice"` gives the lift of
+  19.36. With the tables off, the field has no effect, and no key of the frozen baseline and no
+  `viscous_id` changes.
+- **Transition.** The lift tables use the transition setting of the solve, one setting for the
+  lift and the drag (decision D2). Its default stays `"tripped"`. This closes the open default
+  of 19.36.
+- **Step time.** MiniPOC at 6 m/s, `sim.advance` median, commit 838fac9: 2.536 ms with
+  `lift="factors"`, 3.617 ms with `lift="coupled"` at `K = 2` (gate C8: 4 ms).
+- **Amended texts.** 9.6 (the lift item) and 19.36 ("The lift is that of the lattice"; the
+  default `"tripped"`, item 1 of "Waits for Denis").
+- **Results that change.** Each result of a craft with tables changes (captive, trim,
+  `linearize`, `advance`, the drag read, the hinge load). The frozen baseline changes by one
+  ruled change section with digests (`tests/baseline/rulings.md`, 2026-12-08, route a of the
+  step-time work).
+- **Trims that move** (GPU engine, 6 m/s, record `docs/validation/stage2a.json` item 17; pitch,
+  rake command, shaft speed). Propelled boat tripped: 1.2285 to 1.7499 deg, -1.2191 to -1.6141
+  deg, 60.73 to 60.68 rev/s; free: 1.1587 to 0.9612 deg, -0.9599 to -0.8188 deg, 54.10 to 54.12
+  rev/s. MiniPOC tripped: -2.7504 to -2.1109 deg, 1.9626 to 1.5504 deg, 56.06 to 55.99 rev/s;
+  free: -2.7435 to -2.7068 deg, 1.8998 to 1.7117 deg, 52.50 rev/s. The boat with no propeller
+  needs 63.72 N of thrust (63.91 N before). The second unstable pole of the free MiniPOC (item 9 of
+  "Waits for Denis" of 19.36): +0.565 1/s tripped and +0.548 1/s free (+0.553 and +0.489 before).
+- **Records that change.** Items 17 and 18 of `docs/validation/stage2a.md` (the kitefoil lift
+  now differs between the two settings), and check 3 of `docs/validation/flap_hinge.md` (the
+  section "Check 3 since the lift factors": tail 11 lattice slope -16 %, section slope +4.1 %).

@@ -40,22 +40,29 @@ pytestmark = pytest.mark.gpu
 
 ANGLE_BAND_DEG = 0.01
 SHAFT_BAND_REVPS = 0.02
-# Measured on the GPU engine (2026-11-28; the report of Task 8 of the plan
-# `2026-11-27-force-balance`): pitch (deg), rake command (deg), shaft speed (rev/s).
-TRIPPED = (1.2285, -1.2191, 60.73)
-FREE = (1.1587, -0.9599, 54.10)
-# The MiniPOC with its tables and its open-water record, measured as above (Task 11): pitch (deg),
-# rake command (deg), shaft speed (rev/s). The probe of design 19.36 (no junction term): 55.3
-# rev/s tripped, 51.9 rev/s free.
-MINIPOC_TRIPPED = (-2.7504, 1.9626, 56.06)
-MINIPOC_FREE = (-2.7435, 1.8998, 52.50)
+# Measured on the GPU engine: pitch (deg), rake command (deg), shaft speed (rev/s). Since
+# 2026-12-08 with the lift factors (the default `lift="factors"`, decision D1 of the lift
+# corrections; the record `docs/validation/stage2a.json`, item 17). With the lift of the lattice
+# (2026-11-28; the report of Task 8 of the plan `2026-11-27-force-balance`) they were
+# (1.2285, -1.2191, 60.73) tripped and (1.1587, -0.9599, 54.10) free.
+TRIPPED = (1.7499, -1.6141, 60.68)
+FREE = (0.9612, -0.8188, 54.12)
+# The MiniPOC with its tables and its open-water record, measured as above: pitch (deg), rake
+# command (deg), shaft speed (rev/s). With the lift of the lattice (Task 11): (-2.7504, 1.9626,
+# 56.06) tripped and (-2.7435, 1.8998, 52.50) free. The probe of design 19.36 (no junction term):
+# 55.3 rev/s tripped, 51.9 rev/s free.
+MINIPOC_TRIPPED = (-2.1109, 1.5504, 55.99)
+MINIPOC_FREE = (-2.7068, 1.7117, 52.50)
 # The boat with the tripped tables and no open-water record: the thrust needed (N), measured as
 # above. The comparison: 13.12 N (the lattice) + 49.50 N (the section drag of Task 7 at the trim
 # point of today) + 0.85 N (the two junctions) = 63.47 N. The build gives 0.44 N (0.70 %) more:
 # the section drag acts about 0.45 m below the body origin, so its moment (about -22 N m, nose
 # down) moves the trim point (pitch 1.0756 to 1.2285 deg, rake -0.6540 to -1.2191 deg). There
-# the lattice and the statics need 13.50 N and the section drag is 49.57 N.
-VISCOUS_THRUST_N = 63.91
+# the lattice and the statics need 13.50 N and the section drag is 49.57 N. Those values are of
+# the lift of the lattice (63.91 N). Since 2026-12-08 with the lift factors (decision D1 of the
+# lift corrections) the build gives 63.72 N at pitch 1.7499 deg, rake -1.6141 deg; the
+# comparison stays that of the lattice.
+VISCOUS_THRUST_N = 63.72
 THRUST_BAND_N = 0.05
 COMPARISON_N = 13.12 + 49.50 + 0.85
 # The stall case: the two flaps at the lower limit of their servo (-20 deg) and the speed pinned

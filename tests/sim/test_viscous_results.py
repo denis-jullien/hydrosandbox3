@@ -99,8 +99,11 @@ def test_the_strips_add_to_the_part():
 # are those that the build gives: the x force of the section drag of the strips alone, and the
 # x force of the viscous wrench (section drag and junction drag, no pod on this craft). The probe
 # of 19.36 gave -49.4 N tripped and -25.6 N free with a short cut; it is a comparison, not a band.
-TRIM_SECTION_N = {"tripped": -49.50, "free": -25.97}
-TRIM_VISCOUS_N = {"tripped": -50.35, "free": -26.82}
+# Since 2026-12-08 the lift has the lift factors (the default `lift="factors"`, decision D1 of
+# the lift corrections), so the drag is read at the corrected lift coefficient. With the lift of
+# the lattice the values were -49.50 and -50.35 N tripped, -25.97 and -26.82 N free.
+TRIM_SECTION_N = {"tripped": -49.32, "free": -25.92}
+TRIM_VISCOUS_N = {"tripped": -50.17, "free": -26.77}
 TRIM_BAND = 1e-3
 
 
@@ -168,9 +171,18 @@ def test_the_tripped_tables_against_the_formula_at_zero_lift(name):
     assert (low, high) == pytest.approx(FORMULA_RANGE[name], abs=FORMULA_PIN)
 
 
+STALL_DEG = 16.0
+"""The incidence of the stall-line case. With the lift factors (the default) the largest strip
+lift coefficient of the front foil is 1.60 at 16 deg (table limit 1.5), and the elevator stays
+inside its range up to 18 deg. The line first fires at 15 deg (1.52). With the lift of the lattice
+the case was 14 deg (1.55); the factors lower the lift there to 1.45 (no line)."""
+
+
 def test_the_stall_line():
+    """The health line of the drag read past the lift range of the table, on the product path
+    (the lift factors). One line, on the front foil only."""
     vessel, _, _, sim = boat()
-    angle = np.deg2rad(14.0)
+    angle = np.deg2rad(STALL_DEG)
     result = sim.captive(hs.Captive({hs.flight.surge: 6.0 * np.cos(angle),
                                      hs.flight.heave: 6.0 * np.sin(angle)}))
     lines = [line for line in result.health if "no stall" in line]
