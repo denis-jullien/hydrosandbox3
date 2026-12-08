@@ -2,7 +2,7 @@
 
 This page is made by `scripts/validate_lift.py` from `docs/validation/lift.json`. Do not edit it by hand: `pixi run python scripts/validate_lift.py --page`. The design is `docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (section 6.4 for the checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan, C10 and C11 have their own records.
 
-The run: commit a0983e0 with the changes of the commit of this record (scripts/measure_step.py, scripts/validate_lift.py, tests/validation/test_lift_record.py), 2026-12-08 14:22, GPU NVIDIA GeForce RTX 5060 Ti, 12713 MiB, load average 0.41. Each value on this page is measured; each section gives the command that made it.
+The run: commit b17ca7c with the changes of the commit of this record (scripts/validate_lift.py, tests/validation/test_lift_record.py), 2026-12-08 14:36, GPU NVIDIA GeForce RTX 5060 Ti, 12713 MiB, load average 1.15. Each value on this page is measured; each section gives the command that made it.
 
 Bands (decision D5): C6 `RUN_BAND` 1e-4; C8 4 ms; the residual of part B 0.005 in `cl` (a health line). C4, C5 and C9 are records with no band. The test `tests/validation/test_lift_record.py` reads the record file and checks the bands.
 
@@ -42,6 +42,8 @@ Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi 
 
 Over all the cases in the attached range, the error of A is -3.05 % to +1.00 % of the total `Fz`.
 
+The limit of C4: it uses the section tables in the `tripped` setting only, at low incidence. With the `free` setting, C9 shows a difference of A against B in `cl` of +9.7 % at incidence -1.25 deg, 3.5 m/s (the largest in percent, rows with `|cl|` of B at or above 0.05), and of +0.0986 at 10 deg, 3.5 m/s (the largest in `cl`); the coupled `free` rows have 0 health line(s) of B.
+
 ## C5. Lift slopes of the tables against the 2-D RANS
 
 Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c5`. No CFD case runs: the RANS slopes are those of `docs/validation/rans_section.md` section 3 (file `tests/validation/data/rans_section/record.json`, key `slopes`, the cases of `owner_checks`). The table slopes come from `fit_viscous_line` (the fit of part A) on the `tripped` setting (the RANS is fully turbulent), at the Reynolds number of the case, read linearly in `log10 Re` between the Reynolds nodes and at the end node outside the axis (as `read_factors`). Slopes per degree. The flap slope of a table is `a_v tau_v`. `store` is the table that the RANS record names (the store of the hinge tables, the same file as the kept table of the MiniPOC craft file); `typed` is the frozen typed table of the MiniPOC of C4 and C7 (the same section, another make). Tool of the tables: `neuralfoil 0.3.3 xlarge`; `scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10`.
@@ -57,7 +59,7 @@ The two methods differ: the RANS slope is a central difference over +-2 deg abou
 
 ## C6. The two engines (twins)
 
-Command: `pixi run pytest -q -s tests/solver/device/test_lift_a.py tests/solver/device/test_lift_b.py -k twin` (run by `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c6`). Exit code 0; 10 passed, 14 deselected in 8.60s. The values are those that the tests print: the largest force and moment difference over the largest part force and moment of the reference (`RUN_BAND`), and the largest difference of `D` (rad, part B). Captive: each flap at 3 deg, incidence 2 deg (the boat also rake 1 deg); march: the boat, 20 steps with the flaps in motion.
+Command: `pixi run pytest -q -s tests/solver/device/test_lift_a.py tests/solver/device/test_lift_b.py -k twin` (run by `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c6`). Exit code 0; 10 passed, 14 deselected in 8.53s. The values are those that the tests print: the largest force and moment difference over the largest part force and moment of the reference (`RUN_BAND`), and the largest difference of `D` (rad, part B). Captive: each flap at 3 deg, incidence 2 deg (the boat also rake 1 deg); march: the boat, 20 steps with the flaps in motion.
 
 | Case | Force | Moment | D (rad) |
 |---|---|---|---|
@@ -81,7 +83,7 @@ The trims (`lift="coupled"`):
 | Craft | Pitch deg | Rake deg | Solve s | Health |
 |---|---|---|---|---|
 | boat | 1.723 | -1.590 | 0.7 | none |
-| minipoc | -2.146 | 1.568 | 1.1 | none |
+| minipoc | -2.146 | 1.568 | 1.0 | none |
 
 | Flight | Steps | Faults | Residual max | Residual median | Steps above band | Largest change of nu | Health lines |
 |---|---|---|---|---|---|---|---|
@@ -97,63 +99,69 @@ Command (two runs, one for each mode): `systemd-run --user --scope -q -p MemoryM
 
 | Case | factors: p50 / p99 ms (graph mean) | coupled: p50 / p99 ms (graph mean) |
 |---|---|---|
-| minipoc 6 m/s | 2.533 / 2.568 (graph 2.062) | 3.615 / 3.646 (graph 3.142) |
-| boat 6 m/s | 1.503 / 1.614 (graph 1.074) | 2.157 / 2.188 (graph 1.724) |
-| kitefoil 4 m/s | 2.306 / 2.360 (graph 1.110) | 2.814 / 2.973 (graph 1.630) |
+| minipoc 6 m/s | 2.527 / 2.585 (graph 2.062) | 3.624 / 3.783 (graph 3.143) |
+| boat 6 m/s | 1.495 / 1.568 (graph 1.075) | 2.161 / 2.198 (graph 1.723) |
+| kitefoil 4 m/s | 2.288 / 2.368 (graph 1.109) | 2.850 / 2.904 (graph 1.630) |
 
-Gate (decision D5): the MiniPOC median under 4 ms with each mode: 2.533 ms and 3.615 ms. The gate holds. The boat and the kitefoil are records with no band.
+Gate (decision D5): the MiniPOC median under 4 ms with each mode: 2.527 ms and 3.624 ms. The gate holds. The boat and the kitefoil are records with no band.
 
-The runs: commit a0983e0, NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0; load average before 0.54 and 0.70.
+The runs: commit b17ca7c, NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0; load average before 1.19 and 2.50.
 
 ## C9. The kitefoil against the tank
 
 Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c9`. The rows of item 18 of `docs/validation/stage2a.md` (design 19.36): the kitefoil of `martinezbarbera2025` (Tables B1 to B3, h/c 9.5), the reference engine, `validate_stage2a._kitefoil_case`, each lift mode. `cl` on the planform of the main wing. No band.
 
-Why the rows move: the tank lift of this kitefoil is above the potential code and the RANS of the same geometry; the authors name transition (Re 5e5 or less), hydroelasticity and tank blockage (`martinezbarbera2025` section 4.2, spec section 4). So a viscous correction that lowers the lift moves the rows away from the tank. The column "coupled against lattice" gives the measured direction of each row: "closer" when the `coupled` value is nearer to the tank value than the `lattice` value, else "away".
+Why the rows move: the tank lift of this kitefoil is above the potential code and the RANS of the same geometry; the authors name transition (Re 5e5 or less), hydroelasticity and tank blockage (`martinezbarbera2025` section 4.2, spec section 4). So a viscous correction that lowers the lift moves the rows away from the tank. The columns "factors against lattice" and "coupled against lattice" give the measured direction of each row: "closer" when the value of the mode is nearer to the tank value than the `lattice` value, else "away".
 
 **tripped**
 
-| alpha deg | U m/s | tank cl | lattice cl | factors cl | coupled cl | coupled against lattice, to the tank | residual of B | health of B |
-|---|---|---|---|---|---|---|---|---|
-| -5 | 3.5 | -0.1145 | -0.2285 | -0.2374 | -0.2380 | away | 8.9e-11 | 0 line(s) |
-| -5 | 4 | -0.1126 | -0.2285 | -0.2377 | -0.2383 | away | 1e-10 | 0 line(s) |
-| -2.5 | 3.5 | 0.1206 | 0.0048 | -0.0078 | -0.0076 | away | 1.5e-11 | 0 line(s) |
-| -2.5 | 4 | 0.1221 | 0.0048 | -0.0075 | -0.0072 | away | 2e-11 | 0 line(s) |
-| -1.25 | 3.5 | 0.2415 | 0.1209 | 0.1063 | 0.1067 | away | 1.5e-11 | 0 line(s) |
-| -1.25 | 4 | 0.2407 | 0.1209 | 0.1070 | 0.1073 | away | 2e-11 | 0 line(s) |
-| 0 | 4 | 0.3708 | 0.2376 | 0.2219 | 0.2222 | away | 1.9e-11 | 0 line(s) |
-| 0 | 3.5 | 0.3643 | 0.2376 | 0.2210 | 0.2213 | away | 1.5e-11 | 0 line(s) |
-| 1.25 | 3.5 | 0.4793 | 0.3551 | 0.3365 | 0.3366 | away | 1.4e-11 | 0 line(s) |
-| 1.25 | 4 | 0.4791 | 0.3551 | 0.3377 | 0.3378 | away | 1.8e-11 | 0 line(s) |
-| 2.5 | 3.5 | 0.5927 | 0.4733 | 0.4527 | 0.4525 | away | 5.7e-11 | 0 line(s) |
-| 2.5 | 4 | 0.5954 | 0.4733 | 0.4542 | 0.4540 | away | 5.8e-11 | 0 line(s) |
-| 5 | 3.5 | 0.8308 | 0.7112 | 0.6865 | 0.6845 | away | 1.4e-08 | 0 line(s) |
-| 5 | 4 | 0.8426 | 0.7112 | 0.6887 | 0.6867 | away | 1.6e-08 | 0 line(s) |
-| 10 | 3.5 | 1.1505 | 1.1906 | 1.1580 | 1.1127 | closer | 0.00046 | 0 line(s) |
+| alpha deg | U m/s | tank cl | lattice cl | factors cl | coupled cl | factors against lattice, to the tank | coupled against lattice, to the tank | residual of B | health of B |
+|---|---|---|---|---|---|---|---|---|---|
+| -5 | 3.5 | -0.1145 | -0.2285 | -0.2374 | -0.2380 | away | away | 8.9e-11 | 0 line(s) |
+| -5 | 4 | -0.1126 | -0.2285 | -0.2377 | -0.2383 | away | away | 1e-10 | 0 line(s) |
+| -2.5 | 3.5 | 0.1206 | 0.0048 | -0.0078 | -0.0076 | away | away | 1.5e-11 | 0 line(s) |
+| -2.5 | 4 | 0.1221 | 0.0048 | -0.0075 | -0.0072 | away | away | 2e-11 | 0 line(s) |
+| -1.25 | 3.5 | 0.2415 | 0.1209 | 0.1063 | 0.1067 | away | away | 1.5e-11 | 0 line(s) |
+| -1.25 | 4 | 0.2407 | 0.1209 | 0.1070 | 0.1073 | away | away | 2e-11 | 0 line(s) |
+| 0 | 4 | 0.3708 | 0.2376 | 0.2219 | 0.2222 | away | away | 1.9e-11 | 0 line(s) |
+| 0 | 3.5 | 0.3643 | 0.2376 | 0.2210 | 0.2213 | away | away | 1.5e-11 | 0 line(s) |
+| 1.25 | 3.5 | 0.4793 | 0.3551 | 0.3365 | 0.3366 | away | away | 1.4e-11 | 0 line(s) |
+| 1.25 | 4 | 0.4791 | 0.3551 | 0.3377 | 0.3378 | away | away | 1.8e-11 | 0 line(s) |
+| 2.5 | 3.5 | 0.5927 | 0.4733 | 0.4527 | 0.4525 | away | away | 5.7e-11 | 0 line(s) |
+| 2.5 | 4 | 0.5954 | 0.4733 | 0.4542 | 0.4540 | away | away | 5.8e-11 | 0 line(s) |
+| 5 | 3.5 | 0.8308 | 0.7112 | 0.6865 | 0.6845 | away | away | 1.4e-08 | 0 line(s) |
+| 5 | 4 | 0.8426 | 0.7112 | 0.6887 | 0.6867 | away | away | 1.6e-08 | 0 line(s) |
+| 10 | 3.5 | 1.1505 | 1.1906 | 1.1580 | 1.1127 | closer | closer | 0.00046 | 0 line(s) |
+
+Rows against the expectation: `factors` is above the lattice in 0 of 15 rows and nearer to the tank than the lattice in 1 of 15; `coupled` is above the lattice in 0 of 15 rows and nearer to the tank than the lattice in 1 of 15. The cause is not measured.
 
 The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with the default lift): largest difference 4.8e-13 in `cl`, 3.6e-13 in `cd`.
 
 **free**
 
-| alpha deg | U m/s | tank cl | lattice cl | factors cl | coupled cl | coupled against lattice, to the tank | residual of B | health of B |
-|---|---|---|---|---|---|---|---|---|
-| -5 | 3.5 | -0.1145 | -0.2285 | -0.2515 | -0.2555 | away | 8e-05 | 0 line(s) |
-| -5 | 4 | -0.1126 | -0.2285 | -0.2429 | -0.2456 | away | 5.8e-05 | 0 line(s) |
-| -2.5 | 3.5 | 0.1206 | 0.0048 | -0.0028 | -0.0078 | away | 0.00054 | 0 line(s) |
-| -2.5 | 4 | 0.1221 | 0.0048 | 0.0002 | -0.0049 | away | 0.00014 | 0 line(s) |
-| -1.25 | 3.5 | 0.2415 | 0.1209 | 0.1210 | 0.1103 | away | 0.00097 | 0 line(s) |
-| -1.25 | 4 | 0.2407 | 0.1209 | 0.1212 | 0.1119 | away | 0.00027 | 0 line(s) |
-| 0 | 4 | 0.3708 | 0.2376 | 0.2427 | 0.2325 | away | 0.00078 | 0 line(s) |
-| 0 | 3.5 | 0.3643 | 0.2376 | 0.2453 | 0.2344 | away | 0.00098 | 0 line(s) |
-| 1.25 | 3.5 | 0.4793 | 0.3551 | 0.3703 | 0.3663 | closer | 0.00018 | 0 line(s) |
-| 1.25 | 4 | 0.4791 | 0.3551 | 0.3649 | 0.3604 | closer | 0.00041 | 0 line(s) |
-| 2.5 | 3.5 | 0.5927 | 0.4733 | 0.4960 | 0.4964 | closer | 0.00054 | 0 line(s) |
-| 2.5 | 4 | 0.5954 | 0.4733 | 0.4878 | 0.4889 | closer | 0.00037 | 0 line(s) |
-| 5 | 3.5 | 0.8308 | 0.7112 | 0.7484 | 0.7355 | closer | 0.00088 | 0 line(s) |
-| 5 | 4 | 0.8426 | 0.7112 | 0.7348 | 0.7248 | closer | 0.00067 | 0 line(s) |
-| 10 | 3.5 | 1.1505 | 1.1906 | 1.2561 | 1.1575 | closer | 0.0031 | 0 line(s) |
+| alpha deg | U m/s | tank cl | lattice cl | factors cl | coupled cl | factors against lattice, to the tank | coupled against lattice, to the tank | residual of B | health of B |
+|---|---|---|---|---|---|---|---|---|---|
+| -5 | 3.5 | -0.1145 | -0.2285 | -0.2515 | -0.2555 | away | away | 8e-05 | 0 line(s) |
+| -5 | 4 | -0.1126 | -0.2285 | -0.2429 | -0.2456 | away | away | 5.8e-05 | 0 line(s) |
+| -2.5 | 3.5 | 0.1206 | 0.0048 | -0.0028 | -0.0078 | away | away | 0.00054 | 0 line(s) |
+| -2.5 | 4 | 0.1221 | 0.0048 | 0.0002 | -0.0049 | away | away | 0.00014 | 0 line(s) |
+| -1.25 | 3.5 | 0.2415 | 0.1209 | 0.1210 | 0.1103 | closer | away | 0.00097 | 0 line(s) |
+| -1.25 | 4 | 0.2407 | 0.1209 | 0.1212 | 0.1119 | closer | away | 0.00027 | 0 line(s) |
+| 0 | 4 | 0.3708 | 0.2376 | 0.2427 | 0.2325 | closer | away | 0.00078 | 0 line(s) |
+| 0 | 3.5 | 0.3643 | 0.2376 | 0.2453 | 0.2344 | closer | away | 0.00098 | 0 line(s) |
+| 1.25 | 3.5 | 0.4793 | 0.3551 | 0.3703 | 0.3663 | closer | closer | 0.00018 | 0 line(s) |
+| 1.25 | 4 | 0.4791 | 0.3551 | 0.3649 | 0.3604 | closer | closer | 0.00041 | 0 line(s) |
+| 2.5 | 3.5 | 0.5927 | 0.4733 | 0.4960 | 0.4964 | closer | closer | 0.00054 | 0 line(s) |
+| 2.5 | 4 | 0.5954 | 0.4733 | 0.4878 | 0.4889 | closer | closer | 0.00037 | 0 line(s) |
+| 5 | 3.5 | 0.8308 | 0.7112 | 0.7484 | 0.7355 | closer | closer | 0.00088 | 0 line(s) |
+| 5 | 4 | 0.8426 | 0.7112 | 0.7348 | 0.7248 | closer | closer | 0.00067 | 0 line(s) |
+| 10 | 3.5 | 1.1505 | 1.1906 | 1.2561 | 1.1575 | away | closer | 0.0031 | 0 line(s) |
+
+Rows against the expectation: `factors` is above the lattice in 11 of 15 rows and nearer to the tank than the lattice in 10 of 15; `coupled` is above the lattice in 6 of 15 rows and nearer to the tank than the lattice in 7 of 15. The cause is not measured.
 
 The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with the default lift): largest difference 2.6e-12 in `cl`, 2.7e-13 in `cd`.
+
+With the `free` setting, C9 shows a difference of A against B in `cl` of +9.7 % at incidence -1.25 deg, 3.5 m/s (the largest in percent, rows with `|cl|` of B at or above 0.05), and of +0.0986 at 10 deg, 3.5 m/s (the largest in `cl`); the coupled `free` rows have 0 health line(s) of B. C4 does not cover this case (`tripped` tables only).
 
 ## Part B past the flap axis of a table (ruling R22)
 
@@ -161,7 +169,9 @@ The rule. Inside the flap axis of a table, part B reads `cl_t` from the table. P
 
 The likely direction of the error: `walree1999` section 2.6 (Table 2.10, Fig. 2.26) gives flap data that hold below about 15 deg of flap, and the flap efficiency falls as the deflection grows. So the linear term past the axis of a table likely gives too much flap lift.
 
-Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts axis`. The frozen typed kitefoil, tables `tripped`; its stabiliser tables have the flap nodes 0, 5, 10, 15 and 20 deg, and the travel of the elevator flap is 0 to 20 deg, so the trim starts at an axis end. The trims are from zero (no guess), on the GPU engine. Before R22 (a81bedf) the coupled trim from zero failed at 4 m/s (the first step of the trim went to 28.6 deg, the next to 186 deg) and at 5 m/s (the last step went to 211 deg).
+Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts axis`. The frozen typed kitefoil, tables `tripped`; its stabiliser tables have the flap nodes 0, 5, 10, 15 and 20 deg, and the travel of the elevator flap is 0 to 20 deg, so the trim starts at an axis end. The trims are from zero (no guess), on the GPU engine.
+
+Before R22: the coupled trim from zero at 4 m/s failed, with the elevator at 3.24518 rad (186 deg). Source: `git show a81bedf:docs/validation/lift.json, c8/coupled/cases/kitefoil 4 m/s/note`. That record did not keep a trim at 5 m/s.
 
 | Trim | Pitch deg | Elevator deg | Health |
 |---|---|---|---|
@@ -170,7 +180,9 @@ Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi 
 | factors 4 m/s | -3.952 | 14.803 | force_y, moment_x, moment_z above their tolerance (the craft or its commands are not symmetric; the straight motion does not solve them) |
 | factors 5 m/s | -4.040 | 14.617 | force_y, moment_x, moment_z above their tolerance (the craft or its commands are not symmetric; the straight motion does not solve them) |
 
-The flap slope `d Fz / d delta` of the lattice of the stabiliser (N/rad) at the axis ends, on the reference engine through the captive solve of the trim, at the motion of the factors trim at 5 m/s of a81bedf (surge 4.9876, heave -0.3523 m/s). Central: the difference of the trim (step 0.1 deg), one side outside the axis. Inside: one-sided, into the axis. Before R22 the coupled central slope at 0 deg was half of the inside slope (task 9 probe: -246.7 against -488.1 N/rad).
+The flap slope `d Fz / d delta` of the lattice of the stabiliser (N/rad) at the axis ends, on the reference engine through the captive solve of the trim, at the motion of the factors trim at 5 m/s of this run (surge 4.9876, heave -0.3523 m/s). Central: the difference of the trim (step 0.1 deg), one side outside the axis. Inside: one-sided, into the axis.
+
+Before R22: the coupled central slope at 0 deg was -246.69 N/rad against -488.06 N/rad inside, at surge 4.9876, heave -0.3523 m/s. Source: `~/claude-scratch/2026-12-08/lift/task9/flap_probe.log, lines 49 and 50`; command: `pixi run python ~/claude-scratch/2026-12-08/lift/task9/flap_probe.py, on the tree a81bedf (before R22)`. This run cannot measure it again (the code before R22 is not in this tree).
 
 | Mode | Flap deg | Central | Inside | Central / inside |
 |---|---|---|---|---|
@@ -189,11 +201,11 @@ C8 medians (ms; a time of the machine, not a value of the solver):
 
 | Case | Before | After |
 |---|---|---|
-| coupled boat 6 m/s | 2.159 | 2.157 |
-| coupled kitefoil 4 m/s | 2.819 | 2.814 |
-| coupled minipoc 6 m/s | 3.622 | 3.615 |
-| factors boat 6 m/s | 1.499 | 1.503 |
-| factors kitefoil 4 m/s | 2.297 | 2.306 |
-| factors minipoc 6 m/s | 2.528 | 2.533 |
+| coupled boat 6 m/s | 2.159 | 2.161 |
+| coupled kitefoil 4 m/s | 2.819 | 2.85 |
+| coupled minipoc 6 m/s | 3.622 | 3.624 |
+| factors boat 6 m/s | 1.499 | 1.495 |
+| factors kitefoil 4 m/s | 2.297 | 2.288 |
+| factors minipoc 6 m/s | 2.528 | 2.527 |
 
 In a81bedf the trim of coupled kitefoil 4 m/s started from the factors trim (its trim from zero failed). In this run it starts from zero.

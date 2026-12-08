@@ -46,8 +46,12 @@ def test_c8_the_minipoc_step_is_under_the_gate_with_each_mode():
 
 
 def test_c7_the_flights_have_no_fault_and_their_residuals_are_recorded():
-    flights = _record()["c7"]["flights"]
-    assert {name.split()[0] for name in flights} == {"boat", "minipoc"}
+    c7 = _record()["c7"]
+    flights = c7["flights"]
+    assert set(flights) == {"boat release", "boat kick", "boat controller", "minipoc release",
+                            "minipoc kick"}
+    for name, trim in c7["trims"].items():
+        assert "controller_error" not in trim, name
     for name, flight in flights.items():
         assert flight["faults"] == 0, name
         assert flight["steps_done"] == flight["steps"], name
@@ -69,3 +73,12 @@ def test_r22_the_coupled_kitefoil_trims_from_zero_are_recorded():
     assert {"coupled 4 m/s", "coupled 5 m/s", "factors 4 m/s", "factors 5 m/s"} <= set(trims)
     for trim in trims.values():
         assert 0.0 < trim["elevator_deg"] < 20.0
+
+
+def test_c9_the_coupled_residuals_are_recorded_and_finite():
+    c9 = _record()["c9"]
+    for transition in ("tripped", "free"):
+        rows = c9[transition]["coupled"]
+        assert len(rows) == len(c9["tank"]), transition
+        for row in rows:
+            assert math.isfinite(row["residual"]), transition

@@ -1,5 +1,20 @@
 {
  "axis": {
+  "before_r22": {
+   "probe": {
+    "command": "pixi run python ~/claude-scratch/2026-12-08/lift/task9/flap_probe.py, on the tree a81bedf (before R22)",
+    "coupled_central_n_per_rad": -246.69,
+    "coupled_inside_n_per_rad": -488.06,
+    "heave_ms": -0.35230776873,
+    "source": "~/claude-scratch/2026-12-08/lift/task9/flap_probe.log, lines 49 and 50",
+    "surge_ms": 4.98757247928
+   },
+   "trim_4ms": {
+    "elevator_rad": 3.24518,
+    "note": "the trim from zero failed (trim: angles[elevator.angle]=3.24518 looks like degrees (3.24518 rad = 186 deg): give radians); the trim started from the trim with lift=factors",
+    "source": "git show a81bedf:docs/validation/lift.json, c8/coupled/cases/kitefoil 4 m/s/note"
+   }
+  },
   "nu": [
    4.98757247928,
    0.0,
@@ -86,7 +101,7 @@
     "pitch_deg": -4.04049776058
    }
   },
-  "wall_s": 4.98804796202
+  "wall_s": 4.971227656
  },
  "c4": {
   "crafts": {
@@ -817,7 +832,7 @@
    "kitefoil": 5.0,
    "minipoc": 6.0
   },
-  "wall_s": 7.38205222599
+  "wall_s": 7.26219321901
  },
  "c5": {
   "rows": {
@@ -916,7 +931,7 @@
    }
   },
   "setting": "tripped",
-  "wall_s": 0.0103873879998
+  "wall_s": 0.0102234570077
  },
  "c6": {
   "band": 0.0001,
@@ -965,9 +980,9 @@
   "command": "pixi run pytest -q -s tests/solver/device/test_lift_a.py tests/solver/device/test_lift_b.py -k twin",
   "exit_code": 0,
   "summary": [
-   "10 passed, 14 deselected in 8.60s"
+   "10 passed, 14 deselected in 8.53s"
   ],
-  "wall_s": 9.121586113
+  "wall_s": 9.04159436698
  },
  "c7": {
   "band": 0.005,
@@ -4671,21 +4686,21 @@
   "trims": {
    "boat": {
     "health": [],
-    "linearize_s": 8.558329344,
+    "linearize_s": 8.56353358401,
     "pitch_deg": 1.72283261101,
     "rake_deg": -1.5901900753,
-    "solve_s": 0.680982416001,
+    "solve_s": 0.680010476994,
     "viscous_id": "21a7c8fb4caf3ec4"
    },
    "minipoc": {
     "health": [],
     "pitch_deg": -2.14560572114,
     "rake_deg": 1.56781958904,
-    "solve_s": 1.053784355,
+    "solve_s": 1.04542156702,
     "viscous_id": "fb6aa6d5ba4abc59"
    }
   },
-  "wall_s": 21.374994541
+  "wall_s": 21.317761283
  },
  "c8": {
   "command": "pixi run python scripts/measure_step.py --store <kept tables> --out <file> --craft minipoc boat kitefoil --speeds 6 --lift <mode>",
@@ -4694,60 +4709,60 @@
     "boat 6 m/s": {
      "craft": "boat",
      "percentiles": {
-      "mean": 2.159,
-      "p50": 2.157,
-      "p90": 2.172,
-      "p99": 2.188
+      "mean": 2.163,
+      "p50": 2.161,
+      "p90": 2.177,
+      "p99": 2.198
      },
      "speed_ms": 6.0,
      "split": {
-      "graph_ms": 1.724,
-      "inputs_ms": 0.071,
-      "other_ms": 0.595,
-      "overlap_ms": 0.231
+      "graph_ms": 1.723,
+      "inputs_ms": 0.072,
+      "other_ms": 0.605,
+      "overlap_ms": 0.238
      }
     },
     "kitefoil 4 m/s": {
      "craft": "kitefoil",
      "percentiles": {
-      "mean": 2.819,
-      "p50": 2.814,
-      "p90": 2.839,
-      "p99": 2.973
+      "mean": 2.853,
+      "p50": 2.85,
+      "p90": 2.872,
+      "p99": 2.904
      },
      "speed_ms": 4.0,
      "split": {
       "graph_ms": 1.63,
-      "inputs_ms": 0.038,
-      "other_ms": 1.341,
-      "overlap_ms": 0.191
+      "inputs_ms": 0.04,
+      "other_ms": 1.38,
+      "overlap_ms": 0.197
      }
     },
     "minipoc 6 m/s": {
      "craft": "minipoc",
      "percentiles": {
-      "mean": 3.617,
-      "p50": 3.615,
-      "p90": 3.632,
-      "p99": 3.646
+      "mean": 3.629,
+      "p50": 3.624,
+      "p90": 3.643,
+      "p99": 3.783
      },
      "speed_ms": 6.0,
      "split": {
-      "graph_ms": 3.142,
-      "inputs_ms": 0.096,
-      "other_ms": 0.839,
-      "overlap_ms": 0.46
+      "graph_ms": 3.143,
+      "inputs_ms": 0.098,
+      "other_ms": 0.863,
+      "overlap_ms": 0.474
      }
     }
    },
    "lift": "coupled",
    "run": {
-    "commit": "a0983e0",
+    "commit": "b17ca7c",
     "gpu": "NVIDIA GeForce RTX 5060 Ti",
     "load_average": [
-     0.69873046875,
-     0.728515625,
-     0.927734375
+     2.5029296875,
+     1.138671875,
+     0.978515625
     ],
     "warp": "1.19.0"
    }
@@ -4757,67 +4772,67 @@
     "boat 6 m/s": {
      "craft": "boat",
      "percentiles": {
-      "mean": 1.507,
-      "p50": 1.503,
-      "p90": 1.518,
-      "p99": 1.614
+      "mean": 1.497,
+      "p50": 1.495,
+      "p90": 1.507,
+      "p99": 1.568
      },
      "speed_ms": 6.0,
      "split": {
-      "graph_ms": 1.074,
-      "inputs_ms": 0.073,
-      "other_ms": 0.599,
-      "overlap_ms": 0.239
+      "graph_ms": 1.075,
+      "inputs_ms": 0.07,
+      "other_ms": 0.583,
+      "overlap_ms": 0.231
      }
     },
     "kitefoil 4 m/s": {
      "craft": "kitefoil",
      "percentiles": {
-      "mean": 2.309,
-      "p50": 2.306,
-      "p90": 2.328,
-      "p99": 2.36
+      "mean": 2.294,
+      "p50": 2.288,
+      "p90": 2.315,
+      "p99": 2.368
      },
      "speed_ms": 4.0,
      "split": {
-      "graph_ms": 1.11,
-      "inputs_ms": 0.039,
-      "other_ms": 1.359,
-      "overlap_ms": 0.199
+      "graph_ms": 1.109,
+      "inputs_ms": 0.038,
+      "other_ms": 1.34,
+      "overlap_ms": 0.193
      }
     },
     "minipoc 6 m/s": {
      "craft": "minipoc",
      "percentiles": {
-      "mean": 2.534,
-      "p50": 2.533,
-      "p90": 2.549,
-      "p99": 2.568
+      "mean": 2.53,
+      "p50": 2.527,
+      "p90": 2.545,
+      "p99": 2.585
      },
      "speed_ms": 6.0,
      "split": {
       "graph_ms": 2.062,
-      "inputs_ms": 0.098,
-      "other_ms": 0.844,
-      "overlap_ms": 0.47
+      "inputs_ms": 0.096,
+      "other_ms": 0.837,
+      "overlap_ms": 0.465
      }
     }
    },
    "lift": "factors",
    "run": {
-    "commit": "a0983e0",
+    "commit": "b17ca7c",
     "gpu": "NVIDIA GeForce RTX 5060 Ti",
     "load_average": [
-     0.541015625,
-     0.70361328125,
-     0.92529296875
+     1.193359375,
+     0.74609375,
+     0.8466796875
     ],
     "warp": "1.19.0"
    }
   },
   "gate_ms": 4.0,
   "store": "~/claude-scratch/2026-12-07/step-time/kept",
-  "wall_s": 40.370411125
+  "wall_s": 40.250670129
  },
  "c9": {
   "free": {
@@ -5512,38 +5527,38 @@
     }
    ]
   },
-  "wall_s": 10.071885137
+  "wall_s": 11.112853504
  },
  "moved": {
   "against": "a81bedf",
   "c8_p50": {
    "coupled boat 6 m/s": {
-    "after": 2.157,
+    "after": 2.161,
     "before": 2.159,
     "before_started_from_factors": false
    },
    "coupled kitefoil 4 m/s": {
-    "after": 2.814,
+    "after": 2.85,
     "before": 2.819,
     "before_started_from_factors": true
    },
    "coupled minipoc 6 m/s": {
-    "after": 3.615,
+    "after": 3.624,
     "before": 3.622,
     "before_started_from_factors": false
    },
    "factors boat 6 m/s": {
-    "after": 1.503,
+    "after": 1.495,
     "before": 1.499,
     "before_started_from_factors": false
    },
    "factors kitefoil 4 m/s": {
-    "after": 2.306,
+    "after": 2.288,
     "before": 2.297,
     "before_started_from_factors": false
    },
    "factors minipoc 6 m/s": {
-    "after": 2.533,
+    "after": 2.527,
     "before": 2.528,
     "before_started_from_factors": false
    }
@@ -5553,17 +5568,16 @@
  },
  "version": {
   "changed": [
-   "scripts/measure_step.py",
    "scripts/validate_lift.py",
    "tests/validation/test_lift_record.py"
   ],
-  "commit": "a0983e0",
-  "date": "2026-12-08 14:22",
+  "commit": "b17ca7c",
+  "date": "2026-12-08 14:36",
   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12713 MiB",
   "load_average": [
-   0.40966796875,
-   0.6875,
-   0.923828125
+   1.154296875,
+   0.71533203125,
+   0.83837890625
   ],
   "new": []
  }
