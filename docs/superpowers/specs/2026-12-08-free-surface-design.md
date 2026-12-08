@@ -347,8 +347,8 @@ Wave kernel and table:
 - W1. The identities of the hydrosandbox2 tests (recon C §3.5), written again: the Newman and the
   Havelock spellings agree (1e-5); far downstream the mean wave part is -2 times the biplane image
   (`morch1992` §2.2.3); the free-surface condition holds; k0 to 0 (infinite Froude number) gives the
-  negative image limit, k0 to infinity the rigid lid (`navalhydro1990`; the hydrosandbox2 tests and
-  recon C §3.5 state these limits the wrong way round); waves only downstream; App. B and the x column equal finite differences of
+  negative image limit, k0 to infinity the rigid lid (`navalhydro1990`; recon C §3.5 states these
+  limits the wrong way round; the hydrosandbox2 tests have them right); waves only downstream; App. B and the x column equal finite differences of
   App. A. A planted sign flip or a halved wave train must fail one of them.
 - W2. The table against the direct kernel at random pairs in its range: relative error band 1e-3 of
   the wave part (proposal); the span-point rule of near pairs set here.
