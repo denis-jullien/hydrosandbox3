@@ -795,6 +795,21 @@ def _c10_fig_7b(runs: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
     return found
 
 
+def _c10_confidence(table: Any) -> dict[str, Any]:
+    """The lowest confidence of `table` at each Reynolds node, for each setting, over the
+    incidences of the fit window of part A (-4 to 4 deg, design 6.1)."""
+    import numpy as np
+
+    from hydrosandbox.definition.section_table import SETTINGS
+
+    window = (table.alpha_deg >= -4.0) & (table.alpha_deg <= 4.0)
+    found: dict[str, Any] = {"re": [float(r) for r in table.re]}
+    for k, setting in enumerate(SETTINGS):
+        found[setting] = [float(np.nanmin(table.confidence[k][:, i][..., window]))
+                          for i in range(len(table.re))]
+    return found
+
+
 def c10_wadlin(store: Path | None) -> dict[str, Any]:
     """C10 (lift-corrections design 6.4): the foil of aspect ratio 10 of `wadlin1955` (the craft
     file `C10_CRAFT`, NACA 64A412 of Table I) in captive cases on the reference engine, with its
@@ -879,7 +894,11 @@ def c10_wadlin(store: Path | None) -> dict[str, Any]:
         "rings": rings, "strips": int(lay.strip_chord_m.size),
         "runs": runs, "fig_10": _c10_fig_10(runs, data), "fig_7b": _c10_fig_7b(runs, data),
         "mesh": mesh, "free_surface": data["free_surface"],
-        "run": {"commit": _version()["commit"], "date": time.strftime("%Y-%m-%d %H:%M")},
+        "fig_10_points": {panel: data["fig_10"][panel]["points"]
+                          for panel in ("slope", "zero_lift")},
+        "fig_10_reading_uncertainty": data["fig_10"]["reading_uncertainty"],
+        "fig_7b_band": data["fig_7b"]["band_cl"],
+        "table_confidence": _c10_confidence(table),
         "store": str(store).replace(str(Path.home()), "~"),
     }
 
@@ -1008,6 +1027,8 @@ def c11_flap_section(store: Path | None) -> dict[str, Any]:
     of the fit at the incidence and flap angle of the point; Fig. 3.3.5-1 up to 8 deg, the
     window of the refit in the data file). No solver run. No band (decision D5). With no kept
     table, writes the jobs file into the store and stops with the command that makes it."""
+    import numpy as np
+
     from hydrosandbox.mesh.mesh import mesh_unchecked
     from hydrosandbox.solver.layout import layout
     from hydrosandbox.solver.table_jobs import kept_table, table_jobs, write_jobs
@@ -1035,18 +1056,22 @@ def c11_flap_section(store: Path | None) -> dict[str, Any]:
                  a: float = slope) -> float:
             return a * math.radians(alpha_deg - fit["alpha0_deg"] + fit["tau"] * flap_deg)
 
-        points_1 = [{"alpha_deg": p["alpha_deg"], "measured": p["cl"],
-                     "table": line(p["alpha_deg"], 0.0),
-                     "difference": line(p["alpha_deg"], 0.0) - p["cl"]}
-                    for p in lift_fig["points"] if not p["cavitating"] and p["alpha_deg"] <= 8]
         alpha = flap_fig["alpha_deg"]
-        points_2 = [{"flap_deg": p["flap_deg"], "measured": p["cl"],
-                     "table": line(alpha, p["flap_deg"]),
-                     "difference": line(alpha, p["flap_deg"]) - p["cl"]}
-                    for p in flap_fig["points"] if not p["cavitating"]]
-        for name, points in (("fig_3_3_5_1", points_1), ("fig_3_3_5_2", points_2)):
-            differences = [p["difference"] for p in points]
-            row[name] = {"points": points, "mean": sum(differences) / len(differences),
+        for name, figure, angles in (
+                ("fig_3_3_5_1", lift_fig, lambda p: (p["alpha_deg"], 0.0)),
+                ("fig_3_3_5_2", flap_fig, lambda p, a=alpha: (a, p["flap_deg"]))):
+            rows: dict[bool | None, list[dict[str, Any]]] = {False: [], None: []}
+            for p in figure["points"]:
+                incidence, flap = angles(p)
+                if p["cavitating"] is True or incidence > 8:
+                    continue
+                rows[p["cavitating"]].append({
+                    "alpha_deg": incidence, "flap_deg": flap, "measured": p["cl"],
+                    "table": line(incidence, flap), "difference": line(incidence, flap) - p["cl"],
+                    "sigma": p["sigma"], "note": p["note"]})
+            differences = [p["difference"] for p in rows[False]]
+            row[name] = {"points": rows[False], "unknown": rows[None],
+                         "mean": sum(differences) / len(differences),
                          "smallest": min(differences), "largest": max(differences)}
         settings[setting] = row
     printed_1, printed_2 = lift_fig["printed_lines"], flap_fig["printed_lines"]
@@ -1065,7 +1090,8 @@ def c11_flap_section(store: Path | None) -> dict[str, Any]:
                         "slope_per_deg"],
                     "refit_dcl_ddelta_per_deg": flap_fig["refit_no_cavitation"]["slope_per_deg"],
                     "other_fit": data["derived"]["other_fit"]},
-        "run": {"commit": _version()["commit"], "date": time.strftime("%Y-%m-%d %H:%M")},
+        "table_holes": {name: int(np.isnan(getattr(table, name)).sum())
+                        for name in ("cl", "cd", "cm", "ch")},
         "store": str(store).replace(str(Path.home()), "~"),
     }
 
@@ -1076,9 +1102,10 @@ def c11_flap_section(store: Path | None) -> dict[str, Any]:
 OUTSIDE_TEXT = "is outside the axis of the section table"
 """The text of the table line of a flap outside the flap axis (`DragCheck`)."""
 
-SKIP_KEYS = {"wall_s", "solve_s", "linearize_s", "load_average", "date"}
-"""Keys of the comparison that are not compared: wall times. The list of the residual of each
-step of C7 is not compared either (its largest value and its median are)."""
+SKIP_KEYS = {"wall_s", "solve_s", "linearize_s", "load_average", "date", "version"}
+"""Keys of the comparison that are not compared: wall times and the run of each part. The list
+of the residual of each step of C7 is not compared either (its largest value and its median
+are)."""
 
 
 def _leaves(value: Any, path: str) -> Iterator[tuple[str, Any]]:
@@ -1522,10 +1549,10 @@ def _axis_section(record: dict[str, Any]) -> list[str]:
 
 
 def _c10_measured(record: dict[str, Any], panel: str, value: str) -> dict[float, float]:
-    """The digitised value of tank no. 1 (squares) at each test speed, from the data file."""
-    data = json.loads((ROOT / record["c10"]["data"]).read_text())
-    return {p["speed_fps_nearest_test"]: p[value] for p in data["fig_10"][panel]["points"]
-            if p["tank"] == 1}
+    """The digitised value of tank no. 1 (squares) at each test speed (the copy of the data
+    file in the record)."""
+    return {p["speed_fps_nearest_test"]: p[value]
+            for p in record["c10"]["fig_10_points"][panel] if p["tank"] == 1}
 
 
 def _c10_section(record: dict[str, Any]) -> list[str]:
@@ -1568,14 +1595,26 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
             for note in s["notes"]:
                 where = notes.setdefault(note, [])
                 where += [] if n in where else [n]
+    points = c10["fig_10_points"]
+    slopes = [p["a2_per_deg"] for p in points["slope"]]
+    zeros = [p["alpha0_deg"] for p in points["zero_lift"]]
+    band = c10["fig_7b_band"]
+    widths = [high - low for low, high in band.values()]
+    confidence = c10["table_confidence"]
+    low_nodes = {setting: min(range(len(confidence["re"])), key=lambda i, s=setting:
+                              confidence[s][i]) for setting in ("tripped", "free")}
+    first = [f"{n}: slope {_f(runs[n]['speeds'][0]['slope_per_deg'], 4)} and "
+             f"{_f(runs[n]['speeds'][1]['slope_per_deg'], 4)}, zero-lift angle "
+             f"{_f(runs[n]['speeds'][0]['alpha0_deg'], 2)} and "
+             f"{_f(runs[n]['speeds'][1]['alpha0_deg'], 2)} deg" for n in names]
     mesh = [c10["mesh"][f"{rings} x {strips}"] for rings, strips in C10_MESH]
     mesh_spread = 100 * max(abs(m["slope_per_deg"] / mesh[0]["slope_per_deg"] - 1) for m in mesh)
     header = ("Speed (fps)", "Re (1e6)", *names, "Fig. 10, tank no. 1")
     return [
         "## C10. wadlin1955: the foil of aspect ratio 10 (recorded, no band)",
         "",
-        (f"Command: `{RUN} --parts c10` (run on commit {c10['run']['commit']}, "
-         f"{c10['run']['date']}). The craft is `{c10['craft']}`: rectangular, aspect ratio 10, "
+        (f"Command: `{RUN} --parts c10`. The craft is `{c10['craft']}`: rectangular, aspect "
+         "ratio 10, "
          f"chord {c10['chord_m']:.4f} m, NACA 64A412 from Table I of `wadlin1955`, no twist, no "
          "strut. The data are in "
          f"`{c10['data']}`: each point is read again from the figure image of the corpus "
@@ -1626,19 +1665,22 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
         "",
         ("The run is read at the Reynolds number of each point, linearly in `log10 Re`, and held "
          "at the end speed outside the speeds of the run"
-         + (f" (Re {', '.join(_g(r) for r in held)})" if held else "") + ". Fig. 10 has 27 "
-         "slope points and 19 zero-lift points at 3.84 chords. The scatter of the measured "
-         "points: slope 0.078 to 0.084 per deg, zero-lift angle -3.14 to -3.42 deg; the "
-         "zero-lift panel cannot be read better than this band (the data file). Fig. 7(b): the "
-         "faired lines of 5 to 35 fps lie on each other; the record keeps the band of the "
-         "lines, 0.01 to 0.03 in `CL` wide, and counts the cells (the 6 speeds of the lift panel "
-         f"x the {len(c10['alpha_deg'])} incidences) inside it; the distance outside is in `CL`."),
+         + (f" (Re {', '.join(_g(r) for r in held)})" if held else "") + f". Fig. 10 has "
+         f"{len(slopes)} slope points and {len(zeros)} zero-lift points at 3.84 chords. The "
+         f"measured points: slope {_f(min(slopes), 4)} to {_f(max(slopes), 4)} per deg, "
+         f"zero-lift angle {_f(max(zeros), 2)} to {_f(min(zeros), 2)} deg; the reading "
+         f"uncertainty is {_g(c10['fig_10_reading_uncertainty']['a2_per_deg'])} per deg and "
+         f"{_g(c10['fig_10_reading_uncertainty']['alpha0_deg'])} deg (the data file gives the "
+         "scatter). Fig. 7(b): the record keeps the band of the faired lines of the lift "
+         f"panel, {_f(min(widths), 3)} to {_f(max(widths), 3)} in `CL` wide, and counts the "
+         f"cells (the {len(c10['fig_7_speeds_fps'])} speeds of the lift panel x the "
+         f"{len(c10['alpha_deg'])} incidences) inside it; the distance outside is in `CL`."),
         "",
         ("Free surface (estimated): the solver has no free surface (stage 5). `wadlin1955` eq. "
          f"(9), only the free surface, at depth 3.84 chords and A = 10 gives `a2/a1` = "
          f"{_g(ratio, 4)}: the slope at 3.84 chords is {_f(100 * (1 - ratio), 1)} % below the "
-         "slope in deep water (Fig. 14(a) of the report reads about 0.96 to 0.97 for tank "
-         "no. 1). The third column of the table above multiplies the run slope by this ratio. "
+         f"slope in deep water (check: {c10['free_surface']['check']}). The third column of "
+         "the table above multiplies the run slope by this ratio. "
          "The report gives no estimate of the effect on the zero-lift angle. The effect is "
          "stated, not removed from the result."),
         "",
@@ -1653,10 +1695,14 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
         ("Build notes of the runs (the notes of the section table at the build, at each speed "
          "of the runs named; not in the health lines above): " + ("none." if not notes else
          "; ".join(f"\"{note}\" ({', '.join(where)})" for note, where in sorted(notes.items()))
-         + ".") + " The table has a low confidence at the low Reynolds numbers of these runs "
-         "(the lowest value at Re 2.89e5, between 7 and 9 fps). The values of the `free` runs at "
-         "5 fps (slope and zero-lift angle) are apart from their values at 7 fps and above; the "
-         "points of Fig. 10 below 5 fps compare with the run at 5 fps (held at the end speed)."),
+         + ".") + " The lowest confidence of the table at each Reynolds node, incidence -4 to "
+         "4 deg: " + "; ".join(
+             f"{setting} " + ", ".join(f"{_f(c, 2)} at Re {_g(r)}" for r, c in zip(
+                 confidence["re"], confidence[setting], strict=True))
+             + f" (lowest at Re {_g(confidence['re'][low_nodes[setting]])})"
+             for setting in ("tripped", "free"))
+         + f". The two lowest speeds ({_g(c10['speeds_fps'][0])} and "
+         f"{_g(c10['speeds_fps'][1])} fps) of each run: " + "; ".join(first) + "."),
         "",
     ]
 
@@ -1687,11 +1733,17 @@ def _c11_section(record: dict[str, Any]) -> list[str]:
                                 ("Fig. 3.3.5-2 (incidence 0, flap -5 to 10 deg)",
                                  "fig_3_3_5_2"))]
     notes = sorted({note for s in settings.values() for note in s["notes"]})
+    unknown = [f"{name}: incidence {_g(p['alpha_deg'])} deg, flap {_g(p['flap_deg'])} deg, "
+               f"`cl` {_f(p['measured'], 3)} (sigma {p['sigma']}; {p['note']}), table - figure "
+               + " / ".join(_f(settings[s][key]["unknown"][k]["difference"], 3)
+                            for s in ("tripped", "free"))
+               for name, key in (("Fig. 3.3.5-1", "fig_3_3_5_1"), ("Fig. 3.3.5-2", "fig_3_3_5_2"))
+               for k, p in enumerate(settings["tripped"][key]["unknown"])]
+    holes = c11["table_holes"]
     return [
         "## C11. grumman1965: the section NACA 64A309 with a 25 % flap (recorded, no band)",
         "",
-        (f"Command: `{RUN} --parts c11` (run on commit {c11['run']['commit']}, "
-         f"{c11['run']['date']}). No solver run: the values are the fit of part A "
+        (f"Command: `{RUN} --parts c11`. No solver run: the values are the fit of part A "
          "(`fit_viscous_line`, incidence -4 to 4 deg, flap -5 to 5 deg) of the section table, "
          f"read at Re {_g(c11['re'])}, the Reynolds number of the figures. The table: hinge "
          f"{_g(c11['hinge_x_over_c'])} of the chord, flap {_g(c11['flap_deg'][0])} to "
@@ -1699,7 +1751,10 @@ def _c11_section(record: dict[str, Any]) -> list[str]:
          f"Reynolds axis {_g(table['re_axis'][0])} to {_g(table['re_axis'][1])}, "
          f"{table['tool']}, with the hinge values of `scripts/xfoil_hinge.py` (ruling R24); "
          f"store `{c11['store']}`. When the store has no table, `--parts c11` writes the jobs "
-         f"file and gives the command: `{WRAP} pixi run -e tables make-tables <jobs file>`."),
+         f"file and gives the command: `{WRAP} pixi run -e tables make-tables <jobs file>`. "
+         "C11 reads no hinge value: the XFOIL sweeps that end (failed or nan) give holes in "
+         f"`ch` only (empty values of the table: `ch` {holes['ch']}, `cl` {holes['cl']}, `cd` "
+         f"{holes['cd']}, `cm` {holes['cm']})."),
         "",
         ("The geometry is estimated, not measured: the corpus has no ordinates of the 64A309. "
          f"{geometry['route']} Camber: {geometry['camber']} Thickness: {geometry['thickness']} "
@@ -1714,13 +1769,17 @@ def _c11_section(record: dict[str, Any]) -> list[str]:
         "",
         *_table(("Value", "Table, tripped", "Table, free", "Figures (printed line)"), rows),
         "",
-        "**The line of the table against each digitised point with no cavitation (`cl`)**",
+        ("**The line of the table against each digitised point with no cavitation (`cl`; "
+         "incidence up to 8 deg, the window of the refit)**"),
         "",
         *_table(("Figure", "Tripped: table - figure, mean (smallest to largest)",
                  "Free: table - figure"), points),
         "",
+        ("Points that may have cavitation (not in the rows above; table - figure, tripped / "
+         "free): " + ("none." if not unknown else "; ".join(unknown) + ".")),
+        "",
         ("The line of the table is `cl = a (alpha - alpha0 + tau delta)`, with `a` the slope. "
-         f"Another fit of the same data in `grumman1965`: {figures['other_fit']}. Fit "
+         f"In `grumman1965`, {figures['other_fit']}. Fit "
          "notes of the table (confidence below 0.5 inside the window of the fit): "
          + ("none." if not notes else "; ".join(f"\"{note}\"" for note in notes) + ".")),
         "",
@@ -1758,10 +1817,18 @@ def _moved_section(record: dict[str, Any]) -> list[str]:
     ]
 
 
+def _run_line(version: dict[str, Any]) -> str:
+    """The run of a part: the commit, the files that differ from it, the date, the GPU, the
+    load."""
+    changed = version["changed"] + version["new"]
+    return (f"The run: commit {version['commit']}"
+            + (f" with the changes of the commit of this record ({', '.join(changed)})"
+               if changed else "") + f", {version['date']}, GPU {version['gpu']}, load average "
+            f"{_f(version['load_average'][0], 2)}.")
+
+
 def page(record: dict[str, Any]) -> str:
     """The page `docs/validation/lift.md`, made from the record only."""
-    version = record["version"]
-    changed = version["changed"] + version["new"]
     lines = [
         "# The lift corrections: the record of checks C4 to C11",
         "",
@@ -1770,12 +1837,9 @@ def page(record: dict[str, Any]) -> str:
         "`docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (section 6.4 for the "
         "checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan."),
         "",
-        f"The run: commit {version['commit']}"
-        + (f" with the changes of the commit of this record ({', '.join(changed)})"
-           if changed else "") + f", {version['date']}, GPU {version['gpu']}, load average "
-        f"{_f(version['load_average'][0], 2)}. Each value on this page is measured by a run, "
-        "except the values that a section names as read from a figure or as estimated; each "
-        "section gives the command that made it.",
+        ("Each value on this page is measured by a run, except the values that a section names "
+         "as read from a figure or as estimated. Each section gives the command and the run "
+         "that made it (each part can run alone: `--parts`)."),
         "",
         ("Bands (decision D5): C6 `RUN_BAND` 1e-4; C8 4 ms; the residual of part B 0.005 in `cl` "
         "(a health line). C4, C5, C9, C10 and C11 are records with no band. The test "
@@ -1788,7 +1852,10 @@ def page(record: dict[str, Any]) -> str:
                       ("c11", _c11_section),
                       ("moved", _moved_section)):
         if key in record:
-            lines += make(record)
+            made = make(record)
+            if "version" in record[key]:
+                made[2:2] = [_run_line(record[key]["version"]), ""]
+            lines += made
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -1816,7 +1883,8 @@ def main(argv: list[str] | None = None) -> int:
     every = set(args.parts) == set(PARTS) and args.out is None
     if every:
         record.pop("moved", None)
-    record["version"] = _version()
+    record.pop("version", None)  # the run is kept in each part
+    run = _version()
     makers: dict[str, Callable[[], dict[str, Any]]] = {
         "c8": lambda: c8_step_time(args.store, args.coarse),
         "c4": lambda: c4_a_against_b(args.coarse),
@@ -1836,6 +1904,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             record[part] = makers[part]()
             record[part]["wall_s"] = time.perf_counter() - start
+            record[part]["version"] = run
         except Exception:  # noqa: BLE001 - each failed part is named at the end
             traceback.print_exc()
             failed.append(part)

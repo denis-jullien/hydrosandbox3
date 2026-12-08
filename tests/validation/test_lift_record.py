@@ -1,10 +1,14 @@
 """The record of the lift corrections, `docs/validation/lift.json` (lift-corrections design 6.4,
-checks C4 to C9; decision D5 for the bands). No case runs: the test reads the file.
+checks C4 to C11; decision D5 for the bands). No case runs: the test reads the file.
 
 The bands that exist: C6 (the twins of the two engines) `RUN_BAND`, 1e-4; C8 (the MiniPOC
-`sim.advance` median at 6 m/s, with part A and with part B) 4 ms. C4, C5 and C9 are records
-with no band. C7 records the residual of part B of each flight and its faults.
-`scripts/validate_lift.py` makes the file and the page `docs/validation/lift.md`.
+`sim.advance` median at 6 m/s, with part A and with part B) 4 ms. C4, C5, C9, C10 and C11 are
+records with no band. C7 records the residual of part B of each flight and its faults. C10
+(`wadlin1955`, the foil of aspect ratio 10) and C11 (`grumman1965`, the 64A309 section with a
+25 % flap) compare with data read again from the corpus figures: the test checks that the data
+files have their calibration and points, and that the record blocks are finite. Each part keeps
+the run (commit, date) that made it. `scripts/validate_lift.py` makes the file and the page
+`docs/validation/lift.md`.
 """
 
 import json
@@ -21,8 +25,11 @@ def _record() -> dict:
 
 def test_the_record_has_each_part():
     record = _record()
-    missing = {*PARTS, "version"} - set(record)
+    missing = set(PARTS) - set(record)
     assert not missing, f"the record has no {sorted(missing)}: run scripts/validate_lift.py"
+    assert "version" not in record, "the run is kept in each part, not for the whole file"
+    for part in PARTS:
+        assert record[part]["version"]["commit"] and record[part]["version"]["date"], part
 
 
 def test_the_page_is_made_from_the_record():
@@ -170,4 +177,11 @@ def test_c11_the_table_gives_a_finite_slope_zero_lift_angle_and_flap_efficiency(
                         row["dcl_ddelta_per_deg"], row["cl0"]]), setting
         assert _finite([p["difference"] for p in row["fig_3_3_5_1"]["points"]]), setting
         assert _finite([p["difference"] for p in row["fig_3_3_5_2"]["points"]]), setting
+        for key in ("fig_3_3_5_1", "fig_3_3_5_2"):  # cavitation not known: kept apart
+            assert all(p["note"] for p in row[key]["unknown"]), (setting, key)
+    data = json.loads(GRUMMAN.read_text())
+    for key in ("fig_3_3_5_1", "fig_3_3_5_2"):
+        known = [p for p in data[key]["points"] if p["cavitating"] is False
+                 and p.get("alpha_deg", 0) <= 8]
+        assert len(c11["settings"]["tripped"][key]["points"]) == len(known), key
     assert c11["re"] == json.loads(GRUMMAN.read_text())["fig_3_3_5_1"]["reynolds"]

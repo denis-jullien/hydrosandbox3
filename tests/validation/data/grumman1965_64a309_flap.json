@@ -243,8 +243,8 @@
     "cl": 0.742,
     "symbols": "diamond",
     "sigma": "0.85-0.93",
-    "cavitating": false,
-    "note": ""
+    "cavitating": null,
+    "note": "possibly cavitating: grumman1965 section 3.3.5 (corpus markdown grumman1965.md line 3309): \"cavitation was expected to produce a more gradual increase in lift coefficient, perhaps indicated by a single point at 4' angle of attack on Figure 3.3.5-1\""
    },
    {
     "alpha_deg": 6,
@@ -280,9 +280,10 @@
    }
   ],
   "refit_no_cavitation_alpha_to_8": {
-   "cl0": 0.24303407601572743,
-   "slope_per_deg": 0.10460157273918745,
-   "points": 11
+   "cl0": 0.23703495440729483,
+   "slope_per_deg": 0.10288753799392097,
+   "points": 10,
+   "text": "least squares over the points with cavitating false (not null) at incidence up to 8 deg"
   },
   "reading_uncertainty_cl": 0.005,
   "scatter": "at alpha 2 deg the symbols of all sigma overlap in three bands (0.42-0.52, 0.26-0.39, 0.12-0.19): the figure cannot be read better than these bands there. The text (3.3.5.1) says cavitation lowers the lift at low sigma."

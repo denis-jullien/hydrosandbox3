@@ -101,6 +101,21 @@
     "pitch_deg": -4.04049776058
    }
   },
+  "version": {
+   "changed": [
+    "scripts/validate_lift.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "b17ca7c",
+   "date": "2026-12-08 14:36",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12713 MiB",
+   "load_average": [
+    1.154296875,
+    0.71533203125,
+    0.83837890625
+   ],
+   "new": []
+  },
   "wall_s": 4.971227656
  },
  "c10": {
@@ -2220,6 +2235,524 @@
      ]
     }
    }
+  },
+  "fig_10_points": {
+   "slope": [
+    {
+     "a2_per_deg": 0.07895,
+     "pixel": [
+      442.5,
+      412.0
+     ],
+     "re": 186000.0,
+     "speed_fps_from_re": 4.83,
+     "speed_fps_nearest_test": 5,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.07904,
+     "pixel": [
+      478.5,
+      411.0
+     ],
+     "re": 268800.0,
+     "speed_fps_from_re": 6.98,
+     "speed_fps_nearest_test": 7,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.07844,
+     "pixel": [
+      512.5,
+      416.0
+     ],
+     "re": 346900.0,
+     "speed_fps_from_re": 9.0,
+     "speed_fps_nearest_test": 9,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.07795,
+     "pixel": [
+      547.5,
+      420.0
+     ],
+     "re": 427400.0,
+     "speed_fps_from_re": 11.09,
+     "speed_fps_nearest_test": 11,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.07953,
+     "pixel": [
+      583.5,
+      406.0
+     ],
+     "re": 510400.0,
+     "speed_fps_from_re": 13.24,
+     "speed_fps_nearest_test": 13,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.07985,
+     "pixel": [
+      610.5,
+      403.0
+     ],
+     "re": 572500.0,
+     "speed_fps_from_re": 14.86,
+     "speed_fps_nearest_test": 15,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.08028,
+     "pixel": [
+      647.5,
+      399.0
+     ],
+     "re": 657700.0,
+     "speed_fps_from_re": 17.07,
+     "speed_fps_nearest_test": 17,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.08095,
+     "pixel": [
+      668.5,
+      393.0
+     ],
+     "re": 706100.0,
+     "speed_fps_from_re": 18.32,
+     "speed_fps_nearest_test": 18.5,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.08161,
+     "pixel": [
+      697.5,
+      387.0
+     ],
+     "re": 772900.0,
+     "speed_fps_from_re": 20.06,
+     "speed_fps_nearest_test": 20,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.08124,
+     "pixel": [
+      728.5,
+      390.0
+     ],
+     "re": 844100.0,
+     "speed_fps_from_re": 21.9,
+     "speed_fps_nearest_test": 22,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.08235,
+     "pixel": [
+      780.5,
+      380.0
+     ],
+     "re": 963900.0,
+     "speed_fps_from_re": 25.01,
+     "speed_fps_nearest_test": 25,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.08297,
+     "pixel": [
+      862.5,
+      374.0
+     ],
+     "re": 1152600.0,
+     "speed_fps_from_re": 29.91,
+     "speed_fps_nearest_test": 30,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.08232,
+     "pixel": [
+      947.5,
+      379.0
+     ],
+     "re": 1348000.0,
+     "speed_fps_from_re": 34.98,
+     "speed_fps_nearest_test": 35,
+     "tank": 1
+    },
+    {
+     "a2_per_deg": 0.08034,
+     "pixel": [
+      434.5,
+      400.0
+     ],
+     "re": 167800.0,
+     "speed_fps_from_re": 4.61,
+     "speed_fps_nearest_test": 5,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.08042,
+     "pixel": [
+      471.5,
+      399.0
+     ],
+     "re": 252900.0,
+     "speed_fps_from_re": 6.94,
+     "speed_fps_nearest_test": 7,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.08063,
+     "pixel": [
+      505.5,
+      397.0
+     ],
+     "re": 331100.0,
+     "speed_fps_from_re": 9.09,
+     "speed_fps_nearest_test": 9,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.08094,
+     "pixel": [
+      541.5,
+      394.0
+     ],
+     "re": 414000.0,
+     "speed_fps_from_re": 11.36,
+     "speed_fps_nearest_test": 11,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.07919,
+     "pixel": [
+      566.5,
+      409.0
+     ],
+     "re": 471200.0,
+     "speed_fps_from_re": 12.93,
+     "speed_fps_nearest_test": 13,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.0801,
+     "pixel": [
+      584.5,
+      401.0
+     ],
+     "re": 512800.0,
+     "speed_fps_from_re": 14.08,
+     "speed_fps_nearest_test": 14,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.08158,
+     "pixel": [
+      601.5,
+      388.0
+     ],
+     "re": 552000.0,
+     "speed_fps_from_re": 15.15,
+     "speed_fps_nearest_test": 15,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.08201,
+     "pixel": [
+      631.5,
+      384.0
+     ],
+     "re": 621100.0,
+     "speed_fps_from_re": 17.05,
+     "speed_fps_nearest_test": 17,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.08335,
+     "pixel": [
+      678.5,
+      372.0
+     ],
+     "re": 729400.0,
+     "speed_fps_from_re": 20.02,
+     "speed_fps_nearest_test": 20,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.08298,
+     "pixel": [
+      710.5,
+      375.0
+     ],
+     "re": 803000.0,
+     "speed_fps_from_re": 22.04,
+     "speed_fps_nearest_test": 22,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.08421,
+     "pixel": [
+      757.5,
+      364.0
+     ],
+     "re": 911200.0,
+     "speed_fps_from_re": 25.01,
+     "speed_fps_nearest_test": 25,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.08414,
+     "pixel": [
+      836.5,
+      364.0
+     ],
+     "re": 1092900.0,
+     "speed_fps_from_re": 30.0,
+     "speed_fps_nearest_test": 30,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.08419,
+     "pixel": [
+      916.5,
+      363.0
+     ],
+     "re": 1277000.0,
+     "speed_fps_from_re": 35.05,
+     "speed_fps_nearest_test": 35,
+     "tank": 2
+    },
+    {
+     "a2_per_deg": 0.08286,
+     "pixel": [
+      995.5,
+      374.0
+     ],
+     "re": 1458500.0,
+     "speed_fps_from_re": 40.04,
+     "speed_fps_nearest_test": 40,
+     "tank": 2
+    }
+   ],
+   "zero_lift": [
+    {
+     "alpha0_deg": -3.18734,
+     "pixel": [
+      452.2,
+      1375.6
+     ],
+     "re": 194500.0,
+     "speed_fps_from_re": 5.05,
+     "speed_fps_nearest_test": 5,
+     "tank": 1
+    },
+    {
+     "alpha0_deg": -3.24844,
+     "pixel": [
+      487.2,
+      1380.6
+     ],
+     "re": 274900.0,
+     "speed_fps_from_re": 7.13,
+     "speed_fps_nearest_test": 7,
+     "tank": 1
+    },
+    {
+     "alpha0_deg": -3.25624,
+     "pixel": [
+      518.0,
+      1381.0
+     ],
+     "re": 345700.0,
+     "speed_fps_from_re": 8.97,
+     "speed_fps_nearest_test": 9,
+     "tank": 1
+    },
+    {
+     "alpha0_deg": -3.31496,
+     "pixel": [
+      552.2,
+      1385.8
+     ],
+     "re": 424200.0,
+     "speed_fps_from_re": 11.01,
+     "speed_fps_nearest_test": 11,
+     "tank": 1
+    },
+    {
+     "alpha0_deg": -3.41954,
+     "pixel": [
+      618.6,
+      1394.3
+     ],
+     "re": 576700.0,
+     "speed_fps_from_re": 14.97,
+     "speed_fps_nearest_test": 15,
+     "tank": 1
+    },
+    {
+     "alpha0_deg": -3.42313,
+     "pixel": [
+      653.0,
+      1394.3
+     ],
+     "re": 655800.0,
+     "speed_fps_from_re": 17.02,
+     "speed_fps_nearest_test": 17,
+     "tank": 1
+    },
+    {
+     "alpha0_deg": -3.33298,
+     "pixel": [
+      703.0,
+      1386.0
+     ],
+     "re": 770900.0,
+     "speed_fps_from_re": 20.0,
+     "speed_fps_nearest_test": 20,
+     "tank": 1
+    },
+    {
+     "alpha0_deg": -3.33652,
+     "pixel": [
+      737.0,
+      1386.0
+     ],
+     "re": 849000.0,
+     "speed_fps_from_re": 22.03,
+     "speed_fps_nearest_test": 22,
+     "tank": 1
+    },
+    {
+     "alpha0_deg": -3.34179,
+     "pixel": [
+      787.5,
+      1386.0
+     ],
+     "re": 965100.0,
+     "speed_fps_from_re": 25.04,
+     "speed_fps_nearest_test": 25,
+     "tank": 1
+    },
+    {
+     "alpha0_deg": -3.3321,
+     "pixel": [
+      870.9,
+      1384.4
+     ],
+     "re": 1156900.0,
+     "speed_fps_from_re": 30.02,
+     "speed_fps_nearest_test": 30,
+     "tank": 1
+    },
+    {
+     "alpha0_deg": -3.31566,
+     "pixel": [
+      955.6,
+      1382.2
+     ],
+     "re": 1351600.0,
+     "speed_fps_from_re": 35.07,
+     "speed_fps_nearest_test": 35,
+     "tank": 1
+    },
+    {
+     "alpha0_deg": -3.19123,
+     "pixel": [
+      445.4,
+      1376.0
+     ],
+     "re": 178800.0,
+     "speed_fps_from_re": 4.91,
+     "speed_fps_nearest_test": 5,
+     "tank": 2
+    },
+    {
+     "alpha0_deg": -3.16922,
+     "pixel": [
+      476.8,
+      1373.8
+     ],
+     "re": 251000.0,
+     "speed_fps_from_re": 6.89,
+     "speed_fps_nearest_test": 7,
+     "tank": 2
+    },
+    {
+     "alpha0_deg": -3.16113,
+     "pixel": [
+      509.4,
+      1372.8
+     ],
+     "re": 326000.0,
+     "speed_fps_from_re": 8.95,
+     "speed_fps_nearest_test": 9,
+     "tank": 2
+    },
+    {
+     "alpha0_deg": -3.31854,
+     "pixel": [
+      542.5,
+      1386.2
+     ],
+     "re": 401900.0,
+     "speed_fps_from_re": 11.03,
+     "speed_fps_nearest_test": 11,
+     "tank": 2
+    },
+    {
+     "alpha0_deg": -3.41487,
+     "pixel": [
+      573.8,
+      1394.3
+     ],
+     "re": 473700.0,
+     "speed_fps_from_re": 13.0,
+     "speed_fps_nearest_test": 13,
+     "tank": 2
+    },
+    {
+     "alpha0_deg": -3.32302,
+     "pixel": [
+      607.5,
+      1386.0
+     ],
+     "re": 551300.0,
+     "speed_fps_from_re": 15.13,
+     "speed_fps_nearest_test": 15,
+     "tank": 2
+    },
+    {
+     "alpha0_deg": -3.23114,
+     "pixel": [
+      718.0,
+      1377.0
+     ],
+     "re": 805500.0,
+     "speed_fps_from_re": 22.11,
+     "speed_fps_nearest_test": 22,
+     "tank": 2
+    },
+    {
+     "alpha0_deg": -3.13641,
+     "pixel": [
+      999.6,
+      1366.2
+     ],
+     "re": 1453000.0,
+     "speed_fps_from_re": 39.88,
+     "speed_fps_nearest_test": 40,
+     "tank": 2
+    }
+   ]
+  },
+  "fig_10_reading_uncertainty": {
+   "a2_per_deg": 0.0003,
+   "alpha0_deg": 0.05,
+   "basis": "2 to 3 px on the symbols (86.8 px per 0.01 of slope, 87.2 px per deg, 217 px per 0.5e6)",
+   "re": 10000.0
   },
   "fig_7_speeds_fps": [
    5.0,
@@ -4666,6 +5199,40 @@
     "largest_below": 0.0
    }
   },
+  "fig_7b_band": {
+   "-1": [
+    0.1701,
+    0.1873
+   ],
+   "-2": [
+    0.091,
+    0.1053
+   ],
+   "-3": [
+    0.0118,
+    0.0232
+   ],
+   "0": [
+    0.2492,
+    0.2694
+   ],
+   "1": [
+    0.3283,
+    0.3514
+   ],
+   "2": [
+    0.4075,
+    0.4335
+   ],
+   "3": [
+    0.4866,
+    0.5155
+   ],
+   "4": [
+    0.5657,
+    0.5976
+   ]
+  },
   "free_surface": {
    "a2_over_a1": 0.9704,
    "check": "Fig. 14(a) (A = 10, c = 0.667 ft), report page 15: the line of tank no. 1 reads about 0.96 to 0.97 at 3.84 chords",
@@ -4694,10 +5261,6 @@
    }
   },
   "rings": 6,
-  "run": {
-   "commit": "e385a40",
-   "date": "2026-12-08 15:08"
-  },
   "runs": {
    "coupled free": {
     "lift": "coupled",
@@ -6196,8 +6759,57 @@
    ],
    "tool": "scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10"
   },
+  "table_confidence": {
+   "free": [
+    0.947805237594,
+    0.94396145319,
+    0.945475950807,
+    0.952708896118,
+    0.955628558964,
+    0.951989220873,
+    0.948260450024,
+    0.947487187082
+   ],
+   "re": [
+    131072.0,
+    194772.243466,
+    289430.441473,
+    430091.983131,
+    639114.230736,
+    949720.096979,
+    1411278.64039,
+    2097152.0
+   ],
+   "tripped": [
+    0.9346336067,
+    0.927185878713,
+    0.921935309638,
+    0.918623137722,
+    0.914817025081,
+    0.909208977429,
+    0.903022396461,
+    0.897726583827
+   ]
+  },
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "scripts/validate_lift.py",
+    "tests/validation/data/grumman1965_64a309_flap.json",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "3eeab2b",
+   "date": "2026-12-08 15:25",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12250 MiB",
+   "load_average": [
+    0.10791015625,
+    0.51025390625,
+    1.48583984375
+   ],
+   "new": []
+  },
   "viscosity_m2s": 1.607222592e-06,
-  "wall_s": 53.193713444
+  "wall_s": 57.589319521
  },
  "c11": {
   "data": "tests/validation/data/grumman1965_64a309_flap.json",
@@ -6208,7 +6820,7 @@
    "dcl_ddelta_per_deg": 0.05956,
    "other_fit": "section 3.3.1.5 (Fig. 3.3.1.5-4, the same GALCIT data) gives another fit: c_l = 0.2368 + 0.1057 (alpha + 0.5515 delta), so slope 0.1057 per deg and tau 0.5515",
    "refit_dcl_ddelta_per_deg": 0.0602470588235,
-   "refit_slope_per_deg": 0.104601572739,
+   "refit_slope_per_deg": 0.102887537994,
    "slope_per_deg": 0.1015,
    "tau": 0.586798029557
   },
@@ -6231,10 +6843,6 @@
   },
   "hinge_x_over_c": 0.75,
   "re": 2425000.0,
-  "run": {
-   "commit": "c6d4f8d",
-   "date": "2026-12-08 15:12"
-  },
   "settings": {
    "free": {
     "alpha0_deg": -2.45586678081,
@@ -6243,131 +6851,192 @@
     "dcl_ddelta_per_deg": 0.0672396179705,
     "fig_3_3_5_1": {
      "largest": 0.0913393071468,
-     "mean": 0.0223203341491,
+     "mean": 0.0298251518659,
      "points": [
       {
        "alpha_deg": -4,
        "difference": 0.00513785665109,
+       "flap_deg": 0.0,
        "measured": -0.17,
+       "note": "overlapped, +-0.02",
+       "sigma": ">= 1.26",
        "table": -0.164862143349
       },
       {
        "alpha_deg": -2,
        "difference": 0.0486714317337,
+       "flap_deg": 0.0,
        "measured": 0.0,
+       "note": "overlapped, +-0.015",
+       "sigma": ">= 0.53",
        "table": 0.0486714317337
       },
       {
        "alpha_deg": -2,
        "difference": 0.0186714317337,
+       "flap_deg": 0.0,
        "measured": 0.03,
+       "note": "apex above the cluster",
+       "sigma": "2.02-2.06",
        "table": 0.0486714317337
       },
       {
        "alpha_deg": -1,
        "difference": 0.022438219275,
+       "flap_deg": 0.0,
        "measured": 0.133,
+       "note": "",
+       "sigma": ">= 1.26",
        "table": 0.155438219275
       },
       {
        "alpha_deg": 0,
        "difference": 0.0302050068163,
+       "flap_deg": 0.0,
        "measured": 0.232,
+       "note": "",
+       "sigma": ">= 1.26",
        "table": 0.262205006816
       },
       {
        "alpha_deg": 1,
        "difference": 0.0239717943576,
+       "flap_deg": 0.0,
        "measured": 0.345,
+       "note": "",
+       "sigma": ">= 1.26",
        "table": 0.368971794358
       },
       {
        "alpha_deg": 2,
        "difference": 0.00573858189892,
+       "flap_deg": 0.0,
        "measured": 0.47,
+       "note": "band 0.42 to 0.52, cannot be read better",
+       "sigma": ">= 0.85",
        "table": 0.475738581899
       },
       {
        "alpha_deg": 4,
        "difference": 0.0162721569815,
+       "flap_deg": 0.0,
        "measured": 0.673,
-       "table": 0.689272156982
-      },
-      {
-       "alpha_deg": 4,
-       "difference": -0.0527278430185,
-       "measured": 0.742,
+       "note": "",
+       "sigma": ">= 1.26",
        "table": 0.689272156982
       },
       {
        "alpha_deg": 6,
        "difference": 0.0358057320641,
+       "flap_deg": 0.0,
        "measured": 0.867,
+       "note": "",
+       "sigma": ">= 3.31",
        "table": 0.902805732064
       },
       {
        "alpha_deg": 8,
        "difference": 0.0913393071468,
+       "flap_deg": 0.0,
        "measured": 1.025,
+       "note": "",
+       "sigma": ">= 3.31",
        "table": 1.11633930715
       }
      ],
-     "smallest": -0.0527278430185
+     "smallest": 0.00513785665109,
+     "unknown": [
+      {
+       "alpha_deg": 4,
+       "difference": -0.0527278430185,
+       "flap_deg": 0.0,
+       "measured": 0.742,
+       "note": "possibly cavitating: grumman1965 section 3.3.5 (corpus markdown grumman1965.md line 3309): \"cavitation was expected to produce a more gradual increase in lift coefficient, perhaps indicated by a single point at 4' angle of attack on Figure 3.3.5-1\"",
+       "sigma": "0.85-0.93",
+       "table": 0.689272156982
+      }
+     ]
     },
     "fig_3_3_5_2": {
      "largest": 0.101601186521,
-     "mean": 0.0427285742056,
+     "mean": 0.0559745252401,
      "points": [
       {
+       "alpha_deg": 0.0,
        "difference": -0.028993083036,
        "flap_deg": -5,
        "measured": -0.045,
+       "note": "overlapped, +-0.015",
+       "sigma": ">= 0.9",
        "table": -0.073993083036
       },
       {
-       "difference": -0.049993083036,
-       "flap_deg": -5,
-       "measured": -0.024,
-       "table": -0.073993083036
-      },
-      {
+       "alpha_deg": 0.0,
        "difference": 0.0302050068163,
        "flap_deg": 0,
        "measured": 0.232,
+       "note": "band 0.205 to 0.26",
+       "sigma": ">= 0.53",
        "table": 0.262205006816
       },
       {
+       "alpha_deg": 0.0,
        "difference": 0.0553040517425,
        "flap_deg": 2.5,
        "measured": 0.375,
+       "note": "band 0.355 to 0.395",
+       "sigma": ">= 0.9",
        "table": 0.430304051742
       },
       {
+       "alpha_deg": 0.0,
        "difference": 0.0765021415949,
        "flap_deg": 7.5,
        "measured": 0.69,
+       "note": "band 0.665 to 0.715",
+       "sigma": ">= 0.9",
        "table": 0.766502141595
       },
       {
+       "alpha_deg": 0.0,
        "difference": 0.074601186521,
        "flap_deg": 10,
        "measured": 0.86,
+       "note": "",
+       "sigma": "0.9",
        "table": 0.934601186521
       },
       {
+       "alpha_deg": 0.0,
        "difference": 0.082601186521,
        "flap_deg": 10,
        "measured": 0.852,
+       "note": "",
+       "sigma": "1.26",
        "table": 0.934601186521
       },
       {
+       "alpha_deg": 0.0,
        "difference": 0.101601186521,
        "flap_deg": 10,
        "measured": 0.833,
+       "note": "",
+       "sigma": "2.04",
        "table": 0.934601186521
       }
      ],
-     "smallest": -0.049993083036
+     "smallest": -0.028993083036,
+     "unknown": [
+      {
+       "alpha_deg": 0.0,
+       "difference": -0.049993083036,
+       "flap_deg": -5,
+       "measured": -0.024,
+       "note": "above the cluster; the shape is not clear",
+       "sigma": "2.04 or 0.22",
+       "table": -0.073993083036
+      }
+     ]
     },
     "notes": [],
     "slope_per_deg": 0.106766787541,
@@ -6380,131 +7049,192 @@
     "dcl_ddelta_per_deg": 0.0653360035932,
     "fig_3_3_5_1": {
      "largest": 0.105161718716,
-     "mean": 0.0146021476923,
+     "mean": 0.0212692754858,
      "points": [
       {
        "alpha_deg": -4,
        "difference": -0.0205308281611,
+       "flap_deg": 0.0,
        "measured": -0.17,
+       "note": "overlapped, +-0.02",
+       "sigma": ">= 1.26",
        "table": -0.190530828161
       },
       {
        "alpha_deg": -2,
        "difference": 0.0295845963185,
+       "flap_deg": 0.0,
        "measured": 0.0,
+       "note": "overlapped, +-0.015",
+       "sigma": ">= 0.53",
        "table": 0.0295845963185
       },
       {
        "alpha_deg": -2,
        "difference": -0.000415403681543,
+       "flap_deg": 0.0,
        "measured": 0.03,
+       "note": "apex above the cluster",
+       "sigma": "2.02-2.06",
        "table": 0.0295845963185
       },
       {
        "alpha_deg": -1,
        "difference": 0.00664230855825,
+       "flap_deg": 0.0,
        "measured": 0.133,
+       "note": "",
+       "sigma": ">= 1.26",
        "table": 0.139642308558
       },
       {
        "alpha_deg": 0,
        "difference": 0.017700020798,
+       "flap_deg": 0.0,
        "measured": 0.232,
+       "note": "",
+       "sigma": ">= 1.26",
        "table": 0.249700020798
       },
       {
        "alpha_deg": 1,
        "difference": 0.0147577330378,
+       "flap_deg": 0.0,
        "measured": 0.345,
+       "note": "",
+       "sigma": ">= 1.26",
        "table": 0.359757733038
       },
       {
        "alpha_deg": 2,
        "difference": -0.000184554722372,
+       "flap_deg": 0.0,
        "measured": 0.47,
+       "note": "band 0.42 to 0.52, cannot be read better",
+       "sigma": ">= 0.85",
        "table": 0.469815445278
       },
       {
        "alpha_deg": 4,
        "difference": 0.0169308697572,
+       "flap_deg": 0.0,
        "measured": 0.673,
-       "table": 0.689930869757
-      },
-      {
-       "alpha_deg": 4,
-       "difference": -0.0520691302428,
-       "measured": 0.742,
+       "note": "",
+       "sigma": ">= 1.26",
        "table": 0.689930869757
       },
       {
        "alpha_deg": 6,
        "difference": 0.0430462942368,
+       "flap_deg": 0.0,
        "measured": 0.867,
+       "note": "",
+       "sigma": ">= 3.31",
        "table": 0.910046294237
       },
       {
        "alpha_deg": 8,
        "difference": 0.105161718716,
+       "flap_deg": 0.0,
        "measured": 1.025,
+       "note": "",
+       "sigma": ">= 3.31",
        "table": 1.13016171872
       }
      ],
-     "smallest": -0.0520691302428
+     "smallest": -0.0205308281611,
+     "unknown": [
+      {
+       "alpha_deg": 4,
+       "difference": -0.0520691302428,
+       "flap_deg": 0.0,
+       "measured": 0.742,
+       "note": "possibly cavitating: grumman1965 section 3.3.5 (corpus markdown grumman1965.md line 3309): \"cavitation was expected to produce a more gradual increase in lift coefficient, perhaps indicated by a single point at 4' angle of attack on Figure 3.3.5-1\"",
+       "sigma": "0.85-0.93",
+       "table": 0.689930869757
+      }
+     ]
     },
     "fig_3_3_5_2": {
      "largest": 0.0700600567304,
-     "mean": 0.0230850342727,
+     "mean": 0.0339514673357,
      "points": [
       {
+       "alpha_deg": 0.0,
        "difference": -0.0319799971681,
        "flap_deg": -5,
        "measured": -0.045,
+       "note": "overlapped, +-0.015",
+       "sigma": ">= 0.9",
        "table": -0.0769799971681
       },
       {
-       "difference": -0.0529799971681,
-       "flap_deg": -5,
-       "measured": -0.024,
-       "table": -0.0769799971681
-      },
-      {
+       "alpha_deg": 0.0,
        "difference": 0.017700020798,
        "flap_deg": 0,
        "measured": 0.232,
+       "note": "band 0.205 to 0.26",
+       "sigma": ">= 0.53",
        "table": 0.249700020798
       },
       {
+       "alpha_deg": 0.0,
        "difference": 0.0380400297811,
        "flap_deg": 2.5,
        "measured": 0.375,
+       "note": "band 0.355 to 0.395",
+       "sigma": ">= 0.9",
        "table": 0.413040029781
       },
       {
+       "alpha_deg": 0.0,
        "difference": 0.0497200477473,
        "flap_deg": 7.5,
        "measured": 0.69,
+       "note": "band 0.665 to 0.715",
+       "sigma": ">= 0.9",
        "table": 0.739720047747
       },
       {
+       "alpha_deg": 0.0,
        "difference": 0.0430600567304,
        "flap_deg": 10,
        "measured": 0.86,
+       "note": "",
+       "sigma": "0.9",
        "table": 0.90306005673
       },
       {
+       "alpha_deg": 0.0,
        "difference": 0.0510600567304,
        "flap_deg": 10,
        "measured": 0.852,
+       "note": "",
+       "sigma": "1.26",
        "table": 0.90306005673
       },
       {
+       "alpha_deg": 0.0,
        "difference": 0.0700600567304,
        "flap_deg": 10,
        "measured": 0.833,
+       "note": "",
+       "sigma": "2.04",
        "table": 0.90306005673
       }
      ],
-     "smallest": -0.0529799971681
+     "smallest": -0.0319799971681,
+     "unknown": [
+      {
+       "alpha_deg": 0.0,
+       "difference": -0.0529799971681,
+       "flap_deg": -5,
+       "measured": -0.024,
+       "note": "above the cluster; the shape is not clear",
+       "sigma": "2.04 or 0.22",
+       "table": -0.0769799971681
+      }
+     ]
     },
     "notes": [],
     "slope_per_deg": 0.11005771224,
@@ -6522,7 +7252,30 @@
    ],
    "tool": "scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10"
   },
-  "wall_s": 0.193984472018
+  "table_holes": {
+   "cd": 0,
+   "ch": 276,
+   "cl": 0,
+   "cm": 0
+  },
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "scripts/validate_lift.py",
+    "tests/validation/data/grumman1965_64a309_flap.json",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "3eeab2b",
+   "date": "2026-12-08 15:25",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12250 MiB",
+   "load_average": [
+    0.10791015625,
+    0.51025390625,
+    1.48583984375
+   ],
+   "new": []
+  },
+  "wall_s": 0.0192485220032
  },
  "c4": {
   "crafts": {
@@ -7253,6 +8006,21 @@
    "kitefoil": 5.0,
    "minipoc": 6.0
   },
+  "version": {
+   "changed": [
+    "scripts/validate_lift.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "b17ca7c",
+   "date": "2026-12-08 14:36",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12713 MiB",
+   "load_average": [
+    1.154296875,
+    0.71533203125,
+    0.83837890625
+   ],
+   "new": []
+  },
   "wall_s": 7.26219321901
  },
  "c5": {
@@ -7352,6 +8120,21 @@
    }
   },
   "setting": "tripped",
+  "version": {
+   "changed": [
+    "scripts/validate_lift.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "b17ca7c",
+   "date": "2026-12-08 14:36",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12713 MiB",
+   "load_average": [
+    1.154296875,
+    0.71533203125,
+    0.83837890625
+   ],
+   "new": []
+  },
   "wall_s": 0.0102234570077
  },
  "c6": {
@@ -7403,6 +8186,21 @@
   "summary": [
    "10 passed, 14 deselected in 8.53s"
   ],
+  "version": {
+   "changed": [
+    "scripts/validate_lift.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "b17ca7c",
+   "date": "2026-12-08 14:36",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12713 MiB",
+   "load_average": [
+    1.154296875,
+    0.71533203125,
+    0.83837890625
+   ],
+   "new": []
+  },
   "wall_s": 9.04159436698
  },
  "c7": {
@@ -11121,6 +11919,21 @@
     "viscous_id": "fb6aa6d5ba4abc59"
    }
   },
+  "version": {
+   "changed": [
+    "scripts/validate_lift.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "b17ca7c",
+   "date": "2026-12-08 14:36",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12713 MiB",
+   "load_average": [
+    1.154296875,
+    0.71533203125,
+    0.83837890625
+   ],
+   "new": []
+  },
   "wall_s": 21.317761283
  },
  "c8": {
@@ -11253,6 +12066,21 @@
   },
   "gate_ms": 4.0,
   "store": "~/claude-scratch/2026-12-07/step-time/kept",
+  "version": {
+   "changed": [
+    "scripts/validate_lift.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "b17ca7c",
+   "date": "2026-12-08 14:36",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12713 MiB",
+   "load_average": [
+    1.154296875,
+    0.71533203125,
+    0.83837890625
+   ],
+   "new": []
+  },
   "wall_s": 40.250670129
  },
  "c9": {
@@ -11948,6 +12776,21 @@
     }
    ]
   },
+  "version": {
+   "changed": [
+    "scripts/validate_lift.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "b17ca7c",
+   "date": "2026-12-08 14:36",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12713 MiB",
+   "load_average": [
+    1.154296875,
+    0.71533203125,
+    0.83837890625
+   ],
+   "new": []
+  },
   "wall_s": 11.112853504
  },
  "moved": {
@@ -11986,21 +12829,5 @@
   },
   "flap_outside_lines": 0,
   "values": []
- },
- "version": {
-  "changed": [
-   "scripts/validate_lift.py",
-   "tests/validation/data/grumman1965_64a309_flap.json",
-   "tests/validation/test_lift_record.py"
-  ],
-  "commit": "c6d4f8d",
-  "date": "2026-12-08 15:12",
-  "gpu": "NVIDIA GeForce RTX 5060 Ti, 12028 MiB",
-  "load_average": [
-   1.6640625,
-   3.31201171875,
-   2.95556640625
-  ],
-  "new": []
  }
 }
