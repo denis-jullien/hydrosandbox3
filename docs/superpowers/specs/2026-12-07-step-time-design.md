@@ -308,13 +308,15 @@ The record: `docs/validation/step_time.md` and `.json`.
   captive wake and a wake after a step with no shed. The Warp captive loads of the 16 baseline
   crafts at `NU` change by 2.9e-07 of the largest old value at most (small_reference_boat). A
   flow march of 2000 steps from rest (user_boat, the MiniPOC craft file) changes by about 1e-06
-  at most, with no growth. The boat flight with the controller
+  at most (the strips 2e-06), bounded. The boat flight with the controller
   (`tests/sim/test_flight_control.py`, 2000 steps): roll 5.1e-06 deg and pitch 3.3e-06 deg at
   most. The Warp trims, marches and Jacobians of the baseline change more (up to 5.3e-05 of
   their group, next item). The key of the 5.3e-05 changes by 4.6e-05 also after one step from
   one start state (fix wave of the final review): the pitch joint moment (-0.32 N m) is the
   difference of two elevator moments of about 90 N m, and one fp32 unit (7.6e-06) of the
-  elevator force and moment gives its change of 1.45e-05 N m. It is not a drift. The share of the settle rule in the
+  elevator force and moment gives its change of 1.45e-05 N m. The baseline change of the key is
+  -1.68e-05 N m, with the other sign, and its trim settles in 289 steps, not 290: the settle rule
+  gives the larger share of the baseline change. The share of the settle rule in the
   trim and Jacobian changes (step counts move by up to 14 steps) is not measured apart. The
   bands against the reference engine pass, but `RUN_BAND` is 1e-4, so they do not show a change
   of 5.3e-05.

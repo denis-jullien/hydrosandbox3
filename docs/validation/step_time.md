@@ -23,14 +23,16 @@ changes.
    (`tests/solver/device/test_segments.py`) differs by 1.3e-06 of the largest velocity at most,
    on a free march, a captive wake and a wake after a step with no shed. The other levers keep
    the bits. K1 changes the Warp results at the level of fp32 round-off: a Warp captive load by
-   2.89e-07 at most (small_reference_boat); a flow march of 2000 steps from one start state by
-   about 1e-06 at most, with no growth (section "A march of a fixed step count"). In the boat
+   2.89e-07 at most (small_reference_boat); a flow march of 2000 steps from rest by
+   about 1e-06 at most (the strips 2e-06), bounded (section "A march of a fixed step count"). In the boat
    flight with the controller (2000 steps) the roll and the pitch move by 5.1e-06 deg and
    3.3e-06 deg at most. The Warp trims, marches and Jacobians of the baseline change more (up
-   to 5.3e-05 of their group, item 4). The key of the 5.3e-05 moves by 4.6e-05 also from one
-   start state after one step: it is one fp32 unit of the elevator loads in a difference of two
-   moments of 90 N m, not a drift. The trims and Jacobians go through a settle rule, and their step counts move by up to
-   14 steps; this part is not measured apart. The bands against the reference engine pass, but
+   to 5.3e-05 of their group, item 4). One step from one start state moves the key of the
+   5.3e-05 by +1.45e-05 N m: one fp32 unit of the elevator loads in a difference of two moments
+   of 90 N m. The baseline change of that key is -1.68e-05 N m, with the other sign, and its
+   trim settles in 289 steps, not 290. So the settle rule gives the larger share of the baseline
+   change. The trims and Jacobians go through a settle rule, and their step counts move by up to
+   14 steps; the two shares are not measured apart. The bands against the reference engine pass, but
    `RUN_BAND` is 1e-4, so they do not show a change of 5.3e-05.
 4. **The baseline.** A ruled change (route a) wrote 1142 frozen keys below `sim/warp` again, of 6
    crafts. The largest relative change is 5.3e-05 of its group (a joint load). No other key
@@ -197,8 +199,9 @@ The free wake feeds the change back into the flow, but it does not grow over 200
     their largest value.
   - After step 1 the part wrenches change by 3.2e-07 of the largest value (765 N).
   - The key of the 5.3e-05 of the baseline (`step1/joint_load/pitch/flow_nm`) changes by
-    1.45e-05 N m (-0.315942 to -0.315928 N m): 4.6e-05 of its group. So this change is not a
-    drift through the settle. The pitch joint carries the elevator and the rudder, at
+    1.45e-05 N m (-0.315942 to -0.315928 N m): 4.6e-05 of its group. So one step gives a change of
+    this size with no settle. The baseline change of this key is -1.68e-05 N m, with the other
+    sign (its trim settles in 289 steps, not 290): there the settle rule gives the larger share. The pitch joint carries the elevator and the rudder, at
     x = -0.9 m. The joint moment is the elevator moment about the body origin (-90.148 N m)
     minus the moment of its force about the joint (0.9 m times -99.813 N: -89.832 N m). In
     step 1 the elevator force z and moment y change by 7.63e-06 each (one fp32 unit at 64 to
