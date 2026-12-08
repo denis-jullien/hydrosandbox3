@@ -15,7 +15,9 @@ positions. It gives the pairs that can be one line:
 - Side 1 of strip s and side 3 of strip s' in one row are on one trailing line when
   `strip_line[s, 1] == strip_line[s', 0]` (`Layout.strip_line`) and the two strips are of one
   part. A line of two parts stays two segments (the core rule of `kernels._trailing_core` gives
-  one radius to a line of one part only).
+  one radius to a line of one part only). A line that is side 0 or side 1 of more than one
+  strip of one part is not one pair: its sides stay segments of their own rings (no real craft
+  has such a line; the sum is the same, only slower).
 
 Each other side is a segment of its own ring. A pair is one segment in a sum only when its two
 sides are one line in the values of that sum (`velocity.launch_wake_induced`: the form
@@ -72,20 +74,21 @@ class WakeSegments:
 def _next_strip(strip_line: NDArray[np.int64], strip_part: NDArray[np.int64]
                 ) -> NDArray[np.int64]:
     """For each strip s, the strip s' whose side 0 is on the line of side 1 of s, in the same
-    part; -1 for none. A line with more than one such side 0 or side 1 in one part is refused
-    (`ValueError`): the merge would not be one pair."""
+    part; -1 for none. A line that is side 0 or side 1 of more than one strip of one part gives
+    -1 (no merge: the pair is not one pair; module docstring)."""
     first: dict[tuple[int, int], int] = {}
+    count: dict[tuple[int, int, int], int] = {}
     for side in (0, 1):
-        seen: set[tuple[int, int]] = set()
         for s, (line, part) in enumerate(zip(strip_line[:, side], strip_part, strict=True)):
             key = (int(line), int(part))
-            if key in seen:
-                raise ValueError(f"wake_segments: line {key[0]} is side {side} of more than one "
-                                 f"strip of part {key[1]}")
-            seen.add(key)
+            count[(side, *key)] = count.get((side, *key), 0) + 1
             if side == 0:
                 first[key] = s
-    return np.array([first.get((int(line), int(part)), -1)
+
+    def single(key: tuple[int, int]) -> bool:
+        return count.get((0, *key), 0) <= 1 and count.get((1, *key), 0) <= 1
+
+    return np.array([first.get(key, -1) if single(key := (int(line), int(part))) else -1
                      for line, part in zip(strip_line[:, 1], strip_part, strict=True)],
                     dtype=np.int64)
 

@@ -77,9 +77,23 @@ def test_a_line_of_two_parts_stays_two_segments():
     assert sorted(sides_of(table)) == [(r, k) for r in range(2) for k in range(4)]
 
 
-def test_a_line_of_three_strip_sides_of_one_part_is_refused():
-    with pytest.raises(ValueError, match="line 1"):
-        segment_table(np.array([[0, 1], [1, 2], [1, 3]]), np.array([0, 0, 0]), 2)
+@pytest.mark.parametrize(("lines", "single"), [
+    # Line 1 is side 1 of strip 0 and side 0 of strips 1 and 2; line 5 is one pair (3, 4).
+    ([[0, 1], [1, 2], [1, 3], [4, 5], [5, 6]], (3, 4)),
+    # Line 1 is side 1 of strips 0 and 1 and side 0 of strip 2; line 5 is one pair (3, 4).
+    ([[0, 1], [2, 1], [1, 3], [4, 5], [5, 6]], (3, 4)),
+], ids=["two sides 0", "two sides 1"])
+def test_a_line_of_three_strip_sides_of_one_part_is_not_merged(lines, single):
+    """Final review of the step time branch, Minor 3: such a line is not refused and not
+    merged (its sides stay segments of their own rings); a line of one pair still merges."""
+    rows, parts = 3, np.zeros(5, dtype=np.int64)
+    table = segment_table(np.array(lines), parts, rows)
+    found = sides_of(table)
+    assert sorted(found) == [(ring, side) for ring in range(rows * 5) for side in range(4)]
+    trailing = [(int(a) % 5, int(b) % 5) for a, side, b in
+                zip(table["ring_a"], table["side_a"], table["ring_b"], strict=True)
+                if side == 1 and b >= 0]
+    assert trailing == [single] * rows
 
 
 def merged_ends(corners: np.ndarray, table: dict[str, np.ndarray]) -> tuple[np.ndarray, ...]:

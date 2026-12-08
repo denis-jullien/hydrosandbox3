@@ -234,9 +234,12 @@ worktree). Each item gives what changed against the text above.
   gathers of the segment table diverge in a warp.
 - **K1-R3.** K1 is judged against 32 points in a warp alone (4.137 ms), not against "before".
   The exact K1 gives 3.921 / 3.941 ms: kept.
-- **K1: a line of two strips of one part is refused.** The table builder raises `ValueError`
-  when a line is side 0 or side 1 of more than one strip of one part. Each of the 16 crafts of
-  the baseline builds on the Warp engine (the captive check of the record).
+- **K1: a line of more than two strips of one part is not merged.** When a line is side 0 or
+  side 1 of more than one strip of one part, the table builder does not merge it: its sides stay
+  segments of their own rings, and the sum is that of the rings. (Before the fix wave of the
+  final review the builder raised `ValueError` there, and the reference engine took the craft.)
+  No craft of the baseline has such a line: the segment tables of the 16 crafts are the same
+  arrays before and after the fix.
 - **Plan defect.** `pytest tests/validation/test_engines.py` collects 0 tests (the marks of
   `addopts`). It is not evidence for a lever. With `-m "validation_slow and not reference_slow"`
   it gives 54 tests that read a record.
