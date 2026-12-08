@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import Any
 
@@ -11,6 +12,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.definition.section_table import SectionTable
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.solver.drag_tables import section_id, strip_tables
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.lift_tables import (
     fit_viscous_line,
@@ -24,7 +26,12 @@ RE = np.array([1e5, 2e5, 4e5])
 
 
 def linear_branch(a, alpha_0, tau, flap_deg=(-10.0, -5.0, 0.0, 5.0, 10.0), setting="tripped"):
-    """A real `SectionTable` with `cl = a (alpha - alpha_0 + tau flap)`; its branch."""
+    """The branch of `linear_table`."""
+    return lift_branch_of(linear_table(a, alpha_0, tau, flap_deg), setting)
+
+
+def linear_table(a, alpha_0, tau, flap_deg=(-10.0, -5.0, 0.0, 5.0, 10.0)):
+    """A real `SectionTable` with `cl = a (alpha - alpha_0 + tau flap)`."""
     flap = np.radians(np.asarray(flap_deg, dtype=float))
     alpha = np.radians(ALPHA_DEG)
     cl = a * (alpha[None, None, :] - alpha_0 + tau * flap[:, None, None])
@@ -41,7 +48,7 @@ def linear_branch(a, alpha_0, tau, flap_deg=(-10.0, -5.0, 0.0, 5.0, 10.0), setti
             "ch_empty": 0,
             "ch_cl_gap": 0.0,
         }
-    table = SectionTable(
+    return SectionTable(
         section="s",
         name="linear",
         hinge_x_over_c=None if flap.size == 1 else 0.7,
@@ -57,7 +64,6 @@ def linear_branch(a, alpha_0, tau, flap_deg=(-10.0, -5.0, 0.0, 5.0, 10.0), setti
         confidence=np.ones(shape),
         **hinge,
     )
-    return lift_branch_of(table, setting)
 
 
 def full_confidence(branch):
@@ -142,6 +148,10 @@ def test_read_cl_is_exact_on_nodes_and_clamped_outside():
 
 def _craft_layout(airfoil, chord_rings, flap_at=None, span=1.0):
     """The layout of a rectangular foil of chord 0.2 m with `chord_rings` chordwise rings."""
+    return _craft_and_layout(airfoil, chord_rings, flap_at, span)[1]
+
+
+def _craft_and_layout(airfoil, chord_rings, flap_at=None, span=1.0):
     flaps = () if flap_at is None else (hs.Flap("flap", flap_at, limits_rad=(-0.3, 0.3)),)
     foil = hs.Foil(
         "wing",
@@ -155,7 +165,7 @@ def _craft_layout(airfoil, chord_rings, flap_at=None, span=1.0):
                          least_strips=4)
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
                     parts={"wing": counts})
-    return layout(craft, hs.mesh_unchecked(craft, plan))
+    return craft, layout(craft, hs.mesh_unchecked(craft, plan))
 
 
 def flat_rectangle_layout(chord_rings=4):
@@ -206,8 +216,8 @@ def test_parabolic_camber_is_the_same_for_more_rings():
 def test_flap_efficiency_goes_to_thin_airfoil_value():
     """katz1991 eq. 5.92: the 25 % flap has tau = 0.609 (hinge at k = 0.75).
 
-    4, 8 and 16 chordwise rings: tau_p moves to this value (the errors are in the report of the
-    task); the 16-ring error is below the 4-ring error and below 0.02.
+    4, 8 and 16 chordwise rings: tau_p moves to this value. The errors, measured: 0.0621,
+    0.0329 and 0.0168. The 16-ring error is below the 4-ring error and below 0.02.
     """
     want = thin_airfoil_flap_efficiency(0.75)
     assert want == pytest.approx(0.609, abs=1e-3)
@@ -216,7 +226,6 @@ def test_flap_efficiency_goes_to_thin_airfoil_value():
         _, tau_p = strip_potential(_craft_layout(hs.Airfoil.naca4("0012"), rings, flap_at=0.75))
         assert np.allclose(tau_p, tau_p[0])
         errors.append(abs(tau_p[0] - want))
-    print("flap efficiency errors, 4, 8, 16 rings:", errors)
     assert errors[0] > errors[1] > errors[2]
     assert errors[2] < 0.02
 
@@ -230,3 +239,16 @@ def test_flap_efficiency_has_the_sign_of_a_down_flap():
 def test_strip_with_no_flap_has_nan_tau():
     _, tau_p = strip_potential(flat_rectangle_layout())
     assert np.isnan(tau_p).all()
+
+
+def test_table_with_one_flap_node_is_refused_on_a_part_with_flap_rings():
+    """Review focus 3: a section table with no flap (one flap node, no hinge) does not match a
+    strip of a part with a flap. The table match refuses it at build and names the hinge."""
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4, flap_at=0.75)
+    table = linear_table(2 * math.pi, 0.0, 0.0, flap_deg=(0.0,))
+    table = dataclasses.replace(table, section=section_id(airfoil))
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     tables=(table,))
+    with pytest.raises(hs.MissingKeys, match="needs a section table with the hinge 0.75"):
+        strip_tables(craft, lay, solve)
