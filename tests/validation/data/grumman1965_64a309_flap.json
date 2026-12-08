@@ -2,7 +2,7 @@
  "about": [
   "Data of grumman1965 (Grumman Aerospace, Hydrofoil Design Criteria and Specifications for U.S. Navy Hydrofoil Ships, Vol. IIA, Report 71193) section 3.3.5, for check C11 of the lift-corrections design (6.4). Each value is read again from the corpus figure image (marine-alexandria get_image). No number or source name comes from fcs-sandbox2.",
   "Source of the data, from the corpus page itself (section 3.3.5, reference 1): Baloga, Paul, Water Tunnel Tests Of The NACA 64A-309 Foil Section Fitted With An Adjustable Flap In Fully-Wetted And Cavitating Flows, GALCIT, California Institute of Technology, Report HSWT 1131, August 1979.",
-  "The readings, the strips and the tools are in ~/claude-scratch/2026-12-08/lift/task10/ (tools/make_grumman_json.py writes this file). sigma is the cavitation number of the symbol (legend of each figure). A point with cavitation (low sigma) is kept, flagged, and is not in the refit."
+  "The readings, the strips and the tools are in ~/claude-scratch/2026-12-08/lift/task10/ (tools/make_grumman_json.py writes this file; scratch run records, not kept for ever: the values that matter are in this file). sigma is the cavitation number of the symbol (legend of each figure). A point with cavitation (low sigma) is kept, flagged, and is not in the refit."
  ],
  "source": {
   "cite_key": "grumman1965",

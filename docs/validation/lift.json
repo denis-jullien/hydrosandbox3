@@ -2,11 +2,11 @@
  "axis": {
   "before_r22": {
    "probe": {
-    "command": "pixi run python ~/claude-scratch/2026-12-08/lift/task9/flap_probe.py, on the tree a81bedf (before R22)",
+    "command": "pixi run python ~/claude-scratch/2026-12-08/lift/task9/flap_probe.py, on the tree a81bedf (before R22; scratch run records, not kept for ever)",
     "coupled_central_n_per_rad": -246.69,
     "coupled_inside_n_per_rad": -488.06,
     "heave_ms": -0.35230776873,
-    "source": "~/claude-scratch/2026-12-08/lift/task9/flap_probe.log, lines 49 and 50",
+    "source": "~/claude-scratch/2026-12-08/lift/task9/flap_probe.log, lines 49 and 50 (scratch run records, not kept for ever; the values are in this record)",
     "surge_ms": 4.98757247928
    },
    "trim_4ms": {
@@ -12829,5 +12829,38 @@
   },
   "flap_outside_lines": 0,
   "values": []
+ },
+ "stall": {
+  "probe": {
+   "case": "a test wing of aspect ratio 8 at 14 deg, a section table with a negative lift slope above its knee, a march on the reference engine",
+   "command": "none kept: a probe of task 6 of the plan, not a test of the repository",
+   "converged": false,
+   "march_residual_high": 0.6,
+   "march_residual_low": 0.04,
+   "omega": 1.0,
+   "source": "~/claude-scratch/2026-12-08/lift/sdd/task-6-report.md, concern 7 (scratch run records, not kept for ever; the values are in this record)"
+  },
+  "test": "tests/solver/reference/test_lift_b.py::test_coupled_stall_line_is_on_the_effective_incidence",
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "docs/validation/stage2a.md",
+    "scripts/validate_lift.py",
+    "scripts/validate_stage2a.py",
+    "tests/validation/data/grumman1965_64a309_flap.json",
+    "tests/validation/data/wadlin1955_ar10.json"
+   ],
+   "commit": "7181228",
+   "date": "2026-12-08 16:03",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12712 MiB",
+   "load_average": [
+    0.94677734375,
+    0.44287109375,
+    0.4921875
+   ],
+   "new": []
+  },
+  "wall_s": 5.59000181966e-06
  }
 }

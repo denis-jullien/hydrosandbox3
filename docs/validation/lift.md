@@ -175,6 +175,16 @@ The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with 
 
 With the `free` setting, C9 shows a difference of A against B in `cl` of +9.7 % at incidence -1.25 deg, 3.5 m/s (the largest in percent, rows with `|cl|` of B at or above 0.05), and of +0.0986 at 10 deg, 3.5 m/s (the largest in `cl`); the coupled `free` rows have 0 health line(s) of B. C4 does not cover this case (`tripped` tables only).
 
+## Part B past stall: the limit (design 6.3)
+
+The run: commit 7181228 with the changes of the commit of this record (docs/validation/lift.json, docs/validation/lift.md, docs/validation/stage2a.md, scripts/validate_lift.py, scripts/validate_stage2a.py, tests/validation/data/grumman1965_64a309_flap.json, tests/validation/data/wadlin1955_ar10.json), 2026-12-08 16:03, GPU NVIDIA GeForce RTX 5060 Ti, 12712 MiB, load average 0.95.
+
+No case runs in this part. Part B is shown in attached flow only. Past the attached branch of a table the stall line of part B says that part B is not shown past stall (no measured march) and that the lift there is not validated. Test of that line: `tests/solver/reference/test_lift_b.py::test_coupled_stall_line_is_on_the_effective_incidence` (`pixi run pytest -q tests/solver/reference/test_lift_b.py`).
+
+With `omega` 1 past stall (a test wing of aspect ratio 8 at 14 deg, a section table with a negative lift slope above its knee, a march on the reference engine): the march residual moves between 0.04 and 0.6 and does not converge. Source: `~/claude-scratch/2026-12-08/lift/sdd/task-6-report.md, concern 7 (scratch run records, not kept for ever; the values are in this record)`; command: none kept: a probe of task 6 of the plan, not a test of the repository.
+
+The coupled runs of this record stay in attached flow: C7 has 0 stall lines in 5 flights (3600 steps) and 2 trims; C9 has 0 stall lines in its coupled rows (15 tripped, 15 free). The count is of the lines of the record that hold a stall text of `DragCheck`. So the rule of design 6.3 (`omega` 0.1 to 0.3, measured past stall) is not measured: a decision for Denis (design 9.5, item 4).
+
 ## Part B past the flap axis of a table (ruling R22)
 
 The run: commit b17ca7c with the changes of the commit of this record (scripts/validate_lift.py, tests/validation/test_lift_record.py), 2026-12-08 14:36, GPU NVIDIA GeForce RTX 5060 Ti, 12713 MiB, load average 1.15.
@@ -196,7 +206,7 @@ Before R22: the coupled trim from zero at 4 m/s failed, with the elevator at 3.2
 
 The flap slope `d Fz / d delta` of the lattice of the stabiliser (N/rad) at the axis ends, on the reference engine through the captive solve of the trim, at the motion of the factors trim at 5 m/s of this run (surge 4.9876, heave -0.3523 m/s). Central: the difference of the trim (step 0.1 deg), one side outside the axis. Inside: one-sided, into the axis.
 
-Before R22: the coupled central slope at 0 deg was -246.69 N/rad against -488.06 N/rad inside, at surge 4.9876, heave -0.3523 m/s. Source: `~/claude-scratch/2026-12-08/lift/task9/flap_probe.log, lines 49 and 50`; command: `pixi run python ~/claude-scratch/2026-12-08/lift/task9/flap_probe.py, on the tree a81bedf (before R22)`. This run cannot measure it again (the code before R22 is not in this tree).
+Before R22: the coupled central slope at 0 deg was -246.69 N/rad against -488.06 N/rad inside, at surge 4.9876, heave -0.3523 m/s. Source: `~/claude-scratch/2026-12-08/lift/task9/flap_probe.log, lines 49 and 50 (scratch run records, not kept for ever; the values are in this record)`; command: `pixi run python ~/claude-scratch/2026-12-08/lift/task9/flap_probe.py, on the tree a81bedf (before R22; scratch run records, not kept for ever)`. This run cannot measure it again (the code before R22 is not in this tree).
 
 | Mode | Flap deg | Central | Inside | Central / inside |
 |---|---|---|---|---|

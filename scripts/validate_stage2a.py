@@ -4965,6 +4965,11 @@ def _slow_pair(model: dict[str, Any]) -> str:
     return _eigen_text(sorted(p for p in model["eigenvalues"] if abs(p[0]) < 5.0)[:2])
 
 
+def _roll_pole(model: dict[str, Any]) -> str:
+    """Item 17: the roll pole of a model, the largest real part of its poles below 5 1/s."""
+    return f"{max(p[0] for p in model['eigenvalues'] if abs(p[0]) < 5.0):+.3f}"
+
+
 def _eigen_text(pairs: list[list[float]]) -> str:
     return ", ".join(f"{re:+.3f}" if im == 0.0 else f"{re:+.3f} {im:+.3f}i" for re, im in pairs)
 
@@ -5081,8 +5086,9 @@ def _force_balance_trim_section(record: dict[str, Any]) -> list[str]:
         "",
         ("Reading (measured, no band). With the drag the two real slow poles of the MiniPOC move "
          f"apart: {_slow_pair(none)} with no viscous record, {_slow_pair(tripped)} tripped and "
-         f"{_slow_pair(free)} free; the pole of the roll stays near +0.67 (the largest slow "
-         "pole of each row). The free MiniPOC has two unstable poles in each "
+         f"{_slow_pair(free)} free; the pole of the roll (the largest slow pole of each row) is "
+         f"{_roll_pole(none)}, {_roll_pole(tripped)} and {_roll_pole(free)}. The free MiniPOC "
+         "has two unstable poles in each "
          "setting. The thrust slope is steeper at the higher shaft speed of a trim with drag. "
          "The cause of the move of the poles with the drag is not measured. With no viscous "
          "record, task 11 of the plan 2026-11-27-force-balance measured the cause of the two "

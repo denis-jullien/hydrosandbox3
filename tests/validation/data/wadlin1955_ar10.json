@@ -1,7 +1,7 @@
 {
  "about": [
   "Data of wadlin1955 (NACA Report 1232, Wadlin, Shuford and McGehee, 1955) for check C10 of the lift-corrections design (6.4). Each value is read again from the corpus figure image (marine-alexandria get_image of the figure; the pixels are of the corpus PDF page rendered at 300 dpi with pdftoppm, the same scan). No number, geometry or source name comes from fcs-sandbox2.",
-  "The readings, the crops and the tools are in the run record ~/claude-scratch/2026-12-08/lift/task10/ (figures/, tools/; tools/make_wadlin_json.py writes this file). Pixel coordinates are of the crops named in each block.",
+  "The readings, the crops and the tools are in the run record ~/claude-scratch/2026-12-08/lift/task10/ (figures/, tools/; tools/make_wadlin_json.py writes this file; scratch run records, not kept for ever: the values that matter are in this file). Pixel coordinates are of the crops named in each block.",
   "The scan is turned by about 0.4 deg: each calibration is an affine map from three ticks (two per axis, the origin shared), and the other ticks give its residual."
  ],
  "source": {

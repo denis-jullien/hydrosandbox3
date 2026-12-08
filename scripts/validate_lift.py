@@ -38,6 +38,9 @@ The parts (one function each; a part that fails does not stop the others, the ex
   through `validate_stage2a._kitefoil_case`. No band.
 - `axis_flap_slope`: ruling R22 (part B past the flap axis of a table) measured on the kitefoil:
   the coupled trims from zero, the flap slope of the stabiliser at the axis ends. No band.
+- `stall` (`past_stall`): no case runs. The limit of part B past stall (design 6.3): the values
+  of the task 6 probe (`PAST_STALL_PROBE`) go into the record; the page counts the stall lines
+  of the coupled runs of C7 and C9 from the record.
 
 At the end a run of all parts compares C4, C7 and C9 with the record file of a commit
 (`--against`, default the last commit of the file; read with `git show`), and the C8 medians
@@ -73,7 +76,7 @@ RECORD = ROOT / "docs" / "validation" / "lift.json"
 PAGE = ROOT / "docs" / "validation" / "lift.md"
 RANS_RECORD = ROOT / "tests" / "validation" / "data" / "rans_section" / "record.json"
 
-PARTS = ("c8", "c4", "c5", "c6", "c7", "c9", "axis", "c10", "c11")
+PARTS = ("c8", "c4", "c5", "c6", "c7", "c9", "axis", "c10", "c11", "stall")
 MODES = ("lattice", "factors", "coupled")
 TWIN_BAND = 1e-4
 """`RUN_BAND` of `solver/device/compare.py` (decision D5, C6)."""
@@ -106,9 +109,9 @@ C7_ROLL_KICK_RAD_S = 0.02
 C8_SPEEDS = ("6",)
 C8_CRAFT = ("minipoc", "boat", "kitefoil")
 
-STALL_TEXTS = ("is past the stall incidence of the section table",
-               "is outside the range of the section table")
-"""The texts of the stall line of `DragCheck` with `"coupled"` and with the other modes."""
+STALL_TEXTS = ("is past the stall incidence", "is outside the range of the section table")
+"""The texts of the stall line of `DragCheck` with `"coupled"` and with the other modes (the
+coupled text before and after "or the end of the section table" was added)."""
 COUPLING_TEXT = "lift coupling: residual"
 """The text of `lift_tables.coupling_line`."""
 
@@ -593,9 +596,10 @@ AXIS_PAST_DEG = 28.6
 BEFORE_R22_COMMIT = "a81bedf"
 """The commit of the lift record before R22: its C8 note gives the failed coupled kitefoil trim."""
 BEFORE_R22_PROBE: Final = MappingProxyType({
-    "source": "~/claude-scratch/2026-12-08/lift/task9/flap_probe.log, lines 49 and 50",
+    "source": ("~/claude-scratch/2026-12-08/lift/task9/flap_probe.log, lines 49 and 50 (scratch "
+               "run records, not kept for ever; the values are in this record)"),
     "command": ("pixi run python ~/claude-scratch/2026-12-08/lift/task9/flap_probe.py, on the tree "
-                "a81bedf (before R22)"),
+                "a81bedf (before R22; scratch run records, not kept for ever)"),
     "surge_ms": 4.987572479282122, "heave_ms": -0.35230776873011627,
     "coupled_central_n_per_rad": -246.69, "coupled_inside_n_per_rad": -488.06})
 """The coupled flap slope of the stabiliser at flap 0 deg before R22, from the task 9 probe (a
@@ -617,6 +621,30 @@ def _before_r22() -> dict[str, Any]:
                          "c8/coupled/cases/kitefoil 4 m/s/note", "note": note,
                          "elevator_rad": float(found.group(1))},
             "probe": dict(BEFORE_R22_PROBE)}
+
+
+PAST_STALL_PROBE: Final = MappingProxyType({
+    "source": ("~/claude-scratch/2026-12-08/lift/sdd/task-6-report.md, concern 7 (scratch run "
+               "records, not kept for ever; the values are in this record)"),
+    "command": "none kept: a probe of task 6 of the plan, not a test of the repository",
+    "case": ("a test wing of aspect ratio 8 at 14 deg, a section table with a negative lift "
+             "slope above its knee, a march on the reference engine"),
+    "omega": 1.0,
+    "march_residual_low": 0.04,
+    "march_residual_high": 0.6,
+    "converged": False})
+"""Part B past stall with `omega = 1` (design 6.3; task 6 of the plan, concern 7): the march
+residual moves between 0.04 and 0.6 and does not converge. No command was kept, and no case of
+the record (C7, C9) left attached flow, so the rule of 6.3 (`omega` 0.1 to 0.3, measured past
+stall) is not measured (design 9.5, item 4: a decision for Denis)."""
+PAST_STALL_TEST = ("tests/solver/reference/test_lift_b.py::"
+                   "test_coupled_stall_line_is_on_the_effective_incidence")
+"""The test of the stall line of part B past the attached branch (ruling R16)."""
+
+
+def past_stall() -> dict[str, Any]:
+    """The `stall` part: no case runs. The values of `PAST_STALL_PROBE`."""
+    return {"probe": dict(PAST_STALL_PROBE), "test": PAST_STALL_TEST}
 
 
 def axis_flap_slope() -> dict[str, Any]:
@@ -1472,6 +1500,46 @@ def _c9_section(record: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _stall_lines(lines: Sequence[str]) -> int:
+    return sum(any(text in line for text in STALL_TEXTS) for line in lines)
+
+
+def _stall_section(record: dict[str, Any]) -> list[str]:
+    probe = record["stall"]["probe"]
+    flights = record.get("c7", {}).get("flights", {})
+    trims = record.get("c7", {}).get("trims", {})
+    c7_lines = (sum(_stall_lines(f["health"]) for f in flights.values())
+                + sum(_stall_lines(t["health"]) for t in trims.values()))
+    c7_steps = sum(f["steps_done"] for f in flights.values())
+    c9 = record.get("c9", {})
+    c9_rows = {tr: c9[tr]["coupled"] for tr in ("tripped", "free") if tr in c9}
+    c9_lines = sum(_stall_lines(row["health"]) for rows in c9_rows.values() for row in rows)
+    c9_count = ", ".join(f"{len(rows)} {tr}" for tr, rows in c9_rows.items())
+    return [
+        "## Part B past stall: the limit (design 6.3)",
+        "",
+        ("No case runs in this part. Part B is shown in attached flow only. Past the attached "
+         "branch of a table the stall line of part B says that part B is not shown past stall "
+         "(no measured march) and that the lift there is not validated. Test of that line: "
+         f"`{record['stall']['test']}` (`pixi run pytest -q tests/solver/reference/"
+         "test_lift_b.py`)."),
+        "",
+        (f"With `omega` {_g(probe['omega'])} past stall ({probe['case']}): the march residual "
+         f"moves between {_g(probe['march_residual_low'])} and "
+         f"{_g(probe['march_residual_high'])} and "
+         + ("converges" if probe["converged"] else "does not converge")
+         + f". Source: `{probe['source']}`; command: {probe['command']}."),
+        "",
+        (f"The coupled runs of this record stay in attached flow: C7 has {c7_lines} stall lines "
+         f"in {len(flights)} flights ({c7_steps} steps) and {len(trims)} trims; C9 has "
+         f"{c9_lines} stall lines in its coupled rows ({c9_count}). The count is of the lines "
+         "of the record that hold a stall text of `DragCheck`. So the rule of design 6.3 "
+         "(`omega` 0.1 to 0.3, measured past stall) is not measured: a decision for Denis "
+         "(design 9.5, item 4)."),
+        "",
+    ]
+
+
 def _trim_health(lines: Sequence[str]) -> str:
     """The health lines of a trim; the lines of the rows that the straight motion cannot trim (a
     craft that is not symmetric) in one short line."""
@@ -1848,7 +1916,8 @@ def page(record: dict[str, Any]) -> str:
     ]
     for key, make in (("c4", _c4_section), ("c5", _c5_section), ("c6", _c6_section),
                       ("c7", _c7_section), ("c8", _c8_section), ("c9", _c9_section),
-                      ("axis", _axis_section), ("c10", _c10_section),
+                      ("stall", _stall_section), ("axis", _axis_section),
+                      ("c10", _c10_section),
                       ("c11", _c11_section),
                       ("moved", _moved_section)):
         if key in record:
@@ -1893,6 +1962,7 @@ def main(argv: list[str] | None = None) -> int:
         "c7": lambda: c7_free_flights(args.coarse),
         "c9": lambda: c9_kitefoil(args.coarse),
         "axis": axis_flap_slope,
+        "stall": past_stall,
         "c10": lambda: c10_wadlin(args.store),
         "c11": lambda: c11_flap_section(args.store),
     }
