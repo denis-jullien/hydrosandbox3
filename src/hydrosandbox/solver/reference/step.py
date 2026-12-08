@@ -67,7 +67,8 @@ end in the water) gets an identity row, a zero column and a zero right side (`cu
 also in each pass of part B; a dry strip gets no correction of part B (`d_alpha` 0, no residual:
 it has no section in the water; no source). The section drag uses `Cut.strip_wet` and the
 unsteady load `Cut.ring_wet`. A foil or a strut in the zero form gives the health line
-`cut.FOIL_CUTS_SURFACE` or `cut.STRUT_CUTS_SURFACE`.
+`cut.FOIL_CUTS_SURFACE` or `cut.STRUT_CUTS_SURFACE`; a foil shallower than 0.25 of its chord
+gives `cut.SHALLOW_PART` (`walree1999`).
 
 Onset: the velocity of a point `r` of the body relative to the water is
 `nu[:3] + nu[3:] x r`; the onset at `r` is its negative, plus the gust. Body axes.
@@ -158,6 +159,7 @@ from hydrosandbox.solver.lift_tables import (
 )
 from hydrosandbox.solver.reference.cut import (
     FOIL_CUTS_SURFACE,
+    SHALLOW_PART,
     STRUT_CUTS_SURFACE,
     cut,
     dry_rows,
@@ -940,6 +942,8 @@ def step(
             health_cut.append(FOIL_CUTS_SURFACE.format(names=", ".join(made.foils_cut)))
         if made.struts_cut:
             health_cut.append(STRUT_CUTS_SURFACE.format(names=", ".join(made.struts_cut)))
+        if made.shallow:
+            health_cut.append(SHALLOW_PART.format(names=", ".join(made.shallow)))
     flap = np.array([float(angles.get(s, 0.0)) for s in layout.flap_signals])
     if last is None:
         point_velocity = np.zeros_like(wet.collocation)

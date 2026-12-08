@@ -18,10 +18,15 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
    (`Layout.lattice_of`, `LatticeMesh.nodes`) moved with the rigid motion that takes the rest
    corners of the part (`Layout.corners`) to its corners in the geometry (three corners give the
    two frames). The ring nodes of a snapped junction end are not a function of the panel nodes
-   (`junctions.snap_joined_ends`), so the panel nodes do not come from the corners. An end line
+   (`junctions.snap_joined_ends`), so the panel nodes do not come from the corners (a back-solve
+   put the root-strip collocation of the MiniPOC front strut 7.6e-4 m off). No source
+   (geometry). Cost if wrong: none for a rigid part; a part that bends between its corners is
+   not modelled. An end line
    is in the water when each of its panel nodes has depth > 0. With a panel node above the
    plane and one end line in the water (the root; at a strut-foil junction it is the junction
-   end), the strut gets the wetted-span layout:
+   end; no source for the choice of the root, cost if wrong: a strut laid out from the wrong
+   end), the strut gets the wetted-span layout (SOURCE `walree1999`, the wetted length varies
+   with the submergence; the lattice detail has no source):
    - Along each chordwise station j (a column of panel nodes) the waterline `eta_w(j)` is the
      first place from the root where the depth changes sign. The depth is linear between two
      node lines on the piecewise-bilinear lattice surface, so the place is exact. A column with
@@ -38,16 +43,26 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
    - The normal of a new ring: the uncut normals of the rings of its chordwise row (the normals
      of the mean surface, `lattice`), linear in `eta` between the middles of two strips (the
      same value beyond the middle of an end strip), at the `eta'` of its collocation point, made
-     unit. So with `eta' = eta` each ring keeps its normal. No source (geometry). The rule of
+     unit. So with `eta' = eta` each ring keeps its normal. No source (geometry). Cost if
+     wrong: the normal of a strut with twist or a curved span between two strip middles, an
+     incidence error of the order of the change of the normal across one strip. The rule of
      `lattice` on the new nodes (a bilinear surface) is not used: on the MiniPOC front strut it
      differs from the uncut normals by up to 5.1e-3 rad, a jump when the strut top meets the
      plane.
    - The strip chord and the section mix of each strip stay those of the rest strip
      (`Layout.strip_chord_m`, the drag and lift tables): a stated limit, no source (ruling R7).
+     Cost if wrong: on a tapered strut or a strut with more than one section (the kitefoil
+     mast), the section drag, the lift tables and `c_l` read the chord and the section of the
+     rest strip, not those at the laid-out place.
    A strut with a panel node above the plane and with its two end lines in the water, or with no
    end line in the water, gets the zero form of rule 3 and the health line `STRUT_CUTS_SURFACE`
-   when a ring is dry. A strut with each panel node in the water is not cut, also when a corner
-   of its last ring (a quarter panel behind the trailing edge) is above the plane.
+   when a ring is dry (the text has no source). When the plane reaches the root line, the strut
+   goes from the layout to the zero form (each ring dry): the force jumps. No source; cost if
+   wrong: a jump of the strut force at the root line (on the kitefoil mast 3.3e-4 N at a wet
+   span of 0.1 mm; on the MiniPOC the front foil is then at the plane, rule 8). A strut with each
+   panel node in the water is not cut, also when a corner of its last ring (a quarter panel
+   behind the trailing edge) is above the plane (no source; cost if wrong: that corner is the
+   start of the wake, not a lifting surface).
 3. A part that is not a strut (a foil) with a ring corner above the plane: the zero form of
    `young2003` §4.1: each ring with a corner at depth < 0 is dry and no corner moves. The health
    line `FOIL_CUTS_SURFACE`: ventilation is not modelled (stage 8). The force jumps when a ring
@@ -64,6 +79,12 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
    that lattice point.
 7. The new wake row of a laid-out strut starts at its new trailing-edge nodes; the older rows
    stay where they are (no source; a small kink in the wake when the waterline moves).
+8. SOURCE `walree1999` chapter 4 ("Choice of computational method"): the linearization is
+   permissible down to a submergence to chord ratio of h/c = 0.25, at least for steady flow at
+   high Froude numbers. A part that is not a strut with a collocation point at a depth below
+   0.25 of its mean chord (the strip chords weighted with the strip widths,
+   `Layout.strip_chord_m`, `Layout.strip_width_m`) gives the health line `SHALLOW_PART`. A
+   health line only: the solve does not change.
 
 `cut` is a function of the uncut geometry of a step and the pose. The reference engine applies
 it in phase `geometry` of a step, before phase `wake_advance` (`step.step`), and in the captive
@@ -84,6 +105,7 @@ from hydrosandbox.solver.surface import Pose, depth
 
 __all__ = [
     "FOIL_CUTS_SURFACE",
+    "SHALLOW_PART",
     "STRUT_CUTS_SURFACE",
     "Cut",
     "Span",
@@ -91,6 +113,13 @@ __all__ = [
     "dry_rows",
     "wet_geometry",
 ]
+
+SHALLOW_PART = (
+    "{names} is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+)
+"""The health line of a step or a captive case in which a lifting part that is not a strut has a
+collocation point at a depth below 0.25 of its mean chord (rule 8 of the module docstring).
+`names`: the part names, joined by ", "."""
 
 FOIL_CUTS_SURFACE = "lifting foil {names} cuts the surface: ventilation is not modelled (stage 8)"
 """The health line of a step or a captive case in which a lifting part that is not a strut has a
@@ -102,7 +131,13 @@ STRUT_CUTS_SURFACE = (
     "are left out (design 5.3)"
 )
 """The health line of a step or a captive case in which a strut gets the zero form (rule 2 of the
-module docstring) and has a dry ring. `names`: the part names, joined by ", "."""
+module docstring) and has a dry ring. `names`: the part names, joined by ", ". The text has no
+source (cost if wrong: none for the flow)."""
+
+
+SHALLOW_CHORDS = 0.25
+"""The least submergence to chord ratio of the linear model (`walree1999` chapter 4; rule 8 of
+the module docstring)."""
 
 
 class Span(NamedTuple):
@@ -132,6 +167,8 @@ class Cut(NamedTuple):
     - `struts_cut`: the names of the struts in the zero form with a dry ring.
     - `ring_wet` (R,): the panel area of each ring over its rest area (rule 5).
     - `spans`: the wetted-span layout of each strut that the plane crosses.
+    - `shallow`: the names of the parts that are not struts with a collocation point at a depth
+      below 0.25 of their mean chord (rule 8).
 
     The arrays are read-only.
     """
@@ -144,6 +181,7 @@ class Cut(NamedTuple):
     struts_cut: tuple[str, ...]
     ring_wet: NDArray[np.float64]
     spans: tuple[Span, ...]
+    shallow: tuple[str, ...]
 
 
 class _Part(NamedTuple):
@@ -362,6 +400,16 @@ def cut(layout: Layout, geometry: Geometry, pose: Pose) -> Cut:
                            minlength=strips)
     strip_wet = weighted / np.bincount(layout.ring_strip, weights=layout.area_m2,
                                        minlength=strips)
+    collocation_depth = depth(pose, laid.collocation)
+    shallow = []
+    for index, name in enumerate(layout.part_names):
+        if layout.strut_parts[index]:
+            continue
+        strips_of = layout.strip_part == index
+        chord = np.average(layout.strip_chord_m[strips_of],
+                           weights=layout.strip_width_m[strips_of])
+        if np.any(collocation_depth[layout.ring_part == index] < SHALLOW_CHORDS * chord):
+            shallow.append(name)
     return Cut(
         dry=read_only(dry, np.bool_),
         corners=laid.corners,
@@ -371,6 +419,7 @@ def cut(layout: Layout, geometry: Geometry, pose: Pose) -> Cut:
         struts_cut=tuple(struts),
         ring_wet=read_only(ring_wet, np.float64),
         spans=tuple(spans),
+        shallow=tuple(shallow),
     )
 
 

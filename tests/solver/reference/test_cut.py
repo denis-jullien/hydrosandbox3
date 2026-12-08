@@ -17,6 +17,8 @@ from hydrosandbox.sim.simulator import captive_solve, default_wake_length_m, lar
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.cut import (
     FOIL_CUTS_SURFACE,
+    SHALLOW_CHORDS,
+    SHALLOW_PART,
     STRUT_CUTS_SURFACE,
     cut,
     wet_geometry,
@@ -155,12 +157,14 @@ def test_i3_strut_force_is_continuous_across_a_node_line(minipoc, pitch_deg):
         assert steps.max() <= band
 
 
-def test_i3_top_strip_loading_goes_down_with_the_strip_count(minipoc):
-    # Ruling R8 (b), navalhydro1990: the spanwise load is 0 at the plane. The load per unit span
-    # of the top wet strip goes down as the strut strip count grows (x1, x2, x4). A trend, no band.
+def test_i3_top_strip_circulation_goes_to_zero_with_the_strip_count(minipoc):
+    # Ruling R8 (b), navalhydro1990: with the negative image the spanwise lift distribution (the
+    # circulation) is 0 at the surface, with a slope that is not 0. The circulation of the top
+    # wet strip falls by a factor above 1.3 for each doubling of the strut strip count (8, 16,
+    # 32). Measured: 0.0185, 0.0112, 0.0066 (factors 1.65, 1.69).
     _, solve, _ = minipoc
     craft, _ = typed_minipoc()
-    loading = []
+    circulation = []
     for least in (8, 16, 32):
         part_mesh = hs.PartMesh(chordwise=3, least_strips=least)
         dense = solve.with_(parts={"front_strut_port": part_mesh, "front_strut_stbd": part_mesh})
@@ -169,10 +173,10 @@ def test_i3_top_strip_loading_goes_down_with_the_strip_count(minipoc):
                                pose=pose_of(0.25, 0.0, 0.0))
         assert solved.cut is not None
         top = int(np.flatnonzero(lay.strip_part == lay.part_names.index(STRUT))[0])
-        width = lay.strip_width_m[top] * solved.cut.strip_wet[top]
-        loading.append(abs(float(solved.loads.strip_force_n[top, 1])) / width)
-    print("I3 top strip side load per unit span (N/m):", np.round(loading, 2))
-    assert all(b < a for a, b in itertools.pairwise(loading))
+        circulation.append(abs(float(solved.gamma[lay.te_ring[top]])))
+    factors = [a / b for a, b in itertools.pairwise(circulation)]
+    print("I3 top strip circulation:", np.round(circulation, 5), "factors", np.round(factors, 3))
+    assert all(factor > 1.3 for factor in factors)
 
 
 def test_a_thin_wet_span_gives_small_finite_forces():
@@ -313,3 +317,92 @@ def test_the_own_segment_of_a_load_point_is_skipped_by_its_index():
         np.testing.assert_allclose(skipped, others, rtol=1e-12, atol=0.0)
         if length > 1e-3:
             assert np.array_equal(skipped, induced_velocity(middle, ring, np.ones(1)))
+
+
+def test_a_foil_shallower_than_a_quarter_chord_gives_the_health_line(minipoc):
+    # walree1999 chapter 4: the linear model holds down to h/c = 0.25. The plane at 0.3 and at
+    # 0.2 mean chords above the shallowest collocation point of the front foil, level: the front
+    # foil is in the line at 0.2 only (the elevators, higher, are in it too); the solve goes on (a
+    # health line, no clamp).
+    lay, solve, _ = minipoc
+    part = lay.part_names.index("front_foil")
+    strips = lay.strip_part == part
+    chord = float(np.average(lay.strip_chord_m[strips], weights=lay.strip_width_m[strips]))
+    top = float(lay.geometry().collocation[lay.ring_part == part, 2].min())
+    deep = cut(lay, lay.geometry(), pose_of(top - 0.3 * chord, 0.0, 0.0))
+    assert "front_foil" not in deep.shallow
+    pose = pose_of(top - 0.2 * chord, 0.0, 0.0)
+    made = cut(lay, lay.geometry(), pose)
+    assert "front_foil" in made.shallow and 0.2 < SHALLOW_CHORDS < 0.3
+    assert not made.dry.any()
+    out = step(lay, _settings(lay, solve), FlowState.start(lay), StepInput(NU, {}, None, pose))
+    assert not isinstance(out, StepFault), out.health
+    assert SHALLOW_PART.format(names=", ".join(made.shallow)) in out.health
+    assert "is shallower than 0.25 chord" not in " ".join(
+        step(lay, _settings(lay, solve), FlowState.start(lay),
+             StepInput(NU, {}, None, pose_of(0.25, 0.0, 0.0))).health)
+
+
+@pytest.mark.parametrize("offset_m", [1e-15, 1e-12])
+def test_the_switch_at_the_strut_top_is_continuous(minipoc, offset_m):
+    # Concern 4: the plane `offset_m` below and above the highest top node of the front port
+    # strut (level). Below: the strut is not laid out; above: it is, with the waterline of each
+    # station within `offset_m` of its top. The laid-out geometry of the strut is the uncut
+    # geometry within offset_m plus the round-off of the identity layout (1.1e-16 m measured);
+    # the forces are finite and continuous. Near its top the strut force changes by about 2.1e7
+    # N/m of height (measured: the top nodes of the stations aft of the leading edge are 1.4e-5 m
+    # deeper than the highest one, so their top segments are near their image), so the bound is
+    # the larger of 1e-9 of the largest load and 1e8 N/m times the 2 offsets.
+    lay, _, _ = minipoc
+    part = lay.part_names.index(STRUT)
+    top = float(np.asarray(lay.lattice_of(part).nodes)[0, :, 2].min())
+    geometry = lay.geometry()
+    rows = lay.ring_part == part
+    solved = []
+    for height in (top - offset_m, top + offset_m):
+        made = cut(lay, geometry, pose_of(height, 0.0, 0.0))
+        wet = wet_geometry(lay, geometry, made)
+        for name in ("corners", "collocation", "normals"):
+            gap = np.max(np.abs(getattr(wet, name)[rows] - getattr(geometry, name)[rows]))
+            assert gap <= offset_m + 2.2e-16, name
+        solved.append(_captive(minipoc, height))
+        assert np.all(np.isfinite(solved[-1].loads.part_wrench))
+    laid = [[span.part for span in item.cut.spans] for item in solved]
+    assert part not in laid[0] and part in laid[1]
+    change = np.max(np.abs(solved[1].loads.part_wrench - solved[0].loads.part_wrench))
+    scale = max(1.0, float(np.max(np.abs(solved[0].loads.part_wrench))))
+    assert change <= max(1e-9 * scale, 1e8 * 2.0 * offset_m)
+
+
+def _mast():
+    craft, solve = typed_kitefoil()
+    solve = solve.with_(engine="reference", free_surface="image")
+    lay = layout(craft, hs.mesh(craft, solve))
+    part = lay.part_names.index("mast")
+    root = float(np.asarray(lay.lattice_of(part).nodes)[-1, :, 2].min())
+    return lay, solve, part, root
+
+
+def test_the_switch_at_the_strut_root_gives_finite_forces():
+    # Concern 4, R3: the kitefoil mast with the plane 1e-6 m and 1e-9 m above its root line (each
+    # ring dry, force 0) and with a wet span of 1e-5 m (laid out: finite, below 0.2 N; measured
+    # 0.081 N). The jump at the root line is a stated limit (cut docstring, rule 2).
+    lay, solve, part, root = _mast()
+    for wet_m, laid in ((-1e-6, False), (-1e-9, False), (1e-5, True)):
+        solved = captive_solve(lay, solve, NU, {}, largest_span_m(lay),
+                               pose=pose_of(root - wet_m, 0.0, 0.0))
+        assert solved.cut is not None
+        assert (part in [span.part for span in solved.cut.spans]) == laid
+        assert np.all(np.isfinite(solved.loads.part_wrench))
+        size = float(np.linalg.norm(solved.loads.part_wrench[part, :3]))
+        assert size < 0.2 if laid else size == 0.0
+
+
+@pytest.mark.xfail(strict=True, reason="wetted-span layout below about 1e-5 m of wet span: the "
+                   "mast circulation is 2.3e3 at 3e-6 m and 1.9e9 at 1e-6 m (forces 1e13 to "
+                   "1e26 N); cause not examined, waits for a ruling (no cut-off without source)")
+def test_a_wet_span_of_one_micrometre_gives_finite_small_forces():
+    lay, solve, part, root = _mast()
+    solved = captive_solve(lay, solve, NU, {}, largest_span_m(lay),
+                           pose=pose_of(root - 1e-6, 0.0, 0.0))
+    assert float(np.linalg.norm(solved.loads.part_wrench[part, :3])) < 0.2
