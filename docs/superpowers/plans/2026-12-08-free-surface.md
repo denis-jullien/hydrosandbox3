@@ -36,8 +36,15 @@ below are of the spec. Recon reports (outside the repo, read only):
   `"wave"` (D1). In Tasks 1 to 9 a solve with `"wave"` is refused at build with the text
   `free_surface="wave" is not built yet (stage 5 plan task 10)`. Task 10 removes that refusal for
   the reference engine and Task 11 for Warp.
-- With `free_surface="none"` no result changes: no frozen baseline key changes in Tasks 1 to 12.
-  Each task runs `pixi run pytest -q tests/baseline/test_frozen_keys.py` as its guard.
+- With `free_surface="none"` no result changes: no baseline key changes in Tasks 1 to 12. Each
+  task runs `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` as its guard:
+  `test_typed_crafts.py` computes the keys again; `test_frozen_keys.py` only compares the file.
+- Until Task 4, a Warp build with `free_surface` not `"none"` is refused with the text
+  `free_surface="<value>" on the warp engine is not built yet (stage 5 plan task 4)`; Tasks 1 to 3
+  test on the reference engine.
+- The table key is a hash of the source of `solver/wave_kernel.py`. After Task 9, a commit that
+  changes that file (a comment too) builds the coarse table again and commits it in the same
+  commit, and says in the ledger that the full table must be built again.
 - The image is exact Biot-Savart on the mirror, never a quadrature (5.2).
 - Cut (5.3): the split form. A ring with all corners above the plane (depth < 0 at each corner)
   is dry: identity row, zero column, zero right side. A ring with some corners above the plane is
@@ -63,7 +70,7 @@ below are of the spec. Recon reports (outside the repo, read only):
   between two heights 1 mm apart; I4 `RUN_BAND` 1e-4 (`dev/compare.py`); W1 1e-5 for the two
   spellings; W2 1e-3 relative of the wave part; W4 today's settled difference plus 1e-3 in lift;
   W5 1 % on C_Zr; M1 3 % for h/c of 1 and more; S1 4 ms.
-- S1 stop rule: if the MiniPOC `"image"` step is above 4 ms at the end of Task 3, the build stops
+- S1 stop rule: if the MiniPOC `"image"` step is above 4 ms at the end of Task 4, the build stops
   and reports to Denis. Nothing is tuned to pass.
 - Do not invent physics. Every equation traces to the corpus key the spec gives. A choice with no
   source says "no source" in its docstring, with the cost if wrong.
@@ -89,9 +96,10 @@ below are of the spec. Recon reports (outside the repo, read only):
 
 ## Plan rulings (calls this plan makes where the spec leaves the builder a choice)
 
-- P1. S1 is measured at the end of Task 3, the first task with the image in the Warp graph and
+- P1. S1 is measured at the end of Task 4, the first task with the image in the Warp graph and
   before the cut and the wave part (spec: "measured in the first task, before the cut and the
-  wave part are built"; Tasks 1 and 2 are the reference oracle, which has no gate). With no cut
+  wave part are built"; Tasks 1 to 3 are the reference oracle, which has no gate, and the pose
+  in the trim, the state and `sim.advance`, which the S1 harness `scripts/measure_step.py` uses). With no cut
   yet, the MiniPOC runs with every lifting part below the plane (the top of each strut 0.05 m
   deep): the pair counts, so the cost, are those of a real ride height; a dry strut top with an
   image and no cut gives a near-singular matrix (recon B finding 3). Task 11 measures S1 again at
@@ -106,8 +114,11 @@ below are of the spec. Recon reports (outside the repo, read only):
   `wave_table: str | None = None`: a path to a table file, None for the default full table.
   A coarse test table (same range, few nodes, under 5 MB) is committed at
   `tests/data/wave_table_coarse.npz`; an autouse fixture in `tests/conftest.py` sets the module
-  default `wave_table.DEFAULT_FILE` to it, so no test needs the full table. The table key is in
-  the solve identity, so a result of one table never stands for a result of another.
+  default `wave_table.DEFAULT_FILE` to it, so no test needs the full table. The baseline tools
+  (`tests/baseline/record.py`, `update.py`) set the same default through one helper
+  (`tests/wave_fixture.py: use_coarse_table()`), which the fixture also calls, so the recorded
+  keys and the recomputed keys use one table. The table key is in the solve identity, so a result
+  of one table never stands for a result of another.
 - P4. `wave_min_speed_ms: float | None = None` on `hs.Solve`: None means the build computes the
   lowest speed at which the largest `|dx_M|` and `|dy_M|` between a source and a receiver of the
   craft at rest stay inside the table range; a number overrides it. Below that speed, k0 uses it
@@ -133,11 +144,11 @@ below are of the spec. Recon reports (outside the repo, read only):
 ## Review Focus
 
 1. The plane 1e-9 m from a ring edge (a clipped ring of almost zero width): the forces are finite
-   and continuous with the height, no NaN, no fault. Tests in Task 2 (reference) and Task 4
+   and continuous with the height, no NaN, no fault. Tests in Task 2 (reference) and Task 5
    (Warp).
 2. A whole lifting part above the plane (a foil out of the water at the start of a take-off or
    in a broach): all its rings dry, circulation 0, the foil-cuts-the-surface health line, no
-   singular matrix, the march goes on. Tests in Task 2 and Task 4.
+   singular matrix, the march goes on. Tests in Task 2 and Task 5.
 3. Roll of 30 deg and pitch of 10 deg (`n` far from `e_z`): the image identity I1 holds and a
    vertical strut gets the tilted mirror. Test in Task 1.
 4. Horizontal speed at or near 0 (a start from rest, a reverse, a hover in a gust): no 0/0 in
@@ -210,6 +221,13 @@ def test_none_gives_the_same_bits_with_and_without_a_pose():
 def test_wake_node_above_the_plane_is_put_on_it_and_counted():
     # 5.7: a free node forced above the plane ends at depth 0; health line has the count.
 
+def test_solve_identity_of_none_is_unchanged():
+    # The three new fields stay out of the document and the id when they have their "off"
+    # values (free_surface="none", wave_table=None, wave_min_speed_ms=None), as tables=None
+    # does: the id of the MiniPOC solve equals its id at eec4ed4 (a literal in the test).
+
+def test_image_on_warp_is_refused_until_task_4():
+
 def test_wave_is_refused_until_built():
     with pytest.raises(InvalidDefinition, match="not built yet"):
         build(craft, mesh, Solve(..., free_surface="wave", engine="reference"))
@@ -217,7 +235,7 @@ def test_wave_is_refused_until_built():
 
 - [ ] **Step 2: Run** `pixi run pytest -q tests/solver/test_surface.py tests/solver/reference/test_image.py` — Expected: FAIL (no module `solver.surface`).
 - [ ] **Step 3: Implement** the pose module, the `Solve` fields, and the image in every reference sum that has a real source: the matrix (bound rings and patch triangles, `image_matrix` plus the patch the same way), the right side (wake rings), the loads at the segment middles (bound, wake, patch; the own-segment rule does not apply to an image; a middle on the plane meets its own image and the `segment_velocity` cut-off gives 0 there), the free-wake convection (bound, wake, patch), and `solve_steady`/`steady_matrix` with the straight wake. A mirrored point keeps the part of its real point for the core rules. The inverse key gets the pose. The wake-node rule of 5.7 in `wake_free`. With `"none"`, no new code runs.
-- [ ] **Step 4: Run** the Step 2 command, then `pixi run pytest -q tests/solver/reference -m "not reference_slow"` and `pixi run pytest -q tests/baseline/test_frozen_keys.py` — Expected: PASS, 0 frozen keys changed.
+- [ ] **Step 4: Run** the Step 2 command and `pixi run pytest -q tests/test_readme.py` (if it fails on the new fields, run `pixi run python scripts/interface_summary.py` and commit its output), then `pixi run pytest -q tests/solver/reference -m "not reference_slow"` and `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` — Expected: PASS, 0 frozen keys changed.
 - [ ] **Step 5: Commit** `git commit -m "free surface 1: pose and reference image in matrix, right side, loads, free wake, steady solve; I1 <max> on 5 elements, I2 <pct> % at h/c 20"`
 
 ### Task 2: The reference cut at the waterline
@@ -261,80 +279,11 @@ def test_strip_drag_uses_the_wet_fraction():
 ```
 
 - [ ] **Step 2: Run** `pixi run pytest -q tests/solver/reference/test_cut.py` — Expected: FAIL.
-- [ ] **Step 3: Implement** the cut in the geometry phase: a dry ring gets an identity row, a zero column and a zero right side; a clipped ring moves each corner above the plane to the plane along the ring side that joins it to a wet corner (a spanwise side first), and its collocation point and segment middles follow; the trailing-edge ring of a dry strip sheds rings of circulation 0; the strip arrays of the section drag and of the lift factors use `strip_wet`. The cut applies to struts and foils; a foil with a dry or clipped ring gives `FOIL_CUTS_SURFACE`. Write the docstring with the sources of 5.3 and "split form: a numerical form of `kinnas1993` eq. 20, no new physics".
-- [ ] **Step 4: Run** the Step 2 command, the Task 1 tests, `pixi run pytest -q tests/baseline/test_frozen_keys.py` — Expected: PASS.
+- [ ] **Step 3: Implement** the cut in the geometry phase, before the wake phase, so a clipped trailing-edge strip sheds from its clipped corners. `FlowState.moved` stays the uncut geometry, because the point velocities of the joints and flaps come from the difference of two geometries; a clipped collocation point takes the point velocity of the collocation point of its uncut ring (no source; the relative velocity of a joint, small). A dry ring gets an identity row, a zero column and a zero right side; a clipped ring moves each corner above the plane to the plane along the ring side that joins it to a wet corner (a spanwise side first), and its collocation point and segment middles follow; the trailing-edge ring of a dry strip sheds rings of circulation 0; the strip arrays of the section drag and of the lift factors use `strip_wet`. The cut applies to struts and foils; a foil with a dry or clipped ring gives `FOIL_CUTS_SURFACE`. Write the docstring with the sources of 5.3 and "split form: a numerical form of `kinnas1993` eq. 20, no new physics".
+- [ ] **Step 4: Run** the Step 2 command, the Task 1 tests, `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` — Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "free surface 2: reference cut at the waterline (split form, dry identity rows, wet strip fraction); I3 max step <x> of band"`
 
-### Task 3: Warp pose and image, and the S1 gate
-
-**Files:**
-- Create: `src/hydrosandbox/solver/device/surface.py`, `solver/device/_surface_kernels.py`
-- Modify: `solver/device/geometry.py` (`StepInputs.values` + 4 floats, `write_inputs`),
-  `solver/device/step.py` (`_launch`), `velocity.py`, `junction.py`, `wake.py`, `loads.py`,
-  `free.py`, `captive.py`, `sim/engines.py` (`WarpEngine` seam, same signatures as Task 1),
-  `scripts/measure_step.py` (`--free-surface`, `--height-m`)
-- Test: `tests/solver/device/test_image_twin.py`
-
-**Interfaces:**
-- Consumes: `Pose` and the seam of Task 1.
-- Produces: the pinned input values `z0_m, down[3]` after the gust values; one kernel
-  `mirror_points` after `launch_geometry` that writes the mirrored collocation points, middles
-  and active wake nodes into arrays sized at build; each velocity launch of Task 1's sums runs a
-  second time on the mirrored points with `-M` and adds into the same output. No allocation in the
-  graph.
-
-- [ ] **Step 1: Write the failing tests**
-
-```python
-@pytest.mark.parametrize("case", ["captive", "march_20_steps"])
-def test_i4_image_twin(case):
-    # MiniPOC at 6 m/s, all parts below the plane (strut tops 0.05 m deep), roll 5 deg:
-    # Warp against reference within RUN_BAND (dev/compare.py), as the present twin tests.
-
-def test_i1_on_warp():
-    # Horizontal velocity on the plane of real + image, fp32: below 1e-5 of the real velocity.
-
-def test_none_graph_unchanged():
-    # free_surface="none": the graph has the launches of today (count) and the same results.
-```
-
-- [ ] **Step 2: Run** `pixi run pytest -q tests/solver/device/test_image_twin.py` — Expected: FAIL.
-- [ ] **Step 3: Implement** the inputs, the mirror kernel and the image launches; the wake-node rule of 5.7 in `launch_free` with a counter in the flags; the captive steady matrix and right side with the image of the straight wake.
-- [ ] **Step 4: Run** the Step 2 command and `pixi run pytest -q tests/solver/device -m "not reference_slow"`, `pixi run pytest -q tests/baseline/test_frozen_keys.py` — Expected: PASS.
-- [ ] **Step 5: Measure S1** (P1): `systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pixi run python scripts/measure_step.py --craft minipoc --speed 6 --lift factors --free-surface image --height-m <strut tops 0.05 m deep>` and the same with `--lift coupled` and with `--free-surface none`. Write the three medians in the ledger. **If the `"image"` `factors` median is above 4 ms: stop the build and report to Denis.**
-- [ ] **Step 6: Commit** `git commit -m "free surface 3: Warp pose and image in all sums; twin I4 in band; S1 image <p50> ms (none <p50>, coupled <p50>)"`
-
-### Task 4: Warp cut and preconditioner
-
-**Files:**
-- Modify: `solver/device/surface.py`, `_surface_kernels.py` (cut kernel), `solver/device/solve.py`
-  (`group_inverse` at the start pose, P8), `solver/device/drag.py`, `solver/device/lift.py` (wet
-  fraction), `solver/device/step.py`, `solver/device/captive.py`, `solver/device/compare.py`
-- Test: `tests/solver/device/test_cut_twin.py`
-
-**Interfaces:**
-- Consumes: `cut` of Task 2 (as the oracle); the mirror kernel of Task 3.
-- Produces: one `cut_rings` kernel after `mirror_points` (dry flag, clipped corners, collocation,
-  strip wet fraction, foil-cut flag in the flags word); the dry rows set in `launch_matrix`; the
-  preconditioner made at the first step of a state with the image.
-
-- [ ] **Step 1: Write the failing tests**
-
-```python
-def test_i4_cut_twin_at_ride_height():           # MiniPOC captive and 20 steps, strut tops dry
-def test_plane_1e_9_from_a_ring_edge_on_warp():  # Review Focus 1, finite, twin band
-def test_whole_foil_dry_on_warp():               # Review Focus 2, flag and health line, no fault
-def test_s2_residual_in_a_heave_and_a_roll():
-    # Prescribed-like engine march: heave +-0.5 chord and roll +-10 deg sines, 200 steps: the
-    # residual stays under RESIDUAL_BAND; record the worst value and the iteration count.
-```
-
-- [ ] **Step 2: Run** `pixi run pytest -q tests/solver/device/test_cut_twin.py` — Expected: FAIL.
-- [ ] **Step 3: Implement.** If S2 fails with 5 iterations, raise `ITERATIONS` to the least count that passes, and write a ledger ruling with the measured residuals (P8).
-- [ ] **Step 4: Run** the Step 2 command, the Task 3 tests, `pixi run pytest -q tests/baseline/test_frozen_keys.py` — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "free surface 4: Warp cut and image preconditioner at start pose; twin in band at ride height; S2 worst residual <x>, <n> iterations"`
-
-### Task 5: Height and attitude in captive cases, the trim and the free flight
+### Task 3: Height and attitude in captive cases, the trim and the free flight
 
 **Files:**
 - Modify: `src/hydrosandbox/case/cases.py` (`Captive(pose=...)`, `_POSE` text), `sim/simulator.py`
@@ -345,7 +294,7 @@ def test_s2_residual_in_a_heave_and_a_roll():
   `tests/sim/test_free_surface_cases.py`
 
 **Interfaces:**
-- Consumes: `pose_of`, `pose_from`, the engine seam (Tasks 1 and 3).
+- Consumes: `pose_of`, `pose_from`, the reference engine seam (Task 1); Warp gets the same seam in Task 4.
 - Produces: `Captive(motion, angles=None, *, pose: Mapping[Quantity, float] | None = None,
   declared_at=None)` with the field `pose: tuple[tuple[Quantity, float], ...]` in the order
   height, roll, pitch (P5); the D3 refusal (P6); the trim pins `flight.height` with the role
@@ -380,9 +329,78 @@ def test_state_starts_at_the_trim_height():
 ```
 
 - [ ] **Step 2: Run** `pixi run pytest -q tests/sim/test_free_surface_cases.py tests/case/test_cases.py tests/sim/test_trim.py` — Expected: FAIL.
-- [ ] **Step 3: Implement.** The trim stage 1 solves are level (`sim/trim.py:755-759`) and get the pose of the trim unknowns. The flow step of `advance` uses the pose of the state before the update (5.1).
-- [ ] **Step 4: Run** the Step 2 command, `pixi run pytest -q tests/sim -m "not reference_slow"`, `pixi run pytest -q tests/baseline/test_frozen_keys.py` — Expected: PASS.
+- [ ] **Step 3: Implement.** The tests use the reference engine and a small test craft (`tests/trim_craft.py` or a lone wing), each under about 10 s. The trim stage 1 solves are level (`sim/trim.py:755-759`) and get the pose of the trim unknowns. The flow step of `advance` uses the pose of the state before the update (5.1).
+- [ ] **Step 4: Run** the Step 2 command, `pixi run pytest -q tests/sim -m "not reference_slow"`, `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` — Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "free surface 5: captive pose and D3 refusal, trim height pin with effect, free flight starts at the trim height"`
+
+### Task 4: Warp pose and image, and the S1 gate
+
+**Files:**
+- Create: `src/hydrosandbox/solver/device/surface.py`, `solver/device/_surface_kernels.py`
+- Modify: `solver/device/geometry.py` (`StepInputs.values` + 4 floats, `write_inputs`),
+  `solver/device/step.py` (`_launch`), `velocity.py`, `junction.py`, `wake.py`, `loads.py`,
+  `free.py`, `captive.py`, `sim/engines.py` (`WarpEngine` seam, same signatures as Task 1),
+  `scripts/measure_step.py` (`--free-surface`, `--height-m`)
+- Test: `tests/solver/device/test_image_twin.py`
+
+**Interfaces:**
+- Consumes: `Pose` and the seam of Task 1.
+- Produces: the pinned input values `z0_m, down[3]` after the gust values; one kernel
+  `mirror_points` after `launch_geometry` that writes the mirrored collocation points, middles
+  and active wake nodes into arrays sized at build; each velocity launch of Task 1's sums runs a
+  second time on the mirrored points with `-M` and adds into the same output. No allocation in the
+  graph.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+@pytest.mark.parametrize("case", ["captive", "march_20_steps"])
+def test_i4_image_twin(case):
+    # MiniPOC at 6 m/s, all parts below the plane (strut tops 0.05 m deep), roll 5 deg:
+    # Warp against reference within RUN_BAND (dev/compare.py), as the present twin tests.
+
+def test_i1_on_warp():
+    # Horizontal velocity on the plane of real + image, fp32: below 1e-5 of the real velocity.
+
+def test_none_graph_unchanged():
+    # free_surface="none": the graph has the launches of today (count) and the same results.
+```
+
+- [ ] **Step 2: Run** `pixi run pytest -q tests/solver/device/test_image_twin.py` — Expected: FAIL.
+- [ ] **Step 3: Implement** the inputs, the mirror kernel and the image launches (the preconditioner is still that of unbounded water until Task 5: a residual miss in the twin test points to it first, not to the image); the wake-node rule of 5.7 in `launch_free` with a counter in the flags; the captive steady matrix and right side with the image of the straight wake.
+- [ ] **Step 4: Run** the Step 2 command and `pixi run pytest -q tests/solver/device -m "not reference_slow"`, `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` — Expected: PASS.
+- [ ] **Step 5: Measure S1** (P1): `systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pixi run python scripts/measure_step.py --craft minipoc --speed 6 --lift factors --free-surface image --height-m <strut tops 0.05 m deep>` (the height is a pin of the trim, Task 3) and the same with `--lift coupled` and with `--free-surface none`. Write the three medians in the ledger. **If the `"image"` `factors` median is above 4 ms: stop the build and report to Denis.**
+- [ ] **Step 6: Commit** `git commit -m "free surface 3: Warp pose and image in all sums; twin I4 in band; S1 image <p50> ms (none <p50>, coupled <p50>)"`
+
+### Task 5: Warp cut and preconditioner
+
+**Files:**
+- Modify: `solver/device/surface.py`, `_surface_kernels.py` (cut kernel), `solver/device/solve.py`
+  (`group_inverse` at the start pose, P8), `solver/device/drag.py`, `solver/device/lift.py` (wet
+  fraction), `solver/device/step.py`, `solver/device/captive.py`, `solver/device/compare.py`
+- Test: `tests/solver/device/test_cut_twin.py`
+
+**Interfaces:**
+- Consumes: `cut` of Task 2 (as the oracle); the mirror kernel of Task 4.
+- Produces: one `cut_rings` kernel after `mirror_points` (dry flag, clipped corners, collocation,
+  strip wet fraction, foil-cut flag in the flags word); the dry rows set in `launch_matrix`; the
+  preconditioner made at the first step of a state with the image.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_i4_cut_twin_at_ride_height():           # MiniPOC captive and 20 steps, strut tops dry
+def test_plane_1e_9_from_a_ring_edge_on_warp():  # Review Focus 1, finite, twin band
+def test_whole_foil_dry_on_warp():               # Review Focus 2, flag and health line, no fault
+def test_s2_residual_in_a_heave_and_a_roll():
+    # Prescribed-like engine march: heave +-0.5 chord and roll +-10 deg sines, 200 steps: the
+    # residual stays under RESIDUAL_BAND; record the worst value and the iteration count.
+```
+
+- [ ] **Step 2: Run** `pixi run pytest -q tests/solver/device/test_cut_twin.py` — Expected: FAIL.
+- [ ] **Step 3: Implement.** If S2 fails with 5 iterations, raise `ITERATIONS` to the least count that passes, and write a ledger ruling with the measured residuals (P8).
+- [ ] **Step 4: Run** the Step 2 command, the Task 4 tests, `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` — Expected: PASS.
+- [ ] **Step 5: Commit** `git commit -m "free surface 4: Warp cut and image preconditioner at start pose; twin in band at ride height; S2 worst residual <x>, <n> iterations"`
 
 ### Task 6: Prescribed pose and the linearize columns
 
@@ -394,7 +412,7 @@ def test_state_starts_at_the_trim_height():
 - Test: `tests/sim/test_prescribed_pose.py`, `tests/sim/test_linearize.py`
 
 **Interfaces:**
-- Consumes: the seam `prescribed(..., poses=...)` (Tasks 1, 3).
+- Consumes: the seam `prescribed(..., poses=...)` (Tasks 1, 4).
 - Produces: `Prescribed(motion, angles=None, *, duration_s, gust=None, pose=None,
   declared_at=None)`; `pose_step(attitude_q, position_ned, nu, dt_s) -> (attitude_q,
   position_ned)` in `sim/body.py` (the one update that `advance` and `prescribed` use); the
@@ -422,7 +440,7 @@ def test_linearize_none_unchanged():
 
 - [ ] **Step 2: Run** `pixi run pytest -q tests/sim/test_prescribed_pose.py tests/sim/test_linearize.py` — Expected: FAIL.
 - [ ] **Step 3: Implement.** The pose columns of `linearize` are internal steady solves (P6: not refused). The `K` and `Ma` of 19.34 stay measured at the start pose (stated limit in the docstring).
-- [ ] **Step 4: Run** the Step 2 command and `pixi run pytest -q tests/baseline/test_frozen_keys.py` — Expected: PASS.
+- [ ] **Step 4: Run** the Step 2 command and `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` — Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "free surface 6: prescribed start pose integrated from velocity laws, linearize height column and flow part of roll and pitch"`
 
 ### Task 7: Clipped buoyancy and strut drag at the waterline
@@ -453,11 +471,16 @@ def test_spray_and_wave_drag_values():
     # Fn_c 0.3 -> C_Dw 0 and the health line.
 
 def test_none_buoyancy_unchanged():
+
+def test_linearize_pose_columns_include_the_clipped_buoyancy():
+    # MiniPOC "image": the height, roll and pitch columns equal a central difference of the
+    # whole wrench (flow and statics with the clip) within 1e-6 relative; the closed-form
+    # statics columns of `_statics_columns` are replaced for these three columns.
 ```
 
 - [ ] **Step 2: Run** the two test files — Expected: FAIL.
 - [ ] **Step 3: Implement.** Docstrings: `newman2018` §6.16 for the clip; "GAP: no hydrofoil source for a partly wet part; the clip is the general rule"; `walree1999` eq. 2.111, 2.112 with the range rule of the Global Constraints. The clip is host work between `start` and `finish` (lever H1).
-- [ ] **Step 4: Run** the Step 2 tests and `pixi run pytest -q tests/baseline/test_frozen_keys.py` — Expected: PASS.
+- [ ] **Step 4: Run** the Step 2 tests and `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` — Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "free surface 7: buoyancy of the loft below the calm plane, strut spray and wave drag (walree1999 2.111, 2.112)"`
 
 ### Task 8: The direct wave kernel and the W1 identities
@@ -537,6 +560,7 @@ def test_error_falls_with_refinement():            # two small grids, the rate >
 def test_dihedral_segment_reads_both_x_functions():# beta 30 deg against the direct kernel
 def test_missing_table_teaches_the_command(tmp_path):
 def test_wrong_key_is_refused(tmp_path):
+def test_committed_coarse_table_key_is_current():   # the key of tests/data/wave_table_coarse.npz
 ```
 
 - [ ] **Step 2: Run** `pixi run pytest -q tests/solver/test_wave_table.py` — Expected: FAIL.
@@ -576,14 +600,16 @@ def test_march_uses_previous_gamma_and_loads_use_present():
 def test_march_settles_to_the_steady_solve():   # 300 steps held: lift within 1e-3 of steady
 def test_low_speed_clamps_k0_with_a_line():     # Review Focus 4: U 0.0, 0.3 m/s, nu[0] < 0
 def test_depth_floor_counts_and_is_finite():    # Review Focus 5
-def test_none_and_image_unchanged():            # results equal (==) to Task 4 values
+def test_none_and_image_do_not_read_the_table():
+    # wave_table set to a missing file: "none" and "image" build and give results equal (==)
+    # to those with the coarse table; no MissingWaveTable.
 def test_missing_table_stops_at_build():        # MissingWaveTable text, not in a step
 def test_wave_is_refused_on_warp_until_task_11():
 ```
 
 - [ ] **Step 2: Run** `pixi run pytest -q tests/solver/reference/test_waves.py` — Expected: FAIL.
 - [ ] **Step 3: Implement.** The health lines: the depth floor count, the clamp count, the low speed line (each one line a run of steps, as `march_lines`), and one build note for every march with `"wave"`: "the steady wave part in unsteady motion is a stated limit (spec 12)". Remove the `xfail` of Task 6's P7 test. Swept and sideslip source segments are projected on the plane normal to `x_M` (docstring: no source, stated limit).
-- [ ] **Step 4: Run** the Step 2 command, `tests/sim/test_prescribed_pose.py`, `pixi run pytest -q tests/baseline/test_frozen_keys.py` — Expected: PASS.
+- [ ] **Step 4: Run** the Step 2 command, `tests/sim/test_prescribed_pose.py`, `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` — Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "free surface 10: reference wave part (steady in matrix, march lag one step, loads present gamma); settles within <x> of steady"`
 
 ### Task 11: The Warp wave part and S1 with waves
@@ -610,7 +636,7 @@ def test_table_loaded_once_per_process():
 
 - [ ] **Step 2: Run** `pixi run pytest -q tests/solver/device/test_wave_twin.py` — Expected: FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the Step 2 command, `pixi run pytest -q tests/solver/device -m "not reference_slow"`, `pixi run pytest -q tests/baseline/test_frozen_keys.py` — Expected: PASS.
+- [ ] **Step 4: Run** the Step 2 command, `pixi run pytest -q tests/solver/device -m "not reference_slow"`, `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` — Expected: PASS.
 - [ ] **Step 5: Measure S1 again** at a real MiniPOC ride height with the full table: `"image"` and `"wave"` with `factors` (gate 4 ms) and `"wave"` with `coupled` (reported, not gated). Above 4 ms with `"wave"` and `factors`: stop and report to Denis.
 - [ ] **Step 6: Commit** `git commit -m "free surface 11: Warp wave part, twin in band; S1 at ride height image <p50> ms, wave <p50> ms, coupled <p50> ms"`
 
@@ -644,7 +670,7 @@ names the corpus key, page, figure or table and the digitise method. No fcs-sand
   `docs/superpowers/specs/2026-11-19-simulator-design.md` (a new 19.39 entry with the changes of
   spec section 10, and the text of 9.5, section 14 row 5 and section 16 corrected)
 
-- [ ] **Step 1:** Set the default and run `pixi run pytest -q tests/baseline/test_frozen_keys.py` to get the list of changed keys; check that no key of a craft that sets `"none"` changed (a change there is a fault: stop and find the cause).
+- [ ] **Step 1:** Set the default and run `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` (`test_typed_crafts.py` lists the changed keys); check that no key of a craft that sets `"none"` changed (a change there is a fault: stop and find the cause).
 - [ ] **Step 2:** Rewrite the heave-incidence captive tests with pitch (surge `U cos(pitch)`, heave `U sin(pitch)`, pose height), and give the other crafts a height.
 - [ ] **Step 3:** Run `pixi run python tests/baseline/update.py --change ...` (read `--help`) under the heavy-job wrapper; write the ruling section with the key count and the digests.
 - [ ] **Step 4:** Write the design texts.
