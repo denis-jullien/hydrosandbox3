@@ -199,3 +199,208 @@ def ring_lift(
     speed_ms[r] = strip_speed_ms[s]
     onset[r] = (body_onset(nu, point) + gust_velocity(gust, point) - point_velocity[r]
                 + (factor * flap_rate[row] * flap_arm_m[r]) * kinematic)
+
+
+@wp.func
+def table_cl(
+    t: int,
+    alpha: wp.float32,
+    log_re: wp.float32,
+    angle: wp.float32,
+    alpha0: wp.array(dtype=wp.float32),
+    dalpha: wp.array(dtype=wp.float32),
+    n_alpha: wp.array(dtype=wp.int32),
+    log_re0: wp.array(dtype=wp.float32),
+    dlog_re: wp.array(dtype=wp.float32),
+    n_re: wp.array(dtype=wp.int32),
+    flap0: wp.array(dtype=wp.float32),
+    dflap: wp.array(dtype=wp.float32),
+    n_flap: wp.array(dtype=wp.int32),
+    cl: wp.array(dtype=wp.float32),
+    flaps: int,
+    res: int,
+    alphas: int,
+) -> wp.float32:
+    """The lift coefficient of table t at the incidence `alpha`, `log_re` and the flap angle
+    `angle`: the rule of `lift_tables.read_cl` (each node position clipped to its axis, then
+    trilinear; the sum in the order of `lift_tables._trilinear`: flap, then Reynolds, then
+    incidence). Cell `(t, f, r, a)` is at `((t * flaps + f) * res + r) * alphas + a` in
+    `cl`."""
+    count_a = n_alpha[t]
+    count_r = n_re[t]
+    count_f = n_flap[t]
+    x = wp.clamp((alpha - alpha0[t]) / dalpha[t], wp.float32(0.0), wp.float32(count_a - 1))
+    y = wp.clamp((log_re - log_re0[t]) / dlog_re[t], wp.float32(0.0), wp.float32(count_r - 1))
+    z = wp.clamp((angle - flap0[t]) / dflap[t], wp.float32(0.0), wp.float32(count_f - 1))
+    # The cell of `drag_tables.node_cell` on each axis: a count of 1 gives node 0, weight 0.
+    a0 = wp.int32(0)  # dynamic variables: the branches change them
+    wa = wp.float32(0.0)
+    if count_a > 1:
+        a0 = wp.min(int(wp.floor(x)), count_a - 2)
+        wa = x - wp.float32(a0)
+    r0 = wp.int32(0)
+    wr = wp.float32(0.0)
+    if count_r > 1:
+        r0 = wp.min(int(wp.floor(y)), count_r - 2)
+        wr = y - wp.float32(r0)
+    f0 = wp.int32(0)
+    wf = wp.float32(0.0)
+    if count_f > 1:
+        f0 = wp.min(int(wp.floor(z)), count_f - 2)
+        wf = z - wp.float32(f0)
+    value = wp.float32(0.0)
+    for corner in range(8):
+        f = f0
+        weight_f = wp.float32(1.0) - wf
+        if corner >= 4:
+            f = wp.min(f0 + 1, count_f - 1)
+            weight_f = wf
+        r = r0
+        weight_r = wp.float32(1.0) - wr
+        if (corner // 2) % 2 == 1:
+            r = wp.min(r0 + 1, count_r - 1)
+            weight_r = wr
+        a = a0
+        weight_a = wp.float32(1.0) - wa
+        if corner % 2 == 1:
+            a = wp.min(a0 + 1, count_a - 1)
+            weight_a = wa
+        value += weight_f * weight_r * weight_a * cl[((t * flaps + f) * res + r) * alphas + a]
+    return value
+
+
+@wp.kernel
+def coupling_pass(
+    te_ring: wp.array(dtype=wp.int32),
+    strip_flap: wp.array(dtype=wp.int32),
+    strip_chord_m: wp.array(dtype=wp.float32),
+    flap: wp.array(dtype=wp.float32),
+    gamma: wp.array(dtype=wp.float32),
+    strip_scale: wp.array(dtype=wp.float32),
+    strip_flap_factor: wp.array(dtype=wp.float32),
+    strip_incidence_rad: wp.array(dtype=wp.float32),
+    strip_speed_ms: wp.array(dtype=wp.float32),
+    strip_table: wp.array2d(dtype=wp.int32),
+    strip_mix: wp.array(dtype=wp.float32),
+    alpha_0p: wp.array(dtype=wp.float32),
+    tau_p: wp.array(dtype=wp.float32),
+    strip_flapped: wp.array(dtype=wp.int32),
+    alpha0: wp.array(dtype=wp.float32),
+    dalpha: wp.array(dtype=wp.float32),
+    n_alpha: wp.array(dtype=wp.int32),
+    log_re0: wp.array(dtype=wp.float32),
+    dlog_re: wp.array(dtype=wp.float32),
+    n_re: wp.array(dtype=wp.int32),
+    flap0: wp.array(dtype=wp.float32),
+    dflap: wp.array(dtype=wp.float32),
+    n_flap: wp.array(dtype=wp.int32),
+    cl: wp.array(dtype=wp.float32),
+    flaps: int,
+    res: int,
+    alphas: int,
+    viscosity_m2s: float,
+    relaxation: float,
+    apply: int,
+    incidence: wp.array(dtype=wp.float32),
+    d_alpha: wp.array(dtype=wp.float32),
+    difference: wp.array(dtype=wp.float32),
+):
+    """One thread for each strip, after `strip_factors`: one pass of part B, the twin of
+    `lift_tables.coupling_pass` (and of `effective_incidence`, ruling R14 of the
+    lift-corrections plan).
+
+    `cl_l = 2 Gamma / (|V| c)` with `Gamma` of the trailing-edge ring and the strip speed of
+    `strip_factors` (the expression of `_drag_kernels.strip_drag`; 0 when `|V|` is 0). With the
+    part-A values of the strip: `a_v = 2 pi f_s`, `alpha_0v = alpha_0p - incidence of part A`,
+    `tau_v delta = f_d tau_p delta` (0 on a strip with no flap; the flap angle as `strip_drag`
+    reads it), `alpha_e = cl_l / a_v + alpha_0v - tau_v delta - D` with `D = incidence[s]`.
+    `cl_t` is the read of the two tables of the strip mixed by `strip_mix` (`table_cl`), at the
+    `log_re` of `strip_factors`. `difference = cl_t - cl_l`, `d_alpha = relaxation *
+    difference / a_v`. With `apply` 1 the thread adds `d_alpha` to `incidence[s]` (it reads `D`
+    first); with 0 it changes no incidence (the pass of the residual)."""
+    s = wp.tid()
+    speed = strip_speed_ms[s]
+    chord = strip_chord_m[s]
+    cl_l = wp.float32(0.0)
+    if speed > 0.0:
+        cl_l = 2.0 * gamma[te_ring[s]] / (speed * chord)
+    f = strip_flap[s]
+    row = f
+    if f < 0:
+        row = flap.shape[0] - 1
+    angle = flap[row]
+    slope = 2.0 * wp.pi * strip_scale[s]
+    tau_delta = wp.float32(0.0)
+    if strip_flapped[s] != 0:
+        tau_delta = strip_flap_factor[s] * tau_p[s] * angle
+    correction = incidence[s]
+    alpha_e = cl_l / slope + (alpha_0p[s] - strip_incidence_rad[s]) - tau_delta - correction
+    log_re = wp.float32(wp.log10(wp.max(speed * chord / viscosity_m2s, 1.0e-30)))
+    mix = strip_mix[s]
+    cl_0 = table_cl(strip_table[s, 0], alpha_e, log_re, angle, alpha0, dalpha, n_alpha,
+                    log_re0, dlog_re, n_re, flap0, dflap, n_flap, cl, flaps, res, alphas)
+    cl_1 = table_cl(strip_table[s, 1], alpha_e, log_re, angle, alpha0, dalpha, n_alpha,
+                    log_re0, dlog_re, n_re, flap0, dflap, n_flap, cl, flaps, res, alphas)
+    change = (1.0 - mix) * cl_0 + mix * cl_1 - cl_l
+    step = relaxation * change / slope
+    difference[s] = change
+    d_alpha[s] = step
+    if apply != 0:
+        incidence[s] = correction + step
+
+
+@wp.kernel
+def coupling_right(
+    ring_strip: wp.array(dtype=wp.int32),
+    scale: wp.array(dtype=wp.float32),
+    speed_ms: wp.array(dtype=wp.float32),
+    d_alpha: wp.array(dtype=wp.float32),
+    right: wp.array(dtype=wp.float32),
+):
+    """One thread for each ring: the right side of the solve with the added incidence `d_alpha`
+    of the strip of the ring, `right - scale * speed * d_alpha` (ruling R17 of the
+    lift-corrections plan; the right side is linear in the added incidence)."""
+    r = wp.tid()
+    right[r] = right[r] - scale[r] * speed_ms[r] * d_alpha[ring_strip[r]]
+
+
+@wp.kernel
+def coupling_residual(
+    difference: wp.array(dtype=wp.float32),
+    residual: wp.array(dtype=wp.float32),
+):
+    """One thread: the residual of part B, the largest `|cl_t - cl_l|` of the strips in their
+    order (0 with no strip; a value that is not a number stays)."""
+    largest = wp.float32(0.0)
+    for s in range(difference.shape[0]):
+        value = difference[s]
+        if value < 0.0:
+            value = -value
+        if wp.isnan(value) or value > largest:
+            largest = value
+    residual[0] = largest
+
+
+@wp.kernel
+def coupling_out(
+    fault: wp.array(dtype=wp.int32),
+    incidence: wp.array(dtype=wp.float32),
+    residual: wp.array(dtype=wp.float32),
+    offset: int,
+    commit: int,
+    out: wp.array(dtype=wp.float32),
+    state_incidence: wp.array(dtype=wp.float32),
+):
+    """One thread for each strip and one more: the summed corrections `D` (S,) of the step,
+    then the residual, into `out` from `out[offset]`. With `commit` 1 and no fault (`fault[0]`
+    0) thread s also writes `D` of strip s into the state (section 6, rule 13: a step with a
+    fault keeps the state)."""
+    i = wp.tid()
+    strips = incidence.shape[0]
+    at = offset + i  # pyright: ignore[reportOperatorIssue]
+    if i < strips:
+        out[at] = incidence[i]
+        if commit != 0 and fault[0] == 0:
+            state_incidence[i] = incidence[i]
+    else:
+        out[at] = residual[0]

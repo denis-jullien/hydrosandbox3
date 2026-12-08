@@ -39,6 +39,13 @@ near a straight run), it runs the solve again from its last circulation (`launch
 steps 7 to 10 again (`launch_captive_loads`). A case that is in the band after the first run has
 one launch and one read.
 
+With part B of the lift corrections (`StripLift.mode` `"coupled"`; ruling R4 of the
+lift-corrections plan) the count is fixed, as in `captive_solve`: `CAPTIVE_SOLVES` runs with no
+early stop and no read between them (`run_captive` with `fixed`); the engine puts a pass of part
+B before each run after the first and the pass of the residual before the loads
+(`DeviceEngine._captive_launches`). The packed output then also has `D` and the residual of part
+B (`lift.coupling_values`) from `CaptiveArrays.coupling_offset`.
+
 The phases write the work arrays of the march step of the engine (`StepInputs`, `StepGeometry`,
 `StepPatch`, the matrix, the right side, `StepLoads`, `StepDrag` and the fault flag; a march
 step writes each of them before it reads it) and the arrays of `CaptiveArrays`; no array of a
@@ -73,7 +80,12 @@ from hydrosandbox.solver.device.junction import (
     launch_patch,
     launch_patch_columns,
 )
-from hydrosandbox.solver.device.lift import LiftTables, RingLiftArrays, launch_lift_factors
+from hydrosandbox.solver.device.lift import (
+    LiftTables,
+    RingLiftArrays,
+    coupling_values,
+    launch_lift_factors,
+)
 from hydrosandbox.solver.device.loads import StepLoads, launch_loads
 from hydrosandbox.solver.device.segments import WakeSegments, wake_segments
 from hydrosandbox.solver.device.solve import Solver, launch_solve, make_solver, steady_inverse
@@ -98,7 +110,8 @@ class CaptiveArrays:
     - `zeros` (R,) fp32: zeros, the start of the solve and the rate of the circulation.
     - `out` (`flags + CAPTIVE_VALUES`,) fp32: the packed output.
     - `flags`: the index of the residual in `out`: `parts * 6 + S * 6`, plus
-      `drag.drag_values` with section tables.
+      `drag.drag_values` with section tables, plus `lift.coupling_values` with part B.
+    - `coupling_offset`: the index of the values of part B in `out` (after those of the drag).
     - `length_m`: the length of the straight wake.
     """
 
@@ -108,6 +121,7 @@ class CaptiveArrays:
     zeros: wp.array
     out: wp.array
     flags: int
+    coupling_offset: int
     length_m: float
 
 
@@ -115,7 +129,8 @@ def captive_arrays(layout: Layout, settings: FlowSettings, length_m: float, dl: 
                    device: Any) -> CaptiveArrays:
     """The arrays of a captive case of `layout` (`dl` on `device`) with `settings` and a straight
     wake of `length_m` (the steady inverse is made here, on the host in fp64). The packed output
-    has the values of the section drag when `settings.tables` is not None. `ValueError` when
+    has the values of the section drag when `settings.tables` is not None, and those of part B
+    when `settings.lift` is a record with the mode `"coupled"` (and tables). `ValueError` when
     `length_m` is not a finite number above 0."""
     length = float(length_m)
     if not (math.isfinite(length) and length > 0.0):
@@ -123,6 +138,10 @@ def captive_arrays(layout: Layout, settings: FlowSettings, length_m: float, dl: 
     flags = dl.parts * 6 + dl.strips * 6
     if settings.tables is not None:
         flags += drag_values(dl)
+    coupling_offset = flags
+    lift = settings.lift
+    if settings.tables is not None and lift is not None and lift.mode == "coupled":
+        flags += coupling_values(dl)
     return CaptiveArrays(
         solver=make_solver(steady_inverse(layout, settings, length), device),
         wake=wake_buffer(dl, 1, device),
@@ -130,6 +149,7 @@ def captive_arrays(layout: Layout, settings: FlowSettings, length_m: float, dl: 
         zeros=wp.zeros(dl.rings, dtype=wp.float32, device=device),
         out=wp.zeros(flags + CAPTIVE_VALUES, dtype=wp.float32, device=device),
         flags=flags,
+        coupling_offset=coupling_offset,
         length_m=length,
     )
 
@@ -234,7 +254,7 @@ def launch_captive_loads(dl: DeviceLayout, form: PatchForm, settings: FlowSettin
 
 
 def run_captive(first: Callable[[], None], again: Callable[[], None],
-                loads: Callable[[], None], arrays: CaptiveArrays
+                loads: Callable[[], None], arrays: CaptiveArrays, *, fixed: bool = False
                 ) -> tuple[NDArray[np.float64], int]:
     """Run a captive case (ruling P19) and give `(packed output (fp64), count of solve runs)`.
     `first`, `again` and `loads` run `launch_captive`, `launch_captive_again` and
@@ -243,7 +263,16 @@ def run_captive(first: Callable[[], None], again: Callable[[], None],
     `first`; read the output. While the residual is not `<= RESIDUAL_BAND` (also NaN) and the
     count is below `CAPTIVE_SOLVES`: `again`, read the residual. After a second run: `loads`,
     read the output. The loop ends at the count: a circulation that is not finite does not make
-    it run for ever."""
+    it run for ever.
+
+    `fixed` (part B, module docstring): `first`, `again` `CAPTIVE_SOLVES - 1` times, `loads`,
+    with no read between them; then read the output."""
+    if fixed:
+        first()
+        for _ in range(CAPTIVE_SOLVES - 1):
+            again()
+        loads()
+        return arrays.out.numpy().astype(np.float64), CAPTIVE_SOLVES
     first()
     out = arrays.out.numpy().astype(np.float64)
     residual, runs = float(out[-CAPTIVE_VALUES]), 1

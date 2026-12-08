@@ -359,7 +359,8 @@ class WarpEngine:
     `settings.tables` each run and each step also gives the section drag of the strips
     (`DeviceEngine`, design 19.36); with `settings.tables` and `settings.lift` each run and each
     step also applies part A of the lift corrections (`solver.device.lift`, lift-corrections
-    design 6.2), as the reference engine does.
+    design 6.2), and with `StripLift.mode` `"coupled"` part B (design 6.3; `lift_incidence` of
+    each run and step is the `D` of the device), as the reference engine does.
 
     No CUDA device, or a name that is not one: `NoDevice` (`runtime.start`). The build then
     solves the test case of `fp32_test` on the two engines: `fp32_difference`, and above
@@ -409,6 +410,7 @@ class WarpEngine:
             drag=out.drag,
             strip_moment_nm=out.strip_moment_nm,
             strip_drag_moment_nm=out.strip_drag_moment_nm,
+            lift_incidence=out.lift_incidence,
         )
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
@@ -436,6 +438,7 @@ class WarpEngine:
             drag=out.drag,
             strip_moment_nm=out.strip_moment_nm,
             strip_drag_moment_nm=out.strip_drag_moment_nm,
+            lift_incidence=out.lift_incidence,
         )
 
     def new_state(self) -> Any:
@@ -466,7 +469,8 @@ class WarpEngine:
         if isinstance(out, DeviceStepFault):
             return EngineStep(None, None, out.health, None)
         return EngineStep(out.part_wrench, out.strip_force_n, out.health, out.drag,
-                          out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm)
+                          out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm,
+                          out.lift_incidence)
 
     def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float]
              ) -> EngineStep:

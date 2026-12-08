@@ -20,6 +20,12 @@ the launches of one march step in one graph, in the order of `step.step`:
     part A, and the right side reads `lift.no_lift` (the right side of today, bit for bit);
 5. `wake.launch_right_side`, with the arrays of part A;
 6. `solve.launch_solve`, from the circulation of the last valid step (the state);
+6a. only with part B of the lift corrections (`StripLift.mode` `"coupled"`, lift-corrections
+    design 6.3): before the solve of 6, `lift.launch_coupling_start` (the summed corrections
+    `D` of the state on the right side); after it, `StripLift.passes` times
+    `lift.launch_coupling_pass` and `solve.launch_solve` from the last circulation, then the
+    pass of the residual (`lift` module docstring). The count is fixed at build: the graph
+    has each pass, with no branch;
 7. the rate of the circulation (0 at the first step);
 8. `loads.launch_loads`, then `loads.launch_flap_moments` (only for a craft with a flap);
 9. the fault flag of the step (`gamma`, then the loads, not finite);
@@ -40,7 +46,9 @@ the launches of one march step in one graph, in the order of `step.step`:
 11. the packed output and its copy to a pinned host array (lever H2 of design
     2026-12-07-step-time), and the commit: the values of the step go into the state only when
     the flag is 0 (section 6, rule 13). The start corners of the state are `FreeWake.lead` with
-    the free wake, else `StepPatch.lead`.
+    the free wake, else `StepPatch.lead`. With part B, `lift.launch_coupling_out` before the
+    pack writes `D` and the residual of part B into the packed output, and `D` into the state
+    (with no fault).
 
 The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
@@ -50,9 +58,10 @@ copies) and launches the graph; it does not wait. `DeviceEngine.finish` waits fo
 (a synchronize) and reads one pinned host array that the graph wrote (`DeviceEngine._out_values`;
 `finish` gives new fp64 arrays, so a later step does not change the arrays of an earlier step):
 the part wrenches, the strip forces, the strip moments (stage 3, Task 5: the loads of an element
-read them), with section tables the values of `drag.DRAG_LAYOUT`, then the moment of each flap
-about its hinge axis (`loads.launch_flap_moments`, the check value of the lattice; none with no
-flap), then the residual of the solve and the flags. Between the two halves the host can do
+read them), with section tables the values of `drag.DRAG_LAYOUT`, with part B `D` (S,) and the
+residual of part B (`lift.coupling_values`), then the moment of each flap about its hinge axis
+(`loads.launch_flap_moments`, the check value of the lattice; none with no flap), then the
+residual of the solve and the flags. Between the two halves the host can do
 other work. `step` is `finish(start(...))`.
 
 One step at a time is pending on an engine: the graph copies the pinned inputs when it runs,
@@ -60,9 +69,10 @@ so the host must not write them again before `finish`. While a step is pending, 
 `captive`, `copy_state`, `state_values`, `host_state` and `fields` raise `RuntimeError`.
 
 The state (`DeviceState`): on the device, the wake buffer, the circulation, the start corners,
-the ring corners and the patch triangles of the last valid step; on the host, the count of steps
-done, the mark "no wake, said once" and the angles of the last valid step (the rates of the
-poses are made on the host from them, ruling P5). The graph reads and writes one set of state
+the ring corners, the patch triangles and the summed corrections `D` of part B (zeros with no
+part B) of the last valid step; on the host, the count of steps done, the mark "no wake, said
+once" and the angles of the last valid step (the rates of the poses are made on the host from
+them, ruling P5). The graph reads and writes one set of state
 arrays of the engine: the state of the last `step` lives there, and its own arrays get the values
 when the engine goes to another state (`DeviceEngine._load`).
 
@@ -70,12 +80,14 @@ A captive case (`DeviceEngine.captive`, design 19.27, decision 11) is one steady
 straight wake (`captive`): three more graphs (the case with one run of the solve, one more run of
 the solve, the loads) with the work arrays of the march step and arrays of their own; it writes
 no array of a march state. Its health: `PATCH_SIGN_LINE`, then `RESIDUAL_LINE` (rulings P18 and
-P19 of plan 2026-11-24-stage2b-warp-engine).
+P19 of plan 2026-11-24-stage2b-warp-engine); with part B, `lift_tables.coupling_line` before
+them (as `ReferenceEngine.captive`).
 
 The health texts of a step, in this order: `NO_FORWARD_MOTION`, the "no wake" text of
-`march_wake` (one time for a state), `WAKE_FULL_LINE`, `PATCH_SIGN_LINE`, `RESIDUAL_LINE`, a
-fault text last. The texts of the reference that are not constants there (the "no wake" and the
-fault texts) are made here with the same words; the tests compare them with the reference.
+`march_wake` (one time for a state), `WAKE_FULL_LINE`, `PATCH_SIGN_LINE`, `RESIDUAL_LINE`, the
+line of part B (`lift_tables.coupling_line`, above `COUPLING_BAND`), a fault text last. The
+texts of the reference that are not constants there (the "no wake" and the fault texts) are made
+here with the same words; the tests compare them with the reference.
 """
 
 from __future__ import annotations
@@ -91,6 +103,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
+from hydrosandbox.errors import MissingKeys
 from hydrosandbox.handles import Signal
 from hydrosandbox.solver.device._step_kernels import (
     FAULT,
@@ -138,7 +151,13 @@ from hydrosandbox.solver.device.junction import (
     step_patch,
 )
 from hydrosandbox.solver.device.lift import (
+    CouplingArrays,
     LiftTables,
+    coupling_arrays,
+    coupling_values,
+    launch_coupling_out,
+    launch_coupling_pass,
+    launch_coupling_start,
     launch_lift_factors,
     lift_tables,
     no_lift,
@@ -158,6 +177,7 @@ from hydrosandbox.solver.device.wake import (
 )
 from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Layout, read_only
+from hydrosandbox.solver.lift_tables import COUPLING_BAND, coupling_line
 from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION, FlowSettings
 
 RESIDUAL_LINE = "solve residual {value:.1e} above 1e-05"
@@ -194,12 +214,14 @@ def step_health(
     sign_flag: bool,
     residual: float,
     fault: int,
+    lift_residual: float = 0.0,
 ) -> tuple[str, ...]:
     """The health texts of one device step, with no step number, in the order of the module
     docstring. `forward`: `nu[0] > 0`. `no_wake`: the cut left no row (`WakeBuffer.flags[1]`);
     its text comes when the state has not said it (`no_wake_said`). `wake_full`, `sign_flag`:
     the flags of decisions 6 and 7. A `residual` that is not `<= RESIDUAL_BAND` (also NaN)
-    gives `RESIDUAL_LINE`. `fault`: the flag of `FAULTS` (0: none)."""
+    gives `RESIDUAL_LINE`. A `lift_residual` of part B above `COUPLING_BAND` gives
+    `coupling_line` (0.0 with no part B). `fault`: the flag of `FAULTS` (0: none)."""
     lines: list[str] = []
     if not forward:
         lines.append(NO_FORWARD_MOTION)
@@ -211,6 +233,8 @@ def step_health(
         lines.append(PATCH_SIGN_LINE)
     if not residual <= RESIDUAL_BAND:
         lines.append(RESIDUAL_LINE.format(value=residual))
+    if lift_residual > COUPLING_BAND:
+        lines.append(coupling_line(lift_residual))
     if fault:
         lines.append(FAULT_LINE.format(what=FAULTS[fault - 1]))
     return tuple(lines)
@@ -246,9 +270,10 @@ def march_lines(health: Sequence[tuple[int, str]]) -> tuple[str, ...]:
 @dataclass(frozen=True, eq=False)
 class _StateArrays:
     """The device arrays of a state: the wake buffer (`WakeBuffer.flags` is not used), the
-    circulation (R,), the start corners (S, 2), the ring corners (R, 4) and the patch triangles
-    (P, 4) of the last valid step. With a free wake, the wake corners and the start corners are
-    those after the move; `wake.core` holds the radii of the wake that the solve of the step
+    circulation (R,), the start corners (S, 2), the ring corners (R, 4), the patch triangles
+    (P, 4) and the summed corrections of part B `lift_incidence` (S,) (`FlowState`; zeros with
+    no part B) of the last valid step. With a free wake, the wake corners and the start corners
+    are those after the move; `wake.core` holds the radii of the wake that the solve of the step
     used."""
 
     wake: WakeBuffer
@@ -256,6 +281,7 @@ class _StateArrays:
     lead: wp.array
     corners: wp.array
     patch: wp.array
+    lift_incidence: wp.array
 
     def copy_into(self, other: _StateArrays) -> None:
         """Copy each array into the same array of `other` (on the stream of the device)."""
@@ -271,7 +297,8 @@ class _StateArrays:
         wake = self.wake
         return (("wake_corners", wake.corners), ("wake_gamma", wake.gamma),
                 ("wake_core", wake.core), ("wake_live", wake.live), ("gamma", self.gamma),
-                ("lead", self.lead), ("corners", self.corners), ("patch", self.patch))
+                ("lead", self.lead), ("corners", self.corners), ("patch", self.patch),
+                ("lift_incidence", self.lift_incidence))
 
 
 class DeviceState:
@@ -311,7 +338,10 @@ class DeviceStepOutput:
     `strip_moment_nm` (S, 3): the moment of the loads of each strip about the body origin
     (`loads.strip_moments`); `strip_drag_moment_nm` (S, 3): the moment of the section drag of
     each strip, with `drag` only, else None. `flap_moment_nm` (F,): the moment of each flap
-    about its hinge axis (`loads.flap_moments`, the check value of the lattice)."""
+    about its hinge axis (`loads.flap_moments`, the check value of the lattice).
+    `lift_incidence` (S,): with part B the summed corrections `D` that the last solve of the
+    step used (the new state), else None; `lift_residual`: the residual of part B (0.0 with no
+    part B)."""
 
     time_s: float
     part_wrench: NDArray[np.float64]
@@ -322,6 +352,8 @@ class DeviceStepOutput:
     strip_moment_nm: NDArray[np.float64]
     strip_drag_moment_nm: NDArray[np.float64] | None
     flap_moment_nm: NDArray[np.float64]
+    lift_incidence: NDArray[np.float64] | None = None
+    lift_residual: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -383,7 +415,8 @@ class DeviceMarchOutput:
     after the march; `fields`: the fields of that state; `drag`: with section tables the drag
     of the K steps (each array with the axis of the steps first, as `MarchOutput.drag`), else
     None. `strip_moment_nm` (K, S, 3) and `strip_drag_moment_nm` (K, S, 3) or None: as
-    `MarchOutput`. The arrays are read-only."""
+    `MarchOutput`. With part B `lift_incidence` (K, S) and `lift_residual` (K,) of each step
+    (`DeviceStepOutput`), else None. The arrays are read-only."""
 
     time_s: NDArray[np.float64]
     part_wrench: NDArray[np.float64]
@@ -395,6 +428,8 @@ class DeviceMarchOutput:
     drag: StripDrag | None
     strip_moment_nm: NDArray[np.float64]
     strip_drag_moment_nm: NDArray[np.float64] | None
+    lift_incidence: NDArray[np.float64] | None = None
+    lift_residual: NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -410,7 +445,11 @@ class DeviceCaptive:
     its trailing-edge ring) and the patch triangles with an area; the section `drag` of the
     strips (the onset of the body at the strip points, as `captive_solve`) when the settings
     have tables, else None. `strip_moment_nm` (S, 3) and `strip_drag_moment_nm` (S, 3) or None:
-    as `DeviceStepOutput`. The arrays are read-only."""
+    as `DeviceStepOutput`. With part B (`lift` module docstring) the case runs
+    `CAPTIVE_SOLVES` solves with no early stop, `lift_incidence` (S,) is `D` after the last
+    pass that changes it and `lift_residual` the residual of part B; else None and 0.0; the
+    health then also has `coupling_line` first above `COUPLING_BAND`. The arrays are
+    read-only."""
 
     part_wrench: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
@@ -421,6 +460,8 @@ class DeviceCaptive:
     drag: StripDrag | None
     strip_moment_nm: NDArray[np.float64]
     strip_drag_moment_nm: NDArray[np.float64] | None
+    lift_incidence: NDArray[np.float64] | None = None
+    lift_residual: float = 0.0
 
 
 def _fields(corners: NDArray[Any], gamma: NDArray[Any], wake_corners: NDArray[Any],
@@ -462,7 +503,8 @@ class DeviceEngine:
     `drag.step_drag` in `_drag`; else `_drag` is None; with `settings.tables` and
     `settings.lift` not None, the lift tables of `lift.lift_tables` in `_lift` and the arrays
     of `lift.ring_lift_arrays` in `_ring_lift`; else `_lift` is None and `_ring_lift` is
-    `lift.no_lift`),
+    `lift.no_lift`; with part B, `StripLift.mode` `"coupled"`, also the arrays of
+    `lift.coupling_arrays` in `_coupling`, else None),
     and the graph of one step; for a captive case, the arrays of `captive.captive_arrays` (the
     solver with the steady inverse of a straight wake of `straight_wake_m`:
     `STRAIGHT_WAKE_SPANS` times `largest_span_m` in `Simulator.captive`) and three more graphs.
@@ -512,9 +554,16 @@ class DeviceEngine:
         # tables only with section tables and a lift record, as the reference step reads them;
         # else the arrays of a right side with no part A.
         self._lift: LiftTables | None = None
+        # The work arrays of part B (lift-corrections design 6.3): only with `"coupled"`. Its
+        # values in the packed output come after those of the drag.
+        self._coupling: CouplingArrays | None = None
+        self._coupling_offset = self._flags
         if settings.tables is not None and settings.lift is not None:
             self._lift = lift_tables(dl, settings.lift, device)
             self._ring_lift = ring_lift_arrays(dl, device)
+            if settings.lift.mode == "coupled":
+                self._coupling = coupling_arrays(dl, settings.lift, device)
+                self._flags += coupling_values(dl)
         else:
             self._ring_lift = no_lift(dl, self._geometry, device)
         self._flags += dl.flaps
@@ -553,6 +602,7 @@ class DeviceEngine:
             lead=wp.zeros((dl.strips, 2), dtype=wp.vec3, device=device),
             corners=wp.clone(dl.corners),
             patch=wp.zeros((self._form.triangles, 4), dtype=wp.vec3, device=device),
+            lift_incidence=wp.zeros(dl.strips, dtype=wp.float32, device=device),
         )
 
     def new_state(self) -> DeviceState:
@@ -624,7 +674,17 @@ class DeviceEngine:
                         ) -> DeviceState:
         """A new state of this engine from the arrays and the record of `host_state`, with the
         same bits: new device arrays get the host values (`wp.array.assign`). Each name of an
-        angle is a joint or flap signal of the layout. The poses are read-only fp64 copies."""
+        angle is a joint or flap signal of the layout. The poses are read-only fp64 copies.
+
+        A host form with no `lift_incidence` (a state kept before part B of the lift
+        corrections) is refused (`MissingKeys`, with the name), as
+        `FlowState.from_host_form`: its correction is not known."""
+        if "lift_incidence" not in arrays:
+            raise MissingKeys(
+                "DeviceEngine.state_from_host: saved state has no lift_incidence (a state kept "
+                "before part B of the lift corrections); make the state again",
+                data={"keys": ["lift_incidence"]},
+            )
         new = self._new_arrays()
         for name, target in new.named():
             target.assign(np.asarray(arrays[name]))
@@ -659,7 +719,18 @@ class DeviceEngine:
         segs = self._segments
         launch_right_side(dl, geometry, self._ring_lift, wake, segs, self._right, self._scratch,
                           device)
+        coupling, lift_dev = self._coupling, self._lift
+        if coupling is not None:
+            launch_coupling_start(dl, state.lift_incidence, self._ring_lift, coupling,
+                                  self._right, device)
         launch_solve(solver, self._matrix, self._right, state.gamma, device)
+        if coupling is not None and lift_dev is not None:
+            for _ in range(coupling.passes):
+                launch_coupling_pass(dl, inputs, lift_dev, solver.x, self._ring_lift, coupling,
+                                     self._right, device, apply=True)
+                launch_solve(solver, self._matrix, self._right, solver.x, device)
+            launch_coupling_pass(dl, inputs, lift_dev, solver.x, self._ring_lift, coupling,
+                                 self._right, device, apply=False)
         wp.launch(circulation_rate, dim=dl.rings, device=device,
                   inputs=[solver.x, state.gamma, inputs.scalars], outputs=[self._rate])
         launch_loads(dl, form, geometry, wake, segs, patch, solver.x, self._rate,
@@ -681,6 +752,9 @@ class DeviceEngine:
                         settings.free_wake_m, settings.wake_core, device)
             launch_wake_fault(free, wake, self._fault, device)
             lead = free.lead
+        if coupling is not None:
+            launch_coupling_out(dl, coupling, self._fault, self._out, self._coupling_offset,
+                                state.lift_incidence, device)
         wp.launch(pack, dim=self._out.shape[0], device=device,
                   inputs=[loads.part_wrench, loads.strip_force, loads.strip_moment,
                           loads.flap_moment, solver.residual, self._fault, wake.flags,
@@ -754,10 +828,12 @@ class DeviceEngine:
         residual = float(after[RESIDUAL])
         fault = int(after[FAULT])
         no_wake = bool(after[NO_WAKE])
+        lift_incidence, lift_residual = self._unpack_coupling(out)
         health = step_health(
             settings, self.capacity, forward=pending.forward, no_wake=no_wake,
             no_wake_said=state.no_wake_said, wake_full=bool(after[WAKE_FULL]),
-            sign_flag=bool(after[SIGN_FLAG]), residual=residual, fault=fault)
+            sign_flag=bool(after[SIGN_FLAG]), residual=residual, fault=fault,
+            lift_residual=lift_residual)
         if fault:
             return DeviceStepFault(time_s, health)
         state.steps_done += 1
@@ -779,6 +855,8 @@ class DeviceEngine:
                 out[wrench + strips: wrench + 2 * strips].reshape(dl.strips, 3), np.float64),
             strip_drag_moment_nm=drag_moment,
             flap_moment_nm=read_only(out[self._flags - dl.flaps: self._flags], np.float64),
+            lift_incidence=lift_incidence,
+            lift_residual=lift_residual,
         )
 
     def step(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
@@ -797,6 +875,17 @@ class DeviceEngine:
         start = self._wrench_values + 2 * self._strip_values
         return unpack_drag(out[start: start + drag_values(dl)], dl.strips, dl.parts)
 
+    def _unpack_coupling(self, out: NDArray[np.float64], offset: int | None = None
+                         ) -> tuple[NDArray[np.float64] | None, float]:
+        """`D` (S,) and the residual of part B in a packed output `out` (of a step, or of a
+        captive case from `offset`), or `(None, 0.0)` with no part B."""
+        if self._coupling is None:
+            return None, 0.0
+        start = self._coupling_offset if offset is None else offset
+        strips = self._dl.strips
+        return (read_only(out[start: start + strips], np.float64),
+                float(out[start + strips]))
+
     def fields(self, state: DeviceState) -> DeviceFields:
         """The fields of the last valid step of `state` (`DeviceFields`), host fp64."""
         self._no_pending("fields")
@@ -811,21 +900,39 @@ class DeviceEngine:
     def _captive_launches(self) -> tuple[Callable[[], None], Callable[[], None],
                                          Callable[[], None]]:
         """The launches of a captive case with the work arrays of the march step:
-        `captive.launch_captive`, `launch_captive_again` and `launch_captive_loads`."""
+        `captive.launch_captive`, `launch_captive_again` and `launch_captive_loads`. With part B
+        (`lift` module docstring): `first` sets `D` to 0, `again` has one pass of part B before
+        the solve, `last` the pass of the residual before the loads, and
+        `lift.launch_coupling_out` (no state) after them."""
         dl, form, settings, device = self._dl, self._form, self._settings, self._device
         geometry, patch, loads, arrays = self._geometry, self._patch, self._loads, self._captive
 
+        coupling, lift_dev = self._coupling, self._lift
+
         def first() -> None:
+            if coupling is not None:
+                # A captive case starts part B from D = 0 (`captive_solve`).
+                wp.copy(coupling.incidence, coupling.zeros)
             launch_captive(dl, form, settings, self._inputs, geometry, patch, self._matrix,
                            self._right, loads, arrays, self._drag, self._lift, self._ring_lift,
                            self._fault, device)
 
         def again() -> None:
+            if coupling is not None and lift_dev is not None:
+                launch_coupling_pass(dl, self._inputs, lift_dev, arrays.solver.x,
+                                     self._ring_lift, coupling, self._right, device, apply=True)
             launch_captive_again(self._matrix, self._right, arrays, device)
 
         def last() -> None:
+            if coupling is not None and lift_dev is not None:
+                launch_coupling_pass(dl, self._inputs, lift_dev, arrays.solver.x,
+                                     self._ring_lift, coupling, self._right, device,
+                                     apply=False)
             launch_captive_loads(dl, form, settings, self._inputs, geometry, patch, loads, arrays,
                                  self._drag, self._fault, device)
+            if coupling is not None:
+                launch_coupling_out(dl, coupling, self._fault, arrays.out, arrays.coupling_offset,
+                                    None, device)
 
         return first, again, last
 
@@ -838,9 +945,11 @@ class DeviceEngine:
         a wake direction `-nu[:3]` that is not finite or zero (`InvalidGeometry`, the text of
         `kernels.straight_wake`). The solve runs again from its last circulation while the
         residual is not in `RESIDUAL_BAND`, up to `reference.step.CAPTIVE_SOLVES` runs
-        (`captive.run_captive`). The health has `PATCH_SIGN_LINE` when the sign flag of the
-        patch is set, and `RESIDUAL_LINE` when the last residual is above `RESIDUAL_BAND` or
-        not a number. A step that is pending gives `RuntimeError` (module docstring)."""
+        (`captive.run_captive`); with part B it runs `CAPTIVE_SOLVES` times with no early stop
+        (ruling R4 of the lift-corrections plan). The health has `PATCH_SIGN_LINE` when the
+        sign flag of the patch is set, and `RESIDUAL_LINE` when the last residual is above
+        `RESIDUAL_BAND` or not a number; with part B `coupling_line` first above
+        `COUPLING_BAND`. A step that is pending gives `RuntimeError` (module docstring)."""
         self._no_pending("captive")
         values = np.asarray(nu, dtype=np.float64)
         if values.shape != (6,):
@@ -855,7 +964,7 @@ class DeviceEngine:
             first, again, last = (partial(wp.capture_launch, graph)
                                   for graph in self._captive_graphs)
         arrays, dl = self._captive, self._dl
-        out, runs = run_captive(first, again, last, arrays)
+        out, runs = run_captive(first, again, last, arrays, fixed=self._coupling is not None)
         wrench, strips = self._wrench_values, self._strip_values
         residual = float(out[-CAPTIVE_VALUES])
         gamma = arrays.solver.x.numpy()
@@ -866,6 +975,10 @@ class DeviceEngine:
                              no_wake_said=False, wake_full=False,
                              sign_flag=bool(out[-CAPTIVE_VALUES + 1]), residual=residual,
                              fault=0)
+        lift_incidence, lift_residual = self._unpack_coupling(out, arrays.coupling_offset)
+        if lift_residual > COUPLING_BAND:
+            # First, as `ReferenceEngine.captive` gives it.
+            health = (coupling_line(lift_residual), *health)
         drag, drag_moment = self._unpack_drag(out)
         return DeviceCaptive(
             part_wrench=read_only(out[:wrench].reshape(dl.parts, 6), np.float64),
@@ -879,6 +992,8 @@ class DeviceEngine:
             strip_moment_nm=read_only(
                 out[wrench + strips: wrench + 2 * strips].reshape(dl.strips, 3), np.float64),
             strip_drag_moment_nm=drag_moment,
+            lift_incidence=lift_incidence,
+            lift_residual=lift_residual,
         )
 
     # The march.
@@ -918,6 +1033,8 @@ class DeviceEngine:
         residuals: list[float] = []
         drags: list[StripDrag] = []
         drag_moments: list[NDArray[np.float64]] = []
+        incidences: list[NDArray[np.float64]] = []
+        lift_residuals: list[float] = []
         health: list[tuple[int, str]] = []
         for n in range(steps):
             number = state.steps_done
@@ -935,7 +1052,11 @@ class DeviceEngine:
                 drags.append(out.drag)
             if out.strip_drag_moment_nm is not None:
                 drag_moments.append(out.strip_drag_moment_nm)
+            if out.lift_incidence is not None:
+                incidences.append(out.lift_incidence)
+                lift_residuals.append(out.lift_residual)
         done, dl = len(times), self._dl
+        coupled = self._coupling is not None
         return DeviceMarchOutput(
             time_s=read_only(times, np.float64),
             part_wrench=read_only(np.reshape(wrenches, (done, dl.parts, 6)), np.float64),
@@ -948,5 +1069,8 @@ class DeviceEngine:
             strip_moment_nm=read_only(np.reshape(moments, (done, dl.strips, 3)), np.float64),
             strip_drag_moment_nm=None if self._drag is None else read_only(
                 np.reshape(drag_moments, (done, dl.strips, 3)), np.float64),
+            lift_incidence=read_only(np.reshape(incidences, (done, dl.strips)), np.float64)
+            if coupled else None,
+            lift_residual=read_only(lift_residuals, np.float64) if coupled else None,
         )
 

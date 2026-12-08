@@ -1,0 +1,357 @@
+# tests/solver/device/test_lift_b.py
+"""Part B of the lift corrections on the device (lift-corrections design 6.3; checks C6 and C3):
+the twin of the passes of `reference.step.step` and of `simulator.captive_solve` (Task 6) in
+the step graph and in the captive path of `DeviceEngine`.
+
+The reference is `captive_solve` and `march` with a lift record of the mode `"coupled"` (the
+product path). The band of a run is `RUN_BAND`, as `test_lift_a.py`. The summed corrections
+`D` (`lift_incidence`) are compared at `INCIDENCE_BAND` (its docstring gives the cause).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import functools
+import math
+
+import numpy as np
+import pytest
+import warp as wp
+
+import hydrosandbox as hs
+from hydrosandbox.errors import MissingKeys
+from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, captive_solve, largest_span_m
+from hydrosandbox.solver.device import runtime
+from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
+from hydrosandbox.solver.device.step import DeviceEngine, DeviceStepOutput
+from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripLift
+from hydrosandbox.solver.reference.march import MarchInput, march
+from hydrosandbox.solver.reference.step import (
+    CAPTIVE_SOLVES,
+    FlowSettings,
+    FlowState,
+    StepInput,
+    StepOutput,
+    step,
+)
+from tests.solver.device.test_lift_a import (
+    APART,
+    SPEED_MS,
+    TABLES,
+    angles_of,
+    flap_march,
+    lift_settings,
+    nu_of,
+    wrench_errors,
+)
+from tests.solver.reference.test_lift_b import (
+    KNEE_DEG,
+    TWO_PI,
+    _knee_table,
+    _middle,
+    _nu,
+    _peak_wing,
+    _records,
+    _settings,
+    _wing,
+)
+
+from .cases import craft
+
+PASSES = 2
+"""`Solve.lift_passes` of the twins: the default."""
+INCIDENCE_BAND = 2e-6
+"""The band of `D` (rad, absolute) on the device against the reference. Cause of the difference:
+a pass adds `(cl_t - cl_l) / a_v`, and `cl_l` comes from the circulation of 5 Bi-CGSTAB
+iterations in fp32 (relative residual up to `RESIDUAL_BAND`, 1e-5) against an exact solve in
+fp64. So `cl_l` can differ by about 1e-5 of a lift coefficient of order 1, and `D` by about
+`1e-5 / (2 pi)`, 1.6e-6 rad. A relative band is not used: on a case with a small `D` (the boat at
+2 deg, largest `|D|` 2.8e-4 rad) the fp32 floor is a large part of `D`. Measured (largest
+difference): captive boat 3.5e-8, MiniPOC 3.5e-8, kitefoil 3.1e-8; boat march 5.1e-8; C3 march
+1.0e-7, C3 captive 5.0e-8 rad."""
+COUPLING_KERNELS = ("coupling_pass", "coupling_right", "coupling_residual", "coupling_out")
+
+
+def coupled(lift: StripLift, passes: int = PASSES) -> StripLift:
+    return dataclasses.replace(lift, mode="coupled", passes=passes)
+
+
+@functools.cache
+def coupled_settings(name: str) -> tuple[FlowSettings, hs.Solve]:
+    """`test_lift_a.lift_settings` with the lift record of the mode `"coupled"`, `PASSES`."""
+    settings, solve = lift_settings(name)
+    assert settings.lift is not None
+    return dataclasses.replace(settings, lift=coupled(settings.lift)), solve
+
+
+def make_engine(lay, settings: FlowSettings, solve: hs.Solve, graph: bool = True
+                ) -> DeviceEngine:
+    return DeviceEngine(lay, settings, solve.speed_range_ms[0], solve.reference_speed_ms,
+                        runtime.start(None),
+                        straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay), graph=graph)
+
+
+@functools.cache
+def coupled_engine(name: str) -> DeviceEngine:
+    _, mesh, lay, _ = craft(name)
+    return make_engine(lay, coupled_settings(name)[0], mesh.solve)
+
+
+def incidence_error(found: np.ndarray, expected: np.ndarray) -> float:
+    """The largest difference of `D` (rad)."""
+    return float(np.abs(np.asarray(found) - expected).max())
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", ["boat", "minipoc", "kitefoil"])
+def test_twin_captive_coupled(gpu, name):
+    """C6: the captive case of each craft with part B on the two engines (`CAPTIVE_SOLVES`
+    solves on each, no early stop), within `RUN_BAND`; `D` within `INCIDENCE_BAND`, the
+    residual of part B within `KERNEL_BAND` of `cl` (absolute). Part B acts: the wrench is far
+    from that of part A."""
+    settings, solve = coupled_settings(name)
+    _, _, lay, _ = craft(name)
+    nu, angles = nu_of(name), angles_of(name)
+    expected = captive_solve(lay, solve, nu, angles, largest_span_m(lay),
+                             tables=settings.tables, lift=settings.lift)
+    found = coupled_engine(name).captive(nu, angles)
+    force, moment = wrench_errors(found.part_wrench, expected.loads.part_wrench)
+    assert found.lift_incidence is not None
+    incidence = incidence_error(found.lift_incidence, expected.lift_incidence)
+    print(f"\n{name} captive with part B: force {force:.2e}, moment {moment:.2e}, D {incidence:.2e}"
+          f" (largest |D| {np.abs(expected.lift_incidence).max():.2e} rad), residual "
+          f"{found.lift_residual:.2e} / {expected.lift_residual:.2e}")
+    assert found.solve_runs == CAPTIVE_SOLVES
+    assert force <= RUN_BAND and moment <= RUN_BAND, (force, moment)
+    assert incidence <= INCIDENCE_BAND, incidence
+    assert abs(found.lift_residual - expected.lift_residual) <= KERNEL_BAND
+    factors = captive_solve(lay, solve, nu, angles, largest_span_m(lay),
+                            tables=settings.tables, lift=lift_settings(name)[0].lift)
+    assert max(wrench_errors(factors.loads.part_wrench, expected.loads.part_wrench)) > APART
+
+
+@pytest.mark.gpu
+def test_twin_march_coupled(gpu):
+    """C6: 20 steps of the boat with the flaps in motion, part B (`PASSES` passes) on the two
+    engines: the same health, the wrench within `RUN_BAND`, `D` of each step within
+    `INCIDENCE_BAND`, the residual of each step within `KERNEL_BAND` (absolute). Part B acts."""
+    _, _, lay, _ = craft("boat")
+    settings = coupled_settings("boat")[0]
+    nu, angles = flap_march("boat")
+    expected = march(lay, MarchInput(nu, tuple(angles), None), settings)
+    found = coupled_engine("boat").march(nu, angles)
+    assert len(found.time_s) == len(expected.time_s) == len(nu)
+    assert found.health == expected.health
+    force, moment = wrench_errors(found.part_wrench, expected.part_wrench)
+    assert found.lift_incidence is not None and found.lift_residual is not None
+    incidence = incidence_error(found.lift_incidence, expected.lift_incidence)
+    reference_residual = np.array(_march_residuals(lay, settings, nu, angles))
+    residual = float(np.abs(found.lift_residual - reference_residual).max())
+    print(f"\nboat march with part B: force {force:.2e}, moment {moment:.2e}, D {incidence:.2e}"
+          f" (largest |D| {np.abs(expected.lift_incidence).max():.2e} rad), residual "
+          f"{residual:.2e} (largest {reference_residual.max():.2e})")
+    assert force <= RUN_BAND and moment <= RUN_BAND, (force, moment)
+    assert incidence <= INCIDENCE_BAND, incidence
+    assert residual <= KERNEL_BAND, residual
+    factors = march(lay, MarchInput(nu, tuple(angles), None), lift_settings("boat")[0])
+    assert max(wrench_errors(factors.part_wrench, expected.part_wrench)) > APART
+
+
+def _march_residuals(lay, settings, nu, angles) -> list[float]:
+    """The residual of part B of each step of the reference march (`StepOutput.lift_residual`;
+    `MarchOutput` does not keep it)."""
+    state, found = FlowState.start(lay), []
+    for values, step_angles in zip(nu, angles, strict=True):
+        out = step(lay, settings, state, StepInput(values, step_angles))
+        assert isinstance(out, StepOutput)
+        found.append(out.lift_residual)
+    return found
+
+
+@pytest.mark.gpu
+def test_device_state_has_lift_incidence_round_trip(gpu):
+    """`D` is in the device state: `host_state` gives it (not zero after coupled steps),
+    `state_from_host` and `copy_state` keep its bits, and one step of each gives the same bits
+    as one step of the state. A host form with no `lift_incidence` (a state kept before part B)
+    is refused with a message that names it (review focus 5)."""
+    engine = coupled_engine("boat")
+    nu, angles = flap_march("boat")
+    state = engine.march(nu[:10], angles[:10]).state
+    arrays, record = engine.host_state(state)
+    assert arrays["lift_incidence"].shape == (len(craft("boat")[2].te_ring),)
+    assert np.abs(arrays["lift_incidence"]).max() > 1e-4
+    back = engine.state_from_host(arrays, record)
+    copy = engine.copy_state(state)
+    for other in (back, copy):
+        np.testing.assert_array_equal(engine.host_state(other)[0]["lift_incidence"],
+                                      arrays["lift_incidence"])
+    outs: list[DeviceStepOutput] = []
+    for one in (state, back, copy):
+        out = engine.step(one, nu[10], angles[10])
+        assert isinstance(out, DeviceStepOutput)
+        outs.append(out)
+    first = outs[0].lift_incidence
+    assert first is not None
+    for out in outs[1:]:
+        np.testing.assert_array_equal(out.part_wrench, outs[0].part_wrench)
+        np.testing.assert_array_equal(out.lift_incidence, first)
+    # The state got the D of its last step.
+    np.testing.assert_array_equal(engine.host_state(state)[0]["lift_incidence"],
+                                  first.astype(np.float32))
+    old = {name: array for name, array in arrays.items() if name != "lift_incidence"}
+    with pytest.raises(MissingKeys, match="saved state has no lift_incidence"):
+        engine.state_from_host(old, record)
+
+
+@pytest.mark.gpu
+def test_c3_march_and_captive_on_the_device(gpu):
+    """C3 of `test_lift_b.py` on the device: the foil of aspect ratio 40 at 9 deg with a table
+    whose slope halves above 6 deg, `lift_passes=2`. Each of the 40 steps from rest has a
+    residual of part B in `COUPLING_BAND`, and the middle strip ends past the knee; the captive
+    case is in the band. `D` of the last step and of the captive case agree with the reference
+    within `INCIDENCE_BAND`."""
+    craft_, lay = _wing(4.0)
+    solve, tables, lift = _records(craft_, lay, _knee_table(TWO_PI, 0.0, 0.5 * TWO_PI),
+                                   lift="coupled")
+    assert lift.passes == PASSES
+    settings = _settings(tables, lift)
+    engine = make_engine(lay, settings, solve)
+    nu = np.tile(_nu(math.radians(9.0)), (40, 1))
+    found = engine.march(nu, [{}] * 40)
+    expected = march(lay, MarchInput(nu, tuple({} for _ in range(40)), None), settings)
+    assert found.lift_residual is not None and found.lift_incidence is not None
+    assert found.drag is not None
+    residuals = found.lift_residual
+    incidence = incidence_error(found.lift_incidence[-1], expected.lift_incidence[-1])
+    print("\nC3 B march on the device, K = 2: residuals "
+          + ", ".join(f"{r:.2e}" for r in residuals[::5])
+          + f"; largest {residuals.max():.2e}; D of the last step {incidence:.2e}")
+    assert residuals.max() <= COUPLING_BAND
+    assert not any("lift coupling" in line for line in found.health)
+    middle = _middle(lay)
+    alpha_e = (float(found.drag.strip_cl[-1, middle]) / TWO_PI
+               - float(found.lift_incidence[-1, middle]))
+    assert alpha_e > math.radians(KNEE_DEG)
+    assert incidence <= INCIDENCE_BAND, incidence
+    captive = engine.captive(_nu(math.radians(9.0)), {})
+    reference = captive_solve(lay, solve, _nu(math.radians(9.0)), {}, largest_span_m(lay),
+                              tables=tables, lift=lift)
+    assert captive.lift_incidence is not None
+    print(f"C3 B captive on the device: residual {captive.lift_residual:.2e} (reference "
+          f"{reference.lift_residual:.2e}), D "
+          f"{incidence_error(captive.lift_incidence, reference.lift_incidence):.2e}")
+    assert captive.lift_residual <= COUPLING_BAND
+    assert incidence_error(captive.lift_incidence, reference.lift_incidence) <= INCIDENCE_BAND
+
+
+@pytest.mark.gpu
+def test_residual_line_on_the_device(gpu):
+    """The hard case of `test_lift_b.py` (aspect ratio 8, a table flat above 6 deg, one pass):
+    a captive case at 12 deg is above `COUPLING_BAND` on the device too and its health has the
+    line of part B first; a march step above the band has the line."""
+    craft_, lay = _wing(0.8)
+    solve, tables, lift = _records(craft_, lay, _knee_table(TWO_PI, 0.0, 0.0), lift="coupled",
+                                   lift_passes=1)
+    settings = _settings(tables, lift)
+    engine = make_engine(lay, settings, solve)
+    captive = engine.captive(_nu(math.radians(12.0)), {})
+    print(f"\nhard case on the device, captive: residual {captive.lift_residual:.4f}")
+    assert captive.lift_residual > COUPLING_BAND
+    assert captive.health[0] == f"lift coupling: residual {captive.lift_residual:.4f} above " \
+                                "0.005 in cl"
+    nu = np.vstack((np.tile(_nu(math.radians(4.0)), (40, 1)),
+                    np.tile(_nu(math.radians(14.0)), (10, 1))))
+    found = engine.march(nu, [{}] * 50)
+    assert found.lift_residual is not None
+    above = np.flatnonzero(found.lift_residual > COUPLING_BAND)
+    assert len(above) > 0
+    lines = [line for line in found.health if "lift coupling" in line]
+    assert len(lines) == len(above)
+    assert lines[0].startswith(f"step {above[0]}: lift coupling: residual ")
+
+
+def kernel_keys(engine: DeviceEngine) -> list[list[str]]:
+    """The kernel keys of one march step and of the three captive launches, with no graph."""
+    first, again, last = engine._captive_launches()
+    found: list[list[str]] = []
+    real = wp.launch
+    for run in (engine._launch, first, again, last):
+        keys: list[str] = []
+
+        def counted(kernel, *args, keys=keys, **kwargs):
+            keys.append(kernel.key)
+            return real(kernel, *args, **kwargs)
+
+        wp.launch = counted
+        try:
+            run()
+        finally:
+            wp.launch = real
+        found.append(keys)
+    return found
+
+
+@pytest.mark.gpu
+def test_the_graph_has_the_fixed_passes(gpu):
+    """With `lift=None` and with `"factors"` no launch of part B. With `"coupled"` and K passes
+    the march step has K + 1 passes, K + 1 right-side updates (the state D, then each pass),
+    K + 1 solves, one residual and one output launch; the captive `again` has one pass and one
+    update, `last` the residual pass and the output; `first` none."""
+    _, mesh, lay, plain = craft("boat")
+    factors = lift_settings("boat")[0]
+    assert factors.lift is not None
+    for none in (plain, factors):
+        for keys in kernel_keys(make_engine(lay, none, mesh.solve, graph=False)):
+            assert not set(COUPLING_KERNELS) & set(keys), keys
+    for passes in (1, 2):
+        settings = dataclasses.replace(factors, lift=coupled(factors.lift, passes))
+        step_keys, first, again, last = kernel_keys(make_engine(lay, settings, mesh.solve,
+                                                                graph=False))
+        counts = [step_keys.count(k) for k in COUPLING_KERNELS]
+        assert counts == [passes + 1, passes + 1, 1, 1], counts
+        assert step_keys.count("first_residual") == passes + 1
+        assert [first.count(k) for k in COUPLING_KERNELS] == [0, 0, 0, 0]
+        assert [again.count(k) for k in COUPLING_KERNELS] == [1, 1, 0, 0]
+        assert [last.count(k) for k in COUPLING_KERNELS] == [1, 0, 1, 1]
+        # Every pass and update is before the rate of the circulation and the loads.
+        rate = step_keys.index("circulation_rate")
+        assert max(i for i, k in enumerate(step_keys) if k in COUPLING_KERNELS[:3]) < rate
+        assert step_keys.index("coupling_out") < step_keys.index("pack")
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_the_fp32_test_solve_of_a_coupled_build_has_no_false_line(gpu, name):
+    """The test solve of a Warp build (`engines.fp32_test`) with `lift="coupled"`: the two sides
+    run part B, the difference is in `KERNEL_BAND` and no result gets `FP32_LINE`."""
+    from built_crafts import typed_tables
+
+    vessel, mesh, _, _ = craft(name)
+    found = hs.read_section_tables(TABLES / "boat") if name == "boat" else typed_tables(name)
+    solve = dataclasses.replace(mesh.solve, tables=found, lift="coupled", engine="warp")
+    sim = hs.build(vessel, mesh, solve)
+    difference = sim.fp32_difference
+    print(f"\n{name} coupled: fp32_difference {difference:.2e}")
+    assert difference is not None and difference <= KERNEL_BAND, difference
+    health = sim.captive({hs.flight.surge: SPEED_MS[name]}).health
+    assert not any(line.startswith("fp32 test solve") for line in health), health
+
+
+@pytest.mark.gpu
+def test_the_coupled_stall_line_on_the_warp_engine(gpu):
+    """R16 on the Warp engine: the simulator gives `DragCheck` the `D` of the device
+    (`EngineRun.lift_incidence`), so the captive case of the peak table at 12 deg and 2 m/s has
+    the stall line of part B, as on the reference engine (`test_lift_b.py`)."""
+    craft_, _, _, solve, _, _ = _peak_wing()
+    counts = hs.PartMesh(chordwise=4, max_ring_aspect=4.0, tip_inset=0.0, least_strips=4)
+    lines = {}
+    for engine in ("reference", "warp"):
+        built = solve.with_(engine=engine, parts={"wing": counts})
+        sim = hs.build(craft_, hs.mesh_unchecked(craft_, built), built)
+        nu = _nu(math.radians(12.0), 2.0)
+        health = sim.captive({hs.flight.surge: float(nu[0]),
+                              hs.flight.heave: float(nu[2])}).health
+        lines[engine] = [line for line in health if "past the stall incidence" in line]
+    print(f"\nstall line: {lines}")
+    assert len(lines["warp"]) == 1
+    assert lines["warp"][0].split(":")[0] == lines["reference"][0].split(":")[0]
