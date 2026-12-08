@@ -44,8 +44,8 @@ from hydrosandbox.solver.device.segments import WakeSegments
 if TYPE_CHECKING:
     from hydrosandbox.solver.device.wake import WakeBuffer
 
-__all__ = ["CHUNKS", "NO_POINT_CORE", "launch_induced", "launch_matrix", "launch_wake_induced",
-           "partial_sums"]
+__all__ = ["CHUNKS", "NO_POINT_CORE", "check_active_list", "launch_induced", "launch_matrix",
+           "launch_wake_induced", "partial_sums"]
 
 CHUNKS = 128
 """The count of chunks of the rings in `launch_induced` (one thread for each point and chunk).
@@ -82,11 +82,24 @@ def partial_sums(points: int, device: Any) -> wp.array:
     return wp.zeros((points, CHUNKS), dtype=wp.vec3, device=device)
 
 
+def check_active_list(site: str, size: int, active_index: wp.array | None,
+                      active_count: wp.array | None) -> None:
+    """Refuse a list of active points that is not (`size`,) and (1,) int32 arrays, or that has
+    only one of the two arrays. Two None: no list (each point)."""
+    if (active_index is None) != (active_count is None):
+        raise ValueError(f"{site}: active_index and active_count come together")
+    if active_index is not None and active_count is not None and (
+            active_index.shape != (size,) or active_count.shape != (1,)):
+        raise ValueError(f"{site}: active_index {active_index.shape} and active_count "
+                         f"{active_count.shape} are not ({size},) and (1,)")
+
+
 def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
                    corners: wp.array, gamma: wp.array, core: wp.array, ring_part: wp.array,
                    count: int, out: wp.array, partial: wp.array, device: Any,
                    own_ring: wp.array | None = None, own_side: wp.array | None = None,
-                   active: wp.array | None = None) -> None:
+                   active_index: wp.array | None = None,
+                   active_count: wp.array | None = None) -> None:
     """The twin of `kernels.induced_velocity` into `out` (P,) vec3: the velocity at `points`
     (P,) vec3 of the rings 0 to `count - 1` of `corners` (Q, 4) vec3 with the circulation
     `gamma` (Q,) fp32.
@@ -108,9 +121,12 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
     `DeviceLayout.seg_own_ring` and `seg_own_side`; at other points give None (the kernel then
     gets NULL arrays: no allocation). The sums over the wake rings use `launch_wake_induced`.
 
-    `active` (P,) int32, or None: a point with `active[i]` 0 gets the velocity 0, and its
-    threads do no sum (the free nodes of design 19.31). With None (the kernel then gets a NULL
-    array) each point is active, and each value has the bits of a launch with no `active`."""
+    `active_index` (P,) int32 and `active_count` (1,) int32, or None and None: the list of the
+    points to sum (the active free nodes of design 19.31, lever K3 of design
+    2026-12-07-step-time): the points `active_index[0]` to `active_index[active_count[0] - 1]`.
+    The launch sizes stay those of P points; the threads past the count stop. The value of `out`
+    at a point that is not in the list is not written. At a point of the list the sum has the
+    bits of the sum with no list (each point; the kernels then get NULL arrays)."""
     size = points.shape[0]
     if not 0 <= count <= corners.shape[0]:
         raise ValueError(f"launch_induced: count {count} is not in 0 to {corners.shape[0]}")
@@ -118,13 +134,11 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
         if array.shape[0] < count:
             raise ValueError(f"launch_induced: {name} has {array.shape[0]} values, fewer than "
                              f"count {count}")
-    sized = [("point_part", point_part), ("point_core", point_core), ("out", out)]
-    if active is not None:
-        sized.append(("active", active))
-    for name, array in sized:
+    for name, array in (("point_part", point_part), ("point_core", point_core), ("out", out)):
         if array.shape[0] != size:
             raise ValueError(f"launch_induced: {name} has {array.shape[0]} values, not the "
                              f"{size} points")
+    check_active_list("launch_induced", size, active_index, active_count)
     if partial.shape != (size, CHUNKS):
         raise ValueError(f"launch_induced: partial has the shape {partial.shape}, not "
                          f"{(size, CHUNKS)} (use partial_sums)")
@@ -136,15 +150,17 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
                              f"{(size, 2)}")
     chunk = max(1, -(-count // CHUNKS))
     wp.launch(induced_chunks, dim=(size, CHUNKS), device=device,
-              inputs=[points, point_part, point_core, own_ring, own_side, active, corners, gamma,
-                      core, ring_part, count, chunk],
+              inputs=[points, point_part, point_core, own_ring, own_side, active_index,
+                      active_count, corners, gamma, core, ring_part, count, chunk],
               outputs=[partial])
-    wp.launch(induced_total, dim=size, device=device, inputs=[partial], outputs=[out])
+    wp.launch(induced_total, dim=size, device=device,
+              inputs=[partial, active_index, active_count], outputs=[out])
 
 
 def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
                         wake: WakeBuffer, core: wp.array, segs: WakeSegments, out: wp.array,
-                        partial: wp.array, device: Any, active: wp.array | None = None) -> None:
+                        partial: wp.array, device: Any, active_index: wp.array | None = None,
+                        active_count: wp.array | None = None) -> None:
     """The velocity at `points` (P,) vec3 of all K * S rings of `wake`, into `out` (P,) vec3,
     by segment (`segments.WakeSegments` `segs`, made for the rows and strips of `wake`): the
     sum of `launch_induced` over the wake rings, with each shared line one time.
@@ -166,7 +182,7 @@ def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.a
     `point_core`. `partial` (P, `CHUNKS`) vec3: the partial sums (`partial_sums`). Chunk c
     holds the segments `c * chunk` to `(c + 1) * chunk - 1`, with `chunk = ceil(M / CHUNKS)`;
     then the total of each point in the order of the chunks, so each run gives the same bits.
-    `active` (P,) int32, or None: as `launch_induced`.
+    `active_index`, `active_count`: the list of the points to sum, as `launch_induced`.
 
     A side of a ring of a row that is not live has corners 0 and circulation 0: it gives 0.
     So both kernels stop at the end of the live rows, `segs.row_end[wake.live[0] - 1]` (0 with
@@ -183,13 +199,11 @@ def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.a
     if core.shape[0] != wake.corners.shape[0]:
         raise ValueError(f"{site}: core has {core.shape[0]} values, not the "
                          f"{wake.corners.shape[0]} rings of the buffer")
-    sized = [("point_part", point_part), ("point_core", point_core), ("out", out)]
-    if active is not None:
-        sized.append(("active", active))
-    for name, array in sized:
+    for name, array in (("point_part", point_part), ("point_core", point_core), ("out", out)):
         if array.shape[0] != size:
             raise ValueError(f"{site}: {name} has {array.shape[0]} values, not the {size} "
                              "points")
+    check_active_list(site, size, active_index, active_count)
     if partial.shape != (size, CHUNKS):
         raise ValueError(f"{site}: partial has the shape {partial.shape}, not "
                          f"{(size, CHUNKS)} (use partial_sums)")
@@ -202,8 +216,9 @@ def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.a
                       segs.row_end, wake.live],
               outputs=[segs.pair])
     wp.launch(wake_chunks, dim=(CHUNKS, size), device=device,
-              inputs=[points, point_part, point_core, active, wake.corners, wake.gamma, core,
-                      wake.part, segs.ring_a, segs.side_a, segs.pair, segs.row_end,
-                      wake.live, count, chunk],
+              inputs=[points, point_part, point_core, active_index, active_count, wake.corners,
+                      wake.gamma, core, wake.part, segs.ring_a, segs.side_a, segs.pair,
+                      segs.row_end, wake.live, count, chunk],
               outputs=[partial])
-    wp.launch(induced_total, dim=size, device=device, inputs=[partial], outputs=[out])
+    wp.launch(induced_total, dim=size, device=device,
+              inputs=[partial, active_index, active_count], outputs=[out])

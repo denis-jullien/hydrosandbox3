@@ -16,7 +16,9 @@ import warp as wp
 from hydrosandbox.solver.device.arrays import floats, ints
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.free import FreeWake, free_wake, launch_free, launch_wake_fault
+from hydrosandbox.solver.device.junction import launch_patch_velocity
 from hydrosandbox.solver.device.segments import WakeSegments, wake_segments
+from hydrosandbox.solver.device.velocity import launch_induced, launch_wake_induced, partial_sums
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.free_wake import (
     bound_node_core,
@@ -589,3 +591,58 @@ def test_the_limit_with_forward_motion_is_the_limit_of_before(gpu):
         found.launch(gpu, free_wake_m)
         assert found.free.limit.numpy()[0] == np.float32(te_nodes[..., 0].min()
                                                          - np.float32(free_wake_m))
+
+
+def sums_at_each_node(found: FreeRun, gpu) -> tuple[np.ndarray, np.ndarray]:
+    """After a launch: the three sums of `launch_free` with no list of active nodes (each node
+    is summed), on the wake corners and start corners of before the move (`reset`): the wake
+    rings plus the patch triangles, and the bound rings."""
+    found.reset()
+    free, run, size = found.free, found.run, found.free.nodes
+    wake = wp.zeros(size, dtype=wp.vec3, device=gpu)
+    launch_wake_induced(free.points, free.point_part, free.point_core, found.wake,
+                        free.wake_core, found.segments, wake, partial_sums(size, gpu), gpu)
+    launch_patch_velocity(run.dl, run.form, run.patch, free.points, free.point_part,
+                          found.gamma, wake, gpu)
+    bound = wp.zeros(size, dtype=wp.vec3, device=gpu)
+    launch_induced(free.points, free.point_part, free.point_core, run.geometry.corners,
+                   found.gamma, free.bound_core, run.dl.ring_part, run.dl.rings, bound,
+                   partial_sums(size, gpu), gpu)
+    return wake.numpy(), bound.numpy()
+
+
+@pytest.mark.gpu
+def test_active_list_gives_the_bits_of_the_launch_with_active(gpu):
+    # Lever K3 of design 2026-12-07-step-time: the launches at the free nodes work only for the
+    # nodes of the list `active_index` (node order, `active_count` of them). At a node of the
+    # list each sum has the bits of the sum at each node; a node that is not in the list is not
+    # written. Each node, some nodes (a smaller list after a larger one), no node (rule 9).
+    found = free_run(gpu, "minipoc")
+    free = found.free
+    existing = found.existing()
+    nan = wp.vec3(math.nan, math.nan, math.nan)
+    cases = [(math.inf, 6.0), (0.4, 6.0), (0.0, 6.0), (0.0, 0.0)]
+    for free_wake_m, surge in cases:
+        nu = found.run.inputs.nu.numpy()
+        nu[0] = surge
+        found.run.inputs.nu.assign(nu)
+        free.velocity.fill_(nan)
+        free.bound_velocity.fill_(nan)
+        found.launch(gpu, free_wake_m)
+        active = free.active.numpy()
+        listed = np.flatnonzero(active)
+        count = int(free.active_count.numpy()[0])
+        assert count == len(listed), (free_wake_m, surge)
+        assert np.array_equal(free.active_index.numpy()[:count], listed)
+        on = active == 1
+        if free_wake_m == math.inf:
+            assert np.all(on[existing])
+        elif surge > 0.0:
+            assert 0 < count < len(existing), free_wake_m
+        else:
+            assert count == 0
+        velocity, bound = free.velocity.numpy(), free.bound_velocity.numpy()
+        assert np.all(np.isnan(velocity[~on])) and np.all(np.isnan(bound[~on]))
+        wake_each, bound_each = sums_at_each_node(found, gpu)
+        assert np.array_equal(as_bits(velocity[on]), as_bits(wake_each[on]))
+        assert np.array_equal(as_bits(bound[on]), as_bits(bound_each[on]))

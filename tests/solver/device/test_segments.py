@@ -24,6 +24,7 @@ import warp as wp
 import hydrosandbox as hs
 from hydrosandbox.solver.device._free_kernels import node_points
 from hydrosandbox.solver.device.arrays import device_layout, floats, vec3s
+from hydrosandbox.solver.device.free import launch_active_list
 from hydrosandbox.solver.device.segments import segment_table, wake_segments
 from hydrosandbox.solver.device.velocity import (
     launch_induced,
@@ -108,7 +109,7 @@ def test_a_merged_segment_is_one_line_in_opposite_directions(gpu):
 @dataclass(frozen=True, eq=False)
 class MarchWake:
     """The arrays of the last step of the march "minipoc free" (copies, made in the fixture),
-    and the points of three kinds with their parts, radii and the active flags of the nodes."""
+    and the points of three kinds with their parts, radii and the list of the active nodes."""
 
     wake: WakeBuffer
     free_core: Any
@@ -124,15 +125,30 @@ def clone_buffer(wake: WakeBuffer) -> WakeBuffer:
                       wake.capacity, wake.strips)
 
 
+@dataclass(frozen=True, eq=False)
+class ActiveList:
+    """The active flags of the free nodes and their list (`free.launch_active_list`)."""
+
+    active: Any
+    index: Any
+    count: Any
+
+    def listed(self) -> np.ndarray:
+        """True at the nodes of the list."""
+        found = np.zeros(self.active.shape[0], dtype=bool)
+        found[self.index.numpy()[: int(self.count.numpy()[0])]] = True
+        return found
+
+
 Points = dict[str, tuple[Any, Any, Any, Any, Any]]
 
 
 def work_points(engine: Any, gpu) -> tuple[WakeBuffer, Points]:
     """Copies of the work arrays of the last step of `engine` (a craft with the free wake): the
     wake buffer, and the points of three kinds with their parts, radii, the wake radii of the
-    sum and the active flags: the collocation points, the segment middles, and the free nodes at
-    the corners of the last step (`node_points` again on the moved corners, with the limit of
-    the step)."""
+    sum and the list of the active nodes (`ActiveList`): the collocation points, the segment
+    middles, and the free nodes at the corners of the last step (`node_points` again on the moved
+    corners, with the limit of the step, then `launch_active_list`)."""
     dl, free, geometry, tables = engine._dl, engine._free, engine._geometry, engine._loads.tables
     assert free is not None
     wake = clone_buffer(engine._wake)
@@ -144,13 +160,15 @@ def work_points(engine: Any, gpu) -> tuple[WakeBuffer, Points]:
               inputs=[wake.corners, wake.live, free.lead, free.line_strip, free.line_side,
                       free.limit],
               outputs=[node_place, weight, active])
+    index, count = wp.zeros_like(active), wp.zeros(1, dtype=wp.int32, device=gpu)
+    launch_active_list(active, wp.zeros_like(free.active_start), index, count, gpu)
     points = {
         "collocation": (wp.clone(geometry.collocation), wp.clone(dl.ring_part),
                         wp.clone(engine._scratch.point_core), wake.core, None),
         "middle": (wp.clone(geometry.seg_middle), wp.clone(tables.point_part),
                    wp.clone(tables.no_point_core), wake.core, None),
         "node": (node_place, wp.clone(free.point_part), wp.clone(free.point_core),
-                 wp.clone(free.wake_core), active),
+                 wp.clone(free.wake_core), ActiveList(active, index, count)),
     }
     return wake, points
 
@@ -172,20 +190,43 @@ def march_wake(gpu) -> MarchWake:
                      engine._captive.segments)
 
 
+def out_of(item: tuple[Any, ...], gpu) -> Any:
+    """The output array of a sum at the points of `item`: 0, or nan with a list of the active
+    nodes (the sum does not write a node that is not in the list)."""
+    out = wp.zeros(item[0].shape[0], dtype=wp.vec3, device=gpu)
+    if item[4] is not None:
+        out.fill_(wp.vec3(np.nan, np.nan, np.nan))
+    return out
+
+
+def summed(item: tuple[Any, ...]) -> np.ndarray:
+    """True at the points of `item` that a sum writes: each point, or the nodes of the list."""
+    if item[4] is None:
+        return np.ones(item[0].shape[0], dtype=bool)
+    return item[4].listed()
+
+
+def list_of(item: tuple[Any, ...]) -> dict[str, Any]:
+    nodes = item[4]
+    if nodes is None:
+        return {}
+    return {"active_index": nodes.index, "active_count": nodes.count}
+
+
 def by_ring(item: tuple[Any, ...], wake: WakeBuffer, gpu) -> np.ndarray:
-    points, part, radius, core, active = item
-    out = wp.zeros(points.shape[0], dtype=wp.vec3, device=gpu)
+    points, part, radius, core, _ = item
+    out = out_of(item, gpu)
     launch_induced(points, part, radius, wake.corners, wake.gamma, core, wake.part,
                    wake.corners.shape[0], out, partial_sums(points.shape[0], gpu), gpu,
-                   active=active)
+                   **list_of(item))
     return out.numpy()
 
 
 def by_segment(item: tuple[Any, ...], wake: WakeBuffer, segments: Any, gpu) -> np.ndarray:
-    points, part, radius, core, active = item
-    out = wp.zeros(points.shape[0], dtype=wp.vec3, device=gpu)
+    points, part, radius, core, _ = item
+    out = out_of(item, gpu)
     launch_wake_induced(points, part, radius, wake, core, segments, out,
-                        partial_sums(points.shape[0], gpu), gpu, active=active)
+                        partial_sums(points.shape[0], gpu), gpu, **list_of(item))
     return out.numpy()
 
 
@@ -194,14 +235,16 @@ def test_the_sum_by_segment_equals_the_sum_by_ring(gpu, march_wake, kind):
     item = march_wake.points[kind]
     ring = by_ring(item, march_wake.wake, gpu)
     seg = by_segment(item, march_wake.wake, march_wake.segments, gpu)
-    scale = float(np.abs(ring).max())
+    on = summed(item)
+    scale = float(np.abs(ring[on]).max())
     assert scale > 0.0
-    difference = float(np.abs(seg - ring).max()) / scale
+    difference = float(np.abs(seg[on] - ring[on]).max()) / scale
     print(f"{kind}: max relative difference {difference:.3e} (scale {scale:.4g} m/s)")
     assert difference < SUM_BAND, difference
     if item[4] is not None:
-        inactive = item[4].numpy() == 0
-        assert inactive.any() and np.all(seg[inactive] == 0.0)
+        # The list is the active nodes; a node that is not in it is not written (nan stays).
+        assert np.array_equal(on, item[4].active.numpy() == 1)
+        assert (~on).any() and np.all(np.isnan(seg[~on]))
 
 
 def test_the_captive_sum_by_segment_equals_the_sum_by_ring(gpu, march_wake):
@@ -296,9 +339,10 @@ def sum_errors(run: Run, gpu) -> dict[str, float]:
                      arrays.shift[n:n + 1], state=state)
         wake, points = work_points(engine, gpu)
         for kind, item in points.items():
-            ring = by_ring(item, wake, gpu)
-            seg = by_segment(item, wake, engine._segments, gpu)
-            scale = float(np.abs(ring).max())
+            on = summed(item)
+            ring = by_ring(item, wake, gpu)[on]
+            seg = by_segment(item, wake, engine._segments, gpu)[on]
+            scale = float(np.abs(ring).max()) if on.any() else 0.0
             if scale > 0.0:
                 found[kind] = max(found[kind], float(np.abs(seg - ring).max()) / scale)
     return found

@@ -44,6 +44,7 @@ from hydrosandbox.solver.device._junction_kernels import (
 )
 from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
 from hydrosandbox.solver.device.geometry import StepGeometry
+from hydrosandbox.solver.device.velocity import check_active_list
 from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.reference.junction import SAME_POINT_M
 
@@ -378,12 +379,14 @@ def launch_patch_columns(dl: DeviceLayout, form: PatchForm, geometry: StepGeomet
 
 def launch_patch_velocity(dl: DeviceLayout, form: PatchForm, patch: StepPatch, points: wp.array,
                           point_part: wp.array, gamma: wp.array, out: wp.array,
-                          device: Any) -> None:
+                          device: Any, active_index: wp.array | None = None,
+                          active_count: wp.array | None = None) -> None:
     """The twin of `loads._from_patch`: adds to `out` (N,) vec3 the velocity at `points` (N,)
     vec3 of the triangles of `patch`, each with the circulation `gamma[te_ring[strip]]` (`gamma`
     (R,) fp32, the bound circulation), with the core at the points of another part
     (`point_part` (N,) int32) only. No point radius and no own segments (ruling P9). No launch
-    when the form has no triangle."""
+    when the form has no triangle. `active_index`, `active_count`: the list of the points, as
+    `velocity.launch_induced` (None and None: each point)."""
     _check(dl, form, patch, "launch_patch_velocity")
     count = points.shape[0]
     if point_part.shape[0] != count or out.shape[0] != count:
@@ -392,9 +395,10 @@ def launch_patch_velocity(dl: DeviceLayout, form: PatchForm, patch: StepPatch, p
     if gamma.shape[0] != dl.rings:
         raise ValueError(f"launch_patch_velocity: gamma has {gamma.shape[0]} values, not "
                          f"{dl.rings}")
+    check_active_list("launch_patch_velocity", count, active_index, active_count)
     if not form.triangles:
         return
     wp.launch(patch_velocity, dim=count, device=device,
               inputs=[points, point_part, gamma, dl.te_ring, patch.strip, patch.part,
-                      patch.corners, patch.core],
+                      patch.corners, patch.core, active_index, active_count],
               outputs=[out])

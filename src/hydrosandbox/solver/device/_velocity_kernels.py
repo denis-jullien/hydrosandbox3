@@ -149,6 +149,20 @@ def influence(
     matrix[i, j] = wp.dot(velocity, normal)  # pyright: ignore[reportCallIssue, reportArgumentType]
 
 
+@wp.func
+def listed_point(t: int, index: wp.array(dtype=wp.int32),
+                 index_count: wp.array(dtype=wp.int32)) -> int:
+    """The point of thread t: t when `index_count` is a NULL array (each point); else
+    `index[t]` for `t < index_count[0]`, and -1 (no point: the thread stops) for the other
+    threads."""
+    found = t
+    if index_count.shape[0] > 0:
+        found = -1
+        if t < index_count[0]:
+            found = index[t]
+    return found
+
+
 @wp.kernel
 def induced_chunks(
     points: wp.array(dtype=wp.vec3),
@@ -156,7 +170,8 @@ def induced_chunks(
     point_core: wp.array(dtype=wp.float32),
     own_ring: wp.array2d(dtype=wp.int32),
     own_side: wp.array2d(dtype=wp.int32),
-    active: wp.array(dtype=wp.int32),
+    index: wp.array(dtype=wp.int32),
+    index_count: wp.array(dtype=wp.int32),
     corners: wp.array2d(dtype=wp.vec3),
     gamma: wp.array(dtype=wp.float32),
     core: wp.array(dtype=wp.vec4),
@@ -176,12 +191,12 @@ def induced_chunks(
     `own_ring`, `own_side` (P, 2), or NULL arrays (no own segments): segment `own_side[i, n]`
     of ring `own_ring[i, n]` gives nothing at point i (ruling P9); -1 for none.
 
-    `active` (P,), or a NULL array (each point is active): a point with `active[i]` 0 gets 0 in
-    each chunk and its thread does no sum (the free nodes of design 19.31)."""
-    i, c = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
-    # Warp 1.19 reads the second operand of `and` only when the first is true (a NULL array).
-    if active.shape[0] > 0 and active[i] == 0:
-        partial[i, c] = wp.vec3(0.0)
+    `index` (P,) and `index_count` (1,), or two NULL arrays (each point): thread t works for
+    point `index[t]` when `t < index_count[0]`; the other threads stop and write nothing (the
+    list of the active free nodes, lever K3)."""
+    t, c = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    i = listed_point(t, index, index_count)
+    if i < 0:
         return
     p = points[i]
     part = point_part[i]
@@ -237,7 +252,8 @@ def live_end(row_end: wp.array(dtype=wp.int32), live: wp.array(dtype=wp.int32)) 
     end = int(0)  # noqa: UP018, RUF046  (Warp: a dynamic variable)
     rows = live[0]
     if rows > 0:
-        end = row_end[wp.min(rows, row_end.shape[0]) - 1]
+        # The stubs of Warp 1.19 give `wp.min` of two ints as a vector; it is an int.
+        end = row_end[wp.min(rows, row_end.shape[0]) - 1]  # pyright: ignore[reportOperatorIssue]
     return end
 
 
@@ -267,7 +283,8 @@ def wake_lines(
     `core[b][side_b]` are equal and the two rings have one part. A row that a step with no shed
     kept (`nu[0] <= 0`) is not on the line of the next row: that pair gets `-2 - b`."""
     j = wp.tid()
-    if j >= live_end(row_end, live):
+    # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
+    if j >= live_end(row_end, live):  # pyright: ignore[reportOperatorIssue]
         return
     a = ring_a[j]
     b = ring_b[j]
@@ -300,7 +317,8 @@ def wake_chunks(
     points: wp.array(dtype=wp.vec3),
     point_part: wp.array(dtype=wp.int32),
     point_core: wp.array(dtype=wp.float32),
-    active: wp.array(dtype=wp.int32),
+    index: wp.array(dtype=wp.int32),
+    index_count: wp.array(dtype=wp.int32),
     corners: wp.array2d(dtype=wp.vec3),
     gamma: wp.array(dtype=wp.float32),
     core: wp.array(dtype=wp.vec4),
@@ -327,11 +345,10 @@ def wake_chunks(
     side a with `gamma[a]`, then side b of ring b with `gamma[b]`, each with its own corners and
     radius. The radius of a side: that of `induced_chunks` (`side_radius`).
 
-    `active` (P,), or a NULL array (each point is active): as `induced_chunks`."""
-    c, i = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
-    # Warp 1.19 reads the second operand of `and` only when the first is true (a NULL array).
-    if active.shape[0] > 0 and active[i] == 0:
-        partial[i, c] = wp.vec3(0.0)
+    `index`, `index_count`: as `induced_chunks`."""
+    c, t = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    i = listed_point(t, index, index_count)
+    if i < 0:
         return
     p = points[i]
     part = point_part[i]
@@ -364,9 +381,18 @@ def wake_chunks(
 
 
 @wp.kernel
-def induced_total(partial: wp.array2d(dtype=wp.vec3), velocity: wp.array(dtype=wp.vec3)):
-    """One thread for each point: the sum of its partial sums in the order of the chunks."""
-    i = wp.tid()
+def induced_total(
+    partial: wp.array2d(dtype=wp.vec3),
+    index: wp.array(dtype=wp.int32),
+    index_count: wp.array(dtype=wp.int32),
+    velocity: wp.array(dtype=wp.vec3),
+):
+    """One thread for each point: the sum of its partial sums in the order of the chunks.
+    `index`, `index_count`: as `induced_chunks`."""
+    # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
+    i = listed_point(wp.tid(), index, index_count)  # pyright: ignore[reportArgumentType]
+    if i < 0:
+        return
     total = wp.vec3(0.0)
     for c in range(partial.shape[1]):
         total += partial[i, c]

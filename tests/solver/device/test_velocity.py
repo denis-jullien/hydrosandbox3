@@ -62,12 +62,14 @@ def run_matrix(gpu, name: str, case: StepArrays) -> np.ndarray:
 
 
 def run_induced(gpu, points, point_part, corners, gamma, ring_part, *, core=None,
-                point_core=None, own=None, active=None) -> np.ndarray:
+                point_core=None, own=None, listed=None) -> np.ndarray:
     """`launch_induced` over all rings: the velocity (P, 3) at `points` (a device vec3 array
     or (P, 3) values) of the rings `corners` (Q, 4, 3) with `gamma` (Q,). `core` (Q, 4): the
     ring radii (None: 0); `point_core` (P,): the point radii (None: `NO_POINT_CORE`); `own`:
-    None, or `(own_ring, own_side)` (P, 2) of the points, device arrays or values; `active`
-    (P,): None, or 1 for a point with a velocity and 0 for a point with none."""
+    None, or `(own_ring, own_side)` (P, 2) of the points, device arrays or values; `listed`:
+    None (each point), or `(index, count)`, the list of the points to sum (P,) and its count
+    (`active_index`, `active_count`); the output starts at nan, so a point that is not in the
+    list stays nan."""
     if not isinstance(points, wp.array):
         points = vec3s(points, gpu)
     count = len(gamma)
@@ -79,12 +81,16 @@ def run_induced(gpu, points, point_part, corners, gamma, ring_part, *, core=None
         own_ring, own_side = (value if isinstance(value, wp.array) else ints(value, gpu)
                               for value in own)
     out = wp.zeros(size, dtype=wp.vec3, device=gpu)
+    index = count_of = None
+    if listed is not None:
+        out.fill_(wp.vec3(np.nan, np.nan, np.nan))
+        index, count_of = ints(listed[0], gpu), ints([listed[1]], gpu)
     launch_induced(points, ints(point_part, gpu), floats(radius, gpu), vec3s(corners, gpu),
                    floats(gamma, gpu), wp.array(np.asarray(core_m, dtype=np.float32),
                                                 dtype=wp.vec4, device=gpu),
                    ints(ring_part, gpu), count, out, partial_sums(size, gpu), gpu,
                    own_ring=own_ring, own_side=own_side,
-                   active=None if active is None else ints(active, gpu))
+                   active_index=index, active_count=count_of)
     return out.numpy()
 
 
@@ -233,10 +239,12 @@ def test_each_run_gives_the_same_bits(gpu):
 
 
 @pytest.mark.gpu
-def test_a_point_that_is_not_active_gets_no_velocity_and_the_others_keep_their_bits(gpu):
+def test_a_point_that_is_not_in_the_list_is_not_written_and_the_others_keep_their_bits(gpu):
     # The wake rings of the boat state "manoeuvre" with their radii at 40 collocation points;
-    # active = [1, 0, 1, 0, ...]. A point that is not active gets exactly 0; an active point
-    # gets the bits of the launch with no `active` (the free wake of design 19.31).
+    # the list holds the points 0, 2, 4, ... (lever K3 of design 2026-12-07-step-time), and
+    # after its count the odd points (values of an earlier list that the kernels must not read).
+    # A point that is not in the list is not written; a point of the list gets the bits of the
+    # launch with no list.
     case = reference_states("boat")["manoeuvre"]
     _, _, lay, _ = craft("boat")
     wake = case.phase.wake
@@ -247,10 +255,11 @@ def test_a_point_that_is_not_active_gets_no_velocity_and_the_others_keep_their_b
     active = np.arange(40) % 2 == 0
     every = run_induced(gpu, points, parts, wake.corners, wake_gamma, wake.part,
                         core=wake.core_m)
+    index = np.concatenate((np.flatnonzero(active), np.flatnonzero(~active)))
     some = run_induced(gpu, points, parts, wake.corners, wake_gamma, wake.part,
-                       core=wake.core_m, active=active.astype(np.int32))
+                       core=wake.core_m, listed=(index, int(active.sum())))
     assert np.all(np.any(every != 0.0, axis=1))
-    assert np.array_equal(some[~active].view(np.uint32), np.zeros((20, 3), dtype=np.uint32))
+    assert np.all(np.isnan(some[~active]))
     assert np.array_equal(some[active].view(np.uint32), every[active].view(np.uint32))
 
 

@@ -9,6 +9,11 @@ node array (`FreeWake`) has a fixed size, N = (K + 2) * L for a wake buffer of K
 lines (the order is in the docstring of `_free_kernels`); the count of live rows is a device
 value that only the kernels read (one captured graph, design 19.27, decision 4). `free_wake`
 makes each array at build; `launch_free` makes no array.
+
+The sums at the free nodes work only for the active nodes (lever K3 of design
+2026-12-07-step-time): each step makes the list of the active nodes in node order on the device
+(`launch_active_list`), and the launches of the sums keep their size and stop each thread past
+the count of the list.
 """
 
 from __future__ import annotations
@@ -22,9 +27,11 @@ import warp as wp
 
 from hydrosandbox.solver.device._free_kernels import (
     bound_radii,
+    count_active,
     displace,
     displace_lead,
     free_limit,
+    list_active,
     node_points,
     wake_node_radii,
 )
@@ -47,6 +54,9 @@ from hydrosandbox.solver.device.wake import WakeBuffer
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.free_wake import node_lines
 
+ACTIVE_GROUP = 64
+"""The count of nodes of one thread of `launch_active_list` (lever K3)."""
+
 
 @dataclass(frozen=True, eq=False)
 class FreeWake:
@@ -62,11 +72,17 @@ class FreeWake:
       and behind the limit, 1 at and ahead of the limit plus the ramp length, linear between;
       0 for a node that does not exist.
     - `active` (N,) int32: 1 for a node with a weight above 0, else 0.
+    - `active_index` (N,) int32, `active_count` (1,) int32: the active nodes in node order,
+      `active_index[0]` to `active_index[active_count[0] - 1]` (`launch_active_list`). The values
+      after the count are those of an earlier step; no kernel reads them.
+    - `active_start` (G,) int32, G = ceil(N / `ACTIVE_GROUP`): the work array of
+      `launch_active_list`.
     - `point_part` (N,) int32, all -1: no ring has the part of a node, so each pair has its core
       (rule 4).
     - `point_core` (N,) fp32, all `NO_POINT_CORE`: a node has no radius of its own.
     - `velocity` (N,) vec3: the velocity of the wake rings and of the patch triangles.
-      `bound_velocity` (N,) vec3: the velocity of the bound rings. Read at the active nodes only.
+      `bound_velocity` (N,) vec3: the velocity of the bound rings. Written and read at the
+      active nodes only: at another node the value is that of an earlier step (or 0).
     - `partial` (N, `CHUNKS`) vec3: the partial sums of `launch_wake_induced` and
       `launch_induced`.
     - `bound_core` (R,) vec4: the radii of the bound rings at a node (`bound_node_core`).
@@ -85,6 +101,9 @@ class FreeWake:
     points: wp.array
     weight: wp.array
     active: wp.array
+    active_index: wp.array
+    active_count: wp.array
+    active_start: wp.array
     point_part: wp.array
     point_core: wp.array
     velocity: wp.array
@@ -118,6 +137,9 @@ def free_wake(layout: Layout, dl: DeviceLayout, capacity: int, device: Any) -> F
         points=wp.zeros(nodes, dtype=wp.vec3, device=device),
         weight=wp.zeros(nodes, dtype=wp.float32, device=device),
         active=wp.zeros(nodes, dtype=wp.int32, device=device),
+        active_index=wp.zeros(nodes, dtype=wp.int32, device=device),
+        active_count=wp.zeros(1, dtype=wp.int32, device=device),
+        active_start=wp.zeros(-(-nodes // ACTIVE_GROUP), dtype=wp.int32, device=device),
         point_part=wp.full(nodes, -1, dtype=wp.int32, device=device),
         point_core=wp.full(nodes, NO_POINT_CORE, dtype=wp.float32, device=device),
         velocity=wp.zeros(nodes, dtype=wp.vec3, device=device),
@@ -131,6 +153,28 @@ def free_wake(layout: Layout, dl: DeviceLayout, capacity: int, device: Any) -> F
         lines=lines,
         nodes=nodes,
     )
+
+
+def launch_active_list(active: wp.array, start: wp.array, index: wp.array, count: wp.array,
+                       device: Any) -> None:
+    """The list of the active nodes (lever K3): `index` (N,) int32 gets the nodes n with
+    `active[n]` not 0 (`active` (N,) int32, 0 or 1), in node order, and `count` (1,) int32 their
+    count. `start` (G,) int32, G = ceil(N / `ACTIVE_GROUP`): a work array. Two launches with no
+    atomics, so the list is the same for each run: `count_active` (one thread for each group of
+    `ACTIVE_GROUP` nodes) counts the active nodes of each group; `list_active` (one thread for
+    each group) adds the counts of the groups before its group and writes its nodes from there."""
+    nodes = active.shape[0]
+    groups = -(-nodes // ACTIVE_GROUP)
+    if index.shape[0] != nodes or count.shape[0] != 1 or start.shape[0] != groups:
+        raise ValueError(f"launch_active_list: index {index.shape}, count {count.shape} and "
+                         f"start {start.shape} are not ({nodes},), (1,) and ({groups},)")
+    if nodes == 0:
+        count.zero_()
+        return
+    wp.launch(count_active, dim=groups, device=device, inputs=[active, ACTIVE_GROUP],
+              outputs=[start])
+    wp.launch(list_active, dim=groups, device=device, inputs=[active, ACTIVE_GROUP, start],
+              outputs=[index, count])
 
 
 def _check(dl: DeviceLayout, free: FreeWake, wake: WakeBuffer, site: str) -> None:
@@ -166,12 +210,14 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
        `inputs.nu[0] <= 0` (no forward motion; the rule has no source) the limit is plus
        infinity and the length is 0: each weight is 0 (rule 9).
     2. `node_points` (one thread for each node): `free.points`, `free.weight`, `free.active`
-       (1 when the weight is above 0).
+       (1 when the weight is above 0); then `launch_active_list`: `free.active_index` and
+       `free.active_count`.
     3. `bound_radii` (one thread for each bound ring), `wake_node_radii` (one thread for each
        wake ring): `free.bound_core`, `free.wake_core`.
-    4. The velocity at the active nodes: the wake rings (`launch_wake_induced`), the patch
-       triangles (`launch_patch_velocity`, which adds) into `free.velocity`; the bound rings
-       (`launch_induced`) into `free.bound_velocity`.
+    4. The velocity at the active nodes (the list): the wake rings (`launch_wake_induced`),
+       the patch triangles (`launch_patch_velocity`, which adds) into `free.velocity`; the bound
+       rings (`launch_induced`) into `free.bound_velocity`. The value at a node that is not in
+       the list is not written.
     5. `displace` (one thread for each wake ring), `displace_lead` (one thread for each strip).
 
     A corner moves by its weight times `dt_s` times the velocity. A corner of a node that is not
@@ -196,18 +242,22 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
               inputs=[wake.corners, wake.live, patch.lead, free.line_strip, free.line_side,
                       free.limit],
               outputs=[free.points, free.weight, free.active])
+    launch_active_list(free.active, free.active_start, free.active_index, free.active_count,
+                       device)
     wp.launch(bound_radii, dim=dl.rings, device=device,
               inputs=[geometry.corners, float(wake_core)], outputs=[free.bound_core])
     wp.launch(wake_node_radii, dim=rows * strips, device=device,
               inputs=[wake.core, wake.live, dl.te_ring, free.bound_core, float(wake_core)],
               outputs=[free.wake_core])
+    index, count = free.active_index, free.active_count
     launch_wake_induced(free.points, free.point_part, free.point_core, wake, free.wake_core,
-                        segs, free.velocity, free.partial, device, active=free.active)
+                        segs, free.velocity, free.partial, device, active_index=index,
+                        active_count=count)
     launch_patch_velocity(dl, form, patch, free.points, free.point_part, gamma, free.velocity,
-                          device)
+                          device, active_index=index, active_count=count)
     launch_induced(free.points, free.point_part, free.point_core, geometry.corners, gamma,
                    free.bound_core, dl.ring_part, dl.rings, free.bound_velocity, free.partial,
-                   device, active=free.active)
+                   device, active_index=index, active_count=count)
     wp.launch(displace, dim=(rows, strips), device=device,
               inputs=[free.strip_line, lines, wake.live, free.active, free.weight, free.velocity,
                       free.bound_velocity, inputs.scalars],

@@ -229,3 +229,49 @@ def displace_lead(
             step = weight[node] * dt_s
             point = point + step * (velocity[node] + bound_velocity[node])
         out[s, g] = point
+
+
+@wp.kernel
+def count_active(
+    active: wp.array(dtype=wp.int32),
+    group: int,
+    start: wp.array(dtype=wp.int32),
+):
+    """One thread for each group g of `group` nodes (lever K3 of design 2026-12-07-step-time):
+    `start[g]` gets the count of the active nodes `g * group` to `(g + 1) * group - 1`."""
+    g = wp.tid()
+    # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
+    first = g * group  # pyright: ignore[reportOperatorIssue]
+    last = wp.min(first + group, active.shape[0])  # pyright: ignore[reportOperatorIssue]
+    found = int(0)  # noqa: UP018, RUF046  (Warp: a dynamic variable)
+    for n in range(first, last):  # pyright: ignore[reportArgumentType]
+        found += active[n]
+    start[g] = found
+
+
+@wp.kernel
+def list_active(
+    active: wp.array(dtype=wp.int32),
+    group: int,
+    start: wp.array(dtype=wp.int32),
+    index: wp.array(dtype=wp.int32),
+    count: wp.array(dtype=wp.int32),
+):
+    """One thread for each group g of `group` nodes, after `count_active`: writes the active
+    nodes of group g, in node order, into `index` from the place `start[0] + ... +
+    start[g - 1]`. So `index[0]` to `index[count[0] - 1]` are the active nodes in node order.
+    The last group writes `count[0]`, the count of all active nodes. Each place of `index` has
+    one writer, and no thread adds into a value of another thread (no atomics)."""
+    g = wp.tid()
+    place = int(0)  # noqa: UP018, RUF046  (Warp: a dynamic variable)
+    # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
+    for k in range(g):  # pyright: ignore[reportArgumentType]
+        place += start[k]
+    first = g * group  # pyright: ignore[reportOperatorIssue]
+    last = wp.min(first + group, active.shape[0])  # pyright: ignore[reportOperatorIssue]
+    for n in range(first, last):  # pyright: ignore[reportArgumentType]
+        if active[n] != 0:
+            index[place] = n
+            place += 1
+    if g == start.shape[0] - 1:
+        count[0] = place

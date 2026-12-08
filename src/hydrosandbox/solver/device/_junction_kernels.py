@@ -16,7 +16,7 @@ two equal path points and gives no velocity.
 
 import warp as wp
 
-from hydrosandbox.solver.device._velocity_kernels import ring
+from hydrosandbox.solver.device._velocity_kernels import listed_point, ring
 
 OWN = wp.constant(-1)
 """A path point of the form: the aft corner of the patched strip side."""
@@ -226,12 +226,18 @@ def patch_velocity(
     tri_part: wp.array(dtype=wp.int32),
     triangle: wp.array2d(dtype=wp.vec3),
     core: wp.array(dtype=wp.vec4),
+    index: wp.array(dtype=wp.int32),
+    index_count: wp.array(dtype=wp.int32),
     velocity: wp.array(dtype=wp.vec3),
 ):
     """One thread for each point: adds to `velocity[i]` the velocity of the triangles, each
     with the circulation of the trailing-edge ring of its strip, summed in their order
-    (`loads._from_patch`). A triangle has its core at the points of another part only."""
-    i = wp.tid()
+    (`loads._from_patch`). A triangle has its core at the points of another part only.
+    `index`, `index_count`: the list of the points (`_velocity_kernels.listed_point`)."""
+    # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
+    i = listed_point(wp.tid(), index, index_count)  # pyright: ignore[reportArgumentType]
+    if i < 0:
+        return
     point = points[i]
     part = point_part[i]
     total = wp.vec3(0.0)
