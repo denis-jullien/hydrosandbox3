@@ -169,8 +169,12 @@ def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.a
     `active` (P,) int32, or None: as `launch_induced`.
 
     A side of a ring of a row that is not live has corners 0 and circulation 0: it gives 0.
-    The segment count M is a Python int of the build (no launch argument reads a device
-    value). `segs.pair` is written by each launch: one launch at a time for one table."""
+    So both kernels stop at the end of the live rows, `segs.row_end[wake.live[0] - 1]` (0 with
+    no live row), read on the device (the graph is captured). The chunks stay the fixed split of
+    all M segments, so each sum keeps its order and its bits. `wake_lines` stops there too: the
+    flags after it are never read. The segment count M is a Python int of the build (no launch
+    argument reads a device value). `segs.pair` is written by each launch: one launch at a time
+    for one table."""
     site = "launch_wake_induced"
     size = points.shape[0]
     if segs.capacity != wake.capacity or segs.strips != wake.strips:
@@ -194,10 +198,12 @@ def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.a
     # The flags "one line" come from the corners and radii that this sum reads, in the launch
     # just before it: a flag of an earlier sum is never read.
     wp.launch(wake_lines, dim=count, device=device,
-              inputs=[wake.corners, core, wake.part, segs.ring_a, segs.side_a, segs.ring_b],
+              inputs=[wake.corners, core, wake.part, segs.ring_a, segs.side_a, segs.ring_b,
+                      segs.row_end, wake.live],
               outputs=[segs.pair])
     wp.launch(wake_chunks, dim=(CHUNKS, size), device=device,
               inputs=[points, point_part, point_core, active, wake.corners, wake.gamma, core,
-                      wake.part, segs.ring_a, segs.side_a, segs.pair, count, chunk],
+                      wake.part, segs.ring_a, segs.side_a, segs.pair, segs.row_end,
+                      wake.live, count, chunk],
               outputs=[partial])
     wp.launch(induced_total, dim=size, device=device, inputs=[partial], outputs=[out])

@@ -13,6 +13,7 @@ captive straight wake, that the radius rule of the core gives the two sides of a
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,6 +21,7 @@ import numpy as np
 import pytest
 import warp as wp
 
+import hydrosandbox as hs
 from hydrosandbox.solver.device._free_kernels import node_points
 from hydrosandbox.solver.device.arrays import device_layout, floats, vec3s
 from hydrosandbox.solver.device.segments import segment_table, wake_segments
@@ -354,3 +356,74 @@ def test_the_flag_is_0_for_a_row_after_a_step_with_no_shed_and_1_on_a_forward_ma
     assert both.sum() > 0
     assert np.all(line[both] == 1)
     assert np.all(line[~both & (a // strips < live)] == 0)
+
+
+def bits(values: np.ndarray) -> np.ndarray:
+    return values.view(np.uint32)
+
+
+def full_sum_buffer(wake: WakeBuffer, gpu) -> WakeBuffer:
+    """A copy of `wake` that says all rows are live: the sum bound is then all M segments."""
+    live = wp.array(np.array([wake.capacity], dtype=np.int32), dtype=wp.int32, device=gpu)
+    return dataclasses.replace(clone_buffer(wake), live=live)
+
+
+def assert_live_bound_is_exact(wake: WakeBuffer, segments: Any, points: Points, gpu,
+                               label: str) -> int:
+    """The sum with the bound of the live rows has the bits of the sum over all segments. A row
+    that is not live has circulation 0 and adds 0."""
+    live = int(wake.live.numpy()[0])
+    full = full_sum_buffer(wake, gpu)
+    for kind, item in points.items():
+        bound = by_segment(item, wake, segments, gpu)
+        every = by_segment(item, full, segments, gpu)
+        assert np.array_equal(bits(bound), bits(every)), (label, kind)
+    print(f"{label}: {live} live rows of {wake.capacity}")
+    return live
+
+
+def march_to(name: str, steps: int | None, gpu, **changes: Any) -> tuple[Any, WakeBuffer, Points]:
+    run = dataclasses.replace(run_of(name), **changes)
+    engine = engine_of(run.craft, settings_of(run))
+    arrays = march_arrays(run)
+    count = run.steps if steps is None else steps
+    engine.march(arrays.nu[:count], arrays.angles[:count], run.gust, arrays.shift[:count])
+    wake, points = work_points(engine, gpu)
+    return engine, wake, points
+
+
+def test_live_rows_only_gives_the_bits_of_the_full_sum(gpu):
+    """The bound `j < row_end[live - 1]` of the sum (lever K2) does not change a bit: with no
+    live row, with some live rows, with a full buffer, and after a step with no shed (the rows
+    have a gap), at the three kinds of point."""
+    # No live row: a new buffer.
+    _, _, lay, _ = craft("boat")
+    dl = device_layout(lay, gpu)
+    empty = wake_buffer(dl, 3, gpu)
+    segments = wake_segments(lay.strip_line, lay.strip_part, 3, gpu)
+    item = (dl.collocation, dl.ring_part, floats(np.zeros(dl.rings), gpu), empty.core, None)
+    assert int(empty.live.numpy()[0]) == 0
+    assert np.all(by_segment(item, empty, segments, gpu) == 0.0)
+    # Some live rows.
+    engine, wake, points = march_to("minipoc free", None, gpu)
+    live = assert_live_bound_is_exact(wake, engine._segments, points, gpu, "some")
+    assert 0 < live < wake.capacity
+    # A full buffer: a short wake, a slow march (the buffer has rows for the slowest speed).
+    slow = {hs.flight.surge: 3.0, hs.flight.heave: 0.1}
+    engine, wake, points = march_to("minipoc free", None, gpu, wake_length_m=0.3, motion=slow)
+    live = assert_live_bound_is_exact(wake, engine._segments, points, gpu, "full")
+    assert live == wake.capacity
+    # Rows with a gap after a step with no shed.
+    engine, wake, points = march_to("boat free stop and go", 21, gpu)
+    assert_live_bound_is_exact(wake, engine._segments, points, gpu, "stop and go")
+
+
+def test_two_launches_give_the_same_bits_when_a_pair_is_not_one_line(gpu):
+    """The two-sides path (a row that a step with no shed kept) is a fixed order too."""
+    engine, wake, points = march_to("boat free stop and go", 21, gpu)
+    line, *_ = line_flags(engine, gpu)
+    assert np.any(line == 0)
+    for item in points.values():
+        first = by_segment(item, wake, engine._segments, gpu)
+        second = by_segment(item, wake, engine._segments, gpu)
+        assert np.array_equal(bits(first), bits(second))

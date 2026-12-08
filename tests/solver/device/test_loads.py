@@ -272,6 +272,7 @@ def test_the_own_segments_count_in_the_bound_sum_only(gpu):
     rows_gamma[slot] = wake_gamma
     wake.corners.assign(wake_rows.astype(np.float32))
     wake.gamma.assign(rows_gamma.astype(np.float32))
+    wake.live.assign(np.array([capacity], dtype=np.int32))  # the sum reads only the live rows
     segs = wake_segments(lay.strip_line, lay.strip_part, capacity, gpu)
     out = step_loads(dl, form, gpu)
     launch_loads(dl, form, geometry, wake, segs, patch, floats(gamma, gpu),

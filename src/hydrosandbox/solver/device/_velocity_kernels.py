@@ -230,6 +230,17 @@ def same_point(u: wp.vec3, v: wp.vec3) -> bool:
     return u[0] == v[0] and u[1] == v[1] and u[2] == v[2]
 
 
+@wp.func
+def live_end(row_end: wp.array(dtype=wp.int32), live: wp.array(dtype=wp.int32)) -> int:
+    """The count of segments of the live rows: `row_end[live[0] - 1]`, 0 for no live row. The
+    segments from this index on are in rows that are not live (circulation 0, corners 0)."""
+    end = int(0)  # noqa: UP018, RUF046  (Warp: a dynamic variable)
+    rows = live[0]
+    if rows > 0:
+        end = row_end[wp.min(rows, row_end.shape[0]) - 1]
+    return end
+
+
 @wp.kernel
 def wake_lines(
     corners: wp.array2d(dtype=wp.vec3),
@@ -238,9 +249,13 @@ def wake_lines(
     ring_a: wp.array(dtype=wp.int32),
     side_a: wp.array(dtype=wp.int32),
     ring_b: wp.array(dtype=wp.int32),
+    row_end: wp.array(dtype=wp.int32),
+    live: wp.array(dtype=wp.int32),
     pair: wp.array(dtype=wp.int32),
 ):
     """One thread for each wake segment j: `pair[j]`, the form of segment j in the next sum.
+    A segment of a row that is not live (`j >= live_end(row_end, live)`) is not written: the
+    sum never reads it.
 
     - `b = ring_b[j]` when the two sides of the merged pair (ring a, ring b) are one line now:
       one segment with `gamma[a] - gamma[b]`.
@@ -252,6 +267,8 @@ def wake_lines(
     `core[b][side_b]` are equal and the two rings have one part. A row that a step with no shed
     kept (`nu[0] <= 0`) is not on the line of the next row: that pair gets `-2 - b`."""
     j = wp.tid()
+    if j >= live_end(row_end, live):
+        return
     a = ring_a[j]
     b = ring_b[j]
     found = -1
@@ -291,13 +308,17 @@ def wake_chunks(
     ring_a: wp.array(dtype=wp.int32),
     side_a: wp.array(dtype=wp.int32),
     pair: wp.array(dtype=wp.int32),
+    row_end: wp.array(dtype=wp.int32),
+    live: wp.array(dtype=wp.int32),
     count: int,
     chunk: int,
     partial: wp.array2d(dtype=wp.vec3),
 ):
     """One thread for each (chunk c, point i): `partial[i, c]`, the velocity at point i of the
     wake segments `c * chunk` to `min((c + 1) * chunk, count) - 1` (`segments.WakeSegments`),
-    summed in their order. A chunk past `count` gives 0. The threads of one warp have one chunk
+    summed in their order, and only the segments of the live rows (`live_end`): the segments
+    after them add 0, so the bits of the sum stay. A chunk past `count` or past the live rows
+    gives 0. The threads of one warp have one chunk
     and 32 points, so each branch on a segment is the same in the warp.
 
     Segment j is side `side_a[j]` of ring `a = ring_a[j]`, from corner `side_a[j]` to the next
@@ -317,7 +338,7 @@ def wake_chunks(
     limit = point_core[i]
     total = wp.vec3(0.0)
     first = c * chunk
-    last = wp.min(first + chunk, count)
+    last = wp.min(wp.min(first + chunk, count), live_end(row_end, live))
     for j in range(first, last):
         a = ring_a[j]
         b = pair[j]
