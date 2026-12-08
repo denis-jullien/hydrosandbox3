@@ -1,7 +1,8 @@
 """Measure the wall time of `sim.advance` at a held trim, and split it.
 
     pixi run python scripts/measure_step.py --store FOLDER --out FILE.json \
-        [--craft minipoc boat kitefoil] [--speeds 6 4.5 8] [--steps 1000] [--warm 100]
+        [--craft minipoc boat kitefoil] [--speeds 6 4.5 8] [--steps 1000] [--warm 100] \
+        [--lift factors]
 
 Each case builds a craft, solves its trim and holds the body velocities (so the flight does not
 drift). It makes `--warm` steps, then times `--steps` steps with `time.perf_counter`. A second
@@ -13,7 +14,9 @@ mean of the timed pass. `overlap` is the difference: the host time that the grap
 an upper estimate: the patched pass adds a synchronize and timers. The cases:
 
 - `minipoc`: the craft file `vessels/minipoc/minipoc.py` with its kept tables, at each of
-  `--speeds`. The propellers give the thrust.
+  `--speeds`. The propellers give the thrust. `--lift` sets `Solve.lift` of its solve (the lift
+  corrections; default: the value of the craft file). The boat and the kitefoil of this script
+  have no section tables, so the lift setting does not change them.
 - `boat`: the reference boat at 6 m/s. A stand-in thrust comes from outside.
 - `kitefoil`: the frozen typed kitefoil at 4 m/s, a stand-in thrust from outside.
 
@@ -60,7 +63,8 @@ class Case:
         self.sim, self.trim, self.outside, self.speed = sim, trim, outside, speed
 
 
-def _minipoc(store_folder: Path, speeds: Sequence[float]) -> list[tuple[str, Case]]:
+def _minipoc(store_folder: Path, speeds: Sequence[float], lift: str | None
+             ) -> list[tuple[str, Case]]:
     import hydrosandbox as hs
     from hydrosandbox.store import Store
 
@@ -68,6 +72,8 @@ def _minipoc(store_folder: Path, speeds: Sequence[float]) -> list[tuple[str, Cas
     craft, solve = loaded.craft, loaded.solve
     if solve is None:
         raise ValueError("measure_step: the MiniPOC craft file has no solve")
+    if lift is not None:
+        solve = solve.with_(lift=lift)
     sim = hs.build(craft, hs.mesh(craft, solve), solve, store=Store(store_folder))
     flap, yaw = craft.thing("flap_port", hs.Flap), craft.thing("yaw_port", hs.Joint)
     ties = {
@@ -188,16 +194,18 @@ def main(argv: list[str] | None = None) -> int:
                         help="speeds of the MiniPOC (m/s)")
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--warm", type=int, default=100)
+    parser.add_argument("--lift", choices=("lattice", "factors", "coupled"), default=None,
+                        help="Solve.lift of the MiniPOC (default: that of its craft file)")
     args = parser.parse_args(argv)
 
     from hydrosandbox.errors import MissingKeys
 
     builders: dict[str, Callable[[], list[tuple[str, Case]]]] = {
-        "minipoc": lambda: _minipoc(args.store, args.speeds),
+        "minipoc": lambda: _minipoc(args.store, args.speeds, args.lift),
         "boat": _boat,
         "kitefoil": lambda: _kitefoil(args.store),
     }
-    document: dict[str, Any] = {"run": None, "cases": {}}
+    document: dict[str, Any] = {"run": None, "lift": args.lift, "cases": {}}
     for name in args.craft:
         try:
             cases = builders[name]()

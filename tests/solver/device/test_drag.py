@@ -4,9 +4,11 @@ section drag of a strip"): the twin of `reference.drag.section_drag` in the step
 the captive path of `DeviceEngine`.
 
 The reference is the fp64 engine of task 3 (`captive_solve` and `march` with
-`FlowSettings.tables`). The band is `BAND` relative to the largest value of each array. With no
-tables the step graph has the launches of today and the packed output the size of today (with
-the strip moments of stage 3, Task 5)."""
+`FlowSettings.tables`). The settings with tables also have the lift tables (`FlowSettings.lift`,
+part A of the lift corrections), as `Simulator` gives them: the two engines run the product path
+(ruling R11 of plan 2026-12-08-lift-corrections). The band is `BAND` relative to the largest
+value of each array. With no tables the step graph has the launches of today and the packed
+output the size of today (with the strip moments of stage 3, Task 5)."""
 
 from __future__ import annotations
 
@@ -34,6 +36,7 @@ from hydrosandbox.solver.device.step import (
     DeviceStepOutput,
 )
 from hydrosandbox.solver.drag_tables import StripDrag, strip_tables
+from hydrosandbox.solver.lift_tables import strip_lift
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import FlowSettings
 
@@ -61,16 +64,26 @@ march step, one in `first` and one in `last`; 89, 81, 53, 15 before). The captiv
 not change with the tables."""
 DRAG_LAUNCHES = 2
 """The launches of `drag.launch_drag`: the strips, then the packed values and the sums."""
+LIFT_LAUNCHES = 2
+"""The launches of `lift.launch_lift_factors` (part A of the lift corrections): the strips, then
+the rings. In a march step and in the first captive launch only."""
 
 
 @functools.cache
 def boat_settings() -> tuple[FlowSettings, FlowSettings]:
-    """The settings of the boat of `cases.craft` with no tables and with the tables of
-    `tests/data/tables/boat`."""
+    """The settings of the boat of `cases.craft` with no tables, and with the tables of
+    `tests/data/tables/boat` and their lift tables (`Solve.lift` "factors", the default)."""
     vessel, mesh, lay, settings = craft("boat")
     viscous = dataclasses.replace(mesh.solve, tables=hs.read_section_tables(TABLES / "boat"))
     tables, _ = strip_tables(vessel, lay, viscous)
-    return settings, dataclasses.replace(settings, tables=tables)
+    lift, _ = strip_lift(vessel, lay, viscous, tables)
+    assert lift is not None
+    return settings, dataclasses.replace(settings, tables=tables, lift=lift)
+
+
+def lattice_settings() -> FlowSettings:
+    """The settings with the tables of the boat and no lift record (`Solve.lift="lattice"`)."""
+    return dataclasses.replace(boat_settings()[1], lift=None)
 
 
 def engine(settings: FlowSettings, graph: bool = True) -> DeviceEngine:
@@ -89,6 +102,11 @@ def tables_engine() -> DeviceEngine:
 @functools.cache
 def plain_engine() -> DeviceEngine:
     return engine(boat_settings()[0])
+
+
+@functools.cache
+def lattice_engine() -> DeviceEngine:
+    return engine(lattice_settings())
 
 
 def present(drag: StripDrag | None) -> StripDrag:
@@ -124,7 +142,8 @@ def reference_captive(nu, angles) -> StripDrag:
     settings = boat_settings()[1]
     config = dataclasses.replace(mesh.solve, density_kgm3=settings.density_kgm3,
                                  wake_core=settings.wake_core)
-    solved = captive_solve(lay, config, nu, angles, largest_span_m(lay), tables=settings.tables)
+    solved = captive_solve(lay, config, nu, angles, largest_span_m(lay), tables=settings.tables,
+                           lift=settings.lift)
     return present(solved.drag)
 
 
@@ -258,10 +277,12 @@ def test_a_craft_with_no_flap_has_no_flap_launch_and_no_flap_value(gpu):
 
 @pytest.mark.gpu
 def test_no_tables_keeps_the_output_of_today(gpu):
+    # The tables with no lift record (`Solve.lift="lattice"`): the lattice outputs are those of
+    # no tables, bit for bit (the right side of part A with `lift.no_lift`).
     none, with_tables = boat_settings()
     _, _, lay, _ = craft("boat")
     parts, strips = len(lay.part_names), len(lay.te_ring)
-    plain, tabled = plain_engine(), tables_engine()
+    plain, tabled = plain_engine(), lattice_engine()
     # The packed outputs: the size of today with None (the strip forces and, from stage 3, Task
     # 5, the strip moments: `strips * 6`; `strips * 3` before); the drag values (with the
     # moments of the strips last: `+ strips * 3`) before the flags. The packed output of a
@@ -277,8 +298,11 @@ def test_no_tables_keeps_the_output_of_today(gpu):
     # No launch more with None.
     assert launches(none) == LAUNCHES_TODAY
     first, again, last = LAUNCHES_TODAY[1:]
-    assert launches(with_tables) == (LAUNCHES_TODAY[0] + DRAG_LAUNCHES, first + DRAG_LAUNCHES,
-                                     again, last + DRAG_LAUNCHES)
+    assert launches(lattice_settings()) == (LAUNCHES_TODAY[0] + DRAG_LAUNCHES,
+                                            first + DRAG_LAUNCHES, again, last + DRAG_LAUNCHES)
+    assert launches(with_tables) == (LAUNCHES_TODAY[0] + DRAG_LAUNCHES + LIFT_LAUNCHES,
+                                     first + DRAG_LAUNCHES + LIFT_LAUNCHES, again,
+                                     last + DRAG_LAUNCHES)
     # The lattice outputs of the two engines are the same bits; None gives no drag.
     inputs = [motion(lay, n * none.dt_s, n in range(12, 15)) for n in range(30)]
     nu = np.array([value[0] for value in inputs])

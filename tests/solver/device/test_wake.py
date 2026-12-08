@@ -10,6 +10,7 @@ import hydrosandbox as hs
 from hydrosandbox.solver.device import wake as device_wake
 from hydrosandbox.solver.device.arrays import device_layout, floats, vec3s
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND, band_error
+from hydrosandbox.solver.device.lift import no_lift
 from hydrosandbox.solver.device.step import DeviceStepOutput
 from hydrosandbox.solver.device.wake import (
     launch_right_side,
@@ -57,7 +58,8 @@ SEEN_STEPS = (1, 2, 30, 60)
 def right_side_of(gpu, run) -> np.ndarray:
     """`launch_right_side` with the wake and the geometry of `run` (R,)."""
     out = wp.zeros(run.dl.rings, dtype=wp.float32, device=gpu)
-    launch_right_side(run.dl, run.geometry, run.wake, run.segments, out, run.scratch, gpu)
+    launch_right_side(run.dl, run.geometry, no_lift(run.dl, run.geometry, gpu), run.wake,
+                      run.segments, out, run.scratch, gpu)
     return out.numpy()
 
 

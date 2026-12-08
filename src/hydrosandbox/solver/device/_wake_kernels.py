@@ -319,11 +319,17 @@ def straight_row(
 def right(
     onset: wp.array(dtype=wp.vec3),
     normals_kinematic: wp.array(dtype=wp.vec3),
+    scale: wp.array(dtype=wp.float32),
+    incidence_rad: wp.array(dtype=wp.float32),
+    speed_ms: wp.array(dtype=wp.float32),
     velocity: wp.array(dtype=wp.vec3),
     normals: wp.array(dtype=wp.vec3),
     out: wp.array(dtype=wp.float32),
 ):
-    """One thread for each collocation point: `right_side`, `-(onset . normals_kinematic +
-    wake velocity . normals)`."""
+    """One thread for each collocation point: `right_side`, `-(scale * (onset .
+    normals_kinematic + speed * incidence) + wake velocity . normals)` (`kernels.kinematic_normal`
+    with a `RingLift`; with no part A the arrays of `lift.no_lift` give `-(onset .
+    normals_kinematic + wake velocity . normals)`, bit for bit)."""
     i = wp.tid()
-    out[i] = -(wp.dot(onset[i], normals_kinematic[i]) + wp.dot(velocity[i], normals[i]))
+    kinematic = wp.dot(onset[i], normals_kinematic[i]) + speed_ms[i] * incidence_rad[i]
+    out[i] = -(scale[i] * kinematic + wp.dot(velocity[i], normals[i]))

@@ -13,7 +13,12 @@ the launches of one march step in one graph, in the order of `step.step`:
 3. `wake.launch_wake`: the wake rows of the state moved, a new row from the start corners of
    the step and of the last step, the cut, the core radii (`march_wake`);
 4. `velocity.launch_matrix` and `junction.launch_patch_columns`: the matrix with the patch;
-5. `wake.launch_right_side`;
+4a. only with section tables and a lift record (`FlowSettings.tables` and `FlowSettings.lift`,
+    lift-corrections design 6.2): `lift.launch_lift_factors`, part A of the lift corrections
+    (the factors of the strips at the speed of the strip onset, the turned kinematic normals,
+    the onset with the flap rate times `f_d`); with no lift record the graph has no launch of
+    part A, and the right side reads `lift.no_lift` (the right side of today, bit for bit);
+5. `wake.launch_right_side`, with the arrays of part A;
 6. `solve.launch_solve`, from the circulation of the last valid step (the state);
 7. the rate of the circulation (0 at the first step);
 8. `loads.launch_loads`, then `loads.launch_flap_moments` (only for a craft with a flap);
@@ -131,6 +136,13 @@ from hydrosandbox.solver.device.junction import (
     launch_patch_columns,
     patch_form,
     step_patch,
+)
+from hydrosandbox.solver.device.lift import (
+    LiftTables,
+    launch_lift_factors,
+    lift_tables,
+    no_lift,
+    ring_lift_arrays,
 )
 from hydrosandbox.solver.device.loads import launch_flap_moments, launch_loads, step_loads
 from hydrosandbox.solver.device.segments import wake_segments
@@ -446,7 +458,10 @@ class DeviceEngine:
     (`segments.wake_segments`, in `_segments`; the state buffers have no table of their own),
     every work array (with `settings.free_wake_m` not None, the arrays of `free.free_wake` in
     `_free`; else `_free` is None; with `settings.tables` not None, the arrays of
-    `drag.step_drag` in `_drag`; else `_drag` is None),
+    `drag.step_drag` in `_drag`; else `_drag` is None; with `settings.tables` and
+    `settings.lift` not None, the lift tables of `lift.lift_tables` in `_lift` and the arrays
+    of `lift.ring_lift_arrays` in `_ring_lift`; else `_lift` is None and `_ring_lift` is
+    `lift.no_lift`),
     and the graph of one step; for a captive case, the arrays of `captive.captive_arrays` (the
     solver with the steady inverse of a straight wake of `straight_wake_m`:
     `STRAIGHT_WAKE_SPANS` times `largest_span_m` in `Simulator.captive`) and three more graphs.
@@ -492,6 +507,15 @@ class DeviceEngine:
         if settings.tables is not None:
             self._drag = step_drag(dl, settings.tables, device)
             self._flags += drag_values(dl)
+        # The arrays of part A of the lift corrections (lift-corrections design 6.2): the
+        # tables only with section tables and a lift record, as the reference step reads them;
+        # else the arrays of a right side with no part A.
+        self._lift: LiftTables | None = None
+        if settings.tables is not None and settings.lift is not None:
+            self._lift = lift_tables(dl, settings.lift, device)
+            self._ring_lift = ring_lift_arrays(dl, device)
+        else:
+            self._ring_lift = no_lift(dl, self._geometry, device)
         self._flags += dl.flaps
         self._out = wp.zeros(self._flags + OUTPUT_VALUES, dtype=wp.float32, device=device)
         # The pinned host copy of `_out` (lever H2): the graph copies `_out` there.
@@ -629,8 +653,11 @@ class DeviceEngine:
                     settings.wake_length_m, settings.wake_core, self._scratch, device)
         launch_matrix(dl, geometry, self._matrix, device)
         launch_patch_columns(dl, form, geometry, patch, self._matrix, device)
+        if self._lift is not None:
+            launch_lift_factors(dl, inputs, geometry, self._lift, self._ring_lift, device)
         segs = self._segments
-        launch_right_side(dl, geometry, wake, segs, self._right, self._scratch, device)
+        launch_right_side(dl, geometry, self._ring_lift, wake, segs, self._right, self._scratch,
+                          device)
         launch_solve(solver, self._matrix, self._right, state.gamma, device)
         wp.launch(circulation_rate, dim=dl.rings, device=device,
                   inputs=[solver.x, state.gamma, inputs.scalars], outputs=[self._rate])
@@ -789,7 +816,8 @@ class DeviceEngine:
 
         def first() -> None:
             launch_captive(dl, form, settings, self._inputs, geometry, patch, self._matrix,
-                           self._right, loads, arrays, self._drag, self._fault, device)
+                           self._right, loads, arrays, self._drag, self._lift, self._ring_lift,
+                           self._fault, device)
 
         def again() -> None:
             launch_captive_again(self._matrix, self._right, arrays, device)

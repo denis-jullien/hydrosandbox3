@@ -34,6 +34,7 @@ from hydrosandbox.solver.device._wake_kernels import (
 )
 from hydrosandbox.solver.device.arrays import DeviceLayout, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
+from hydrosandbox.solver.device.lift import RingLiftArrays
 from hydrosandbox.solver.device.segments import WakeSegments
 from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_wake_induced, partial_sums
 from hydrosandbox.solver.reference.step import FlowSettings
@@ -192,11 +193,13 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
               outputs=[out.corners, out.gamma, out.core])
 
 
-def launch_right_side(dl: DeviceLayout, geometry: StepGeometry, wake: WakeBuffer,
-                      segs: WakeSegments, out: wp.array, scratch: WakeScratch,
+def launch_right_side(dl: DeviceLayout, geometry: StepGeometry, lift: RingLiftArrays,
+                      wake: WakeBuffer, segs: WakeSegments, out: wp.array, scratch: WakeScratch,
                       device: Any) -> None:
-    """The twin of `right_side` into `out` (R,) fp32: `-(onset . normals_kinematic + wake
-    velocity . normals)` at each collocation point, with `geometry.onset` and the velocity of
+    """The twin of `right_side` into `out` (R,) fp32: `-(scale * (onset . normals_kinematic +
+    speed * incidence) + wake velocity . normals)` at each collocation point, with
+    `geometry.onset`, the arrays of `lift` (part A, `lift.launch_lift_factors`; with no part A
+    `lift.no_lift`: `-(onset . normals_kinematic + wake velocity . normals)`) and the velocity of
     all K * S rings of `wake` (`launch_wake_induced` with the segments `segs` of the buffer, the
     core radii of `wake` at the points of another part; no point radius). The rings that are
     not live give 0. `scratch.velocity` gets the wake velocity."""
@@ -207,8 +210,8 @@ def launch_right_side(dl: DeviceLayout, geometry: StepGeometry, wake: WakeBuffer
     launch_wake_induced(geometry.collocation, dl.ring_part, scratch.point_core, wake, wake.core,
                         segs, scratch.velocity, scratch.partial, device)
     wp.launch(right, dim=dl.rings, device=device,
-              inputs=[geometry.onset, geometry.normals_kinematic, scratch.velocity,
-                      geometry.normals],
+              inputs=[geometry.onset, lift.normals_kinematic, lift.scale, lift.incidence_rad,
+                      lift.speed_ms, scratch.velocity, geometry.normals],
               outputs=[out])
 
 

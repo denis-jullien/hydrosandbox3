@@ -129,8 +129,10 @@ class StepGeometry:
     - `collocation`, `normals`, `normals_kinematic` (R,) vec3; `flap_arm_m` (R,) fp32.
     - `te_nodes` (S, 2) vec3; `aft` (S, 2) vec3: the aft corners `[side 0, side 1]`.
     - `seg_start`, `seg_end`, `seg_middle` (M,) vec3.
-    - `onset` (R,) vec3: `collocation_onset`, with the gust. `middle_onset` (M,) vec3: the onset
-      of the body and the gust at the segment middles.
+    - `onset` (R,) vec3: `collocation_onset`, with the gust. With part A of the lift
+      corrections `lift.launch_lift_factors` writes it again (the flap rate times `f_d`, along
+      the turned normal), before the right side. `middle_onset` (M,) vec3: the onset of the body
+      and the gust at the segment middles.
     - `point_velocity` (R,) vec3, `middle_velocity` (M,) vec3: the velocity of the collocation
       points and of the segment middles relative to the body.
     """

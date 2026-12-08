@@ -47,12 +47,18 @@ def wake_columns(
 def steady_right(
     onset: wp.array(dtype=wp.vec3),
     normals_kinematic: wp.array(dtype=wp.vec3),
+    scale: wp.array(dtype=wp.float32),
+    incidence_rad: wp.array(dtype=wp.float32),
+    speed_ms: wp.array(dtype=wp.float32),
     out: wp.array(dtype=wp.float32),
 ):
     """One thread for each collocation point: the right side of `kernels.solve_steady`,
-    `-onset . normals_kinematic` (the wake is in the matrix)."""
+    `-scale * (onset . normals_kinematic + speed * incidence)` (the wake is in the matrix;
+    `kernels.kinematic_normal`). With the arrays of `lift.no_lift`: `-onset .
+    normals_kinematic`, bit for bit."""
     i = wp.tid()
-    out[i] = -wp.dot(onset[i], normals_kinematic[i])
+    kinematic = wp.dot(onset[i], normals_kinematic[i]) + speed_ms[i] * incidence_rad[i]
+    out[i] = -(scale[i] * kinematic)
 
 
 @wp.kernel

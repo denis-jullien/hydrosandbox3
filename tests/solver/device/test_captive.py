@@ -47,6 +47,7 @@ from hydrosandbox.solver.device.geometry import (
     write_inputs,
 )
 from hydrosandbox.solver.device.junction import launch_patch, patch_form, patch_tables, step_patch
+from hydrosandbox.solver.device.lift import no_lift
 from hydrosandbox.solver.device.solve import steady_inverse
 from hydrosandbox.solver.device.step import (
     PATCH_SIGN_LINE,
@@ -285,7 +286,7 @@ def steady_run(gpu: Any, name: str) -> SteadyRun:
     matrix = wp.zeros((dl.rings, dl.rings), dtype=wp.float32, device=gpu)
     right = wp.zeros(dl.rings, dtype=wp.float32, device=gpu)
     launch_steady_matrix(dl, form, geometry, patch, wake, matrix, gpu)
-    launch_steady_right(dl, geometry, right, gpu)
+    launch_steady_right(dl, geometry, no_lift(dl, geometry, gpu), right, gpu)
 
     def host(array: Any) -> NDArray[np.float64]:
         return array.numpy().astype(np.float64)

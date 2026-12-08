@@ -17,7 +17,10 @@ captured graph of the engine).
    `-nu[:3]`, `length_m` long, with the radii of `kernels.straight_wake_core`;
 4. `launch_steady_matrix`: the bound matrix, the straight wake columns added to the columns of
    the trailing-edge rings, then the patch columns (`kernels.solve_steady`);
-5. `launch_steady_right`: `-onset . normals_kinematic`;
+5. only with section tables and a lift record in the settings (part A of the lift
+   corrections, `lift`): `lift.launch_lift_factors`; then `launch_steady_right`: `-scale *
+   (onset . normals_kinematic + speed * incidence)` with the arrays of part A (with no part A:
+   `-onset . normals_kinematic`);
 6. `solve.launch_solve` with the solver of the steady inverse (`solve.steady_inverse`), from
    zero;
 7. the circulation of the straight wake rings, `gamma[te_ring]`;
@@ -70,6 +73,7 @@ from hydrosandbox.solver.device.junction import (
     launch_patch,
     launch_patch_columns,
 )
+from hydrosandbox.solver.device.lift import LiftTables, RingLiftArrays, launch_lift_factors
 from hydrosandbox.solver.device.loads import StepLoads, launch_loads
 from hydrosandbox.solver.device.segments import WakeSegments, wake_segments
 from hydrosandbox.solver.device.solve import Solver, launch_solve, make_solver, steady_inverse
@@ -181,24 +185,29 @@ def launch_steady_matrix(dl: DeviceLayout, form: PatchForm, geometry: StepGeomet
     launch_patch_columns(dl, form, geometry, patch, matrix, device)
 
 
-def launch_steady_right(dl: DeviceLayout, geometry: StepGeometry, out: wp.array,
-                        device: Any) -> None:
-    """The right side of `kernels.solve_steady` into `out` (R,) fp32: `-onset .
-    normals_kinematic` at each collocation point (`geometry.onset`; no wake term)."""
+def launch_steady_right(dl: DeviceLayout, geometry: StepGeometry, lift: RingLiftArrays,
+                        out: wp.array, device: Any) -> None:
+    """The right side of `kernels.solve_steady` into `out` (R,) fp32: `-scale * (onset .
+    normals_kinematic + speed * incidence)` at each collocation point (`geometry.onset` and the
+    arrays of `lift`: part A, or `lift.no_lift`, which gives `-onset . normals_kinematic`; no
+    wake term)."""
     if out.shape[0] != dl.rings:
         raise ValueError(f"launch_steady_right: out has {out.shape[0]} values, not {dl.rings}")
     wp.launch(steady_right, dim=dl.rings, device=device,
-              inputs=[geometry.onset, geometry.normals_kinematic], outputs=[out])
+              inputs=[geometry.onset, lift.normals_kinematic, lift.scale, lift.incidence_rad,
+                      lift.speed_ms], outputs=[out])
 
 
 def launch_captive(dl: DeviceLayout, form: PatchForm, settings: FlowSettings, inputs: StepInputs,
                    geometry: StepGeometry, patch: StepPatch, matrix: wp.array, right: wp.array,
                    loads: StepLoads, arrays: CaptiveArrays, drag: StepDrag | None,
-                   fault: wp.array, device: Any) -> None:
+                   lift_dev: LiftTables | None, lift: RingLiftArrays, fault: wp.array,
+                   device: Any) -> None:
     """The launches of one captive case (module docstring, steps 1 to 10, one run of the
     solve), from the inputs `inputs` (written with `layout_aft`), into the work arrays
-    `geometry`, `patch`, `matrix`, `right`, `loads`, `drag` (None: no section drag) and
-    `fault`, and the arrays of `arrays`. `settings`: the wake core and the density. No launch
+    `geometry`, `patch`, `matrix`, `right`, `loads`, `drag` (None: no section drag), `lift` and
+    `fault`, and the arrays of `arrays`. `lift_dev`: the lift tables of part A (None: no part
+    A; `lift` is then `lift.no_lift`). `settings`: the wake core and the density. No launch
     size or argument reads a device value: the launches can be in a captured graph."""
     wake = arrays.wake
     launch_geometry(dl, inputs, geometry, device)
@@ -206,7 +215,9 @@ def launch_captive(dl: DeviceLayout, form: PatchForm, settings: FlowSettings, in
     launch_straight_wake(dl, patch.lead, inputs.nu, arrays.length_m, settings.wake_core, wake,
                          device)
     launch_steady_matrix(dl, form, geometry, patch, wake, matrix, device)
-    launch_steady_right(dl, geometry, right, device)
+    if lift_dev is not None:
+        launch_lift_factors(dl, inputs, geometry, lift_dev, lift, device)
+    launch_steady_right(dl, geometry, lift, right, device)
     launch_solve(arrays.solver, matrix, right, arrays.zeros, device)
     launch_captive_loads(dl, form, settings, inputs, geometry, patch, loads, arrays, drag, fault,
                          device)
