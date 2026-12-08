@@ -23,12 +23,14 @@ from hydrosandbox.solver.drag_tables import StripDrag, strip_tables
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.lift_tables import (
     COUPLING_BAND,
+    _trilinear,
     coupling_line,
     coupling_pass,
     lattice_cl,
     lift_branch_of,
     read_cl,
     read_factors,
+    strip_attached_incidence,
     strip_lift,
     table_cl,
 )
@@ -415,3 +417,43 @@ def test_table_cl_mixes_the_two_tables_of_a_strip():
               + mix * np.choose(column[:, 1], reads))
     np.testing.assert_allclose(table_cl(lift, alpha, log_re, flap), wanted, rtol=0.0,
                                atol=1e-14)
+
+
+def test_attached_nodes_are_made_once_and_give_the_limits_of_before():
+    """R18: the limit incidences of the stall test of part B are made one time at build
+    (`StripLift.attached_rad`); `strip_attached_incidence` reads them. On the stall cases of
+    `test_coupled_stall_line_is_on_the_effective_incidence` (3 and 12 deg at 2 m/s) the node
+    values are the `argmin` / `argmax` rule on the lift of each table, and the strip limits are
+    the same bits as the read of before (the `_trilinear` read of the node values made at each
+    call, mixed with `strip_mix`)."""
+    _, lay, _, solve, tables, lift = _peak_wing()
+    for t in range(len(lift.n_re)):
+        n_flap, n_re, n_alpha = int(lift.n_flap[t]), int(lift.n_re[t]), int(lift.n_alpha[t])
+        sweep = lift.cl[t, :n_flap, :n_re, :n_alpha]
+        for side, pick in enumerate((np.argmin, np.argmax)):
+            wanted = lift.alpha0_rad[t] + lift.dalpha_rad[t] * pick(sweep, axis=-1)
+            np.testing.assert_array_equal(lift.attached_rad[t, :n_flap, :n_re, side], wanted)
+    for alpha_deg in (3.0, 12.0):
+        out = _captive(lay, solve, _nu(math.radians(alpha_deg), 2.0), tables, lift)
+        assert out.drag is not None
+        speed = np.asarray(out.drag.strip_speed_ms)
+        log_re = np.log10(speed * lay.strip_chord_m / lift.viscosity_m2s)
+        flap = np.zeros(len(lay.te_ring))
+        low, high = strip_attached_incidence(lift, log_re, flap)
+        # The read of before, written out: each table, each side, then the mix.
+        values = np.zeros((2, 2, flap.size))
+        for column in range(2):
+            for strip in range(flap.size):
+                t = int(lift.strip_table[strip, column])
+                counts = (int(lift.n_flap[t]), int(lift.n_re[t]), 1)
+                y = np.clip((log_re[strip:strip + 1] - lift.log_re0[t]) / lift.dlog_re[t], 0,
+                            counts[1] - 1)
+                z = np.clip((flap[strip:strip + 1] - lift.flap0_rad[t]) / lift.dflap_rad[t], 0,
+                            counts[0] - 1)
+                for side in range(2):
+                    values[column, side, strip] = _trilinear(
+                        lift.attached_rad[t, :, :, side:side + 1], np.zeros(1), y, z, counts)[0]
+        mixed = (1.0 - lift.strip_mix) * values[0] + lift.strip_mix * values[1]
+        np.testing.assert_array_equal(low, mixed[0])
+        np.testing.assert_array_equal(high, mixed[1])
+        np.testing.assert_allclose(high, math.radians(KNEE_DEG), rtol=1e-14)

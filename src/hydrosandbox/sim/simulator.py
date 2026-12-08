@@ -116,6 +116,7 @@ from hydrosandbox.solver.hinge import FlapTables, flap_section_moments, flap_tab
 from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.lift_tables import (
     StripLift,
+    StripStall,
     coupling_pass,
     lattice_cl,
     read_factors,
@@ -1037,15 +1038,16 @@ class Simulator:
 
     def _trim_drag_lines(
         self, drag: StripDrag, angles: Mapping[Signal, float],
-        incidence: NDArray[np.float64] | None,
+        incidence: NDArray[np.float64] | None, stall: StripStall | None,
     ) -> tuple[str, ...]:
         """The lines of the section tables (`DragCheck.captive_lines`) of the section drag of one
         step of a trim march at the joint and flap `angles`, with the summed corrections of part
-        B `incidence` of the step (`EngineStep.lift_incidence`); none with no section tables."""
+        B `incidence` of the step (`EngineStep.lift_incidence`) and the stall test of the Warp
+        graph `stall` (`EngineStep.lift_stall`); none with no section tables."""
         if self._drag_check is None:
             return ()
         flap = np.array([float(angles.get(signal, 0.0)) for signal in self._layout.flap_signals])
-        return self._drag_check.captive_lines(drag, flap, incidence)
+        return self._drag_check.captive_lines(drag, flap, incidence, stall)
 
     def _trim_flap_section(
         self, drag: StripDrag, angles: Mapping[Signal, float]
@@ -1162,9 +1164,10 @@ class Simulator:
                 [[float(step.get(signal, 0.0)) for signal in lay.flap_signals] for step in steps]
             ).reshape(count, len(lay.flap_signals))
             if settled:
-                lines = check.captive_lines(drag, flap[0], run.lift_incidence)
+                lines = check.captive_lines(drag, flap[0], run.lift_incidence, run.lift_stall)
             else:
-                lines = check.march_lines(check.steps(drag, flap, run.lift_incidence))
+                lines = check.march_lines(check.steps(drag, flap, run.lift_incidence,
+                                                        run.lift_stall))
         pods = np.zeros((count, len(items.pods), 6))
         for k in range(count):
             joints = {signal: float(steps[k].get(signal, 0.0)) for signal in lay.joint_signals}

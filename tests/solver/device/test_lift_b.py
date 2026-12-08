@@ -20,11 +20,19 @@ import warp as wp
 
 import hydrosandbox as hs
 from hydrosandbox.errors import MissingKeys
+from hydrosandbox.sim import validity
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, captive_solve, largest_span_m
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
 from hydrosandbox.solver.device.step import DeviceEngine, DeviceStepOutput
-from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripLift
+from hydrosandbox.solver.lift_tables import (
+    COUPLING_BAND,
+    StripLift,
+    StripStall,
+    effective_incidence,
+    read_factors,
+    strip_attached_incidence,
+)
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import (
     CAPTIVE_SOLVES,
@@ -69,7 +77,8 @@ fp64. So `cl_l` can differ by about 1e-5 of a lift coefficient of order 1, and `
 2 deg, largest `|D|` 2.8e-4 rad) the fp32 floor is a large part of `D`. Measured (largest
 difference): captive boat 3.5e-8, MiniPOC 3.5e-8, kitefoil 3.1e-8; boat march 5.1e-8; C3 march
 1.0e-7, C3 captive 5.0e-8 rad."""
-COUPLING_KERNELS = ("coupling_pass", "coupling_right", "coupling_residual", "coupling_out")
+COUPLING_KERNELS = ("coupling_pass", "coupling_right", "coupling_residual", "coupling_stall",
+                    "coupling_out")
 
 
 def coupled(lift: StripLift, passes: int = PASSES) -> StripLift:
@@ -295,8 +304,9 @@ def kernel_keys(engine: DeviceEngine) -> list[list[str]]:
 def test_the_graph_has_the_fixed_passes(gpu):
     """With `lift=None` and with `"factors"` no launch of part B. With `"coupled"` and K passes
     the march step has K + 1 passes, K + 1 right-side updates (the state D, then each pass),
-    K + 1 solves, one residual and one output launch; the captive `again` has one pass and one
-    update, `last` the residual pass and the output; `first` none."""
+    K + 1 solves, one residual, one stall test (R18) and one output launch; the captive `again`
+    has one pass and one update, `last` the residual pass, the stall test and the output;
+    `first` none."""
     _, mesh, lay, plain = craft("boat")
     factors = lift_settings("boat")[0]
     assert factors.lift is not None
@@ -308,14 +318,14 @@ def test_the_graph_has_the_fixed_passes(gpu):
         step_keys, first, again, last = kernel_keys(make_engine(lay, settings, mesh.solve,
                                                                 graph=False))
         counts = [step_keys.count(k) for k in COUPLING_KERNELS]
-        assert counts == [passes + 1, passes + 1, 1, 1], counts
+        assert counts == [passes + 1, passes + 1, 1, 1, 1], counts
         assert step_keys.count("first_residual") == passes + 1
-        assert [first.count(k) for k in COUPLING_KERNELS] == [0, 0, 0, 0]
-        assert [again.count(k) for k in COUPLING_KERNELS] == [1, 1, 0, 0]
-        assert [last.count(k) for k in COUPLING_KERNELS] == [1, 0, 1, 1]
+        assert [first.count(k) for k in COUPLING_KERNELS] == [0, 0, 0, 0, 0]
+        assert [again.count(k) for k in COUPLING_KERNELS] == [1, 1, 0, 0, 0]
+        assert [last.count(k) for k in COUPLING_KERNELS] == [1, 0, 1, 1, 1]
         # Every pass and update is before the rate of the circulation and the loads.
         rate = step_keys.index("circulation_rate")
-        assert max(i for i, k in enumerate(step_keys) if k in COUPLING_KERNELS[:3]) < rate
+        assert max(i for i, k in enumerate(step_keys) if k in COUPLING_KERNELS[:4]) < rate
         assert step_keys.index("coupling_out") < step_keys.index("pack")
 
 
@@ -337,21 +347,96 @@ def test_the_fp32_test_solve_of_a_coupled_build_has_no_false_line(gpu, name):
     assert not any(line.startswith("fp32 test solve") for line in health), health
 
 
+STALL_BAND = 1e-5
+"""The band of `alpha_e` (rad, absolute) of the stall test of the graph against the host test
+of the reference engine (R18). Cause: `alpha_e = cl_l / a_v + alpha_0v - tau_v delta - D`, and
+`cl_l` of the device comes from fp32 Bi-CGSTAB (relative residual up to 1e-5, about 1e-5 of a
+lift coefficient below 1, over `a_v` near `2 pi`: 2e-6 rad), plus `D` (`INCIDENCE_BAND`) and
+the fp32 read of the factors. Measured: 7.1e-8 rad (largest, 4 cases). The limits are node values read
+linearly in fp32 (round-off only). At a limit, within the fp32 resolution, the flag of a strip
+can differ between the engines (as the clamp flag of part A); the cases here are far from
+it."""
+
+
 @pytest.mark.gpu
-def test_the_coupled_stall_line_on_the_warp_engine(gpu):
-    """R16 on the Warp engine: the simulator gives `DragCheck` the `D` of the device
-    (`EngineRun.lift_incidence`), so the captive case of the peak table at 12 deg and 2 m/s has
-    the stall line of part B, as on the reference engine (`test_lift_b.py`)."""
+def test_the_stall_test_of_the_graph_is_the_twin_of_the_host_test(gpu):
+    """R18: the peak table of `test_lift_b.py` (AR 8, lift peak at 6 deg) at 2 m/s, 3 deg (below
+    the knee, no strip past) and 12 deg (past the knee, each strip past), captive and in a
+    march of 30 steps. The flag of the graph equals the flag of the host test on the reference
+    engine (`effective_incidence`, `strip_attached_incidence`) at each strip; `alpha_e` within
+    `STALL_BAND`; the limits within `KERNEL_BAND` of the limit."""
+    _, lay, _, solve, tables, lift = _peak_wing()
+    settings = _settings(tables, lift)
+    engine = make_engine(lay, settings, solve)
+    chord = lay.strip_chord_m
+    flap = np.zeros(len(lay.te_ring))
+    worst = 0.0
+    for alpha_deg in (3.0, 12.0):
+        nu = _nu(math.radians(alpha_deg), 2.0)
+        reference = captive_solve(lay, solve, nu, {}, largest_span_m(lay), tables=tables,
+                                  lift=lift)
+        assert reference.drag is not None
+        march_nu = np.tile(nu, (30, 1))
+        expected_march = march(lay, MarchInput(march_nu, tuple({} for _ in range(30)), None),
+                               settings)
+        assert expected_march.drag is not None
+        cases = [
+            (engine.captive(nu, {}).lift_stall, reference.drag.strip_cl,
+             reference.drag.strip_speed_ms, reference.lift_incidence),
+            (_last(engine.march(march_nu, [{}] * 30).lift_stall),
+             expected_march.drag.strip_cl[-1], expected_march.drag.strip_speed_ms[-1],
+             expected_march.lift_incidence[-1]),
+        ]
+        for found, cl, speed, incidence in cases:
+            assert found is not None
+            alpha_e, log_re = effective_incidence(lift, cl, speed, chord, flap,
+                                                  read_factors(lift, speed, chord), incidence)
+            low, high = strip_attached_incidence(lift, log_re, flap)
+            past = (speed > 0.0) & ((alpha_e > high) | (alpha_e < low))
+            np.testing.assert_array_equal(found.past, past)
+            assert past.all() if alpha_deg == 12.0 else not past.any()
+            error = float(np.abs(found.alpha_e - alpha_e).max())
+            worst = max(worst, error)
+            assert error <= STALL_BAND, error
+            assert float(np.abs(found.low - low).max()) <= KERNEL_BAND
+            assert float(np.abs(found.high - high).max()) <= KERNEL_BAND
+    print(f"\nstall test of the graph: largest alpha_e difference {worst:.2e} rad")
+
+
+def _last(stall: StripStall | None) -> StripStall | None:
+    """The stall test of the last step of a march."""
+    return None if stall is None else StripStall(*(np.asarray(v)[-1] for v in stall))
+
+
+@pytest.mark.gpu
+def test_the_coupled_stall_line_on_the_warp_engine(gpu, monkeypatch):
+    """R16 and R18 on the Warp engine: the simulator gives `DragCheck` the stall test of the
+    graph (`EngineRun.lift_stall`), so the captive case of the peak table at 12 deg and 2 m/s
+    has the stall line of part B with the text of the reference engine (`test_lift_b.py`), and
+    the Warp check reads no table on the host (`read_factors` and `strip_attached_incidence`
+    are not called)."""
     craft_, _, _, solve, _, _ = _peak_wing()
     counts = hs.PartMesh(chordwise=4, max_ring_aspect=4.0, tip_inset=0.0, least_strips=4)
-    lines = {}
+    nu = _nu(math.radians(12.0), 2.0)
+    pins = {hs.flight.surge: float(nu[0]), hs.flight.heave: float(nu[2])}
+    sims = {}
     for engine in ("reference", "warp"):
         built = solve.with_(engine=engine, parts={"wing": counts})
-        sim = hs.build(craft_, hs.mesh_unchecked(craft_, built), built)
-        nu = _nu(math.radians(12.0), 2.0)
-        health = sim.captive({hs.flight.surge: float(nu[0]),
-                              hs.flight.heave: float(nu[2])}).health
-        lines[engine] = [line for line in health if "past the stall incidence" in line]
-    print(f"\nstall line: {lines}")
-    assert len(lines["warp"]) == 1
-    assert lines["warp"][0].split(":")[0] == lines["reference"][0].split(":")[0]
+        sims[engine] = hs.build(craft_, hs.mesh_unchecked(craft_, built), built)
+    lines = {"reference": sims["reference"].captive(pins).health}
+    calls: list[str] = []
+    for name in ("read_factors", "strip_attached_incidence"):
+        real = getattr(validity, name)
+
+        def counted(*args, _real=real, _name=name, **kwargs):
+            calls.append(_name)
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(validity, name, counted)
+    lines["warp"] = sims["warp"].captive(pins).health
+    stall = {engine: [line for line in health if "past the stall incidence" in line]
+             for engine, health in lines.items()}
+    print(f"\nstall line: {stall}")
+    assert calls == []
+    assert len(stall["warp"]) == 1
+    assert stall["warp"] == stall["reference"]

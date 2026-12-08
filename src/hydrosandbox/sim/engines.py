@@ -56,7 +56,7 @@ from hydrosandbox.sim.simulator import (
 )
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Layout
-from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripLift, coupling_line
+from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripLift, StripStall, coupling_line
 from hydrosandbox.solver.reference.drag import strip_drag_moments
 from hydrosandbox.solver.reference.loads import strip_moments
 from hydrosandbox.solver.reference.march import MarchInput, march
@@ -148,6 +148,10 @@ class EngineStep(NamedTuple):
     - `lift_incidence`: (S,), rad, the summed corrections of part B of the lift corrections that
       the last solve of the step used (`sim.validity.DragCheck` reads it with
       `lift="coupled"`). None when the step has a fault, and from an engine that gives none.
+    - `lift_stall`: (S,) each, the stall test of part B that the Warp graph makes
+      (`StripStall`, ruling R18 of the lift-corrections plan); `DragCheck` takes it in place of
+      a host read of the tables. None from the reference engine (it checks on the host), with
+      no part B and when the step has a fault.
     """
 
     part_wrench: NDArray[np.float64] | None
@@ -158,6 +162,7 @@ class EngineStep(NamedTuple):
     strip_drag_moment_nm: NDArray[np.float64] | None = None
     flap_moment_nm: NDArray[np.float64] | None = None
     lift_incidence: NDArray[np.float64] | None = None
+    lift_stall: StripStall | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +189,8 @@ class EngineRun:
     - `lift_incidence`: (S,) or (K, S), rad, the summed corrections of part B of the lift
       corrections that the last solve used (`sim.validity.DragCheck` reads it with
       `lift="coupled"`); None from an engine that gives none.
+    - `lift_stall`: the stall test of part B of the Warp graph (`StripStall`, (S,) or (K, S)
+      each), as `EngineStep.lift_stall`; None from the reference engine.
     """
 
     time_s: NDArray[np.float64] | None
@@ -201,6 +208,7 @@ class EngineRun:
     strip_moment_nm: NDArray[np.float64] | None = None
     strip_drag_moment_nm: NDArray[np.float64] | None = None
     lift_incidence: NDArray[np.float64] | None = None
+    lift_stall: StripStall | None = None
 
 
 class ReferenceEngine:
@@ -411,6 +419,7 @@ class WarpEngine:
             strip_moment_nm=out.strip_moment_nm,
             strip_drag_moment_nm=out.strip_drag_moment_nm,
             lift_incidence=out.lift_incidence,
+            lift_stall=out.lift_stall,
         )
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
@@ -439,6 +448,7 @@ class WarpEngine:
             strip_moment_nm=out.strip_moment_nm,
             strip_drag_moment_nm=out.strip_drag_moment_nm,
             lift_incidence=out.lift_incidence,
+            lift_stall=out.lift_stall,
         )
 
     def new_state(self) -> Any:
@@ -470,7 +480,7 @@ class WarpEngine:
             return EngineStep(None, None, out.health, None)
         return EngineStep(out.part_wrench, out.strip_force_n, out.health, out.drag,
                           out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm,
-                          out.lift_incidence)
+                          out.lift_incidence, out.lift_stall)
 
     def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float]
              ) -> EngineStep:

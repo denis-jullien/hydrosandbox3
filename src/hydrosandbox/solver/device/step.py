@@ -177,7 +177,7 @@ from hydrosandbox.solver.device.wake import (
 )
 from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Layout, read_only
-from hydrosandbox.solver.lift_tables import COUPLING_BAND, coupling_line
+from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripStall, coupling_line
 from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION, FlowSettings
 
 RESIDUAL_LINE = "solve residual {value:.1e} above 1e-05"
@@ -341,7 +341,8 @@ class DeviceStepOutput:
     about its hinge axis (`loads.flap_moments`, the check value of the lattice).
     `lift_incidence` (S,): with part B the summed corrections `D` that the last solve of the
     step used (the new state), else None; `lift_residual`: the residual of part B (0.0 with no
-    part B)."""
+    part B); `lift_stall`: with part B the stall test of the graph (`StripStall`, (S,) each),
+    else None."""
 
     time_s: float
     part_wrench: NDArray[np.float64]
@@ -354,6 +355,7 @@ class DeviceStepOutput:
     flap_moment_nm: NDArray[np.float64]
     lift_incidence: NDArray[np.float64] | None = None
     lift_residual: float = 0.0
+    lift_stall: StripStall | None = None
 
 
 @dataclass(frozen=True)
@@ -415,8 +417,8 @@ class DeviceMarchOutput:
     after the march; `fields`: the fields of that state; `drag`: with section tables the drag
     of the K steps (each array with the axis of the steps first, as `MarchOutput.drag`), else
     None. `strip_moment_nm` (K, S, 3) and `strip_drag_moment_nm` (K, S, 3) or None: as
-    `MarchOutput`. With part B `lift_incidence` (K, S) and `lift_residual` (K,) of each step
-    (`DeviceStepOutput`), else None. The arrays are read-only."""
+    `MarchOutput`. With part B `lift_incidence` (K, S), `lift_residual` (K,) and `lift_stall`
+    ((K, S) each) of each step (`DeviceStepOutput`), else None. The arrays are read-only."""
 
     time_s: NDArray[np.float64]
     part_wrench: NDArray[np.float64]
@@ -430,6 +432,7 @@ class DeviceMarchOutput:
     strip_drag_moment_nm: NDArray[np.float64] | None
     lift_incidence: NDArray[np.float64] | None = None
     lift_residual: NDArray[np.float64] | None = None
+    lift_stall: StripStall | None = None
 
 
 @dataclass(frozen=True)
@@ -447,7 +450,8 @@ class DeviceCaptive:
     have tables, else None. `strip_moment_nm` (S, 3) and `strip_drag_moment_nm` (S, 3) or None:
     as `DeviceStepOutput`. With part B (`lift` module docstring) the case runs
     `CAPTIVE_SOLVES` solves with no early stop, `lift_incidence` (S,) is `D` after the last
-    pass that changes it and `lift_residual` the residual of part B; else None and 0.0; the
+    pass that changes it, `lift_residual` the residual of part B and `lift_stall` the stall
+    test of the graph; else None, 0.0 and None; the
     health then also has `coupling_line` first above `COUPLING_BAND`. The arrays are
     read-only."""
 
@@ -462,6 +466,7 @@ class DeviceCaptive:
     strip_drag_moment_nm: NDArray[np.float64] | None
     lift_incidence: NDArray[np.float64] | None = None
     lift_residual: float = 0.0
+    lift_stall: StripStall | None = None
 
 
 def _fields(corners: NDArray[Any], gamma: NDArray[Any], wake_corners: NDArray[Any],
@@ -828,7 +833,7 @@ class DeviceEngine:
         residual = float(after[RESIDUAL])
         fault = int(after[FAULT])
         no_wake = bool(after[NO_WAKE])
-        lift_incidence, lift_residual = self._unpack_coupling(out)
+        lift_incidence, lift_residual, lift_stall = self._unpack_coupling(out)
         health = step_health(
             settings, self.capacity, forward=pending.forward, no_wake=no_wake,
             no_wake_said=state.no_wake_said, wake_full=bool(after[WAKE_FULL]),
@@ -857,6 +862,7 @@ class DeviceEngine:
             flap_moment_nm=read_only(out[self._flags - dl.flaps: self._flags], np.float64),
             lift_incidence=lift_incidence,
             lift_residual=lift_residual,
+            lift_stall=lift_stall,
         )
 
     def step(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
@@ -876,15 +882,18 @@ class DeviceEngine:
         return unpack_drag(out[start: start + drag_values(dl)], dl.strips, dl.parts)
 
     def _unpack_coupling(self, out: NDArray[np.float64], offset: int | None = None
-                         ) -> tuple[NDArray[np.float64] | None, float]:
-        """`D` (S,) and the residual of part B in a packed output `out` (of a step, or of a
-        captive case from `offset`), or `(None, 0.0)` with no part B."""
+                         ) -> tuple[NDArray[np.float64] | None, float, StripStall | None]:
+        """`D` (S,), the residual and the stall test of part B in a packed output `out` (of a
+        step, or of a captive case from `offset`; `lift.coupling_values`), or
+        `(None, 0.0, None)` with no part B."""
         if self._coupling is None:
-            return None, 0.0
+            return None, 0.0, None
         start = self._coupling_offset if offset is None else offset
         strips = self._dl.strips
-        return (read_only(out[start: start + strips], np.float64),
-                float(out[start + strips]))
+        blocks = [out[start + k * strips: start + (k + 1) * strips] for k in range(5)]
+        stall = StripStall(read_only(blocks[1], np.float64), read_only(blocks[2], np.float64),
+                           read_only(blocks[3], np.float64), read_only(blocks[4] != 0.0, np.bool_))
+        return read_only(blocks[0], np.float64), float(out[start + 5 * strips]), stall
 
     def fields(self, state: DeviceState) -> DeviceFields:
         """The fields of the last valid step of `state` (`DeviceFields`), host fp64."""
@@ -975,7 +984,8 @@ class DeviceEngine:
                              no_wake_said=False, wake_full=False,
                              sign_flag=bool(out[-CAPTIVE_VALUES + 1]), residual=residual,
                              fault=0)
-        lift_incidence, lift_residual = self._unpack_coupling(out, arrays.coupling_offset)
+        lift_incidence, lift_residual, lift_stall = self._unpack_coupling(
+            out, arrays.coupling_offset)
         if lift_residual > COUPLING_BAND:
             # First, as `ReferenceEngine.captive` gives it.
             health = (coupling_line(lift_residual), *health)
@@ -994,6 +1004,7 @@ class DeviceEngine:
             strip_drag_moment_nm=drag_moment,
             lift_incidence=lift_incidence,
             lift_residual=lift_residual,
+            lift_stall=lift_stall,
         )
 
     # The march.
@@ -1035,6 +1046,7 @@ class DeviceEngine:
         drag_moments: list[NDArray[np.float64]] = []
         incidences: list[NDArray[np.float64]] = []
         lift_residuals: list[float] = []
+        stalls: list[StripStall] = []
         health: list[tuple[int, str]] = []
         for n in range(steps):
             number = state.steps_done
@@ -1055,6 +1067,8 @@ class DeviceEngine:
             if out.lift_incidence is not None:
                 incidences.append(out.lift_incidence)
                 lift_residuals.append(out.lift_residual)
+            if out.lift_stall is not None:
+                stalls.append(out.lift_stall)
         done, dl = len(times), self._dl
         coupled = self._coupling is not None
         return DeviceMarchOutput(
@@ -1072,5 +1086,17 @@ class DeviceEngine:
             lift_incidence=read_only(np.reshape(incidences, (done, dl.strips)), np.float64)
             if coupled else None,
             lift_residual=read_only(lift_residuals, np.float64) if coupled else None,
+            lift_stall=self._stacked_stall(stalls, done) if coupled else None,
         )
 
+    def _stacked_stall(self, stalls: Sequence[StripStall], done: int) -> StripStall:
+        """The stall tests of `done` steps as one `StripStall` of (K, S) arrays."""
+        shape = (done, self._dl.strips)
+
+        def stacked(values: list[NDArray[Any]]) -> NDArray[np.float64]:
+            return read_only(np.reshape(values, shape), np.float64)
+
+        return StripStall(stacked([one.alpha_e for one in stalls]),
+                          stacked([one.low for one in stalls]),
+                          stacked([one.high for one in stalls]),
+                          read_only(np.reshape([one.past for one in stalls], shape), np.bool_))

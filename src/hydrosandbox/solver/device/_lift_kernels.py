@@ -304,6 +304,7 @@ def coupling_pass(
     incidence: wp.array(dtype=wp.float32),
     d_alpha: wp.array(dtype=wp.float32),
     difference: wp.array(dtype=wp.float32),
+    effective: wp.array(dtype=wp.float32),
 ):
     """One thread for each strip, after `strip_factors`: one pass of part B, the twin of
     `lift_tables.coupling_pass` (and of `effective_incidence`, ruling R14 of the
@@ -317,7 +318,8 @@ def coupling_pass(
     `cl_t` is the read of the two tables of the strip mixed by `strip_mix` (`table_cl`), at the
     `log_re` of `strip_factors`. `difference = cl_t - cl_l`, `d_alpha = relaxation *
     difference / a_v`. With `apply` 1 the thread adds `d_alpha` to `incidence[s]` (it reads `D`
-    first); with 0 it changes no incidence (the pass of the residual)."""
+    first); with 0 it changes no incidence (the pass of the residual). `effective[s]` gets
+    `alpha_e` (the pass of the residual gives the `alpha_e` of the stall test, `coupling_stall`)."""
     s = wp.tid()
     speed = strip_speed_ms[s]
     chord = strip_chord_m[s]
@@ -345,8 +347,117 @@ def coupling_pass(
     step = relaxation * change / slope
     difference[s] = change
     d_alpha[s] = step
+    effective[s] = alpha_e
     if apply != 0:
         incidence[s] = correction + step
+
+
+@wp.func
+def table_limit(
+    t: int,
+    side: int,
+    log_re: wp.float32,
+    angle: wp.float32,
+    log_re0: wp.array(dtype=wp.float32),
+    dlog_re: wp.array(dtype=wp.float32),
+    n_re: wp.array(dtype=wp.int32),
+    flap0: wp.array(dtype=wp.float32),
+    dflap: wp.array(dtype=wp.float32),
+    n_flap: wp.array(dtype=wp.int32),
+    attached: wp.array(dtype=wp.float32),
+    flaps: int,
+    res: int,
+) -> wp.float32:
+    """The limit incidence `side` (0 low, 1 high) of table t at `log_re` and the flap angle
+    `angle`: the node values `StripLift.attached_rad` read as `lift_tables.
+    strip_attached_incidence` reads them (each node position clipped to its axis, bilinear, the
+    sum in the order flap, then Reynolds). Cell `(t, f, r, side)` is at
+    `((t * flaps + f) * res + r) * 2 + side` in `attached`."""
+    count_r = n_re[t]
+    count_f = n_flap[t]
+    y = wp.clamp((log_re - log_re0[t]) / dlog_re[t], wp.float32(0.0), wp.float32(count_r - 1))
+    z = wp.clamp((angle - flap0[t]) / dflap[t], wp.float32(0.0), wp.float32(count_f - 1))
+    r0 = wp.int32(0)  # dynamic variables: the branches change them
+    wr = wp.float32(0.0)
+    if count_r > 1:
+        r0 = wp.min(int(wp.floor(y)), count_r - 2)
+        wr = y - wp.float32(r0)
+    f0 = wp.int32(0)
+    wf = wp.float32(0.0)
+    if count_f > 1:
+        f0 = wp.min(int(wp.floor(z)), count_f - 2)
+        wf = z - wp.float32(f0)
+    value = wp.float32(0.0)
+    for corner in range(4):
+        f = f0
+        weight_f = wp.float32(1.0) - wf
+        if corner >= 2:
+            f = wp.min(f0 + 1, count_f - 1)
+            weight_f = wf
+        r = r0
+        weight_r = wp.float32(1.0) - wr
+        if corner % 2 == 1:
+            r = wp.min(r0 + 1, count_r - 1)
+            weight_r = wr
+        value += weight_f * weight_r * attached[((t * flaps + f) * res + r) * 2 + side]
+    return value
+
+
+@wp.kernel
+def coupling_stall(
+    strip_flap: wp.array(dtype=wp.int32),
+    strip_chord_m: wp.array(dtype=wp.float32),
+    flap: wp.array(dtype=wp.float32),
+    strip_speed_ms: wp.array(dtype=wp.float32),
+    strip_table: wp.array2d(dtype=wp.int32),
+    strip_mix: wp.array(dtype=wp.float32),
+    log_re0: wp.array(dtype=wp.float32),
+    dlog_re: wp.array(dtype=wp.float32),
+    n_re: wp.array(dtype=wp.int32),
+    flap0: wp.array(dtype=wp.float32),
+    dflap: wp.array(dtype=wp.float32),
+    n_flap: wp.array(dtype=wp.int32),
+    attached: wp.array(dtype=wp.float32),
+    flaps: int,
+    res: int,
+    viscosity_m2s: float,
+    effective: wp.array(dtype=wp.float32),
+    low: wp.array(dtype=wp.float32),
+    high: wp.array(dtype=wp.float32),
+    past: wp.array(dtype=wp.float32),
+):
+    """One thread for each strip, after the pass of the residual (ruling R18 of the
+    lift-corrections plan): the stall test of `sim.validity.DragCheck` with part B. The limits
+    `low` and `high` of the two tables of the strip (`table_limit`) mixed by `strip_mix`, at the
+    `log_re` of `strip_factors` and the flap angle of `strip_drag`; `past` 1 for a strip with a
+    speed above 0 whose `alpha_e` (`effective`, of `coupling_pass`) is outside `(low, high)`,
+    else 0. A strip at a limit within the fp32 resolution can have another flag than on the
+    host in fp64."""
+    s = wp.tid()
+    speed = strip_speed_ms[s]
+    chord = strip_chord_m[s]
+    f = strip_flap[s]
+    row = f
+    if f < 0:
+        row = flap.shape[0] - 1
+    angle = flap[row]
+    log_re = wp.float32(wp.log10(wp.max(speed * chord / viscosity_m2s, 1.0e-30)))
+    mix = strip_mix[s]
+    t0 = strip_table[s, 0]
+    t1 = strip_table[s, 1]
+    lower = (1.0 - mix) * table_limit(t0, 0, log_re, angle, log_re0, dlog_re, n_re, flap0,
+                                      dflap, n_flap, attached, flaps, res) + mix * table_limit(
+        t1, 0, log_re, angle, log_re0, dlog_re, n_re, flap0, dflap, n_flap, attached, flaps, res)
+    upper = (1.0 - mix) * table_limit(t0, 1, log_re, angle, log_re0, dlog_re, n_re, flap0,
+                                      dflap, n_flap, attached, flaps, res) + mix * table_limit(
+        t1, 1, log_re, angle, log_re0, dlog_re, n_re, flap0, dflap, n_flap, attached, flaps, res)
+    alpha_e = effective[s]
+    flag = wp.float32(0.0)
+    if speed > 0.0 and (alpha_e > upper or alpha_e < lower):
+        flag = wp.float32(1.0)
+    low[s] = lower
+    high[s] = upper
+    past[s] = flag
 
 
 @wp.kernel
@@ -385,22 +496,37 @@ def coupling_residual(
 def coupling_out(
     fault: wp.array(dtype=wp.int32),
     incidence: wp.array(dtype=wp.float32),
+    effective: wp.array(dtype=wp.float32),
+    low: wp.array(dtype=wp.float32),
+    high: wp.array(dtype=wp.float32),
+    past: wp.array(dtype=wp.float32),
     residual: wp.array(dtype=wp.float32),
     offset: int,
     commit: int,
     out: wp.array(dtype=wp.float32),
     state_incidence: wp.array(dtype=wp.float32),
 ):
-    """One thread for each strip and one more: the summed corrections `D` (S,) of the step,
-    then the residual, into `out` from `out[offset]`. With `commit` 1 and no fault (`fault[0]`
-    0) thread s also writes `D` of strip s into the state (section 6, rule 13: a step with a
-    fault keeps the state)."""
+    """One thread for each of `5 S + 1` values, into `out` from `out[offset]`: the summed
+    corrections `D` (S,) of the step, then `alpha_e`, `low`, `high` and the flag `past` of the
+    stall test (S, each, `coupling_stall`), then the residual. With `commit` 1 and no fault
+    (`fault[0]` 0) thread s < S also writes `D` of strip s into the state (section 6, rule 13: a
+    step with a fault keeps the state)."""
     i = wp.tid()
     strips = incidence.shape[0]
     at = offset + i  # pyright: ignore[reportOperatorIssue]
-    if i < strips:
-        out[at] = incidence[i]
+    block = i // strips  # pyright: ignore[reportOperatorIssue]
+    s = i - block * strips  # pyright: ignore[reportOperatorIssue]
+    if block == 0:
+        out[at] = incidence[s]
         if commit != 0 and fault[0] == 0:
-            state_incidence[i] = incidence[i]
+            state_incidence[s] = incidence[s]
+    elif block == 1:
+        out[at] = effective[s]
+    elif block == 2:
+        out[at] = low[s]
+    elif block == 3:
+        out[at] = high[s]
+    elif block == 4:
+        out[at] = past[s]
     else:
         out[at] = residual[0]

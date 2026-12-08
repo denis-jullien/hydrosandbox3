@@ -39,7 +39,7 @@ from hydrosandbox.solver.hinge import HINGE_CAUSES, FlapMoments
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.lift_tables import (
     StripLift,
-    attached_incidence,
+    StripStall,
     effective_incidence,
     read_factors,
     strip_attached_incidence,
@@ -182,8 +182,13 @@ class DragCheck:
       limits that do not hold 0), and the strip gets this line too.
 
     The check is on the host, in fp64, for the two engines. A strip with no onset is not
-    checked. With `"coupled"` it reads the factors of part A again (`read_factors`) and the
-    summed corrections `D` of each strip that the engine gives (`lift_incidence`).
+    checked. With `"coupled"` on the reference engine it reads the factors of part A again
+    (`read_factors`) and the summed corrections `D` of each strip that the engine gives
+    (`lift_incidence`), and the limit incidences of `StripLift.attached_rad` (made at build).
+    On the Warp engine the graph makes the stall test of each strip (`StripStall`: `alpha_e`,
+    the limits and the flag, in fp32; ruling R18 of the lift-corrections plan) and the check
+    takes it as it is: no read of the tables on the host at a step. The text is the same. A
+    strip at a limit (within the fp32 resolution) can have another flag than on the reference.
 
     A step with no event is found first by a short test (a call of Task 10 of the plan
     `2026-11-27-force-balance`, for the step time of `advance`; the lines do not change). The
@@ -214,7 +219,6 @@ class DragCheck:
         self._factors = lift != "lattice"
         self._lift = lift
         self._coupling = coupling if lift == "coupled" else None
-        self._attached = None if self._coupling is None else attached_incidence(self._coupling)
         self._local = np.empty(len(lay.strip_part), dtype=np.int64)
         for index in range(len(lay.part_names)):
             rows = np.flatnonzero(lay.strip_part == index)
@@ -244,12 +248,13 @@ class DragCheck:
 
     def _events(
         self, drag: StripDrag, flap: NDArray[np.float64],
-        incidence: NDArray[np.float64] | None = None,
+        incidence: NDArray[np.float64] | None = None, stall: StripStall | None = None,
     ) -> tuple[DragEvent, ...]:
         """The events of one step: `drag` of the step, the flap angles `flap` (F,) in the
         order of `Layout.flap_signals` and, with `"coupled"`, the summed corrections of part B
-        `incidence` (S,) that the solve of the step used. `"coupled"` with no `incidence` is
-        refused (`ValueError`): an engine that runs B must give it."""
+        `incidence` (S,) that the solve of the step used, or the stall test `stall` of the Warp
+        graph (then the test reads no table on the host). `"coupled"` with neither is refused
+        (`ValueError`): an engine that runs B must give one."""
         lay, tables = self._layout, self._tables
         strip_flap = np.append(np.asarray(flap, dtype=np.float64), 0.0)[lay.strip_flap]
         speed = np.asarray(drag.strip_speed_ms)
@@ -261,19 +266,25 @@ class DragCheck:
         log_re = np.log10(np.maximum(
             np.abs(speed.astype(np.float64)) * lay.strip_chord_m / tables.viscosity_m2s, 1e-300
         ))
-        coupling, attached = self._coupling, self._attached
+        coupling = self._coupling
         # With "coupled": the stall test on the effective incidence (class docstring).
         stall_test: tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.bool_]] | None = None
-        if coupling is not None and attached is not None:
-            if incidence is None:
+        if coupling is not None:
+            if stall is not None:
+                # The values of the Warp graph (ruling R18): no host read of the tables.
+                alpha_e = np.asarray(stall.alpha_e, dtype=np.float64)
+                alpha_low = np.asarray(stall.low, dtype=np.float64)
+                alpha_high = np.asarray(stall.high, dtype=np.float64)
+                past = np.asarray(stall.past, dtype=bool)
+            elif incidence is not None:
+                alpha_e, lift_re = effective_incidence(
+                    coupling, cl, speed, lay.strip_chord_m, strip_flap,
+                    read_factors(coupling, speed, lay.strip_chord_m), incidence)
+                alpha_low, alpha_high = strip_attached_incidence(coupling, lift_re, strip_flap)
+                past = moving & ((alpha_e > alpha_high) | (alpha_e < alpha_low))
+            else:
                 raise ValueError("DragCheck: lift=\"coupled\" needs the summed corrections of "
-                                 "part B of the step (lift_incidence)")
-            alpha_e, lift_re = effective_incidence(
-                coupling, cl, speed, lay.strip_chord_m, strip_flap,
-                read_factors(coupling, speed, lay.strip_chord_m), incidence)
-            alpha_low, alpha_high = strip_attached_incidence(coupling, attached, lift_re,
-                                                             strip_flap)
-            past = moving & ((alpha_e > alpha_high) | (alpha_e < alpha_low))
+                                 "part B of the step (lift_incidence) or its stall test")
             stall_test = (alpha_e, np.where(alpha_e > alpha_high, alpha_high, alpha_low), past)
             in_range = ~past
         else:
@@ -286,10 +297,10 @@ class DragCheck:
             return ()
         _, low, high, log_re = read_strip_drag(tables, cl, speed, lay.strip_chord_m, strip_flap)
         # (kind, value, limit, outside); `value - limit` is the excess of each outside strip.
-        stall = stall_test or (cl, np.where(cl > high, high, low),
+        stall_kind = stall_test or (cl, np.where(cl > high, high, low),
                                moving & ((cl > high) | (cl < low)))
         tests = (
-            ("stall", *stall),
+            ("stall", *stall_kind),
             ("reynolds", log_re, np.where(log_re > re_high, re_high, re_low),
              moving & ((log_re > re_high) | (log_re < re_low))),
             ("flap", strip_flap, np.where(strip_flap > flap_high, flap_high, flap_low),
@@ -347,19 +358,21 @@ class DragCheck:
 
     def captive_lines(
         self, drag: StripDrag, flap: NDArray[np.float64],
-        incidence: NDArray[np.float64] | None = None,
+        incidence: NDArray[np.float64] | None = None, stall: StripStall | None = None,
     ) -> tuple[str, ...]:
         """The health lines of a settled case: one for each part and kind of event. `flap` (F,)
         is the angle of each flap in rad, in the order of `Layout.flap_signals`. `incidence`
-        (S,): the summed corrections of part B (needed with `"coupled"`, else not read)."""
-        return tuple(self._text(event) for event in self._events(drag, flap, incidence))
+        (S,): the summed corrections of part B, or `stall` (S,) each: the stall test of the
+        Warp graph (one of them is needed with `"coupled"`, else not read)."""
+        return tuple(self._text(event) for event in self._events(drag, flap, incidence, stall))
 
     def steps(
         self, drag: StripDrag, flap: NDArray[np.float64],
-        incidence: NDArray[np.float64] | None = None,
+        incidence: NDArray[np.float64] | None = None, stall: StripStall | None = None,
     ) -> tuple[tuple[DragEvent, ...], ...]:
         """The events of each step of a march: `drag` with the axis of the steps first, `flap`
-        (K, F) and `incidence` (K, S) (needed with `"coupled"`, else not read)."""
+        (K, F), and `incidence` (K, S) or `stall` (K, S) each (one is needed with `"coupled"`,
+        else not read)."""
         flap = np.asarray(flap, dtype=np.float64).reshape(len(drag.strip_cl), -1)
         return tuple(
             self._events(
@@ -367,6 +380,7 @@ class DragCheck:
                           drag.strip_speed_ms[k]),
                 flap[k],
                 None if incidence is None else np.asarray(incidence)[k],
+                None if stall is None else StripStall(*(np.asarray(v)[k] for v in stall)),
             )
             for k in range(len(drag.strip_cl))
         )

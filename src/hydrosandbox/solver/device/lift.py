@@ -37,10 +37,12 @@ B):
    and the right side with `d_alpha`; then the engine solves again from the last circulation;
 3. `launch_coupling_pass` with `apply` False, after the last solve: the pass gives only the
    difference of each strip and the residual (the largest `|cl_t - cl_l|`, one thread, in the
-   order of the strips);
-4. `launch_coupling_out`: `D` and the residual into the packed output (the host reads them with
-   the other values of the step, no other read), and in a march step `D` into the state when
-   the step has no fault.
+   order of the strips), then the stall test of each strip (`coupling_stall`, ruling R18 of
+   the lift-corrections plan: `alpha_e`, the limits of `StripLift.attached_rad` and the flag,
+   so that `sim.validity.DragCheck` reads no table on the host at a step);
+4. `launch_coupling_out`: `D`, the stall test and the residual into the packed output (the
+   host reads them with the other values of the step, no other read), and in a march step `D`
+   into the state when the step has no fault.
 
 The count of passes is fixed at build: the graph has the launches of each pass one after the
 other, with no branch on a device value and no read of the host.
@@ -59,6 +61,7 @@ from hydrosandbox.solver.device._lift_kernels import (
     coupling_pass,
     coupling_residual,
     coupling_right,
+    coupling_stall,
     ring_lift,
     strip_factors,
 )
@@ -86,6 +89,9 @@ class LiftTables:
       incidence and the flap axes of each table (part B reads the lift coefficient).
     - `cl` (T * flaps * res * alphas,): `StripLift.cl` flat, cell `(t, f, r, a)` at
       `((t * flaps + f) * res + r) * alphas + a`.
+    - `attached` (T * flaps * res * 2,): `StripLift.attached_rad` flat (the limit incidences of
+      the stall test of part B, made at build on the host), cell `(t, f, r, side)` at
+      `((t * flaps + f) * res + r) * 2 + side`.
     - `res`, `flaps`, `alphas`, `viscosity_m2s`: Python values of the build (the padded counts
       of `StripLift.cl`).
     """
@@ -109,6 +115,7 @@ class LiftTables:
     dflap_rad: wp.array
     n_flap: wp.array
     cl: wp.array
+    attached: wp.array
     res: int
     flaps: int
     alphas: int
@@ -174,6 +181,7 @@ def lift_tables(dl: DeviceLayout, lift: StripLift, device: Any) -> LiftTables:
         dflap_rad=floats(lift.dflap_rad, device),
         n_flap=ints(lift.n_flap, device),
         cl=floats(np.asarray(lift.cl, dtype=np.float64).reshape(-1), device),
+        attached=floats(np.asarray(lift.attached_rad, dtype=np.float64).reshape(-1), device),
         res=int(res),
         flaps=int(flaps),
         alphas=int(alphas),
@@ -259,7 +267,9 @@ class CouplingArrays:
 
     - `incidence` (S,): the summed corrections `D` of the step (rad); `zeros` (S,): zeros, the
       start of a captive case.
-    - `d_alpha`, `difference` (S,): the correction and `cl_t - cl_l` of the last pass.
+    - `d_alpha`, `difference` (S,): the correction and `cl_t - cl_l` of the last pass;
+      `effective` (S,): `alpha_e` of the last pass.
+    - `low`, `high`, `past` (S,): the stall test of `coupling_stall` (`past` 1.0 or 0.0).
     - `residual` (1,): the largest `|cl_t - cl_l|` after the last solve.
     - `passes`: the count of passes of a march step (`StripLift.passes`).
     """
@@ -268,13 +278,18 @@ class CouplingArrays:
     zeros: wp.array
     d_alpha: wp.array
     difference: wp.array
+    effective: wp.array
+    low: wp.array
+    high: wp.array
+    past: wp.array
     residual: wp.array
     passes: int
 
 
 def coupling_values(dl: DeviceLayout) -> int:
-    """The count of values of part B in a packed output: `D` (S,) and the residual."""
-    return dl.strips + 1
+    """The count of values of part B in a packed output: `D`, `alpha_e`, `low`, `high`, `past`
+    (S, each) and the residual."""
+    return 5 * dl.strips + 1
 
 
 def coupling_arrays(dl: DeviceLayout, lift: StripLift, device: Any) -> CouplingArrays:
@@ -285,7 +300,9 @@ def coupling_arrays(dl: DeviceLayout, lift: StripLift, device: Any) -> CouplingA
 
     return CouplingArrays(
         incidence=values(dl.strips), zeros=values(dl.strips), d_alpha=values(dl.strips),
-        difference=values(dl.strips), residual=values(1), passes=int(lift.passes),
+        difference=values(dl.strips), effective=values(dl.strips), low=values(dl.strips),
+        high=values(dl.strips), past=values(dl.strips), residual=values(1),
+        passes=int(lift.passes),
     )
 
 
@@ -306,8 +323,8 @@ def launch_coupling_pass(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTab
     """One pass of part B (module docstring) on the circulation `gamma` (R,) of the last solve,
     with the factors of `lift` (of `launch_lift_factors` of the same step) and the flap angles
     of `inputs`. `apply` True: `D` gets `d_alpha` and `right` gets `- scale * speed * d_alpha`
-    (then solve again). False: the difference and the residual only (`right` does not
-    change)."""
+    (then solve again). False: the difference, the residual and the stall test only
+    (`right` does not change)."""
     wp.launch(
         coupling_pass, dim=dl.strips, device=device,
         inputs=[dl.te_ring, dl.strip_flap, dl.strip_chord_m, inputs.flap, gamma,
@@ -318,7 +335,7 @@ def launch_coupling_pass(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTab
                 lift_dev.n_re, lift_dev.flap0_rad, lift_dev.dflap_rad, lift_dev.n_flap,
                 lift_dev.cl, lift_dev.flaps, lift_dev.res, lift_dev.alphas,
                 lift_dev.viscosity_m2s, COUPLING_RELAXATION, int(apply), coupling.incidence],
-        outputs=[coupling.d_alpha, coupling.difference],
+        outputs=[coupling.d_alpha, coupling.difference, coupling.effective],
     )
     if apply:
         wp.launch(coupling_right, dim=dl.rings, device=device,
@@ -327,15 +344,25 @@ def launch_coupling_pass(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTab
     else:
         wp.launch(coupling_residual, dim=1, device=device, inputs=[coupling.difference],
                   outputs=[coupling.residual])
+        wp.launch(
+            coupling_stall, dim=dl.strips, device=device,
+            inputs=[dl.strip_flap, dl.strip_chord_m, inputs.flap, lift.strip_speed_ms,
+                    lift_dev.strip_table, lift_dev.strip_mix, lift_dev.log_re0, lift_dev.dlog_re,
+                    lift_dev.n_re, lift_dev.flap0_rad, lift_dev.dflap_rad, lift_dev.n_flap,
+                    lift_dev.attached, lift_dev.flaps, lift_dev.res, lift_dev.viscosity_m2s,
+                    coupling.effective],
+            outputs=[coupling.low, coupling.high, coupling.past],
+        )
 
 
 def launch_coupling_out(dl: DeviceLayout, coupling: CouplingArrays, fault: wp.array,
                         out: wp.array, offset: int, state_incidence: wp.array | None,
                         device: Any) -> None:
-    """Step 4 of part B (module docstring): `D` (S,) and the residual into `out` from
-    `out[offset]` (`coupling_values`). With `state_incidence` (a march step) `D` also goes into
-    it when `fault[0]` is 0; None (a captive case) writes no state."""
+    """Step 4 of part B (module docstring): `D`, the stall test (S, each) and the residual into
+    `out` from `out[offset]` (`coupling_values`). With `state_incidence` (a march step) `D`
+    also goes into it when `fault[0]` is 0; None (a captive case) writes no state."""
     commit = state_incidence is not None
     wp.launch(coupling_out, dim=coupling_values(dl), device=device,
-              inputs=[fault, coupling.incidence, coupling.residual, offset, int(commit)],
+              inputs=[fault, coupling.incidence, coupling.effective, coupling.low, coupling.high,
+                      coupling.past, coupling.residual, offset, int(commit)],
               outputs=[out, coupling.incidence if state_incidence is None else state_incidence])

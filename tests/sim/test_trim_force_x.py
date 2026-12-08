@@ -384,7 +384,7 @@ def test_the_stall_line_is_in_the_health_of_a_trim(
     state = context.engine.copy_state(flow_state_of(trim))
     wired = {s: v for s, v in trim.angles.items() if s in problem.wired}
     out = context.engine.step(state, trim.nu, wired)
-    again = [line for line in context.drag_lines(out.drag, trim.angles, out.lift_incidence)
+    again = [line for line in context.drag_lines(out.drag, trim.angles, out.lift_incidence, out.lift_stall)
              if "no stall" in line]
     assert [line.split(":")[0] for line in again] == [lines[0].split(":")[0]]
     assert not [line for line in tripped_solved.trim.health if "section table" in line]
@@ -397,7 +397,7 @@ def test_the_table_lines_are_those_of_the_final_march(tripped: TrimSetup) -> Non
     context = context_of(problem)
     calls: list[int] = []
 
-    def counted(drag: Any, angles: Any, incidence: Any) -> tuple[str, ...]:
+    def counted(drag: Any, angles: Any, incidence: Any, stall: Any) -> tuple[str, ...]:
         calls.append(1)
         return (f"table line {len(calls)}",)
 

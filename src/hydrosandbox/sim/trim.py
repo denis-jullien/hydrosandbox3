@@ -98,6 +98,7 @@ from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
 from hydrosandbox.sim.appendages import AppendageLoads, appendage_loads
 from hydrosandbox.sim.propulsion import PropellerItem, propeller_loads
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
+from hydrosandbox.solver.lift_tables import StripStall
 from hydrosandbox.units import angle_rad
 
 if TYPE_CHECKING:
@@ -502,10 +503,11 @@ class TrimContext:
       wrench (parts, 6), the section drag (`StripDrag`, or None with no section tables) and the
       health lines of `Simulator.captive` with no line of the section tables. It has no
       travel check: a trim does not clip a command (design 19.32).
-    - `drag_lines(drag, angles, incidence)`: the lines of the section tables
+    - `drag_lines(drag, angles, incidence, stall)`: the lines of the section tables
       (`DragCheck.captive_lines`) for the section drag `drag` of one step at the joint and flap
-      `angles`, with the summed corrections of part B of that step (`EngineStep.lift_incidence`,
-      read with `lift="coupled"`); `settle` and `advance` call it.
+      `angles`, with the summed corrections of part B of that step (`EngineStep.lift_incidence`)
+      and the stall test of the Warp graph (`EngineStep.lift_stall`), read with
+      `lift="coupled"`; `settle` and `advance` call it.
     - `flap_section(drag, angles)`: the moment of each flap from the section tables, for the
       section drag `drag` of one step at the joint and flap `angles`: the pair `(flap_nm, lines)`
       with `flap_nm` (F,) in N m in the order of `Layout.flap_signals` and the health lines of the
@@ -538,7 +540,8 @@ class TrimContext:
     ]
     check_angles: Callable[[Mapping[Signal, float]], None]
     drag_lines: Callable[
-        [StripDrag, Mapping[Signal, float], NDArray[np.float64] | None], tuple[str, ...]
+        [StripDrag, Mapping[Signal, float], NDArray[np.float64] | None, StripStall | None],
+        tuple[str, ...]
     ]
     flap_section: Callable[
         [StripDrag, Mapping[Signal, float]], tuple[NDArray[np.float64] | None, tuple[str, ...]]
@@ -1401,7 +1404,7 @@ def settle(
         before = np.mean(sums[-2 * WINDOW : -WINDOW], axis=0)
         if np.all(np.abs(last - before) <= SETTLED_FRACTION * tolerance):
             table = (
-                context.drag_lines(out.drag, angles, out.lift_incidence)
+                context.drag_lines(out.drag, angles, out.lift_incidence, out.lift_stall)
                 if out.drag is not None else ()
             )
             return Settled(last, count, tuple(dict.fromkeys(lines)), table)
