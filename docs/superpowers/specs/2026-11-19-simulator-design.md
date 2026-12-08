@@ -7925,3 +7925,66 @@ This section gives what changes here. The design has the physics, the sources an
 - **Records that change.** Items 17 and 18 of `docs/validation/stage2a.md` (the kitefoil lift
   now differs between the two settings), and check 3 of `docs/validation/flap_hinge.md` (the
   section "Check 3 since the lift factors": tail 11 lattice slope -16 %, section slope +4.1 %).
+
+### 19.38 Close-out of stage 3 (2026-12-08)
+
+*What this section is.* Stage 3 is the two designs 19.36 (force balance) and 19.37 (lift
+corrections), both built and merged (`main` 476931e). Denis asked for a close-out. The agent
+gave a recommendation for each open item of 19.36 ("Waits for Denis") and of section 9.5 of the
+lift design. Denis answered "as recommend" (2026-12-08). This section holds those rulings. No
+code changes.
+
+**The exit check.** Section 14 says for stage 3: "`kramer2018` lift; kitefoil lift and drag
+against the deep end of the tank data."
+- `kramer2018` has no measured data (a lifting line against RANS; 19.36). There is no check to
+  run.
+- Kitefoil against the tank (`martinezbarbera2025`): **failed, cause not examined.** The drag
+  is 0.37 to 1.00 of the tank drag over the two settings. The lift is up to 0.133 below the tank
+  (19.36 item 12). With the lift factors the rows move: `docs/validation/lift.md` C9. Stage 3
+  closes with this check named as failed. A small task examines it later. The first suspect is
+  the incidence datum of the kitefoil.
+
+**Rulings on 19.36 "Waits for Denis".**
+
+| Item | Ruling |
+|---|---|
+| 1 default "tripped" | Closed by 19.37 (D2) |
+| 2 section drag in the two engines | Accepted |
+| 3 no propeller term in a captive result | Accepted |
+| 4 MiniPOC shafts tied in the trim | Accepted |
+| 5, 15 no thrust in a joint load | Deferred until a craft has a propeller on a jointed frame; the build note (F13) stays |
+| 6 MiniPOC step above 4 ms | Closed: the step is 2.53 ms (19.37, `lift.md` C8) |
+| 7 propeller jet on the MiniPOC elevators | Not modelled. A small design after stage 5. It changes the elevator authority |
+| 8 low NeuralFoil confidence | Accepted as a stated limit: the section drag there is not reliable |
+| 9 second unstable pole of the free MiniPOC (+0.565 1/s tripped) | Accepted as a model result. The controller must hold it. Check against the real boat when data exist |
+| 10 count of build notes in each health | Accepted; a rule that merges lines can come later |
+| 11 flow more than 90 deg from a part; free wake in a stop or reverse | Moved to stage 8 (loss of control) |
+| 12 kitefoil against the tank | See the exit check |
+| 13 cubic thrust 2.1 % low at `J` 1.5 | Accepted |
+| 14 change of the friction line at `Re` 4.87e5 (free) | Accepted |
+| 16 one section with two hinge places refused | Accepted as a limit; a file name with the hinge removes it when a craft needs it |
+
+**Rulings on the lift design, section 9.5.**
+
+| Item | Ruling |
+|---|---|
+| 1 merge | Done: `main` 476931e |
+| 2 R22, the flap past the table axis (no source) | Accepted as a stated limit |
+| 3 kitefoil A-to-B gap in free transition with no health line | Accepted as a stated limit of part A |
+| 4 part B past stall not measured; K | Deferred to stage 8 (tables at large incidence). K stays 2 |
+| 5 hinge check 3 moved (R11) | The 15 % hinge band stays |
+| 6 boat trim pitch moved | Accepted |
+| 7 `f_s` above 1 on the symmetric parts (free) | Accepted: the tables give it |
+| 8 C9 rows against the expectation | Accepted as recorded |
+| 9 R21; 10 R20; 11 R6; 12 the corrections of 9.3 | Accepted |
+| 13 the F11 table case | Accepted as a limit; no craft has it |
+| 14 corpus faults | Listed in 9.5 item 14 of the lift design, for the owner of the corpus |
+
+**Carried out of stage 3.** The kitefoil-against-tank task; the propeller jet design (after
+stage 5); part B past stall (stage 8); flow past 90 deg and reverse (stage 8); thrust in a joint
+load (when needed).
+
+**Next.** Denis chose stage 5 (free surface) before stage 4 (beams) (2026-12-08): for the
+authority of the controller and the envelope, the free surface comes first. A foil at ride
+height runs much nearer the surface than the 3.84 chords of `wadlin1955`, where the lift slope
+already falls by about 3 % (C10).
