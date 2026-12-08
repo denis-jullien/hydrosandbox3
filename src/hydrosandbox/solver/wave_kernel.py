@@ -63,8 +63,9 @@ Quadrature (numerical method, not physics):
   a power of 2 from the pair alone, so a pair does not depend on its batch. Upstream (`dx <= 0`)
   I3 is 0 and is not evaluated (`morch1992` App. A). A pair that needs more than
   `T_PANELS_MAX` panels raises ValueError: the real `t` axis cannot follow the phase. This is the
-  case of a shallow pair far apart: `|dy / zsum| > 161` (the count goes as `|dy / zsum|`); the
-  steepest descent contour of `hally1994` §2 is the remedy if the table needs it.
+  case of a shallow pair far apart: the count is about `25.5 |dy / zsum| + 4.03 |k0 dx| /
+  sqrt(|k0 zsum|)` (`|dy / zsum| > 161` raises when dx is small). The steepest descent contour of
+  `hally1994` §2 is the remedy if the table needs it.
 
 Cost: about 0.25 ms per pair at the default rule (one core, `|k0 dx|, |k0 dy| <= 3`,
 `k0 zsum` from -3 to -0.05), most of it in `_e1_scaled`.
@@ -97,7 +98,9 @@ T_PANELS_PER_WAVE = 2.0
 
 T_PANELS_MAX = 4096
 """Largest panel count of the I3 `t` rule; a pair that needs more raises ValueError. With the
-default rule this is a pair with `|dy / zsum| > 161` (measured; the bound does not depend on k0)."""
+default rule a pair is accepted when `25.5 |dy / zsum| + 4.03 |k0 dx| / sqrt(|k0 zsum|) <= 4096`
+(so `|dy / zsum| <= 161` when dx is small). At the cap a pair costs about 3 ms and a block of 512
+pairs about 1.9 GB (measured)."""
 
 _LOG_TOL = 40.0   # the I3 range ends where the Gauss envelope is below e^-40
 _T_GL = 8         # Gauss-Legendre nodes per panel of the I3 rule
