@@ -34,11 +34,7 @@ from hydrosandbox.sim.simulator import (
 )
 from hydrosandbox.solver.device import captive
 from hydrosandbox.solver.device.arrays import device_layout
-from hydrosandbox.solver.device.captive import (
-    CAPTIVE_SOLVES,
-    launch_steady_matrix,
-    launch_steady_right,
-)
+from hydrosandbox.solver.device.captive import launch_steady_matrix, launch_steady_right
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RESIDUAL_BAND, RUN_BAND, band_error
 from hydrosandbox.solver.device.geometry import (
     launch_geometry,
@@ -59,7 +55,12 @@ from hydrosandbox.solver.device.wake import launch_straight_wake, wake_buffer
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.junction import junction_wake
 from hydrosandbox.solver.reference.kernels import add_patch, assemble, ring_velocity
-from hydrosandbox.solver.reference.step import FlowSettings, onset_of_body, straight_step_wake
+from hydrosandbox.solver.reference.step import (
+    CAPTIVE_SOLVES,
+    FlowSettings,
+    onset_of_body,
+    straight_step_wake,
+)
 
 from .cases import CRAFT, craft, form_values, motion
 from .runs import INCIDENCE, TEE_MOTION, engine_of

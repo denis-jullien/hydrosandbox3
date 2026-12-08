@@ -80,26 +80,7 @@ from hydrosandbox.solver.device.solve import Solver, launch_solve, make_solver, 
 from hydrosandbox.solver.device.velocity import launch_matrix
 from hydrosandbox.solver.device.wake import WakeBuffer, launch_straight_wake, wake_buffer
 from hydrosandbox.solver.layout import Layout
-from hydrosandbox.solver.reference.step import FlowSettings
-
-CAPTIVE_SOLVES = 4
-"""The largest count of runs of the solve (`solve.ITERATIONS` iterations each) in a captive case
-(ruling P19). A numerical choice with no source: two times the measured need. When the flow is
-less than about 90 degrees from the straight run of each part (the joint angle of the part
-counted with its sign), 2 runs are enough on the boat and the MiniPOC up to a beam flow of the
-craft with no joint angle and for a pure heave (on the host in fp32:
-`controller/captive_restart.log` of the run records of plan 2026-11-24-stage2b-warp-engine; on
-the device: `test_captive.py`, `FAR`). The boat at 6 m/s with the aft yaw joint (ruling P25,
-`controller/limit_probe.log`; record item 14 gives the count of runs of each case): with +0.35
-rad it is in band up to a signed angle of 91.1 degrees and not at 95.1; with +0.2 rad in band at
-91.5 and not at 96.5; with -0.35 rad each leeway up to 89 degrees is in band. Past the limit the
-4 runs do not bring the residual into the band and the case gets the residual line; the
-reference gives the same wrong loads there (at 95.1 degrees the largest part force of the two
-engines is the same to 4 digits, 5.865e4 N). The simulator gives its own health line for a flow
-more than 90 degrees from the chord of a part, on the two engines (`sim.validity`, design
-19.29). At the level of this engine a reverse
-surge (120 and 180 degrees) does not converge (`captive_restart.log`); `hs.Captive` refuses a
-surge of 0 or less."""
+from hydrosandbox.solver.reference.step import CAPTIVE_SOLVES, FlowSettings
 
 CAPTIVE_VALUES = 2
 """The last values of the packed output of a captive case: the residual of the solve and the

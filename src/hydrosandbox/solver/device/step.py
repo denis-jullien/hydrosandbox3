@@ -403,7 +403,8 @@ class DeviceCaptive:
     origin, `strip_force_n` (S, 3), the relative `residual` of the last run of the solve, the
     `health` texts (`PATCH_SIGN_LINE` when a gap of the patch has not the sign of the build,
     then `RESIDUAL_LINE` when the residual is not in the band after the last run; or none),
-    `solve_runs`: the count of runs of the solve (1 to `captive.CAPTIVE_SOLVES`, ruling P19),
+    `solve_runs`: the count of runs of the solve (1 to
+    `reference.step.CAPTIVE_SOLVES`, ruling P19),
     and the `fields`: the ring corners of the captive geometry (the aft corners of the layout),
     the circulation, the straight wake (S rings, one for each strip, with the circulation of
     its trailing-edge ring) and the patch triangles with an area; the section `drag` of the
@@ -836,7 +837,7 @@ class DeviceEngine:
         Refused: `nu` that is not (6,) (`InvalidDefinition`, owner `DeviceEngine.captive`), and
         a wake direction `-nu[:3]` that is not finite or zero (`InvalidGeometry`, the text of
         `kernels.straight_wake`). The solve runs again from its last circulation while the
-        residual is not in `RESIDUAL_BAND`, up to `captive.CAPTIVE_SOLVES` runs
+        residual is not in `RESIDUAL_BAND`, up to `reference.step.CAPTIVE_SOLVES` runs
         (`captive.run_captive`). The health has `PATCH_SIGN_LINE` when the sign flag of the
         patch is set, and `RESIDUAL_LINE` when the last residual is above `RESIDUAL_BAND` or
         not a number. A step that is pending gives `RuntimeError` (module docstring)."""

@@ -114,12 +114,28 @@ from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
 from hydrosandbox.solver.hinge import FlapTables, flap_section_moments, flap_tables, hinge_notes
 from hydrosandbox.solver.layout import Geometry, Layout, layout
-from hydrosandbox.solver.lift_tables import StripLift, read_factors, strip_lift
+from hydrosandbox.solver.lift_tables import (
+    StripLift,
+    coupling_pass,
+    lattice_cl,
+    read_factors,
+    strip_lift,
+)
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
-from hydrosandbox.solver.reference.kernels import ring_lift, solve_steady
+from hydrosandbox.solver.reference.kernels import (
+    kinematic_normal,
+    ring_lift,
+    solve_steady,
+    steady_matrix,
+)
 from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads, segment_middles
-from hydrosandbox.solver.reference.step import FlowSettings, onset_of_body, straight_step_wake
+from hydrosandbox.solver.reference.step import (
+    CAPTIVE_SOLVES,
+    FlowSettings,
+    onset_of_body,
+    straight_step_wake,
+)
 from hydrosandbox.solver.reference.wake import StepWake
 from hydrosandbox.solver.table_jobs import kept_solve
 from hydrosandbox.store import Store
@@ -302,7 +318,9 @@ class CaptiveSolve(NamedTuple):
     solve (design 19.25, decision 4), its rings start at `junction.lead`; `junction`: the wake
     geometry of the junctions (design 19.23, rule E), the same as `wake.junction`; `drag`: the
     section drag of the strips (`reference.drag.section_drag`) when the solve got tables, else
-    None."""
+    None. With part B of the lift corrections (`StripLift.mode` `"coupled"`):
+    `lift_incidence` (S,), the sum of the corrections of each strip (rad), and `lift_residual`,
+    the largest `|cl_t - cl_l|` after the last solve; else zeros and 0.0."""
 
     geometry: Geometry
     gamma: NDArray[np.float64]
@@ -310,6 +328,8 @@ class CaptiveSolve(NamedTuple):
     loads: Loads
     junction: JunctionWake
     drag: StripDrag | None
+    lift_incidence: NDArray[np.float64]
+    lift_residual: float
 
 
 def captive_solve(
@@ -347,22 +367,53 @@ def captive_solve(
     With a record (and `tables`) the solve applies part A of the lift corrections
     (lift-corrections design 6.2): the factors of each strip at the speed of the same
     `strip_onset` (`lift_tables.read_factors`), their `RingLift` (`kernels.ring_lift`) on the
-    right side of `solve_steady`. With None no function of part A is called."""
+    right side of `solve_steady`. With None no function of part A is called.
+
+    Part B (`lift.mode` `"coupled"`, lift-corrections design 6.3; ruling R4 of its plan): a
+    captive case starts the correction at 0 and solves `CAPTIVE_SOLVES` times in all with one
+    matrix: the solve of part A, then `CAPTIVE_SOLVES - 1` passes of `lift_tables.coupling_pass`
+    (its `d_alpha` added to the incidence of each strip, then a solve). A last `coupling_pass`
+    on the last circulation gives `lift_residual`; its `d_alpha` is not used. The count is fixed
+    (no early stop at the band), so the Warp engine runs the same passes: one pass after each of
+    its `CAPTIVE_SOLVES` runs of the solve, the last one for the residual only. A circulation
+    that is not a number stops the passes (the engine gives `CAPTIVE_FAULT`)."""
     geometry = lay.geometry(angles)
     onset_at = partial(onset_of_body, nu)
     junction = junction_wake(lay, geometry)
     factor = solve.wake_core
     wake = straight_step_wake(lay, geometry, junction, nu, STRAIGHT_WAKE_SPANS * span_m, factor)
     flap = np.array([float(angles.get(s, 0.0)) for s in lay.flap_signals])
-    ring = None
+    ring, factors, speed = None, None, None
+    incidence, residual = np.zeros(len(lay.te_ring)), 0.0
     if tables is not None and lift is not None:
         strip_onset = onset_at(geometry.strip_point)
         speed = np.sqrt(np.sum(strip_onset * strip_onset, axis=1))
-        ring = ring_lift(lay, geometry, read_factors(lift, speed, lay.strip_chord_m), speed, flap)
-    gamma = solve_steady(
-        geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part,
-        lift=ring,
-    )
+        factors = read_factors(lift, speed, lay.strip_chord_m)
+        ring = ring_lift(lay, geometry, factors, speed, flap)
+    if (ring is not None and factors is not None and speed is not None and lift is not None
+            and lift.mode == "coupled"):
+        matrix = steady_matrix(geometry, lay.te_ring, wake, point_part=lay.ring_part)
+        right = -kinematic_normal(onset_at(geometry.collocation), geometry, ring)
+        gamma = np.linalg.solve(matrix, right)
+        chord = lay.strip_chord_m
+        strip_flap = np.append(flap, 0.0)[lay.strip_flap]
+        for _ in range(CAPTIVE_SOLVES - 1):
+            if not np.all(np.isfinite(gamma)):
+                break
+            d_alpha, _ = coupling_pass(lift, lattice_cl(gamma[lay.te_ring], speed, chord), speed,
+                                       chord, strip_flap, factors, incidence)
+            incidence = incidence + d_alpha
+            right = right - ring.scale * ring.speed_ms * d_alpha[lay.ring_strip]
+            gamma = np.linalg.solve(matrix, right)
+        if np.all(np.isfinite(gamma)):
+            _, difference = coupling_pass(lift, lattice_cl(gamma[lay.te_ring], speed, chord),
+                                          speed, chord, strip_flap, factors, incidence)
+            residual = float(np.max(np.abs(difference), initial=0.0))
+    else:
+        gamma = solve_steady(
+            geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part,
+            lift=ring,
+        )
     out = loads(
         lay, geometry, gamma, np.zeros_like(gamma), onset_at(segment_middles(geometry)), wake,
         gamma[lay.te_ring], solve.density_kgm3,
@@ -376,7 +427,7 @@ def captive_solve(
         with np.errstate(over="ignore", invalid="ignore"):
             drag = section_drag(lay, geometry, gamma, onset_at(geometry.strip_point), tables,
                                 flap, solve.density_kgm3)
-    return CaptiveSolve(geometry, gamma, wake, out, junction, drag)
+    return CaptiveSolve(geometry, gamma, wake, out, junction, drag, incidence, residual)
 
 
 def force_check_differences(

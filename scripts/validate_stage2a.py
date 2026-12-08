@@ -1984,8 +1984,8 @@ def engines_timing() -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
 
 def engine_settings() -> dict[str, Any]:
     """Item 14: the settings of the item (the constants of item 14, and `CAPTIVE_SOLVES` of the
-    device package for the page)."""
-    from hydrosandbox.solver.device.captive import CAPTIVE_SOLVES
+    engines for the page)."""
+    from hydrosandbox.solver.reference.step import CAPTIVE_SOLVES
 
     return {"captive_solves": CAPTIVE_SOLVES, "limit_speed_ms": BOAT_SPEED_MS,
             "tee_motion_ms": [_TEE_MOTION[q] for q in (hs.flight.surge, hs.flight.heave,

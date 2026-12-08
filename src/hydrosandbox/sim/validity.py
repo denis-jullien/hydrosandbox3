@@ -147,8 +147,10 @@ class DragCheck:
 
     - `"stall"`: the lift coefficient of a strip is outside the range of its table. The lift
       of the lattice has no stall: the lattice lift goes on, and only the drag is limited.
-      With the lift factors (part A, `lift` not `"lattice"`) the line says that the lift
-      factors have no stall.
+      With the lift factors (part A, `lift` `"factors"`) the line says that the lift
+      factors have no stall. With the table coupling (part B, `lift` `"coupled"`) the line says
+      that the lift follows the section table there (lift-corrections design 6.3: the line
+      stays and names B), and names the coupling.
     - `"reynolds"`: the Reynolds number of a strip is outside the axis of its table. With the
       lift factors the line says that the factors take their value at the limit too: part A
       reads them with the same Reynolds number and the same tables (lift-corrections design
@@ -184,6 +186,7 @@ class DragCheck:
         self._layout = lay
         self._tables = tables
         self._factors = lift != "lattice"
+        self._lift = lift
         self._local = np.empty(len(lay.strip_part), dtype=np.int64)
         for index in range(len(lay.part_names)):
             rows = np.flatnonzero(lay.strip_part == index)
@@ -262,10 +265,11 @@ class DragCheck:
         where = f"{event.part}, strip {strips}" if len(event.strips) == 1 else (
             f"{event.part}, strips {strips}")
         if event.kind == "stall":
-            no_stall = (
-                "the lift factors have no stall" if self._factors
-                else "the lift of the lattice has no stall"
-            )
+            no_stall = {
+                "lattice": "the lift of the lattice has no stall",
+                "factors": "the lift factors have no stall",
+                "coupled": "the lift follows the section table, lift coupled",
+            }[self._lift]
             return (
                 f"{where}: lift coefficient {event.value:.3g} is outside the range of the "
                 f"section table, limit {event.limit:.3g}; the drag takes its value at the limit; "

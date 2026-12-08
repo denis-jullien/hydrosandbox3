@@ -228,15 +228,26 @@ def read_cl(
     )
     y = np.clip(np.where(bad, 0.0, (r - branch.log_re0) / branch.dlog_re), 0, branch.n_re - 1)
     z = np.clip(np.where(bad, 0.0, (f - branch.flap0_rad) / branch.dflap_rad), 0, branch.n_flap - 1)
-    a0, a1, wa = node_cell(x, branch.n_alpha)
-    r0, r1, wr = node_cell(y, branch.n_re)
-    f0, f1, wf = node_cell(z, branch.n_flap)
-    out = np.zeros(a.shape)
+    out = _trilinear(branch.cl, x, y, z, (branch.n_flap, branch.n_re, branch.n_alpha))
+    return np.where(bad, np.nan, out)
+
+
+def _trilinear(
+    cl: NDArray[np.float64], x: NDArray[np.float64], y: NDArray[np.float64],
+    z: NDArray[np.float64], counts: tuple[int, int, int],
+) -> NDArray[np.float64]:
+    """The trilinear read of `cl (n_flap, n_re, n_alpha)` at the node positions `x` (incidence),
+    `y` (Reynolds) and `z` (flap), each clipped to its axis already. `counts`: the three node
+    counts `(n_flap, n_re, n_alpha)` of the table (a padded table can have more cells)."""
+    a0, a1, wa = node_cell(x, counts[2])
+    r0, r1, wr = node_cell(y, counts[1])
+    f0, f1, wf = node_cell(z, counts[0])
+    out = np.zeros(x.shape)
     for fi, wfi in ((f0, 1.0 - wf), (f1, wf)):
         for ri, wri in ((r0, 1.0 - wr), (r1, wr)):
             for ai, wai in ((a0, 1.0 - wa), (a1, wa)):
-                out += wfi * wri * wai * branch.cl[fi, ri, ai]
-    return np.where(bad, np.nan, out)
+                out += wfi * wri * wai * cl[fi, ri, ai]
+    return out
 
 
 def _strip_frames(lay: Layout) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
@@ -528,3 +539,114 @@ def read_factors(
         incidence_rad=lift.alpha_0p - alpha_0v,
         clamped=clamped,
     )
+
+
+COUPLING_RELAXATION: Final = 1.0
+"""`omega` of part B (lift-corrections design 6.3): the part of the lift difference that one
+pass corrects. 1 in attached flow: the alpha method needs no relaxation. The plan may change it
+only to a value in 0.1 to 0.3, measured past stall (`kontogiannis2021` §III.D), by a ruling."""
+
+COUPLING_BAND: Final = 0.005
+"""The residual band of part B in the lift coefficient (decision D5): a step or a captive case
+whose residual is above it gets the health line `coupling_line`."""
+
+
+def coupling_line(residual: float) -> str:
+    """The health line of a step or a captive case whose part B residual is above
+    `COUPLING_BAND` (part B did not converge)."""
+    return f"lift coupling: residual {residual:.4f} above {COUPLING_BAND:g} in cl"
+
+
+def lattice_cl(
+    shed: ArrayLike, speed_ms: ArrayLike, chord_m: ArrayLike
+) -> NDArray[np.float64]:
+    """The lift coefficient of each strip of the lattice, `2 Gamma / (|V| c)`
+    (`alvarez2024a` §II.D.3), as the drag read makes it (`reference.drag.section_drag`):
+    `shed` (S,) the circulation of the trailing-edge ring of each strip, `speed_ms` (S,) the
+    speed of the strip onset, `chord_m` (S,) the strip chord. Positive for a lift toward the
+    upper side (the side of the ring normals), as the `cl` of a table. 0 where the speed is 0 (no
+    division)."""
+    shed = np.asarray(shed, dtype=np.float64)
+    speed = np.asarray(speed_ms, dtype=np.float64)
+    chord = np.asarray(chord_m, dtype=np.float64)
+    moving = speed > 0.0
+    return np.where(moving, 2.0 * shed / (np.where(moving, speed, 1.0) * chord), 0.0)
+
+
+def table_cl(
+    lift: StripLift, alpha_rad: NDArray[np.float64], log_re: NDArray[np.float64],
+    flap_rad: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """The lift coefficient of the tables of each strip, `cl_v(alpha, Re, delta)` (design 6.1),
+    at the incidence `alpha_rad`, `log10` of the Reynolds number `log_re` and the flap angle
+    `flap_rad` (S,) each: the read of `read_cl` (trilinear, clamped at each axis end) in each of
+    the two tables of the strip, mixed linearly with `strip_mix`. A position that is not a number
+    gives NaN, as `read_cl`."""
+    bad = np.isnan(alpha_rad) | np.isnan(log_re) | np.isnan(flap_rad)
+    alpha_rad, log_re, flap_rad = (np.where(bad, 0.0, v) for v in (alpha_rad, log_re, flap_rad))
+    count = lift.strip_mix.size
+    values = np.zeros((2, count))
+    for column in range(2):
+        tables = lift.strip_table[:, column]
+        for table in np.unique(tables):
+            rows = tables == table
+            counts = (int(lift.n_flap[table]), int(lift.n_re[table]), int(lift.n_alpha[table]))
+            x = np.clip((alpha_rad[rows] - lift.alpha0_rad[table]) / lift.dalpha_rad[table],
+                        0, counts[2] - 1)
+            y = np.clip((log_re[rows] - lift.log_re0[table]) / lift.dlog_re[table],
+                        0, counts[1] - 1)
+            z = np.clip((flap_rad[rows] - lift.flap0_rad[table]) / lift.dflap_rad[table],
+                        0, counts[0] - 1)
+            values[column, rows] = _trilinear(lift.cl[table], x, y, z, counts)
+    return np.where(bad, np.nan, (1.0 - lift.strip_mix) * values[0] + lift.strip_mix * values[1])
+
+
+def coupling_pass(
+    lift: StripLift,
+    cl_l: ArrayLike,
+    speed_ms: ArrayLike,
+    chord_m: ArrayLike,
+    flap_rad: ArrayLike,
+    factors: StripFactors,
+    incidence_rad: ArrayLike,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """One pass of part B (lift-corrections design 6.3, steps 2 to 4) for each strip: the
+    correction `d_alpha` (S,, rad) and the difference `cl_t - cl_l` (S,).
+
+    Inputs (S,) each: `cl_l` the lift coefficient of the lattice (`lattice_cl`), `speed_ms`
+    the speed of the strip onset and `chord_m` the strip chord (the Reynolds number of the
+    factors), `flap_rad` the flap angle of the strip (0 with no flap), `factors` the factors of
+    part A of the same step (`read_factors` at the same speed), `incidence_rad` the sum `D` of
+    the corrections of part B that the solve of `cl_l` had (`FlowState.lift_incidence` plus the
+    passes of the step before this one).
+
+    Rule (the alpha method, `kontogiannis2021` eq. 8 and 9, with the viscous line of 6.1 in
+    place of the linear slope):
+
+    1. The viscous line of the strip at its Reynolds number, from the factors: `a_v = 2 pi f_s`,
+       `alpha_0v = alpha_0p - factors.incidence_rad`, `tau_v delta = f_d tau_p delta` (0 for a
+       strip with no flap). These are the values that `read_factors` mixes.
+    2. The effective incidence `alpha_e = cl_l / a_v + alpha_0v - tau_v delta - D`: the
+       incidence at which the strip of part A with no correction of part B gives `cl_l`.
+    3. `cl_t = table_cl(alpha_e, Re, delta)`.
+    4. `d_alpha = COUPLING_RELAXATION (cl_t - cl_l) / a_v`.
+
+    The term `- D` is `- delta alpha` of `kontogiannis2021` eq. 9. Design 6.3 step 2 prints
+    `alpha_e` with no `- D`; then the fixed point is where the table meets its own viscous line,
+    not `cl_v` at the incidence of the strip (test `test_one_pass_closes_a_2d_strip`). With
+    `- D` a 2-D strip closes in one pass with `omega = 1`.
+
+    A speed of 0 gives `cl_l` 0 (`lattice_cl`) and the lowest Reynolds node: no division by 0.
+    """
+    cl_l = np.asarray(cl_l, dtype=np.float64)
+    speed = np.asarray(speed_ms, dtype=np.float64)
+    chord = np.asarray(chord_m, dtype=np.float64)
+    flap = np.asarray(flap_rad, dtype=np.float64)
+    a_v = 2.0 * math.pi * factors.f_s
+    alpha_0v = lift.alpha_0p - factors.incidence_rad
+    flapped = ~np.isnan(lift.tau_p)
+    tau_delta = np.where(flapped, factors.f_d * np.where(flapped, lift.tau_p, 0.0) * flap, 0.0)
+    alpha_e = cl_l / a_v + alpha_0v - tau_delta - np.asarray(incidence_rad, dtype=np.float64)
+    log_re = np.log10(np.maximum(np.abs(speed) * chord / lift.viscosity_m2s, 1e-300))
+    difference = table_cl(lift, alpha_e, log_re, flap) - cl_l
+    return COUPLING_RELAXATION * difference / a_v, difference

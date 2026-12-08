@@ -56,7 +56,7 @@ from hydrosandbox.sim.simulator import (
 )
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Layout
-from hydrosandbox.solver.lift_tables import StripLift
+from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripLift, coupling_line
 from hydrosandbox.solver.reference.drag import strip_drag_moments
 from hydrosandbox.solver.reference.loads import strip_moments
 from hydrosandbox.solver.reference.march import MarchInput, march
@@ -219,23 +219,29 @@ class ReferenceEngine:
         """The steady solve of the body velocities `nu` (6,) at `angles`
         (`simulator.captive_solve`, with the section tables and the lift tables of the
         settings). A circulation that is not
-        a number gives the line `CAPTIVE_FAULT` (the loads are then not a number)."""
+        a number gives the line `CAPTIVE_FAULT` (the loads are then not a number). With part B
+        of the lift corrections, a residual above `COUPLING_BAND` gives `coupling_line`."""
         lay = self._layout
         start = time.perf_counter()
-        geometry, gamma, wake, out, junction, drag = captive_solve(
+        solved = captive_solve(
             lay, self._solve, nu, angles, self._span_m, tables=self._settings.tables,
             lift=self._settings.lift,
         )
         elapsed = time.perf_counter() - start
+        geometry, gamma, out, junction, drag = (
+            solved.geometry, solved.gamma, solved.loads, solved.junction, solved.drag)
+        health: tuple[str, ...] = () if np.all(np.isfinite(gamma)) else (CAPTIVE_FAULT,)
+        if solved.lift_residual > COUPLING_BAND:
+            health = (coupling_line(solved.lift_residual), *health)
         return EngineRun(
             time_s=None,
             part_wrench=out.part_wrench,
             strip_force_n=out.strip_force_n,
-            health=() if np.all(np.isfinite(gamma)) else (CAPTIVE_FAULT,),
+            health=health,
             step_time_s=elapsed,
             corners=geometry.corners,
             gamma=gamma,
-            wake_corners=wake.corners,
+            wake_corners=solved.wake.corners,
             wake_gamma=gamma[lay.te_ring],
             patch_corners=junction.patch_corners,
             patch_gamma=gamma[lay.te_ring[junction.patch_strip]],

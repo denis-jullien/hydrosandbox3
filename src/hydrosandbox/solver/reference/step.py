@@ -26,7 +26,16 @@ One step has seven phases, in this order (the phase table of `reference/__init__
    `Layout.geometry` makes them.
 4. `right_side`: `-(onset + wake velocity) . n` (`katz1991` Eq. 13.145); with a `RingLift`,
    the kinematic part of `kernels.kinematic_normal`.
-5. `solve`: `kernels.solve`, `gamma = inverse @ right side`.
+5. `solve`: `kernels.solve`, `gamma = inverse @ right side`. With part B of the lift
+   corrections (`StripLift.mode` `"coupled"`, lift-corrections design 6.3): the solve of
+   part A has the incidence `state.lift_incidence` added to the added incidence of each strip;
+   then `StripLift.passes` passes, each: `lift_tables.coupling_pass` on the circulation of the
+   last solve, its `d_alpha` added to the incidence of the strip (the right side changes by
+   `-scale * speed_ms * d_alpha` at each ring of the strip), and a solve again with the same
+   inverse. A last `coupling_pass` on the last circulation gives the residual of the step
+   (`StepOutput.lift_residual`; its `d_alpha` is not used). Above `COUPLING_BAND` the health
+   gets `coupling_line`. The sum of the corrections is `FlowState.lift_incidence` of the next
+   step. The count of passes is fixed (no early stop), as in the Warp graph.
 6. `loads`: `loads.loads`, with `gamma_rate` as a backward difference (`walree1999` eq. 4.69),
    and the junctions of the step. With `FlowSettings.tables`, also the section drag of the
    strips (`drag.section_drag`, design 19.36) with the onset of the strips (below).
@@ -112,11 +121,19 @@ from numpy.typing import NDArray
 
 from hydrosandbox._checks import check_positive, check_real, refused
 from hydrosandbox._site import caller_site
+from hydrosandbox.errors import MissingKeys
 from hydrosandbox.handles import Signal
 from hydrosandbox.mesh.solve import TE_FRACTION_RANGE, check_free_wake, check_wake_core
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Geometry, Layout
-from hydrosandbox.solver.lift_tables import StripLift, read_factors
+from hydrosandbox.solver.lift_tables import (
+    COUPLING_BAND,
+    StripLift,
+    coupling_line,
+    coupling_pass,
+    lattice_cl,
+    read_factors,
+)
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
@@ -138,6 +155,28 @@ from hydrosandbox.solver.reference.wake import StepWake, check_point_part
 
 NO_FORWARD_MOTION = "no forward motion, no wake shed"
 """The health text of a step with `nu[0] <= 0`."""
+
+CAPTIVE_SOLVES = 4
+"""The largest count of runs of the solve (`solve.ITERATIONS` iterations each) in a captive case
+(ruling P19). A numerical choice with no source: two times the measured need. When the flow is
+less than about 90 degrees from the straight run of each part (the joint angle of the part
+counted with its sign), 2 runs are enough on the boat and the MiniPOC up to a beam flow of the
+craft with no joint angle and for a pure heave (on the host in fp32:
+`controller/captive_restart.log` of the run records of plan 2026-11-24-stage2b-warp-engine; on
+the device: `tests/solver/device/test_captive.py`, `FAR`). The boat at 6 m/s with the aft yaw
+joint (ruling P25, `controller/limit_probe.log`; record item 14 gives the count of runs of each
+case): with +0.35 rad it is in band up to a signed angle of 91.1 degrees and not at 95.1; with
++0.2 rad in band at 91.5 and not at 96.5; with -0.35 rad each leeway up to 89 degrees is in
+band. Past the limit the 4 runs do not bring the residual into the band and the case gets the
+residual line; the reference gives the same wrong loads there (at 95.1 degrees the largest part
+force of the two engines is the same to 4 digits, 5.865e4 N). The simulator gives its own
+health line for a flow more than 90 degrees from the chord of a part, on the two engines
+(`sim.validity`, design 19.29). At the level of the GPU engine a reverse surge (120 and 180
+degrees) does not converge (`captive_restart.log`); `hs.Captive` refuses a surge of 0 or less.
+
+The same count sets the passes of part B of the lift corrections in a captive case on the two
+engines (`simulator.captive_solve`, ruling R4 of the lift-corrections plan). It is here, in a
+module that does not import Warp, so that the reference engine reads it with no Warp."""
 
 
 @dataclass(frozen=True)
@@ -253,6 +292,10 @@ class FlowState:
       its key, the joint angles, the aft-corner offsets (S, 2, 3) and the `wake_core` of the
       step that made it. A step with another key makes the matrix and the inverse again.
     - `no_wake_said`: True when the health text "no wake" was given for this state.
+    - `lift_incidence` (S,): the sum of the corrections `d_alpha` (rad) of part B of the lift
+      corrections of each strip after the last step done (lift-corrections design 6.3, "the
+      correction is a state of the march"); zeros at the start. Only a step with part B
+      (`StripLift.mode` `"coupled"`) reads and changes it.
 
     `step` writes the state only when a step is done, and puts new arrays in it: it does not
     write an array of the state in place. The arrays are read-only.
@@ -276,6 +319,7 @@ class FlowState:
     inverse: NDArray[np.float64] | None
     inverse_key: tuple[NDArray[np.float64], NDArray[np.float64], float] | None
     no_wake_said: bool
+    lift_incidence: NDArray[np.float64]
 
     @classmethod
     def start(cls, layout: Layout) -> FlowState:
@@ -292,6 +336,7 @@ class FlowState:
             inverse=None,
             inverse_key=None,
             no_wake_said=False,
+            lift_incidence=_frozen(np.zeros(strips)),
         )
 
     def copy(self) -> FlowState:
@@ -312,17 +357,19 @@ class FlowState:
                       self.inverse_key[2])
             ),
             no_wake_said=self.no_wake_said,
+            lift_incidence=_copied(self.lift_incidence),
         )
 
     def host_form(self) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
         """The state as host arrays and a plain record (a kept trim): each array
         of the state (`moved` as `moved_<field>` of `Geometry`; the inverse key as
-        `inverse_joints`, `inverse_offset` and `inverse_core`, its `wake_core`), and the record
+        `inverse_joints`, `inverse_offset` and `inverse_core`, its `wake_core`; also
+        `lift_incidence`), and the record
         `steps_done`, `no_wake_said` and a flag for each part that can be None (`lead`,
         `moved`, `inverse`). No copy is made: the arrays of a state are read-only."""
         arrays: dict[str, NDArray[Any]] = {
             "wake_rows": self.wake_rows, "wake_row_gamma": self.wake_row_gamma,
-            "gamma": self.gamma, "flap": self.flap,
+            "gamma": self.gamma, "flap": self.flap, "lift_incidence": self.lift_incidence,
         }
         if self.lead is not None:
             arrays["lead"] = self.lead
@@ -343,7 +390,16 @@ class FlowState:
                        ) -> FlowState:
         """A new state from the arrays and the record of `host_form`, with the same bits: a
         read-only copy of each array. A step of it gives the bits of a step of the state that
-        was kept (also the stored inverse, so the matrix is not made again)."""
+        was kept (also the stored inverse, so the matrix is not made again).
+
+        A host form with no `lift_incidence` (a state kept before part B of the lift corrections)
+        is refused (`MissingKeys`, with the name): its correction is not known."""
+        if "lift_incidence" not in arrays:
+            raise MissingKeys(
+                "FlowState.from_host_form: saved state has no lift_incidence (a state kept "
+                "before part B of the lift corrections); make the state again",
+                data={"keys": ["lift_incidence"]},
+            )
         moved = None
         if record["moved"]:
             moved = Geometry(**{item.name: _copied(np.asarray(arrays[f"moved_{item.name}"]))
@@ -365,6 +421,7 @@ class FlowState:
             inverse=inverse,
             inverse_key=key,
             no_wake_said=bool(record["no_wake_said"]),
+            lift_incidence=_copied(np.asarray(arrays["lift_incidence"])),
         )
 
 
@@ -382,6 +439,9 @@ class StepOutput:
     - `health`: the health texts of the step, with no step number.
     - `drag`: the section drag of the strips (`drag.section_drag`) with `FlowSettings.tables`,
       else None.
+    - `lift_residual`: the residual of part B of the lift corrections, the largest
+      `|cl_t - cl_l|` of the strips after the last pass (module docstring, phase `solve`);
+      0.0 with no part B.
 
     The arrays are read-only. `gamma` and `wake_gamma` can be arrays of the state;
     `patch_gamma` is a copy.
@@ -396,6 +456,7 @@ class StepOutput:
     patch_gamma: NDArray[np.float64]
     health: tuple[str, ...]
     drag: StripDrag | None
+    lift_residual: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -731,7 +792,7 @@ def step(
     When the loads and the moved nodes are finite, the step writes `state`: `steps_done + 1`,
     the wake rows of the step (after `wake_free`) and their circulation, `gamma`, `lead` (after
     `wake_free`), `moved`, `flap`, the inverse and its key when the step made them again,
-    `no_wake_said`. Then it
+    `no_wake_said`, `lift_incidence` (with part B). Then it
     returns `StepOutput`.
 
     The stored inverse is used again when the joint angles, the aft-corner offsets and
@@ -770,7 +831,8 @@ def step(
             moved.seg_start + moved.seg_end - last.seg_start - last.seg_end
         ) / (2.0 * dt_s)
         flap_rate = (flap - state.flap) / dt_s
-    strip_onset, lift = None, None
+    strip_onset, lift, factors, speed = None, None, None, None
+    coupled = settings.lift is not None and settings.lift.mode == "coupled"
     if settings.tables is not None:
         # The onset of the strips (module docstring): body onset, gust, minus the joint motion.
         strip_velocity = (
@@ -782,7 +844,13 @@ def step(
             # Part A: the factors at the speed of the drag read, once per step.
             speed = np.sqrt(np.sum(strip_onset * strip_onset, axis=1))
             factors = read_factors(settings.lift, speed, layout.strip_chord_m)
-            lift = ring_lift(layout, moved, factors, speed, flap)
+            # Part B: the solve of part A starts from the corrections of the last step.
+            start = (
+                dataclasses.replace(
+                    factors, incidence_rad=factors.incidence_rad + state.lift_incidence)
+                if coupled else factors
+            )
+            lift = ring_lift(layout, moved, start, speed, flap)
     onset = collocation_onset(
         moved,
         onset_at(moved.collocation),
@@ -823,6 +891,25 @@ def step(
     gamma = solve(inverse, right)
     if _not_finite(gamma):
         return StepFault(time_s, (*health, "fault, not a number in gamma"))
+    incidence, residual = state.lift_incidence, 0.0
+    if (coupled and settings.lift is not None and lift is not None and factors is not None
+            and speed is not None):
+        # Part B (module docstring, phase `solve`): a fixed count of passes.
+        chord = layout.strip_chord_m
+        strip_flap = np.append(flap, 0.0)[layout.strip_flap]
+        for _ in range(settings.lift.passes):
+            d_alpha, _ = coupling_pass(settings.lift, lattice_cl(gamma[te_ring], speed, chord),
+                                       speed, chord, strip_flap, factors, incidence)
+            incidence = incidence + d_alpha
+            right = right - lift.scale * lift.speed_ms * d_alpha[layout.ring_strip]
+            gamma = solve(inverse, right)
+            if _not_finite(gamma):
+                return StepFault(time_s, (*health, "fault, not a number in gamma"))
+        _, difference = coupling_pass(settings.lift, lattice_cl(gamma[te_ring], speed, chord),
+                                      speed, chord, strip_flap, factors, incidence)
+        residual = float(np.max(np.abs(difference), initial=0.0))
+        if residual > COUPLING_BAND:
+            health.append(coupling_line(residual))
 
     # 6. loads
     gamma_rate = np.zeros_like(gamma) if state.steps_done == 0 else (gamma - state.gamma) / dt_s
@@ -865,6 +952,7 @@ def step(
     state.inverse = _frozen(inverse)
     state.inverse_key = (_frozen(key[0]), _frozen(key[1]), key[2])
     state.no_wake_said = phase.no_wake_said
+    state.lift_incidence = _frozen(incidence)
     return StepOutput(
         time_s=time_s,
         gamma=gamma,
@@ -875,4 +963,5 @@ def step(
         patch_gamma=_frozen(gamma[te_ring[phase.junction.patch_strip]]),
         health=tuple(health),
         drag=drag,
+        lift_residual=residual,
     )

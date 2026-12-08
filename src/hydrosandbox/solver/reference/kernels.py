@@ -651,6 +651,22 @@ def solve_steady(
 
     The patch of a junction (design 19.23, rule E): the triangles of `wake.junction` go into
     the matrix with `add_patch`, with the core radii `wake.patch_core_m`."""
+    matrix = steady_matrix(geometry, te_ring, wake, point_part=point_part)
+    right = -kinematic_normal(np.asarray(onset, dtype=np.float64), geometry, lift)
+    return np.linalg.solve(matrix, right)
+
+
+def steady_matrix(
+    geometry: Geometry,
+    te_ring: ArrayLike,
+    wake: StepWake,
+    *,
+    point_part: ArrayLike | None = None,
+) -> NDArray[np.float64]:
+    """The matrix (R, R) of `solve_steady`: the bound rings, each wake ring of `wake` added to
+    the column of its trailing-edge ring, and the patch of the junction (`add_patch`). Part B
+    of the lift corrections solves it again with other right sides (`simulator.captive_solve`).
+    A wake with core radii and no `point_part` is refused (`InvalidGeometry`)."""
     check_point_part("solve_steady", wake, point_part)
     matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
     velocity = ring_velocity(
@@ -662,8 +678,7 @@ def solve_steady(
     # also for a repeated index (`+=` with a fancy index adds a repeated index only once).
     np.add.at(matrix.T, np.asarray(te_ring, dtype=np.int64), wake_normal.T)
     add_patch(matrix, geometry, te_ring, wake, point_part=point_part)
-    right = -kinematic_normal(np.asarray(onset, dtype=np.float64), geometry, lift)
-    return np.linalg.solve(matrix, right)
+    return matrix
 
 
 @dataclass(frozen=True, eq=False)

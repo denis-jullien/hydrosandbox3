@@ -67,10 +67,13 @@ from hydrosandbox.sim.appendages import (
 )
 from hydrosandbox.sim.linear import LinearModel, linear_model
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
-from hydrosandbox.sim.simulator import CaptiveSolve, captive_solve, largest_span_m
-from hydrosandbox.solver.drag_tables import StripTables, strip_tables
-from hydrosandbox.solver.layout import Layout, layout
+from hydrosandbox.sim.simulator import captive_solve, largest_span_m
+from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
+from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.lift_tables import StripLift, strip_lift
+from hydrosandbox.solver.reference.junction import JunctionWake
+from hydrosandbox.solver.reference.loads import Loads
+from hydrosandbox.solver.reference.wake import StepWake
 from tests.built_crafts import typed_project, typed_tables
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -280,9 +283,23 @@ def layout_signals(craft: Craft, lay: Layout) -> dict[str, tuple[str, ...]]:
             "flap_signals": tuple(names[signal] for signal in lay.flap_signals)}
 
 
+class Captive(NamedTuple):
+    """The fields of a captive solve that the baseline records (`simulator.CaptiveSolve` of
+    before part B of the lift corrections). The fields of part B (`lift_incidence`,
+    `lift_residual`) are not recorded: no craft of the baseline uses `lift="coupled"`, so they
+    are zeros and 0.0, and a new key would change the key list of each craft."""
+
+    geometry: Geometry
+    gamma: NDArray[np.float64]
+    wake: StepWake
+    loads: Loads
+    junction: JunctionWake
+    drag: StripDrag | None
+
+
 def captive(lay: Layout, nu: NDArray[np.float64], strips: StripTables | None = None,
             angles: Mapping[Signal, float] | None = None, lift: StripLift | None = None
-            ) -> CaptiveSolve:
+            ) -> Captive:
     """One captive solve of the reference engine at the body velocity `nu` with the joint and
     flap angles `angles` (None: zero angles), with the strip tables `strips` or none, and the
     lift tables `lift` (`strip_lift_of`, part A of the lift corrections) or none: the call of
@@ -290,7 +307,9 @@ def captive(lay: Layout, nu: NDArray[np.float64], strips: StripTables | None = N
     options: dict[str, Any] = {} if strips is None else {"tables": strips, "lift": lift}
     given: Mapping[Signal, float] = {} if angles is None else angles
     solve = hs.Solve(dt_s=DT_S, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
-    return captive_solve(lay, solve, nu, given, largest_span_m(lay), **options)
+    solved = captive_solve(lay, solve, nu, given, largest_span_m(lay), **options)
+    return Captive(solved.geometry, solved.gamma, solved.wake, solved.loads, solved.junction,
+                   solved.drag)
 
 
 def appendage_loads_of(craft: Craft, made: hs.Mesh, lay: Layout, nu: Sequence[float],
