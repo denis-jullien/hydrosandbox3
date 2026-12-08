@@ -16,6 +16,7 @@ import warp as wp
 from hydrosandbox.solver.device.arrays import floats, ints
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.free import FreeWake, free_wake, launch_free, launch_wake_fault
+from hydrosandbox.solver.device.segments import WakeSegments, wake_segments
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.free_wake import (
     bound_node_core,
@@ -62,6 +63,7 @@ class FreeRun:
     case: StepArrays
     run: PatchRun
     wake: Any
+    segments: WakeSegments
     gamma: Any
     free: FreeWake
     rows: np.ndarray
@@ -80,8 +82,8 @@ class FreeRun:
         """`reset`, then `launch_free` with `free_wake_m`."""
         self.reset()
         launch_free(self.run.dl, self.run.form, self.free, self.run.inputs, self.run.geometry,
-                    self.run.patch, self.wake, self.gamma, free_wake_m, self.settings.wake_core,
-                    gpu)
+                    self.run.patch, self.wake, self.segments, self.gamma, free_wake_m,
+                    self.settings.wake_core, gpu)
 
     def existing(self) -> np.ndarray:
         """The device indices of the nodes that exist, in the order of the reference node list
@@ -135,8 +137,10 @@ def free_run(gpu, name: str, wake_core: float | None = None) -> FreeRun:
     core[: len(phase.wake.core_m)] = phase.wake.core_m
     wake.core.assign(np.asarray(core, dtype=np.float32))
     free = free_wake(lay, run.dl, capacity, gpu)
+    segments = wake_segments(lay.strip_line, lay.strip_part, capacity, gpu)
     return FreeRun(name=name, lay=lay, settings=settings, case=case, run=run, wake=wake,
-                   gamma=floats(case.gamma, gpu), free=free, rows=rows, lead=lead)
+                   segments=segments, gamma=floats(case.gamma, gpu), free=free, rows=rows,
+                   lead=lead)
 
 
 def reference_weights(found: FreeRun, free_wake_m: float) -> tuple[np.ndarray, np.ndarray]:
@@ -250,8 +254,8 @@ def test_a_node_at_the_limit_has_the_weight_0_and_a_node_at_the_end_of_the_ramp_
         corners[strips + line_strip[line], line_side[line], 0] = x
     found.wake.corners.assign(corners)
     launch_free(found.run.dl, found.run.form, free, found.run.inputs, found.run.geometry,
-                found.run.patch, found.wake, found.gamma, free_wake_m, found.settings.wake_core,
-                gpu)
+                found.run.patch, found.wake, found.segments, found.gamma, free_wake_m,
+                found.settings.wake_core, gpu)
     weight = free.weight.numpy()
     got = [float(weight[free.lines + line]) for line in range(len(wanted))]
     assert got[0] == 0.0 and got[1] == 0.0, got                 # `low` and the value below it
@@ -274,8 +278,8 @@ def test_a_node_with_x_nan_has_the_weight_0_and_is_not_active(gpu, free_wake_m):
     corners[strips + line_strip[0], line_side[0], 0] = np.nan          # node (1, 0)
     found.wake.corners.assign(corners)
     launch_free(found.run.dl, found.run.form, free, found.run.inputs, found.run.geometry,
-                found.run.patch, found.wake, found.gamma, free_wake_m, found.settings.wake_core,
-                gpu)
+                found.run.patch, found.wake, found.segments, found.gamma, free_wake_m,
+                found.settings.wake_core, gpu)
     node = free.lines
     assert np.isnan(free.points.numpy()[node, 0])
     assert free.weight.numpy()[node] == 0.0
@@ -554,7 +558,7 @@ def test_launch_free_refuses_a_free_wake_of_another_ring_count(gpu):
         found.free, bound_core=wp.zeros(run.dl.rings + 1, dtype=wp.vec4, device=gpu))
     with pytest.raises(ValueError, match="bound rings"):
         launch_free(run.dl, run.form, other, run.inputs, run.geometry, run.patch, found.wake,
-                    found.gamma, 0.0, found.settings.wake_core, gpu)
+                    found.segments, found.gamma, 0.0, found.settings.wake_core, gpu)
 
 
 @pytest.mark.gpu

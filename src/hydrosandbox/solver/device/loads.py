@@ -12,9 +12,10 @@
    else the radii are 0 (no core).
 2. The velocity at the segment middles: the onset of the body (`StepGeometry.middle_onset`),
    plus the bound rings (with the junction core and the own segments of ruling P9), plus all
-   K * S rings of the wake buffer with their core radii (ruling P1: a ring that is not live
-   gives 0), plus the patch triangles (`junction.launch_patch_velocity`), minus the velocity of
-   the middle from the motion of its group (`StepGeometry.middle_velocity`).
+   K * S rings of the wake buffer with their core radii, by segment
+   (`velocity.launch_wake_induced`; ruling P1: a ring that is not live gives 0), plus the
+   patch triangles (`junction.launch_patch_velocity`), minus the velocity of the middle from
+   the motion of its group (`StepGeometry.middle_velocity`).
 3. The force of each bound segment, `density * velocity x (net * (end - start))`, with the net
    circulation `gamma[seg_plus] - gamma[seg_minus]` plus the patch weights times the
    circulation of the trailing-edge ring of the patched strip; the unsteady force of each
@@ -62,7 +63,13 @@ from hydrosandbox.solver.device._loads_kernels import (
 from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.junction import PatchForm, StepPatch, launch_patch_velocity
-from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_induced, partial_sums
+from hydrosandbox.solver.device.segments import WakeSegments
+from hydrosandbox.solver.device.velocity import (
+    NO_POINT_CORE,
+    launch_induced,
+    launch_wake_induced,
+    partial_sums,
+)
 from hydrosandbox.solver.device.wake import WakeBuffer
 
 
@@ -141,7 +148,7 @@ class StepLoads:
     `unsteady`, `ring_moment` (R,) vec3; `bound`, `induced` (M,) vec3 (the velocity of the
     bound rings; of the wake rings and the patch); `raw_core`, `ring_core` (R,) vec4 and
     `point_core` (M,) fp32 (the junction core radii); `partial` (M, `velocity.CHUNKS`) vec3
-    (the partial sums of `launch_induced`). `tables`: the index lists.
+    (the partial sums of `launch_induced` and `launch_wake_induced`). `tables`: the index lists.
     """
 
     velocity: wp.array
@@ -306,13 +313,15 @@ def step_loads(dl: DeviceLayout, form: PatchForm, device: Any) -> StepLoads:
 
 
 def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake: WakeBuffer,
-                 patch: StepPatch, gamma: wp.array, gamma_rate: wp.array, density_kgm3: float,
-                 junction_core: float, out: StepLoads, device: Any) -> None:
+                 segs: WakeSegments, patch: StepPatch, gamma: wp.array, gamma_rate: wp.array,
+                 density_kgm3: float, junction_core: float, out: StepLoads,
+                 device: Any) -> None:
     """The twin of `loads.loads` as `step.step` calls it (module docstring), into `out`.
 
     `geometry`: the step geometry (with the aft corners); `wake`: the wake rows of the step
-    (`wake.launch_wake`); `patch`: the patch of the step (`junction.launch_patch`); `gamma`,
-    `gamma_rate` (R,) fp32: the circulation and its rate; `density_kgm3`: the fluid density;
+    (`wake.launch_wake`) and `segs` their segments (`segments.wake_segments`); `patch`: the
+    patch of the step (`junction.launch_patch`); `gamma`, `gamma_rate` (R,) fp32: the
+    circulation and its rate; `density_kgm3`: the fluid density;
     `junction_core`: `delta_v` of the junction core (`hs.Solve.wake_core`; 0: no core), a
     finite number of 0 or more. 12 launches, and one more for the patch when the form has a
     triangle. `ValueError` on a shape that does not fit or a `junction_core` that is not a
@@ -351,8 +360,8 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
     launch_induced(middle, tables.point_part, out.point_core, geometry.corners, gamma,
                    out.ring_core, dl.ring_part, rings, out.bound, out.partial, device,
                    own_ring=dl.seg_own_ring, own_side=dl.seg_own_side)
-    launch_induced(middle, tables.point_part, tables.no_point_core, wake.corners, wake.gamma,
-                   wake.core, wake.part, wake.corners.shape[0], out.induced, out.partial, device)
+    launch_wake_induced(middle, tables.point_part, tables.no_point_core, wake, wake.core, segs,
+                        out.induced, out.partial, device)
     launch_patch_velocity(dl, form, patch, middle, tables.point_part, gamma, out.induced, device)
 
     # 3. The forces of the segments and of the rings.

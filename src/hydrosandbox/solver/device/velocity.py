@@ -10,6 +10,11 @@ into `CHUNKS` fixed chunks, one thread for each (point, chunk) sums its rings in
 into an array of partial sums, and a second launch adds the partial sums of each point in the
 order of the chunks. The order of each sum is fixed, so each run gives the same bits.
 
+`launch_wake_induced` is the same sum over the rings of a wake buffer, by segment (lever K1 of
+design 2026-12-07-step-time, `segments`): a line that two wake rings share is computed one time
+with the net circulation of the two rings. Each sum over the wake uses it; the sums over the
+bound rings use `launch_induced` (two bound rings can have two radii on their shared side).
+
 The own segments of a load point (ruling P9): at the segment middles against the bound rings,
 `launch_induced` gets `DeviceLayout.seg_own_ring` and `seg_own_side`, and the two ring segments
 on which a middle lies give nothing, by their index.
@@ -21,15 +26,26 @@ gives the measurement that sets it.
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import warp as wp
 
-from hydrosandbox.solver.device._velocity_kernels import induced_chunks, induced_total, influence
+from hydrosandbox.solver.device._velocity_kernels import (
+    induced_chunks,
+    induced_total,
+    influence,
+    wake_chunks,
+    wake_lines,
+)
 from hydrosandbox.solver.device.arrays import DeviceLayout
 from hydrosandbox.solver.device.geometry import StepGeometry
+from hydrosandbox.solver.device.segments import WakeSegments
 
-__all__ = ["CHUNKS", "NO_POINT_CORE", "launch_induced", "launch_matrix", "partial_sums"]
+if TYPE_CHECKING:
+    from hydrosandbox.solver.device.wake import WakeBuffer
+
+__all__ = ["CHUNKS", "NO_POINT_CORE", "launch_induced", "launch_matrix", "launch_wake_induced",
+           "partial_sums"]
 
 CHUNKS = 128
 """The count of chunks of the rings in `launch_induced` (one thread for each point and chunk).
@@ -89,8 +105,8 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
     `own_ring`, `own_side` (P, 2) int32, or None and None: the own segments of the points
     (ruling P9). Segment `own_side[i, n]` of ring `own_ring[i, n]` gives no velocity at point i;
     -1 and -1 for none. For the segment middles against the bound rings give
-    `DeviceLayout.seg_own_ring` and `seg_own_side`; for a sum over other rings (the wake, the
-    patch) or at other points give None (the kernel then gets NULL arrays: no allocation).
+    `DeviceLayout.seg_own_ring` and `seg_own_side`; at other points give None (the kernel then
+    gets NULL arrays: no allocation). The sums over the wake rings use `launch_wake_induced`.
 
     `active` (P,) int32, or None: a point with `active[i]` 0 gets the velocity 0, and its
     threads do no sum (the free nodes of design 19.31). With None (the kernel then gets a NULL
@@ -122,5 +138,66 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
     wp.launch(induced_chunks, dim=(size, CHUNKS), device=device,
               inputs=[points, point_part, point_core, own_ring, own_side, active, corners, gamma,
                       core, ring_part, count, chunk],
+              outputs=[partial])
+    wp.launch(induced_total, dim=size, device=device, inputs=[partial], outputs=[out])
+
+
+def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
+                        wake: WakeBuffer, core: wp.array, segs: WakeSegments, out: wp.array,
+                        partial: wp.array, device: Any, active: wp.array | None = None) -> None:
+    """The velocity at `points` (P,) vec3 of all K * S rings of `wake`, into `out` (P,) vec3,
+    by segment (`segments.WakeSegments` `segs`, made for the rows and strips of `wake`): the
+    sum of `launch_induced` over the wake rings, with each shared line one time.
+
+    Two launches and the total:
+    1. `wake_lines` (one thread for each segment) writes `segs.pair`: ring b when the two sides
+       of a merged pair are one line in the corners and radii of this sum (the same corners,
+       radii and part), else `-2 - b` (-1: a segment of one ring). A step with no shed
+       (`nu[0] <= 0`) keeps a row whose front is not on the aft line of the new row: that pair
+       is not one line.
+    2. `wake_chunks` (one thread for each chunk and point; 32 points in a warp): a pair on one
+       line is one segment with `gamma[a] - gamma[b]`; a pair that is not one line is its two
+       sides, each with its own circulation, corners and radius (side a, then side b). So the
+       sum is that of the rings for each state of the wake; only the last bits change.
+
+    `core` (K * S,) vec4: the radii of the rings (`wake.core`, or the radii at a free node of
+    `free.FreeWake.wake_core`). The core rule of a side is that of `launch_induced`: the radius
+    when `point_part` is not the part of its ring (`wake.part`), the smaller of it and
+    `point_core`. `partial` (P, `CHUNKS`) vec3: the partial sums (`partial_sums`). Chunk c
+    holds the segments `c * chunk` to `(c + 1) * chunk - 1`, with `chunk = ceil(M / CHUNKS)`;
+    then the total of each point in the order of the chunks, so each run gives the same bits.
+    `active` (P,) int32, or None: as `launch_induced`.
+
+    A side of a ring of a row that is not live has corners 0 and circulation 0: it gives 0.
+    The segment count M is a Python int of the build (no launch argument reads a device
+    value). `segs.pair` is written by each launch: one launch at a time for one table."""
+    site = "launch_wake_induced"
+    size = points.shape[0]
+    if segs.capacity != wake.capacity or segs.strips != wake.strips:
+        raise ValueError(f"{site}: the segments are of {segs.capacity} rows of {segs.strips} "
+                         f"strips, the buffer of {wake.capacity} rows of {wake.strips} strips")
+    if core.shape[0] != wake.corners.shape[0]:
+        raise ValueError(f"{site}: core has {core.shape[0]} values, not the "
+                         f"{wake.corners.shape[0]} rings of the buffer")
+    sized = [("point_part", point_part), ("point_core", point_core), ("out", out)]
+    if active is not None:
+        sized.append(("active", active))
+    for name, array in sized:
+        if array.shape[0] != size:
+            raise ValueError(f"{site}: {name} has {array.shape[0]} values, not the {size} "
+                             "points")
+    if partial.shape != (size, CHUNKS):
+        raise ValueError(f"{site}: partial has the shape {partial.shape}, not "
+                         f"{(size, CHUNKS)} (use partial_sums)")
+    count = segs.count
+    chunk = max(1, -(-count // CHUNKS))
+    # The flags "one line" come from the corners and radii that this sum reads, in the launch
+    # just before it: a flag of an earlier sum is never read.
+    wp.launch(wake_lines, dim=count, device=device,
+              inputs=[wake.corners, core, wake.part, segs.ring_a, segs.side_a, segs.ring_b],
+              outputs=[segs.pair])
+    wp.launch(wake_chunks, dim=(CHUNKS, size), device=device,
+              inputs=[points, point_part, point_core, active, wake.corners, wake.gamma, core,
+                      wake.part, segs.ring_a, segs.side_a, segs.pair, count, chunk],
               outputs=[partial])
     wp.launch(induced_total, dim=size, device=device, inputs=[partial], outputs=[out])

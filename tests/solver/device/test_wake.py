@@ -57,7 +57,7 @@ SEEN_STEPS = (1, 2, 30, 60)
 def right_side_of(gpu, run) -> np.ndarray:
     """`launch_right_side` with the wake and the geometry of `run` (R,)."""
     out = wp.zeros(run.dl.rings, dtype=wp.float32, device=gpu)
-    launch_right_side(run.dl, run.geometry, run.wake, out, run.scratch, gpu)
+    launch_right_side(run.dl, run.geometry, run.wake, run.segments, out, run.scratch, gpu)
     return out.numpy()
 
 

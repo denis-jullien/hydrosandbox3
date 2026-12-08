@@ -71,6 +71,7 @@ from hydrosandbox.solver.device.junction import (
     launch_patch_columns,
 )
 from hydrosandbox.solver.device.loads import StepLoads, launch_loads
+from hydrosandbox.solver.device.segments import WakeSegments, wake_segments
 from hydrosandbox.solver.device.solve import Solver, launch_solve, make_solver, steady_inverse
 from hydrosandbox.solver.device.velocity import launch_matrix
 from hydrosandbox.solver.device.wake import WakeBuffer, launch_straight_wake, wake_buffer
@@ -107,7 +108,8 @@ class CaptiveArrays:
     rings, S strips.
 
     - `solver`: the solver of task 5 with the steady inverse as the preconditioner.
-    - `wake`: a wake buffer of one row (S rings): the straight wake.
+    - `wake`: a wake buffer of one row (S rings): the straight wake; `segments`: its segment
+      table (`segments.wake_segments`).
     - `zeros` (R,) fp32: zeros, the start of the solve and the rate of the circulation.
     - `out` (`flags + CAPTIVE_VALUES`,) fp32: the packed output.
     - `flags`: the index of the residual in `out`: `parts * 6 + S * 6`, plus
@@ -117,6 +119,7 @@ class CaptiveArrays:
 
     solver: Solver
     wake: WakeBuffer
+    segments: WakeSegments
     zeros: wp.array
     out: wp.array
     flags: int
@@ -138,6 +141,7 @@ def captive_arrays(layout: Layout, settings: FlowSettings, length_m: float, dl: 
     return CaptiveArrays(
         solver=make_solver(steady_inverse(layout, settings, length), device),
         wake=wake_buffer(dl, 1, device),
+        segments=wake_segments(layout.strip_line, layout.strip_part, 1, device),
         zeros=wp.zeros(dl.rings, dtype=wp.float32, device=device),
         out=wp.zeros(flags + CAPTIVE_VALUES, dtype=wp.float32, device=device),
         flags=flags,
@@ -226,8 +230,8 @@ def launch_captive_loads(dl: DeviceLayout, form: PatchForm, settings: FlowSettin
     solver, wake = arrays.solver, arrays.wake
     wp.launch(wake_circulation, dim=dl.strips, device=device, inputs=[solver.x, dl.te_ring],
               outputs=[wake.gamma])
-    launch_loads(dl, form, geometry, wake, patch, solver.x, arrays.zeros, settings.density_kgm3,
-                 settings.wake_core, loads, device)
+    launch_loads(dl, form, geometry, wake, arrays.segments, patch, solver.x, arrays.zeros,
+                 settings.density_kgm3, settings.wake_core, loads, device)
     if drag is not None:
         launch_drag(dl, inputs, solver.x, settings.density_kgm3, loads.tables, drag, fault,
                     arrays.out, dl.parts * 6 + dl.strips * 6, device)

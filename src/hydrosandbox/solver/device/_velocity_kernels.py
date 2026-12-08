@@ -213,6 +213,135 @@ def induced_chunks(
     partial[i, c] = total
 
 
+@wp.func
+def other_side(side: int) -> int:
+    """The side of ring b of a merged segment (`segments.WakeSegments`): 3 for side 1 of ring
+    a, 0 for side 2."""
+    found = 0
+    if side == 1:
+        found = 3
+    return found
+
+
+@wp.func
+def same_point(u: wp.vec3, v: wp.vec3) -> bool:
+    """True when the three components of `u` and `v` are equal (fp32 `==`; a nan gives
+    False)."""
+    return u[0] == v[0] and u[1] == v[1] and u[2] == v[2]
+
+
+@wp.kernel
+def wake_lines(
+    corners: wp.array2d(dtype=wp.vec3),
+    core: wp.array(dtype=wp.vec4),
+    ring_part: wp.array(dtype=wp.int32),
+    ring_a: wp.array(dtype=wp.int32),
+    side_a: wp.array(dtype=wp.int32),
+    ring_b: wp.array(dtype=wp.int32),
+    pair: wp.array(dtype=wp.int32),
+):
+    """One thread for each wake segment j: `pair[j]`, the form of segment j in the next sum.
+
+    - `b = ring_b[j]` when the two sides of the merged pair (ring a, ring b) are one line now:
+      one segment with `gamma[a] - gamma[b]`.
+    - `-2 - b` when they are not one line: the two sides, each with its own values.
+    - -1 for a segment of one ring.
+
+    One line: the start of side a of ring a is the end of side b of ring b and its end is the
+    start of side b (fp32 `==` of each component), the two radii `core[a][side_a]` and
+    `core[b][side_b]` are equal and the two rings have one part. A row that a step with no shed
+    kept (`nu[0] <= 0`) is not on the line of the next row: that pair gets `-2 - b`."""
+    j = wp.tid()
+    a = ring_a[j]
+    b = ring_b[j]
+    found = -1
+    if b >= 0:
+        found = -2 - b
+        side = side_a[j]
+        other = other_side(side)
+        if (same_point(corners[a, side], corners[b, (other + 1) % 4])
+                and same_point(corners[a, (side + 1) % 4], corners[b, other])
+                and core[a][side] == core[b][other] and ring_part[a] == ring_part[b]):
+            found = b
+    pair[j] = found
+
+
+@wp.func
+def side_radius(core: wp.vec4, side: int, ring_part: int, part: int, limit: float) -> float:
+    """The radius of side `side` of a ring at a point (the rule of `induced_chunks`): the radius
+    of the side when the part of the point is not that of the ring, else 0; then the smaller of
+    it and the point radius `limit`."""
+    radius = float(0.0)  # noqa: UP018  (Warp: a dynamic variable)
+    if ring_part != part:
+        # The stubs of Warp 1.19 give a component of `vec4` as a scalar or a vector.
+        radius = wp.min(core[side], limit)  # pyright: ignore
+    return radius
+
+
+@wp.kernel
+def wake_chunks(
+    points: wp.array(dtype=wp.vec3),
+    point_part: wp.array(dtype=wp.int32),
+    point_core: wp.array(dtype=wp.float32),
+    active: wp.array(dtype=wp.int32),
+    corners: wp.array2d(dtype=wp.vec3),
+    gamma: wp.array(dtype=wp.float32),
+    core: wp.array(dtype=wp.vec4),
+    ring_part: wp.array(dtype=wp.int32),
+    ring_a: wp.array(dtype=wp.int32),
+    side_a: wp.array(dtype=wp.int32),
+    pair: wp.array(dtype=wp.int32),
+    count: int,
+    chunk: int,
+    partial: wp.array2d(dtype=wp.vec3),
+):
+    """One thread for each (chunk c, point i): `partial[i, c]`, the velocity at point i of the
+    wake segments `c * chunk` to `min((c + 1) * chunk, count) - 1` (`segments.WakeSegments`),
+    summed in their order. A chunk past `count` gives 0. The threads of one warp have one chunk
+    and 32 points, so each branch on a segment is the same in the warp.
+
+    Segment j is side `side_a[j]` of ring `a = ring_a[j]`, from corner `side_a[j]` to the next
+    corner, in the form `pair[j]` of `wake_lines`: -1, side a with `gamma[a]`; `b >= 0` (a pair
+    on one line), side a with `gamma[a] - gamma[b]`; `-2 - b` (a pair that is not one line),
+    side a with `gamma[a]`, then side b of ring b with `gamma[b]`, each with its own corners and
+    radius. The radius of a side: that of `induced_chunks` (`side_radius`).
+
+    `active` (P,), or a NULL array (each point is active): as `induced_chunks`."""
+    c, i = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    # Warp 1.19 reads the second operand of `and` only when the first is true (a NULL array).
+    if active.shape[0] > 0 and active[i] == 0:
+        partial[i, c] = wp.vec3(0.0)
+        return
+    p = points[i]
+    part = point_part[i]
+    limit = point_core[i]
+    total = wp.vec3(0.0)
+    first = c * chunk
+    last = wp.min(first + chunk, count)
+    for j in range(first, last):
+        a = ring_a[j]
+        b = pair[j]
+        net = gamma[a]
+        # One pass for a segment of one ring or a pair on one line; two passes (side a, then
+        # side b) for a pair that is not one line. One call of `segment` in the loop.
+        passes = 1
+        if b >= 0:
+            net = net - gamma[b]
+        elif b < -1:
+            passes = 2
+        ring = a
+        side = side_a[j]
+        for n in range(passes):
+            if n == 1:
+                ring = -2 - b
+                side = other_side(side)
+                net = gamma[ring]
+            radius = side_radius(core[ring], side, ring_part[ring], part, limit)
+            total += net * segment(p, corners[ring, side], corners[ring, (side + 1) % 4],
+                                   radius)
+    partial[i, c] = total
+
+
 @wp.kernel
 def induced_total(partial: wp.array2d(dtype=wp.vec3), velocity: wp.array(dtype=wp.vec3)):
     """One thread for each point: the sum of its partial sums in the order of the chunks."""

@@ -50,13 +50,15 @@ INCIDENCE_RAD = math.radians(2.0)
 FLAP_RAD = math.radians(3.0)
 RAKE_STEP_RAD = math.radians(0.1)
 
-LAUNCHES_TODAY = (89, 81, 53, 15)
+LAUNCHES_TODAY = (91, 82, 53, 16)
 """The launches of the boat with no free wake at commit d3647c2 (before the section drag on the
 device): one march step, then the three captive launches (`first`, `again`, `last`); plus the
 launch of the strip moments in `loads.launch_loads` (stage 3, Task 5; ruling W7: 87, 80, 53, 14
 before); plus the launch of the flap moments in the march step (`loads.launch_flap_moments`, the
-check value of the lattice, for a craft with a flap; the boat has two flaps; 88 before). The
-captive launches do not change."""
+check value of the lattice, for a craft with a flap; the boat has two flaps; 88 before); plus
+the launch `wake_lines` before each wake sum (lever K1 of design 2026-12-07-step-time: two in a
+march step, one in `first` and one in `last`; 89, 81, 53, 15 before). The captive launches do
+not change with the tables."""
 DRAG_LAUNCHES = 2
 """The launches of `drag.launch_drag`: the strips, then the packed values and the sums."""
 
@@ -215,10 +217,11 @@ def launches(settings: FlowSettings) -> tuple[int, ...]:
     return tuple(count_launches(run) for run in (plain._launch, first, again, last))
 
 
-NO_FLAP_LAUNCHES = 84
+NO_FLAP_LAUNCHES = 86
 """The launches of one march step of the T shape `t_equal` (no flap, no tables, no free wake),
 measured on the tree before the check value of the lattice (commit d6278ce) and after it: the
-same count."""
+same count (84). Then 86: the launch `wake_lines` before each of the two wake sums (lever K1 of
+design 2026-12-07-step-time)."""
 
 
 @pytest.mark.gpu

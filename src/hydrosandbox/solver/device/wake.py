@@ -5,8 +5,8 @@ step, the right side of the linear system, and the straight wake of a captive ca
 The buffer (`WakeBuffer`) has K rows of S rings, K from `wake_capacity`; row 0 is the newest.
 The count of live rows is a device value (`WakeBuffer.live`): no launch size and no launch
 argument reads it (one captured graph). A ring of a row that is not live has corners 0,
-circulation 0 and radii 0, so `velocity.launch_induced` over all K * S rings gets no velocity
-from it.
+circulation 0 and radii 0, so a sum over all K * S rings (`velocity.launch_wake_induced`)
+gets no velocity from it.
 
 `launch_wake` is the twin of the wake part of `march_wake`: it reads the rows of the last step
 (`state_wake`) and writes the rows of this step into another buffer (`out`), one row aft when
@@ -34,7 +34,8 @@ from hydrosandbox.solver.device._wake_kernels import (
 )
 from hydrosandbox.solver.device.arrays import DeviceLayout, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
-from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_induced, partial_sums
+from hydrosandbox.solver.device.segments import WakeSegments
+from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_wake_induced, partial_sums
 from hydrosandbox.solver.reference.step import FlowSettings
 
 FLAGS = 2
@@ -87,7 +88,7 @@ class WakeScratch:
     - `fraction` (1,) fp32: the cut fraction `t` of the last live row (design 19.33).
     - `point_core` (R,) fp32: `NO_POINT_CORE` for each collocation point.
     - `velocity` (R,) vec3: the wake velocity at the collocation points.
-    - `partial` (R, `velocity.CHUNKS`) vec3: the partial sums of `launch_induced`.
+    - `partial` (R, `velocity.CHUNKS`) vec3: the partial sums of `launch_wake_induced`.
     """
 
     distance: wp.array
@@ -191,20 +192,20 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
               outputs=[out.corners, out.gamma, out.core])
 
 
-def launch_right_side(dl: DeviceLayout, geometry: StepGeometry, wake: WakeBuffer, out: wp.array,
-                      scratch: WakeScratch, device: Any) -> None:
+def launch_right_side(dl: DeviceLayout, geometry: StepGeometry, wake: WakeBuffer,
+                      segs: WakeSegments, out: wp.array, scratch: WakeScratch,
+                      device: Any) -> None:
     """The twin of `right_side` into `out` (R,) fp32: `-(onset . normals_kinematic + wake
     velocity . normals)` at each collocation point, with `geometry.onset` and the velocity of
-    all K * S rings of `wake` (`launch_induced`, with the core radii of `wake` at the points of
-    another part; no point radius, no own segments). The rings that are not live give 0.
-    `scratch.velocity` gets the wake velocity."""
+    all K * S rings of `wake` (`launch_wake_induced` with the segments `segs` of the buffer, the
+    core radii of `wake` at the points of another part; no point radius). The rings that are
+    not live give 0. `scratch.velocity` gets the wake velocity."""
     site = "launch_right_side"
     _check(dl, site, wake)
     if out.shape[0] != dl.rings:
         raise ValueError(f"{site}: out has {out.shape[0]} values, not {dl.rings}")
-    launch_induced(geometry.collocation, dl.ring_part, scratch.point_core, wake.corners,
-                   wake.gamma, wake.core, wake.part, wake.corners.shape[0], scratch.velocity,
-                   scratch.partial, device)
+    launch_wake_induced(geometry.collocation, dl.ring_part, scratch.point_core, wake, wake.core,
+                        segs, scratch.velocity, scratch.partial, device)
     wp.launch(right, dim=dl.rings, device=device,
               inputs=[geometry.onset, geometry.normals_kinematic, scratch.velocity,
                       geometry.normals],

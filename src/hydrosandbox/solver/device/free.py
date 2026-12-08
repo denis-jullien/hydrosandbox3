@@ -36,7 +36,13 @@ from hydrosandbox.solver.device._step_kernels import (
 from hydrosandbox.solver.device.arrays import DeviceLayout, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.junction import PatchForm, StepPatch, launch_patch_velocity
-from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_induced, partial_sums
+from hydrosandbox.solver.device.segments import WakeSegments
+from hydrosandbox.solver.device.velocity import (
+    NO_POINT_CORE,
+    launch_induced,
+    launch_wake_induced,
+    partial_sums,
+)
 from hydrosandbox.solver.device.wake import WakeBuffer
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.free_wake import node_lines
@@ -61,7 +67,8 @@ class FreeWake:
     - `point_core` (N,) fp32, all `NO_POINT_CORE`: a node has no radius of its own.
     - `velocity` (N,) vec3: the velocity of the wake rings and of the patch triangles.
       `bound_velocity` (N,) vec3: the velocity of the bound rings. Read at the active nodes only.
-    - `partial` (N, `CHUNKS`) vec3: the partial sums of `launch_induced`.
+    - `partial` (N, `CHUNKS`) vec3: the partial sums of `launch_wake_induced` and
+      `launch_induced`.
     - `bound_core` (R,) vec4: the radii of the bound rings at a node (`bound_node_core`).
     - `wake_core` (K * S,) vec4: the radii of the wake rings at a node (`node_wake_core`).
     - `limit` (2,) fp32: `limit[0]` is the x of the limit (the smallest x of the trailing-edge
@@ -140,15 +147,16 @@ def _check(dl: DeviceLayout, free: FreeWake, wake: WakeBuffer, site: str) -> Non
 
 
 def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepInputs,
-                geometry: StepGeometry, patch: StepPatch, wake: WakeBuffer, gamma: wp.array,
-                free_wake_m: float, wake_core: float, device: Any) -> None:
+                geometry: StepGeometry, patch: StepPatch, wake: WakeBuffer, segs: WakeSegments,
+                gamma: wp.array, free_wake_m: float, wake_core: float, device: Any) -> None:
     """The twin of `free_wake.wake_free` and of rule 9 in `step`: moves the corners of the live
     rows of `wake` in place and writes the moved start corners into `free.lead`. Rule 9 (no
     node moves with `nu[0] <= 0`) is in this launch on the device.
 
     `geometry`: the geometry of the step, with the aft corners. `patch`: the patch of the step
     (its start corners `lead`, its triangles and their radii). `gamma` (R,) fp32: the
-    circulation of the step. `wake`: the rows of the step, with their circulation and radii.
+    circulation of the step. `wake`: the rows of the step, with their circulation and radii;
+    `segs`: their segments (`segments.wake_segments`).
     `inputs.scalars[0]` is `dt_s`. `free_wake_m`: 0, a length in m, or `math.inf`.
     `wake_core`: `delta_v` (0: no core in the wake and bound rings; the patch has its own radii,
     `patch.core`).
@@ -161,7 +169,8 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
        (1 when the weight is above 0).
     3. `bound_radii` (one thread for each bound ring), `wake_node_radii` (one thread for each
        wake ring): `free.bound_core`, `free.wake_core`.
-    4. The velocity at the active nodes: the wake rings (`launch_induced`), the patch triangles
+    4. The velocity at the active nodes: the wake rings (`launch_wake_induced`), the patch
+       triangles
        (`launch_patch_velocity`, which adds) into `free.velocity`; the bound rings
        (`launch_induced`) into `free.bound_velocity`.
     5. `displace` (one thread for each wake ring), `displace_lead` (one thread for each strip).
@@ -193,9 +202,8 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
     wp.launch(wake_node_radii, dim=rows * strips, device=device,
               inputs=[wake.core, wake.live, dl.te_ring, free.bound_core, float(wake_core)],
               outputs=[free.wake_core])
-    launch_induced(free.points, free.point_part, free.point_core, wake.corners, wake.gamma,
-                   free.wake_core, wake.part, rows * strips, free.velocity, free.partial, device,
-                   active=free.active)
+    launch_wake_induced(free.points, free.point_part, free.point_core, wake, free.wake_core,
+                        segs, free.velocity, free.partial, device, active=free.active)
     launch_patch_velocity(dl, form, patch, free.points, free.point_part, gamma, free.velocity,
                           device)
     launch_induced(free.points, free.point_part, free.point_core, geometry.corners, gamma,

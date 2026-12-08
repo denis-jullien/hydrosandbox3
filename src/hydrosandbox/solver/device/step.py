@@ -123,6 +123,7 @@ from hydrosandbox.solver.device.junction import (
     step_patch,
 )
 from hydrosandbox.solver.device.loads import launch_flap_moments, launch_loads, step_loads
+from hydrosandbox.solver.device.segments import wake_segments
 from hydrosandbox.solver.device.solve import group_inverse, launch_solve, make_solver
 from hydrosandbox.solver.device.velocity import launch_matrix
 from hydrosandbox.solver.device.wake import (
@@ -414,7 +415,9 @@ class DeviceEngine:
 
     Build: the device layout, the patch form, the solver with the group inverse of the reference
     speed `reference_speed_ms` (`solve.group_inverse`), the wake buffers of `wake_capacity` with
-    the low speed `speed_low_ms` of the solve, every work array (with `settings.free_wake_m`
+    the low speed `speed_low_ms` of the solve and their segment table
+    (`segments.wake_segments`, in `_segments`; the state buffers have no table of their own),
+    every work array (with `settings.free_wake_m`
     not None, the arrays of `free.free_wake` in `_free`; else `_free` is None; with
     `settings.tables` not None, the arrays of `drag.step_drag` in `_drag`; else `_drag` is None),
     and the graph of one step; for a captive case, the arrays of `captive.captive_arrays` (the
@@ -439,6 +442,8 @@ class DeviceEngine:
         self._geometry = step_geometry(dl, device)
         self._patch = step_patch(dl, form, device)
         self._wake = wake_buffer(dl, self.capacity, device)
+        self._segments = wake_segments(layout.strip_line, layout.strip_part, self.capacity,
+                                       device)
         self._scratch = wake_scratch(dl, self.capacity, device)
         rings = dl.rings
         self._matrix = wp.zeros((rings, rings), dtype=wp.float32, device=device)
@@ -576,11 +581,12 @@ class DeviceEngine:
                     settings.wake_length_m, settings.wake_core, self._scratch, device)
         launch_matrix(dl, geometry, self._matrix, device)
         launch_patch_columns(dl, form, geometry, patch, self._matrix, device)
-        launch_right_side(dl, geometry, wake, self._right, self._scratch, device)
+        segs = self._segments
+        launch_right_side(dl, geometry, wake, segs, self._right, self._scratch, device)
         launch_solve(solver, self._matrix, self._right, state.gamma, device)
         wp.launch(circulation_rate, dim=dl.rings, device=device,
                   inputs=[solver.x, state.gamma, inputs.scalars], outputs=[self._rate])
-        launch_loads(dl, form, geometry, wake, patch, solver.x, self._rate,
+        launch_loads(dl, form, geometry, wake, segs, patch, solver.x, self._rate,
                      settings.density_kgm3, settings.wake_core, loads, device)
         launch_flap_moments(dl, inputs, geometry, loads, device)
         wp.launch(find_fault, dim=1, device=device,
@@ -595,7 +601,7 @@ class DeviceEngine:
             # The free wake moves the work rows in place and writes the start corners into
             # `free.lead`. `launch_wake` copied `patch.lead` into corners 0 and 1 of row 0, so
             # node (0, l) and lead node l have the same bits.
-            launch_free(dl, form, free, inputs, geometry, patch, wake, solver.x,
+            launch_free(dl, form, free, inputs, geometry, patch, wake, segs, solver.x,
                         settings.free_wake_m, settings.wake_core, device)
             launch_wake_fault(free, wake, self._fault, device)
             lead = free.lead

@@ -1819,8 +1819,8 @@ def _phase_launches(engine: Any) -> dict[str, Callable[[], None]]:
     def loads_phase() -> None:
         wp.launch(circulation_rate, dim=dl.rings, device=device,
                   inputs=[solver.x, state.gamma, inputs.scalars], outputs=[e._rate])
-        launch_loads(dl, form, geometry, wake, patch, solver.x, e._rate, settings.density_kgm3,
-                     settings.wake_core, loads, device)
+        launch_loads(dl, form, geometry, wake, e._segments, patch, solver.x, e._rate,
+                     settings.density_kgm3, settings.wake_core, loads, device)
         launch_flap_moments(dl, inputs, geometry, loads, device)
 
     def commit_phase() -> None:
@@ -1845,8 +1845,8 @@ def _phase_launches(engine: Any) -> dict[str, Callable[[], None]]:
                         state.wake, wake, settings.wake_length_m, settings.wake_core,
                         e._scratch, device),
         "matrix": matrix,
-        "right side": partial(launch_right_side, dl, geometry, wake, e._right, e._scratch,
-                              device),
+        "right side": partial(launch_right_side, dl, geometry, wake, e._segments, e._right,
+                              e._scratch, device),
         "solve": partial(launch_solve, solver, e._matrix, e._right, state.gamma, device),
         "loads": loads_phase,
         "commit": commit_phase,

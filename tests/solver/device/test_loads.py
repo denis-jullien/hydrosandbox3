@@ -17,6 +17,7 @@ from hydrosandbox.solver.device.loads import (
     launch_loads,
     step_loads,
 )
+from hydrosandbox.solver.device.segments import wake_segments
 from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_induced, partial_sums
 from hydrosandbox.solver.device.wake import wake_buffer
 from hydrosandbox.solver.reference.kernels import bound_core, induced_velocity, segment_velocity
@@ -179,11 +180,11 @@ def test_two_runs_give_the_same_bits(gpu):
     before = [getattr(out, field).numpy() for field in fields]
     assert run.form is not None and run.patch is not None
     gamma, rate = floats(case.gamma, gpu), floats(case.gamma_rate, gpu)
-    launch_loads(run.dl, run.form, run.geometry, run.wake, run.patch, gamma, rate,
+    launch_loads(run.dl, run.form, run.geometry, run.wake, run.segments, run.patch, gamma, rate,
                  settings.density_kgm3, settings.wake_core, out, gpu)
     again = [getattr(out, field).numpy() for field in fields]
     fresh = step_loads(run.dl, run.form, gpu)
-    launch_loads(run.dl, run.form, run.geometry, run.wake, run.patch, gamma, rate,
+    launch_loads(run.dl, run.form, run.geometry, run.wake, run.segments, run.patch, gamma, rate,
                  settings.density_kgm3, settings.wake_core, fresh, gpu)
     new = [getattr(fresh, field).numpy() for field in fields]
     for a, b, c in zip(before, again, new, strict=True):
@@ -204,7 +205,7 @@ def test_the_launches_capture_in_one_graph(gpu):
         array.zero_()
     gamma, rate = floats(case.gamma, gpu), floats(case.gamma_rate, gpu)
     with wp.ScopedCapture(device=gpu) as capture:
-        launch_loads(run.dl, run.form, run.geometry, run.wake, run.patch, gamma, rate,
+        launch_loads(run.dl, run.form, run.geometry, run.wake, run.segments, run.patch, gamma, rate,
                      settings.density_kgm3, settings.wake_core, out, gpu)
     assert capture.graph is not None
     wp.capture_launch(capture.graph)
@@ -260,14 +261,20 @@ def test_the_own_segments_count_in_the_bound_sum_only(gpu):
     patch = step_patch(dl, form, gpu)
     capacity = lay.corners.shape[0] // dl.strips + 1
     wake = wake_buffer(dl, capacity, gpu)
+    # The wake sum is by segment (`segments`): the rings must have the places of a wake buffer.
+    # Bound ring (strip s, chord c), index `s * C + c`, goes to row c, strip s: its sides then
+    # have the node lines of the buffer.
+    chords = rings // dl.strips
+    slot = (np.arange(rings) % chords) * dl.strips + np.arange(rings) // chords
     wake_rows = np.zeros((capacity * dl.strips, 4, 3))
-    wake_rows[:rings] = wake_corners
+    wake_rows[slot] = wake_corners
     rows_gamma = np.zeros(capacity * dl.strips)
-    rows_gamma[:rings] = wake_gamma
+    rows_gamma[slot] = wake_gamma
     wake.corners.assign(wake_rows.astype(np.float32))
     wake.gamma.assign(rows_gamma.astype(np.float32))
+    segs = wake_segments(lay.strip_line, lay.strip_part, capacity, gpu)
     out = step_loads(dl, form, gpu)
-    launch_loads(dl, form, geometry, wake, patch, floats(gamma, gpu),
+    launch_loads(dl, form, geometry, wake, segs, patch, floats(gamma, gpu),
                  floats(np.zeros(rings), gpu), 1025.0, 1.0, out, gpu)
     # One part: no junction core, also with junction_core 1 (as `loads._induced`).
     assert not out.tables.many_parts
@@ -321,13 +328,13 @@ def test_the_host_checks_of_launch_loads(gpu):
     assert run.form is not None and run.patch is not None
     gamma = floats(case.gamma, gpu)
     with pytest.raises(ValueError, match="gamma_rate"):
-        launch_loads(run.dl, run.form, run.geometry, run.wake, run.patch, gamma,
+        launch_loads(run.dl, run.form, run.geometry, run.wake, run.segments, run.patch, gamma,
                      floats(case.gamma[:-1], gpu), 1025.0, 1.0, out, gpu)
     with pytest.raises(ValueError, match="junction_core"):
-        launch_loads(run.dl, run.form, run.geometry, run.wake, run.patch, gamma, gamma,
+        launch_loads(run.dl, run.form, run.geometry, run.wake, run.segments, run.patch, gamma, gamma,
                      1025.0, -1.0, out, gpu)
     with pytest.raises(ValueError, match="junction_core"):
-        launch_loads(run.dl, run.form, run.geometry, run.wake, run.patch, gamma, gamma,
+        launch_loads(run.dl, run.form, run.geometry, run.wake, run.segments, run.patch, gamma, gamma,
                      1025.0, float("nan"), out, gpu)
 
 

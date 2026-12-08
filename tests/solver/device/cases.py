@@ -57,6 +57,7 @@ from hydrosandbox.solver.device.junction import (
     step_patch,
 )
 from hydrosandbox.solver.device.loads import StepLoads, launch_loads, step_loads
+from hydrosandbox.solver.device.segments import WakeSegments, wake_segments
 from hydrosandbox.solver.device.wake import (
     WakeBuffer,
     WakeScratch,
@@ -402,13 +403,15 @@ def core_of(wake: WakeBuffer, live: int) -> NDArray[np.float32]:
 
 @dataclass(frozen=True, eq=False)
 class WakeRun:
-    """One step of the wake phase on the device (`run_wake`, `march_on_device`). `form` and
-    `patch`: the patch of the step when `run_wake` made it on the device, else None."""
+    """One step of the wake phase on the device (`run_wake`, `march_on_device`). `segments`:
+    the segment table of the buffer. `form` and `patch`: the patch of the step when `run_wake`
+    made it on the device, else None."""
 
     dl: DeviceLayout
     inputs: StepInputs
     geometry: StepGeometry
     wake: WakeBuffer
+    segments: WakeSegments
     scratch: WakeScratch
     form: PatchForm | None = None
     patch: StepPatch | None = None
@@ -442,7 +445,8 @@ def run_wake(gpu: Any, name: str, case: StepArrays, *, settings: FlowSettings | 
     last_lead = np.zeros((dl.strips, 2, 3)) if before.lead is None else before.lead
     launch_wake(dl, inputs, geometry, lead, vec3s(last_lead, gpu), floats(case.last_gamma, gpu),
                 state, out, settings.wake_length_m, settings.wake_core, scratch, gpu)
-    return WakeRun(dl, inputs, geometry, out, scratch, form, values)
+    segments = wake_segments(lay.strip_line, lay.strip_part, capacity, gpu)
+    return WakeRun(dl, inputs, geometry, out, segments, scratch, form, values)
 
 
 @dataclass(frozen=True, eq=False)
@@ -504,6 +508,7 @@ def march_on_device(gpu: Any, name: str, steps: int, *, settings: FlowSettings |
     dl = device_layout(lay, gpu)
     state, out = wake_buffer(dl, capacity, gpu), wake_buffer(dl, capacity, gpu)
     scratch = wake_scratch(dl, capacity, gpu)
+    segments = wake_segments(lay.strip_line, lay.strip_part, capacity, gpu)
     no_lead = np.zeros((dl.strips, 2, 3))
     for record in reference_march(name, steps):
         _, inputs, geometry = phase_one(gpu, name, record.nu, record.angles, record.last_angles,
@@ -512,7 +517,7 @@ def march_on_device(gpu: Any, name: str, steps: int, *, settings: FlowSettings |
         launch_wake(dl, inputs, geometry, vec3s(record.lead, gpu), vec3s(last_lead, gpu),
                     floats(record.last_gamma, gpu), state, out, settings.wake_length_m,
                     settings.wake_core, scratch, gpu)
-        yield record, WakeRun(dl, inputs, geometry, out, scratch)
+        yield record, WakeRun(dl, inputs, geometry, out, segments, scratch)
         state, out = out, state
 
 
@@ -760,8 +765,9 @@ def run_loads(gpu: Any, name: str, case: StepArrays, *, settings: FlowSettings |
     assert run.form is not None and run.patch is not None
     out = step_loads(run.dl, run.form, gpu)
     rate = case.gamma_rate if gamma_rate is None else gamma_rate
-    launch_loads(run.dl, run.form, run.geometry, run.wake, run.patch, floats(case.gamma, gpu),
-                 floats(rate, gpu), settings.density_kgm3, settings.wake_core, out, gpu)
+    launch_loads(run.dl, run.form, run.geometry, run.wake, run.segments, run.patch,
+                 floats(case.gamma, gpu), floats(rate, gpu), settings.density_kgm3,
+                 settings.wake_core, out, gpu)
     return LoadsRun(run, out)
 
 
