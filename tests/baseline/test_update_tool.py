@@ -521,3 +521,18 @@ def test_the_command_line_takes_change_with_a_ruling_only():
         record.main(["--change", "sim/warp"])
     with pytest.raises(SystemExit):
         record.main(["--change", "sim/warp", "--add", "--ruling", "K1"])
+
+
+def test_change_refuses_the_add_mode_and_writes_nothing(tmp_path, capsys):
+    path = _warp(tmp_path)
+    before = path.read_text()
+    found = {"boat": {**WARP, "sim/warp/a": 1.5, "sim/warp/c": 1.0}}
+    assert apply(path, found, prefixes=None, change=("sim/warp",), ruling="K1") == 1
+    assert path.read_text() == before and not (tmp_path / "rulings.md").exists()
+    assert "a change goes not with --add" in capsys.readouterr().out
+
+
+def test_ruled_sections_refuse_an_unknown_kind():
+    text = "## 2026-12-08: boat\n\n- kind: chnage\n- prefixes: `sim`\n- ruling: b\n"
+    with pytest.raises(ValueError, match="2026-12-08: boat.*chnage"):
+        ruled_sections(text)

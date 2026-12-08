@@ -199,11 +199,12 @@ def _counts(result: Merge, prefixes: Sequence[str] | None) -> list[str]:
 def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
           dry_run: bool = False, skipped: Sequence[str] = (),
           remove: tuple[str, Sequence[str]] | None = None, ruling: str | None = None,
-          change: Sequence[str] | None = None, today: str | None = None, known: Collection[str] | None = None) -> int:
+          change: Sequence[str] | None = None, today: str | None = None,
+          known: Collection[str] | None = None) -> int:
     """Merge `found` into the file `path` (add mode with `prefixes` None, else update mode;
-    `skipped`, `remove` and `change` as in `merge`), print the counts and the faults, and write the file
-    when there is no fault and `dry_run` is False. With `remove` or `change`, append the record of
-    the ruling to `rulings.md` next to `path` (`today`: the date of the record, None: the date of
+    `skipped`, `remove` and `change` as in `merge`), print the counts and the faults, and write
+    the file when there is no fault and `dry_run` is False. With `remove` or `change`, append the
+    record of the ruling to `rulings.md` next to `path` (`today`: the date of the record, None: the date of
     today). `known`: the names of the crafts of the list (`crafts.crafts()`), or None. Give 0,
     or 1 when there is a fault, when a prefix of the update mode can match a key of a frozen
     family (`frozen`), when a remove has no ruling text, when the run did not record the craft
@@ -225,15 +226,17 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
             print(f"{path.name}: a change needs the text of its ruling (--ruling); "
                   "nothing written")
             return 1
-        if remove is not None or prefixes:
-            print(f"{path.name}: a change goes not with --update or --remove; nothing written")
+        if remove is not None or prefixes is None or prefixes:
+            print(f"{path.name}: a change goes not with --add, --update or --remove; "
+                  "nothing written")
             return 1
     if remove is not None or change is not None:
         gone_prefixes_all = remove[1] if remove is not None else change or ()
         mixed = [prefix for prefix in gone_prefixes_all
                  if any(_overlaps(_segments(prefix), _segments(skip)) for skip in skipped)]
         if mixed:
-            print(f"{path.name}: the {'remove' if remove is not None else 'change'} prefixes {', '.join(mixed)} are below or above a "
+            what = "remove" if remove is not None else "change"
+            print(f"{path.name}: the {what} prefixes {', '.join(mixed)} are below or above a "
                   f"skipped prefix ({', '.join(skipped)}): the run did not record all their "
                   "keys; remove with a run that records them; nothing written")
             return 1
@@ -313,7 +316,11 @@ def ruled_sections(text: str) -> list[Ruled]:
                        if name.strip())
         listed = next((x for x in lines if x.startswith("- prefixes:")), "")
         ruling = next((x for x in lines if x.startswith("- ruling: ")), "")
-        kind = "change" if "- kind: change" in lines else "remove"
+        kinds = [x[len("- kind:"):].strip() for x in lines if x.startswith("- kind:")]
+        kind = kinds[0] if kinds else "remove"
+        if kind not in ("remove", "change"):
+            raise ValueError(f"rulings: the section `{heading}` has the kind `{kind}`; "
+                             "the kinds are `remove` and `change`")
         found.append(Ruled(heading, crafts, tuple(re.findall(r"`([^`]+)`", listed)), ruling,
                            kind))
     return found
