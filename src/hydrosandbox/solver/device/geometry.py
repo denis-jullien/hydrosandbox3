@@ -3,8 +3,11 @@ decisions 3 and 4).
 
 Before each step the host writes the small arrays of `StepInputs` (`write_inputs`): the body
 velocity, the pose of each rigid group from the frame tree and its rate (made in fp64, then
-cast), the flap angles and their rate, and the scalars of the step. `launch_geometry` then
-makes the arrays of `StepGeometry` on the device: the twin of `Layout.geometry`, of the point
+cast), the flap angles and their rate, and the scalars of the step. The nine arrays are parts of
+one packed device array, and the host writes them into one pinned host array; `launch_geometry`
+copies that host array to the device in one copy (lever H2 of design 2026-12-07-step-time; the
+copy is in the captured graph). `launch_geometry` then makes the arrays of `StepGeometry` on the
+device: the twin of `Layout.geometry`, of the point
 and middle velocities of `step.step`, of `collocation_onset`, of the onset at the segment
 middles (with the gust) and of `aft_corners` with the aft corners put in the trailing-edge rings
 (`march_wake`), with the velocity of the trailing-edge nodes from their joints (design
@@ -35,7 +38,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 import warp as wp
@@ -92,6 +95,12 @@ class StepInputs:
     - `gust` (`GUST_VALUES`,) fp32: the gust of the step (`gust_values`).
     - `scalars` (5,) fp32: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the
       aft corners of the layout (1.0) or of rule D (0.0).
+
+    The nine arrays are views of parts of `packed` (T,) fp32 on the device, in the order above
+    (no copy of their own). `host` (T,) fp32 is a pinned host array with the same order, and
+    `values` its numpy view: `write_inputs` writes there, and `launch_geometry` copies `host` to
+    `packed`. Write `host` only when no launch that reads it runs (the step reads its output
+    after a synchronize, so the next `write_inputs` comes after the copy).
     """
 
     nu: wp.array
@@ -103,6 +112,9 @@ class StepInputs:
     flap_rate: wp.array
     gust: wp.array
     scalars: wp.array
+    packed: wp.array
+    host: wp.array
+    values: NDArray[np.float32]
 
 
 @dataclass(frozen=True, eq=False)
@@ -138,19 +150,36 @@ class StepGeometry:
     middle_velocity: wp.array
 
 
+def _input_parts(dl: DeviceLayout) -> tuple[tuple[str, Any, int, int], ...]:
+    """The parts of the packed inputs: (name, Warp type, count of items, fp32 values of one
+    item), in the order of the fields of `StepInputs`."""
+    groups, flaps = dl.groups, dl.flaps + 1
+    return (("nu", wp.float32, 6, 1), ("rotation", wp.mat33, groups, 9),
+            ("position", wp.vec3, groups, 3), ("rotation_rate", wp.mat33, groups, 9),
+            ("position_rate", wp.vec3, groups, 3), ("flap", wp.float32, flaps, 1),
+            ("flap_rate", wp.float32, flaps, 1), ("gust", wp.float32, GUST_VALUES, 1),
+            ("scalars", wp.float32, SCALARS, 1))
+
+
 def step_inputs(dl: DeviceLayout, device: wp.Device) -> StepInputs:
-    """New input arrays of `dl` on `device`, all 0."""
-    return StepInputs(
-        nu=wp.zeros(6, dtype=wp.float32, device=device),
-        rotation=wp.zeros(dl.groups, dtype=wp.mat33, device=device),
-        position=wp.zeros(dl.groups, dtype=wp.vec3, device=device),
-        rotation_rate=wp.zeros(dl.groups, dtype=wp.mat33, device=device),
-        position_rate=wp.zeros(dl.groups, dtype=wp.vec3, device=device),
-        flap=wp.zeros(dl.flaps + 1, dtype=wp.float32, device=device),
-        flap_rate=wp.zeros(dl.flaps + 1, dtype=wp.float32, device=device),
-        gust=wp.zeros(GUST_VALUES, dtype=wp.float32, device=device),
-        scalars=wp.zeros(SCALARS, dtype=wp.float32, device=device),
-    )
+    """New input arrays of `dl` on `device`, all 0: the packed device array, its views and the
+    pinned host array (`StepInputs`)."""
+    parts = _input_parts(dl)
+    total = sum(count * size for _, _, count, size in parts)
+    packed = wp.zeros(total, dtype=wp.float32, device=device)
+    host = wp.zeros(total, dtype=wp.float32, device="cpu", pinned=True)
+    address = int(packed.ptr)  # pyright: ignore[reportArgumentType]  (a device array has one)
+    views: dict[str, wp.array] = {}
+    start = 0
+    for name, kind, count, size in parts:
+        # A view does not own its memory; `packed` (in the record) keeps it.
+        views[name] = (wp.array(ptr=address + 4 * start, dtype=kind, shape=(count,),
+                                device=device) if count else wp.zeros(0, dtype=kind,
+                                                                      device=device))
+        start += count * size
+    # `np.asarray` of an fp32 array is the same view (no copy).
+    values = np.asarray(host.numpy(), dtype=np.float32)
+    return StepInputs(**views, packed=packed, host=host, values=values)
 
 
 def step_geometry(dl: DeviceLayout, device: wp.Device) -> StepGeometry:
@@ -176,10 +205,6 @@ def step_geometry(dl: DeviceLayout, device: wp.Device) -> StepGeometry:
         point_velocity=vec3s(rings),
         middle_velocity=vec3s(segments),
     )
-
-
-def _fp32(values: ArrayLike) -> NDArray[np.float32]:
-    return np.ascontiguousarray(values, dtype=np.float32)
 
 
 def _poses(layout: Layout, angles: Mapping[Signal, float]) -> Poses:
@@ -253,7 +278,10 @@ def write_inputs(
     0.07 ms on the MiniPOC).
     `layout_aft`: True keeps the aft corners of the layout in the trailing-edge rings (a captive
     case, `captive_solve`); False makes those of rule D (a march step). Gives the poses of
-    `angles`."""
+    `angles`.
+
+    The values go into the pinned host array `inputs.values` (fp64 cast to fp32, the bits of
+    `np.float32`); the device arrays get them at the next `launch_geometry` (one copy)."""
     rotation, position = _poses(layout, angles)
     flap = _flaps(layout, angles)
     if first:
@@ -265,24 +293,29 @@ def write_inputs(
         rotation_rate = (rotation - last_rotation) / settings.dt_s
         position_rate = (position - last_position) / settings.dt_s
         flap_rate = (flap - _flaps(layout, last_angles)) / settings.dt_s
-    inputs.nu.assign(_fp32(np.asarray(nu, dtype=np.float64).reshape(6)))
-    inputs.rotation.assign(_fp32(rotation))
-    inputs.position.assign(_fp32(position))
-    inputs.rotation_rate.assign(_fp32(rotation_rate))
-    inputs.position_rate.assign(_fp32(position_rate))
-    inputs.flap.assign(_fp32(np.append(flap, 0.0)))
-    inputs.flap_rate.assign(_fp32(np.append(flap_rate, 0.0)))
-    inputs.gust.assign(_fp32(gust_values(gust, shift_m)))
-    inputs.scalars.assign(_fp32([settings.dt_s, settings.te_fraction, time_s,
-                                 1.0 if first else 0.0, 1.0 if layout_aft else 0.0]))
+    parts = (np.asarray(nu, dtype=np.float64).reshape(6), rotation, position, rotation_rate,
+             position_rate, np.append(flap, 0.0), np.append(flap_rate, 0.0),
+             gust_values(gust, shift_m),
+             np.array([settings.dt_s, settings.te_fraction, time_s, 1.0 if first else 0.0,
+                       1.0 if layout_aft else 0.0]))
+    values, start = inputs.values, 0
+    for part in parts:
+        end = start + part.size
+        values[start:end] = part.reshape(-1)
+        start = end
+    if start != values.shape[0]:
+        raise ValueError(f"write_inputs: {start} values for the {values.shape[0]} values of "
+                         "inputs (another layout)")
     return rotation, position
 
 
 def launch_geometry(dl: DeviceLayout, inputs: StepInputs, out: StepGeometry,
                     device: wp.Device) -> None:
-    """Phase 1 on the device (module docstring), into `out`. Three launches: the rings, the
-    bound segments, then the strips (the aft corners need the moved front corners of the
-    trailing-edge rings)."""
+    """Phase 1 on the device (module docstring), into `out`. First the copy of the pinned host
+    inputs `inputs.host` to `inputs.packed` (the inputs of `write_inputs`). Then three
+    launches: the rings, the bound segments, then the strips (the aft corners need the moved
+    front corners of the trailing-edge rings)."""
+    wp.copy(inputs.packed, inputs.host)
     wp.launch(
         ring_geometry, dim=dl.rings, device=device,
         inputs=[dl.corners, dl.collocation, dl.normals, dl.ring_group, dl.ring_flap,

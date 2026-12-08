@@ -1871,7 +1871,8 @@ def _step_timing(engine: Any, lay: Layout, speed_ms: float
     with the inputs of the next step: the median of `ENGINE_REPEATS` launches of each phase of
     `_phase_launches`, each captured alone in a graph, with a device synchronisation; of the
     graph of the whole step; of the write of the inputs (`write_inputs`: the poses from the frame
-    tree, nine copies to the device); of the poses alone; of the read of the output."""
+    tree, the values into one pinned host array; the copy to the device is in the graph since
+    lever H2 of design 2026-12-07-step-time); of the poses alone; of the read of the output."""
     import warp as wp
 
     from hydrosandbox.solver.device.geometry import _poses, write_inputs
@@ -4437,9 +4438,9 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
          "the columns of the junction patch, \"loads\" the rate of the circulation, \"commit\" "
          "the fault flag and the packed output. \"sum\" is the sum of the eight phases; "
          "\"graph\" is the graph of the whole step. The host part of a step: \"write inputs\" "
-         "(`write_inputs`: the poses of one step from the frame tree in fp64 and nine copies to "
-         "the device), \"poses\" (the frame tree alone), \"read output\" (one copy from the "
-         "device)."),
+         "(`write_inputs`: the poses of one step from the frame tree in fp64 and the values in one "
+         "pinned host array; the graph copies it to the device), \"poses\" (the frame tree "
+         "alone), \"read output\" (one copy from the device)."),
         "",
         *_table(("Craft", "Surge (m/s)", *_PHASES, "sum", "graph", "write inputs", "poses",
                  "read output"), phase_rows),

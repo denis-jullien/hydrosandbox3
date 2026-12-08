@@ -339,6 +339,27 @@ def two_marches(engine: DeviceEngine) -> None:
 
 
 @pytest.mark.gpu
+def test_outputs_of_a_step_do_not_change_at_the_next_step(gpu):
+    # The engine reads its output through one buffer that it keeps (lever H2 of design
+    # 2026-12-07-step-time). The arrays of a step that the caller keeps must not change when
+    # the next step writes that buffer.
+    engine = boat_engine()
+    (nu, angles), (later_nu, later_angles) = boat_inputs(2)
+    state = engine.new_state()
+    first = engine.step(state, nu, angles)
+    assert isinstance(first, DeviceStepOutput)
+    names = ("part_wrench", "strip_force_n", "flap_moment_nm")
+    kept = {name: np.array(getattr(first, name), copy=True) for name in names}
+    assert all(kept[name].size for name in names)
+    other = later_nu * np.array([1.2, 1.0, 1.0, 1.0, 1.0, 1.0]) + np.array([0, 0.3, 0, 0, 0, 0])
+    second = engine.step(state, other, later_angles)
+    assert isinstance(second, DeviceStepOutput)
+    for name in names:
+        assert not np.array_equal(getattr(second, name), kept[name]), name
+        assert np.array_equal(getattr(first, name), kept[name]), name
+
+
+@pytest.mark.gpu
 def test_a_copy_keeps_its_values(gpu):
     engine = boat_engine()
     inputs = boat_inputs(14)

@@ -32,17 +32,21 @@ the launches of one march step in one graph, in the order of `step.step`:
     in the graph for each step, also a step with no forward motion, where the reference makes
     no check of the rows. A wake corner that is not finite with finite loads is not reachable
     there, so the state after such a step is that of None;
-11. the packed output, and the commit: the values of the step go into the state only when the
-    flag is 0 (section 6, rule 13). The start corners of the state are `FreeWake.lead` with the
-    free wake, else `StepPatch.lead`.
+11. the packed output and its copy to a pinned host array (lever H2 of design
+    2026-12-07-step-time), and the commit: the values of the step go into the state only when
+    the flag is 0 (section 6, rule 13). The start corners of the state are `FreeWake.lead` with
+    the free wake, else `StepPatch.lead`.
 
 The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
-The host writes the inputs of the step before the launch (`geometry.write_inputs`) and reads one
-array after it: the part wrenches, the strip forces, the strip moments (stage 3, Task 5: the
-loads of an element read them), with section tables the values of `drag.DRAG_LAYOUT`, then the
-moment of each flap about its hinge axis (`loads.launch_flap_moments`, the check value of the
-lattice; none with no flap), then the residual of the solve and the flags.
+The host writes the inputs of the step before the launch (`geometry.write_inputs`, into one
+pinned host array that the graph copies) and, after a synchronize, reads one pinned host array
+that the graph wrote (`DeviceEngine._out_values`; `step` gives new fp64 arrays, so a later step
+does not change the arrays of an earlier step): the part wrenches, the strip forces, the strip
+moments (stage 3, Task 5: the loads of an element read them), with section tables the values of
+`drag.DRAG_LAYOUT`, then the moment of each flap about its hinge axis
+(`loads.launch_flap_moments`, the check value of the lattice; none with no flap), then the
+residual of the solve and the flags.
 
 The state (`DeviceState`): on the device, the wake buffer, the circulation, the start corners,
 the ring corners and the patch triangles of the last valid step; on the host, the count of steps
@@ -467,6 +471,10 @@ class DeviceEngine:
             self._flags += drag_values(dl)
         self._flags += dl.flaps
         self._out = wp.zeros(self._flags + OUTPUT_VALUES, dtype=wp.float32, device=device)
+        # The pinned host copy of `_out` (lever H2): the graph copies `_out` there.
+        self._out_host = wp.zeros(self._out.shape[0], dtype=wp.float32, device="cpu",
+                                  pinned=True)
+        self._out_values = self._out_host.numpy()
         self._resident_arrays = self._new_arrays()
         self._resident: DeviceState | None = None
         self._patch_ring = np.asarray(layout.te_ring)[np.asarray(form.tables.tri_strip)]
@@ -610,6 +618,7 @@ class DeviceEngine:
                           loads.flap_moment, solver.residual, self._fault, wake.flags,
                           patch.sign_flag, self._flags],
                   outputs=[self._out])
+        wp.copy(self._out_host, self._out)
         wp.launch(commit, dim=self._commit_size, device=device,
                   inputs=[self._fault, wake.corners, wake.gamma, wake.core, wake.live, solver.x,
                           lead, geometry.corners, patch.corners],
@@ -645,7 +654,10 @@ class DeviceEngine:
             self._launch()
         else:
             wp.capture_launch(self._graph)
-        out = self._out.numpy().astype(np.float64)
+        # The copy to the pinned host array does not wait for the host: wait here. Then
+        # `astype` makes a new array.
+        wp.synchronize_device(self._device)
+        out = self._out_values.astype(np.float64)
         after = out[self._flags:]
         residual = float(after[RESIDUAL])
         fault = int(after[FAULT])
