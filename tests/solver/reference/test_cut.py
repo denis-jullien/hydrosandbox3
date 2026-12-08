@@ -20,7 +20,9 @@ from hydrosandbox.solver.reference.cut import (
     SHALLOW_CHORDS,
     SHALLOW_PART,
     STRUT_CUTS_SURFACE,
+    WET_SPAN_FLOOR,
     cut,
+    strut_wet_span,
     wet_geometry,
 )
 from hydrosandbox.solver.reference.drag import section_drag
@@ -384,11 +386,11 @@ def _mast():
 
 
 def test_the_switch_at_the_strut_root_gives_finite_forces():
-    # Concern 4, R3: the kitefoil mast with the plane 1e-6 m and 1e-9 m above its root line (each
-    # ring dry, force 0) and with a wet span of 1e-5 m (laid out: finite, below 0.2 N; measured
-    # 0.081 N). The jump at the root line is a stated limit (cut docstring, rule 2).
+    # Concern 4, R3 and R10: the kitefoil mast with the plane 1e-6 m and 1e-9 m above its root
+    # line and with a wet span of 1e-5 m (below the floor of R10, 7.8e-5 m): each ring dry, force
+    # 0. With a wet span of 1e-4 m: laid out, finite, below 0.2 N (measured 3.3e-4 N).
     lay, solve, part, root = _mast()
-    for wet_m, laid in ((-1e-6, False), (-1e-9, False), (1e-5, True)):
+    for wet_m, laid in ((-1e-6, False), (-1e-9, False), (1e-5, False), (1e-4, True)):
         solved = captive_solve(lay, solve, NU, {}, largest_span_m(lay),
                                pose=pose_of(root - wet_m, 0.0, 0.0))
         assert solved.cut is not None
@@ -398,11 +400,68 @@ def test_the_switch_at_the_strut_root_gives_finite_forces():
         assert size < 0.2 if laid else size == 0.0
 
 
-@pytest.mark.xfail(strict=True, reason="wetted-span layout below about 1e-5 m of wet span: the "
-                   "mast circulation is 2.3e3 at 3e-6 m and 1.9e9 at 1e-6 m (forces 1e13 to "
-                   "1e26 N); cause not examined, waits for a ruling (no cut-off without source)")
-def test_a_wet_span_of_one_micrometre_gives_finite_small_forces():
-    lay, solve, part, root = _mast()
-    solved = captive_solve(lay, solve, NU, {}, largest_span_m(lay),
-                           pose=pose_of(root - 1e-6, 0.0, 0.0))
-    assert float(np.linalg.norm(solved.loads.part_wrench[part, :3])) < 0.2
+def _laid_out(lay, geometry, part, height):
+    return part in [span.part for span in cut(lay, geometry, pose_of(height, 0.0, 0.0)).spans]
+
+
+def _between(test, deep, high):
+    """Bisection: two heights (deep, high) next to each other with `test(deep)` True and
+    `test(high)` False."""
+    for _ in range(80):
+        middle = 0.5 * (deep + high)
+        if test(middle):
+            deep = middle
+        else:
+            high = middle
+    return deep, high
+
+
+def _switch(lay, solve, part):
+    """The two sides of the switch from the layout to the zero form of `part` (level), the wet
+    span at the laid-out side, the force jump and the strut force at 10 times that wet span."""
+    geometry = lay.geometry()
+    root = float(np.asarray(lay.lattice_of(part).nodes)[-1, :, 2].max())
+    laid, dry = _between(lambda h: _laid_out(lay, geometry, part, h), root - 0.05, root)
+    wet = strut_wet_span(lay, geometry, part, pose_of(laid, 0.0, 0.0))
+    ten = _between(lambda h: strut_wet_span(lay, geometry, part, pose_of(h, 0.0, 0.0))
+                   > 10.0 * wet, root - 0.05, laid)[0]
+    span = largest_span_m(lay)
+    sides = [captive_solve(lay, solve, NU, {}, span, pose=pose_of(h, 0.0, 0.0))
+             for h in (laid, dry, ten)]
+    for solved in sides:
+        assert solved.cut is not None
+        assert np.all(np.isfinite(solved.loads.part_wrench))
+    force = [solved.loads.part_wrench[part, :3] for solved in sides]
+    return sides, wet, float(np.linalg.norm(force[0] - force[1])), float(np.linalg.norm(force[2]))
+
+
+def test_the_wet_span_floor_of_the_mast_gives_a_small_jump():
+    # Ruling R10 (rule 9 of the cut docstring, no source): the kitefoil mast takes the zero form
+    # below a wet span of 1e-3 of its smallest strip width (7.8e-5 m). Measured: jump 2.65e-4 N,
+    # the mast force at 10 times that wet span 2.60e-3 N. Both sides finite; the jump is below
+    # the force at 10 times the switch value.
+    lay, solve, part, _ = _mast()
+    sides, wet, jump, ten = _switch(lay, solve, part)
+    floor = WET_SPAN_FLOOR * float(np.min(lay.strip_width_m[lay.strip_part == part]))
+    print(f"mast switch: wet span {wet:.3e} m (floor {floor:.3e} m), jump {jump:.3e} N, "
+          f"force at 10 x {ten:.3e} N")
+    assert abs(wet - floor) <= 1e-12
+    made = sides[1].cut
+    assert made is not None and np.all(made.dry[lay.ring_part == part])
+    assert jump < ten
+
+
+@pytest.mark.xfail(strict=True, reason="MiniPOC front strut: the root line leaves the water "
+                   "(zero form of R3) at a wet span of 4.8e-4 m, before the floor of R10 "
+                   "(4.4e-5 m); jump 0.053 N, above the strut force at 10 times that wet span "
+                   "(0.040 N); the strut force near the front foil at the plane is not monotone")
+def test_the_switch_of_the_minipoc_front_strut_gives_a_small_jump(minipoc):
+    lay, solve, _ = minipoc
+    part = lay.part_names.index(STRUT)
+    sides, wet, jump, ten = _switch(lay, solve, part)
+    laid, dry = sides[0].cut, sides[1].cut
+    assert laid is not None and dry is not None
+    print(f"front strut switch: wet span {wet:.3e} m, jump {jump:.3e} N, force at 10 x "
+          f"{ten:.3e} N, shallow {laid.shallow}")
+    assert "front_foil" in laid.shallow and "front_foil" in dry.shallow
+    assert jump < ten

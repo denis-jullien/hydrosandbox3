@@ -85,6 +85,16 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
    0.25 of its mean chord (the strip chords weighted with the strip widths,
    `Layout.strip_chord_m`, `Layout.strip_width_m`) gives the health line `SHALLOW_PART`. A
    health line only: the solve does not change.
+9. The wet span of a laid-out strut at a chordwise station is the length along the station from
+   the root node to the waterline (`strut_wet_span`). A strut whose largest wet span is below
+   `WET_SPAN_FLOOR` (1e-3) times its smallest rest strip width takes the zero form: each of its
+   rings is dry (ruling R10). This is a numerical rule of conditioning, not physics: below about
+   1e-5 m of wet span the laid-out solve is near-singular (kitefoil mast: circulation 2.3e3 at
+   3e-6 m, 1.9e9 at 1e-6 m; rings about 1e-7 m wide and 0.025 m long next to their image; cause
+   not examined). No source; it tunes no band of physics. Cost if wrong: a jump of the force at
+   the switch equal to the force of the strut at that wet span (measured in the test file:
+   kitefoil mast and MiniPOC front strut). In that state the foil at a strut-foil junction is
+   also shallower than 0.25 chord, so `SHALLOW_PART` is on (rule 8).
 
 `cut` is a function of the uncut geometry of a step and the pose. The reference engine applies
 it in phase `geometry` of a step, before phase `wake_advance` (`step.step`), and in the captive
@@ -107,10 +117,12 @@ __all__ = [
     "FOIL_CUTS_SURFACE",
     "SHALLOW_PART",
     "STRUT_CUTS_SURFACE",
+    "WET_SPAN_FLOOR",
     "Cut",
     "Span",
     "cut",
     "dry_rows",
+    "strut_wet_span",
     "wet_geometry",
 ]
 
@@ -134,6 +146,10 @@ STRUT_CUTS_SURFACE = (
 module docstring) and has a dry ring. `names`: the part names, joined by ", ". The text has no
 source (cost if wrong: none for the flow)."""
 
+
+WET_SPAN_FLOOR = 1e-3
+"""The least wet span of a laid-out strut over its smallest rest strip width (rule 9 of the module
+docstring). A numerical rule of conditioning, no source (ruling R10)."""
 
 SHALLOW_CHORDS = 0.25
 """The least submergence to chord ratio of the linear model (`walree1999` chapter 4; rule 8 of
@@ -238,11 +254,13 @@ def _grids(
 
 
 def _span(
-    eta: NDArray[np.float64], node_depth: NDArray[np.float64], root: int
-) -> NDArray[np.float64]:
+    eta: NDArray[np.float64], nodes: NDArray[np.float64], node_depth: NDArray[np.float64],
+    root: int,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """The parameter `eta'` (n_span + 1, n_chord + 1) of each new panel node from the node-line
-    parameter `eta` (n_span + 1,), the depth of the uncut panel nodes and the root line (rule 2
-    of the module docstring)."""
+    parameter `eta` (n_span + 1,), the uncut panel nodes, their depth and the root line (rule 2
+    of the module docstring), and the wet span (n_chord + 1,) of each chordwise station, m: the
+    length along the station from the root node to the waterline (rule 9)."""
     order = np.arange(len(eta)) if root == 0 else np.arange(len(eta))[::-1]
     e = eta[order]
     d = node_depth[order]
@@ -256,7 +274,28 @@ def _span(
     fraction = d0 / np.where(crossed, d0 - d1, 1.0)
     waterline = np.where(crossed, e0 + fraction * (e1 - e0), e[-1])
     ratio = (waterline - e[0]) / (e[-1] - e[0])
-    return eta[root] + (eta[:, None] - eta[root]) * ratio[None, :]
+    side = np.linalg.norm(np.diff(nodes[order], axis=0), axis=-1)
+    before = np.concatenate((np.zeros((1, side.shape[1])), np.cumsum(side, axis=0)))
+    wet = np.where(crossed, before[after - 1, columns] + fraction * side[after - 1, columns],
+                   before[-1])
+    return eta[root] + (eta[:, None] - eta[root]) * ratio[None, :], wet
+
+
+def strut_wet_span(layout: Layout, geometry: Geometry, index: int, pose: Pose) -> float:
+    """The largest wet span over the chordwise stations of the strut `layout.part_names[index]`
+    at `geometry` and `pose`, m (rule 9 of the module docstring): the length along each station
+    from the root node to the waterline. 0.0 when no end line of the strut is in the water or
+    when both are; the whole length of the longest station when no panel node is above the
+    plane."""
+    part = _part(layout, index)
+    nodes = _grids(layout, geometry, index, part)[1]
+    node_depth = depth(pose, nodes)
+    ends = [bool(np.all(node_depth[line] > 0.0)) for line in (0, part.n_span)]
+    if ends[0] == ends[1]:
+        return 0.0
+    root = 0 if ends[0] else part.n_span
+    return float(np.max(_span(np.asarray(layout.lattice_of(index).eta), nodes, node_depth,
+                              root)[1]))
 
 
 class _Relaid(NamedTuple):
@@ -377,13 +416,19 @@ def cut(layout: Layout, geometry: Geometry, pose: Pose) -> Cut:
             continue
         above = np.any(part_depth < 0.0, axis=1)
         if strut:
-            node_depth = depth(pose, _grids(layout, geometry, index, part)[1])
+            nodes = _grids(layout, geometry, index, part)[1]
+            node_depth = depth(pose, nodes)
             if not np.any(node_depth < 0.0):
                 continue
             ends = [bool(np.all(node_depth[line] > 0.0)) for line in (0, part.n_span)]
             if ends[0] != ends[1]:
                 root = 0 if ends[0] else part.n_span
-                eta = _span(np.asarray(layout.lattice_of(index).eta), node_depth, root)
+                eta, wet = _span(np.asarray(layout.lattice_of(index).eta), nodes, node_depth,
+                                 root)
+                floor = WET_SPAN_FLOOR * float(np.min(layout.strip_width_m[part.strips]))
+                if float(np.max(wet)) < floor:
+                    dry[part.rings] = True
+                    continue
                 spans.append(Span(index, root, read_only(eta, np.float64)))
                 continue
         if np.any(above):
