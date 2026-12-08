@@ -269,6 +269,25 @@ def table_cl(
     return value
 
 
+@wp.func
+def flap_past(
+    t: int,
+    angle: wp.float32,
+    flap0: wp.array(dtype=wp.float32),
+    dflap: wp.array(dtype=wp.float32),
+    n_flap: wp.array(dtype=wp.int32),
+) -> wp.float32:
+    """The flap angle past the flap axis of table t, `delta - delta_c` (rad): the twin of
+    `lift_tables.flap_past_axis` (`(z - clip(z)) dflap` with the node position `z` of the read
+    of `table_cl`, so exactly 0 inside the axis; 0 for a table with one flap node)."""
+    count = n_flap[t]
+    past = wp.float32(0.0)
+    if count > 1:
+        z = (angle - flap0[t]) / dflap[t]
+        past = (z - wp.clamp(z, wp.float32(0.0), wp.float32(count - 1))) * dflap[t]
+    return past
+
+
 @wp.kernel
 def coupling_pass(
     te_ring: wp.array(dtype=wp.int32),
@@ -316,7 +335,10 @@ def coupling_pass(
     `tau_v delta = f_d tau_p delta` (0 on a strip with no flap; the flap angle as `strip_drag`
     reads it), `alpha_e = cl_l / a_v + alpha_0v - tau_v delta - D` with `D = incidence[s]`.
     `cl_t` is the read of the two tables of the strip mixed by `strip_mix` (`table_cl`), at the
-    `log_re` of `strip_factors`. `difference = cl_t - cl_l`, `d_alpha = relaxation *
+    `log_re` of `strip_factors`. Past the flap axis of a table (`flap_past` not 0) `cl_t` gets
+    `a_v tau_v (delta - delta_c)` of each table, mixed by `strip_mix` (ruling R22 of the
+    lift-corrections plan; the rule and its source are at `lift_tables.flap_past_axis`).
+    `difference = cl_t - cl_l`, `d_alpha = relaxation *
     difference / a_v`. With `apply` 1 the thread adds `d_alpha` to `incidence[s]` (it reads `D`
     first); with 0 it changes no incidence (the pass of the residual). `effective[s]` gets
     `alpha_e` (the pass of the residual gives the `alpha_e` of the stall test, `coupling_stall`)."""
@@ -339,11 +361,22 @@ def coupling_pass(
     alpha_e = cl_l / slope + (alpha_0p[s] - strip_incidence_rad[s]) - tau_delta - correction
     log_re = wp.float32(wp.log10(wp.max(speed * chord / viscosity_m2s, 1.0e-30)))
     mix = strip_mix[s]
-    cl_0 = table_cl(strip_table[s, 0], alpha_e, log_re, angle, alpha0, dalpha, n_alpha,
+    t0 = strip_table[s, 0]
+    t1 = strip_table[s, 1]
+    cl_0 = table_cl(t0, alpha_e, log_re, angle, alpha0, dalpha, n_alpha,
                     log_re0, dlog_re, n_re, flap0, dflap, n_flap, cl, flaps, res, alphas)
-    cl_1 = table_cl(strip_table[s, 1], alpha_e, log_re, angle, alpha0, dalpha, n_alpha,
+    cl_1 = table_cl(t1, alpha_e, log_re, angle, alpha0, dalpha, n_alpha,
                     log_re0, dlog_re, n_re, flap0, dflap, n_flap, cl, flaps, res, alphas)
-    change = (1.0 - mix) * cl_0 + mix * cl_1 - cl_l
+    cl_t = (1.0 - mix) * cl_0 + mix * cl_1
+    past_0 = flap_past(t0, angle, flap0, dflap, n_flap)
+    past_1 = flap_past(t1, angle, flap0, dflap, n_flap)
+    if past_0 != 0.0 or past_1 != 0.0:
+        # The linear flap term of the fit past the axis: `a_v tau_v` of the strip, as `alpha_e`.
+        flap_slope = wp.float32(0.0)
+        if strip_flapped[s] != 0:
+            flap_slope = slope * strip_flap_factor[s] * tau_p[s]
+        cl_t = cl_t + flap_slope * ((1.0 - mix) * past_0 + mix * past_1)
+    change = cl_t - cl_l
     step = relaxation * change / slope
     difference[s] = change
     d_alpha[s] = step

@@ -49,6 +49,7 @@ from tests.solver.test_lift_tables import (
     _craft_and_layout,
     _solve_with,
     _table_for_airfoil,
+    linear_table,
 )
 
 SPEED = 6.0
@@ -457,3 +458,140 @@ def test_attached_nodes_are_made_once_and_give_the_limits_of_before():
         np.testing.assert_array_equal(low, mixed[0])
         np.testing.assert_array_equal(high, mixed[1])
         np.testing.assert_allclose(high, math.radians(KNEE_DEG), rtol=1e-14)
+
+
+# Ruling R22 of the lift-corrections plan: past the flap axis of a table, part B reads the
+# table at the axis end and adds the linear flap term of the fit, `a_v tau_v (delta - delta_c)`.
+FLAP_PAST_LINE = ("the lift of part B uses the linear flap efficiency of the fit past the "
+                  "limit")
+
+
+def _flap_table():
+    """The linear table of `_table_for_airfoil` (`a` 5.8, `alpha_0` -0.03, `tau` 0.5; flap axis
+    -10 to 10 deg) with a hinge value on each point (`ch = -0.1 cl`), so that a simulator can
+    be built with it (the hinge branch needs two points of a cell with a hinge value)."""
+    table = _table_for_airfoil(AIRFOIL, 5.8, -0.03, 0.5, flap_at=0.75)
+    return dataclasses.replace(table, ch_cl=table.cl[0].copy(), ch=-0.1 * table.cl[0])
+
+
+def _line_cl(a, alpha_0, tau, alpha, flap):
+    """The analytic line `a (alpha - alpha_0 + tau flap)` of `linear_table` (no clamp)."""
+    return a * (alpha - alpha_0 + tau * flap)
+
+
+@pytest.mark.parametrize("flap_deg", [15.0, -15.0])
+@pytest.mark.parametrize("correction_rad", [0.0, 0.03])
+def test_one_pass_closes_a_2d_strip_past_the_flap_axis(flap_deg, correction_rad):
+    """R22: a flap past the flap axis of the table (nodes -10 to 10 deg). A strip whose lattice
+    gives the corrected 2-D line, `cl_l = a_v (alpha + D - alpha_0v + tau_v delta)`, gets in
+    one pass the linear line of the table continued past the axis,
+    `cl_l + a_v d_alpha = a_v (alpha - alpha_0v + tau_v delta)`. With `D` 0 the pass adds 0
+    (the strip is closed). Before R22 the pass read the table at the axis end and pulled the
+    lift back to the lift of 10 deg of flap."""
+    craft, lay = _wing(0.8, flap_at=0.75)
+    a, alpha_0, tau = 5.8, -0.03, 0.5
+    table = _table_for_airfoil(AIRFOIL, a, alpha_0, tau, flap_at=0.75)
+    _, _, lift = _records(craft, lay, table, lift="coupled")
+    count = len(lay.te_ring)
+    speed, chord = np.full(count, SPEED), lay.strip_chord_m
+    factors = read_factors(lift, speed, chord)
+    flapped = lay.strip_flap >= 0
+    assert flapped.all()
+    flap = np.where(flapped, math.radians(flap_deg), 0.0)
+    alpha, correction = math.radians(4.0), np.full(count, correction_rad)
+    cl_l = _line_cl(a, alpha_0, tau, alpha + correction, flap)
+    d_alpha, difference = coupling_pass(lift, cl_l, speed, chord, flap, factors, correction)
+    wanted = _line_cl(a, alpha_0, tau, alpha, flap)
+    np.testing.assert_allclose(cl_l + a * d_alpha, wanted, rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(difference, wanted - cl_l, rtol=0.0, atol=1e-12)
+    if correction_rad == 0.0:
+        np.testing.assert_allclose(d_alpha, 0.0, rtol=0.0, atol=1e-13)
+
+
+FLAP_SLOPE_BAND = 0.02
+"""R22 check 2: the largest relative difference of the central flap slope at an end of the flap
+axis from the one-sided slope inside the axis, on the wing of `_axis_wing`. The table is linear
+in the flap and its fit is exact, so with R22 the lift past the axis continues the line of the
+table: the slopes differ only by the change of the 3-D lattice lift with the flap angle (no
+table term). Before R22 the central slope at an end was half the inside slope (the table lift
+did not change past the end). Stated before the measure; measured 2.4e-5 at 0 deg and
+2.9e-4 at 20 deg (the print)."""
+
+
+def _axis_wing():
+    """The wing of aspect ratio 2 with a flap at 0.75 c and a linear table whose flap axis is
+    0 to 20 deg (as the kitefoil stabiliser, `task9` probe of the plan): `(lay, solve, tables,
+    lift, factors, signal)`."""
+    craft, lay = _wing(0.8, flap_at=0.75)
+    table = dataclasses.replace(
+        linear_table(5.8, -0.03, 0.5, flap_deg=(0.0, 5.0, 10.0, 15.0, 20.0)),
+        section=_table_for_airfoil(AIRFOIL, 1.0, 0.0, 0.0).section, name=AIRFOIL.name,
+        hinge_x_over_c=0.75)
+    solve, tables, lift = _records(craft, lay, table, lift="coupled")
+    _, _, factors = _records(craft, lay, table, lift="factors")
+    return lay, solve, tables, lift, factors, lay.flap_signals[0]
+
+
+def test_coupled_flap_lift_is_continuous_at_the_axis_ends():
+    """R22: the coupled captive case of `_axis_wing` at 2 deg. The lift (force z of the wing)
+    is continuous at the two ends of the flap axis (0 and 20 deg), and the central flap slope
+    there (step 0.1 deg, the step of the trim difference) is within `FLAP_SLOPE_BAND` of the
+    one-sided slope inside the axis. Before R22 it was about half (task 9 probe: the kitefoil
+    trim from zero failed at 4 and 5 m/s). Part A (factors) gives the same slopes."""
+    lay, solve, tables, lift, factors, signal = _axis_wing()
+    nu, h = _nu(math.radians(2.0)), math.radians(0.1)
+
+    def fz(record, flap_rad):
+        out = captive_solve(lay, solve, nu, {signal: flap_rad}, largest_span_m(lay),
+                            tables=tables, lift=record)
+        return float(out.loads.part_wrench[0, 2])
+
+    for end, inward in ((0.0, 1.0), (math.radians(20.0), -1.0)):
+        at = fz(lift, end)
+        jump = abs(fz(lift, end - inward * 1e-9) - at)
+        central = (fz(lift, end + h) - fz(lift, end - h)) / (2.0 * h)
+        inside = inward * (fz(lift, end + inward * h) - at) / h
+        factors_central = (fz(factors, end + h) - fz(factors, end - h)) / (2.0 * h)
+        print(f"\nflap axis end {math.degrees(end):g} deg: Fz {at:.4f} N, jump at 1e-9 rad "
+              f"{jump:.2e} N, slope central {central:.3f}, inside {inside:.3f}, factors "
+              f"{factors_central:.3f} N/rad; difference {abs(central / inside - 1.0):.2e}")
+        assert jump <= 1e-9 * abs(inside) * 10.0
+        assert abs(central / inside - 1.0) <= FLAP_SLOPE_BAND
+        assert abs(central / factors_central - 1.0) <= FLAP_SLOPE_BAND
+
+
+def test_flap_line_names_part_b_in_coupled_mode():
+    """R22 health: a flap past the flap axis of the table gives the line of 19.36 ("flap angle
+    ... is outside the axis of the section table ... the drag takes its value at the limit");
+    with `lift="coupled"` it also says that part B uses the linear flap efficiency of the fit
+    past the limit. With `"lattice"` and `"factors"` the text is as before. The simulator
+    (`engine="reference"`) gives the same line in its captive case."""
+    craft, lay = _wing(0.8, flap_at=0.75)
+    solve, tables, lift = _records(craft, lay, _flap_table(), lift="coupled")
+    count = len(lay.te_ring)
+    drag = StripDrag(np.zeros((count, 3)), np.zeros((1, 6)), np.full(count, 0.3),
+                     np.full(count, SPEED))
+    flap = np.array([math.radians(15.0)])
+    lines = {mode: DragCheck(lay, tables, lift=mode,
+                             coupling=lift if mode == "coupled" else None).captive_lines(
+                                 drag, flap, np.zeros(count))
+             for mode in ("lattice", "factors", "coupled")}
+    flap_lines = {mode: [line for line in found if "flap angle" in line]
+                  for mode, found in lines.items()}
+    print(f"\nflap lines: {flap_lines}")
+    old = "flap angle 15 deg is outside the axis of the section table, limit 10 deg; the drag " \
+          "takes its value at the limit"
+    for mode in ("lattice", "factors"):
+        assert len(flap_lines[mode]) == 1 and flap_lines[mode][0].endswith(old)
+    assert len(flap_lines["coupled"]) == 1
+    assert flap_lines["coupled"][0].endswith(f"{old}; {FLAP_PAST_LINE}")
+    built = solve.with_(engine="reference",
+                        parts={"wing": hs.PartMesh(chordwise=4, max_ring_aspect=4.0,
+                                                   tip_inset=0.0, least_strips=4)})
+    sim = hs.build(craft, hs.mesh_unchecked(craft, built), built)
+    nu = _nu(math.radians(2.0))
+    health = sim.captive(hs.Captive({hs.flight.surge: float(nu[0]),
+                                     hs.flight.heave: float(nu[2])},
+                                    {lay.flap_signals[0]: math.radians(15.0)})).health
+    said = [line for line in health if "flap angle" in line]
+    assert len(said) == 1 and said[0].endswith(f"{old}; {FLAP_PAST_LINE}")

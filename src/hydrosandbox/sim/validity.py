@@ -179,7 +179,11 @@ class DragCheck:
       flap reads its table at flap angle 0. When that table has a hinge (the strip of a flapped
       foil outside its flap, or a part with no flap whose section has only a hinged table:
       ruling F11 of the plan `2026-11-27-force-balance`), 0 can be outside the flap axis (travel
-      limits that do not hold 0), and the strip gets this line too.
+      limits that do not hold 0), and the strip gets this line too. With the table coupling
+      (`"coupled"`) the line also says that the lift of part B uses the linear flap efficiency
+      of the fit past the limit (`lift_tables.flap_past_axis`, ruling R22 of the
+      lift-corrections plan). It is a text only: the event is the one of the drag, so the two
+      engines give it with no other read.
 
     The check is on the host, in fp64, for the two engines. A strip with no onset is not
     checked. With `"coupled"` on the reference engine it reads the factors of part A again
@@ -350,10 +354,12 @@ class DragCheck:
                 f"{where}: Reynolds number {10.0**event.value:.3g} is outside the axis of the "
                 f"section table, limit {10.0**event.limit:.3g}; {taken} at the limit"
             )
+        past = ("; the lift of part B uses the linear flap efficiency of the fit past the limit"
+                if self._lift == "coupled" else "")
         return (
             f"{where}: flap angle {np.rad2deg(event.value):.3g} deg is outside the axis of the "
             f"section table, limit {np.rad2deg(event.limit):.3g} deg; the drag takes its value "
-            "at the limit"
+            f"at the limit{past}"
         )
 
     def captive_lines(

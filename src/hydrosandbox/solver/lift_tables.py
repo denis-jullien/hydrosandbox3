@@ -632,7 +632,8 @@ def coupling_pass(
     place of the linear slope):
 
     1. The effective incidence `alpha_e` of `effective_incidence` (steps 1 and 2 there).
-    2. `cl_t = table_cl(alpha_e, Re, delta)`.
+    2. `cl_t = table_cl(alpha_e, Re, delta)`. Past the flap axis of a table, plus the linear
+       flap term of the fit (`flap_past_axis`, ruling R22 of the plan).
     3. `d_alpha = COUPLING_RELAXATION (cl_t - cl_l) / a_v`, with `a_v = 2 pi f_s`.
 
     A speed of 0 gives `cl_l` 0 (`lattice_cl`) and the lowest Reynolds node: no division by 0.
@@ -642,8 +643,55 @@ def coupling_pass(
     alpha_e, log_re = effective_incidence(
         lift, cl_l, speed_ms, chord_m, flap, factors, incidence_rad
     )
-    difference = table_cl(lift, alpha_e, log_re, flap) - cl_l
+    cl_t = table_cl(lift, alpha_e, log_re, flap)
+    past = flap_past_axis(lift, flap)
+    outside = (past[0] != 0.0) | (past[1] != 0.0)
+    if outside.any():
+        # The linear flap term of the fit past the axis (`flap_past_axis`): `a_v tau_v` of the
+        # strip, the values of `alpha_e` (`tau_v = f_d tau_p`; 0 for a strip with no flap).
+        flapped = ~np.isnan(lift.tau_p)
+        flap_slope = np.where(
+            flapped,
+            2.0 * math.pi * factors.f_s * factors.f_d * np.where(flapped, lift.tau_p, 0.0), 0.0)
+        mix = lift.strip_mix
+        cl_t = np.where(outside, cl_t + flap_slope * ((1.0 - mix) * past[0] + mix * past[1]),
+                        cl_t)
+    difference = cl_t - cl_l
     return COUPLING_RELAXATION * difference / (2.0 * math.pi * factors.f_s), difference
+
+
+def flap_past_axis(lift: StripLift, flap_rad: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The flap angle past the flap axis of each of the two tables of each strip,
+    `delta - delta_c` (2, S) rad, where `delta_c` is `flap_rad` (S,) clamped to the flap axis of
+    that table (the flap angle at which `table_cl` reads it). 0 inside the axis (exactly: the
+    value is made from the node position of the read, `(z - clip(z)) dflap`), and 0 for a table
+    with one flap node (no flap axis).
+
+    Rule of part B past the flap axis (ruling R22 of the lift-corrections plan): each table of
+    the strip gives `cl_table(alpha_e, Re, delta_c) + a_v tau_v (delta - delta_c)`, then the two
+    mix with `strip_mix` (`coupling_pass`). `a_v` and `tau_v` are the values of the strip at its
+    Reynolds number that `effective_incidence` uses (the `strip_mix` mix of `read_factors`), so
+    `alpha_e` and the table value use one flap angle. The term is the linear flap term of
+    `walree1999` eq. 2.85, the term that part A applies at any flap angle. Inside the axis
+    nothing changes; the lift is continuous at the axis ends.
+
+    No source for the composition (the table value at the limit plus the linear term). Cost if
+    wrong: past the table data the flap lift follows the linear fit (as part A), and the flap
+    line of `sim.validity.DragCheck` says so. Why: with the table read at the clamped flap and
+    `alpha_e` at the real flap, part B held the lift at the table limit (the flap slope of the
+    kitefoil was half at 0 and 20 deg, and its trim from zero failed; task 9 of the plan)."""
+    flap = np.asarray(flap_rad, dtype=np.float64)
+    out = np.zeros((2, lift.strip_mix.size))
+    for column in range(2):
+        tables = lift.strip_table[:, column]
+        for table in np.unique(tables):
+            count = int(lift.n_flap[table])
+            if count == 1:
+                continue
+            rows = tables == table
+            z = (flap[rows] - lift.flap0_rad[table]) / lift.dflap_rad[table]
+            out[column, rows] = (z - np.clip(z, 0, count - 1)) * lift.dflap_rad[table]
+    return out
 
 
 def effective_incidence(

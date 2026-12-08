@@ -53,8 +53,10 @@ from tests.solver.device.test_lift_a import (
     wrench_errors,
 )
 from tests.solver.reference.test_lift_b import (
+    FLAP_PAST_LINE,
     KNEE_DEG,
     TWO_PI,
+    _flap_table,
     _knee_table,
     _middle,
     _nu,
@@ -440,3 +442,85 @@ def test_the_coupled_stall_line_on_the_warp_engine(gpu, monkeypatch):
     assert calls == []
     assert len(stall["warp"]) == 1
     assert stall["warp"] == stall["reference"]
+
+
+def _flap_wing():
+    """The wing of aspect ratio 2 with a flap at 0.75 c and a linear table whose flap axis is
+    -10 to 10 deg (the travel of the flap is +-0.3 rad): `(craft, lay, solve, tables, lift)`."""
+    craft_, lay = _wing(0.8, flap_at=0.75)
+    return (craft_, lay, *_records(craft_, lay, _flap_table(), lift="coupled"))
+
+
+@pytest.mark.gpu
+def test_twin_past_the_flap_axis(gpu):
+    """R22 on the device: the wing of `_flap_wing` with the flap past the flap axis of its table
+    (15 and -15 deg; the axis ends at +-10 deg), captive, and a march of 20 steps with the flap
+    from 8 to 16 deg (it goes past the axis end). The two engines agree within `RUN_BAND`, `D`
+    within `INCIDENCE_BAND`. The table is linear and its fit exact, so with R22 the strips are
+    closed and `D` stays near 0 on the device too (before R22 it was about `-tau_v 5 deg`,
+    -0.044 rad, at 15 deg)."""
+    _, lay, solve, tables, lift = _flap_wing()
+    settings = _settings(tables, lift)
+    engine = make_engine(lay, settings, solve)
+    signal = lay.flap_signals[0]
+    nu = _nu(math.radians(2.0))
+    for flap_deg in (15.0, -15.0):
+        angles = {signal: math.radians(flap_deg)}
+        expected = captive_solve(lay, solve, nu, angles, largest_span_m(lay), tables=tables,
+                                 lift=lift)
+        found = engine.captive(nu, angles)
+        force, moment = wrench_errors(found.part_wrench, expected.loads.part_wrench)
+        assert found.lift_incidence is not None
+        incidence = incidence_error(found.lift_incidence, expected.lift_incidence)
+        print(f"\nflap {flap_deg:g} deg captive: force {force:.2e}, moment {moment:.2e}, D "
+              f"{incidence:.2e}, largest |D| device {np.abs(found.lift_incidence).max():.2e}")
+        assert force <= RUN_BAND and moment <= RUN_BAND, (force, moment)
+        assert incidence <= INCIDENCE_BAND, incidence
+        assert float(np.abs(found.lift_incidence).max()) <= 1e-3
+    steps = 20
+    flap = np.radians(np.linspace(8.0, 16.0, steps))
+    march_nu = np.tile(nu, (steps, 1))
+    angles = [{signal: float(value)} for value in flap]
+    expected = march(lay, MarchInput(march_nu, tuple(angles), None), settings)
+    found = engine.march(march_nu, angles)
+    assert found.health == expected.health
+    force, moment = wrench_errors(found.part_wrench, expected.part_wrench)
+    assert found.lift_incidence is not None
+    incidence = incidence_error(found.lift_incidence, expected.lift_incidence)
+    print(f"march 8 to 16 deg: force {force:.2e}, moment {moment:.2e}, D {incidence:.2e}")
+    assert force <= RUN_BAND and moment <= RUN_BAND, (force, moment)
+    assert incidence <= INCIDENCE_BAND, incidence
+
+
+@pytest.mark.gpu
+def test_the_flap_line_on_the_warp_engine(gpu, monkeypatch):
+    """R22 health on the Warp engine: a captive case of `_flap_wing` with the flap at 15 deg
+    (past the axis end of 10 deg) has the flap line of `DragCheck` with the text of part B,
+    the same as on the reference engine, and the Warp check reads no table on the host
+    (`read_factors` and `strip_attached_incidence` are not called)."""
+    craft_, lay, solve, _, _ = _flap_wing()
+    counts = hs.PartMesh(chordwise=4, max_ring_aspect=4.0, tip_inset=0.0, least_strips=4)
+    nu = _nu(math.radians(2.0))
+    case = hs.Captive({hs.flight.surge: float(nu[0]), hs.flight.heave: float(nu[2])},
+                      {lay.flap_signals[0]: math.radians(15.0)})
+    sims = {}
+    for engine in ("reference", "warp"):
+        built = solve.with_(engine=engine, parts={"wing": counts})
+        sims[engine] = hs.build(craft_, hs.mesh_unchecked(craft_, built), built)
+    lines = {"reference": sims["reference"].captive(case).health}
+    calls: list[str] = []
+    for name in ("read_factors", "strip_attached_incidence"):
+        real = getattr(validity, name)
+
+        def counted(*args, _real=real, _name=name, **kwargs):
+            calls.append(_name)
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(validity, name, counted)
+    lines["warp"] = sims["warp"].captive(case).health
+    said = {engine: [line for line in health if "flap angle" in line]
+            for engine, health in lines.items()}
+    print(f"\nflap line: {said}")
+    assert calls == []
+    assert len(said["warp"]) == 1 and said["warp"] == said["reference"]
+    assert said["warp"][0].endswith(f"the drag takes its value at the limit; {FLAP_PAST_LINE}")
