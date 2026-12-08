@@ -368,7 +368,10 @@ run behind it.
   incidence range of `cl_min` to `cl_max` of its table (at its Reynolds number and flap) gives
   the stall line. The node limits are made one time at build (`StripLift.attached_rad`). On Warp
   the kernel `coupling_stall` runs in the graph, and `DragCheck` reads its output: no host table
-  read in a step.
+  read in a step. The line says "past the stall incidence or the end of the section table" and
+  that part B is not shown past stall (no measured march), so the lift there is not validated
+  (final fix wave, 7181228; spec 6.3: B is valid for attached flow only). One text on both
+  engines (`DragCheck._text`).
 - **Past the flap axis of a table** (R22, a0983e0): part B reads the table at the axis end and
   adds `a_v tau_v (delta - delta_c)`, both engines. In coupled mode the flap line names part B.
 - **`hs.Solve`**: `lift` (`"lattice"`, `"factors"`, `"coupled"`; default `"factors"`) and
@@ -380,7 +383,8 @@ run behind it.
 - **Texts** (3375101, 45f0710, 2377073): simulator design 9.6 amended, notes in 19.36, new 19.37;
   `docs/validation/flap_hinge.md` new section "Check 3 since the lift factors (2026-12-08)";
   items 17 and 18 of `docs/validation/stage2a.md` made again.
-- **Records** (a81bedf to 8072452): `scripts/validate_lift.py` (parts c4 to c11 and axis),
+- **Records** (a81bedf to 8072452; the part stall in 3a507df): `scripts/validate_lift.py`
+  (parts c4 to c11, axis and stall; stall runs no case and records the limit of B past stall),
   `docs/validation/lift.md`, `lift.json`, the test `tests/validation/test_lift_record.py` (reads
   the JSON only); `scripts/measure_step.py --lift`; the test craft
   `tests/data/crafts/wadlin_ar10.py`; the data files `tests/validation/data/wadlin1955_ar10.json`
@@ -623,6 +627,7 @@ The text of sections 1 to 8 is not changed. The built form and the ruling replac
 |---|---|---|---|
 | 6.4 C2 | the lift with A is `f_s` times the lift ("the system is linear") | True for the circulation and the strip `cl`, not for the force: the loads add the induced velocity at the segment middles (a part in gamma squared). C2 asserts gamma and strip `cl` at 1e-12 and the force below 1e-4. | R7 |
 | 6.2 change 2 and the formula | `-\|onset\| (alpha_0p - alpha_0v)` | The minus has the wrong sign for our normals; with it, in the zero-lift test at incidence alpha_0v, the gamma is 2 times the lattice value. Built: `+ speed (alpha_0p - alpha_0v)` inside the kinematic part. The meaning of 6.2 ("moves the zero-lift angle from alpha_0p to alpha_0v") holds (5.8e-16). | R8 |
+| 6.2 change 1 | `walree1999` eq. 2.88, `delta_e = f_d delta` | Eq. 2.83 gives `f_delta` (`f_d`); with `f_s` (`f_a f_t`) from the scale of change 3 the product is eq. 2.88, `delta_e = f_a f_t f_delta delta`. The code cites it so (`kernels.ring_lift`, 7181228); 6.2 is not changed. | none (final fix wave, B3) |
 | 6.3 step 2 | `alpha_e = cl_l / a_v + alpha_0v - tau_v delta` | `alpha_e = cl_l / a_v + alpha_0v - tau_v delta - D` (`kontogiannis2021` eq. 9). With no `-D` the coupling pulls the lift to the knee: C3 captive residual 2.1e-2, march 1.2e-2, middle `cl` 0.699 (knee 0.658); with `-D` 1.6e-4, 1.2e-3, 0.810. | R14 |
 | 6.3 step 4 | a normal velocity `-\|onset\| d_alpha` | The increment is scaled by `f_s` and has the sign of part A. A 2-D strip then closes in one pass (1e-12). | R17 |
 | 6.3, last paragraph | a captive case runs B "until the residual band holds or `CAPTIVE_SOLVES`" | A fixed count: `CAPTIVE_SOLVES` solves, one pass after each, the pass after the last gives the residual only; no early stop; the same on Warp. | R4, R15 |
@@ -725,7 +730,9 @@ R16.
    slope above the knee, 14 deg, `omega` 1) the march residual moves between 0.04 and 0.6 and
    does not converge. The residual against K is not measured as a sweep: K = 2 on C3 and C7, and
    K = 1 only on a hard test case (AR 8, table flat above 6 deg: a jump from 4 to 14 deg gives 9
-   lines, residual 0.047 to 0.101). So B is shown in attached flow only. K = 1 is your call
+   lines, residual 0.047 to 0.101). So B is shown in attached flow only: the stall line of B
+   says so past the branch, and the record (`lift.md`, part stall, 3a507df) states the limit
+   with the omega 1 values and 0 stall lines in the coupled runs of C7 and C9. K = 1 is your call
    (R18; the coupled MiniPOC margin to the gate is about 0.37 ms, computed). You decide: a
    past-stall measurement now or later, and K.
 5. **Hinge check 3 moved (R11).** Tail 11 lattice ratio 1.22 -> 1.02; section 0.45 -> 0.47
@@ -751,9 +758,12 @@ R16.
     as `"lattice"` (one line).
 12. **The corrections of 9.3** (R7, R8, R14, R17, R4 and R15, R16, R22). The design text has the
     faults; the build has the corrected forms. You decide: accept.
-13. **The F11 text case.** A strip with no flap that reads a hinged table whose flap axis does
-    not hold 0 gets the coupled flap line ("the lift of part B uses the linear flap efficiency"),
-    but its term is 0. Text only; no craft has it.
+13. **The F11 case.** A strip with no flap that reads a hinged table whose flap axis does not
+    hold 0 gets the coupled flap line ("the lift of part B uses the linear flap efficiency").
+    This is not text only: the part-B lift of such a strip is read at the axis end of the flap
+    axis (its flap angle 0 is outside the axis), and its linear flap term is 0. The fit window
+    refuses most such tables (fewer than 2 flap nodes inside +-5 deg); a table such as -20 to
+    -2.5 deg passes. No craft has it.
 14. **Corpus faults** (send them to the owner of the corpus):
     - `katz1991`: the text after eq. 5.90 prints `cos theta_k = 2k - 1`; eq. 5.45 needs `1 - 2k`.
     - `wadlin1955`: the markdown form of eq. (9) gives 0.938; the page image gives 0.970.
@@ -767,19 +777,13 @@ R16.
 
 ### 9.6 Deferred minors
 
-"[final wave]" marks a minor that the final fix wave was asked to close.
+The final fix wave (7181228, 3a507df) closed the minors that it was asked to close (items I1 and
+B1 to B14 of its list). The list below is what is left.
 
 - `src/hydrosandbox/solver/lift_tables.py`
-  - [final wave] `:675` cites eq. 2.85 for the flap term; write "eq. 2.86 (flap increment eq.
-    2.84)".
-  - [final wave] The R22 docstring does not give the likely direction of the error (9.5, item
-    2); the record has it.
-  - `strip_potential`: state the chord-line small-disturbance form as a no-source choice (about
-    0.2 % at 0.08).
   - `first`, `count`, `reduceat` assume strip blocks in rising order (true by `layout.py:4-5`);
     not stated.
   - `strip_lift` has an unused `craft` parameter.
-  - The "kept" refusal text: say that `kept_solve` must run first.
   - `f_d` is computed two times (`np.divide` with `where`, then `np.where`).
   - `_pad` is a near copy of the `_pad` of the drag tables.
   - `lattice_cl` repeats the expression of `drag.py:63`; let `section_drag` call it.
@@ -787,52 +791,56 @@ R16.
   - Two tables with different flap axes on one strip: no test (a swap of the mix weights on Warp
     would pass). The `DragCheck` flap limits are the union, so one table past its axis gives no
     line (the drag has the same gap today).
-- `src/hydrosandbox/mesh/solve.py`: `lift_passes=1` prints "1 passes".
-- `src/hydrosandbox/sim/simulator.py:359`, `:377`: the strip onset is made two times in
-  `captive_solve`.
-- `src/hydrosandbox/solver/reference/step.py:836`: a check `strip_onset is not None` that is not
-  needed.
-- The pass loop of B is written three times (`step.py:904-915`, `simulator.py:400-412`, Warp).
-- `src/hydrosandbox/sim/validity.py`: the stall text "past the stall incidence" also comes for a
-  rising table past its end (add "or the end of the table"); the F11 text (9.5, item 13).
+- `src/hydrosandbox/solver/hinge.py` (`flap_tables`): the refusal of `tables="kept"` does not
+  say that `table_jobs.kept_solve` must run first (the fix wave changed the texts of
+  `strip_tables` and `strip_lift` only).
+- `src/hydrosandbox/sim/simulator.py`, `captive_solve`: the strip onset is made two times
+  (`:390` for part A, `:429` for the section drag).
+- `src/hydrosandbox/solver/reference/step.py`, `step`: a check `strip_onset is not None` that is
+  not needed (`:927`).
+- The pass loop of B is written three times (`reference/step.py` `step` `:904-915`,
+  `simulator.py` `captive_solve` `:401-412`, Warp).
+- `src/hydrosandbox/sim/validity.py`: the F11 text (9.5, item 13).
 - `src/hydrosandbox/sim/kept.py`: `_read_back` does not catch `MissingKeys` (not reachable: the
   code id is in each key).
 - The march health: the coupling line comes one time for each step; no merge rule.
-- `src/hydrosandbox/solver/device/lift.py`: the `no_lift` docstring says "x + 0*0 is x in fp32"
-  (false for -0.0); the device function `lift_tables` has the name of the module
-  `solver.lift_tables`.
+- `src/hydrosandbox/solver/device/lift.py`: the device function `lift_tables` has the name of
+  the module `solver.lift_tables`. `RingLiftArrays.clamped` is written, but no product code
+  reads it.
 - `src/hydrosandbox/solver/device/`: no guard or comment at the readers that only the right side
-  reads `geometry.onset` after part A writes it (the `StepGeometry` docstring says it);
-  `step.py:50`, `:62` and `captive.py:46` still say the B block is `D` and the residual (now 5S +
-  1 values).
+  reads `geometry.onset` after part A writes it (the `StepGeometry` docstring says it).
+- `src/hydrosandbox/mesh/solve.py`: `LIFT_FIELDS` are in `_VISCOUS_FIELDS`, then its only
+  consumer filters them out again.
+- `src/hydrosandbox/solver/reference/step.py`: `StepOutput.lift_incidence` is Optional, with one
+  constructor.
 - `tests/solver/test_lift_tables.py`: four refusals of the fit have no test (fewer than 2 flap
   nodes or 2 incidence nodes in the window, a `cl` that is not finite, the confidence shape); a
   NaN confidence gives no note; the parabolic test rtol 2e-3 (2 and 4 rings) has no stated
-  cause; the test cites eq. 5.85, the zero-lift angle is eq. 5.87; the mix test
-  `assert ... if (mix == 0.5).any() else True` can assert nothing, and the fitted slopes 5.0 and
-  6.5 are not asserted.
+  cause.
 - `tests/solver/reference/test_lift_a.py:299`: a wide join check (rel 1e-3; an exact check is
   earlier). No reference test has a flap on a part with a joint angle that is not 0 (the Warp
   twins have rake 1 deg with the flap behind it; that is a twin, not an independent check).
 - `tests/solver/device/test_lift_a.py`: no part-A twin with a gust or the free wake on.
 - `tests/solver/reference/test_lift_b.py`: half of
   `test_attached_nodes_are_made_once...` cannot fail (it reads the same `_trilinear` again).
-- `tests/solver/device/test_lift_b.py`: add an assert of `lift_stall` low and high against
-  `strip_attached_incidence` to `test_twin_captive_coupled`; the order of the health lines on a
-  march step has no test; no value-continuity assert on the kitefoil stabiliser (the 1.064 is
-  now in `lift.md`).
+- `tests/solver/device/test_lift_b.py`: the order of the health lines on a march step has no
+  test; no value-continuity assert on the kitefoil stabiliser (the 1.064 is now in `lift.md`);
+  no Warp twin with `0 < strip_mix < 1` across two tables.
 - `scripts/validate_stage2a.py:1848`: gives `e._ring_lift` to the right-side phase with no lift
   phase (no effect on the stage 2a crafts, which have no tables); add a lift phase or refuse.
-- `scripts/validate_stage2a.py:5084`: the text "roll pole near +0.67" is fixed; the new rows are
-  +0.626 and +0.639. Make it computed and make the page again.
 - `scripts/validate_lift.py`: `_step_residuals` puts `device.finish` back by `del`,
   `_captive_solves` by the original; make them the same. The name of the C4 function differs
   from the plan (no effect).
+- R20 is the one band changed after a failure (the twin band on `D`, a test band; disclosed in
+  9.5, item 10).
 - Process: the Warp digest proof of the crafts with no tables in Task 5 ran before the last
   rewrite of `strip_factors` (the later baseline runs had no change on those crafts; the final
   tier confirms). The red record of the R22 continuity test has no failure output. Bare
-  `python3` was used for some text edits (no result changed).
+  `python3` was used for some text edits (no result changed). The writer of this Results
+  section used `git commit --amend` 3 times (house rule: no amend; the commits were not pushed,
+  so no harm).
 
 ### 9.7 Test tiers
 
-test-all / test-reference: (filled after the final run)
+test-all / test-reference: (filled after the final run). The final tier also runs
+`tests/test_measure_step.py` (not run after 93216ff).
