@@ -292,7 +292,11 @@ class FrameTree:
         steps, inverse_rotation, rest_position = self._motion_chain(frame)
         rotation, position = np.eye(3), np.zeros(3)
         for signal, axis, constant, at in steps:
-            turn = constant if signal is None else _rodrigues(axis, angles[signal])
+            if signal is not None and axis is not None:
+                turn = _rodrigues(axis, angles[signal])
+            else:
+                assert constant is not None  # a mount has a constant turn
+                turn = constant
             position = rotation @ at + position
             rotation = rotation @ turn
         return (

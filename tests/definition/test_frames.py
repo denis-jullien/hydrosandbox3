@@ -258,3 +258,19 @@ def test_motion_arrays_of_the_body_and_of_a_mount_is_the_identity():
     for frame in (BODY, Frame("pylon")):
         rotation, position = tree.motion_arrays(frame, {})
         assert np.array_equal(rotation, np.eye(3)) and np.array_equal(position, np.zeros(3))
+
+
+def test_motion_arrays_cache_gives_new_arrays_for_each_call():
+    tree = _craft_trees()["minipoc"]
+    angles = {signal: 0.1 for signal in tree.joint_signals()}
+    frame = next(f for f in tree.frames() if tree.joint_signal(f) is not None)
+    first = tree.motion_arrays(frame, angles)
+    second = tree.motion_arrays(frame, angles)
+    for one, two in zip(first, second, strict=True):
+        assert np.array_equal(one, two) and one is not two
+    saved = [array.copy() for array in first]
+    for array in first:
+        array += 1.0
+    third = tree.motion_arrays(frame, angles)
+    for got, want in zip(third, saved, strict=True):
+        assert np.array_equal(got, want)

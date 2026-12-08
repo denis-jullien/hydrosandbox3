@@ -10,8 +10,7 @@ synchronize), the inputs (`write_inputs`) and the other host work. The synchroni
 launch stops the host work that `advance` does while the graph runs (lever H1, `start` and
 `finish` of the engine), so the second pass is serial: graph + inputs + other is more than the
 mean of the timed pass. `overlap` is the difference: the host time that the graph hides. It is
-an upper estimate: the patched pass adds a synchronize and timers. The
-cases:
+an upper estimate: the patched pass adds a synchronize and timers. The cases:
 
 - `minipoc`: the craft file `vessels/minipoc/minipoc.py` with its kept tables, at each of
   `--speeds`. The propellers give the thrust.

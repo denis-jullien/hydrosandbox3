@@ -237,7 +237,7 @@ def rotating_axes_term(
     px, py, pz, hx, hy, hz = momentum.tolist()
     vx, vy, vz, wx, wy, wz = nu.tolist()
     # Plain arithmetic: `np.cross` of two 3-vectors makes the same products and differences, but
-    # it costs 30 us a call. This term is on the critical path of a step (after `finish`).
+    # it is slower. This term is on the critical path of a step (after `finish`).
     return np.array([
         wy * pz - wz * py,
         wz * px - wx * pz,
