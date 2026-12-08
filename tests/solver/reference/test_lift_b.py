@@ -55,8 +55,8 @@ KNEE_DEG = 6.0
 AIRFOIL = hs.Airfoil.naca4("0012")
 
 
-def _nu(alpha_rad: float) -> np.ndarray:
-    return np.array([SPEED * math.cos(alpha_rad), 0.0, SPEED * math.sin(alpha_rad), 0, 0, 0])
+def _nu(alpha_rad: float, speed: float = SPEED) -> np.ndarray:
+    return np.array([speed * math.cos(alpha_rad), 0.0, speed * math.sin(alpha_rad), 0, 0, 0])
 
 
 def _knee_table(a, alpha_0, after, tau=0.0, flap_at=None, knee_deg=KNEE_DEG):
@@ -322,18 +322,64 @@ def test_factors_setting_gives_no_residual_and_keeps_the_state():
     assert out.lift_residual == 0.0 and not state.lift_incidence.any()
 
 
-def test_stall_line_names_the_coupling():
-    """The outside-branch line of 19.36 stays with part B and names it."""
+def test_stall_line_of_lattice_and_factors_is_on_the_lift_coefficient():
+    """With `"lattice"` and `"factors"` the outside-branch line of 19.36 is on the lift
+    coefficient, as before part B."""
     craft, lay = _wing(0.8)
     _, tables, _ = _records(craft, lay, _knee_table(TWO_PI, 0.0, 0.0))
     count = len(lay.te_ring)
     drag = StripDrag(np.zeros((count, 3)), np.zeros((1, 6)), np.full(count, 50.0),
                      np.full(count, SPEED))
     lines = {mode: DragCheck(lay, tables, lift=mode).captive_lines(drag, np.zeros(0))
-             for mode in ("lattice", "factors", "coupled")}
-    assert lines["coupled"][0].endswith("the lift follows the section table, lift coupled")
+             for mode in ("lattice", "factors")}
     assert lines["factors"][0].endswith("the lift factors have no stall")
     assert lines["lattice"][0].endswith("the lift of the lattice has no stall")
+    with pytest.raises(ValueError, match="coupled"):
+        DragCheck(lay, tables, lift="coupled")
+
+
+def _peak_wing():
+    """A foil of aspect ratio 8 with a table whose lift peaks at 6 deg (the slope above the
+    knee is -0.5 per rad), and its coupled solve and records."""
+    craft, lay = _wing(0.8)
+    table = _knee_table(TWO_PI, 0.0, -0.5)
+    solve, tables, lift = _records(craft, lay, table, lift="coupled")
+    return craft, lay, table, solve, tables, lift
+
+
+def test_coupled_stall_line_is_on_the_effective_incidence():
+    """R16: with `"coupled"` a strip whose effective incidence (with the summed corrections D)
+    is past the incidence of the largest lift of its table gives the stall line, though its
+    lift coefficient is inside the lift range of the table (B converged). Below the knee there
+    is no line. The simulator (`engine="reference"`) gives the same line in its captive case.
+    The speed is 2 m/s: the Reynolds number (3.4e5) is inside the axis of the table."""
+    craft, lay, _, solve, tables, lift = _peak_wing()
+    check = DragCheck(lay, tables, lift="coupled", coupling=lift)
+    lines = {}
+    for alpha_deg in (3.0, 12.0):
+        out = _captive(lay, solve, _nu(math.radians(alpha_deg), 2.0), tables, lift)
+        assert out.drag is not None
+        lines[alpha_deg] = check.captive_lines(out.drag, np.zeros(0), out.lift_incidence)
+        print(f"\n{alpha_deg:g} deg: residual {out.lift_residual:.2e}, cl max "
+              f"{out.drag.strip_cl.max():.3f}, lines {lines[alpha_deg]}")
+    # The lift coefficient stays in the lift range of the table (largest 2 pi 6 deg = 0.658),
+    # so a test on the lift coefficient would give no line.
+    assert out.drag.strip_cl.max() < TWO_PI * math.radians(KNEE_DEG)
+    assert lines[3.0] == ()
+    assert len(lines[12.0]) == 1
+    line = lines[12.0][0]
+    assert line.startswith("wing, strips ")
+    assert "is past the stall incidence of the section table, limit 6 deg" in line
+    assert line.endswith("the lift follows the table (lift coupling); the drag is read on the "
+                         "attached branch")
+    with pytest.raises(ValueError, match="lift_incidence"):
+        check.captive_lines(out.drag, np.zeros(0))
+    counts = hs.PartMesh(chordwise=4, max_ring_aspect=4.0, tip_inset=0.0, least_strips=4)
+    built = solve.with_(engine="reference", parts={"wing": counts})
+    sim = hs.build(craft, hs.mesh_unchecked(craft, built), built)
+    nu = _nu(math.radians(12.0), 2.0)
+    health = sim.captive({hs.flight.surge: float(nu[0]), hs.flight.heave: float(nu[2])}).health
+    assert line in health
 
 
 def test_table_cl_mixes_the_two_tables_of_a_strip():

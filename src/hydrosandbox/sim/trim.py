@@ -502,9 +502,10 @@ class TrimContext:
       wrench (parts, 6), the section drag (`StripDrag`, or None with no section tables) and the
       health lines of `Simulator.captive` with no line of the section tables. It has no
       travel check: a trim does not clip a command (design 19.32).
-    - `drag_lines(drag, angles)`: the lines of the section tables (`DragCheck.captive_lines`)
-      for the section drag `drag` of one step at the joint and flap `angles`; `settle` and `advance`
-      call it.
+    - `drag_lines(drag, angles, incidence)`: the lines of the section tables
+      (`DragCheck.captive_lines`) for the section drag `drag` of one step at the joint and flap
+      `angles`, with the summed corrections of part B of that step (`EngineStep.lift_incidence`,
+      read with `lift="coupled"`); `settle` and `advance` call it.
     - `flap_section(drag, angles)`: the moment of each flap from the section tables, for the
       section drag `drag` of one step at the joint and flap `angles`: the pair `(flap_nm, lines)`
       with `flap_nm` (F,) in N m in the order of `Layout.flap_signals` and the health lines of the
@@ -536,7 +537,9 @@ class TrimContext:
         tuple[NDArray[np.float64], StripDrag | None, tuple[str, ...]],
     ]
     check_angles: Callable[[Mapping[Signal, float]], None]
-    drag_lines: Callable[[StripDrag, Mapping[Signal, float]], tuple[str, ...]]
+    drag_lines: Callable[
+        [StripDrag, Mapping[Signal, float], NDArray[np.float64] | None], tuple[str, ...]
+    ]
     flap_section: Callable[
         [StripDrag, Mapping[Signal, float]], tuple[NDArray[np.float64] | None, tuple[str, ...]]
     ]
@@ -1397,7 +1400,10 @@ def settle(
         last = np.mean(sums[-WINDOW:], axis=0)
         before = np.mean(sums[-2 * WINDOW : -WINDOW], axis=0)
         if np.all(np.abs(last - before) <= SETTLED_FRACTION * tolerance):
-            table = context.drag_lines(out.drag, angles) if out.drag is not None else ()
+            table = (
+                context.drag_lines(out.drag, angles, out.lift_incidence)
+                if out.drag is not None else ()
+            )
             return Settled(last, count, tuple(dict.fromkeys(lines)), table)
     recent = np.array(sums[-2 * WINDOW :])
     ranges = {str(row): float(np.ptp(recent[:, i])) for i, row in enumerate(ROW_ORDER)}

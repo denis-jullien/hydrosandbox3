@@ -145,6 +145,9 @@ class EngineStep(NamedTuple):
       about its hinge axis, positive toward a positive flap angle, in the order of
       `Layout.flap_signals` (`reference.loads.flap_moments`; the check value of the lattice).
       None when the step has a fault.
+    - `lift_incidence`: (S,), rad, the summed corrections of part B of the lift corrections that
+      the last solve of the step used (`sim.validity.DragCheck` reads it with
+      `lift="coupled"`). None when the step has a fault, and from an engine that gives none.
     """
 
     part_wrench: NDArray[np.float64] | None
@@ -154,6 +157,7 @@ class EngineStep(NamedTuple):
     strip_moment_nm: NDArray[np.float64] | None = None
     strip_drag_moment_nm: NDArray[np.float64] | None = None
     flap_moment_nm: NDArray[np.float64] | None = None
+    lift_incidence: NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -177,6 +181,9 @@ class EngineRun:
       lattice loads of each strip; `strip_drag_moment_nm`: the moment of the section drag of each
       strip, with `drag` only. None from an engine that gives none (a test seam). The loads of an
       element read them (design 6.4).
+    - `lift_incidence`: (S,) or (K, S), rad, the summed corrections of part B of the lift
+      corrections that the last solve used (`sim.validity.DragCheck` reads it with
+      `lift="coupled"`); None from an engine that gives none.
     """
 
     time_s: NDArray[np.float64] | None
@@ -193,6 +200,7 @@ class EngineRun:
     drag: StripDrag | None = None
     strip_moment_nm: NDArray[np.float64] | None = None
     strip_drag_moment_nm: NDArray[np.float64] | None = None
+    lift_incidence: NDArray[np.float64] | None = None
 
 
 class ReferenceEngine:
@@ -248,6 +256,7 @@ class ReferenceEngine:
             drag=drag,
             strip_moment_nm=strip_moments(lay, geometry, out),
             strip_drag_moment_nm=None if drag is None else strip_drag_moments(geometry, drag),
+            lift_incidence=solved.lift_incidence,
         )
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
@@ -278,6 +287,7 @@ class ReferenceEngine:
             drag=out.drag,
             strip_moment_nm=out.strip_moment_nm,
             strip_drag_moment_nm=out.strip_drag_moment_nm,
+            lift_incidence=out.lift_incidence,
         )
 
     def new_state(self) -> FlowState:
@@ -304,6 +314,7 @@ class ReferenceEngine:
                 strip_moments(self._layout, out.geometry, out.loads),
                 None if out.drag is None else strip_drag_moments(out.geometry, out.drag),
                 np.array(out.loads.flap_moment_nm, dtype=np.float64),
+                out.lift_incidence,
             )
         self._pending = PendingStep(made)
         return self._pending

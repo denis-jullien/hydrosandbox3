@@ -1171,7 +1171,7 @@ def advance(
             flow_wrench = flow_wrench + drag_wrench.sum(axis=0)
             strip_drag = np.asarray(flow.drag.strip_drag_n, dtype=np.float64)
             viscous = drag_wrench.copy()
-            table_lines = state._context.drag_lines(flow.drag, angles)
+            table_lines = state._context.drag_lines(flow.drag, angles, flow.lift_incidence)
             flap_section_nm, hinge_lines = state._context.flap_section(flow.drag, angles)
             table_lines = (*table_lines, *hinge_lines)
         flow_wrench = terms.add_to(flow_wrench)

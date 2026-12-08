@@ -443,6 +443,8 @@ class StepOutput:
     - `lift_residual`: the residual of part B of the lift corrections, the largest
       `|cl_t - cl_l|` of the strips after the last pass (module docstring, phase `solve`);
       0.0 with no part B.
+    - `lift_incidence` (S,), rad: the summed corrections of part B that the last solve of the
+      step used (the new `FlowState.lift_incidence`); with no part B, that of the state.
 
     The arrays are read-only. `gamma` and `wake_gamma` can be arrays of the state;
     `patch_gamma` is a copy.
@@ -458,6 +460,7 @@ class StepOutput:
     health: tuple[str, ...]
     drag: StripDrag | None
     lift_residual: float = 0.0
+    lift_incidence: NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -965,4 +968,5 @@ def step(
         health=tuple(health),
         drag=drag,
         lift_residual=residual,
+        lift_incidence=state.lift_incidence,
     )

@@ -72,6 +72,9 @@ class MarchOutput:
       body origin (`loads.strip_moments` of each step). `strip_drag_moment_nm` (K, S, 3): the
       moment of the section drag of each strip (`drag.strip_drag_moments`) with
       `FlowSettings.tables`, else None. The loads of an element (design 6.4) read them.
+    - `lift_incidence` (K, S), rad: the summed corrections of part B of the lift corrections
+      that the last solve of each step used (`StepOutput.lift_incidence`); zeros with no part
+      B. `sim.validity.DragCheck` reads it for the stall line of part B.
 
     The arrays are read-only.
     """
@@ -90,6 +93,7 @@ class MarchOutput:
     drag: StripDrag | None
     strip_moment_nm: NDArray[np.float64]
     strip_drag_moment_nm: NDArray[np.float64] | None
+    lift_incidence: NDArray[np.float64]
 
 
 def _checked(inputs: MarchInput, site: str) -> NDArray[np.float64]:
@@ -176,6 +180,7 @@ def march(
     moments: list[NDArray[np.float64]] = []
     drags: list[StripDrag] = []
     drag_moments: list[NDArray[np.float64]] = []
+    incidences: list[NDArray[np.float64]] = []
     health: list[tuple[int, str]] = []
     geometry = layout.geometry()
     patch_corners = np.zeros((0, 4, 3))
@@ -192,6 +197,7 @@ def march(
         wrenches.append(np.asarray(out.loads.part_wrench))
         strip_forces.append(np.asarray(out.loads.strip_force_n))
         moments.append(strip_moments(layout, out.geometry, out.loads))
+        incidences.append(state.lift_incidence)
         if out.drag is not None:
             drags.append(out.drag)
             drag_moments.append(strip_drag_moments(out.geometry, out.drag))
@@ -232,4 +238,5 @@ def march(
         drag=drag,
         strip_moment_nm=read_only(np.reshape(moments, (done, strips, 3)), np.float64),
         strip_drag_moment_nm=drag_moment,
+        lift_incidence=read_only(np.reshape(incidences, (done, strips)), np.float64),
     )

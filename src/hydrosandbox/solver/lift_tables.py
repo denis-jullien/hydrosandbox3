@@ -623,20 +623,49 @@ def coupling_pass(
     Rule (the alpha method, `kontogiannis2021` eq. 8 and 9, with the viscous line of 6.1 in
     place of the linear slope):
 
+    1. The effective incidence `alpha_e` of `effective_incidence` (steps 1 and 2 there).
+    2. `cl_t = table_cl(alpha_e, Re, delta)`.
+    3. `d_alpha = COUPLING_RELAXATION (cl_t - cl_l) / a_v`, with `a_v = 2 pi f_s`.
+
+    A speed of 0 gives `cl_l` 0 (`lattice_cl`) and the lowest Reynolds node: no division by 0.
+    """
+    cl_l = np.asarray(cl_l, dtype=np.float64)
+    flap = np.asarray(flap_rad, dtype=np.float64)
+    alpha_e, log_re = effective_incidence(
+        lift, cl_l, speed_ms, chord_m, flap, factors, incidence_rad
+    )
+    difference = table_cl(lift, alpha_e, log_re, flap) - cl_l
+    return COUPLING_RELAXATION * difference / (2.0 * math.pi * factors.f_s), difference
+
+
+def effective_incidence(
+    lift: StripLift,
+    cl_l: ArrayLike,
+    speed_ms: ArrayLike,
+    chord_m: ArrayLike,
+    flap_rad: ArrayLike,
+    factors: StripFactors,
+    incidence_rad: ArrayLike,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The effective incidence `alpha_e` (S,, rad) of each strip and `log10` of its Reynolds
+    number (S,). The inputs are those of `coupling_pass`.
+
     1. The viscous line of the strip at its Reynolds number, from the factors: `a_v = 2 pi f_s`,
        `alpha_0v = alpha_0p - factors.incidence_rad`, `tau_v delta = f_d tau_p delta` (0 for a
        strip with no flap). These are the values that `read_factors` mixes.
-    2. The effective incidence `alpha_e = cl_l / a_v + alpha_0v - tau_v delta - D`: the
-       incidence at which the strip of part A with no correction of part B gives `cl_l`.
-    3. `cl_t = table_cl(alpha_e, Re, delta)`.
-    4. `d_alpha = COUPLING_RELAXATION (cl_t - cl_l) / a_v`.
+    2. `alpha_e = cl_l / a_v + alpha_0v - tau_v delta - D`: the incidence at which the strip
+       of part A with no correction of part B gives `cl_l`.
 
-    The term `- D` is `- delta alpha` of `kontogiannis2021` eq. 9. Design 6.3 step 2 prints
-    `alpha_e` with no `- D`; then the fixed point is where the table meets its own viscous line,
-    not `cl_v` at the incidence of the strip (test `test_one_pass_closes_a_2d_strip`). With
-    `- D` a 2-D strip closes in one pass with `omega = 1`.
+    The term `- D` is `- delta alpha` of `kontogiannis2021` eq. 9 (ruling R14 of the plan).
+    Design 6.3 step 2 prints `alpha_e` with no `- D`; then the fixed point is where the table
+    meets its own viscous line (the knee of a table), not `cl_v` at the incidence of the strip
+    (test `test_one_pass_closes_a_2d_strip`). With `- D` a 2-D strip closes in one pass with
+    `omega = 1`. Measured on C3 (foil of aspect ratio 40 at 9 deg, a table whose slope halves
+    above 6 deg): with `- D` the captive residual is 1.6e-4 and the largest residual of a march
+    at `K = 2` is 1.2e-3; with no `- D` they are 2.1e-2 and 1.2e-2, and the lift of the middle
+    strip goes to the knee (0.699 against 0.810; the table is 0.658 at the knee).
 
-    A speed of 0 gives `cl_l` 0 (`lattice_cl`) and the lowest Reynolds node: no division by 0.
+    `DragCheck` of `sim.validity` reads `alpha_e` too: with part B the stall line is on it.
     """
     cl_l = np.asarray(cl_l, dtype=np.float64)
     speed = np.asarray(speed_ms, dtype=np.float64)
@@ -648,5 +677,48 @@ def coupling_pass(
     tau_delta = np.where(flapped, factors.f_d * np.where(flapped, lift.tau_p, 0.0) * flap, 0.0)
     alpha_e = cl_l / a_v + alpha_0v - tau_delta - np.asarray(incidence_rad, dtype=np.float64)
     log_re = np.log10(np.maximum(np.abs(speed) * chord / lift.viscosity_m2s, 1e-300))
-    difference = table_cl(lift, alpha_e, log_re, flap) - cl_l
-    return COUPLING_RELAXATION * difference / a_v, difference
+    return alpha_e, log_re
+
+
+def attached_incidence(lift: StripLift) -> NDArray[np.float64]:
+    """The attached branch of each table as an incidence range, `(T, Fmax, Rmax, 2)` rad: for
+    each flap and Reynolds node, the incidence of the smallest lift coefficient of the sweep
+    (`argmin`) and of the largest (`argmax`). This is the rule of `drag_tables.branch_of`, so the
+    range is the incidence range that the drag branch covers. A cell that a table does not have
+    repeats its last cell (as `StripLift.cl`)."""
+    count, flaps, res, _ = lift.cl.shape
+    out = np.zeros((count, flaps, res, 2))
+    for t in range(count):
+        n_flap, n_re, n_alpha = int(lift.n_flap[t]), int(lift.n_re[t]), int(lift.n_alpha[t])
+        cl = lift.cl[t, :n_flap, :n_re, :n_alpha]
+        nodes = np.stack((np.argmin(cl, axis=-1), np.argmax(cl, axis=-1)), axis=-1)
+        out[t] = _pad(lift.alpha0_rad[t] + lift.dalpha_rad[t] * nodes, (flaps, res, 2))
+    return out
+
+
+def strip_attached_incidence(
+    lift: StripLift, ranges: NDArray[np.float64], log_re: NDArray[np.float64],
+    flap_rad: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The attached incidence range `(low, high)` (S,) each, rad, of each strip at `log10` of
+    its Reynolds number and its flap angle: `ranges` of `attached_incidence` read bilinearly in
+    the flap and the Reynolds axes of each of the two tables of the strip (clamped at each axis
+    end, as `table_cl`), mixed linearly with `strip_mix` (as `read_strip_drag` mixes the lift
+    range of the drag branch)."""
+    count = lift.strip_mix.size
+    values = np.zeros((2, 2, count))
+    zero = np.zeros(count)
+    for column in range(2):
+        tables = lift.strip_table[:, column]
+        for table in np.unique(tables):
+            rows = tables == table
+            counts = (int(lift.n_flap[table]), int(lift.n_re[table]), 1)
+            y = np.clip((log_re[rows] - lift.log_re0[table]) / lift.dlog_re[table],
+                        0, counts[1] - 1)
+            z = np.clip((flap_rad[rows] - lift.flap0_rad[table]) / lift.dflap_rad[table],
+                        0, counts[0] - 1)
+            for side in range(2):
+                values[column, side, rows] = _trilinear(
+                    ranges[table, :, :, side : side + 1], zero[rows], y, z, counts)
+    mixed = (1.0 - lift.strip_mix) * values[0] + lift.strip_mix * values[1]
+    return mixed[0], mixed[1]

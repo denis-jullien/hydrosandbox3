@@ -650,7 +650,8 @@ class Simulator:
             self._build_health += lift_notes
             self._appendages = appendages(craft, mesh, lay)
             self._build_health += self._appendages.notes
-            self._drag_check = DragCheck(lay, self._strip_tables, lift=solve.lift)
+            self._drag_check = DragCheck(lay, self._strip_tables, lift=solve.lift,
+                                         coupling=self._strip_lift)
             self._flap_tables = flap_tables(craft, lay, solve)
             if self._flap_tables is not None:
                 self._build_health += hinge_notes(craft, lay, solve)
@@ -1035,14 +1036,16 @@ class Simulator:
         return run.part_wrench, run.drag, health
 
     def _trim_drag_lines(
-        self, drag: StripDrag, angles: Mapping[Signal, float]
+        self, drag: StripDrag, angles: Mapping[Signal, float],
+        incidence: NDArray[np.float64] | None,
     ) -> tuple[str, ...]:
         """The lines of the section tables (`DragCheck.captive_lines`) of the section drag of one
-        step of a trim march at the joint and flap `angles`; none with no section tables."""
+        step of a trim march at the joint and flap `angles`, with the summed corrections of part
+        B `incidence` of the step (`EngineStep.lift_incidence`); none with no section tables."""
         if self._drag_check is None:
             return ()
         flap = np.array([float(angles.get(signal, 0.0)) for signal in self._layout.flap_signals])
-        return self._drag_check.captive_lines(drag, flap)
+        return self._drag_check.captive_lines(drag, flap, incidence)
 
     def _trim_flap_section(
         self, drag: StripDrag, angles: Mapping[Signal, float]
@@ -1159,9 +1162,9 @@ class Simulator:
                 [[float(step.get(signal, 0.0)) for signal in lay.flap_signals] for step in steps]
             ).reshape(count, len(lay.flap_signals))
             if settled:
-                lines = check.captive_lines(drag, flap[0])
+                lines = check.captive_lines(drag, flap[0], run.lift_incidence)
             else:
-                lines = check.march_lines(check.steps(drag, flap))
+                lines = check.march_lines(check.steps(drag, flap, run.lift_incidence))
         pods = np.zeros((count, len(items.pods), 6))
         for k in range(count):
             joints = {signal: float(steps[k].get(signal, 0.0)) for signal in lay.joint_signals}
