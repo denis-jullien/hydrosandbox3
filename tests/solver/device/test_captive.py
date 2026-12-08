@@ -377,7 +377,11 @@ def test_a_flow_from_behind_gives_the_residual_line_after_the_last_run(gpu):
 def test_a_patch_sign_flag_gives_the_patch_sign_line(gpu, monkeypatch):
     # Ruling P18. The flag cannot be reached on the seven craft (the fp64 checks above), so a
     # test-only wrapper of `launch_patch` sets the device flag after each patch launch of an
-    # engine with no graph: the packed flag goes to the health of the captive result.
+    # engine with no graph: the packed flag goes to the health of the captive result. The
+    # result of the session engine comes first: that engine records its captive graphs when it
+    # is built, and a graph recorded with the wrapper sets the flag in each later test.
+    name = "boat sway flap"
+    expected = device_of(name)
     original = captive.launch_patch
 
     def flagged(dl, form, geometry, wake_core, out, device):
@@ -385,7 +389,6 @@ def test_a_patch_sign_flag_gives_the_patch_sign_line(gpu, monkeypatch):
         out.sign_flag.fill_(1)
 
     monkeypatch.setattr(captive, "launch_patch", flagged)
-    name = "boat sway flap"
     case = CAPTIVE[name]
     _, mesh, lay, settings = craft("boat")
     plan = mesh.solve
@@ -393,7 +396,7 @@ def test_a_patch_sign_flag_gives_the_patch_sign_line(gpu, monkeypatch):
                           straight_wake_m=straight_wake_m(lay), graph=False)
     out = engine.captive(nu_of(case), angles_of(case))
     assert out.health == (PATCH_SIGN_LINE,)
-    assert np.array_equal(out.part_wrench, device_of(name).part_wrench)
+    assert np.array_equal(out.part_wrench, expected.part_wrench)
 
 
 @pytest.mark.gpu
