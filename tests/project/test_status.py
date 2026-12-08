@@ -492,7 +492,7 @@ def test_status_runs_no_gate_no_build_and_no_step(base, tmp_path, clock, monkeyp
     monkeypatch.setattr(table_jobs, "mesh_unchecked", counted("mesh of the tables"))
     monkeypatch.setattr(Simulator, "__init__", counted("build"))
     for engine in (ReferenceEngine, WarpEngine):
-        for method in ("step", "captive", "prescribed"):
+        for method in ("step", "start", "captive", "prescribed"):
             monkeypatch.setattr(engine, method, counted(f"{engine.__name__}.{method}"))
     state = hs.status(*base, store=store)
     assert calls == [] and [line.state for line in state.lines] == ["current"] * 4

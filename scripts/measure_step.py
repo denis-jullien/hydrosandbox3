@@ -6,7 +6,11 @@
 Each case builds a craft, solves its trim and holds the body velocities (so the flight does not
 drift). It makes `--warm` steps, then times `--steps` steps with `time.perf_counter`. A second
 pass of the same length splits the mean step into the graph (`wp.capture_launch` and a
-synchronize), the inputs (`write_inputs`) and the other host work. The cases:
+synchronize), the inputs (`write_inputs`) and the other host work. The synchronize after the
+launch stops the host work that `advance` does while the graph runs (lever H1, `start` and
+`finish` of the engine), so the second pass is serial: graph + inputs + other is more than the
+mean of the timed pass. `overlap` is the difference: the host time that the graph hides. The
+cases:
 
 - `minipoc`: the craft file `vessels/minipoc/minipoc.py` with its kept tables, at each of
   `--speeds`. The propellers give the thrust.
@@ -153,13 +157,15 @@ def measure(case: Case, warm: int, steps: int) -> dict[str, Any]:
     finally:
         wp.capture_launch, step_module.write_inputs = launch, write
     graph, inputs = clock["graph"] / steps, clock["inputs"] / steps
+    timed = percentiles(wall)
     return {
         "speed_ms": case.speed,
-        "percentiles": percentiles(wall),
+        "percentiles": timed,
         "split": {
             "graph_ms": round(1e3 * graph, 3),
             "inputs_ms": round(1e3 * inputs, 3),
             "other_ms": round(1e3 * (total - graph - inputs), 3),
+            "overlap_ms": round(1e3 * total - timed["mean"], 3),
         },
     }
 
@@ -205,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
             p, s = result["percentiles"], result["split"]
             print(f"{label}: p50 {p['p50']:.3f} p90 {p['p90']:.3f} p99 {p['p99']:.3f} "
                   f"mean {p['mean']:.3f} ms; graph {s['graph_ms']:.3f} inputs {s['inputs_ms']:.3f} "
-                  f"other {s['other_ms']:.3f} ms", flush=True)
+                  f"other {s['other_ms']:.3f} overlap {s['overlap_ms']:.3f} ms", flush=True)
     document["run"] = _run_record()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(document, indent=1) + "\n")

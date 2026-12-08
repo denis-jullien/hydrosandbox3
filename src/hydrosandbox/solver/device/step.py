@@ -39,14 +39,20 @@ the launches of one march step in one graph, in the order of `step.step`:
 
 The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
-The host writes the inputs of the step before the launch (`geometry.write_inputs`, into one
-pinned host array that the graph copies) and, after a synchronize, reads one pinned host array
-that the graph wrote (`DeviceEngine._out_values`; `step` gives new fp64 arrays, so a later step
-does not change the arrays of an earlier step): the part wrenches, the strip forces, the strip
-moments (stage 3, Task 5: the loads of an element read them), with section tables the values of
-`drag.DRAG_LAYOUT`, then the moment of each flap about its hinge axis
-(`loads.launch_flap_moments`, the check value of the lattice; none with no flap), then the
-residual of the solve and the flags.
+A step has two halves (lever H1 of design 2026-12-07-step-time). `DeviceEngine.start` writes
+the inputs of the step (`geometry.write_inputs`, into one pinned host array that the graph
+copies) and launches the graph; it does not wait. `DeviceEngine.finish` waits for the device
+(a synchronize) and reads one pinned host array that the graph wrote (`DeviceEngine._out_values`;
+`finish` gives new fp64 arrays, so a later step does not change the arrays of an earlier step):
+the part wrenches, the strip forces, the strip moments (stage 3, Task 5: the loads of an element
+read them), with section tables the values of `drag.DRAG_LAYOUT`, then the moment of each flap
+about its hinge axis (`loads.launch_flap_moments`, the check value of the lattice; none with no
+flap), then the residual of the solve and the flags. Between the two halves the host can do
+other work. `step` is `finish(start(...))`.
+
+One step at a time is pending on an engine: the graph copies the pinned inputs when it runs,
+so the host must not write them again before `finish`. While a step is pending, `start`,
+`captive`, `copy_state`, `state_values`, `host_state` and `fields` raise `RuntimeError`.
 
 The state (`DeviceState`): on the device, the wake buffer, the circulation, the start corners,
 the ring corners and the patch triangles of the last valid step; on the host, the count of steps
@@ -315,6 +321,23 @@ class DeviceStepFault:
     health: tuple[str, ...]
 
 
+@dataclass(frozen=True, eq=False)
+class DevicePending:
+    """A step that `DeviceEngine.start` began and that `DeviceEngine.finish` ends (module
+    docstring). `fault`: the fault of a value of `nu` or of the angles that is not finite; then
+    no input was written and no graph was launched. Else None, and the other fields are what
+    `finish` needs: the state, the time of the step (`steps_done * dt_s` before the step), True
+    for a forward speed (`nu[0] > 0`), a copy of the angles and their poses (from
+    `write_inputs`)."""
+
+    state: DeviceState
+    time_s: float
+    forward: bool
+    angles: dict[Signal, float]
+    poses: Poses | None
+    fault: DeviceStepFault | None
+
+
 @dataclass(frozen=True)
 class DeviceFields:
     """The host fp64 arrays of the last valid step of a state (design 19.27, decision 15). R
@@ -475,6 +498,8 @@ class DeviceEngine:
         self._out_host = wp.zeros(self._out.shape[0], dtype=wp.float32, device="cpu",
                                   pinned=True)
         self._out_values = self._out_host.numpy()
+        # The step that `start` began and `finish` did not end (one at a time).
+        self._pending: DevicePending | None = None
         self._resident_arrays = self._new_arrays()
         self._resident: DeviceState | None = None
         self._patch_ring = np.asarray(layout.te_ring)[np.asarray(form.tables.tri_strip)]
@@ -524,8 +549,21 @@ class DeviceEngine:
         state._arrays.copy_into(self._resident_arrays)
         self._resident = state
 
+    @property
+    def pending(self) -> DevicePending | None:
+        """The step that `start` began and `finish` did not end, or None."""
+        return self._pending
+
+    def _no_pending(self, method: str) -> None:
+        """Raise `RuntimeError` when a step is pending (module docstring)."""
+        if self._pending is not None:
+            raise RuntimeError(
+                f"DeviceEngine.{method}: a step is pending; give it to DeviceEngine.finish first "
+                "(one pending step for each engine)")
+
     def copy_state(self, state: DeviceState) -> DeviceState:
         """A copy of `state` (`DeviceState.copy`)."""
+        self._no_pending("copy_state")
         arrays = self._new_arrays()
         self._current(state).copy_into(arrays)
         return DeviceState(self, arrays, state.steps_done, state.no_wake_said, state.last_angles,
@@ -535,6 +573,7 @@ class DeviceEngine:
         """Host copies of the device arrays of `state` (for a check): the wake buffer (corners,
         circulation, radii, live rows), the circulation, the start corners, the ring corners and
         the patch triangles."""
+        self._no_pending("state_values")
         return {name: array.numpy() for name, array in self._current(state).named()}
 
     def host_state(self, state: DeviceState) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
@@ -543,6 +582,7 @@ class DeviceEngine:
         order of the record) and their poses (`pose_rotation`, `pose_position`); the record
         `steps_done`, `no_wake_said`, the names of the angles and a flag for poses of None. It
         reads the device; it does not change `state` and adds no operation to a step."""
+        self._no_pending("host_state")
         arrays = self.state_values(state)
         signals = list(state.last_angles)
         arrays["last_angles"] = np.array([float(state.last_angles[s]) for s in signals],
@@ -626,34 +666,58 @@ class DeviceEngine:
                            state.wake.live, state.gamma, state.lead, state.corners,
                            state.patch])
 
-    def step(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
-             gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None
-             ) -> DeviceStepOutput | DeviceStepFault:
-        """One march step of `state` at the time `state.steps_done * dt_s`: `nu` (6,), the
-        joint and flap angles `angles` (a missing angle is 0), the gust `gust` with the body
-        origin at `shift_m` (3,) in the water axes (None: at the origin).
+    def start(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
+              gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None
+              ) -> DevicePending:
+        """The first half of a march step of `state` at the time `state.steps_done * dt_s`:
+        `nu` (6,), the joint and flap angles `angles` (a missing angle is 0), the gust `gust`
+        with the body origin at `shift_m` (3,) in the water axes (None: at the origin). It writes
+        the inputs and launches the graph, and does not wait for the device. Give the result to
+        `finish`.
 
-        A value of `nu` or of `angles` that is not finite gives `DeviceStepFault` with no
-        launch. Else the graph runs; a circulation, a load or (with the free wake) a moved wake
-        node that is not finite gives `DeviceStepFault` (the device state is not written). A
-        step that is done writes the state (the device arrays in the graph; on the host
-        `steps_done + 1`, the angles, the mark "no wake, said once") and gives
-        `DeviceStepOutput`."""
-        settings = self._settings
-        time_s = state.steps_done * settings.dt_s
+        A value of `nu` or of `angles` that is not finite writes no input and makes no launch:
+        the result holds the fault, and `finish` gives it. A step that is pending (a `start`
+        with no `finish`) gives `RuntimeError`: the graph can still read the pinned inputs."""
+        self._no_pending("start")
+        time_s = state.steps_done * self._settings.dt_s
         values = np.asarray(nu, dtype=np.float64)
+        fault = None
         if _not_finite(values):
-            return DeviceStepFault(time_s, (FAULT_LINE.format(what="nu"),))
-        if _not_finite([float(v) for v in angles.values()]):
-            return DeviceStepFault(time_s, (FAULT_LINE.format(what="angles"),))
-        self._load(state)
-        poses = write_inputs(self._inputs, self._layout, values, angles, state.last_angles,
-                             settings, time_s, state.steps_done == 0, gust=gust,
-                             shift_m=shift_m, last_poses=state.last_poses)
-        if self._graph is None:
-            self._launch()
+            fault = DeviceStepFault(time_s, (FAULT_LINE.format(what="nu"),))
+        elif _not_finite([float(v) for v in angles.values()]):
+            fault = DeviceStepFault(time_s, (FAULT_LINE.format(what="angles"),))
+        if fault is not None:
+            pending = DevicePending(state, time_s, False, {}, None, fault)
         else:
-            wp.capture_launch(self._graph)
+            self._load(state)
+            poses = write_inputs(self._inputs, self._layout, values, angles, state.last_angles,
+                                 self._settings, time_s, state.steps_done == 0, gust=gust,
+                                 shift_m=shift_m, last_poses=state.last_poses)
+            if self._graph is None:
+                self._launch()
+            else:
+                wp.capture_launch(self._graph)
+            pending = DevicePending(state, time_s, bool(values.reshape(6)[0] > 0.0),
+                                    dict(angles), poses, None)
+        self._pending = pending
+        return pending
+
+    def finish(self, pending: DevicePending) -> DeviceStepOutput | DeviceStepFault:
+        """The second half of the step `pending` of `start`: wait for the device, read the
+        output and give it. A circulation, a load or (with the free wake) a moved wake node
+        that is not finite gives `DeviceStepFault` (the device state is not written). A step
+        that is done writes the state (the device arrays in the graph; on the host
+        `steps_done + 1`, the angles, the mark "no wake, said once") and gives
+        `DeviceStepOutput`. A step that is not the pending step of this engine (no `start`, or a
+        step that `finish` gave already) gives `RuntimeError`."""
+        if self._pending is None or pending is not self._pending:
+            raise RuntimeError(
+                "DeviceEngine.finish: this step is not pending on this engine (no start, or a "
+                "step that finish gave already)")
+        self._pending = None
+        if pending.fault is not None:
+            return pending.fault
+        settings, state, time_s = self._settings, pending.state, pending.time_s
         # The copy to the pinned host array does not wait for the host: wait here. Then
         # `astype` makes a new array.
         wp.synchronize_device(self._device)
@@ -663,15 +727,15 @@ class DeviceEngine:
         fault = int(after[FAULT])
         no_wake = bool(after[NO_WAKE])
         health = step_health(
-            settings, self.capacity, forward=bool(values.reshape(6)[0] > 0.0), no_wake=no_wake,
+            settings, self.capacity, forward=pending.forward, no_wake=no_wake,
             no_wake_said=state.no_wake_said, wake_full=bool(after[WAKE_FULL]),
             sign_flag=bool(after[SIGN_FLAG]), residual=residual, fault=fault)
         if fault:
             return DeviceStepFault(time_s, health)
         state.steps_done += 1
         state.no_wake_said = state.no_wake_said or no_wake
-        state.last_angles = dict(angles)
-        state.last_poses = poses
+        state.last_angles = pending.angles
+        state.last_poses = pending.poses
         dl = self._dl
         drag, drag_moment = self._unpack_drag(out)
         wrench, strips = self._wrench_values, self._strip_values
@@ -689,6 +753,12 @@ class DeviceEngine:
             flap_moment_nm=read_only(out[self._flags - dl.flaps: self._flags], np.float64),
         )
 
+    def step(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
+             gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None
+             ) -> DeviceStepOutput | DeviceStepFault:
+        """One march step: `finish(start(state, nu, angles, gust, shift_m))`."""
+        return self.finish(self.start(state, nu, angles, gust, shift_m))
+
     def _unpack_drag(self, out: NDArray[np.float64]
                      ) -> tuple[StripDrag | None, NDArray[np.float64] | None]:
         """The section drag of a packed output `out` (of a step or of a captive case) and the
@@ -701,6 +771,7 @@ class DeviceEngine:
 
     def fields(self, state: DeviceState) -> DeviceFields:
         """The fields of the last valid step of `state` (`DeviceFields`), host fp64."""
+        self._no_pending("fields")
         arrays = self._current(state)
         rings = int(arrays.wake.live.numpy()[0]) * self._dl.strips
         return _fields(arrays.corners.numpy(), arrays.gamma.numpy(),
@@ -740,7 +811,8 @@ class DeviceEngine:
         residual is not in `RESIDUAL_BAND`, up to `captive.CAPTIVE_SOLVES` runs
         (`captive.run_captive`). The health has `PATCH_SIGN_LINE` when the sign flag of the
         patch is set, and `RESIDUAL_LINE` when the last residual is above `RESIDUAL_BAND` or
-        not a number."""
+        not a number. A step that is pending gives `RuntimeError` (module docstring)."""
+        self._no_pending("captive")
         values = np.asarray(nu, dtype=np.float64)
         if values.shape != (6,):
             raise refused("DeviceEngine.captive", f"nu has the shape {values.shape}, give (6,)",

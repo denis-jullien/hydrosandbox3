@@ -29,8 +29,12 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
 3. `M` and `b` at the angles of the step (`fossen2011` Eq. 3.44; `uicker2017` section 12.14);
    the weight and the buoyancy at these angles and at the attitude of the state, before the
    update (design 19.32, `sim.statics`).
-4. The first half (design 19.34, addition 4): `flow_loads`, the loads of the flow at `nu_n` and
-   the angles of the step (one step of the engine seam). The terms of design 19.36 ("Where the
+4. The first half (design 19.34, addition 4): the loads of the flow at `nu_n` and the angles of
+   the step (one step of the engine seam). The step is in two halves (lever H1 of design
+   2026-12-07-step-time): `start` of the engine comes after item 2, the host work of item 3 and
+   the terms of `terms_of` come next (they do not use the flow output; the GPU engine runs its
+   graph in this time), then `finish` gives the loads. The order of the floating-point
+   operations of each value is that of one step. The terms of design 19.36 ("Where the
    terms enter"): the section drag of the engine step (with the section tables), and the
    junction, pod and propeller terms of `trim.terms_of` at `nu_n`, the joint and flap angles and the
    propeller speeds of the step (the one path of the trim and `linearize`). The terms are
@@ -87,7 +91,6 @@ from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
 from hydrosandbox.sim.simulator import part_elements
 from hydrosandbox.sim.trim import (
     ROW_ORDER,
-    Terms,
     Trim,
     TrimContext,
     context_of,
@@ -613,8 +616,9 @@ class Outputs:
       (these two with the prefix `"advance: step <n>: "`), of a speed outside the speed range
       of the solve (`speed_line`) and of a fault, then the lines of the simulator
       (`Result.health` has the same last lines).
-    - `flow_step_s`: the wall time of the flow step (on the GPU it includes the read of the
-      output).
+    - `flow_step_s`: the wall time of the flow step: the time of `start` of the engine plus the
+      time of `finish` (on the GPU this includes the wait for the device and the read of the
+      output). The host work that `advance` does between the two halves is not in it.
     - `stepped`: True when the call made a step. False when it made none: a value of `outside`
       or of the command that is not finite, a state with a fault, or a fault of the flow step
       or of the body update in this call (ruling B11 of the run).
@@ -919,16 +923,6 @@ def measure_inertia(state: State) -> None:
 # One step
 
 
-def flow_loads(engine: Any, flow: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float]
-               ) -> tuple[Any, float]:
-    """The first half of a step (design 19.34, addition 4): the loads of the flow at the motion
-    `nu` (6,) and the joint and flap angles `angles`, one step of the engine seam on `flow`.
-    Gives the `EngineStep` and its wall time in s."""
-    start = time.perf_counter()
-    out = engine.step(flow, nu, angles)
-    return out, time.perf_counter() - start
-
-
 def body_step(
     *,
     mass: NDArray[np.float64],
@@ -1113,20 +1107,43 @@ def advance(
     out_of_range = () if speed is None else (speed,)
     act = actuator_step(table.craft, command, state._angles, state._speeds, dt)
     angles = act.angles
-    poses = table.poses(angles)
-    places = table.mass_places(poses)
-    loads = table.mass_loads(places)
-    mass = body.mass_matrix_of(table.inertia_cg, loads)
-    relative = body.relative_momentum_of(loads[1:], table.mass_loads(state._places)[1:], dt)
-    roll, pitch = body.roll_pitch(state._attitude)
-    loft_places = table.loft_places(poses)
-    still = (
-        statics.weight_wrench(loads, roll, pitch)
-        + table.buoyancy(loft_places, roll, pitch)
-        + push
-    )
+    # The first half of the flow step (module docstring, item 4): `start`, then the host work
+    # that does not use the flow output while the GPU runs, then `finish`.
+    engine = state._context.engine
     wired = {signal: value for signal, value in angles.items() if signal in table.wired}
-    flow, flow_s = flow_loads(state._context.engine, state._flow, state._nu, wired)
+    began = time.perf_counter()
+    pending = engine.start(state._flow, state._nu, wired)
+    flow_s = time.perf_counter() - began
+    try:
+        poses = table.poses(angles)
+        places = table.mass_places(poses)
+        loads = table.mass_loads(places)
+        mass = body.mass_matrix_of(table.inertia_cg, loads)
+        relative = body.relative_momentum_of(loads[1:], table.mass_loads(state._places)[1:], dt)
+        roll, pitch = body.roll_pitch(state._attitude)
+        loft_places = table.loft_places(poses)
+        still = (
+            statics.weight_wrench(loads, roll, pitch)
+            + table.buoyancy(loft_places, roll, pitch)
+            + push
+        )
+        # The junction, pod and propeller terms at `nu_n` and the angles and propeller speeds
+        # of the step (after the actuator step: module docstring, item 4). The poses of the step
+        # serve the terms too (the same `motion_arrays` at the same angles).
+        terms = (terms_of(state._context, state._nu, angles, act.speeds, poses)
+                 if table.terms else None)
+    except BaseException:
+        # The engine must not stay with a pending step. The flow state has made the step, so it
+        # is one step ahead of the body: the state gets a fault.
+        engine.finish(pending)
+        state._faulted = (
+            f"advance: step {number}: an error stopped the step after the flow step started; "
+            "the flow state is one step ahead of the body; make a new state"
+        )
+        raise
+    began = time.perf_counter()
+    flow = engine.finish(pending)
+    flow_s += time.perf_counter() - began
     if flow.part_wrench is None:
         line = (
             f"advance: step {number}: the flow step has a fault "
@@ -1137,14 +1154,11 @@ def advance(
         return _no_step(state, (*act.health, *out_of_range, line, *lines), flow_s)
     part_wrench = np.asarray(flow.part_wrench, dtype=np.float64)
     flow_wrench = part_wrench.sum(axis=0)
-    terms: Terms | None = None
     viscous = strip_drag = pod_wrench = flap_section_nm = None
     table_lines: tuple[str, ...] = ()
-    if table.terms:
+    if terms is not None:
         # Design 19.36, "Where the terms enter": the section drag of the engine step, then the
-        # junction, pod and propeller terms at `nu_n` and the angles and propeller speeds of the
-        # step (after the actuator step: module docstring, item 4). The poses of the step serve the
-        # terms too (the same `motion_arrays` at the same angles).
+        # terms of `terms_of` above.
         if flow.drag is not None:
             drag_wrench = np.asarray(flow.drag.part_wrench, dtype=np.float64)
             flow_wrench = flow_wrench + drag_wrench.sum(axis=0)
@@ -1153,7 +1167,6 @@ def advance(
             table_lines = state._context.drag_lines(flow.drag, angles)
             flap_section_nm, hinge_lines = state._context.flap_section(flow.drag, angles)
             table_lines = (*table_lines, *hinge_lines)
-        terms = terms_of(state._context, state._nu, angles, act.speeds, poses)
         flow_wrench = terms.add_to(flow_wrench)
         if terms.appendages is not None and viscous is not None:
             np.add.at(viscous, table.junction_parts, terms.appendages.junction_wrench)

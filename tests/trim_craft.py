@@ -15,7 +15,7 @@ from built_crafts import typed_project, typed_tables
 from flight_craft import with_parts
 
 import hydrosandbox as hs
-from hydrosandbox.sim.engines import EngineStep
+from hydrosandbox.sim.engines import EngineStep, PendingStep
 from hydrosandbox.sim.trim import TrimProblem
 
 ROOT = Path(__file__).parents[1]
@@ -160,11 +160,13 @@ def values(trim: hs.Trim) -> dict[hs.Handle, float]:
 
 
 class Fault:
-    """The seam of an engine, with a fault (no wrench) at its step number `at`. The host form of
-    a state (`host_state`, `state_from_host`: a kept trim) is that of the engine."""
+    """The seam of an engine, with a fault (no wrench) at its step number `at`: that `start`
+    does not start a step of the engine, and its `finish` gives the fault. The host form of a
+    state (`host_state`, `state_from_host`: a kept trim) is that of the engine."""
 
     def __init__(self, engine: Any, at: int) -> None:
         self._engine, self._at, self._count = engine, at, 0
+        self._fault: PendingStep | None = None
 
     def new_state(self) -> Any:
         return self._engine.new_state()
@@ -178,11 +180,23 @@ class Fault:
     def state_from_host(self, arrays: Any, record: Any) -> Any:
         return self._engine.state_from_host(arrays, record)
 
-    def step(self, state: Any, nu: Any, angles: Mapping[Any, float]) -> EngineStep:
+    def start(self, state: Any, nu: Any, angles: Mapping[Any, float]) -> PendingStep:
         self._count += 1
         if self._count == self._at:
-            return EngineStep(None, None, ("the engine had a fault: a test line",), None)
-        return self._engine.step(state, nu, angles)  # type: ignore[no-any-return]
+            self._fault = PendingStep(
+                EngineStep(None, None, ("the engine had a fault: a test line",), None))
+            return self._fault
+        return self._engine.start(state, nu, angles)  # type: ignore[no-any-return]
+
+    def finish(self, pending: PendingStep) -> EngineStep:
+        if pending is self._fault:
+            self._fault = None
+            made: EngineStep = pending.value
+            return made
+        return self._engine.finish(pending)  # type: ignore[no-any-return]
+
+    def step(self, state: Any, nu: Any, angles: Mapping[Any, float]) -> EngineStep:
+        return self.finish(self.start(state, nu, angles))
 
 
 class Counting:

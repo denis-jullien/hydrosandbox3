@@ -4,9 +4,15 @@ Each engine has the same two methods, `captive(nu, angles)` and `prescribed(nu, 
 shift)`, and gives the same record, `EngineRun`: the host arrays from which `Simulator` makes a
 `Result`. So the code that makes a `Result` is the same for the two engines.
 
-Each engine also has the three methods of the engine seam (design 19.32): `new_state()`,
+Each engine also has the methods of the engine seam (design 19.32): `new_state()`,
 `step(state, nu, angles)` and `copy_state(state)`. A step gives `EngineStep`. The state is an
 object of the engine (a `FlowState` or a `DeviceState`); the caller does not look inside it.
+A step can also be made in two halves (lever H1 of design 2026-12-07-step-time):
+`start(state, nu, angles)` gives a `PendingStep`, and `finish(pending)` gives its `EngineStep`.
+`step` is `finish(start(...))`. Between the two halves the caller can do host work that does not
+use the flow output (`advance` does), while the GPU engine runs its graph. One step at a time is
+pending on an engine: `start` while a step is pending, and `finish` of a step that is not
+pending, raise `RuntimeError`. While a step is pending, call no other method of the engine.
 `host_state(state)` gives a state as host arrays and a plain record, and
 `state_from_host(arrays, record)` makes a new state with the same bits (a kept trim,
 `sim.kept`). They run only when a trim is kept, read or adopted: a step does not call them.
@@ -96,6 +102,29 @@ TEST_ANGLE_RAD = math.radians(2.0)
 incidence of record item 6 of stage 2a. A test input, not physics."""
 
 
+@dataclass(frozen=True, eq=False)
+class PendingStep:
+    """A step that `start` of an engine began and that `finish` of the same engine ends. The
+    caller does not look inside. `value`: for the reference engine the `EngineStep` (its
+    `start` makes the whole step); for the GPU engine the `DevicePending` of the device."""
+
+    value: Any
+
+
+def _pending_error(owner: str) -> RuntimeError:
+    """The error of a `start` while a step of the engine `owner` is pending."""
+    return RuntimeError(
+        f"{owner}.start: a step is pending; give it to {owner}.finish before the next start "
+        "(one pending step for each engine)")
+
+
+def _not_pending_error(owner: str) -> RuntimeError:
+    """The error of a `finish` of a step that is not pending on the engine `owner`."""
+    return RuntimeError(
+        f"{owner}.finish: this step is not pending on this engine (no start, a step that "
+        "finish gave already, or a step of another engine)")
+
+
 class EngineStep(NamedTuple):
     """The result of one step of the engine seam.
 
@@ -183,6 +212,7 @@ class ReferenceEngine:
         self._span_m = span_m
         self.platform: str = platform_of("reference")
         """The platform (`platform_of`): the numpy version."""
+        self._pending: PendingStep | None = None
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun:
         """The steady solve of the body velocities `nu` (6,) at `angles`
@@ -245,23 +275,45 @@ class ReferenceEngine:
         """A flow state at rest: no step done (`FlowState.start`)."""
         return FlowState.start(self._layout)
 
-    def step(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float]
-             ) -> EngineStep:
-        """One march step of `state` at `nu` (6,) and `angles` (`reference.step.step`, no gust).
-        A step that is done writes `state`. A step with a fault leaves it as it was and gives no
-        wrench."""
+    def start(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float]
+              ) -> PendingStep:
+        """The first half of a march step of `state` at `nu` (6,) and `angles`
+        (`reference.step.step`, no gust). On the host there is nothing to overlap: it makes the
+        whole step, and `finish` gives its result. A step that is done writes `state`; a step
+        with a fault leaves it as it was. A step that is pending gives `RuntimeError`."""
+        if self._pending is not None:
+            raise _pending_error("ReferenceEngine")
         out = step(self._layout, self._settings, state, StepInput(nu, angles, None))
         if isinstance(out, StepFault):
-            return EngineStep(None, None, out.health, None)
-        return EngineStep(
-            np.array(out.loads.part_wrench, dtype=np.float64),
-            np.array(out.loads.strip_force_n, dtype=np.float64),
-            out.health,
-            out.drag,
-            strip_moments(self._layout, out.geometry, out.loads),
-            None if out.drag is None else strip_drag_moments(out.geometry, out.drag),
-            np.array(out.loads.flap_moment_nm, dtype=np.float64),
-        )
+            made = EngineStep(None, None, out.health, None)
+        else:
+            made = EngineStep(
+                np.array(out.loads.part_wrench, dtype=np.float64),
+                np.array(out.loads.strip_force_n, dtype=np.float64),
+                out.health,
+                out.drag,
+                strip_moments(self._layout, out.geometry, out.loads),
+                None if out.drag is None else strip_drag_moments(out.geometry, out.drag),
+                np.array(out.loads.flap_moment_nm, dtype=np.float64),
+            )
+        self._pending = PendingStep(made)
+        return self._pending
+
+    def finish(self, pending: PendingStep) -> EngineStep:
+        """The `EngineStep` of the step `pending` of `start` (no wrench for a step with a
+        fault). A step that is not pending on this engine gives `RuntimeError`."""
+        if self._pending is None or pending is not self._pending:
+            raise _not_pending_error("ReferenceEngine")
+        self._pending = None
+        made: EngineStep = pending.value
+        return made
+
+    def step(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float]
+             ) -> EngineStep:
+        """One march step of `state` at `nu` (6,) and `angles`: `finish(start(...))`. A step
+        that is done writes `state`. A step with a fault leaves it as it was and gives no
+        wrench."""
+        return self.finish(self.start(state, nu, angles))
 
     def copy_state(self, state: FlowState) -> FlowState:
         """A copy of `state`. A later step of one state does not change the other
@@ -367,18 +419,38 @@ class WarpEngine:
         """A flow state at rest on the device: no step done (`DeviceEngine.new_state`)."""
         return self._engine.new_state()
 
-    def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float]
-             ) -> EngineStep:
-        """One march step of `state` at `nu` (6,) and `angles` (`DeviceEngine.step`, no gust).
-        A step that is done writes `state`. A step with a fault leaves it as it was and gives no
-        wrench."""
+    def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float]
+              ) -> PendingStep:
+        """The first half of a march step of `state` at `nu` (6,) and `angles`
+        (`DeviceEngine.start`, no gust): check the values, write the inputs and launch the
+        graph. It does not wait for the device. A value that is not finite makes no launch: the
+        result holds the fault. A step that is pending gives `RuntimeError`: the graph copies
+        the pinned host inputs when it runs, so they must not change before `finish`."""
+        if self._engine.pending is not None:
+            raise _pending_error("WarpEngine")
+        return PendingStep(self._engine.start(state, nu, angles))
+
+    def finish(self, pending: PendingStep) -> EngineStep:
+        """The second half of the step `pending` of `start` (`DeviceEngine.finish`): wait for
+        the device and read the output. A step that is done writes `state`. A step with a fault
+        leaves it as it was and gives no wrench. A step that is not pending on this engine gives
+        `RuntimeError`."""
         from hydrosandbox.solver.device.step import DeviceStepFault
 
-        out = self._engine.step(state, nu, angles)
+        if self._engine.pending is None or pending.value is not self._engine.pending:
+            raise _not_pending_error("WarpEngine")
+        out = self._engine.finish(pending.value)
         if isinstance(out, DeviceStepFault):
             return EngineStep(None, None, out.health, None)
         return EngineStep(out.part_wrench, out.strip_force_n, out.health, out.drag,
                           out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm)
+
+    def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float]
+             ) -> EngineStep:
+        """One march step of `state` at `nu` (6,) and `angles`: `finish(start(...))`. A step
+        that is done writes `state`. A step with a fault leaves it as it was and gives no
+        wrench."""
+        return self.finish(self.start(state, nu, angles))
 
     def copy_state(self, state: Any) -> Any:
         """A copy of `state`. A later step of one state does not change the other
