@@ -276,8 +276,8 @@ def test_a_yaw_ramp_of_the_aft_leg_adds_side_force_from_the_motion_of_the_rudder
     step_module = importlib.import_module("hydrosandbox.solver.reference.step")
     real = step_module.collocation_onset
 
-    def no_point_motion(geometry, onset, point_velocity, flap_rate):
-        return real(geometry, onset, 0.0 * point_velocity, flap_rate)
+    def no_point_motion(geometry, onset, point_velocity, flap_rate, *, lift=None):
+        return real(geometry, onset, 0.0 * point_velocity, flap_rate, lift=lift)
 
     monkeypatch.setattr(step_module, "collocation_onset", no_point_motion)
     without = march(lay, MarchInput(nu, ramp, None), SETTINGS_BOAT).part_wrench[-1, rudder, 1]
