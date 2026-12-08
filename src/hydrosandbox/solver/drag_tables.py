@@ -451,7 +451,8 @@ def strip_tables(
         raise InvalidDefinition(
             f"viscous: the solve has no section tables (tables={found!r}); give the tables of "
             "the craft (`hs.read_section_tables`), or build with tables=\"kept\" "
-            "(`hs.build` reads the kept tables)",
+            "(`hs.build` reads the kept tables). tables=\"kept\" is a setting: "
+            "`table_jobs.kept_solve` must run first and give the kept tables",
             data={"field": "tables"},
         )
     parts = craft.lifting_parts()

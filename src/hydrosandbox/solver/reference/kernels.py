@@ -716,7 +716,8 @@ def ring_lift(
     the speed `speed_ms` (S,) of the flow at each strip point and the flap angles `flap` (F,),
     rad, in the order of `Layout.flap_signals`.
 
-    The flap (`walree1999` eq. 2.88, `delta_e = f_d delta`): the normal of a ring behind a hinge
+    The flap (`walree1999` eq. 2.83, `f_d` is `f_delta`; with `f_s` from the scale this gives
+    eq. 2.88, `delta_e = f_a f_t f_delta delta`): the normal of a ring behind a hinge
     turns by `f_d * delta` about `geometry.hinge_axis` of its flap, by the Rodrigues rule of
     `Layout.geometry`. A ring with no flap keeps `geometry.normals_kinematic`."""
     strip = layout.ring_strip

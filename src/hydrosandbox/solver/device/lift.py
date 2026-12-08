@@ -212,8 +212,9 @@ def ring_lift_arrays(dl: DeviceLayout, device: Any) -> RingLiftArrays:
 def no_lift(dl: DeviceLayout, geometry: StepGeometry, device: Any) -> RingLiftArrays:
     """The arrays of a right side with no part A: `geometry.normals_kinematic` itself (no copy),
     scale 1, added incidence 0 and speed 0 (one constant set of the build). The right side then
-    gives the bits of `-(onset . normals_kinematic + wake)`: `1 * x` and `x + 0 * 0` are `x` in
-    fp32. The strip arrays are 0; no launch writes them."""
+    gives the values of `-(onset . normals_kinematic + wake)`: in fp32 `1 * x` is `x`, and
+    `x + 0 * 0` is the same value (the sign of a zero can differ: `-0.0 + 0.0` is `+0.0`). The
+    strip arrays are 0; no launch writes them."""
     zeros = ring_lift_arrays(dl, device)
     return RingLiftArrays(
         normals_kinematic=geometry.normals_kinematic,

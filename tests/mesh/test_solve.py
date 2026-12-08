@@ -505,6 +505,8 @@ def test_the_text_of_a_solve_gives_the_lift_only_with_tables():
     assert "  lift: factors" in str(_solve(tables=(make_table(),))).splitlines()
     assert "  lift: coupled, 2 passes" in str(
         _solve(tables=(make_table(),), lift="coupled")).splitlines()
+    assert "  lift: coupled, 1 pass" in str(
+        _solve(tables=(make_table(),), lift="coupled", lift_passes=1)).splitlines()
     assert "  lift: lattice" in str(_solve(tables=(make_table(),), lift="lattice")).splitlines()
 
 

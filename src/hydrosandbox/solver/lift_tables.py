@@ -318,6 +318,15 @@ def strip_potential(lay: Layout) -> tuple[NDArray[np.float64], NDArray[np.float6
     No source: the use of the strip's own lattice (the choice of the design, 6.1) in place of
     thin-wing values of `walree1999`. Cost if wrong: this one function changes. A swept hinge
     turns the normals out of the chord plane: the part out of the plane is dropped.
+
+    No source: the small-disturbance form on the chord line. The vortex and collocation points
+    are on the chord line (the offset of the camber line is dropped), and the onset is
+    `(1, alpha)`, linear in the incidence. So the ratio of the two circulations is
+    `tan alpha_0` of an onset `(cos alpha, sin alpha)`, and this function gives it as
+    `alpha_0`: about 0.2 % larger at `|alpha_0|` 0.08 rad (`0.08 / atan(0.08)` is 1.0021; a
+    camber of 0.04 of the chord, `katz1991` eq. 5.87). Cost if wrong: the added incidence of part
+    A (`alpha_0p - alpha_0v`) is wrong by the same part of `alpha_0p`, about 2e-4 rad at
+    0.08 rad.
     """
     first, count, x_vortex, x_colloc, axes = _strip_frames(lay)
     rows = (first, count, x_vortex, x_colloc, axes)
@@ -427,12 +436,16 @@ def strip_lift(
     (`strip_potential`). The notes are the notes of the fits (a point of the window with a
     confidence below `CONFIDENCE_NOTE`), in the order of the tables. A fit that fails refuses
     the table (`InvalidDefinition`, naming the section, the Reynolds node and the value).
-    A `solve` with no tables is refused (`InvalidDefinition`).
+    A `solve` with no tables, or with `tables="kept"` (`table_jobs.kept_solve` must run first),
+    is refused (`InvalidDefinition`).
     """
     found = solve.tables
     if found is None or isinstance(found, str):
         raise InvalidDefinition(
-            f"lift: the solve has no section tables (tables={found!r})", data={"field": "tables"}
+            f"lift: the solve has no section tables (tables={found!r}); tables=\"kept\" is a "
+            "setting: `table_jobs.kept_solve` must run first and give the kept tables "
+            "(`hs.build` runs it)",
+            data={"field": "tables"},
         )
     if solve.lift == "lattice":
         return None, ()
@@ -672,14 +685,18 @@ def flap_past_axis(lift: StripLift, flap_rad: NDArray[np.float64]) -> NDArray[np
     mix with `strip_mix` (`coupling_pass`). `a_v` and `tau_v` are the values of the strip at its
     Reynolds number that `effective_incidence` uses (the `strip_mix` mix of `read_factors`), so
     `alpha_e` and the table value use one flap angle. The term is the linear flap term of
-    `walree1999` eq. 2.85, the term that part A applies at any flap angle. Inside the axis
-    nothing changes; the lift is continuous at the axis ends.
+    `walree1999` eq. 2.86 (flap increment eq. 2.84), the term that part A applies at any flap
+    angle. Inside the axis nothing changes; the lift is continuous at the axis ends.
 
     No source for the composition (the table value at the limit plus the linear term). Cost if
     wrong: past the table data the flap lift follows the linear fit (as part A), and the flap
-    line of `sim.validity.DragCheck` says so. Why: with the table read at the clamped flap and
-    `alpha_e` at the real flap, part B held the lift at the table limit (the flap slope of the
-    kitefoil was half at 0 and 20 deg, and its trim from zero failed; task 9 of the plan)."""
+    line of `sim.validity.DragCheck` says so. The likely direction of the error: `walree1999`
+    section 2.6 (Table 2.10, Fig. 2.26) gives flap data that hold below about 15 deg of flap,
+    and the flap efficiency falls as the deflection grows (0.625 at 0 deg to 0.243 at 10 deg,
+    NACA 16-309, measured). So the linear term past the axis likely gives too much flap lift.
+    Why: with the table read at the clamped flap and `alpha_e` at the real flap, part B held
+    the lift at the table limit (the flap slope of the kitefoil was half at 0 and 20 deg, and
+    its trim from zero failed; task 9 of the plan)."""
     flap = np.asarray(flap_rad, dtype=np.float64)
     out = np.zeros((2, lift.strip_mix.size))
     for column in range(2):

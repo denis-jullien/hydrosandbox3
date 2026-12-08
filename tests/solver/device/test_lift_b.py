@@ -118,8 +118,9 @@ def incidence_error(found: np.ndarray, expected: np.ndarray) -> float:
 def test_twin_captive_coupled(gpu, name):
     """C6: the captive case of each craft with part B on the two engines (`CAPTIVE_SOLVES`
     solves on each, no early stop), within `RUN_BAND`; `D` within `INCIDENCE_BAND`, the
-    residual of part B within `KERNEL_BAND` of `cl` (absolute). Part B acts: the wrench is far
-    from that of part A."""
+    residual of part B within `KERNEL_BAND` of `cl` (absolute); the limits `low` and `high` of
+    the stall test of the graph against `strip_attached_incidence` within `KERNEL_BAND` (rad,
+    absolute). Part B acts: the wrench is far from that of part A."""
     settings, solve = coupled_settings(name)
     _, _, lay, _ = craft(name)
     nu, angles = nu_of(name), angles_of(name)
@@ -136,6 +137,22 @@ def test_twin_captive_coupled(gpu, name):
     assert force <= RUN_BAND and moment <= RUN_BAND, (force, moment)
     assert incidence <= INCIDENCE_BAND, incidence
     assert abs(found.lift_residual - expected.lift_residual) <= KERNEL_BAND
+    # The limits of the stall test of the graph against the host read on the reference (the
+    # real tables of the craft): band `KERNEL_BAND`, rad, absolute, as in
+    # `test_the_stall_test_of_the_graph_is_the_twin_of_the_host_test`. Cause: fp32 only (the
+    # node values, the Reynolds number from the fp32 strip speed and the linear read in fp32).
+    lift, drag = settings.lift, expected.drag
+    assert lift is not None and drag is not None and found.lift_stall is not None
+    chord = lay.strip_chord_m
+    flap = np.append([angles.get(s, 0.0) for s in lay.flap_signals], 0.0)[lay.strip_flap]
+    speed = np.asarray(drag.strip_speed_ms)
+    _, log_re = effective_incidence(lift, np.asarray(drag.strip_cl), speed, chord, flap,
+                                    read_factors(lift, speed, chord), expected.lift_incidence)
+    low, high = strip_attached_incidence(lift, log_re, flap)
+    limits = max(float(np.abs(found.lift_stall.low - low).max()),
+                 float(np.abs(found.lift_stall.high - high).max()))
+    print(f"{name} stall limits of the graph: largest difference {limits:.2e} rad")
+    assert limits <= KERNEL_BAND, limits
     factors = captive_solve(lay, solve, nu, angles, largest_span_m(lay),
                             tables=settings.tables, lift=lift_settings(name)[0].lift)
     assert max(wrench_errors(factors.loads.part_wrench, expected.loads.part_wrench)) > APART

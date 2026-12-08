@@ -43,8 +43,9 @@ With part B of the lift corrections (`StripLift.mode` `"coupled"`; ruling R4 of 
 lift-corrections plan) the count is fixed, as in `captive_solve`: `CAPTIVE_SOLVES` runs with no
 early stop and no read between them (`run_captive` with `fixed`); the engine puts a pass of part
 B before each run after the first and the pass of the residual before the loads
-(`DeviceEngine._captive_launches`). The packed output then also has `D` and the residual of part
-B (`lift.coupling_values`) from `CaptiveArrays.coupling_offset`.
+(`DeviceEngine._captive_launches`). The packed output then also has the `5 S + 1` values of
+part B (`D`, `alpha_e`, `low`, `high`, the flag `past` (S, each) and the residual;
+`lift.coupling_values`) from `CaptiveArrays.coupling_offset`.
 
 The phases write the work arrays of the march step of the engine (`StepInputs`, `StepGeometry`,
 `StepPatch`, the matrix, the right side, `StepLoads`, `StepDrag` and the fault flag; a march

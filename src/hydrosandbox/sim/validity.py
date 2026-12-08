@@ -165,8 +165,11 @@ class DragCheck:
       the sweep to the incidence of the largest, at the Reynolds number and the flap angle of
       the strip (`lift_tables.strip_attached_incidence`; the rule of `drag_tables.branch_of`,
       so the incidence range that the drag branch covers). The line says that the strip is past
-      the stall incidence of its table, that the lift follows the table (lift coupling) and that
-      the drag is read on the attached branch. No source: no paper of the corpus gives a stall
+      the stall incidence or the end of its table (a table that rises to its end has its limit
+      there), that the lift follows the table (lift coupling), that part B is not shown past
+      stall (no march past stall is measured, so the lift there is not validated: design 6.3,
+      B is valid for attached flow only) and that the drag is read on the attached branch. The
+      two engines give the same text (this method). No source: no paper of the corpus gives a stall
       test for a time march with part B; the limit is the choice of R16, and the linear read
       of the limit incidences between the Reynolds and flap nodes and their mix with
       `strip_mix` are a numerical choice. Cost if wrong: a wrong limit gives the stall line too
@@ -331,9 +334,10 @@ class DragCheck:
         if event.kind == "stall" and self._lift == "coupled":
             return (
                 f"{where}: effective incidence {np.rad2deg(event.value):.3g} deg is past the "
-                f"stall incidence of the section table, limit {np.rad2deg(event.limit):.3g} "
-                "deg; the lift follows the table (lift coupling); the drag is read on the "
-                "attached branch"
+                "stall incidence or the end of the section table, limit "
+                f"{np.rad2deg(event.limit):.3g} deg; the lift follows the table (lift coupling), "
+                "but part B is not shown past stall (no measured march): the lift there is not "
+                "validated; the drag is read on the attached branch"
             )
         if event.kind == "stall":
             no_stall = {

@@ -199,7 +199,7 @@ def test_flat_strip_has_zero_lift_angle_zero():
 
 
 def test_parabolic_camber_one_ring_is_exact():
-    """katz1991 eq. 5.85: a parabolic arc of camber 0.04 has alpha_0 = -2 * 0.04 = -0.08.
+    """katz1991 eq. 5.87: a parabolic arc of camber 0.04 has alpha_0 = -2 * 0.04 = -0.08.
 
     katz1991 11.1.1 (vortex at the quarter point, collocation at the three-quarter point) and
     walree1999: one element is exact for a parabolic arc.
@@ -209,7 +209,7 @@ def test_parabolic_camber_one_ring_is_exact():
 
 
 def test_parabolic_camber_is_the_same_for_more_rings():
-    """katz1991 eq. 5.85: the zero-lift angle of the arc does not depend on the ring count."""
+    """katz1991 eq. 5.87: the zero-lift angle of the arc does not depend on the ring count."""
     for rings in (2, 4):
         alpha_0p, _ = strip_potential(parabolic_layout(camber=0.04, chord_rings=rings))
         assert np.allclose(alpha_0p, -0.08, rtol=2e-3), rings
@@ -295,6 +295,21 @@ def _lift_record(craft, lay, tables, **fields):
     return lift, notes
 
 
+def test_a_kept_solve_is_refused_until_kept_solve_gives_its_tables():
+    """`tables="kept"` is a setting: `table_jobs.kept_solve` must run first (`hs.build` runs
+    it). `strip_tables` and `strip_lift` refuse it and say so."""
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4)
+    found, _ = strip_tables(craft, lay, _solve_with((_table_for_airfoil(airfoil, TWO_PI, 0.0,
+                                                                         0.0),)))
+    kept = _solve_with("kept")
+    for refuse in (lambda: strip_tables(craft, lay, kept),
+                   lambda: strip_lift(craft, lay, kept, found)):
+        with pytest.raises(InvalidDefinition, match="kept_solve") as caught:
+            refuse()
+        assert caught.value.data["field"] == "tables"
+
+
 def test_lattice_mode_gives_no_record():
     airfoil = hs.Airfoil.naca4("0012")
     craft, lay = _craft_and_layout(airfoil, 4)
@@ -374,7 +389,11 @@ def test_mixed_strip_mixes_the_fit_values():
     alpha_0v = (1.0 - mix) * lift.alpha_0v[one, 0] + mix * lift.alpha_0v[two, 0]
     assert np.allclose(f.f_s, a_v / TWO_PI, rtol=1e-12)
     assert np.allclose(f.incidence_rad, lift.alpha_0p - alpha_0v, rtol=1e-12)
-    assert np.allclose(f.f_s[mix == 0.5] * TWO_PI, 0.5 * (5.0 + 6.5)) if (mix == 0.5).any() else True
+    # The fitted slopes of the two tables (the table data are exact lines).
+    assert np.allclose(lift.a_v[0], 5.0, rtol=1e-9) and np.allclose(lift.a_v[1], 6.5, rtol=1e-9)
+    half = mix == 0.5
+    assert half.any()
+    assert np.allclose(f.f_s[half] * TWO_PI, 0.5 * (5.0 + 6.5), rtol=1e-9)
     assert np.isnan(lift.tau_p).all() and np.allclose(f.f_d, 1.0)
 
 

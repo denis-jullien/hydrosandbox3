@@ -627,7 +627,8 @@ class Solve:
             names = ", ".join(table.name for table in self.tables)
             lines.append(f"  tables: {len(self.tables)} ({names})")
         if self.tables is not None:
-            passes = f", {self.lift_passes} passes" if self.lift == "coupled" else ""
+            unit = "pass" if self.lift_passes == 1 else "passes"
+            passes = f", {self.lift_passes} {unit}" if self.lift == "coupled" else ""
             lines.append(f"  lift: {self.lift}{passes}")
         given = given_parts(self)
         if not given:

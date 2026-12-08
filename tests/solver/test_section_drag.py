@@ -159,6 +159,8 @@ def test_a_lift_above_the_table_takes_the_end_value():
 def test_the_gust_is_in_the_onset_of_a_strip():
     vessel, lay = _plate()
     tables, _ = strip_tables(vessel, lay, _with_tables(_table()))
+    # No `lift`: the lift of the lattice (ruling R11 of the lift corrections). This test checks
+    # the speed of the onset of a strip with the gust, not the lift; the lattice is right here.
     settings = FlowSettings(dt_s=CHORD_M / 24.0, te_fraction=0.2, wake_length_m=2.0,
                             density_kgm3=RHO, wake_core=0.0, free_wake_m=None, tables=tables)
     nu = np.tile([6.0, 0.0, 0.0, 0.0, 0.0, 0.0], (2, 1))

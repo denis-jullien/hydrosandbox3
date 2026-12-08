@@ -47,8 +47,9 @@ the launches of one march step in one graph, in the order of `step.step`:
     2026-12-07-step-time), and the commit: the values of the step go into the state only when
     the flag is 0 (section 6, rule 13). The start corners of the state are `FreeWake.lead` with
     the free wake, else `StepPatch.lead`. With part B, `lift.launch_coupling_out` before the
-    pack writes `D` and the residual of part B into the packed output, and `D` into the state
-    (with no fault).
+    pack writes the `5 S + 1` values of part B into the packed output (`D`, `alpha_e`, `low`,
+    `high`, the flag `past` (S, each) and the residual; `lift.coupling_values`), and `D` into the
+    state (with no fault).
 
 The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
@@ -58,8 +59,9 @@ copies) and launches the graph; it does not wait. `DeviceEngine.finish` waits fo
 (a synchronize) and reads one pinned host array that the graph wrote (`DeviceEngine._out_values`;
 `finish` gives new fp64 arrays, so a later step does not change the arrays of an earlier step):
 the part wrenches, the strip forces, the strip moments (stage 3, Task 5: the loads of an element
-read them), with section tables the values of `drag.DRAG_LAYOUT`, with part B `D` (S,) and the
-residual of part B (`lift.coupling_values`), then the moment of each flap about its hinge axis
+read them), with section tables the values of `drag.DRAG_LAYOUT`, with part B its `5 S + 1`
+values (`D`, `alpha_e`, `low`, `high`, the flag `past` (S, each) and the residual;
+`lift.coupling_values`), then the moment of each flap about its hinge axis
 (`loads.launch_flap_moments`, the check value of the lattice; none with no flap), then the
 residual of the solve and the flags. Between the two halves the host can do
 other work. `step` is `finish(start(...))`.
