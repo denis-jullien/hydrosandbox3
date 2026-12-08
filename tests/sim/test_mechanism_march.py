@@ -65,7 +65,10 @@ def test_the_joint_load_at_the_jump_of_a_joint_with_no_actuator() -> None:
         got.append(out.joint_load_of(rake).inertia_nm)
     got_array, hand_array = np.array(got), np.array(hand)
     print(f"\ninertia at the jump {got[10]:.6f} N m, by hand {hand[10]:.6f} N m")
-    assert np.all(got_array[:10] == 0.0) and abs(hand[10]) > 100.0  # the jump has a size
+    # Before the jump the part is 1e-15 or less, not exactly 0: last bits of the flow (since K1).
+    quiet = np.max(np.abs(got_array[:10]))
+    print(f"largest inertia part before the jump {quiet:.4e} N m")
+    assert quiet < 1e-10 * np.max(np.abs(hand_array)) and abs(hand[10]) > 100.0  # the jump has a size
     assert np.max(np.abs(got_array - hand_array)) < 1e-10 * np.max(np.abs(hand_array))
     # The mass aft of the joint jumps down: minus the mass times that acceleration is a force up
     # aft of the joint, a negative moment about +y (as in the test of the lag).
