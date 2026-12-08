@@ -1,4 +1,93 @@
 {
+ "axis": {
+  "nu": [
+   4.98757247928,
+   0.0,
+   -0.35230776873,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "slopes": {
+   "coupled": {
+    "0": {
+     "central": -486.314099042,
+     "inside": -488.059141128,
+     "ratio": 0.996424527401
+    },
+    "20": {
+     "central": -468.991623032,
+     "inside": -440.801281001,
+     "ratio": 1.06395249571
+    },
+    "past": {
+     "flap_deg": 28.6,
+     "fz_n": -121.934252471,
+     "lines": [
+      "stabiliser, strips 5, 6, 7, 8, 9, 10, 11, 12: flap angle 28.6 deg is outside the axis of the section table, limit 20 deg; the drag takes its value at the limit; the lift of part B uses the linear flap efficiency of the fit past the limit"
+     ]
+    }
+   },
+   "factors": {
+    "0": {
+     "central": -484.964139801,
+     "inside": -485.0153382,
+     "ratio": 0.999894439629
+    },
+    "20": {
+     "central": -470.847404624,
+     "inside": -470.967944564,
+     "ratio": 0.999744059142
+    },
+    "past": {
+     "flap_deg": 28.6,
+     "fz_n": -124.167458614,
+     "lines": [
+      "stabiliser, strips 5, 6, 7, 8, 9, 10, 11, 12: flap angle 28.6 deg is outside the axis of the section table, limit 20 deg; the drag takes its value at the limit"
+     ]
+    }
+   }
+  },
+  "trims": {
+   "coupled 4 m/s": {
+    "elevator_deg": 14.9070602193,
+    "health": [
+     "force_y is -0.0817714, above its tolerance 0.000311982: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is -0.0393586, above its tolerance 0.000267531: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is -0.0241809, above its tolerance 0.000267531: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "pitch_deg": -3.95609502936
+   },
+   "coupled 5 m/s": {
+    "elevator_deg": 14.7024680695,
+    "health": [
+     "force_y is -0.129712, above its tolerance 0.000311982: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is -0.0626641, above its tolerance 0.000267531: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is -0.0377171, above its tolerance 0.000267531: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "pitch_deg": -4.0450796891
+   },
+   "factors 4 m/s": {
+    "elevator_deg": 14.8026277522,
+    "health": [
+     "force_y is -0.0840437, above its tolerance 0.000311982: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is -0.0406864, above its tolerance 0.000267531: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is -0.0239449, above its tolerance 0.000267531: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "pitch_deg": -3.95194409679
+   },
+   "factors 5 m/s": {
+    "elevator_deg": 14.6167532046,
+    "health": [
+     "force_y is -0.13408, above its tolerance 0.000311982: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is -0.0649712, above its tolerance 0.000267531: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is -0.0372694, above its tolerance 0.000267531: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "pitch_deg": -4.04049776058
+   }
+  },
+  "wall_s": 4.98804796202
+ },
  "c4": {
   "crafts": {
    "boat": {
@@ -728,7 +817,7 @@
    "kitefoil": 5.0,
    "minipoc": 6.0
   },
-  "wall_s": 7.32445516399
+  "wall_s": 7.38205222599
  },
  "c5": {
   "rows": {
@@ -827,7 +916,7 @@
    }
   },
   "setting": "tripped",
-  "wall_s": 0.0105063919909
+  "wall_s": 0.0103873879998
  },
  "c6": {
   "band": 0.0001,
@@ -876,9 +965,9 @@
   "command": "pixi run pytest -q -s tests/solver/device/test_lift_a.py tests/solver/device/test_lift_b.py -k twin",
   "exit_code": 0,
   "summary": [
-   "9 passed, 13 deselected in 7.93s"
+   "10 passed, 14 deselected in 8.60s"
   ],
-  "wall_s": 8.45837931501
+  "wall_s": 9.121586113
  },
  "c7": {
   "band": 0.005,
@@ -4582,21 +4671,21 @@
   "trims": {
    "boat": {
     "health": [],
-    "linearize_s": 8.59740107501,
+    "linearize_s": 8.558329344,
     "pitch_deg": 1.72283261101,
     "rake_deg": -1.5901900753,
-    "solve_s": 0.681642929005,
+    "solve_s": 0.680982416001,
     "viscous_id": "21a7c8fb4caf3ec4"
    },
    "minipoc": {
     "health": [],
     "pitch_deg": -2.14560572114,
     "rake_deg": 1.56781958904,
-    "solve_s": 1.05038450001,
+    "solve_s": 1.053784355,
     "viscous_id": "fb6aa6d5ba4abc59"
    }
   },
-  "wall_s": 21.364030607
+  "wall_s": 21.374994541
  },
  "c8": {
   "command": "pixi run python scripts/measure_step.py --store <kept tables> --out <file> --craft minipoc boat kitefoil --speeds 6 --lift <mode>",
@@ -4605,61 +4694,60 @@
     "boat 6 m/s": {
      "craft": "boat",
      "percentiles": {
-      "mean": 2.161,
-      "p50": 2.159,
-      "p90": 2.174,
-      "p99": 2.19
+      "mean": 2.159,
+      "p50": 2.157,
+      "p90": 2.172,
+      "p99": 2.188
      },
      "speed_ms": 6.0,
      "split": {
-      "graph_ms": 1.725,
-      "inputs_ms": 0.072,
-      "other_ms": 0.601,
-      "overlap_ms": 0.237
+      "graph_ms": 1.724,
+      "inputs_ms": 0.071,
+      "other_ms": 0.595,
+      "overlap_ms": 0.231
      }
     },
     "kitefoil 4 m/s": {
      "craft": "kitefoil",
-     "note": "the trim from zero failed (trim: angles[elevator.angle]=3.24518 looks like degrees (3.24518 rad = 186 deg): give radians); the trim started from the trim with lift=factors",
      "percentiles": {
-      "mean": 2.822,
-      "p50": 2.819,
-      "p90": 2.842,
-      "p99": 2.883
+      "mean": 2.819,
+      "p50": 2.814,
+      "p90": 2.839,
+      "p99": 2.973
      },
      "speed_ms": 4.0,
      "split": {
-      "graph_ms": 1.631,
-      "inputs_ms": 0.039,
-      "other_ms": 1.352,
-      "overlap_ms": 0.2
+      "graph_ms": 1.63,
+      "inputs_ms": 0.038,
+      "other_ms": 1.341,
+      "overlap_ms": 0.191
      }
     },
     "minipoc 6 m/s": {
      "craft": "minipoc",
      "percentiles": {
-      "mean": 3.624,
-      "p50": 3.622,
-      "p90": 3.641,
-      "p99": 3.69
+      "mean": 3.617,
+      "p50": 3.615,
+      "p90": 3.632,
+      "p99": 3.646
      },
      "speed_ms": 6.0,
      "split": {
-      "graph_ms": 3.146,
+      "graph_ms": 3.142,
       "inputs_ms": 0.096,
       "other_ms": 0.839,
-      "overlap_ms": 0.457
+      "overlap_ms": 0.46
      }
     }
    },
    "lift": "coupled",
    "run": {
-    "commit": "2377073",
+    "commit": "a0983e0",
     "gpu": "NVIDIA GeForce RTX 5060 Ti",
     "load_average": [
-     1.3935546875,
-     1.0048828125,
-     0.8251953125
+     0.69873046875,
+     0.728515625,
+     0.927734375
     ],
     "warp": "1.19.0"
    }
@@ -4669,67 +4757,67 @@
     "boat 6 m/s": {
      "craft": "boat",
      "percentiles": {
-      "mean": 1.503,
-      "p50": 1.499,
-      "p90": 1.513,
-      "p99": 1.605
+      "mean": 1.507,
+      "p50": 1.503,
+      "p90": 1.518,
+      "p99": 1.614
      },
      "speed_ms": 6.0,
      "split": {
-      "graph_ms": 1.073,
-      "inputs_ms": 0.071,
-      "other_ms": 0.589,
-      "overlap_ms": 0.229
+      "graph_ms": 1.074,
+      "inputs_ms": 0.073,
+      "other_ms": 0.599,
+      "overlap_ms": 0.239
      }
     },
     "kitefoil 4 m/s": {
      "craft": "kitefoil",
      "percentiles": {
-      "mean": 2.3,
-      "p50": 2.297,
-      "p90": 2.319,
-      "p99": 2.353
+      "mean": 2.309,
+      "p50": 2.306,
+      "p90": 2.328,
+      "p99": 2.36
      },
      "speed_ms": 4.0,
      "split": {
-      "graph_ms": 1.111,
+      "graph_ms": 1.11,
       "inputs_ms": 0.039,
-      "other_ms": 1.356,
-      "overlap_ms": 0.205
+      "other_ms": 1.359,
+      "overlap_ms": 0.199
      }
     },
     "minipoc 6 m/s": {
      "craft": "minipoc",
      "percentiles": {
-      "mean": 2.531,
-      "p50": 2.528,
-      "p90": 2.547,
-      "p99": 2.635
+      "mean": 2.534,
+      "p50": 2.533,
+      "p90": 2.549,
+      "p99": 2.568
      },
      "speed_ms": 6.0,
      "split": {
       "graph_ms": 2.062,
-      "inputs_ms": 0.096,
-      "other_ms": 0.846,
-      "overlap_ms": 0.473
+      "inputs_ms": 0.098,
+      "other_ms": 0.844,
+      "overlap_ms": 0.47
      }
     }
    },
    "lift": "factors",
    "run": {
-    "commit": "2377073",
+    "commit": "a0983e0",
     "gpu": "NVIDIA GeForce RTX 5060 Ti",
     "load_average": [
-     1.50439453125,
-     0.98876953125,
-     0.81396484375
+     0.541015625,
+     0.70361328125,
+     0.92529296875
     ],
     "warp": "1.19.0"
    }
   },
   "gate_ms": 4.0,
   "store": "~/claude-scratch/2026-12-07/step-time/kept",
-  "wall_s": 41.096001093
+  "wall_s": 40.370411125
  },
  "c9": {
   "free": {
@@ -5424,23 +5512,59 @@
     }
    ]
   },
-  "wall_s": 11.419221843
+  "wall_s": 10.071885137
+ },
+ "moved": {
+  "against": "a81bedf",
+  "c8_p50": {
+   "coupled boat 6 m/s": {
+    "after": 2.157,
+    "before": 2.159,
+    "before_started_from_factors": false
+   },
+   "coupled kitefoil 4 m/s": {
+    "after": 2.814,
+    "before": 2.819,
+    "before_started_from_factors": true
+   },
+   "coupled minipoc 6 m/s": {
+    "after": 3.615,
+    "before": 3.622,
+    "before_started_from_factors": false
+   },
+   "factors boat 6 m/s": {
+    "after": 1.503,
+    "before": 1.499,
+    "before_started_from_factors": false
+   },
+   "factors kitefoil 4 m/s": {
+    "after": 2.306,
+    "before": 2.297,
+    "before_started_from_factors": false
+   },
+   "factors minipoc 6 m/s": {
+    "after": 2.533,
+    "before": 2.528,
+    "before_started_from_factors": false
+   }
+  },
+  "flap_outside_lines": 0,
+  "values": []
  },
  "version": {
   "changed": [
-   "scripts/measure_step.py"
-  ],
-  "commit": "2377073",
-  "date": "2026-12-08 13:48",
-  "gpu": "NVIDIA GeForce RTX 5060 Ti, 12714 MiB",
-  "load_average": [
-   1.64892578125,
-   0.9873046875,
-   0.8095703125
-  ],
-  "new": [
+   "scripts/measure_step.py",
    "scripts/validate_lift.py",
    "tests/validation/test_lift_record.py"
-  ]
+  ],
+  "commit": "a0983e0",
+  "date": "2026-12-08 14:22",
+  "gpu": "NVIDIA GeForce RTX 5060 Ti, 12713 MiB",
+  "load_average": [
+   0.40966796875,
+   0.6875,
+   0.923828125
+  ],
+  "new": []
  }
 }

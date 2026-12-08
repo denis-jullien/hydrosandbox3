@@ -2,7 +2,7 @@
 
 This page is made by `scripts/validate_lift.py` from `docs/validation/lift.json`. Do not edit it by hand: `pixi run python scripts/validate_lift.py --page`. The design is `docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (section 6.4 for the checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan, C10 and C11 have their own records.
 
-The run: commit 2377073 with the changes of the commit of this record (scripts/measure_step.py, scripts/validate_lift.py, tests/validation/test_lift_record.py), 2026-12-08 13:48, GPU NVIDIA GeForce RTX 5060 Ti, 12714 MiB, load average 1.65. Each value on this page is measured; each section gives the command that made it.
+The run: commit a0983e0 with the changes of the commit of this record (scripts/measure_step.py, scripts/validate_lift.py, tests/validation/test_lift_record.py), 2026-12-08 14:22, GPU NVIDIA GeForce RTX 5060 Ti, 12713 MiB, load average 0.41. Each value on this page is measured; each section gives the command that made it.
 
 Bands (decision D5): C6 `RUN_BAND` 1e-4; C8 4 ms; the residual of part B 0.005 in `cl` (a health line). C4, C5 and C9 are records with no band. The test `tests/validation/test_lift_record.py` reads the record file and checks the bands.
 
@@ -57,7 +57,7 @@ The two methods differ: the RANS slope is a central difference over +-2 deg abou
 
 ## C6. The two engines (twins)
 
-Command: `pixi run pytest -q -s tests/solver/device/test_lift_a.py tests/solver/device/test_lift_b.py -k twin` (run by `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c6`). Exit code 0; 9 passed, 13 deselected in 7.93s. The values are those that the tests print: the largest force and moment difference over the largest part force and moment of the reference (`RUN_BAND`), and the largest difference of `D` (rad, part B). Captive: each flap at 3 deg, incidence 2 deg (the boat also rake 1 deg); march: the boat, 20 steps with the flaps in motion.
+Command: `pixi run pytest -q -s tests/solver/device/test_lift_a.py tests/solver/device/test_lift_b.py -k twin` (run by `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c6`). Exit code 0; 10 passed, 14 deselected in 8.60s. The values are those that the tests print: the largest force and moment difference over the largest part force and moment of the reference (`RUN_BAND`), and the largest difference of `D` (rad, part B). Captive: each flap at 3 deg, incidence 2 deg (the boat also rake 1 deg); march: the boat, 20 steps with the flaps in motion.
 
 | Case | Force | Moment | D (rad) |
 |---|---|---|---|
@@ -97,17 +97,13 @@ Command (two runs, one for each mode): `systemd-run --user --scope -q -p MemoryM
 
 | Case | factors: p50 / p99 ms (graph mean) | coupled: p50 / p99 ms (graph mean) |
 |---|---|---|
-| minipoc 6 m/s | 2.528 / 2.635 (graph 2.062) | 3.622 / 3.690 (graph 3.146) |
-| boat 6 m/s | 1.499 / 1.605 (graph 1.073) | 2.159 / 2.190 (graph 1.725) |
-| kitefoil 4 m/s | 2.297 / 2.353 (graph 1.111) | 2.819 / 2.883 (graph 1.631) |
+| minipoc 6 m/s | 2.533 / 2.568 (graph 2.062) | 3.615 / 3.646 (graph 3.142) |
+| boat 6 m/s | 1.503 / 1.614 (graph 1.074) | 2.157 / 2.188 (graph 1.724) |
+| kitefoil 4 m/s | 2.306 / 2.360 (graph 1.110) | 2.814 / 2.973 (graph 1.630) |
 
-Gate (decision D5): the MiniPOC median under 4 ms with each mode: 2.528 ms and 3.622 ms. The gate holds. The boat and the kitefoil are records with no band.
+Gate (decision D5): the MiniPOC median under 4 ms with each mode: 2.533 ms and 3.615 ms. The gate holds. The boat and the kitefoil are records with no band.
 
-The runs: commit 2377073, NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0; load average before 1.50 and 1.39.
-
-Notes on the trims of the runs:
-
-- coupled, kitefoil 4 m/s: the trim from zero failed (trim: angles[elevator.angle]=3.24518 looks like degrees (3.24518 rad = 186 deg): give radians); the trim started from the trim with lift=factors.
+The runs: commit a0983e0, NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0; load average before 0.54 and 0.70.
 
 ## C9. The kitefoil against the tank
 
@@ -158,3 +154,46 @@ The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with 
 | 10 | 3.5 | 1.1505 | 1.1906 | 1.2561 | 1.1575 | closer | 0.0031 | 0 line(s) |
 
 The `factors` rows against item 18 of `docs/validation/stage2a.json` (made with the default lift): largest difference 2.6e-12 in `cl`, 2.7e-13 in `cd`.
+
+## Part B past the flap axis of a table (ruling R22)
+
+The rule. Inside the flap axis of a table, part B reads `cl_t` from the table. Past the axis (flap angle `delta` outside it), part B reads the table at the axis end `delta_c` and adds the flap term of the viscous line of the fit: `cl_t = cl_table(alpha_e, Re, delta_c) + a_v tau_v (delta - delta_c)`. The viscous line is `walree1999` eq. 2.86; its flap term is the flap increment of eq. 2.84. The two terms are continuous at the axis ends. The composition has no source: no paper of the corpus gives the flap lift past the data of a table. Before R22 (a81bedf), part B held the lift at the value of the axis end, so the flap had no lift past the axis. In coupled mode the health line of a flap outside the axis also names the lift of part B.
+
+The likely direction of the error: `walree1999` section 2.6 (Table 2.10, Fig. 2.26) gives flap data that hold below about 15 deg of flap, and the flap efficiency falls as the deflection grows. So the linear term past the axis of a table likely gives too much flap lift.
+
+Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts axis`. The frozen typed kitefoil, tables `tripped`; its stabiliser tables have the flap nodes 0, 5, 10, 15 and 20 deg, and the travel of the elevator flap is 0 to 20 deg, so the trim starts at an axis end. The trims are from zero (no guess), on the GPU engine. Before R22 the coupled trim from zero failed at 4 and 5 m/s (the first step of the trim went to 28.6 deg, the next to 186 deg).
+
+| Trim | Pitch deg | Elevator deg | Health |
+|---|---|---|---|
+| coupled 4 m/s | -3.956 | 14.907 | force_y, moment_x, moment_z above their tolerance (the craft or its commands are not symmetric; the straight motion does not solve them) |
+| coupled 5 m/s | -4.045 | 14.702 | force_y, moment_x, moment_z above their tolerance (the craft or its commands are not symmetric; the straight motion does not solve them) |
+| factors 4 m/s | -3.952 | 14.803 | force_y, moment_x, moment_z above their tolerance (the craft or its commands are not symmetric; the straight motion does not solve them) |
+| factors 5 m/s | -4.040 | 14.617 | force_y, moment_x, moment_z above their tolerance (the craft or its commands are not symmetric; the straight motion does not solve them) |
+
+The flap slope `d Fz / d delta` of the lattice of the stabiliser (N/rad) at the axis ends, on the reference engine through the captive solve of the trim, at the motion of the factors trim at 5 m/s of a81bedf (surge 4.9876, heave -0.3523 m/s). Central: the difference of the trim (step 0.1 deg), one side outside the axis. Inside: one-sided, into the axis. Before R22 the coupled central slope at 0 deg was half of the inside slope (task 9 probe: -246.7 against -488.1 N/rad).
+
+| Mode | Flap deg | Central | Inside | Central / inside |
+|---|---|---|---|---|
+| coupled | 0 | -486.31 | -488.06 | 0.9964 |
+| coupled | 20 | -468.99 | -440.80 | 1.0640 |
+| factors | 0 | -484.96 | -485.02 | 0.9999 |
+| factors | 20 | -470.85 | -470.97 | 0.9997 |
+
+At 28.6 deg: stabiliser `Fz` -124.17 N with factors, -121.93 N with coupled. The table lines there: factors "stabiliser, strips 5, 6, 7, 8, 9, 10, 11, 12: flap angle 28.6 deg is outside the axis of the section table, limit 20 deg; the drag takes its value at the limit"; coupled "stabiliser, strips 5, 6, 7, 8, 9, 10, 11, 12: flap angle 28.6 deg is outside the axis of the section table, limit 20 deg; the drag takes its value at the limit; the lift of part B uses the linear flap efficiency of the fit past the limit".
+
+## What moved against the record of a81bedf
+
+The values of C4, C7 and C9 of this run against the record file of a81bedf, at the 12 significant digits of the file (the wall times and the list of the residual of each step are not compared; its largest value and its median are). No value moved. Lines of a flap outside the axis of its table in C4, C7 and C9 of this run: 0. R22 changes part B only past the flap axis, so a value with no flap past the axis cannot move.
+
+C8 medians (ms; a time of the machine, not a value of the solver):
+
+| Case | Before | After |
+|---|---|---|
+| coupled boat 6 m/s | 2.159 | 2.157 |
+| coupled kitefoil 4 m/s | 2.819 | 2.814 |
+| coupled minipoc 6 m/s | 3.622 | 3.615 |
+| factors boat 6 m/s | 1.499 | 1.503 |
+| factors kitefoil 4 m/s | 2.297 | 2.306 |
+| factors minipoc 6 m/s | 2.528 | 2.533 |
+
+In a81bedf the trim of coupled kitefoil 4 m/s started from the factors trim (its trim from zero failed). In this run it starts from zero.

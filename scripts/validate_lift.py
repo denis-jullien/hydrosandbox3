@@ -36,6 +36,11 @@ The parts (one function each; a part that fails does not stop the others, the ex
   residual of part B of each step. No band on the residual (its health line is the band).
 - C9 `c9_kitefoil`: the tank rows of design 19.36 (`martinezbarbera2025`) with each lift mode,
   through `validate_stage2a._kitefoil_case`. No band.
+- `axis_flap_slope`: ruling R22 (part B past the flap axis of a table) measured on the kitefoil:
+  the coupled trims from zero, the flap slope of the stabiliser at the axis ends. No band.
+
+At the end the run compares C4, C7 and C9 with the record file that it replaces, and the C8
+medians (`moved`): the page names each value that moved.
 
 The residual of part B is not in the result of `Simulator`: the script reads it below the
 simulator. C4 and C9 wrap `sim.engines.captive_solve` (the reference engine calls it; its result
@@ -65,7 +70,7 @@ RECORD = ROOT / "docs" / "validation" / "lift.json"
 PAGE = ROOT / "docs" / "validation" / "lift.md"
 RANS_RECORD = ROOT / "tests" / "validation" / "data" / "rans_section" / "record.json"
 
-PARTS = ("c8", "c4", "c5", "c6", "c7", "c9")
+PARTS = ("c8", "c4", "c5", "c6", "c7", "c9", "axis")
 MODES = ("lattice", "factors", "coupled")
 TWIN_BAND = 1e-4
 """`RUN_BAND` of `solver/device/compare.py` (decision D5, C6)."""
@@ -161,17 +166,17 @@ def _module(name: str) -> Any:
 
 
 @contextmanager
-def _captive_residuals() -> Iterator[list[float]]:
-    """The residual of part B of each captive solve of the reference engine in the block
-    (`CaptiveSolve.lift_residual`; 0.0 with no part B)."""
+def _captive_solves() -> Iterator[list[Any]]:
+    """Each captive solve of the reference engine in the block (`CaptiveSolve`: it has
+    `lift_residual`, 0.0 with no part B, and `lift_incidence`, the `D` of part B)."""
     from hydrosandbox.sim import engines
 
-    found: list[float] = []
+    found: list[Any] = []
     original = engines.captive_solve
 
     def wrapped(*args: Any, **kwargs: Any) -> Any:
         solved = original(*args, **kwargs)
-        found.append(float(solved.lift_residual))
+        found.append(solved)
         return solved
 
     engines.captive_solve = wrapped
@@ -291,7 +296,7 @@ def c4_a_against_b(coarse: bool) -> dict[str, Any]:
                 motion = {hs.flight.surge: speed * math.cos(alpha),
                           hs.flight.heave: speed * math.sin(alpha)}
                 angles = {s: math.radians(flap_deg) for s in sim.layout.flap_signals}
-                with _captive_residuals() as residuals:
+                with _captive_solves() as solves:
                     result = sim.captive(hs.Captive(motion, angles))
                 label = f"incidence {alpha_deg:g} deg, flap {flap_deg:g} deg"
                 found.setdefault(label, {"alpha_deg": alpha_deg, "flap_deg": flap_deg})
@@ -300,7 +305,7 @@ def c4_a_against_b(coarse: bool) -> dict[str, Any]:
                     "parts_fz_n": {p.name: float(result.loads.of(p).wrench_body[2])
                                    for p in parts},
                     "health": _lines(sim, result),
-                    "residual": residuals[-1],
+                    "residual": float(solves[-1].lift_residual),
                 }
         for case in found.values():
             a, b = case["factors"], case["coupled"]
@@ -557,11 +562,11 @@ def c9_kitefoil(coarse: bool) -> dict[str, Any]:
             sim = hs.build(craft, hs.mesh(craft, solve), viscous)
             cases = []
             for row in rows:
-                with _captive_residuals() as residuals:
+                with _captive_solves() as solves:
                     case = stage2a._kitefoil_case(sim, craft, row["speed_ms"], row["alpha_deg"],
                                                   water, tank["reference_area_m2"], wet_m)
                 cases.append({"cl": case["cl"], "cd": case["cd"], "health": case["health"],
-                              "residual": residuals[-1]})
+                              "residual": float(solves[-1].lift_residual)})
             found[transition][mode] = cases
             print(f"c9: {transition} {mode} done", flush=True)
         kept = item_18[transition]["tank"]
@@ -570,6 +575,130 @@ def c9_kitefoil(coarse: bool) -> dict[str, Any]:
                      zip(found[transition]["factors"], kept, strict=False))
             for key in ("cl", "cd")}
     return found
+
+
+# R22: part B past the flap axis of a table
+
+
+AXIS_SPEEDS_MS = (4.0, 5.0)
+"""The kitefoil trims of the axis part: the speed of the C8 case (4 m/s) and the end of its speed
+range (5 m/s)."""
+AXIS_FLAP_DEG = (0.0, 20.0)
+"""The ends of the flap axis of the stabiliser tables of the kitefoil (nodes 0 to 20 deg)."""
+AXIS_PAST_DEG = 28.6
+"""The flap angle that the first step of the trim reached before R22 (a81bedf)."""
+
+
+def axis_flap_slope() -> dict[str, Any]:
+    """Ruling R22 (lift-corrections plan): past the flap axis of a table, part B reads the table
+    at the axis end and adds `a_v tau_v (delta - delta_c)`. Measured on the frozen typed kitefoil
+    (stabiliser tables, flap nodes 0 to 20 deg; tables `tripped`):
+
+    - the trims of `AXIS_SPEEDS_MS` with `lift="coupled"` from zero (no guess) and with
+      `"factors"`, on the GPU engine;
+    - `d Fz / d flap` of the lattice of the stabiliser at each end of `AXIS_FLAP_DEG`, central
+      (the step of the trim, 0.1 deg) and one-sided into the axis, with each mode, on the
+      reference engine through the captive solve of the trim (no travel check), at the motion of
+      the factors trim at 5 m/s of a81bedf; the `Fz` at `AXIS_PAST_DEG`, and the table line
+      there."""
+    import numpy as np
+
+    import hydrosandbox as hs
+
+    typed = _module("built_crafts")
+    project = typed.typed_project("kitefoil")
+    craft, solve = project.craft, project.solve
+    tables = typed.typed_tables("kitefoil")
+    elevator = craft.thing("elevator")
+    mesh = hs.mesh(craft, solve)
+    trims: dict[str, Any] = {}
+    for mode in ("factors", "coupled"):
+        sim = hs.build(craft, mesh, solve.with_(tables=tables, lift=mode, engine="warp"))
+        notes = set(sim._build_health)
+        for speed in AXIS_SPEEDS_MS:
+            trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve({hs.flight.speed: speed})
+            trims[f"{mode} {speed:g} m/s"] = {
+                "pitch_deg": math.degrees(trim[hs.flight.pitch]),
+                "elevator_deg": math.degrees(trim[elevator.command]),
+                "health": [line for line in trim.health if line not in notes]}
+    nu = np.array([4.987572479282122, 0.0, -0.35230776873011627, 0.0, 0.0, 0.0])
+    step = math.radians(0.1)
+    slopes: dict[str, Any] = {}
+    for mode in ("factors", "coupled"):
+        sim = hs.build(craft, mesh, solve.with_(tables=tables, lift=mode, engine="reference"))
+        part = sim.layout.part_names.index("stabiliser")
+        context = sim.trim_problem(motion=hs.STRAIGHT, ties={})._context
+
+        def fz(flap: float, context: Any = context, part: int = part) -> float:
+            return float(context.captive(nu, {elevator.angle: flap})[0][part, 2])
+
+        found: dict[str, Any] = {}
+        for end_deg, inward in zip(AXIS_FLAP_DEG, (1.0, -1.0), strict=True):
+            end = math.radians(end_deg)
+            central = (fz(end + step) - fz(end - step)) / (2.0 * step)
+            inside = inward * (fz(end + inward * step) - fz(end)) / step
+            found[f"{end_deg:g}"] = {"central": central, "inside": inside,
+                                     "ratio": central / inside}
+        past = math.radians(AXIS_PAST_DEG)
+        with _captive_solves() as solves:
+            part_wrench, drag, _ = context.captive(nu, {elevator.angle: past})
+        incidence = solves[-1].lift_incidence if mode == "coupled" else None
+        lines = ([] if drag is None else
+                 list(context.drag_lines(drag, {elevator.angle: past}, incidence, None)))
+        found["past"] = {"flap_deg": AXIS_PAST_DEG, "fz_n": float(part_wrench[part, 2]),
+                         "lines": lines}
+        slopes[mode] = found
+    return {"trims": trims, "slopes": slopes, "nu": nu.tolist()}
+
+
+# The comparison with the record before this run
+
+
+OUTSIDE_TEXT = "is outside the axis of the section table"
+"""The text of the table line of a flap outside the flap axis (`DragCheck`)."""
+
+SKIP_KEYS = {"wall_s", "solve_s", "linearize_s", "load_average", "date"}
+"""Keys of the comparison that are not compared: wall times. The list of the residual of each
+step of C7 is not compared either (its largest value and its median are)."""
+
+
+def _leaves(value: Any, path: str) -> Iterator[tuple[str, Any]]:
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            if key not in SKIP_KEYS and not (key == "residual" and isinstance(inner, list)):
+                yield from _leaves(inner, f"{path}/{key}")
+    elif isinstance(value, list) and value and isinstance(value[0], dict):
+        for index, inner in enumerate(value):
+            yield from _leaves(inner, f"{path}/{index}")
+    else:
+        yield path, value
+
+
+def moved(before: dict[str, Any], after: dict[str, Any], against: str) -> dict[str, Any]:
+    """The values of C4, C7 and C9 that differ between the record `before` (the file of the
+    commit `against`) and `after` (after the rounding of the file, 12 significant digits), and
+    the C8 medians of both."""
+    found = []
+    for part in ("c4", "c7", "c9"):
+        if part not in before or part not in after:
+            continue
+        old = dict(_leaves(before[part], part))
+        for path, value in _leaves(after[part], part):
+            if old.get(path) != value:
+                found.append({"path": path, "before": old.get(path), "after": value})
+    medians = {}
+    for mode in ("factors", "coupled"):
+        for label, case in after.get("c8", {}).get(mode, {}).get("cases", {}).items():
+            was = before.get("c8", {}).get(mode, {}).get("cases", {}).get(label)
+            medians[f"{mode} {label}"] = {
+                "before": None if was is None else was["percentiles"]["p50"],
+                "after": case["percentiles"]["p50"],
+                "before_started_from_factors": was is not None and "note" in was}
+    outside = sum(OUTSIDE_TEXT in line for part in ("c4", "c7", "c9") if part in after
+                  for path, value in _leaves(after[part], part) if isinstance(value, list)
+                  for line in value if isinstance(line, str))
+    return {"against": against, "values": found, "flap_outside_lines": outside,
+            "c8_p50": medians}
 
 
 # The page
@@ -602,8 +731,6 @@ def _c8_section(record: dict[str, Any]) -> list[str]:
                for mode in ("factors", "coupled")]
     gate = "holds" if max(minipoc) < c8["gate_ms"] else "fails"
     runs = [c8[mode]["run"] for mode in ("factors", "coupled")]
-    notes = [f"- {mode}, {label}: {case['note']}." for mode in ("factors", "coupled")
-             for label, case in c8[mode]["cases"].items() if "note" in case]
     return [
         "## C8. Step time (gate)",
         "",
@@ -624,7 +751,6 @@ def _c8_section(record: dict[str, Any]) -> list[str]:
         f"average before {_f(runs[0]['load_average'][0], 2)} and "
         f"{_f(runs[1]['load_average'][0], 2)}."),
         "",
-        *(["Notes on the trims of the runs:", "", *notes, ""] if notes else []),
     ]
 
 
@@ -842,6 +968,102 @@ def _c9_section(record: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _trim_health(lines: Sequence[str]) -> str:
+    """The health lines of a trim; the lines of the rows that the straight motion cannot trim (a
+    craft that is not symmetric) in one short line."""
+    text = "the craft or its commands are not symmetric"
+    if lines and all(text in line for line in lines):
+        rows = ", ".join(line.split(" is ")[0] for line in lines)
+        return f"{rows} above their tolerance ({text}; the straight motion does not solve them)"
+    return "; ".join(lines) or "none"
+
+
+def _axis_section(record: dict[str, Any]) -> list[str]:
+    axis = record["axis"]
+    trims = [[label, _f(t["pitch_deg"]), _f(t["elevator_deg"]), _trim_health(t["health"])]
+             for label, t in axis["trims"].items()]
+    slopes = []
+    for mode, found in axis["slopes"].items():
+        for end in (f"{d:g}" for d in AXIS_FLAP_DEG):
+            value = found[end]
+            slopes.append([mode, end, _f(value["central"], 2), _f(value["inside"], 2),
+                           _f(value["ratio"], 4)])
+    past = {mode: found["past"] for mode, found in axis["slopes"].items()}
+    return [
+        "## Part B past the flap axis of a table (ruling R22)",
+        "",
+        ("The rule. Inside the flap axis of a table, part B reads `cl_t` from the table. Past the "
+        "axis (flap angle `delta` outside it), part B reads the table at the axis end "
+        "`delta_c` and adds the flap term of the viscous line of the fit: "
+        "`cl_t = cl_table(alpha_e, Re, delta_c) + a_v tau_v (delta - delta_c)`. The viscous "
+        "line is `walree1999` eq. 2.86; its flap term is the flap increment of eq. 2.84. The "
+        "two terms are continuous at the axis ends. The composition has no source: no paper of "
+        "the corpus gives the flap lift past the data of a table. Before R22 (a81bedf), part B "
+        "held the lift at the value of the axis end, so the flap had no lift past the axis. In "
+        "coupled mode the health line of a flap outside the axis also names the lift of part B."),
+        "",
+        ("The likely direction of the error: `walree1999` section 2.6 (Table 2.10, Fig. 2.26) "
+        "gives flap data that hold below about 15 deg of flap, and the flap efficiency falls "
+        "as the deflection grows. So the linear term past the axis of a table likely gives too "
+        "much flap lift."),
+        "",
+        (f"Command: `{RUN} --parts axis`. The frozen typed kitefoil, tables `tripped`; its "
+        "stabiliser tables have the flap nodes 0, 5, 10, 15 and 20 deg, and the travel of the "
+        "elevator flap is 0 to 20 deg, so the trim starts at an axis end. The trims are from "
+        "zero (no guess), on the GPU engine. Before R22 the coupled trim from zero failed at 4 "
+        "and 5 m/s (the first step of the trim went to 28.6 deg, the next to 186 deg)."),
+        "",
+        *_table(("Trim", "Pitch deg", "Elevator deg", "Health"), trims),
+        "",
+        ("The flap slope `d Fz / d delta` of the lattice of the stabiliser (N/rad) at the axis "
+        "ends, on the reference engine through the captive solve of the trim, at the motion of "
+        "the factors trim at 5 m/s of a81bedf (surge 4.9876, heave -0.3523 m/s). Central: the "
+        "difference of the trim (step 0.1 deg), one side outside the axis. Inside: one-sided, "
+        "into the axis. Before R22 the coupled central slope at 0 deg was half of the inside "
+        "slope (task 9 probe: -246.7 against -488.1 N/rad)."),
+        "",
+        *_table(("Mode", "Flap deg", "Central", "Inside", "Central / inside"), slopes),
+        "",
+        f"At {_g(past['factors']['flap_deg'])} deg: stabiliser `Fz` "
+        f"{_f(past['factors']['fz_n'], 2)} N with factors, {_f(past['coupled']['fz_n'], 2)} N "
+        "with coupled. The table lines there: factors \"" + "; ".join(
+            past["factors"]["lines"]) + "\"; coupled \"" + "; ".join(
+            past["coupled"]["lines"]) + "\".",
+        "",
+    ]
+
+
+def _moved_section(record: dict[str, Any]) -> list[str]:
+    found = record["moved"]
+    against = found["against"]
+    rows = [[item["path"], str(item["before"]), str(item["after"])]
+            for item in found["values"]]
+    medians = [[label, _g(value["before"], 4) if value["before"] is not None else "-",
+                _g(value["after"], 4)] for label, value in found["c8_p50"].items()]
+    started = [label for label, value in found["c8_p50"].items()
+               if value["before_started_from_factors"]]
+    return [
+        f"## What moved against the record of {against}",
+        "",
+        f"The values of C4, C7 and C9 of this run against the record file of {against}, at the "
+        "12 significant digits of the file (the wall times and the list of the residual of "
+        "each step are not compared; its largest value and its median are). "
+        + (f"{len(rows)} values moved:" if rows else "No value moved.")
+        + f" Lines of a flap outside the axis of its table in C4, C7 and C9 of this run: "
+        f"{found['flap_outside_lines']}. R22 changes part B only past the flap axis, so a value "
+        "with no flap past the axis cannot move.",
+        "",
+        *(_table(("Value", "Before", "After"), rows) + [""] if rows else []),
+        "C8 medians (ms; a time of the machine, not a value of the solver):",
+        "",
+        *_table(("Case", "Before", "After"), medians),
+        "",
+        *([f"In {against} the trim of " + ", ".join(started) + " started from the factors trim "
+           "(its trim from zero failed). In this run it starts from zero.", ""]
+          if started else []),
+    ]
+
+
 def page(record: dict[str, Any]) -> str:
     """The page `docs/validation/lift.md`, made from the record only."""
     version = record["version"]
@@ -867,7 +1089,8 @@ def page(record: dict[str, Any]) -> str:
         "",
     ]
     for key, make in (("c4", _c4_section), ("c5", _c5_section), ("c6", _c6_section),
-                      ("c7", _c7_section), ("c8", _c8_section), ("c9", _c9_section)):
+                      ("c7", _c7_section), ("c8", _c8_section), ("c9", _c9_section),
+                      ("axis", _axis_section), ("moved", _moved_section)):
         if key in record:
             lines += make(record)
     return "\n".join(lines).rstrip("\n") + "\n"
@@ -891,6 +1114,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--coarse writes a test file only: give --out")
     out = RECORD if args.out is None else args.out
     record: dict[str, Any] = json.loads(out.read_text()) if out.exists() else {}
+    before = json.loads(json.dumps(record))
+    record.pop("moved", None)
     record["version"] = _version()
     makers: dict[str, Callable[[], dict[str, Any]]] = {
         "c8": lambda: c8_step_time(args.store, args.coarse),
@@ -899,6 +1124,7 @@ def main(argv: list[str] | None = None) -> int:
         "c6": c6_twins,
         "c7": lambda: c7_free_flights(args.coarse),
         "c9": lambda: c9_kitefoil(args.coarse),
+        "axis": axis_flap_slope,
     }
     failed = []
     for part in PARTS:
@@ -914,6 +1140,11 @@ def main(argv: list[str] | None = None) -> int:
             continue
         print(f"{part}: done in {time.perf_counter() - start:.1f} s", flush=True)
         _write(out, record)
+    if "version" in before:
+        against = subprocess.run(["git", "log", "-1", "--format=%h", "--", str(out)], cwd=ROOT,
+                                 capture_output=True, text=True, check=False).stdout.strip()
+        record["moved"] = moved(before, json.loads(json.dumps(rounded(record))),
+                                against or "the file before this run")
     _write(out, record)
     if args.out is None:
         PAGE.write_text(page(json.loads(RECORD.read_text())))

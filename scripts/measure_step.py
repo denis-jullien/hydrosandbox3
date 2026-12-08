@@ -62,13 +62,10 @@ def percentiles(ms: Sequence[float]) -> dict[str, float]:
 
 
 class Case:
-    """One case: a simulator, its trim, the wrench from outside (None: no wrench), and a note on
-    the trim (None: no note)."""
+    """One case: a simulator, its trim, and the wrench from outside (None: no wrench)."""
 
-    def __init__(self, sim: Any, trim: Any, outside: Any, speed: float,
-                 note: str | None = None) -> None:
+    def __init__(self, sim: Any, trim: Any, outside: Any, speed: float) -> None:
         self.sim, self.trim, self.outside, self.speed = sim, trim, outside, speed
-        self.note = note
 
 
 def _minipoc(store_folder: Path, speeds: Sequence[float], lift: str | None
@@ -120,7 +117,6 @@ def _boat(lift: str | None) -> list[tuple[str, Case]]:
 
 def _kitefoil(store_folder: Path, lift: str | None) -> list[tuple[str, Case]]:
     import hydrosandbox as hs
-    from hydrosandbox.errors import TrimFailed
     from hydrosandbox.store import Store
 
     folder = ROOT / "tests" / "data" / "crafts" / "kitefoil_typed"
@@ -130,25 +126,9 @@ def _kitefoil(store_folder: Path, lift: str | None) -> list[tuple[str, Case]]:
         solve = solve.with_(tables=hs.read_section_tables(folder / "tables"), lift=lift)
     made = hs.mesh_unchecked(craft, solve, store=Store(store_folder))
     sim = hs.build(craft, made, solve.with_(engine="warp"))
-    pins: dict[hs.Handle, float] = {hs.flight.speed: KITEFOIL_SPEED_MS}
-    note = None
-    try:
-        trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve(pins)
-    except TrimFailed as error:
-        if lift != "coupled":
-            raise
-        # Measured (2026-12-08): from zero, the first step of the trim puts the elevator flap at
-        # 28.6 deg (its limits are 0 to 20 deg); the next step goes to 186 deg and the trim
-        # fails. With part A only, the same trim converges; so it gives the start. The cause
-        # after the first step is not examined.
-        start = hs.build(craft, made, solve.with_(engine="warp", lift="factors"))
-        first = start.trim_problem(motion=hs.STRAIGHT, ties={}).solve(pins)
-        guess = {h: v for h, v in first.values.items() if first.role(h) == "solved"}
-        trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve(pins, guess)
-        note = (f"the trim from zero failed ({error.data.get('reason', error.message)}); the trim "
-                "started from the trim with lift=factors")
+    trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve({hs.flight.speed: KITEFOIL_SPEED_MS})
     return [(f"kitefoil {KITEFOIL_SPEED_MS:g} m/s",
-             Case(sim, trim, sim.thrust_of(trim), KITEFOIL_SPEED_MS, note))]
+             Case(sim, trim, sim.thrust_of(trim), KITEFOIL_SPEED_MS))]
 
 
 def measure(case: Case, warm: int, steps: int) -> dict[str, Any]:
@@ -247,8 +227,6 @@ def main(argv: list[str] | None = None) -> int:
         for label, case in cases:
             result = measure(case, args.warm, args.steps)
             result["craft"] = name
-            if case.note is not None:
-                result["note"] = case.note
             document["cases"][label] = result
             p, s = result["percentiles"], result["split"]
             print(f"{label}: p50 {p['p50']:.3f} p90 {p['p90']:.3f} p99 {p['p99']:.3f} "

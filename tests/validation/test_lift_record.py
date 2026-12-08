@@ -62,3 +62,10 @@ def test_c4_the_coupled_cases_have_their_residual():
         assert cases, craft
         for label, case in cases.items():
             assert math.isfinite(case["coupled"]["residual"]), (craft, label)
+
+
+def test_r22_the_coupled_kitefoil_trims_from_zero_are_recorded():
+    trims = _record()["axis"]["trims"]
+    assert {"coupled 4 m/s", "coupled 5 m/s", "factors 4 m/s", "factors 5 m/s"} <= set(trims)
+    for trim in trims.values():
+        assert 0.0 < trim["elevator_deg"] < 20.0
