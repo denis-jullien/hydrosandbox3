@@ -39,6 +39,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.solver.layout import Geometry, Layout
+from hydrosandbox.solver.reference.cut import dry_rows
 from hydrosandbox.solver.reference.junction import JunctionWake
 from hydrosandbox.solver.reference.wake import StepWake, check_point_part
 from hydrosandbox.solver.surface import Pose, mirror, reflect
@@ -272,6 +273,7 @@ def induced_velocity(
     point_part: ArrayLike | None = None,
     ring_part: ArrayLike | None = None,
     point_core_m: ArrayLike | None = None,
+    skip: ArrayLike | None = None,
 ) -> NDArray[np.float64]:
     """Velocity at `points` (P, 3) of all rings `corners` (Q, 4, 3) with circulation `gamma`
     (Q,): (P, 3).
@@ -283,8 +285,14 @@ def induced_velocity(
     separate arrays. The work is done in chunks of points and of rings with at most
     `PAIRS_PER_CHUNK` pairs (a loop over chunks, not over rings or points). The chunks and the
     order of the sum do not change with the core.
+
+    `skip` (P, n) or None: for each point, the flat indices `4 q + k` of the ring segments that
+    give it no velocity (segment k of ring q), -1 for none: the own segments of a load point
+    (`layout.own_segments`, ruling P9 of the stage 2b plan). A skipped pair is a pair in the
+    cut-off: so a pair that the cut-off already leaves out keeps the floats of the sum.
     """
     p_all = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    skipped = None if skip is None else np.asarray(skip, dtype=np.int64).reshape(len(p_all), -1)
     ring = np.asarray(corners, dtype=np.float64).reshape(-1, 4, 3)
     strength = np.asarray(gamma, dtype=np.float64).reshape(-1)
     core = _core_inputs(
@@ -295,14 +303,15 @@ def induced_velocity(
     velocity = np.zeros_like(p_all)
     for start in range(0, len(p_all), point_size):
         chunk = slice(start, start + point_size)
+        own = None if skipped is None else skipped[chunk]
         if core is None:
-            velocity[chunk] = _ring_sum(p_all[chunk], ring, strength, ring_size)
+            velocity[chunk] = _ring_sum(p_all[chunk], ring, strength, ring_size, own=own)
         else:
             core_m_all, point_all, ring_all, point_core_all = core
             point_core = None if point_core_all is None else point_core_all[chunk]
             velocity[chunk] = _ring_sum(
                 p_all[chunk], ring, strength, ring_size,
-                (core_m_all, point_all[chunk], ring_all, point_core),
+                (core_m_all, point_all[chunk], ring_all, point_core), own=own,
             )
     return velocity
 
@@ -313,10 +322,12 @@ def _ring_sum(
     strength: NDArray[np.float64],
     size: int,
     core: _Core | None = None,
+    *,
+    own: NDArray[np.int64] | None = None,
 ) -> NDArray[np.float64]:
     """`induced_velocity` for one chunk of points `p`, the rings in chunks of `size`. `core`:
     None, or `core_m`, `point_part` of the points `p`, `ring_part` and `point_core_m` of the
-    points `p` (or None)."""
+    points `p` (or None). `own` (P, n) or None: `skip` of the points `p`."""
     velocity = np.zeros_like(p)
     for first in range(0, len(ring), size):
         corner = ring[first : first + size]
@@ -340,6 +351,11 @@ def _ring_sum(
         normal_2 = normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]
         along = sum(r0[None, :, :, k] * (unit[k] - unit[k][..., _NEXT]) for k in range(3))
         near = normal_2 <= limit[None]
+        if own is not None:
+            # The own segments of the points in this chunk of rings: pairs in the cut-off.
+            local = own - 4 * first
+            row, column = np.nonzero((own >= 0) & (local >= 0) & (local < near[0].size))
+            near.reshape(len(p), -1)[row, local[row, column]] = True
         factor = np.where(near, 0.0, along / (4.0 * np.pi * np.where(near, 1.0, normal_2)))
         if core is not None:
             # Only the pairs in a core get a new value; the other pairs keep their floats.
@@ -654,6 +670,7 @@ def solve_steady(
     point_part: ArrayLike | None = None,
     lift: RingLift | None = None,
     pose: Pose | None = None,
+    dry: NDArray[np.bool_] | None = None,
 ) -> NDArray[np.float64]:
     """gamma (R,) of the steady problem: each wake ring has the circulation of its
     trailing-edge ring (katz1991 §12.3, the steady trailing-edge condition, Eq. 12.19).
@@ -672,9 +689,15 @@ def solve_steady(
     the matrix with `add_patch`, with the core radii `wake.patch_core_m`.
 
     `pose`: None (unbounded water), or the pose of the negative image (free-surface design
-    5.2): the matrix of `steady_matrix` with the pose. The onset gets no image."""
-    matrix = steady_matrix(geometry, te_ring, wake, point_part=point_part, pose=pose)
+    5.2): the matrix of `steady_matrix` with the pose. The onset gets no image.
+
+    `dry` (R,) or None: the dry rings of the cut at the calm-water plane (`reference.cut`,
+    free-surface design 5.3): identity rows and zero columns in the matrix (`steady_matrix`)
+    and a zero right side, so their circulation is 0 (also that of their straight wake)."""
+    matrix = steady_matrix(geometry, te_ring, wake, point_part=point_part, pose=pose, dry=dry)
     right = -kinematic_normal(np.asarray(onset, dtype=np.float64), geometry, lift)
+    if dry is not None:
+        right[dry] = 0.0
     return np.linalg.solve(matrix, right)
 
 
@@ -685,6 +708,7 @@ def steady_matrix(
     *,
     point_part: ArrayLike | None = None,
     pose: Pose | None = None,
+    dry: NDArray[np.bool_] | None = None,
 ) -> NDArray[np.float64]:
     """The matrix (R, R) of `solve_steady`: the bound rings, each wake ring of `wake` added to
     the column of its trailing-edge ring, and the patch of the junction (`add_patch`). Part B
@@ -694,7 +718,11 @@ def steady_matrix(
     `pose`: None (unbounded water), or the pose of the negative image (free-surface design
     5.2): then the same matrix with the targets of `image_targets` (the mirrored collocation
     points, which keep the part of their real point, and `-M n`) is added: the image of the
-    bound rings, of the straight wake and of the patch."""
+    bound rings, of the straight wake and of the patch.
+
+    `dry` (R,) or None: the dry rings of the cut (`reference.cut.dry_rows`, free-surface
+    design 5.3), made identity rows and zero columns after all the sums (the bound rings, the
+    straight wake, the patch and the image)."""
     check_point_part("solve_steady", wake, point_part)
     matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
     velocity = ring_velocity(
@@ -709,6 +737,8 @@ def steady_matrix(
     if pose is not None:
         matrix += steady_matrix(image_targets(pose, geometry), te_ring, wake,
                                 point_part=point_part)
+    if dry is not None:
+        dry_rows(matrix, dry)
     return matrix
 
 

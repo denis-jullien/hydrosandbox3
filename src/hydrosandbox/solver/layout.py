@@ -42,7 +42,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.definition.craft import Craft, frame_tree_of
 from hydrosandbox.definition.frames import FrameTree
-from hydrosandbox.definition.parts import Flap, Foil, frame_of
+from hydrosandbox.definition.parts import Flap, Foil, Strut, frame_of
 from hydrosandbox.definition.shape import Shape
 from hydrosandbox.handles import Frame, Signal
 from hydrosandbox.mesh.lattice import LatticeMesh
@@ -149,6 +149,13 @@ class Layout:
       from (`Mesh.shape_of`, ruling W13 of the stage 3 plan). `layout` gives the shapes of the
       mesh (the init value `part_shapes`, one for each part name); they are not a field, so they
       are in no array and in no comparison. The drag tables read the airfoils there.
+    - `strut_parts` (P,): True for a part that is a `Strut`, in the order of `part_names`
+      (the init value `part_struts`; not a field, as `part_shapes`). The cut at the calm-water
+      plane reads it (`reference.cut`, free-surface design 5.3).
+    - `lattice_of(index)`: the lattice (`LatticeMesh`, the mesh after the foot snap) of the
+      part `part_names[index]` (the init value `part_lattices`; not a field, as `part_shapes`).
+      The wetted-span layout of a strut reads its panel nodes and its `eta` (`reference.cut`,
+      free-surface design 5.3).
 
     The arrays are read-only. A layout is a computed value: it compares and hashes by identity.
     """
@@ -190,8 +197,11 @@ class Layout:
     joint_signals: tuple[Signal, ...]
     frames: FrameTree = field(repr=False)
     part_shapes: InitVar[tuple[Shape, ...]]
+    part_struts: InitVar[tuple[bool, ...]]
+    part_lattices: InitVar[tuple[LatticeMesh, ...]]
 
-    def __post_init__(self, part_shapes: tuple[Shape, ...]) -> None:
+    def __post_init__(self, part_shapes: tuple[Shape, ...], part_struts: tuple[bool, ...],
+                      part_lattices: tuple[LatticeMesh, ...]) -> None:
         shapes = tuple(part_shapes)
         if len(shapes) != len(self.part_names):
             raise ValueError(
@@ -199,6 +209,33 @@ class Layout:
                 "shape for each part name"
             )
         object.__setattr__(self, "_part_shapes", shapes)
+        struts = tuple(bool(item) for item in part_struts)
+        if len(struts) != len(self.part_names):
+            raise ValueError(
+                f"layout: {len(struts)} strut flag(s) for {len(self.part_names)} part(s); give "
+                "one flag for each part name"
+            )
+        object.__setattr__(self, "_part_struts", struts)
+        lattices = tuple(part_lattices)
+        if len(lattices) != len(self.part_names):
+            raise ValueError(
+                f"layout: {len(lattices)} lattice(s) for {len(self.part_names)} part(s); give "
+                "one lattice for each part name"
+            )
+        object.__setattr__(self, "_part_lattices", lattices)
+
+    @property
+    def strut_parts(self) -> tuple[bool, ...]:
+        """True for each part that is a `Strut`, in the order of `part_names`."""
+        struts: tuple[bool, ...] = self._part_struts  # pyright: ignore[reportAttributeAccessIssue]
+        return struts
+
+    def lattice_of(self, index: int) -> LatticeMesh:
+        """The lattice of the part `part_names[index]` (`Mesh.of`)."""
+        lattices: tuple[LatticeMesh, ...] = (
+            self._part_lattices  # pyright: ignore[reportAttributeAccessIssue]
+        )
+        return lattices[index]
 
     def shape_of(self, index: int) -> Shape:
         """The shape of the part `part_names[index]` that the lattice was made from
@@ -345,7 +382,7 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         back = 0.5 * (nodes[:-1, -1] + nodes[1:, -1])
         floats["point"].append(front + 0.25 * (back - front))
         floats["eta"].append(0.5 * (lattice.eta[:-1] + lattice.eta[1:]))
-        side = _side_segments(nodes, ring, rings)
+        side = side_segments(nodes, ring, rings)
         for name, values in zip(("side_start", "side_end"), side[:2], strict=True):
             floats[name].append(values)
         for name, values in zip(("side_plus", "side_minus"), side[2:], strict=True):
@@ -442,6 +479,8 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         joint_signals=frame_tree_of(craft).joint_signals(),
         frames=frame_tree_of(craft),
         part_shapes=tuple(mesh.shape_of(part) for part in parts),
+        part_struts=tuple(isinstance(part, Strut) for part in parts),
+        part_lattices=tuple(mesh.of(part) for part in parts),
     )
 
 
@@ -464,7 +503,7 @@ def _hinge(lattice: LatticeMesh, number: int) -> tuple[NDArray[np.float64], NDAr
     return point, axis
 
 
-def _side_segments(
+def side_segments(
     nodes: NDArray[np.float64], ring: NDArray[np.float64], first: int
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]]:
     """The chordwise bound segments of one part: start, end (L, 3), plus, minus (L,), with
@@ -485,3 +524,32 @@ def _side_segments(
     plus = first + np.minimum(line, n_span - 1) * n_chord + chord
     minus = np.where((line > 0) & (line < n_span), first + (line - 1) * n_chord + chord, -1)
     return start, end, plus.reshape(-1), minus.reshape(-1)
+
+
+def own_segments(layout: Layout) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
+    """The ring segments on which each bound segment lies, in fp64 on the layout: `(ring, side)`,
+    two arrays (M, 2). Ruling P9: the point of a bound segment gets no velocity from its own
+    segment; the reference says it as a rule ("the rings that share it give no velocity from
+    it", `loads.loads`); the index is the exact form of the rule. Both engines skip the own
+    segments by this index (`kernels.induced_velocity`, `skip`).
+
+    The rule of `kernels.bound_core`: segment k of ring `seg_plus[m]` is the ring segment whose
+    line is nearest to the middle of segment m; a bound segment with `seg_minus[m] >= 0` is
+    also segment (k + 2) mod 4 of ring `seg_minus[m]`. With `seg_minus[m]` -1, column 1 is -1
+    and -1. Joints do not change the indices."""
+    ring = np.asarray(layout.corners, dtype=np.float64).reshape(-1, 4, 3)
+    plus = np.asarray(layout.seg_plus, dtype=np.int64)
+    minus = np.asarray(layout.seg_minus, dtype=np.int64)
+    side = ring[:, [1, 2, 3, 0]] - ring
+    middle = 0.5 * (np.asarray(layout.seg_start) + np.asarray(layout.seg_end))
+    to_middle = middle[:, None, :] - ring[plus]
+    along = np.sum(to_middle * side[plus], axis=-1)
+    length_2 = np.sum(side[plus] ** 2, axis=-1)
+    t = np.clip(np.divide(along, length_2, out=np.zeros_like(along), where=length_2 > 0.0),
+                0.0, 1.0)
+    gap = np.linalg.norm(to_middle - t[..., None] * side[plus], axis=-1)
+    k = np.argmin(gap, axis=1)
+    shared = minus >= 0
+    own_ring = np.stack((plus, np.where(shared, minus, -1)), axis=1)
+    own_side = np.stack((k, np.where(shared, (k + 2) % 4, -1)), axis=1)
+    return own_ring, own_side

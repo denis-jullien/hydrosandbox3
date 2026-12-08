@@ -54,7 +54,20 @@ source: the matrix (`image.image_matrix` for the bound rings, `kernels.add_patch
 `kernels.image_targets` for the patch triangles), the right side (the wake rings), the loads
 (the bound rings, the wake rings and the patch triangles) and the free-wake convection, with the
 wake-node rule of design 5.7 (`surface.WAKE_ON_PLANE`, no source). The pose is in the key of the
-stored inverse. With `"none"` the pose is not read and no code of the image runs.
+stored inverse. With `"none"` the pose is not read and no code of the image or of the cut runs.
+
+The cut at the plane (free-surface design 5.3, `reference.cut`): with a pose, phase `geometry`
+cuts the geometry of the step (`cut.cut`) before phase `wake_advance`. A strut that the plane
+crosses gets the wetted-span layout (`cut.wet_geometry`): the collocation points, the segment
+middles, the strip points, the trailing-edge nodes (so the new wake row) and the panel areas of
+the step are those of the laid-out strut. Their velocities from the motion of the joints are the
+differences of the same lattice points on the uncut geometries of this step and of the last
+(`FlowState.moved` stays uncut). A dry ring (the zero form of a foil or of a strut with no single
+end in the water) gets an identity row, a zero column and a zero right side (`cut.dry_rows`),
+also in each pass of part B; a dry strip gets no correction of part B (`d_alpha` 0, no residual:
+it has no section in the water; no source). The section drag uses `Cut.strip_wet` and the
+unsteady load `Cut.ring_wet`. A foil or a strut in the zero form gives the health line
+`cut.FOIL_CUTS_SURFACE` or `cut.STRUT_CUTS_SURFACE`.
 
 Onset: the velocity of a point `r` of the body relative to the water is
 `nu[:3] + nu[3:] x r`; the onset at `r` is its negative, plus the gust. Body axes.
@@ -142,6 +155,13 @@ from hydrosandbox.solver.lift_tables import (
     coupling_pass,
     lattice_cl,
     read_factors,
+)
+from hydrosandbox.solver.reference.cut import (
+    FOIL_CUTS_SURFACE,
+    STRUT_CUTS_SURFACE,
+    cut,
+    dry_rows,
+    wet_geometry,
 )
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
@@ -739,6 +759,8 @@ def march_wake(
     state: FlowState,
     moved: Geometry,
     nu: NDArray[np.float64],
+    *,
+    node_velocity: NDArray[np.float64] | None = None,
 ) -> WakePhase:
     """Phase `wake_advance` of a march step (module docstring): the wake of `state` moved by one
     step of `nu`, the aft corners of `moved` and the junction wake, a new row when the step
@@ -751,16 +773,22 @@ def march_wake(
     at the trailing-edge node of the other part on the line). The health gets
     `NO_FORWARD_MOTION`. No row is shed while `state.lead` is None (the first step). The first
     cut of all rows of a state (`wake_length_m` is shorter than one row) gives the health text
-    `"no wake, wake_length_m=<value> m is shorter than one wake row (said once for a run)"`."""
+    `"no wake, wake_length_m=<value> m is shorter than one wake row (said once for a run)"`.
+
+    `node_velocity` (S, 2, 3) or None: the velocity of the trailing-edge nodes from the motion of
+    their joints; None gives `te_node_velocity(moved, state.moved, dt_s)`. With the cut at the
+    plane (free-surface design 5.3) `moved` is the wet geometry of the step and the caller gives
+    the velocity of the same lattice points on the uncut geometries (`cut.wet_geometry`)."""
     dt_s, te_ring = settings.dt_s, layout.te_ring
+    if node_velocity is None:
+        node_velocity = te_node_velocity(moved, state.moved, dt_s)
     health: list[str] = []
     no_wake_said = state.no_wake_said
     forward = bool(nu[0] > 0.0)
     wake_rows = wake_advance(state.wake_rows, nu, dt_s)
     wake_row_gamma = state.wake_row_gamma
     if forward:
-        aft = aft_corners(moved, te_ring, nu, dt_s, settings.te_fraction,
-                          te_node_velocity(moved, state.moved, dt_s))
+        aft = aft_corners(moved, te_ring, nu, dt_s, settings.te_fraction, node_velocity)
     else:
         aft = moved.te_nodes.copy()
         health.append(NO_FORWARD_MOTION)
@@ -897,18 +925,30 @@ def step(
         return StepFault(time_s, ("fault, not a number in angles",))
     onset_at = partial(_onset_at, nu=nu, gust=inputs.gust, time_s=time_s)
 
-    # 1. geometry
+    # 1. geometry; with a pose, the cut at the plane (design 5.3). `moved` stays uncut; `wet`
+    # and `last` are the same lattice points at this step and at the last step.
     moved = layout.geometry(angles)
+    wet, last, made, dry, strip_dry = moved, state.moved, None, None, None
+    health_cut: list[str] = []
+    if pose is not None:
+        made = cut(layout, moved, pose)
+        wet = wet_geometry(layout, moved, made)
+        if last is not None:
+            last = wet_geometry(layout, last, made)
+        dry, strip_dry = made.dry, made.strip_wet == 0.0
+        if made.foils_cut:
+            health_cut.append(FOIL_CUTS_SURFACE.format(names=", ".join(made.foils_cut)))
+        if made.struts_cut:
+            health_cut.append(STRUT_CUTS_SURFACE.format(names=", ".join(made.struts_cut)))
     flap = np.array([float(angles.get(s, 0.0)) for s in layout.flap_signals])
-    if state.moved is None:
-        point_velocity = np.zeros_like(moved.collocation)
-        middle_velocity = np.zeros_like(moved.seg_start)
+    if last is None:
+        point_velocity = np.zeros_like(wet.collocation)
+        middle_velocity = np.zeros_like(wet.seg_start)
         flap_rate = np.zeros_like(flap)
     else:
-        last = state.moved
-        point_velocity = (moved.collocation - last.collocation) / dt_s
+        point_velocity = (wet.collocation - last.collocation) / dt_s
         middle_velocity = (
-            moved.seg_start + moved.seg_end - last.seg_start - last.seg_end
+            wet.seg_start + wet.seg_end - last.seg_start - last.seg_end
         ) / (2.0 * dt_s)
         flap_rate = (flap - state.flap) / dt_s
     strip_onset, lift, factors, speed = None, None, None, None
@@ -916,10 +956,10 @@ def step(
     if settings.tables is not None:
         # The onset of the strips (module docstring): body onset, gust, minus the joint motion.
         strip_velocity = (
-            np.zeros_like(moved.strip_point) if state.moved is None
-            else (moved.strip_point - state.moved.strip_point) / dt_s
+            np.zeros_like(wet.strip_point) if last is None
+            else (wet.strip_point - last.strip_point) / dt_s
         )
-        strip_onset = onset_at(moved.strip_point) - strip_velocity
+        strip_onset = onset_at(wet.strip_point) - strip_velocity
         if settings.lift is not None:
             # Part A: the factors at the speed of the drag read, once per step.
             speed = np.sqrt(np.sum(strip_onset * strip_onset, axis=1))
@@ -930,18 +970,19 @@ def step(
                     factors, incidence_rad=factors.incidence_rad + state.lift_incidence)
                 if coupled else factors
             )
-            lift = ring_lift(layout, moved, start, speed, flap)
+            lift = ring_lift(layout, wet, start, speed, flap)
     onset = collocation_onset(
-        moved,
-        onset_at(moved.collocation),
+        wet,
+        onset_at(wet.collocation),
         point_velocity,
         np.append(flap_rate, 0.0)[layout.ring_flap],
         lift=lift,
     )
 
     # 2. wake_advance (new arrays: the state changes only when the step is done)
-    phase = march_wake(layout, settings, state, moved, nu)
-    health = list(phase.health)
+    phase = march_wake(layout, settings, state, wet, nu,
+                       node_velocity=te_node_velocity(wet, last, dt_s))
+    health = [*health_cut, *phase.health]
     step_geometry, wake = phase.geometry, phase.wake
     wake_gamma = phase.row_gamma.reshape(-1)
 
@@ -967,6 +1008,8 @@ def step(
         if pose is not None:
             add_patch(matrix, image_targets(pose, step_geometry), te_ring, wake,
                       point_part=layout.ring_part)
+        if dry is not None:
+            dry_rows(matrix, dry)
         try:
             inverse = np.linalg.inv(matrix)
         except np.linalg.LinAlgError:
@@ -977,6 +1020,8 @@ def step(
     # 4. right_side (the wake rows only: the patch is in the matrix); 5. solve
     right = right_side(step_geometry, onset, wake, wake_gamma, point_part=layout.ring_part,
                        lift=lift, pose=pose)
+    if dry is not None:
+        right[dry] = 0.0
     gamma = solve(inverse, right)
     if _not_finite(gamma):
         return StepFault(time_s, (*health, "fault, not a number in gamma"))
@@ -989,13 +1034,19 @@ def step(
         for _ in range(settings.lift.passes):
             d_alpha, _ = coupling_pass(settings.lift, lattice_cl(gamma[te_ring], speed, chord),
                                        speed, chord, strip_flap, factors, incidence)
+            if strip_dry is not None:
+                d_alpha[strip_dry] = 0.0
             incidence = incidence + d_alpha
             right = right - lift.scale * lift.speed_ms * d_alpha[layout.ring_strip]
+            if dry is not None:
+                right[dry] = 0.0
             gamma = solve(inverse, right)
             if _not_finite(gamma):
                 return StepFault(time_s, (*health, "fault, not a number in gamma"))
         _, difference = coupling_pass(settings.lift, lattice_cl(gamma[te_ring], speed, chord),
                                       speed, chord, strip_flap, factors, incidence)
+        if strip_dry is not None:
+            difference[strip_dry] = 0.0
         residual = float(np.max(np.abs(difference), initial=0.0))
         if residual > COUPLING_BAND:
             health.append(coupling_line(residual))
@@ -1007,12 +1058,14 @@ def step(
         out = loads(layout, step_geometry, gamma, gamma_rate,
                     onset_at(segment_middles(step_geometry)), wake, wake_gamma,
                     settings.density_kgm3, middle_velocity=middle_velocity,
-                    junction_core=settings.wake_core, pose=pose)
+                    junction_core=settings.wake_core, pose=pose,
+                    ring_wet=None if made is None else made.ring_wet)
     drag = None
     if settings.tables is not None and strip_onset is not None:
         with np.errstate(over="ignore", invalid="ignore"):
             drag = section_drag(layout, step_geometry, gamma, strip_onset, settings.tables,
-                                flap, settings.density_kgm3)
+                                flap, settings.density_kgm3,
+                                wet=None if made is None else made.strip_wet)
     if (
         _not_finite(out.part_wrench) or _not_finite(out.strip_force_n)
         or (drag is not None and _not_finite(drag.part_wrench))

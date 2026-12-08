@@ -1,0 +1,386 @@
+"""The cut of the lifting parts at the calm-water plane in the reference engine (free-surface
+design 5.3, as amended on 2026-12-08: the wetted-span layout of the struts).
+
+Sources:
+- `walree1999`: the non-linear simulation varies the wetted length of the surface-piercing parts
+  with the submergence (the lattice detail is not given); §4.5: only the submerged parts are
+  considered.
+- `young2003` §4.1: the zero form: the panels above the surface and the panels that the surface
+  cuts get phi and dphi/dn = 0, with no new panels.
+- `navalhydro1990` (Newman and Xu): with the negative image the spanwise lift is zero at the
+  surface (its slope is not).
+
+The depth of a point is `surface.depth` (positive in the water); a point is above the plane when
+its depth is below 0. The cut reads each part on the uncut geometry of the step.
+
+1. A part with no ring corner at depth > 0 is dry: each of its rings is dry.
+2. A strut (`Layout.strut_parts`): its panel nodes are the nodes of its lattice
+   (`Layout.lattice_of`, `LatticeMesh.nodes`) moved with the rigid motion that takes the rest
+   corners of the part (`Layout.corners`) to its corners in the geometry (three corners give the
+   two frames). The ring nodes of a snapped junction end are not a function of the panel nodes
+   (`junctions.snap_joined_ends`), so the panel nodes do not come from the corners. An end line
+   is in the water when each of its panel nodes has depth > 0. With a panel node above the
+   plane and one end line in the water (the root; at a strut-foil junction it is the junction
+   end), the strut gets the wetted-span layout:
+   - Along each chordwise station j (a column of panel nodes) the waterline `eta_w(j)` is the
+     first place from the root where the depth changes sign. The depth is linear between two
+     node lines on the piecewise-bilinear lattice surface, so the place is exact. A column with
+     no such place has `eta_w(j)` at its top end.
+   - The node line at `eta` (the node-line parameter `LatticeMesh.eta`) goes
+     to `eta' = eta_root + (eta - eta_root) (eta_w(j) - eta_root) / (eta_top - eta_root)`. So
+     the strut keeps its strip count and the relative spacing of its rest lattice, and the top
+     node line lies on the plane. The new node is the point of the column at `eta'`, linear in
+     `eta` between two node lines of the uncut geometry.
+   - From the new nodes, the rules of the rest layout (`lattice`, `layout.layout`): the ring
+     nodes and the collocation points, the corners, the trailing-edge nodes, the bound segments,
+     the strip points and the panel areas. The root node line keeps the bits of the uncut
+     geometry: the junction and its patch do not move.
+   - The normal of a new ring: the uncut normals of the rings of its chordwise row (the normals
+     of the mean surface, `lattice`), linear in `eta` between the middles of two strips (the
+     same value beyond the middle of an end strip), at the `eta'` of its collocation point, made
+     unit. So with `eta' = eta` each ring keeps its normal. No source (geometry). The rule of
+     `lattice` on the new nodes (a bilinear surface) is not used: on the MiniPOC front strut it
+     differs from the uncut normals by up to 5.1e-3 rad, a jump when the strut top meets the
+     plane.
+   - The strip chord and the section mix of each strip stay those of the rest strip
+     (`Layout.strip_chord_m`, the drag and lift tables): a stated limit, no source (ruling R7).
+   A strut with a panel node above the plane and with its two end lines in the water, or with no
+   end line in the water, gets the zero form of rule 3 and the health line `STRUT_CUTS_SURFACE`
+   when a ring is dry. A strut with each panel node in the water is not cut, also when a corner
+   of its last ring (a quarter panel behind the trailing edge) is above the plane.
+3. A part that is not a strut (a foil) with a ring corner above the plane: the zero form of
+   `young2003` §4.1: each ring with a corner at depth < 0 is dry and no corner moves. The health
+   line `FOIL_CUTS_SURFACE`: ventilation is not modelled (stage 8). The force jumps when a ring
+   edge crosses the plane: a stated limit of this case, which is outside the model.
+4. A dry ring gets an identity row, a zero column and a zero right side in the matrix
+   (`dry_rows`), so it has the circulation 0 and the matrix keeps its size. The trailing-edge
+   ring of a dry strip sheds wake rings of circulation 0. There is no area or thickness cut-off.
+5. `Cut.ring_wet`: the panel area of each ring at the step over `Layout.area_m2` (0 for a dry
+   ring, 1 for a ring that is not cut). `Cut.strip_wet`: the same for the strip, the sum over
+   its rings.
+6. The velocity of a point of the lattice from the motion of the joints: `wet_geometry` puts the
+   same parameters `(eta', j)` of a cut on another uncut geometry (the last step,
+   `FlowState.moved`, which stays uncut); the difference over the time step is the velocity of
+   that lattice point.
+7. The new wake row of a laid-out strut starts at its new trailing-edge nodes; the older rows
+   stay where they are (no source; a small kink in the wake when the waterline moves).
+
+`cut` is a function of the uncut geometry of a step and the pose. The reference engine applies
+it in phase `geometry` of a step, before phase `wake_advance` (`step.step`), and in the captive
+solve (`simulator.captive_solve`), only when `free_surface` is not `"none"`.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from typing import NamedTuple
+
+import numpy as np
+from numpy.typing import NDArray
+
+from hydrosandbox.mesh.lattice import rings_and_collocation
+from hydrosandbox.solver.layout import Geometry, Layout, read_only, side_segments
+from hydrosandbox.solver.surface import Pose, depth
+
+__all__ = [
+    "FOIL_CUTS_SURFACE",
+    "STRUT_CUTS_SURFACE",
+    "Cut",
+    "Span",
+    "cut",
+    "dry_rows",
+    "wet_geometry",
+]
+
+FOIL_CUTS_SURFACE = "lifting foil {names} cuts the surface: ventilation is not modelled (stage 8)"
+"""The health line of a step or a captive case in which a lifting part that is not a strut has a
+dry ring (design 5.3, rule 3 of the module docstring). `names`: the part names, joined by
+", "."""
+
+STRUT_CUTS_SURFACE = (
+    "strut {names} cuts the surface with no single end in the water: its rings above the plane "
+    "are left out (design 5.3)"
+)
+"""The health line of a step or a captive case in which a strut gets the zero form (rule 2 of the
+module docstring) and has a dry ring. `names`: the part names, joined by ", "."""
+
+
+class Span(NamedTuple):
+    """The wetted-span layout of one strut (rule 2 of the module docstring).
+
+    - `part`: the index of the strut in `Layout.part_names`.
+    - `root`: the index of the root node line, 0 or `n_span`.
+    - `eta` (n_span + 1, n_chord + 1): the parameter `eta'` of each new panel node, node line by
+      chordwise station. Read-only.
+    """
+
+    part: int
+    root: int
+    eta: NDArray[np.float64]
+
+
+class Cut(NamedTuple):
+    """The cut of the lifting parts at the calm-water plane at one step (module docstring). R
+    rings, S strips.
+
+    - `dry` (R,): True for a dry ring (rules 1 to 3).
+    - `corners` (R, 4, 3), `collocation` (R, 3): those of `wet_geometry` at the geometry of the
+      cut (a dry ring keeps its corners).
+    - `strip_wet` (S,): the panel area of each strip over its rest area (rule 5).
+    - `foils_cut`: the names of the parts that are not struts with a dry ring, in the order of
+      `Layout.part_names`.
+    - `struts_cut`: the names of the struts in the zero form with a dry ring.
+    - `ring_wet` (R,): the panel area of each ring over its rest area (rule 5).
+    - `spans`: the wetted-span layout of each strut that the plane crosses.
+
+    The arrays are read-only.
+    """
+
+    dry: NDArray[np.bool_]
+    corners: NDArray[np.float64]
+    collocation: NDArray[np.float64]
+    strip_wet: NDArray[np.float64]
+    foils_cut: tuple[str, ...]
+    struts_cut: tuple[str, ...]
+    ring_wet: NDArray[np.float64]
+    spans: tuple[Span, ...]
+
+
+class _Part(NamedTuple):
+    """The places of one part in the flat arrays of a `Layout`."""
+
+    rings: slice
+    strips: slice
+    n_span: int
+    n_chord: int
+
+
+def _part(layout: Layout, index: int) -> _Part:
+    rings = np.flatnonzero(layout.ring_part == index)
+    strips = np.flatnonzero(layout.strip_part == index)
+    n_chord = int(layout.ring_chord_index[rings].max()) + 1
+    return _Part(slice(int(rings[0]), int(rings[-1]) + 1),
+                 slice(int(strips[0]), int(strips[-1]) + 1), len(strips), n_chord)
+
+
+def _ring_grid(corners: NDArray[np.float64], part: _Part) -> NDArray[np.float64]:
+    """The ring nodes (n_span + 1, n_chord + 1, 3) of `part` from the corners (R, 4, 3)."""
+    n_span, n_chord = part.n_span, part.n_chord
+    rows = corners[part.rings].reshape(n_span, n_chord, 4, 3)
+    ring = np.empty((n_span + 1, n_chord + 1, 3))
+    ring[:-1, :-1] = rows[:, :, 0]
+    ring[-1, :-1] = rows[-1, :, 1]
+    ring[:-1, -1] = rows[:, -1, 3]
+    ring[-1, -1] = rows[-1, -1, 2]
+    return ring
+
+
+def _frame(ring: NDArray[np.float64]) -> NDArray[np.float64]:
+    """An orthonormal frame (3, 3), the axes in columns, of three corners of a ring grid: the
+    first corner to the corner at the other end of the span, and the first corner to the last
+    corner of its chord."""
+    first = ring[-1, 0] - ring[0, 0]
+    first = first / np.linalg.norm(first)
+    second = ring[0, -1] - ring[0, 0]
+    second = second - (second @ first) * first
+    second = second / np.linalg.norm(second)
+    return np.stack((first, second, np.cross(first, second)), axis=1)
+
+
+def _grids(
+    layout: Layout, geometry: Geometry, index: int, part: _Part
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The ring nodes and the panel nodes (n_span + 1, n_chord + 1, 3) of the part `index` at
+    `geometry` (rule 2 of the module docstring)."""
+    rest = _ring_grid(layout.corners, part)
+    ring = _ring_grid(geometry.corners, part)
+    turn = _frame(ring) @ _frame(rest).T
+    nodes = np.asarray(layout.lattice_of(index).nodes) @ turn.T + (ring[0, 0] - turn @ rest[0, 0])
+    return ring, nodes
+
+
+def _span(
+    eta: NDArray[np.float64], node_depth: NDArray[np.float64], root: int
+) -> NDArray[np.float64]:
+    """The parameter `eta'` (n_span + 1, n_chord + 1) of each new panel node from the node-line
+    parameter `eta` (n_span + 1,), the depth of the uncut panel nodes and the root line (rule 2
+    of the module docstring)."""
+    order = np.arange(len(eta)) if root == 0 else np.arange(len(eta))[::-1]
+    e = eta[order]
+    d = node_depth[order]
+    above = d < 0.0
+    crossed = np.any(above, axis=0)
+    # The first node above the plane from the root (not the root: its line is in the water).
+    after = np.maximum(np.argmax(above, axis=0), 1)
+    columns = np.arange(d.shape[1])
+    d0, d1 = d[after - 1, columns], d[after, columns]
+    e0, e1 = e[after - 1], e[after]
+    fraction = d0 / np.where(crossed, d0 - d1, 1.0)
+    waterline = np.where(crossed, e0 + fraction * (e1 - e0), e[-1])
+    ratio = (waterline - e[0]) / (e[-1] - e[0])
+    return eta[root] + (eta[:, None] - eta[root]) * ratio[None, :]
+
+
+class _Relaid(NamedTuple):
+    """The rows of one laid-out strut (`_relaid`)."""
+
+    corners: NDArray[np.float64]
+    collocation: NDArray[np.float64]
+    normals: NDArray[np.float64]
+    te_nodes: NDArray[np.float64]
+    strip_point: NDArray[np.float64]
+    area: NDArray[np.float64]
+    side_start: NDArray[np.float64]
+    side_end: NDArray[np.float64]
+
+
+def _relaid(layout: Layout, geometry: Geometry, span: Span) -> _Relaid:
+    """The rows of the strut `span.part` at `geometry` with the wetted-span layout `span` (rule 2
+    of the module docstring); `area` holds the panel areas, `side_start` and `side_end` the
+    chordwise bound segments in the order of `Layout.seg_start`."""
+    part = _part(layout, span.part)
+    ring_old, nodes_old = _grids(layout, geometry, span.part, part)
+    eta = np.asarray(layout.lattice_of(span.part).eta)
+    k = np.clip(np.searchsorted(eta, span.eta, side="right") - 1, 0, len(eta) - 2)
+    f = ((span.eta - eta[k]) / (eta[k + 1] - eta[k]))[..., None]
+    columns = np.arange(nodes_old.shape[1])[None, :]
+    nodes = (1.0 - f) * nodes_old[k, columns] + f * nodes_old[k + 1, columns]
+    nodes[span.root] = nodes_old[span.root]
+    ring, collocation = rings_and_collocation(nodes)
+    ring[span.root] = ring_old[span.root]
+    corners = np.stack((ring[:-1, :-1], ring[1:, :-1], ring[1:, 1:], ring[:-1, 1:]), axis=2)
+
+    # The eta' of each collocation point: the middle of the 3/4-chord line of its panel.
+    quarter = 0.25 * span.eta[:, :-1] + 0.75 * span.eta[:, 1:]
+    at = 0.5 * (quarter[:-1] + quarter[1:])
+    middle = 0.5 * (eta[:-1] + eta[1:])
+    uncut = geometry.normals[part.rings].reshape(part.n_span, part.n_chord, 3)
+    normals = np.empty_like(uncut)
+    for j in range(part.n_chord):
+        for x in range(3):
+            normals[:, j, x] = np.interp(at[:, j], middle, uncut[:, j, x])
+    normals = normals.reshape(-1, 3)
+    normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
+
+    area = 0.5 * np.linalg.norm(np.cross(nodes[1:, 1:] - nodes[:-1, :-1],
+                                         nodes[1:, :-1] - nodes[:-1, 1:]), axis=-1)
+    front = 0.5 * (nodes[:-1, 0] + nodes[1:, 0])
+    back = 0.5 * (nodes[:-1, -1] + nodes[1:, -1])
+    start, end, _, _ = side_segments(nodes, ring, part.rings.start)
+    return _Relaid(
+        corners=corners.reshape(-1, 4, 3),
+        collocation=collocation.reshape(-1, 3),
+        normals=normals,
+        te_nodes=np.stack((nodes[:-1, -1], nodes[1:, -1]), axis=1),
+        strip_point=front + 0.25 * (back - front),
+        area=area.reshape(-1),
+        side_start=start,
+        side_end=end,
+    )
+
+
+def _laid_out(
+    layout: Layout, geometry: Geometry, spans: tuple[Span, ...]
+) -> tuple[Geometry, list[NDArray[np.float64]]]:
+    """`wet_geometry` with the spans `spans`, and the panel areas of each span."""
+    if not spans:
+        return geometry, []
+    names = ("corners", "collocation", "normals", "normals_kinematic", "te_nodes", "seg_start",
+             "seg_end", "strip_point")
+    arrays = {name: np.array(getattr(geometry, name), dtype=np.float64) for name in names}
+    areas = []
+    for span in spans:
+        part = _part(layout, span.part)
+        new = _relaid(layout, geometry, span)
+        areas.append(new.area)
+        arrays["corners"][part.rings] = new.corners
+        arrays["collocation"][part.rings] = new.collocation
+        arrays["normals"][part.rings] = new.normals
+        arrays["normals_kinematic"][part.rings] = new.normals
+        arrays["te_nodes"][part.strips] = new.te_nodes
+        arrays["strip_point"][part.strips] = new.strip_point
+        arrays["seg_start"][part.rings] = new.corners[:, 0]
+        arrays["seg_end"][part.rings] = new.corners[:, 1]
+        side = np.flatnonzero(layout.seg_chordwise
+                              & (layout.ring_part[layout.seg_plus] == span.part))
+        arrays["seg_start"][side] = new.side_start
+        arrays["seg_end"][side] = new.side_end
+    laid = dataclasses.replace(
+        geometry, **{name: read_only(value, np.float64) for name, value in arrays.items()})
+    return laid, areas
+
+
+def wet_geometry(layout: Layout, geometry: Geometry, made: Cut) -> Geometry:
+    """`geometry` (an uncut geometry) with the wetted-span layout of the cut `made` (rules 2 and 6
+    of the module docstring): the corners, the collocation points, the normals, the
+    trailing-edge nodes, the bound segments and the strip points of each laid-out strut. The
+    other rows keep their bits; a cut with no laid-out strut gives `geometry`. A strut has no
+    flap, so its kinematic normals are its normals and its flap arms stay 0."""
+    return _laid_out(layout, geometry, made.spans)[0]
+
+
+def cut(layout: Layout, geometry: Geometry, pose: Pose) -> Cut:
+    """The cut of the lifting parts of `layout` at `geometry` (the uncut geometry of a step,
+    before the aft corners of the wake phase) by the calm-water plane of `pose` (module
+    docstring)."""
+    corner_depth = depth(pose, geometry.corners)
+    dry = np.zeros(len(layout.ring_part), dtype=np.bool_)
+    spans: list[Span] = []
+    foils: list[str] = []
+    struts: list[str] = []
+    for index, name in enumerate(layout.part_names):
+        part = _part(layout, index)
+        part_depth = corner_depth[part.rings]
+        strut = layout.strut_parts[index]
+        if not np.any(part_depth > 0.0):
+            dry[part.rings] = True
+            if not strut:
+                foils.append(name)
+            continue
+        above = np.any(part_depth < 0.0, axis=1)
+        if strut:
+            node_depth = depth(pose, _grids(layout, geometry, index, part)[1])
+            if not np.any(node_depth < 0.0):
+                continue
+            ends = [bool(np.all(node_depth[line] > 0.0)) for line in (0, part.n_span)]
+            if ends[0] != ends[1]:
+                root = 0 if ends[0] else part.n_span
+                eta = _span(np.asarray(layout.lattice_of(index).eta), node_depth, root)
+                spans.append(Span(index, root, read_only(eta, np.float64)))
+                continue
+        if np.any(above):
+            dry[part.rings] = above
+            (struts if strut else foils).append(name)
+
+    laid, areas = _laid_out(layout, geometry, tuple(spans))
+    ring_wet = np.where(dry, 0.0, 1.0)
+    for span, area in zip(spans, areas, strict=True):
+        rows = _part(layout, span.part).rings
+        ring_wet[rows] = area / layout.area_m2[rows]
+    strips = len(layout.te_ring)
+    weighted = np.bincount(layout.ring_strip, weights=layout.area_m2 * ring_wet,
+                           minlength=strips)
+    strip_wet = weighted / np.bincount(layout.ring_strip, weights=layout.area_m2,
+                                       minlength=strips)
+    return Cut(
+        dry=read_only(dry, np.bool_),
+        corners=laid.corners,
+        collocation=laid.collocation,
+        strip_wet=read_only(strip_wet, np.float64),
+        foils_cut=tuple(foils),
+        struts_cut=tuple(struts),
+        ring_wet=read_only(ring_wet, np.float64),
+        spans=tuple(spans),
+    )
+
+
+def dry_rows(matrix: NDArray[np.float64], dry: NDArray[np.bool_]) -> None:
+    """Make the rows and the columns of the dry rings of `matrix` (R, R) in place an identity
+    row and a zero column (design 5.3): with a zero right side the circulation of a dry ring is
+    0 and it gives no velocity."""
+    if not np.any(dry):
+        return
+    matrix[dry, :] = 0.0
+    matrix[:, dry] = 0.0
+    index = np.flatnonzero(dry)
+    matrix[index, index] = 1.0

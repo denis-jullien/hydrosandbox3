@@ -25,7 +25,12 @@ from hydrosandbox.solver.reference.kernels import (
     segment_velocity,
     steady_matrix,
 )
-from hydrosandbox.solver.reference.loads import _from_patch, _induced, segment_middles
+from hydrosandbox.solver.reference.loads import (
+    _bound_and_wake,
+    _from_patch,
+    _induced,
+    segment_middles,
+)
 from hydrosandbox.solver.reference.step import (
     FlowSettings,
     FlowState,
@@ -216,7 +221,9 @@ def test_each_sum_with_the_image_is_the_sum_of_the_mirrored_sources():
     middle = segment_middles(geo)
     same(_induced(lay, geo, middle, gamma, wake, wake_gamma, 1.0, pose),
          _induced(lay, geo, middle, gamma, wake, wake_gamma, 1.0),
-         _induced(lay, sources, middle, gamma, image, wake_gamma, 1.0))
+         # The own segments (ruling P9) are skipped at the real middles only: the explicit
+         # image sources are not the own segments of a middle.
+         _bound_and_wake(lay, sources, middle, gamma, image, wake_gamma, 1.0))
     assert wake.junction is not None and image.junction is not None
     same(_from_patch(lay, middle, gamma, wake.junction, wake, pose),
          _from_patch(lay, middle, gamma, wake.junction, wake),

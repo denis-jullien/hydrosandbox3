@@ -62,6 +62,7 @@ from hydrosandbox.sim.simulator import (
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripLift, StripStall, coupling_line
+from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE, STRUT_CUTS_SURFACE
 from hydrosandbox.solver.reference.drag import strip_drag_moments
 from hydrosandbox.solver.reference.loads import strip_moments
 from hydrosandbox.solver.reference.march import MarchInput, march
@@ -244,7 +245,9 @@ class ReferenceEngine:
         settings, and the pose `pose` against calm water: needed with `free_surface` not
         `"none"`, not read with `"none"`). A circulation that is not
         a number gives the line `CAPTIVE_FAULT` (the loads are then not a number). With part B
-        of the lift corrections, a residual above `COUPLING_BAND` gives `coupling_line`."""
+        of the lift corrections, a residual above `COUPLING_BAND` gives `coupling_line`. A lifting
+        part that is not a strut and cuts the plane gives `cut.FOIL_CUTS_SURFACE`, a strut in the
+        zero form `cut.STRUT_CUTS_SURFACE` (design 5.3)."""
         lay = self._layout
         start = time.perf_counter()
         solved = captive_solve(
@@ -257,6 +260,10 @@ class ReferenceEngine:
         health: tuple[str, ...] = () if np.all(np.isfinite(gamma)) else (CAPTIVE_FAULT,)
         if solved.lift_residual > COUPLING_BAND:
             health = (coupling_line(solved.lift_residual), *health)
+        if solved.cut is not None and solved.cut.struts_cut:
+            health = (STRUT_CUTS_SURFACE.format(names=", ".join(solved.cut.struts_cut)), *health)
+        if solved.cut is not None and solved.cut.foils_cut:
+            health = (FOIL_CUTS_SURFACE.format(names=", ".join(solved.cut.foils_cut)), *health)
         return EngineRun(
             time_s=None,
             part_wrench=out.part_wrench,

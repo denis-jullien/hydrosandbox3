@@ -25,6 +25,8 @@ def section_drag(
     tables: StripTables,
     flap: ArrayLike,
     density_kgm3: float,
+    *,
+    wet: ArrayLike | None = None,
 ) -> StripDrag:
     """The section drag of each strip of `layout` at `geometry`, from the circulation `gamma`
     (R,) in m^2/s, the onset `strip_onset` (S, 3) in m/s, the tables `tables`, the flap angles
@@ -48,6 +50,11 @@ def section_drag(
     6. The force acts at `geometry.strip_point[s]`, the quarter chord of the strip at the middle
        of its width: the moment about the body origin is `strip_point x dF`.
 
+    `wet` (S,) or None: the panel area of each strip at the step over its rest area
+    (`reference.cut.Cut.strip_wet`, free-surface design 5.3). With a value, `w` of item 5 is
+    `Layout.strip_width_m * wet`, so `c w` is the planform area of the laid-out strip (the chord
+    `c` of the rest strip stays). A dry strip (0) has no drag. None: the rest width (no cut).
+
     A strip with `|V| = 0` has `c_l = 0` and no drag. `part_wrench` (parts, 6) is the sum of
     `dF` and of `strip_point x dF` over the strips of each part (`Layout.strip_part`).
 
@@ -63,7 +70,10 @@ def section_drag(
     cl = np.where(moving, 2.0 * shed / (np.where(moving, speed, 1.0) * chord), 0.0)
     strip_flap = np.append(np.asarray(flap, dtype=np.float64), 0.0)[layout.strip_flap]
     cd = read_strip_drag(tables, cl, speed, chord, strip_flap)[0]
-    force = (0.5 * float(density_kgm3) * speed * chord * layout.strip_width_m * cd)[:, None] * onset
+    width = layout.strip_width_m
+    if wet is not None:
+        width = width * np.asarray(wet, dtype=np.float64)
+    force = (0.5 * float(density_kgm3) * speed * chord * width * cd)[:, None] * onset
     parts = len(layout.part_names)
     part_wrench = np.concatenate(
         (

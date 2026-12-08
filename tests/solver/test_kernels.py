@@ -72,9 +72,9 @@ def test_induced_velocity_chunks_the_points_too(monkeypatch):
     sizes = []
     real = kernels._ring_sum
 
-    def counted(p, ring, strength, size, *core):
+    def counted(p, ring, strength, size, *core, **own):
         sizes.append(len(p) * min(size, len(ring)))
-        return real(p, ring, strength, size, *core)
+        return real(p, ring, strength, size, *core, **own)
 
     monkeypatch.setattr(kernels, "PAIRS_PER_CHUNK", 7)
     monkeypatch.setattr(kernels, "_ring_sum", counted)

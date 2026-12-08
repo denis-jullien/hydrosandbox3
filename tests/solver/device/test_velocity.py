@@ -3,7 +3,7 @@ import pytest
 import warp as wp
 
 from hydrosandbox.solver.device._velocity_kernels import segment
-from hydrosandbox.solver.device.arrays import device_layout, floats, ints, own_segments, vec3s
+from hydrosandbox.solver.device.arrays import device_layout, floats, ints, vec3s
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.velocity import (
     CHUNKS,
@@ -12,6 +12,7 @@ from hydrosandbox.solver.device.velocity import (
     launch_matrix,
     partial_sums,
 )
+from hydrosandbox.solver.layout import own_segments
 from hydrosandbox.solver.reference import kernels
 from hydrosandbox.solver.reference.kernels import (
     bound_core,

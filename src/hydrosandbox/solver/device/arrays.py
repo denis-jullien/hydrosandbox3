@@ -5,8 +5,8 @@ The layout is made in fp64 on the host; `device_layout` casts it last: positions
 `Layout`. `hinge_point` and `hinge_axis` have one zero row after the flap rows, as
 `Layout.geometry` makes them: a ring with no flap (`ring_flap` -1) reads that row.
 
-`own_segments` makes, on the host in fp64, the two ring segments on which each bound segment
-lies (ruling P9 of plan 2026-11-24-stage2b-warp-engine): `DeviceLayout.seg_own_ring` and
+`layout.own_segments` makes, on the host in fp64, the two ring segments on which each bound
+segment lies (ruling P9 of plan 2026-11-24-stage2b-warp-engine): `DeviceLayout.seg_own_ring` and
 `seg_own_side`.
 """
 
@@ -17,9 +17,9 @@ from typing import Any
 
 import numpy as np
 import warp as wp
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike
 
-from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.layout import Layout, own_segments
 
 
 @dataclass(frozen=True, eq=False)
@@ -93,38 +93,6 @@ def floats(values: ArrayLike, device: Any) -> wp.array:
 def ints(values: ArrayLike, device: Any) -> wp.array:
     """A device array of `wp.int32`."""
     return wp.array(np.asarray(values, dtype=np.int32), dtype=wp.int32, device=device)
-
-
-_NEXT = np.array([1, 2, 3, 0])
-_NEXT.setflags(write=False)
-
-
-def own_segments(layout: Layout) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
-    """The ring segments on which each bound segment lies, in fp64 on the layout: `(ring, side)`,
-    two arrays (M, 2). Ruling P9: the point of a bound segment gets no velocity from its own
-    segment; the reference says it as a rule ("the rings that share it give no velocity from
-    it", `loads.loads`) and gets it from its cut-off; the index is the exact form of the rule.
-
-    The rule of `kernels.bound_core`: segment k of ring `seg_plus[m]` is the ring segment whose
-    line is nearest to the middle of segment m; a bound segment with `seg_minus[m] >= 0` is
-    also segment (k + 2) mod 4 of ring `seg_minus[m]`. With `seg_minus[m]` -1, column 1 is -1
-    and -1. Joints do not change the indices."""
-    ring = np.asarray(layout.corners, dtype=np.float64).reshape(-1, 4, 3)
-    plus = np.asarray(layout.seg_plus, dtype=np.int64)
-    minus = np.asarray(layout.seg_minus, dtype=np.int64)
-    side = ring[:, _NEXT] - ring
-    middle = 0.5 * (np.asarray(layout.seg_start) + np.asarray(layout.seg_end))
-    to_middle = middle[:, None, :] - ring[plus]
-    along = np.sum(to_middle * side[plus], axis=-1)
-    length_2 = np.sum(side[plus] ** 2, axis=-1)
-    t = np.clip(np.divide(along, length_2, out=np.zeros_like(along), where=length_2 > 0.0),
-                0.0, 1.0)
-    gap = np.linalg.norm(to_middle - t[..., None] * side[plus], axis=-1)
-    k = np.argmin(gap, axis=1)
-    shared = minus >= 0
-    own_ring = np.stack((plus, np.where(shared, minus, -1)), axis=1)
-    own_side = np.stack((k, np.where(shared, (k + 2) % 4, -1)), axis=1)
-    return own_ring, own_side
 
 
 def device_layout(layout: Layout, device: Any) -> DeviceLayout:

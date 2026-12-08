@@ -122,6 +122,7 @@ from hydrosandbox.solver.lift_tables import (
     read_factors,
     strip_lift,
 )
+from hydrosandbox.solver.reference.cut import Cut, cut, wet_geometry
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import (
@@ -322,7 +323,9 @@ class CaptiveSolve(NamedTuple):
     section drag of the strips (`reference.drag.section_drag`) when the solve got tables, else
     None. With part B of the lift corrections (`StripLift.mode` `"coupled"`):
     `lift_incidence` (S,), the sum of the corrections of each strip (rad), and `lift_residual`,
-    the largest `|cl_t - cl_l|` after the last solve; else zeros and 0.0."""
+    the largest `|cl_t - cl_l|` after the last solve; else zeros and 0.0. `cut`: the cut at the
+    calm-water plane (`reference.cut.Cut`, free-surface design 5.3) with a free surface, else
+    None; `geometry` is then the wet geometry (`cut.wet_geometry`)."""
 
     geometry: Geometry
     gamma: NDArray[np.float64]
@@ -332,6 +335,7 @@ class CaptiveSolve(NamedTuple):
     drag: StripDrag | None
     lift_incidence: NDArray[np.float64]
     lift_residual: float
+    cut: Cut | None = None
 
 
 WAVE_NOT_BUILT = 'free_surface="wave" is not built yet (stage 5 plan task 10)'
@@ -409,7 +413,15 @@ def captive_solve(
     `solve.free_surface` not `"none"` it is needed (None raises `ValueError`, a fault of the
     code), and the negative image (design 5.2) is in the matrix (the bound rings, the straight
     wake and the patch: `kernels.steady_matrix`) and in the loads (`reference.loads.loads`).
-    With `"none"` it is not read."""
+    With `"none"` it is not read.
+
+    The cut at the plane (free-surface design 5.3, `reference.cut`), with a pose: a strut that
+    the plane crosses gets the wetted-span layout (`cut.wet_geometry`), so its straight wake
+    starts at its new trailing-edge nodes. A dry ring gets an identity row, a zero column and a
+    zero right side (also in each pass of part B), so it and its straight wake have the
+    circulation 0; a dry strip gets no correction of part B and no residual (no source: a dry
+    strip has no section in the water). The section drag and the unsteady load use the area
+    fractions (`Cut.strip_wet`, `Cut.ring_wet`). `CaptiveSolve.cut` holds the cut."""
     if solve.free_surface == "none":
         pose = None
     elif pose is None:
@@ -418,6 +430,11 @@ def captive_solve(
             "caller gave none (a fault of the code, not of the input)"
         )
     geometry = lay.geometry(angles)
+    made, dry, strip_dry = None, None, None
+    if pose is not None:
+        made = cut(lay, geometry, pose)
+        geometry = wet_geometry(lay, geometry, made)
+        dry, strip_dry = made.dry, made.strip_wet == 0.0
     onset_at = partial(onset_of_body, nu)
     junction = junction_wake(lay, geometry)
     factor = solve.wake_core
@@ -433,8 +450,10 @@ def captive_solve(
     if (ring is not None and factors is not None and speed is not None and lift is not None
             and lift.mode == "coupled"):
         matrix = steady_matrix(geometry, lay.te_ring, wake, point_part=lay.ring_part,
-                               pose=pose)
+                               pose=pose, dry=dry)
         right = -kinematic_normal(onset_at(geometry.collocation), geometry, ring)
+        if dry is not None:
+            right[dry] = 0.0
         gamma = np.linalg.solve(matrix, right)
         chord = lay.strip_chord_m
         strip_flap = np.append(flap, 0.0)[lay.strip_flap]
@@ -443,22 +462,29 @@ def captive_solve(
                 break
             d_alpha, _ = coupling_pass(lift, lattice_cl(gamma[lay.te_ring], speed, chord), speed,
                                        chord, strip_flap, factors, incidence)
+            if strip_dry is not None:
+                d_alpha[strip_dry] = 0.0
             incidence = incidence + d_alpha
             right = right - ring.scale * ring.speed_ms * d_alpha[lay.ring_strip]
+            if dry is not None:
+                right[dry] = 0.0
             gamma = np.linalg.solve(matrix, right)
         if np.all(np.isfinite(gamma)):
             _, difference = coupling_pass(lift, lattice_cl(gamma[lay.te_ring], speed, chord),
                                           speed, chord, strip_flap, factors, incidence)
+            if strip_dry is not None:
+                difference[strip_dry] = 0.0
             residual = float(np.max(np.abs(difference), initial=0.0))
     else:
         gamma = solve_steady(
             geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part,
-            lift=ring, pose=pose,
+            lift=ring, pose=pose, dry=dry,
         )
     out = loads(
         lay, geometry, gamma, np.zeros_like(gamma), onset_at(segment_middles(geometry)), wake,
         gamma[lay.te_ring], solve.density_kgm3,
         junction_core=factor if junction_core is None else junction_core, pose=pose,
+        ring_wet=None if made is None else made.ring_wet,
     )
     drag = None
     if tables is not None:
@@ -467,8 +493,9 @@ def captive_solve(
         # (`CAPTIVE_FAULT`), as `reference.step.step` does for a step.
         with np.errstate(over="ignore", invalid="ignore"):
             drag = section_drag(lay, geometry, gamma, onset_at(geometry.strip_point), tables,
-                                flap, solve.density_kgm3)
-    return CaptiveSolve(geometry, gamma, wake, out, junction, drag, incidence, residual)
+                                flap, solve.density_kgm3,
+                                wet=None if made is None else made.strip_wet)
+    return CaptiveSolve(geometry, gamma, wake, out, junction, drag, incidence, residual, made)
 
 
 def force_check_differences(
