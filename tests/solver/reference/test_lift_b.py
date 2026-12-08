@@ -20,6 +20,7 @@ from hydrosandbox.sim.engines import ReferenceEngine
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m
 from hydrosandbox.sim.validity import DragCheck
 from hydrosandbox.solver.drag_tables import StripDrag, strip_tables
+from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.lift_tables import (
     COUPLING_BAND,
     coupling_line,
@@ -29,6 +30,7 @@ from hydrosandbox.solver.lift_tables import (
     read_cl,
     read_factors,
     strip_lift,
+    table_cl,
 )
 from hydrosandbox.solver.reference.step import (
     CAPTIVE_SOLVES,
@@ -262,16 +264,19 @@ def test_old_host_form_is_refused_with_a_message():
         FlowState.from_host_form(old, record)
 
 
-def test_zero_speed_gives_no_fault():
-    """Review focus 4: a step with no speed (`nu` 0) runs the passes of part B with no fault and
-    no warning: `cl_l` is 0 (no division) and the factors are read at the lowest node."""
+def test_zero_speed_and_reverse_flow_give_no_fault():
+    """Review focus 4: a step with no speed (`nu` 0), then steps in reverse flow (`nu[0] < 0`),
+    run the passes of part B with no fault and no warning: at speed 0 `cl_l` is 0 (no
+    division), and the factors are read at the lowest node."""
     lay, _, tables, lift = _coupled_wing()
-    state = FlowState.start(lay)
+    state, settings = FlowState.start(lay), _settings(tables, lift)
+    reverse = np.array([-1.0, 0.0, 0.1, 0.0, 0.0, 0.0])
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        out = step(lay, _settings(tables, lift), state, StepInput(np.zeros(6), {}))
-    assert isinstance(out, StepOutput), out
-    assert np.isfinite(out.lift_residual) and np.all(np.isfinite(state.lift_incidence))
+        for nu in (np.zeros(6), reverse, reverse):
+            out = step(lay, settings, state, StepInput(nu, {}))
+            assert isinstance(out, StepOutput), out
+            assert np.isfinite(out.lift_residual) and np.all(np.isfinite(state.lift_incidence))
 
 
 def test_residual_line_above_band():
@@ -329,3 +334,38 @@ def test_stall_line_names_the_coupling():
     assert lines["coupled"][0].endswith("the lift follows the section table, lift coupled")
     assert lines["factors"][0].endswith("the lift factors have no stall")
     assert lines["lattice"][0].endswith("the lift of the lattice has no stall")
+
+
+def test_table_cl_mixes_the_two_tables_of_a_strip():
+    """`table_cl` on a strip between two sections is the `strip_mix` blend of `read_cl` of the
+    two tables (the two tables have other knees and slopes)."""
+    first, second = hs.Airfoil.naca4("0012"), hs.Airfoil.naca4("0009")
+    foil = hs.Foil("wing", sections=(hs.Section((0.0, -1.0, 0.0), CHORD, first),
+                                     hs.Section((0.0, 0.0, 0.0), CHORD, second),
+                                     hs.Section((0.0, 1.0, 0.0), CHORD, first)))
+    body = hs.Body(mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
+                   inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
+    craft = hs.Craft("wing", [foil], body=body)
+    counts = hs.PartMesh(chordwise=4, max_ring_aspect=4.0, tip_inset=0.0, least_strips=8)
+    lay = layout(craft, hs.mesh_unchecked(craft, _solve_with(None, parts={"wing": counts})))
+    one = _knee_table(5.8, -0.02, 2.0)
+    two = dataclasses.replace(_knee_table(6.5, 0.01, -1.0, knee_deg=8.0),
+                              section=_table_for_airfoil(second, 1.0, 0.0, 0.0).section,
+                              name="second")
+    solve = _solve_with((one, two))
+    found = strip_tables(craft, lay, solve)[0]
+    lift = strip_lift(craft, lay, solve, found)[0]
+    assert lift is not None
+    mix = lift.strip_mix
+    assert ((mix > 0.0) & (mix < 1.0)).any()
+    count = mix.size
+    alpha = np.linspace(-0.1, 0.3, count)
+    log_re = np.full(count, _log_re(2.0))
+    flap = np.zeros(count)
+    branches = [lift_branch_of(table, "tripped") for table in (one, two)]
+    reads = [read_cl(branches[t], alpha, log_re, flap) for t in range(2)]
+    column = lift.strip_table
+    wanted = ((1.0 - mix) * np.choose(column[:, 0], reads)
+              + mix * np.choose(column[:, 1], reads))
+    np.testing.assert_allclose(table_cl(lift, alpha, log_re, flap), wanted, rtol=0.0,
+                               atol=1e-14)

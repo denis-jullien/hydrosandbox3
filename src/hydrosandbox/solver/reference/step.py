@@ -211,7 +211,8 @@ class FlowSettings:
       (`StepOutput.drag`); with None it gives no drag and calls no function of the drag.
     - `lift`: the lift tables of the strips (`lift_tables.strip_lift`), or None (the default; also
       for `Solve.lift="lattice"`). With a record (and `tables`) each step applies part A of the
-      lift corrections (module docstring); with None it calls no function of part A.
+      lift corrections (module docstring), and with `StripLift.mode` `"coupled"` part B after
+      it (phase `solve`); with None it calls no function of part A or B.
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
