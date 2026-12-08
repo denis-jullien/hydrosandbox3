@@ -249,9 +249,14 @@ worktree). Each item gives what changed against the text above.
 - **T6-M1.** `docs/interface.md` is made from the signatures only. The docstring of
   `Outputs.flow_step_s` is the place of the new meaning (section 6, H1).
 - **T6-M2: a new fault rule in `advance`.** An exception between `start` and `finish` (no user
-  error can come there) now calls `finish`, marks the state as faulted ("one step ahead of the
-  body" when the flow step is done) and raises the exception again. Before H1 such an error came
-  before the flow step and left the state as it was. Denis may want another rule.
+  error can come there) now calls `finish` and raises the exception again. When the flow step
+  is done, the state is marked as faulted ("one step ahead of the body"). When the flow step had
+  a fault, it did not write the flow state: the state stays as before, with no fault (fix wave of
+  the final review, Minor 2). Before H1 such an error came before the flow step and left the
+  state as it was. A `KeyboardInterrupt` (Ctrl-C) in this window (about 0.5 ms of each 2.5 ms
+  step of the MiniPOC) is such an exception: it ends the step, and when the flow step is done
+  it faults the state. This is correct: the flow is one step ahead of the body. Denis may want
+  another rule.
 - **One pending step.** `start` a second time before `finish`, `finish` with no `start`, and
   `captive`, `copy_state`, `state_values`, `host_state` and `fields` of the device engine while a
   step is pending raise `RuntimeError` with the method name.

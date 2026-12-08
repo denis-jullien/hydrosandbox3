@@ -236,3 +236,82 @@ def test_an_error_between_start_and_finish_ends_the_step_and_faults_the_state(
     out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
     assert not out.stepped and "one step ahead of the body" in out.health[0]
     assert sim.advance(sim.state(trim), sim.command(trim), outside=sim.thrust_of(trim)).stepped
+
+
+class _FaultedFlow:
+    """A seam whose flow step has a fault: `start` does not run the engine, `finish` gives no
+    wrench (as a step with a fault of the engine: the flow state is not written)."""
+
+    def __init__(self, events: list[str]) -> None:
+        self._events = events
+
+    def start(self, state: Any, nu: Any, angles: Any) -> object:
+        self._events.append("start")
+        return object()
+
+    def finish(self, pending: Any) -> EngineStep:
+        self._events.append("finish")
+        return EngineStep(None, None, ("fault, a test",), None)
+
+
+@pytest.mark.gpu
+def test_an_error_between_start_and_finish_of_a_flow_step_with_a_fault_keeps_the_state(
+    boat: TrimSetup, boat_solved: Solved, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Final review of the step time branch, Minor 2: when the flow step of the window had a
+    fault, flow and body agree. The error is raised again, the state gets no fault, and the
+    next step with the real engine is the step of a new state."""
+    sim, trim = boat.sim, boat_solved.trim
+    events: list[str] = []
+    state = sim.state(trim)
+    context = state._context  # pyright: ignore[reportPrivateUsage]
+    state._context = dataclasses.replace(  # pyright: ignore[reportPrivateUsage]
+        context, engine=_FaultedFlow(events))
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise ZeroDivisionError("a test error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(advance_module.body, "mass_matrix_of", broken)
+        with pytest.raises(ZeroDivisionError, match="a test error"):
+            sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
+    assert events == ["start", "finish"]
+    assert not state.faulted
+    state._context = context  # pyright: ignore[reportPrivateUsage]
+    out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
+    twin = sim.state(trim)
+    fresh = sim.advance(twin, sim.command(trim), outside=sim.thrust_of(trim))
+    assert out.stepped and fresh.stepped
+    assert dict(out.held_wrench) == dict(fresh.held_wrench)
+    assert (state.steps, state.attitude.tolist()) == (twin.steps, twin.attitude.tolist())
+
+
+GUARDED = ["captive", "copy_state", "state_values", "host_state", "fields"]
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("method", GUARDED)
+def test_the_device_engine_refuses_a_read_while_a_step_is_pending(
+    method: str, request: pytest.FixtureRequest
+) -> None:
+    """Final review of the step time branch, Minor 4: `captive`, `copy_state`, `state_values`,
+    `host_state` and `fields` of the device engine raise `RuntimeError` with the method name
+    while a step is pending; after `finish` they work."""
+    engine, rake = _engine("warp", request)
+    device = engine._engine  # pyright: ignore[reportPrivateUsage]
+    state = engine.new_state()
+    engine.step(state, _nu(), {rake: ANGLE_RAD})
+    calls = {
+        "captive": lambda: device.captive(_nu(), {rake: ANGLE_RAD}),
+        "copy_state": lambda: device.copy_state(state),
+        "state_values": lambda: device.state_values(state),
+        "host_state": lambda: device.host_state(state),
+        "fields": lambda: device.fields(state),
+    }
+    pending = engine.start(engine.new_state(), _nu(), {rake: ANGLE_RAD})
+    try:
+        with pytest.raises(RuntimeError, match=rf"DeviceEngine\.{method}: a step is pending"):
+            calls[method]()
+    finally:
+        engine.finish(pending)
+    calls[method]()

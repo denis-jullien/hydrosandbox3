@@ -1094,8 +1094,10 @@ def advance(
       state has made the step, so the flow is one step ahead of the body.
 
     An error in the host work between `start` and `finish` of the engine (module docstring,
-    item 4; not an error of the user) ends the pending step with `finish`, marks the state as
-    faulted with a line, and is raised again.
+    item 4; not an error of the user; also a `KeyboardInterrupt` in that time) ends the pending
+    step with `finish` and is raised again. When the flow step is done, the flow state is one
+    step ahead of the body: the state is marked as faulted with a line. When the flow step had a
+    fault, it did not write the flow state: the state stays as before, with no fault.
     """
     table = state._table
     _check_command(table, command)
@@ -1137,13 +1139,14 @@ def advance(
         terms = (terms_of(state._context, state._nu, angles, act.speeds, poses)
                  if table.terms else None)
     except BaseException:
-        # The engine must not stay with a pending step. A flow step that is done is one step
-        # ahead of the body: the state gets a fault.
-        ahead = engine.finish(pending).part_wrench is not None
-        state._faulted = (
-            f"advance: step {number}: an error stopped the step after the flow step started"
-            f"{'; the flow state is one step ahead of the body' if ahead else ''}; make a new state"
-        )
+        # The engine must not stay with a pending step (also after a KeyboardInterrupt). A flow
+        # step that is done is one step ahead of the body: the state gets a fault. A flow step
+        # with a fault did not write the flow state: flow and body agree, and the state stays.
+        if engine.finish(pending).part_wrench is not None:
+            state._faulted = (
+                f"advance: step {number}: an error stopped the step after the flow step "
+                "started; the flow state is one step ahead of the body; make a new state"
+            )
         raise
     began = time.perf_counter()
     flow = engine.finish(pending)
