@@ -1,10 +1,10 @@
-# The lift corrections: the record of checks C4 to C9
+# The lift corrections: the record of checks C4 to C10
 
-This page is made by `scripts/validate_lift.py` from `docs/validation/lift.json`. Do not edit it by hand: `pixi run python scripts/validate_lift.py --page`. The design is `docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (section 6.4 for the checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan, C10 and C11 have their own records.
+This page is made by `scripts/validate_lift.py` from `docs/validation/lift.json`. Do not edit it by hand: `pixi run python scripts/validate_lift.py --page`. The design is `docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (section 6.4 for the checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan. C11 is not in this record yet.
 
-The run: commit b17ca7c with the changes of the commit of this record (scripts/validate_lift.py, tests/validation/test_lift_record.py), 2026-12-08 14:36, GPU NVIDIA GeForce RTX 5060 Ti, 12713 MiB, load average 1.15. Each value on this page is measured; each section gives the command that made it.
+The run: commit 05d7d4b with the changes of the commit of this record (scripts/validate_lift.py, tests/validation/test_lift_record.py, tests/validation/data/grumman1965_64a309_flap.json, tests/validation/data/wadlin1955_ar10.json), 2026-12-08 15:03, GPU NVIDIA GeForce RTX 5060 Ti, 12708 MiB, load average 2.43. Each value on this page is measured by a run, except the values that a section names as read from a figure or as estimated; each section gives the command that made it.
 
-Bands (decision D5): C6 `RUN_BAND` 1e-4; C8 4 ms; the residual of part B 0.005 in `cl` (a health line). C4, C5 and C9 are records with no band. The test `tests/validation/test_lift_record.py` reads the record file and checks the bands.
+Bands (decision D5): C6 `RUN_BAND` 1e-4; C8 4 ms; the residual of part B 0.005 in `cl` (a health line). C4, C5, C9 and C10 are records with no band. The test `tests/validation/test_lift_record.py` reads the record file and checks the bands.
 
 ## C4. Part A against part B (captive, attached range)
 
@@ -192,6 +192,66 @@ Before R22: the coupled central slope at 0 deg was -246.69 N/rad against -488.06
 | factors | 20 | -470.85 | -470.97 | 0.9997 |
 
 At 28.6 deg: stabiliser `Fz` -124.17 N with factors, -121.93 N with coupled. The table lines there: factors "stabiliser, strips 5, 6, 7, 8, 9, 10, 11, 12: flap angle 28.6 deg is outside the axis of the section table, limit 20 deg; the drag takes its value at the limit"; coupled "stabiliser, strips 5, 6, 7, 8, 9, 10, 11, 12: flap angle 28.6 deg is outside the axis of the section table, limit 20 deg; the drag takes its value at the limit; the lift of part B uses the linear flap efficiency of the fit past the limit".
+
+## C10. wadlin1955: the foil of aspect ratio 10 (recorded, no band)
+
+Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c10` (run on commit 05d7d4b, 2026-12-08 15:04). The craft is `tests/data/crafts/wadlin_ar10.py`: rectangular, aspect ratio 10, chord 0.2032 m, NACA 64A412 from Table I of `wadlin1955`, no twist, no strut. The data are in `tests/validation/data/wadlin1955_ar10.json`: each point is read again from the figure image of the corpus (the data file gives the calibration of each figure, the pixels and the scatter). The section table is made by `scripts/make_tables.py` for 5 to 40 fps (key `f412f34aebc96bc5`, digest `bd92f13551bb306a`, Reynolds axis 1.31e+05 to 2.1e+06, scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10; store `~/claude-scratch/2026-12-07/step-time/kept`).
+
+The cases: captive, reference engine, the water of tank no. 1 at 44 F (density 1013.2 kg/m3, viscosity 1.607e-06 m2/s), so each speed has the Reynolds number of its square in Fig. 10. The mesh is 6 rings along the chord and 40 strips at each speed (the time step of each speed gives one ring chord of travel). `CL` is the force of the craft normal to the flow over `q S`, S the plan area. The slope (per deg) and the zero-lift angle (deg) are the least-squares line of `CL` at incidence -3 to 4 deg in steps of 1 deg (no source for this window: `wadlin1955` reads its lines of Fig. 7). Runs: `lattice` (no correction), `factors` (part A) and `coupled` (part A then B), each with the `tripped` and the `free` transition of the table. The model of the report was polished stainless steel (no trip).
+
+Which values are measured: the Fig. 10 and Fig. 7(b) values are measured in the tank by `wadlin1955` and read from its figures here; the run values come from the solver in this run. The free-surface value is estimated (below).
+
+**Slope per deg against the Reynolds number**
+
+| Speed (fps) | Re (1e6) | lattice | factors tripped | factors free | coupled tripped | coupled free | Fig. 10, tank no. 1 |
+|---|---|---|---|---|---|---|---|
+| 5 | 0.193 | 0.0843 | 0.0801 | 0.0883 | 0.0802 | 0.0882 | 0.0790 |
+| 7 | 0.270 | 0.0843 | 0.0810 | 0.0847 | 0.0811 | 0.0847 | 0.0790 |
+| 9 | 0.347 | 0.0843 | 0.0816 | 0.0841 | 0.0817 | 0.0842 | 0.0784 |
+| 11 | 0.424 | 0.0843 | 0.0821 | 0.0842 | 0.0822 | 0.0845 | 0.0780 |
+| 13 | 0.501 | 0.0843 | 0.0824 | 0.0843 | 0.0825 | 0.0846 | 0.0795 |
+| 15 | 0.578 | 0.0843 | 0.0827 | 0.0844 | 0.0828 | 0.0847 | 0.0799 |
+| 17 | 0.655 | 0.0843 | 0.0829 | 0.0845 | 0.0830 | 0.0849 | 0.0803 |
+| 20 | 0.771 | 0.0843 | 0.0832 | 0.0846 | 0.0833 | 0.0850 | 0.0816 |
+| 25 | 0.963 | 0.0843 | 0.0836 | 0.0848 | 0.0837 | 0.0853 | 0.0824 |
+| 30 | 1.156 | 0.0843 | 0.0839 | 0.0850 | 0.0839 | 0.0855 | 0.0830 |
+| 35 | 1.349 | 0.0843 | 0.0841 | 0.0852 | 0.0842 | 0.0857 | 0.0823 |
+| 40 | 1.541 | 0.0843 | 0.0843 | 0.0852 | 0.0844 | 0.0857 | - |
+
+**Zero-lift angle (deg) against the Reynolds number**
+
+| Speed (fps) | Re (1e6) | lattice | factors tripped | factors free | coupled tripped | coupled free | Fig. 10, tank no. 1 |
+|---|---|---|---|---|---|---|---|
+| 5 | 0.193 | -3.23 | -2.94 | -3.01 | -2.94 | -2.99 | -3.19 |
+| 7 | 0.270 | -3.23 | -2.96 | -3.27 | -2.97 | -3.24 | -3.25 |
+| 9 | 0.347 | -3.23 | -2.97 | -3.33 | -2.98 | -3.29 | -3.26 |
+| 11 | 0.424 | -3.23 | -2.98 | -3.33 | -2.99 | -3.29 | -3.31 |
+| 13 | 0.501 | -3.23 | -2.99 | -3.33 | -3.00 | -3.30 | - |
+| 15 | 0.578 | -3.23 | -3.00 | -3.33 | -3.01 | -3.30 | -3.42 |
+| 17 | 0.655 | -3.23 | -3.01 | -3.33 | -3.01 | -3.30 | -3.42 |
+| 20 | 0.771 | -3.23 | -3.02 | -3.33 | -3.02 | -3.30 | -3.33 |
+| 25 | 0.963 | -3.23 | -3.03 | -3.33 | -3.03 | -3.30 | -3.34 |
+| 30 | 1.156 | -3.23 | -3.04 | -3.32 | -3.04 | -3.30 | -3.33 |
+| 35 | 1.349 | -3.23 | -3.05 | -3.32 | -3.05 | -3.30 | -3.32 |
+| 40 | 1.541 | -3.23 | -3.06 | -3.32 | -3.06 | -3.30 | - |
+
+Fig. 10 column: the square of tank no. 1 at the same speed (the same Reynolds number), "-" where the square cannot be read (the zero-lift panel) or was not tested.
+
+**Each run against all the digitised points at 3.84 chords (both tanks)**
+
+| Run | Slope: run - Fig. 10, mean (smallest to largest) | Slope x 0.9704 - Fig. 10 | Zero-lift angle: run - Fig. 10 (deg) | Fig. 7(b) cells inside the band | Fig. 7(b) farthest below / above |
+|---|---|---|---|---|---|
+| lattice | 0.0031 (0.0001 to 0.0063) | 0.0006 (-0.0024 to 0.0038) | 0.05 (-0.10 to 0.19) | 12 of 48 | 0.000 / 0.012 |
+| factors tripped | 0.0014 (-0.0007 to 0.0041) | -0.0010 (-0.0032 to 0.0017) | 0.29 (0.08 to 0.43) | 25 of 48 | -0.017 / 0.000 |
+| factors free | 0.0037 (0.0005 to 0.0093) | 0.0012 (-0.0020 to 0.0067) | 0.00 (-0.18 to 0.18) | 2 of 48 | -0.011 / 0.025 |
+| coupled tripped | 0.0015 (-0.0006 to 0.0042) | -0.0009 (-0.0031 to 0.0018) | 0.29 (0.08 to 0.42) | 27 of 48 | -0.018 / 0.000 |
+| coupled free | 0.0040 (0.0010 to 0.0093) | 0.0015 (-0.0015 to 0.0066) | 0.03 (-0.16 to 0.20) | 5 of 48 | -0.008 / 0.029 |
+
+The run is read at the Reynolds number of each point, linearly in `log10 Re`, and held at the end speed outside the speeds of the run (Re 1.68e+05, 1.79e+05, 1.86e+05). Fig. 10 has 27 slope points and 19 zero-lift points at 3.84 chords. The scatter of the measured points: slope 0.078 to 0.084 per deg, zero-lift angle -3.14 to -3.42 deg; the zero-lift panel cannot be read better than this band (the data file). Fig. 7(b): the faired lines of 5 to 35 fps lie on each other; the record keeps the band of the lines, 0.01 to 0.03 in `CL` wide, and counts the cells (the 6 speeds of the lift panel x the 8 incidences) inside it; the distance outside is in `CL`.
+
+Free surface (estimated): the solver has no free surface (stage 5). `wadlin1955` eq. (9), only the free surface, at depth 3.84 chords and A = 10 gives `a2/a1` = 0.9704: the slope at 3.84 chords is 3.0 % below the slope in deep water (Fig. 14(a) of the report reads about 0.96 to 0.97 for tank no. 1). The third column of the table above multiplies the run slope by this ratio. The report gives no estimate of the effect on the zero-lift angle. The effect is stated, not removed from the result.
+
+Mesh check of the lattice slope at 20 fps: 6 rings x 40 strips: 0.08429 per deg, -3.235 deg; 6 rings x 80 strips: 0.08433 per deg, -3.236 deg; 10 rings x 40 strips: 0.08431 per deg, -3.193 deg (the first is the mesh of the runs; the slopes differ from it by 0.05 % at most). Largest residual of part B: 0.00012. Health lines of the runs: none.
 
 ## What moved against the record of a81bedf
 

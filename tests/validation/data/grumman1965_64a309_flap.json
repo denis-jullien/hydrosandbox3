@@ -1,0 +1,548 @@
+{
+ "about": [
+  "Data of grumman1965 (Grumman Aerospace, Hydrofoil Design Criteria and Specifications for U.S. Navy Hydrofoil Ships, Vol. IIA, Report 71193) section 3.3.5, for check C11 of the lift-corrections design (6.4). Each value is read again from the corpus figure image (marine-alexandria get_image). No number or source name comes from fcs-sandbox2.",
+  "Source of the data, from the corpus page itself (section 3.3.5, reference 1): Baloga, Paul, Water Tunnel Tests Of The NACA 64A-309 Foil Section Fitted With An Adjustable Flap In Fully-Wetted And Cavitating Flows, GALCIT, California Institute of Technology, Report HSWT 1131, August 1979.",
+  "The readings, the strips and the tools are in ~/claude-scratch/2026-12-08/lift/task10/ (tools/make_grumman_json.py writes this file). sigma is the cavitation number of the symbol (legend of each figure). A point with cavitation (low sigma) is kept, flagged, and is not in the refit."
+ ],
+ "source": {
+  "cite_key": "grumman1965",
+  "report": "Grumman Aerospace Report 71193 (1965)",
+  "data_from": "Baloga 1979, GALCIT HSWT 1131 (water tunnel)"
+ },
+ "fig_3_3_5_1": {
+  "figure": "Fig. 3.3.5-1 Hydrodynamic Lift Curve, 64A309 Section, RN = 2.425 X 10^6",
+  "page": "page 3.3.5-3 (PDF page 200)",
+  "image": "get_image grumman1965 _page_199_Figure_0.jpeg (1108 x 890 px)",
+  "calibration": {
+   "x_of_uv": [
+    0.020735392674992716,
+    -3.2770678171378104e-05,
+    -8.571246065595309
+   ],
+   "y_of_uv": [
+    -9.749528868847147e-07,
+    -0.002088967654841821,
+    1.4398742068616674
+   ],
+   "lines": {
+    "vertical": [
+     [
+      -6,
+      123.739,
+      0.00191,
+      710
+     ],
+     [
+      0,
+      413.443,
+      0.00197,
+      641
+     ],
+     [
+      4,
+      606.337,
+      0.00125,
+      512
+     ],
+     [
+      8,
+      799.08,
+      0.0016,
+      579
+     ],
+     [
+      12,
+      992.297,
+      0.00117,
+      682
+     ]
+    ],
+    "horizontal": [
+     [
+      1.4,
+      19.787,
+      -0.00012,
+      838
+     ],
+     [
+      1.0,
+      209.74,
+      -0.00061,
+      691
+     ],
+     [
+      0.6,
+      401.293,
+      -0.00082,
+      863
+     ],
+     [
+      0.2,
+      594.537,
+      -0.00122,
+      847
+     ],
+     [
+      0.0,
+      691.499,
+      -0.00239,
+      858
+     ],
+     [
+      -0.2,
+      782.681,
+      0.00236,
+      722
+     ]
+    ]
+   },
+   "residual_x_max": 0.008061918610087204,
+   "residual_y_max": 0.004142302883204829,
+   "ticks": {
+    "x_deg": [
+     -6,
+     12
+    ],
+    "y_cl": [
+     -0.2,
+     1.4
+    ]
+   },
+   "grid": "lines at incidence -6, 0, 4, 8, 12 deg and cl 1.4, 1.0, 0.6, 0.2, 0, -0.2 (fitted lines, 30 crossings)"
+  },
+  "printed_lines": {
+   "measured": "c_l = 0.23 + 0.1015 alpha (deg)",
+   "measured_cl0": 0.23,
+   "measured_slope_per_deg": 0.1015,
+   "predicted": "c_l = 0.2055 + 0.1015 alpha (deg)"
+  },
+  "reynolds": 2425000.0,
+  "points": [
+   {
+    "alpha_deg": -4,
+    "cl": -0.17,
+    "symbols": "cluster: circle, triangle, square",
+    "sigma": ">= 1.26",
+    "cavitating": false,
+    "note": "overlapped, +-0.02"
+   },
+   {
+    "alpha_deg": -4,
+    "cl": -0.207,
+    "symbols": "down triangle",
+    "sigma": "0.22",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "alpha_deg": -2,
+    "cl": 0.0,
+    "symbols": "cluster: circle, diamond",
+    "sigma": ">= 0.53",
+    "cavitating": false,
+    "note": "overlapped, +-0.015"
+   },
+   {
+    "alpha_deg": -2,
+    "cl": 0.03,
+    "symbols": "triangle",
+    "sigma": "2.02-2.06",
+    "cavitating": false,
+    "note": "apex above the cluster"
+   },
+   {
+    "alpha_deg": -2,
+    "cl": -0.115,
+    "symbols": "D",
+    "sigma": "0.33",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "alpha_deg": -1,
+    "cl": 0.133,
+    "symbols": "cluster: square, circle",
+    "sigma": ">= 1.26",
+    "cavitating": false,
+    "note": ""
+   },
+   {
+    "alpha_deg": -1,
+    "cl": -0.012,
+    "symbols": "down triangle",
+    "sigma": "0.22",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "alpha_deg": 0,
+    "cl": 0.232,
+    "symbols": "cluster: square, circle, triangle",
+    "sigma": ">= 1.26",
+    "cavitating": false,
+    "note": ""
+   },
+   {
+    "alpha_deg": 0,
+    "cl": 0.118,
+    "symbols": "down triangle",
+    "sigma": "0.22",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "alpha_deg": 1,
+    "cl": 0.345,
+    "symbols": "cluster: square, circle",
+    "sigma": ">= 1.26",
+    "cavitating": false,
+    "note": ""
+   },
+   {
+    "alpha_deg": 1,
+    "cl": 0.098,
+    "symbols": "down triangle",
+    "sigma": "0.22",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "alpha_deg": 2,
+    "cl": 0.47,
+    "symbols": "cluster: circle, triangle, square, diamond",
+    "sigma": ">= 0.85",
+    "cavitating": false,
+    "note": "band 0.42 to 0.52, cannot be read better"
+   },
+   {
+    "alpha_deg": 2,
+    "cl": 0.325,
+    "symbols": "cluster: D, square",
+    "sigma": "0.33 and 1.26-1.31",
+    "cavitating": true,
+    "note": "band 0.26 to 0.39, cannot be read better"
+   },
+   {
+    "alpha_deg": 2,
+    "cl": 0.155,
+    "symbols": "cluster: down triangle, rounded diamond",
+    "sigma": "0.22 and 0.53",
+    "cavitating": true,
+    "note": "band 0.12 to 0.19"
+   },
+   {
+    "alpha_deg": 4,
+    "cl": 0.673,
+    "symbols": "cluster: square, circle, triangle",
+    "sigma": ">= 1.26",
+    "cavitating": false,
+    "note": ""
+   },
+   {
+    "alpha_deg": 4,
+    "cl": 0.742,
+    "symbols": "diamond",
+    "sigma": "0.85-0.93",
+    "cavitating": false,
+    "note": ""
+   },
+   {
+    "alpha_deg": 6,
+    "cl": 0.867,
+    "symbols": "circle",
+    "sigma": ">= 3.31",
+    "cavitating": false,
+    "note": ""
+   },
+   {
+    "alpha_deg": 8,
+    "cl": 1.025,
+    "symbols": "circle",
+    "sigma": ">= 3.31",
+    "cavitating": false,
+    "note": ""
+   },
+   {
+    "alpha_deg": 10,
+    "cl": 1.108,
+    "symbols": "circle",
+    "sigma": ">= 3.31",
+    "cavitating": false,
+    "note": "past the linear range (grumman1965 3.3.6)"
+   },
+   {
+    "alpha_deg": 12,
+    "cl": 1.15,
+    "symbols": "circle",
+    "sigma": ">= 3.31",
+    "cavitating": false,
+    "note": "past the linear range (grumman1965 3.3.6)"
+   }
+  ],
+  "refit_no_cavitation_alpha_to_8": {
+   "cl0": 0.24303407601572743,
+   "slope_per_deg": 0.10460157273918745,
+   "points": 11
+  },
+  "reading_uncertainty_cl": 0.005,
+  "scatter": "at alpha 2 deg the symbols of all sigma overlap in three bands (0.42-0.52, 0.26-0.39, 0.12-0.19): the figure cannot be read better than these bands there. The text (3.3.5.1) says cavitation lowers the lift at low sigma."
+ },
+ "fig_3_3_5_2": {
+  "figure": "Fig. 3.3.5-2 Hydrodynamic Flap Lift Curve, 64A309 Section, 25% Chord Flap (the corpus markdown reads 54A309: the figure says 64A309)",
+  "page": "page 3.3.5-4 (PDF page 201)",
+  "image": "get_image grumman1965 _page_200_Figure_0.jpeg (1140 x 1290 px)",
+  "calibration": {
+   "x_of_uv": [
+    0.020765700953381726,
+    1.5609948518397268e-05,
+    -8.80318702334955
+   ],
+   "y_of_uv": [
+    1.3669741332488588e-06,
+    -0.0010374064120472462,
+    1.0321981400828268
+   ],
+   "lines": {
+    "vertical": [
+     [
+      -6,
+      136.08,
+      -0.00198,
+      1059
+     ],
+     [
+      0,
+      423.559,
+      -0.0009,
+      962
+     ],
+     [
+      4,
+      616.531,
+      -0.00053,
+      823
+     ],
+     [
+      8,
+      808.726,
+      -2e-05,
+      988
+     ],
+     [
+      10,
+      905.249,
+      -0.00031,
+      897
+     ]
+    ],
+    "horizontal": [
+     [
+      0.9,
+      127.233,
+      0.00229,
+      519
+     ],
+     [
+      0.6,
+      415.957,
+      0.00191,
+      869
+     ],
+     [
+      0.3,
+      705.1,
+      0.00156,
+      796
+     ],
+     [
+      0.0,
+      996.392,
+      6e-05,
+      886
+     ],
+     [
+      -0.2,
+      1187.903,
+      0.00078,
+      879
+     ]
+    ]
+   },
+   "residual_x_max": 0.019356269545824034,
+   "residual_y_max": 0.001291124662939458,
+   "ticks": {
+    "x_deg": [
+     -6,
+     10
+    ],
+    "y_cl": [
+     -0.2,
+     0.9
+    ]
+   },
+   "grid": "lines at flap angle -6, 0, 4, 8, 10 deg and cl 0.9, 0.6, 0.3, 0, -0.2 (fitted lines, 25 crossings)"
+  },
+  "printed_lines": {
+   "measured": "c_l = 0.2367 + 0.05956 delta (deg) +- 0.0121 (a)",
+   "measured_cl0": 0.2367,
+   "measured_slope_per_deg": 0.05956,
+   "measured_band": 0.0121,
+   "predicted": "c_l = 0.23 + 0.0543 delta (deg)"
+  },
+  "reynolds": 2425000.0,
+  "alpha_deg": 0.0,
+  "flap_chord": 0.25,
+  "points": [
+   {
+    "flap_deg": -5,
+    "cl": -0.045,
+    "symbols": "cluster: circle, triangle, square",
+    "sigma": ">= 0.9",
+    "cavitating": false,
+    "note": "overlapped, +-0.015"
+   },
+   {
+    "flap_deg": -5,
+    "cl": -0.024,
+    "symbols": "circle or D",
+    "sigma": "2.04 or 0.22",
+    "cavitating": null,
+    "note": "above the cluster; the shape is not clear"
+   },
+   {
+    "flap_deg": -5,
+    "cl": -0.11,
+    "symbols": "rounded diamond",
+    "sigma": "0.33",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "flap_deg": 0,
+    "cl": 0.232,
+    "symbols": "cluster: circle, triangle, square, diamond",
+    "sigma": ">= 0.53",
+    "cavitating": false,
+    "note": "band 0.205 to 0.26"
+   },
+   {
+    "flap_deg": 0,
+    "cl": 0.118,
+    "symbols": "D",
+    "sigma": "0.22",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "flap_deg": 2.5,
+    "cl": 0.375,
+    "symbols": "cluster: circle, triangle, square",
+    "sigma": ">= 0.9",
+    "cavitating": false,
+    "note": "band 0.355 to 0.395"
+   },
+   {
+    "flap_deg": 2.5,
+    "cl": 0.326,
+    "symbols": "rounded diamond",
+    "sigma": "0.33",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "flap_deg": 2.5,
+    "cl": 0.115,
+    "symbols": "D",
+    "sigma": "0.22",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "flap_deg": 7.5,
+    "cl": 0.69,
+    "symbols": "cluster: square, triangle, circle",
+    "sigma": ">= 0.9",
+    "cavitating": false,
+    "note": "band 0.665 to 0.715"
+   },
+   {
+    "flap_deg": 7.5,
+    "cl": 0.355,
+    "symbols": "rounded diamond",
+    "sigma": "0.33",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "flap_deg": 7.5,
+    "cl": 0.183,
+    "symbols": "D",
+    "sigma": "0.22",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "flap_deg": 10,
+    "cl": 0.86,
+    "symbols": "square",
+    "sigma": "0.9",
+    "cavitating": false,
+    "note": ""
+   },
+   {
+    "flap_deg": 10,
+    "cl": 0.852,
+    "symbols": "triangle",
+    "sigma": "1.26",
+    "cavitating": false,
+    "note": ""
+   },
+   {
+    "flap_deg": 10,
+    "cl": 0.833,
+    "symbols": "circle",
+    "sigma": "2.04",
+    "cavitating": false,
+    "note": ""
+   },
+   {
+    "flap_deg": 10,
+    "cl": 0.722,
+    "symbols": "diamond",
+    "sigma": "0.53",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "flap_deg": 10,
+    "cl": 0.395,
+    "symbols": "rounded diamond",
+    "sigma": "0.33",
+    "cavitating": true,
+    "note": ""
+   },
+   {
+    "flap_deg": 10,
+    "cl": 0.213,
+    "symbols": "D",
+    "sigma": "0.22",
+    "cavitating": true,
+    "note": ""
+   }
+  ],
+  "refit_no_cavitation": {
+   "cl0": 0.24119327731092446,
+   "slope_per_deg": 0.0602470588235294,
+   "points": 7
+  },
+  "reading_uncertainty_cl": 0.005,
+  "scatter": "the symbols of sigma 0.9 to 2.04 overlap at each flap angle within 0.02 to 0.05 in cl (the bands in the notes); the printed band of the fit is +-0.0121"
+ },
+ "derived": {
+  "alpha0_deg": -2.2660098522167487,
+  "tau": 0.5867980295566502,
+  "text": "from the printed measured lines: zero-lift angle -c_l0 / slope of Fig. 3.3.5-1; flap efficiency tau = (dcl/ddelta of Fig. 3.3.5-2) / (dcl/dalpha of Fig. 3.3.5-1). tau is a ratio of two figures and two fits: Fig. 3.3.5-2 spans flap -5 to 10 deg at alpha 0, the fit of the tables of part A spans -5 to +5 deg (design 6.1).",
+  "other_fit": "section 3.3.1.5 (Fig. 3.3.1.5-4, the same GALCIT data) gives another fit: c_l = 0.2368 + 0.1057 (alpha + 0.5515 delta), so slope 0.1057 per deg and tau 0.5515",
+  "cavitation": "water tunnel; section 3.3.5 notes cavitation-number effects on some points"
+ }
+}

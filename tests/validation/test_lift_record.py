@@ -82,3 +82,58 @@ def test_c9_the_coupled_residuals_are_recorded_and_finite():
         assert len(rows) == len(c9["tank"]), transition
         for row in rows:
             assert math.isfinite(row["residual"]), transition
+
+
+WADLIN = RECORD.parents[2] / "tests" / "validation" / "data" / "wadlin1955_ar10.json"
+GRUMMAN = RECORD.parents[2] / "tests" / "validation" / "data" / "grumman1965_64a309_flap.json"
+WADLIN_CRAFT = RECORD.parents[2] / "tests" / "data" / "crafts" / "wadlin_ar10.py"
+
+
+def _finite(values) -> bool:
+    return all(isinstance(v, float | int) and math.isfinite(v) for v in values)
+
+
+def test_c10_the_three_modes_give_a_finite_slope_and_zero_lift_angle_at_each_speed():
+    c10 = _record()["c10"]
+    assert c10["table"]["key"] and c10["table"]["digest"]
+    for run in ("lattice", "factors tripped", "factors free", "coupled tripped", "coupled free"):
+        speeds = c10["runs"][run]["speeds"]
+        assert len(speeds) == len(c10["speeds_fps"]), run
+        for speed in speeds:
+            assert _finite([speed["re"], speed["slope_per_deg"], speed["alpha0_deg"],
+                            *speed["cl"]]), (run, speed["speed_fps"])
+        if run.startswith("coupled"):
+            assert _finite([s["residual_max"] for s in speeds]), run
+    assert set(c10["fig_10"]) == set(c10["runs"])
+    assert set(c10["fig_7b"]) == set(c10["runs"])
+    assert 0.9 < c10["free_surface"]["a2_over_a1"] < 1.0
+
+
+def test_c10_c11_the_data_files_have_two_ticks_per_axis_and_their_points():
+    wadlin = json.loads(WADLIN.read_text())
+    assert len(wadlin["table_i"]["upper"]) == len(wadlin["table_i"]["lower"]) == 25
+    for panel in ("slope", "zero_lift"):
+        ticks = wadlin["fig_10"][panel]["ticks"]
+        assert len(ticks) == 3, panel  # the origin and one more tick on each axis
+        assert wadlin["fig_10"][panel]["points"], panel
+    assert len(wadlin["fig_7b"]["calibration"]["ticks"]["x"]) == 2
+    assert len(wadlin["fig_7b"]["calibration"]["ticks"]["y"]) == 2
+    grumman = json.loads(GRUMMAN.read_text())
+    for figure in ("fig_3_3_5_1", "fig_3_3_5_2"):
+        block = grumman[figure]
+        assert len(block["calibration"]["ticks"]["x_deg"]) == 2, figure
+        assert len(block["calibration"]["ticks"]["y_cl"]) == 2, figure
+        assert block["points"] and block["page"] and block["figure"], figure
+        assert _finite([p["cl"] for p in block["points"]]), figure
+
+
+def test_c10_the_craft_has_the_ordinates_of_the_data_file():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("wadlin_ar10", WADLIN_CRAFT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    table = json.loads(WADLIN.read_text())["table_i"]
+    assert [list(p) for p in module.UPPER_IN] == table["upper"]
+    assert [list(p) for p in module.LOWER_IN] == table["lower"]

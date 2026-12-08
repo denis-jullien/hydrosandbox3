@@ -1,4 +1,4 @@
-"""Make the record of the lift corrections (lift-corrections design 6.4: checks C4 to C9) in
+"""Make the record of the lift corrections (lift-corrections design 6.4: checks C4 to C10) in
 `docs/validation/lift.json`, and the page `docs/validation/lift.md` from that file.
 
 Run it as one heavy job (house rules: read the free GPU memory first, leave 1 GB):
@@ -73,7 +73,7 @@ RECORD = ROOT / "docs" / "validation" / "lift.json"
 PAGE = ROOT / "docs" / "validation" / "lift.md"
 RANS_RECORD = ROOT / "tests" / "validation" / "data" / "rans_section" / "record.json"
 
-PARTS = ("c8", "c4", "c5", "c6", "c7", "c9", "axis")
+PARTS = ("c8", "c4", "c5", "c6", "c7", "c9", "axis", "c10")
 MODES = ("lattice", "factors", "coupled")
 TWIN_BAND = 1e-4
 """`RUN_BAND` of `solver/device/compare.py` (decision D5, C6)."""
@@ -684,6 +684,205 @@ def axis_flap_slope() -> dict[str, Any]:
     return {"trims": trims, "slopes": slopes, "nu": nu.tolist(), "before_r22": _before_r22()}
 
 
+# C10: wadlin1955, the rectangular foil of aspect ratio 10
+
+
+C10_CRAFT = ROOT / "tests" / "data" / "crafts" / "wadlin_ar10.py"
+C10_DATA = ROOT / "tests" / "validation" / "data" / "wadlin1955_ar10.json"
+FPS = 0.3048
+C10_SPEEDS_FPS = (5.0, 7.0, 9.0, 11.0, 13.0, 15.0, 17.0, 20.0, 25.0, 30.0, 35.0, 40.0)
+"""The speeds of C10: the test speeds of tank no. 1 of `wadlin1955` Fig. 10 (but 18.5 and 22 fps),
+which hold the speeds of the lift panel of Fig. 7(b) (5, 11, 20, 25, 30, 35 fps), and 40 fps (tank
+no. 2). With the water of tank no. 1 a speed gives the Reynolds number of its square in Fig. 10."""
+C10_FIG7_SPEEDS_FPS = (5.0, 11.0, 20.0, 25.0, 30.0, 35.0)
+C10_ALPHA_DEG = (-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0)
+"""The incidences of each speed and the window of the line fit of the slope and the zero-lift
+angle. No source: `wadlin1955` takes them from the faired lines of Fig. 7 and gives no window;
+the lines of Fig. 7(b) are straight from -3.5 to about 5 deg. Cost if wrong: a slope that is not
+the slope of the straight part of the curve, if a mode bends inside the window."""
+C10_RUNS = (("lattice", "lattice", "tripped"), ("factors tripped", "factors", "tripped"),
+            ("factors free", "factors", "free"), ("coupled tripped", "coupled", "tripped"),
+            ("coupled free", "coupled", "free"))
+"""(name, lift mode, transition). The lattice mode does not read the transition for the lift
+(its section drag does)."""
+C10_MESH = ((6, 40), (6, 80), (10, 40))
+"""(chordwise rings, strips) of the mesh check of the lattice slope at 20 fps; the first is the
+mesh of the craft file."""
+
+
+def _c10_case(sim: Any, speed: float, alpha_deg: float, area: float,
+              density: float) -> tuple[float, list[str], float]:
+    """The lift coefficient of the craft (body wrench: the force normal to the flow, over
+    `q S`), the health lines and the residual of part B of one captive case."""
+    import hydrosandbox as hs
+
+    alpha = math.radians(alpha_deg)
+    motion = {hs.flight.surge: speed * math.cos(alpha), hs.flight.heave: speed * math.sin(alpha)}
+    with _captive_solves() as solves:
+        result = sim.captive(hs.Captive(motion, {}))
+    force = result.total_wrench_body
+    lift = -float(force[2]) * math.cos(alpha) + float(force[0]) * math.sin(alpha)
+    return (lift / (0.5 * density * speed * speed * area), _lines(sim, result),
+            float(solves[-1].lift_residual))
+
+
+def _line_fit(alpha_deg: Sequence[float], cl: Sequence[float]) -> tuple[float, float]:
+    """The least-squares line `cl = a (alpha - alpha0)`: (a per deg, alpha0 deg)."""
+    n = len(alpha_deg)
+    mx, my = sum(alpha_deg) / n, sum(cl) / n
+    a = (sum((x - mx) * (y - my) for x, y in zip(alpha_deg, cl, strict=True))
+         / sum((x - mx) ** 2 for x in alpha_deg))
+    return a, mx - my / a
+
+
+def _at_re(speeds: Sequence[dict[str, Any]], re: float, key: str) -> tuple[float, bool]:
+    """`key` of the speeds of a run, read linearly in `log10 Re` at `re`; held at the end speed
+    outside their range (the flag is then True)."""
+    xs = [math.log10(s["re"]) for s in speeds]
+    x = math.log10(re)
+    if x <= xs[0] or x >= xs[-1]:
+        return float(speeds[0 if x <= xs[0] else -1][key]), True
+    i = next(k for k in range(1, len(xs)) if xs[k] >= x)
+    w = (x - xs[i - 1]) / (xs[i] - xs[i - 1])
+    return float((1.0 - w) * speeds[i - 1][key] + w * speeds[i][key]), False
+
+
+def _c10_fig_10(runs: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    """Each run against each digitised point of Fig. 10 (3.84 chords): the run read at the
+    Reynolds number of the point; for the slope also the run times `a2/a1` of eq. (9)."""
+    ratio = data["free_surface"]["a2_over_a1"]
+    found: dict[str, Any] = {}
+    for name, run in runs.items():
+        rows: dict[str, Any] = {}
+        for panel, key, value in (("slope", "slope_per_deg", "a2_per_deg"),
+                                  ("zero_lift", "alpha0_deg", "alpha0_deg")):
+            points = []
+            for point in data["fig_10"][panel]["points"]:
+                ours, held = _at_re(run["speeds"], point["re"], key)
+                row = {"tank": point["tank"], "re": point["re"], "measured": point[value],
+                       "run": ours, "difference": ours - point[value], "held_at_end": held}
+                if panel == "slope":
+                    row["difference_with_a2_over_a1"] = ours * ratio - point[value]
+                points.append(row)
+            rows[panel] = {"points": points}
+            for field in ("difference", "difference_with_a2_over_a1"):
+                values = [p[field] for p in points if field in p]
+                if values:
+                    rows[panel][field] = {"mean": sum(values) / len(values),
+                                          "smallest": min(values), "largest": max(values)}
+        found[name] = rows
+    return found
+
+
+def _c10_fig_7b(runs: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    """Each run at the speeds of the lift panel of Fig. 7(b) against the band of its faired
+    lines (`band_cl` of the data file): the distance outside the band of each cell."""
+    band = data["fig_7b"]["band_cl"]
+    found: dict[str, Any] = {}
+    for name, run in runs.items():
+        cells = []
+        for speed in run["speeds"]:
+            if speed["speed_fps"] not in C10_FIG7_SPEEDS_FPS:
+                continue
+            for alpha, cl in zip(C10_ALPHA_DEG, speed["cl"], strict=True):
+                low, high = band[f"{alpha:g}"]
+                outside = cl - high if cl > high else (cl - low if cl < low else 0.0)
+                cells.append({"speed_fps": speed["speed_fps"], "alpha_deg": alpha, "cl": cl,
+                              "band": [low, high], "outside": outside})
+        found[name] = {"cells": cells, "inside": sum(c["outside"] == 0.0 for c in cells),
+                       "largest_above": max(c["outside"] for c in cells),
+                       "largest_below": min(c["outside"] for c in cells)}
+    return found
+
+
+def c10_wadlin(store: Path | None) -> dict[str, Any]:
+    """C10 (lift-corrections design 6.4): the foil of aspect ratio 10 of `wadlin1955` (the craft
+    file `C10_CRAFT`, NACA 64A412 of Table I) in captive cases on the reference engine, with its
+    section table from the store (one table over 5 to 40 fps: the job of `hs.tables_needed` for
+    that speed range). For each run of `C10_RUNS` and each speed of `C10_SPEEDS_FPS`: the lift
+    coefficient at each incidence of `C10_ALPHA_DEG`, the line fit (slope per deg, zero-lift
+    angle), the health lines and the largest residual of part B. The solve of each speed has the
+    reference speed and the time step of that speed, so the mesh is the same at each speed. The
+    water is that of tank no. 1 (the craft file). The solver has no free surface (stage 5): the
+    record gives eq. (9) of `wadlin1955` at 3.84 chords from the data file. Then the comparison
+    with the data file (`_c10_fig_10`, `_c10_fig_7b`) and the mesh check (`C10_MESH`). No band
+    (decision D5)."""
+    import hydrosandbox as hs
+    from hydrosandbox.mesh.mesh import mesh_unchecked
+    from hydrosandbox.solver.layout import layout
+    from hydrosandbox.solver.table_jobs import kept_solve, table_jobs
+    from hydrosandbox.store import Store
+
+    if store is None:
+        raise ValueError("C10 needs --store (the kept section table of the Wadlin foil)")
+    data = json.loads(C10_DATA.read_text())
+    loaded = hs.load(str(C10_CRAFT))
+    craft, solve = loaded.craft, loaded.solve
+    if solve is None:
+        raise ValueError(f"C10: {C10_CRAFT} has no solve(p)")
+    wide = solve.with_(speed_range_ms=(C10_SPEEDS_FPS[0] * FPS, C10_SPEEDS_FPS[-1] * FPS))
+    lay = layout(craft, mesh_unchecked(craft, wide))  # the layout of the jobs (no gate)
+    (job,) = table_jobs(craft, lay, wide)
+    tables = kept_solve(craft, lay, wide, Store(store)).tables
+    if not isinstance(tables, tuple) or len(tables) != 1:
+        raise ValueError(f"C10: one section table expected, got {tables!r}")
+    table = tables[0]
+    foil = craft.lifting_parts()[0]
+    chord = float(foil.sections[0].chord_m)
+    area = chord * abs(foil.sections[1].le_m[1] - foil.sections[0].le_m[1])
+    density, viscosity = solve.density_kgm3, solve.viscosity_m2s
+    rings = solve.part(craft, foil.name).chordwise
+
+    def speed_solve(speed: float, lift: str, transition: str) -> Any:
+        return solve.with_(dt_s=chord / (rings * speed), reference_speed_ms=speed,
+                           speed_range_ms=(0.95 * speed, 1.05 * speed), tables=tables,
+                           transition=transition, lift=lift, engine="reference")
+
+    runs: dict[str, Any] = {}
+    for name, lift, transition in C10_RUNS:
+        speeds = []
+        for fps in C10_SPEEDS_FPS:
+            speed = fps * FPS
+            setting = speed_solve(speed, lift, transition)
+            sim = hs.build(craft, hs.mesh(craft, setting), setting)
+            cls, lines, residuals = [], [], []
+            for alpha in C10_ALPHA_DEG:
+                cl, health, residual = _c10_case(sim, speed, alpha, area, density)
+                cls.append(cl)
+                lines += [line for line in health if line not in lines]
+                residuals.append(residual)
+            slope, alpha0 = _line_fit(C10_ALPHA_DEG, cls)
+            speeds.append({"speed_fps": fps, "speed_ms": speed, "re": speed * chord / viscosity,
+                           "cl": cls, "slope_per_deg": slope, "alpha0_deg": alpha0,
+                           "residual_max": max(residuals), "health": lines})
+        runs[name] = {"lift": lift, "transition": transition, "speeds": speeds}
+        print(f"c10: {name} done", flush=True)
+    mesh: dict[str, Any] = {}
+    speed = 20.0 * FPS
+    for chordwise, strips in C10_MESH:
+        setting = speed_solve(speed, "lattice", "tripped").with_part(
+            foil.name, chordwise=chordwise, least_strips=strips).with_(
+            dt_s=chord / (chordwise * speed))
+        sim = hs.build(craft, hs.mesh(craft, setting), setting)
+        cls = [_c10_case(sim, speed, alpha, area, density)[0] for alpha in C10_ALPHA_DEG]
+        slope, alpha0 = _line_fit(C10_ALPHA_DEG, cls)
+        mesh[f"{chordwise} x {strips}"] = {"chordwise": chordwise, "strips": strips,
+                                           "slope_per_deg": slope, "alpha0_deg": alpha0}
+    return {
+        "speeds_fps": list(C10_SPEEDS_FPS), "alpha_deg": list(C10_ALPHA_DEG),
+        "fig_7_speeds_fps": list(C10_FIG7_SPEEDS_FPS),
+        "table": {"key": job.key, "digest": table.digest, "name": table.name,
+                  "re_axis": [float(table.re[0]), float(table.re[-1])], "tool": table.tool},
+        "craft": str(C10_CRAFT.relative_to(ROOT)), "data": str(C10_DATA.relative_to(ROOT)),
+        "area_m2": area, "chord_m": chord, "density_kgm3": density, "viscosity_m2s": viscosity,
+        "rings": rings, "strips": int(lay.strip_chord_m.size),
+        "runs": runs, "fig_10": _c10_fig_10(runs, data), "fig_7b": _c10_fig_7b(runs, data),
+        "mesh": mesh, "free_surface": data["free_surface"],
+        "run": {"commit": _version()["commit"], "date": time.strftime("%Y-%m-%d %H:%M")},
+        "store": str(store).replace(str(Path.home()), "~"),
+    }
+
+
 # The comparison with the record before this run
 
 
@@ -1135,6 +1334,130 @@ def _axis_section(record: dict[str, Any]) -> list[str]:
     ]
 
 
+def _c10_measured(record: dict[str, Any], panel: str, value: str) -> dict[float, float]:
+    """The digitised value of tank no. 1 (squares) at each test speed, from the data file."""
+    data = json.loads((ROOT / record["c10"]["data"]).read_text())
+    return {p["speed_fps_nearest_test"]: p[value] for p in data["fig_10"][panel]["points"]
+            if p["tank"] == 1}
+
+
+def _c10_section(record: dict[str, Any]) -> list[str]:
+    c10 = record["c10"]
+    runs = c10["runs"]
+    names = [name for name, _, _ in C10_RUNS if name in runs]  # the file sorts its keys
+    ratio = c10["free_surface"]["a2_over_a1"]
+    table = c10["table"]
+
+    def by_speed(key: str, digits: int, measured: dict[float, float]) -> list[list[str]]:
+        rows = []
+        for k, fps in enumerate(c10["speeds_fps"]):
+            speed = runs[names[0]]["speeds"][k]
+            rows.append([f"{fps:g}", f"{speed['re'] / 1e6:.3f}",
+                         *(_f(runs[n]["speeds"][k][key], digits) for n in names),
+                         _f(measured[fps], digits) if fps in measured else "-"])
+        return rows
+
+    def spread(block: dict[str, Any], digits: int) -> str:
+        return (f"{_f(block['mean'], digits)} ({_f(block['smallest'], digits)} to "
+                f"{_f(block['largest'], digits)})")
+
+    summary = []
+    for name in names:
+        fig_10, fig_7b = c10["fig_10"][name], c10["fig_7b"][name]
+        summary.append([
+            name, spread(fig_10["slope"]["difference"], 4),
+            spread(fig_10["slope"]["difference_with_a2_over_a1"], 4),
+            spread(fig_10["zero_lift"]["difference"], 2),
+            f"{fig_7b['inside']} of {len(fig_7b['cells'])}",
+            f"{_f(fig_7b['largest_below'], 3)} / {_f(fig_7b['largest_above'], 3)}"])
+    held = sorted({p["re"] for run in c10["fig_10"].values() for panel in run.values()
+                   for p in panel["points"] if p["held_at_end"]})
+    residual = max(s["residual_max"] for n in names if n.startswith("coupled")
+                   for s in runs[n]["speeds"])
+    lines = sorted({line for n in names for s in runs[n]["speeds"] for line in s["health"]})
+    mesh = [c10["mesh"][f"{rings} x {strips}"] for rings, strips in C10_MESH]
+    mesh_spread = 100 * max(abs(m["slope_per_deg"] / mesh[0]["slope_per_deg"] - 1) for m in mesh)
+    header = ("Speed (fps)", "Re (1e6)", *names, "Fig. 10, tank no. 1")
+    return [
+        "## C10. wadlin1955: the foil of aspect ratio 10 (recorded, no band)",
+        "",
+        (f"Command: `{RUN} --parts c10` (run on commit {c10['run']['commit']}, "
+         f"{c10['run']['date']}). The craft is `{c10['craft']}`: rectangular, aspect ratio 10, "
+         f"chord {c10['chord_m']:.4f} m, NACA 64A412 from Table I of `wadlin1955`, no twist, no "
+         "strut. The data are in "
+         f"`{c10['data']}`: each point is read again from the figure image of the corpus "
+         "(the data file gives the calibration of each figure, the pixels and the scatter). The "
+         "section table is made by `scripts/make_tables.py` for 5 to 40 fps (key "
+         f"`{table['key']}`, digest `{table['digest']}`, Reynolds axis "
+         f"{_g(table['re_axis'][0])} to {_g(table['re_axis'][1])}, {table['tool']}; store "
+         f"`{c10['store']}`)."),
+        "",
+        ("The cases: captive, reference engine, the water of tank no. 1 at 44 F (density "
+         f"{_f(c10['density_kgm3'], 1)} kg/m3, viscosity {_g(c10['viscosity_m2s'], 4)} m2/s), so "
+         "each speed has the Reynolds number of its square in Fig. 10. The mesh is "
+         f"{c10['rings']} rings along the chord and {c10['strips']} strips at each speed (the "
+         "time step of each speed gives one ring chord of travel). `CL` is the force of the "
+         "craft normal to the flow over `q S`, S the plan area. The slope (per deg) and the "
+         "zero-lift angle (deg) are the least-squares line of `CL` at incidence "
+         f"{_g(c10['alpha_deg'][0])} to {_g(c10['alpha_deg'][-1])} deg in steps of 1 deg (no "
+         "source for this window: `wadlin1955` reads its lines of Fig. 7). Runs: `lattice` (no "
+         "correction), `factors` (part A) and `coupled` (part A then B), each with the "
+         "`tripped` and the `free` transition of the table. The model of the report was "
+         "polished stainless steel (no trip)."),
+        "",
+        ("Which values are measured: the Fig. 10 and Fig. 7(b) values are measured in the tank "
+         "by `wadlin1955` and read from its figures here; the run values come from the solver "
+         "in this run. The free-surface value is estimated (below)."),
+        "",
+        "**Slope per deg against the Reynolds number**",
+        "",
+        *_table(header, by_speed("slope_per_deg", 4,
+                                 _c10_measured(record, "slope", "a2_per_deg"))),
+        "",
+        "**Zero-lift angle (deg) against the Reynolds number**",
+        "",
+        *_table(header, by_speed("alpha0_deg", 2,
+                                 _c10_measured(record, "zero_lift", "alpha0_deg"))),
+        "",
+        ("Fig. 10 column: the square of tank no. 1 at the same speed (the same Reynolds number), "
+         "\"-\" where the square cannot be read (the zero-lift panel) or was not tested."),
+        "",
+        "**Each run against all the digitised points at 3.84 chords (both tanks)**",
+        "",
+        *_table(("Run", "Slope: run - Fig. 10, mean (smallest to largest)",
+                 f"Slope x {ratio:g} - Fig. 10", "Zero-lift angle: run - Fig. 10 (deg)",
+                 "Fig. 7(b) cells inside the band", "Fig. 7(b) farthest below / above"),
+                summary),
+        "",
+        ("The run is read at the Reynolds number of each point, linearly in `log10 Re`, and held "
+         "at the end speed outside the speeds of the run"
+         + (f" (Re {', '.join(_g(r) for r in held)})" if held else "") + ". Fig. 10 has 27 "
+         "slope points and 19 zero-lift points at 3.84 chords. The scatter of the measured "
+         "points: slope 0.078 to 0.084 per deg, zero-lift angle -3.14 to -3.42 deg; the "
+         "zero-lift panel cannot be read better than this band (the data file). Fig. 7(b): the "
+         "faired lines of 5 to 35 fps lie on each other; the record keeps the band of the "
+         "lines, 0.01 to 0.03 in `CL` wide, and counts the cells (the 6 speeds of the lift panel "
+         f"x the {len(c10['alpha_deg'])} incidences) inside it; the distance outside is in `CL`."),
+        "",
+        ("Free surface (estimated): the solver has no free surface (stage 5). `wadlin1955` eq. "
+         f"(9), only the free surface, at depth 3.84 chords and A = 10 gives `a2/a1` = "
+         f"{_g(ratio, 4)}: the slope at 3.84 chords is {_f(100 * (1 - ratio), 1)} % below the "
+         "slope in deep water (Fig. 14(a) of the report reads about 0.96 to 0.97 for tank "
+         "no. 1). The third column of the table above multiplies the run slope by this ratio. "
+         "The report gives no estimate of the effect on the zero-lift angle. The effect is "
+         "stated, not removed from the result."),
+        "",
+        ("Mesh check of the lattice slope at 20 fps: " + "; ".join(
+             f"{m['chordwise']} rings x {m['strips']} strips: {_f(m['slope_per_deg'], 5)} per "
+             f"deg, {_f(m['alpha0_deg'], 3)} deg" for m in mesh)
+         + " (the first is the mesh of the runs; the slopes differ from it by "
+         f"{_f(mesh_spread, 2)} % at most). Largest residual of part B: "
+         f"{_g(residual, 2)}. Health lines of the runs: "
+         + ("none." if not lines else "; ".join(f"\"{line}\"" for line in lines) + ".")),
+        "",
+    ]
+
+
 def _moved_section(record: dict[str, Any]) -> list[str]:
     found = record["moved"]
     against = found["against"]
@@ -1171,28 +1494,30 @@ def page(record: dict[str, Any]) -> str:
     version = record["version"]
     changed = version["changed"] + version["new"]
     lines = [
-        "# The lift corrections: the record of checks C4 to C9",
+        "# The lift corrections: the record of checks C4 to C10",
         "",
         ("This page is made by `scripts/validate_lift.py` from `docs/validation/lift.json`. Do "
         "not edit it by hand: `pixi run python scripts/validate_lift.py --page`. The design is "
         "`docs/superpowers/specs/2026-12-08-lift-corrections-design.md` (section 6.4 for the "
-        "checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan, C10 and "
-        "C11 have their own records."),
+        "checks, section 7 decision D5 for the bands). C1 to C3 are tests of the plan. C11 is not "
+        "in this record yet."),
         "",
         f"The run: commit {version['commit']}"
         + (f" with the changes of the commit of this record ({', '.join(changed)})"
            if changed else "") + f", {version['date']}, GPU {version['gpu']}, load average "
-        f"{_f(version['load_average'][0], 2)}. Each value on this page is measured; each "
+        f"{_f(version['load_average'][0], 2)}. Each value on this page is measured by a run, "
+        "except the values that a section names as read from a figure or as estimated; each "
         "section gives the command that made it.",
         "",
         ("Bands (decision D5): C6 `RUN_BAND` 1e-4; C8 4 ms; the residual of part B 0.005 in `cl` "
-        "(a health line). C4, C5 and C9 are records with no band. The test "
+        "(a health line). C4, C5, C9 and C10 are records with no band. The test "
         "`tests/validation/test_lift_record.py` reads the record file and checks the bands."),
         "",
     ]
     for key, make in (("c4", _c4_section), ("c5", _c5_section), ("c6", _c6_section),
                       ("c7", _c7_section), ("c8", _c8_section), ("c9", _c9_section),
-                      ("axis", _axis_section), ("moved", _moved_section)):
+                      ("axis", _axis_section), ("c10", _c10_section),
+                      ("moved", _moved_section)):
         if key in record:
             lines += make(record)
     return "\n".join(lines).rstrip("\n") + "\n"
@@ -1231,6 +1556,7 @@ def main(argv: list[str] | None = None) -> int:
         "c7": lambda: c7_free_flights(args.coarse),
         "c9": lambda: c9_kitefoil(args.coarse),
         "axis": axis_flap_slope,
+        "c10": lambda: c10_wadlin(args.store),
     }
     failed = []
     for part in PARTS:
