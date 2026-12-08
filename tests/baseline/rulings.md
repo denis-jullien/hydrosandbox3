@@ -75,3 +75,11 @@ The keys that `--remove` deleted from `typed_crafts.json`, with the ruling of ea
 - prefixes: `*`
 - keys removed: 1225
 - ruling: B1 (design 2026-12-07-craft-decisions): the MiniPOC craft file takes three Gomboc values (yaw +-15 deg, 116.7 rev/s, wake fraction 0.09); 19 frozen keys change (6 sim/limits, 13 sim/warp/trim: trimmed shaft 39.870 -> 36.530 rev/s); the craft comes back as file_minipoc_gomboc
+
+## 2026-12-08: file_minipoc_gomboc, mass_on_joint, reference_boat, saved_kitefoil, saved_minipoc, user_boat
+
+- kind: change
+- prefixes: `sim/warp`
+- keys changed: 1142
+- ruling: K1 and H3 of the step-time design (wake sum by segment, exact; host arithmetic, same bits in its own check): last bits of the Warp flow; largest change rel 5.3e-05 of the largest value of its group (user_boat sim/warp/advance/step1/joint_load/pitch/flow_nm), Jacobian matrix rel 2.7e-05, sorted eigenvalues abs 1.3e-04, part loads abs 5.5e-04 N; near-zero values: lateral loads of a symmetric craft up to 3.2e-07 N m abs, trim residual rows up to 3.1e-04 N abs; the Jacobian spread (the matrix at h minus the matrix at 2 h) up to rel 1.1, the settle step counts by 1 to 14 steps; record docs/validation/step_time.md; Denis 2026-12-07 route a
+- note (2026-12-08, written by hand after the change): the first text of the ruling line gave 3.2e-07 abs for the trim residual rows too; they change by up to 3.1e-04 N (mass_on_joint `sim/warp/trim/row/force_z`, old value 4.1e-04 N)
