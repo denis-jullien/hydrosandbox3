@@ -24,12 +24,17 @@ from numpy.typing import ArrayLike, NDArray
 from hydrosandbox.definition.section_table import SETTINGS, SectionTable
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.solver.drag_tables import CONFIDENCE_NOTE, node_cell, uniform_axis
+from hydrosandbox.solver.layout import Layout
 
 WINDOW_ALPHA_DEG: Final = 4.0
 """The fit uses the points with an incidence from minus this to plus this (deg)."""
 
 WINDOW_FLAP_DEG: Final = 5.0
 """The fit uses the points with a flap angle from minus this to plus this (deg)."""
+
+FLAP_STEP_RAD: Final = math.radians(1.0)
+"""The flap angle of the central difference of `strip_potential` (rad). The lattice is linear in
+the flap angle for a small angle, so the step changes only the round-off."""
 
 _EDGE = 1e-9
 """A point on the edge of the window is inside it (the axes are in rad)."""
@@ -225,3 +230,84 @@ def read_cl(
             for ai, wai in ((a0, 1.0 - wa), (a1, wa)):
                 out += wfi * wri * wai * branch.cl[fi, ri, ai]
     return np.where(bad, np.nan, out)
+
+
+def _strip_frames(lay: Layout) -> tuple[NDArray, NDArray, NDArray, NDArray, NDArray]:
+    """The chord plane of each strip and the places of its rings in it.
+
+    Gives `(first, count, x_vortex, x_colloc, axes)`: for each strip the first ring and the
+    ring count; for each ring the place of its vortex (the middle of its leading segment, the
+    quarter point of the panel) and of its collocation point (the three-quarter point) along the
+    chord, from the leading edge; and for each strip the chord direction `e_c` (leading edge to
+    trailing edge) and the direction `e_n` toward the upper side, as `axes (S, 2, 3)`.
+    The leading edge of a strip is the quarter point moved forward by half of the distance from
+    the quarter point to the three-quarter point of its first ring (the panel chord is twice
+    that distance).
+    """
+    count = lay.ring_chord_index[lay.te_ring] + 1
+    first = lay.te_ring - count + 1
+    vortex = 0.5 * (lay.corners[:, 0] + lay.corners[:, 1])
+    lead = vortex[first] - 0.5 * (lay.collocation[first] - vortex[first])
+    e_c = 0.5 * (lay.te_nodes[:, 0] + lay.te_nodes[:, 1]) - lead
+    e_c /= np.linalg.norm(e_c, axis=1, keepdims=True)
+    mean_n = np.add.reduceat(lay.normals, first, axis=0)
+    e_n = mean_n - np.sum(mean_n * e_c, axis=1, keepdims=True) * e_c
+    e_n /= np.linalg.norm(e_n, axis=1, keepdims=True)
+    strip = lay.ring_strip
+    x_vortex = np.sum((vortex - lead[strip]) * e_c[strip], axis=1)
+    x_colloc = np.sum((lay.collocation - lead[strip]) * e_c[strip], axis=1)
+    return first, count, x_vortex, x_colloc, np.stack((e_c, e_n), axis=1)
+
+
+def _zero_lift_angles(
+    first: NDArray, count: NDArray, x_vortex: NDArray, x_colloc: NDArray,
+    axes: NDArray, ring_normals: NDArray, ring_strip: NDArray,
+) -> NDArray[np.float64]:
+    """The incidence of zero total circulation of each strip, from the normals `ring_normals`."""
+    n_x = np.sum(ring_normals * axes[ring_strip, 0], axis=1)
+    n_z = np.sum(ring_normals * axes[ring_strip, 1], axis=1)
+    size = np.hypot(n_x, n_z)  # the part out of the chord plane is dropped
+    n_x, n_z = n_x / size, n_z / size
+    out = np.empty(count.size)
+    for rings in np.unique(count):
+        rows = np.flatnonzero(count == rings)
+        at = first[rows][:, None] + np.arange(rings)[None, :]
+        # katz1991 11.1.1: a point vortex of strength G at x_v gives, at x_c, the normal
+        # velocity -G / (2 pi (x_c - x_v)) (unit speed, G positive for positive lift).
+        gap = x_colloc[at][:, :, None] - x_vortex[at][:, None, :]
+        influence = -n_z[at][:, :, None] / (2.0 * np.pi * gap)
+        # No normal flow, linear in the incidence: -n_x - alpha n_z = influence . G.
+        gamma_camber = np.linalg.solve(influence, -n_x[at][:, :, None])[:, :, 0]
+        gamma_alpha = np.linalg.solve(influence, -n_z[at][:, :, None])[:, :, 0]
+        out[rows] = -gamma_camber.sum(axis=1) / gamma_alpha.sum(axis=1)
+    return out
+
+
+def strip_potential(lay: Layout) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The potential zero-lift angle `alpha_0p` (rad) and flap efficiency `tau_p` of each strip.
+
+    Both come from a 2-D discrete vortex lattice of the strip itself (`katz1991` 11.1.1): its
+    chordwise rings, in the chord plane of the strip, with one point vortex at the quarter
+    point and the collocation point at the three-quarter point of each ring. The normal of each
+    ring is its normal projected on the chord plane (unit length). The 2-D slope is not fitted:
+    the lift slope is `2 pi` (see `walree1999` eq. 2.86). `alpha_0p` is the incidence for which
+    the total circulation is zero. `tau_p = -d alpha_0 / d delta` is the central difference of
+    that angle at the flap angles +1 and -1 degree, with the kinematic normals of the rings
+    behind the hinge (`Layout.geometry`). So `tau_p` is positive for a flap that lowers the
+    trailing edge. It is NaN for a strip with no flap.
+
+    No source: the use of the strip's own lattice (the choice of the design, 6.1) in place of
+    thin-wing values of `walree1999`. Cost if wrong: this one function changes. A swept hinge
+    turns the normals out of the chord plane: the part out of the plane is dropped.
+    """
+    first, count, x_vortex, x_colloc, axes = _strip_frames(lay)
+    rows = (first, count, x_vortex, x_colloc, axes)
+    alpha_0p = _zero_lift_angles(*rows, lay.normals, lay.ring_strip)
+    tau_p = np.full(count.size, np.nan)
+    if lay.flap_signals:
+        up = lay.geometry({s: FLAP_STEP_RAD for s in lay.flap_signals}).normals_kinematic
+        down = lay.geometry({s: -FLAP_STEP_RAD for s in lay.flap_signals}).normals_kinematic
+        plus = _zero_lift_angles(*rows, up, lay.ring_strip)
+        minus = _zero_lift_angles(*rows, down, lay.ring_strip)
+        tau_p = np.where(lay.strip_flap >= 0, -(plus - minus) / (2.0 * FLAP_STEP_RAD), np.nan)
+    return alpha_0p, tau_p
