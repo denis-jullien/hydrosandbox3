@@ -18,6 +18,8 @@ from hydrosandbox.solver.lift_tables import (
     fit_viscous_line,
     lift_branch_of,
     read_cl,
+    read_factors,
+    strip_lift,
     strip_potential,
 )
 
@@ -252,3 +254,182 @@ def test_table_with_one_flap_node_is_refused_on_a_part_with_flap_rings():
                      tables=(table,))
     with pytest.raises(hs.MissingKeys, match="needs a section table with the hinge 0.75"):
         strip_tables(craft, lay, solve)
+
+
+# The strip lift record and its read (lift-corrections design 6.1, 6.2).
+
+NU = 1.189e-6
+TWO_PI = 2.0 * math.pi
+
+
+def parabola_airfoil(camber):
+    x = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, 81)))
+    mean = 4.0 * camber * x * (1.0 - x)
+    half = 0.005 * 4.0 * x * (1.0 - x) + 1e-4 * x * (1.0 - x)
+    loop = np.vstack((np.column_stack((x[::-1], mean[::-1] + half[::-1])),
+                      np.column_stack((x[1:], mean[1:] - half[1:]))))
+    return hs.Airfoil.from_points(f"parabola{camber:g}", loop)
+
+
+def _solve_with(tables, **fields):
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    tables=tables, **fields)
+
+
+def _table_for_airfoil(airfoil, a, alpha_0, tau, flap_at=None):
+    flap = (0.0,) if flap_at is None else (-10.0, -5.0, 0.0, 5.0, 10.0)
+    table = linear_table(a, alpha_0, tau, flap_deg=flap)
+    return dataclasses.replace(table, section=section_id(airfoil), name=airfoil.name,
+                               hinge_x_over_c=flap_at)
+
+
+def _lift_of(craft, lay, tables, **fields):
+    """`(lift, notes)`; `lift` is None for `lift="lattice"`."""
+    solve = _solve_with(tables, **fields)
+    return strip_lift(craft, lay, solve, strip_tables(craft, lay, solve)[0])
+
+
+def _lift_record(craft, lay, tables, **fields):
+    lift, notes = _lift_of(craft, lay, tables, **fields)
+    assert lift is not None
+    return lift, notes
+
+
+def test_lattice_mode_gives_no_record():
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4)
+    table = _table_for_airfoil(airfoil, TWO_PI, 0.0, 0.0)
+    lift, notes = _lift_of(craft, lay, (table,), lift="lattice")
+    assert lift is None and notes == ()
+
+
+def test_factors_of_a_table_equal_to_the_lattice_are_one():
+    airfoil = parabola_airfoil(0.04)
+    craft, lay = _craft_and_layout(airfoil, 4, flap_at=0.75)
+    alpha_0p, tau_p = strip_potential(lay)
+    table = _table_for_airfoil(airfoil, TWO_PI, float(alpha_0p[0]), float(tau_p[0]), 0.75)
+    lift, notes = _lift_record(craft, lay, (table,))
+    assert lift.mode == "factors" and lift.passes == 2 and notes == ()
+    count = alpha_0p.size
+    f = read_factors(lift, np.full(count, 1.189), np.full(count, 0.2))
+    assert np.allclose(f.f_s, 1, rtol=1e-12) and np.allclose(f.f_d, 1, rtol=1e-12)
+    assert np.allclose(f.incidence_rad, 0, atol=1e-12)
+    assert not f.clamped.any()
+
+
+def test_factors_read_the_viscous_values_against_the_lattice():
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4, flap_at=0.75)
+    _, tau_p = strip_potential(lay)
+    table = _table_for_airfoil(airfoil, 5.0, -0.02, 0.5, 0.75)
+    lift, _ = _lift_record(craft, lay, (table,), lift="coupled", lift_passes=3)
+    assert lift.mode == "coupled" and lift.passes == 3
+    f = read_factors(lift, np.full(tau_p.size, 1.189), np.full(tau_p.size, 0.2))
+    assert np.allclose(f.f_s, 5.0 / TWO_PI, rtol=1e-12)
+    assert np.allclose(f.f_d, 0.5 / tau_p, rtol=1e-12)
+    # alpha_0p = 0 for the symmetric section; alpha_0v = -0.02; the lattice sits above the table.
+    assert np.allclose(f.incidence_rad, 0.0 - (-0.02), rtol=1e-9)
+
+
+def test_factors_are_linear_in_log_reynolds_number():
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4)
+    table = _table_for_airfoil(airfoil, TWO_PI, 0.0, 0.0)
+    scale = np.array([1.0, 1.1, 1.2])
+    table = dataclasses.replace(table, cl=table.cl * scale[None, None, :, None])
+    lift, _ = _lift_record(craft, lay, (table,))
+    count = lay.strip_part.size
+    # Re = 2.8284e5 is the middle of 2e5 and 4e5 in log Re (chord 0.2 m).
+    speed = 2e5 * math.sqrt(2.0) * NU / 0.2
+    f = read_factors(lift, np.full(count, speed), np.full(count, 0.2))
+    assert np.allclose(f.f_s, 1.15, rtol=1e-9) and not f.clamped.any()
+    node = read_factors(lift, np.full(count, 1e5 * NU / 0.2), np.full(count, 0.2))
+    assert np.allclose(node.f_s, 1.0, rtol=1e-12) and not node.clamped.any()
+
+
+def test_mixed_strip_mixes_the_fit_values():
+    """Review focus 1: a strip between two sections takes the linear mix of their fits; a strip
+    with no flap has f_d 1."""
+    first, second = hs.Airfoil.naca4("0012"), hs.Airfoil.naca4("0009")
+    foil = hs.Foil("wing", sections=(hs.Section((0.0, -1.0, 0.0), 0.2, first),
+                                     hs.Section((0.0, 0.0, 0.0), 0.2, second),
+                                     hs.Section((0.0, 1.0, 0.0), 0.2, first)))
+    body = hs.Body(mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
+                   inertia_cg_kgm2=((20.0, 0.0, 0.0), (0.0, 35.0, 0.0), (0.0, 0.0, 35.0)))
+    craft = hs.Craft("wing", [foil], body=body)
+    counts = hs.PartMesh(chordwise=4, max_ring_aspect=4.0, tip_inset=0.0, least_strips=8)
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    parts={"wing": counts})
+    lay = layout(craft, hs.mesh_unchecked(craft, plan))
+    tables = (_table_for_airfoil(first, 5.0, -0.02, 0.0), _table_for_airfoil(second, 6.5, 0.01, 0.0))
+    solve = _solve_with(tables)
+    found, _ = strip_tables(craft, lay, solve)
+    lift, _ = strip_lift(craft, lay, solve, found)
+    assert lift is not None
+    mix = lift.strip_mix
+    assert ((mix > 0.0) & (mix < 1.0)).any()
+    f = read_factors(lift, np.full(mix.size, 1.189), np.full(mix.size, 0.2))
+    one, two = lift.strip_table[:, 0], lift.strip_table[:, 1]
+    a_v = (1.0 - mix) * lift.a_v[one, 0] + mix * lift.a_v[two, 0]
+    alpha_0v = (1.0 - mix) * lift.alpha_0v[one, 0] + mix * lift.alpha_0v[two, 0]
+    assert np.allclose(f.f_s, a_v / TWO_PI, rtol=1e-12)
+    assert np.allclose(f.incidence_rad, lift.alpha_0p - alpha_0v, rtol=1e-12)
+    assert np.allclose(f.f_s[mix == 0.5] * TWO_PI, 0.5 * (5.0 + 6.5)) if (mix == 0.5).any() else True
+    assert np.isnan(lift.tau_p).all() and np.allclose(f.f_d, 1.0)
+
+
+def test_a_nan_flap_efficiency_of_one_table_takes_the_other_one():
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4, flap_at=0.75)
+    table = _table_for_airfoil(airfoil, TWO_PI, 0.0, 0.5, 0.75)
+    lift, _ = _lift_record(craft, lay, (table,))
+    count = lift.strip_mix.size
+    # Table 1 is a copy of table 0 with no flap efficiency; every strip mixes the two.
+    lift = dataclasses.replace(
+        lift,
+        a_v=np.vstack((lift.a_v, lift.a_v)),
+        alpha_0v=np.vstack((lift.alpha_0v, lift.alpha_0v)),
+        tau_v=np.vstack((lift.tau_v, np.full_like(lift.tau_v, np.nan))),
+        log_re0=np.repeat(lift.log_re0, 2), dlog_re=np.repeat(lift.dlog_re, 2),
+        n_re=np.repeat(lift.n_re, 2),
+        strip_table=np.stack([np.zeros(count, dtype=np.int64), np.ones(count, dtype=np.int64)],
+                             axis=1),
+        strip_mix=np.full(count, 0.5))
+    f = read_factors(lift, np.full(count, 1.189), np.full(count, 0.2))
+    assert np.allclose(f.f_d, 0.5 / lift.tau_p, rtol=1e-12)
+
+
+def test_speed_out_of_the_axis_is_clamped_and_flagged():
+    """Review focus 2: a strip speed out of the Reynolds axis reads the end node and is flagged."""
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4)
+    table = _table_for_airfoil(airfoil, 5.0, 0.0, 0.0)
+    lift, _ = _lift_record(craft, lay, (table,))
+    count = lay.strip_part.size
+    chord = np.full(count, 0.2)
+    for speed in (0.0, -0.01, 0.01, 6.0):
+        f = read_factors(lift, np.full(count, speed), chord)
+        assert f.clamped.all(), speed
+        assert np.isfinite(f.f_s).all() and np.allclose(f.f_s, 5.0 / TWO_PI)
+    assert not read_factors(lift, np.full(count, 1.189), chord).clamped.any()
+
+
+def test_the_record_arrays_are_read_only():
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4, flap_at=0.75)
+    lift, _ = _lift_record(craft, lay, (_table_for_airfoil(airfoil, TWO_PI, 0.0, 0.5, 0.75),))
+    for name in ("cl", "a_v", "alpha_0v", "tau_v", "strip_table", "strip_mix", "alpha_0p",
+                 "tau_p", "log_re0", "n_re"):
+        assert not getattr(lift, name).flags.writeable, name
+    assert lift.cl.shape == (1, 5, 3, ALPHA_DEG.size) and lift.a_v.shape == (1, 3)
+
+
+def test_low_confidence_in_the_window_is_a_build_note():
+    airfoil = hs.Airfoil.naca4("0012")
+    craft, lay = _craft_and_layout(airfoil, 4)
+    table = _table_for_airfoil(airfoil, TWO_PI, 0.0, 0.0)
+    confidence = table.confidence.copy()
+    confidence[1, 0, 1, 32] = 0.1
+    low = dataclasses.replace(table, confidence=confidence)
+    _, notes = _lift_record(craft, lay, (low,))
+    assert len(notes) == 1 and "confidence" in notes[0] and "0012" in notes[0]

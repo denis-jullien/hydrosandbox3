@@ -114,6 +114,7 @@ from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
 from hydrosandbox.solver.hinge import FlapTables, flap_section_moments, flap_tables, hinge_notes
 from hydrosandbox.solver.layout import Geometry, Layout, layout
+from hydrosandbox.solver.lift_tables import StripLift, strip_lift
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import solve_steady
@@ -573,6 +574,7 @@ class Simulator:
         self._propellers: tuple[PropellerItem, ...] = propeller_items(craft)
         self._build_health += carried_notes(frame_tree_of(craft), self._propellers)
         self._strip_tables: StripTables | None = None
+        self._strip_lift: StripLift | None = None
         self._appendages: Appendages | None = None
         self._drag_check: DragCheck | None = None
         self._flap_tables: FlapTables | None = None
@@ -580,6 +582,8 @@ class Simulator:
         if solve.tables is not None:
             self._strip_tables, notes = strip_tables(craft, lay, solve)
             self._build_health += (viscous_line(solve),) + notes
+            self._strip_lift, lift_notes = strip_lift(craft, lay, solve, self._strip_tables)
+            self._build_health += lift_notes
             self._appendages = appendages(craft, mesh, lay)
             self._build_health += self._appendages.notes
             self._drag_check = DragCheck(lay, self._strip_tables)
@@ -613,6 +617,7 @@ class Simulator:
             wake_core=solve.wake_core,
             free_wake_m=solve.free_wake_m,
             tables=self._strip_tables,
+            lift=self._strip_lift,
         )
         # The engine module uses `captive_solve` of this module, so it is imported here.
         from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine

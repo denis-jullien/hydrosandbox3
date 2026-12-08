@@ -153,6 +153,8 @@ def test_each_field_of_the_solve_moves_an_id_of_the_solve() -> None:
         "tables": base.with_(tables=None),
         "transition": base.with_(transition="free"),
         "viscosity_m2s": base.with_(viscosity_m2s=1.0e-6),
+        "lift": base.with_(lift="lattice"),
+        "lift_passes": base.with_(lift_passes=3),
         "engine": base.with_(engine="reference"),
         "loft_tolerance": base.with_(loft_tolerance=base.loft_tolerance * 2.0),
         "solid_cuts": base.with_(solid_cuts="lattice"),

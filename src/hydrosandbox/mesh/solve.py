@@ -15,7 +15,8 @@ and in the flow id):
   move.
 - `flow_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `te_fraction`, `wake_length_m`,
   `wake_core`, `free_wake_m`, `density_kgm3` and `engine`. The engine reads them.
-- `viscous_id`: the digest of each table, `transition` and `viscosity_m2s`. With no tables
+- `viscous_id`: the digest of each table, `transition`, `viscosity_m2s`, and with tables `lift`
+  and `lift_passes` (always in the id, also at their defaults). With no tables
   nothing reads `transition` and `viscosity_m2s`, but a change of them still changes this id
   (design 6.8 puts them in it). With `tables="kept"` it holds the text `"kept"` and the version
   of the table maker (`TABLE_MAKER_VERSION`) in place of the digests. The simulator replaces
@@ -154,7 +155,15 @@ _FLOW_FIELDS = (
     "density_kgm3",
     "engine",
 )
-_VISCOUS_FIELDS = ("tables", "transition", "viscosity_m2s")
+LIFT_FIELDS = ("lift", "lift_passes")
+"""The lift settings of a `Solve` (lift-corrections design 6.5). The document leaves out each one
+at its default (`hydrosandbox.project.document`), so a saved solve of before stays byte-equal. The
+viscous id holds them only with tables (`Solve._layer_id`)."""
+
+LIFT_MODES = ("lattice", "factors", "coupled")
+"""The values of `Solve.lift`."""
+
+_VISCOUS_FIELDS = ("tables", "transition", "viscosity_m2s", *LIFT_FIELDS)
 """The fields of the document of a `Solve` in each of its three ids."""
 _KEPT_IDS = ("mesh_id", "flow_id", "viscous_id")
 """The three ids that a `Solve` keeps after their first ask (`functools.cached_property`)."""
@@ -378,6 +387,14 @@ class Solve:
       table).
     - `viscosity_m2s`: the kinematic viscosity of the water, 1.189e-6 m2/s (design 19.36). The
       Reynolds number of a strip is `U c / viscosity_m2s`.
+    - `lift`: the lift of the strips when `tables` is given (lift-corrections design 6.5).
+      `"lattice"`: the lift of the vortex lattice, no correction. `"factors"` (the default):
+      part A, one pass, the slope, the flap efficiency and the zero-lift angle of each strip
+      from its section table. `"coupled"`: part A, then part B, the lift of the table read at
+      the induced incidence. The lift tables use `transition`. With `tables=None` the field has
+      no effect and is not in the viscous id.
+    - `lift_passes`: the `K` of part B, an int of 1 or more (the default is 2). Read for
+      `lift="coupled"` only.
 
     The sampling of a shape that is not typed (design 6.2, 6.8; rulings W5 and W13 of the stage
     3 plan). `sampling` gives the three settings as one record (`Sampling`); the mesh asks
@@ -450,6 +467,8 @@ class Solve:
     tables: tuple[SectionTable, ...] | Literal["kept"] | None = None
     transition: Literal["tripped", "free"] = "tripped"
     viscosity_m2s: float = 1.189e-6
+    lift: Literal["lattice", "factors", "coupled"] = "factors"
+    lift_passes: int = 2
     engine: Literal["warp", "reference"] = "warp"
     loft_tolerance: float = LOFT_TOLERANCE
     solid_cuts: Literal["tolerance", "lattice"] = "tolerance"
@@ -513,6 +532,23 @@ class Solve:
             )
         viscosity = check_positive(owner, "viscosity_m2s", self.viscosity_m2s, site)
         object.__setattr__(self, "viscosity_m2s", viscosity)
+        if not isinstance(self.lift, str) or self.lift not in LIFT_MODES:
+            raise refused(
+                owner,
+                f"lift={self.lift!r} is not a lift setting; give one of {LIFT_MODES}",
+                site,
+                field="lift",
+                value=self.lift,
+            )
+        passes = self.lift_passes
+        if isinstance(passes, bool) or not isinstance(passes, int) or passes < 1:
+            raise refused(
+                owner,
+                f"lift_passes={passes!r} is not an int of 1 or more",
+                site,
+                field="lift_passes",
+                value=passes,
+            )
         if not isinstance(self.engine, str) or self.engine not in ENGINES:
             raise refused(
                 owner,
@@ -577,7 +613,8 @@ class Solve:
             f"speed range {low:g} to {high:g} m/s, engine {self.engine}"
         )
         lines = [head]
-        shown = ("dt_s", "reference_speed_ms", "speed_range_ms", "engine", "parts", "tables")
+        shown = ("dt_s", "reference_speed_ms", "speed_range_ms", "engine", "parts", "tables",
+                 *LIFT_FIELDS)
         for item in dataclasses.fields(self):
             if item.name in shown or item.name.startswith("_") or not item.compare:
                 continue
@@ -589,6 +626,9 @@ class Solve:
         elif self.tables is not None:
             names = ", ".join(table.name for table in self.tables)
             lines.append(f"  tables: {len(self.tables)} ({names})")
+        if self.tables is not None:
+            passes = f", {self.lift_passes} passes" if self.lift == "coupled" else ""
+            lines.append(f"  lift: {self.lift}{passes}")
         given = given_parts(self)
         if not given:
             lines.append("  part counts: the rule of Solve.part for each lifting part")
@@ -648,7 +688,15 @@ class Solve:
         doc = to_document(self)
         # A sampling setting at its default is not in the document (and so not in the id). Each
         # other field must be in the document: a missing one is a fault of the code (KeyError).
-        given = {name: doc[name] for name in names if name in doc or name not in SAMPLING_FIELDS}
+        # The lift fields are in the viscous id only with tables (nothing reads them without).
+        # `identity` leaves a field at its default out of a record, so the lift fields would not
+        # move the id at their defaults, and a result of the lattice lift (`lift="lattice"`
+        # before this setting) would have the id of the default `"factors"`. So the id holds the
+        # pair under the key `lift_setting`, which is not a field.
+        wanted = [n for n in names if n not in LIFT_FIELDS]
+        given = {name: doc[name] for name in wanted if name in doc or name not in SAMPLING_FIELDS}
+        if layer == "viscous" and self.tables is not None:
+            given["lift_setting"] = [self.lift, self.lift_passes]
         if layer == "viscous" and self.tables == KEPT:
             given["table_maker_version"] = TABLE_MAKER_VERSION
         return identity({"type": "Solve", "layer": layer, **given})

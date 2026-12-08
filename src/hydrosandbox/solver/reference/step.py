@@ -111,6 +111,7 @@ from hydrosandbox.handles import Signal
 from hydrosandbox.mesh.solve import TE_FRACTION_RANGE, check_free_wake, check_wake_core
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Geometry, Layout
+from hydrosandbox.solver.lift_tables import StripLift
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
@@ -161,6 +162,8 @@ class FlowSettings:
     - `tables`: the section tables of the strips (`drag_tables.strip_tables`), or None (the
       default). With tables each step also gives the section drag of the strips
       (`StepOutput.drag`); with None it gives no drag and calls no function of the drag.
+    - `lift`: the lift tables of the strips (`lift_tables.strip_lift`), or None (the default; also
+      for `Solve.lift="lattice"`). Carried only: no engine reads it yet.
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
@@ -175,6 +178,7 @@ class FlowSettings:
     wake_core: float
     free_wake_m: float | None
     tables: StripTables | None = None
+    lift: StripLift | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:

@@ -300,6 +300,7 @@ def test_the_text_of_a_solve_gives_the_step_the_speeds_the_changed_settings_and_
         "  free_wake_m: inf",
         "  transition: free",
         f"  tables: 1 ({make_table().name})",
+        "  lift: factors",
         "  part elevator: chordwise 5, max_ring_aspect 4, tip_inset 0.25, least_strips 16",
         "  part rudder: tip_inset 0 (the others from the rule)"]
 
@@ -459,3 +460,57 @@ def test_mean_chord_is_the_mean_over_the_span_length():
 def test_the_tip_cosine_field_is_gone():
     with pytest.raises(TypeError, match="tip_cosine"):
         hs.PartMesh(chordwise=4, tip_cosine=False)  # type: ignore[call-arg]
+
+
+# The lift settings (lift-corrections design 6.5, 7).
+
+KNOWN_ID_OF_TODAY = "27aebdfc665980d3"
+"""`SOLVE.viscous_id` of the commit before the lift fields (7462494)."""
+
+
+def test_viscous_id_with_no_tables_does_not_change():
+    assert SOLVE.viscous_id == KNOWN_ID_OF_TODAY
+    # With no tables no lift field is in the id, whatever its value.
+    assert _solve(lift="lattice").viscous_id == KNOWN_ID_OF_TODAY
+    assert _solve(lift="coupled", lift_passes=5).viscous_id == KNOWN_ID_OF_TODAY
+
+
+def test_lift_fields_change_the_id_with_tables():
+    tables = (make_table(),)
+    ids = {_solve(tables=tables, lift=m).viscous_id for m in ("lattice", "factors", "coupled")}
+    assert len(ids) == 3
+    assert _solve(tables=tables, lift="coupled", lift_passes=3).viscous_id != _solve(
+        tables=tables, lift="coupled").viscous_id
+    assert _solve(tables=tables).viscous_id != "67eb499e3419bd55"  # the id before the fields
+
+
+def test_the_lift_defaults_and_the_flow_and_mesh_ids_do_not_move():
+    assert (SOLVE.lift, SOLVE.lift_passes) == ("factors", 2)
+    assert _solve(lift="coupled", lift_passes=4).flow_id == SOLVE.flow_id
+    assert _solve(lift="coupled", lift_passes=4).mesh_id == SOLVE.mesh_id
+
+
+def test_lift_passes_of_zero_is_refused():
+    for passes in (0, -1, 1.5, True):
+        with pytest.raises(InvalidDefinition, match="lift_passes") as caught:
+            _solve(lift_passes=passes)
+        assert caught.value.data["field"] == "lift_passes"
+    with pytest.raises(InvalidDefinition, match="'numpy'|lift") as caught:
+        _solve(lift="numpy")
+    assert caught.value.data["field"] == "lift"
+
+
+def test_the_text_of_a_solve_gives_the_lift_only_with_tables():
+    assert "  lift:" not in str(_solve(lift="coupled"))
+    assert "  lift: factors" in str(_solve(tables=(make_table(),))).splitlines()
+    assert "  lift: coupled, 2 passes" in str(
+        _solve(tables=(make_table(),), lift="coupled")).splitlines()
+    assert "  lift: lattice" in str(_solve(tables=(make_table(),), lift="lattice")).splitlines()
+
+
+def test_the_document_of_a_solve_leaves_out_the_default_lift():
+    for solve in (SOLVE, _solve(tables=(make_table(),))):
+        doc = hs.to_document(solve)
+        assert "lift" not in doc and "lift_passes" not in doc
+    doc = hs.to_document(_solve(lift="coupled", lift_passes=3))
+    assert (doc["lift"], doc["lift_passes"]) == ("coupled", 3)
