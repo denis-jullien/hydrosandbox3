@@ -1866,6 +1866,15 @@ host): the MiniPOC with all terms was 4.610 to 4.615 ms. The fix wave makes the 
 the terms once at build where it can, with the same results bit for bit (design 19.36, "Results
 of 19.36", ruling F14).
 
+Note (2026-12-08, design 2026-12-07-step-time, branch `step-time`): the values above are from
+before that design. With the wake sum by segment, the live rows, the active free nodes, the
+pinned buffers, the host work during the graph and cheaper host arithmetic, the median of a whole
+`advance` of the MiniPOC craft file at 6 m/s (body velocities held, kept tables) is 2.534 to
+2.541 ms in three runs (4.529 ms before); the boat 1.296 to 1.298 ms (1.997); the kitefoil 1.286
+to 1.287 ms (1.955). The last bits of the Warp results changed. `out.flow_step_s` is now the time
+of the start plus the time of the end of the flow step: the host work that `advance` does while
+the GPU runs is not in it. The record: `docs/validation/step_time.md`.
+
 The limits of 19.34:
 
 - Unbounded water. A free craft is not stable in roll here (1.46 1/s on the boat; 0.67 1/s on
@@ -1893,7 +1902,8 @@ The limits of 19.34:
   review of the whole branch; its probes are in the design, "Results of 19.34").
 - The step budget: the body update is host work. A whole `advance` of the MiniPOC at 6 m/s is
   0.16 to 0.26 ms above 4 ms with the stand-in thrust, and 0.49 ms above it with the terms of
-  design 19.36 (4.49 ms, record item 19, after the fix wave; 4.61 ms before it).
+  design 19.36 (4.49 ms, record item 19, after the fix wave; 4.61 ms before it). Now it is
+  under 4 ms (2.53 ms, see the note of 2026-12-08 above).
 
 What the run found:
 

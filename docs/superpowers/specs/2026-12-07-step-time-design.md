@@ -1,6 +1,7 @@
 # MiniPOC step time under 4 ms
 
-Date: 2026-12-07. State: approved by Denis on 2026-12-07 (route (a) of the frozen keys).
+Date: 2026-12-07. State: approved by Denis on 2026-12-07 (route (a) of the frozen keys);
+built on the branch `step-time` (not merged), 2026-12-08. The results: "Results" at the end.
 Recon: `~/claude-scratch/2026-12-07/step-time/recon.md` (measurements, profiles, scripts).
 
 ## 1. Intent
@@ -200,3 +201,116 @@ Denis chose (a) on 2026-12-07.
     a craft changes.
   - (c) Move `FROZEN_AT` to the new baseline with a ruling section (the craft-decisions design left
     this open for Denis). This is simple, but the frozen-key test then guards nothing of stage 4.
+
+## Changed while building (2026-12-08)
+
+The rulings of the build (ledger `.superpowers/sdd/2026-12-07-step-time/progress.md` of the
+worktree). Each item gives what changed against the text above.
+
+- **P2 (pre-flight).** The bit checks of the levers compare the tree with the commit before it.
+  The "before" tree is a temporary detached worktree under
+  `~/claude-scratch/2026-12-07/step-time/`, deleted after the check. No stash or checkout in the
+  work tree.
+- **P3 (pre-flight).** A new test of the reference engine stays under about 10 s (one or two steps
+  of the reference boat).
+- **P4 (pre-flight).** A test checks the premise of K1 (section 6): the two sides of each merged
+  pair have one radius. It holds on the forward march (6041 pairs of live rings) and on the
+  straight captive wake (75 pairs).
+- **P6 (pre-flight).** "Before" is the branch base plus the measurement script only
+  (`before.json`, 8e156f4).
+- **K1: the premise "a shared wake line is one line" is false after a step with no shed.** When
+  `nu[0] <= 0`, the step does not shed a row, but the lead corners move. At the next shed, side 2
+  of row 0 and side 0 of row 1 are two lines (0.014 m apart on the boat, "free stop and go",
+  step 21). The reference model keeps the gap. The merge of section 6 would remove it, which is a
+  change of the model: 4 band tests failed (a force error of 0.136 against `RUN_BAND` 1e-4).
+- **K1-R1: an exact merge.** A small kernel `wake_lines` runs in the graph before each wake sum.
+  It sets, for each merged pair, "one line" only when the corners, the radius and the part are
+  bit-equal; else the sum computes the two sides, each with its own values. The flag is packed
+  with ring b in the work array `WakeSegments.pair` (one int a segment), made at build. Each of
+  the four wake sums makes its own flags from the values that it sums, so a flag is never stale.
+  The node identity still builds the table; the bit test only stops a merge that is not one line.
+- **K1-R2: 32 points in a warp is part of K1.** Section 6 allowed it only after a missed gate.
+  With the launch order of `launch_induced`, K1 is 2.2 times slower (9.938 ms), because the
+  gathers of the segment table diverge in a warp.
+- **K1-R3.** K1 is judged against 32 points in a warp alone (4.137 ms), not against "before".
+  The exact K1 gives 3.921 / 3.941 ms: kept.
+- **K1: a line of two strips of one part is refused.** The table builder raises `ValueError`
+  when a line is side 0 or side 1 of more than one strip of one part. Each of the 16 crafts of
+  the baseline builds on the Warp engine (the captive check of the record).
+- **Plan defect.** `pytest tests/validation/test_engines.py` collects 0 tests (the marks of
+  `addopts`). It is not evidence for a lever. With `-m "validation_slow and not reference_slow"`
+  it gives 54 tests that read a record.
+- **K3: an inactive free node keeps an old velocity.** Before K3 it got 0. Only `displace` and
+  `displace_lead` read the node velocities, and they read the active nodes only. The `FreeWake`
+  docstring says this. A new reader must use the list.
+- **T6-M1.** `docs/interface.md` is made from the signatures only. The docstring of
+  `Outputs.flow_step_s` is the place of the new meaning (section 6, H1).
+- **T6-M2: a new fault rule in `advance`.** An exception between `start` and `finish` (no user
+  error can come there) now calls `finish`, marks the state as faulted ("one step ahead of the
+  body" when the flow step is done) and raises the exception again. Before H1 such an error came
+  before the flow step and left the state as it was. Denis may want another rule.
+- **One pending step.** `start` a second time before `finish`, `finish` with no `start`, and
+  `captive`, `copy_state`, `state_values`, `host_state` and `fields` of the device engine while a
+  step is pending raise `RuntimeError` with the method name.
+- **T6-P1: two exact-0 pins moved by last bits since K1.** The inertia part of a joint load is
+  2.4978e-15 in place of 0.0. The pins are now a bound of 1e-10 times the hand value (the bound
+  that each test already used in another part):
+  `tests/sim/test_advance.py::test_the_joint_load_of_a_point_mass` and
+  `tests/sim/test_mechanism_march.py::test_the_joint_load_at_the_jump_of_a_joint_with_no_actuator`.
+- **Pinned launch counts.** Each wake sum adds one launch (`wake_lines`):
+  `tests/solver/device/test_drag.py` `LAUNCHES_TODAY` (89, 81, 53, 15) to (91, 82, 53, 16),
+  `NO_FLAP_LAUNCHES` 84 to 86.
+- **H3 is small.** The profile put 0.45 ms of host work inside the window of H1, behind a graph of
+  2.06 ms, so no change there gives time. H3 changed only two calls on the critical path:
+  `body.rotating_axes_term` (plain arithmetic, no `np.cross`) and `FrameTree.motion_arrays`
+  (the constants of each frame chain made one time). The bits stayed (440 arrays).
+- **Task 8.** The gate held with K1 to K3 and H1 to H3. No extra lever (`fast_math`, `CHUNKS`)
+  was tried.
+- **The record.** `scripts/measure_step.py` writes a JSON of one run (`--out`), not the record.
+  The record (`docs/validation/step_time.md`, `.json`) is made from these files.
+- **The captive loads of section 6 "Accuracy".** The captive keys of the baseline are solves of
+  the reference engine. The difference of the old and the new Warp engine comes from a separate
+  Warp captive solve of each baseline craft on the two trees (the record says how).
+
+## Results (2026-12-08, branch `step-time`)
+
+The record: `docs/validation/step_time.md` and `.json`.
+
+- **The gate holds.** MiniPOC craft file, 6 m/s, body velocities held, the median of
+  `sim.advance` in three runs on the final tree 9b9817d: 2.534, 2.536 and 2.541 ms (before:
+  4.529 ms). p99: 2.587, 2.673 and 2.733 ms (before: 5.076).
+- **Other speeds (recorded, not gated).** 4.5 m/s: 3.041 to 3.045 ms (4.910 before). 8 m/s:
+  2.206 to 2.213 ms (4.237 before).
+- **The boat and the kitefoil.** Boat 1.296 to 1.298 ms (1.997 before, -35 %); kitefoil 1.286
+  to 1.287 ms (1.955 before, -34 %). The limit was +5 %.
+- **The split at 6 m/s (run 1).** Graph 2.063 ms (3.358 before), inputs 0.099 ms (0.289),
+  other host work 0.865 ms (1.031), of which about 0.49 ms runs while the GPU runs.
+- **The levers, in order (MiniPOC 6 m/s p50, two runs).** K1 3.921 / 3.941; K2 3.663 / 3.665;
+  K3 3.236 / 3.227; H2 3.050 / 3.055; H1 2.597 / 2.606; H3 2.530 / 2.530 ms. All six are kept.
+  No extra lever of Task 8 was needed.
+- **Accuracy.** Only K1 changes bits; K2, K3, H2, H1 and H3 kept the bits (20 MiniPOC
+  steps, 440 arrays, each against the tree before). The Warp captive loads of the 16 baseline
+  crafts at `NU` change by 2.9e-07 of the largest old value at most (small_reference_boat). The
+  boat flight with the controller (`tests/sim/test_flight_control.py`, 2000 steps): roll 5.1e-06
+  deg and pitch 3.3e-06 deg at most.
+- **The baseline.** Route (a), commit ae9c327: 1142 frozen keys below `sim/warp` of 6
+  crafts written again with the ruling of 2026-12-08 in `rulings.md`. Outside `sim/warp`: 0
+  changed, so no key of the reference engine changed. The largest relative change is 5.3e-05 of
+  the largest value of its group (a joint load of user_boat); the Jacobian matrix 2.7e-05. Values
+  near 0 (lateral loads, trim residual rows) and the Jacobian spread change by more than their
+  own size. The settle step counts move: trims -3 to +4 steps, Jacobians -2 to -14 steps.
+- **The tiers on the final tree.** `lint` clean; `typecheck` 0 errors; `typecheck-studio` 0
+  errors; `test-all` 3281 passed, 1 failed, 1 skipped, 18 xfailed in 538 s (the store computed
+  49 reference results again); `-e studio test-studio` 253 passed in 23 s; `test-oracle-runs` 25
+  passed, "13 computed, 13 checked", 254 s; `test-reference` 16 passed in 626 s. The one failure
+  was `tests/validation/test_record_page.py`: the page text of `scripts/validate_stage2a.py`
+  changed with H2 (f516416), but the page was not made again. The text now names the method of
+  the values of the record (before H2) and the H2 method of the next run; the page is made again
+  (a7dfd61); the test file passes (4 passed). No band failed. No pinned value was written again
+  in this task.
+- **For Denis.** The fault rule of T6-M2 (an error in the window of `advance` faults
+  the state). The bound of T6-P1 (1e-10 of the hand moment) for the two exact-0 pins. The
+  baseline change also moved the settle step counts (integers) and the Jacobian spread by more
+  than their size; the ruling records them. The ruling line in `rulings.md` was corrected by hand
+  after the write (a note line says so). `FreeWake.velocity` keeps old values at inactive nodes
+  (K3). Nothing is merged.

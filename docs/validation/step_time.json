@@ -1,0 +1,1053 @@
+{
+ "design": "docs/superpowers/specs/2026-12-07-step-time-design.md",
+ "method": "scripts/measure_step.py: 1000 steps after 100, from the trim, six body velocities held; the MiniPOC craft file with its kept drag tables; ms",
+ "machine": {
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "warp": "1.19.0"
+ },
+ "before": {
+  "commit": "8159653",
+  "load_average": [
+   1.63330078125,
+   1.72998046875,
+   1.64990234375
+  ]
+ },
+ "after": [
+  {
+   "commit": "9b9817d",
+   "load_average": [
+    1.20654296875,
+    1.482421875,
+    1.4833984375
+   ]
+  },
+  {
+   "commit": "9b9817d",
+   "load_average": [
+    1.19775390625,
+    1.45166015625,
+    1.4716796875
+   ]
+  },
+  {
+   "commit": "9b9817d",
+   "load_average": [
+    1.197265625,
+    1.4306640625,
+    1.462890625
+   ]
+  }
+ ],
+ "gate": {
+  "rule": "MiniPOC 6 m/s p50 < 4 ms in each of three runs; boat and kitefoil p50 not more than 5 % above before",
+  "pass": true
+ },
+ "cases": {
+  "minipoc 6 m/s": {
+   "before": {
+    "speed_ms": 6.0,
+    "percentiles": {
+     "p50": 4.529,
+     "p90": 4.84,
+     "p99": 5.076,
+     "mean": 4.56
+    },
+    "split": {
+     "graph_ms": 3.358,
+     "inputs_ms": 0.289,
+     "other_ms": 1.031
+    },
+    "craft": "minipoc"
+   },
+   "after": [
+    {
+     "speed_ms": 6.0,
+     "percentiles": {
+      "p50": 2.534,
+      "p90": 2.553,
+      "p99": 2.587,
+      "mean": 2.536
+     },
+     "split": {
+      "graph_ms": 2.063,
+      "inputs_ms": 0.099,
+      "other_ms": 0.865,
+      "overlap_ms": 0.492
+     },
+     "craft": "minipoc"
+    },
+    {
+     "speed_ms": 6.0,
+     "percentiles": {
+      "p50": 2.536,
+      "p90": 2.552,
+      "p99": 2.673,
+      "mean": 2.54
+     },
+     "split": {
+      "graph_ms": 2.062,
+      "inputs_ms": 0.1,
+      "other_ms": 0.858,
+      "overlap_ms": 0.479
+     },
+     "craft": "minipoc"
+    },
+    {
+     "speed_ms": 6.0,
+     "percentiles": {
+      "p50": 2.541,
+      "p90": 2.563,
+      "p99": 2.733,
+      "mean": 2.548
+     },
+     "split": {
+      "graph_ms": 2.064,
+      "inputs_ms": 0.1,
+      "other_ms": 0.871,
+      "overlap_ms": 0.487
+     },
+     "craft": "minipoc"
+    }
+   ],
+   "after_p50_median": 2.536,
+   "change_of_p50": -0.4401
+  },
+  "minipoc 4.5 m/s": {
+   "before": {
+    "speed_ms": 4.5,
+    "percentiles": {
+     "p50": 4.91,
+     "p90": 5.198,
+     "p99": 5.531,
+     "mean": 4.949
+    },
+    "split": {
+     "graph_ms": 3.728,
+     "inputs_ms": 0.277,
+     "other_ms": 0.964
+    },
+    "craft": "minipoc"
+   },
+   "after": [
+    {
+     "speed_ms": 4.5,
+     "percentiles": {
+      "p50": 3.041,
+      "p90": 3.059,
+      "p99": 3.106,
+      "mean": 3.043
+     },
+     "split": {
+      "graph_ms": 2.562,
+      "inputs_ms": 0.099,
+      "other_ms": 0.856,
+      "overlap_ms": 0.473
+     },
+     "craft": "minipoc"
+    },
+    {
+     "speed_ms": 4.5,
+     "percentiles": {
+      "p50": 3.045,
+      "p90": 3.066,
+      "p99": 3.162,
+      "mean": 3.049
+     },
+     "split": {
+      "graph_ms": 2.571,
+      "inputs_ms": 0.099,
+      "other_ms": 0.851,
+      "overlap_ms": 0.472
+     },
+     "craft": "minipoc"
+    },
+    {
+     "speed_ms": 4.5,
+     "percentiles": {
+      "p50": 3.043,
+      "p90": 3.063,
+      "p99": 3.163,
+      "mean": 3.047
+     },
+     "split": {
+      "graph_ms": 2.571,
+      "inputs_ms": 0.1,
+      "other_ms": 0.867,
+      "overlap_ms": 0.49
+     },
+     "craft": "minipoc"
+    }
+   ],
+   "after_p50_median": 3.043,
+   "change_of_p50": -0.3802
+  },
+  "minipoc 8 m/s": {
+   "before": {
+    "speed_ms": 8.0,
+    "percentiles": {
+     "p50": 4.237,
+     "p90": 4.427,
+     "p99": 4.819,
+     "mean": 4.247
+    },
+    "split": {
+     "graph_ms": 3.075,
+     "inputs_ms": 0.274,
+     "other_ms": 0.963
+    },
+    "craft": "minipoc"
+   },
+   "after": [
+    {
+     "speed_ms": 8.0,
+     "percentiles": {
+      "p50": 2.206,
+      "p90": 2.226,
+      "p99": 2.254,
+      "mean": 2.209
+     },
+     "split": {
+      "graph_ms": 1.739,
+      "inputs_ms": 0.098,
+      "other_ms": 0.847,
+      "overlap_ms": 0.475
+     },
+     "craft": "minipoc"
+    },
+    {
+     "speed_ms": 8.0,
+     "percentiles": {
+      "p50": 2.213,
+      "p90": 2.23,
+      "p99": 2.287,
+      "mean": 2.215
+     },
+     "split": {
+      "graph_ms": 1.74,
+      "inputs_ms": 0.1,
+      "other_ms": 0.851,
+      "overlap_ms": 0.476
+     },
+     "craft": "minipoc"
+    },
+    {
+     "speed_ms": 8.0,
+     "percentiles": {
+      "p50": 2.211,
+      "p90": 2.23,
+      "p99": 2.31,
+      "mean": 2.214
+     },
+     "split": {
+      "graph_ms": 1.74,
+      "inputs_ms": 0.099,
+      "other_ms": 0.859,
+      "overlap_ms": 0.484
+     },
+     "craft": "minipoc"
+    }
+   ],
+   "after_p50_median": 2.211,
+   "change_of_p50": -0.4782
+  },
+  "boat 6 m/s": {
+   "before": {
+    "speed_ms": 6.0,
+    "percentiles": {
+     "p50": 1.997,
+     "p90": 2.07,
+     "p99": 2.402,
+     "mean": 2.018
+    },
+    "split": {
+     "graph_ms": 1.407,
+     "inputs_ms": 0.227,
+     "other_ms": 0.399
+    },
+    "craft": "boat"
+   },
+   "after": [
+    {
+     "speed_ms": 6.0,
+     "percentiles": {
+      "p50": 1.296,
+      "p90": 1.307,
+      "p99": 1.379,
+      "mean": 1.299
+     },
+     "split": {
+      "graph_ms": 1.061,
+      "inputs_ms": 0.07,
+      "other_ms": 0.304,
+      "overlap_ms": 0.135
+     },
+     "craft": "boat"
+    },
+    {
+     "speed_ms": 6.0,
+     "percentiles": {
+      "p50": 1.298,
+      "p90": 1.308,
+      "p99": 1.319,
+      "mean": 1.299
+     },
+     "split": {
+      "graph_ms": 1.059,
+      "inputs_ms": 0.07,
+      "other_ms": 0.304,
+      "overlap_ms": 0.134
+     },
+     "craft": "boat"
+    },
+    {
+     "speed_ms": 6.0,
+     "percentiles": {
+      "p50": 1.298,
+      "p90": 1.308,
+      "p99": 1.326,
+      "mean": 1.299
+     },
+     "split": {
+      "graph_ms": 1.06,
+      "inputs_ms": 0.069,
+      "other_ms": 0.306,
+      "overlap_ms": 0.136
+     },
+     "craft": "boat"
+    }
+   ],
+   "after_p50_median": 1.298,
+   "change_of_p50": -0.35
+  },
+  "kitefoil 4 m/s": {
+   "before": {
+    "speed_ms": 4.0,
+    "percentiles": {
+     "p50": 1.955,
+     "p90": 1.989,
+     "p99": 2.114,
+     "mean": 1.964
+    },
+    "split": {
+     "graph_ms": 1.449,
+     "inputs_ms": 0.186,
+     "other_ms": 0.384
+    },
+    "craft": "kitefoil"
+   },
+   "after": [
+    {
+     "speed_ms": 4.0,
+     "percentiles": {
+      "p50": 1.286,
+      "p90": 1.299,
+      "p99": 1.351,
+      "mean": 1.289
+     },
+     "split": {
+      "graph_ms": 1.1,
+      "inputs_ms": 0.037,
+      "other_ms": 0.282,
+      "overlap_ms": 0.13
+     },
+     "craft": "kitefoil"
+    },
+    {
+     "speed_ms": 4.0,
+     "percentiles": {
+      "p50": 1.286,
+      "p90": 1.3,
+      "p99": 1.317,
+      "mean": 1.289
+     },
+     "split": {
+      "graph_ms": 1.099,
+      "inputs_ms": 0.037,
+      "other_ms": 0.286,
+      "overlap_ms": 0.134
+     },
+     "craft": "kitefoil"
+    },
+    {
+     "speed_ms": 4.0,
+     "percentiles": {
+      "p50": 1.287,
+      "p90": 1.3,
+      "p99": 1.313,
+      "mean": 1.29
+     },
+     "split": {
+      "graph_ms": 1.098,
+      "inputs_ms": 0.037,
+      "other_ms": 0.284,
+      "overlap_ms": 0.13
+     },
+     "craft": "kitefoil"
+    }
+   ],
+   "after_p50_median": 1.286,
+   "change_of_p50": -0.3422
+  }
+ },
+ "levers_in_order": [
+  {
+   "lever": "K1 wake sum by segment, exact (flag per sum, 32 points in a warp)",
+   "commit": "1edc2fa",
+   "files": [
+    "k1-exact-pair-run1.json",
+    "k1-exact-pair-run2.json"
+   ],
+   "note": "judged against 4.137 ms (32 points in a warp alone, k1-ring-points-warp-only-run1.json)",
+   "minipoc_6_p50": [
+    3.921,
+    3.941
+   ],
+   "boat_p50": [
+    1.921,
+    1.936
+   ],
+   "kitefoil_p50": [
+    1.837
+   ]
+  },
+  {
+   "lever": "K2 live rows only",
+   "commit": "056e669",
+   "files": [
+    "k2-run1.json",
+    "k2-run2.json"
+   ],
+   "note": "8 m/s p50 3.192 / 3.196 ms",
+   "minipoc_6_p50": [
+    3.663,
+    3.665
+   ],
+   "boat_p50": [
+    1.786,
+    1.784
+   ]
+  },
+  {
+   "lever": "K3 active free nodes only",
+   "commit": "465f696",
+   "files": [
+    "k3-run1.json",
+    "k3-run2.json"
+   ],
+   "note": "1267 of 12012 nodes active at 6 m/s",
+   "minipoc_6_p50": [
+    3.236,
+    3.227
+   ],
+   "boat_p50": [
+    1.65,
+    1.641
+   ]
+  },
+  {
+   "lever": "H2 pinned packed inputs and output",
+   "commit": "f516416",
+   "files": [
+    "h2-run1.json",
+    "h2-run2.json"
+   ],
+   "note": "inputs 0.27 -> 0.12 ms",
+   "minipoc_6_p50": [
+    3.05,
+    3.055
+   ],
+   "boat_p50": [
+    1.471,
+    1.476
+   ]
+  },
+  {
+   "lever": "H1 split step start/finish, host work during the graph",
+   "commit": "346e555",
+   "files": [
+    "h1-run1.json",
+    "h1-run2.json"
+   ],
+   "note": "overlap 0.474 / 0.467 ms by hand (these files have no overlap_ms)",
+   "minipoc_6_p50": [
+    2.597,
+    2.606
+   ],
+   "boat_p50": [
+    1.352,
+    1.357
+   ],
+   "kitefoil_p50": [
+    1.332,
+    1.332
+   ]
+  },
+  {
+   "lever": "H3 cheaper host arithmetic (base of H3, two runs)",
+   "commit": "2c90e53",
+   "files": [
+    "h3-base1.json",
+    "h3-base2.json"
+   ],
+   "note": "the tree before H3 on the day of H3",
+   "minipoc_6_p50": [
+    2.602,
+    2.607
+   ],
+   "boat_p50": [
+    1.356,
+    1.356
+   ],
+   "kitefoil_p50": [
+    1.331,
+    1.332
+   ]
+  },
+  {
+   "lever": "H3 cheaper host arithmetic",
+   "commit": "5c19ca9",
+   "files": [
+    "h3-a1.json",
+    "h3-a2.json"
+   ],
+   "note": "rotating_axes_term with no np.cross; FrameTree.motion_arrays caches the chains",
+   "minipoc_6_p50": [
+    2.53,
+    2.53
+   ],
+   "boat_p50": [
+    1.296,
+    1.295
+   ],
+   "kitefoil_p50": [
+    1.285,
+    1.283
+   ]
+  }
+ ],
+ "dropped_variants": [
+  {
+   "variant": "K1 full merge, inexact (no flag), 32 points in a warp",
+   "files": [
+    "k1-gather-points-warp-run1.json",
+    "k1-gather-points-warp-run2.json"
+   ],
+   "minipoc_6_p50": [
+    3.777,
+    3.791
+   ],
+   "boat_p50": [
+    1.872,
+    1.874
+   ],
+   "why": "not one line after a step with no shed: 4 band tests fail (force 0.136 against RUN_BAND 1e-4)"
+  },
+  {
+   "variant": "K1 trailing merge only, 32 points in a warp",
+   "files": [
+    "k1-trailing-only-run1.json"
+   ],
+   "minipoc_6_p50": [
+    4.426
+   ],
+   "boat_p50": [
+    2.117
+   ],
+   "why": "small gain; boat +6 % (above the 5 % limit)"
+  },
+  {
+   "variant": "32 points in a warp alone (sum by ring, no K1)",
+   "files": [
+    "k1-ring-points-warp-only-run1.json"
+   ],
+   "minipoc_6_p50": [
+    4.137
+   ],
+   "boat_p50": [
+    1.996
+   ],
+   "why": "the reference for K1-R3; K1 on top of it gains 0.20 ms"
+  },
+  {
+   "variant": "K1 full merge, launch order (size, CHUNKS)",
+   "files": [
+    "k1-full-merge-run1.json"
+   ],
+   "minipoc_6_p50": [
+    9.938
+   ],
+   "boat_p50": [
+    3.457
+   ],
+   "why": "divergent gathers in a warp: 2.2 times slower"
+  },
+  {
+   "variant": "K1 ring-major (shared sides skipped by flags), launch order",
+   "files": [
+    "k1-ring-major-run1.json"
+   ],
+   "minipoc_6_p50": [
+    5.061
+   ],
+   "boat_p50": [
+    2.092
+   ],
+   "why": "slower than before"
+  },
+  {
+   "variant": "K1 exact v1 (separate flag array)",
+   "files": [
+    "k1-exact-run1.json",
+    "k1-exact-run2.json"
+   ],
+   "minipoc_6_p50": [
+    4.034,
+    4.029
+   ],
+   "boat_p50": [
+    1.958,
+    1.964
+   ],
+   "why": "0.1 ms slower than the flag packed in `pair`"
+  },
+  {
+   "variant": "K1 exact v2 (one call of segment in the loop)",
+   "files": [
+    "k1-exact-onecall-run1.json"
+   ],
+   "minipoc_6_p50": [
+    3.993
+   ],
+   "boat_p50": [
+    1.95
+   ],
+   "why": "slower than the flag packed in `pair`"
+  }
+ ],
+ "note_on_commits": "the commit of a lever file is the tree that the lever changed: each lever was measured on the tree before its commit",
+ "accuracy": {
+  "warp_captive_at_NU": {
+   "how": "Warp captive solve of each baseline craft at record.NU, no angles, base 8159653 against head 9b9817d (t9/captive_warp.py); relative to max |old| of each array",
+   "crafts": {
+    "reference_boat": {
+     "max_rel": 1.3080416504006238e-07,
+     "key": "reference_boat/elevator/strip_force_n",
+     "max_abs": 3.159046173095703e-06,
+     "differ": 8,
+     "arrays": 17
+    },
+    "small_reference_boat": {
+     "max_rel": 2.890094058111121e-07,
+     "key": "small_reference_boat/elevator/wrench_body",
+     "max_abs": 1.9073486328125e-06,
+     "differ": 9,
+     "arrays": 17
+    },
+    "user_boat": {
+     "max_rel": 9.687502482422511e-08,
+     "key": "user_boat/elevator/strip_force_n",
+     "max_abs": 9.417533874511719e-06,
+     "differ": 9,
+     "arrays": 18
+    },
+    "tee": {
+     "max_rel": 7.796719561431406e-08,
+     "key": "tee/strut/strip_force_n",
+     "max_abs": 1.9073486328125e-06,
+     "differ": 5,
+     "arrays": 9
+    },
+    "tip_plates": {
+     "max_rel": 7.777148606455515e-08,
+     "key": "tip_plates/wing/strip_force_n",
+     "max_abs": 9.5367431640625e-07,
+     "differ": 7,
+     "arrays": 13
+    },
+    "two_masses": {
+     "max_rel": 4.2232543330251595e-09,
+     "key": "two_masses/rudder_stbd/strip_force_n",
+     "max_abs": 1.1920928955078125e-07,
+     "differ": 5,
+     "arrays": 9
+    },
+    "twin_elevators": {
+     "max_rel": 1.1829183281247468e-07,
+     "key": "twin_elevators/rudder_port/strip_force_n",
+     "max_abs": 2.7418136596679688e-06,
+     "differ": 9,
+     "arrays": 17
+    },
+    "saved_minipoc": {
+     "max_rel": 1.289961724255718e-07,
+     "key": "saved_minipoc/elevator_stbd/wrench_body",
+     "max_abs": 8.58306884765625e-06,
+     "differ": 15,
+     "arrays": 31
+    },
+    "saved_kitefoil": {
+     "max_rel": 3.666471903679143e-08,
+     "key": "saved_kitefoil/stabiliser/strip_force_n",
+     "max_abs": 9.5367431640625e-07,
+     "differ": 7,
+     "arrays": 14
+    },
+    "file_minipoc_gomboc": {
+     "max_rel": 1.3398542252001525e-07,
+     "key": "file_minipoc_gomboc/front_strut_port/strip_force_n",
+     "max_abs": 8.79727303981781e-06,
+     "differ": 15,
+     "arrays": 31
+    },
+    "file_kitefoil": {
+     "max_rel": 2.8546713055638704e-08,
+     "key": "file_kitefoil/stabiliser/strip_force_n",
+     "max_abs": 3.214925527572632e-06,
+     "differ": 7,
+     "arrays": 14
+    },
+    "rectangular": {
+     "max_rel": 6.776265074479284e-09,
+     "key": "rectangular/wing/strip_force_n",
+     "max_abs": 2.384185791015625e-07,
+     "differ": 3,
+     "arrays": 5
+    },
+    "elliptic": {
+     "max_rel": 1.86307979192171e-09,
+     "key": "elliptic/wing/strip_force_n",
+     "max_abs": 2.682209014892578e-07,
+     "differ": 3,
+     "arrays": 5
+    },
+    "hard_part": {
+     "max_rel": 7.132171621445726e-08,
+     "key": "hard_part/mast/strip_force_n",
+     "max_abs": 1.52587890625e-05,
+     "differ": 5,
+     "arrays": 9
+    },
+    "mass_on_joint": {
+     "max_rel": 1.3080416504006238e-07,
+     "key": "mass_on_joint/elevator/strip_force_n",
+     "max_abs": 3.159046173095703e-06,
+     "differ": 8,
+     "arrays": 17
+    },
+    "tilted_propeller": {
+     "max_rel": 3.703420597773563e-09,
+     "key": "tilted_propeller/mast/strip_force_n",
+     "max_abs": 5.960464477539063e-08,
+     "differ": 3,
+     "arrays": 5
+    }
+   }
+  },
+  "boat_flight_2000_steps": {
+   "steps": 2000,
+   "time_equal": true,
+   "roll": {
+    "max_abs_rad": 8.848816423850069e-08,
+    "max_abs_deg": 5.069998347726552e-06,
+    "at_s": 0.35000000000000003,
+    "range_deg": 0.0838694482007109
+   },
+   "pitch": {
+    "max_abs_rad": 5.776735238424702e-08,
+    "max_abs_deg": 3.3098254852623474e-06,
+    "at_s": 0.72,
+    "range_deg": 1.4483223514016563
+   }
+  },
+  "baseline": {
+   "how": "tests.baseline.record on the base tree (--add --dry-run: 0 changed) and the final tree (--change sim/warp); npz of the keys below sim and captive; t9/compare_baseline.py (relative to max |old| of the key) and t9/grouped.py (relative to the largest old value of the group: same craft and family, step, part and scalar name set to *; eigenvalues sorted)",
+   "changed_keys": 1142,
+   "changed_by_craft": {
+    "file_minipoc_gomboc": 24,
+    "mass_on_joint": 189,
+    "reference_boat": 24,
+    "saved_kitefoil": 154,
+    "saved_minipoc": 579,
+    "user_boat": 172
+   },
+   "per_key": {
+    "sim/warp/advance": {
+     "count": 627,
+     "max_abs": 0.0003662109375,
+     "max_abs_key": "mass_on_joint/sim/warp/advance/step2/loads/front_foil/wrench_body",
+     "max_rel": 32.834079868079364,
+     "max_rel_key": "mass_on_joint/sim/warp/advance/step1/joint_load/yaw/flow_nm",
+     "crafts": [
+      "mass_on_joint",
+      "saved_kitefoil",
+      "saved_minipoc",
+      "user_boat"
+     ]
+    },
+    "sim/warp/jacobian": {
+     "count": 12,
+     "max_abs": 0.10270355348818683,
+     "max_abs_key": "saved_minipoc/sim/warp/jacobian/spread",
+     "max_rel": 1.0996084202867578,
+     "max_rel_key": "saved_minipoc/sim/warp/jacobian/spread",
+     "crafts": [
+      "mass_on_joint",
+      "reference_boat",
+      "saved_minipoc",
+      "user_boat"
+     ]
+    },
+    "sim/warp/linear": {
+     "count": 12,
+     "max_abs": 9.608917804980917,
+     "max_abs_key": "saved_minipoc/sim/warp/linear/eigenvalues",
+     "max_rel": 0.2519351940940825,
+     "max_rel_key": "saved_minipoc/sim/warp/linear/eigenvalues",
+     "crafts": [
+      "mass_on_joint",
+      "reference_boat",
+      "saved_minipoc",
+      "user_boat"
+     ]
+    },
+    "sim/warp/trim": {
+     "count": 120,
+     "max_abs": 0.0003117969110313368,
+     "max_abs_key": "mass_on_joint/sim/warp/trim/row/force_z",
+     "max_rel": 12.90414613779032,
+     "max_rel_key": "mass_on_joint/sim/warp/trim/row/force_y",
+     "crafts": [
+      "file_minipoc_gomboc",
+      "mass_on_joint",
+      "reference_boat",
+      "saved_kitefoil",
+      "saved_minipoc",
+      "user_boat"
+     ]
+    },
+    "sim/warp/viscous": {
+     "count": 371,
+     "max_abs": 0.00054931640625,
+     "max_abs_key": "saved_minipoc/sim/warp/viscous/advance/step3/loads/front_foil/wrench_body",
+     "max_rel": 0.18426309559970425,
+     "max_rel_key": "saved_minipoc/sim/warp/viscous/trim/row/force_z",
+     "crafts": [
+      "saved_minipoc"
+     ]
+    }
+   },
+   "per_group": {
+    "sim/warp/trim": {
+     "count": 120,
+     "ints": [
+      "reference_boat:sim/warp/trim/steps:325->324",
+      "user_boat:sim/warp/trim/steps:290->289",
+      "saved_minipoc:sim/warp/trim/steps:327->326",
+      "saved_kitefoil:sim/warp/trim/steps:282->279",
+      "file_minipoc_gomboc:sim/warp/trim/steps:325->326",
+      "mass_on_joint:sim/warp/trim/steps:323->325"
+     ],
+     "abs": [
+      0.0003117969110313368,
+      "mass_on_joint:sim/warp/trim/row/force_z"
+     ],
+     "rel_key": [
+      12.90414613779032,
+      "mass_on_joint:sim/warp/trim/row/force_y"
+     ],
+     "rel_group": [
+      0.008151804220461651,
+      "saved_minipoc:sim/warp/trim/row/moment_y"
+     ],
+     "rel_group_no_rows_spread": [
+      1.2935135619436768e-06,
+      "mass_on_joint:sim/warp/trim/straight_wake/command/rake"
+     ]
+    },
+    "sim/warp/jacobian": {
+     "count": 12,
+     "ints": [
+      "reference_boat:sim/warp/jacobian/steps:4554->4552",
+      "user_boat:sim/warp/jacobian/steps:4383->4379",
+      "saved_minipoc:sim/warp/jacobian/steps:5992->5985",
+      "mass_on_joint:sim/warp/jacobian/steps:4550->4536"
+     ],
+     "abs": [
+      0.10270355348818683,
+      "saved_minipoc:sim/warp/jacobian/spread"
+     ],
+     "rel_key": [
+      1.0996084202867578,
+      "saved_minipoc:sim/warp/jacobian/spread"
+     ],
+     "rel_group": [
+      1.0996084202867578,
+      "saved_minipoc:sim/warp/jacobian/spread"
+     ],
+     "rel_group_no_rows_spread": [
+      2.7489760263362675e-05,
+      "saved_minipoc:sim/warp/jacobian/matrix"
+     ]
+    },
+    "sim/warp/linear": {
+     "count": 12,
+     "ints": [],
+     "abs": [
+      0.0013125781876297538,
+      "saved_minipoc:sim/warp/linear/b"
+     ],
+     "rel_key": [
+      1.95581015000194e-05,
+      "user_boat:sim/warp/linear/b"
+     ],
+     "rel_group": [
+      1.95581015000194e-05,
+      "user_boat:sim/warp/linear/b"
+     ],
+     "rel_group_no_rows_spread": [
+      1.95581015000194e-05,
+      "user_boat:sim/warp/linear/b"
+     ]
+    },
+    "sim/warp/advance": {
+     "count": 627,
+     "ints": [],
+     "abs": [
+      0.0003662109375,
+      "mass_on_joint:sim/warp/advance/step2/loads/front_foil/wrench_body"
+     ],
+     "rel_key": [
+      32.834079868079364,
+      "mass_on_joint:sim/warp/advance/step1/joint_load/yaw/flow_nm"
+     ],
+     "rel_group": [
+      5.312572443600379e-05,
+      "user_boat:sim/warp/advance/step1/joint_load/pitch/flow_nm"
+     ],
+     "rel_group_no_rows_spread": [
+      5.312572443600379e-05,
+      "user_boat:sim/warp/advance/step1/joint_load/pitch/flow_nm"
+     ]
+    },
+    "sim/warp/viscous": {
+     "count": 371,
+     "ints": [
+      "saved_minipoc:sim/warp/viscous/trim/steps:325->329"
+     ],
+     "abs": [
+      0.00054931640625,
+      "saved_minipoc:sim/warp/viscous/advance/step3/loads/front_foil/wrench_body"
+     ],
+     "rel_key": [
+      0.18426309559970425,
+      "saved_minipoc:sim/warp/viscous/trim/row/force_z"
+     ],
+     "rel_group": [
+      0.07646402656607,
+      "saved_minipoc:sim/warp/viscous/trim/row/force_z"
+     ],
+     "rel_group_no_rows_spread": [
+      1.3145831064906099e-05,
+      "saved_minipoc:sim/warp/viscous/advance/step3/acceleration/heave"
+     ]
+    }
+   },
+   "base_run_vs_file": {
+    "reference_boat": {
+     "compared": 749,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "small_reference_boat": {
+     "compared": 104,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "user_boat": {
+     "compared": 557,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "tee": {
+     "compared": 40,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "tip_plates": {
+     "compared": 41,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "two_masses": {
+     "compared": 186,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "twin_elevators": {
+     "compared": 234,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "saved_minipoc": {
+     "compared": 1450,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "saved_kitefoil": {
+     "compared": 411,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "file_minipoc_gomboc": {
+     "compared": 251,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "file_kitefoil": {
+     "compared": 86,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "rectangular": {
+     "compared": 39,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "elliptic": {
+     "compared": 39,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "hard_part": {
+     "compared": 83,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "mass_on_joint": {
+     "compared": 512,
+     "differ": 0,
+     "not_in_run": 0
+    },
+    "tilted_propeller": {
+     "compared": 100,
+     "differ": 0,
+     "not_in_run": 0
+    }
+   },
+   "int_changes": [
+    "file_minipoc_gomboc: changed int64 key sim/warp/trim/steps: array(325) -> array(326)",
+    "mass_on_joint: changed int64 key sim/warp/jacobian/steps: array(4550) -> array(4536)",
+    "mass_on_joint: changed int64 key sim/warp/trim/steps: array(323) -> array(325)",
+    "reference_boat: changed int64 key sim/warp/jacobian/steps: array(4554) -> array(4552)",
+    "reference_boat: changed int64 key sim/warp/trim/steps: array(325) -> array(324)",
+    "saved_kitefoil: changed int64 key sim/warp/trim/steps: array(282) -> array(279)",
+    "saved_minipoc: changed int64 key sim/warp/jacobian/steps: array(5992) -> array(5985)",
+    "saved_minipoc: changed int64 key sim/warp/trim/steps: array(327) -> array(326)",
+    "saved_minipoc: changed int64 key sim/warp/viscous/trim/steps: array(325) -> array(329)",
+    "user_boat: changed int64 key sim/warp/jacobian/steps: array(4383) -> array(4379)",
+    "user_boat: changed int64 key sim/warp/trim/steps: array(290) -> array(289)"
+   ]
+  }
+ }
+}

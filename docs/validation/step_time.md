@@ -1,0 +1,200 @@
+# The step time of the MiniPOC: under 4 ms
+
+Design: `docs/superpowers/specs/2026-12-07-step-time-design.md` (approved by Denis on
+2026-12-07). Branch `step-time`, base 8159653, final tree 9b9817d. The numbers are in
+`step_time.json` and in the files that it names.
+
+## The results in short
+
+1. **The gate holds.** The median of `sim.advance` of the MiniPOC craft file at 6 m/s is
+   2.534, 2.536 and 2.541 ms in three runs on the final tree. The gate is 4 ms. Before, it was
+   4.529 ms.
+2. **The boat and the kitefoil are faster.** Boat: 1.997 to 1.296 - 1.298 ms (-35 %). Kitefoil:
+   1.955 to 1.286 - 1.287 ms (-34 %). The limit was +5 %.
+3. **The model did not change.** Only the last bits of the Warp results changed. The largest
+   relative change of a Warp captive load is 2.89e-07 (small_reference_boat). In the boat flight
+   with the controller (2000 steps) the roll and the pitch move by 5.1e-06 deg and 3.3e-06 deg
+   at most.
+4. **The baseline.** A ruled change (route a) wrote 1142 frozen keys below `sim/warp` again, of 6
+   crafts. The largest relative change is 5.3e-05 of its group (a joint load). No other key
+   changed.
+
+## The run
+
+`scripts/measure_step.py --store <kept tables> --out <file> --craft minipoc boat kitefoil
+--speeds 6 4.5 8`: 1000 steps after 100 warm steps, from the trim, with the six body
+velocities held, so that each step is at the trim flow. The MiniPOC is the craft file
+`vessels/minipoc/minipoc.py` with its kept drag tables. The boat is the craft of
+`tests/trim_craft.boat_craft` at 6 m/s; the kitefoil is `tests/data/crafts/kitefoil_typed` at
+4 m/s. Machine: NVIDIA GeForce RTX 5060 Ti, Warp 1.19.0, 24 logical CPUs. Each run was under a
+memory cap of 8 GB (`systemd-run --user --scope`), one run at a time.
+
+- Before: `before.json`, commit 8159653 plus the script only (8e156f4), load average 1.63.
+- After: `gate-run1.json`, `gate-run2.json`, `gate-run3.json`, commit 9b9817d, load average
+  1.20, 1.20 and 1.20.
+
+The files are in `~/claude-scratch/2026-12-07/step-time/`.
+
+## Before and after (ms)
+
+| Case | Before p50 | After p50 (3 runs) | Before p99 | After p99 (3 runs) |
+|---|---|---|---|---|
+| MiniPOC 6 m/s (gate) | 4.529 | 2.534 / 2.536 / 2.541 | 5.076 | 2.587 / 2.673 / 2.733 |
+| MiniPOC 4.5 m/s | 4.910 | 3.041 / 3.045 / 3.043 | 5.531 | 3.106 / 3.162 / 3.163 |
+| MiniPOC 8 m/s | 4.237 | 2.206 / 2.213 / 2.211 | 4.819 | 2.254 / 2.287 / 2.310 |
+| Boat 6 m/s | 1.997 | 1.296 / 1.298 / 1.298 | 2.402 | 1.379 / 1.319 / 1.326 |
+| Kitefoil 4 m/s | 1.955 | 1.286 / 1.286 / 1.287 | 2.114 | 1.351 / 1.317 / 1.313 |
+
+The 99th percentile and the speeds 4.5 and 8 m/s are recorded, not gated.
+
+## The split (ms, run 1)
+
+The split pass times the parts of a step one after the other, with a synchronize after the
+graph. "Graph" is the captured graph on the GPU. "Inputs" is the write of the inputs. "Other" is
+the other host work. "Overlap" is the serial total minus the timed mean: the host work that now
+runs while the GPU runs (H1). It is an upper estimate, because the split pass adds a synchronize
+and timers.
+
+| Case | Graph before | Graph after | Inputs before | Inputs after | Other before | Other after | Overlap after |
+|---|---|---|---|---|---|---|---|
+| MiniPOC 6 m/s | 3.358 | 2.063 | 0.289 | 0.099 | 1.031 | 0.865 | 0.492 |
+| MiniPOC 4.5 m/s | 3.728 | 2.562 | 0.277 | 0.099 | 0.964 | 0.856 | 0.473 |
+| MiniPOC 8 m/s | 3.075 | 1.739 | 0.274 | 0.098 | 0.963 | 0.847 | 0.475 |
+| Boat 6 m/s | 1.407 | 1.061 | 0.227 | 0.070 | 0.399 | 0.304 | 0.135 |
+| Kitefoil 4 m/s | 1.449 | 1.100 | 0.186 | 0.037 | 0.384 | 0.282 | 0.130 |
+
+## The kept levers, in their order (p50, ms, two runs each)
+
+Each lever was measured on its tree before its commit. So the commit in a file is the commit
+before the lever.
+
+| Lever | Commit | MiniPOC 6 m/s | Boat | Kitefoil |
+|---|---|---|---|---|
+| Before | 8159653 (+ script) | 4.529 | 1.997 | 1.955 |
+| K1: the wake sum by segment, exact (a "one line" flag for each sum, 32 points in a warp) | 1edc2fa | 3.921 / 3.941 | 1.921 / 1.936 | 1.837 |
+| K2: live rows only | 056e669 | 3.663 / 3.665 | 1.786 / 1.784 | - |
+| K3: active free nodes only (1267 of 12012 at 6 m/s) | 465f696 | 3.236 / 3.227 | 1.650 / 1.641 | - |
+| H2: one pinned input buffer and one pinned output buffer | f516416 | 3.050 / 3.055 | 1.471 / 1.476 | - |
+| H1: the step in two halves (`start`, `finish`), host work while the GPU runs | 346e555 | 2.597 / 2.606 | 1.352 / 1.357 | 1.332 / 1.332 |
+| H3: cheaper host arithmetic (base of H3 on its day: 2.602 / 2.607, 1.356 / 1.356, 1.331 / 1.332) | 5c19ca9 | 2.530 / 2.530 | 1.296 / 1.295 | 1.285 / 1.283 |
+| Gate, final tree | 9b9817d | 2.534 / 2.536 / 2.541 | 1.296 / 1.298 / 1.298 | 1.286 / 1.286 / 1.287 |
+
+- K1 is judged against "32 points in a warp alone" (4.137 ms, ruling K1-R3): a gain of 0.20 ms
+  against a spread of 0.02 ms.
+- K2 at 8 m/s: 3.192 / 3.196 ms (4.237 before).
+- K3 gains 0.43 ms; before K3 each inactive node wrote zeros into 128 partial sums in two sums.
+- H2: the inputs go from 0.27 to 0.12 ms.
+- H1: 0.474 / 0.467 ms of host work runs during the graph (by hand: the files of H1 have no
+  `overlap_ms`; they carry the commit 3496203, the tree before the H1 commit).
+- H3: `body.rotating_axes_term` with no `np.cross`, and `FrameTree.motion_arrays` makes the
+  constants of each frame chain one time. A gain of 0.072 ms against a spread of 0.005 ms.
+- The bits did not change with K2, K3, H2, H1 and H3 (20 MiniPOC steps, 440 arrays, each against
+  the tree before; the "after" file of H2 was made on the tree just before its commit, which
+  added type and text changes only). Only K1 changes the last bits.
+
+## The variants of K1 that were dropped (p50, ms)
+
+| Variant | MiniPOC 6 m/s | Boat | Why dropped |
+|---|---|---|---|
+| Full merge, not exact (no flag), 32 points in a warp | 3.777 / 3.791 | 1.872 / 1.874 | After a step with no shed, side 2 of row 0 and side 0 of row 1 are two lines: 4 band tests fail (force 0.136 against `RUN_BAND` 1e-4) |
+| Trailing merge only, 32 points in a warp | 4.426 | 2.117 | Small gain; the boat is 6 % slower than before |
+| 32 points in a warp alone (sum by ring, no K1) | 4.137 | 1.996 | The reference of K1; K1 on top of it is 0.20 ms faster |
+| Full merge, launch order of `launch_induced` | 9.938 | 3.457 | The gathers of the table diverge in a warp: 2.2 times slower |
+| Ring-major order, shared sides skipped by flags | 5.061 | 2.092 | Slower than before |
+| Exact, v1: a separate flag array | 4.034 / 4.029 | 1.958 / 1.964 | 0.1 ms slower than the flag packed in `pair` |
+| Exact, v2: one call of `segment` in the loop | 3.993 | 1.950 | Slower than the flag packed in `pair` |
+
+## The old and the new Warp engine
+
+### The captive loads of each craft
+
+A Warp captive solve of each of the 16 crafts of the baseline, at `NU` = (6.0, 0.3, 0.2, 0.02,
+0.03, 0.04) (u, v, w m/s; p, q, r rad/s), no angles, on the base tree (8159653) and on the final
+tree (9b9817d). The arrays: the total wrench and, for each part, `wrench_body`,
+`strip_force_n`, `viscous_wrench_body` and `strip_drag_n`. The relative change is the largest
+absolute change of an array divided by the largest absolute value of its old array. (The
+captive keys of the baseline are solves of the reference engine, so they cannot show this.)
+
+| Craft | Arrays | Arrays that differ | Largest relative change | In | Largest absolute change |
+|---|---|---|---|---|---|
+| reference_boat | 17 | 8 | 1.31e-07 | elevator/strip_force_n | 3.16e-06 |
+| small_reference_boat | 17 | 9 | 2.89e-07 | elevator/wrench_body | 1.91e-06 |
+| user_boat | 18 | 9 | 9.69e-08 | elevator/strip_force_n | 9.42e-06 |
+| tee | 9 | 5 | 7.80e-08 | strut/strip_force_n | 1.91e-06 |
+| tip_plates | 13 | 7 | 7.78e-08 | wing/strip_force_n | 9.54e-07 |
+| two_masses | 9 | 5 | 4.22e-09 | rudder_stbd/strip_force_n | 1.19e-07 |
+| twin_elevators | 17 | 9 | 1.18e-07 | rudder_port/strip_force_n | 2.74e-06 |
+| saved_minipoc | 31 | 15 | 1.29e-07 | elevator_stbd/wrench_body | 8.58e-06 |
+| saved_kitefoil | 14 | 7 | 3.67e-08 | stabiliser/strip_force_n | 9.54e-07 |
+| file_minipoc_gomboc | 31 | 15 | 1.34e-07 | front_strut_port/strip_force_n | 8.80e-06 |
+| file_kitefoil | 14 | 7 | 2.85e-08 | stabiliser/strip_force_n | 3.21e-06 |
+| rectangular | 5 | 3 | 6.78e-09 | wing/strip_force_n | 2.38e-07 |
+| elliptic | 5 | 3 | 1.86e-09 | wing/strip_force_n | 2.68e-07 |
+| hard_part | 9 | 5 | 7.13e-08 | mast/strip_force_n | 1.53e-05 |
+| mass_on_joint | 17 | 8 | 1.31e-07 | elevator/strip_force_n | 3.16e-06 |
+| tilted_propeller | 5 | 3 | 3.70e-09 | mast/strip_force_n | 5.96e-08 |
+
+The largest relative change of all: 2.89e-07 (small_reference_boat, `elevator/wrench_body`).
+The units of the absolute change are N and N m. Each change is at the level of fp32 round-off.
+
+### The boat flight with the controller
+
+`tests/sim/test_flight_control.py::test_the_flight_with_a_simple_controller` (2000 steps of
+5 ms, a step of +0.5 deg of the pitch reference at 0.5 s and a roll-rate kick of 0.02 rad/s), on
+the two trees. The series were taken by a pytest plugin that wraps `_fly`. Both runs pass.
+
+| Quantity | Largest difference | At | Largest value in the flight |
+|---|---|---|---|
+| Roll | 5.07e-06 deg (8.85e-08 rad) | t = 0.350 s | 0.0839 deg |
+| Pitch | 3.31e-06 deg (5.78e-08 rad) | t = 0.720 s | 1.4483 deg |
+
+### The baseline (`tests/baseline/typed_crafts.json`)
+
+The recorder ran three times (`pixi run python -m tests.baseline.record`, under the memory cap,
+about 5 min each): on the base tree with `--add --dry-run` (all keys: changed 0, new 0, gone 0;
+4882 keys below `sim` and `captive` compared, 0 differ), on the final tree with
+`--change sim/warp --dry-run`, and then with `--change sim/warp` and the ruling (`rulings.md`,
+section of 2026-12-08). Both runs wrote npz files of the keys below `sim` and `captive`, for the
+numbers below.
+
+- **Changed: 1142 keys, all below `sim/warp`, of 6 crafts** (file_minipoc_gomboc 24,
+  mass_on_joint 189, reference_boat 24, saved_kitefoil 154, saved_minipoc 579, user_boat 172).
+  Outside `sim/warp`: changed 0, new 0, gone 0. So no key of the reference engine, of the mesh or
+  of the layout changed (H3 kept the bits).
+- **The relative change of a key** is the largest absolute change divided by the largest old
+  value of its group: the same craft and family, with the step, the part and the name of a
+  scalar set to "any" (for example all part wrenches of all steps of one march). A change
+  relative to the key itself is not useful for values near 0.
+
+| Family | Keys | Largest relative change (of its group) | Key | Largest absolute change |
+|---|---|---|---|---|
+| `sim/warp/trim` | 120 | 1.3e-06 | mass_on_joint `straight_wake/command/rake` | 3.1e-04 N (`row/force_z`, a residual) |
+| `sim/warp/jacobian` | 12 | 2.7e-05 (`matrix`) | saved_minipoc `matrix` | 0.089 (`matrix`, largest entry 3220) |
+| `sim/warp/linear` | 12 | 2.0e-05 | user_boat `b` | 1.3e-03 (saved_minipoc `b`); eigenvalues (sorted) 1.3e-04 1/s |
+| `sim/warp/advance` | 627 | 5.3e-05 | user_boat `step1/joint_load/pitch/flow_nm` | 3.7e-04 N (mass_on_joint `step2/loads/front_foil/wrench_body`) |
+| `sim/warp/viscous` | 371 | 1.3e-05 | saved_minipoc `advance/step3/acceleration/heave` | 5.5e-04 N (saved_minipoc `advance/step3/loads/front_foil/wrench_body`) |
+
+- **The trim values.** Pitch, joint angles, shaft speeds and body velocities of the six Warp trims
+  change by 1.2e-08 rad at most (pitch), 3.5e-08 rad (rake), 2.4e-06 rev/s (shaft) and
+  7.4e-08 m/s (heave).
+- **Values near 0.** The lateral loads and motions of a symmetric craft and the residual rows of
+  a converged trim can change by more than their own size. Examples: the yaw joint load of
+  mass_on_joint after step 1 changes by 3.2e-07 N m (largest old value 9.7e-09 N m); the residual row `force_z` of its
+  trim changes by 3.1e-04 N (old value 4.1e-04 N).
+- **The spread of the Jacobian** (the matrix at the step `h` minus the matrix at `2 h`, a
+  measure of the error of the finite difference) changes by up to 1.1 times its largest value
+  (saved_minipoc: largest old value 0.093, largest change 0.10).
+- **Integers.** The step counts of the settle rule move: the trims by -3 to +4 steps (of 279 to
+  329), the Jacobians by -2 to -14 steps (of 4379 to 5992). A last-bit change moves the step
+  where the settle test passes.
+- The eigenvalues of the linear models, sorted, change by 1.3e-04 1/s at most; the largest is
+  38.1 1/s. The unstable poles stay (for example saved_minipoc +0.3032 and +0.6665 1/s).
+
+## Scripts
+
+In `~/claude-scratch/2026-12-07/step-time/t9/`: `captive_warp.py` (the Warp captive loads of one
+tree), `flightdump.py` (the pytest plugin of the flight), `compare_small.py` (these two
+compares), `compare_baseline.py` (the compare of the baseline records, relative to each key),
+`grouped.py` (relative to the group), `lin.py` (trim, Jacobian and linear keys, eigenvalues
+sorted), `top_changes.py` (the largest changes by key), `make_record.py` (`step_time.json`).
+The npz records of the baseline are in `~/claude-scratch/2026-12-07/step-time/rec/`.
