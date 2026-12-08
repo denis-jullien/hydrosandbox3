@@ -28,7 +28,7 @@ a small angle (design 19.29).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import ClassVar, NamedTuple
+from typing import ClassVar, Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -147,7 +147,12 @@ class DragCheck:
 
     - `"stall"`: the lift coefficient of a strip is outside the range of its table. The lift
       of the lattice has no stall: the lattice lift goes on, and only the drag is limited.
-    - `"reynolds"`: the Reynolds number of a strip is outside the axis of its table.
+      With the lift factors (part A, `lift` not `"lattice"`) the line says that the lift
+      factors have no stall.
+    - `"reynolds"`: the Reynolds number of a strip is outside the axis of its table. With the
+      lift factors the line says that the factors take their value at the limit too: part A
+      reads them with the same Reynolds number and the same tables (lift-corrections design
+      6.2, no new line).
     - `"flap"`: the flap angle of a strip is outside the axis of its table. A strip with no
       flap reads its table at flap angle 0. When that table has a hinge (the strip of a flapped
       foil outside its flap, or a part with no flap whose section has only a hinged table:
@@ -171,9 +176,14 @@ class DragCheck:
     """The margin of the short test, in units of the lift coefficient: it is far above the
     round-off of the mean of the ranges (about 1e-16)."""
 
-    def __init__(self, lay: Layout, tables: StripTables) -> None:
+    def __init__(
+        self, lay: Layout, tables: StripTables, *, lift: Literal["lattice", "factors", "coupled"]
+    ) -> None:
+        """`lift`: `Solve.lift`, the lift setting of the solve. It changes the text of the
+        lines only."""
         self._layout = lay
         self._tables = tables
+        self._factors = lift != "lattice"
         self._local = np.empty(len(lay.strip_part), dtype=np.int64)
         for index in range(len(lay.part_names)):
             rows = np.flatnonzero(lay.strip_part == index)
@@ -247,22 +257,28 @@ class DragCheck:
                 ))
         return tuple(events)
 
-    @staticmethod
-    def _text(event: DragEvent) -> str:
+    def _text(self, event: DragEvent) -> str:
         strips = ", ".join(str(n) for n in event.strips)
         where = f"{event.part}, strip {strips}" if len(event.strips) == 1 else (
             f"{event.part}, strips {strips}")
         if event.kind == "stall":
+            no_stall = (
+                "the lift factors have no stall" if self._factors
+                else "the lift of the lattice has no stall"
+            )
             return (
                 f"{where}: lift coefficient {event.value:.3g} is outside the range of the "
                 f"section table, limit {event.limit:.3g}; the drag takes its value at the limit; "
-                "the lift of the lattice has no stall"
+                f"{no_stall}"
             )
         if event.kind == "reynolds":
+            taken = (
+                "the drag and the lift factors take their value" if self._factors
+                else "the drag takes its value"
+            )
             return (
                 f"{where}: Reynolds number {10.0**event.value:.3g} is outside the axis of the "
-                f"section table, limit {10.0**event.limit:.3g}; the drag takes its value at the "
-                "limit"
+                f"section table, limit {10.0**event.limit:.3g}; {taken} at the limit"
             )
         return (
             f"{where}: flap angle {np.rad2deg(event.value):.3g} deg is outside the axis of the "
@@ -290,8 +306,7 @@ class DragCheck:
             for k in range(len(drag.strip_cl))
         )
 
-    @staticmethod
-    def march_lines(steps: Sequence[Sequence[DragEvent]]) -> tuple[str, ...]:
+    def march_lines(self, steps: Sequence[Sequence[DragEvent]]) -> tuple[str, ...]:
         """The health lines of a march from the events of each step (`steps`): one line
         `"steps <first> to <last>: ..."` (or `"step <n>: ..."`) for each run of consecutive
         steps with an event of one kind in one part at the same strips. The line gives the worst
@@ -313,7 +328,7 @@ class DragCheck:
         lines = []
         for first, last, event in done:
             said = f"step {first}" if first == last else f"steps {first} to {last}"
-            lines.append(f"{said}: {DragCheck._text(event)}")
+            lines.append(f"{said}: {self._text(event)}")
         return tuple(lines)
 
 

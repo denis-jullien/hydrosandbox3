@@ -11,7 +11,7 @@ not the recorder. Each function hides one thing that changes:
   (`plan/...`, `ids/plan`, `describe/mesh_plan/...`);
 - the saved project: `saved_project`, `saved_craft`, `saved_tables`;
 - the mesh and the build: `mesh`, `mesh_ids`, `plan_items`, `solver_layout`,
-  `layout_signals`, `build`, `captive`, `strip_tables_of`, `appendage_items`,
+  `layout_signals`, `build`, `captive`, `strip_tables_of`, `strip_lift_of`, `appendage_items`,
   `appendage_loads_of`, `lifting_parts`, `hard_points_of`;
 - the documents: `describe_document`, `points`;
 - the moved things (a servo or a shaft of today) by a neutral name, the old servo or shaft
@@ -70,6 +70,7 @@ from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.simulator import CaptiveSolve, captive_solve, largest_span_m
 from hydrosandbox.solver.drag_tables import StripTables, strip_tables
 from hydrosandbox.solver.layout import Layout, layout
+from hydrosandbox.solver.lift_tables import StripLift, strip_lift
 from tests.built_crafts import typed_project, typed_tables
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -280,10 +281,13 @@ def layout_signals(craft: Craft, lay: Layout) -> dict[str, tuple[str, ...]]:
 
 
 def captive(lay: Layout, nu: NDArray[np.float64], strips: StripTables | None = None,
-            angles: Mapping[Signal, float] | None = None) -> CaptiveSolve:
+            angles: Mapping[Signal, float] | None = None, lift: StripLift | None = None
+            ) -> CaptiveSolve:
     """One captive solve of the reference engine at the body velocity `nu` with the joint and
-    flap angles `angles` (None: zero angles), with the strip tables `strips` or none."""
-    options: dict[str, Any] = {} if strips is None else {"tables": strips}
+    flap angles `angles` (None: zero angles), with the strip tables `strips` or none, and the
+    lift tables `lift` (`strip_lift_of`, part A of the lift corrections) or none: the call of
+    `ReferenceEngine.captive`."""
+    options: dict[str, Any] = {} if strips is None else {"tables": strips, "lift": lift}
     given: Mapping[Signal, float] = {} if angles is None else angles
     solve = hs.Solve(dt_s=DT_S, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     return captive_solve(lay, solve, nu, given, largest_span_m(lay), **options)
@@ -306,6 +310,14 @@ def strip_tables_of(craft: Craft, lay: Layout, tables: Tables
                     ) -> tuple[StripTables, tuple[str, ...]]:
     """The strip tables of `craft` from the section tables `tables`, and their notes."""
     return strip_tables(craft, lay, viscous(tables))
+
+
+def strip_lift_of(craft: Craft, lay: Layout, tables: Tables, strips: StripTables
+                  ) -> StripLift | None:
+    """The lift tables of `craft` from the section tables `tables` and their strip tables
+    `strips`, with the lift setting of today (`Solve.lift` default, `"factors"`), as the
+    simulator makes them. The notes of the fit are not kept."""
+    return strip_lift(craft, lay, viscous(tables), strips)[0]
 
 
 def build(craft: Craft, made: hs.Mesh, solve: hs.Solve, engine: str = ENGINE

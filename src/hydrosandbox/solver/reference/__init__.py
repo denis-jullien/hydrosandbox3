@@ -9,7 +9,12 @@ must give the same values.
 | `geometry`     | `hydrosandbox.solver.layout.Layout.geometry`; `step.collocation_onset`  |
 | `assemble`     | `kernels.assemble`, with `ring_velocity`, `segment_velocity`            |
 | `assemble`     | the patch of a junction: `kernels.add_patch` (design 19.23, rule E)     |
-| `right_side`   | `step.right_side`, with `kernels.induced_velocity`                      |
+| `geometry`     | part A of the lift corrections (lift-corrections design 6.2):           |
+|                | `kernels.ring_lift` (`kernels.RingLift`) from                           |
+|                | `hydrosandbox.solver.lift_tables.read_factors`, with                    |
+|                | `FlowSettings.lift`                                                     |
+| `right_side`   | `step.right_side`, with `kernels.induced_velocity`; the kinematic part: |
+|                | `kernels.kinematic_normal` (also in `kernels.solve_steady`)             |
 | `solve`        | `kernels.solve_steady` (steady); `kernels.solve` (march)                |
 | `loads`        | `loads.loads`, with `kernels.induced_velocity`; the onset at the        |
 |                | segment middles (`loads.segment_middles`) is an array of the caller     |
@@ -47,12 +52,15 @@ from hydrosandbox.solver.reference.junction import SAME_POINT_M, JunctionWake, j
 from hydrosandbox.solver.reference.kernels import (
     CUTOFF,
     PAIRS_PER_CHUNK,
+    RingLift,
     add_patch,
     assemble,
     bound_core,
     induced_velocity,
+    kinematic_normal,
     march_wake_core,
     patch_core,
+    ring_lift,
     ring_velocity,
     segment_velocity,
     solve,
@@ -89,6 +97,7 @@ __all__ = [
     "Loads",
     "MarchInput",
     "MarchOutput",
+    "RingLift",
     "StepFault",
     "StepInput",
     "StepOutput",
@@ -101,12 +110,14 @@ __all__ = [
     "free_stream_force",
     "induced_velocity",
     "junction_wake",
+    "kinematic_normal",
     "loads",
     "march",
     "march_wake",
     "march_wake_core",
     "patch_core",
     "right_side",
+    "ring_lift",
     "ring_velocity",
     "section_drag",
     "segment_middles",

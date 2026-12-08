@@ -17,17 +17,27 @@ point (`point_core_m`): the radius of a pair is the smaller of the two. Design 1
 1 (no source): the core acts at the load points of the chordwise bound segments only. The point
 radius of a leading segment (its radius as a load point) is 0; its ring radius (as a source)
 does not change.
+
+Part A of the lift corrections (lift-corrections design 6.2): `ring_lift` makes the `RingLift`
+of a step, and `kinematic_normal` gives the kinematic part of the right side with it. The
+march step (`step.right_side`) and `solve_steady` use the same rule.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.errors import InvalidGeometry
-from hydrosandbox.solver.layout import Geometry
+from hydrosandbox.solver.layout import Geometry, Layout
 from hydrosandbox.solver.reference.junction import JunctionWake
 from hydrosandbox.solver.reference.wake import StepWake, check_point_part
+
+if TYPE_CHECKING:
+    from hydrosandbox.solver.lift_tables import StripFactors
 
 CUTOFF = 1e-12
 """A segment gives no velocity at a point whose distance to its line, over the segment length,
@@ -624,12 +634,15 @@ def solve_steady(
     wake: StepWake,
     *,
     point_part: ArrayLike | None = None,
+    lift: RingLift | None = None,
 ) -> NDArray[np.float64]:
     """gamma (R,) of the steady problem: each wake ring has the circulation of its
     trailing-edge ring (katz1991 §12.3, the steady trailing-edge condition, Eq. 12.19).
     `onset` (R, 3) is the fluid velocity relative to each collocation point without the
-    induced part. Uses `geometry.normals` in the matrix and `geometry.normals_kinematic`
-    on the right-hand side. `wake.corners` (S, 4, 3): one wake ring for each strip.
+    induced part. Uses `geometry.normals` in the matrix and, on the right-hand side,
+    `kinematic_normal(onset, geometry, lift)`: `onset . geometry.normals_kinematic` with no
+    `lift`, part A of the lift corrections with a `RingLift` (design 6.2). The matrix does not
+    change with `lift`. `wake.corners` (S, 4, 3): one wake ring for each strip.
 
     The wake core (design 19.15): `wake.core_m` (S, 4), the core radii of the wake rings
     (`straight_wake_core`), with `wake.part` (S,), the part of each wake ring; `point_part`
@@ -649,5 +662,98 @@ def solve_steady(
     # also for a repeated index (`+=` with a fancy index adds a repeated index only once).
     np.add.at(matrix.T, np.asarray(te_ring, dtype=np.int64), wake_normal.T)
     add_patch(matrix, geometry, te_ring, wake, point_part=point_part)
-    right = -np.sum(np.asarray(onset, dtype=np.float64) * geometry.normals_kinematic, axis=1)
+    right = -kinematic_normal(np.asarray(onset, dtype=np.float64), geometry, lift)
     return np.linalg.solve(matrix, right)
+
+
+@dataclass(frozen=True, eq=False)
+class RingLift:
+    """Part A of the lift corrections at one step, for each ring (R,) (lift-corrections design
+    6.2). Each value of a ring is the value of its strip.
+
+    - `normals_kinematic` (R, 3): `Geometry.normals` turned by `f_d * delta` about the moved
+      hinge axis for a ring behind a hinge (`delta` the flap angle); `Geometry.normals_kinematic`
+      for the other rings.
+    - `flap_factor` (R,): `f_d` of the strip (1 for a strip with no flap). The flap rate of
+      `step.collocation_onset` is multiplied by it.
+    - `scale` (R,): `f_s` of the strip.
+    - `incidence_rad` (R,): the added incidence `alpha_0p - alpha_0v` of the strip.
+    - `speed_ms` (R,): the speed of the flow at the strip point (the speed of the drag read).
+
+    A record is a computed value: it compares and hashes by identity.
+    """
+
+    normals_kinematic: NDArray[np.float64]
+    flap_factor: NDArray[np.float64]
+    scale: NDArray[np.float64]
+    incidence_rad: NDArray[np.float64]
+    speed_ms: NDArray[np.float64]
+
+
+def ring_lift(
+    layout: Layout,
+    geometry: Geometry,
+    factors: StripFactors,
+    speed_ms: ArrayLike,
+    flap: ArrayLike,
+) -> RingLift:
+    """The `RingLift` of a step from the factors of the strips (`lift_tables.read_factors`),
+    the speed `speed_ms` (S,) of the flow at each strip point and the flap angles `flap` (F,),
+    rad, in the order of `Layout.flap_signals`.
+
+    The flap (`walree1999` eq. 2.88, `delta_e = f_d delta`): the normal of a ring behind a hinge
+    turns by `f_d * delta` about `geometry.hinge_axis` of its flap, by the Rodrigues rule of
+    `Layout.geometry`. A ring with no flap keeps `geometry.normals_kinematic`."""
+    strip = layout.ring_strip
+    flap_factor = np.asarray(factors.f_d, dtype=np.float64)[strip]
+    flapped = layout.ring_flap >= 0
+    # One zero row after the flap rows: the index -1 of a ring with no flap reads it.
+    angle = np.append(np.asarray(flap, dtype=np.float64), 0.0)[layout.ring_flap]
+    beta = (flap_factor * angle)[:, None]
+    axis = np.vstack((geometry.hinge_axis, np.zeros((1, 3))))[layout.ring_flap]
+    normals = geometry.normals
+    # Rodrigues: n cos(b) + (k x n) sin(b) + k (k . n) (1 - cos(b)).
+    turned = (
+        normals * np.cos(beta)
+        + np.cross(axis, normals) * np.sin(beta)
+        + axis * np.sum(axis * normals, axis=1, keepdims=True) * (1.0 - np.cos(beta))
+    )
+    kinematic = np.where(flapped[:, None], turned, geometry.normals_kinematic)
+    return RingLift(
+        normals_kinematic=kinematic,
+        flap_factor=flap_factor,
+        scale=np.asarray(factors.f_s, dtype=np.float64)[strip],
+        incidence_rad=np.asarray(factors.incidence_rad, dtype=np.float64)[strip],
+        speed_ms=np.asarray(speed_ms, dtype=np.float64)[strip],
+    )
+
+
+def kinematic_normal(
+    onset: NDArray[np.float64], geometry: Geometry, lift: RingLift | None
+) -> NDArray[np.float64]:
+    """The kinematic part of the normal velocity at each collocation point (R,); the right side
+    is its negative plus the wake part.
+
+    With no `lift`: `onset . geometry.normals_kinematic` (`katz1991` Eq. 13.145).
+
+    With a `RingLift` (part A, lift-corrections design 6.2; `walree1999` eq. 2.86 to 2.88):
+    `scale * (onset . lift.normals_kinematic + speed_ms * incidence_rad)`. The added incidence
+    is a normal velocity toward the upper side (the side of `normals`), equal to a rise of the
+    strip incidence by `incidence_rad` (test `test_added_incidence_equals_a_turn_of_the_onset`).
+
+    Choices with no source (design 6.2):
+    - The added incidence is one uniform normal velocity on all rings of a strip, in place of a
+      scaled camber line. The 2-D lift is the same; the chordwise load shape is not. Cost if
+      wrong: the chordwise load (the hinge moment and the pitch moment of a strip) moves.
+    - `scale` applies to the whole onset (the body motion, the gust, the joint motion and the
+      flap rate): the slope of the section applies to each change of incidence,
+      quasi-steady. Cost if wrong: the damping that the controller and `linearize` see moves.
+    - The wake part of the right side gets no factor (the caller adds it): `walree1999` eq. 2.88
+      corrects the incidence of the section, the wake velocity is induced. Cost if wrong: the
+      lift of a foil in the wake of another foil moves.
+    """
+    if lift is None:
+        return np.sum(onset * geometry.normals_kinematic, axis=1)
+    return lift.scale * (
+        np.sum(onset * lift.normals_kinematic, axis=1) + lift.speed_ms * lift.incidence_rad
+    )

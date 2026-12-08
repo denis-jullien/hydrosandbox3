@@ -8,7 +8,10 @@ is a loop over `step`.
 One step has seven phases, in this order (the phase table of `reference/__init__.py`):
 
 1. `geometry`: `Layout.geometry` at the angles of the step, and the onset at the collocation
-   points (`collocation_onset`).
+   points (`collocation_onset`). With `FlowSettings.lift` (and tables), also part A of the lift
+   corrections (lift-corrections design 6.2): the factors of each strip at the speed of the
+   strip onset (below), read once (`lift_tables.read_factors`), and their `RingLift`
+   (`kernels.ring_lift`). `collocation_onset` and `right_side` take it.
 2. `wake_advance` (`march_wake`): the wake rings move with the onset of the body motion; the aft
    corners of the trailing-edge rings go on their node lines (`aft_corners`, design 19.23 rule
    D); the wake geometry at the junctions comes from them (`junction.junction_wake`, design
@@ -21,7 +24,8 @@ One step has seven phases, in this order (the phase table of `reference/__init__
    radii of the patch come from `wake_core`). The aft corners are on the node lines, so the
    chordwise bound segments of the last row are on the sides of their rings as
    `Layout.geometry` makes them.
-4. `right_side`: `-(onset + wake velocity) . n` (`katz1991` Eq. 13.145).
+4. `right_side`: `-(onset + wake velocity) . n` (`katz1991` Eq. 13.145); with a `RingLift`,
+   the kinematic part of `kernels.kinematic_normal`.
 5. `solve`: `kernels.solve`, `gamma = inverse @ right side`.
 6. `loads`: `loads.loads`, with `gamma_rate` as a backward difference (`walree1999` eq. 4.69),
    and the junctions of the step. With `FlowSettings.tables`, also the section drag of the
@@ -44,7 +48,8 @@ and `p_last = state.moved.strip_point` (the step before),
 the gust, and minus the velocity of the point from the motion of its joint, as the velocity of
 the segment middles (`middle_velocity`). The last term is zero at the first step of a state
 (`state.moved` None). The flap rate is not in it (no source for the drag of a flap in an
-unsteady motion).
+unsteady motion). Part A of the lift corrections reads its factors at the Reynolds number of
+`|strip_onset|` (lift-corrections design 6.2: the speed of the drag read).
 
 In phase `wake_advance` the wake moves with the onset of the body motion only: no gust and no
 induced part. With `free_wake_m` None this is the full move of the wake (the linear wake of
@@ -111,16 +116,19 @@ from hydrosandbox.handles import Signal
 from hydrosandbox.mesh.solve import TE_FRACTION_RANGE, check_free_wake, check_wake_core
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Geometry, Layout
-from hydrosandbox.solver.lift_tables import StripLift
+from hydrosandbox.solver.lift_tables import StripLift, read_factors
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import (
+    RingLift,
     add_patch,
     assemble,
     induced_velocity,
+    kinematic_normal,
     march_wake_core,
     patch_core,
+    ring_lift,
     solve,
     straight_wake,
     straight_wake_core,
@@ -163,7 +171,8 @@ class FlowSettings:
       default). With tables each step also gives the section drag of the strips
       (`StepOutput.drag`); with None it gives no drag and calls no function of the drag.
     - `lift`: the lift tables of the strips (`lift_tables.strip_lift`), or None (the default; also
-      for `Solve.lift="lattice"`). Carried only: no engine reads it yet.
+      for `Solve.lift="lattice"`). With a record (and `tables`) each step applies part A of the
+      lift corrections (module docstring); with None it calls no function of part A.
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
@@ -433,6 +442,8 @@ def collocation_onset(
     onset: NDArray[np.float64],
     point_velocity: NDArray[np.float64],
     flap_rate: NDArray[np.float64],
+    *,
+    lift: RingLift | None = None,
 ) -> NDArray[np.float64]:
     """Phase `geometry`: the fluid velocity relative to each collocation point (R, 3), without
     the induced part.
@@ -446,8 +457,17 @@ def collocation_onset(
     side (`-normals`) at `flap_rate * flap_arm_m`. The water then meets the surface as if it
     came from the lower side: the onset gets `+flap_rate * flap_arm_m` along
     `normals_kinematic`, and the lift grows while the flap moves.
+
+    With a `RingLift` (part A, lift-corrections design 6.2) the flap turns by `f_d` times its
+    angle, so the rate is `lift.flap_factor * flap_rate` along `lift.normals_kinematic`: the flap
+    keeps one effective angle in time.
     """
-    flap = (flap_rate * geometry.flap_arm_m)[:, None] * geometry.normals_kinematic
+    if lift is None:
+        flap = (flap_rate * geometry.flap_arm_m)[:, None] * geometry.normals_kinematic
+    else:
+        flap = (lift.flap_factor * flap_rate * geometry.flap_arm_m)[:, None] * (
+            lift.normals_kinematic
+        )
     return onset - point_velocity + flap
 
 
@@ -466,11 +486,16 @@ def right_side(
     wake_gamma: NDArray[np.float64],
     *,
     point_part: NDArray[np.int64] | None = None,
+    lift: RingLift | None = None,
 ) -> NDArray[np.float64]:
     """Phase `right_side` (`katz1991` Eq. 13.145): `-(onset . normals_kinematic + wake velocity
     . normals)` at each collocation point, (R,). All wake rings of `wake` (`wake.corners`
     (W, 4, 3), `wake_gamma` (W,)) are on the right side; the patch triangles of a junction are
     in the matrix, not here.
+
+    With a `RingLift` (part A, lift-corrections design 6.2) the kinematic part is that of
+    `kernels.kinematic_normal`: `-(scale * (onset . lift.normals_kinematic + speed_ms *
+    incidence_rad) + wake velocity . normals)`. The wake part gets no factor.
 
     The wake core (design 19.15): `wake.core_m` (W, 4), the core radii of the wake rings
     (`kernels.march_wake_core`), with `wake.part` (W,), the part of each wake ring;
@@ -482,7 +507,7 @@ def right_side(
         point_part=None if wake.core_m is None else point_part, ring_part=wake.part,
     )
     return -(
-        np.sum(onset * geometry.normals_kinematic, axis=1)
+        kinematic_normal(onset, geometry, lift)
         + np.sum(velocity * geometry.normals, axis=1)
     )
 
@@ -745,11 +770,25 @@ def step(
             moved.seg_start + moved.seg_end - last.seg_start - last.seg_end
         ) / (2.0 * dt_s)
         flap_rate = (flap - state.flap) / dt_s
+    strip_onset, lift = None, None
+    if settings.tables is not None:
+        # The onset of the strips (module docstring): body onset, gust, minus the joint motion.
+        strip_velocity = (
+            np.zeros_like(moved.strip_point) if state.moved is None
+            else (moved.strip_point - state.moved.strip_point) / dt_s
+        )
+        strip_onset = onset_at(moved.strip_point) - strip_velocity
+        if settings.lift is not None:
+            # Part A: the factors at the speed of the drag read, once per step.
+            speed = np.sqrt(np.sum(strip_onset * strip_onset, axis=1))
+            factors = read_factors(settings.lift, speed, layout.strip_chord_m)
+            lift = ring_lift(layout, moved, factors, speed, flap)
     onset = collocation_onset(
         moved,
         onset_at(moved.collocation),
         point_velocity,
         np.append(flap_rate, 0.0)[layout.ring_flap],
+        lift=lift,
     )
 
     # 2. wake_advance (new arrays: the state changes only when the step is done)
@@ -779,7 +818,8 @@ def step(
         key = (joints, phase.offset, settings.wake_core)
 
     # 4. right_side (the wake rows only: the patch is in the matrix); 5. solve
-    right = right_side(step_geometry, onset, wake, wake_gamma, point_part=layout.ring_part)
+    right = right_side(step_geometry, onset, wake, wake_gamma, point_part=layout.ring_part,
+                       lift=lift)
     gamma = solve(inverse, right)
     if _not_finite(gamma):
         return StepFault(time_s, (*health, "fault, not a number in gamma"))
@@ -793,15 +833,9 @@ def step(
                     settings.density_kgm3, middle_velocity=middle_velocity,
                     junction_core=settings.wake_core)
     drag = None
-    if settings.tables is not None:
-        # The onset of the strips (module docstring): body onset, gust, minus the joint motion.
-        strip_velocity = (
-            np.zeros_like(moved.strip_point) if state.moved is None
-            else (moved.strip_point - state.moved.strip_point) / dt_s
-        )
+    if settings.tables is not None and strip_onset is not None:
         with np.errstate(over="ignore", invalid="ignore"):
-            drag = section_drag(layout, step_geometry, gamma,
-                                onset_at(moved.strip_point) - strip_velocity, settings.tables,
+            drag = section_drag(layout, step_geometry, gamma, strip_onset, settings.tables,
                                 flap, settings.density_kgm3)
     if (
         _not_finite(out.part_wrench) or _not_finite(out.strip_force_n)

@@ -516,7 +516,7 @@ def test_a_stalled_strip_gives_a_line_and_the_flight_goes_on(
     for number in range(1, 11):
         out = sim.advance(state, command)
         assert out.stepped and not state.faulted and state.steps == number
-        lines = [line for line in _step_lines(out, trim) if "the lift of the lattice has no stall"
+        lines = [line for line in _step_lines(out, trim) if "the lift factors have no stall"
                  in line]
         assert all(line.startswith(f"advance: step {number}: ") for line in lines)
         if lines:

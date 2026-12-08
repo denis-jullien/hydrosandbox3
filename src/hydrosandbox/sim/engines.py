@@ -216,12 +216,14 @@ class ReferenceEngine:
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun:
         """The steady solve of the body velocities `nu` (6,) at `angles`
-        (`simulator.captive_solve`, with the tables of the settings). A circulation that is not
+        (`simulator.captive_solve`, with the section tables and the lift tables of the
+        settings). A circulation that is not
         a number gives the line `CAPTIVE_FAULT` (the loads are then not a number)."""
         lay = self._layout
         start = time.perf_counter()
         geometry, gamma, wake, out, junction, drag = captive_solve(
-            lay, self._solve, nu, angles, self._span_m, tables=self._settings.tables
+            lay, self._solve, nu, angles, self._span_m, tables=self._settings.tables,
+            lift=self._settings.lift,
         )
         elapsed = time.perf_counter() - start
         return EngineRun(

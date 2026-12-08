@@ -114,10 +114,10 @@ from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
 from hydrosandbox.solver.hinge import FlapTables, flap_section_moments, flap_tables, hinge_notes
 from hydrosandbox.solver.layout import Geometry, Layout, layout
-from hydrosandbox.solver.lift_tables import StripLift, strip_lift
+from hydrosandbox.solver.lift_tables import StripLift, read_factors, strip_lift
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
-from hydrosandbox.solver.reference.kernels import solve_steady
+from hydrosandbox.solver.reference.kernels import ring_lift, solve_steady
 from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads, segment_middles
 from hydrosandbox.solver.reference.step import FlowSettings, onset_of_body, straight_step_wake
 from hydrosandbox.solver.reference.wake import StepWake
@@ -321,6 +321,7 @@ def captive_solve(
     *,
     junction_core: float | None = None,
     tables: StripTables | None = None,
+    lift: StripLift | None = None,
 ) -> CaptiveSolve:
     """The steady solve of `Simulator.captive` (module docstring): the geometry of `lay` at
     `angles`, the straight wake along the onset of the body velocity `nu` (6,), of
@@ -340,14 +341,27 @@ def captive_solve(
     drag). With tables the solve also gives the section drag (`reference.drag.section_drag`,
     design 19.36) with `strip_onset = onset_of_body(nu, geometry.strip_point)`: the body onset
     only, as at the other points of a captive solve (no joint motion and no gust), the flap
-    angles of `angles` (0 for a flap that is not in it) and `solve.density_kgm3`."""
+    angles of `angles` (0 for a flap that is not in it) and `solve.density_kgm3`.
+
+    `lift`: the lift tables of the strips (`lift_tables.strip_lift`), or None (no correction).
+    With a record (and `tables`) the solve applies part A of the lift corrections
+    (lift-corrections design 6.2): the factors of each strip at the speed of the same
+    `strip_onset` (`lift_tables.read_factors`), their `RingLift` (`kernels.ring_lift`) on the
+    right side of `solve_steady`. With None no function of part A is called."""
     geometry = lay.geometry(angles)
     onset_at = partial(onset_of_body, nu)
     junction = junction_wake(lay, geometry)
     factor = solve.wake_core
     wake = straight_step_wake(lay, geometry, junction, nu, STRAIGHT_WAKE_SPANS * span_m, factor)
+    flap = np.array([float(angles.get(s, 0.0)) for s in lay.flap_signals])
+    ring = None
+    if tables is not None and lift is not None:
+        strip_onset = onset_at(geometry.strip_point)
+        speed = np.sqrt(np.sum(strip_onset * strip_onset, axis=1))
+        ring = ring_lift(lay, geometry, read_factors(lift, speed, lay.strip_chord_m), speed, flap)
     gamma = solve_steady(
-        geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part
+        geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part,
+        lift=ring,
     )
     out = loads(
         lay, geometry, gamma, np.zeros_like(gamma), onset_at(segment_middles(geometry)), wake,
@@ -356,7 +370,6 @@ def captive_solve(
     )
     drag = None
     if tables is not None:
-        flap = np.array([float(angles.get(s, 0.0)) for s in lay.flap_signals])
         # A `gamma` that is not a number gives a section drag that is not a number (the read of
         # `drag_tables` keeps it), not an error: the engine gives the fault line
         # (`CAPTIVE_FAULT`), as `reference.step.step` does for a step.
@@ -586,7 +599,7 @@ class Simulator:
             self._build_health += lift_notes
             self._appendages = appendages(craft, mesh, lay)
             self._build_health += self._appendages.notes
-            self._drag_check = DragCheck(lay, self._strip_tables)
+            self._drag_check = DragCheck(lay, self._strip_tables, lift=solve.lift)
             self._flap_tables = flap_tables(craft, lay, solve)
             if self._flap_tables is not None:
                 self._build_health += hinge_notes(craft, lay, solve)

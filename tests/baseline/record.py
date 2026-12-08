@@ -317,8 +317,8 @@ def _mesh(found: dict[str, Value], made: hs.Mesh) -> None:
 
 
 def _captive(found: dict[str, Value], key: str, lay: Any, strips: Any = None,
-             angles: Any = None) -> None:
-    solved = adapter.captive(lay, np.array(NU), strips, angles)
+             angles: Any = None, lift: Any = None) -> None:
+    solved = adapter.captive(lay, np.array(NU), strips, angles, lift)
     _walk(found, key, solved)
     for index, name in enumerate(lay.part_names):
         found[f"{key}/wrench/{name}"] = solved.loads.part_wrench[index]
@@ -467,7 +467,8 @@ def arrays(name: str) -> dict[str, Value]:
         found["tables/strip_table"] = strips.strip_table
         found["tables/strip_mix"] = strips.strip_mix
         _walk(found, "tables/notes", notes)
-        _captive(found, "captive/tables", lay, strips)
+        _captive(found, "captive/tables", lay, strips,
+                 lift=adapter.strip_lift_of(craft, lay, section_tables, strips))
     _statics(found, name, craft, made)
     _actuators(found, name, craft)
     _actuator_limits(found, name, craft)

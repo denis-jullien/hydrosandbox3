@@ -197,7 +197,7 @@ def test_a_flap_outside_the_tables_gives_a_line():
     lay = sim.layout
     run = sim.captive({hs.flight.surge: 6.0})
     assert not [line for line in run.health if "flap" in line and "outside" in line]
-    check = DragCheck(lay, sim._strip_tables)
+    check = DragCheck(lay, sim._strip_tables, lift=sim.solve.lift)
     n = len(lay.strip_part)
     drag = StripDrag(np.zeros((n, 3)), np.zeros((len(lay.part_names), 6)), np.zeros(n),
                      np.full(n, 6.0))
@@ -208,7 +208,7 @@ def test_a_flap_outside_the_tables_gives_a_line():
 
 def test_a_march_gives_one_line_for_a_run_of_steps():
     _, _, _, sim = boat()
-    check = DragCheck(sim.layout, sim._strip_tables)
+    check = DragCheck(sim.layout, sim._strip_tables, lift=sim.solve.lift)
     a = DragEvent("stall", "front_foil", (1, 2), 1.5, 1.2)
     worse = DragEvent("stall", "front_foil", (1, 2), 1.9, 1.2)
     other = DragEvent("reynolds", "rudder", (0,), 5.0, 5.2)
@@ -219,6 +219,24 @@ def test_a_march_gives_one_line_for_a_run_of_steps():
     assert lines[2].startswith("step 5: front_foil")
 
 
+def test_the_lines_name_the_lift_factors():
+    """Ruling R1 of the lift corrections: no new line. With the lift factors (part A) the
+    stall line says that the factors have no stall, and the Reynolds line that the factors
+    take their value at the limit too. With `lift="lattice"` the lines are those of 19.36."""
+    _, _, _, sim = boat()
+    stall = DragEvent("stall", "front_foil", (1,), 1.5, 1.2)
+    slow = DragEvent("reynolds", "rudder", (0,), 5.0, 5.2)
+    factors = DragCheck(sim.layout, sim._strip_tables, lift="factors").march_lines(
+        [(stall, slow)])
+    lattice = DragCheck(sim.layout, sim._strip_tables, lift="lattice").march_lines(
+        [(stall, slow)])
+    assert factors[0].endswith("the drag takes its value at the limit; the lift factors have "
+                               "no stall"), factors
+    assert factors[1].endswith("the drag and the lift factors take their value at the limit")
+    assert lattice[0].endswith("the lift of the lattice has no stall"), lattice
+    assert lattice[1].endswith("; the drag takes its value at the limit")
+
+
 def test_the_short_test_of_the_drag_check_gives_the_same_events():
     """The short test of `DragCheck` (a step with no event does not read the tables) gives the
     events of the full check: 600 steps of random lift coefficients, speeds and flap angles:
@@ -226,8 +244,8 @@ def test_the_short_test_of_the_drag_check_gives_the_same_events():
     0.01 of an end of their inner range of the lift coefficient."""
     _, _, _, sim = boat()
     lay = sim.layout
-    check = DragCheck(lay, sim._strip_tables)
-    full = DragCheck(lay, sim._strip_tables)
+    check = DragCheck(lay, sim._strip_tables, lift=sim.solve.lift)
+    full = DragCheck(lay, sim._strip_tables, lift=sim.solve.lift)
     full._cl_floor = np.full(len(lay.strip_part), np.inf)  # the short test never passes
     n, flaps = len(lay.strip_part), len(lay.flap_signals)
     rng = np.random.default_rng(10)
