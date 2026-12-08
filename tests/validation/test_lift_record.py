@@ -16,7 +16,15 @@ import math
 
 import pytest
 
-from scripts.validate_lift import PAGE, PARTS, RECORD, STEP_GATE_MS, TWIN_BAND, page
+from scripts.validate_lift import (
+    PAGE,
+    PARTS,
+    RECORD,
+    STALL_TEXTS,
+    STEP_GATE_MS,
+    TWIN_BAND,
+    page,
+)
 
 
 def _record() -> dict:
@@ -91,6 +99,22 @@ def test_c9_the_coupled_residuals_are_recorded_and_finite():
         assert len(rows) == len(c9["tank"]), transition
         for row in rows:
             assert math.isfinite(row["residual"]), transition
+
+
+def test_the_limit_of_part_b_past_stall_is_recorded_and_the_coupled_runs_stay_attached():
+    """Design 6.3: B is shown in attached flow only and the record states the limit (the
+    `stall` part, task 6 probe with `omega` 1). The coupled runs of C7 (each line of each step
+    of a flight, `_fly`) and of C9 have no stall line of `DragCheck`."""
+    record = _record()
+    probe = record["stall"]["probe"]
+    assert probe["omega"] == 1.0 and probe["converged"] is False
+    assert 0.0 < probe["march_residual_low"] < probe["march_residual_high"]
+    assert "not kept for ever" in probe["source"]
+    lines = [line for flight in record["c7"]["flights"].values() for line in flight["health"]]
+    lines += [line for trim in record["c7"]["trims"].values() for line in trim["health"]]
+    lines += [line for setting in ("tripped", "free")
+              for row in record["c9"][setting]["coupled"] for line in row["health"]]
+    assert not [line for line in lines if any(text in line for text in STALL_TEXTS)]
 
 
 WADLIN = RECORD.parents[2] / "tests" / "validation" / "data" / "wadlin1955_ar10.json"

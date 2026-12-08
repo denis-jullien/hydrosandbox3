@@ -1515,6 +1515,7 @@ def _stall_section(record: dict[str, Any]) -> list[str]:
     c9_rows = {tr: c9[tr]["coupled"] for tr in ("tripped", "free") if tr in c9}
     c9_lines = sum(_stall_lines(row["health"]) for rows in c9_rows.values() for row in rows)
     c9_count = ", ".join(f"{len(rows)} {tr}" for tr, rows in c9_rows.items())
+    attached = c7_lines == 0 and c9_lines == 0
     return [
         "## Part B past stall: the limit (design 6.3)",
         "",
@@ -1530,12 +1531,16 @@ def _stall_section(record: dict[str, Any]) -> list[str]:
          + ("converges" if probe["converged"] else "does not converge")
          + f". Source: `{probe['source']}`; command: {probe['command']}."),
         "",
-        (f"The coupled runs of this record stay in attached flow: C7 has {c7_lines} stall lines "
+        ("The coupled runs of this record "
+         + ("stay in attached flow" if attached else "do not all stay in attached flow")
+         + f": C7 has {c7_lines} stall lines "
          f"in {len(flights)} flights ({c7_steps} steps) and {len(trims)} trims; C9 has "
          f"{c9_lines} stall lines in its coupled rows ({c9_count}). The count is of the lines "
-         "of the record that hold a stall text of `DragCheck`. So the rule of design 6.3 "
-         "(`omega` 0.1 to 0.3, measured past stall) is not measured: a decision for Denis "
-         "(design 9.5, item 4)."),
+         "of the record that hold a stall text of `DragCheck`"
+         + (". So the rule of design 6.3 (`omega` 0.1 to 0.3, measured past stall) is not "
+            "measured: a decision for Denis (design 9.5, item 4)." if attached else
+            ". The rule of design 6.3 (`omega` 0.1 to 0.3, measured past stall) is not "
+            "measured in this record either: a decision for Denis (design 9.5, item 4).")),
         "",
     ]
 
