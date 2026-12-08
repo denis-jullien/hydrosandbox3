@@ -47,10 +47,21 @@ that step (`katz1991` Eq. 13.153 and 13.154). One evaluation for each step, at t
 2). The start corners move as the other nodes. This is true on the first step in forward motion, a
 step that shed no row (rule 6). The circulation of a wake ring does not change. A node that
 is not finite after the move is the fault `WAKE_FAULT` (rule 8).
+
+The calm-water plane (free-surface design 5.2 and 5.7): with a `Pose`, the velocity at a node
+also has the image of the wake rings, the patch triangles and the bound rings
+(`reference.image`; a mirrored node keeps the part -1 of its node, so each pair has its core).
+A free node that ends the step above the plane (depth below 0) is put on the plane (its depth
+set to 0, along the down vector) and counted: `surface.WAKE_ON_PLANE`. This rule is numerical
+and has no source (design 5.7; no source gives a rule for a wake node at the plane). Cost if
+wrong: the wake near the plane, and the downwash on an aft foil near the surface, move. The
+image of a wake near the plane meets the real wake: the present core rule applies to the pair
+(no source).
 """
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -58,8 +69,10 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.solver.layout import Geometry, Layout
+from hydrosandbox.solver.reference.image import image_velocity
 from hydrosandbox.solver.reference.kernels import induced_velocity
 from hydrosandbox.solver.reference.wake import StepWake
+from hydrosandbox.solver.surface import Pose, depth
 
 if TYPE_CHECKING:
     from hydrosandbox.solver.reference.step import FlowSettings
@@ -173,6 +186,7 @@ def node_velocity(
     wake: StepWake,
     wake_gamma: ArrayLike,
     wake_core: float,
+    pose: Pose | None = None,
 ) -> NDArray[np.float64]:
     """The induced velocity (N, 3) at the wake nodes `points` (N, 3) (rules 1, 4 and 5).
 
@@ -187,23 +201,45 @@ def node_velocity(
     other part"). A wake with no `core_m` is then refused (`InvalidGeometry`). `wake_core` 0:
     no core.
 
+    `pose`: None (unbounded water), or the pose of the negative image (free-surface design
+    5.2): then the image of the same three sums, `-M v(x~)` at the mirrored places, is added.
+
     One evaluation for each distinct place (`np.unique`); the values go back by the inverse
     index. So two equal places get equal bits (rule 5).
     """
     unique, inverse = np.unique(
         np.asarray(points, dtype=np.float64).reshape(-1, 3), axis=0, return_inverse=True
     )
-    circulation = np.asarray(gamma, dtype=np.float64)
+    if wake_core > 0.0 and wake.core_m is None:
+        raise InvalidGeometry(
+            f"node velocity: wake_core={wake_core:g} is above 0 and the wake has no core "
+            "radii (core_m); give the wake of the step (design 19.31, rule 4)",
+            data={"field": "core_m", "value": None},
+        )
+    sums = partial(_node_sums, layout=layout, geometry=geometry,
+                   circulation=np.asarray(gamma, dtype=np.float64), wake=wake,
+                   wake_gamma=wake_gamma, wake_core=wake_core)
+    velocity = sums(unique)
+    if pose is not None:
+        velocity = velocity + image_velocity(pose, unique, sums)
+    return velocity[inverse.reshape(-1)]
+
+
+def _node_sums(
+    unique: NDArray[np.float64],
+    *,
+    layout: Layout,
+    geometry: Geometry,
+    circulation: NDArray[np.float64],
+    wake: StepWake,
+    wake_gamma: ArrayLike,
+    wake_core: float,
+) -> NDArray[np.float64]:
+    """The three sums of `node_velocity` of the real sources at the places `unique` (N, 3)."""
     te_ring = layout.te_ring
     # The junction of the wake when it has one patch triangle or more, else None.
     patch = wake.junction if wake.patched else None
-    if wake_core > 0.0:
-        if wake.core_m is None:
-            raise InvalidGeometry(
-                f"node velocity: wake_core={wake_core:g} is above 0 and the wake has no core "
-                "radii (core_m); give the wake of the step (design 19.31, rule 4)",
-                data={"field": "core_m", "value": None},
-            )
+    if wake_core > 0.0 and wake.core_m is not None:
         outside = np.full(len(unique), -1, dtype=np.int64)
         bound = bound_node_core(geometry.corners, wake_core)
         velocity = induced_velocity(
@@ -226,7 +262,7 @@ def node_velocity(
                 unique, patch.patch_corners, circulation[te_ring[patch.patch_strip]]
             )
         velocity = velocity + induced_velocity(unique, geometry.corners, circulation)
-    return velocity[inverse.reshape(-1)]
+    return velocity
 
 
 def node_weights(
@@ -267,9 +303,11 @@ def wake_free(
     row_gamma: ArrayLike,
     lead: ArrayLike,
     row_m: float,
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    *,
+    pose: Pose | None = None,
+) -> tuple[NDArray[np.float64], NDArray[np.float64], int]:
     """Phase `wake_free` (module docstring): the moved `rows` (K, S, 4, 3) and `lead` (S, 2, 3)
-    of a step, in new arrays.
+    of a step, in new arrays, and the count of free nodes put on the plane.
 
     `geometry`: the geometry of the step, with the aft corners. `gamma` (R,): the circulation
     of the step. `wake`: the `StepWake` of the step, with the rings of `rows`; `row_gamma`
@@ -279,9 +317,15 @@ def wake_free(
 
     The nodes are `wake_nodes`, their weights `node_weights` with `settings.free_wake_m` and
     `row_m` (None: each weight is 0). The velocity is computed at the nodes with a weight above
-    0 only (`node_velocity`, with `settings.wake_core`). Such a node moves by its weight times
-    `settings.dt_s` times the velocity (`moved_wake`); each other node keeps its bits. The
-    values are not checked here: `step` checks that they are finite (rule 8).
+    0 only (`node_velocity`, with `settings.wake_core` and `pose`). Such a node moves by its
+    weight times `settings.dt_s` times the velocity (`moved_wake`); each other node keeps its
+    bits. The values are not checked here: `step` checks that they are finite (rule 8).
+
+    `pose`: None (unbounded water; the count is 0), or the pose of the negative image: the
+    velocity has the image, and a free node that ends above the plane goes on the plane (its
+    shift gets `-d down`, with `d` the depth after the move) and is counted (design 5.7, no
+    source). The rule changes the shift of the node, so the corners of one node keep one
+    displacement (rule 5); a node that is not free keeps its bits.
     """
     line = layout.strip_line
     points = wake_nodes(line, rows, lead)
@@ -291,9 +335,17 @@ def wake_free(
         weight = node_weights(points, geometry.te_nodes, settings.free_wake_m, row_m)
     free = weight > 0.0
     shift = np.zeros_like(points)
+    on_plane = 0
     if np.any(free):
         velocity = node_velocity(points[free], layout, geometry, gamma, wake,
                                  np.asarray(row_gamma, dtype=np.float64).reshape(-1),
-                                 settings.wake_core)
-        shift[free] = (settings.dt_s * weight[free])[:, None] * velocity
-    return moved_wake(line, rows, lead, shift, free)
+                                 settings.wake_core, pose)
+        moved = (settings.dt_s * weight[free])[:, None] * velocity
+        if pose is not None:
+            after = depth(pose, points[free] + moved)
+            above = after < 0.0
+            on_plane = int(np.count_nonzero(above))
+            moved[above] -= after[above][:, None] * pose.down
+        shift[free] = moved
+    rows_moved, lead_moved = moved_wake(line, rows, lead, shift, free)
+    return rows_moved, lead_moved, on_plane

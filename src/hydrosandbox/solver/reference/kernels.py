@@ -21,10 +21,16 @@ does not change.
 Part A of the lift corrections (lift-corrections design 6.2): `ring_lift` makes the `RingLift`
 of a step, and `kinematic_normal` gives the kinematic part of the right side with it. The
 march step (`step.right_side`) and `solve_steady` use the same rule.
+
+The negative image about the calm-water plane (free-surface design 5.2, `reference.image`):
+`image_targets` gives the geometry seen from the mirrored collocation points, and
+`steady_matrix` and `solve_steady` take a `Pose` for the image of the bound rings, the straight
+wake and the patch.
 """
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -35,6 +41,7 @@ from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.solver.layout import Geometry, Layout
 from hydrosandbox.solver.reference.junction import JunctionWake
 from hydrosandbox.solver.reference.wake import StepWake, check_point_part
+from hydrosandbox.solver.surface import Pose, mirror, reflect
 
 if TYPE_CHECKING:
     from hydrosandbox.solver.lift_tables import StripFactors
@@ -627,6 +634,17 @@ def add_patch(
     np.add.at(matrix.T, column, triangles.T)
 
 
+def image_targets(pose: Pose, geometry: Geometry) -> Geometry:
+    """`geometry` with the collocation points mirrored about the plane and the normals
+    `-M n` (free-surface design 5.2): a matrix sum of `geometry` (`assemble`, `add_patch`, the
+    wake columns of `steady_matrix`) with these targets gives the image part of the matrix,
+    `-(M n_k) . v_l(x~_k)`. The other fields are those of `geometry`."""
+    return dataclasses.replace(
+        geometry, collocation=mirror(pose, geometry.collocation),
+        normals=-reflect(pose, geometry.normals),
+    )
+
+
 def solve_steady(
     geometry: Geometry,
     te_ring: ArrayLike,
@@ -635,6 +653,7 @@ def solve_steady(
     *,
     point_part: ArrayLike | None = None,
     lift: RingLift | None = None,
+    pose: Pose | None = None,
 ) -> NDArray[np.float64]:
     """gamma (R,) of the steady problem: each wake ring has the circulation of its
     trailing-edge ring (katz1991 §12.3, the steady trailing-edge condition, Eq. 12.19).
@@ -650,8 +669,11 @@ def solve_steady(
     refused (`InvalidGeometry`). The bound rings have no core.
 
     The patch of a junction (design 19.23, rule E): the triangles of `wake.junction` go into
-    the matrix with `add_patch`, with the core radii `wake.patch_core_m`."""
-    matrix = steady_matrix(geometry, te_ring, wake, point_part=point_part)
+    the matrix with `add_patch`, with the core radii `wake.patch_core_m`.
+
+    `pose`: None (unbounded water), or the pose of the negative image (free-surface design
+    5.2): the matrix of `steady_matrix` with the pose. The onset gets no image."""
+    matrix = steady_matrix(geometry, te_ring, wake, point_part=point_part, pose=pose)
     right = -kinematic_normal(np.asarray(onset, dtype=np.float64), geometry, lift)
     return np.linalg.solve(matrix, right)
 
@@ -662,11 +684,17 @@ def steady_matrix(
     wake: StepWake,
     *,
     point_part: ArrayLike | None = None,
+    pose: Pose | None = None,
 ) -> NDArray[np.float64]:
     """The matrix (R, R) of `solve_steady`: the bound rings, each wake ring of `wake` added to
     the column of its trailing-edge ring, and the patch of the junction (`add_patch`). Part B
     of the lift corrections solves it again with other right sides (`simulator.captive_solve`).
-    A wake with core radii and no `point_part` is refused (`InvalidGeometry`)."""
+    A wake with core radii and no `point_part` is refused (`InvalidGeometry`).
+
+    `pose`: None (unbounded water), or the pose of the negative image (free-surface design
+    5.2): then the same matrix with the targets of `image_targets` (the mirrored collocation
+    points, which keep the part of their real point, and `-M n`) is added: the image of the
+    bound rings, of the straight wake and of the patch."""
     check_point_part("solve_steady", wake, point_part)
     matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
     velocity = ring_velocity(
@@ -678,6 +706,9 @@ def steady_matrix(
     # also for a repeated index (`+=` with a fancy index adds a repeated index only once).
     np.add.at(matrix.T, np.asarray(te_ring, dtype=np.int64), wake_normal.T)
     add_patch(matrix, geometry, te_ring, wake, point_part=point_part)
+    if pose is not None:
+        matrix += steady_matrix(image_targets(pose, geometry), te_ring, wake,
+                                point_part=point_part)
     return matrix
 
 

@@ -122,6 +122,7 @@ from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.solve import (
     LIFT_FIELDS,
     SAMPLING_FIELDS,
+    SURFACE_FIELDS,
     PartChange,
     PartMesh,
     Solve,
@@ -164,11 +165,12 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
     Foil: frozenset({"sections", "source"}),
     Strut: frozenset({"sections", "source"}),
     Flap: frozenset({"span_m"}),
-    Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS)),
+    Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS)),
 })
 """The fields that `to_document` leaves out at their default value (the document rule): a
 propeller with no open-water record, a typed part (no `source`), a part with a source (no
-`sections`), a flap with no `span_m`, a solve with the default sampling and lift settings. Each
+`sections`), a flap with no `span_m`, a solve with the default sampling, lift and free-surface
+settings. Each
 came after saved files: with this rule the saved files of before stay byte-equal. Read-only."""
 
 _INF = "inf"

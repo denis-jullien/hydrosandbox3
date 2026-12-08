@@ -138,6 +138,7 @@ from hydrosandbox.solver.reference.step import (
     straight_step_wake,
 )
 from hydrosandbox.solver.reference.wake import StepWake
+from hydrosandbox.solver.surface import Pose
 from hydrosandbox.solver.table_jobs import kept_solve
 from hydrosandbox.store import Store
 from hydrosandbox.units import angle_rad
@@ -333,6 +334,30 @@ class CaptiveSolve(NamedTuple):
     lift_residual: float
 
 
+WAVE_NOT_BUILT = 'free_surface="wave" is not built yet (stage 5 plan task 10)'
+"""The refusal text of a build with `free_surface="wave"` on any engine (stage 5 plan, tasks 1
+to 9: the wave part comes with task 10)."""
+
+WARP_IMAGE_NOT_BUILT = (
+    'free_surface="{value}" on the warp engine is not built yet (stage 5 plan task 4)')
+"""The refusal text of a build with `free_surface` not `"none"` on the engine `"warp"` (stage 5
+plan, tasks 1 to 3: the image on the GPU comes with task 4)."""
+
+
+def refuse_free_surface(solve: Solve) -> None:
+    """Refuse at build (`InvalidDefinition`, owner `build`, with the field `free_surface`) a
+    free surface that is not built yet: `"wave"` on each engine (`WAVE_NOT_BUILT`), and a value
+    that is not `"none"` on the engine `"warp"` (`WARP_IMAGE_NOT_BUILT`). A build refuses before
+    it makes an engine, so no step meets the refusal."""
+    value = solve.free_surface
+    if value == "wave":
+        raise refused("build", WAVE_NOT_BUILT, solve.declared_at, field="free_surface",
+                      value=value)
+    if value != "none" and solve.engine == "warp":
+        raise refused("build", WARP_IMAGE_NOT_BUILT.format(value=value), solve.declared_at,
+                      field="free_surface", value=value, engine=solve.engine)
+
+
 def captive_solve(
     lay: Layout,
     solve: Solve,
@@ -343,6 +368,7 @@ def captive_solve(
     junction_core: float | None = None,
     tables: StripTables | None = None,
     lift: StripLift | None = None,
+    pose: Pose | None = None,
 ) -> CaptiveSolve:
     """The steady solve of `Simulator.captive` (module docstring): the geometry of `lay` at
     `angles`, the straight wake along the onset of the body velocity `nu` (6,), of
@@ -377,7 +403,20 @@ def captive_solve(
     on the last circulation gives `lift_residual`; its `d_alpha` is not used. The count is fixed
     (no early stop at the band), so the Warp engine runs the same passes: one pass after each of
     its `CAPTIVE_SOLVES` runs of the solve, the last one for the residual only. A circulation
-    that is not a number stops the passes (the engine gives `CAPTIVE_FAULT`)."""
+    that is not a number stops the passes (the engine gives `CAPTIVE_FAULT`).
+
+    `pose`: the pose against calm water (`solver.surface.Pose`, free-surface design 5.1). With
+    `solve.free_surface` not `"none"` it is needed (None raises `ValueError`, a fault of the
+    code), and the negative image (design 5.2) is in the matrix (the bound rings, the straight
+    wake and the patch: `kernels.steady_matrix`) and in the loads (`reference.loads.loads`).
+    With `"none"` it is not read."""
+    if solve.free_surface == "none":
+        pose = None
+    elif pose is None:
+        raise ValueError(
+            f"captive_solve: free_surface={solve.free_surface!r} needs the pose of the case; the "
+            "caller gave none (a fault of the code, not of the input)"
+        )
     geometry = lay.geometry(angles)
     onset_at = partial(onset_of_body, nu)
     junction = junction_wake(lay, geometry)
@@ -393,7 +432,8 @@ def captive_solve(
         ring = ring_lift(lay, geometry, factors, speed, flap)
     if (ring is not None and factors is not None and speed is not None and lift is not None
             and lift.mode == "coupled"):
-        matrix = steady_matrix(geometry, lay.te_ring, wake, point_part=lay.ring_part)
+        matrix = steady_matrix(geometry, lay.te_ring, wake, point_part=lay.ring_part,
+                               pose=pose)
         right = -kinematic_normal(onset_at(geometry.collocation), geometry, ring)
         gamma = np.linalg.solve(matrix, right)
         chord = lay.strip_chord_m
@@ -413,12 +453,12 @@ def captive_solve(
     else:
         gamma = solve_steady(
             geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part,
-            lift=ring,
+            lift=ring, pose=pose,
         )
     out = loads(
         lay, geometry, gamma, np.zeros_like(gamma), onset_at(segment_middles(geometry)), wake,
         gamma[lay.te_ring], solve.density_kgm3,
-        junction_core=factor if junction_core is None else junction_core,
+        junction_core=factor if junction_core is None else junction_core, pose=pose,
     )
     drag = None
     if tables is not None:
@@ -576,6 +616,7 @@ class Simulator:
         if store is not None:
             check_type("build", "store", store, Store, site)
         engine = solve.engine
+        refuse_free_surface(solve)
         if device is not None and not isinstance(device, str):
             raise refused(
                 "build",
@@ -684,6 +725,7 @@ class Simulator:
             free_wake_m=solve.free_wake_m,
             tables=self._strip_tables,
             lift=self._strip_lift,
+            free_surface=solve.free_surface,
         )
         # The engine module uses `captive_solve` of this module, so it is imported here.
         from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine

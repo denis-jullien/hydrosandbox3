@@ -14,7 +14,10 @@ and in the flow id):
   id and not in the document: so the mesh id of a solve from before these settings does not
   move.
 - `flow_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `te_fraction`, `wake_length_m`,
-  `wake_core`, `free_wake_m`, `density_kgm3` and `engine`. The engine reads them.
+  `wake_core`, `free_wake_m`, `density_kgm3`, `engine` and the free-surface settings
+  (`free_surface`, `wave_table`, `wave_min_speed_ms`). The engine reads them. A free-surface
+  setting at its default is not in the id and not in the document: so the flow id of a solve
+  from before these settings does not move.
 - `viscous_id`: the digest of each table, `transition`, `viscosity_m2s`, and with tables `lift`
   and `lift_passes` (always in the id, also at their defaults). With no tables
   nothing reads `transition` and `viscosity_m2s`, but a change of them still changes this id
@@ -141,6 +144,16 @@ SAMPLING_FIELDS = ("loft_tolerance", "solid_cuts", "solid_tolerance")
 """The sampling settings of a `Solve` (design 6.8). The document of a solve leaves out each one
 at its default (`hydrosandbox.project.document`)."""
 
+FREE_SURFACES = ("none", "image", "wave")
+"""The values of `Solve.free_surface` (free-surface design section 6): `"none"`, unbounded water;
+`"image"`, the negative image of all vorticity about the calm-water plane; `"wave"`, the image
+and the steady wave part. `hydrosandbox.solver.surface` gives the same tuple."""
+
+SURFACE_FIELDS = ("free_surface", "wave_table", "wave_min_speed_ms")
+"""The free-surface settings of a `Solve` (free-surface design section 6; plan rulings P3, P4).
+The document of a solve leaves out each one at its default (`hydrosandbox.project.document`), so
+a saved solve of before stays byte-equal, and the flow id does not hold one at its default."""
+
 _MESH_FIELDS = (
     "dt_s", "reference_speed_ms", "speed_range_ms", "parts", "step_ratio_limits", *SAMPLING_FIELDS
 )
@@ -154,6 +167,7 @@ _FLOW_FIELDS = (
     "free_wake_m",
     "density_kgm3",
     "engine",
+    *SURFACE_FIELDS,
 )
 LIFT_FIELDS = ("lift", "lift_passes")
 """The lift settings of a `Solve` (lift-corrections design 6.5). The document leaves out each one
@@ -369,7 +383,18 @@ class Solve:
       straight wake for each value. A value that is not None, a number of 0 or more, or
       `math.inf` is refused.
     - `density_kgm3`: the water density. It moves to the sea record when the sea arrives
-      (stage 5).
+      (stage 6, with the waves).
+    - `free_surface`: the calm-water plane (free-surface design, stage 5). `"none"` (the
+      default for now): unbounded water. `"image"`: the negative image of all vorticity about
+      the plane (`young2003` eq. 19-21: the limit of an infinite Froude number); a case then
+      needs a height and an attitude. `"wave"`: the image and the steady wave part of
+      `morch1992`; not built yet, `hs.build` refuses it (stage 5 plan task 10). The engine
+      `"warp"` refuses each value but `"none"` until stage 5 plan task 4.
+    - `wave_table`: the path of the wave table file (a text), or None (the default full table;
+      plan ruling P3). Read with `free_surface="wave"` only.
+    - `wave_min_speed_ms`: the lowest speed of the wave part, a number above 0, or None (the
+      build computes it from the range of the table; plan ruling P4). Read with
+      `free_surface="wave"` only.
     - `engine`: `"warp"` (the default: the GPU, fp32 flow) or `"reference"` (the fp64 NumPy
       reference on the host, the test oracle; no GPU). The device is an argument of `hs.build`.
 
@@ -464,6 +489,9 @@ class Solve:
     wake_core: float = WAKE_CORE
     free_wake_m: float | None = 0.0
     density_kgm3: float = 1025.0
+    free_surface: Literal["none", "image", "wave"] = "none"
+    wave_table: str | None = None
+    wave_min_speed_ms: float | None = None
     tables: tuple[SectionTable, ...] | Literal["kept"] | None = None
     transition: Literal["tripped", "free"] = "tripped"
     viscosity_m2s: float = 1.189e-6
@@ -520,6 +548,29 @@ class Solve:
         object.__setattr__(self, "free_wake_m", check_free_wake(owner, self.free_wake_m, site))
         density = check_positive(owner, "density_kgm3", self.density_kgm3, site)
         object.__setattr__(self, "density_kgm3", density)
+        if not isinstance(self.free_surface, str) or self.free_surface not in FREE_SURFACES:
+            raise refused(
+                owner,
+                f"free_surface={self.free_surface!r} is not a setting; give one of "
+                f"{FREE_SURFACES}",
+                site,
+                field="free_surface",
+                value=self.free_surface,
+            )
+        if self.wave_table is not None and (
+            not isinstance(self.wave_table, str) or not self.wave_table
+        ):
+            raise refused(
+                owner,
+                f"wave_table={self.wave_table!r} is not the path of a wave table file; give a "
+                "path as a text, or None (the default full table)",
+                site,
+                field="wave_table",
+                value=repr(self.wave_table),
+            )
+        if self.wave_min_speed_ms is not None:
+            speed = check_positive(owner, "wave_min_speed_ms", self.wave_min_speed_ms, site)
+            object.__setattr__(self, "wave_min_speed_ms", speed)
         if self.tables is not None and self.tables != KEPT:
             object.__setattr__(self, "tables", _tables(owner, self.tables, site))
         if not isinstance(self.transition, str) or self.transition not in SETTINGS:
@@ -695,7 +746,8 @@ class Solve:
         # before this setting) would have the id of the default `"factors"`. So the id holds the
         # pair under the key `lift_setting`, which is not a field.
         wanted = [n for n in names if n not in LIFT_FIELDS]
-        given = {name: doc[name] for name in wanted if name in doc or name not in SAMPLING_FIELDS}
+        optional = (*SAMPLING_FIELDS, *SURFACE_FIELDS)
+        given = {name: doc[name] for name in wanted if name in doc or name not in optional}
         if layer == "viscous" and self.tables is not None:
             given["lift_setting"] = [self.lift, self.lift_passes]
         if layer == "viscous" and self.tables == KEPT:

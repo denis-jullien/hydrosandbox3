@@ -38,6 +38,12 @@ must give the same values.
 |                | `free_wake.node_velocity` and `free_wake.moved_wake`. The Warp twin:    |
 |                | `hydrosandbox.solver.device.free.launch_free` (with                     |
 |                | `launch_wake_fault` for the fault of rule 8)                            |
+| each sum       | the negative image about the calm-water plane (free-surface design      |
+|                | 5.2): `image.image_matrix`, `kernels.image_targets` (the matrix and     |
+|                | `solve_steady`), `image.image_velocity` and `image.imaged` (the right   |
+|                | side, the loads, the free wake), with the pose of                       |
+|                | `hydrosandbox.solver.surface`; the wake-node rule of design 5.7 in      |
+|                | `free_wake.wake_free`                                                   |
 
 `step.step` runs the seven phases of one time step, from a `step.FlowState` with the settings of
 `step.FlowSettings` (design 19.25); `march.march` is a loop over `step.step`.
@@ -48,6 +54,7 @@ health line (design 19.21).
 
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
+from hydrosandbox.solver.reference.image import image_matrix, image_velocity, imaged
 from hydrosandbox.solver.reference.junction import SAME_POINT_M, JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import (
     CUTOFF,
@@ -56,6 +63,7 @@ from hydrosandbox.solver.reference.kernels import (
     add_patch,
     assemble,
     bound_core,
+    image_targets,
     induced_velocity,
     kinematic_normal,
     march_wake_core,
@@ -108,6 +116,10 @@ __all__ = [
     "bound_core",
     "collocation_onset",
     "free_stream_force",
+    "image_matrix",
+    "image_targets",
+    "image_velocity",
+    "imaged",
     "induced_velocity",
     "junction_wake",
     "kinematic_normal",

@@ -332,9 +332,9 @@ def test_a_corner_in_the_ramp_moves_by_its_weight(gpu, name):
         ramp_row = (by_node[nodes] > 0.0) & (by_node[nodes] < 1.0)
         assert np.any(ramp_row), (name, free_wake_m)
         free_settings = dataclasses.replace(settings, free_wake_m=free_wake_m)
-        rows, lead = wake_free(found.lay, free_settings, phase.geometry, found.case.gamma,
-                               phase.wake, phase.rows, phase.row_gamma, phase.junction.lead,
-                               found.row_m)
+        rows, lead, _ = wake_free(found.lay, free_settings, phase.geometry, found.case.gamma,
+                                  phase.wake, phase.rows, phase.row_gamma, phase.junction.lead,
+                                  found.row_m)
         spacing = float(np.spacing(np.float32(max(float(np.abs(rows).max()),
                                                    float(np.abs(lead).max())))))
         tolerance = KERNEL_BAND * speed + spacing / dt_s
@@ -445,8 +445,9 @@ def test_the_moved_corners_are_those_of_the_reference(gpu, name):
     found.launch(gpu, math.inf)
     phase, settings = found.case.phase, found.settings
     free_settings = dataclasses.replace(settings, free_wake_m=math.inf)
-    rows, lead = wake_free(found.lay, free_settings, phase.geometry, found.case.gamma,
-                            phase.wake, phase.rows, phase.row_gamma, phase.junction.lead, found.row_m)
+    rows, lead, _ = wake_free(found.lay, free_settings, phase.geometry, found.case.gamma,
+                              phase.wake, phase.rows, phase.row_gamma, phase.junction.lead,
+                              found.row_m)
     dt_s = settings.dt_s
     speed = float(np.abs(found.reference_velocity(found.reference_points())).max())
     coordinate = max(float(np.abs(rows).max()) if len(rows) else 0.0, float(np.abs(lead).max()))

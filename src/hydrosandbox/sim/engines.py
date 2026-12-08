@@ -18,7 +18,12 @@ pending, raise `RuntimeError`. While a step is pending, call no other method of 
 `sim.kept`). They run only when a trim is kept, read or adopted: a step does not call them.
 
 - `ReferenceEngine` (`"reference"`): the fp64 NumPy reference on the host, the test oracle:
-  `simulator.captive_solve` and `reference.march.march`.
+  `simulator.captive_solve` and `reference.march.march`. Its methods also take the pose against
+  calm water (`solver.surface.Pose`, free-surface design 5.1): `captive(..., pose=)`,
+  `prescribed(..., poses=)` (one for each step), `start(..., pose=)` and `step(..., pose=)`.
+  With `Solve.free_surface` not `"none"` the pose is needed (None raises `ValueError`, a fault
+  of the code); with `"none"` it is not read. The `WarpEngine` gets the same seam in stage 5
+  plan task 4; until then `hs.build` refuses a free surface on it.
 - `WarpEngine` (`"warp"`): the GPU engine (`hydrosandbox.solver.device.step.DeviceEngine`) in
   fp32 on a CUDA device. It imports the device package inside its functions, so `import
   hydrosandbox` and the engine `"reference"` do not import Warp (decision 2). Its build solves
@@ -67,6 +72,7 @@ from hydrosandbox.solver.reference.step import (
     StepInput,
     step,
 )
+from hydrosandbox.solver.surface import Pose
 
 
 def platform_of(engine: str, device: str | None = None) -> str:
@@ -231,17 +237,19 @@ class ReferenceEngine:
         """The platform (`platform_of`): the numpy version."""
         self._pending: PendingStep | None = None
 
-    def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun:
+    def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
+                pose: Pose | None = None) -> EngineRun:
         """The steady solve of the body velocities `nu` (6,) at `angles`
         (`simulator.captive_solve`, with the section tables and the lift tables of the
-        settings). A circulation that is not
+        settings, and the pose `pose` against calm water: needed with `free_surface` not
+        `"none"`, not read with `"none"`). A circulation that is not
         a number gives the line `CAPTIVE_FAULT` (the loads are then not a number). With part B
         of the lift corrections, a residual above `COUPLING_BAND` gives `coupling_line`."""
         lay = self._layout
         start = time.perf_counter()
         solved = captive_solve(
             lay, self._solve, nu, angles, self._span_m, tables=self._settings.tables,
-            lift=self._settings.lift,
+            lift=self._settings.lift, pose=pose,
         )
         elapsed = time.perf_counter() - start
         geometry, gamma, out, junction, drag = (
@@ -268,15 +276,19 @@ class ReferenceEngine:
         )
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
-                   gust: SineGust | None, shift: NDArray[np.float64] | None) -> EngineRun:
+                   gust: SineGust | None, shift: NDArray[np.float64] | None, *,
+                   poses: Sequence[Pose] | None = None) -> EngineRun:
         """The march of the steps of `nu` (N, 6) and `angles` (N mappings), with the gust `gust`
-        and the body origin `shift` (N, 3) in the water axes at each step (None with no gust)."""
+        and the body origin `shift` (N, 3) in the water axes at each step (None with no gust),
+        and the pose against calm water at the start of each step `poses` (N; needed with
+        `free_surface` not `"none"`, not read with `"none"`)."""
         lay, settings = self._layout, self._settings
         water = None
         if gust is not None and shift is not None:
             water = partial(gust_velocity, gust.velocity_ms, shift, settings.dt_s)
         start = time.perf_counter()
-        out = march(lay, MarchInput(nu, tuple(angles), water), settings)
+        out = march(lay, MarchInput(nu, tuple(angles), water,
+                                    None if poses is None else tuple(poses)), settings)
         done = len(out.time_s)
         elapsed = (time.perf_counter() - start) / max(done, 1)
         gamma = out.gamma[-1] if done else np.zeros(len(lay.ring_part))
@@ -302,15 +314,17 @@ class ReferenceEngine:
         """A flow state at rest: no step done (`FlowState.start`)."""
         return FlowState.start(self._layout)
 
-    def start(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float]
-              ) -> PendingStep:
+    def start(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
+              *, pose: Pose | None = None) -> PendingStep:
         """The first half of a march step of `state` at `nu` (6,) and `angles`
-        (`reference.step.step`, no gust). On the host there is nothing to overlap: it makes the
+        (`reference.step.step`, no gust), at the pose `pose` against calm water of the state at
+        the start of the step (needed with `free_surface` not `"none"`, not read with
+        `"none"`). On the host there is nothing to overlap: it makes the
         whole step, and `finish` gives its result. A step that is done writes `state`; a step
         with a fault leaves it as it was. A step that is pending gives `RuntimeError`."""
         if self._pending is not None:
             raise _pending_error("ReferenceEngine")
-        out = step(self._layout, self._settings, state, StepInput(nu, angles, None))
+        out = step(self._layout, self._settings, state, StepInput(nu, angles, None, pose))
         if isinstance(out, StepFault):
             made = EngineStep(None, None, out.health, None)
         else:
@@ -336,12 +350,12 @@ class ReferenceEngine:
         made: EngineStep = pending.value
         return made
 
-    def step(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float]
-             ) -> EngineStep:
-        """One march step of `state` at `nu` (6,) and `angles`: `finish(start(...))`. A step
-        that is done writes `state`. A step with a fault leaves it as it was and gives no
-        wrench."""
-        return self.finish(self.start(state, nu, angles))
+    def step(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
+             *, pose: Pose | None = None) -> EngineStep:
+        """One march step of `state` at `nu` (6,) and `angles` at the pose `pose`:
+        `finish(start(...))`. A step that is done writes `state`. A step with a fault leaves it
+        as it was and gives no wrench."""
+        return self.finish(self.start(state, nu, angles, pose=pose))
 
     def copy_state(self, state: FlowState) -> FlowState:
         """A copy of `state`. A later step of one state does not change the other

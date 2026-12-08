@@ -47,6 +47,15 @@ One step has seven phases, in this order (the phase table of `reference/__init__
    Eq. 13.153). The state gets the moved rows and start corners; the loads of the step do not
    change.
 
+The calm-water plane (free-surface design 5.1, 5.2, 5.7): with `FlowSettings.free_surface` not
+`"none"` each step needs `StepInput.pose`, the pose of the state at the start of the step
+(`solver.surface.Pose`). Then the negative image (`reference.image`) is in each sum with a real
+source: the matrix (`image.image_matrix` for the bound rings, `kernels.add_patch` with
+`kernels.image_targets` for the patch triangles), the right side (the wake rings), the loads
+(the bound rings, the wake rings and the patch triangles) and the free-wake convection, with the
+wake-node rule of design 5.7 (`surface.WAKE_ON_PLANE`, no source). The pose is in the key of the
+stored inverse. With `"none"` the pose is not read and no code of the image runs.
+
 Onset: the velocity of a point `r` of the body relative to the water is
 `nu[:3] + nu[3:] x r`; the onset at `r` is its negative, plus the gust. Body axes.
 
@@ -114,7 +123,7 @@ import dataclasses
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields
 from functools import partial
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -136,11 +145,13 @@ from hydrosandbox.solver.lift_tables import (
 )
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
+from hydrosandbox.solver.reference.image import image_matrix, image_velocity
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import (
     RingLift,
     add_patch,
     assemble,
+    image_targets,
     induced_velocity,
     kinematic_normal,
     march_wake_core,
@@ -152,6 +163,7 @@ from hydrosandbox.solver.reference.kernels import (
 )
 from hydrosandbox.solver.reference.loads import Loads, loads, segment_middles
 from hydrosandbox.solver.reference.wake import StepWake, check_point_part
+from hydrosandbox.solver.surface import FREE_SURFACES, WAKE_ON_PLANE, Pose
 
 NO_FORWARD_MOTION = "no forward motion, no wake shed"
 """The health text of a step with `nu[0] <= 0`."""
@@ -213,11 +225,16 @@ class FlowSettings:
       for `Solve.lift="lattice"`). With a record (and `tables`) each step applies part A of the
       lift corrections (module docstring), and with `StripLift.mode` `"coupled"` part B after
       it (phase `solve`); with None it calls no function of part A or B.
+    - `free_surface`: `"none"` (the default: unbounded water), `"image"` (the negative image
+      about the calm-water plane, free-surface design 5.2) or `"wave"` (the image; the wave part
+      of design 5.5 comes with stage 5 plan task 10, and `hs.build` refuses `"wave"` until
+      then). With a value that is not `"none"` each step needs a pose (`StepInput.pose`).
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
     outside 0.2 to 0.3, `wake_core` that is not a finite number of 0 or more, `free_wake_m` that
-    is not None, 0 or a length in m, or `math.inf`. The values are stored as floats.
+    is not None, 0 or a length in m, or `math.inf`, `free_surface` that is not one of
+    `surface.FREE_SURFACES`. The values are stored as floats.
     """
 
     dt_s: float
@@ -228,6 +245,7 @@ class FlowSettings:
     free_wake_m: float | None
     tables: StripTables | None = None
     lift: StripLift | None = None
+    free_surface: Literal["none", "image", "wave"] = "none"
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -248,6 +266,15 @@ class FlowSettings:
         object.__setattr__(self, "te_fraction", fraction)
         object.__setattr__(self, "wake_core", check_wake_core(owner, self.wake_core, site))
         object.__setattr__(self, "free_wake_m", check_free_wake(owner, self.free_wake_m, site))
+        if not isinstance(self.free_surface, str) or self.free_surface not in FREE_SURFACES:
+            raise refused(
+                owner,
+                f"free_surface={self.free_surface!r} is not a setting; give one of "
+                f"{FREE_SURFACES}",
+                site,
+                field="free_surface",
+                value=self.free_surface,
+            )
 
 
 @dataclass(frozen=True, eq=False)
@@ -258,11 +285,31 @@ class StepInput:
     - `angles`: the joint and flap angles (rad); a missing angle is 0.
     - `gust`: `gust(points_body (P, 3), time_s) -> (P, 3)`, the velocity of the water in body
       axes, or None.
+    - `pose`: the pose against calm water at the start of the step (`solver.surface.Pose`), or
+      None. Needed when `FlowSettings.free_surface` is not `"none"`; not read with `"none"`.
     """
 
     nu: NDArray[np.float64]
     angles: Mapping[Signal, float]
     gust: Callable[[NDArray[np.float64], float], NDArray[np.float64]] | None = None
+    pose: Pose | None = None
+
+
+type InverseKey = (
+    tuple[NDArray[np.float64], NDArray[np.float64], float]
+    | tuple[NDArray[np.float64], NDArray[np.float64], float, NDArray[np.float64]]
+)
+"""The key of a stored inverse (`FlowState.inverse_key`): the joint angles, the aft-corner
+offsets (S, 2, 3) and `wake_core`, and with the image of the calm-water plane also the pose as
+`(z0_m, down[0], down[1], down[2])`. A step with `free_surface="none"` makes the key of three."""
+
+
+def _key_with(key: InverseKey, made: Callable[[NDArray[np.float64]], NDArray[np.float64]]
+              ) -> InverseKey:
+    """`key` with `made` applied to each array of it (a copy or a read-only view)."""
+    if len(key) == 4:
+        return (made(key[0]), made(key[1]), key[2], made(key[3]))
+    return (made(key[0]), made(key[1]), key[2])
 
 
 def _frozen[T: np.generic](array: NDArray[T]) -> NDArray[T]:
@@ -291,7 +338,8 @@ class FlowState:
     - `flap` (F,): the flap angles of the last step done; zeros at the start.
     - `inverse` (R, R) and `inverse_key`, or None and None: the stored inverse of the matrix and
       its key, the joint angles, the aft-corner offsets (S, 2, 3) and the `wake_core` of the
-      step that made it. A step with another key makes the matrix and the inverse again.
+      step that made it, and with the image also its pose (`InverseKey`). A step with another
+      key makes the matrix and the inverse again.
     - `no_wake_said`: True when the health text "no wake" was given for this state.
     - `lift_incidence` (S,): the sum of the corrections `d_alpha` (rad) of part B of the lift
       corrections of each strip after the last step done (lift-corrections design 6.3, "the
@@ -318,7 +366,7 @@ class FlowState:
     moved: Geometry | None
     flap: NDArray[np.float64]
     inverse: NDArray[np.float64] | None
-    inverse_key: tuple[NDArray[np.float64], NDArray[np.float64], float] | None
+    inverse_key: InverseKey | None
     no_wake_said: bool
     lift_incidence: NDArray[np.float64]
 
@@ -352,11 +400,7 @@ class FlowState:
             moved=self.moved,
             flap=_copied(self.flap),
             inverse=None if self.inverse is None else _copied(self.inverse),
-            inverse_key=(
-                None if self.inverse_key is None
-                else (_copied(self.inverse_key[0]), _copied(self.inverse_key[1]),
-                      self.inverse_key[2])
-            ),
+            inverse_key=None if self.inverse_key is None else _key_with(self.inverse_key, _copied),
             no_wake_said=self.no_wake_said,
             lift_incidence=_copied(self.lift_incidence),
         )
@@ -364,8 +408,8 @@ class FlowState:
     def host_form(self) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
         """The state as host arrays and a plain record (a kept trim): each array
         of the state (`moved` as `moved_<field>` of `Geometry`; the inverse key as
-        `inverse_joints`, `inverse_offset` and `inverse_core`, its `wake_core`; also
-        `lift_incidence`), and the record
+        `inverse_joints`, `inverse_offset` and `inverse_core`, its `wake_core`, and with the
+        image `inverse_pose`; also `lift_incidence`), and the record
         `steps_done`, `no_wake_said` and a flag for each part that can be None (`lead`,
         `moved`, `inverse`). No copy is made: the arrays of a state are read-only."""
         arrays: dict[str, NDArray[Any]] = {
@@ -381,6 +425,8 @@ class FlowState:
             arrays["inverse"] = self.inverse
             arrays["inverse_joints"], arrays["inverse_offset"] = self.inverse_key[:2]
             arrays["inverse_core"] = np.array(self.inverse_key[2], dtype=np.float64)
+            if len(self.inverse_key) == 4:
+                arrays["inverse_pose"] = self.inverse_key[3]
         record = {"steps_done": int(self.steps_done), "no_wake_said": bool(self.no_wake_said),
                   "lead": self.lead is not None, "moved": self.moved is not None,
                   "inverse": self.inverse is not None and self.inverse_key is not None}
@@ -411,6 +457,8 @@ class FlowState:
             key = (_copied(np.asarray(arrays["inverse_joints"])),
                    _copied(np.asarray(arrays["inverse_offset"])),
                    float(arrays["inverse_core"]))
+            if "inverse_pose" in arrays:
+                key = (*key, _copied(np.asarray(arrays["inverse_pose"])))
         return cls(
             steps_done=int(record["steps_done"]),
             wake_rows=_copied(np.asarray(arrays["wake_rows"])),
@@ -552,6 +600,7 @@ def right_side(
     *,
     point_part: NDArray[np.int64] | None = None,
     lift: RingLift | None = None,
+    pose: Pose | None = None,
 ) -> NDArray[np.float64]:
     """Phase `right_side` (`katz1991` Eq. 13.145): `-(onset . normals_kinematic + wake velocity
     . normals)` at each collocation point, (R,). All wake rings of `wake` (`wake.corners`
@@ -565,12 +614,20 @@ def right_side(
     The wake core (design 19.15): `wake.core_m` (W, 4), the core radii of the wake rings
     (`kernels.march_wake_core`), with `wake.part` (W,), the part of each wake ring;
     `point_part` (R,), the part of each collocation point (`kernels.induced_velocity`). A wake
-    with core radii and no `point_part` is refused (`InvalidGeometry`)."""
+    with core radii and no `point_part` is refused (`InvalidGeometry`).
+
+    `pose`: None (unbounded water), or the pose of the negative image (free-surface design
+    5.2): the wake velocity then also has the image of the wake rings, `-M v(x~)` at the
+    mirrored collocation points (each keeps the part of its real point). The onset gets no
+    image."""
     check_point_part("right_side", wake, point_part)
-    velocity = induced_velocity(
-        geometry.collocation, wake.corners, wake_gamma, core_m=wake.core_m,
+    wake_at = partial(
+        induced_velocity, corners=wake.corners, gamma=wake_gamma, core_m=wake.core_m,
         point_part=None if wake.core_m is None else point_part, ring_part=wake.part,
     )
+    velocity = wake_at(geometry.collocation)
+    if pose is not None:
+        velocity = velocity + image_velocity(pose, geometry.collocation, wake_at)
     return -(
         kinematic_normal(onset, geometry, lift)
         + np.sum(velocity * geometry.normals, axis=1)
@@ -771,6 +828,14 @@ def _not_finite(values: NDArray[np.float64]) -> bool:
     return not bool(np.all(np.isfinite(values)))
 
 
+def _same_pose(key: InverseKey, pose_key: NDArray[np.float64] | None) -> bool:
+    """True when the pose part of `key` is `pose_key`: a key of three with no pose (no image),
+    or a key of four with the same pose values."""
+    if len(key) == 4:
+        return pose_key is not None and np.array_equal(key[3], pose_key)
+    return pose_key is None
+
+
 def _onset_at(
     points: NDArray[np.float64],
     nu: NDArray[np.float64],
@@ -800,7 +865,9 @@ def step(
     returns `StepOutput`.
 
     The stored inverse is used again when the joint angles, the aft-corner offsets and
-    `settings.wake_core` are those of its key (`FlowState`). `state` must come from `layout`
+    `settings.wake_core` are those of its key (`FlowState`), and with the image the pose too.
+    With `settings.free_surface` not `"none"` and no `inputs.pose`, `ValueError` (a fault of the
+    code, not of the input; the state does not change). `state` must come from `layout`
     (not checked), and the time is `steps_done * settings.dt_s`: a step with another `dt_s`
     than the steps before it gives a time that is not the time that went by.
 
@@ -813,6 +880,15 @@ def step(
     """
     dt_s, te_ring = settings.dt_s, layout.te_ring
     time_s = state.steps_done * dt_s
+    # The pose (free-surface design 5.1): read only with the image; with "none", no new code runs.
+    pose = None
+    if settings.free_surface != "none":
+        pose = inputs.pose
+        if pose is None:
+            raise ValueError(
+                f"step: free_surface={settings.free_surface!r} needs the pose of the step "
+                "(StepInput.pose); the caller gave none (a fault of the code, not of the input)"
+            )
     nu = np.asarray(inputs.nu, dtype=np.float64)
     angles = inputs.angles
     if _not_finite(nu):
@@ -875,23 +951,32 @@ def step(
     # matrix holds the bound rings and the patch triangles of the junctions with their core
     # radii. The geometry of the step and the patch come from the joint angles and the aft
     # corners; the patch core radii come from `settings.wake_core` (`kernels.patch_core`). A state
-    # can go on with other settings, so `wake_core` is in the key.
+    # can go on with other settings, so `wake_core` is in the key. With the image the matrix
+    # also depends on the pose: the key then has it too (a key of four).
     inverse, key = state.inverse, state.inverse_key
+    pose_key = None if pose is None else np.array([pose.z0_m, *pose.down], dtype=np.float64)
     if inverse is None or key is None or not (
         np.array_equal(joints, key[0]) and np.array_equal(phase.offset, key[1])
-        and settings.wake_core == key[2]
+        and settings.wake_core == key[2] and _same_pose(key, pose_key)
     ):
         matrix = assemble(step_geometry.collocation, step_geometry.normals, step_geometry.corners)
+        if pose is not None:
+            matrix += image_matrix(pose, step_geometry.collocation, step_geometry.normals,
+                                   step_geometry.corners)
         add_patch(matrix, step_geometry, te_ring, wake, point_part=layout.ring_part)
+        if pose is not None:
+            add_patch(matrix, image_targets(pose, step_geometry), te_ring, wake,
+                      point_part=layout.ring_part)
         try:
             inverse = np.linalg.inv(matrix)
         except np.linalg.LinAlgError:
             return StepFault(time_s, (*health, "fault, singular matrix"))
-        key = (joints, phase.offset, settings.wake_core)
+        key = ((joints, phase.offset, settings.wake_core) if pose_key is None
+               else (joints, phase.offset, settings.wake_core, pose_key))
 
     # 4. right_side (the wake rows only: the patch is in the matrix); 5. solve
     right = right_side(step_geometry, onset, wake, wake_gamma, point_part=layout.ring_part,
-                       lift=lift)
+                       lift=lift, pose=pose)
     gamma = solve(inverse, right)
     if _not_finite(gamma):
         return StepFault(time_s, (*health, "fault, not a number in gamma"))
@@ -922,7 +1007,7 @@ def step(
         out = loads(layout, step_geometry, gamma, gamma_rate,
                     onset_at(segment_middles(step_geometry)), wake, wake_gamma,
                     settings.density_kgm3, middle_velocity=middle_velocity,
-                    junction_core=settings.wake_core)
+                    junction_core=settings.wake_core, pose=pose)
     drag = None
     if settings.tables is not None and strip_onset is not None:
         with np.errstate(over="ignore", invalid="ignore"):
@@ -939,11 +1024,13 @@ def step(
     if settings.free_wake_m is not None and bool(nu[0] > 0.0):
         # A node that overflows is the fault text below, not a NumPy warning.
         with np.errstate(over="ignore", invalid="ignore"):
-            rows, lead = wake_free(layout, settings, step_geometry, gamma, wake, phase.rows,
-                                   phase.row_gamma, phase.junction.lead,
-                                   float(nu[0]) * settings.dt_s)
+            rows, lead, on_plane = wake_free(
+                layout, settings, step_geometry, gamma, wake, phase.rows, phase.row_gamma,
+                phase.junction.lead, float(nu[0]) * settings.dt_s, pose=pose)
         if _not_finite(rows) or _not_finite(lead):
             return StepFault(time_s, (*health, WAKE_FAULT))
+        if on_plane:
+            health.append(WAKE_ON_PLANE.format(count=on_plane))
 
     # The step is done: write the state.
     state.steps_done += 1
@@ -954,7 +1041,7 @@ def step(
     state.moved = moved
     state.flap = _frozen(flap)
     state.inverse = _frozen(inverse)
-    state.inverse_key = (_frozen(key[0]), _frozen(key[1]), key[2])
+    state.inverse_key = _key_with(key, _frozen)
     state.no_wake_said = phase.no_wake_said
     state.lift_incidence = _frozen(incidence)
     return StepOutput(

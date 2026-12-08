@@ -403,8 +403,8 @@ def test_a_node_in_the_ramp_moves_by_its_weight():
     weight = node_weights(points, out.geometry.te_nodes, 0.0, row_m)
     ramp = (weight > 0.0) & (weight < 1.0)
     assert np.any(ramp) and np.any(weight == 0.0) and np.any(weight == 1.0)
-    new_rows, new_lead = free_wake.wake_free(lay, settings, out.geometry, out.gamma, out.wake,
-                                             rows, out.wake_gamma, lead, row_m)
+    new_rows, new_lead, _ = free_wake.wake_free(lay, settings, out.geometry, out.gamma,
+                                                out.wake, rows, out.wake_gamma, lead, row_m)
     moved = wake_nodes(lay.strip_line, new_rows, new_lead)
     velocity = node_velocity(points[ramp], lay, out.geometry, out.gamma, out.wake,
                              out.wake_gamma, settings.wake_core)

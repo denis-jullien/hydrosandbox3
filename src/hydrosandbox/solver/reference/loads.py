@@ -40,6 +40,13 @@ The moment of each flap about its hinge axis (`flap_moments`, design "The check 
 lattice") is a check value: nothing but the output reads it. It does not change a sum of the
 loads.
 
+The negative image about the calm-water plane (free-surface design 5.2, `reference.image`):
+with a `Pose`, the velocity at the segment middles also has the image of the bound rings, the
+wake rings and the patch triangles, `-M v(x~)` at the mirrored middles. A mirrored middle keeps
+the part and the core radius of its real middle. The own-segment rule (the middle on the line
+of its own segment, `kernels.CUTOFF`) does not apply to an image; a middle on the plane meets
+its own image, and the cut-off of `kernels.segment_velocity` gives 0 there.
+
 Moments are about the body origin (the moment of a flap: about its hinge axis). All forces and
 moments are in body axes.
 """
@@ -47,15 +54,18 @@ moments are in body axes.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.solver.layout import Geometry, Layout, read_only
+from hydrosandbox.solver.reference.image import image_velocity
 from hydrosandbox.solver.reference.junction import JunctionWake
 from hydrosandbox.solver.reference.kernels import bound_core, induced_velocity
 from hydrosandbox.solver.reference.wake import StepWake
+from hydrosandbox.solver.surface import Pose
 
 
 @dataclass(frozen=True, eq=False)
@@ -101,9 +111,31 @@ def _induced(
     wake: StepWake,
     wake_gamma: NDArray[np.float64],
     junction_core: float,
+    pose: Pose | None = None,
 ) -> NDArray[np.float64]:
     """The velocity (M, 3) that the bound rings and the wake rings of `wake` induce at the
-    segment middles `middle` (`loads`)."""
+    segment middles `middle` (`loads`). With a `pose`, also that of their image (module
+    docstring)."""
+    velocity = _bound_and_wake(layout, geometry, middle, strength, wake, wake_gamma,
+                               junction_core)
+    if pose is None:
+        return velocity
+    return velocity + image_velocity(pose, middle, partial(
+        _bound_and_wake, layout, geometry, strength=strength, wake=wake, wake_gamma=wake_gamma,
+        junction_core=junction_core))
+
+
+def _bound_and_wake(
+    layout: Layout,
+    geometry: Geometry,
+    middle: NDArray[np.float64],
+    strength: NDArray[np.float64],
+    wake: StepWake,
+    wake_gamma: NDArray[np.float64],
+    junction_core: float,
+) -> NDArray[np.float64]:
+    """The velocity (M, 3) of the real bound rings and wake rings at the points `middle` (M, 3),
+    with the parts and the core radii of the segment middles of `layout` (`_induced`)."""
     seg_part = layout.ring_part[layout.seg_plus]
     many = np.unique(layout.ring_part).size > 1
     if junction_core > 0.0 and many:
@@ -140,10 +172,28 @@ def _from_patch(
     strength: NDArray[np.float64],
     junction: JunctionWake,
     wake: StepWake,
+    pose: Pose | None = None,
 ) -> NDArray[np.float64]:
     """The velocity (M, 3) that the patch triangles of `junction` induce at the segment middles
     `middle` (`loads`): each triangle has the circulation of the trailing-edge ring of its
-    strip; with `wake.patch_core_m` (P, 4) the core acts at the middles of the other parts."""
+    strip; with `wake.patch_core_m` (P, 4) the core acts at the middles of the other parts.
+    With a `pose`, also that of their image (module docstring)."""
+    velocity = _patch_at(layout, middle, strength, junction, wake)
+    if pose is None:
+        return velocity
+    return velocity + image_velocity(pose, middle, partial(
+        _patch_at, layout, strength=strength, junction=junction, wake=wake))
+
+
+def _patch_at(
+    layout: Layout,
+    middle: NDArray[np.float64],
+    strength: NDArray[np.float64],
+    junction: JunctionWake,
+    wake: StepWake,
+) -> NDArray[np.float64]:
+    """The velocity (M, 3) of the real patch triangles at the points `middle` (M, 3), with the
+    parts of the segment middles of `layout` (`_from_patch`)."""
     triangle_gamma = strength[layout.te_ring[junction.patch_strip]]
     if wake.patch_core_m is None:
         return induced_velocity(middle, junction.patch_corners, triangle_gamma)
@@ -171,6 +221,7 @@ def loads(
     middle_velocity: ArrayLike | None = None,
     *,
     junction_core: float = 0.0,
+    pose: Pose | None = None,
 ) -> Loads:
     """The loads of the bound rings with circulation `gamma` (R,) in m^2/s and its rate
     `gamma_rate` (R,) in m^2/s^2 at `geometry`, for the fluid density `density_kgm3`.
@@ -214,6 +265,10 @@ def loads(
     `StepWake` refuses a patch with a wake core and no patch core: the solve puts the core of
     the wake on the patch, and the loads must have the same patch as the solve.
 
+    `pose`: None (unbounded water), or the pose of the negative image (free-surface design
+    5.2): the velocity at the middles then also has the image of the bound rings, the wake rings
+    and the patch triangles (module docstring). The force rules do not change.
+
     Strip forces: a chordwise segment between two neighbour strips gives half its force to each
     of them (`Layout.seg_strip`, `Layout.seg_strip_other`); a leading segment and a segment at a
     tip give all of it to their strip. Each ring gives its unsteady force to its strip.
@@ -235,11 +290,11 @@ def loads(
     middle = segment_middles(geometry)
     velocity = np.asarray(middle_onset, dtype=np.float64) + _induced(
         layout, geometry, middle, strength, wake, np.asarray(wake_gamma, dtype=np.float64),
-        factor,
+        factor, pose,
     )
     junction = wake.junction
     if junction is not None and wake.patched:
-        velocity += _from_patch(layout, middle, strength, junction, wake)
+        velocity += _from_patch(layout, middle, strength, junction, wake, pose)
         np.add.at(
             net, junction.seg_index,
             junction.seg_weight * strength[layout.te_ring[junction.seg_strip]],

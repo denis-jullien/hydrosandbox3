@@ -29,6 +29,7 @@ from hydrosandbox.solver.reference.step import (
     StepInput,
     step,
 )
+from hydrosandbox.solver.surface import Pose
 
 
 @dataclass(frozen=True, eq=False)
@@ -39,11 +40,15 @@ class MarchInput:
     - `angles` (N,): the joint and flap angles (rad) at each step; a missing angle is 0.
     - `gust`: `gust(points_body (P, 3), time_s) -> (P, 3)`, the velocity of the water in body
       axes, or None.
+    - `poses` (N,): the pose against calm water at the start of each step
+      (`solver.surface.Pose`, `step.StepInput.pose`), or None. Needed when
+      `FlowSettings.free_surface` is not `"none"`; not read with `"none"`.
     """
 
     nu: NDArray[np.float64]
     angles: tuple[Mapping[Signal, float], ...]
     gust: Callable[[NDArray[np.float64], float], NDArray[np.float64]] | None
+    poses: tuple[Pose, ...] | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -113,6 +118,16 @@ def _checked(inputs: MarchInput, site: str) -> NDArray[np.float64]:
             value=len(inputs.angles),
             steps=len(nu),
         )
+    if inputs.poses is not None and len(inputs.poses) != len(nu):
+        raise refused(
+            owner,
+            f"poses has {len(inputs.poses)} steps and nu has {len(nu)}: give one pose for each "
+            "step, or None",
+            site,
+            field="poses",
+            value=len(inputs.poses),
+            steps=len(nu),
+        )
     return nu
 
 
@@ -166,8 +181,8 @@ def march(
     makes the stored inverse again; a change of `te_fraction` or `dt_s` does so through the
     aft-corner offsets (`FlowState`).
 
-    Refused (`InvalidDefinition`, owner `march`): `nu` that is not (N, 6), `angles` with a
-    length other than N. The settings are checked by `FlowSettings`.
+    Refused (`InvalidDefinition`, owner `march`): `nu` that is not (N, 6), `angles` or `poses`
+    with a length other than N. The settings are checked by `FlowSettings`.
     """
     nu_all = _checked(inputs, caller_site())
     if state is None:
@@ -188,7 +203,8 @@ def march(
 
     for n, angles in enumerate(inputs.angles):
         number = state.steps_done
-        out = step(layout, settings, state, StepInput(nu_all[n], angles, inputs.gust))
+        pose = None if inputs.poses is None else inputs.poses[n]
+        out = step(layout, settings, state, StepInput(nu_all[n], angles, inputs.gust, pose))
         health.extend((number, text) for text in out.health)
         if isinstance(out, StepFault):
             break
