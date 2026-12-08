@@ -170,8 +170,7 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
     3. `bound_radii` (one thread for each bound ring), `wake_node_radii` (one thread for each
        wake ring): `free.bound_core`, `free.wake_core`.
     4. The velocity at the active nodes: the wake rings (`launch_wake_induced`), the patch
-       triangles
-       (`launch_patch_velocity`, which adds) into `free.velocity`; the bound rings
+       triangles (`launch_patch_velocity`, which adds) into `free.velocity`; the bound rings
        (`launch_induced`) into `free.bound_velocity`.
     5. `displace` (one thread for each wake ring), `displace_lead` (one thread for each strip).
 

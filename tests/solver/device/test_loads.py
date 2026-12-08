@@ -261,7 +261,7 @@ def test_the_own_segments_count_in_the_bound_sum_only(gpu):
     patch = step_patch(dl, form, gpu)
     capacity = lay.corners.shape[0] // dl.strips + 1
     wake = wake_buffer(dl, capacity, gpu)
-    # The wake sum is by segment (`segments`): the rings must have the places of a wake buffer.
+    # The wake sum is by segment (`segments`). This placement makes the merged path run.
     # Bound ring (strip s, chord c), index `s * C + c`, goes to row c, strip s: its sides then
     # have the node lines of the buffer.
     chords = rings // dl.strips

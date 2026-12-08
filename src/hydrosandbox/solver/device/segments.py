@@ -42,8 +42,8 @@ __all__ = ["WakeSegments", "segment_table", "wake_segments"]
 @dataclass(frozen=True, eq=False)
 class WakeSegments:
     """The segments of a wake buffer of K = `capacity` rows of S = `strips` rings (made at
-    build by `wake_segments`; constant). M = `count` segments, in the order of the rows: all
-    segments of row k come before those of row k + 1.
+    build by `wake_segments`; constant except the work array `pair`). M = `count` segments, in
+    the order of the rows: all segments of row k come before those of row k + 1.
 
     - `ring_a` (M,) int32: ring a of each segment (`k * S + s`).
     - `side_a` (M,) int32: the side of ring a (0 to 3, from corner `side_a` to corner
