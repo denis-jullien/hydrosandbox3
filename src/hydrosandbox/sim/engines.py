@@ -54,8 +54,9 @@ from hydrosandbox.sim.simulator import (
     STRAIGHT_WAKE_SPANS,
     captive_solve,
 )
-from hydrosandbox.solver.drag_tables import StripDrag
+from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.lift_tables import StripLift
 from hydrosandbox.solver.reference.drag import strip_drag_moments
 from hydrosandbox.solver.reference.loads import strip_moments
 from hydrosandbox.solver.reference.march import MarchInput, march
@@ -361,7 +362,8 @@ class WarpEngine:
             straight_wake_m=STRAIGHT_WAKE_SPANS * span_m,
         )
         self.fp32_difference: float | None = fp32_test(
-            lay, solve, span_m, solve.reference_speed_ms, self.captive
+            lay, solve, span_m, solve.reference_speed_ms, self.captive, tables=settings.tables,
+            lift=settings.lift,
         )
         difference = self.fp32_difference
         self.health: tuple[str, ...] = (
@@ -474,8 +476,8 @@ class WarpEngine:
 
 
 def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
-              device_captive: Callable[[NDArray[np.float64], Mapping[Signal, float]], EngineRun]
-              ) -> float:
+              device_captive: Callable[[NDArray[np.float64], Mapping[Signal, float]], EngineRun],
+              *, tables: StripTables | None = None, lift: StripLift | None = None) -> float:
     """The test solve of the build of a GPU engine (design 19.27, decision 14; section 12: "The
     build reports the fp32 against fp64 difference of a test solve"; the case of ruling P22 of
     plan 2026-11-24-stage2b-warp-engine): one captive case with `captive_solve` and with
@@ -483,7 +485,9 @@ def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
     `U tan(TEST_ANGLE_RAD)` and heave `U tan(TEST_ANGLE_RAD)` (an incidence and a leeway of 2
     degrees, so that a craft with symmetric sections has a circulation), no rate, zero joint and
     flap angles. The value is the `band_error` of the circulation of the device against that of
-    the reference.
+    the reference. `tables` and `lift`: the section tables and the lift tables of the settings of
+    the device engine; the reference side gets the same (`captive_solve`), so the two sides
+    solve the same system (with part A of the lift corrections when both are set).
 
     When the reference circulation is exactly 0 at each ring, there is no scale: the value is
     then the largest absolute circulation of the device in m^2/s. So a device round-off near 0
@@ -493,7 +497,7 @@ def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
 
     side = speed_ms * math.tan(TEST_ANGLE_RAD)
     nu = np.array([speed_ms, side, side, 0.0, 0.0, 0.0])
-    reference = captive_solve(lay, solve, nu, {}, span_m)
+    reference = captive_solve(lay, solve, nu, {}, span_m, tables=tables, lift=lift)
     device = np.asarray(device_captive(nu, {}).gamma, dtype=np.float64)
     if not np.any(reference.gamma != 0.0):
         return float(np.max(np.abs(device), initial=0.0))

@@ -221,3 +221,23 @@ def test_no_tables_graph_has_no_lift_launch(gpu):
         assert keys.index("strip_factors") < keys.index("ring_lift") < keys.index(right)
     for keys in (again, last):
         assert not set(LIFT_KERNELS) & set(keys)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("mode", ["factors", "lattice"])
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_the_fp32_test_solve_of_a_build_with_tables_has_no_false_line(gpu, name, mode):
+    """The test solve of a Warp build (`engines.fp32_test`) gives the reference side the tables
+    and the lift record of the device side: with `lift="factors"` (part A on the device) and with
+    `lift="lattice"` the difference is in `KERNEL_BAND` and no result gets `FP32_LINE`. Before
+    the fix the reference side had no tables: 8.3e-2 (boat) and 6.6e-2 (MiniPOC) with part A."""
+    vessel, mesh, _, _ = craft(name)
+    found = hs.read_section_tables(TABLES / "boat") if name == "boat" else typed_tables(name)
+    solve = dataclasses.replace(mesh.solve, tables=found, lift=mode, engine="warp")
+    sim = hs.build(vessel, mesh, solve)
+    difference = sim.fp32_difference
+    print(f"\n{name} {mode}: fp32_difference {difference:.2e}")
+    assert difference is not None and difference <= KERNEL_BAND, difference
+    speed = SPEED_MS[name]
+    health = sim.captive({hs.flight.surge: speed}).health
+    assert not any(line.startswith("fp32 test solve") for line in health), health
