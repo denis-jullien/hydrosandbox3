@@ -205,7 +205,8 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
     `skipped`, `remove` and `change` as in `merge`), print the counts and the faults, and write
     the file when there is no fault and `dry_run` is False. With `remove` or `change`, append the
     record of the ruling to `rulings.md` next to `path` (`today`: the date of the record, None:
-    the date of today). `known`: the names of the crafts of the list (`crafts.crafts()`), or None. Give 0,
+    the date of today). `known`: the names of the crafts of the list (`crafts.crafts()`), or
+    None. Give 0,
     or 1 when there is a fault, when a prefix of the update mode can match a key of a frozen
     family (`frozen`), when a remove has no ruling text, when the run did not record the craft
     of the remove and `known` names it (or is None), when a remove prefix matches no key of
