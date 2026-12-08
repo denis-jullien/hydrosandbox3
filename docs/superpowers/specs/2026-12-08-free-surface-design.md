@@ -157,24 +157,35 @@ Inside approach 1, the table form (Denis chose the universal table, 2026-12-08):
   panels that the surface cuts, get phi and dphi/dn = 0, with no re-panelling. SOURCE `kinnas1993`
   eq. 20: a split panel "can be applied" (`young2003` §4.1 names it). SOURCE `walree1999` §4.5:
   only the submerged parts are considered; the submergence may vary in time.
-- Choice of this design: the split form, not the zero form. A ring that the plane crosses is
-  clipped to its wet part; a ring wholly above the plane is dry. Reason: with the zero form, the
-  strut force jumps each time the waterline crosses a ring edge; the controller, the trim and
-  `linearize` need forces that are continuous in height. This is a numerical form of the sources
-  above, not new physics.
+- AMENDED 2026-12-08 (Denis, "yes" to option b, after Task 2 measured the first form). The first
+  choice of this design was the split form: a ring that the plane crosses clipped to its wet part.
+  MEASURED on the MiniPOC (reference, "image"): a thin clipped ring next to its own image gives a
+  force of about 1/(its width): the strut Fz jumped 11.6 N for 0.25 mm of height (band 0.40 N), the
+  craft Fz 28.9 N across one ring edge, the strut side force up to 20 N at 2 deg pitch, and a ring
+  edge on the plane gave a singular matrix. That form is not used.
+- Choice of this design: the wetted-span layout for struts. At each step, a strut that the plane
+  crosses (its root end in the water, its other end above the plane) keeps its strip count, and
+  its strip node lines are laid out again between its root node line and the plane, along each
+  chordwise station of the lattice surface. The top node line lies on the plane. So no strut ring
+  is dry or thin at a ring edge, and the forces change smoothly with the height. SOURCE
+  `walree1999` (the non-linear simulation varies the wetted length of surface-piercing foil parts
+  with the submergence; the lattice detail is not given). The same idea in fcs-sandbox2 (each
+  element laid out over its wetted span; method only, claimed by fcs-sandbox2, not checked).
+- Foils (lifting parts that are not struts) that the plane crosses: the zero form of `young2003`
+  §4.1 (each ring with a corner above the plane is dry), with the health line that a lifting foil
+  cuts the surface and that ventilation is not modelled (stage 8). The force jumps at ring edges
+  are a stated limit of this case, which is outside the model.
+- A whole part with no corner below the plane (depth > 0) is dry. A strut with both ends above the
+  plane and a wet middle takes the zero form of the foils and a health line.
 - A dry ring: an identity row, a zero column and a zero right side (circulation 0), so the device
   keeps a fixed size. Its trailing-edge ring sheds rings of zero circulation.
-- A clipped ring: its corners above the plane move to the plane along its sides, in the geometry
-  kernel of the step. Its collocation point and its segment middles follow.
-- The cut applies to every part, struts and foils. A foil ring that leaves the water is cut the
-  same way, and a health line says that a lifting foil cuts the surface and that ventilation is
-  not modelled (stage 8).
-- Strip arrays (section drag, lift factors: width, area, point) use the wet fraction of the cut
-  strip.
-- The top segment of a cut strut lies in the plane, on its own image. SOURCE `navalhydro1990`
+- The new wake row of a laid-out strut starts at its new trailing-edge nodes; the older rows stay
+  where they are (no source; a small kink in the wake when the waterline moves).
+- Strip arrays (section drag, lift factors: width, area, point) come from the laid-out geometry.
+- The top segment of a laid-out strut lies in the plane, on its own image. SOURCE `navalhydro1990`
   (Newman and Xü): with the negative image the spanwise lift is zero at the surface (its slope is
   not). The present cut-off of `segment_velocity` gives 0 for a point on the line of a segment.
-  Check I3 shows the strut loading goes to 0 at the plane.
+  Check I3 shows the strut loading goes to 0 at the plane as the strip count grows.
 
 ### 5.4 Buoyancy
 

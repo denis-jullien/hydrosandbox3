@@ -46,10 +46,12 @@ below are of the spec. Recon reports (outside the repo, read only):
   changes that file (a comment too) builds the coarse table again and commits it in the same
   commit, and says in the ledger that the full table must be built again.
 - The image is exact Biot-Savart on the mirror, never a quadrature (5.2).
-- Cut (5.3): the split form. A ring with all corners above the plane (depth < 0 at each corner)
-  is dry: identity row, zero column, zero right side. A ring with some corners above the plane is
-  clipped: those corners move to the plane along the ring sides. A dry ring is dry only when no
-  part of it is wet: there is no thickness or area cut-off.
+- Cut (5.3, AMENDED 2026-12-08 by Denis, option b): struts that the plane crosses get the
+  wetted-span layout (same strip count, node lines laid out between the root node line and the
+  plane along each chordwise station; top node line on the plane). Foils that the plane crosses get
+  the `young2003` zero form (a ring with a corner above the plane is dry) and the ventilation health
+  line. A whole part with no corner at depth > 0 is dry. A dry ring: identity row, zero column,
+  zero right side. No thickness or area cut-off anywhere. The clip (split) form is not used.
 - Wave part (5.5): sources are the spanwise bound segments of the lifting parts that are not
   struts, except the trailing-edge segment, each with its net circulation (`G_k - G_(k-1)`, with
   `G_(-1) = 0` at the leading edge). Receivers: collocation points and segment middles of the
@@ -238,7 +240,7 @@ def test_wave_is_refused_until_built():
 - [ ] **Step 4: Run** the Step 2 command and `pixi run pytest -q tests/test_readme.py` (if it fails on the new fields, run `pixi run python scripts/interface_summary.py` and commit its output), then `pixi run pytest -q tests/solver/reference -m "not reference_slow"` and `pixi run pytest -q tests/baseline -m "not cad_slow and not reference_slow"` — Expected: PASS, 0 frozen keys changed.
 - [ ] **Step 5: Commit** `git commit -m "free surface 1: pose and reference image in matrix, right side, loads, free wake, steady solve; I1 <max> on 5 elements, I2 <pct> % at h/c 20"`
 
-### Task 2: The reference cut at the waterline
+### Task 2: The reference cut at the waterline (AMENDED: wetted-span layout of struts, spec 5.3)
 
 **Files:**
 - Create: `src/hydrosandbox/solver/reference/cut.py`
@@ -372,7 +374,7 @@ def test_none_graph_unchanged():
 - [ ] **Step 5: Measure S1** (P1): `systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pixi run python scripts/measure_step.py --craft minipoc --speed 6 --lift factors --free-surface image --height-m <strut tops 0.05 m deep>` (the height is a pin of the trim, Task 3) and the same with `--lift coupled` and with `--free-surface none`. Write the three medians in the ledger. **If the `"image"` `factors` median is above 4 ms: stop the build and report to Denis.**
 - [ ] **Step 6: Commit** `git commit -m "free surface 3: Warp pose and image in all sums; twin I4 in band; S1 image <p50> ms (none <p50>, coupled <p50>)"`
 
-### Task 5: Warp cut and preconditioner
+### Task 5: Warp cut and preconditioner (the cut as AMENDED in Task 2 and spec 5.3)
 
 **Files:**
 - Modify: `solver/device/surface.py`, `_surface_kernels.py` (cut kernel), `solver/device/solve.py`
