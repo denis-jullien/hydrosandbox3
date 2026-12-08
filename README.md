@@ -1866,7 +1866,7 @@ host): the MiniPOC with all terms was 4.610 to 4.615 ms. The fix wave makes the 
 the terms once at build where it can, with the same results bit for bit (design 19.36, "Results
 of 19.36", ruling F14).
 
-Note (2026-12-08, design 2026-12-07-step-time, branch `step-time`): the values above are from
+Note (2026-12-08, design 2026-12-07-step-time, merged 2026-12-08): the values above are from
 before that design. With the wake sum by segment, the live rows, the active free nodes, the
 pinned buffers, the host work during the graph and cheaper host arithmetic, the median of a whole
 `advance` of the MiniPOC craft file at 6 m/s (body velocities held, kept tables) is 2.534 to

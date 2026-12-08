@@ -1,7 +1,8 @@
 # MiniPOC step time under 4 ms
 
 Date: 2026-12-07. State: approved by Denis on 2026-12-07 (route (a) of the frozen keys);
-built on the branch `step-time` (not merged), 2026-12-08. The results: "Results" at the end.
+built on the branch `step-time`, merged to `main` on 2026-12-08 (392c4d0). Denis accepted the
+open points of the build on 2026-12-08. The results: "Results" at the end.
 Recon: `~/claude-scratch/2026-12-07/step-time/recon.md` (measurements, profiles, scripts).
 
 ## 1. Intent
