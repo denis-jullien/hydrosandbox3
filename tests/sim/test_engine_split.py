@@ -60,14 +60,18 @@ def _bytes(step: EngineStep) -> tuple[Any, ...]:
 
 @pytest.mark.parametrize("name", ENGINES)
 def test_split_step_gives_the_values_of_step(name: str, request: pytest.FixtureRequest) -> None:
-    """`finish(start(...))` on a state and `step` on its twin give the same bits, two steps."""
+    """`finish(start(...))` on a state and `step` on its twin give the same bits, two steps. The
+    caller changes its angles mapping between `start` and `finish`: the engine copied it at
+    `start`, so the values do not change."""
     engine, rake = _engine(name, request)
     one = engine.new_state()
     two = engine.copy_state(one)
-    angles = {rake: ANGLE_RAD}
     for _ in range(2):
-        whole = engine.step(one, _nu(), angles)
-        split = engine.finish(engine.start(two, _nu(), angles))
+        whole = engine.step(one, _nu(), {rake: ANGLE_RAD})
+        angles = {rake: ANGLE_RAD}
+        pending = engine.start(two, _nu(), angles)
+        angles[rake] = 5 * ANGLE_RAD
+        split = engine.finish(pending)
         assert whole.part_wrench is not None
         assert _bytes(split) == _bytes(whole)
 
@@ -121,6 +125,38 @@ def test_a_step_that_is_not_finite_makes_no_launch_and_the_next_step_works(
     bad = engine.finish(pending)
     assert bad.part_wrench is None and bad.strip_force_n is None
     assert bad.health[-1] == "fault, not a number in nu"
+    after = engine.finish(engine.start(state, _nu(), angles))
+    if name == "warp":
+        assert calls == ["write", "launch"]
+    assert _bytes(after) == _bytes(engine.step(engine.new_state(), _nu(), angles))
+
+
+@pytest.mark.parametrize("name", ENGINES)
+def test_an_angle_that_is_not_finite_makes_no_launch_and_the_next_step_works(
+    name: str, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same as the `nu` case, for an angle that is not finite: no input, no launch, the
+    fault line of the angles, and the next finite step works."""
+    engine, rake = _engine(name, request)
+    calls: list[str] = []
+    launch, write = wp.capture_launch, step_module.write_inputs
+
+    def counted_launch(*args: Any, **kwargs: Any) -> Any:
+        calls.append("launch")
+        return launch(*args, **kwargs)
+
+    def counted_write(*args: Any, **kwargs: Any) -> Any:
+        calls.append("write")
+        return write(*args, **kwargs)
+
+    monkeypatch.setattr(wp, "capture_launch", counted_launch)
+    monkeypatch.setattr(step_module, "write_inputs", counted_write)
+    state = engine.new_state()
+    bad = engine.finish(engine.start(state, _nu(), {rake: np.nan}))
+    assert calls == []
+    assert bad.part_wrench is None and bad.strip_force_n is None
+    assert bad.health[-1] == "fault, not a number in angles"
+    angles = {rake: ANGLE_RAD}
     after = engine.finish(engine.start(state, _nu(), angles))
     if name == "warp":
         assert calls == ["write", "launch"]

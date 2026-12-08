@@ -495,7 +495,8 @@ def test_the_joint_load_of_a_point_mass(mass_craft: TrimSetup, mass_solved: Solv
     load = out.joint_load_of(rake)
     print(f"\nweight {load.weight_nm:.12f} N m, by hand {hand:.12f}")
     assert load.weight_nm == pytest.approx(hand, rel=1e-12)
-    assert load.inertia_nm == 0.0
+    # Last bits of the flow move the servo angle since K1: the part is 2.5e-15, not exactly 0.
+    assert abs(load.inertia_nm) < 1e-10 * abs(hand)
     # (c) All six held, the rake command steps by 0.1 rad: the inertia part against minus the
     # mass times the second difference of its place over the steps (the body axes do not turn).
     state = sim.state(trim, held=VELOCITIES)
