@@ -1,0 +1,214 @@
+"""Measure the wall time of `sim.advance` at a held trim, and split it.
+
+    pixi run python scripts/measure_step.py --store FOLDER --out FILE.json \
+        [--craft minipoc boat kitefoil] [--speeds 6 4.5 8] [--steps 1000] [--warm 100]
+
+Each case builds a craft, solves its trim and holds the body velocities (so the flight does not
+drift). It makes `--warm` steps, then times `--steps` steps with `time.perf_counter`. A second
+pass of the same length splits the mean step into the graph (`wp.capture_launch` and a
+synchronize), the inputs (`write_inputs`) and the other host work. The cases:
+
+- `minipoc`: the craft file `vessels/minipoc/minipoc.py` with its kept tables, at each of
+  `--speeds`. The propellers give the thrust.
+- `boat`: the reference boat at 6 m/s. A stand-in thrust comes from outside.
+- `kitefoil`: the frozen typed kitefoil at 4 m/s, a stand-in thrust from outside.
+
+The boat and the kitefoil run at their own trim speed only. One line is printed for each case.
+The JSON has the step percentiles, the split, and the run (commit, load, GPU, Warp version).
+Exit code 2: the kept tables of the MiniPOC are missing (the message gives the command).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+CASES = ("minipoc", "boat", "kitefoil")
+BOAT_SPEED_MS = 6.0
+KITEFOIL_SPEED_MS = 4.0
+
+
+def percentiles(ms: Sequence[float]) -> dict[str, float]:
+    """The median, the 90th and the 99th percentile and the mean of `ms`, to 3 decimals."""
+    values = np.asarray(ms, dtype=np.float64)
+    return {
+        "p50": round(float(np.percentile(values, 50)), 3),
+        "p90": round(float(np.percentile(values, 90)), 3),
+        "p99": round(float(np.percentile(values, 99)), 3),
+        "mean": round(float(values.mean()), 3),
+    }
+
+
+class Case:
+    """One case: a simulator, its trim, and the wrench from outside (None: no wrench)."""
+
+    def __init__(self, sim: Any, trim: Any, outside: Any, speed: float) -> None:
+        self.sim, self.trim, self.outside, self.speed = sim, trim, outside, speed
+
+
+def _minipoc(store_folder: Path, speeds: Sequence[float]) -> list[tuple[str, Case]]:
+    import hydrosandbox as hs
+    from hydrosandbox.store import Store
+
+    loaded = hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py", params={})
+    craft, solve = loaded.craft, loaded.solve
+    sim = hs.build(craft, hs.mesh(craft, solve), solve, store=Store(store_folder))
+    flap, yaw = craft.thing("flap_port", hs.Flap), craft.thing("yaw_port", hs.Joint)
+    ties = {
+        craft.thing("flap_stbd", hs.Flap).command: flap.command,
+        craft.thing("yaw_stbd", hs.Joint).command: yaw.command,
+        craft.thing("rake_stbd", hs.Joint).command: craft.thing("rake_port", hs.Joint).command,
+        craft.part("prop_stbd", hs.Propeller).command:
+            craft.part("prop_port", hs.Propeller).command,
+    }
+    problem = sim.trim_problem(motion=hs.STRAIGHT, ties=ties)
+    found = []
+    for speed in speeds:
+        trim = problem.solve({hs.flight.speed: speed, flap.command: 0.0, yaw.command: 0.0})
+        found.append((f"minipoc {speed:g} m/s", Case(sim, trim, None, speed)))
+    return found
+
+
+def _boat() -> list[tuple[str, Case]]:
+    import hydrosandbox as hs
+
+    craft = hs.reference_boat()
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=BOAT_SPEED_MS, speed_range_ms=(4.0, 10.0))
+    sim = hs.build(craft, hs.mesh(craft, solve), solve.with_(engine="warp"))
+    pins = {
+        hs.flight.speed: BOAT_SPEED_MS,
+        craft.thing("flap_port", hs.Flap).command: 0.0,
+        craft.thing("flap_stbd", hs.Flap).command: 0.0,
+        craft.thing("yaw", hs.Joint).command: 0.0,
+    }
+    trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve(pins)
+    return [(f"boat {BOAT_SPEED_MS:g} m/s", Case(sim, trim, sim.thrust_of(trim), BOAT_SPEED_MS))]
+
+
+def _kitefoil(store_folder: Path) -> list[tuple[str, Case]]:
+    import hydrosandbox as hs
+    from hydrosandbox.store import Store
+
+    project = hs.Project.load(ROOT / "tests" / "data" / "crafts" / "kitefoil_typed")
+    craft, solve = project.craft, project.solve
+    made = hs.mesh_unchecked(craft, solve, store=Store(store_folder))
+    sim = hs.build(craft, made, solve.with_(engine="warp"))
+    trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve({hs.flight.speed: KITEFOIL_SPEED_MS})
+    return [(f"kitefoil {KITEFOIL_SPEED_MS:g} m/s",
+             Case(sim, trim, sim.thrust_of(trim), KITEFOIL_SPEED_MS))]
+
+
+def measure(case: Case, warm: int, steps: int) -> dict[str, Any]:
+    """The step percentiles and the split of `case`. The split is the mean of a second pass."""
+    import warp as wp
+
+    import hydrosandbox as hs
+    import hydrosandbox.solver.device.step as step_module
+
+    sim, trim, outside = case.sim, case.trim, case.outside
+    held = (hs.flight.surge, hs.flight.sway, hs.flight.heave,
+            hs.flight.roll_rate, hs.flight.pitch_rate, hs.flight.yaw_rate)
+    state, command = sim.state(trim, held=held), sim.command(trim)
+    for _ in range(warm):
+        sim.advance(state, command, outside=outside)
+    wall = []
+    for _ in range(steps):
+        start = time.perf_counter()
+        sim.advance(state, command, outside=outside)
+        wall.append(1e3 * (time.perf_counter() - start))
+
+    clock = {"graph": 0.0, "inputs": 0.0}
+    launch, write = wp.capture_launch, step_module.write_inputs
+
+    def timed_launch(*args: Any, **kwargs: Any) -> None:
+        start = time.perf_counter()
+        launch(*args, **kwargs)
+        wp.synchronize()
+        clock["graph"] += time.perf_counter() - start
+
+    def timed_write(*args: Any, **kwargs: Any) -> Any:
+        start = time.perf_counter()
+        result = write(*args, **kwargs)
+        clock["inputs"] += time.perf_counter() - start
+        return result
+
+    wp.capture_launch, step_module.write_inputs = timed_launch, timed_write
+    try:
+        start = time.perf_counter()
+        for _ in range(steps):
+            sim.advance(state, command, outside=outside)
+        total = (time.perf_counter() - start) / steps
+    finally:
+        wp.capture_launch, step_module.write_inputs = launch, write
+    graph, inputs = clock["graph"] / steps, clock["inputs"] / steps
+    return {
+        "speed_ms": case.speed,
+        "percentiles": percentiles(wall),
+        "split": {
+            "graph_ms": round(1e3 * graph, 3),
+            "inputs_ms": round(1e3 * inputs, 3),
+            "other_ms": round(1e3 * (total - graph - inputs), 3),
+        },
+    }
+
+
+def _run_record() -> dict[str, Any]:
+    import warp as wp
+
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
+                            capture_output=True, text=True, check=False).stdout.strip()
+    return {"commit": commit, "load_average": list(os.getloadavg()),
+            "gpu": wp.get_device().name, "warp": wp.config.version}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--store", type=Path, required=True, help="folder of the kept tables")
+    parser.add_argument("--out", type=Path, required=True, help="the JSON file to write")
+    parser.add_argument("--craft", nargs="+", choices=CASES, default=list(CASES))
+    parser.add_argument("--speeds", nargs="+", type=float, default=[6.0, 4.5, 8.0],
+                        help="speeds of the MiniPOC (m/s)")
+    parser.add_argument("--steps", type=int, default=1000)
+    parser.add_argument("--warm", type=int, default=100)
+    args = parser.parse_args(argv)
+
+    from hydrosandbox.errors import MissingKeys
+
+    builders: dict[str, Callable[[], list[tuple[str, Case]]]] = {
+        "minipoc": lambda: _minipoc(args.store, args.speeds),
+        "boat": _boat,
+        "kitefoil": lambda: _kitefoil(args.store),
+    }
+    document: dict[str, Any] = {"run": None, "cases": {}}
+    for name in args.craft:
+        try:
+            cases = builders[name]()
+        except MissingKeys as error:
+            print(f"measure_step: {name}: the kept tables are missing.\n{error}", file=sys.stderr)
+            return 2
+        for label, case in cases:
+            result = measure(case, args.warm, args.steps)
+            result["craft"] = name
+            document["cases"][label] = result
+            p, s = result["percentiles"], result["split"]
+            print(f"{label}: p50 {p['p50']:.3f} p90 {p['p90']:.3f} p99 {p['p99']:.3f} "
+                  f"mean {p['mean']:.3f} ms; graph {s['graph_ms']:.3f} inputs {s['inputs_ms']:.3f} "
+                  f"other {s['other_ms']:.3f} ms", flush=True)
+    document["run"] = _run_record()
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(document, indent=1) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
