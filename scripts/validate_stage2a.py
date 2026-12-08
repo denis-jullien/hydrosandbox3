@@ -4443,10 +4443,13 @@ def _engines_section(record: dict[str, Any]) -> list[str]:
          "the columns of the junction patch, \"loads\" the rate of the circulation, \"commit\" "
          "the fault flag and the packed output. \"sum\" is the sum of the eight phases; "
          "\"graph\" is the graph of the whole step. The host part of a step: \"write inputs\" "
-         "(`write_inputs`: the poses of one step from the frame tree in fp64 and the values in one "
-         "pinned host array; the graph copies it to the device), \"poses\" (the frame tree "
-         "alone), \"read output\" (a synchronize, then the pinned output that the graph wrote "
-         "into a new fp64 array, as `DeviceEngine.step`)."),
+         "(`write_inputs`: the poses of one step from the frame tree in fp64 and nine copies to "
+         "the device), \"poses\" (the frame tree alone), \"read output\" (one copy from the "
+         "device). These values are from before design 2026-12-07-step-time. Since its lever H2, "
+         "`write_inputs` puts the values in one pinned host array and the graph copies it to the "
+         "device, and the read of the output is a synchronize, then the pinned output that the "
+         "graph wrote into a new fp64 array (as `DeviceEngine.step`). The next run of this item "
+         "measures that."),
         "",
         *_table(("Craft", "Surge (m/s)", *_PHASES, "sum", "graph", "write inputs", "poses",
                  "read output"), phase_rows),
