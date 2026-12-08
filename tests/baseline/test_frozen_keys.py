@@ -99,7 +99,7 @@ def test_the_check_finds_a_frozen_key_that_went_with_no_ruling():
         "boat: sim/b/c", "gone: mesh/n"]                    # also below `*`
 
 
-def _change(new: dict[str, dict[str, object]], *crafts: str, prefix: str = "sim/warp",
+def _change(new: Mapping[str, Mapping[str, object]], *crafts: str, prefix: str = "sim/warp",
             day: str = "2026-12-08") -> str:
     """The text of a change section of `crafts` below `prefix`, with the digest of each craft in
     `new` (as `update.apply` writes it)."""

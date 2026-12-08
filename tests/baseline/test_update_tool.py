@@ -477,7 +477,7 @@ def test_change_writes_the_new_values_below_the_prefix_and_the_ruling(tmp_path, 
     text = (tmp_path / "rulings.md").read_text()
     # The digest of the craft after the change (final review of the step time branch,
     # Important 1): the sorted lines `key=value` below the prefix, the value as JSON text.
-    lines = "\n".join(["sim/warp/a=1.0000001", "sim/warp/b=2.0"])
+    lines = "sim/warp/a=1.0000001\nsim/warp/b=2.0"
     mark = hashlib.sha256(lines.encode()).hexdigest()
     assert mark == digest(found["boat"], ["sim/warp"])
     assert text.endswith("\n## 2026-12-08: boat\n\n- kind: change\n- prefixes: `sim/warp`\n"
