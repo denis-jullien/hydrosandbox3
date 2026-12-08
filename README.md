@@ -1871,8 +1871,8 @@ before that design. With the wake sum by segment, the live rows, the active free
 pinned buffers, the host work during the graph and cheaper host arithmetic, the median of a whole
 `advance` of the MiniPOC craft file at 6 m/s (body velocities held, kept tables) is 2.534 to
 2.541 ms in three runs (4.529 ms before); the boat 1.296 to 1.298 ms (1.997); the kitefoil 1.286
-to 1.287 ms (1.955). The model did not change; the Warp results changed at the level of fp32
-round-off, and the settle rules can stop at another step. `out.flow_step_s` is now the time
+to 1.287 ms (1.955). The model did not change; the numerical result of a settle rule moves (the
+record says by how much). `out.flow_step_s` is now the time
 of the start plus the time of the end of the flow step: the host work that `advance` does while
 the GPU runs is not in it. The record: `docs/validation/step_time.md`.
 

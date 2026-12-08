@@ -28,8 +28,8 @@ changes.
    flight with the controller (2000 steps) the roll and the pitch move by 5.1e-06 deg and
    3.3e-06 deg at most. The Warp trims, marches and Jacobians of the baseline change more (up
    to 5.3e-05 of their group, item 4). The key of the 5.3e-05 moves by 4.6e-05 also from one
-   start state after one step: it is a small joint moment beside much larger loads, not a
-   drift. The trims and Jacobians go through a settle rule, and their step counts move by up to
+   start state after one step: it is one fp32 unit of the elevator loads in a difference of two
+   moments of 90 N m, not a drift. The trims and Jacobians go through a settle rule, and their step counts move by up to
    14 steps; this part is not measured apart. The bands against the reference engine pass, but
    `RUN_BAND` is 1e-4, so they do not show a change of 5.3e-05.
 4. **The baseline.** A ruled change (route a) wrote 1142 frozen keys below `sim/warp` again, of 6
@@ -189,17 +189,21 @@ The free wake feeds the change back into the flow, but it does not grow over 200
 
 - **The body, from one start state** (`body_march.py`): user_boat on Warp. The trim of the
   baseline case was made on the base tree (290 settle steps) and kept in a store that both trees
-  read (one code id on both trees). The head tree read it back with the same bits, so no settle
-  rule ran on the head tree. Then the march of the baseline (5 steps with the command step of
+  read (one code id on both trees). The head tree read it back (0.0 s, the same 290 steps; the
+  kept trim gives the same bits by `state_from_host`; 18 of the 20 start keys are equal, the
+  other 2 are `K` and `Ma`), so no settle rule ran on the head tree. Then the march of the baseline (5 steps with the command step of
   the case), and 400 steps with the trim command held.
   - At the start, `K` and `Ma` (24 flow steps on each tree) change by 3.8e-06 and 1.0e-05 of
     their largest value.
   - After step 1 the part wrenches change by 3.2e-07 of the largest value (765 N).
   - The key of the 5.3e-05 of the baseline (`step1/joint_load/pitch/flow_nm`) changes by
     1.45e-05 N m (-0.315942 to -0.315928 N m): 4.6e-05 of its group. So this change is not a
-    drift through the settle. The joint moment is small (0.32 N m) beside part loads of up to
-    765 N: a change of 3.2e-07 of 765 N is 2.4e-04 N, and at an arm of 0.1 m that is
-    2.4e-05 N m, the size of this change.
+    drift through the settle. The pitch joint carries the elevator and the rudder, at
+    x = -0.9 m. The joint moment is the elevator moment about the body origin (-90.148 N m)
+    minus the moment of its force about the joint (0.9 m times -99.813 N: -89.832 N m). In
+    step 1 the elevator force z and moment y change by 7.63e-06 each (one fp32 unit at 64 to
+    128; relative 7.6e-08). That gives 7.63e-06 + 0.9 x 7.63e-06 = 1.45e-05 N m, the change of
+    the key.
   - In the march with the command held the attitude (quaternion) changes by 1.3e-11 at step 1,
     6.7e-10 at step 10, 4.4e-08 at step 100 and 1.3e-06 at step 400; the attitude moves by
     7.0e-05 from its start in that time.
