@@ -166,7 +166,11 @@ class DragCheck:
       the strip (`lift_tables.strip_attached_incidence`; the rule of `drag_tables.branch_of`,
       so the incidence range that the drag branch covers). The line says that the strip is past
       the stall incidence of its table, that the lift follows the table (lift coupling) and that
-      the drag is read on the attached branch.
+      the drag is read on the attached branch. No source: no paper of the corpus gives a stall
+      test for a time march with part B; the limit is the choice of R16, and the linear read
+      of the limit incidences between the Reynolds and flap nodes and their mix with
+      `strip_mix` are a numerical choice. Cost if wrong: a wrong limit gives the stall line too
+      early or too late; the loads do not change (it is a text and a host check).
     - `"reynolds"`: the Reynolds number of a strip is outside the axis of its table. With the
       lift factors the line says that the factors take their value at the limit too: part A
       reads them with the same Reynolds number and the same tables (lift-corrections design

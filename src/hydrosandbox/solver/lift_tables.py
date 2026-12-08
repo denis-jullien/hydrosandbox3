@@ -685,7 +685,13 @@ def attached_incidence(lift: StripLift) -> NDArray[np.float64]:
     each flap and Reynolds node, the incidence of the smallest lift coefficient of the sweep
     (`argmin`) and of the largest (`argmax`). This is the rule of `drag_tables.branch_of`, so the
     range is the incidence range that the drag branch covers. A cell that a table does not have
-    repeats its last cell (as `StripLift.cl`)."""
+    repeats its last cell (as `StripLift.cl`).
+
+    No source: no paper of the corpus gives a stall test for a time march with part B. The
+    limit (the incidence of the smallest and of the largest lift of the sweep) is a choice of
+    ruling R16, made to agree with the attached branch of the drag. Cost if wrong: a wrong limit
+    gives the stall line too early or too late; the loads do not change (it is a text and a host
+    check)."""
     count, flaps, res, _ = lift.cl.shape
     out = np.zeros((count, flaps, res, 2))
     for t in range(count):
@@ -704,7 +710,15 @@ def strip_attached_incidence(
     its Reynolds number and its flap angle: `ranges` of `attached_incidence` read bilinearly in
     the flap and the Reynolds axes of each of the two tables of the strip (clamped at each axis
     end, as `table_cl`), mixed linearly with `strip_mix` (as `read_strip_drag` mixes the lift
-    range of the drag branch)."""
+    range of the drag branch).
+
+    No source: no paper of the corpus gives a stall test for a time march with part B. The
+    limit (the incidence of the smallest and of the largest lift of the sweep) is a choice of
+    ruling R16, made to agree with the attached branch of the drag. Cost if wrong: a wrong limit
+    gives the stall line too early or too late; the loads do not change (it is a text and a host
+    check). The linear read of the limit incidences
+    between the nodes of the Reynolds and flap axes, and their mix with `strip_mix`, are a
+    numerical choice (no source); a node value is exact."""
     count = lift.strip_mix.size
     values = np.zeros((2, 2, count))
     zero = np.zeros(count)
