@@ -28,10 +28,11 @@ Table I on the chord of the craft, and the density 1.225 kg/m3 (the report does 
 The solve: the steady captive solve of the reference engine (`simulator.captive_solve`) with the
 section tables of `data/flap_hinge/tail<N>` (tripped setting) and their lift tables (the lift
 factors of the default `lift="factors"`, as in the simulator; since 2026-12-08), at the
-incidence and the flap angle of each point. The tunnel holds the tail at a fixed incidence; a flight step cannot. The
-two values are `flap_section_moments` (the section value of `FlapLoad.section_nm`) and
-`Loads.flap_moment_nm` (the lattice value of `FlapLoad.lattice_nm`). Each is made a coefficient
-with the elevator of the craft: `C_he = M / (q c_e^2 b)`, `c_e` the flap chord, `b` the span.
+incidence and the flap angle of each point. The tunnel holds the tail at a fixed incidence; a
+flight step cannot. The two values are `flap_section_moments` (the section value of
+`FlapLoad.section_nm`) and `Loads.flap_moment_nm` (the lattice value of `FlapLoad.lattice_nm`).
+Each is made a coefficient with the elevator of the craft: `C_he = M / (q c_e^2 b)`, `c_e` the
+flap chord, `b` the span.
 """
 
 from __future__ import annotations

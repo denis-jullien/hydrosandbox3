@@ -7,11 +7,13 @@ The pins of 2026-12-06 had the lift of the lattice. Since 2026-12-08 the solve h
 factors of the default `lift="factors"` (the simulator path; ruling R11 of the lift
 corrections), and the pins of tails 11, 13 and 14 are those of that solve. Old to new: tail 11
 section -0.00454 to -0.004727 (+4.1 %) and -0.00352 to -0.003572 (+1.5 %), lattice -0.012361 to
--0.010379 (-16.0 %) and -0.012398 to -0.010379 (-16.3 %), marked at incidence 10 1 to 0; tails 13
-and 14 within 1.3 %. Tail 4 has no table, so no lift factors: no change. It is not a band against the measurement: the owner sets that band after he reads
-the record. Tails 4 and 11 are the tails of the plan; tails 13 and 14 were added in the build
-(the plan's tails 2 and 8 have a balance). Tail 4 has the lattice value only: XFOIL gives no
-usable table for its section, so no table is kept (the record says why).
+-0.0103786 (-16.0 %) and -0.012398 to -0.0103789 (-16.3 %), marked at incidence 10 1 to 0;
+tails 13 and 14 within 1.3 %. Tail 4 has no table, so no lift factors: no change. The two
+lattice slopes of tail 11 differ by 2.7e-5 of their value (-0.0103786045 and -0.0103788876),
+so their pins have 7 digits. It is not a band against the measurement: the owner sets that
+band after he reads the record. Tails 4 and 11 are the tails of the plan; tails 13 and 14 were
+added in the build (the plan's tails 2 and 8 have a balance). Tail 4 has the lattice value
+only: XFOIL gives no usable table for its section, so no table is kept (the record says why).
 
 72 captive solves of the reference engine (54 with section tables): about 10 s, at the limit of
 a default test, so the mark of the slow validation tests.
@@ -41,7 +43,7 @@ PINNED: dict[int, dict[str, dict[float, float] | None]] = {
     4: {"section": None, "unmarked": None, "lattice": {0.0: -0.011922, 10.0: -0.011993}},
     11: {"section": {0.0: -0.004727, 10.0: -0.003572},
          "unmarked": {0.0: -0.004727, 10.0: -0.003572},
-         "lattice": {0.0: -0.010379, 10.0: -0.010379}},
+         "lattice": {0.0: -0.0103786, 10.0: -0.0103789}},
     13: {"section": {0.0: -0.011646, 10.0: -0.010785},
          "unmarked": {0.0: -0.01164, 10.0: -0.011165},
          "lattice": {0.0: -0.012357, 10.0: -0.012416}},

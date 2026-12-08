@@ -421,11 +421,13 @@ measured.
   and the difference goes back into the solve through the right-hand side, iterated
   (`savinoa_unknown` eq. 1.32–1.35; `kontogiannis2021` eq. 9). This corrects lift slope,
   zero-lift angle and flap effectiveness, because the tables have a flap axis. A one-pass rule
-  does not: in attached flow it returns the inviscid lift.
-  *Amended by 19.37 (2026-12-08).* The lift has two parts (lift corrections design, approach C).
-  Part A is the default with tables (`lift="factors"`): the one-pass rule of `walree1999` §2.6
-  eq. 2.85 to 2.88, with its factors from the linear fit of each table. It changes the lattice
-  to the viscous lift slope, zero-lift angle and flap efficiency, with no extra solve. Part B
+  does not: in attached flow it returns the inviscid lift. *Amended by 19.37 (2026-12-08):* the
+  last two sentences are about a one-pass rule that reads the table at the incidence of the
+  lattice. The one-pass rule of `walree1999` §2.6 eq. 2.85 to 2.88 is a different rule: its
+  factors (eq. 2.88) come from the linear fit of each table, not from a read at the lattice
+  incidence. So it corrects the lift slope, the zero-lift angle and the flap efficiency in
+  attached flow. The lift now has two parts (lift corrections design, approach C). Part A is
+  that rule, the default with tables (`lift="factors"`), with no extra solve. Part B
   (`lift="coupled"`) is the iterated coupling of this item (`kontogiannis2021` eq. 9), 2 passes
   for each step, behind a switch.
 - **Drag:** profile drag from the table, read by the local lift coefficient
@@ -7895,7 +7897,9 @@ This section gives what changes here. The design has the physics, the sources an
 - **Approach C.** Part A, the lift factors: the default when the tables are on
   (`hs.Solve.lift="factors"`, decision D1). The linear fit of each table gives the viscous lift
   slope, zero-lift angle and flap efficiency (`walree1999` §2.6 eq. 2.85 to 2.88). The factors
-  change the right side of the lattice; there is no extra solve. Part B, the table coupling
+  change the right side of the lattice; there is no extra solve. They are not read at the
+  incidence of the lattice, so A corrects the lift in attached flow (9.6 as amended). Part B,
+  the table coupling
   (`kontogiannis2021` eq. 9): behind the switch `lift="coupled"` (decision D3), off by default,
   `K = 2` passes for each step (`hs.Solve.lift_passes`). `lift="lattice"` gives the lift of
   19.36. With the tables off, the field has no effect, and no key of the frozen baseline and no

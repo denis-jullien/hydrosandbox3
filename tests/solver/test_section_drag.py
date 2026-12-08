@@ -64,6 +64,8 @@ def _plate_solve(nu, cd=None):
     vessel, lay = _plate()
     solve = _with_tables(_table(cd))
     tables, _ = strip_tables(vessel, lay, solve)
+    # No `lift`: the lift of the lattice (ruling R11 of the lift corrections). The tests of this
+    # helper check the drag read itself, not the lift.
     solved = captive_solve(lay, solve, np.asarray(nu, dtype=float), {},
                            largest_span_m(lay), tables=tables)
     return lay, tables, solved
