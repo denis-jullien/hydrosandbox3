@@ -341,7 +341,8 @@ focused tests per task, one tier run at the end, no test above about 10 s withou
 ## 9. Results of the build (2026-12-08)
 
 Built on the branch `lift-corrections` in `~/claude-scratch/2026-12-08/lift-worktree`, from
-`main` 739f96a to 8072452 (27 commits, 55 files). Nothing is merged. The ledger of the build is
+`main` 739f96a to the head of the branch (37 commits, 62 files; the records ran up to 8072452,
+the final fix wave and the test fixes are 7181228 to a9e5df5). Nothing is merged. The ledger of the build is
 deleted when the branch is finished, so this section holds each ruling, each item for Denis and
 each open minor. The record `docs/validation/lift.md` (made from `lift.json` by
 `scripts/validate_lift.py`) stays in the repository and holds all the rows of C4 to C11.
@@ -641,7 +642,7 @@ Faults of the plan: its added-incidence test is not exact by construction (R9); 
 puts `LiftTables` in `arrays.py` (R13); its coupled stall text ", lift coupled" is replaced by
 R16.
 
-### 9.4 Rulings R1 to R24
+### 9.4 Rulings R1 to R25
 
 "[design]" or "[plan]": the ruling changes the approved design or the plan.
 
@@ -711,6 +712,10 @@ R16.
     the design `cl`, 0.4 -> 0.3), thickness x 0.75 (12 -> 9 %, no source). `make_tables` runs
     `xfoil_hinge` for this one job; no new switch. Cost: the C11 slope, zero-lift angle and flap
     efficiency carry the geometry error; one XFOIL job.
+25. **R25** [plan] The 4 tier failures (9.7) are test pins and stubs that the default
+    `lift="factors"` made out of date. Before each pin changed, its cause was proved. Only the
+    changed test files ran again, not the whole tiers. No file under `src/` changed. Cost: a
+    test-file change breaks another test and nobody sees it.
 
 ### 9.5 Decisions that wait for Denis
 
@@ -842,5 +847,20 @@ B1 to B14 of its list). The list below is what is left.
 
 ### 9.7 Test tiers
 
-test-all / test-reference: (filled after the final run). The final tier also runs
-`tests/test_measure_step.py` (not run after 93216ff).
+Measured on 2026-12-08. No file under `src/` changed after 8a50f6c.
+
+| Tier | Tree | Result | Then |
+|---|---|---|---|
+| `pixi run test-all` | 8a50f6c | 3 failed, 3396 passed, 1 skipped, 18 xfailed (530.9 s) | The 3 are fixed in bd3e2d3, 0182386, aa3ebec (R25); their 3 files: 34 passed |
+| `pixi run test-reference` | aa3ebec | 1 failed, 15 passed (615.7 s) | Fixed in a9e5df5; the 1 test: passed |
+
+- `test-all` includes `tests/test_measure_step.py` (the file has no mark).
+- The 3 `test-all` failures came from the default `lift="factors"`:
+  - The propelled-boat poles moved. With `lift="lattice"` they equal the old pins within 6e-5,
+    so the pins now hold the factors values, with the old values in a comment.
+  - The F11 test table is refused by the fit of part A (fewer than two flap nodes inside +-5 deg).
+    The test checks the drag read, so it stays on the lattice. A new test checks the refusal.
+  - `docs/interface.md` was out of date: only the `Solve` line changed.
+- The `test-reference` failure: a test stub of `collocation_onset` did not take `lift`.
+- Ruling R25: the whole tiers did not run again after these test-only fixes. Only the changed test
+  files ran. Cost if wrong: a test-file change breaks another test and nobody sees it.
