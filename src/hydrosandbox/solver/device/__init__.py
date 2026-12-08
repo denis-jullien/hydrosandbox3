@@ -19,6 +19,9 @@ does not start Warp (`tests/test_import_boundary.py`). Import the modules by the
   after the loads.
 - `drag`: the section drag of the strips (design 19.36) from the section tables, after the
   loads; only when the settings have tables.
+- `lift`: part A of the lift corrections (lift-corrections design 6.2): the factors of the
+  strips and the kinematic normals of the right side; only when the settings have tables and a
+  lift record.
 - `step`: `DeviceEngine`, one captured graph for a march step, the device state and the march;
   `DeviceEngine.captive`, a captive case.
 - `captive`: the launches of a captive case (the steady solve with a straight wake).

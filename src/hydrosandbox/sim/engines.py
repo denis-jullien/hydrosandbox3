@@ -339,7 +339,9 @@ class WarpEngine:
     `lay` with `settings`, the low end of `solve.speed_range_ms` and `solve.reference_speed_ms`,
     and a straight wake of `STRAIGHT_WAKE_SPANS` times `span_m` for a captive case. With
     `settings.tables` each run and each step also gives the section drag of the strips
-    (`DeviceEngine`, design 19.36).
+    (`DeviceEngine`, design 19.36); with `settings.tables` and `settings.lift` each run and each
+    step also applies part A of the lift corrections (`solver.device.lift`, lift-corrections
+    design 6.2), as the reference engine does.
 
     No CUDA device, or a name that is not one: `NoDevice` (`runtime.start`). The build then
     solves the test case of `fp32_test` on the two engines: `fp32_difference`, and above
