@@ -291,13 +291,15 @@ TODAY_BOAT = (
 )
 TODAY_BAND = 1e-4
 # The eigenvalues of the propelled boat (tripped tables, open-water record), measured on the GPU
-# engine with Task 9 (2026-11-28). A declared record of this build, not a band of the design.
-# The speed mode is the pair -0.243 +- 1.063j (its eigenvector is mostly the surge, with the
-# heave and the pitch): the boat of today has -0.0032 +- 1.089j, the propelled boat with no
-# viscous record -0.0999 +- 1.082j. The other poles move by less than 0.26 1/s.
+# engine. A declared record of this build, not a band of the design. Re-pinned 2026-12-08 for the
+# lift factors (decision D1 of the lift corrections, `Solve.lift="factors"` is the default). With
+# `lift="lattice"` the poles are the old pins within 6e-5: -20.96815, -19.72653, -8.46782,
+# -8.26653, -3.63030, -0.24282 +- 1.06278j, 1.45916 (Task 9, 2026-11-28). The speed mode is the
+# pair -0.2436 +- 1.0877j (its eigenvector is mostly the surge, with the heave and the pitch): the
+# boat of today has -0.0032 +- 1.089j.
 PROPELLED = (
-    -20.96815, -19.72653, -8.46782, -8.26653, -3.63030,
-    complex(-0.24282, -1.06278), complex(-0.24282, 1.06278), 1.45916,
+    -19.97345, -19.31822, -8.38205, -8.10882, -3.53956,
+    complex(-0.24355, -1.08765), complex(-0.24355, 1.08765), 1.48334,
 )
 PROPELLED_BAND = 0.006
 
