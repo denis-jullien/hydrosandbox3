@@ -2,13 +2,14 @@
 recorder (`tests/baseline/record.py`, with a stub record), on a small made-up file."""
 
 import difflib
+import hashlib
 import json
 from pathlib import Path
 
 import pytest
 
 from tests.baseline import record
-from tests.baseline.update import FROZEN, apply, frozen, merge, ruled_sections, under
+from tests.baseline.update import FROZEN, apply, digest, frozen, merge, ruled_sections, under
 
 OLD = {
     "boat": {
@@ -252,9 +253,30 @@ def test_ruled_sections_read_the_kind():
             "## 2026-12-08: boat, wing\n\n- kind: change\n- prefixes: `sim/warp`\n"
             "- keys changed: 2\n- ruling: b\n")
     remove, change = ruled_sections(text)
-    assert (remove.kind, remove.crafts) == ("remove", ("wing",))
+    assert (remove.kind, remove.crafts, remove.digests) == ("remove", ("wing",), ())
     assert (change.kind, change.crafts, change.prefixes) == (
         "change", ("boat", "wing"), ("sim/warp",))
+    assert change.digests == ()                # a section with no digest line
+
+
+def test_ruled_sections_read_the_digests():
+    hex_a, hex_b = "a" * 64, "0123456789abcdef" * 4
+    text = ("## 2026-12-08: boat, wing\n\n- kind: change\n- prefixes: `sim/warp`\n"
+            f"- keys changed: 2\n- digest boat: {hex_a}\n- digest wing: {hex_b}\n"
+            "- digest bad: 1234\n- ruling: b\n")
+    change, = ruled_sections(text)
+    assert change.digests == (("boat", hex_a), ("wing", hex_b))
+    assert (change.digest_of("boat"), change.digest_of("bad")) == (hex_a, None)
+
+
+def test_the_digest_holds_the_type_and_only_the_keys_below_the_prefixes():
+    values = {"sim/warp/a": 1, "sim/warp/b": "x", "sim/other": 2.0}
+    same = digest(values, ["sim/warp"])
+    assert same == digest({"sim/warp/b": "x", "sim/warp/a": 1}, ["sim/warp"])   # sorted
+    assert same == digest({**values, "sim/other": 3.0, "ids/x": "y"}, ["sim/warp"])
+    for other in ({"sim/warp/a": 1.0}, {"sim/warp/a": True}, {"sim/warp/a": "1"},
+                  {"sim/warp/c": None}):
+        assert digest({**values, **other}, ["sim/warp"]) != same, other
 
 
 # The remove mode (ruling T19 of stage 2, Task 5).
@@ -453,11 +475,28 @@ def test_change_writes_the_new_values_below_the_prefix_and_the_ruling(tmp_path, 
     assert json.loads(path.read_text()) == found
     assert "changed: 1 keys of boat" in capsys.readouterr().out
     text = (tmp_path / "rulings.md").read_text()
+    # The digest of the craft after the change (final review of the step time branch,
+    # Important 1): the sorted lines `key=value` below the prefix, the value as JSON text.
+    lines = "\n".join(["sim/warp/a=1.0000001", "sim/warp/b=2.0"])
+    mark = hashlib.sha256(lines.encode()).hexdigest()
+    assert mark == digest(found["boat"], ["sim/warp"])
     assert text.endswith("\n## 2026-12-08: boat\n\n- kind: change\n- prefixes: `sim/warp`\n"
-                         "- keys changed: 1\n- ruling: K1\n")
+                         f"- keys changed: 1\n- digest boat: {mark}\n- ruling: K1\n")
     section, = ruled_sections(text)
-    assert (section.kind, section.crafts, section.prefixes, section.ruling) == (
-        "change", ("boat",), ("sim/warp",), "- ruling: K1")
+    assert (section.kind, section.crafts, section.prefixes, section.ruling, section.digests) == (
+        "change", ("boat",), ("sim/warp",), "- ruling: K1", (("boat", mark),))
+
+
+def test_change_writes_one_digest_for_each_craft_that_changed(tmp_path):
+    path = _warp(tmp_path)
+    found = {"boat": {**WARP, "sim/warp/b": 2.5}, "wing": {"sim/warp/a": 5.5}}
+    assert apply(path, found, prefixes=[], change=("sim/warp",), ruling="K1") == 0
+    section, = ruled_sections((tmp_path / "rulings.md").read_text())
+    written = json.loads(path.read_text())
+    assert section.digests == tuple((craft, digest(written[craft], ["sim/warp"]))
+                                    for craft in ("boat", "wing"))
+    assert section.digest_of("boat") != section.digest_of("wing")
+    assert section.digest_of("other") is None
 
 
 @pytest.mark.parametrize("fault", ["new", "gone"])
@@ -505,7 +544,7 @@ def test_change_with_no_changed_key_is_refused(tmp_path, capsys):
     assert "no key below sim/warp changes" in capsys.readouterr().out
 
 
-def test_change_goes_not_with_update_or_remove_or_a_skipped_prefix(tmp_path):
+def test_change_cannot_be_used_with_update_or_remove_or_a_skipped_prefix(tmp_path):
     path = _warp(tmp_path)
     found = {"boat": {**WARP, "sim/warp/a": 1.5}}
     assert apply(path, found, prefixes=["ids"], change=("sim/warp",), ruling="K1") == 1
@@ -529,7 +568,7 @@ def test_change_refuses_the_add_mode_and_writes_nothing(tmp_path, capsys):
     found = {"boat": {**WARP, "sim/warp/a": 1.5, "sim/warp/c": 1.0}}
     assert apply(path, found, prefixes=None, change=("sim/warp",), ruling="K1") == 1
     assert path.read_text() == before and not (tmp_path / "rulings.md").exists()
-    assert "a change goes not with --add" in capsys.readouterr().out
+    assert "a change cannot be used with --add" in capsys.readouterr().out
 
 
 def test_ruled_sections_refuse_an_unknown_kind():

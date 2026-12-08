@@ -746,8 +746,9 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"write the new values of the keys below these prefixes (frozen "
                              f"families too) into {JSON_PATH.name}; fail when a key below them "
                              "is new or gone, or when a key outside them differs, is new or is "
-                             "gone; needs --ruling; writes the record to rulings.md; goes not "
-                             "with --add, --update or --remove")
+                             "gone; needs --ruling; writes the record (with a digest of each "
+                             "changed craft) to rulings.md; cannot be used with --add, --update "
+                             "or --remove")
     parser.add_argument("--ruling", metavar="TEXT",
                         help="with --remove or --change: the text of the ruling")
     parser.add_argument("--dry-run", action="store_true",
@@ -764,7 +765,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run and not (args.add or args.update or args.remove or args.change):
         parser.error("--dry-run needs --add, --update, --remove or --change")
     if args.change is not None and (args.add or args.update or args.remove):
-        parser.error("--change goes not with --add, --update or --remove")
+        parser.error("--change cannot be used with --add, --update or --remove")
     if args.change is not None and not (args.ruling and args.ruling.strip()):
         parser.error("--change needs --ruling")
     if args.remove is not None and (args.add or len(args.remove) < 2):

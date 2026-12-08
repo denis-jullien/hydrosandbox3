@@ -1,6 +1,6 @@
 # Rulings of the baseline
 
-The keys that `--remove` deleted from `typed_crafts.json`, with the ruling of each remove (`tests/baseline/update.py`).
+The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts.json`, with the ruling of each run (`tests/baseline/update.py`). A change section has one line `- digest <craft>: <hex>` for each craft that changed (`update.digest`).
 
 ## 2026-12-02: rectangular
 
@@ -81,5 +81,12 @@ The keys that `--remove` deleted from `typed_crafts.json`, with the ruling of ea
 - kind: change
 - prefixes: `sim/warp`
 - keys changed: 1142
+- digest file_minipoc_gomboc: c4bdf795943deb676da028d5dc86910c96c2e66a3869ed265c18d9df43b5b35d
+- digest mass_on_joint: 6f63d6c73c47d006df2f1f17aef3eadbba09677527aab257e3de6b314a22ee88
+- digest reference_boat: 800ec114459987f4b00050f1d5618642189c0f9884a0bf4d41f188c321f06671
+- digest saved_kitefoil: 08fd6c417266e4217652526a2145403bd2ce0bd03f8f2e1fd3fbaad79d3eb204
+- digest saved_minipoc: a14ddff2e4a4c18428c107cd42fe653debe0184507bb8cef4ae98ce64af56a73
+- digest user_boat: 5f7df8b546a42debd65a71b289e590431abd3ac5931f4e7eb235a21d1b01d651
 - ruling: K1 and H3 of the step-time design (wake sum by segment, exact; host arithmetic, same bits in its own check): last bits of the Warp flow; largest change rel 5.3e-05 of the largest value of its group (user_boat sim/warp/advance/step1/joint_load/pitch/flow_nm), Jacobian matrix rel 2.7e-05, sorted eigenvalues abs 1.3e-04, part loads abs 5.5e-04 N; near-zero values: lateral loads of a symmetric craft up to 3.2e-07 N m abs, trim residual rows up to 3.1e-04 N abs; the Jacobian spread (the matrix at h minus the matrix at 2 h) up to rel 1.1, the settle step counts by 1 to 14 steps; record docs/validation/step_time.md; Denis 2026-12-07 route a
 - note (2026-12-08, written by hand after the change): the first text of the ruling line gave 3.2e-07 abs for the trim residual rows too; they change by up to 3.1e-04 N (mass_on_joint `sim/warp/trim/row/force_z`, old value 4.1e-04 N)
+- note (2026-12-08, written after the change by the fix wave of the final review): the digest lines were not written by the change; the fix wave computed them with `update.digest` from `typed_crafts.json` of commit ae9c327 (no change of the file since then)

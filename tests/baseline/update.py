@@ -32,8 +32,13 @@ with the import report in stage 3, Task 9.)
   prefixes that differs, is new or is gone is a fault. The mode refuses a run with no changed key
   below the prefixes. With no fault the tool appends a record to `rulings.md` with the line
   `- kind: change`: the date, the crafts that changed, the prefixes, the count of keys changed
-  and the ruling text. A change with no ruling text is refused. A change goes not with the
-  update mode or the remove mode.
+  and the ruling text, and one line `- digest <craft>: <hex>` for each craft that changed: the
+  digest of the craft below the prefixes after the change (`digest`). A change with no ruling
+  text is refused. A change cannot be used with the update mode or the remove mode. The digest
+  closes the change: `test_frozen_keys.lost_keys` excuses a changed frozen value only while the
+  keys of its craft below the prefixes of the latest change that covers it have that digest. So
+  a later edit of one of these keys by hand, or a later `--add`, `--remove` or change with
+  other prefixes below them, makes the older digest fail; that run needs a new change section.
 - Remove mode for a craft that the list of crafts no longer has (`known` does not name it: its
   source is deleted, stage 3, Task 9): no run can record it, so its keys below the prefixes are
   deleted with no compare (the prefix `*` takes each key). A craft with no key left goes from
@@ -49,6 +54,7 @@ goes in front of the old crafts. A key that is written again keeps its place.
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -228,7 +234,7 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
                   "nothing written")
             return 1
         if remove is not None or prefixes is None or prefixes:
-            print(f"{path.name}: a change goes not with --add, --update or --remove; "
+            print(f"{path.name}: a change cannot be used with --add, --update or --remove; "
                   "nothing written")
             return 1
     if remove is not None or change is not None:
@@ -289,22 +295,39 @@ def apply(path: Path, found: Record, *, prefixes: Sequence[str] | None,
         _ruling_record(path.parent / "rulings.md", "remove", [remove[0]], remove[1], count,
                        ruling, today)
     if change is not None and ruling is not None:
+        digests = {name: digest(result.record[name], change) for name in changed}
         _ruling_record(path.parent / "rulings.md", "change", changed, change, count, ruling,
-                       today)
+                       today, digests)
     return 0
+
+
+def digest(values: Mapping[str, object], prefixes: Sequence[str]) -> str:
+    """The digest of the keys of one craft (`values`) below `prefixes`: the sha256 (hex) of the
+    lines `key=value`, sorted and joined by a line break. The value has the text form that the
+    baseline file stores (`json.dumps`), so its type is part of it (`1`, `1.0`, `"1"` and
+    `true` differ)."""
+    lines = sorted(f"{key}={json.dumps(value)}" for key, value in values.items()
+                   if under(key, prefixes))
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
 @dataclass(frozen=True)
 class Ruled:
     """One section of `rulings.md` (`_ruling_record`): its heading `<day>: <crafts>`, the
-    crafts, the prefixes, the line `- ruling: ...` and the kind (`"remove"`, or `"change"` with
-    the line `- kind: change`)."""
+    crafts, the prefixes, the line `- ruling: ...`, the kind (`"remove"`, or `"change"` with
+    the line `- kind: change`) and the digests of a change (`(craft, hex)` of each line
+    `- digest <craft>: <hex>`; `digest`)."""
 
     heading: str
     crafts: tuple[str, ...]
     prefixes: tuple[str, ...]
     ruling: str
     kind: str = "remove"
+    digests: tuple[tuple[str, str], ...] = ()
+
+    def digest_of(self, craft: str) -> str | None:
+        """The digest of `craft` in this section, or None."""
+        return dict(self.digests).get(craft)
 
 
 def ruled_sections(text: str) -> list[Ruled]:
@@ -322,23 +345,30 @@ def ruled_sections(text: str) -> list[Ruled]:
         if kind not in ("remove", "change"):
             raise ValueError(f"rulings: the section `{heading}` has the kind `{kind}`; "
                              "the kinds are `remove` and `change`")
+        digests = tuple((match[1], match[2]) for x in lines
+                        if (match := re.fullmatch(r"- digest (\S+): ([0-9a-f]{64})", x.strip())))
         found.append(Ruled(heading, crafts, tuple(re.findall(r"`([^`]+)`", listed)), ruling,
-                           kind))
+                           kind, digests))
     return found
 
 
 def _ruling_record(path: Path, kind: str, crafts: Sequence[str], prefixes: Sequence[str],
-                   count: int, ruling: str, today: str | None) -> None:
+                   count: int, ruling: str, today: str | None,
+                   digests: Mapping[str, str] | None = None) -> None:
     """Append the record of a remove or a change (`kind`) to `path` (made with a title when it
-    is not there). Only a change has the line `- kind: change`."""
+    is not there). Only a change has the line `- kind: change` and the lines
+    `- digest <craft>: <hex>` (`digests`)."""
     day = today if today is not None else datetime.date.today().isoformat()
     head = "" if path.exists() else (
         "# Rulings of the baseline\n\nThe keys that `--remove` deleted from or `--change` wrote "
-        "again in `typed_crafts.json`, with the ruling of each run (`tests/baseline/update.py`).\n"
+        "again in `typed_crafts.json`, with the ruling of each run (`tests/baseline/update.py`). "
+        "A change section has one line `- digest <craft>: <hex>` for each craft that changed "
+        "(`update.digest`).\n"
     )
     listed = ", ".join(f"`{p}`" for p in prefixes)
+    marks = "".join(f"- digest {craft}: {hex_}\n" for craft, hex_ in (digests or {}).items())
     lines = (f"- prefixes: {listed}\n- keys removed: {count}\n" if kind == "remove" else
-             f"- kind: change\n- prefixes: {listed}\n- keys changed: {count}\n")
+             f"- kind: change\n- prefixes: {listed}\n- keys changed: {count}\n{marks}")
     entry = f"\n## {day}: {', '.join(crafts)}\n\n{lines}- ruling: {ruling.strip()}\n"
     with path.open("a") as out:
         out.write(head + entry)
