@@ -239,12 +239,29 @@ def test_a_flap_axis_without_0_gives_the_flap_line_to_a_strip_with_no_flap():
         dataclasses.replace(t, flap_rad=t.flap_rad + 0.5) if t.hinge_x_over_c else t
         for t in hs.read_section_tables(TABLES / "boat")
     )
-    sim = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, tables=tables, engine="reference"))
+    # `lift="lattice"`: this test checks the read of the drag flap line, not the lift. The lift
+    # fit of part A refuses this flap axis (see below), so the build stays on the lattice.
+    plan = dataclasses.replace(mesh.solve, tables=tables, engine="reference", lift="lattice")
+    sim = hs.build(vessel, mesh, plan)
     health = sim.captive({hs.flight.surge: 6.0}).health
     lines = [line for line in health if "flap angle 0 deg is outside" in line]
     print("\n" + "\n".join(lines))
     assert any(line.startswith("elevator, strips") for line in lines)
     assert any(line.startswith("front_foil, strips") for line in lines)
+
+
+def test_the_lift_fit_refuses_a_flap_axis_without_0():
+    """The lift of part A fits the flap line of a section: with fewer than two flap nodes inside
+    +-5 deg it refuses the build (spec 6.1). This is the default `lift="factors"`."""
+    vessel, mesh = _elevator_on_4412()
+    tables = tuple(
+        dataclasses.replace(t, flap_rad=t.flap_rad + 0.5) if t.hinge_x_over_c else t
+        for t in hs.read_section_tables(TABLES / "boat")
+    )
+    plan = dataclasses.replace(mesh.solve, tables=tables, engine="reference")
+    assert plan.lift == "factors"
+    with pytest.raises(hs.InvalidDefinition, match="fewer than two flap nodes inside"):
+        hs.build(vessel, mesh, plan)
 
 
 def test_two_hinge_places_of_one_section_are_refused(boat):
