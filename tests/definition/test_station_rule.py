@@ -285,7 +285,7 @@ STATED_HOLDERS = {
     "most KEPT_FILES STEP files, and its one open kernel session",
     "hydrosandbox.importers.foil_file._parsed": "the read of a .foil file, kept by the SHA-256 "
     "of its bytes, for at most KEPT_FILES files (functools.lru_cache)",
-    # Three caches of a function that reads no craft:
+    # Four caches of a function that reads no craft:
     "hydrosandbox.axes.turn_of": "the index and the sign of each body axis of three axis words "
     "(functools.cache; 24 rotations at most: a refusal is not kept)",
     "hydrosandbox.solver.device.runtime._warp": "the Warp module, started one time "
@@ -293,6 +293,14 @@ STATED_HOLDERS = {
     "hydrosandbox.solver.device.runtime._driver": "the release of the NVIDIA driver, read one "
     "time in a process (functools.cache; no argument: one value; it enters the platform text "
     "of a key, not a result)",
+    "hydrosandbox.solver.wave_kernel._graded": "the Gauss-Legendre nodes and weights of the "
+    "graded panel for each count n (functools.cache; a few counts; stage 5 task 8; not changed "
+    "here: wave_kernel.py is in the table key)",
+    # Two weak holders of the wave table (final fix wave of stage 5, items 3 and 4):
+    "hydrosandbox.solver.wave_table._SHARED": "the read-only host wave table of each file, by "
+    "path, mtime and size; weak so a table that no simulator holds goes (254 MB); no craft state",
+    "hydrosandbox.solver.device.surface._TABLES": "the device wave table of each table key and "
+    "device; weak so a table that no engine holds goes from the GPU (254 MB); no craft state",
 }
 
 
@@ -303,7 +311,7 @@ def test_no_module_of_the_package_holds_a_writable_array_or_container():
     # of `weakref`. The names of Python (`__all__`, `__builtins__`) are not state of the package.
     # Widened in the final wave of stage 3 (design review m5): an instance of a class of the
     # package whose fields hold a container, and a function with a cache (`cache_info`), are
-    # state too; only the five of `STATED_HOLDERS` are allowed.
+    # state too; only the eight of `STATED_HOLDERS` are allowed.
     import importlib
     import pkgutil
     import types

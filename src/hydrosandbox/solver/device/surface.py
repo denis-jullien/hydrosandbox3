@@ -488,10 +488,19 @@ WAVE_VALUES = 2
 """The values of the wave part in a packed output: the count of the sources and the receivers
 at the depth floor, and the count of the clamped table reads (`_surface_kernels.wave_counts`)."""
 
-_TABLES: weakref.WeakValueDictionary[tuple[str, str], wp.array] = weakref.WeakValueDictionary()
-"""The wave tables on the devices of this process, by table key and device (`device_table`),
-held weakly: the arrays of the wave part of each engine (`WaveArrays.table`) hold them, and a
-table that no engine holds goes (final fix wave of stage 5, item 3)."""
+class _DeviceTables:
+    """The holder of the wave tables on the devices of this process (as the holder in memory of
+    design 6.7), by table key and device (`device_table`), held weakly: the arrays of the wave
+    part of each engine (`WaveArrays.table`) hold them, and a table that no engine holds goes
+    (final fix wave of stage 5, item 3). It keeps the values of a table file only, no state of a
+    craft."""
+
+    def __init__(self) -> None:
+        self.tables: weakref.WeakValueDictionary[tuple[str, str], wp.array] = (
+            weakref.WeakValueDictionary())
+
+
+_TABLES = _DeviceTables()
 
 _UPLOAD_BYTES = 1 << 24
 """The largest host slab of one copy of `device_table` (16 MB): the full table goes to the device
@@ -507,7 +516,7 @@ def device_table(table: WaveTable, device: Any) -> wp.array:
     `_UPLOAD_BYTES` (the host has one slab in the device layout at a time, not a copy of the
     whole table)."""
     name = (table.key, str(wp.get_device(device)))
-    found = _TABLES.get(name)
+    found = _TABLES.tables.get(name)
     if found is None:
         values = table.values
         functions, count_a, count_b, count_z = values.shape
@@ -520,7 +529,7 @@ def device_table(table: WaveTable, device: Any) -> wp.array:
                                         dtype=np.float32)
             wp.copy(found, wp.array(slab.reshape(-1), dtype=wp.float32, device="cpu"),
                     dest_offset=start * node, count=slab.size)
-        _TABLES[name] = found
+        _TABLES.tables[name] = found
     return found
 
 

@@ -83,6 +83,7 @@ import json
 import math
 import os
 import time
+import types
 import weakref
 import zipfile
 from collections.abc import Callable, MutableMapping
@@ -117,9 +118,10 @@ D2_INDEX = ((0, 0), (1, 0), (0, 1), (0, 2), (1, 2))
 PARITY_POINTS = ((0.7, 0.4, 0.3), (-0.5, 1.1, 0.05), (1.3, 0.2, 1.2), (0.0, 0.6, 0.02))
 """(a, b, z') where `build_table` measures the parity in dy of each function on the kernel."""
 
-CRAFT_EXTENTS = {"minipoc": (0.8713, 1.0369, 0.3471), "kitefoil": (0.5858, 0.5941, 0.9190)}
+CRAFT_EXTENTS = types.MappingProxyType(
+    {"minipoc": (0.8713, 1.0369, 0.3471), "kitefoil": (0.5858, 0.5941, 0.9190)})
 """Per craft file of `vessels/`: (largest |dx|, largest |dy|, deepest depth) in m (module
-docstring); the range of `FULL_GRID` comes from them."""
+docstring); the range of `FULL_GRID` comes from them. Read-only (no global state)."""
 
 DX_MAX_M = max(e[0] for e in CRAFT_EXTENTS.values())
 DY_MAX_M = max(e[1] for e in CRAFT_EXTENTS.values())
@@ -207,9 +209,15 @@ def _z_max(a_max: float, b_max: float) -> float:
                for dx, dy, depth in CRAFT_EXTENTS.values())
 
 
-_RANGE = {"a_max": k0_of(U_LOW_MS) * DX_MAX_M, "b_max": k0_of(U_LOW_MS) * DY_MAX_M,
-          "z_min": k0_of(U_TOP_MS) * 2.0 * DEPTH_FLOOR_M}
-_RANGE["z_max"] = _z_max(_RANGE["a_max"], _RANGE["b_max"])
+def _grid_range() -> dict[str, float]:
+    """The range of `FULL_GRID` and `COARSE_GRID`: a and b at `U_LOW_MS` over the largest |dx|
+    and |dy|, z' from the depth floor at `U_TOP_MS` to `_z_max`."""
+    a_max, b_max = k0_of(U_LOW_MS) * DX_MAX_M, k0_of(U_LOW_MS) * DY_MAX_M
+    return {"a_max": a_max, "b_max": b_max, "z_min": k0_of(U_TOP_MS) * 2.0 * DEPTH_FLOOR_M,
+            "z_max": _z_max(a_max, b_max)}
+
+
+_RANGE = types.MappingProxyType(_grid_range())
 
 FULL_DENSITY = (24.0, 20.0, 10.0)
 """Nodes per unit of u (a, b) and of w (z') of `FULL_GRID`: measured (module docstring)."""
@@ -408,9 +416,17 @@ def load(path: Path) -> WaveTable:
     return WaveTable(grid, stored, values, parity)
 
 
-_SHARED: weakref.WeakValueDictionary[tuple[str, int, int], WaveTable] = (
-    weakref.WeakValueDictionary())
-"""The tables of `shared` by (resolved path, `st_mtime_ns`, `st_size`), held weakly."""
+class _SharedTables:
+    """The holder of the tables of `shared` (as the holder in memory of design 6.7): by
+    (resolved path, `st_mtime_ns`, `st_size`), held weakly, so a table that no simulator holds
+    goes. It keeps the values of a table file only, no state of a craft."""
+
+    def __init__(self) -> None:
+        self.tables: weakref.WeakValueDictionary[tuple[str, int, int], WaveTable] = (
+            weakref.WeakValueDictionary())
+
+
+_SHARED = _SharedTables()
 
 
 def shared(path: Path) -> WaveTable:
@@ -429,11 +445,11 @@ def shared(path: Path) -> WaveTable:
     except OSError:
         return load(path)
     name = (str(resolved), stat.st_mtime_ns, stat.st_size)
-    found = _SHARED.get(name)
+    found = _SHARED.tables.get(name)
     if found is None:
         found = load(path)
         found.values.flags.writeable = False
-        _SHARED[name] = found
+        _SHARED.tables[name] = found
     return found
 
 

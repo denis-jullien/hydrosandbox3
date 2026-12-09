@@ -158,10 +158,10 @@ def test_the_shared_table_is_read_one_time_while_it_is_used(tmp_path):
     again = wt.shared(path)
     assert again is not first and again.key == first.key
     assert np.array_equal(again.values, first.values)
-    count = len(wt._SHARED)  # pyright: ignore[reportPrivateUsage]
+    count = len(wt._SHARED.tables)  # pyright: ignore[reportPrivateUsage]
     del first, again
     gc.collect()
-    assert len(wt._SHARED) == count - 2  # pyright: ignore[reportPrivateUsage]
+    assert len(wt._SHARED.tables) == count - 2  # pyright: ignore[reportPrivateUsage]
     with pytest.raises(hs.MissingWaveTable, match="no wave table"):
         wt.shared(tmp_path / "wave-none.npz")
 

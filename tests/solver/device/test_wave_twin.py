@@ -312,14 +312,14 @@ def test_the_device_table_goes_with_the_last_engine(gpu):
                           mesh.solve.reference_speed_ms, device,
                           straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
     name = (table.key, str(wp.get_device(device)))
-    assert name in surface._TABLES  # pyright: ignore[reportPrivateUsage]
+    assert name in surface._TABLES.tables  # pyright: ignore[reportPrivateUsage]
     captive = engine.captive(_nu(), {}, pose=_pose())
     state = engine.new_state()
     run = engine.march(np.tile(_nu(), (2, 1)), [{}] * 2, poses=[_pose()] * 2, state=state)
     assert np.all(np.isfinite(captive.part_wrench)) and len(run.time_s) == 2
     del engine, state, run, captive
     gc.collect()
-    assert name not in surface._TABLES  # pyright: ignore[reportPrivateUsage]
+    assert name not in surface._TABLES.tables  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.mark.gpu
@@ -344,8 +344,8 @@ def test_a_simulator_lets_its_device_table_go(gpu):
             "boat.sim.captive(hs.Captive({hs.flight.surge: 6.0}, pose=pose))\n"
             "boat.sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.06,"
             " pose=pose))\n"
-            "assert len(surface._TABLES) == 1, dict(surface._TABLES)\n"
+            "assert len(surface._TABLES.tables) == 1, dict(surface._TABLES.tables)\n"
             "del boat\n"
             "gc.collect()\n"
-            "assert len(surface._TABLES) == 0, dict(surface._TABLES)\n")
+            "assert len(surface._TABLES.tables) == 0, dict(surface._TABLES.tables)\n")
     subprocess.run([sys.executable, "-c", code], check=True)
