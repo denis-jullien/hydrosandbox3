@@ -140,6 +140,7 @@ from tests.baseline.crafts import (
     tables,
     with_actuator_limits,
 )
+from tests.wave_fixture import use_coarse_table
 
 JSON_PATH = Path(__file__).with_name("typed_crafts.json")
 
@@ -763,6 +764,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--keys", nargs="+", metavar="PREFIX",
                         help="with --out or --npz: keep only the keys below these prefixes")
     args = parser.parse_args(argv)
+    use_coarse_table()  # plan ruling P3: the keys of the tests use the coarse wave table
     if args.dry_run and not (args.add or args.update or args.remove or args.change):
         parser.error("--dry-run needs --add, --update, --remove or --change")
     if args.change is not None and (args.add or args.update or args.remove):

@@ -1,0 +1,454 @@
+"""The universal wave table (free-surface design 5.5, 7, 11): five functions of (a, b, z').
+
+A pair of a receiver and a source enters the wave part (I2 + I3 of `morch1992`) only through
+`a = k0 dx_M`, `b = k0 |dy_M|`, `z' = k0 (d_receiver + d_source)` (`z' = -k0 (z + zeta)` in the
+frame of `morch1992`, z up), times `k0^2` (`wave_kernel.wave_part_d2`: the value is
+`k0^2 F(k0 dx, k0 dy, k0 zsum)`). So one table of F serves every craft, speed and pose. Its
+entries are the five independent entries of the 2 x 3 block `d2 (I2 + I3) / d(eta, zeta) d(x, y,
+z)` (`FUNCTIONS`); the sixth is `d2/dzeta dy = -d2/deta dz` (`morch1992` App. B: B7 = -B6). The
+three functions of the (claimed) fcs-sandbox2 table and two of the x column (spec 5.5).
+
+Segment velocity (`segment_velocity_from_table`), per unit circulation, frame of `morch1992`:
+`(1 / 4 pi) k0^2 ds [-F_eta sin(beta) + F_zeta cos(beta)]`, one row of three per function row;
+the one-point form of `wave_kernel.segment_wave_velocity` (`morch1992` Eq. 2.2.14 with I1 dropped,
+differentiated as Eq. 2.5.2-2.5.3).
+
+The axes (the method of the claimed fcs-sandbox2 table, recon C §4.1; no number of it is used):
+
+- a on a sinh map `a = s sinh(u)`, u uniform, symmetric about 0. b on the same map from 0, and z'
+  on a log map `z' = e^w`, w uniform. Near the source the functions change over a length of
+  about z' (behind a shallow source F_eta_y is about 4 / z'^2, the -2 x biplane image of the
+  trailing legs, `morch1992` §2.2.3, and it rises from the upstream value over |a| of about z'),
+  so the sinh scale s is `z_min`: the cells are about `s du` wide at 0 and `a du` wide far away.
+- One ghost node beyond each end of each axis, from the kernel itself (no extrapolation). The b
+  ghost is at b < 0: the kernel at dy < 0 gives the mirror `F(-b) = parity F(b)` by itself.
+- Read: separable Catmull-Rom (uniform in u and w), C1 in a, b and z'. A read outside the range
+  is clamped to the end of the axis and counted (spec 5.5: clamp, count, health line; no refusal
+  in a step).
+- Built in fp64 by `wave_kernel.wave_part_d2` at k0 = 1, stored in fp32.
+
+The range of `FULL_GRID` (spec 11: from the crafts and the speeds). Measured on the craft files
+`vessels/minipoc/minipoc.py` and `vessels/kitefoil/kitefoil.py` with `hs.load`, at rest, in body
+axes (task 9 probe): the sources are the spanwise bound segment middles of the lifting parts that
+are not struts (all of them, the trailing-edge segment too: at most one panel chord more), the
+receivers the collocation points and segment middles of the same parts.
+
+- `DX_MAX_M` 0.8713 m and `DY_MAX_M` 1.0369 m: the largest |dx| and |dy| over all pairs (both
+  from the MiniPOC; the kitefoil gives 0.5858 m and 0.5941 m).
+- `DEPTH_MAX_M` 0.919 m: the deepest source or receiver at the lowest ride height, taken as the
+  ride height with the top of the struts at the calm plane (the kitefoil: front wing 0.0390 m
+  below the body origin, mast top 0.8800 m above it; the MiniPOC gives 0.3471 m).
+- `DEPTH_FLOOR_M` 1 mm (`morch1992` §2.5): the shallowest source or receiver.
+- `U_LOW_MS` 3.0 m/s: the lowest end of the `speed_range_ms` of the two crafts (kitefoil 3.0,
+  MiniPOC 4.5). `U_TOP_MS` 20 m/s: above the highest end of the speed ranges of the crafts of
+  `vessels/` (POC 35 kn = 18.0 m/s; MiniPOC 8.0, kitefoil 5.0).
+- So `a_max = k0(U_LOW) DX_MAX` (0.9494), `b_max = k0(U_LOW) DY_MAX` (1.1298), `z_max = k0(U_LOW)
+  2 DEPTH_MAX` (2.0027), `z_min = k0(U_TOP) 2 DEPTH_FLOOR` (4.903e-5), `k0(U) = g / U^2`.
+- The default of `Solve.wave_min_speed_ms` (plan ruling P4) is `min_speed_ms(grid, dx, dy)`: the
+  MiniPOC gives 3.0 m/s (both of its extents end at the table ends), the kitefoil 2.46 m/s.
+  Below that speed k0 stays at its value there (task 10). Above `U_TOP_MS` the shallowest pairs
+  read z' clamped at `z_min` (counted).
+
+The node density (nodes per unit of u or w, `FULL_DENSITY`) is a measured choice (no source): the
+Catmull-Rom error at random craft pairs, estimated from the kernel on the 4 x 4 x 4 stencil of
+each pair before the build (task 9 report). The a axis needs the most: near the track behind a
+shallow source the wave train turns its phase by about `a / (2 b)` rad per unit a, damped by
+about `exp(-z' a^2 / (4 b^2))` (stationary phase of the I3 integrand, measured to follow it). A
+pair with |dy| below about dx / 30 and both points within about 1 cm of the plane at low speed
+turns faster than any grid of this size can follow: there the table misses the band of W2 (a
+stated limit; both points are then far inside the SHALLOW_PART line of a foil with a chord of 4 cm
+or more). Cost if wrong: a less exact wave part on the pairs where the table misses.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import time
+from collections.abc import Callable, MutableMapping
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from hydrosandbox.solver import wave_kernel
+
+__all__ = ["COARSE_GRID", "DEFAULT_FILE", "FULL_GRID", "FUNCTIONS", "SPAN_RULE",
+           "MissingWaveTable", "WaveGrid", "WaveTable", "build_table", "cache_folder", "key_of",
+           "load", "min_speed_ms", "read", "save", "segment_velocity_from_table", "span_points"]
+
+G_MS2 = 9.80665
+"""Standard gravity, as `k0 = g / U^2` of the global constraints."""
+
+FORMAT = 1
+"""The version of the file layout and of the grid record (in the key)."""
+
+FUNCTIONS = ("eta_x", "zeta_x", "eta_y", "eta_z", "zeta_z")
+"""The five table functions: `d2 (I2 + I3) / d(source) d(receiver)` at k0 = 1, source direction
+eta (spanwise) or zeta (up), receiver direction x, y or z (`morch1992` frame)."""
+
+D2_INDEX = ((0, 0), (1, 0), (0, 1), (0, 2), (1, 2))
+"""The place of each of `FUNCTIONS` in the (2, 3) block of `wave_kernel.wave_part_d2`."""
+
+PARITY_POINTS = ((0.7, 0.4, 0.3), (-0.5, 1.1, 0.05), (1.3, 0.2, 1.2), (0.0, 0.6, 0.02))
+"""(a, b, z') where `build_table` measures the parity in dy of each function on the kernel."""
+
+DX_MAX_M = 0.8713
+DY_MAX_M = 1.0369
+DEPTH_MAX_M = 0.919
+DEPTH_FLOOR_M = 1e-3
+U_LOW_MS = 3.0
+U_TOP_MS = 20.0
+
+
+def k0_of(speed_ms: float) -> float:
+    """`k0 = g / U^2` in 1/m."""
+    return G_MS2 / (speed_ms * speed_ms)
+
+
+class MissingWaveTable(RuntimeError):
+    """No wave table file, or a file whose key does not hold for the present kernel and grid."""
+
+
+@dataclass(frozen=True)
+class WaveGrid:
+    """The axes of a table: a in [-a_max, a_max] on `a = scale sinh(u)` (`a_nodes`, odd, so a = 0
+    is a node), b in [0, b_max] on `b = scale sinh(u)` (`b_nodes`), z' in [z_min, z_max] on
+    `z' = e^w` (`z_nodes`). Each axis has one more ghost node beyond each end in the file."""
+
+    name: str
+    a_max: float
+    b_max: float
+    z_min: float
+    z_max: float
+    scale: float
+    a_nodes: int
+    b_nodes: int
+    z_nodes: int
+
+    @property
+    def a_step(self) -> float:
+        return 2.0 * math.asinh(self.a_max / self.scale) / (self.a_nodes - 1)
+
+    @property
+    def b_step(self) -> float:
+        return math.asinh(self.b_max / self.scale) / (self.b_nodes - 1)
+
+    @property
+    def z_step(self) -> float:
+        return math.log(self.z_max / self.z_min) / (self.z_nodes - 1)
+
+    @property
+    def shape(self) -> tuple[int, int, int]:
+        """The node counts of the file, the ghost nodes in."""
+        return self.a_nodes + 2, self.b_nodes + 2, self.z_nodes + 2
+
+    def a_axis(self) -> NDArray[np.float64]:
+        u = -math.asinh(self.a_max / self.scale) + self.a_step * np.arange(-1, self.a_nodes + 1)
+        out = self.scale * np.sinh(u)
+        out[(self.a_nodes - 1) // 2 + 1] = 0.0
+        return out
+
+    def b_axis(self) -> NDArray[np.float64]:
+        return self.scale * np.sinh(self.b_step * np.arange(-1, self.b_nodes + 1))
+
+    def z_axis(self) -> NDArray[np.float64]:
+        return self.z_min * np.exp(self.z_step * np.arange(-1, self.z_nodes + 1))
+
+    def record(self) -> dict[str, object]:
+        """The grid as it goes into the key and the file: the fields and the fixed layout."""
+        return {"format": FORMAT, "maps": {"a": "sinh, symmetric", "b": "sinh from 0",
+                                           "z": "log"},
+                "ghosts": "one beyond each end; b ghost at b < 0 from the kernel",
+                "functions": list(FUNCTIONS), "read": "separable Catmull-Rom",
+                "grid": asdict(self)}
+
+
+def grid_of(name: str, density: tuple[float, float, float], *, a_max: float, b_max: float,
+            z_min: float, z_max: float, scale: float) -> WaveGrid:
+    """A grid with at least `density` nodes per unit of u (a, b) and of w (z')."""
+    half = math.ceil(math.asinh(a_max / scale) * density[0])
+    b_n = math.ceil(math.asinh(b_max / scale) * density[1]) + 1
+    z_n = math.ceil(math.log(z_max / z_min) * density[2]) + 1
+    return WaveGrid(name, a_max, b_max, z_min, z_max, scale, 2 * half + 1, b_n, z_n)
+
+
+_RANGE = {"a_max": k0_of(U_LOW_MS) * DX_MAX_M, "b_max": k0_of(U_LOW_MS) * DY_MAX_M,
+          "z_min": k0_of(U_TOP_MS) * 2.0 * DEPTH_FLOOR_M,
+          "z_max": k0_of(U_LOW_MS) * 2.0 * DEPTH_MAX_M}
+
+FULL_DENSITY = (24.0, 20.0, 10.0)
+"""Nodes per unit of u (a, b) and of w (z') of `FULL_GRID`: measured (module docstring)."""
+
+COARSE_DENSITY = (2.0, 2.0, 1.5)
+"""Nodes per unit of `COARSE_GRID`: a small file for the tests (same range)."""
+
+FULL_GRID = grid_of("full", FULL_DENSITY, scale=_RANGE["z_min"], **_RANGE)
+COARSE_GRID = grid_of("coarse", COARSE_DENSITY, scale=_RANGE["z_min"], **_RANGE)
+
+
+def min_speed_ms(grid: WaveGrid, dx_max_m: float, dy_max_m: float) -> float:
+    """The lowest speed at which the largest |dx_M| and |dy_M| of a craft stay inside the a and b
+    range of `grid` (plan ruling P4): `sqrt(g max(dx / a_max, dy / b_max))`."""
+    return math.sqrt(G_MS2 * max(dx_max_m / grid.a_max, dy_max_m / grid.b_max))
+
+
+def key_of(grid: WaveGrid) -> str:
+    """The table key (plan ruling P3): sha256 of the source text of `wave_kernel.py` and of the
+    grid record. A change of the kernel file (a comment too) or of the grid gives a new key."""
+    source = Path(wave_kernel.__file__).read_text(encoding="utf-8")
+    record = json.dumps(grid.record(), sort_keys=True)
+    return hashlib.sha256((source + "\n" + record).encode("utf-8")).hexdigest()
+
+
+def cache_folder() -> Path:
+    """`$XDG_CACHE_HOME/hydrosandbox/wave` (`~/.cache` when it is not set)."""
+    root = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(root) / "hydrosandbox" / "wave"
+
+
+DEFAULT_FILE: Path = cache_folder() / f"wave-{key_of(FULL_GRID)}.npz"
+"""The file of the full table (plan ruling P3). Read it as `wave_table.DEFAULT_FILE` at the time
+of the call: the tests set it to the coarse table (`tests/wave_fixture.py`)."""
+
+
+@dataclass(frozen=True, eq=False)
+class WaveTable:
+    """`values` (5, *grid.shape) float32, in the order of `FUNCTIONS`, at k0 = 1; `parity` +1
+    (even) or -1 (odd) in dy per function."""
+
+    grid: WaveGrid
+    key: str
+    values: NDArray[np.float32]
+    parity: tuple[int, ...]
+
+
+# --- build ----------------------------------------------------------------------------------------
+
+def _functions(a: NDArray[np.float64], dy: NDArray[np.float64],
+               zp: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The five functions at k0 = 1, (5, P)."""
+    d2 = wave_kernel.wave_part_d2(a, dy, -zp, 1.0)
+    return np.stack([d2[:, i, j] for i, j in D2_INDEX])
+
+
+def measure_parity() -> tuple[int, ...]:
+    """The parity in dy of each function, measured on the kernel at `PARITY_POINTS`. Raises
+    RuntimeError when a function is neither even nor odd to 1e-9 at all points."""
+    a, b, zp = np.array(PARITY_POINTS).T
+    plus, minus = _functions(a, b, zp), _functions(a, -b, zp)
+    out = []
+    for f in range(len(FUNCTIONS)):
+        scale = np.max(np.abs(plus[f]))
+        if np.all(np.abs(minus[f] - plus[f]) <= 1e-9 * scale):
+            out.append(1)
+        elif np.all(np.abs(minus[f] + plus[f]) <= 1e-9 * scale):
+            out.append(-1)
+        else:
+            raise RuntimeError(f"wave table: {FUNCTIONS[f]} is neither even nor odd in dy")
+    return tuple(out)
+
+
+def _slab(args: tuple[WaveGrid, int]) -> tuple[int, NDArray[np.float64]]:
+    """The values of one a node (5, Nb, Nz) in fp64: one task of a worker."""
+    grid, i = args
+    _, b_n, z_n = grid.shape
+    b, zp = np.meshgrid(grid.b_axis(), grid.z_axis(), indexing="ij")
+    a = np.full(b.size, grid.a_axis()[i])
+    return i, _functions(a, b.ravel(), zp.ravel()).reshape(5, b_n, z_n)
+
+
+def build_table(grid: WaveGrid, *, workers: int = 1, resume: Path | None = None,
+                log: Callable[[str], None] | None = None) -> WaveTable:
+    """Build the table of `grid`: fp64 by `wave_kernel.wave_part_d2` at k0 = 1, stored fp32.
+
+    One task per a node. `workers` > 1 runs the tasks in worker processes (the caller needs a
+    `__main__` guard). `resume`: a folder that keeps each finished a node (`<key>/a-<i>.npy`) and
+    reads it again in a later call, so a stopped build goes on where it stopped. The values do not
+    depend on the worker count at the band of a comparison; they are not the same bits in every
+    block layout (task 8 review: up to 1.1e-13 relative)."""
+    key = key_of(grid)
+    parity = measure_parity()
+    values = np.empty((5, *grid.shape), dtype=np.float32)
+    done: set[int] = set()
+    folder = None
+    if resume is not None:
+        folder = resume / key
+        folder.mkdir(parents=True, exist_ok=True)
+        for path in folder.glob("a-*.npy"):
+            i = int(path.stem[2:])
+            values[:, i] = np.load(path).astype(np.float32)
+            done.add(i)
+    todo = [i for i in range(grid.shape[0]) if i not in done]
+    start = time.monotonic()
+    count = len(done)
+
+    def keep(i: int, slab: NDArray[np.float64]) -> None:
+        nonlocal count
+        values[:, i] = slab.astype(np.float32)
+        if folder is not None:
+            tmp = folder / f"a-{i}.tmp.npy"
+            np.save(tmp, slab)
+            tmp.replace(folder / f"a-{i}.npy")
+        count += 1
+        if log is not None and (count % max(1, grid.shape[0] // 50) == 0
+                                or count == grid.shape[0]):
+            spent = time.monotonic() - start
+            rate = (count - len(done)) / spent if spent > 0 else 0.0
+            left = (grid.shape[0] - count) / rate if rate > 0 else float("nan")
+            log(f"{count}/{grid.shape[0]} a nodes, {spent:.0f} s, about {left:.0f} s left")
+
+    if workers <= 1:
+        for i in todo:
+            keep(*_slab((grid, i)))
+    else:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(_slab, (grid, i)) for i in todo]
+            for future in as_completed(futures):
+                keep(*future.result())
+    if not np.all(np.isfinite(values)):
+        raise RuntimeError("wave table: a value is not finite")
+    return WaveTable(grid, key, values, parity)
+
+
+# --- file -----------------------------------------------------------------------------------------
+
+def _teach(name: str) -> str:
+    return f"run: pixi run python scripts/make_wave_table.py --grid {name}"
+
+
+def save(table: WaveTable, path: Path) -> None:
+    """Write `table` to `path` (.npz, not compressed), through a temporary file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("wb") as handle:
+        np.savez(handle, values=table.values, parity=np.array(table.parity, dtype=np.int8),
+                 key=np.array(table.key), grid=np.array(json.dumps(table.grid.record())))
+    tmp.replace(path)
+
+
+def load(path: Path) -> WaveTable:
+    """Read the table of `path`. No file, or a key that is not the key of its grid with the
+    present kernel source, raises `MissingWaveTable` with the command that builds it."""
+    path = Path(path)
+    if not path.is_file():
+        raise MissingWaveTable(f"no wave table at {path}; {_teach('full')}")
+    with np.load(path, allow_pickle=False) as data:
+        record = json.loads(str(data["grid"]))
+        grid = WaveGrid(**record["grid"])
+        stored = str(data["key"])
+        if record.get("format") != FORMAT or stored != key_of(grid):
+            raise MissingWaveTable(
+                f"the wave table at {path} has the key {stored[:12]}..., not the key of its "
+                f"grid with the present wave_kernel.py ({key_of(grid)[:12]}...); "
+                f"{_teach(grid.name)}")
+        values = np.asarray(data["values"], dtype=np.float32)
+        parity = tuple(int(p) for p in data["parity"])
+    if values.shape != (5, *grid.shape):
+        raise MissingWaveTable(f"the wave table at {path} has the shape {values.shape}, not "
+                               f"{(5, *grid.shape)}; {_teach(grid.name)}")
+    return WaveTable(grid, stored, values, parity)
+
+
+# --- read -----------------------------------------------------------------------------------------
+
+def _catmull_rom(t: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The four Catmull-Rom weights (P, 4) of the nodes i-1, i, i+1, i+2 at t in [0, 1]."""
+    t2, t3 = t * t, t * t * t
+    return 0.5 * np.stack([-t3 + 2.0 * t2 - t, 3.0 * t3 - 5.0 * t2 + 2.0,
+                           -3.0 * t3 + 4.0 * t2 + t, t3 - t2], axis=-1)
+
+
+def _stencil(f: NDArray[np.float64], n: int) -> tuple[NDArray[np.int64], NDArray[np.float64]]:
+    """First file index (the ghost node is 0) and weights of the cell of the node coordinate f in
+    [0, n - 1]."""
+    i = np.minimum(np.floor(f), n - 2).astype(np.int64)
+    return i, _catmull_rom(f - i)
+
+
+_READ_CHUNK = 8192
+
+
+def read(table: WaveTable, a: ArrayLike, b: ArrayLike, zp: ArrayLike, *,
+         counts: MutableMapping[str, int] | None = None) -> NDArray[np.float64]:
+    """The five functions (5, ...) at k0 = 1 at (a, b, z'), `b = k0 |dy| >= 0`, `z' > 0`.
+
+    Separable Catmull-Rom. A point outside the range of an axis is read at the end of that axis
+    and counted: `counts["clamped"]` (when `counts` is given) gets the number of such points."""
+    a_, b_, z_ = np.broadcast_arrays(*(np.asarray(v, dtype=np.float64) for v in (a, b, zp)))
+    shape = a_.shape
+    a_, b_, z_ = a_.ravel(), b_.ravel(), z_.ravel()
+    g = table.grid
+    outside = ((np.abs(a_) > g.a_max) | (b_ < 0.0) | (b_ > g.b_max) | ~(z_ >= g.z_min)
+               | (z_ > g.z_max))
+    if counts is not None:
+        counts["clamped"] = counts.get("clamped", 0) + int(np.count_nonzero(outside))
+    fa = (np.arcsinh(np.clip(a_, -g.a_max, g.a_max) / g.scale)
+          + math.asinh(g.a_max / g.scale)) / g.a_step
+    fb = np.arcsinh(np.clip(b_, 0.0, g.b_max) / g.scale) / g.b_step
+    fz = np.log(np.clip(np.nan_to_num(z_, nan=g.z_min), g.z_min, g.z_max) / g.z_min) / g.z_step
+    ia, wa = _stencil(np.clip(fa, 0.0, g.a_nodes - 1), g.a_nodes)
+    ib, wb = _stencil(np.clip(fb, 0.0, g.b_nodes - 1), g.b_nodes)
+    iz, wz = _stencil(np.clip(fz, 0.0, g.z_nodes - 1), g.z_nodes)
+    _, nb, nz = g.shape
+    flat_values = table.values.reshape(5, -1)
+    step = np.arange(4)
+    out = np.empty((5, a_.size))
+    for lo in range(0, a_.size, _READ_CHUNK):
+        s = slice(lo, lo + _READ_CHUNK)
+        flat = (((ia[s, None, None, None] + step[:, None, None]) * nb
+                 + ib[s, None, None, None] + step[None, :, None]) * nz
+                + iz[s, None, None, None] + step[None, None, :])
+        near = flat_values[:, flat].astype(np.float64)                  # (5, P, 4, 4, 4)
+        out[:, s] = np.einsum("fpijk,pi,pj,pk->fp", near, wa[s], wb[s], wz[s])
+    return out.reshape((5, *shape))
+
+
+def segment_velocity_from_table(table: WaveTable, dx: ArrayLike, dy: ArrayLike, zsum: ArrayLike,
+                                ds: ArrayLike, beta: ArrayLike, k0: float, *,
+                                counts: MutableMapping[str, int] | None = None
+                                ) -> NDArray[np.float64]:
+    """Wave-part velocity (..., 3) per unit circulation of a source segment of length `ds` (on
+    the plane normal to x) and dihedral `beta` at its one point, frame of `morch1992` (z up, x
+    downstream): `(1 / 4 pi) k0^2 ds [-F_eta sin(beta) + F_zeta cos(beta)]`, F_eta = (eta_x, eta_y,
+    eta_z), F_zeta = (zeta_x, -eta_z, zeta_z), each at (k0 dx, k0 |dy|, -k0 zsum) with the sign of
+    dy on the odd functions. `dx = x - xi`, `dy = y - eta`, `zsum = z + zeta < 0` in m, `k0` in
+    1/m. The same form as `wave_kernel.segment_wave_velocity` with one span point; the depth floor
+    is the caller's (`morch1992` §2.5)."""
+    dx_, dy_, zs_, ds_, beta_ = np.broadcast_arrays(
+        *(np.asarray(v, dtype=np.float64) for v in (dx, dy, zsum, ds, beta)))
+    f = read(table, k0 * dx_, k0 * np.abs(dy_), -k0 * zs_, counts=counts)
+    sign = np.sign(dy_)
+    f = np.stack([f[k] * sign if p < 0 else f[k] for k, p in enumerate(table.parity)])
+    ex, zx, ey, ez, zz = f
+    eta = np.stack([ex, ey, ez], axis=-1)
+    zeta = np.stack([zx, -ez, zz], axis=-1)
+    scale = (k0 * k0 / (4.0 * math.pi)) * ds_[..., None]
+    return scale * (-eta * np.sin(beta_)[..., None] + zeta * np.cos(beta_)[..., None])
+
+
+SPAN_RULE = ((0.035, 1), (0.3, 2), (0.5, 4), (math.inf, 8))
+"""The span-point rule of near pairs (spec 5.5, check W2): `(limit, n)` rows; a source segment of
+length ds and a receiver at the crossflow distance `r_c = sqrt(dy^2 + zsum^2)` (to the mirrored
+segment middle, x left out: downstream the trailing legs keep the pair near) take n
+Gauss-Legendre span points for the first row with `ds / r_c <= limit`. Measured in task 9 on
+3000 random segment pairs of the crafts (direct kernel, n points against 64, error relative to
+|v| of the segment): one point misses 1e-3 from ds / r_c = 0.039 (error about 0.65 (ds / r_c)^2);
+2 points hold to 0.338 (9.3e-4), 4 points 5.9e-6 below 0.5, 8 points 6.3e-7 below 1.0. Above
+ds / r_c = 1 (a foil shallower than half its strip width) 8 points do not converge (1.2e-2 to
+O(1)): a stated limit, inside the SHALLOW_PART line. No source; numerical. Cost if wrong: a
+wave part of a near pair off by more than the W2 band, or more table reads than needed."""
+
+
+def span_points(ds: ArrayLike, dy: ArrayLike, zsum: ArrayLike) -> NDArray[np.int64]:
+    """The span points of each pair by `SPAN_RULE` (`ds` in m, `dy` and `zsum` of the segment
+    middle in m, frame of `morch1992`)."""
+    ratio = np.asarray(ds, dtype=np.float64) / np.hypot(dy, zsum)
+    out = np.full(ratio.shape, SPAN_RULE[-1][1], dtype=np.int64)
+    for limit, n in reversed(SPAN_RULE[:-1]):
+        out = np.where(ratio <= limit, n, out)
+    return out

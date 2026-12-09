@@ -56,6 +56,7 @@ def pytest_unconfigure(config):
 
 
 import oracle  # isort: skip
+import wave_fixture  # isort: skip
 from params_guard import stop_on_params_files  # isort: skip
 
 from typing import Any, cast
@@ -326,3 +327,11 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
 def gpu() -> Any:
     """The device `"cuda:0"` of Warp (`runtime.start(None)`)."""
     return runtime.start(None)
+
+
+@pytest.fixture(autouse=True)
+def coarse_wave_table() -> Any:
+    """Each test reads the coarse wave table as the default table (plan ruling P3): it sets
+    `wave_table.DEFAULT_FILE` through `wave_fixture.use_coarse_table()`, the helper of the
+    baseline tools too."""
+    return wave_fixture.use_coarse_table()
