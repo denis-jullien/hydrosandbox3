@@ -26,8 +26,8 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.mesh.solve import FREE_SURFACES
 
-__all__ = ["FREE_SURFACES", "WAKE_ON_PLANE", "Pose", "depth", "mirror", "pose_from", "pose_of",
-           "reflect"]
+__all__ = ["FREE_SURFACES", "PRECONDITIONER_LINE", "WAKE_ON_PLANE", "Pose", "depth", "mirror",
+           "pose_from", "pose_of", "reflect"]
 
 WAKE_ON_PLANE = ("{count} free wake nodes were above the calm-water plane and were put on the "
                  "plane (rule of free-surface design 5.7, no source)")
@@ -35,6 +35,13 @@ WAKE_ON_PLANE = ("{count} free wake nodes were above the calm-water plane and we
 rule (a node above the plane goes on the plane) is numerical and has no source in the corpus:
 no source gives a rule for a wake node at the plane. Cost if wrong: the wake near the plane,
 so the downwash on an aft foil near the surface, moves."""
+
+PRECONDITIONER_LINE = ("solve residual above 1e-05: the preconditioner was made again at the pose "
+                       "of the step and the step ran again (no source)")
+"""The health line of a Warp march step with the image whose solve missed the band: the engine
+made the preconditioner again at the pose of the step and ran the step one more time
+(`solver.device.step` module docstring; stage 5 decisions, item 4). The line has no step data,
+so `reference.march.health_lines` gives one line for a run of such steps."""
 
 
 

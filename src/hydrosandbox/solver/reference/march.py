@@ -31,7 +31,7 @@ from hydrosandbox.solver.reference.step import (
     step,
 )
 from hydrosandbox.solver.reference.waves import line_kind, run_line
-from hydrosandbox.solver.surface import WAKE_ON_PLANE, Pose
+from hydrosandbox.solver.surface import PRECONDITIONER_LINE, WAKE_ON_PLANE, Pose
 
 
 @dataclass(frozen=True, eq=False)
@@ -144,7 +144,8 @@ def _run_kind(text: str) -> tuple[str, str, int | None] | None:
     """The family (`"wave"`, `"cut"` or `"plane"`), the kind and the count of a line that
     `health_lines` groups into runs, or None for another text. The wave part: `waves.line_kind`.
     A line of the cut with names (`_NAMED_LINES`): its whole text, no count. `WAKE_ON_PLANE`:
-    the text after the count, and the count."""
+    the text after the count, and the count. `PRECONDITIONER_LINE` (Warp only): its text, no
+    count."""
     wave = line_kind(text)
     if wave is not None:
         return "wave", wave[0], wave[1]
@@ -156,6 +157,8 @@ def _run_kind(text: str) -> tuple[str, str, int | None] | None:
         count = text[len(_PLANE_HEAD): len(text) - len(_PLANE_TAIL)]
         if count.isdigit():
             return "plane", _PLANE_TAIL, int(count)
+    if text == PRECONDITIONER_LINE:
+        return "line", text, None
     return None
 
 
@@ -189,8 +192,9 @@ def health_lines(health: Sequence[tuple[int, str]]) -> tuple[str, ...]:
     at the place of its first step (`_run_kind`): a line of the wave part (the depth floor, the
     clamped reads, the low speed: `waves.line_kind`, with the largest count of one step,
     `waves.run_line`), a line of the cut with part names (`SHALLOW_PART`, `FOIL_CUTS_SURFACE`,
-    `STRUT_CUTS_SURFACE`: the same names) and `WAKE_ON_PLANE` (with `"up to <count>"`, the
-    largest count of one step, for a run of more than one step). Such a line does not stop a
+    `STRUT_CUTS_SURFACE`: the same names), `PRECONDITIONER_LINE` (the Warp march) and
+    `WAKE_ON_PLANE` (with `"up to <count>"`, the largest count of one step, for a run of more
+    than one step). Such a line does not stop a
     run of `NO_FORWARD_MOTION`. Another text gives `"step <n>: <text>"`. The largest count of
     one step has no source (fix round 1 of task 10); the cost if wrong: the line shows the worst
     single step, not the sum over the run."""

@@ -3,7 +3,8 @@
 # check does not accept in an annotation. This rule is off in the kernel files of the device
 # package only; `step.py` holds the typed launch functions.
 """The Warp kernels of the step graph (`step`): the rate of the circulation, the fault flags
-(of the step and of the free wake), the packed output of a step and the commit of the state
+(of the step and of the free wake), the hold of a step whose solve missed the band (with the
+image), the packed output of a step and the commit of the state
 (design 19.27, decisions 4 and 9; design 19.31, rule 8). fp32.
 
 `scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the aft corners of
@@ -18,6 +19,10 @@ FAULT = wp.constant(1)
 WAKE_FULL = wp.constant(2)
 NO_WAKE = wp.constant(3)
 SIGN_FLAG = wp.constant(4)
+
+HOLD = wp.constant(4)
+"""The value of the fault flag of a step that `hold_on_band` holds (not a fault of `FAULTS`):
+the commit writes nothing, and `step.DeviceEngine.finish` runs the step again."""
 
 
 @wp.kernel
@@ -59,6 +64,22 @@ def find_fault(
                 if not wp.isfinite(part_wrench[p, k]):
                     code = 2
     fault[0] = code
+
+
+@wp.kernel
+def hold_on_band(
+    residual: wp.array(dtype=wp.float32),
+    gate: wp.array(dtype=wp.int32),
+    band: wp.float64,
+    fault: wp.array(dtype=wp.int32),
+):
+    """One thread, after the last launch that writes the fault flag and before the commit (only
+    with the image, `step` module docstring): when `gate[0]` is 1 and the step has no fault, a
+    residual of the solve that is not `<= band` (also NaN) sets `fault[0] = HOLD`, so the commit
+    writes nothing. The compare is in fp64 on the fp32 residual, as the host compare of
+    `step.step_health`."""
+    if gate[0] != 0 and fault[0] == 0 and not (wp.float64(residual[0]) <= band):
+        fault[0] = HOLD
 
 
 @wp.kernel

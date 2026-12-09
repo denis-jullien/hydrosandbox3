@@ -81,14 +81,32 @@ the host in fp64; the state keeps it after that step when the step has no fault
 when the step of another state ran last. A group block that cannot be inverted (singular, not
 finite, or not finite in fp32: `solve.finite_inverse`) is the identity, as in the inverse of a
 captive case: a march step never raises for it, and `RESIDUAL_LINE` says how far the solve is
-(final fix wave of stage 5, item 5; no source). A stated limit
-(controller ruling (c) of 2026-12-09): the engine does not make it again when the dry set of the
-cut changes in a march (a foil that crosses the plane). The solve can then leave `RESIDUAL_BAND`
-(measured: 1.5e-2 to 1.0e-1 when a foil crosses), and the step gives `RESIDUAL_LINE` and finite
-loads. A rebuild on a change of the dry set needs a host read of the dry set in the step; the
-owner decides it. Cost if wrong: in a march through the plane, the loads of the steps after the
-change are those of a solve that did not converge, and only the health line says so. A captive
-case gets the fp64 inverse of its own steady matrix (`captive`).
+(final fix wave of stage 5, item 5; no source). A captive case gets the fp64 inverse of its own
+steady matrix (`captive`).
+
+The preconditioner made again on a missed band (stage 5 decisions, item 4, option B of the
+owner, 2026-12-09; no source). The own block of a group changes as the group moves against the
+plane, so a preconditioner made at one pose can miss at another: in a march where a foil comes
+near the plane and crosses it, the solve left `RESIDUAL_BAND` (1e-5) up to 1.0e-1, also on
+steps before the dry set changes (the foil near its image, `SHALLOW_PART`). So, with the image,
+the graph has `_step_kernels.hold_on_band` after the last launch that writes the fault flag:
+when the residual of the solve is not `<= RESIDUAL_BAND` and the step has no fault, it sets the
+flag `HOLD`, and the commit (and the commit of `D` of part B) writes nothing. `finish` (where
+the host waits for the device already) then makes `solve.group_inverse` at the pose and the
+angles of the step, puts it in the solver and runs the graph one more time (the state and the
+pinned inputs are those of the first run). The second run cannot hold (the gate is open), so a
+step runs at most two times; when it still misses, it keeps `RESIDUAL_LINE`. Each such step
+gives `surface.PRECONDITIONER_LINE` (one line for a run of steps,
+`reference.march.health_lines`). The graph does not hold a step whose preconditioner was made
+at the same pose and the same angles (made in `start` for a state with none, or in the retry of
+an earlier step at that pose: `DeviceState.made_at`): a rebuild there gives the same
+preconditioner. The new preconditioner goes into the state only after a step with no fault.
+The time of a step that runs again includes the rebuild and the second run: about 70 ms for the
+MiniPOC (`group_inverse` on the host in fp64), against about 4 ms for a step. A step in the band
+runs one time, and its bits are those with no hold (the hold only reads the residual). Cost if
+wrong: a march with many steps out of the band (a block that cannot be inverted, or the stated
+limit within 0.5 mm of the plane of the `surface` module) pays about 70 ms on each step at a new
+pose; one retry can leave a step out of the band (its line then says so).
 
 The wave part of the free surface (free-surface design 5.5, `surface` module, the twin of
 `reference.waves`; only with `FlowSettings.free_surface` `"wave"`, so with the image and the cut):
@@ -139,7 +157,8 @@ them (as `ReferenceEngine.captive`).
 
 The health texts of a step, in this order: the lines of the cut at the plane (with the
 image), `NO_FORWARD_MOTION`, the "no wake" text of
-`march_wake` (one time for a state), `WAKE_FULL_LINE`, `PATCH_SIGN_LINE`, `RESIDUAL_LINE`, the
+`march_wake` (one time for a state), `WAKE_FULL_LINE`, `PATCH_SIGN_LINE`,
+`surface.PRECONDITIONER_LINE` (a step that ran again), `RESIDUAL_LINE`, the
 line of part B (`lift_tables.coupling_line`, above `COUPLING_BAND`), the lines of the wave part
 (not with the fault of `gamma`), `WAKE_ON_PLANE` (a step with no fault), a fault text last. The
 texts of the reference that are not constants there (the "no wake" and the fault texts) are made
@@ -163,6 +182,7 @@ from hydrosandbox.errors import MissingKeys
 from hydrosandbox.handles import Signal
 from hydrosandbox.solver.device._step_kernels import (
     FAULT,
+    HOLD,
     NO_WAKE,
     RESIDUAL,
     SIGN_FLAG,
@@ -170,6 +190,7 @@ from hydrosandbox.solver.device._step_kernels import (
     circulation_rate,
     commit,
     find_fault,
+    hold_on_band,
     pack,
 )
 from hydrosandbox.solver.device.arrays import device_layout
@@ -267,7 +288,7 @@ from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripStall, coupling_line
 from hydrosandbox.solver.reference.march import health_lines
 from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION, FlowSettings
-from hydrosandbox.solver.surface import WAKE_ON_PLANE, Pose
+from hydrosandbox.solver.surface import PRECONDITIONER_LINE, WAKE_ON_PLANE, Pose
 
 RESIDUAL_LINE = "solve residual {value:.1e} above 1e-05"
 """The health line of a step whose relative residual is above `RESIDUAL_BAND` (decision 5), or
@@ -307,6 +328,7 @@ def step_health(
     on_plane: int = 0,
     cut_lines: tuple[str, ...] = (),
     wave_lines: tuple[str, ...] = (),
+    rebuilt: bool = False,
 ) -> tuple[str, ...]:
     """The health texts of one device step, with no step number, in the order of the module
     docstring. `forward`: `nu[0] > 0`. `no_wake`: the cut left no row (`WakeBuffer.flags[1]`);
@@ -318,7 +340,9 @@ def step_health(
     as `reference.step.step`. `fault`: the flag of `FAULTS` (0: none). `cut_lines`: the lines of
     the cut at the plane (`surface.cut_health`), first. `wave_lines`: the lines of the wave part
     (`surface.wave_health`), after the line of part B; not with the fault of `gamma` (flag 1),
-    as `reference.step.step` stops before its wave lines then."""
+    as `reference.step.step` stops before its wave lines then. `rebuilt`: the step ran again
+    with a new preconditioner (module docstring); it gives `PRECONDITIONER_LINE` before the
+    residual line."""
     lines: list[str] = list(cut_lines)
     if not forward:
         lines.append(NO_FORWARD_MOTION)
@@ -328,6 +352,8 @@ def step_health(
         lines.append(WAKE_FULL_LINE.format(rows=capacity))
     if sign_flag:
         lines.append(PATCH_SIGN_LINE)
+    if rebuilt:
+        lines.append(PRECONDITIONER_LINE)
     if not residual <= RESIDUAL_BAND:
         lines.append(RESIDUAL_LINE.format(value=residual))
     if lift_residual > COUPLING_BAND:
@@ -386,6 +412,12 @@ class DeviceState:
       fp32, read-only (plan ruling P8, module docstring); None before the first step (the
       next step makes it). A state made from a host form keeps the preconditioner of the host
       form (`host_state`), or None for a host form with none.
+    - `made_at`: the pose and the angles at which this engine made `preconditioner`
+      (`_made_at`), or None (not known: a state from a host form, or no preconditioner). Not in
+      the host form. A step at that pose and those angles does not run again on a missed band
+      (module docstring): a rebuild there gives the same preconditioner. A state read back can
+      so run one such step again where the state it came from does not; the second run has the
+      same preconditioner, so the same loads, and one more health line.
 
     Make one with `DeviceEngine.new_state`. A state goes on only with the engine that made it
     (not checked). A step with a fault changes nothing of the state.
@@ -394,7 +426,8 @@ class DeviceState:
     def __init__(self, engine: DeviceEngine, arrays: _StateArrays, steps_done: int,
                  no_wake_said: bool, last_angles: Mapping[Signal, float],
                  last_poses: Poses | None,
-                 preconditioner: NDArray[np.float32] | None = None) -> None:
+                 preconditioner: NDArray[np.float32] | None = None,
+                 made_at: _MadeAt | None = None) -> None:
         self._engine = engine
         self._arrays = arrays
         self.steps_done = steps_done
@@ -402,6 +435,7 @@ class DeviceState:
         self.last_angles: dict[Signal, float] = dict(last_angles)
         self.last_poses = last_poses
         self.preconditioner = preconditioner
+        self.made_at = made_at
 
     def copy(self) -> DeviceState:
         """A new state with new device arrays that hold the values of this one, and a copy of
@@ -457,9 +491,10 @@ class DevicePending:
     `finish` needs: the state, the time of the step (`steps_done * dt_s` before the step), True
     for a forward speed (`nu[0] > 0`), a copy of the angles and their poses (from
     `write_inputs`), with the wave part the line of the low speed (`write_wave_frame`) or
-    None, and with the image the preconditioner that this step made for a state with none
+    None, with the image the preconditioner that this step made for a state with none
     (`DeviceEngine._precondition`; `finish` gives it to the state after a step with no fault)
-    or None."""
+    or None, and its `made_at` (`_made_at`) or None; `pose`: the pose of the step with the image
+    (`finish` makes the preconditioner there when the step runs again), else None."""
 
     state: DeviceState
     time_s: float
@@ -469,6 +504,8 @@ class DevicePending:
     fault: DeviceStepFault | None
     wave_low: str | None = None
     preconditioner: NDArray[np.float32] | None = None
+    made_at: _MadeAt | None = None
+    pose: Pose | None = None
 
 
 @dataclass(frozen=True)
@@ -590,6 +627,23 @@ def _fields(corners: NDArray[Any], gamma: NDArray[Any], wake_corners: NDArray[An
     )
 
 
+_MadeAt = tuple[float, bytes, dict[Signal, float]]
+"""The pose and the angles at which a preconditioner was made (`_made_at`)."""
+
+
+def _made_at(pose: Pose, angles: Mapping[Signal, float]) -> _MadeAt:
+    """The key of a preconditioner made at `pose` and `angles` (`DeviceState.made_at`): `z0_m`,
+    the bytes of `down` (fp64) and a copy of the angles."""
+    return (float(pose.z0_m), np.asarray(pose.down, dtype=np.float64).tobytes(), dict(angles))
+
+
+def _same_place(made_at: _MadeAt | None, pose: Pose, angles: Mapping[Signal, float]) -> bool:
+    """True when `made_at` is the key of `pose` and `angles` (`_made_at`), bit for bit."""
+    return (made_at is not None and made_at[0] == float(pose.z0_m)
+            and made_at[1] == np.asarray(pose.down, dtype=np.float64).tobytes()
+            and made_at[2] == dict(angles))
+
+
 def _not_finite(values: ArrayLike) -> bool:
     return not bool(np.all(np.isfinite(np.asarray(values, dtype=np.float64))))
 
@@ -657,7 +711,12 @@ class DeviceEngine:
         # The preconditioner in the solver now (plan ruling P8): that of a state, or None (the
         # one of the build).
         self._preconditioner: NDArray[np.float32] | None = None
+        # The gate of the hold on a missed band (module docstring): only with the image. 1:
+        # the graph holds a step out of the band; 0 (open): it does not.
+        self._gate: wp.array | None = None
+        self._gate_open = False
         if settings.free_surface != "none":
+            self._gate = wp.ones(1, dtype=wp.int32, device=device)
             nodes = 0 if self._free is None else self._free.nodes
             self._surface = surface_arrays(dl, self._inputs, nodes, device)
             self._cut = cut_arrays(layout, dl, device)
@@ -801,7 +860,7 @@ class DeviceEngine:
         arrays = self._new_arrays()
         self._current(state).copy_into(arrays)
         return DeviceState(self, arrays, state.steps_done, state.no_wake_said, state.last_angles,
-                           state.last_poses, state.preconditioner)
+                           state.last_poses, state.preconditioner, state.made_at)
 
     def state_values(self, state: DeviceState) -> dict[str, NDArray[Any]]:
         """Host copies of the device arrays of `state` (for a check): the wake buffer (corners,
@@ -941,6 +1000,11 @@ class DeviceEngine:
             lead = free.lead
             if image is not None and self._plane_offset is not None:
                 launch_put_count(image, self._out, self._plane_offset, device)
+        if self._gate is not None:
+            # After the last launch that writes the fault flag, before the commit of `D` and of
+            # the state (module docstring).
+            wp.launch(hold_on_band, dim=1, device=device,
+                      inputs=[solver.residual, self._gate, RESIDUAL_BAND], outputs=[self._fault])
         if coupling is not None:
             launch_coupling_out(dl, coupling, self._fault, self._out, self._coupling_offset,
                                 state.lift_incidence, device)
@@ -995,7 +1059,9 @@ class DeviceEngine:
         `pose`: the pose of the step against calm water (module docstring); needed with the
         image (else `ValueError`), not read with `"none"`. With the image, the first step of a
         state with no preconditioner makes it at this pose (plan ruling P8); the state keeps it
-        when `finish` gives a step with no fault."""
+        when `finish` gives a step with no fault. With the image the graph holds a step whose
+        solve misses the band, except when the preconditioner was made at this pose and these
+        angles (module docstring)."""
         self._no_pending("start")
         surface = self._surface_values(pose, "DeviceEngine.start")
         time_s = state.steps_done * self._settings.dt_s
@@ -1011,19 +1077,20 @@ class DeviceEngine:
             poses = write_inputs(self._inputs, self._layout, values, angles, state.last_angles,
                                  self._settings, time_s, state.steps_done == 0, gust=gust,
                                  shift_m=shift_m, last_poses=state.last_poses, surface=surface)
-            wave_low, made = None, None
+            wave_low, made, made_at = None, None, None
             if pose is not None and self._cut is not None:
                 write_cut_plane(self._cut, poses[0], poses[1], pose)
                 made = self._precondition(state, angles, pose)
+                if made is not None:
+                    made_at = _made_at(pose, angles)
+                self._open_gate(made is not None or _same_place(state.made_at, pose, angles))
                 if self._wave is not None:
                     wave_low = write_wave_frame(self._wave, pose, values)
             self._load(state)
-            if self._graph is None:
-                self._launch()
-            else:
-                wp.capture_launch(self._graph)
+            self._run_graph()
             pending = DevicePending(state, time_s, bool(values.reshape(6)[0] > 0.0),
-                                    dict(angles), poses, None, wave_low, made)
+                                    dict(angles), poses, None, wave_low, made, made_at,
+                                    None if self._cut is None else pose)
         self._pending = pending
         return pending
 
@@ -1034,7 +1101,9 @@ class DeviceEngine:
         that is done writes the state (the device arrays in the graph; on the host
         `steps_done + 1`, the angles, the mark "no wake, said once") and gives
         `DeviceStepOutput`. A step that is not the pending step of this engine (no `start`, or a
-        step that `finish` gave already) gives `RuntimeError`."""
+        step that `finish` gave already) gives `RuntimeError`. With the image, a step that the
+        graph held (its solve missed the band) runs again here with a preconditioner made at its
+        pose (`_run_again`, module docstring): its time includes the rebuild."""
         if self._pending is None or pending is not self._pending:
             raise RuntimeError(
                 "DeviceEngine.finish: this step is not pending on this engine (no start, or a "
@@ -1047,9 +1116,17 @@ class DeviceEngine:
         # `astype` makes a new array.
         wp.synchronize_device(self._device)
         out = self._out_values.astype(np.float64)
+        preconditioner, made_at = pending.preconditioner, pending.made_at
+        rebuilt = int(out[self._flags + FAULT]) == HOLD
+        if rebuilt:
+            preconditioner, made_at = self._run_again(pending)
+            out = self._out_values.astype(np.float64)
         after = out[self._flags:]
         residual = float(after[RESIDUAL])
         fault = int(after[FAULT])
+        if fault == HOLD:
+            raise RuntimeError("DeviceEngine.finish: the second run of a step held again (a "
+                               "fault of the code: the gate is open in that run)")
         no_wake = bool(after[NO_WAKE])
         lift_incidence, lift_residual, lift_stall = self._unpack_coupling(out)
         on_plane = 0 if self._plane_offset is None else int(out[self._plane_offset])
@@ -1059,12 +1136,14 @@ class DeviceEngine:
             no_wake_said=state.no_wake_said, wake_full=bool(after[WAKE_FULL]),
             sign_flag=bool(after[SIGN_FLAG]), residual=residual, fault=fault,
             lift_residual=lift_residual, on_plane=on_plane, cut_lines=cut_lines,
-            wave_lines=self._wave_lines(out, self._wave_offset, pending.wave_low))
+            wave_lines=self._wave_lines(out, self._wave_offset, pending.wave_low),
+            rebuilt=rebuilt)
         if fault:
             return DeviceStepFault(time_s, health)
         state.steps_done += 1
-        if pending.preconditioner is not None:
-            state.preconditioner = pending.preconditioner
+        if preconditioner is not None:
+            state.preconditioner = preconditioner
+            state.made_at = made_at
         state.no_wake_said = state.no_wake_said or no_wake
         state.last_angles = pending.angles
         state.last_poses = pending.poses
@@ -1108,6 +1187,40 @@ class DeviceEngine:
             self._solver.preconditioner.assign(wanted)
             self._preconditioner = wanted
         return made
+
+    def _open_gate(self, open_: bool) -> None:
+        """Open (True) or close the hold of the graph on a missed band (module docstring). A copy
+        to the device only when the value changes, so a march with no rebuild makes none."""
+        if self._gate is not None and open_ != self._gate_open:
+            self._gate.assign(np.array([0 if open_ else 1], dtype=np.int32))
+            self._gate_open = open_
+
+    def _run_graph(self) -> None:
+        """Launch the graph of the step (or the same launches one by one with no graph)."""
+        if self._graph is None:
+            self._launch()
+        else:
+            wp.capture_launch(self._graph)
+
+    def _run_again(self, pending: DevicePending) -> tuple[NDArray[np.float32], _MadeAt]:
+        """The step `pending` that the graph held (module docstring): make
+        `solve.group_inverse` at its angles and its pose (on the host, fp64, cast to fp32), put
+        it in the solver, open the gate and run the graph again on the same state and inputs,
+        then wait for the device. Gives the new preconditioner and its `made_at`; `finish` keeps
+        them in the state only after a step with no fault."""
+        pose = pending.pose
+        if pose is None:
+            raise RuntimeError("DeviceEngine.finish: a held step has no pose (a fault of the "
+                               "code: only a step with the image can hold)")
+        inverse = group_inverse(self._layout, self._settings, self._reference_speed,
+                                angles=pending.angles, pose=pose)
+        made = read_only(inverse.astype(np.float32), np.float32)
+        self._solver.preconditioner.assign(made)
+        self._preconditioner = made
+        self._open_gate(True)
+        self._run_graph()
+        wp.synchronize_device(self._device)
+        return made, _made_at(pose, pending.angles)
 
     def _wave_lines(self, out: NDArray[np.float64], offset: int, low: str | None
                     ) -> tuple[str, ...]:

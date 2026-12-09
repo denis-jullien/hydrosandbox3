@@ -86,7 +86,7 @@ from hydrosandbox.solver.reference.cut import (
 )
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import FlowSettings
-from hydrosandbox.solver.surface import Pose, depth, pose_of
+from hydrosandbox.solver.surface import PRECONDITIONER_LINE, Pose, depth, pose_of
 
 from .cases import craft
 from .runs import without_device_lines
@@ -467,7 +467,8 @@ def test_joint_and_flap_angles_twin_at_the_foil_edge(gpu):
     assert moment <= RUN_BAND, moment
 
 
-# 7. Near the plane: the strut zero form, the misses of the twin, a march that crosses the plane.
+# 7. Near the plane: the strut zero form, the misses of the twin, a march that crosses the plane
+# (the preconditioner made again on a missed band).
 
 
 def _root_pose(delta_m: float) -> Pose:
@@ -587,29 +588,147 @@ def test_the_twin_misses_within_half_a_mm_of_the_plane(gpu, delta_m):
 CROSS_STEPS, CROSS_RISE_MS = 20, 3.0
 
 
-@pytest.mark.gpu
-def test_a_march_that_crosses_the_plane_gives_the_residual_line(gpu):
-    # A stated limit (ruling (c) 2026-12-09): the preconditioner of plan ruling P8 is made at
-    # the pose of the first step; when the dry set changes in the march, the solve can leave
-    # RESIDUAL_BAND. The step must then say so and give finite loads.
-    lay = _lay()
+def _crossing() -> tuple[list[Pose], np.ndarray]:
+    """The poses and the body velocities of a march that rises through the plane at
+    `CROSS_RISE_MS`, level roll, pitch 2 degrees, from the ride height of the cut: the dry set is
+    empty up to step 11 and changes at steps 12, 13 and 14 (all rings dry after)."""
     dt_s = craft("minipoc")[1].solve.dt_s
     start = _height(ABOVE_M, 0.0, PITCH)
     poses = [pose_of(start + CROSS_RISE_MS * n * dt_s, 0.0, PITCH) for n in range(CROSS_STEPS)]
+    return poses, np.tile(_nu(0.0, PITCH, -CROSS_RISE_MS), (CROSS_STEPS, 1))
+
+
+def _rebuilt_steps(health: tuple[str, ...]) -> list[int]:
+    """The steps of the lines `PRECONDITIONER_LINE` of a march (`step n: ...` or `steps a to b:
+    ...`, `reference.march.health_lines`)."""
+    steps: list[int] = []
+    for line in health:
+        head, _, text = line.partition(": ")
+        if text != PRECONDITIONER_LINE:
+            continue
+        words = head.split()
+        first, last = (int(words[1]), int(words[1])) if words[0] == "step" else (
+            int(words[1]), int(words[3]))
+        steps.extend(range(first, last + 1))
+    return steps
+
+
+CROSS_REBUILDS = [10, 12, 13]
+"""The steps of the crossing march that run again with a preconditioner made at their pose
+(measured 2026-12-09; stage 5 decisions, item 4). With the preconditioner of step 0 only, the
+residual was 4.9e-5, 1.7e-3, 1.3e-2 and 1.0e-1 at steps 10 to 13; step 11 is in the band with
+the preconditioner made at step 10."""
+
+
+@pytest.mark.gpu
+def test_a_crossing_march_makes_the_preconditioner_again(gpu):
+    # Stage 5 decisions, item 4 (option B): a step whose solve misses RESIDUAL_BAND gets a
+    # preconditioner made at its pose and runs again. Before: residual up to 1.0e-1 (steps 10 to
+    # 13), the first two before the dry set changes.
+    lay = _lay()
+    poses, nus = _crossing()
     dry = [int(cut(lay, lay.geometry({}), pose).dry.sum()) for pose in poses]
-    assert dry[0] == 0 and dry[-1] > 0
-    nus = np.tile(_nu(0.0, PITCH, -CROSS_RISE_MS), (CROSS_STEPS, 1))
+    assert dry[0] == 0 and dry[11] == 0 and dry[-1] > 0
     device = _engine().march(nus, [{}] * CROSS_STEPS, poses=poses)
-    lines = [line for line in device.health if "solve residual" in line]
+    rebuilt = _rebuilt_steps(device.health)
     print(f"crossing march: dry {dry[0]} -> {dry[-1]}, worst residual "
-          f"{device.residual.max():.1e}, {len(lines)} residual lines, first {lines[:1]}")
+          f"{device.residual.max():.1e}, rebuilds {len(rebuilt)} at steps {rebuilt}; "
+          f"health {device.health}")
     assert len(device.time_s) == CROSS_STEPS
     assert np.all(np.isfinite(device.part_wrench))
-    # The line is the requirement, not the miss (final fix wave, item 13): each step above the
-    # band has its residual line, and no other step has one.
-    above = np.flatnonzero(~(device.residual <= RESIDUAL_BAND))
-    assert lines == [f"step {n}: " + RESIDUAL_LINE.format(value=device.residual[n])
-                     for n in above]
+    assert np.all(device.residual <= RESIDUAL_BAND), device.residual
+    assert not any("solve residual" in line and PRECONDITIONER_LINE not in line
+                   for line in device.health), device.health
+    assert rebuilt == CROSS_REBUILDS
+    # One line for each run of steps (`reference.march.health_lines`).
+    assert [line for line in device.health if PRECONDITIONER_LINE in line] == [
+        f"step 10: {PRECONDITIONER_LINE}", f"steps 12 to 13: {PRECONDITIONER_LINE}"]
+    state = device.state
+    assert state.made_at is not None and state.made_at[0] == poses[CROSS_REBUILDS[-1]].z0_m
+
+
+@pytest.mark.gpu
+def test_no_miss_keeps_the_preconditioner_and_the_bits(gpu, monkeypatch):
+    # A march with no step out of the band makes no preconditioner after its first step, and
+    # the hold of the graph does not change a bit: the same march with the gate open at each
+    # step (no hold possible) gives the same bits.
+    engine = _engine()
+    poses, nus = _s2_poses(STEPS)
+    state = engine.new_state()
+    held = engine.march(nus, [{}] * STEPS, state=state, poses=poses)
+    assert np.all(held.residual <= RESIDUAL_BAND)
+    assert not any(PRECONDITIONER_LINE in line for line in held.health), held.health
+    assert state.made_at is not None and state.made_at[0] == poses[0].z0_m
+
+    real = DeviceEngine._open_gate  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(DeviceEngine, "_open_gate", lambda self, _: real(self, True))
+    free = engine.march(nus, [{}] * STEPS, poses=poses)
+    monkeypatch.undo()
+    for name in ("part_wrench", "strip_force_n", "residual", "strip_moment_nm"):
+        assert getattr(held, name).tobytes() == getattr(free, name).tobytes(), name
+    assert held.health == free.health
+
+
+@pytest.mark.gpu
+def test_a_miss_that_the_rebuild_cannot_fix_runs_again_one_time(gpu, monkeypatch):
+    # A block that cannot be inverted (a value that is not a number in group 1 of the host
+    # matrix, as `test_a_march_step_with_a_block_that_cannot_be_inverted_goes_on`): each
+    # preconditioner has the identity there, so each step misses the band. The first step makes
+    # the preconditioner at its pose (no second run); a step at a new pose runs again one time
+    # and keeps its residual line; a step at that same pose again does not run again.
+    from hydrosandbox.solver.device import solve, step
+
+    engine = _engine()  # built before the patch
+    own = np.flatnonzero(_lay().ring_group == 1)
+    real_assemble, real_inverse = solve.assemble, step.group_inverse
+    calls: list[Pose] = []
+
+    def broken(*args, **kwargs):
+        matrix = real_assemble(*args, **kwargs)
+        matrix[own[0], own[0]] = np.nan
+        return matrix
+
+    def counted(*args, **kwargs):
+        calls.append(kwargs["pose"])
+        return real_inverse(*args, **kwargs)
+
+    monkeypatch.setattr(solve, "assemble", broken)
+    monkeypatch.setattr(step, "group_inverse", counted)
+    other = pose_of(_height(ABOVE_M + 0.01), ROLL, PITCH)
+    state = engine.new_state()
+    outs = [engine.step(state, _nu(), {}, pose=pose) for pose in (_ride(), other, other)]
+    for out in outs:
+        assert isinstance(out, DeviceStepOutput)
+        assert np.all(np.isfinite(out.part_wrench))
+        assert out.health[-1] == RESIDUAL_LINE.format(value=out.residual), out.health
+    assert [PRECONDITIONER_LINE in out.health for out in outs] == [False, True, False]
+    assert len(calls) == 2 and calls[1] is other
+    assert state.steps_done == 3
+
+
+@pytest.mark.gpu
+def test_a_state_read_back_after_a_rebuild_steps_to_the_same_bits(gpu):
+    # The host form keeps the preconditioner made in the second run of a step (plan ruling P8,
+    # ruling I1): the state read back steps to the same bits, also at a step that runs again.
+    engine = _engine()
+    poses, nus = _crossing()
+    first = CROSS_REBUILDS[1]
+    state = engine.new_state()
+    before = engine.march(nus[:first], [{}] * first, state=state, poses=poses[:first])
+    assert _rebuilt_steps(before.health) == CROSS_REBUILDS[:1]
+    arrays, record = engine.host_state(state)
+    back = engine.state_from_host(arrays, record)
+    assert back.preconditioner is not None and state.preconditioner is not None
+    assert back.preconditioner.tobytes() == state.preconditioner.tobytes()
+    one = engine.step(state, nus[first], {}, pose=poses[first])
+    two = engine.step(back, nus[first], {}, pose=poses[first])
+    assert isinstance(one, DeviceStepOutput) and isinstance(two, DeviceStepOutput)
+    assert PRECONDITIONER_LINE in one.health
+    assert one.health == two.health
+    assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
+    assert one.strip_force_n.tobytes() == two.strip_force_n.tobytes()
+    assert state.preconditioner is not None and back.preconditioner is not None
+    assert state.preconditioner.tobytes() == back.preconditioner.tobytes()
 
 
 # 8. A state read back from its host form steps to the same bits (plan ruling P8).
