@@ -188,8 +188,9 @@ LIFT_MODES = ("lattice", "factors", "coupled")
 _VISCOUS_FIELDS = ("tables", "transition", "viscosity_m2s", *LIFT_FIELDS)
 """The fields of the document of a `Solve` in each of its three ids."""
 _KEPT_IDS = ("mesh_id", "flow_id", "viscous_id", "wave_table_key")
-"""The three ids and the wave table key that a `Solve` keeps after their first ask
-(`functools.cached_property`)."""
+"""The values that a `Solve` keeps after their first ask (`functools.cached_property`): its three
+ids and the wave table key that the flow id reads with `free_surface="wave"`. A pickle or a copy
+holds none of them (`Solve.__getstate__`)."""
 
 
 def check_wake_core(owner: str, value: object, site: str) -> float:

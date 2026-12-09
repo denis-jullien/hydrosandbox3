@@ -306,15 +306,16 @@ def test_the_text_of_a_solve_gives_the_step_the_speeds_the_changed_settings_and_
 
 
 def test_a_copy_made_after_the_ids_were_read_holds_no_id():
-    # The solve keeps its three ids after their first ask. A pickle and a copy do not hold them:
-    # the code that loads a pickle makes the ids again with its own rules.
+    # The solve keeps its three ids and the wave table key (that the flow id reads with "wave")
+    # after their first ask. A pickle and a copy do not hold them: the code that loads a pickle
+    # makes them again with its own rules and its own table.
     solve = _solve(parts={"elevator": hs.PartMesh(chordwise=5)}, wake_core=0.5).with_part(
         "rudder", tip_inset=0.0)
-    ids = (solve.mesh_id, solve.flow_id, solve.viscous_id)
+    ids = (solve.mesh_id, solve.flow_id, solve.viscous_id, solve.wave_table_key)
     assert set(_KEPT_IDS) <= set(vars(solve))
     for back in (pickle.loads(pickle.dumps(solve)), copy.deepcopy(solve), copy.copy(solve)):
         assert not set(_KEPT_IDS) & set(vars(back))
-        assert (back.mesh_id, back.flow_id, back.viscous_id) == ids
+        assert (back.mesh_id, back.flow_id, back.viscous_id, back.wave_table_key) == ids
 
 
 def test_equal_solves_have_one_hash():

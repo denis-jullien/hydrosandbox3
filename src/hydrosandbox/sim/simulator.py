@@ -499,7 +499,7 @@ def wave_setup(lay: Layout, solve: Solve) -> WaveSetup | None:
     if solve.wave_table_key != table.key:
         raise refused(
             "build",
-            f"the flow id of the solve holds the wave table key {solve.wave_table_key[:24]!r}, "
+            f"the flow id of the solve holds the wave table key {solve.wave_table_key!r}, "
             f"but the table at {path} has the key {table.key[:12]}...: the id was made before "
             "the table was built or changed; make the solve again (`solve.with_()`) so that its "
             "flow id reads the present table",

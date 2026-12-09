@@ -295,7 +295,8 @@ def run_line(kind: str, count: int | None, steps: int) -> str:
     """The line (without the step numbers) of a run of `steps` consecutive steps with a line of
     the wave part of the kind `kind` (`line_kind`). `count`: the largest count of one step of
     the run, given as `"up to <count>"` for a run of more than one step; None for a line with no
-    count."""
+    count. The largest count of one step has no source (fix round 1 of task 10); the cost if
+    wrong: the line shows the worst single step, not the sum over the run."""
     if count is None:
         return WAVE_PREFIX + kind
     return f"{WAVE_PREFIX}{'' if steps == 1 else 'up to '}{count} {kind}"
