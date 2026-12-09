@@ -1,0 +1,289 @@
+{
+ "about": "Check M2 of the free-surface design (section 8): morch1992 configuration I (two equal rectangular foils in tandem), the lift and drag ratios of the aft foil (walree1999 eq. 3.7: C_Lr = C_Laf / C_La, C_Dr = C_Daf / C_Da, with / without the forward foil), the experiment points (circles) of walree1999 Fig. 3.16 a to d. Record, no band.",
+ "source": {
+  "figures": "walree1999 Figures 3.16a to d (corpus md lines 2589 to 2601; images _page_159_Figure_4, _page_160_Figure_2, _page_160_Figure_4, _page_161_Figure_2 of get_image)",
+  "definition": "walree1999 eq. (3.7), corpus md lines 2548 to 2556",
+  "configuration": "walree1999 md line 2558: two identical rectangular foils, three struts (centre line and tips), NACA 16-408 with a modified a = 0.8 mean line, AR 8.1; the aft tip in the plane of the forward tip. morch1992 Tables 2.6.1 and 2.6.2 (corpus md about lines 843 to 990): semispan 0.407 m, chord 0.100 m, NACA 16-0075 thickness (walree: 16-408), a = 0.8 mod mean line f/c 0.025 (theoretical zero lift -2.90 deg), struts NACA 16-010 chord 0.100 (the strut count is lost in the OCR of morch1992; walree gives three), h 0.075 and 0.1575 m, spacings 0.6, 1.2, 2.4, 3.6 m, speeds 3.45 and 5.167 m/s, aft foil 2 deg, forward foil 0 and 4 deg, measured zero lift -3.5 / -3.8 deg.",
+  "reynolds": "walree1999 md line 2562: no turbulence stimulation, Re 2.0e5 to 4.5e5; for the comparison walree set the viscous lift-slope factor to 1 (md line 2577).",
+  "conflicts": [
+   "walree labels 3.16a h/c = 1.515 and the text and 3.16b give 1.575 (h 0.1575 m / c 0.1 m): this file takes 1.575.",
+   "walree labels 3.16c and d Fn_h 2.78 and 4.15 (the values of h = 0.1575 m). At h = 0.075 m the morch1992 speeds 3.45 and 5.167 m/s give Fn_h 4.02 and 6.02. This file takes the morch1992 speeds; the labels are kept.",
+   "The forward foil angle of Fig. 3.16 is not stated (morch1992 tests 0 and 4 deg): the record runs both."
+  ],
+  "method": "The four corpus images (961 to 977 px wide). Calibration: a least-squares line on the ticks of each axis (left C_Lr 0.4 to 1.2, right C_Dr 0.6 to 1.5, bottom x/b_t 0 to 5; a tick hidden by a curve is left out). The circle centres: normalised cross-correlation with a ring of radius 7.3 px. Lift or drag: read by eye from the line through the circle (solid lift, dashed drag). Reading uncertainty: about +-0.005 in a ratio (0.5 px at 68 px per 0.1 for C_Lr, 61 px per 0.1 for C_Dr). The Hydvlm squares are not digitised."
+ },
+ "spacings_m": [
+  0.6,
+  1.2,
+  2.4,
+  3.6
+ ],
+ "span_m": 0.814,
+ "chord_m": 0.1,
+ "panels": {
+  "a": {
+   "image": "_page_159_Figure_4.jpeg",
+   "fn_h_label": 2.78,
+   "h_over_c_label": "1.515 (text: 1.575)",
+   "tick_fit_residual_max": {
+    "c_lr": 0.0005,
+    "c_dr": 0.0011,
+    "x": 0.0014
+   },
+   "experiment": [
+    {
+     "x_over_bt_read": 0.734,
+     "c_lr": 0.532,
+     "c_dr": 1.287,
+     "pixel_lift": [
+      229,
+      577
+     ],
+     "pixel_drag": [
+      229,
+      249
+     ]
+    },
+    {
+     "x_over_bt_read": 1.472,
+     "c_lr": 0.927,
+     "c_dr": 1.039,
+     "pixel_lift": [
+      330,
+      307
+     ],
+     "pixel_drag": [
+      331,
+      400
+     ]
+    },
+    {
+     "x_over_bt_read": 2.956,
+     "c_lr": 1.066,
+     "c_dr": 0.981,
+     "pixel_lift": [
+      533,
+      212
+     ],
+     "pixel_drag": [
+      533,
+      435
+     ]
+    },
+    {
+     "x_over_bt_read": 4.425,
+     "c_lr": 0.829,
+     "c_dr": 1.345,
+     "pixel_lift": [
+      734,
+      374
+     ],
+     "pixel_drag": [
+      734,
+      214
+     ]
+    }
+   ],
+   "h_m": 0.1575,
+   "speed_ms": 3.45
+  },
+  "b": {
+   "image": "_page_160_Figure_2.jpeg",
+   "fn_h_label": 4.15,
+   "h_over_c_label": "1.575",
+   "tick_fit_residual_max": {
+    "c_lr": 0.0013,
+    "c_dr": 0.0008,
+    "x": 0.0021
+   },
+   "experiment": [
+    {
+     "x_over_bt_read": 0.736,
+     "c_lr": 0.479,
+     "c_dr": 1.413,
+     "pixel_lift": [
+      239,
+      614
+     ],
+     "pixel_drag": [
+      239,
+      174
+     ]
+    },
+    {
+     "x_over_bt_read": 1.481,
+     "c_lr": 0.641,
+     "c_dr": 1.303,
+     "pixel_lift": [
+      340,
+      503
+     ],
+     "pixel_drag": [
+      340,
+      241
+     ]
+    },
+    {
+     "x_over_bt_read": 2.958,
+     "c_lr": 0.948,
+     "c_dr": 1.052,
+     "pixel_lift": [
+      540,
+      293
+     ],
+     "pixel_drag": [
+      539,
+      394
+     ]
+    },
+    {
+     "x_over_bt_read": 4.434,
+     "c_lr": 1.035,
+     "c_dr": 1.06,
+     "pixel_lift": [
+      740,
+      234
+     ],
+     "pixel_drag": [
+      741,
+      389
+     ]
+    }
+   ],
+   "h_m": 0.1575,
+   "speed_ms": 5.167
+  },
+  "c": {
+   "image": "_page_160_Figure_4.jpeg",
+   "fn_h_label": 2.78,
+   "h_over_c_label": "0.75",
+   "tick_fit_residual_max": {
+    "c_lr": 0.0013,
+    "c_dr": 0.0009,
+    "x": 0.0029
+   },
+   "experiment": [
+    {
+     "x_over_bt_read": 0.737,
+     "c_lr": 0.572,
+     "c_dr": 0.996,
+     "pixel_lift": [
+      243,
+      545
+     ],
+     "pixel_drag": [
+      243,
+      422
+     ]
+    },
+    {
+     "x_over_bt_read": 1.481,
+     "c_lr": 0.949,
+     "c_dr": 0.786,
+     "pixel_lift": [
+      344,
+      287
+     ],
+     "pixel_drag": [
+      343,
+      550
+     ]
+    },
+    {
+     "x_over_bt_read": 2.948,
+     "c_lr": 1.141,
+     "c_dr": 0.751,
+     "pixel_lift": [
+      543,
+      155
+     ],
+     "pixel_drag": [
+      543,
+      571
+     ]
+    },
+    {
+     "x_over_bt_read": 4.436,
+     "c_lr": 0.857,
+     "c_dr": 1.038,
+     "pixel_lift": [
+      745,
+      350
+     ],
+     "pixel_drag": [
+      744,
+      397
+     ]
+    }
+   ],
+   "h_m": 0.075,
+   "speed_ms": 3.45
+  },
+  "d": {
+   "image": "_page_161_Figure_2.jpeg",
+   "fn_h_label": 4.15,
+   "h_over_c_label": "0.75",
+   "tick_fit_residual_max": {
+    "c_lr": 0.0006,
+    "c_dr": 0.0007,
+    "x": 0.0023
+   },
+   "experiment": [
+    {
+     "x_over_bt_read": 0.737,
+     "c_lr": 0.494,
+     "c_dr": 1.102,
+     "pixel_lift": [
+      238,
+      618
+     ],
+     "pixel_drag": [
+      238,
+      377
+     ]
+    },
+    {
+     "x_over_bt_read": 1.477,
+     "c_lr": 0.617,
+     "c_dr": 0.897,
+     "pixel_lift": [
+      339,
+      534
+     ],
+     "pixel_drag": [
+      339,
+      502
+     ]
+    },
+    {
+     "x_over_bt_read": 2.958,
+     "c_lr": 1.012,
+     "c_dr": 0.674,
+     "pixel_lift": [
+      541,
+      263
+     ],
+     "pixel_drag": [
+      541,
+      638
+     ]
+    },
+    {
+     "x_over_bt_read": 4.431,
+     "c_lr": 1.086,
+     "c_dr": 0.715,
+     "pixel_lift": [
+      742,
+      212
+     ],
+     "pixel_drag": [
+      742,
+      613
+     ]
+    }
+   ],
+   "h_m": 0.075,
+   "speed_ms": 5.167
+  }
+ }
+}

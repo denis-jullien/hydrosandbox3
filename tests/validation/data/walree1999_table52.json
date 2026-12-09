@@ -1,0 +1,25 @@
+{
+ "source": {
+  "cite_key": "walree1999",
+  "title": "Computational Methods for Hydrofoil Craft in Steady and Unsteady Flow (PhD thesis, TU Delft, 1999)",
+  "where": "Section 5.2 'The significance of the Green's function G^f terms', Table 5.2 and eq. (5.5); corpus markdown corpus/hydrodynamics/free-surface/walree1999/walree1999.md lines 3900 to 3913 (marine-alexandria). Table 5.3 and eq. (5.6): lines 3917 to 3933.",
+  "method": "Read from the OCR text of the corpus markdown (read_section). The corpus has no PDF of this thesis (get_page fails), so no cell can be checked against the page. No figure is digitised.",
+  "what": "Computed, not measured: Unvlm-nl (the non-linear unsteady lattice of the thesis), a rectangular, uncambered lifting surface of aspect ratio 6 at a submergence of one chord, steady flow (an impulsive start, run to the steady state). C_Xr = C_XG / C_XnG and C_Zr = C_ZG / C_ZnG (eq. 5.5): the force coefficients with the G^f terms (the wave part) over those without them (only 1/R and 1/R0: the negative image). The text above the table: without G^f the coefficients do not depend on the Froude number.",
+  "incidence": "Not stated for Table 5.2. In a linear lattice the ratio C_Zr does not depend on the incidence of an uncambered surface (both forces are linear in it).",
+  "mesh": "Section 5.1, line 3876 (OCR damaged: the text prints \"A/\" for M): N = 4 chordwise and M = 16 spanwise elements give errors below 2.5 % in lift and 1 % in induced drag for uncambered sections; \"for comparisons with analytical and experimental data\" N = 8 and M = 16 give errors below 1 %. N is the chordwise count and M the spanwise count (section 3.3, line 2629: \"4 and 8 respectively\" for chordwise and spanwise). The mesh of the Table 5.2 run is not stated.",
+  "faults": "C_Xr is printed negative. By eq. (5.5) it is a ratio of two drag coefficients of the same sign, so a negative value is not expected (recon A section 6). The sign is not clear; check W5 records C_Xr with no band and compares its size only."
+ },
+ "chord_froude": [1.60, 3.20, 6.40],
+ "c_xr": [-1.184, -1.066, -1.013],
+ "c_zr": [0.885, 0.957, 0.991],
+ "aspect_ratio": 6.0,
+ "submergence_over_chord": 1.0,
+ "table_5_3": {
+  "what": "Heave oscillation of the same surface (eq. 5.6): amplitude 0.75 chord about a mean submergence of 1 chord, reduced frequency k = 0.25. Amplitude ratios with / without G^f and phase differences (deg). Computed with the transient G^f (the memory of the wave part), not with a steady wave part. Context for check W4 part 2 only: the steady wave part of this design does not model it (spec 12).",
+  "chord_froude": [1.60, 3.20, 6.40],
+  "c_xar": [2.498, 0.762, 0.920],
+  "c_zar": [1.600, 1.121, 1.037],
+  "d_eps_x_deg": [-9.7, -5.4, -4.6],
+  "d_eps_z_deg": [-0.2, -0.1, -4.7]
+ }
+}

@@ -1,0 +1,397 @@
+{
+ "about": "Check M1 of the free-surface design (section 8): wadlin1955 Fig. 15(e), the aspect-ratio-4 hydrofoil in Langley tank no. 2, the ratio a2/a1 of the lift-curve slope at a depth to the lift-curve slope at the greatest depth (4.09 chords), against speed.",
+ "source": {
+  "cite_key": "wadlin1955",
+  "report": "NACA Report 1232",
+  "figure": "Figure 15(e), report page 17 (PDF page 19): 'Comparison of experimental and theoretical ratios of lift-curve slopes', A = 4, tank no. 2",
+  "ratio_definition": "corpus md lines 543 and 557: for A = 4 the experimental a2/a1 is the slope at a depth over the slope at the greatest depth of submergence (4.09 chords), because that slope was about 5 % above the airfoil data",
+  "godo2023_note": "godo2023 section 3.2.1 (corpus md lines 485 to 511) drops the 4.09 point (a drop of C_L from 3.09 to 4.09 'believed to have been caused by some error') and takes 3.09 as infinite depth. This file keeps the ratio of the figure (to 4.09); the record also gives the ratio to 3.09.",
+  "method": "PDF page 19 of the corpus PDF (corpus/hydrodynamics/hydrofoil/wadlin1955/wadlin1955.pdf) rendered at 300 dpi (pdftoppm -r 300). Calibration: a least-squares affine map from the axis ticks (pixel to speed fps and a2/a1), the residual of the fit in `calibration`. Each symbol centre: the bounding box of the symbol after the chart lines are removed ('blob'), or the centre from a column profile of dark pixels ('profile'), or from the visible edge and the symbol height where a theory line covers part of the symbol ('on_line'), or estimated where the symbol is mostly under the theory lines ('hidden'). The symbol of each depth: the legend of Fig. 15 (0.59 square, 1.09 flagged triangle, 2.09 arch, 3.09 narrow diamond, 4.09 down triangle; panels (a), (b): 0.84 diamond, 3.84 small triangle).",
+  "reading_uncertainty": "Reading uncertainty: about +-0.005 in a2/a1 for 'blob' and 'profile' points (half a symbol line, 0.5 px at 93.6 px per 0.1), about +-0.01 for 'on_line' and +-0.02 for 'hidden' points. The speed is the nominal test speed (15 to 35 fps); the read speed is kept next to it."
+ },
+ "model": {
+  "chord_m": 0.2032,
+  "span_m": 0.8128,
+  "aspect_ratio": 4.0,
+  "section": "NACA 64A412 (DESCRIPTION OF MODELS, corpus md line 192; Table I)",
+  "support": "a sting with a fairing (Fig. 3: sting 12.00 in, fairing diameter 2.75 in, strut diameter 1.77 in); tares of the sting and strut alone taken out (line 228)",
+  "depth": "the distance from the undisturbed water surface to the quarter-chord point on the chord line (line 200)",
+  "water": "tank no. 2, 6.0 ft deep (9.0 chords), 70 F: rho 1.966 slugs/cu ft, nu 1.15e-5 ft2/s (lines 196, 230)",
+  "test_range": "15 to 35 fps, -3.5 to 4.0 deg (line 226)"
+ },
+ "calibration": {
+  "x_of_uv": [
+   0.07103593671082221,
+   0.0002940646174376428,
+   -47.83547224070107
+  ],
+  "y_of_uv": [
+   5.727273696641404e-06,
+   -0.001066361552655498,
+   2.44092820979625
+  ],
+  "ticks": [
+   {
+    "pixel": [
+     808.25,
+     1449.5
+    ],
+    "value": [
+     10.0,
+     0.9
+    ]
+   },
+   {
+    "pixel": [
+     807.78,
+     1543.5
+    ],
+    "value": [
+     10.0,
+     0.8
+    ]
+   },
+   {
+    "pixel": [
+     807.32,
+     1636.5
+    ],
+    "value": [
+     10.0,
+     0.7
+    ]
+   },
+   {
+    "pixel": [
+     806.85,
+     1730.0
+    ],
+    "value": [
+     10.0,
+     0.6
+    ]
+   },
+   {
+    "pixel": [
+     806.38,
+     1824.5
+    ],
+    "value": [
+     10.0,
+     0.5
+    ]
+   },
+   {
+    "pixel": [
+     806.5,
+     1824.9
+    ],
+    "value": [
+     10.0,
+     0.5
+    ]
+   },
+   {
+    "pixel": [
+     948.0,
+     1825.48
+    ],
+    "value": [
+     20.0,
+     0.5
+    ]
+   },
+   {
+    "pixel": [
+     1088.5,
+     1826.05
+    ],
+    "value": [
+     30.0,
+     0.5
+    ]
+   },
+   {
+    "pixel": [
+     1228.5,
+     1826.62
+    ],
+    "value": [
+     40.0,
+     0.5
+    ]
+   }
+  ],
+  "residual_speed_fps_max": 0.043,
+  "residual_ratio_max": 0.00074
+ },
+ "depths_c": [
+  0.59,
+  1.09,
+  2.09,
+  3.09,
+  4.09
+ ],
+ "points": {
+  "0.59": [
+   {
+    "speed_fps": 15,
+    "speed_read_fps": 15.1,
+    "a2_over_a1": 0.7862,
+    "pixel": [
+     879.5,
+     1556.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_fps": 20,
+    "speed_read_fps": 20.07,
+    "a2_over_a1": 0.7972,
+    "pixel": [
+     949.5,
+     1546.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_fps": 25,
+    "speed_read_fps": 25.11,
+    "a2_over_a1": 0.787,
+    "pixel": [
+     1020.5,
+     1556.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_fps": 30,
+    "speed_read_fps": 30.12,
+    "a2_over_a1": 0.7869,
+    "pixel": [
+     1091.0,
+     1557.0
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_fps": 35,
+    "speed_read_fps": 35.13,
+    "a2_over_a1": 0.8017,
+    "pixel": [
+     1161.5,
+     1543.5
+    ],
+    "how": "blob"
+   }
+  ],
+  "1.09": [
+   {
+    "speed_fps": 15,
+    "speed_read_fps": 15.24,
+    "a2_over_a1": 0.9237,
+    "pixel": [
+     882.0,
+     1427.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_fps": 20,
+    "speed_read_fps": 20.21,
+    "a2_over_a1": 0.9135,
+    "pixel": [
+     952.0,
+     1437.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_fps": 25,
+    "speed_read_fps": 25.26,
+    "a2_over_a1": 0.9134,
+    "pixel": [
+     1023.0,
+     1438.0
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_fps": 30,
+    "speed_read_fps": 30.16,
+    "a2_over_a1": 0.909,
+    "pixel": [
+     1092.0,
+     1442.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_fps": 35,
+    "speed_read_fps": 35.2,
+    "a2_over_a1": 0.9078,
+    "pixel": [
+     1163.0,
+     1444.0
+    ],
+    "how": "blob"
+   }
+  ],
+  "2.09": [
+   {
+    "speed_fps": 15,
+    "speed_read_fps": 15.22,
+    "a2_over_a1": 0.9989,
+    "pixel": [
+     882.0,
+     1357.0
+    ],
+    "how": "on_line"
+   },
+   {
+    "speed_fps": 20,
+    "speed_read_fps": 20.27,
+    "a2_over_a1": 0.9823,
+    "pixel": [
+     953.0,
+     1373.0
+    ],
+    "how": "profile"
+   },
+   {
+    "speed_fps": 25,
+    "speed_read_fps": 25.24,
+    "a2_over_a1": 0.9848,
+    "pixel": [
+     1023.0,
+     1371.0
+    ],
+    "how": "profile"
+   },
+   {
+    "speed_fps": 30,
+    "speed_read_fps": 30.22,
+    "a2_over_a1": 0.9516,
+    "pixel": [
+     1093.0,
+     1402.5
+    ],
+    "how": "profile"
+   },
+   {
+    "speed_fps": 35,
+    "speed_read_fps": 35.26,
+    "a2_over_a1": 0.9707,
+    "pixel": [
+     1164.0,
+     1385.0
+    ],
+    "how": "profile"
+   }
+  ],
+  "3.09": [
+   {
+    "speed_fps": 15,
+    "speed_read_fps": 15.23,
+    "a2_over_a1": 0.9707,
+    "pixel": [
+     882.0,
+     1383.5
+    ],
+    "how": "profile"
+   },
+   {
+    "speed_fps": 20,
+    "speed_read_fps": 20.26,
+    "a2_over_a1": 0.9924,
+    "pixel": [
+     953.0,
+     1363.5
+    ],
+    "how": "hidden"
+   },
+   {
+    "speed_fps": 25,
+    "speed_read_fps": 25.24,
+    "a2_over_a1": 0.9928,
+    "pixel": [
+     1023.0,
+     1363.5
+    ],
+    "how": "hidden"
+   },
+   {
+    "speed_fps": 30,
+    "speed_read_fps": 30.21,
+    "a2_over_a1": 0.9868,
+    "pixel": [
+     1093.0,
+     1369.5
+    ],
+    "how": "on_line"
+   },
+   {
+    "speed_fps": 35,
+    "speed_read_fps": 35.25,
+    "a2_over_a1": 0.9872,
+    "pixel": [
+     1164.0,
+     1369.5
+    ],
+    "how": "on_line"
+   }
+  ],
+  "4.09": [
+   {
+    "speed_fps": 15,
+    "speed_read_fps": 15.22,
+    "a2_over_a1": 0.9989,
+    "pixel": [
+     882.0,
+     1357.0
+    ],
+    "how": "on_line"
+   },
+   {
+    "speed_fps": 20,
+    "speed_read_fps": 20.26,
+    "a2_over_a1": 1.002,
+    "pixel": [
+     953.0,
+     1354.5
+    ],
+    "how": "profile"
+   },
+   {
+    "speed_fps": 25,
+    "speed_read_fps": 25.23,
+    "a2_over_a1": 1.0019,
+    "pixel": [
+     1023.0,
+     1355.0
+    ],
+    "how": "profile"
+   },
+   {
+    "speed_fps": 30,
+    "speed_read_fps": 30.21,
+    "a2_over_a1": 1.0023,
+    "pixel": [
+     1093.0,
+     1355.0
+    ],
+    "how": "on_line"
+   },
+   {
+    "speed_fps": 35,
+    "speed_read_fps": 35.25,
+    "a2_over_a1": 1.0027,
+    "pixel": [
+     1164.0,
+     1355.0
+    ],
+    "how": "on_line"
+   }
+  ]
+ }
+}

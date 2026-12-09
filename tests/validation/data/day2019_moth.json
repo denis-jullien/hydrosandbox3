@@ -1,0 +1,213 @@
+{
+ "about": "Check M3 of the free-surface design (section 8): day2019, the Moth T-foil (Bladerider) in the Kelvin tank, the lift area L / (0.5 rho V^2) in m2 against speed at the immersions 457 mm and 100 mm, incidence 0 deg, flap 0 and 6 deg (Fig. 9). Record, no band.",
+ "source": {
+  "cite_key": "day2019",
+  "figure": "Figure 9 'Sensitivity of Lift and Drag Areas to immersion: alpha = 0, phi = 0 & alpha = 0, phi = 6', PDF page 8 (corpus/hydrodynamics/hydrofoil/day2019/day2019.pdf). The figure is not in list_figures; it is read from the PDF page.",
+  "text": "PDF page 8: immersion reduced from 457 mm (4.8 x mean chord) to 100 mm (1.05 x mean chord); 'both lift and drag drop substantially as submergence is reduced in the condition with greater flap angle'.",
+  "geometry": "Table 1 of day2019: horizontal foil span 0.988 m, root chord 0.125 m (extrapolated), chord at 90 % span 0.045 m, mean chord 0.095 m, t/c 12.8 %, camber 3.1 %, flap 35 % of chord; vertical foil span 1.0 m, chord 0.118 to 0.1135 m, NACA 66012 scaled to 14.5 %. Tank water depth 2.1 m.",
+  "legend": "Left panel (flap 0): open squares lift area h = 457 mm, filled squares h = 100 mm. Right panel (flap 6): filled squares 'Lift Area h = 100mm', open squares 'Lift Area h = 457mm'. The drag areas (triangles) are not digitised.",
+  "method": "PDF page 8 rendered at 300 dpi (pdftoppm -r 300). Calibration: the grid lines of each panel (rows and columns with more than 60 % pixels below 235 grey). Each marker centre: the bounding box of the marker ('blob'); where the open and the filled squares overlap ('overlap'), the centre from the visible edge of each square and the square height (14 px). Reading uncertainty: about +-0.05e-2 m2 for 'blob' (half a marker line at 91.9 px per 1e-2 left, 58.1 px per 1e-2 right), +-0.1e-2 m2 for 'overlap'."
+ },
+ "flap_0": {
+  "457": [
+   {
+    "speed_ms": 3.0,
+    "speed_read_ms": 3.0,
+    "lift_area_m2": 0.04016,
+    "pixel": [
+     431.0,
+     2318.0
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_ms": 3.25,
+    "speed_read_ms": 3.249,
+    "lift_area_m2": 0.03934,
+    "pixel": [
+     504.0,
+     2325.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_ms": 3.5,
+    "speed_read_ms": 3.5,
+    "lift_area_m2": 0.03847,
+    "pixel": [
+     577.5,
+     2333.5
+    ],
+    "how": "overlap"
+   },
+   {
+    "speed_ms": 3.75,
+    "speed_read_ms": 3.749,
+    "lift_area_m2": 0.03782,
+    "pixel": [
+     650.5,
+     2339.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_ms": 4.0,
+    "speed_read_ms": 3.998,
+    "lift_area_m2": 0.03716,
+    "pixel": [
+     723.5,
+     2345.5
+    ],
+    "how": "overlap"
+   },
+   {
+    "speed_ms": 4.25,
+    "speed_read_ms": 4.247,
+    "lift_area_m2": 0.03662,
+    "pixel": [
+     796.5,
+     2350.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_ms": 4.5,
+    "speed_read_ms": 4.5,
+    "lift_area_m2": 0.03575,
+    "pixel": [
+     870.5,
+     2358.5
+    ],
+    "how": "overlap"
+   }
+  ],
+  "100": [
+   {
+    "speed_ms": 3.0,
+    "speed_read_ms": 3.0,
+    "lift_area_m2": 0.03804,
+    "pixel": [
+     431.0,
+     2337.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_ms": 3.5,
+    "speed_read_ms": 3.5,
+    "lift_area_m2": 0.03793,
+    "pixel": [
+     577.5,
+     2338.5
+    ],
+    "how": "overlap"
+   },
+   {
+    "speed_ms": 4.0,
+    "speed_read_ms": 3.998,
+    "lift_area_m2": 0.03793,
+    "pixel": [
+     723.5,
+     2338.5
+    ],
+    "how": "overlap"
+   },
+   {
+    "speed_ms": 4.5,
+    "speed_read_ms": 4.5,
+    "lift_area_m2": 0.03651,
+    "pixel": [
+     870.5,
+     2351.5
+    ],
+    "how": "overlap"
+   }
+  ]
+ },
+ "flap_6": {
+  "457": [
+   {
+    "speed_ms": 3.0,
+    "speed_read_ms": 3.0,
+    "lift_area_m2": 0.06088,
+    "pixel": [
+     1381.0,
+     2327.0
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_ms": 3.5,
+    "speed_read_ms": 3.497,
+    "lift_area_m2": 0.0602,
+    "pixel": [
+     1531.0,
+     2331.0
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_ms": 4.0,
+    "speed_read_ms": 3.999,
+    "lift_area_m2": 0.05865,
+    "pixel": [
+     1682.5,
+     2340.0
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_ms": 4.5,
+    "speed_read_ms": 4.5,
+    "lift_area_m2": 0.05736,
+    "pixel": [
+     1833.5,
+     2347.5
+    ],
+    "how": "blob"
+   }
+  ],
+  "100": [
+   {
+    "speed_ms": 3.0,
+    "speed_read_ms": 3.0,
+    "lift_area_m2": 0.04816,
+    "pixel": [
+     1381.0,
+     2401.0
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_ms": 3.5,
+    "speed_read_ms": 3.501,
+    "lift_area_m2": 0.04842,
+    "pixel": [
+     1532.0,
+     2399.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_ms": 4.0,
+    "speed_read_ms": 4.001,
+    "lift_area_m2": 0.0479,
+    "pixel": [
+     1683.0,
+     2402.5
+    ],
+    "how": "blob"
+   },
+   {
+    "speed_ms": 4.5,
+    "speed_read_ms": 4.497,
+    "lift_area_m2": 0.04695,
+    "pixel": [
+     1832.5,
+     2408.0
+    ],
+    "how": "blob"
+   }
+  ]
+ }
+}
