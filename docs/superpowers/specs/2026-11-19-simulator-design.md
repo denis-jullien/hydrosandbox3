@@ -8108,7 +8108,8 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
   not fit the image split of the code (KJ/D4 0.08 to 0.53). The total free-surface drag against
   `wu1953` D2+D3+D4 is 0.980 and 0.973. Denis decides the wording.
 
-**Waits for Denis** (each with its record):
+**Waits for Denis** (each with its record). CLOSED: Denis decided each item on 2026-12-09;
+19.40 gives each decision and its outcome. The texts below are the state of 19.39.
 
 1. W5 below `Fn_c` 2.2: (b) a check-only table with a wider b axis, or (c) a wider `FULL_GRID`.
 2. The W3 wording (above).
@@ -8118,7 +8119,8 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
 4. A march whose dry set changes (a foil that crosses the plane) gives a solve residual line
    (1.0e-1); a rebuild between steps on such a change is his decision.
 5. The linear model has no height state (no source gives one; line `NO_HEIGHT_STATE`); the
-   height step of 1 mm has no source.
+   height step of 1 mm has no source. (History: 19.40 adds the height state from
+   `fossen2011` Eq. 2.23; the line `NO_HEIGHT_STATE` is gone.)
 6. The prescribed case starts from the steady solve with `"wave"` only (P7); with `"image"` it
    starts from rest. A prescribed `"wave"` case whose first step has no onset speed (U 0) raised
    `InvalidGeometry` in the seed on both engines (the straight wake of the steady solve has no
@@ -8173,3 +8175,162 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
 **Next.** The final review of the branch and its fix wave, then the whole test tier one time on
 the final tree, then the merge on Denis's word. After stage 5: the kernel split and fusion
 (S1), then stage 4 (beams).
+
+### 19.40 Stage 5 decisions: built (2026-12-09)
+
+*What this section is.* Denis decided the 15 items of 19.39 "Waits for Denis" on 2026-12-09
+(short design `docs/superpowers/specs/2026-12-09-stage5-decisions-design.md`, approved "as
+proposed except the wave table range, widen"; plan
+`docs/superpowers/plans/2026-12-09-stage5-decisions.md`, 4 tasks, branch `stage5-decisions`).
+This section gives the outcome of each item, the two decisions that he made in the build (D-a,
+D-b) with their measured reasons, the numbers of tasks 1 to 4 and what still waits for him. It
+closes the list of 19.39. The branch is not merged: it merges only on his word.
+
+**The items of 19.39 and their outcome.**
+
+| Item of 19.39 | Decision | Outcome |
+|---|---|---|
+| 1 W5 below `Fn_c` 2.2 | Widen the project table (option c) | Built: `U_LOW_MS` 3.0 -> 2.0 m/s and the a density 24 -> 48 (D-b); full table 626 MB, key df5ad1921a02. W5 at `Fn_c` 1.6 is now inside the table and MISSES its band (+1.30 %, below); the strict expected failure stays with its new cause |
+| 2 W3 wording | The total free-surface drag against `wu1953` D2 + D3 + D4 | Built: the record states the total ratio first, KJ/D4 as a second line; free-surface design W3 text amended. Total ratio 0.977, 0.980, 0.973 at `Fn_c` 1.6, 3.2, 6.4 (record, no band) |
+| 3, 7, 8, 10, 15 | Stated limits | Accepted. Item 8 on the new table: see W2 below |
+| 4 dry set changes in a march | Rebuild the preconditioner on a dry-set change | Replaced in the build by D-a (rebuild on a missed band). Crossing worst 3.5e-6 (was 1.0e-1) |
+| 5 no height state | Add the height state from a corpus source | Built: `fossen2011` Eq. 2.20 / 2.23, the height last (9 states); `NO_HEIGHT_STATE` is gone |
+| 6 prescribed "wave" from rest | Keep option (a), `SEED_SKIPPED` | As built, no change |
+| 9 | Closed by the final fix wave of stage 5 | Closed. The full table is now 626 MB on the GPU while an engine holds it; the weak holders let it go |
+| 11 Moth (M3) | Not a free-surface item | A separate look later (open) |
+| 12, 13, 14, stated holders 5 to 8 | Accepted as built | Accepted |
+
+**Decision D-a (task 1, Denis 2026-12-09): the preconditioner is made again on a missed band,
+not on a dry-set change.** The dry-set trigger of the short design was measured first and
+cannot meet the band: on the fast crossing march steps 10 and 11 miss `RESIDUAL_BAND` (up to
+1.7e-3) while the dry set does not change yet (the part is shallow, `SHALLOW_PART`); on the slow
+crossing 15 steps miss, worst 3.6e-2. Denis: "Rebuild on a missed band". So when the solve of
+a step misses `RESIDUAL_BAND`, the Warp march makes the preconditioner again at the present pose
+and runs the step again, at most one time; if the step still misses, `RESIDUAL_LINE` stays.
+Result: the crossing worst residual 3.5e-6 (was 1.0e-1) with 3 rebuilds (steps 10, 12, 13) of
+about 70 ms each. A step with no miss keeps its results bit for bit (7 digests). Cost of a
+normal step: +0.007 ms in interleaved runs (4.249 -> 4.256 ms; +0.002 ms of it is the
+one-thread compare kernel), inside the spread of 0.011 ms set before the change. Commits
+4df04b8, ed65285.
+
+**Decision D-b (task 3, Denis 2026-12-09): the a axis of the table x 2.** The first table of
+`U_LOW_MS` 2.0 m/s (a density 24: 15.73 M nodes, 315 MB, key e76c9ddd8379, built in 1758 s)
+MISSED W2: worst 1.84e-3 at seed 0 (1 of 2000 pairs: a kitefoil pair at U 1.67 m/s, both points
+about 1 cm deep) and 3.16e-3 at seed 1. Denis: "measure cause, then decide". Measured cause: the
+a axis. The outer cells of the a sinh map (a 0.72 to 1.94) turn the phase of the wave train by
+0.6 to 1.2 rad per cell; b and z' refined alone change little; the kernel with a quadrature 4
+times tighter agrees to 2.6e-14, so the kernel is not at fault. Denis: "speed axis x2, 626 MB".
+`FULL_DENSITY[0]` 24 -> 48: 1097 x 234 x 122 nodes with the ghost nodes (31.32 M), 626.3 MB,
+key df5ad1921a02, built in 3498 s (58 min) on 22 workers (the short design estimated 600 to 800
+MB and 45 min). The coarse test table has the key 560fd8295766 (D-b does not change it).
+Commits af0d885, 16a985f, cf79a4f, bb78439.
+
+- W2 on this table (2000 random craft pairs per seed): worst 5.38e-4, 5.06e-4, 4.87e-4 (seeds
+  0 to 2), 0 above the band 1e-3: PASS.
+- Near-track corner (record, stated limit; 19.39 item 8): 2, 4, 4 of 1000 pairs above the
+  band, worst 1.39e-2 (was 6 of 1000, worst 1.47e-2), |dy| / dx 0.043 or less, the deeper point
+  6.6 mm deep or less, U 1.64 to 3.12 m/s: inside `SHALLOW_PART` for any foil of the project.
+- Segment record (stated limit, new on this table): 1, 1, 0 of 1000 above the band, worst
+  2.27e-2 (was 0, worst 5.09e-4), each a table miss of a pair with both points 1.7 to 4.2 mm
+  deep at U 2.02 to 2.05 m/s: inside `SHALLOW_PART` too.
+- P4 low speeds (the lowest speed with all pairs of the craft at rest inside the table):
+  MiniPOC 2.0 m/s, kitefoil 1.64, POC 4.96 (were 3.0, 2.46, 7.44). So the crafts have the wave
+  part down to take-off speeds.
+
+**The height state (task 2).** The model of `linear_model` gets `flight.height` as its ninth
+state, last, when the Jacobian has a height column (a free surface). Its row is the down row of
+`fossen2011` Eq. 2.20 / 2.23 at the body origin (no lever arm) with the sign of `flight.height`
+(positive up); `steinert2026` (h as a state of a 6-DoF foiling model) and `kim2004` support the
+state. The derivative of Eq. 2.23 at the trim is the writer's algebra (the docstring says so).
+The sign was derived by hand and checked by a probe through `body.pose_step` (largest difference
+6e-6). With `"none"` the model keeps its eight states and its bits. `HEIGHT_STEP_M` (1 mm) stays
+a step with no source. Commit 16a8b83.
+
+- An open-loop finding FOR DENIS: the MiniPOC with `"wave"` at 6 m/s and 0.15 m has an unstable
+  longitudinal (surge, height, pitch) root. Task 2 (coarse test table, `tables=None`, Warp):
+  +1.17 1/s with the height state, +0.52 1/s with no height state (time to double 0.59 s). The
+  record B1 (full table, the kept drag tables of the craft file, Warp): +1.15 1/s with the
+  height state, +0.65 1/s with no height state (19.39). The reviewer's explanation: the height
+  stiffness J[Fz, h] = +85.2 N/m acts about 0.56 m aft of the CG (the CG at x 0.794 m from the
+  body origin), so a rise pitches the nose up, and the nose-up pitch makes the rise grow. The
+  heave-height loop alone is stable. This is a model result, not tuned; the controller must
+  hold it, as the stage 3 pole of 19.38 item 9. The coarse boat with `"image"` at 0.30 m has
+  +0.09 1/s (record of the test `test_height_state_gives_nine_finite_eigenvalues`).
+
+**The record on the new table (task 4).** `docs/validation/free_surface.md`, run on commit
+818b5bb (a clean tree), table df5ad1921a02. All parts ran; the changes against 19.39:
+
+- W5 (band 1 % on C_Zr): `Fn_c` 1.6 is now inside the table (b 2.13 against b_max 2.54, no
+  clamped read, no P4 clamp): C_Zr 0.8965 against 0.885, +1.30 % (was +3.32 % with the P4
+  clamp): MISSED. 12 x 32 gives +1.28 %, so not the mesh. Measured cause: at this `Fn_c` C_Zr
+  grows linearly with the incidence (the pitch of the pose), about 0.0049 per deg: -0.22 % at
+  0.25 deg, -0.09 % at 0.5, +0.19 % at 1.0, +0.46 % at 1.5, +1.30 % at 3, +2.98 % at 6; the line
+  gives -0.36 % at 0 deg. At `Fn_c` 3.2 and 6.4 the pitch changes C_Zr by 0.24 % and 0.003 %.
+  `walree1999` does not give the incidence of Table 5.2, and the incidence of the check (3 deg,
+  `W5_PITCH_DEG`) has no source. The band and the pitch are not changed; the strict expected
+  failure stays (`W5_RULING`). 3.2 and 6.4 pass as before (-0.67 %, -0.37 %).
+- W3 (record): total ratio 0.977 at `Fn_c` 1.6 (was 0.982 at the clamped k0 speed 2.21 m/s and
+  1.005 with no clamp), 0.980 at 3.2 and 0.973 at 6.4 (no change). KJ/D4 0.505, 0.268, 0.080.
+- M2 (record): the tandem at the largest spacing (x/b 4.42) was below its P4 speed; the clamp of
+  k0 drops from 6.17 to 4.11 m/s, so those rows move (panel c, front 4 deg: C_Lr 1.092 -> 0.799);
+  a few rows at x/b 1.47 and 2.95 of panels a and c move by up to 0.09.
+- Same as before to 4 digits or within 1e-7 relative: M1 (the two strict expected failures at
+  15 fps stay), M3, M4 (58 rows), W4 (part 1 PASS: wave 2.66e-3 against 3.69e-3), B1 roll
+  poles, B2, B3 (captive dFz/dh with "wave" 86.58 -> 86.56 N/m). S2 largest residual 7.4e-7 and
+  7.0e-7 (were 7.3e-7, 6.7e-7).
+- B2: the MiniPOC trim at 3 m/s with "wave" still runs away (rake -50.8 rad); with the new P4
+  speed of 2.0 m/s k0 is no longer clamped at 3 m/s, so the cause of 19.39 item 10 (a pinned
+  height of 0.15 m) stands.
+- The health line of `NO_HEIGHT_STATE` is gone from B1.
+- The strict expected failures of the record are four, as in 19.39: S1, W5 at `Fn_c` 1.6, M1
+  at 15 fps (two points).
+
+Kept results: a result kept with the old table (key 0a074182ca53) has another flow id than a
+result of the new table (the flow id holds the table key: test
+`tests/solver/reference/test_waves.py::test_wave_identity_takes_the_table_key_not_the_path`;
+the MiniPOC craft file solve gives flow 0ba3e7e5abf7 with the old table and 35fa25c7b4d1 with
+the new one, same mesh id). `hs.status` reads it as out of date with `"solve flow"`
+(`tests/project/test_status.py`, the `density_kgm3` row), and a trim is made again.
+
+**The baseline change (task 4).** One ruled change for tasks 1 to 3: the section of 2026-12-10
+in `tests/baseline/rulings.md` (commit cea668a), with the digest of each craft. Route: the
+add-then-change route of the change of 2026-12-09 (drivers
+`tests/baseline/changes/record_changed.py` and `apply_change.py`; prefixes `captive`,
+`sim/result`, `sim/trim`, `sim/advance`, `sim/warp`). 802 keys changed and 3 keys added
+(`sim/warp/linear/states/8`), 0 keys gone, on the five crafts with `"wave"`: reference_boat 308
+(174 of them its reference flight), mass_on_joint 211, user_boat 208, file_minipoc_gomboc 55,
+small_reference_boat 20. Causes: task 1 none; task 2 the height state (9 keys `sim/warp/linear`
+a, b, eigenvalues of reference_boat, user_boat and mass_on_joint, and the 3 new keys); task 3
+the coarse table of `U_LOW_MS` 2.0 m/s (793 keys). The union of the changed keys is the list of
+task 3 (631 keys, the 12 linear keys in it) plus the 174 reference-flight keys of
+reference_boat (`sim/trim`, `sim/advance`, not computed by the default guard), and no other key.
+No craft with `"none"` changed: the guard (`pytest tests/baseline -m "not cad_slow and not
+reference_slow"`) gives 116 passed. Reference boat trim at 6 m/s (reference engine): pitch
+1.7242 -> 1.7243 deg, rake -0.869 -> -0.872 deg, thrust needed 18.735 -> 18.745 N. MiniPOC Warp
+trim: pitch -3.6185 deg (no change at 5 digits), rake 3.3471 -> 3.3469 deg.
+
+**S1.** The gate stays 4 ms on `"wave"` with lift factors, and it stays MISSED (the strict
+expected failure of the record). The step time that the kernel work must recover from is now
+4.256 ms (D-a, interleaved), not 4.247 ms: this is a start value for the recovery, not a new
+gate. The record of task 4 (one run per setting, not interleaved, with the 626 MB table on the
+device) gives none 2.538, image 3.937, wave 4.279, wave with coupled lift 5.367 ms (were 2.528,
+3.932, 4.247, 5.348); the difference of +0.032 ms on "wave" is not split between the larger
+table and the spread of one run.
+
+**Waits for Denis.**
+
+1. The MiniPOC open-loop longitudinal root +1.15 to +1.17 1/s with `"wave"` (above): accept as a
+   model result for the controller, or ask for a check (a source for the height stiffness of a
+   foil near the plane).
+2. W5 at `Fn_c` 1.6: the incidence of the check. With 3 deg (no source) it misses at +1.30 %;
+   at about 2.4 deg or less it is inside the band (the line of the measured rows). Keep the
+   miss, or set an incidence with a source.
+3. Kernel joining (the S1 work): must a joined kernel give the same bits as the separate
+   kernels, or results inside a band (and which band)? He has not answered.
+4. The new stated limits of the table: the segment record (worst 2.27e-2) and the near-track
+   corner (worst 1.39e-2), both inside `SHALLOW_PART`.
+5. M3 (the Moth, `day2019`): the separate look of item 11.
+6. The items of 19.39 that this section accepts as stated limits stay as written there.
+
+**Next.** The per-kernel split of the step time (where the 4.256 ms go), then kernel joining
+against the target of 4 ms on `"wave"`; then stage 4 (beams).

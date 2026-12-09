@@ -356,8 +356,11 @@ Wave kernel and table:
   App. A. A planted sign flip or a halved wave train must fail one of them.
 - W2. The table against the direct kernel at random pairs in its range: relative error band 1e-3 of
   the wave part (proposal); the span-point rule of near pairs set here.
-- W3. Wave drag by Kutta-Joukowski against the Havelock far-field Kochin sum, on the AR 6 wing of
-  W5: record, no band.
+- W3. The total free-surface drag (image + wave, Kutta-Joukowski) against `wu1953` D2 + D3 + D4
+  (eq. (28) plus eq. (29)), on the AR 6 wing of W5: record, no band. Second line: the wave
+  Kutta-Joukowski drag against the far-field D4 alone (KJ/D4). (Amended 2026-12-09, Denis,
+  stage 5 decisions item 2: the first text, "Kutta-Joukowski against the Havelock far-field
+  Kochin sum", did not fit the image split of the code, whose image drag is about -(D2 + D3).)
 - W4. The lag: a march settled at a trim against the steady solve with the wave part in the matrix
   (band: the settled difference of today plus 1e-3 in lift, proposal); a fast heave (the
   `walree1999` §5.2 heave: amplitude 0.75 c about h = 1 c, k = 0.25) with the lag and with the wave
