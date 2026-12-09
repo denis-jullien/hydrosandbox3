@@ -126,6 +126,7 @@ from tests.baseline.crafts import (
     ACTUATED,
     ACTUATOR_LIMITS,
     APPENDAGE_CASES,
+    HEIGHTS,
     MOVED,
     PROPELLED,
     RESULT_CASES,
@@ -318,8 +319,9 @@ def _mesh(found: dict[str, Value], made: hs.Mesh) -> None:
 
 
 def _captive(found: dict[str, Value], key: str, lay: Any, strips: Any = None,
-             angles: Any = None, lift: Any = None) -> None:
-    solved = adapter.captive(lay, np.array(NU), strips, angles, lift)
+             angles: Any = None, lift: Any = None, surface: str = "none",
+             height_m: float | None = None) -> None:
+    solved = adapter.captive(lay, np.array(NU), strips, angles, lift, surface, height_m)
     _walk(found, key, solved)
     for index, name in enumerate(lay.part_names):
         found[f"{key}/wrench/{name}"] = solved.loads.part_wrench[index]
@@ -410,9 +412,11 @@ def _layout_signals(found: dict[str, Value], craft: adapter.Craft, lay: Any) -> 
         found[f"layout/group_frames/{index}"] = frame
 
 
-def _captive_moved(found: dict[str, Value], name: str, craft: adapter.Craft, lay: Any) -> None:
+def _captive_moved(found: dict[str, Value], name: str, craft: adapter.Craft, lay: Any,
+                   surface: str = "none") -> None:
     """The captive solve at the angles of `crafts.MOVED[name]`, for a craft with a joint or a
-    flap. Each turned thing must have an angle that is not 0 there."""
+    flap. Each turned thing must have an angle that is not 0 there. `surface`: the free-surface
+    setting of the solve of the craft (the height of `crafts.HEIGHTS`)."""
     things = adapter.turned(craft)
     if not things:
         return
@@ -420,7 +424,8 @@ def _captive_moved(found: dict[str, Value], name: str, craft: adapter.Craft, lay
     zero = [thing for thing in things if angles.get(thing, 0.0) == 0.0]
     if zero:
         raise ValueError(f"recorder: crafts.MOVED[{name!r}] has no angle for {', '.join(zero)}")
-    _captive(found, "captive/moved", lay, angles=adapter.angles_by_name(craft, angles))
+    _captive(found, "captive/moved", lay, angles=adapter.angles_by_name(craft, angles),
+             surface=surface, height_m=HEIGHTS.get(name))
 
 
 def _appendage_loads(found: dict[str, Value], name: str, craft: adapter.Craft, made: hs.Mesh,
@@ -461,7 +466,8 @@ def arrays(name: str) -> dict[str, Value]:
     lay = adapter.solver_layout(craft, made)
     _layout(found, lay)
     _walk(found, "appendages", adapter.appendage_items(craft, made, lay))
-    _captive(found, "captive/plain", lay)
+    surface, height = adapter.surface_of(plan), HEIGHTS.get(name)
+    _captive(found, "captive/plain", lay, surface=surface, height_m=height)
     section_tables = tables(name)
     if section_tables is not None:
         strips, notes = adapter.strip_tables_of(craft, lay, section_tables)
@@ -469,14 +475,15 @@ def arrays(name: str) -> dict[str, Value]:
         found["tables/strip_mix"] = strips.strip_mix
         _walk(found, "tables/notes", notes)
         _captive(found, "captive/tables", lay, strips,
-                 lift=adapter.strip_lift_of(craft, lay, section_tables, strips))
+                 lift=adapter.strip_lift_of(craft, lay, section_tables, strips),
+                 surface=surface, height_m=height)
     _statics(found, name, craft, made)
     _actuators(found, name, craft)
     _actuator_limits(found, name, craft)
     _propulsion(found, name, craft)
     _moved_things(found, craft)
     _layout_signals(found, craft, lay)
-    _captive_moved(found, name, craft, lay)
+    _captive_moved(found, name, craft, lay, surface)
     _appendage_loads(found, name, craft, made, lay, section_tables)
     _results(found, name, craft, made, section_tables)
     return found
@@ -484,10 +491,12 @@ def arrays(name: str) -> dict[str, Value]:
 
 def _key(names: Mapping[Any, str], handle: Any) -> str:
     """The key text of `handle`: the neutral name of a handle of a moved thing, else
-    `flight/<name>` of a flight quantity."""
+    `flight/<name>` of a flight quantity or of the height (the pin of a trim with a free
+    surface)."""
     if handle in names:
         return names[handle]
-    if handle in FLIGHT or str(handle) in {str(q) for q in FLIGHT}:
+    pins = (*FLIGHT, hs.flight.height)
+    if handle in pins or str(handle) in {str(q) for q in pins}:
         return f"flight/{handle}"
     raise KeyError(f"recorder: no key for the handle {handle}")
 
@@ -679,15 +688,18 @@ def _results(found: dict[str, Value], name: str, craft: adapter.Craft, made: hs.
     """The cases through the simulator of `crafts.RESULT_CASES[name]`, on the reference engine
     with the section tables of the craft: `sim/result/captive/...` (one captive case at the body
     velocity `NU` and the angles of the case) and `sim/result/prescribed/...` (a prescribed case
-    of the steps of the case at the same held velocity and angles), the keys of `_result`. About
-    1 s for each craft (measured 2026-12-03)."""
+    of the steps of the case at the same held velocity and angles), the keys of `_result`. With a
+    free surface the cases have the height of `crafts.HEIGHTS` and the pitch of
+    `adapter.level_pitch` (decision D3). About 1 s for each craft (measured 2026-12-03)."""
     if name not in RESULT_CASES:
         return
     angles, steps = RESULT_CASES[name]
     sim = adapter.build(craft, made, adapter.settings(adapter.dt_of(made.solve), section_tables))
-    _result(found, "sim/result/captive", craft, adapter.captive_result(sim, craft, NU, angles))
+    height = HEIGHTS.get(name) if adapter.surface_of(made.solve) != "none" else None
+    _result(found, "sim/result/captive", craft,
+            adapter.captive_result(sim, craft, NU, angles, height))
     _result(found, "sim/result/prescribed", craft,
-            adapter.prescribed_result(sim, craft, NU, angles, steps))
+            adapter.prescribed_result(sim, craft, NU, angles, steps, height))
 
 
 def flight_arrays(name: str) -> dict[str, Value]:

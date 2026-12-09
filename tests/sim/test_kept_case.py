@@ -57,8 +57,9 @@ def _small(folder: Path) -> Subject:
 
 def _files() -> Subject:
     craft = minipoc_craft()
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
     solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.5, 8.0),
-                     engine="reference")
+                     engine="reference", free_surface="none")
     return Subject(craft, hs.mesh(craft, solve), solve,
                    lambda c: {c.thing("flap_port", hs.Flap).angle: 0.02})
 

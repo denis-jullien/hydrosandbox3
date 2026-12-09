@@ -222,8 +222,9 @@ def test_the_craft_is_not_symmetric_in_a_captive_case(loaded, plain):
     # foil alone gives the sign and most of the value; but its 0.507 is itself the difference of
     # the moments of its two halves (+143.66 and -143.15 N m). Fy (struts +0.196, rudders -0.143,
     # elevators +0.029 N) is a sum whose terms have opposite signs, so it has no band. The exact
-    # values are for the baseline keys of the craft file.
-    solve = plain.with_(engine="reference")
+    # values are for the baseline keys of the craft file. "none": the values were measured in
+    # unbounded water (stage 3, free-surface design D1).
+    solve = plain.with_(engine="reference", free_surface="none")
     made = hs.mesh(loaded.craft, solve)
     result = hs.build(loaded.craft, made, solve).captive(hs.Captive({hs.flight.surge: 6.0}))
     wrench = result.wrench(about="cg")
@@ -256,8 +257,9 @@ def _craft_with_incidence(incidence_deg: float) -> hs.Craft:
 def test_the_incidence_of_the_front_foil_gives_more_lift(loaded, plain):
     # The sign of the 2 degree incidence: at one captive state straight ahead (6 m/s, reference
     # engine, no tables) the front foil gives more lift (a force toward -z: +z is down) with the
-    # incidence than with 0. Measured: Fz -1169.03 N at 2 degrees, -820.22 N at 0.
-    solve = plain.with_(engine="reference")
+    # incidence than with 0. Measured: Fz -1169.03 N at 2 degrees, -820.22 N at 0, in
+    # unbounded water ("none", stage 3; free-surface design D1).
+    solve = plain.with_(engine="reference", free_surface="none")
     lift = {}
     for incidence, craft in ((2.0, loaded.craft), (0.0, _craft_with_incidence(0.0))):
         result = hs.build(craft, hs.mesh(craft, solve), solve).captive(

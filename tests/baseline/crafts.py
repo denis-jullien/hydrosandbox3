@@ -144,7 +144,8 @@ def file_kitefoil() -> Made:
     (`hydrosandbox.cad.solid_file`, rule K0), so each record starts from an empty memory and an
     empty store (`store`)."""
     solid_file.forget()
-    return _loaded("vessels/kitefoil/kitefoil.py")
+    craft, solve = _loaded("vessels/kitefoil/kitefoil.py")
+    return craft, solve.with_(free_surface="none")  # `NO_HEIGHT`
 
 
 _STORES: dict[str, tempfile.TemporaryDirectory[str]] = {}
@@ -219,7 +220,7 @@ def hard_part() -> Made:
         hs.Section((float(foot[0]), float(foot[1]), float(foot[2])), chords[1], NACA0012)),
         ends_on={"last": wing})
     craft = hs.Craft("hard_part", [wing, mast], body=BODY_PART)
-    return craft, _rule_solve(craft)
+    return craft, _rule_solve(craft).with_(free_surface="none")  # `NO_HEIGHT`
 
 
 def mass_on_joint_craft() -> Made:
@@ -249,7 +250,34 @@ def tilted_propeller() -> Made:
                         open_water=hs.OpenWater(kt=KT, kq=KQ, j_range=(0.2, 1.6)))
     actuators = [hs.FirstOrder("tilt", tilt, 0.05), hs.FirstOrder("prop", prop, 0.1)]
     craft = hs.Craft("tilted_propeller", [mast, prop], body=BODY_PART, actuators=actuators)
-    return craft, _rule_solve(craft)
+    return craft, _rule_solve(craft).with_(free_surface="none")  # `NO_HEIGHT`
+
+
+HEIGHTS: dict[str, float] = {
+    "reference_boat": 0.30,
+    "small_reference_boat": 0.30,
+    "mass_on_joint": 0.30,
+    "user_boat": 0.45,
+    "file_minipoc_gomboc": 0.15,
+}
+"""The height of the body origin above calm water (m) of each craft whose solve has a free
+surface (the default "wave" of `hs.Solve`, decision D1 of the free-surface design): the captive
+solves, the cases through the simulator and the trims of the craft take it. The reference boat
+(and its two copies `small_reference_boat` and `mass_on_joint`): 0.30 m, the height of the tests
+of the free surface (`tests/sim/test_free_surface_cases.py`, `BOAT_HEIGHT_M` of
+`scripts/validate_free_surface.py`): the front foil 0.15 m deep. The MiniPOC craft file: 0.15 m,
+the ride height of check S1 (`MINIPOC_HEIGHT_M` of the same script). The user boat: 0.45 m, so
+that its foils (body z 0.6 m) are 0.15 m deep, as those of the reference boat (no source: a test
+input, not a check). A captive case takes its incidence as pitch (`adapter.level_pitch`)."""
+
+NO_HEIGHT = ("hard_part", "tilted_propeller", "file_kitefoil")
+"""The crafts with a default solve that set `free_surface="none"`: no source and no test gives
+them a ride height (`hard_part` is a bent part made from coordinates, `tilted_propeller` a
+propeller frame on one strut, the kitefoil has no ride height in a test or a record). The test
+crafts `tee`, `tip_plates`, `two_masses` and `twin_elevators` set "none" in their helpers (the
+checks of stages 2 and 3 in unbounded water), the validation wings `rectangular` and `elliptic`
+in `hydrosandbox.validation.wings`, and the documents of the two saved crafts have no
+`free_surface` field, which reads as "none" (carry C4 of the free-surface plan)."""
 
 
 def crafts() -> dict[str, Callable[[], Made]]:
@@ -296,7 +324,7 @@ def tables(name: str) -> tuple[hs.SectionTable, ...] | None:
 
 TRIMS: dict[str, TrimCase] = {
     "reference_boat": TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0, "yaw": 0.0}, {},
-                               ("rake", 0.02)),
+                               ("rake", 0.02), HEIGHTS["reference_boat"]),
 }
 """The trim problem and the command step of each craft with reference-engine flight keys
 (`sim/trim`, `sim/advance`), by neutral names: `reference_boat` has the problem of
@@ -312,12 +340,13 @@ decision, the test diet; `rulings.md`): the reference engine keeps the flight of
 boat. The two crafts keep a Warp flight (`WARP_TRIMS`, `WARP_LINEAR`, `WARP_MARCHES`: the
 march of their removed keys on Warp). The viscous flight is on Warp (`WARP_VISCOUS`)."""
 
-USER_BOAT_TRIM = TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0}, {}, ("pitch", 0.02))
+USER_BOAT_TRIM = TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0}, {}, ("pitch", 0.02),
+                          HEIGHTS["user_boat"])
 """The trim problem of `user_boat` on Warp (no other test trims it): 6 m/s; the flaps pinned at
 0; the pitch and the joint `pitch` solved."""
 
 MASS_ON_JOINT_TRIM = TrimCase(6.0, {"flap_port": 0.0, "flap_stbd": 0.0, "yaw": 0.0}, {},
-                              ("rake", 0.02))
+                              ("rake", 0.02), HEIGHTS["mass_on_joint"])
 """The trim problem of `mass_on_joint` on Warp: the problem of its reference-engine trim before
 2026-12-04 (the problem of `tests/trim_craft.boat_craft`: 6 m/s; the flaps and the yaw pinned
 at 0; the pitch and the rake solved)."""
@@ -335,7 +364,7 @@ WARP_TRIMS: dict[str, TrimCase] = {
     "user_boat": USER_BOAT_TRIM,
     "mass_on_joint": MASS_ON_JOINT_TRIM,
     "saved_kitefoil": TrimCase(4.0, {}, {}),
-    "file_minipoc_gomboc": MINIPOC_TRIM,
+    "file_minipoc_gomboc": MINIPOC_TRIM._replace(height_m=HEIGHTS["file_minipoc_gomboc"]),
 }
 """The trim problem of each craft with Warp keys (`sim/warp/...`, `adapter.WARP`): `MINIPOC_TRIM`
 for `saved_minipoc`, the problem of `TRIMS` for the reference boat and `USER_BOAT_TRIM` for the

@@ -27,7 +27,10 @@ session that reads STEP files. The folder `vessels/` holds two craft files made 
 "Craft files").
 
 `hs.build` makes a simulator of the craft. In stage 2a it computes the loads of the lifting
-parts with an unsteady vortex-ring lattice in unbounded water (see "Run a case").
+parts with an unsteady vortex-ring lattice in unbounded water (see "Run a case"). Since stage 5
+the default solve has the calm-water surface (`free_surface="wave"`: the image, the cut at the
+waterline and the steady wave part), and a trim or a case gives the height of the craft:
+`docs/write-a-craft.md`, section 7. `free_surface="none"` is the unbounded water of before.
 
 A store (`hs.Store`) keeps the results that cost time (the mesh, the trim, the linear model and
 the result of a prescribed case) under a key of all their inputs, and a second run reads them
@@ -252,8 +255,9 @@ print(craft.ids.shape, craft.id)  # the id of the shape layer and of the whole c
 solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 8.0))
 mesh = hs.mesh(craft, solve)  # the lattices and the lofts; the gates must pass
 sim = hs.build(craft, mesh, solve)
-trim = sim.trim_problem(motion=hs.STRAIGHT).solve(
-    {hs.flight.speed: 6.0, yaw.command: 0.0, flap.command: 0.0})  # pitch and rake are solved
+trim = sim.trim_problem(motion=hs.STRAIGHT).solve(  # pitch and rake are solved
+    {hs.flight.speed: 6.0, yaw.command: 0.0, flap.command: 0.0,
+     hs.flight.height: 0.45})  # m above calm water: the foils at z 0.6 m are 0.15 m deep
 state = sim.state(trim)
 out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))  # one step
 print(out.loads.of(front_foil).wrench_body[2])  # N, body z: the lift is negative (up)
@@ -1078,7 +1082,8 @@ craft = hs.reference_boat()
 flap_port = craft.thing("flap_port", hs.Flap)
 front_foil = craft.part("front_foil", hs.Foil)
 rake = craft.thing("rake", hs.Joint)
-solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                 free_surface="none")  # unbounded water, as the text of stage 2a below
 sim = hs.build(craft, hs.mesh(craft, solve), solve)
 
 level = sim.captive(hs.Captive({hs.flight.surge: 6.0}, {flap_port.angle: 0.05}))
@@ -1113,9 +1118,12 @@ entry of the first wake rows still gives a step (see the list below).
 
 What stage 2a is and is not:
 
-- Unbounded water: no free surface. A case that gives `height`, `pitch`, `roll`, `down`,
-  `position` or `q` is refused; give the body velocities (`surge`, `sway`, `heave`) and the
-  rates (`roll_rate`, `pitch_rate`, `yaw_rate`).
+- The motion of a case is the body velocities (`surge`, `sway`, `heave`) and the rates
+  (`roll_rate`, `pitch_rate`, `yaw_rate`). A motion that gives `height`, `pitch`, `roll`, `down`,
+  `position` or `q` is refused: the height, the pitch and the roll go in `pose=`. With
+  `free_surface="none"` the water is unbounded, and a pose has no effect (a health line). With `"image"` or `"wave"` (the default since stage 5) a
+  case gives the height and the attitude with `pose=`, and a captive case is level: its
+  incidence is the pitch (`docs/write-a-craft.md`, section 7).
 - With no section tables in the solve (`tables=None`, the default), no viscous effect: no
   friction drag and no stall, the drag is the induced drag only. With `hs.Solve(...,
   tables=tables)` a
@@ -1361,7 +1369,8 @@ flap_stbd = craft.thing("flap_stbd", hs.Flap)
 yaw = craft.thing("yaw", hs.Joint)
 rake = craft.thing("rake", hs.Joint)
 front_foil = craft.part("front_foil", hs.Foil)
-solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                 free_surface="none")  # unbounded water, as the numbers of 19.32 below
 sim = hs.build(craft, hs.mesh(craft, solve), solve)
 
 problem = sim.trim_problem(motion=hs.STRAIGHT)  # the only way to make a TrimProblem
@@ -1440,7 +1449,7 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   and row with its unit.
 - **The roles.** `trim.role(handle)` is `"pinned"`, `"solved"`, `"derived"` (the surge and the
   heave when the speed is pinned, a tied command) or `"no effect"` (the command of a
-  propeller with no open-water record, a pinned height).
+  propeller with no open-water record, a pinned height with `free_surface="none"`).
 - **The solve.** Stage 1 is Newton on the captive solve of the straight wake (8 tested points
   at most). Stage 2 marches from rest until the loads are settled, reads the rows and corrects
   with the Jacobian of stage 1. A march is settled when the mean of each of the six rows over the
@@ -1452,8 +1461,8 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   by central differences on copies of the running march (`trim.fall_back`).
 - **The health.** `trim.health` has one line for: a command outside the travel of its thing (it
   is not clipped); the side force, the roll moment or the yaw moment above its tolerance (the craft or
-  its commands are not symmetric: this motion cannot trim it); a pinned height ("no effect in
-  unbounded water"); each health line of the captive solve (a flow more than 90 degrees from a
+  its commands are not symmetric: this motion cannot trim it); a pinned height with
+  `free_surface="none"` ("no effect in unbounded water"); each health line of the captive solve (a flow more than 90 degrees from a
   part, junction and rotation lines). With two rows there is no line for `force_x`. With the
   viscous record it also has the lines of the section tables at the trim point ("Drag and
   thrust" below).
@@ -1480,8 +1489,9 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
 
 The limits of 19.32:
 
-- Unbounded water: the height has no effect. The trim is not that of the craft near the
-  surface (stage 5).
+- With `free_surface="none"`: unbounded water, the height has no effect, and the trim is not
+  that of the craft near the surface. The default `"wave"` (stage 5) needs the height pin
+  `hs.flight.height` and has the image, the cut and the wave part.
 - With no record (the default solve, a propeller with no open-water record): no viscous drag
   and no thrust; the row along x is not solved and the pitch moment of the thrust is not in the
   trim. With the records of design 19.36 the trim has them; their limits are in "Drag and
@@ -1691,7 +1701,8 @@ flap_port = craft.thing("flap_port", hs.Flap)
 flap_stbd = craft.thing("flap_stbd", hs.Flap)
 yaw = craft.thing("yaw", hs.Joint)
 rake = craft.thing("rake", hs.Joint)
-solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                 free_surface="none")  # unbounded water, as the numbers of 19.34 below
 sim = hs.build(craft, hs.mesh(craft, solve), solve)
 trim = sim.trim_problem(motion=hs.STRAIGHT).solve(
     {
@@ -1878,8 +1889,10 @@ the GPU runs is not in it. The record: `docs/validation/step_time.md`.
 
 The limits of 19.34:
 
-- Unbounded water. A free craft is not stable in roll here (1.46 1/s on the boat; 0.67 1/s on
-  the MiniPOC): a flight needs a roll loop or held lateral velocities. The height has no effect.
+- With `free_surface="none"` (unbounded water) a free craft is not stable in roll (1.46 1/s on
+  the boat; 0.67 1/s on the MiniPOC): a flight needs a roll loop or held lateral velocities, and
+  the height has no effect. The free surface of stage 5 changes the roll pole: record B1 of
+  `docs/validation/free_surface.md`.
 - With no record, the thrust is a stand-in with no moment, and there is no viscous drag. The
   records of design 19.36 add them ("Drag and thrust" above). The MiniPOC has its open-water
   record: its thrust falls with the speed and acts 0.425 m below the body origin, so its linear
@@ -1992,7 +2005,8 @@ hinge_craft = hs.reference_boat()
 hinge_port = hinge_craft.thing("flap_port", hs.Flap)
 hinge_tables = hs.read_section_tables("tests/data/tables/boat")  # XFOIL, tripped; from the root
 hinge_solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                       tables=hinge_tables, transition="tripped")
+                       tables=hinge_tables, transition="tripped",
+                       free_surface="none")  # unbounded water, as the hinge record
 hinge_sim = hs.build(hinge_craft, hs.mesh(hinge_craft, hinge_solve), hinge_solve)
 hinge_trim = hinge_sim.trim_problem(motion=hs.STRAIGHT).solve(
     {
@@ -2152,8 +2166,9 @@ def trim_of(loaded, store):
     """The trim of the boat at 6 m/s, with the kept results of `store`."""
     craft, solve = loaded.craft, loaded.solve
     sim = hs.build(craft, hs.mesh(craft, solve, store=store), solve, store=store)
-    case = hs.TrimCase({hs.flight.speed: 6.0, **{craft.thing(name).command: 0.0
-                                                 for name in ("flap_port", "flap_stbd", "yaw")}})
+    case = hs.TrimCase({hs.flight.speed: 6.0, hs.flight.height: 0.30,  # m above calm water
+                        **{craft.thing(name).command: 0.0
+                           for name in ("flap_port", "flap_stbd", "yaw")}})
     return sim.trim_problem(motion=case.motion, ties=case.ties).solve(case.pins)
 
 
@@ -2365,7 +2380,7 @@ import hydrosandbox as hs
 path = "vessels/minipoc/minipoc.py"
 craft = hs.load(path, params={}).craft  # the handles of one load are good for each load
 case = hs.TrimCase({hs.flight.speed: 6.0, craft.thing("flap_port").command: 0.0,
-                    craft.thing("yaw_port").command: 0.0},
+                    craft.thing("yaw_port").command: 0.0, hs.flight.height: 0.15},
                    ties={craft.thing(f"{name}_stbd").command: craft.thing(f"{name}_port").command
                          for name in ("flap", "yaw", "rake", "prop")})  # the baseline trim
 result = hs.sensitivity(path, ("pitch", "rake_port_cmd", "prop_port_cmd"),
@@ -2374,7 +2389,8 @@ result = hs.sensitivity(path, ("pitch", "rake_port_cmd", "prop_port_cmd"),
 print(result.table())
 ```
 
-The table of that call (measured 2026-12-04; the health lines cut):
+The table of that call (measured 2026-12-04, before stage 5: in unbounded water and with no
+height pin; the health lines cut):
 
 ```text
 derivatives of the trim by central differences, steps 0.01 and 0.02 of the range of each parameter

@@ -151,9 +151,10 @@ def plate(aspect_ratio, chord_m, chordwise, spanwise, speed_ms=6.0, offset_x_m=0
     craft = hs.Craft("plate", [foil], body=BODY_PART)
     aspect = 2.0 * half_m / spanwise / (chord_m / chordwise) * (1.0 + 1e-9)
     part_mesh = hs.PartMesh(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
     solve = hs.Solve(dt_s=chord_m / (chordwise * speed_ms), reference_speed_ms=speed_ms,
                      speed_range_ms=(speed_ms * (1.0 - 1e-6), speed_ms * (1.0 + 1e-6)),
-                     parts={"plate": part_mesh})
+                     parts={"plate": part_mesh}, free_surface="none")
     mesh = hs.mesh_unchecked(craft, solve)
     assert mesh.of(foil).collocation.shape[:2] == (spanwise, chordwise)
     lay = layout(craft, mesh)
@@ -228,7 +229,9 @@ def steady_wrench(lay, speed, alpha, wake_length_m=1e4):
 def reference():
     """`hs.reference_boat()` and its mesh (`hs.mesh`, solve dt 5 ms, 6 m/s, range 4 to 10)."""
     craft = hs.reference_boat()
-    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     free_surface="none")
     return craft, hs.mesh(craft, solve)
 
 
@@ -256,7 +259,9 @@ def tee(gap_m, *, foil_chord_m=0.1, strut_chord_m=0.1, strut_x_m=0.0, middle_sec
         hs.Section((strut_x_m, strut_y_m, end_z_m), strut_chord_m, AF)),
         ends_on={"last": foil} if joined else None)
     craft = hs.Craft("tee", [foil, strut], body=BODY_PART)
-    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     free_surface="none")
     for part, strips in ((foil, foil_strips), (strut, strut_strips)):
         solve = solve.with_part(part.name, chordwise=chordwise)
         if strips is not None:
@@ -270,7 +275,9 @@ def small_reference_boat():
     92 rings (design 19.17, rules A and B), and its layout. The elevator is in the wake of the
     front foil."""
     craft = hs.reference_boat()
-    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     free_surface="none")
     solve = solve.with_part("front_foil", least_strips=4)
     solve = solve.with_part("elevator", least_strips=4)
     return craft, layout(craft, hs.mesh(craft, solve))
@@ -290,7 +297,9 @@ def _unchecked(craft, strips):
     """`hs.mesh_unchecked` of `craft` with the solve dt 5 ms, 6 m/s, range 4 to 10 m/s, the
     counts of the rule with `chordwise` 4 and `least_strips` of `strips` (by part) on each
     part."""
-    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     free_surface="none")
     for part, count in strips.items():
         solve = solve.with_part(part.name, chordwise=4, least_strips=count)
     return hs.mesh_unchecked(craft, solve)

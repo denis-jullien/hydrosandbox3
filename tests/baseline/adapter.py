@@ -17,6 +17,8 @@ not the recorder. Each function hides one thing that changes:
 - the moved things (a servo or a shaft of today) by a neutral name, the old servo or shaft
   name: `moved`, `jointed`, `angle_of`, `rate_of`, `speed_of`, `command_of`, `limits_of`,
   `time_constant_of`, `neutral_names`, `angles_by_name`, `speeds_by_name`;
+- the free surface: `surface_of`, `level_pitch` (the pose of a captive case, decision D3 of the
+  free-surface design);
 - the simulator: `trim`, `buoyancy_of`, `jacobian`, `linear`, `start`, `command`,
   `stepped_command`, `set_command`, `outside`, `advance`, `part_loads`, `joint_load`;
 - the static loads, the actuators and the propellers: `masses`, `volumes`, `weight`,
@@ -67,13 +69,14 @@ from hydrosandbox.sim.appendages import (
 )
 from hydrosandbox.sim.linear import LinearModel, linear_model
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
-from hydrosandbox.sim.simulator import captive_solve, largest_span_m
+from hydrosandbox.sim.simulator import captive_solve, largest_span_m, wave_setup
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
 from hydrosandbox.solver.layout import Geometry, Layout, layout
 from hydrosandbox.solver.lift_tables import StripLift, strip_lift
 from hydrosandbox.solver.reference.junction import JunctionWake
 from hydrosandbox.solver.reference.loads import Loads
 from hydrosandbox.solver.reference.wake import StepWake
+from hydrosandbox.solver.surface import pose_of
 from tests.built_crafts import typed_project, typed_tables
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -297,16 +300,37 @@ class Captive(NamedTuple):
     drag: StripDrag | None
 
 
+def surface_of(solve: Plan) -> str:
+    """The free-surface setting of the solve of a craft (`hs.Solve.free_surface`)."""
+    return solve.free_surface
+
+
+def level_pitch(nu: Sequence[float] | NDArray[np.float64]) -> float:
+    """The pitch (rad) that makes the earth vertical velocity of the body velocity `nu` zero at
+    roll 0: `atan2(heave, surge)` (decision D3 of the free-surface design: a captive case near
+    the surface takes its incidence as pitch, not as a vertical velocity)."""
+    return float(np.arctan2(float(nu[2]), float(nu[0])))
+
+
 def captive(lay: Layout, nu: NDArray[np.float64], strips: StripTables | None = None,
-            angles: Mapping[Signal, float] | None = None, lift: StripLift | None = None
-            ) -> Captive:
+            angles: Mapping[Signal, float] | None = None, lift: StripLift | None = None,
+            surface: str = "none", height_m: float | None = None) -> Captive:
     """One captive solve of the reference engine at the body velocity `nu` with the joint and
     flap angles `angles` (None: zero angles), with the strip tables `strips` or none, and the
     lift tables `lift` (`strip_lift_of`, part A of the lift corrections) or none: the call of
-    `ReferenceEngine.captive`."""
+    `ReferenceEngine.captive`. `surface`: the free-surface setting of the solve of the craft
+    (`surface_of`); with a value that is not "none", the pose is the height `height_m` and the
+    pitch `level_pitch(nu)` at roll 0 (decision D3), and with "wave" the wave part of the build
+    (`simulator.wave_setup`)."""
     options: dict[str, Any] = {} if strips is None else {"tables": strips, "lift": lift}
     given: Mapping[Signal, float] = {} if angles is None else angles
-    solve = hs.Solve(dt_s=DT_S, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    solve = hs.Solve(dt_s=DT_S, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     free_surface=surface)  # pyright: ignore[reportArgumentType]
+    if surface != "none":
+        if height_m is None:
+            raise ValueError(f"adapter: free_surface={surface!r} needs a height")
+        options["pose"] = pose_of(height_m, 0.0, level_pitch(nu))
+        options["wave"] = wave_setup(lay, solve)
     solved = captive_solve(lay, solve, nu, given, largest_span_m(lay), **options)
     return Captive(solved.geometry, solved.gamma, solved.wake, solved.loads, solved.junction,
                    solved.drag)
@@ -530,22 +554,27 @@ def speeds_by_name(craft: Craft, values: Mapping[str, float]) -> dict[Signal, fl
 
 class TrimCase(NamedTuple):
     """A trim problem by neutral names: the speed (m/s), the pinned commands, the ties (`{a: b}`:
-    the command of `a` takes the value of the command of `b`) and the command step of a time
-    march (the name and the value added to its command; None: no time march)."""
+    the command of `a` takes the value of the command of `b`), the command step of a time
+    march (the name and the value added to its command; None: no time march) and the pinned
+    height of the body origin above calm water (m; None: no height, for a solve with "none")."""
 
     speed_ms: float
     pins: Mapping[str, float]
     ties: Mapping[str, str]
     step: tuple[str, float] | None = None
+    height_m: float | None = None
 
 
 def trim_case(craft: Craft, case: TrimCase) -> hs.TrimCase:
     """The public record (`hs.TrimCase`) of `case` (an `adapter.TrimCase` of neutral names) for
-    `craft`: the straight motion, the speed pinned first, then each pinned command; the ties;
-    no guess. The tests and the recorder build a trim one way (`trim`)."""
+    `craft`: the straight motion, the speed pinned first, then each pinned command, then the
+    height when the case has one; the ties; no guess. The tests and the recorder build a trim one
+    way (`trim`)."""
     ties = {command_of(craft, a): command_of(craft, b) for a, b in case.ties.items()}
     pins: dict[Handle, float] = {hs.flight.speed: case.speed_ms}
     pins.update({command_of(craft, name): value for name, value in case.pins.items()})
+    if case.height_m is not None:
+        pins[hs.flight.height] = case.height_m
     return hs.TrimCase(pins, motion=hs.STRAIGHT, ties=ties)
 
 
@@ -645,21 +674,33 @@ def joint_load(out: Outputs, craft: Craft, name: str) -> JointLoad:
 # The cases through the simulator and their result.
 
 
+def _pose(nu: Sequence[float], height_m: float | None) -> dict[hs.Quantity, float] | None:
+    """The pose of a case at the body velocity `nu`: None with no height, else the height and
+    the pitch `level_pitch(nu)` (decision D3 of the free-surface design)."""
+    if height_m is None:
+        return None
+    return {hs.flight.height: height_m, hs.flight.pitch: level_pitch(nu)}
+
+
 def captive_result(sim: hs.Simulator, craft: Craft, nu: Sequence[float],
-                   angles: Mapping[str, float]) -> hs.Result:
+                   angles: Mapping[str, float], height_m: float | None = None) -> hs.Result:
     """`Simulator.captive` of the body velocity `nu` (u, v, w in m/s, p, q, r in rad/s) with the
-    joint and flap angles `angles` (by neutral name, 0 for another; `angles_by_name`)."""
+    joint and flap angles `angles` (by neutral name, 0 for another; `angles_by_name`), and with a
+    height `height_m` the pose of `_pose` (None: no pose, for a solve with "none")."""
     motion = dict(zip(BODY_VELOCITIES, (float(value) for value in nu), strict=True))
-    return sim.captive(hs.Captive(motion, angles_by_name(craft, angles)))
+    return sim.captive(hs.Captive(motion, angles_by_name(craft, angles),
+                                  pose=_pose(nu, height_m)))
 
 
 def prescribed_result(sim: hs.Simulator, craft: Craft, nu: Sequence[float],
-                      angles: Mapping[str, float], steps: int) -> hs.Result:
+                      angles: Mapping[str, float], steps: int,
+                      height_m: float | None = None) -> hs.Result:
     """`Simulator.prescribed` of `steps` steps at the held body velocity `nu` and the held
-    angles `angles` (by neutral name): the duration is `steps - 1` time steps of the solve."""
+    angles `angles` (by neutral name): the duration is `steps - 1` time steps of the solve. With
+    a height `height_m` the start pose of `_pose`."""
     motion = dict(zip(BODY_VELOCITIES, (float(value) for value in nu), strict=True))
     case = hs.Prescribed(motion, angles_by_name(craft, angles),
-                         duration_s=(steps - 1) * sim.solve.dt_s)
+                         duration_s=(steps - 1) * sim.solve.dt_s, pose=_pose(nu, height_m))
     return sim.prescribed(case)
 
 

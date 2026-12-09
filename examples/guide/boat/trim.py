@@ -5,10 +5,11 @@ Run it from the root of the repository, with the store folder as its one argumen
     pixi run python examples/guide/boat/trim.py build/guide/kept
 
 It loads `boat.py` with the set in use of `boat.params.json`, meshes and builds the boat, and
-trims it straight ahead at 6 m/s with the yaw and the flap at 0. The trim solves the pitch and
-the rake. The propeller has no open-water record, so the trim gives the thrust that it needs.
-A second run reads the trim from the store. Last, it prints the state of the kept trim for the
-set `light`. It needs a CUDA device (the default engine).
+trims it straight ahead at 6 m/s with the yaw and the flap at 0, the body origin 0.45 m above
+calm water (the foils 0.15 m deep). The trim solves the pitch and the rake. The propeller has no
+open-water record, so the trim gives the thrust that it needs. A second run reads the trim from
+the store. Last, it prints the state of the kept trim for the set `light`. It needs a CUDA
+device (the default engine).
 
 The axes are the body axes. The script prints only words and rounded numbers.
 """
@@ -41,7 +42,7 @@ def main(folder: str) -> None:
 
     sim = hs.build(craft, hs.mesh(craft, solve, store=store), solve, store=store)
     case = hs.TrimCase({hs.flight.speed: 6.0, craft.thing("yaw").command: 0.0,
-                        craft.thing("flap").command: 0.0})
+                        craft.thing("flap").command: 0.0, hs.flight.height: 0.45})
     trim = sim.trim_problem(motion=case.motion, ties=case.ties).solve(case.pins)
     print(f"pitch {math.degrees(trim[hs.flight.pitch]):.1f} deg")
     print(f"rake_cmd {math.degrees(trim[craft.thing('rake').command]):.1f} deg")

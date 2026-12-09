@@ -28,8 +28,9 @@ from hydrosandbox.sim.simulator import captive_solve, largest_span_m
 from hydrosandbox.solver.reference.step import FlowState, StepInput, StepOutput, step
 
 AF = hs.Airfoil.naca4("0012")
+# "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
 PLAN = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                engine="reference")
+                engine="reference", free_surface="none")
 MOTION = hs.Captive({hs.flight.surge: 6.0, hs.flight.heave: 0.2})
 NU = np.array([6.0, 0.0, 0.2, 0.0, 0.0, 0.0])
 TABLES = hs.read_section_tables(Path(__file__).resolve().parents[1] / "data" / "tables" / "boat")

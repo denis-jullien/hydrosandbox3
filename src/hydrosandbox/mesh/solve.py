@@ -15,10 +15,13 @@ and in the flow id):
   move.
 - `flow_id`: `dt_s`, `reference_speed_ms`, `speed_range_ms`, `te_fraction`, `wake_length_m`,
   `wake_core`, `free_wake_m`, `density_kgm3`, `engine` and the free-surface settings
-  (`free_surface`, `wave_table`, `wave_min_speed_ms`). The engine reads them. A free-surface
-  setting at its default is not in the id and not in the document: so the flow id of a solve
-  from before these settings does not move. With `free_surface="wave"` the id holds the key of
-  the table (`wave_table.stored_key` of the file of `wave_table`, or of
+  (`free_surface`, `wave_table`, `wave_min_speed_ms`). The engine reads them. `wave_table` and
+  `wave_min_speed_ms` at their default (None) are not in the id and not in the document.
+  `free_surface` at `"none"` (unbounded water, the behaviour of before these settings) is not in
+  the id and not in the document, and a document with no `free_surface` field reads as `"none"`
+  (`_ABSENT` of `hydrosandbox.project.document`), not as the default `"wave"`: so the flow id of
+  a solve from before these settings does not move. With `free_surface="wave"` the id holds the
+  key of the table (`wave_table.stored_key` of the file of `wave_table`, or of
   `wave_table.DEFAULT_FILE` when it is None) in place of the path (plan ruling P3, carry C3):
   two paths to one table give one id, and a result of one table never stands for a result of
   another. The key is read when the id is first asked (the id and `Solve.wave_table_key` are
@@ -159,8 +162,11 @@ and the steady wave part. `hydrosandbox.solver.surface` gives the same tuple."""
 
 SURFACE_FIELDS = ("free_surface", "wave_table", "wave_min_speed_ms")
 """The free-surface settings of a `Solve` (free-surface design section 6; plan rulings P3, P4).
-The document of a solve leaves out each one at its default (`hydrosandbox.project.document`), so
-a saved solve of before stays byte-equal, and the flow id does not hold one at its default."""
+The document of a solve leaves out `wave_table` and `wave_min_speed_ms` at their default, and
+`free_surface` at `"none"`, the value that a document with no field means
+(`hydrosandbox.project.document`, `_ABSENT`; the default is `"wave"`, decision D1). So a saved
+solve of before stays byte-equal and keeps its flow id, and the flow id does not hold one of
+these values."""
 
 _MESH_FIELDS = (
     "dt_s", "reference_speed_ms", "speed_range_ms", "parts", "step_ratio_limits", *SAMPLING_FIELDS
@@ -394,14 +400,20 @@ class Solve:
       `math.inf` is refused.
     - `density_kgm3`: the water density. It moves to the sea record when the sea arrives
       (stage 6, with the waves).
-    - `free_surface`: the calm-water plane (free-surface design, stage 5). `"none"` (the
-      default for now): unbounded water. `"image"`: the negative image of all vorticity about
-      the plane (`young2003` eq. 19-21: the limit of an infinite Froude number); a case then
-      needs a height and an attitude. `"wave"`: the image and the steady wave part of
-      `morch1992` (`solver.reference.waves`, `solver.device.surface`). Both engines have the
-      image, the cut of the lifting parts at the plane and the wave part.
-    - `wave_table`: the path of the wave table file (a text), or None (the default full table;
-      plan ruling P3). Read with `free_surface="wave"` only.
+    - `free_surface`: the calm-water plane (free-surface design, stage 5). `"wave"` (the
+      default, decision D1): the image and the steady wave part of `morch1992`
+      (`solver.reference.waves`, `solver.device.surface`). `"image"`: the negative image of
+      all vorticity about the plane (`young2003` eq. 19-21: the limit of an infinite Froude
+      number). `"none"`: unbounded water (the validation wings and the checks of stages 2 and 3
+      use it). With `"image"` and `"wave"` a trim needs the height pin `flight.height`, and a
+      captive or a prescribed case needs `pose=` with the height and the attitude; a captive
+      case takes its incidence as pitch, not as a vertical velocity (decision D3). Both engines
+      have the image, the cut of the lifting parts at the plane and the wave part. A saved solve
+      document with no `free_surface` field reads as `"none"`.
+    - `wave_table`: the path of the wave table file (a text), or None (the default full table
+      of `wave_table.DEFAULT_FILE`; plan ruling P3). Read with `free_surface="wave"` only: a
+      missing table stops the build with the command that makes it
+      (`scripts/make_wave_table.py`).
     - `wave_min_speed_ms`: the lowest speed of the wave part, a number above 0, or None (the
       build computes it from the range of the table; plan ruling P4). Read with
       `free_surface="wave"` only.
@@ -499,7 +511,7 @@ class Solve:
     wake_core: float = WAKE_CORE
     free_wake_m: float | None = 0.0
     density_kgm3: float = 1025.0
-    free_surface: Literal["none", "image", "wave"] = "none"
+    free_surface: Literal["none", "image", "wave"] = "wave"
     wave_table: str | None = None
     wave_min_speed_ms: float | None = None
     tables: tuple[SectionTable, ...] | Literal["kept"] | None = None

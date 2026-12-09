@@ -75,6 +75,8 @@ def test_the_file_axes_are_the_inverse_of_the_turn_of_the_craft(words):
 
 def _variants():
     craft, solve = small_reference_boat()
+    # "none": the check of stage 3 is in unbounded water (free-surface design D1).
+    solve = solve.with_(free_surface="none")
     tables = hs.read_section_tables(TEST_TABLES / "boat")
     moved = moved_craft(craft, DR, AXES, ("yaw",))
     return (Variant(craft, solve, tables, (0.0, 0.0, 0.0), ()),

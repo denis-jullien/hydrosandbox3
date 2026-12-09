@@ -1030,10 +1030,11 @@ def _c11_craft_and_solve() -> tuple[Any, Any]:
     craft = hs.Craft("grumman_64a309", axes=hs.Axes.BODY, parts=[foil],
                      body=hs.Body(10.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.1, 0.5)))
     speed = data["fig_3_3_5_1"]["reynolds"] * C11_VISCOSITY_M2S / C11_CHORD_M
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
     solve = hs.Solve(dt_s=C11_CHORD_M / (6 * speed), reference_speed_ms=speed,
                      speed_range_ms=(0.95 * speed, 1.05 * speed),
                      parts={"section": hs.PartMesh(6)}, density_kgm3=1000.0,
-                     viscosity_m2s=C11_VISCOSITY_M2S, tables="kept")
+                     viscosity_m2s=C11_VISCOSITY_M2S, tables="kept", free_surface="none")
     return craft, solve
 
 

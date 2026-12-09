@@ -27,14 +27,15 @@ NACA4412 = hs.Airfoil.naca4("4412")
 @pytest.fixture(scope="module")
 def boat():
     vessel = hs.reference_boat()
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     return vessel, hs.mesh(vessel, plan)
 
 
 def _solve(tables, **fields):
     """The solve of the boat with the section tables `tables` and the other `fields`."""
     return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), tables=tables,
-                    **fields)
+                    **fields, free_surface="none")
 
 
 def _tables(solve):
@@ -86,7 +87,7 @@ def test_the_tables_of_a_strip_with_no_flap_come_from_the_hinged_table():
     # The flaps of the main foil of the user boat cover part of the span: the other strips use
     # the table with the hinge of the foil, read at flap 0.
     vessel = user_boat()
-    mesh = hs.mesh(vessel, hs.Solve(**USER_PLAN))
+    mesh = hs.mesh(vessel, hs.Solve(**USER_PLAN, free_surface="none"))
     lay = layout(vessel, mesh)
     viscous = _viscous("user")
     tables, _ = strip_tables(vessel, lay, viscous)
@@ -104,7 +105,7 @@ def test_a_strip_between_two_shapes_mixes():
     )
     wing = hs.Foil("wing", sections=sections)
     vessel = hs.Craft("two", [wing], body=BODY_PART)
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     mesh = hs.mesh(vessel, plan)
     lay = layout(vessel, mesh)
     viscous = _solve((_table(NACA0012), _table(NACA4412)))
@@ -200,7 +201,7 @@ def _elevator_on_4412():
     sections = tuple(dataclasses.replace(s, airfoil=NACA4412) for s in elevator.sections)
     vessel = with_parts(base, name="shared_section",
                         elevator=dataclasses.replace(elevator, sections=sections))
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     return vessel, hs.mesh(vessel, plan)
 
 

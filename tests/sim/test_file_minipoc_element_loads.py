@@ -19,7 +19,8 @@ import hydrosandbox as hs
 from hydrosandbox.solver.device.compare import RUN_BAND
 
 FL = hs.flight
-SOLVE = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.5, 8.0))
+# "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+SOLVE = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.5, 8.0), free_surface="none")
 ROUND_OFF = 1e-12
 """The sum of the element loads against the part load on the reference engine: the same fp64
 terms added in another order."""

@@ -1147,8 +1147,9 @@ def _reference_mesh(
     """Items 8, 9 and 11: the mesh of the reference boat (`hs.Solve`) and, for each
     count that is given, that least strip count on the front foil and on the elevator."""
     craft = hs.reference_boat()
+    # "none": the records of stage 2a are in unbounded water (free-surface design D1).
     solve = hs.Solve(dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
-                     speed_range_ms=BOAT_SPEED_RANGE_MS)
+                     speed_range_ms=BOAT_SPEED_RANGE_MS, free_surface="none")
     for part, strips in ((craft.part("front_foil", hs.Foil), front_strips),
                          (craft.part("elevator", hs.Foil), elevator_strips)):
         if strips is not None:
@@ -1289,8 +1290,9 @@ def tee(
         hs.Section((strut_x_m, strut_y_m, end_z_m), strut_chord_m, section)),
         ends_on={"last": foil})
     craft = hs.Craft("tee", [foil, strut], body=body)
+    # "none": the records of stage 2a are in unbounded water (free-surface design D1).
     solve = hs.Solve(dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
-                    speed_range_ms=BOAT_SPEED_RANGE_MS)
+                    speed_range_ms=BOAT_SPEED_RANGE_MS, free_surface="none")
     for part, strips in ((foil, foil_strips), (strut, strut_strips)):
         solve = solve.with_part(part.name, chordwise=chordwise)
         if strips is not None:
@@ -1404,8 +1406,9 @@ def _junction_boat(mesh_name: str, strut_strips: int | None = None
     `JUNCTION_FINE_STRIPS` on the two foils and on the two struts. `strut_strips`: that
     `least_strips` on the two struts."""
     craft = hs.reference_boat()
+    # "none": the records of stage 2a are in unbounded water (free-surface design D1).
     solve = hs.Solve(dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
-                     speed_range_ms=BOAT_SPEED_RANGE_MS)
+                     speed_range_ms=BOAT_SPEED_RANGE_MS, free_surface="none")
     foil_strips, strut_strips_fine = JUNCTION_FINE_STRIPS
     if mesh_name == "fine":
         for name, strips in (("front_foil", foil_strips), ("elevator", foil_strips),
@@ -1461,8 +1464,9 @@ def _tip_plate_mesh(craft: hs.Craft, strips: dict[Any, int]) -> hs.Mesh:
     """Item 12d: `hs.mesh_unchecked` of `craft` with the solve
     (`BOAT_DT_S`, `BOAT_SPEED_MS`, `BOAT_SPEED_RANGE_MS`), `chordwise` 4 and the `least_strips`
     of `strips` (by part) on each part."""
+    # "none": the records of stage 2a are in unbounded water (free-surface design D1).
     solve = hs.Solve(dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
-                     speed_range_ms=BOAT_SPEED_RANGE_MS)
+                     speed_range_ms=BOAT_SPEED_RANGE_MS, free_surface="none")
     for part, count in strips.items():
         solve = solve.with_part(part.name, chordwise=4, least_strips=count)
     return hs.mesh_unchecked(craft, solve)
@@ -1646,8 +1650,9 @@ def _engine_craft(name: str) -> tuple[hs.Craft, hs.Mesh]:
     `tests/solver/device/cases.py`)."""
     if name == "boat":
         craft = hs.reference_boat()
+        # "none": the records of stage 2a are in unbounded water (free-surface design D1).
         solve = hs.Solve(dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
-                        speed_range_ms=BOAT_SPEED_RANGE_MS)
+                        speed_range_ms=BOAT_SPEED_RANGE_MS, free_surface="none")
         return craft, hs.mesh(craft, solve)
     if name == "minipoc":
         project = _test_module("built_crafts").typed_project("minipoc")

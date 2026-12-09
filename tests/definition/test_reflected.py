@@ -24,8 +24,9 @@ AF0012 = hs.Airfoil.naca4("0012")
 AF4412 = hs.Airfoil.naca4("4412")
 BODY = hs.Body(70.0, (0.0, 0.0, 0.0),
                inertia_cg_kgm2=((15.0, 0.0, 0.0), (0.0, 30.0, 0.0), (0.0, 0.0, 32.0)))
+# "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
 PLAN = hs.Solve(dt_s=0.002, reference_speed_ms=6.0, speed_range_ms=(4.0, 7.0),
-                engine="reference")
+                engine="reference", free_surface="none")
 
 
 def bits(values):

@@ -215,8 +215,9 @@ def test_the_host_form_of_a_state_holds_every_part(engine: str) -> None:
         sim = hs.build(vessel, hs.mesh(vessel, plan), plan.with_(engine="reference"))
         angles = {vessel.thing("flap", hs.Flap).angle: 0.01}
     else:
+        # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
         vessel, plan = hs.reference_boat(), hs.Solve(dt_s=0.005, reference_speed_ms=6.0,
-                                                     speed_range_ms=(4.0, 10.0))
+                                                     speed_range_ms=(4.0, 10.0), free_surface="none")
         sim = hs.build(vessel, hs.mesh(vessel, plan), plan)
         angles = {vessel.thing("rake", hs.Joint).angle: 0.01,
                   vessel.thing("flap_port", hs.Flap).angle: 0.02}
@@ -277,7 +278,7 @@ def test_the_host_form_holds_each_item_of_the_state_classes(engine: str) -> None
     from hydrosandbox.solver.reference.step import FlowState
 
     vessel, plan = hs.reference_boat(), hs.Solve(dt_s=0.005, reference_speed_ms=6.0,
-                                                 speed_range_ms=(4.0, 10.0))
+                                                 speed_range_ms=(4.0, 10.0), free_surface="none")
     if engine == "reference":
         from hydrosandbox.validation.wings import rectangular
 

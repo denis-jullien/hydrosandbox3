@@ -242,8 +242,9 @@ def test_the_flow_id_and_the_viscous_id_of_one_solve():
     # A change of these literals is a change of the canonical text of the ids (a new field that
     # is not left out at its default, another `layer` key, another field order): each saved id
     # of a flow or of a viscous record then changes. Make them again only for such a change.
+    # "none": the literals are of before the default "wave" (the "wave" id holds the table key).
     solve = _solve(wake_core=0.5, density_kgm3=1000.0, engine="reference", transition="free",
-                   viscosity_m2s=1.3e-6)
+                   viscosity_m2s=1.3e-6, free_surface="none")
     assert (solve.flow_id, solve.viscous_id) == ("5fe61f73d625f4d2", "8ad65ea0fa5c7485")
 
 
@@ -517,3 +518,32 @@ def test_the_document_of_a_solve_leaves_out_the_default_lift():
         assert "lift" not in doc and "lift_passes" not in doc
     doc = hs.to_document(_solve(lift="coupled", lift_passes=3))
     assert (doc["lift"], doc["lift_passes"]) == ("coupled", 3)
+
+
+# The default free surface (free-surface design D1; carry C4 of the stage 5 plan).
+
+NONE_FLOW_ID = "eb3e7b2ff1b7df8e"
+"""The flow id of `_solve()` at commit 725c3bf, when the default of `free_surface` was "none"."""
+
+
+def test_the_default_free_surface_is_wave_and_its_document_says_so():
+    assert SOLVE.free_surface == "wave"
+    doc = hs.to_document(SOLVE)
+    assert doc["free_surface"] == "wave"
+    back = hs.from_document(json.loads(json.dumps(doc)))
+    assert back == SOLVE and back.flow_id == SOLVE.flow_id
+    assert SOLVE.flow_id != _solve(free_surface="none").flow_id
+    assert hs.to_document(_solve(free_surface="image"))["free_surface"] == "image"
+
+
+def test_a_solve_document_of_before_reads_as_no_free_surface_and_keeps_its_ids():
+    # A document with no `free_surface` field is a document of before stage 5: it means
+    # unbounded water ("none", `_ABSENT` of `hydrosandbox.project.document`), not the default.
+    # So a saved result of before keeps its flow id, and a solve with "none" writes no field.
+    unbounded = _solve(free_surface="none")
+    doc = hs.to_document(unbounded)
+    assert "free_surface" not in doc
+    back = hs.from_document(json.loads(json.dumps(doc)))
+    assert back.free_surface == "none" and back == unbounded
+    assert (back.flow_id, unbounded.flow_id) == (NONE_FLOW_ID, NONE_FLOW_ID)
+    assert (back.mesh_id, back.viscous_id) == (SOLVE.mesh_id, SOLVE.viscous_id)

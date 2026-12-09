@@ -55,8 +55,9 @@ from hydrosandbox.solver.layout import layout
 ROOT = Path(__file__).resolve().parents[2]
 AF = hs.Airfoil.naca4("0012")
 SECTIONS = (hs.Section((0.0, -0.4, 0.5), 0.1, AF), hs.Section((0.0, 0.4, 0.5), 0.1, AF))
+# "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
 PLAN = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                engine="reference")
+                engine="reference", free_surface="none")
 
 
 def _flap(name="flap", hinge=None, **place):

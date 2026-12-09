@@ -64,8 +64,8 @@ the text `"kept"` there, and `from_document` reads it.
 The document rule (so that a field added later breaks no saved file and changes no identity):
 
 - `to_document` writes every field: a file says all it knows. A field of `_LEFT_OUT` at its
-  default value is not written: these fields came after saved files, and so the saved files of
-  before stay byte-equal.
+  default value (for a field of `_ABSENT`: at the value of that table) is not written: these
+  fields came after saved files, and so the saved files of before stay byte-equal.
 - On read, a field that has a default in its record is optional; a missing one takes the
   default, or the value of `_ABSENT` when the field is in that table.
   A field with no default is required (`MissingKeys`). An unknown field is refused.
@@ -144,13 +144,19 @@ behaviour of before them (the lift of the lattice). A saved solve document with 
 before them now reads as `lift="factors"`, in format 1. This is decision D1 of
 `docs/superpowers/specs/2026-12-08-lift-corrections-design.md`: every result of a craft with
 tables changes, by one ruled change. A kept result stays safe, because `Solve.viscous_id` holds
-`lift_setting`."""
+`lift_setting`.
+`Solve.free_surface` keeps the format by `_ABSENT`: its default `"wave"` (decision D1 of
+`docs/superpowers/specs/2026-12-08-free-surface-design.md`) is not the behaviour of before it, so
+a solve document with no field reads as `"none"` (unbounded water), `to_document` leaves the
+field out at `"none"` and writes `"wave"` and `"image"`, and `identity` leaves it out at
+`"none"`: a saved solve and a kept result of before keep their flow id."""
 
-_ABSENT: Mapping[tuple[str, str], object] = MappingProxyType({})
+_ABSENT: Mapping[tuple[str, str], object] = MappingProxyType({("Solve", "free_surface"): "none"})
 """The value that a document with no such field means: the behaviour of before the field. The
 key is the record type and the field. `from_document` gives this value to a missing field, and
-`identity` and `compare` leave a field out when it has this value (in place of the dataclass
-default)."""
+`to_document` (for a field of `_LEFT_OUT`), `identity` and `compare` leave a field out when it
+has this value (in place of the dataclass default). `Solve.free_surface`: `"none"`, the
+unbounded water of before stage 5 (the default is `"wave"`)."""
 
 _FIRST_ORDER_DEFAULTS: Mapping[str, str] = MappingProxyType({})
 """The canonical text of the default of each field of a `FirstOrder` document that `identity`
@@ -169,7 +175,8 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
     Captive: frozenset({"pose"}),
     Prescribed: frozenset({"pose"}),
 })
-"""The fields that `to_document` leaves out at their default value (the document rule): a
+"""The fields that `to_document` leaves out at their default value (for a field of `_ABSENT`: at
+the value of that table; the document rule): a
 propeller with no open-water record, a typed part (no `source`), a part with a source (no
 `sections`), a flap with no `span_m`, a solve with the default sampling, lift and free-surface
 settings, a captive or a prescribed case with no pose. Each
@@ -303,7 +310,8 @@ def to_document(obj: object) -> dict[str, Any]:
             tables = cast(tuple[SectionTable, ...], value)
             doc["tables"] = [_table_document(table) for table in tables]
             continue
-        if item.name in _LEFT_OUT.get(kind, ()) and value == item.default:
+        if item.name in _LEFT_OUT.get(kind, ()) and value == _ABSENT.get(
+                (kind.__name__, item.name), item.default):
             continue  # the document of before (`_LEFT_OUT`)
         if kind in (Foil, Strut) and item.name == "source":
             doc["source"] = source_document(cast(ShapeSource, value))

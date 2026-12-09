@@ -41,8 +41,9 @@ from tests.cad.conftest import (
 CUT_BOUND_M = 5e-6
 """The largest distance of a cut point from the made section (module docstring)."""
 
+# "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
 SOLVE = hs.Solve(dt_s=0.005, reference_speed_ms=4.0, speed_range_ms=(3.0, 5.0),
-                 engine="reference")
+                 engine="reference", free_surface="none")
 BODY = hs.Body(10.0, (0.0, 0.0, 0.0), inertia_cg_kgm2=((1.0, 0, 0), (0, 1.0, 0), (0, 0, 1.0)))
 
 

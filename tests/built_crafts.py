@@ -39,7 +39,9 @@ def _body() -> hs.Body:
 
 def _plan(craft: hs.Craft) -> hs.Solve:
     del craft  # the counts of the rule come when the mesh asks for them
-    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    free_surface="none")
 
 
 YAW_AXIS = (0.0, 0.0, 1.0)

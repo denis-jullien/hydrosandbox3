@@ -102,3 +102,15 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - digest saved_minipoc: 145252dccf5ef67ca238fca87192843b56c682a8f4a585d1ed597bbbfc199747
 - digest user_boat: 751a45820c1b342465040c33f74d980307236b5425b2a7500f24dcb51e823258
 - ruling: lift corrections design D1: lift=factors default with tables (part A, Denis 2026-12-08; the adapter passes lift as the simulator does, ruling R10 of its plan); keys changed: reference_boat 87, user_boat 13, saved_minipoc 511 (138 reference engine, 373 sim/warp/viscous), saved_kitefoil 12, hard_part 10; no craft with no tables changes and the reference flight of reference_boat does not change; MiniPOC Warp viscous trim: pitch -2.750 -> -2.111 deg, rake 1.963 -> 1.550 deg, shaft 56.06 -> 55.99 rev/s, steps 329 -> 322; the other keys are array digests; prefix sim/warp, not sim/warp/viscous, so that the digest of saved_minipoc also covers the keys of the step-time change
+
+## 2026-12-09: file_minipoc_gomboc, mass_on_joint, reference_boat, small_reference_boat, user_boat
+
+- kind: change
+- prefixes: `captive`, `sim/result`, `sim/trim`, `sim/advance`, `sim/warp`
+- keys changed: 1017
+- digest file_minipoc_gomboc: 4d65bc347dc5e60b24ecc5cf7999ac7856daf0311a3db5d779f6b85adf9c4c14
+- digest mass_on_joint: c836329f68c187684f59cdbcd2f279eef52073bed7849ba91e0def9cc859c4e3
+- digest reference_boat: d531b7bbd5f6fb88f66c38fc818a6b36fcba48cc58e7756808365d04faebe6b4
+- digest small_reference_boat: 09e6f1e3fe0db3173696ac678355cde16d281dec6e76f746d40508130cb11592
+- digest user_boat: c1c133662bc9c9c9a05607ba6faf1e6215e2405c4c1bf88af3c4a67b6f6d98ab
+- ruling: free-surface design D1 and D3 (Denis 2026-12-08; plan task 13): the default of hs.Solve.free_surface is "wave"; the five crafts with the default solve fly at the height of crafts.HEIGHTS (reference_boat, small_reference_boat, mass_on_joint 0.30 m; user_boat 0.45 m; file_minipoc_gomboc 0.15 m; no source: test ride heights), a captive or prescribed case at the pose of that height and the pitch atan2(heave, surge) (adapter.level_pitch); the coarse wave table (plan ruling P3); keys changed: reference_boat 370 (reference flight 186, sim/result 75), user_boat 261, mass_on_joint 252, file_minipoc_gomboc 88, small_reference_boat 46; 23 new keys (the height pin of each trim: flight/height, its role and straight_wake, one more order row, one more Jacobian column) went in by the add step of the same run before this change, 0 keys gone; no craft that sets "none" changes (tee, tip_plates, two_masses, twin_elevators, rectangular, elliptic, hard_part, tilted_propeller, file_kitefoil, saved_minipoc and saved_kitefoil by C4); reference boat trim at 6 m/s: pitch 1.076 -> 1.724 deg, thrust needed 13.12 -> 18.73 N, buoyancy 17.83 -> 13.95 N, steps 325 -> 265 (Warp the same to 1e-8 rad); MiniPOC Warp trim: pitch -3.663 -> -3.619 deg, buoyancy 40.19 -> 34.21 N; record docs/validation/free_surface.md

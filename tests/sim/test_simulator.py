@@ -19,7 +19,8 @@ from hydrosandbox.validation.wings import rectangular
 @cache
 def _reference_mesh():
     vessel = hs.reference_boat()
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     return vessel, hs.mesh(vessel, plan)
 
 
@@ -30,7 +31,7 @@ def _reference_sim(density_kgm3=1025.0):
 
 def test_captive_of_the_reference_boat_gives_lift_and_drag_signs():
     vessel = hs.reference_boat()
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     # (a) Surge only: the drag opposes the motion (CLAUDE.md), the cambered front foil lifts.
     level = sim.captive({hs.flight.surge: 6.0})
@@ -91,10 +92,10 @@ def test_a_solve_with_other_mesh_settings_than_the_mesh_is_refused():
     # the mesh id of the solve of the mesh (another step, speed or part counts), with the site
     # of the solve. Other flow settings are accepted.
     vessel = hs.reference_boat()
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     mesh = hs.mesh(vessel, plan)
     other = hs.Solve(dt_s=0.004, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                     engine="reference")  # the solve of this test
+                     engine="reference", free_surface="none")  # the solve of this test
     with pytest.raises(hs.InvalidDefinition, match="0.005") as error:
         hs.build(vessel, mesh, other)
     assert "0.004" in str(error.value) and error.value.data["field"] == "solve"
@@ -352,7 +353,7 @@ def test_result_document_has_the_parts_by_name_and_the_made_by():
     assert doc["made_by"]["case"] == hs.identity(hs.to_document(case))
     # The ids of a solve made apart with the same settings, not of the solve of the simulator.
     apart = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                     engine="reference")
+                     engine="reference", free_surface="none")
     assert {key: doc["made_by"][key] for key in ("mesh", "flow", "viscous")} == {
         "mesh": apart.mesh_id, "flow": apart.flow_id, "viscous": apart.viscous_id}
     assert "mesh_plan" not in doc["made_by"] and "config" not in doc["made_by"]
@@ -484,7 +485,7 @@ def test_loads_of_refuses_a_key_that_is_not_a_lifting_part_of_the_vessel():
 
 def _flow(**fields):
     """The solve of the reference boat (dt 5 ms, 6 m/s, 4 to 10 m/s) with the flow `fields`."""
-    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), **fields)
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), **fields, free_surface="none")
 
 
 def test_lattice_wake_core_is_delta_v_of_the_source_and_refuses_a_value_below_zero():
@@ -664,7 +665,7 @@ BOAT_SPEED_RANGE_MS = (4.0, 10.0)
 def _elevator_fx_fz(front_strips, wake_core):
     vessel = hs.reference_boat()
     plan = hs.Solve(dt_s=BOAT_DT_S, reference_speed_ms=BOAT_SPEED_MS,
-                    speed_range_ms=BOAT_SPEED_RANGE_MS)
+                    speed_range_ms=BOAT_SPEED_RANGE_MS, free_surface="none")
     plan = plan.with_part("front_foil", least_strips=front_strips)
     plan = plan.with_part("elevator", least_strips=16)
     config = dataclasses.replace(plan, wake_core=wake_core, engine="reference")
@@ -882,7 +883,7 @@ def test_wake_core_0_with_a_snapped_end_and_no_record_gives_the_health_line():
                      ends_on={"last": foil})
     vessel = hs.Craft("hinged_tee", [foil, strut], body=BODY_PART,
                       actuators=[hs.FirstOrder("rake", hinge, 0.05)])
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     mesh = hs.mesh_unchecked(vessel, plan)
     assert mesh.junctions == ()
     assert mesh.junction_notes == ("strut end 1: foil is on another frame, no wake rule",)

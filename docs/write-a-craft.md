@@ -536,6 +536,35 @@ def solve(p: hs.Params) -> hs.Solve:
 - The other settings (the wake, the density, the viscosity, the transition, the cuts of a
   solid) are in the docstring of `hs.Solve` and in [`docs/interface.md`](interface.md).
 
+**The free surface.** `free_surface` of `hs.Solve` sets the calm water. The default is
+`"wave"`: the image of the flow about the calm water, the cut of each part at the waterline and
+the steady wave part of the foils. A craft that flies is always near the surface, so this is the
+default. The other values are `"image"` (the image and the cut, no wave part) and `"none"`
+(unbounded water: no surface; the validation wings use it). With `"wave"` or `"image"` you
+must give the height of the craft above the water:
+
+- A trim needs the pin `hs.flight.height`: the height of the body origin above calm water, in
+  m, positive up (section 8). With no height the trim stops with `hs.InvalidDefinition`, and
+  the message names `hs.flight.height`.
+- A captive or a prescribed case needs `pose=`, a map of `hs.flight.height` (m),
+  `hs.flight.pitch` and `hs.flight.roll` (rad). For a prescribed case it is the start pose. A
+  captive case gives its incidence with the pitch, not with a vertical velocity: the case is
+  level. At a pitch `p` and a speed `U`, give the surge `U cos(p)` and the heave `U sin(p)`. A
+  captive case with a vertical velocity in the earth frame is refused, and the message gives the
+  pitch and the heave to use.
+- With `"wave"`, the build reads the wave table (about 250 MB, one file for all crafts) from
+  `~/.cache/hydrosandbox/wave/`. A new machine makes it one time (about 20 minutes on 22 CPU
+  cores). With no table, the build stops and its message gives the command:
+
+```bash
+pixi run python scripts/make_wave_table.py --grid full   # the wave table, one time
+```
+
+- A part above the water is dry and has no load. A foil that cuts the surface, a part nearer to
+  the surface than a quarter of its chord and a wave value outside the table give health lines.
+- A saved solve document with no `free_surface` field (a file of before the free surface) reads
+  as `"none"`, so its kept results stay current.
+
 `hs check` meshes the craft and runs the gates. `hs mesh` also writes the mesh for ParaView
 (`.vtp` files and `index.json`) into the folder of `--out`. The ParaView files are in display
 axes: x forward, y to port, z up. They are not body axes; `index.json` names this frame:
@@ -627,10 +656,11 @@ Run it from the root of the repository, with the store folder as its one argumen
     pixi run python examples/guide/boat/trim.py build/guide/kept
 
 It loads `boat.py` with the set in use of `boat.params.json`, meshes and builds the boat, and
-trims it straight ahead at 6 m/s with the yaw and the flap at 0. The trim solves the pitch and
-the rake. The propeller has no open-water record, so the trim gives the thrust that it needs.
-A second run reads the trim from the store. Last, it prints the state of the kept trim for the
-set `light`. It needs a CUDA device (the default engine).
+trims it straight ahead at 6 m/s with the yaw and the flap at 0, the body origin 0.45 m above
+calm water (the foils 0.15 m deep). The trim solves the pitch and the rake. The propeller has no
+open-water record, so the trim gives the thrust that it needs. A second run reads the trim from
+the store. Last, it prints the state of the kept trim for the set `light`. It needs a CUDA
+device (the default engine).
 
 The axes are the body axes. The script prints only words and rounded numbers.
 """
@@ -663,7 +693,7 @@ def main(folder: str) -> None:
 
     sim = hs.build(craft, hs.mesh(craft, solve, store=store), solve, store=store)
     case = hs.TrimCase({hs.flight.speed: 6.0, craft.thing("yaw").command: 0.0,
-                        craft.thing("flap").command: 0.0})
+                        craft.thing("flap").command: 0.0, hs.flight.height: 0.45})
     trim = sim.trim_problem(motion=case.motion, ties=case.ties).solve(case.pins)
     print(f"pitch {math.degrees(trim[hs.flight.pitch]):.1f} deg")
     print(f"rake_cmd {math.degrees(trim[craft.thing('rake').command]):.1f} deg")
@@ -687,8 +717,9 @@ if __name__ == "__main__":
 - The script finds `boat.py` from its own place (`Path(__file__)`), and it takes the store folder
   as its argument. So it runs from any folder.
 - `hs.mesh` makes the mesh. `hs.build` makes the simulator. Each gets the store.
-- `hs.TrimCase` pins the speed (6 m/s), the yaw command and the flap command (0 rad). The trim
-  solves the pitch and the rake command.
+- `hs.TrimCase` pins the speed (6 m/s), the yaw command, the flap command (0 rad) and the
+  height of the body origin above calm water (0.45 m: the foils at z 0.6 m are 0.15 m deep).
+  The trim solves the pitch and the rake command.
 - The propeller has no open-water record. So the trim does not solve its speed: it gives the
   thrust that the boat needs.
 - The trim solves two rows: the vertical force and the pitch moment. The free unknowns must be
@@ -699,7 +730,9 @@ if __name__ == "__main__":
   names the unknowns and the rows. Two unknowns that act the same (two flap commands with no
   tie) give `hs.RankDeficient`. The rules are in the README: [Trim and
   linearize](../README.md#trim-and-linearize).
-- The trim is in unbounded water: the height has no effect, and there is no free surface.
+- The trim has the free surface of the default `"wave"` (section 7): the image, the cut at the
+  waterline and the wave part. The struts are cut at the waterline, and the buoyancy is that of
+  the wet part.
 - `hs.status` tells if the store holds a trim of this craft, and if it is current.
 
 Run it two times, then ask the status of the kept results:
@@ -709,15 +742,15 @@ Run in a copy of `examples/guide/boat/` (GPU):
 ```console
 $ python examples/guide/boat/trim.py build/guide/kept
 the set 'heavy': no trim in the store: make it
-pitch 1.7 deg
-rake_cmd -0.4 deg
-thrust needed 2.1 N
+pitch 2.0 deg
+rake_cmd -0.3 deg
+thrust needed 3.2 N
 the set 'light': out of date (mass)
 $ python examples/guide/boat/trim.py build/guide/kept
 the set 'heavy': the store holds its trim: read it
-pitch 1.7 deg
-rake_cmd -0.4 deg
-thrust needed 2.1 N
+pitch 2.0 deg
+rake_cmd -0.3 deg
+thrust needed 3.2 N
 the set 'light': out of date (mass)
 $ hs status examples/guide/boat/boat.py --kept build/guide/kept
 examples/guide/boat/boat.py (craft file, the set 'heavy' of the params file)
@@ -752,8 +785,9 @@ Limits that you meet here (the README gives each one:
   thread count, but the last bits of a reference solve change with the thread count.
 - The store never removes a file. Remove old entries by hand.
 
-The thrust needed, 2.1 N, is the induced drag of the lattice only. The boat has no drag tables
-(`tables=None`), so the trim has no section drag, no junction drag and no pod drag (a pod is
+The thrust needed, 3.2 N, is the drag of the lattice only, with the image and the wave part of
+the free surface (section 7). The boat has no drag tables (`tables=None`), so the trim has no
+section drag, no junction drag, no strut drag at the waterline and no pod drag (a pod is
 explained in [section 12](#12-two-real-crafts)), and the pitch moment of the thrust is not in
 the trim. For a real drag and a real thrust:
 

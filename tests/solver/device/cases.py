@@ -142,7 +142,8 @@ def craft(name: str) -> tuple[hs.Craft, Mesh, Layout, FlowSettings]:
     lay = layout(made, mesh)
     settings = FlowSettings(dt_s=mesh.solve.dt_s, te_fraction=0.2,
                             wake_length_m=default_wake_length_m(lay), density_kgm3=1025.0,
-                            wake_core=1.0, free_wake_m=None)
+                            wake_core=1.0, free_wake_m=None,
+                            free_surface="none")  # the twins of stages 2 and 3 (C2, design D1)
     return made, mesh, lay, settings
 
 

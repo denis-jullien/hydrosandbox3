@@ -39,8 +39,9 @@ pytestmark = [pytest.mark.validation_slow, pytest.mark.gpu]
 def test_the_boat_of_the_tests_is_the_reference_boat_node_for_node():
     vessel, mesh = boat()
     reference = hs.reference_boat()
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                    engine="reference")
+                    engine="reference", free_surface="none")
     ours = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference")).layout
     theirs = hs.build(reference, hs.mesh(reference, plan), plan).layout
     assert ours.part_names == theirs.part_names

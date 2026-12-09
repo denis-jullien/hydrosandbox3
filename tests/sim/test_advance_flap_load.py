@@ -253,8 +253,9 @@ def _plate(gap: float, transition: str = "tripped", empty: int = 0):
     foil = hs.Foil("plate", sections=sections, flaps=(hs.Flap("flap", 0.75, limits_rad=(-0.2, 0.2)),))
     craft = hs.Craft("plate", [foil], body=BODY_PART)
     table = dataclasses.replace(make_table(hinge=0.75, airfoil=AF), ch_cl_gap=gap, ch_empty=empty)
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
     plan = hs.Solve(dt_s=0.1 / 24.0, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                    tables=(table,), transition=transition)  # type: ignore[arg-type]
+                    tables=(table,), transition=transition, free_surface="none")  # type: ignore[arg-type]
     return craft, layout(craft, hs.mesh_unchecked(craft, plan)), plan
 
 

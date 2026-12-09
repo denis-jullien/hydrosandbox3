@@ -391,26 +391,36 @@ measured.
 
 ### 9.5 Free surface
 
-- **Stage A: negative image.** The image of the rings and of the particles is summed each step.
-  `young2003` eq. 19–21 is the source for an image summed into the coefficients each step,
-  including panels that are dry or partly wet, with no re-panelling. The image limit is a depth
-  Froude number near 10 for 2-D lift (`faltinsen2005` §6.8.1), near 5 for one 3-D foil, and it
-  fails for a stabiliser behind a foil at a chord Froude number of 9 (`preprint2024` §5.2). It
-  is a first stage only.
-- **Stage B: steady wave part.** Tables of the gravity-wave part in speed and depth, as
-  `godo2023` §2.8 does for lifting-line elements with small roll and pitch; `walree1999` uses
-  the Kelvin kernel in a lattice. An attitude axis for the tables has no source. The earlier
-  kernel `fs_green.py` is the start. The corpus has no number for the error of a steady wave
-  part in unsteady motion; `walree1999` table 5.3 compares the unsteady wave term with no wave
-  term (12 % lift and 24 % drag amplitude at a chord Froude number of 3.2).
-- **Struts that pierce the surface.** The lattice of a strut ends at the instantaneous
-  waterline; the rows that are cut change, and only their blocks. A load scaled by the wetted
-  part fails for circulation (`hydrosandbox` record). The sources for the cut are `young2003`
-  (partly wet panels) and `walree1999` §4.5. Stages 2 and 3 run in unbounded water with struts
-  cut at the calm plane of the trim, so that the loads are those of the flying craft.
-- **Waves.** Orbital velocity at the collocation points and at the particles; the foil is placed
-  relative to the local wave surface (`walree1999` §4.5). The incident-wave pressure term is
-  neglected for a foil (`faltinsen2005` §6.12) and kept for pods (`brennen1982` eq. 24).
+Corrected by 19.39 (stage 5, `docs/superpowers/specs/2026-12-08-free-surface-design.md`). The
+order of the first text ("image, then wave tables, then the cut") changed: the cut comes with
+the image, because on an uncut strut the image of its dry rings falls on its wet rings. Built in
+stage 5 on both engines:
+
+- **Negative image.** The image of all vorticity about the calm plane (the bound rings, the
+  junction patch triangles and the wake rings; the wake has no particles, 19.31) in every
+  velocity sum: the matrix, the right side, the loads and the free-wake convection
+  (`young2003` eq. 19-21). The image limit is a depth Froude number near 10 for 2-D lift
+  (`faltinsen2005` §6.8.1), near 5 for one 3-D foil, and it fails for a stabiliser behind a foil
+  at a chord Froude number of 9 (`preprint2024` §5.2). Setting `free_surface="image"`.
+- **The cut at the waterline.** A strut that the plane crosses gets the wetted-span layout: the
+  same strip count, its node lines laid between the root line and the plane. A foil that the
+  plane crosses gets the zero form of `young2003` (a ring with a corner above the plane is dry)
+  and the health line of ventilation (stage 8). A dry ring has no circulation. The buoyancy,
+  the section drag and the lift factors see the wet part only. Strut spray and wave drag at the
+  waterline (`walree1999` 2.111, 2.112; `hoerner1965` chapter VII).
+- **Steady wave part.** The Kelvin-Havelock horseshoe kernel of `morch1992` from one universal
+  table for every craft, speed and attitude (no per-craft table, no attitude axis: the gap of
+  the first text is closed). Exact in the steady solve, one step of lag in the march. Setting
+  `free_surface="wave"`, the default of `hs.Solve` (decision D1). The corpus has no number for
+  the error of a steady wave part in unsteady motion; `walree1999` table 5.3 compares the
+  unsteady wave term with no wave term (12 % lift and 24 % drag amplitude at a chord Froude
+  number of 3.2). It stays a stated limit.
+- **No cut in stages 2 and 3.** The first text said that stages 2 and 3 run with struts cut at
+  the calm plane of the trim. That was not true of the code: each strut lattice ran over its full
+  span in unbounded water. Their results stay as they were with `free_surface="none"`.
+- **Waves (stage 6).** Orbital velocity at the collocation points and at the wake nodes; the foil
+  is placed relative to the local wave surface (`walree1999` §4.5). The incident-wave pressure
+  term is neglected for a foil (`faltinsen2005` §6.12) and kept for pods (`brennen1982` eq. 24).
 
 ### 9.6 Viscous effects
 
@@ -654,7 +664,7 @@ loads are rough.
 | 2 | Real-time tier in unbounded water: lattice, particle wake, loads, added mass, actuators, moving legs, steady mode, case and result records | Steady and unsteady tiers of section 13 pass their bands. The test of section 9.9 without CFD. Flow-step time of the MiniPOC recorded. A free flight with a simple controller runs with no fault (demonstration). |
 | 3 | Section tables with lift feedback; drag terms; pods | `kramer2018` lift; kitefoil lift and drag against the deep end of the tank data. |
 | 4 | Beams on foils and struts: static, staggered and iterated coupling, the fast and the full form of the deflection (section 11.1) | Analytic beam cases; the fast form against the full form; the strut data of `young2020`. |
-| 5 | Free surface: image, then wave tables; struts cut at the waterline | `walree1999` table 5.2 and tandem ratios; first CFD cases of the tandem, deep and near the surface. |
+| 5 | Free surface: the image with the cut at the waterline, then the steady wave part from one universal table (19.39) | `walree1999` table 5.2 checks the wave part against the image only (it is computed, not measured). The measured checks are M1 to M4 of the free-surface design (`wadlin1955`, the `morch1992` tandem, `day2019`, `martinezbarbera2025`); record `docs/validation/free_surface.md`. The CFD cases of the tandem wait for the CFD work (set aside 2026-12-07). |
 | 6 | Waves | Wave cases of `walree1999`. |
 | 7 | ROS adapter; MiniPOC flown by the same controller on the old plant and the new one | A stated list of expected differences (the old plant is quasi-steady, has a Green-function free surface and a wet hull). |
 | 8 | Loss of control (section 11.2): hull with slamming, foils that leave the water, strut ventilation state, tables at large incidence, the `Flight` scenario with failure events | Each model against its source data; a set of failure cases runs to the end with the range flags set. |
@@ -697,8 +707,8 @@ and plant modules of `hydrosandbox2`, DUST's hinge model, all ledgers and pins.
 | Parts that move as a whole: convergence of the iteration | Risk | Stage 2 test on the MiniPOC legs |
 | Stability of the rigid-body and flow coupling | Gap | Free release with the wake active |
 | Settled-wake trim by finite differences: cost and noise | Risk | Stage 2 |
-| Steady wave part in unsteady motion; attitude axis of the wave tables | Gap | Stage 4, CFD |
-| Strut cut at the moving waterline | Risk | Stage 4; sources `young2003`, `walree1999` §4.5 |
+| Steady wave part in unsteady motion | Gap | Stage 5 built it with one step of lag (19.39); its error has no source; CFD. The attitude axis of the wave tables is closed by the universal table of stage 5 |
+| Strut cut at the moving waterline | Risk | Built in stage 5 (19.39): the wetted-span layout of the struts and the zero form of the foils; sources `young2003`, `walree1999` §4.5 |
 | Viscous tables: quality at low Reynolds number, no validity past stall | Risk | Stage 3; 2-D RANS tables if needed |
 | Thick tier: element convergence, drag, conditioning, Kutta form | Risk | Its element study in stage 7 |
 | Ventilation from strut to foil (about 50 % lift loss, `faltinsen2005` fig. 6.60) and its scale effect; broach and re-entry | Gap | Stage 8 |
@@ -7988,3 +7998,132 @@ load (when needed).
 authority of the controller and the envelope, the free surface comes first. A foil at ride
 height runs much nearer the surface than the 3.84 chords of `wadlin1955`, where the lift slope
 already falls by about 3 % (C10).
+
+### 19.39 Stage 5, the free surface: built (2026-12-09)
+
+*What this section is.* The free-surface design
+(`docs/superpowers/specs/2026-12-08-free-surface-design.md`, approved by Denis on 2026-12-08,
+`main` eec4ed4) is built on the branch `free-surface` in 13 tasks (plan
+`docs/superpowers/plans/2026-12-08-free-surface.md`). This section holds the changes of its
+section 10 to this design, the owner rulings of 2026-12-09, the misses and the items that wait
+for Denis. The branch is not merged: it merges only on his word.
+
+**What is built.** Both engines (reference fp64, Warp fp32) have the three settings of
+`hs.Solve.free_surface` (section 9.5, corrected): `"none"` (unbounded water), `"image"` (the
+negative image and the cut at the waterline) and `"wave"` (the image, the cut and the steady wave
+part of `morch1992` from one universal table). Also built: the pose of a case (`pose=` of
+`hs.Captive` and `hs.Prescribed`), the height pin of a trim, the height column of `linearize`,
+the buoyancy of the wet loft (`newman2018` 6.16 clip), the strut spray and wave drag
+(`walree1999` 2.111, 2.112) and the health lines of the free surface (`FOIL_CUTS_SURFACE`,
+`STRUT_CUTS_SURFACE`, `SHALLOW_PART` at a quarter chord after `walree1999` chapter 4, the wave
+table lines). The record of the checks is `docs/validation/free_surface.md`.
+
+**The default is `"wave"` (decision D1, task 13).** The default of `hs.Solve.free_surface` is
+`"wave"`. So every trim, flight and captive case of a craft needs a height. In the code:
+
+- A saved solve document with no `free_surface` field reads as `"none"` (`_ABSENT` of
+  `project/document.py`), and the identity leaves out the field at `"none"`: a saved solve and a
+  kept result of before keep their flow id (carry C4; test
+  `tests/mesh/test_solve.py::test_a_solve_document_of_before_reads_as_no_free_surface_and_keeps_its_ids`).
+  The document of a solve writes `"wave"` and `"image"`; the three vessel projects
+  (`vessels/*/project/solve.json`) now say `"wave"`.
+- The checks of stages 2 and 3 in unbounded water set `"none"` with a one-line reason: the
+  validation wings (`validation/wings.py`), the test crafts of `tests/helpers.py`,
+  `tests/built_crafts.py`, `tests/trim_craft.py`, the device twins (`tests/solver/device/cases.py`,
+  carry C2) and the kept-trim tests (`tests/sim/test_kept_trim.py`, carry C2). The records of
+  stages 2 and 3 (scripts `validate_stage2a.py`, `validate_lift.py` C11, `measure_step.py`) set
+  `"none"` too.
+- The baseline (`tests/baseline/`) has the default on five crafts, with a height for each
+  (`crafts.HEIGHTS`): reference_boat, small_reference_boat and mass_on_joint 0.30 m (the coarse
+  boat of task 3), user_boat 0.45 m (the foils 0.15 m deep, as the MiniPOC), file_minipoc_gomboc
+  0.15 m (the S1 height of task 11). The heights are no source: ride heights of the tests. Cost if
+  wrong: other baseline values, no physics. The crafts with no height (`crafts.NO_HEIGHT`:
+  hard_part, tilted_propeller, file_kitefoil) set `"none"`; the saved crafts (saved_minipoc,
+  saved_kitefoil) read `"none"` from their documents (C4). The ruled change is the section of
+  2026-12-09 in `tests/baseline/rulings.md`: 1017 keys changed (reference_boat 370 with its
+  reference flight, user_boat 261, mass_on_joint 252, file_minipoc_gomboc 88,
+  small_reference_boat 46) and 23 keys added (the height pin of each trim and one more Jacobian
+  column), 0 keys gone, with the digest of each craft; no key of a craft with `"none"` changed.
+  The reference boat trim at 6 m/s and 0.30 m: pitch 1.076 to 1.724 deg, thrust needed 13.12 to
+  18.73 N, buoyancy 17.83 to 13.95 N.
+- D3: a captive and a prescribed case of the baseline with a free surface is level: its
+  incidence is the pitch `atan2(heave, surge)` of the body velocity of the case, and the case
+  gives `pose=` (`adapter.level_pitch`). Deviation from the text of D3: the captive tests of
+  `tests/validation/test_junction.py:30` and `:211` (the tee and the tip plates against
+  `hoerner1965` and the records of rule C) stay in unbounded water (`"none"` through
+  `tests/helpers.py`): their sources are in unbounded water. With `"none"` the refusal of D3
+  does not apply and a pose has no effect, so their incidence stays a heave; a rewrite with pitch
+  would lose the incidence. `tests/validation/test_trim_engines.py:117`
+  has no captive case (the heave is a column of a march) and uses `"none"` through
+  `tests/trim_craft.py`.
+- The guide (`docs/write-a-craft.md`, section 7) and the README say what a user must give: the
+  height pin of a trim, `pose=` of a case, the incidence as pitch, the wave table one time on a
+  machine. The guide boat trims at a height of 0.45 m.
+- Test time (P3, coarse table in the tests): each `"wave"` build loads the wave table again
+  (the coarse table in tests, the full table of 254 MB in use; not optimised here, a final-wave
+  item). Measured on the default baseline guard (`pytest tests/baseline -m "not cad_slow and
+  not reference_slow"`): 38.5 s before the change of the default, 61.2 s after it (the captive
+  solves and the trims of the five crafts with the wave part); `tests/sim/test_simulator.py`:
+  8.1 s before and after.
+
+**Changes of section 10 of the free-surface design.**
+
+- 9.5: corrected (the cut comes with the image; the attitude axis gap is closed by the
+  universal table; the "struts cut in stages 2 and 3" text was not true of the code).
+- Section 14, stage 5 row: the exit check is the record of M1 to M4; `walree1999` Table 5.2
+  checks the wave part against the image only; the CFD cases wait for the CFD work.
+- Section 16: the steady wave part and the strut cut are in stage 5, not stage 4.
+- Amended when built: 19.8 (height and attitude are no longer refused: a case with
+  `"image"` or `"wave"` takes them); 19.11 item 1a and 19.17 item 4 (the waterline end of a
+  strut: the wetted-span layout of design 5.3, amended by Denis, option b); 19.27 decision 5 (the
+  preconditioner: with the image, the fp64 inverse of the device steady matrix of each captive
+  case, and the image preconditioner of the march, plan ruling P8); 19.32 (the buoyancy is that of
+  the wet loft; the height pin has an effect with a free surface and "no effect" only with
+  `"none"`); 19.34 (the roll pole moves with the free surface: record B1); 19.35 ruling 9.
+- Free-surface design section 7: the cut runs before the geometry launch (ruling of task 5),
+  not after it; the text is corrected.
+
+**Owner rulings of 2026-12-09.**
+
+- S1 (gate 4 ms on `"wave"` with lift factors): MISSED. Task 11 measured 4.235 ms, task 12
+  4.247 ms (none 2.528, image 3.932, wave with coupled lift 5.348 ms) on the MiniPOC at 0.15 m.
+  Denis: "Recover time, keep results": the wave part stays as built; `"wave"` with factors at
+  4 ms or less is the target of the kernel split and fusion work after stage 5.
+- The validation record has four strict expected failures (the bands are not widened):
+  S1 above; W5 at `Fn_c` 1.6 (C_Zr +3.32 % against band 1 %: outside the range of the table at
+  any scale, b 2.13 above b_max 1.13; the crafts of the project are at `Fn_c` 2.57 to 2.94 at
+  their lowest speed; 3.2 and 6.4 pass at -0.67 % and -0.37 %); M1 at 15 fps for two points
+  (-3.43 % and -3.32 % against band 3 %; depth Froude number 1.08 near critical in a 6 ft tank,
+  cause not confirmed: `wadlin1955` found no clear effect of the critical speed on the slope).
+- W3: the wording of the free-surface design ("Kutta-Joukowski against the far-field D4") does
+  not fit the image split of the code (KJ/D4 0.08 to 0.53). The total free-surface drag against
+  `wu1953` D2+D3+D4 is 0.980 and 0.973. Denis decides the wording.
+
+**Waits for Denis** (from the ledger of the plan; each with its record):
+
+1. W5 below `Fn_c` 2.2: (b) a check-only table with a wider b axis, or (c) a wider `FULL_GRID`.
+2. The W3 wording (above).
+3. R10 (a strut with a wet span below 1e-3 of its smallest strip width is dry; no source) and
+   the switch jump of the MiniPOC front strut at the root line (0.177 N against 0.190 N at ten
+   times the switch value: the test passes with 7 % margin).
+4. A march whose dry set changes (a foil that crosses the plane) gives a solve residual line
+   (1.0e-1); a rebuild between steps on such a change is his decision.
+5. The linear model has no height state (no source gives one; line `NO_HEIGHT_STATE`); the
+   height step of 1 mm has no source.
+6. The prescribed case starts from the steady solve with `"wave"` only (P7); with `"image"` it
+   starts from rest. A prescribed `"wave"` case at U 0 raises in the seed on both engines.
+7. `hoerner1965` eq. 31 strut drag: C_Ds 0.24 holds above F_c 3; the wave-drag humps below 0.5
+   are not in the model (an under-prediction there).
+8. The near-track corner of the wave table (W2: 6 of 1000 pairs above the band, worst 1.47e-2,
+   inside `SHALLOW_PART`) is a stated limit.
+9. The Warp wave table stays on the GPU for the life of the process (254 MB): a long-lived
+   process (`hs studio`) holds it while idle, against the rule of this machine.
+10. B2: the MiniPOC trim at 3 m/s (outside its speed range) runs away into a dry front foil
+    with the height pinned at 0.15 m; it converges at 0.10 and 0.05 m.
+11. M3 (`day2019` Moth): the flap gain of the model is 1.5 times the measured gain at depth;
+    the flap-0 lift is 27 to 35 % low. A datum or set-up fault of the data is likely; not a
+    free-surface finding.
+
+**Next.** The final review of the branch and its fix wave, then the whole test tier one time on
+the final tree, then the merge on Denis's word. After stage 5: the kernel split and fusion
+(S1), then stage 4 (beams).

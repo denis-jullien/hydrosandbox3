@@ -30,7 +30,8 @@ def _viscous(folder: str, transition: Literal["tripped", "free"] = "tripped") ->
 def _boat_parts(transition: Literal["tripped", "free"] = "tripped",
                 engine: Literal["warp", "reference"] = "reference", viscous=True):
     vessel = hs.reference_boat()
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     mesh = hs.mesh(vessel, plan)
     fields = _viscous("boat", transition) if viscous else {}
     config = dataclasses.replace(plan, engine=engine, **fields)

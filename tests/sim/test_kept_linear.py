@@ -166,7 +166,8 @@ def test_the_input_of_a_command_of_two_things_comes_back_as_a_tuple(tmp_path: Pa
     actuators = [hs.FirstOrder("flaps", [port, stbd], 0.05),
                  *(a for a in boat.actuators if a.name not in ("flap_port", "flap_stbd"))]
     craft = hs.Craft("shared", list(boat.parts), body=boat.body, actuators=actuators)
-    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     sim = hs.build(craft, hs.mesh(craft, solve), solve, store=Store(tmp_path))
     pins = {hs.flight.speed: 6.0, hs.Control("flaps_cmd"): 0.0,
             craft.thing("yaw", hs.Joint).command: 0.0}

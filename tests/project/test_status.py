@@ -354,9 +354,10 @@ def test_with_no_source_the_status_says_that_nothing_can_be_kept(base, tmp_path,
 
 
 def _boat_kept() -> Subject:
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
     return Subject(hs.reference_boat(), hs.Solve(dt_s=0.005, reference_speed_ms=6.0,
                                                  speed_range_ms=(4.0, 10.0), engine="reference",
-                                                 tables="kept"))
+                                                 tables="kept", free_surface="none"))
 
 
 def _fake_table(job: hs.TableJob) -> hs.SectionTable:

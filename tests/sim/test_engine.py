@@ -31,11 +31,12 @@ FL = hs.flight
 BUILD_BOAT = (
     "vessel = hs.reference_boat()\n"
     "plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, "
-    "speed_range_ms=(4.0, 10.0))\n"
+    "speed_range_ms=(4.0, 10.0), free_surface='none')\n"
     "mesh = hs.mesh(vessel, plan)\n"
     "config = plan\n"
 )
-"""The reference boat of the tests, as code for a subprocess."""
+"""The reference boat of the tests, as code for a subprocess ("none": a check of stages 2 and 3
+in unbounded water, free-surface design D1)."""
 
 
 @cache
@@ -46,7 +47,8 @@ def _boat():
     # design 19.30 and test other things (the form of a result, the health lines, a flow past 90
     # degrees), so they keep their values (design 19.31, "Which engine runs which test"; task 7
     # of plan 2026-11-25-free-ring-wake).
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     return vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, free_wake_m=None)
 
 

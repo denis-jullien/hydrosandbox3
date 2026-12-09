@@ -495,7 +495,8 @@ def minipoc_variant_set(store: Store, tables: Mapping[str, Any]) -> dict[str, Va
     made = made_tables(store, [tables["new"]])[0]
     with_new = tuple(made if t.section == made.section else t for t in today)
     crafts = minipoc_variants(typed, store.folder or Path("."))
-    solve = cast(hs.Solve, tables["solve"]).with_(tables=None)
+    # "none": the record of stage 3 is in unbounded water (free-surface design D1).
+    solve = cast(hs.Solve, tables["solve"]).with_(tables=None, free_surface="none")
     zero = (0.0, 0.0, 0.0)
     flipped = tuple(YAW)
     return {
@@ -568,7 +569,8 @@ def kitefoil_craft(store: Store) -> tuple[hs.Craft, hs.Solve, Any]:
     """The solid kitefoil of the craft file, its solve with no tables and its layout (the cuts
     kept in `store`)."""
     loaded = hs.load(KITEFOIL_FILE, params={})
-    solve = cast(hs.Solve, loaded.solve).with_(tables=None)
+    # "none": the record of stage 3 is in unbounded water (free-surface design D1).
+    solve = cast(hs.Solve, loaded.solve).with_(tables=None, free_surface="none")
     made = hs.mesh_unchecked(loaded.craft, solve, store=store)
     return loaded.craft, solve, layout(loaded.craft, made)
 

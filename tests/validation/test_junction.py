@@ -170,7 +170,8 @@ def test_item_13_band_3_march_end_converges(shape):
 
 def _front_strut_fy(least_strips=None):
     vessel = hs.reference_boat()
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     if least_strips is not None:
         for strut in (vessel.part("front_strut", hs.Strut), vessel.part("rudder", hs.Strut)):
             plan = plan.with_part(strut.name, least_strips=least_strips)

@@ -264,7 +264,10 @@ def test_the_case_of_a_solve_is_the_case_of_its_call(boat: TrimSetup) -> None:
 def test_the_adapter_makes_a_trim_through_the_public_record(
     boat: TrimSetup, boat_solved: Solved
 ) -> None:
-    assert boat_solved.trim.case == adapter.trim_case(boat.craft, TRIMS["reference_boat"])
+    # The boat of `trim_craft` is in unbounded water ("none"): the case of the baseline with no
+    # height pin.
+    case = TRIMS["reference_boat"]._replace(height_m=None)
+    assert boat_solved.trim.case == adapter.trim_case(boat.craft, case)
 
 
 @pytest.mark.gpu

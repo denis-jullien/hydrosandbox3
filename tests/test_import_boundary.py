@@ -170,7 +170,7 @@ def test_a_build_with_the_reference_engine_does_not_import_warp():
     code = ("import sys, hydrosandbox as hs\n"
             "vessel = hs.reference_boat()\n"
             "plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, "
-            "speed_range_ms=(4.0, 10.0), engine='reference')\n"
+            "speed_range_ms=(4.0, 10.0), engine='reference', free_surface='none')\n"
             "sim = hs.build(vessel, hs.mesh(vessel, plan), plan)\n"
             "sim.captive({hs.flight.surge: 6.0})\n"
             "assert 'warp' not in sys.modules, 'warp imported'\n")

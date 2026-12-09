@@ -114,7 +114,9 @@ def _boat(lift: str | None) -> list[tuple[str, Case]]:
     import hydrosandbox as hs
 
     craft = hs.reference_boat()
-    solve = hs.Solve(dt_s=0.005, reference_speed_ms=BOAT_SPEED_MS, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=BOAT_SPEED_MS, speed_range_ms=(4.0, 10.0),
+                     free_surface="none")
     if lift is not None:
         solve = solve.with_(tables=hs.read_section_tables(ROOT / "tests" / "data" / "tables"
                                                           / "boat"), lift=lift)

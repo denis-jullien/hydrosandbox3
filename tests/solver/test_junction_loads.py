@@ -87,7 +87,8 @@ def test_joint_angle_on_the_shared_frame():
     # equal chordwise counts (3 and 3) and so equal aft corners: no patch there. The front strut
     # ends 30 mm ahead of the front foil and gets the patch.
     vessel = hs.reference_boat()
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     mesh = hs.mesh(vessel, plan)
     solved, sim = _solve(vessel, mesh, SWAY, angles={vessel.thing("yaw", hs.Joint).angle: 0.1})
     lay = sim.layout
@@ -197,7 +198,7 @@ def _pi_foil(strut_chord_m):
                             ends_on={"last": foil})
                    for name, y_m in (("port", -0.025), ("stbd", 0.025)))
     vessel = hs.Craft("pi", [foil, *struts], body=BODY_PART)
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     plan = plan.with_part(foil.name, chordwise=4, least_strips=16)
     for strut in struts:
         plan = plan.with_part(strut.name, chordwise=4, least_strips=8)

@@ -510,7 +510,8 @@ def _jointed_flap_wing():
     pitch = hs.Joint("pitch", (0.05, 0.0, 0.45), (0.0, 1.0, 0.0), limits_rad=(-0.2, 0.2))
     foil = hs.Foil("foil", sections=SEC, flaps=(FLAP,), on=pitch)
     craft = hs.Craft("small", [foil], body=BODY_PART, actuators=actuated(FLAP, pitch))
-    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     return pitch, foil, layout(craft, hs.mesh_unchecked(craft, solve))
 
 
@@ -560,9 +561,9 @@ def test_two_flaps_of_a_symmetric_craft_have_the_same_moment():
     # and 0.6 to 0.9 of the span. A chordwise segment on a spanwise edge of a flap counts half
     # on each edge, so the two values are equal to the round-off.
     craft = user_boat()
-    lay = layout(craft, hs.mesh(craft, hs.Solve(**USER_PLAN)))
+    lay = layout(craft, hs.mesh(craft, hs.Solve(**USER_PLAN, free_surface="none")))
     nu = np.array([6.0, 0.0, 0.3, 0.0, 0.0, 0.0])
-    solved = captive_solve(lay, hs.Solve(**USER_PLAN), nu, {}, largest_span_m(lay))
+    solved = captive_solve(lay, hs.Solve(**USER_PLAN, free_surface="none"), nu, {}, largest_span_m(lay))
     port, stbd = solved.loads.flap_moment_nm
     print(f"\nport {port:.9f} N m, starboard {stbd:.9f} N m")
     assert port < 0.0

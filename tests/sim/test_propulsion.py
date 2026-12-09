@@ -217,7 +217,8 @@ def test_a_propeller_on_a_joint_frame_gives_a_build_note():
     boat = propelled_boat()
     prop = dataclasses.replace(boat.part("prop", hs.Propeller), on=boat.thing("rake", hs.Joint))
     vessel = with_parts(boat, name="prop_on_rake", prop=prop)
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
     notes = [line for line in sim._build_health if line.startswith("propeller ")]
     print("\n" + "\n".join(notes))

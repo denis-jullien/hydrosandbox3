@@ -309,9 +309,13 @@ Builder names where marked; the rest is decided here.
   mirror of each point in NumPy, the cut geometry, the wave part by direct table reads. The inverse
   cache key takes the pose (in a free flight it already misses at each step).
 - Warp (fp32, one captured graph): four more floats in the pinned inputs (z0 and n), as the gust
-  values (`dev/geometry.py:238-253`, `:299-303`). One kernel after the geometry makes the depth,
-  the cut and the mirror of each point (collocation points, middles, active wake nodes). The
-  velocity launches run again on the mirrored points, adding into the same outputs. The wave part
+  values (`dev/geometry.py:238-253`, `:299-303`). The cut runs first, BEFORE the geometry
+  launch (`surface.launch_cut` before `geometry.launch_geometry`; ruling of task 5): it lays out
+  the rest points of each crossed strut from the plane of its rigid group, so the geometry launch
+  moves the laid-out points, one layout for each step (rulings R4 and R5 of task 2 follow from
+  this order). One kernel after the geometry (`surface.launch_mirror`) makes the depth and the
+  mirror of each point (collocation points, middles, active wake nodes). The velocity launches
+  run again on the mirrored points, adding into the same outputs. The wave part
   is one gather of table reads per (receiver, source) pair plus a sum: (224 + 466) x 224 pairs on
   the MiniPOC (ESTIMATE, about 0.15 M pairs). No allocation in the graph: every new array is sized
   at build.

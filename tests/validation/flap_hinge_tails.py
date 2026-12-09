@@ -274,11 +274,12 @@ def craft(tail: Tail, tables: tuple[hs.SectionTable, ...] | Literal["kept"] | No
     aspect = width * CHORDWISE / chord * (1.0 + 1e-9)
     part = hs.PartMesh(chordwise=CHORDWISE, max_ring_aspect=aspect, least_strips=1)
     speed = tail.speed_ms
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
     solve = hs.Solve(dt_s=chord / (CHORDWISE * speed), reference_speed_ms=speed,
                      speed_range_ms=(speed * (1.0 - 1e-6), speed * (1.0 + 1e-6)),
                      parts={"tail": part}, density_kgm3=DENSITY_KGM3,
                      viscosity_m2s=tail.viscosity_m2s, transition="tripped", tables=tables,
-                     engine="reference")
+                     engine="reference", free_surface="none")
     return body, solve
 
 

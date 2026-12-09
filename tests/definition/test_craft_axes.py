@@ -396,8 +396,9 @@ def hard_part_in_z_up() -> tuple[hs.Craft, hs.Solve]:
     body = hs.Body(BODY_PART.mass_kg, zup(BODY_PART.cg_m),
                    inertia_cg_kgm2=zup_matrix(BODY_PART.inertia_cg_kgm2))
     craft = hs.Craft("hard_part", [wing, mast], body=body, axes=Z_UP)
+    # "none": as `hard_part` of the baseline (`crafts.NO_HEIGHT`).
     return craft, record.adapter.plan_for(craft, dt_s=0.005, reference_speed_ms=6.0,
-                                          speed_range_ms=(4.0, 10.0))
+                                          speed_range_ms=(4.0, 10.0)).with_(free_surface="none")
 
 
 def _stored(values: dict[str, record.Value]) -> dict[str, object]:
@@ -484,8 +485,9 @@ def jointed(name: str, axes: hs.Axes = hs.Axes.BODY, v: Callable[[Vec], Vec] = b
     actuators.append(hs.FirstOrder("prop", prop, 0.1))
     craft = hs.Craft(name, [front, mast, elevator, pod, prop, battery, radar, down], body=body,
                      axes=axes, actuators=actuators)
+    # "none": a check of the axes of the file in unbounded water (free-surface design D1).
     return craft, record.adapter.plan_for(craft, dt_s=0.005, reference_speed_ms=6.0,
-                                          speed_range_ms=(4.0, 10.0))
+                                          speed_range_ms=(4.0, 10.0)).with_(free_surface="none")
 
 
 JOINTED = {

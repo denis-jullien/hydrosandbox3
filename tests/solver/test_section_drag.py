@@ -40,8 +40,9 @@ def _plate():
     vessel = hs.Craft("plate", [foil], body=BODY_PART)
     aspect = (1.0 / 10) / (CHORD_M / 4) * (1.0 + 1e-9)
     part_plan = hs.PartMesh(chordwise=4, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
     plan = hs.Solve(dt_s=CHORD_M / (4 * 6.0), reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                    parts={"plate": part_plan})
+                    parts={"plate": part_plan}, free_surface="none")
     return vessel, layout(vessel, hs.mesh_unchecked(vessel, plan))
 
 
@@ -49,7 +50,7 @@ def _with_tables(*tables: hs.SectionTable) -> hs.Solve:
     """The solve of `_plate` with the section tables `tables`: what `strip_tables` and
     `captive_solve` read of it (the transition, the viscosity, the core and the density)."""
     return hs.Solve(dt_s=CHORD_M / 24.0, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                    tables=tables)
+                    tables=tables, free_surface="none")
 
 
 def _table(cd=None):
@@ -181,7 +182,7 @@ def test_the_gust_is_in_the_onset_of_a_strip():
 @pytest.fixture(scope="module")
 def boat():
     vessel = hs.reference_boat()
-    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     mesh = hs.mesh(vessel, plan)
     plain = hs.build(vessel, mesh, dataclasses.replace(mesh.solve, engine="reference"))
     with_tables = hs.build(vessel, mesh, dataclasses.replace(

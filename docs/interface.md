@@ -278,12 +278,13 @@ and `hs.write_params`).
   - `property sha256: str`
   - `def foil(self, name: str, solid: str, *, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, inset_m: tuple[float, float] | None = None) -> Foil`
   - `def strut(self, name: str, solid: str, *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, inset_m: tuple[float, float] | None = None) -> Strut`
-- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, free_surface: Literal['none', 'image', 'wave'] = 'none', wave_table: str | None = None, wave_min_speed_ms: float | None = None, tables: tuple[SectionTable, ...] | Literal['kept'] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, lift: Literal['lattice', 'factors', 'coupled'] = 'factors', lift_passes: int = 2, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cuts: Literal['tolerance', 'lattice'] = 'tolerance', solid_tolerance: float = 0.01, declared_at: str = <factory>)`
+- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, free_surface: Literal['none', 'image', 'wave'] = 'wave', wave_table: str | None = None, wave_min_speed_ms: float | None = None, tables: tuple[SectionTable, ...] | Literal['kept'] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, lift: Literal['lattice', 'factors', 'coupled'] = 'factors', lift_passes: int = 2, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cuts: Literal['tolerance', 'lattice'] = 'tolerance', solid_tolerance: float = 0.01, declared_at: str = <factory>)`
   - `property sampling: Sampling`
   - `def with_(self, **fields: Any) -> Solve`
   - `property mesh_id: str`
   - `property flow_id: str`
   - `property viscous_id: str`
+  - `property wave_table_key: str`
   - `def part(self, craft: Craft, name: str, *, store: Store | None = None) -> PartMesh`
   - `def with_part(self, name: str, *, chordwise: int | None = None, max_ring_aspect: float | None = None, tip_inset: float | None = None, least_strips: int | None = None) -> Solve`
 - `class SourceFile(path: str, sha256: str, declared_at: str = <factory>)`

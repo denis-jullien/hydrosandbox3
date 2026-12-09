@@ -52,7 +52,9 @@ def boat(elevator_dy_m: float = 0.0, strips: int = 1) -> tuple[hs.Craft, hs.Mesh
                                section.le_m[2])) for section in part.sections)
             moved[name] = dataclasses.replace(part, sections=sections)
         craft = with_parts(reference, **moved)
-    solve = hs.Solve(dt_s=DT_S, reference_speed_ms=SPEED_MS, speed_range_ms=SPEED_RANGE_MS)
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
+    solve = hs.Solve(dt_s=DT_S, reference_speed_ms=SPEED_MS, speed_range_ms=SPEED_RANGE_MS,
+                     free_surface="none")
     for part in craft.lifting_parts():
         rule = solve.part(craft, part.name)
         solve = solve.with_part(part.name, least_strips=strips * rule.least_strips)

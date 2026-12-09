@@ -4,6 +4,7 @@
  "dt_s": 0.005,
  "engine": "warp",
  "format": 1,
+ "free_surface": "wave",
  "free_wake_m": 0.0,
  "parts": null,
  "reference_speed_ms": 10.28888888888889,

@@ -189,7 +189,8 @@ def _solve(
 ) -> Solve:
     """The solve settings of a wing: `max_ring_aspect` is the strip width `width_m` (along the
     leading edge) over the mean ring chord of the part; `step_chord_m` is the chord `c` of
-    `dt_s = c / (N U)`."""
+    `dt_s = c / (N U)`. `free_surface` is "none": the sources of the checks of these wings are
+    in unbounded water (free-surface design D1)."""
     aspect = width_m * chordwise / wing.shape.mean_chord_m * (1.0 + _ASPECT_MARGIN)
     part_mesh = PartMesh(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=tip_inset,
                          least_strips=least_strips)
@@ -198,6 +199,7 @@ def _solve(
         reference_speed_ms=speed_ms,
         speed_range_ms=(speed_ms * (1.0 - _SPEED_SPREAD), speed_ms * (1.0 + _SPEED_SPREAD)),
         parts={"wing": part_mesh},
+        free_surface="none",
     )
 
 

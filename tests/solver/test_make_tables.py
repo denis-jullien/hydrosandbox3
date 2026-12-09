@@ -119,8 +119,9 @@ def test_the_maker_makes_the_rounded_jobs_of_the_frozen_minipoc_and_the_build_ta
 
 def test_the_command_of_a_refusal_makes_the_tables_and_the_build_then_takes_them(tmp_path):
     craft = hs.reference_boat()
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
     solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                     engine="reference", tables="kept")
+                     engine="reference", tables="kept", free_surface="none")
     mesh = hs.mesh(craft, solve)
     with pytest.raises(hs.MissingKeys) as error:
         hs.build(craft, mesh, solve, store=Store(tmp_path))

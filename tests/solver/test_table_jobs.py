@@ -70,12 +70,13 @@ def folder(tmp_path):
 
 def _boat():
     craft = hs.reference_boat()
+    # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
     return craft, hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
-                           engine="reference")
+                           engine="reference", free_surface="none")
 
 
 def _user():
-    return user_boat(), hs.Solve(**USER_PLAN)
+    return user_boat(), hs.Solve(**USER_PLAN, free_surface="none")
 
 
 CRAFTS = {
