@@ -300,7 +300,7 @@ def test_whole_foil_dry_on_warp(gpu):
     device = _engine().march(np.tile(nu, (5, 1)), [{}] * 5, poses=[pose] * 5)
     assert len(device.time_s) == 5
     line = FOIL_CUTS_SURFACE.format(names="elevator_port, elevator_stbd")
-    assert all(f"step {n}: {line}" in device.health for n in range(5))
+    assert f"steps 0 to 4: {line}" in device.health  # one line for the run (final wave, item 8)
     assert without_device_lines(device.health) == reference.health
     elevators = [lay.part_names.index(name) for name in ("elevator_port", "elevator_stbd")]
     assert np.all(device.part_wrench[:, elevators] == 0.0)

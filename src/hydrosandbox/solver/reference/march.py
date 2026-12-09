@@ -19,6 +19,7 @@ from hydrosandbox._site import caller_site
 from hydrosandbox.handles import Signal
 from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Geometry, Layout, read_only
+from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE, SHALLOW_PART, STRUT_CUTS_SURFACE
 from hydrosandbox.solver.reference.drag import strip_drag_moments
 from hydrosandbox.solver.reference.loads import strip_moments
 from hydrosandbox.solver.reference.step import (
@@ -30,7 +31,7 @@ from hydrosandbox.solver.reference.step import (
     step,
 )
 from hydrosandbox.solver.reference.waves import line_kind, run_line
-from hydrosandbox.solver.surface import Pose
+from hydrosandbox.solver.surface import WAKE_ON_PLANE, Pose
 
 
 @dataclass(frozen=True, eq=False)
@@ -132,34 +133,70 @@ def _checked(inputs: MarchInput, site: str) -> NDArray[np.float64]:
     return nu
 
 
+_NAMED_LINES = (SHALLOW_PART, FOIL_CUTS_SURFACE, STRUT_CUTS_SURFACE)
+"""The lines of the cut with part names (`reference.cut`): the kind of such a line in a run is
+its whole text, so a step with other names starts another run."""
+
+_PLANE_HEAD, _, _PLANE_TAIL = WAKE_ON_PLANE.partition("{count}")
+
+
+def _run_kind(text: str) -> tuple[str, str, int | None] | None:
+    """The family (`"wave"`, `"cut"` or `"plane"`), the kind and the count of a line that
+    `health_lines` groups into runs, or None for another text. The wave part: `waves.line_kind`.
+    A line of the cut with names (`_NAMED_LINES`): its whole text, no count. `WAKE_ON_PLANE`:
+    the text after the count, and the count."""
+    wave = line_kind(text)
+    if wave is not None:
+        return "wave", wave[0], wave[1]
+    for template in _NAMED_LINES:
+        head, _, tail = template.partition("{names}")
+        if len(text) > len(head) + len(tail) and text.startswith(head) and text.endswith(tail):
+            return "cut", text, None
+    if text.startswith(_PLANE_HEAD) and text.endswith(_PLANE_TAIL):
+        count = text[len(_PLANE_HEAD): len(text) - len(_PLANE_TAIL)]
+        if count.isdigit():
+            return "plane", _PLANE_TAIL, int(count)
+    return None
+
+
 @dataclass
 class _Run:
-    """A run of consecutive steps with a line of the wave part of one kind (`health_lines`):
-    the first and the last step, the kind and the largest count of one step (`waves.line_kind`).
-    """
+    """A run of consecutive steps with a line of one family and kind (`_run_kind`): the first
+    and the last step, the family, the kind and the largest count of one step."""
 
     first: int
     last: int
+    family: str
     kind: str
     count: int | None
 
     def line(self) -> str:
         steps = self.last - self.first + 1
-        return f"{_steps(self.first, self.last)}: {run_line(self.kind, self.count, steps)}"
+        if self.family == "wave":
+            text = run_line(self.kind, self.count, steps)
+        elif self.family == "plane":
+            text = f"{_PLANE_HEAD}{'' if steps == 1 else 'up to '}{self.count}{self.kind}"
+        else:
+            text = self.kind
+        return f"{_steps(self.first, self.last)}: {text}"
 
 
 def health_lines(health: Sequence[tuple[int, str]]) -> tuple[str, ...]:
     """The health lines of a march from the `(step, text)` pairs in step order (both engines:
     `solver.device.step.DeviceEngine.march` uses this function too). Consecutive steps with the text
     `NO_FORWARD_MOTION` (with no other line between them) give one line: `"steps <first> to
-    <last>: ..."`. Consecutive steps with a line of the wave part of the same kind (the depth
-    floor, the clamped reads, the low speed: `waves.line_kind`) give one line in the same form,
-    at the place of its first step, with the largest count of one step (`waves.run_line`); a
-    line of the wave part does not stop a run of `NO_FORWARD_MOTION`. Another text gives `"step
-    <n>: <text>"`."""
+    <last>: ..."`. Consecutive steps with a line of the same kind give one line in the same form,
+    at the place of its first step (`_run_kind`): a line of the wave part (the depth floor, the
+    clamped reads, the low speed: `waves.line_kind`, with the largest count of one step,
+    `waves.run_line`), a line of the cut with part names (`SHALLOW_PART`, `FOIL_CUTS_SURFACE`,
+    `STRUT_CUTS_SURFACE`: the same names) and `WAKE_ON_PLANE` (with `"up to <count>"`, the
+    largest count of one step, for a run of more than one step). Such a line does not stop a
+    run of `NO_FORWARD_MOTION`. Another text gives `"step <n>: <text>"`. The largest count of
+    one step has no source (fix round 1 of task 10); the cost if wrong: the line shows the worst
+    single step, not the sum over the run."""
     lines: list[str | _Run] = []
     run: list[int] = []
-    waves: dict[str, _Run] = {}
+    runs: dict[tuple[str, str], _Run] = {}
 
     def close() -> None:
         if run:
@@ -167,19 +204,19 @@ def health_lines(health: Sequence[tuple[int, str]]) -> tuple[str, ...]:
             run.clear()
 
     for number, text in health:
-        wave = line_kind(text)
-        if wave is not None:
+        grouped = _run_kind(text)
+        if grouped is not None:
             if run and number > run[-1] + 1:
                 close()                                    # the run stopped before this step
-            kind, count = wave
-            open_run = waves.get(kind)
+            family, kind, count = grouped
+            open_run = runs.get((family, kind))
             if open_run is not None and number == open_run.last + 1:
                 open_run.last = number
                 if count is not None and open_run.count is not None:
                     open_run.count = max(open_run.count, count)
             else:
-                waves[kind] = _Run(number, number, kind, count)
-                lines.append(waves[kind])
+                runs[(family, kind)] = _Run(number, number, family, kind, count)
+                lines.append(runs[(family, kind)])
             continue
         if text == NO_FORWARD_MOTION and (not run or number == run[-1] + 1):
             run.append(number)
@@ -210,8 +247,9 @@ def march(
 
     The health texts of each step get the step number of the state (`steps_done` before the
     step): `"step <n>: <text>"`. Consecutive steps with no forward motion give one line `"steps
-    <first> to <last>: no forward motion, no wake shed"`; the lines of each march are made from
-    its own steps. A step with a fault (`step.StepFault`): the march stops, returns the steps
+    <first> to <last>: no forward motion, no wake shed"`; the lines of the wave part, of the cut
+    and of the plane are grouped into runs in the same form (`health_lines`); the lines of each
+    march are made from its own steps. A step with a fault (`step.StepFault`): the march stops, returns the steps
     before it, and `health` gets the texts of that step, the fault text last (`"step <n>: fault,
     ..."`). The state is then the state after the last step done.
 

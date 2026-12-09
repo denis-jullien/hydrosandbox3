@@ -27,8 +27,16 @@ from hydrosandbox.solver.reference.cut import (
 )
 from hydrosandbox.solver.reference.drag import section_drag
 from hydrosandbox.solver.reference.kernels import induced_velocity, segment_velocity
-from hydrosandbox.solver.reference.step import FlowSettings, FlowState, StepFault, StepInput, step
-from hydrosandbox.solver.surface import depth, pose_of
+from hydrosandbox.solver.reference.march import MarchInput, health_lines, march
+from hydrosandbox.solver.reference.step import (
+    NO_FORWARD_MOTION,
+    FlowSettings,
+    FlowState,
+    StepFault,
+    StepInput,
+    step,
+)
+from hydrosandbox.solver.surface import WAKE_ON_PLANE, depth, pose_of
 
 NU = np.array([6.0, 0.3, 0.0, 0.0, 0.0, 0.0])
 """Level, with a sway (a leeway of about 3 degrees) for a strut side force (decision D3: no
@@ -316,6 +324,37 @@ def test_whole_foil_above_the_plane_is_dry_and_goes_on(minipoc):
         assert np.all(out.gamma[made.dry] == 0.0)
         assert np.all(np.isfinite(out.loads.part_wrench))
     assert state.steps_done == 5
+    # The march gives the line of the 5 steps one time (final fix wave, item 8).
+    run = march(lay, MarchInput(np.tile(NU, (5, 1)), ({},) * 5, None, (pose,) * 5), settings)
+    assert [text for text in run.health if "cuts the surface" in text] == [
+        f"steps 0 to 4: {line}"]
+
+
+def test_cut_and_plane_lines_of_one_kind_give_one_line_for_a_run():
+    # Final fix wave, item 8: SHALLOW_PART, FOIL_CUTS_SURFACE, STRUT_CUTS_SURFACE and
+    # WAKE_ON_PLANE are grouped into runs of consecutive steps, as the lines of the wave part.
+    # The kind of a line with names is its whole text (other names: another run); the plane
+    # line has a count ("up to N" for a run of more than one step). They do not stop a run of
+    # NO_FORWARD_MOTION.
+    foil = FOIL_CUTS_SURFACE.format(names="elevator")
+    other = FOIL_CUTS_SURFACE.format(names="elevator, front_foil")
+    shallow = SHALLOW_PART.format(names="front_foil")
+    strut = STRUT_CUTS_SURFACE.format(names="rudder")
+    plane = WAKE_ON_PLANE.format
+    health = [(2, foil), (2, shallow), (2, plane(count=3)), (2, NO_FORWARD_MOTION),
+              (3, foil), (3, shallow), (3, plane(count=7)), (3, NO_FORWARD_MOTION),
+              (4, other), (4, shallow), (4, strut), (4, NO_FORWARD_MOTION),
+              (6, foil), (6, plane(count=1))]
+    assert health_lines(health) == (
+        f"steps 2 to 3: {foil}",
+        f"steps 2 to 4: {shallow}",
+        "steps 2 to 3: " + plane(count="up to 7"),
+        f"step 4: {other}",
+        f"step 4: {strut}",
+        f"steps 2 to 4: {NO_FORWARD_MOTION}",
+        f"step 6: {foil}",
+        "step 6: " + plane(count=1),
+    )
 
 
 def test_a_foil_crossed_at_a_roll_takes_the_zero_form(minipoc):

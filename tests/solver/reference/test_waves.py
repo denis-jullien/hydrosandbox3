@@ -291,7 +291,7 @@ def test_the_seed_of_a_wave_march_keeps_its_lines(wing_sims):
     result = wing_sims["wave"].prescribed(hs.Prescribed(_level(), duration_s=0.01, pose=pose))
     shallow = SHALLOW_PART.format(names="wing")
     assert result.health[0] == SEED_LINE.format(line=shallow)
-    assert "step 0: " + shallow in result.health
+    assert "steps 0 to 2: " + shallow in result.health  # one line for the run (item 8)
 
 
 # 3. Health: low speed, depth floor
