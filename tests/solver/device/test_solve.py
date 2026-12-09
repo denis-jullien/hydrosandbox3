@@ -133,6 +133,34 @@ def test_the_group_inverse_is_block_diagonal_and_inverts_each_block():
                            np.eye(own.sum()), atol=1e-10)
 
 
+def test_a_group_block_that_cannot_be_inverted_is_the_identity(monkeypatch):
+    # Final fix wave, item 5: a block of the group inverse that `numpy.linalg.inv` refuses, or
+    # whose inverse is not finite in fp32, is the identity (as the captive inverse); the other
+    # blocks keep their bits. Group 1 of the MiniPOC gets a value that is not a number.
+    from hydrosandbox.solver.device import solve
+
+    lay, settings = layout_and_settings("minipoc")
+    want = group_inverse(lay, settings, 6.0)
+    real = solve.assemble
+    groups = [np.flatnonzero(lay.ring_group == g) for g in range(len(lay.group_frames))]
+
+    def broken(*args, **kwargs):
+        matrix = real(*args, **kwargs)
+        matrix[groups[1][0], groups[1][0]] = np.nan
+        return matrix
+
+    monkeypatch.setattr(solve, "assemble", broken)
+    found = group_inverse(lay, settings, 6.0)
+    assert np.array_equal(found[np.ix_(groups[1], groups[1])], np.eye(len(groups[1])))
+    for g in (0, 2):
+        own = groups[g]
+        assert np.array_equal(found[np.ix_(own, own)], want[np.ix_(own, own)])
+    assert solve.finite_inverse(np.zeros((2, 2))) is None
+    assert solve.finite_inverse(np.diag([1e-300, 1.0])) is None     # 1e300 is not an fp32
+    made = solve.finite_inverse(np.diag([2.0, 4.0]))
+    assert made is not None and np.array_equal(made, np.diag([0.5, 0.25]))
+
+
 def test_the_group_inverse_of_one_group_is_the_inverse_of_the_matrix():
     lay, settings = layout_and_settings("t_ahead_4412")
     assert len(lay.group_frames) == 1

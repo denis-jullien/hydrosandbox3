@@ -100,7 +100,12 @@ def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
     it, 1.25e-5 with the inverse of unbounded water). It is not made again when the dry set
     changes in a march: a stated limit (`step` module docstring; 1.5e-2 to 1.0e-1 when a foil
     crosses the plane, with the residual line). With no pose `angles` must be None: the result
-    is that of the build, bit for bit."""
+    is that of the build, bit for bit.
+
+    A block that `finite_inverse` cannot make (a matrix that is not finite or is singular, or an
+    inverse that is not finite in fp32) is the identity: no raise at build or in a march step,
+    and the residual line of the step says how far the solve is (final fix wave of stage 5,
+    item 5; the fall-back of `step._case_inverse`, no source)."""
     if pose is None and angles is not None:
         raise ValueError("group_inverse: angles are read only with a pose")
     nu = np.array([speed_ms, 0.0, 0.0, 0.0, 0.0, 0.0])
@@ -121,8 +126,29 @@ def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
     inverse = np.zeros_like(matrix)
     for group in range(len(layout.group_frames)):
         own = np.flatnonzero(layout.ring_group == group)
-        inverse[np.ix_(own, own)] = np.linalg.inv(matrix[np.ix_(own, own)])
+        block = finite_inverse(matrix[np.ix_(own, own)])
+        inverse[np.ix_(own, own)] = np.eye(len(own)) if block is None else block
     return inverse
+
+
+def finite_inverse(matrix: NDArray[np.float64]) -> NDArray[np.float64] | None:
+    """The fp64 inverse of `matrix` (`numpy.linalg.inv`), or None when the matrix is not finite,
+    when `numpy.linalg.inv` refuses it, or when the inverse is not finite after a cast to fp32.
+    The fall-back of the caller is the identity (`group_inverse` for a block,
+    `step._case_inverse` for a captive case). No source: with the identity the solve of that
+    block is not preconditioned, and the residual line (`step.RESIDUAL_LINE`) says how far the
+    solve is. Cost if wrong: the loads of a step with such a block are those of a solve that did
+    not converge, and only the health line says so; a march step never raises for it."""
+    values = np.asarray(matrix, dtype=np.float64)
+    if not np.all(np.isfinite(values)):
+        return None
+    try:
+        inverse = np.linalg.inv(values)
+    except np.linalg.LinAlgError:
+        return None
+    with np.errstate(over="ignore"):   # an fp32 overflow is the test below
+        cast = inverse.astype(np.float32)
+    return inverse if np.all(np.isfinite(cast)) else None
 
 
 def steady_inverse(layout: Layout, settings: FlowSettings, length_m: float

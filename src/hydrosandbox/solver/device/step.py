@@ -76,8 +76,12 @@ The preconditioner of the solve with the image (plan ruling P8 of stage 5): the 
 of a state with no preconditioner (a new state, or a state made from a host form that has
 none; a host form keeps the preconditioner of its state) makes
 `solve.group_inverse` at the angles and the pose of that step (with the image and the cut), on
-the host in fp64; the state keeps it (`DeviceState.preconditioner`, a copy keeps the same one)
-and the engine puts it in the solver when the step of another state ran last. A stated limit
+the host in fp64; the state keeps it after that step when the step has no fault
+(`DeviceState.preconditioner`, a copy keeps the same one), and the engine puts it in the solver
+when the step of another state ran last. A group block that cannot be inverted (singular, not
+finite, or not finite in fp32: `solve.finite_inverse`) is the identity, as in the inverse of a
+captive case: a march step never raises for it, and `RESIDUAL_LINE` says how far the solve is
+(final fix wave of stage 5, item 5; no source). A stated limit
 (controller ruling (c) of 2026-12-09): the engine does not make it again when the dry set of the
 cut changes in a march (a foil that crosses the plane). The solve can then leave `RESIDUAL_BAND`
 (measured: 1.5e-2 to 1.0e-1 when a foil crosses), and the step gives `RESIDUAL_LINE` and finite
@@ -219,6 +223,7 @@ from hydrosandbox.solver.device.lift import (
 from hydrosandbox.solver.device.loads import launch_flap_moments, launch_loads, step_loads
 from hydrosandbox.solver.device.segments import wake_segments
 from hydrosandbox.solver.device.solve import (
+    finite_inverse,
     group_inverse,
     launch_solve,
     make_solver,
@@ -450,8 +455,10 @@ class DevicePending:
     no input was written and no graph was launched. Else None, and the other fields are what
     `finish` needs: the state, the time of the step (`steps_done * dt_s` before the step), True
     for a forward speed (`nu[0] > 0`), a copy of the angles and their poses (from
-    `write_inputs`), and with the wave part the line of the low speed (`write_wave_frame`) or
-    None."""
+    `write_inputs`), with the wave part the line of the low speed (`write_wave_frame`) or
+    None, and with the image the preconditioner that this step made for a state with none
+    (`DeviceEngine._precondition`; `finish` gives it to the state after a step with no fault)
+    or None."""
 
     state: DeviceState
     time_s: float
@@ -460,6 +467,7 @@ class DevicePending:
     poses: Poses | None
     fault: DeviceStepFault | None
     wave_low: str | None = None
+    preconditioner: NDArray[np.float32] | None = None
 
 
 @dataclass(frozen=True)
@@ -551,19 +559,12 @@ class DeviceCaptive:
 
 def _case_inverse(matrix: NDArray[Any]) -> NDArray[np.float32]:
     """The preconditioner of a captive case with the image (`DeviceEngine.captive`): the
-    inverse of `matrix` (R, R) in fp64, cast to fp32; the identity when the matrix is not finite,
-    when `numpy.linalg.inv` refuses it, or when the inverse is not finite after the cast to fp32
-    (no source: then the residual line says how far the solve is)."""
-    values = np.asarray(matrix, dtype=np.float64)
-    if np.all(np.isfinite(values)):
-        try:
-            with np.errstate(over="ignore"):   # an fp32 overflow is the test below
-                inverse = np.linalg.inv(values).astype(np.float32)
-        except np.linalg.LinAlgError:
-            inverse = None
-        if inverse is not None and np.all(np.isfinite(inverse)):
-            return inverse
-    return np.eye(len(values), dtype=np.float32)
+    inverse of `matrix` (R, R) in fp64, cast to fp32; the identity when `solve.finite_inverse`
+    cannot make it (no source: then the residual line says how far the solve is)."""
+    inverse = finite_inverse(matrix)
+    if inverse is None:
+        return np.eye(len(matrix), dtype=np.float32)
+    return inverse.astype(np.float32)
 
 
 def _fields(corners: NDArray[Any], gamma: NDArray[Any], wake_corners: NDArray[Any],
@@ -992,7 +993,8 @@ class DeviceEngine:
 
         `pose`: the pose of the step against calm water (module docstring); needed with the
         image (else `ValueError`), not read with `"none"`. With the image, the first step of a
-        state with no preconditioner makes it at this pose (plan ruling P8)."""
+        state with no preconditioner makes it at this pose (plan ruling P8); the state keeps it
+        when `finish` gives a step with no fault."""
         self._no_pending("start")
         surface = self._surface_values(pose, "DeviceEngine.start")
         time_s = state.steps_done * self._settings.dt_s
@@ -1008,10 +1010,10 @@ class DeviceEngine:
             poses = write_inputs(self._inputs, self._layout, values, angles, state.last_angles,
                                  self._settings, time_s, state.steps_done == 0, gust=gust,
                                  shift_m=shift_m, last_poses=state.last_poses, surface=surface)
-            wave_low = None
+            wave_low, made = None, None
             if pose is not None and self._cut is not None:
                 write_cut_plane(self._cut, poses[0], poses[1], pose)
-                self._precondition(state, angles, pose)
+                made = self._precondition(state, angles, pose)
                 if self._wave is not None:
                     wave_low = write_wave_frame(self._wave, pose, values)
             self._load(state)
@@ -1020,7 +1022,7 @@ class DeviceEngine:
             else:
                 wp.capture_launch(self._graph)
             pending = DevicePending(state, time_s, bool(values.reshape(6)[0] > 0.0),
-                                    dict(angles), poses, None, wave_low)
+                                    dict(angles), poses, None, wave_low, made)
         self._pending = pending
         return pending
 
@@ -1060,6 +1062,8 @@ class DeviceEngine:
         if fault:
             return DeviceStepFault(time_s, health)
         state.steps_done += 1
+        if pending.preconditioner is not None:
+            state.preconditioner = pending.preconditioner
         state.no_wake_said = state.no_wake_said or no_wake
         state.last_angles = pending.angles
         state.last_poses = pending.poses
@@ -1085,18 +1089,24 @@ class DeviceEngine:
         )
 
     def _precondition(self, state: DeviceState, angles: Mapping[Signal, float], pose: Pose
-                      ) -> None:
-        """Plan ruling P8 (module docstring): a state with no preconditioner gets
-        `solve.group_inverse` at `angles` and `pose` (on the host, fp64, cast to fp32); the
-        solver gets the preconditioner of `state` when it holds another one (a copy to the
-        device before the launch of the graph, which reads the same array)."""
-        if state.preconditioner is None:
+                      ) -> NDArray[np.float32] | None:
+        """Plan ruling P8 (module docstring): for a state with no preconditioner, make
+        `solve.group_inverse` at `angles` and `pose` (on the host, fp64, cast to fp32; a block
+        that cannot be inverted is the identity) and give it: `finish` keeps it in the state
+        only after a step with no fault (a step with a fault changes nothing of the state; the
+        next step makes it again). The solver gets the preconditioner of the step when it holds
+        another one (a copy to the device before the launch of the graph, which reads the same
+        array). None when the state has its preconditioner."""
+        made = None
+        wanted = state.preconditioner
+        if wanted is None:
             inverse = group_inverse(self._layout, self._settings, self._reference_speed,
                                     angles=angles, pose=pose)
-            state.preconditioner = read_only(inverse.astype(np.float32), np.float32)
-        if self._preconditioner is not state.preconditioner:
-            self._solver.preconditioner.assign(state.preconditioner)
-            self._preconditioner = state.preconditioner
+            made = wanted = read_only(inverse.astype(np.float32), np.float32)
+        if self._preconditioner is not wanted:
+            self._solver.preconditioner.assign(wanted)
+            self._preconditioner = wanted
+        return made
 
     def _wave_lines(self, out: NDArray[np.float64], offset: int, low: str | None
                     ) -> tuple[str, ...]:

@@ -71,7 +71,7 @@ from hydrosandbox.solver.device.arrays import device_layout, vec3s
 from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
 from hydrosandbox.solver.device.geometry import _poses as geometry_poses  # pyright: ignore[reportPrivateUsage]
 from hydrosandbox.solver.device.solve import ITERATIONS
-from hydrosandbox.solver.device.step import DeviceEngine, DeviceStepOutput
+from hydrosandbox.solver.device.step import RESIDUAL_LINE, DeviceEngine, DeviceStepOutput
 from hydrosandbox.solver.device.surface import cut_arrays, cut_values, launch_cut, write_cut_plane
 from hydrosandbox.solver.drag_tables import strip_tables
 from hydrosandbox.solver.layout import Layout
@@ -605,8 +605,11 @@ def test_a_march_that_crosses_the_plane_gives_the_residual_line(gpu):
           f"{device.residual.max():.1e}, {len(lines)} residual lines, first {lines[:1]}")
     assert len(device.time_s) == CROSS_STEPS
     assert np.all(np.isfinite(device.part_wrench))
-    assert lines
-    assert device.residual.max() > RESIDUAL_BAND
+    # The line is the requirement, not the miss (final fix wave, item 13): each step above the
+    # band has its residual line, and no other step has one.
+    above = np.flatnonzero(~(device.residual <= RESIDUAL_BAND))
+    assert lines == [f"step {n}: " + RESIDUAL_LINE.format(value=device.residual[n])
+                     for n in above]
 
 
 # 8. A state read back from its host form steps to the same bits (plan ruling P8).
@@ -841,3 +844,43 @@ def test_the_captive_inverse_is_the_identity_when_it_cannot_be_made():
         found = _case_inverse(bad)
         assert found.dtype == np.float32
         np.testing.assert_array_equal(found, identity)
+
+
+@pytest.mark.gpu
+def test_a_march_step_with_a_block_that_cannot_be_inverted_goes_on(gpu, monkeypatch):
+    # Final fix wave, item 5: the march preconditioner of a state (plan ruling P8) with one group
+    # block that cannot be inverted (a value that is not a number in the host matrix of group
+    # 1) gets the identity on that block: the step does not raise, gives finite loads and the
+    # residual line. A step with a fault keeps no new preconditioner in the state.
+    from hydrosandbox.solver.device import solve, step
+    from hydrosandbox.solver.device._step_kernels import FAULT
+
+    engine = _engine()  # built before the patch: the inverse of its build stays whole
+    lay = _lay()
+    own = np.flatnonzero(lay.ring_group == 1)
+    real = solve.assemble
+
+    def broken(*args, **kwargs):
+        matrix = real(*args, **kwargs)
+        matrix[own[0], own[0]] = np.nan
+        return matrix
+
+    monkeypatch.setattr(solve, "assemble", broken)
+    state = engine.new_state()
+    out = engine.step(state, _nu(), {}, pose=_ride())
+    assert isinstance(out, DeviceStepOutput)
+    assert np.all(np.isfinite(out.part_wrench))
+    assert any(line.startswith(RESIDUAL_LINE.split("{")[0]) for line in out.health), out.health
+    assert state.preconditioner is not None
+    assert np.array_equal(state.preconditioner[np.ix_(own, own)], np.eye(len(own)))
+    # A step with a fault (the fault flag of the packed output set after the device wait).
+    sync = step.wp.synchronize_device
+
+    def faulty(device):
+        sync(device)
+        engine._out_values[engine._flags + FAULT] = 1.0  # pyright: ignore[reportPrivateUsage]
+
+    monkeypatch.setattr(step.wp, "synchronize_device", faulty)
+    fresh = engine.new_state()
+    assert not isinstance(engine.step(fresh, _nu(), {}, pose=_ride()), DeviceStepOutput)
+    assert fresh.preconditioner is None and fresh.steps_done == 0
