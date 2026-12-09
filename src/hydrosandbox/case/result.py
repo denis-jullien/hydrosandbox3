@@ -145,7 +145,8 @@ class PartLoads:
     - `wrench_body` (6,) settled or (K, 6) in time, and `strip_force_n` (strips, 3) or
       (K, strips, 3): the lattice, with the strips of the part in the order of the lattice.
     - `viscous_wrench_body` (6,) or (K, 6): the section drag of the part plus the junction drag
-      of the part (design 19.36). `strip_drag_n` (strips, 3) or (K, strips, 3): the section drag
+      of the part (design 19.36), plus with a free surface the drag of a strut at the waterline
+      (free-surface design 5.6). `strip_drag_n` (strips, 3) or (K, strips, 3): the section drag
       of each strip. Both are zero when the solve has no section tables.
 
     Private, for `LoadsView.element`: `_strips`, the moments of the strips and the strips of

@@ -26,7 +26,9 @@ the ties is that of `analysis/trim.py` of pycontrol (design section 6, rule 6).
 - The rows are `tau_flow + tau_weight + tau_buoyancy + tau_appendages + tau_propellers`
   (design 19.36, "Where the terms enter"). `tau_flow` is the lattice wrench plus the section
   drag wrench of the engine. With the section tables of the solve, `tau_appendages` is the
-  junction drag and the pod drag (`sim.appendages`); with an `OpenWater` record, `tau_propellers`
+  junction drag and the pod drag (`sim.appendages`), plus with a free surface the strut drag
+  at the waterline (free-surface design 5.6); with a free surface `tau_buoyancy` is that of
+  the lofts below the calm plane (design 5.4); with an `OpenWater` record, `tau_propellers`
   is the thrust of the propellers at the propeller speeds of the point (`sim.propulsion`). With no
   record a term is not added, so the trim of a craft with no record is that of design 19.32.
 - The level path: with the speed `U` pinned, `u = U cos(pitch)` and `w = U sin(pitch)`; with
@@ -103,7 +105,7 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
-from hydrosandbox.sim.appendages import AppendageLoads, appendage_loads
+from hydrosandbox.sim.appendages import AppendageLoads, StrutLoads, appendage_loads, strut_loads
 from hydrosandbox.sim.propulsion import PropellerItem, propeller_loads
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.solver.lift_tables import StripStall
@@ -118,7 +120,7 @@ if TYPE_CHECKING:
     from hydrosandbox.definition.parts import Flap, Joint, Part
     from hydrosandbox.mesh.mesh import Mesh
     from hydrosandbox.mesh.solve import Solve
-    from hydrosandbox.sim.appendages import Appendages
+    from hydrosandbox.sim.appendages import Appendages, WaterlineItem
     from hydrosandbox.solver.drag_tables import StripDrag
     from hydrosandbox.solver.layout import Layout
     from hydrosandbox.store import Store
@@ -381,18 +383,24 @@ class Terms(NamedTuple):
     - `propellers`: the load of each propeller with an `OpenWater` record (`propeller_loads`), in
       the order of the craft; empty with no record.
     - `lines`: the health lines of `propeller_loads`.
+    - `struts`: the strut drag at the waterline (`strut_loads`, free-surface design 5.6); None
+      with no section tables or with no pose (`free_surface` `"none"`).
     """
 
     appendages: AppendageLoads | None
     propellers: tuple[PropellerLoad, ...]
     lines: tuple[str, ...]
+    struts: StrutLoads | None
 
     def add_to(self, wrench: NDArray[np.float64]) -> NDArray[np.float64]:
-        """`wrench` (6,) plus the sum of the junction and pod wrenches, then plus the propeller
-        wrenches. With no term, `wrench` with the same values."""
+        """`wrench` (6,) plus the sum of the junction and pod wrenches, then plus the strut drag
+        at the waterline, then plus the propeller wrenches. With no term, `wrench` with the same
+        values."""
         out = np.asarray(wrench, dtype=np.float64)
         if self.appendages is not None:
             out = out + self.appendages.total
+        if self.struts is not None:
+            out = out + self.struts.total
         if self.propellers:
             out = out + sum((load.wrench_body for load in self.propellers), np.zeros(6))
         return out
@@ -410,25 +418,32 @@ def terms_of(
     angles: Mapping[Signal, float],
     speeds: Mapping[Signal, float],
     poses: Mapping[Frame, Any] | None = None,
+    *,
+    pose: Pose | None = None,
 ) -> Terms:
     """The junction and pod drag (with the section tables of the solve) and the loads of the
     propellers (with an `OpenWater` record) at the body velocities `nu`, the joint and flap
     `angles` and the propeller `speeds` (design 19.36, "Where the terms enter"). These terms are
     host functions: they need no march. The one path of these terms for the trim, `linearize`
     and `advance`, so that the three cannot differ. `poses`: the motion of the frames at
-    `angles` that `advance` has already (`StepTable.poses`, the same values), or None. Internal.
+    `angles` that `advance` has already (`StepTable.poses`, the same values), or None. `pose`:
+    the pose against calm water (None with `free_surface` `"none"`): with a pose and the section
+    tables the strut drag at the waterline is in `struts` (free-surface design 5.6). Internal.
     """
     joints = _joints_of(context, angles)
-    appendages = None
+    appendages = struts = None
     if context.drag_solve is not None and context.appendages is not None:
         appendages = appendage_loads(
             context.appendages, context.frames, nu, joints, context.drag_solve,
             context.density_kgm3, poses,
         )
+        if pose is not None:
+            struts = strut_loads(context.waterlines, context.frames, nu, joints,
+                                 context.density_kgm3, pose, poses)
     loads, lines = propeller_loads(
         context.propellers, context.frames, nu, joints, speeds, context.density_kgm3, poses
     )
-    return Terms(appendages, loads, lines)
+    return Terms(appendages, loads, lines, struts)
 
 
 def with_terms(
@@ -437,12 +452,14 @@ def with_terms(
     nu: NDArray[np.float64],
     angles: Mapping[Signal, float],
     speeds: Mapping[Signal, float],
+    pose: Pose | None = None,
 ) -> NDArray[np.float64]:
-    """`wrench` (6,) plus the terms of `terms_of` at `nu`, `angles` and `speeds` (`Terms.add_to`).
+    """`wrench` (6,) plus the terms of `terms_of` at `nu`, `angles`, `speeds` and the pose
+    against calm water `pose` (None with `"none"`) (`Terms.add_to`).
     With no record no term is added and `wrench` is given back with the same values. The health
     lines of `propeller_loads` are not kept: those of the trim point are in `Trim.health`.
     Internal: for `TrimProblem.residual` and `linearize`."""
-    return terms_of(problem._context, nu, angles, speeds).add_to(wrench)
+    return terms_of(problem._context, nu, angles, speeds, pose=pose).add_to(wrench)
 
 
 def flow_state_of(trim: Trim) -> Any:
@@ -528,6 +545,9 @@ class TrimContext:
       it.
     - `drag_solve`: the solve when it has section tables, or None. `appendages`: the junction
       and pod items of the simulator (`sim.appendages`), None with no section tables.
+      `waterlines`: the waterline items of the struts (`appendages.waterline_items`, the strut
+      drag at the waterline of free-surface design 5.6); empty with no section tables or with
+      `free_surface` `"none"`.
       `propellers`: the items of the propellers with an `OpenWater` record
       (`propulsion.propeller_items`), made one time at build. `frames`: the frame tree of the
       lattice (`Layout.frames`).
@@ -564,6 +584,7 @@ class TrimContext:
     ]
     drag_solve: Solve | None
     appendages: Appendages | None
+    waterlines: tuple[WaterlineItem, ...]
     propellers: tuple[PropellerItem, ...]
     frames: FrameTree
     free_surface: str
@@ -822,15 +843,19 @@ class TrimProblem:
         (`fossen2011` Eq. 3.1, 4.3 to 4.5; `sim.statics`), plus the junction and pod drag (with
         the section tables) and the thrust of the propellers (with an `OpenWater` record) at
         `point(values)` (design 19.36, "Where the terms enter"). `wrench_flow` is the lattice
-        wrench plus the section drag wrench (`captive_solve`, `Settled.wrench`)."""
+        wrench plus the section drag wrench (`captive_solve`, `Settled.wrench`). With a free
+        surface (`pose(values)` not None) the volumes are those of the lofts below the calm
+        plane and the strut drag at the waterline is in the terms (free-surface design 5.4,
+        5.6)."""
         nu, angles, speeds = self.point(values)
         pitch = float(values[flight.pitch])
+        pose = self.pose(values)
         weight = weight_wrench(masses(self._craft, angles), 0.0, pitch)
         buoyancy = buoyancy_wrench(
-            volumes(self._craft, self._mesh, angles), 0.0, pitch, self._density
+            volumes(self._craft, self._mesh, angles, pose), 0.0, pitch, self._density
         )
         out = np.asarray(wrench_flow, dtype=np.float64) + weight + buoyancy
-        return with_terms(self, out, nu, angles, speeds)
+        return with_terms(self, out, nu, angles, speeds, pose)
 
     def _speed_start(self, values: Mapping[Handle, float], command: Control) -> float:
         """The start of the free speed unknown `command` with no guess, at the start `values`: the
@@ -984,7 +1009,8 @@ class TrimProblem:
             if handle not in out:
                 out[handle], roles[handle] = float(value), ROLE_DERIVED
         weight = masses(self._craft, angles)
-        wet = volumes(self._craft, self._mesh, angles)
+        pose = self.pose(values)
+        wet = volumes(self._craft, self._mesh, angles, pose)
         weight_n = G_MS2 * sum(load.value for load in weight)
         weight_at = sum((load.value * load.at_m for load in weight), np.zeros(3)) / sum(
             load.value for load in weight
@@ -997,8 +1023,11 @@ class TrimProblem:
             else None
         )
         health = list(lines)
+        terms = terms_of(self._context, nu, angles, speeds, pose=pose)
+        if terms.struts is not None:
+            health.extend(terms.struts.lines)
         if self._driven:
-            health.extend(terms_of(self._context, nu, angles, speeds).lines)
+            health.extend(terms.lines)
         for entry in self._angle_entries:
             for thing, (low, high) in zip(_turned(entry), entry.travels, strict=True):
                 if not low <= angles[thing.angle] <= high:
@@ -1506,8 +1535,10 @@ class Trim:
       (a craft with an `OpenWater` record, design 19.36).
     - `weight_n`, `weight_at_m` (3,), `buoyancy_n`, `buoyancy_at_m` (3,) or None with no
       buoyancy. `trim.buoyancy_of(part)` (N): the buoyancy of a part of the craft that has a
-      loft (a foil, a strut or a pod). The form of `LoadsView.of`: a part that has no buoyancy
-      (a part with no loft, a text, a part of another craft) gives `UnknownKeys`.
+      loft (a foil, a strut or a pod). With a free surface: of the loft below the calm plane at
+      the pose of the trim (free-surface design 5.4). The form of `LoadsView.of`: a part that
+      has no buoyancy (a part with no loft, a text, a part of another craft) gives
+      `UnknownKeys`.
     - `conditioning`, `weakest`: of the straight-wake Jacobian of stage 1 (see `Stage1`).
     - `steps`: the steps of all the marches of stage 2 (the fall back too); `corrections`;
       `fall_back`.

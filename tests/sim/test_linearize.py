@@ -4,7 +4,10 @@ The tests run the GPU engine (the default) on the reference boat, on the MiniPOC
 propelled boat (the tripped tables and an open-water record; design 19.36) (marker `gpu`).
 Flow columns: central differences of settled marches on copies of the settled state, at `h`
 and `2 h`, with the junction, pod and propeller terms at each point. The roll and pitch
-columns: the weight and the buoyancy in closed form. A shaft column: the propeller term only.
+columns: the weight and the buoyancy in closed form with `free_surface="none"`; with a free
+surface the roll, pitch and height columns are differences of the whole wrench (flow, terms,
+weight and the buoyancy below the calm plane; stage 5 plan tasks 6 and 7). A shaft column: the
+propeller term only.
 """
 
 import dataclasses
@@ -13,7 +16,7 @@ from typing import Literal, cast
 
 import numpy as np
 import pytest
-from trim_craft import Fault, Linear, Solved, TrimSetup, boat_craft, coarse_boat_solve
+from trim_craft import TABLES, Fault, Linear, Solved, TrimSetup, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
@@ -28,8 +31,9 @@ from hydrosandbox.sim.trim import (
     flow_state_of,
     settle,
     settled_jacobian,
+    with_terms,
 )
-from hydrosandbox.solver.surface import Pose, pose_of
+from hydrosandbox.solver.surface import pose_of
 
 pytestmark = pytest.mark.gpu
 
@@ -386,15 +390,20 @@ def _narrow_boat() -> hs.Craft:
     return narrow
 
 
-# The pose columns with a free surface (free-surface design 6; stage 5 plan task 6). The coarse
-# boat of `trim_craft.coarse_boat_solve` at a height of 0.30 m: the foils are under calm water
-# (the front foil about 0.15 m deep, SHALLOW_PART off) and the struts pass the plane (the cut).
+# The pose columns with a free surface (free-surface design 6; stage 5 plan tasks 6 and 7). The
+# coarse boat of `trim_craft.coarse_boat_solve` with the tripped section tables of the boat, at
+# a height of 0.30 m: the foils are under calm water (the front foil about 0.15 m deep,
+# SHALLOW_PART off) and the struts pass the plane (the cut, the clipped buoyancy and the strut
+# drag at the waterline).
 
 SURFACE_HEIGHT_M = 0.30
 
 
 def _surface_linear(free_surface: Literal["none", "image"]) -> Linear:
-    craft = boat_craft(settings=coarse_boat_solve(free_surface))
+    settings = dataclasses.replace(coarse_boat_solve(free_surface),
+                                   tables=hs.read_section_tables(TABLES / "boat"),
+                                   transition="tripped")
+    craft = boat_craft(settings=settings)
     solved = _solve(craft, height_m=SURFACE_HEIGHT_M)
     return _linearize(craft, solved)
 
@@ -418,67 +427,68 @@ def none_linear() -> Linear:
     return _surface_linear("none")
 
 
-def _by_hand(solved: Solved, nu: np.ndarray, poses: tuple[Pose, Pose], step: float) -> np.ndarray:
-    """The central difference of two settled marches (`settle` on copies of the state of the
-    trim) at the two poses `poses` and the body velocities `nu`."""
+def _whole(solved: Solved, nu: np.ndarray, height: float, roll: float, pitch: float
+           ) -> tuple[np.ndarray, np.ndarray]:
+    """The whole wrench (6,) at the body velocities `nu`, the angles of the trim and the pose
+    (`height`, `roll`, `pitch`), and its statics part: `settle` on a copy of the state of the
+    trim, the terms of `with_terms` at the pose (the strut drag at the waterline), the weight
+    and the buoyancy of the lofts below the calm plane (`statics.volumes` with the pose)."""
     trim, problem = solved.trim, solved.problem
-    engine = context_of(problem).engine
-    wrench = [settle(problem, engine.copy_state(flow_state_of(trim)), nu, trim.angles, pose).wrench
-              for pose in poses]
-    return (wrench[0] - wrench[1]) / (2.0 * step)
+    context = context_of(problem)
+    pose = pose_of(height, roll, pitch)
+    settled = settle(problem, context.engine.copy_state(flow_state_of(trim)), nu, trim.angles,
+                     pose)
+    flow = with_terms(problem, settled.wrench, nu, trim.angles, trim.speeds, pose)
+    statics = weight_wrench(masses(context.craft, trim.angles), roll, pitch) + buoyancy_wrench(
+        volumes(context.craft, context.mesh, trim.angles, pose), roll, pitch,
+        context.density_kgm3)
+    return flow + statics, statics
 
 
 def _close(column: np.ndarray, by_hand: np.ndarray) -> bool:
     return bool(np.max(np.abs(column - by_hand)) <= 1e-6 * np.max(np.abs(by_hand)))
 
 
-def test_linearize_has_a_height_column_with_the_flow(image_linear: Linear) -> None:
-    """With "image" the Jacobian has the column `flight.height`. Its flow part is the central
-    difference of two settled marches (internal steady solves, plan ruling P6: not refused) at
-    the height of the trim plus and minus `HEIGHT_STEP_M`, at the pitch of the trim: 1e-6
-    relative. The buoyancy does not change with the height yet (plan task 7)."""
+def test_linearize_pose_columns_include_the_clipped_buoyancy(image_linear: Linear) -> None:
+    """With "image" the Jacobian has the column `flight.height` after roll and pitch. The
+    height, roll and pitch columns equal the central difference of the whole wrench (flow and
+    terms by settled marches, plan ruling P6: not refused; weight and buoyancy with the clip at
+    the plane) at the pose of the trim with the column moved by its step: 1e-6 relative. The
+    closed form of `_statics_columns` is not in these columns: the clipped buoyancy changes with
+    the height (dFz/dh of the statics is `rho g A_w`, A_w the waterplane area of the two
+    struts) and the statics part of the pitch column differs from the closed form."""
     solved, jac = image_linear.solved, image_linear.jac
     trim = solved.trim
     assert jac.columns[:9] == (*VELOCITIES, hs.flight.roll, hs.flight.pitch, hs.flight.height)
-    step = HEIGHT_STEP_M
-    poses = tuple(pose_of(SURFACE_HEIGHT_M + sign * step, 0.0, trim[hs.flight.pitch])
-                  for sign in (1.0, -1.0))
-    by_hand = _by_hand(solved, trim.nu, poses, step)  # pyright: ignore[reportArgumentType]
-    column = _column(jac, hs.flight.height)
-    assert _close(column, by_hand)
-    assert column[2] != 0.0  # the height moves the lift
-    print(f"coarse boat, image, 0.30 m: dFz/dh {column[2]:.6g} N/m, dMy/dh {column[4]:.6g} N")
-
-
-def test_the_roll_and_pitch_columns_have_the_flow_part(image_linear: Linear) -> None:
-    """With "image" the roll and the pitch columns are the closed form of the weight and the
-    buoyancy (`_statics_columns`) plus the flow part: the central difference of two settled
-    marches at the attitude of the trim plus and minus 0.1 deg, at the body velocities of the
-    trim (1e-6 relative)."""
-    solved, jac = image_linear.solved, image_linear.jac
-    trim = solved.trim
-    step = math.radians(0.1)
-    pitch = trim[hs.flight.pitch]
+    pitch, angle = trim[hs.flight.pitch], math.radians(0.1)
+    moves = (
+        (hs.flight.height, HEIGHT_STEP_M, lambda s: (SURFACE_HEIGHT_M + s, 0.0, pitch)),
+        (hs.flight.roll, angle, lambda s: (SURFACE_HEIGHT_M, s, pitch)),
+        (hs.flight.pitch, angle, lambda s: (SURFACE_HEIGHT_M, 0.0, pitch + s)),
+    )
     closed = _statics_columns(trim)
-    for index, (handle, moved) in enumerate((
-            (hs.flight.roll, lambda s: pose_of(SURFACE_HEIGHT_M, s * step, pitch)),
-            (hs.flight.pitch, lambda s: pose_of(SURFACE_HEIGHT_M, 0.0, pitch + s * step)))):
-        flow = _by_hand(solved, trim.nu, (moved(1.0), moved(-1.0)), step)
-        assert _close(_column(jac, handle) - closed[:, index], flow), handle
-        assert np.any(flow != 0.0)
-        print(f"{handle.name}: flow part {flow.round(4).tolist()}, closed form "
-              f"{closed[:, index].round(4).tolist()}")
-    # A velocity column marches at the pose of the trim (linearize.py: the pose of each march).
+    statics_parts = {}
+    for handle, step, moved in moves:
+        plus, minus = (_whole(solved, trim.nu, *moved(sign * step)) for sign in (1.0, -1.0))
+        by_hand = (plus[0] - minus[0]) / (2.0 * step)
+        statics_parts[handle] = (plus[1] - minus[1]) / (2.0 * step)
+        assert _close(_column(jac, handle), by_hand), handle
+        print(f"{handle.name}: column {_column(jac, handle).round(4).tolist()}, statics part "
+              f"{statics_parts[handle].round(4).tolist()}")
+    # The clip: the buoyancy rises as the craft goes down (dFz/dh > 0, a restoring force), and
+    # the closed form (each part wet in full) is not the statics part of the pitch column.
+    assert statics_parts[hs.flight.height][2] > 0.0
+    assert not np.allclose(statics_parts[hs.flight.pitch], closed[:, 1], rtol=1e-6, atol=0.0)
+    print(f"closed form of the pitch column (wet in full): {closed[:, 1].round(4).tolist()}")
+    # A velocity column marches at the pose of the trim, with the terms at that pose.
     speed = float(np.linalg.norm(trim.nu[:3]))
     h = speed * math.tan(math.radians(0.1))
-    pose = pose_of(SURFACE_HEIGHT_M, 0.0, pitch)
-    engine = context_of(solved.problem).engine
     wrench = []
     for sign in (1.0, -1.0):
         nu = trim.nu.copy()
         nu[2] += sign * h
-        wrench.append(settle(solved.problem, engine.copy_state(flow_state_of(trim)), nu,
-                             trim.angles, pose).wrench)
+        whole, statics = _whole(solved, nu, SURFACE_HEIGHT_M, 0.0, pitch)
+        wrench.append(whole - statics)
     assert _close(_column(jac, hs.flight.heave), (wrench[0] - wrench[1]) / (2.0 * h))
 
 

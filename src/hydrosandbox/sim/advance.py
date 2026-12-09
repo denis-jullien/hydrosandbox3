@@ -28,7 +28,9 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
    the step.
 3. `M` and `b` at the angles of the step (`fossen2011` Eq. 3.44; `uicker2017` section 12.14);
    the weight and the buoyancy at these angles and at the attitude of the state, before the
-   update (design 19.32, `sim.statics`).
+   update (design 19.32, `sim.statics`). With a free surface the buoyancy is that of the lofts
+   below the calm plane at the pose of the state before the update (`StepTable.wet_lofts`,
+   free-surface design 5.4): host work in the time of the graph (lever H1).
 4. The first half (design 19.34, addition 4): the loads of the flow at `nu_n` and the angles of
    the step (one step of the engine seam). The step is in two halves (lever H1 of design
    2026-12-07-step-time): `start` of the engine comes after item 2, the host work of item 3 and
@@ -40,10 +42,11 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
    do. The terms of design 19.36 ("Where the
    terms enter"): the section drag of the engine step (with the section tables), and the
    junction, pod and propeller terms of `trim.terms_of` at `nu_n`, the joint and flap angles and the
-   propeller speeds of the step (the one path of the trim and `linearize`). The terms are
-   explicit: they use `nu_n`, the velocities at the start of the step. The propeller speeds and
-   the joint angles are those after the actuator step of item 2 (`act.speeds`, `act.angles`), as
-   for the lattice.
+   propeller speeds of the step (the one path of the trim and `linearize`; with a free surface
+   also the strut drag at the waterline at the pose of the state, free-surface design 5.6). The
+   terms are explicit: they use `nu_n`, the velocities at the start of the step. The propeller
+   speeds and the joint angles are those after the actuator step of item 2 (`act.speeds`,
+   `act.angles`), as for the lattice.
    Design 19.36 says that the terms use the state at the start of the step; the propeller speed
    after the actuator step is a call of the writer (written in "Results of 19.36", "What
    differs from the design"). With no record there is no term and the step is that of design
@@ -93,6 +96,7 @@ from hydrosandbox.definition.parts import (
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
+from hydrosandbox.mesh.loft import LoftClip
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
@@ -257,6 +261,10 @@ class StepTable:
         self.junction_parts = np.array(
             [] if items is None else [item.part_index for item in items.junctions], dtype=np.int64
         )
+        # The index in the lattice of the strut of each waterline item (free-surface design 5.6).
+        self.waterline_parts = np.array(
+            [item.part_index for item in context.waterlines], dtype=np.int64
+        )
         self.terms = context.drag_solve is not None or bool(self.propellers)
         low, high = context.mesh.solve.speed_range_ms
         self.speed_range_ms = (float(low), float(high))
@@ -271,6 +279,12 @@ class StepTable:
         self.inertia_cg = np.asarray(rigid.inertia_cg_kgm2, dtype=np.float64)
         self.point_masses = statics.point_masses(craft)
         self.lofts = statics.lofts(craft, context.mesh)
+        # The tables of the clip of each loft at the calm plane (free-surface design 5.4), made
+        # one time; None with `"none"`.
+        self.loft_clips = (
+            tuple(LoftClip.of(context.mesh.lofts[load.name]) for load in self.lofts)
+            if context.free_surface != "none" else None
+        )
         self.loft_volumes = np.array([load.value for load in self.lofts], dtype=np.float64)
         self.lifting: tuple[LiftingPart, ...] = tuple(
             craft.part(name) for name in lay.part_names  # type: ignore[misc]
@@ -315,6 +329,7 @@ class StepTable:
         used |= {frame_of(item.prop) for item in context.propellers}
         if items is not None:
             used |= {item.frame for item in (*items.junctions, *items.pods)}
+        used |= {item.frame for item in context.waterlines}
         turning = set()
         for frame in frames.frames()[1:]:
             joint = frames.joint(frame)
@@ -359,6 +374,25 @@ class StepTable:
         """The centroids of the lofts (n, 3) in body axes at the poses `poses`."""
         return self._placed(self.lofts, poses)
 
+    def wet_lofts(self, poses: Mapping[Frame, Any], pose: Pose | None
+                  ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The volume (n,) and the centroid (n, 3) in body axes of each loft at the frame poses
+        `poses`. `pose` None (`free_surface` `"none"`): each loft wet in full (`loft_volumes`
+        and `loft_places`, design 19.32). With the pose of the state against calm water: the
+        volume of each loft below the plane and its centroid (`statics.wet_load`, free-surface
+        design 5.4, SOURCE `newman2018` §6.16; GAP: no hydrofoil source for a partly wet part,
+        the clip is the general rule). This is host work between `start` and `finish` of the
+        engine (lever H1 of the step-time design): it adds no work to the graph of the step."""
+        if pose is None or self.loft_clips is None:
+            return self.loft_volumes, self.loft_places(poses)
+        volumes = np.empty(len(self.lofts))
+        places = np.empty((len(self.lofts), 3))
+        for index, (load, clip) in enumerate(zip(self.lofts, self.loft_clips, strict=True)):
+            rotation, position = poses[load.frame]
+            volumes[index], places[index] = statics.wet_load(clip.loft, load, rotation, position,
+                                                             pose, clip)
+        return volumes, places
+
     def mass_loads(self, places: NDArray[np.float64]) -> tuple[statics.PointLoad, ...]:
         """The rigid body, then each point mass at its place in `places` (the form of
         `statics.masses`)."""
@@ -371,16 +405,16 @@ class StepTable:
         """`M` with the point masses at `places` (`body.mass_matrix_of`)."""
         return body.mass_matrix_of(self.inertia_cg, self.mass_loads(places))
 
-    def buoyancy(self, places: NDArray[np.float64], roll: float, pitch: float
-                 ) -> NDArray[np.float64]:
-        """The wrench of the buoyancy of the lofts at `places` (`statics.buoyancy_wrench`). The
-        lofts are given as one volume at the centroid of the volumes: the force and the moment
-        are linear in each volume, so the sum is the same as the sum part by part that `Trim`
-        makes."""
-        volume = float(self.loft_volumes.sum())
+    def buoyancy(self, volumes: NDArray[np.float64], places: NDArray[np.float64], roll: float,
+                 pitch: float) -> NDArray[np.float64]:
+        """The wrench of the buoyancy of the lofts with the volumes `volumes` at `places`
+        (`wet_lofts`; `statics.buoyancy_wrench`). The lofts are given as one volume at the
+        centroid of the volumes: the force and the moment are linear in each volume, so the sum
+        is the same as the sum part by part that `Trim` makes."""
+        volume = float(volumes.sum())
         if volume == 0.0:
             return np.zeros(6)
-        centroid = (self.loft_volumes @ places) / volume
+        centroid = (volumes @ places) / volume
         load = statics.PointLoad("lofts", volume, centroid)
         return statics.buoyancy_wrench((load,), roll, pitch, self.density_kgm3)
 
@@ -576,8 +610,11 @@ def _value_of(owner: str, values: Mapping[Handle, float], handle: Handle) -> flo
 
 
 class _StepLoads(NamedTuple):
-    """What an `Outputs` of a step keeps for its loads and its joint loads. `viscous` (parts, 6):
-    the section drag and the junction drag of each lifting part, `strip_drag` (S, 3) and
+    """What an `Outputs` of a step keeps for its loads and its joint loads. `loft_places` (n, 3)
+    and `loft_volumes` (n,): the centroid and the volume of each loft of the buoyancy of the step
+    (`StepTable.wet_lofts`: wet in full with `"none"`, below the calm plane with a free
+    surface). `viscous` (parts, 6): the section drag, the junction drag and the strut drag at the
+    waterline of each lifting part, `strip_drag` (S, 3) and
     `pod_wrench` (pods, 6): None with no section tables. `propellers`: the loads of the
     propellers with an `OpenWater` record (empty with none). `strip_moment` (S, 3): the moment of
     the lattice loads of each strip; `strip_drag_moment` (S, 3): the moment of the section drag
@@ -595,6 +632,7 @@ class _StepLoads(NamedTuple):
     mass_places: NDArray[np.float64]
     mass_accel: NDArray[np.float64]
     loft_places: NDArray[np.float64]
+    loft_volumes: NDArray[np.float64]
     viscous: NDArray[np.float64] | None
     strip_drag: NDArray[np.float64] | None
     pod_wrench: NDArray[np.float64] | None
@@ -737,7 +775,8 @@ class Outputs:
           the unit axis of the joint.
         - The buoyancy: `(r - a) x (R^T (0, 0, -rho g V)) . e` of each loft on a carried frame
           (`fossen2011` Eq. 4.4, 4.5), at the attitude of the state before the step (that of the
-          weight of the step).
+          weight of the step). With a free surface `V` and `r` are those of the loft below the
+          calm plane at the pose before the step (`StepTable.wet_lofts`, design 5.4).
         - The weight: `(r - a) x (R^T (0, 0, m g)) . e` of each point mass on a carried frame
           (Eq. 4.3, 4.5).
         - The inertia: `(r - a) x (-m A) . e`, with `A` the acceleration of the mass in fixed
@@ -788,7 +827,7 @@ class Outputs:
         flow_nm = float((flow.moment_nm @ axis).sum())
         g = statics.G_MS2
         buoyancy_nm = sum(
-            (float(Wrench._at(-table.density_kgm3 * g * table.lofts[i].value * step.down,
+            (float(Wrench._at(-table.density_kgm3 * g * float(step.loft_volumes[i]) * step.down,
                               step.loft_places[i], place).moment_nm @ axis)
              for i in place_of.lofts),
             0.0,
@@ -1160,16 +1199,18 @@ def advance(
         mass = body.mass_matrix_of(table.inertia_cg, loads)
         relative = body.relative_momentum_of(loads[1:], table.mass_loads(state._places)[1:], dt)
         roll, pitch = body.roll_pitch(state._attitude)
-        loft_places = table.loft_places(poses)
+        # The buoyancy at the pose before the update, as the weight (free-surface design 5.4:
+        # the loft below the calm plane; host work while the engine runs).
+        loft_volumes, loft_places = table.wet_lofts(poses, pose)
         still = (
             statics.weight_wrench(loads, roll, pitch)
-            + table.buoyancy(loft_places, roll, pitch)
+            + table.buoyancy(loft_volumes, loft_places, roll, pitch)
             + push
         )
         # The junction, pod and propeller terms at `nu_n` and the angles and propeller speeds
         # of the step (after the actuator step: module docstring, item 4). The poses of the step
         # serve the terms too (the same `motion_arrays` at the same angles).
-        terms = (terms_of(state._context, state._nu, angles, act.speeds, poses)
+        terms = (terms_of(state._context, state._nu, angles, act.speeds, poses, pose=pose)
                  if table.terms else None)
     except BaseException:
         # The engine must not stay with a pending step (also after a KeyboardInterrupt). A flow
@@ -1212,9 +1253,13 @@ def advance(
         flow_wrench = terms.add_to(flow_wrench)
         if terms.appendages is not None and viscous is not None:
             np.add.at(viscous, table.junction_parts, terms.appendages.junction_wrench)
+            if terms.struts is not None:  # the strut drag at the waterline (design 5.6)
+                np.add.at(viscous, table.waterline_parts, terms.struts.wrench)
             pod_wrench = terms.appendages.pod_wrench
+        strut_lines = () if terms.struts is None else terms.struts.lines
         table_lines = tuple(
-            f"advance: step {number}: {line}" for line in (*table_lines, *terms.lines)
+            f"advance: step {number}: {line}"
+            for line in (*table_lines, *strut_lines, *terms.lines)
         )
     wrench = flow_wrench + still
     step = body_step(
@@ -1270,7 +1315,8 @@ def advance(
         _step=_StepLoads(
             table, part_wrench, np.asarray(flow.strip_force_n, dtype=np.float64), poses,
             statics.attitude(roll, pitch).T @ np.array([0.0, 0.0, 1.0]), places, mass_accel,
-            loft_places, viscous, strip_drag, pod_wrench, () if terms is None else terms.propellers,
+            loft_places, loft_volumes, viscous, strip_drag, pod_wrench,
+            () if terms is None else terms.propellers,
             flow.strip_moment_nm, flow.strip_drag_moment_nm, flap_section_nm,
             flow.flap_moment_nm,
         ),

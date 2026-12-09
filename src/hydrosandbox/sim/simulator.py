@@ -112,7 +112,14 @@ from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
 from hydrosandbox.sim.actuators import Command
-from hydrosandbox.sim.appendages import Appendages, appendage_loads, appendages
+from hydrosandbox.sim.appendages import (
+    Appendages,
+    WaterlineItem,
+    appendage_loads,
+    appendages,
+    strut_loads,
+    waterline_items,
+)
 from hydrosandbox.sim.body import cg_of, mass_matrix, pose_step, quaternion
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive_line, march_lines
@@ -805,6 +812,7 @@ class Simulator:
         self._strip_tables: StripTables | None = None
         self._strip_lift: StripLift | None = None
         self._appendages: Appendages | None = None
+        self._waterlines: tuple[WaterlineItem, ...] = ()
         self._drag_check: DragCheck | None = None
         self._flap_tables: FlapTables | None = None
         self._hinge_check: HingeCheck | None = None
@@ -815,6 +823,8 @@ class Simulator:
             self._build_health += lift_notes
             self._appendages = appendages(craft, mesh, lay)
             self._build_health += self._appendages.notes
+            if solve.free_surface != "none":  # the strut drag at the waterline (design 5.6)
+                self._waterlines = waterline_items(craft, mesh, lay)
             self._drag_check = DragCheck(lay, self._strip_tables, lift=solve.lift,
                                          coupling=self._strip_lift)
             self._flap_tables = flap_tables(craft, lay, solve)
@@ -981,7 +991,7 @@ class Simulator:
         pose, pose_lines = case_pose(self._solve, case, nu)
         run = (self._engine.captive(nu, angles) if pose is None
                else self._engine.captive(nu, angles, pose=pose))
-        viscous = self._viscous_loads(run, nu, angles)
+        viscous = self._viscous_loads(run, nu, angles, None if pose is None else (pose,))
         lines = (self._captive_lines(nu, angles) + pose_lines
                  + (viscous.lines if viscous else ()))
         return self._result(case, run, lines, viscous, angles)
@@ -1016,6 +1026,7 @@ class Simulator:
             flap_section=self._trim_flap_section,
             drag_solve=self._solve if self._solve.tables is not None else None,
             appendages=self._appendages,
+            waterlines=self._waterlines,
             propellers=self._propellers,
             frames=self._layout.frames,
             free_surface=self._solve.free_surface,
@@ -1313,15 +1324,16 @@ class Simulator:
             shift = np.concatenate(
                 (np.zeros((1, 3)), np.cumsum(0.5 * dt_s * (nu[1:, :3] + nu[:-1, :3]), axis=0))
             )
-        if start is None:
+        poses = None if start is None else march_poses(case, nu, dt_s)
+        if poses is None:
             run = self._engine.prescribed(nu, angles, case.gust, shift)
         else:
-            run = self._engine.prescribed(nu, angles, case.gust, shift,
-                                          poses=march_poses(case, nu, dt_s))
+            run = self._engine.prescribed(nu, angles, case.gust, shift, poses=poses)
         # The steps that the march made: a march that stops on a fault has fewer.
         done = len(run.time_s) if run.time_s is not None else steps
         lines = march_lines(self._chord_check.steps(nu[:done], angles[:done])) + pose_lines
-        viscous = self._viscous_loads(run, nu[:done], angles[:done])
+        viscous = self._viscous_loads(run, nu[:done], angles[:done],
+                                      None if poses is None else poses[:done])
         result = self._result(
             case, run, lines + (viscous.lines if viscous else ()), viscous, angles[:done]
         )
@@ -1334,11 +1346,17 @@ class Simulator:
     def _viscous_loads(
         self, run: EngineRun, nu: NDArray[np.float64],
         angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]],
+        poses: Sequence[Pose] | None = None,
     ) -> _ViscousLoads | None:
         """The viscous loads of a run (design 19.36), None with no section tables: the section
         drag of each part with the junction drag of the part, the section drag of each strip,
         the pod drag, and the health lines of the section tables. `nu` (6,) and `angles` for a
-        settled run; `nu` (K, 6) and K mappings for a run in time (the steps that were done)."""
+        settled run; `nu` (K, 6) and K mappings for a run in time (the steps that were done).
+        `poses`: the pose against calm water of each step (one for a settled run), or None with
+        `free_surface` `"none"`. With poses the section drag of each strut gets its drag at the
+        waterline (`strut_loads`, free-surface design 5.6), and its health lines come after
+        the lines of the section tables: the first line of each strut, with the count of the
+        steps that have a line in a run in time."""
         viscous = self._solve
         items, check = self._appendages, self._drag_check
         if viscous.tables is None or items is None or check is None:
@@ -1369,6 +1387,7 @@ class Simulator:
                 lines = check.march_lines(check.steps(drag, flap, run.lift_incidence,
                                                         run.lift_stall))
         pods = np.zeros((count, len(items.pods), 6))
+        strut_lines: dict[str, tuple[str, int]] = {}
         for k in range(count):
             joints = {signal: float(steps[k].get(signal, 0.0)) for signal in lay.joint_signals}
             loads = appendage_loads(
@@ -1376,7 +1395,20 @@ class Simulator:
             )
             for row, junction in enumerate(items.junctions):
                 wrench[k, junction.part_index] += loads.junction_wrench[row]
+            if poses is not None:
+                struts = strut_loads(self._waterlines, lay.frames, velocity[k], joints,
+                                     self._solve.density_kgm3, poses[k])
+                for row, waterline in enumerate(self._waterlines):
+                    wrench[k, waterline.part_index] += struts.wrench[row]
+                for line in struts.lines:
+                    name = line.partition(":")[0]
+                    first, seen = strut_lines.get(name, (line, 0))
+                    strut_lines[name] = (first, seen + 1)
             pods[k] = loads.pod_wrench
+        lines = (*lines, *(
+            line if settled else f"{line} (in {seen} of the {count} steps; the values of the first)"
+            for line, seen in strut_lines.values()
+        ))
         if settled:
             return _ViscousLoads(wrench[0], strip[0], pods[0], lines)
         return _ViscousLoads(wrench, strip, pods, lines)

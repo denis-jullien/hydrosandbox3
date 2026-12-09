@@ -38,6 +38,7 @@ from bisect import bisect_left
 from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
+from typing import Protocol
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -51,6 +52,18 @@ from hydrosandbox.definition.parts import Foil, Pod, Strut
 from hydrosandbox.definition.shape import Shape
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.mesh.lattice import SAME_ETA
+
+
+class Plane(Protocol):
+    """A calm-water plane in the axes of a loft: a point `x` is in the water when
+    `z0_m + down . x > 0`. `solver.surface.Pose` has this form; the mesh layer is below the
+    solver layer, so it does not import it (`tests/test_import_boundary.py`)."""
+
+    @property
+    def z0_m(self) -> float: ...
+
+    @property
+    def down(self) -> NDArray[np.float64]: ...
 
 _THICKNESS_X = (0.05, 0.9)
 """Range of the chordwise parameter `s` (about x/c) in which `min_thickness_m` measures a
@@ -213,6 +226,112 @@ class Loft:
             return 0.0
         gap = self.points[self.pairs[:, 0]] - self.points[self.pairs[:, 1]]
         return float(np.min(np.linalg.norm(gap, axis=1)))
+
+
+def wet_volume(loft: Loft, pose: Plane) -> tuple[float, NDArray[np.float64]]:
+    """The volume of `loft` below the calm-water plane, m^3, and the centroid of that volume
+    (3,), in the axes of the loft (body axes at zero joint angles). `pose` is the plane in the
+    same axes (`solver.surface.Pose`: a point `x` is in the water when `z0_m + down . x > 0`). For
+    a part on a turned frame give the plane as that frame sees it: `Pose(z0_m + down . t,
+    R^T down)` for the frame motion `x -> R x + t` (`sim.statics.wet_load`).
+
+    SOURCE `newman2018` §6.16: the buoyancy is that of the displaced volume beneath the calm
+    plane; the wetted surface is closed by the part of the plane inside it, where the integrand
+    is zero, and Gauss's theorem gives the volume and the centre of buoyancy. GAP: no hydrofoil
+    source gives a rule for a part that is partly wet; this clip is the general rule of
+    `newman2018`, used as such (free-surface design 5.4).
+
+    The method is that of `LoftClip.wet` (geometry, no physics). This function makes the tables
+    of the clip at each call; a caller that clips one loft many times keeps a `LoftClip`."""
+    return LoftClip.of(loft).wet(pose)
+
+
+@dataclass(frozen=True, eq=False)
+class LoftClip:
+    """The tables of the clip of one loft by a plane (`wet`), made one time (`of`).
+
+    Each face of the loft is cut into triangles as in `Loft.volume_m3` (a quad `(0, 1, 2)` and
+    `(0, 2, 3)`): `triangles` (k, 3). With the points less their mean `mean` (3,) (`a`, `b`, `c`
+    the corners of a triangle): `det` (k,) `a . (b x c)`, `normal` (k, 3) `a x b + b x c + c x a`
+    and `corners` (k, 3) `a + b + c`. The tetrahedron from a point `o` to a triangle has six
+    times the volume `det - o . normal` (the determinant is linear in each corner), and its
+    centroid is `(o + corners) / 4`. A computed value: it compares and hashes by identity."""
+
+    loft: Loft
+    mean: NDArray[np.float64]
+    triangles: NDArray[np.int64]
+    det: NDArray[np.float64]
+    normal: NDArray[np.float64]
+    corners: NDArray[np.float64]
+
+    @classmethod
+    def of(cls, loft: Loft) -> LoftClip:
+        """The tables of `loft`."""
+        mean = np.mean(loft.points, axis=0)
+        p = loft.points - mean
+        q = loft.quads
+        triangles = np.concatenate((loft.tris, q[:, [0, 1, 2]], q[:, [0, 2, 3]]))
+        a, b, c = p[triangles[:, 0]], p[triangles[:, 1]], p[triangles[:, 2]]
+        return cls(
+            loft=loft,
+            mean=mean,
+            triangles=triangles,
+            det=np.sum(a * np.cross(b, c), axis=1),
+            normal=np.cross(a, b) + np.cross(b, c) + np.cross(c, a),
+            corners=a + b + c,
+        )
+
+    def wet(self, pose: Plane) -> tuple[float, NDArray[np.float64]]:
+        """The volume below the plane `pose` and its centroid (`wet_volume`).
+
+        Each triangle is clipped to its part with depth > 0: a corner at depth 0 or less is dry,
+        and a wet edge ends at the point of depth 0 on the edge (linear in the depth). The
+        divergence theorem then sums the tetrahedra from a point `o` on the plane to the wet
+        triangles (a triangle with three wet corners from the tables, a cut triangle from its
+        clipped corners). The closing face lies in the plane, so its tetrahedra have zero
+        volume: the clip needs no closing face. The result is continuous in the pose.
+
+        Fast forms with the values of the rule of design 19.32: each point in the water gives
+        `(volume_m3(), centroid_m())` of the loft (the same bits, so a part that is wet in full
+        keeps the buoyancy of before); no point in the water gives `(0.0, mean of the points)`
+        (no force acts, so the point is only a finite value)."""
+        loft = self.loft
+        depth = pose.z0_m + loft.points @ pose.down
+        if np.all(depth > 0.0):
+            return loft.volume_m3(), loft.centroid_m()
+        if not np.any(depth > 0.0):
+            return 0.0, self.mean.copy()
+        down = np.asarray(pose.down, dtype=np.float64)
+        # A point on the plane, less the mean of the points.
+        o = -pose.z0_m * down / float(down @ down) - self.mean
+        wet = depth[self.triangles] > 0.0
+        count = np.sum(wet, axis=1)
+        full = count == 3
+        volumes = [(self.det[full] - self.normal[full] @ o) / 6.0]
+        sums = [self.corners[full]]
+        p = loft.points - self.mean
+        for wet_count, pick in ((1, np.argmax), (2, np.argmin)):
+            rows = np.flatnonzero(count == wet_count)
+            if rows.size == 0:
+                continue
+            # Turn each triangle (same orientation) so that its odd corner `a` is first: the
+            # wet corner of a triangle with one wet corner, the dry corner of one with two.
+            first = pick(wet[rows], axis=1)
+            corners = self.triangles[rows[:, None], (first[:, None] + np.arange(3)) % 3]
+            a, b, c = p[corners[:, 0]], p[corners[:, 1]], p[corners[:, 2]]
+            da, db, dc = depth[corners[:, 0]], depth[corners[:, 1]], depth[corners[:, 2]]
+            ab = a + (da / (da - db))[:, None] * (b - a)  # the point of depth 0 on a-b
+            ca = c + (dc / (dc - da))[:, None] * (a - c)  # the point of depth 0 on c-a
+            pieces = ((a, ab, ca),) if wet_count == 1 else ((ab, b, c), (ab, c, ca))
+            for x, y, z in pieces:
+                volumes.append(np.sum((x - o) * np.cross(y - o, z - o), axis=1) / 6.0)
+                sums.append(x + y + z)
+        volume = np.concatenate(volumes)
+        total = float(np.sum(volume))
+        if total <= 0.0:
+            return 0.0, self.mean.copy()
+        # The centroid of a tetrahedron is `(o + corners) / 4`.
+        return total, self.mean + (o * total + volume @ np.concatenate(sums)) / (4.0 * total)
 
 
 def loft(

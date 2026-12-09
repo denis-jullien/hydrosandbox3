@@ -17,10 +17,14 @@ Two calls of design 19.32 (the writer's calls, not of the book):
 
 - The rigid body and the point masses add: the weight is the mass of `hs.Body` plus each
   `hs.PointMass`, each at its own place.
-- Each part with a loft is wet in full, in unbounded water. This is a limit until stage 5
-  cuts the struts at the waterline.
+- With no pose (`free_surface` `"none"`, unbounded water) each part with a loft is wet in full.
+  With a pose against calm water (free-surface design 5.4) the volume of each part is that of
+  its loft below the calm plane, at its centroid (`wet_load`, `mesh.loft.wet_volume`; SOURCE
+  `newman2018` §6.16). GAP: no hydrofoil source for a partly wet part; the clip is the general
+  rule. The force rule above stays.
 
-This module does not import the solver. It is plain NumPy.
+This module is plain NumPy. It imports the plane of the pose (`solver.surface.Pose`) and the clip
+of a loft (`mesh.loft.LoftClip`), not the engines.
 """
 
 from __future__ import annotations
@@ -34,7 +38,9 @@ from numpy.typing import NDArray
 from hydrosandbox.definition.craft import Craft, frame_tree_of
 from hydrosandbox.definition.parts import BODY_NAME, Foil, Pod, PointMass, Strut, frame_of
 from hydrosandbox.handles import Frame, Signal
+from hydrosandbox.mesh.loft import Loft, LoftClip
 from hydrosandbox.mesh.mesh import Mesh
+from hydrosandbox.solver.surface import Pose
 from hydrosandbox.wrench import Wrench
 
 G_MS2 = 9.80665
@@ -111,17 +117,57 @@ def masses(craft: Craft, angles: Mapping[Signal, float]) -> tuple[PointLoad, ...
 
 
 def volumes(
-    craft: Craft, mesh: Mesh, angles: Mapping[Signal, float]
+    craft: Craft, mesh: Mesh, angles: Mapping[Signal, float], pose: Pose | None = None
 ) -> tuple[PointLoad, ...]:
     """The volume and the centroid of each part that has a loft in `mesh.lofts`, at `angles`.
 
-    A call of design 19.32: each part is wet in full (a limit until stage 5). A part with no
-    loft has no buoyancy.
+    `pose` None (unbounded water, `free_surface` `"none"`): a call of design 19.32, each part is
+    wet in full. With the pose of the craft against calm water (`solver.surface.Pose`): the
+    volume of each loft below the plane and its centroid (`wet_load`; free-surface design 5.4,
+    `newman2018` §6.16). A part with no loft has no buoyancy.
     """
-    return tuple(
-        PointLoad(load.name, load.value, _moved(craft, load.frame, load.at_m, angles))
-        for load in lofts(craft, mesh)
-    )
+    if pose is None:
+        return tuple(
+            PointLoad(load.name, load.value, _moved(craft, load.frame, load.at_m, angles))
+            for load in lofts(craft, mesh)
+        )
+    tree = frame_tree_of(craft)
+    out = []
+    for load in lofts(craft, mesh):
+        motion = tree.motion(load.frame, angles)
+        volume, at = wet_load(mesh.lofts[load.name], load, motion.rotation, motion.position_m,
+                              pose)
+        out.append(PointLoad(load.name, volume, at))
+    return tuple(out)
+
+
+def wet_load(
+    loft: Loft, rest: RestLoad, rotation: Any, position: Any, pose: Pose,
+    clip: LoftClip | None = None,
+) -> tuple[float, NDArray[np.float64]]:
+    """The volume of `loft` below the calm plane and its centroid in body axes, for the frame
+    motion `x -> rotation x + position` of the part (the motion at the joint angles) and the
+    pose `pose` of the craft (free-surface design 5.4). `rest` is the load of the loft at zero
+    joint angles (`lofts`: its volume and centroid). `clip`: the tables of the clip of `loft`
+    (`LoftClip.of`) when the caller keeps them (a flight step), or None: they are made when the
+    plane crosses the loft.
+
+    The plane is moved into the axes of the loft (`z0 + down . position`, `rotation^T down`), the
+    loft is clipped there (`LoftClip.wet`; SOURCE `newman2018` §6.16; GAP: no hydrofoil source
+    for a partly wet part, the clip is the general rule) and the centroid is moved back.
+    A loft with each point in the water gives `rest` at its moved centroid (the bits of the rule
+    of design 19.32); a loft with no point in the water gives the volume 0."""
+    rotation = np.asarray(rotation, dtype=np.float64)
+    position = np.asarray(position, dtype=np.float64)
+    down = np.asarray(pose.down, dtype=np.float64)
+    local = Pose(float(pose.z0_m + down @ position), rotation.T @ down)
+    depth = local.z0_m + loft.points @ local.down
+    if np.all(depth > 0.0):
+        return rest.value, rotation @ np.asarray(rest.at_m, dtype=np.float64) + position
+    if not np.any(depth > 0.0):
+        return 0.0, rotation @ np.asarray(rest.at_m, dtype=np.float64) + position
+    volume, centroid = (LoftClip.of(loft) if clip is None else clip).wet(local)
+    return volume, rotation @ centroid + position
 
 
 def weight_wrench(
