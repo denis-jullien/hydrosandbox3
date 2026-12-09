@@ -383,3 +383,46 @@ def test_a_step_with_the_image_and_no_pose_is_a_fault_of_the_code(gpu):
     with pytest.raises(ValueError, match="needs the pose"):
         engine.captive(_nu(), {})
     assert state.steps_done == 0 and engine.pending is None
+
+
+# 6. Joint and flap angles that are not zero and that change at each step.
+
+
+ANGLE_STEPS = 10
+
+
+def _angles(n: int) -> dict:
+    """The joint angles (4 degrees) and flap angles (6 degrees) of step `n`: they change at each
+    step, so the plane of each rigid group, the velocities of the joints (rule 6 of
+    `reference.cut`) and the flap normals all change."""
+    lay = _lay()
+    phase = 2.0 * math.pi * n / ANGLE_STEPS
+    angles = {signal: math.radians(4.0) * math.sin(phase) for signal in lay.joint_signals}
+    for k, signal in enumerate(lay.flap_signals):
+        angles[signal] = math.radians(6.0) * math.cos(phase + k)
+    return angles
+
+
+@stored
+def _reference_angle_march() -> MarchOutput:
+    nu = np.tile(_nu(ROLL, 0.0), (ANGLE_STEPS, 1))
+    return march(_lay(), MarchInput(nu, tuple(_angles(n) for n in range(ANGLE_STEPS)), None,
+                                    poses=(_foil_edge_pose(-1e-3),) * ANGLE_STEPS), _settings())
+
+
+@pytest.mark.gpu
+def test_joint_and_flap_angles_twin_at_the_foil_edge(gpu):
+    lay = _lay()
+    pose, angles = _foil_edge_pose(-1e-3), [_angles(n) for n in range(ANGLE_STEPS)]
+    made = cut(lay, lay.geometry(angles[-1]), pose)
+    assert made.dry.any() and made.spans
+    reference = _reference_angle_march()
+    device = _engine().march(np.tile(_nu(ROLL, 0.0), (ANGLE_STEPS, 1)), angles,
+                             poses=[pose] * ANGLE_STEPS)
+    assert len(device.time_s) == ANGLE_STEPS
+    force, moment = _errors(device.part_wrench, reference.part_wrench)
+    print(f"angles march: force {force:.2e}, moment {moment:.2e}, largest residual "
+          f"{device.residual.max():.2e}, dry {int(made.dry.sum())}")
+    assert without_device_lines(device.health) == reference.health
+    assert force <= RUN_BAND, force
+    assert moment <= RUN_BAND, moment
