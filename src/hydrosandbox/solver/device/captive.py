@@ -21,8 +21,9 @@ captured graph of the engine).
    corrections, `lift`): `lift.launch_lift_factors`; then `launch_steady_right`: `-scale *
    (onset . normals_kinematic + speed * incidence)` with the arrays of part A (with no part A:
    `-onset . normals_kinematic`);
-6. `solve.launch_solve` with the solver of the steady inverse (`solve.steady_inverse`), from
-   zero;
+6. `solve.launch_solve` from zero, with the preconditioner of the captive solver: the steady
+   inverse of unbounded water (`solve.steady_inverse`, made at build) with no image; with the
+   image, the fp64 inverse of the matrix of step 4 of this case (module docstring);
 7. the circulation of the straight wake rings, `gamma[te_ring]`;
 8. `loads.launch_loads` with `gamma_rate` 0, the straight wake, the patch and the junction core
    `wake_core` (`captive_solve`: no velocity of the segment middles from a motion);
@@ -57,11 +58,13 @@ followed by `surface.launch_mirror` (the mirror points and normals at the pose o
 the matrix of step 4 gets the image of the bound rings, of the straight wake columns and of the
 patch columns (the same launches on the mirror points with the image normals), and the loads
 of step 8 the image of each sum (`loads.launch_loads` with `image`). The right side of a captive
-case has no wake term, so it has no image. With the image the solver gets a steady inverse
-made at the pose of the case (`solve.pose_steady_inverse`: the cut, the image and the dry rows),
-which `DeviceEngine.captive` puts in `CaptiveArrays.solver` and keeps for each dry set. With the
-inverse of unbounded water the captive solve did not converge near the plane (residual 4e-4 with
-a dry foil, up to 2.5e-2 with a foil 0.4 mm under the plane); with it, 1e-7 to 1e-6.
+case has no wake term, so it has no image. With the image the preconditioner is that of the
+case: `DeviceEngine.captive` runs `launch_captive_matrix` (steps 1 to 4), reads the matrix,
+inverts it on the host in fp64 and puts it in `CaptiveArrays.solver`, then runs the rest
+(controller ruling on task 5 of stage 5, I2). There is no cache, so the bits of a case do not
+depend on the cases before it. With the inverse of unbounded water the captive solve did not
+converge near the plane (residual 4e-4 with a dry foil, up to 2.5e-2 with a foil 0.4 mm under
+the plane).
 
 With the cut at the plane (free-surface design 5.3, `surface.launch_cut`; `cut` not None): the
 cut runs before step 1 and writes its values into the packed output from
@@ -133,7 +136,8 @@ class CaptiveArrays:
     """The arrays of a captive case that a march step does not have (`captive_arrays`). R
     rings, S strips.
 
-    - `solver`: the solver of task 5 with the steady inverse as the preconditioner.
+    - `solver`: the solver of task 5 with the steady inverse as the preconditioner (with `cut`:
+      zeros; `DeviceEngine.captive` puts the preconditioner of each case in it).
     - `wake`: a wake buffer of one row (S rings): the straight wake; `segments`: its segment
       table (`segments.wake_segments`).
     - `zeros` (R,) fp32: zeros, the start of the solve and the rate of the circulation.
@@ -179,7 +183,9 @@ def captive_arrays(layout: Layout, settings: FlowSettings, length_m: float, dl: 
         cut_offset = flags
         flags += cut_values(dl)
     return CaptiveArrays(
-        solver=make_solver(steady_inverse(layout, settings, length), device),
+        # With the cut (only with the image) each case gets its own preconditioner.
+        solver=make_solver(np.zeros((dl.rings, dl.rings)) if cut
+                           else steady_inverse(layout, settings, length), device),
         wake=wake_buffer(dl, 1, device),
         segments=wake_segments(layout.strip_line, layout.strip_part, 1, device),
         zeros=wp.zeros(dl.rings, dtype=wp.float32, device=device),
@@ -262,7 +268,23 @@ def launch_captive(dl: DeviceLayout, form: PatchForm, settings: FlowSettings, in
     A; `lift` is then `lift.no_lift`). `settings`: the wake core and the density. `image`: the
     arrays of the image (module docstring), or None. `cut`: the arrays of the cut at the plane
     (module docstring; `dl` is then `surface.cut_layout`), or None. No launch
-    size or argument reads a device value: the launches can be in a captured graph."""
+    size or argument reads a device value: the launches can be in a captured graph. It is
+    `launch_captive_matrix` then `launch_captive_solve`."""
+    launch_captive_matrix(dl, form, settings, inputs, geometry, patch, matrix, arrays, device,
+                          image=image, cut=cut)
+    launch_captive_solve(dl, form, settings, inputs, geometry, patch, matrix, right, loads,
+                         arrays, drag, lift_dev, lift, fault, device, image=image, cut=cut)
+
+
+def launch_captive_matrix(dl: DeviceLayout, form: PatchForm, settings: FlowSettings,
+                          inputs: StepInputs, geometry: StepGeometry, patch: StepPatch,
+                          matrix: wp.array, arrays: CaptiveArrays, device: Any,
+                          image: SurfaceArrays | None = None,
+                          cut: CutArrays | None = None) -> None:
+    """Steps 1 to 4 of a captive case (`launch_captive`): the cut (with `cut`), the geometry,
+    the mirror points (with `image`), the patch, the straight wake and the steady matrix, with
+    the dry rows last. With the image the engine reads `matrix` after these launches and makes
+    the preconditioner of the case from it (module docstring)."""
     wake = arrays.wake
     if cut is not None:
         launch_cut(cut, arrays.out, arrays.cut_offset, device)
@@ -273,6 +295,18 @@ def launch_captive(dl: DeviceLayout, form: PatchForm, settings: FlowSettings, in
     launch_straight_wake(dl, patch.lead, inputs.nu, arrays.length_m, settings.wake_core, wake,
                          device)
     launch_steady_matrix(dl, form, geometry, patch, wake, matrix, device, image=image, cut=cut)
+
+
+def launch_captive_solve(dl: DeviceLayout, form: PatchForm, settings: FlowSettings,
+                         inputs: StepInputs, geometry: StepGeometry, patch: StepPatch,
+                         matrix: wp.array, right: wp.array, loads: StepLoads,
+                         arrays: CaptiveArrays, drag: StepDrag | None,
+                         lift_dev: LiftTables | None, lift: RingLiftArrays, fault: wp.array,
+                         device: Any, image: SurfaceArrays | None = None,
+                         cut: CutArrays | None = None) -> None:
+    """Steps 5 to 10 of a captive case (`launch_captive`), after `launch_captive_matrix`: part
+    A of the lift corrections, the right side, one run of the solve from zero (with `cut`, the
+    right side and the circulation are 0 at each dry ring) and the loads."""
     if lift_dev is not None:
         launch_lift_factors(dl, inputs, geometry, lift_dev, lift, device)
     launch_steady_right(dl, geometry, lift, right, device)

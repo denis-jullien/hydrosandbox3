@@ -48,7 +48,7 @@ A stated limit (controller ruling (c) of 2026-12-09): within about 1 mm of the p
 loads leave the run band of the reference (1e-4), with the same dry set, a converged solve and a
 circulation within about 1e-6 of the reference. Measured (force error of the captive case
 against the depth of the shallowest wet foil corner; the table and the method are in
-`tests/solver/device/test_cut_twin.py`): 8.3 mm 3.9e-7; 1.1 mm 3.5e-5; 0.23 to 0.31 mm with the
+`tests/solver/device/test_cut_twin.py`): 8.3 mm 3.2e-7; 1.1 mm 3.5e-5; 0.23 to 0.31 mm with the
 struts in the zero form 1.5e-4 (cause not shown); 0.35 to 0.74 mm with the struts laid out over a
 wet span of about 1 mm 8.3e-4 to 1.5e-2. The cause of the last group is shown: the 8 node lines
 of such a strut are about 1.25e-4 m apart, and the fp32 velocity of near-parallel segments has a

@@ -21,7 +21,7 @@ the plane `delta` from the deepest node of the root line of the front port strut
 kernel docstring, from the fp64 reference pairs):
 
     delta  shallowest wet foil corner  force error  estimate   cause
-    -1e-2  8.3 mm                      3.9e-07      6.9e-05    -
+    -1e-2  8.3 mm                      3.2e-07      6.9e-05    -
     -3e-3  -                           1.9e-06      7.7e-05    -
     -1e-3  0.74 mm, struts laid out    6.1e-03      5.4 m/s    shown: fp32 sums of the laid-out
                                                                strut (wet span about 1 mm, 8
@@ -692,3 +692,36 @@ def test_the_cut_with_the_free_wake_twin(gpu):
     assert without_device_lines(device.health) == reference.health
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
+
+
+# 10. The preconditioner of a captive case is that of the case only (controller ruling I2).
+
+
+def _new_engine() -> DeviceEngine:
+    _, mesh, lay, _ = craft("minipoc")
+    return DeviceEngine(lay, _settings(), mesh.solve.speed_range_ms[0],
+                        mesh.solve.reference_speed_ms, runtime.start(None),
+                        straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
+
+
+@pytest.mark.gpu
+def test_a_captive_case_does_not_depend_on_the_cases_before_it(gpu):
+    lay = _lay()
+    rest = lay.geometry({})
+    foil = lay.ring_part == lay.part_names.index("front_foil")
+    strips = lay.strip_part == lay.part_names.index("front_foil")
+    chord = float(np.average(lay.strip_chord_m[strips], weights=lay.strip_width_m[strips]))
+    top = float(np.min(depth(pose_of(0.0, ROLL, PITCH), rest.collocation[foil])))
+    deep = pose_of(-1.0, ROLL, PITCH)
+    shallow = pose_of(top - 0.1 * chord, ROLL, PITCH)   # the front foil 0.1 chord deep
+    for pose in (deep, shallow):
+        assert not cut(lay, rest, pose).dry.any()
+    engine = _new_engine()
+    engine.captive(_nu(), {}, pose=deep)
+    after = engine.captive(_nu(), {}, pose=shallow)
+    alone = _new_engine().captive(_nu(), {}, pose=shallow)
+    print(f"order: residual {after.residual:.1e}, solve runs {after.solve_runs}")
+    assert after.part_wrench.tobytes() == alone.part_wrench.tobytes()
+    assert after.strip_force_n.tobytes() == alone.strip_force_n.tobytes()
+    assert after.fields.gamma.tobytes() == alone.fields.gamma.tobytes()
+    assert after.solve_runs == 1

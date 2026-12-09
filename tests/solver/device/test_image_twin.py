@@ -269,7 +269,8 @@ def _launch_counts(engine: DeviceEngine) -> tuple[dict[str, int], dict[str, int]
         step = dict(counts)
         counts.update(launch=0, copy=0)
         for launch in engine._captive_launches():  # pyright: ignore[reportPrivateUsage]
-            launch()
+            if launch is not None:   # the matrix launches of a captive case: only with the cut
+                launch()
         return step, dict(counts)
 
 
