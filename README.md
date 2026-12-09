@@ -1460,13 +1460,13 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   build uses 4, because with 2 no march from rest can settle). At most 8 corrections. When a
   correction does not make the largest row smaller by a factor of 2, the Jacobian is made again
   by central differences on copies of the running march (`trim.fall_back`).
-- **The health.** `trim.health` has one line for: a command outside the travel of its thing (it
-  is not clipped); the side force, the roll moment or the yaw moment above its tolerance (the craft or
+- **The health.** `trim.health` has one line for: a command outside the travel of its thing (it is
+  not clipped); the side force, the roll moment or the yaw moment above its tolerance (the craft or
   its commands are not symmetric: this motion cannot trim it); a pinned height with
-  `free_surface="none"` ("no effect in unbounded water"); each health line of the captive solve
-  (a flow more than 90 degrees from a part, junction and rotation lines). With two rows there is no line for `force_x`. With the
-  viscous record it also has the lines of the section tables at the trim point ("Drag and
-  thrust" below).
+  `free_surface="none"` ("no effect in unbounded water"); each health line of the captive solve (a
+  flow more than 90 degrees from a part, junction and rotation lines). With two rows there is no
+  line for `force_x`. With the viscous record it also has the lines of the section tables at the
+  trim point ("Drag and thrust" below).
 - **`linearize`.** `sim.linearize(trim)` gives a `hs.Jacobian`: the matrix of the six rows over the
   columns surge, sway, heave, roll rate, pitch rate, yaw rate, roll, pitch, each command of an
   angle, then each command of the speed of a propeller with an open-water record (the propeller

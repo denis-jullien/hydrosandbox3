@@ -141,6 +141,8 @@ def test_the_minipoc_craft_file_with_its_own_solve_end_to_end(tmp_path):
     loaded = hs.load(ROOT / "vessels" / "minipoc" / "minipoc.py", params={})
     craft, solve = loaded.craft, loaded.solve
     assert solve is not None and solve.tables == "kept" and solve.engine == "warp"
+    # "none": the check is of the tables path end to end, not of the free surface (design D1).
+    solve = solve.with_(free_surface="none")
     jobs = hs.tables_needed(craft, solve, store=Store(tmp_path))
     assert [job.airfoil.name for job in jobs] == [
         "minipoc_aft_elev_v3_root_top", "YAN_Minipoc_v6", "RudderSec", "StrutSec"]

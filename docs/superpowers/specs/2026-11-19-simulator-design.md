@@ -8037,9 +8037,7 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
   their documents, C4): the oracle of the device twins of stages 2 and 3 is in unbounded water;
   the free-surface twins are in their own files. The records of stages 2 and 3 (scripts
   `validate_stage2a.py`, `validate_lift.py` C11, `measure_step.py` by default,
-  `report_stage3.py`) set `"none"` too. In all, 50 files set `"none"`: 4 scripts, 1 module of the
-  package (the validation wings), 8 helper modules of the tests (with `tests/baseline/crafts.py`)
-  and 37 test files; and 4 runnable blocks of the README.
+  `report_stage3.py`) set `"none"` too. The count is in "Waits for Denis", item 13.
 - The baseline (`tests/baseline/`) has the default on five crafts, with a height for each
   (`crafts.HEIGHTS`): reference_boat, small_reference_boat and mass_on_joint 0.30 m (the height
   of the free-surface tests and record: the foils at body z 0.45 m are 0.15 m deep),
@@ -8138,9 +8136,17 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
     (free-surface design 6: with `"none"` the old form stays; their sources, `hoerner1965` and
     the records of rule C, are in unbounded water, and with `"none"` a pose has no effect, so a
     pitch would lose their incidence). Only the baseline adapter levels its cases.
-13. The `"none"` policy is wider than D1 (D1 names the validation wings only): 50 files set
-    `"none"` (4 scripts, the validation wings, 8 helper modules of the tests, 37 test files)
-    and 4 runnable blocks of the README, each with a one-line reason.
+13. The `"none"` policy is wider than D1 (D1 names the validation wings only). Count rule: in
+    each Python file changed since 725c3bf, the sites of the syntax tree that set the value
+    `"none"` (a keyword `free_surface="none"` or a dict entry `"free_surface": "none"`; no
+    comment, no docstring), at the head less at 725c3bf. Result: 84 sites in 50 files: 4
+    scripts (9 sites), the validation wings (1), 8 helper modules of the tests (15, with
+    `tests/baseline/crafts.py`) and 37 test files (59, with the 3 sites of the C4 test in
+    `tests/mesh/test_solve.py`). Not in that count: 2 sites in code text that a test runs (the
+    craft file of `tests/sim/test_engine.py`, the solve template of
+    `tests/project/test_sensitivity.py`), 1 parameter value of
+    `tests/test_import_boundary.py`, and 4 runnable blocks of the README. Each site has a
+    one-line reason.
 14. The ride heights of the baseline crafts and of the guide (0.30, 0.45 and 0.15 m) have no
     source.
 15. The switch jump at the root line of the MiniPOC front strut: the ledger ruling of task 2
