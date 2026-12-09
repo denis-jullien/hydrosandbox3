@@ -241,6 +241,11 @@ NONE_DIGESTS = {None: "54d87cee73b1810f", 0.0: "037648505f2cb3b4"}
 """The digest of the results of `_none_digest` at 88fae8b on the RTX 5060 Ti (the bits of the
 device depend on the GPU, the driver and the Warp version, as the `sim/warp` keys of the
 baseline)."""
+NONE_PLATFORM = ("NVIDIA GeForce RTX 5060 Ti", "1.19.0")
+"""The device name and the Warp version of `NONE_DIGESTS`. On another device or Warp version
+the digest check is skipped with a reason (final fix wave of stage 5, item 14); the launch counts
+are still checked. The driver is not in the guard (as the brief of the fix wave says); a new
+driver that changes the bits fails the check, and the failure text names the driver too."""
 
 
 @contextmanager
@@ -300,13 +305,20 @@ def test_none_graph_unchanged(gpu, free_wake_m):
                             graph=graph)
 
     assert _launch_counts(engine(settings, False)) == NONE_LAUNCHES[free_wake_m]
-    assert _none_digest(engine(settings, True)) == NONE_DIGESTS[free_wake_m], (
-        "the bits of the device depend on the GPU, the driver and the Warp version")
     # The image adds launches; "none" has none of them.
     image = dataclasses.replace(settings, free_surface="image")
     step, captive = _launch_counts(engine(image, False))
     assert step["launch"] > NONE_LAUNCHES[free_wake_m][0]["launch"]
     assert captive["launch"] > NONE_LAUNCHES[free_wake_m][1]["launch"]
+    found = (runtime.start(None).name, wp.__version__)
+    if found != NONE_PLATFORM:
+        pytest.skip(f"the digests of NONE_DIGESTS are of {NONE_PLATFORM[0]} with Warp "
+                    f"{NONE_PLATFORM[1]}; this run has {found[0]} with Warp {found[1]} (the bits "
+                    "of the device depend on the GPU and the Warp version); the launch counts "
+                    "passed")
+    assert _none_digest(engine(settings, True)) == NONE_DIGESTS[free_wake_m], (
+        "the bits of the device depend on the GPU, the driver and the Warp version; this run: "
+        f"{runtime.platform(None)}")
 
 
 def test_wake_on_plane_text_is_that_of_the_reference():
