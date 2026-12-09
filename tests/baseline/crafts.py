@@ -262,13 +262,17 @@ HEIGHTS: dict[str, float] = {
 }
 """The height of the body origin above calm water (m) of each craft whose solve has a free
 surface (the default "wave" of `hs.Solve`, decision D1 of the free-surface design): the captive
-solves, the cases through the simulator and the trims of the craft take it. The reference boat
-(and its two copies `small_reference_boat` and `mass_on_joint`): 0.30 m, the height of the tests
-of the free surface (`tests/sim/test_free_surface_cases.py`, `BOAT_HEIGHT_M` of
-`scripts/validate_free_surface.py`): the front foil 0.15 m deep. The MiniPOC craft file: 0.15 m,
-the ride height of check S1 (`MINIPOC_HEIGHT_M` of the same script). The user boat: 0.45 m, so
-that its foils (body z 0.6 m) are 0.15 m deep, as those of the reference boat (no source: a test
-input, not a check). A captive case takes its incidence as pitch (`adapter.level_pitch`)."""
+solves, the cases through the simulator and the trims of the craft take it. No height has a
+source: they are ride heights of the tests (cost if wrong: other baseline values, no physics).
+- The reference boat (and its two copies `small_reference_boat` and `mass_on_joint`): 0.30 m,
+  the height of the free-surface tests and record (`BOAT_HEIGHT_M` of
+  `scripts/validate_free_surface.py`, `SURFACE_HEIGHT_M` of `tests/sim/test_linearize.py`): the
+  foils (body z 0.45 m) 0.15 m deep, the struts through the plane.
+- The user boat: 0.45 m, so that its foils (body z 0.6 m) are 0.15 m deep, as those of the
+  reference boat.
+- The MiniPOC craft file: 0.15 m, the ride height of check S1 (task 11; `MINIPOC_HEIGHT_M` of
+  the same script).
+A captive case takes its incidence as pitch (`adapter.level_pitch`)."""
 
 NO_HEIGHT = ("hard_part", "tilted_propeller", "file_kitefoil")
 """The crafts with a default solve that set `free_surface="none"`: no source and no test gives

@@ -3,6 +3,8 @@ import ast
 import sys
 from pathlib import Path
 
+import pytest
+
 FORBIDDEN = {"warp", "jax", "casadi", "aerosandbox", "neuralfoil", "rclpy", "fcs_poc_pycontrol",
              "vtk", "pyvista", "scipy", "cadquery", "OCP", "fcs_vessels", "pterasoftware",
              "hydrosandbox_cfd", "foamlib"}
@@ -163,16 +165,27 @@ def test_import_hydrosandbox_does_not_import_warp():
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
-def test_a_build_with_the_reference_engine_does_not_import_warp():
+@pytest.mark.parametrize("surface, pose", [
+    ("none", ""),
+    # The default "wave": the image, the cut and the wave part of the reference engine, with
+    # the coarse table of the tests (plan ruling P3).
+    ("wave", ", pose={hs.flight.height: 0.3, hs.flight.pitch: 0.0}"),
+])
+def test_a_build_with_the_reference_engine_does_not_import_warp(surface, pose):
     # Design 19.27, decision 2: the engine "reference" needs no GPU and does not start Warp.
     import subprocess
 
+    from tests.wave_fixture import COARSE_TABLE
+
     code = ("import sys, hydrosandbox as hs\n"
+            "from pathlib import Path\n"
+            "from hydrosandbox.solver import wave_table\n"
+            f"wave_table.DEFAULT_FILE = Path({str(COARSE_TABLE)!r})\n"
             "vessel = hs.reference_boat()\n"
             "plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, "
-            "speed_range_ms=(4.0, 10.0), engine='reference', free_surface='none')\n"
+            f"speed_range_ms=(4.0, 10.0), engine='reference', free_surface={surface!r})\n"
             "sim = hs.build(vessel, hs.mesh(vessel, plan), plan)\n"
-            "sim.captive({hs.flight.surge: 6.0})\n"
+            f"sim.captive(hs.Captive({{hs.flight.surge: 6.0}}{pose}))\n"
             "assert 'warp' not in sys.modules, 'warp imported'\n")
     subprocess.run([sys.executable, "-c", code], check=True)
 
@@ -218,6 +231,10 @@ EXCEPTIONS = {
     # `Simulator.id`, `Simulator.document` and `Result.made_by` use the documents of the solve
     # and the case (the craft gives its layer ids, `Craft.ids`).
     ("hydrosandbox.sim.simulator", "hydrosandbox.project.document"),
+    # `Solve.wave_table_key` reads the key of the wave table file for the flow id with
+    # `free_surface="wave"` (plan ruling P3, carry C3), inside the property; only that module of
+    # the solver layer.
+    ("hydrosandbox.mesh.solve", "hydrosandbox.solver.wave_table"),
 }
 
 

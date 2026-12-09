@@ -8027,17 +8027,25 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
   `tests/mesh/test_solve.py::test_a_solve_document_of_before_reads_as_no_free_surface_and_keeps_its_ids`).
   The document of a solve writes `"wave"` and `"image"`; the three vessel projects
   (`vessels/*/project/solve.json`) now say `"wave"`.
-- The checks of stages 2 and 3 in unbounded water set `"none"` with a one-line reason: the
-  validation wings (`validation/wings.py`), the test crafts of `tests/helpers.py`,
-  `tests/built_crafts.py`, `tests/trim_craft.py`, the device twins (`tests/solver/device/cases.py`,
-  carry C2) and the kept-trim tests (`tests/sim/test_kept_trim.py`, carry C2). The records of
-  stages 2 and 3 (scripts `validate_stage2a.py`, `validate_lift.py` C11, `measure_step.py`) set
-  `"none"` too.
+- The checks of stages 2 and 3 in unbounded water set `"none"` with a one-line reason
+  (free-surface design 6: with `"none"` the old form stays): the validation wings
+  (`validation/wings.py`), the test crafts of `tests/helpers.py`, `tests/built_crafts.py`,
+  `tests/trim_craft.py`, `tests/k0.py` (the MiniPOC subject), the lift helper of
+  `tests/solver/test_lift_tables.py`, and the kept-trim tests (`tests/sim/test_kept_trim.py`,
+  carry C2). In `tests/solver/device/cases.py` (carry C2) the solve of the boat and the
+  `FlowSettings` of every craft are `"none"` (the typed MiniPOC and kitefoil read `"none"` from
+  their documents, C4): the oracle of the device twins of stages 2 and 3 is in unbounded water;
+  the free-surface twins are in their own files. The records of stages 2 and 3 (scripts
+  `validate_stage2a.py`, `validate_lift.py` C11, `measure_step.py` by default,
+  `report_stage3.py`) set `"none"` too. In all, 50 files set `"none"`: 4 scripts, 1 module of the
+  package (the validation wings), 8 helper modules of the tests (with `tests/baseline/crafts.py`)
+  and 37 test files; and 4 runnable blocks of the README.
 - The baseline (`tests/baseline/`) has the default on five crafts, with a height for each
-  (`crafts.HEIGHTS`): reference_boat, small_reference_boat and mass_on_joint 0.30 m (the coarse
-  boat of task 3), user_boat 0.45 m (the foils 0.15 m deep, as the MiniPOC), file_minipoc_gomboc
-  0.15 m (the S1 height of task 11). The heights are no source: ride heights of the tests. Cost if
-  wrong: other baseline values, no physics. The crafts with no height (`crafts.NO_HEIGHT`:
+  (`crafts.HEIGHTS`): reference_boat, small_reference_boat and mass_on_joint 0.30 m (the height
+  of the free-surface tests and record: the foils at body z 0.45 m are 0.15 m deep),
+  user_boat 0.45 m (its foils at body z 0.6 m are 0.15 m deep, as those of the reference boat),
+  file_minipoc_gomboc 0.15 m (the S1 height of task 11). The heights have no source: ride
+  heights of the tests. Cost if wrong: other baseline values, no physics. The crafts with no height (`crafts.NO_HEIGHT`:
   hard_part, tilted_propeller, file_kitefoil) set `"none"`; the saved crafts (saved_minipoc,
   saved_kitefoil) read `"none"` from their documents (C4). The ruled change is the section of
   2026-12-09 in `tests/baseline/rulings.md`: 1017 keys changed (reference_boat 370 with its
@@ -8046,7 +8054,9 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
   column), 0 keys gone, with the digest of each craft; no key of a craft with `"none"` changed.
   The reference boat trim at 6 m/s and 0.30 m: pitch 1.076 to 1.724 deg, thrust needed 13.12 to
   18.73 N, buoyancy 17.83 to 13.95 N.
-- D3: a captive and a prescribed case of the baseline with a free surface is level: its
+- D3: only the baseline adapter levels its cases (`tests/baseline/adapter.py`; the commit
+  subject of 350d781, "D3 captive tests by pitch", says more than that). A captive and a
+  prescribed case of the baseline with a free surface is level: its
   incidence is the pitch `atan2(heave, surge)` of the body velocity of the case, and the case
   gives `pose=` (`adapter.level_pitch`). Deviation from the text of D3: the captive tests of
   `tests/validation/test_junction.py:30` and `:211` (the tee and the tip plates against
@@ -8123,6 +8133,20 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
 11. M3 (`day2019` Moth): the flap gain of the model is 1.5 times the measured gain at depth;
     the flap-0 lift is 27 to 35 % low. A datum or set-up fault of the data is likely; not a
     free-surface finding.
+12. D3 against his decided text: the captive tests of `tests/validation/test_junction.py:30`
+    and `:211` (tee and tip plates) are not rewritten with pitch; they stay on `"none"`
+    (free-surface design 6: with `"none"` the old form stays; their sources, `hoerner1965` and
+    the records of rule C, are in unbounded water, and with `"none"` a pose has no effect, so a
+    pitch would lose their incidence). Only the baseline adapter levels its cases.
+13. The `"none"` policy is wider than D1 (D1 names the validation wings only): 50 files set
+    `"none"` (4 scripts, the validation wings, 8 helper modules of the tests, 37 test files)
+    and 4 runnable blocks of the README, each with a one-line reason.
+14. The ride heights of the baseline crafts and of the guide (0.30, 0.45 and 0.15 m) have no
+    source.
+15. The switch jump at the root line of the MiniPOC front strut: the ledger ruling of task 2
+    accepted 0.053 N as a stated limit; the later fixes of task 5 moved it (5.6e-3 N, then
+    0.153 N as a strict expected failure, then 0.177 N against 0.190 N at ten times the switch
+    value: the test now passes with a margin of 7 %, see item 3).
 
 **Next.** The final review of the branch and its fix wave, then the whole test tier one time on
 the final tree, then the merge on Denis's word. After stage 5: the kernel split and fusion

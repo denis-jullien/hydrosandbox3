@@ -270,7 +270,9 @@ def minipoc(params: Mapping[str, float] | None = None) -> Subject:
     the craft file is never read."""
     loaded = hs.load(MINIPOC_FILE, params=dict(params or {}))
     assert loaded.solve is not None
-    return Subject(loaded.craft, loaded.solve.with_(tables=None, engine="warp"))
+    # "none": the K0 records are of before stage 5, in unbounded water (free-surface design D1).
+    return Subject(loaded.craft, loaded.solve.with_(tables=None, engine="warp",
+                                                    free_surface="none"))
 
 
 # A craft made again with an edit. The parts of a craft are in body axes: a craft made again

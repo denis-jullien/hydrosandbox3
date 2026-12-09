@@ -485,7 +485,9 @@ def test_loads_of_refuses_a_key_that_is_not_a_lifting_part_of_the_vessel():
 
 def _flow(**fields):
     """The solve of the reference boat (dt 5 ms, 6 m/s, 4 to 10 m/s) with the flow `fields`."""
-    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), **fields, free_surface="none")
+    # "none" unless `fields` gives it: the checks of stages 2 and 3 are in unbounded water (D1).
+    fields = {"free_surface": "none", **fields}
+    return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), **fields)
 
 
 def test_lattice_wake_core_is_delta_v_of_the_source_and_refuses_a_value_below_zero():

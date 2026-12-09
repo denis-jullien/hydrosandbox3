@@ -272,6 +272,8 @@ def parabola_airfoil(camber):
 
 
 def _solve_with(tables, **fields):
+    # "none": the lift checks are in unbounded water, their oracle the lattice of stage 3 (D1).
+    fields = {"free_surface": "none", **fields}
     return hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
                     tables=tables, **fields)
 

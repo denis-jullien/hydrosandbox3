@@ -129,7 +129,9 @@ def craft(name: str) -> tuple[hs.Craft, Mesh, Layout, FlowSettings]:
     density of sea water, `wake_core` 1."""
     if name == "boat":
         made = hs.reference_boat()
-        solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+        # "none": the oracle of the twins of stages 2 and 3 is in unbounded water (C2, D1).
+        solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                         free_surface="none")
         mesh = hs.mesh(made, solve)
     elif name in ("minipoc", "kitefoil"):
         project = typed_project(name)

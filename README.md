@@ -1121,9 +1121,10 @@ What stage 2a is and is not:
 - The motion of a case is the body velocities (`surge`, `sway`, `heave`) and the rates
   (`roll_rate`, `pitch_rate`, `yaw_rate`). A motion that gives `height`, `pitch`, `roll`, `down`,
   `position` or `q` is refused: the height, the pitch and the roll go in `pose=`. With
-  `free_surface="none"` the water is unbounded, and a pose has no effect (a health line). With `"image"` or `"wave"` (the default since stage 5) a
-  case gives the height and the attitude with `pose=`, and a captive case is level: its
-  incidence is the pitch (`docs/write-a-craft.md`, section 7).
+  `free_surface="none"` the water is unbounded, and a pose has no effect (a health line). With
+  `"image"` or `"wave"` (the default since stage 5) a case gives the height and the attitude
+  with `pose=`, and a captive case is level: its incidence is the pitch
+  (`docs/write-a-craft.md`, section 7).
 - With no section tables in the solve (`tables=None`, the default), no viscous effect: no
   friction drag and no stall, the drag is the induced drag only. With `hs.Solve(...,
   tables=tables)` a
@@ -1462,8 +1463,8 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
 - **The health.** `trim.health` has one line for: a command outside the travel of its thing (it
   is not clipped); the side force, the roll moment or the yaw moment above its tolerance (the craft or
   its commands are not symmetric: this motion cannot trim it); a pinned height with
-  `free_surface="none"` ("no effect in unbounded water"); each health line of the captive solve (a flow more than 90 degrees from a
-  part, junction and rotation lines). With two rows there is no line for `force_x`. With the
+  `free_surface="none"` ("no effect in unbounded water"); each health line of the captive solve
+  (a flow more than 90 degrees from a part, junction and rotation lines). With two rows there is no line for `force_x`. With the
   viscous record it also has the lines of the section tables at the trim point ("Drag and
   thrust" below).
 - **`linearize`.** `sim.linearize(trim)` gives a `hs.Jacobian`: the matrix of the six rows over the
@@ -2389,8 +2390,9 @@ result = hs.sensitivity(path, ("pitch", "rake_port_cmd", "prop_port_cmd"),
 print(result.table())
 ```
 
-The table of that call (measured 2026-12-04, before stage 5: in unbounded water and with no
-height pin; the health lines cut):
+The table of that call, measured 2026-12-04 before stage 5 (in unbounded water, with no height
+pin; the health lines cut). It is not what the code now gives: the call above, with the default
+free surface and the height 0.15 m, gives other numbers, not measured here:
 
 ```text
 derivatives of the trim by central differences, steps 0.01 and 0.02 of the range of each parameter

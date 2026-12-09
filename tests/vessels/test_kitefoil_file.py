@@ -63,7 +63,8 @@ def plain(loaded: hs.Loaded) -> hs.Solve:
     """The solve of the file on the reference engine with no drag tables (the kept tables need
     the `tables` environment)."""
     assert loaded.solve is not None
-    return loaded.solve.with_(tables=None, engine="reference")
+    # "none": the records of these checks are of before stage 5, in unbounded water (D1).
+    return loaded.solve.with_(tables=None, engine="reference", free_surface="none")
 
 
 def test_the_craft_file_loads_with_no_cad_work():

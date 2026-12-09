@@ -787,11 +787,13 @@ class Solve:
         table, does not run."""
         from pathlib import Path
 
-        # Imported here: the solver layer imports this module (`solver.surface`).
-        from hydrosandbox.solver import wave_table
+        # Imported here, the one module by name: the solver layer imports this module
+        # (`solver.surface`); an exception of `tests/test_import_boundary.py`.
+        # The default file is read at each call: the tests set it (`tests/wave_fixture.py`).
+        from hydrosandbox.solver.wave_table import DEFAULT_FILE, stored_key
 
-        path = wave_table.DEFAULT_FILE if self.wave_table is None else Path(self.wave_table)
-        key = wave_table.stored_key(path)
+        path = DEFAULT_FILE if self.wave_table is None else Path(self.wave_table)
+        key = stored_key(path)
         return key if key is not None else f"no table at {path}"
 
     def part(self, craft: Craft, name: str, *, store: Store | None = None) -> PartMesh:
