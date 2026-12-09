@@ -677,18 +677,21 @@ def _span_normals() -> np.ndarray:
 
 
 KERNEL_CASES = ("ride", "upside_down", "raised_floor", "span_normals", "level_window",
-                "level_switch")
+                "level_switch", "level_exact_switch_wet", "level_exact_switch_dry")
 
 
-def _level_root_pose(window: bool) -> Pose:
-    """Level. `window`: the deepest panel node of the root line of the front port strut 5.0e-4 m
-    deep (a largest wet span of 0.53 mm from the grid nodes), with a snapped root corner above
-    the plane, so the strut takes the zero form (the root-line decision reads the snapped ring
-    nodes, rule 2 of `reference.cut`). Else: 1e-6 m below the switch of R3, laid out."""
+def _level_root_pose(case: str) -> Pose:
+    """Level. `level_window`: the deepest panel node of the root line of the front port strut
+    5.0e-4 m deep (a largest wet span of 0.53 mm from the grid nodes), with a snapped root corner
+    above the plane, so the strut takes the zero form (the root-line decision reads the snapped
+    ring nodes, rule 2 of `reference.cut`). The other cases are at the switch of the strut (the
+    floor of R10 on the snapped root ring nodes, rule 9): `level_switch` 1e-6 m below it, laid
+    out; `level_exact_switch_wet` and `_dry` the two heights of the bisection, 1.1e-16 m or less
+    apart, laid out and in the zero form."""
     lay = _lay()
     part = lay.part_names.index(STRUT)
     root = float(np.asarray(lay.lattice_of(part).nodes)[-1, :, 2].max())
-    if window:
+    if case == "level_window":
         return pose_of(root - 5.0e-4, 0.0, 0.0)
     geometry = lay.geometry({})
     deep, high = root - 0.05, root
@@ -698,7 +701,9 @@ def _level_root_pose(window: bool) -> Pose:
             deep = middle
         else:
             high = middle
-    return pose_of(deep - 1e-6, 0.0, 0.0)
+    height = {"level_switch": deep - 1e-6, "level_exact_switch_wet": deep,
+              "level_exact_switch_dry": high}[case]
+    return pose_of(height, 0.0, 0.0)
 
 
 @pytest.mark.gpu
@@ -720,7 +725,7 @@ def test_the_cut_kernels_alone_against_the_reference(gpu, case, monkeypatch):
         normals = _span_normals()
         rest = dataclasses.replace(rest, normals=normals)
     elif case.startswith("level"):
-        pose = _level_root_pose(case == "level_window")
+        pose = _level_root_pose(case)
     made = cut(lay, rest, pose)
     wet = wet_geometry(lay, rest, made)
     device, out = _kernel_cut(pose, floor_m=floor_m, normals=normals)
@@ -733,7 +738,7 @@ def test_the_cut_kernels_alone_against_the_reference(gpu, case, monkeypatch):
         assert made.spans
     if case.startswith("level"):
         laid = lay.part_names.index(STRUT) in [span.part for span in made.spans]
-        assert laid == (case == "level_switch")
+        assert laid == (case in ("level_switch", "level_exact_switch_wet"))
         assert laid or made.dry[lay.ring_part == lay.part_names.index(STRUT)].all()
     parts = len(lay.part_names)
     np.testing.assert_array_equal(device.dry.numpy() != 0, made.dry)

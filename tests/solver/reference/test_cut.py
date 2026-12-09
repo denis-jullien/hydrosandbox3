@@ -598,37 +598,57 @@ def _switch(lay, solve, part, margin_m=0.0):
 
 def test_the_wet_span_floor_of_the_mast_gives_a_small_jump():
     # Ruling R10 (rule 9 of the cut docstring, no source): the kitefoil mast takes the zero form
-    # below a wet span of 1e-3 of its smallest strip width (7.8e-5 m). Measured: jump 2.65e-4 N,
-    # the mast force at 10 times that wet span 2.60e-3 N. Both sides finite; the jump is below
-    # the force at 10 times the switch value.
+    # below a wet span of 1e-3 of its smallest strip width (7.8e-5 m), or when a ring node of its
+    # root line is less deep than that floor (ruling of fix round 5 of task 5). The second rule
+    # comes first: switch at a wet span of 7.807e-5 m, 1.1e-7 m above the floor. Measured: jump
+    # 2.65e-4 N, the mast force at 10 times that wet span 2.60e-3 N. Both sides finite; the jump
+    # is below the force at 10 times the switch value.
     lay, solve, part, _ = _mast()
     sides, wet, jump, ten = _switch(lay, solve, part)
     floor = WET_SPAN_FLOOR * float(np.min(lay.strip_width_m[lay.strip_part == part]))
     print(f"mast switch: wet span {wet:.3e} m (floor {floor:.3e} m), jump {jump:.3e} N, "
           f"force at 10 x {ten:.3e} N")
-    assert abs(wet - floor) <= 1e-12
+    assert 0.0 <= wet - floor <= 2e-7
     made = sides[1].cut
     assert made is not None and np.all(made.dry[lay.ring_part == part])
     assert jump < ten
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "MiniPOC front strut, root-line decision on the snapped nodes: the switch at a wet span of "
-    "6.0e-4 m gives a jump of 0.153 N, above the strut force at 10 times that wet span "
-    "(0.123 N)"))
+def test_the_minipoc_front_strut_at_its_switch_has_finite_forces(minipoc):
+    # Ruling of fix round 5 of task 5 (rule 9 of the cut docstring): the floor of R10 also on
+    # the snapped root ring nodes. Before it, at the switch a snapped root corner was 5.6e-17 m
+    # deep and the craft force 4.2e4 N. Level, the plane at the switch and 1e-12, 1e-9 and 1e-6 m
+    # from it on each side. Measured (`probe_switch7.py`): strut 0.157 to 0.158 N laid out and
+    # 0.075 N in the zero form, craft 192 to 203 N. Each force is finite and at most 2 times the
+    # larger value of the two sides 1e-6 m from the switch.
+    lay, solve, span = minipoc
+    part = lay.part_names.index(STRUT)
+    geometry = lay.geometry()
+    root = float(np.asarray(lay.lattice_of(part).nodes)[-1, :, 2].max())
+    laid = _between(lambda h: _laid_out(lay, geometry, part, h), root - 0.05, root)[0]
+    strut, craft = {}, {}
+    for offset in (-1e-6, -1e-9, -1e-12, 0.0, 1e-12, 1e-9, 1e-6):
+        solved = captive_solve(lay, solve, NU, {}, span, pose=pose_of(laid + offset, 0.0, 0.0))
+        assert np.all(np.isfinite(solved.loads.part_wrench))
+        strut[offset] = float(np.linalg.norm(solved.loads.part_wrench[part, :3]))
+        craft[offset] = float(np.linalg.norm(solved.loads.part_wrench[:, :3].sum(axis=0)))
+    print(f"strut |F| {strut}, craft |F| {craft}")
+    assert max(strut.values()) <= 2.0 * max(strut[-1e-6], strut[1e-6])
+    assert max(craft.values()) <= 2.0 * max(craft[-1e-6], craft[1e-6])
+
+
 def test_the_switch_of_the_minipoc_front_strut_gives_a_small_jump(minipoc):
-    # The root line leaves the water (the zero form of R3) when a snapped root ring node reaches
-    # the plane (ruling of fix round 4 of task 5), at a largest wet span of 6.0e-4 m, before the
-    # floor of R10 (4.4e-5 m). The laid-out side is 1e-9 m below the switch: at the switch
-    # itself the snapped root corner of station 0 is 5.6e-17 m deep, so the rings of that
-    # station have no height and are on the plane with their images, and the strut force is
-    # 1.6e3 N (the craft 4.2e4 N; `probe_switch6.py`). Measured 1e-9 m below: jump 0.153 N, the
-    # strut force at 10 times that wet span 0.123 N (a strict xfail). Before that ruling (the root-line decision
-    # on the grid nodes) the switch was at 4.8e-4 m with a jump of 5.6e-3 N, and before ruling
-    # (i) of fix round 3 the jump was 0.053 N against 0.040 N (a strict xfail).
+    # The root line leaves the water (the zero form) when a snapped root ring node comes within
+    # the floor of R10 of the plane (4.4e-5 m; rules 2 and 9 of the cut docstring, rulings of fix
+    # rounds 4 and 5 of task 5), at a largest wet span of 6.5e-4 m. Measured: jump 0.177 N, the
+    # strut force at 10 times that wet span 0.190 N. The front foil is then at the plane
+    # (SHALLOW_PART on, outside the model). Before: with the decision on the snapped nodes and
+    # no floor on them, 0.153 N against 0.123 N (a strict xfail; at the switch itself a corner
+    # 5.6e-17 m deep gave 1.6e3 N); with the decision on the grid nodes, 5.6e-3 N against 0.34
+    # N; before ruling (i) of fix round 3, 0.053 N against 0.040 N (a strict xfail).
     lay, solve, _ = minipoc
     part = lay.part_names.index(STRUT)
-    sides, wet, jump, ten = _switch(lay, solve, part, 1e-9)
+    sides, wet, jump, ten = _switch(lay, solve, part)
     laid, dry = sides[0].cut, sides[1].cut
     assert laid is not None and dry is not None
     print(f"front strut switch: wet span {wet:.3e} m, jump {jump:.3e} N, force at 10 x "

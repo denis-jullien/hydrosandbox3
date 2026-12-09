@@ -452,7 +452,13 @@ def cut_parts(
                                  + f * nodes[base + (m + 1) * (nc + 1) + j])
                     new_nodes[here] = point
             kind = LAID_MODE
-            if largest < part_floor[p]:
+            # The floor of R10 on the wet span and on the depth of each root ring node (the
+            # snapped nodes at a junction; rule 9 of `reference.cut`).
+            shallowest = plane_depth(plane, g, ring_node64(corners, first, n, nc, root, 0))  # pyright: ignore[reportArgumentType]
+            for j in range(1, nc + 1):
+                node = ring_node64(corners, first, n, nc, root, j)  # pyright: ignore[reportArgumentType]
+                shallowest = wp.min(shallowest, plane_depth(plane, g, node))
+            if largest < part_floor[p] or shallowest < part_floor[p]:
                 kind = DRY_MODE
         elif node_above != 0 and any_above != 0:
             kind = ZERO_MODE

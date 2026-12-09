@@ -25,7 +25,11 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
    is in the water when each of its panel nodes and each of its ring nodes (the root line as it
    is: at a junction these are the snapped nodes) has depth > 0 (ruling of fix round 4 of task
    5: the root-line decision reads the snapped corners, so no root ring node of a laid-out strut
-   is above the plane). With a panel node above the
+   is above the plane). The panel nodes are in the test too: the waterline of a station is
+   found from its root panel node up, so that node must be in the water; on the MiniPOC front
+   strut the snapped corners of stations 1 and 2 are 1.25 mm deeper than the quarter-chord
+   shift of the panel nodes, so a root panel node can be above the plane with the snapped
+   corner in the water. With a panel node above the
    plane and one end line in the water (the root; at a strut-foil junction it is the junction
    end; no source for the choice of the root, cost if wrong: a strut laid out from the wrong
    end), the strut gets the wetted-span layout (SOURCE `walree1999`, the wetted length varies
@@ -67,8 +71,8 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
      is 0.13 to 0.41 N (the grid layout: 0.021 to 0.100 N); from 5.5 to 3.5 mm Fz goes smoothly
      from -0.42 to +0.48 N (the grid layout: -0.03 to -0.06 N): the moved collocation point of
      the root strip is then 0.05 to 0.06 mm from a bound segment of the front foil at the
-     junction (0.44 to 0.51 mm with the grid layout). At the ride pose of the device twins the strut force changes
-     by 4.6e-3 N of 17.8 N.
+     junction (0.44 to 0.51 mm with the grid layout). At the ride pose of the device twins the
+     strut force changes by 4.6e-3 N of 17.8 N.
    - The normal of a new ring: the uncut normals of the rings of its chordwise row (the normals
      of the mean surface, `lattice`), linear in `eta` between the middles of two strips (the
      same value beyond the middle of an end strip), at the `eta'` of its collocation point, made
@@ -89,10 +93,8 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
    goes from the layout to the zero form (each ring dry): the force jumps. No source; cost if
    wrong: a jump of the strut force at the root line (on the kitefoil mast 3.3e-4 N at a wet
    span of 0.1 mm; on the MiniPOC the front foil is then at the plane, rule 8; level MiniPOC
-   front strut: 0.153 N at a largest wet span of 6.0e-4 m, measured 1e-9 m below the switch).
-   Exactly at the switch a snapped root ring node can be within round-off of the plane (5.6e-17
-   m on the MiniPOC front strut): the rings of that station have no height and lie on the plane
-   with their images, and the strut force is 1.6e3 N (a stated limit, no guard). A strut with each
+   front strut: 0.177 N at a largest wet span of 6.5e-4 m, where the floor of rule 9 on the
+   root ring nodes switches first). A strut with each
    panel node in the water is not cut, also when a corner of its last ring (a quarter panel
    behind the trailing edge) is above the plane (no source; cost if wrong: that corner is the
    start of the wake, not a lifting surface).
@@ -127,7 +129,15 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
    not examined). No source; it tunes no band of physics. Cost if wrong: a jump of the force at
    the switch equal to the force of the strut at that wet span (measured in the test file:
    kitefoil mast and MiniPOC front strut). In that state the foil at a strut-foil junction is
-   also shallower than 0.25 chord, so `SHALLOW_PART` is on (rule 8).
+   also shallower than 0.25 chord, so `SHALLOW_PART` is on (rule 8). The same floor applies to
+   each station (ruling of fix round 5 of task 5): a strut with a ring node of its root line
+   (the snapped node at a junction) less deep than the floor also takes the zero form (each
+   ring dry). Without it, at the switch of R3 a snapped root corner can be within round-off of
+   the plane (5.6e-17 m on the MiniPOC front strut, level): the rings of that station have no
+   height and lie on the plane with their images, and the craft force was 4.2e4 N. The same
+   numerical rule of conditioning; no source, it tunes no band of physics. Cost if wrong: the
+   switch of R3 moves by about the floor (MiniPOC front strut: 4.4e-5 m), with the jump of the
+   strut force at the switch.
 
 `cut` is a function of the uncut geometry of a step and the pose. The reference engine applies
 it in phase `geometry` of a step, before phase `wake_advance` (`step.step`), and in the captive
@@ -494,7 +504,8 @@ def cut(layout: Layout, geometry: Geometry, pose: Pose) -> Cut:
                 eta, wet = _span(np.asarray(layout.lattice_of(index).eta), nodes, node_depth,
                                  root)
                 floor = WET_SPAN_FLOOR * float(np.min(layout.strip_width_m[part.strips]))
-                if float(np.max(wet)) < floor:
+                root_depth = float(np.min(depth(pose, ring[root])))
+                if float(np.max(wet)) < floor or root_depth < floor:
                     dry[part.rings] = True
                     continue
                 spans.append(Span(index, root, read_only(eta, np.float64)))
