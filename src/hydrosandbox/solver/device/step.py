@@ -58,10 +58,26 @@ then has `surface.launch_mirror` after 1, the image of the bound rings after 4
 (`surface.launch_image_matrix`) and of the patch columns, and the image in each sum of 5, 8 and
 10 (`surface` module docstring); 10 moves the free nodes with the rule of design 5.7 and puts
 their count into the packed output (`surface.launch_put_count`), and `finish` gives the line
-`solver.surface.WAKE_ON_PLANE`. With `"none"` the graph has none of these launches. The cut at
-the plane is not built here yet (stage 5 plan task 5): `start` and `captive` refuse a pose at
-which a ring corner is at depth 0 or less (`surface.check_wet`). The preconditioners stay those
-of unbounded water until task 5.
+`solver.surface.WAKE_ON_PLANE`. With `"none"` the graph has none of these launches.
+
+The cut of the lifting parts at the plane (free-surface design 5.3, `surface` module docstring;
+only with the image): `start` and `captive` write the plane of each rigid group
+(`surface.write_cut_plane`, fp64); the graph has `surface.launch_cut` before 1, and the
+launches read the view of the layout with the laid-out rest arrays (`surface.cut_layout`), so
+1 moves the laid-out points. The matrix gets the dry rows after its last add
+(`surface.launch_dry_matrix`), the right side is 0 at each dry ring before each solve and the
+circulation is 0 there after it (`surface.launch_dry`), and a dry strip gets no correction of
+part B. The flags of the parts and the strip fractions go into the packed output: `finish`
+gives the lines `FOIL_CUTS_SURFACE`, `STRUT_CUTS_SURFACE` and `SHALLOW_PART` of
+`reference.cut` (first, as `reference.step.step`) and the strip fractions
+(`DeviceStepOutput.strip_wet`). A step never refuses a pose.
+
+The preconditioner of the solve with the image (plan ruling P8 of stage 5): the first `start`
+of a state with no preconditioner (a new state, or a state made from a host form) makes
+`solve.group_inverse` at the angles and the pose of that step (with the image and the cut), on
+the host in fp64; the state keeps it (`DeviceState.preconditioner`, a copy keeps the same one)
+and the engine puts it in the solver when the step of another state ran last. A captive case
+keeps the steady inverse of unbounded water.
 
 The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
@@ -97,7 +113,8 @@ no array of a march state. Its health: `PATCH_SIGN_LINE`, then `RESIDUAL_LINE` (
 P19 of plan 2026-11-24-stage2b-warp-engine); with part B, `lift_tables.coupling_line` before
 them (as `ReferenceEngine.captive`).
 
-The health texts of a step, in this order: `NO_FORWARD_MOTION`, the "no wake" text of
+The health texts of a step, in this order: the lines of the cut at the plane (with the
+image), `NO_FORWARD_MOTION`, the "no wake" text of
 `march_wake` (one time for a state), `WAKE_FULL_LINE`, `PATCH_SIGN_LINE`, `RESIDUAL_LINE`, the
 line of part B (`lift_tables.coupling_line`, above `COUPLING_BAND`), `WAKE_ON_PLANE` (a step
 with no fault), a fault text last. The
@@ -182,14 +199,21 @@ from hydrosandbox.solver.device.loads import launch_flap_moments, launch_loads, 
 from hydrosandbox.solver.device.segments import wake_segments
 from hydrosandbox.solver.device.solve import group_inverse, launch_solve, make_solver
 from hydrosandbox.solver.device.surface import (
+    CutArrays,
     SurfaceArrays,
-    check_wet,
+    cut_arrays,
+    cut_health,
+    cut_layout,
+    cut_values,
+    launch_cut,
+    launch_dry,
+    launch_dry_matrix,
     launch_image_matrix,
     launch_mirror,
     launch_put_count,
-    rest_corners,
     surface_arrays,
     surface_values,
+    write_cut_plane,
 )
 from hydrosandbox.solver.device.velocity import launch_matrix
 from hydrosandbox.solver.device.wake import (
@@ -242,6 +266,7 @@ def step_health(
     fault: int,
     lift_residual: float = 0.0,
     on_plane: int = 0,
+    cut_lines: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
     """The health texts of one device step, with no step number, in the order of the module
     docstring. `forward`: `nu[0] > 0`. `no_wake`: the cut left no row (`WakeBuffer.flags[1]`);
@@ -250,8 +275,9 @@ def step_health(
     gives `RESIDUAL_LINE`. A `lift_residual` of part B above `COUPLING_BAND` gives
     `coupling_line` (0.0 with no part B). `on_plane`: the count of the free wake nodes put on
     the calm-water plane (design 5.7); above 0 it gives `WAKE_ON_PLANE` in a step with no fault,
-    as `reference.step.step`. `fault`: the flag of `FAULTS` (0: none)."""
-    lines: list[str] = []
+    as `reference.step.step`. `fault`: the flag of `FAULTS` (0: none). `cut_lines`: the lines of
+    the cut at the plane (`surface.cut_health`), first."""
+    lines: list[str] = list(cut_lines)
     if not forward:
         lines.append(NO_FORWARD_MOTION)
     if no_wake and not no_wake_said:
@@ -339,6 +365,9 @@ class DeviceState:
     - `no_wake_said`: True when the "no wake" text was given for this state.
     - `last_angles`: the joint and flap angles of the last valid step ({} before the first);
       `last_poses`: the poses of the rigid groups at these angles (None before the first).
+    - `preconditioner`: with the image, the preconditioner of the solve of this state (R, R)
+      fp32, read-only (plan ruling P8, module docstring); None before the first step and for a
+      state made from a host form (the next step makes it).
 
     Make one with `DeviceEngine.new_state`. A state goes on only with the engine that made it
     (not checked). A step with a fault changes nothing of the state.
@@ -346,13 +375,15 @@ class DeviceState:
 
     def __init__(self, engine: DeviceEngine, arrays: _StateArrays, steps_done: int,
                  no_wake_said: bool, last_angles: Mapping[Signal, float],
-                 last_poses: Poses | None) -> None:
+                 last_poses: Poses | None,
+                 preconditioner: NDArray[np.float32] | None = None) -> None:
         self._engine = engine
         self._arrays = arrays
         self.steps_done = steps_done
         self.no_wake_said = no_wake_said
         self.last_angles: dict[Signal, float] = dict(last_angles)
         self.last_poses = last_poses
+        self.preconditioner = preconditioner
 
     def copy(self) -> DeviceState:
         """A new state with new device arrays that hold the values of this one, and a copy of
@@ -373,7 +404,8 @@ class DeviceStepOutput:
     `lift_incidence` (S,): with part B the summed corrections `D` that the last solve of the
     step used (the new state), else None; `lift_residual`: the residual of part B (0.0 with no
     part B); `lift_stall`: with part B the stall test of the graph (`StripStall`, (S,) each),
-    else None."""
+    else None. `strip_wet` (S,): with the image the wet fraction of each strip of the cut at the
+    plane (`reference.cut.Cut.strip_wet`, fp32 values), else None."""
 
     time_s: float
     part_wrench: NDArray[np.float64]
@@ -387,6 +419,7 @@ class DeviceStepOutput:
     lift_incidence: NDArray[np.float64] | None = None
     lift_residual: float = 0.0
     lift_stall: StripStall | None = None
+    strip_wet: NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -483,8 +516,9 @@ class DeviceCaptive:
     `CAPTIVE_SOLVES` solves with no early stop, `lift_incidence` (S,) is `D` after the last
     pass that changes it, `lift_residual` the residual of part B and `lift_stall` the stall
     test of the graph; else None, 0.0 and None; the
-    health then also has `coupling_line` first above `COUPLING_BAND`. The arrays are
-    read-only."""
+    health then also has `coupling_line` first above `COUPLING_BAND`; with the image the lines of
+    the cut at the plane come first of all, and `strip_wet` is as in `DeviceStepOutput`. The
+    arrays are read-only."""
 
     part_wrench: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
@@ -498,6 +532,7 @@ class DeviceCaptive:
     lift_incidence: NDArray[np.float64] | None = None
     lift_residual: float = 0.0
     lift_stall: StripStall | None = None
+    strip_wet: NDArray[np.float64] | None = None
 
 
 def _fields(corners: NDArray[Any], gamma: NDArray[Any], wake_corners: NDArray[Any],
@@ -555,6 +590,7 @@ class DeviceEngine:
         self._layout = layout
         self._settings = settings
         self._device = device
+        self._reference_speed = float(reference_speed_ms)
         dl = device_layout(layout, device)
         form = patch_form(layout, device)
         self._dl, self._form = dl, form
@@ -580,10 +616,18 @@ class DeviceEngine:
         # The arrays of the image of the calm-water plane (free-surface design 7): none with
         # `free_surface` "none".
         self._surface: SurfaceArrays | None = None
-        self._rest = rest_corners(layout)
+        # The cut at the plane (free-surface design 5.3): only with the image. `_step_dl` is the
+        # layout that the launches read: the view with the laid-out rest arrays, or `dl`.
+        self._cut: CutArrays | None = None
+        self._step_dl = dl
+        # The preconditioner in the solver now (plan ruling P8): that of a state, or None (the
+        # one of the build).
+        self._preconditioner: NDArray[np.float32] | None = None
         if settings.free_surface != "none":
             nodes = 0 if self._free is None else self._free.nodes
             self._surface = surface_arrays(dl, self._inputs, nodes, device)
+            self._cut = cut_arrays(layout, dl, device)
+            self._step_dl = cut_layout(dl, self._cut)
         # The arrays of the section drag (design 19.36): none with `tables` None.
         self._drag: StepDrag | None = None
         self._wrench_values = dl.parts * 6
@@ -606,10 +650,18 @@ class DeviceEngine:
             self._lift = lift_tables(dl, settings.lift, device)
             self._ring_lift = ring_lift_arrays(dl, device)
             if settings.lift.mode == "coupled":
-                self._coupling = coupling_arrays(dl, settings.lift, device)
+                self._coupling = coupling_arrays(
+                    dl, settings.lift, device,
+                    wet=None if self._cut is None else self._cut.strip_wet)
                 self._flags += coupling_values(dl)
         else:
             self._ring_lift = no_lift(dl, self._geometry, device)
+        # The flags of the parts and the strip fractions of the cut (design 5.3): only with the
+        # image, after the values of part B.
+        self._cut_offset: int | None = None
+        if self._cut is not None:
+            self._cut_offset = self._flags
+            self._flags += cut_values(dl)
         # The count of the free nodes put on the plane (design 5.7): one value, only with the
         # image and the free wake, before the moments of the flaps.
         self._plane_offset: int | None = None
@@ -628,7 +680,8 @@ class DeviceEngine:
         self._resident: DeviceState | None = None
         self._patch_ring = np.asarray(layout.te_ring)[np.asarray(form.tables.tri_strip)]
         self._commit_size = max(self.capacity * dl.strips, rings, dl.strips, form.triangles, 1)
-        self._captive = captive_arrays(layout, settings, straight_wake_m, dl, device)
+        self._captive = captive_arrays(layout, settings, straight_wake_m, dl, device,
+                                       cut=self._cut is not None)
         self._graph = None
         self._captive_graphs: tuple[Any, Any, Any] | None = None
         if graph:
@@ -692,7 +745,7 @@ class DeviceEngine:
         arrays = self._new_arrays()
         self._current(state).copy_into(arrays)
         return DeviceState(self, arrays, state.steps_done, state.no_wake_said, state.last_angles,
-                           state.last_poses)
+                           state.last_poses, state.preconditioner)
 
     def state_values(self, state: DeviceState) -> dict[str, NDArray[Any]]:
         """Host copies of the device arrays of `state` (for a check): the wake buffer (corners,
@@ -755,10 +808,12 @@ class DeviceEngine:
     def _launch(self) -> None:
         """The launches of one march step (module docstring), with the state arrays of the
         graph."""
-        dl, form, device, settings = self._dl, self._form, self._device, self._settings
+        dl, form, device, settings = self._step_dl, self._form, self._device, self._settings
         inputs, geometry, patch, wake = self._inputs, self._geometry, self._patch, self._wake
         state, solver, loads = self._resident_arrays, self._solver, self._loads
-        image = self._surface
+        image, cut = self._surface, self._cut
+        if cut is not None and self._cut_offset is not None:
+            launch_cut(cut, self._out, self._cut_offset, device)
         launch_geometry(dl, inputs, geometry, device)
         if image is not None:
             launch_mirror(dl, geometry, image, device)
@@ -770,6 +825,8 @@ class DeviceEngine:
         if image is not None:
             launch_image_matrix(dl, geometry, image, self._matrix, device)
             launch_patch_columns(dl, form, geometry, patch, self._matrix, device, image=image)
+        if cut is not None:
+            launch_dry_matrix(cut, self._matrix, device)
         if self._lift is not None:
             launch_lift_factors(dl, inputs, geometry, self._lift, self._ring_lift, device)
         segs = self._segments
@@ -779,12 +836,12 @@ class DeviceEngine:
         if coupling is not None:
             launch_coupling_start(dl, state.lift_incidence, self._ring_lift, coupling,
                                   self._right, device)
-        launch_solve(solver, self._matrix, self._right, state.gamma, device)
+        self._solve(state.gamma)
         if coupling is not None and lift_dev is not None:
             for _ in range(coupling.passes):
                 launch_coupling_pass(dl, inputs, lift_dev, solver.x, self._ring_lift, coupling,
                                      self._right, device, apply=True)
-                launch_solve(solver, self._matrix, self._right, solver.x, device)
+                self._solve(solver.x)
             launch_coupling_pass(dl, inputs, lift_dev, solver.x, self._ring_lift, coupling,
                                  self._right, device, apply=False)
         wp.launch(circulation_rate, dim=dl.rings, device=device,
@@ -826,6 +883,16 @@ class DeviceEngine:
                            state.wake.live, state.gamma, state.lead, state.corners,
                            state.patch])
 
+    def _solve(self, start: wp.array) -> None:
+        """`solve.launch_solve` of the march step from `start`; with the cut, the right side is 0
+        at each dry ring before it and the circulation is 0 there after it."""
+        solver, cut, device = self._solver, self._cut, self._device
+        if cut is not None:
+            launch_dry(cut, self._right, device)
+        launch_solve(solver, self._matrix, self._right, start, device)
+        if cut is not None:
+            launch_dry(cut, solver.x, device)
+
     def _surface_values(self, pose: Pose | None, owner: str) -> NDArray[np.float64] | None:
         """The input values of `pose` with the image (`surface.surface_values`), or None with
         `free_surface` "none" (the pose is not read). With the image and no pose, `ValueError`
@@ -852,9 +919,8 @@ class DeviceEngine:
         with no `finish`) gives `RuntimeError`: the graph can still read the pinned inputs.
 
         `pose`: the pose of the step against calm water (module docstring); needed with the
-        image (else `ValueError`), not read with `"none"`. A pose at which a ring corner is at
-        depth 0 or less is refused (`surface.check_wet`, `InvalidDefinition`) before the
-        launch: the state does not change."""
+        image (else `ValueError`), not read with `"none"`. With the image, the first step of a
+        state with no preconditioner makes it at this pose (plan ruling P8)."""
         self._no_pending("start")
         surface = self._surface_values(pose, "DeviceEngine.start")
         time_s = state.steps_done * self._settings.dt_s
@@ -870,8 +936,9 @@ class DeviceEngine:
             poses = write_inputs(self._inputs, self._layout, values, angles, state.last_angles,
                                  self._settings, time_s, state.steps_done == 0, gust=gust,
                                  shift_m=shift_m, last_poses=state.last_poses, surface=surface)
-            if pose is not None and surface is not None:
-                check_wet(self._rest, poses[0], poses[1], pose, "DeviceEngine.start")
+            if pose is not None and self._cut is not None:
+                write_cut_plane(self._cut, poses[0], poses[1], pose)
+                self._precondition(state, angles, pose)
             self._load(state)
             if self._graph is None:
                 self._launch()
@@ -908,11 +975,12 @@ class DeviceEngine:
         no_wake = bool(after[NO_WAKE])
         lift_incidence, lift_residual, lift_stall = self._unpack_coupling(out)
         on_plane = 0 if self._plane_offset is None else int(out[self._plane_offset])
+        cut_lines, strip_wet = self._unpack_cut(out, self._cut_offset)
         health = step_health(
             settings, self.capacity, forward=pending.forward, no_wake=no_wake,
             no_wake_said=state.no_wake_said, wake_full=bool(after[WAKE_FULL]),
             sign_flag=bool(after[SIGN_FLAG]), residual=residual, fault=fault,
-            lift_residual=lift_residual, on_plane=on_plane)
+            lift_residual=lift_residual, on_plane=on_plane, cut_lines=cut_lines)
         if fault:
             return DeviceStepFault(time_s, health)
         state.steps_done += 1
@@ -937,7 +1005,33 @@ class DeviceEngine:
             lift_incidence=lift_incidence,
             lift_residual=lift_residual,
             lift_stall=lift_stall,
+            strip_wet=strip_wet,
         )
+
+    def _precondition(self, state: DeviceState, angles: Mapping[Signal, float], pose: Pose
+                      ) -> None:
+        """Plan ruling P8 (module docstring): a state with no preconditioner gets
+        `solve.group_inverse` at `angles` and `pose` (on the host, fp64, cast to fp32); the
+        solver gets the preconditioner of `state` when it holds another one (a copy to the
+        device before the launch of the graph, which reads the same array)."""
+        if state.preconditioner is None:
+            inverse = group_inverse(self._layout, self._settings, self._reference_speed,
+                                    angles=angles, pose=pose)
+            state.preconditioner = read_only(inverse.astype(np.float32), np.float32)
+        if self._preconditioner is not state.preconditioner:
+            self._solver.preconditioner.assign(state.preconditioner)
+            self._preconditioner = state.preconditioner
+
+    def _unpack_cut(self, out: NDArray[np.float64], offset: int | None
+                    ) -> tuple[tuple[str, ...], NDArray[np.float64] | None]:
+        """The health lines of the cut and the strip fractions (S,) of a packed output `out`
+        from `out[offset]` (`surface.cut_values`), or `((), None)` with no cut."""
+        cut = self._cut
+        if cut is None or offset is None:
+            return (), None
+        parts, strips = self._dl.parts, self._dl.strips
+        lines = cut_health(cut, out[offset: offset + parts])
+        return lines, read_only(out[offset + parts: offset + parts + strips], np.float64)
 
     def step(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
              gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None, *,
@@ -987,10 +1081,10 @@ class DeviceEngine:
         (`lift` module docstring): `first` sets `D` to 0, `again` has one pass of part B before
         the solve, `last` the pass of the residual before the loads, and
         `lift.launch_coupling_out` (no state) after them."""
-        dl, form, settings, device = self._dl, self._form, self._settings, self._device
+        dl, form, settings, device = self._step_dl, self._form, self._settings, self._device
         geometry, patch, loads, arrays = self._geometry, self._patch, self._loads, self._captive
 
-        coupling, lift_dev = self._coupling, self._lift
+        coupling, lift_dev, cut = self._coupling, self._lift, self._cut
 
         def first() -> None:
             if coupling is not None:
@@ -998,13 +1092,13 @@ class DeviceEngine:
                 wp.copy(coupling.incidence, coupling.zeros)
             launch_captive(dl, form, settings, self._inputs, geometry, patch, self._matrix,
                            self._right, loads, arrays, self._drag, self._lift, self._ring_lift,
-                           self._fault, device, image=self._surface)
+                           self._fault, device, image=self._surface, cut=cut)
 
         def again() -> None:
             if coupling is not None and lift_dev is not None:
                 launch_coupling_pass(dl, self._inputs, lift_dev, arrays.solver.x,
                                      self._ring_lift, coupling, self._right, device, apply=True)
-            launch_captive_again(self._matrix, self._right, arrays, device)
+            launch_captive_again(self._matrix, self._right, arrays, device, cut=cut)
 
         def last() -> None:
             if coupling is not None and lift_dev is not None:
@@ -1035,8 +1129,7 @@ class DeviceEngine:
         `RESIDUAL_BAND` or not a number; with part B `coupling_line` first above
         `COUPLING_BAND`. A step that is pending gives `RuntimeError` (module docstring).
 
-        `pose`: the pose of the case against calm water, as in `start` (needed with the image,
-        refused when a ring corner is at depth 0 or less)."""
+        `pose`: the pose of the case against calm water, as in `start` (needed with the image)."""
         self._no_pending("captive")
         surface = self._surface_values(pose, "DeviceEngine.captive")
         values = np.asarray(nu, dtype=np.float64)
@@ -1046,8 +1139,8 @@ class DeviceEngine:
         check_wake_direction(values)
         poses = write_inputs(self._inputs, self._layout, values, angles, {}, self._settings, 0.0,
                              True, layout_aft=True, surface=surface)
-        if pose is not None and surface is not None:
-            check_wet(self._rest, poses[0], poses[1], pose, "DeviceEngine.captive")
+        if pose is not None and self._cut is not None:
+            write_cut_plane(self._cut, poses[0], poses[1], pose)
         if self._captive_graphs is None:
             first, again, last = self._captive_launches()
         else:
@@ -1070,6 +1163,10 @@ class DeviceEngine:
         if lift_residual > COUPLING_BAND:
             # First, as `ReferenceEngine.captive` gives it.
             health = (coupling_line(lift_residual), *health)
+        cut_lines, strip_wet = self._unpack_cut(
+            out, None if arrays.cut_offset < 0 else arrays.cut_offset)
+        # The lines of the cut first of all, as `ReferenceEngine.captive` gives them.
+        health = (*cut_lines, *health)
         drag, drag_moment = self._unpack_drag(out)
         return DeviceCaptive(
             part_wrench=read_only(out[:wrench].reshape(dl.parts, 6), np.float64),
@@ -1086,6 +1183,7 @@ class DeviceEngine:
             lift_incidence=lift_incidence,
             lift_residual=lift_residual,
             lift_stall=lift_stall,
+            strip_wet=strip_wet,
         )
 
     # The march.

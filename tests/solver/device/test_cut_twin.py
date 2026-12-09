@@ -1,0 +1,385 @@
+# tests/solver/device/test_cut_twin.py
+"""The cut of the lifting parts at the calm-water plane on the device (free-surface design 5.3,
+as amended on 2026-12-08: the wetted-span layout of a crossed strut, the zero form of a crossed
+foil; stage 5 plan task 5), against the reference cut (`solver.reference.cut`, task 2), and the
+preconditioner of the solve made with the image (plan ruling P8).
+
+The MiniPOC at 6 m/s. The ride height of the cut: roll 5 degrees and pitch 2 degrees (the
+incidence, given as pitch: the earth velocity is level, decision D3), the plane `ABOVE_M` above
+the shallowest rest ring corner, so the plane crosses the two front struts and the two rudders
+(the strut tops are dry) and the foils stay under it.
+
+A dry ring has the circulation 0 on both engines (an identity row, a zero column and a zero
+right side), so the dry set of the device is the set of rings with `gamma == 0`.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import functools
+import math
+
+import numpy as np
+import pytest
+from built_crafts import typed_minipoc, typed_tables
+from oracle import stored
+
+import hydrosandbox as hs
+from hydrosandbox.sim.simulator import (
+    STRAIGHT_WAKE_SPANS,
+    CaptiveSolve,
+    captive_solve,
+    largest_span_m,
+)
+from hydrosandbox.solver.device import runtime
+from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
+from hydrosandbox.solver.device.solve import ITERATIONS
+from hydrosandbox.solver.device.step import DeviceEngine, DeviceStepOutput
+from hydrosandbox.solver.drag_tables import strip_tables
+from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.lift_tables import strip_lift
+from hydrosandbox.solver.reference.cut import (
+    FOIL_CUTS_SURFACE,
+    SHALLOW_PART,
+    STRUT_CUTS_SURFACE,
+    Cut,
+    cut,
+)
+from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
+from hydrosandbox.solver.reference.step import FlowSettings
+from hydrosandbox.solver.surface import Pose, depth, pose_of
+
+from .cases import craft
+from .runs import without_device_lines
+
+SPEED_MS = 6.0
+ROLL = math.radians(5.0)
+PITCH = math.radians(2.0)
+ABOVE_M = 0.15
+"""The height of the shallowest rest ring corner (the strut tops) above the plane at the ride
+height of the cut (module docstring)."""
+STEPS = 20
+STRUT = "front_strut_port"
+EDGE_LINE = 5
+"""A node line of the rest lattice of the front port strut (0 at the top), as in the reference
+test of check I3 (`tests/solver/reference/test_cut.py`)."""
+
+
+def _settings(tables: bool = False) -> FlowSettings:
+    _, _, _, settings = craft("minipoc")
+    settings = dataclasses.replace(settings, free_surface="image")
+    if not tables:
+        return settings
+    vessel, mesh, lay, _ = craft("minipoc")
+    solve = dataclasses.replace(mesh.solve, tables=typed_tables("minipoc"),
+                                density_kgm3=settings.density_kgm3, wake_core=settings.wake_core)
+    found, _ = strip_tables(vessel, lay, solve)
+    lift, _ = strip_lift(vessel, lay, solve, found)
+    assert lift is not None and lift.mode == "factors"
+    return dataclasses.replace(settings, tables=found, lift=lift)
+
+
+@functools.cache
+def _engine(tables: bool = False) -> DeviceEngine:
+    _, mesh, lay, _ = craft("minipoc")
+    solve = mesh.solve
+    return DeviceEngine(lay, _settings(tables), solve.speed_range_ms[0],
+                        solve.reference_speed_ms, runtime.start(None),
+                        straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
+
+
+def _lay() -> Layout:
+    return craft("minipoc")[2]
+
+
+def _nu(roll: float = ROLL, pitch: float = PITCH, down_ms: float = 0.0,
+        roll_rate: float = 0.0) -> np.ndarray:
+    """The body velocities of the earth velocity `(SPEED_MS, 0, down_ms)` at `roll` and `pitch`
+    (`R^T` of `fossen2011` Eq. 2.18 with no yaw), with the roll rate `roll_rate`."""
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cr, sr = math.cos(roll), math.sin(roll)
+    rotation = np.array([[cp, sp * sr, sp * cr], [0.0, cr, -sr], [-sp, cp * sr, cp * cr]])
+    return np.concatenate((rotation.T @ np.array([SPEED_MS, 0.0, down_ms]),
+                           [roll_rate, 0.0, 0.0]))
+
+
+def _height(above_m: float, roll: float = ROLL, pitch: float = PITCH) -> float:
+    """The height that puts the shallowest rest ring corner `above_m` above the plane."""
+    least = float(np.min(depth(pose_of(0.0, roll, pitch), _lay().geometry({}).corners)))
+    # depth = -height + down . x
+    return least + above_m
+
+
+def _ride() -> Pose:
+    return pose_of(_height(ABOVE_M), ROLL, PITCH)
+
+
+def _captive(pose: Pose, nu: np.ndarray) -> CaptiveSolve:
+    _, mesh, lay, settings = craft("minipoc")
+    config = dataclasses.replace(mesh.solve, density_kgm3=settings.density_kgm3,
+                                 wake_core=settings.wake_core, free_surface="image")
+    return captive_solve(lay, config, nu, {}, largest_span_m(lay), pose=pose)
+
+
+def _cut_lines(made: Cut) -> tuple[str, ...]:
+    """The health lines of a cut, in the order of the reference engine."""
+    lines = []
+    if made.foils_cut:
+        lines.append(FOIL_CUTS_SURFACE.format(names=", ".join(made.foils_cut)))
+    if made.struts_cut:
+        lines.append(STRUT_CUTS_SURFACE.format(names=", ".join(made.struts_cut)))
+    if made.shallow:
+        lines.append(SHALLOW_PART.format(names=", ".join(made.shallow)))
+    return tuple(lines)
+
+
+def _errors(device: np.ndarray, reference: np.ndarray) -> tuple[float, float]:
+    """The largest force and moment difference of the parts over the largest part force and
+    moment magnitude of the reference (`runs.run_errors`)."""
+    force = np.abs(device[..., :3] - reference[..., :3]).max()
+    moment = np.abs(device[..., 3:] - reference[..., 3:]).max()
+    return (float(force) / float(np.linalg.norm(reference[..., :3], axis=-1).max()),
+            float(moment) / float(np.linalg.norm(reference[..., 3:], axis=-1).max()))
+
+
+def _check_captive(pose: Pose, nu: np.ndarray, name: str) -> CaptiveSolve:
+    """The captive case at `pose` on the two engines: the same dry set, the same strip
+    fractions (fp32), the same cut lines, the loads in `RUN_BAND`."""
+    reference = _captive(pose, nu)
+    assert reference.cut is not None
+    device = _engine().captive(nu, {}, pose=pose)
+    force, moment = _errors(device.part_wrench, reference.loads.part_wrench)
+    print(f"{name}: force {force:.2e}, moment {moment:.2e}, residual {device.residual:.2e}, "
+          f"solve runs {device.solve_runs}, dry {int(reference.cut.dry.sum())}")
+    assert np.all(np.isfinite(device.part_wrench))
+    assert np.array_equal(np.flatnonzero(device.fields.gamma == 0.0),
+                          np.flatnonzero(reference.cut.dry))
+    assert device.strip_wet is not None
+    assert np.max(np.abs(device.strip_wet - reference.cut.strip_wet)) <= 1e-6
+    lines = _cut_lines(reference.cut)
+    assert device.health[:len(lines)] == lines, device.health
+    assert force <= RUN_BAND, force
+    assert moment <= RUN_BAND, moment
+    return reference
+
+
+# 1. Check I4 at the ride height of the cut.
+
+
+@stored
+def _reference_march() -> MarchOutput:
+    nu = np.tile(_nu(), (STEPS, 1))
+    return march(_lay(), MarchInput(nu, tuple({} for _ in range(STEPS)), None,
+                                    poses=(_ride(),) * STEPS), _settings())
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("case", ["captive", "march_20_steps"])
+def test_i4_cut_twin_at_ride_height(gpu, case):
+    lay = _lay()
+    made = cut(lay, lay.geometry({}), _ride())
+    struts = sorted(span.part for span in made.spans)
+    assert struts == [i for i, strut in enumerate(lay.strut_parts) if strut]
+    assert not made.dry.any()
+    if case == "captive":
+        _check_captive(_ride(), _nu(), "I4 cut captive")
+        return
+    reference = _reference_march()
+    device = _engine().march(np.tile(_nu(), (STEPS, 1)), [{}] * STEPS, poses=[_ride()] * STEPS)
+    assert len(device.time_s) == STEPS
+    force, moment = _errors(device.part_wrench, reference.part_wrench)
+    print(f"I4 cut march: force {force:.2e}, moment {moment:.2e}, largest residual "
+          f"{device.residual.max():.2e}")
+    assert without_device_lines(device.health) == reference.health
+    assert force <= RUN_BAND, force
+    assert moment <= RUN_BAND, moment
+
+
+# 2. The plane 1e-9 m from a node line of a strut and from a ring edge of a foil.
+
+
+def _strut_node_pose(offset_m: float) -> Pose:
+    """Level: the plane `offset_m` above (> 0) or below the leading node of the rest node line
+    `EDGE_LINE` of the front port strut."""
+    lay = _lay()
+    node = np.asarray(lay.lattice_of(lay.part_names.index(STRUT)).nodes)[EDGE_LINE, 0]
+    return pose_of(float(depth(pose_of(0.0, 0.0, 0.0), node)) - offset_m, 0.0, 0.0)
+
+
+def _foil_edge_pose(offset_m: float) -> Pose:
+    """Roll 5 degrees, level: the plane at `offset_m` above (> 0) or below the shallowest wet
+    ring corner of the front foil at the height 0.41 m. Below, that corner is in the water and
+    its rings are wet; above, they are dry (the zero form)."""
+    lay = _lay()
+    geometry = lay.geometry({})
+    start = pose_of(0.41, ROLL, 0.0)
+    foil = (lay.ring_part == lay.part_names.index("front_foil")) & ~cut(lay, geometry, start).dry
+    corners = geometry.corners[foil].reshape(-1, 3)
+    corner = corners[int(np.argmin(depth(start, corners)))]
+    return pose_of(float(depth(pose_of(0.0, ROLL, 0.0), corner)) + offset_m, ROLL, 0.0)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("where", ["strut", "foil"])
+@pytest.mark.parametrize("offset_m", [1e-9, -1e-9])
+def test_plane_1e_9_from_a_ring_edge_on_warp(gpu, where, offset_m):
+    if where == "strut":
+        pose, nu = _strut_node_pose(offset_m), np.array([SPEED_MS, 0.3, 0.0, 0.0, 0.0, 0.0])
+    else:
+        pose, nu = _foil_edge_pose(offset_m), _nu(ROLL, 0.0)
+    reference = _check_captive(pose, nu, f"{where} {offset_m:+.0e}")
+    assert reference.cut is not None
+    if where == "foil":
+        assert "front_foil" in reference.cut.foils_cut
+
+
+# 3. A whole foil out of the water.
+
+
+WHOLE_DRY_M = 0.42
+"""Level: the plane 6 mm above the elevators (each elevator ring dry, the rudders dry), the
+front foil about 5 mm deep (shallower than 0.25 chord)."""
+
+
+@stored
+def _reference_dry_march() -> MarchOutput:
+    nu = np.tile([SPEED_MS, 0.3, 0.0, 0.0, 0.0, 0.0], (5, 1))
+    return march(_lay(), MarchInput(nu, tuple({} for _ in range(5)), None,
+                                    poses=(pose_of(WHOLE_DRY_M, 0.0, 0.0),) * 5), _settings())
+
+
+@pytest.mark.gpu
+def test_whole_foil_dry_on_warp(gpu):
+    lay = _lay()
+    pose = pose_of(WHOLE_DRY_M, 0.0, 0.0)
+    nu = np.array([SPEED_MS, 0.3, 0.0, 0.0, 0.0, 0.0])
+    made = cut(lay, lay.geometry({}), pose)
+    assert made.foils_cut == ("elevator_port", "elevator_stbd")
+    assert "front_foil" in made.shallow
+    _check_captive(pose, nu, "whole foil dry, captive")
+    reference = _reference_dry_march()
+    device = _engine().march(np.tile(nu, (5, 1)), [{}] * 5, poses=[pose] * 5)
+    assert len(device.time_s) == 5
+    line = FOIL_CUTS_SURFACE.format(names="elevator_port, elevator_stbd")
+    assert all(f"step {n}: {line}" in device.health for n in range(5))
+    assert without_device_lines(device.health) == reference.health
+    elevators = [lay.part_names.index(name) for name in ("elevator_port", "elevator_stbd")]
+    assert np.all(device.part_wrench[:, elevators] == 0.0)
+    force, moment = _errors(device.part_wrench, reference.part_wrench)
+    print(f"whole foil dry, march: force {force:.2e}, moment {moment:.2e}")
+    assert force <= RUN_BAND, force
+    assert moment <= RUN_BAND, moment
+
+
+# 4. Check S2: the residual of the solve in a heave and a roll (plan ruling P8).
+
+S2_STEPS = 200
+
+
+def _s2_poses(steps: int) -> tuple[list[Pose], np.ndarray]:
+    """Heave of 0.5 mean chord of the front foil at 1 Hz and roll of 10 degrees at 2 Hz about
+    the ride height of the cut (pitch 2 degrees): the poses and the body velocities of each
+    step."""
+    lay = _lay()
+    strips = lay.strip_part == lay.part_names.index("front_foil")
+    chord = float(np.average(lay.strip_chord_m[strips], weights=lay.strip_width_m[strips]))
+    dt_s = craft("minipoc")[1].solve.dt_s
+    centre = _height(ABOVE_M, 0.0, PITCH)
+    poses, nus = [], []
+    for n in range(steps):
+        t = n * dt_s
+        height = centre + 0.5 * chord * math.sin(2.0 * math.pi * t)
+        roll = math.radians(10.0) * math.sin(4.0 * math.pi * t)
+        rise = 0.5 * chord * 2.0 * math.pi * math.cos(2.0 * math.pi * t)
+        roll_rate = math.radians(10.0) * 4.0 * math.pi * math.cos(4.0 * math.pi * t)
+        poses.append(pose_of(height, roll, PITCH))
+        nus.append(_nu(roll, PITCH, -rise, roll_rate))
+    return poses, np.array(nus)
+
+
+@pytest.mark.gpu
+def test_s2_residual_in_a_heave_and_a_roll(gpu):
+    poses, nus = _s2_poses(S2_STEPS)
+    device = _engine().march(nus, [{}] * S2_STEPS, poses=poses)
+    assert len(device.time_s) == S2_STEPS
+    worst = float(device.residual.max())
+    print(f"S2: worst residual {worst:.2e} in {S2_STEPS} steps, {ITERATIONS} iterations; "
+          f"health {device.health[:4]}")
+    assert worst <= RESIDUAL_BAND, worst
+    assert not any("solve residual" in line for line in device.health)
+
+
+# 5. A twin with section tables (lift "factors") and a pose that changes at each step.
+
+
+@stored
+def _reference_moving_march() -> MarchOutput:
+    poses, nus = _s2_poses(STEPS)
+    return march(_lay(), MarchInput(nus, tuple({} for _ in range(STEPS)), None,
+                                    poses=tuple(poses)), _settings(tables=True))
+
+
+@pytest.mark.gpu
+def test_tables_twin_with_a_moving_pose(gpu):
+    lay = _lay()
+    poses, nus = _s2_poses(STEPS)
+    reference = _reference_moving_march()
+    engine = _engine(tables=True)
+    state = engine.new_state()
+    outs = [engine.step(state, nus[n], {}, pose=poses[n]) for n in range(STEPS)]
+    outs = [out for out in outs if isinstance(out, DeviceStepOutput)]
+    assert len(outs) == STEPS
+    wrench = np.array([out.part_wrench for out in outs])
+    drag = np.array([out.drag.part_wrench for out in outs])  # pyright: ignore[reportOptionalMemberAccess]
+    assert reference.drag is not None
+    force, moment = _errors(wrench, reference.part_wrench)
+    drag_force, drag_moment = _errors(drag, reference.drag.part_wrench)
+    print(f"tables, moving pose: force {force:.2e}, moment {moment:.2e}; drag {drag_force:.2e}, "
+          f"{drag_moment:.2e}")
+    last = outs[-1]
+    assert isinstance(last, DeviceStepOutput) and last.strip_wet is not None
+    want = cut(lay, lay.geometry({}), poses[-1]).strip_wet
+    assert np.max(np.abs(last.strip_wet - want)) <= 1e-6
+    assert np.any(want < 1.0)
+    for name, value in (("force", force), ("moment", moment), ("drag force", drag_force),
+                        ("drag moment", drag_moment)):
+        assert value <= RUN_BAND, (name, value)
+
+
+# 6. The strip fraction of the engine seam on Warp (the dry flap of task 2).
+
+
+@pytest.mark.gpu
+def test_a_dry_flap_has_no_section_hinge_moment_on_warp(gpu):
+    vessel, solve = typed_minipoc()
+    solve = solve.with_(engine="warp", free_surface="image", tables=typed_tables("minipoc"),
+                        transition="tripped")
+    sim = hs.build(vessel, hs.mesh(vessel, solve), solve)
+    lay = sim.layout
+    engine = sim._engine  # pyright: ignore[reportPrivateUsage]
+    angles = {signal: 0.05 for signal in lay.flap_signals}
+    foil = lay.ring_part == lay.part_names.index("front_foil")
+    high = float(lay.geometry().corners[foil, :, 2].max()) + 0.01
+    nu = np.array([SPEED_MS, 0.3, 0.0, 0.0, 0.0, 0.0])
+    out = engine.step(engine.new_state(), nu, angles, pose=pose_of(high, 0.0, 0.0))
+    assert out.drag is not None and out.strip_wet is not None
+    flap_strips = lay.strip_flap >= 0
+    assert np.all(out.strip_wet[flap_strips] == 0.0)
+    dry, _ = sim._trim_flap_section(out.drag, angles, out.strip_wet)  # pyright: ignore[reportPrivateUsage]
+    assert dry is not None and np.all(dry == 0.0)
+    out = engine.step(engine.new_state(), nu, angles, pose=pose_of(-1.0, 0.0, 0.0))
+    assert out.strip_wet is not None and np.all(out.strip_wet == 1.0)
+
+
+# 7. A pose is needed with the image.
+
+
+@pytest.mark.gpu
+def test_a_step_with_the_image_and_no_pose_is_a_fault_of_the_code(gpu):
+    engine = _engine()
+    state = engine.new_state()
+    with pytest.raises(ValueError, match="needs the pose"):
+        engine.step(state, _nu(), {})
+    with pytest.raises(ValueError, match="needs the pose"):
+        engine.captive(_nu(), {})
+    assert state.steps_done == 0 and engine.pending is None

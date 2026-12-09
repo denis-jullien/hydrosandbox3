@@ -272,6 +272,8 @@ class CouplingArrays:
       `effective` (S,): `alpha_e` of the last pass.
     - `low`, `high`, `past` (S,): the stall test of `coupling_stall` (`past` 1.0 or 0.0).
     - `residual` (1,): the largest `|cl_t - cl_l|` after the last solve.
+    - `wet` (S,): the wet fraction of each strip (`surface.CutArrays.strip_wet` with the cut at
+      the calm-water plane, else ones): a dry strip gets no correction (`coupling_pass`).
     - `passes`: the count of passes of a march step (`StripLift.passes`).
     """
 
@@ -284,6 +286,7 @@ class CouplingArrays:
     high: wp.array
     past: wp.array
     residual: wp.array
+    wet: wp.array
     passes: int
 
 
@@ -293,8 +296,11 @@ def coupling_values(dl: DeviceLayout) -> int:
     return 5 * dl.strips + 1
 
 
-def coupling_arrays(dl: DeviceLayout, lift: StripLift, device: Any) -> CouplingArrays:
-    """New work arrays of part B for `dl`, all 0, with the passes of `lift`."""
+def coupling_arrays(dl: DeviceLayout, lift: StripLift, device: Any,
+                    wet: wp.array | None = None) -> CouplingArrays:
+    """New work arrays of part B for `dl`, all 0, with the passes of `lift`. `wet`: the wet
+    fraction of the strips of the cut at the calm-water plane (`CouplingArrays.wet`), or None
+    (ones: no cut)."""
 
     def values(count: int) -> wp.array:
         return wp.zeros(count, dtype=wp.float32, device=device)
@@ -303,6 +309,7 @@ def coupling_arrays(dl: DeviceLayout, lift: StripLift, device: Any) -> CouplingA
         incidence=values(dl.strips), zeros=values(dl.strips), d_alpha=values(dl.strips),
         difference=values(dl.strips), effective=values(dl.strips), low=values(dl.strips),
         high=values(dl.strips), past=values(dl.strips), residual=values(1),
+        wet=floats(np.ones(dl.strips), device) if wet is None else wet,
         passes=int(lift.passes),
     )
 
@@ -335,7 +342,8 @@ def launch_coupling_pass(dl: DeviceLayout, inputs: StepInputs, lift_dev: LiftTab
                 lift_dev.dalpha_rad, lift_dev.n_alpha, lift_dev.log_re0, lift_dev.dlog_re,
                 lift_dev.n_re, lift_dev.flap0_rad, lift_dev.dflap_rad, lift_dev.n_flap,
                 lift_dev.cl, lift_dev.flaps, lift_dev.res, lift_dev.alphas,
-                lift_dev.viscosity_m2s, COUPLING_RELAXATION, int(apply), coupling.incidence],
+                lift_dev.viscosity_m2s, COUPLING_RELAXATION, int(apply), coupling.wet,
+                coupling.incidence],
         outputs=[coupling.d_alpha, coupling.difference, coupling.effective],
     )
     if apply:

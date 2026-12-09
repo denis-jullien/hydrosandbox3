@@ -1,15 +1,15 @@
 # tests/solver/device/test_image_twin.py
 """The negative image of the calm-water plane on the device (free-surface design 5.2, 5.7 and 7;
 stage 5 plan task 4): check I4 (the twin of the reference, captive and march, within
-`RUN_BAND`), check I1 on the device in fp32, the rule of design 5.7 against the reference, the
-refusal of a pose that the cut must handle (task 5), and the graph of `"none"`, which must stay
-that of today.
+`RUN_BAND`), check I1 on the device in fp32, the rule of design 5.7 against the reference, and
+the graph of `"none"`, which must stay that of today. The cut at the plane (task 5) has its
+checks in `test_cut_twin`.
 
 The pose of I4: the MiniPOC at 6 m/s, roll 5 degrees, pitch 2 degrees (the incidence, given as
 pitch: the earth velocity is level, decision D3), the body origin at the height that puts the
 shallowest ring corner 0.05 m under the plane (the strut tops; plan ruling P1: no part reaches
-the plane, so no cut). The preconditioners of the device stay those of unbounded water until
-task 5: the residual of each run is printed, so that a miss of the band points to them first.
+the plane, so no cut). The residual of each run is printed, so that a miss of the band points
+to the preconditioner first (task 5 makes the one of the march at the pose, plan ruling P8).
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ import dataclasses
 import functools
 import hashlib
 import math
-import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -28,7 +27,6 @@ import warp as wp
 from numpy.typing import NDArray
 from oracle import stored
 
-from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.sim.simulator import (
     STRAIGHT_WAKE_SPANS,
     CaptiveSolve,
@@ -230,23 +228,6 @@ def test_free_nodes_above_the_plane_are_put_on_it_and_counted(gpu):
     assert lines == want
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
-
-
-@pytest.mark.gpu
-def test_a_pose_with_a_ring_at_the_plane_is_refused_until_task_5(gpu):
-    engine = _engine()
-    pose = _pose()
-    high = Pose(pose.z0_m - TOP_DEPTH_M - 0.01, pose.down)
-    with pytest.raises(InvalidDefinition, match=re.escape(
-            "the cut at the plane on the warp engine is not built yet (stage 5 plan task 5)")):
-        engine.captive(_nu(), {}, pose=high)
-    state = engine.new_state()
-    with pytest.raises(InvalidDefinition, match="stage 5 plan task 5"):
-        engine.step(state, _nu(), {}, pose=high)
-    assert state.steps_done == 0
-    assert engine.pending is None
-    with pytest.raises(ValueError, match="needs the pose"):
-        engine.step(state, _nu(), {})
 
 
 # 4. The graph of "none" stays that of today.

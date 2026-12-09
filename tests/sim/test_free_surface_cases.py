@@ -224,7 +224,7 @@ def test_trim_without_height_is_refused(image: TrimSetup) -> None:
     assert error.value.data["keys"] == ["height"]
 
 
-# 4. The Warp engine (plan task 4): the image, and no cut yet (task 5)
+# 4. The Warp engine (plan tasks 4 and 5): the image and the cut at the plane
 
 DEEP_M = -1.0
 """A height of the body origin that puts each lifting part of the boat well under calm water
@@ -250,9 +250,12 @@ def test_warp_captive_with_a_pose_is_in_the_run_band_of_the_reference(
 
 
 @pytest.mark.gpu
-def test_warp_refuses_a_pose_at_which_a_part_reaches_the_plane(image_warp: TrimSetup) -> None:
-    # The struts of the boat pass the plane at a height of 0.30 m: the cut (task 5) is needed.
+def test_warp_captive_with_the_struts_cut_is_in_the_run_band_of_the_reference(
+        image: TrimSetup, image_warp: TrimSetup) -> None:
+    from hydrosandbox.solver.device.compare import RUN_BAND
+
+    # The struts of the boat pass the plane at a height of 0.30 m: the cut (task 5) lays them
+    # out over their wetted span on both engines.
     case = hs.Captive(_level(6.0, PITCH), pose={hs.flight.height: LOW_M, hs.flight.pitch: PITCH})
-    with pytest.raises(hs.InvalidDefinition, match=re.escape(
-            "the cut at the plane on the warp engine is not built yet (stage 5 plan task 5)")):
-        image_warp.sim.captive(case)
+    want, found = _force(image.sim.captive(case)), _force(image_warp.sim.captive(case))
+    assert np.abs(found - want).max() <= RUN_BAND * np.abs(want).max()

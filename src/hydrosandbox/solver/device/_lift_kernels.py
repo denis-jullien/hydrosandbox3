@@ -320,6 +320,7 @@ def coupling_pass(
     viscosity_m2s: float,
     relaxation: float,
     apply: int,
+    strip_wet: wp.array(dtype=wp.float32),
     incidence: wp.array(dtype=wp.float32),
     d_alpha: wp.array(dtype=wp.float32),
     difference: wp.array(dtype=wp.float32),
@@ -341,7 +342,11 @@ def coupling_pass(
     `difference = cl_t - cl_l`, `d_alpha = relaxation *
     difference / a_v`. With `apply` 1 the thread adds `d_alpha` to `incidence[s]` (it reads `D`
     first); with 0 it changes no incidence (the pass of the residual). `effective[s]` gets
-    `alpha_e` (the pass of the residual gives the `alpha_e` of the stall test, `coupling_stall`)."""
+    `alpha_e` (the pass of the residual gives the `alpha_e` of the stall test, `coupling_stall`).
+
+    `strip_wet` (S,): the wet fraction of each strip of the cut at the calm-water plane (all 1
+    with no cut). A dry strip (0) gets a difference and a correction of 0 (`reference.step.step`:
+    it has no section in the water; no source)."""
     s = wp.tid()
     speed = strip_speed_ms[s]
     chord = strip_chord_m[s]
@@ -378,6 +383,9 @@ def coupling_pass(
         cl_t = cl_t + flap_slope * ((1.0 - mix) * past_0 + mix * past_1)
     change = cl_t - cl_l
     step = relaxation * change / slope
+    if strip_wet[s] == 0.0:
+        change = wp.float32(0.0)
+        step = wp.float32(0.0)
     difference[s] = change
     d_alpha[s] = step
     effective[s] = alpha_e

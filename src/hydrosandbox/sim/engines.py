@@ -23,8 +23,8 @@ pending, raise `RuntimeError`. While a step is pending, call no other method of 
   `prescribed(..., poses=)` (one for each step), `start(..., pose=)` and `step(..., pose=)`.
   With `Solve.free_surface` not `"none"` the pose is needed (None raises `ValueError`, a fault
   of the code); with `"none"` it is not read. The `WarpEngine` takes the same keywords and has
-  the image too (`solver.device.surface`, stage 5 plan task 4); the cut at the plane is not
-  built on it yet (task 5), so it refuses a pose at which a lifting part reaches the plane.
+  the image and the cut at the plane too (`solver.device.surface`, stage 5 plan tasks 4 and 5);
+  its steps give the strip fractions of the cut (`EngineStep.strip_wet`).
 - `WarpEngine` (`"warp"`): the GPU engine (`hydrosandbox.solver.device.step.DeviceEngine`) in
   fp32 on a CUDA device. It imports the device package inside its functions, so `import
   hydrosandbox` and the engine `"reference"` do not import Warp (decision 2). Its build solves
@@ -520,7 +520,7 @@ class WarpEngine:
             return EngineStep(None, None, out.health, None)
         return EngineStep(out.part_wrench, out.strip_force_n, out.health, out.drag,
                           out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm,
-                          out.lift_incidence, out.lift_stall)
+                          out.lift_incidence, out.lift_stall, out.strip_wet)
 
     def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
              pose: Pose | None = None) -> EngineStep:

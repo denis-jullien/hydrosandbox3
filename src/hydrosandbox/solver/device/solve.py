@@ -1,7 +1,9 @@
 """The solve of the linear system `A gamma = b` of one step on the device (design 19.27,
 decision 5): Bi-CGSTAB (`kelley1995` §3.6, Algorithm 3.6.3) with a fixed count of
 `ITERATIONS` iterations from the circulation of the last step, with a right preconditioner `M`
-(`group_inverse`, made at build). The kernels are in `_solve_kernels`.
+(`group_inverse`, made at build; with the image of the calm-water plane, made again at the
+first step of a state at its pose, plan ruling P8 of stage 5). The kernels are in
+`_solve_kernels`.
 
 A captive case (decision 11) uses the same solver, from zero, with another preconditioner:
 `steady_inverse`, the inverse of the whole steady matrix (the straight wake in the columns of the
@@ -33,6 +35,7 @@ device value and makes no allocation: it can be in a captured graph.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -40,6 +43,7 @@ import numpy as np
 import warp as wp
 from numpy.typing import NDArray
 
+from hydrosandbox.handles import Signal
 from hydrosandbox.solver.device._solve_kernels import (
     alpha_of,
     direction,
@@ -53,14 +57,22 @@ from hydrosandbox.solver.device._solve_kernels import (
     update,
 )
 from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.reference.cut import cut, dry_rows, wet_geometry
+from hydrosandbox.solver.reference.image import image_matrix
 from hydrosandbox.solver.reference.junction import junction_wake
-from hydrosandbox.solver.reference.kernels import add_patch, assemble, ring_velocity
+from hydrosandbox.solver.reference.kernels import (
+    add_patch,
+    assemble,
+    image_targets,
+    ring_velocity,
+)
 from hydrosandbox.solver.reference.step import (
     FlowSettings,
     FlowState,
     march_wake,
     straight_step_wake,
 )
+from hydrosandbox.solver.surface import Pose
 
 ITERATIONS = 5
 """The fixed count of Bi-CGSTAB iterations of a step (design 19.27, decision 5)."""
@@ -69,19 +81,40 @@ SCALARS = 4
 """`Solver.scalars`: rho, alpha, omega, beta (`_solve_kernels.RHO` to `BETA`)."""
 
 
-def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float
+def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
+                  angles: Mapping[Signal, float] | None = None, pose: Pose | None = None
                   ) -> NDArray[np.float64]:
     """The preconditioner of the solve (design 19.27, decision 5), on the host in fp64: (R, R),
     zero outside the own block of each rigid group (`layout.ring_group`); each block is the
     inverse of that block of the matrix with the patch (`assemble`, `add_patch`) of the first
     step at zero joint angles for `nu = (speed_ms, 0, 0, 0, 0, 0)` (the aft corners and the
     patch of `march_wake`). Give the reference speed of the solve. The own block of a group
-    does not change when the group moves as a whole."""
+    does not change when the group moves as a whole.
+
+    With `pose` (the image of the calm-water plane, plan ruling P8 of stage 5): the matrix of
+    the first step at the joint and flap angles `angles` (None: zero) and at `pose`, as
+    `reference.step.step` makes it: the cut at the plane (`reference.cut`: the wet geometry and
+    the dry rows) and the image of the bound rings and of the patch. With the image the own block
+    of a group changes when the group moves against the plane, so the engine makes it at the
+    pose of the first step of a state and keeps it (the S2 check measures the miss). With no
+    pose `angles` must be None: the result is that of the build, bit for bit."""
+    if pose is None and angles is not None:
+        raise ValueError("group_inverse: angles are read only with a pose")
     nu = np.array([speed_ms, 0.0, 0.0, 0.0, 0.0, 0.0])
-    phase = march_wake(layout, settings, FlowState.start(layout), layout.geometry({}), nu)
+    moved = layout.geometry({} if angles is None else angles)
+    made = None if pose is None else cut(layout, moved, pose)
+    if made is not None:
+        moved = wet_geometry(layout, moved, made)
+    phase = march_wake(layout, settings, FlowState.start(layout), moved, nu)
     geometry = phase.geometry
     matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
+    if pose is not None:
+        matrix += image_matrix(pose, geometry.collocation, geometry.normals, geometry.corners)
     add_patch(matrix, geometry, layout.te_ring, phase.wake, point_part=layout.ring_part)
+    if pose is not None and made is not None:
+        add_patch(matrix, image_targets(pose, geometry), layout.te_ring, phase.wake,
+                  point_part=layout.ring_part)
+        dry_rows(matrix, made.dry)
     inverse = np.zeros_like(matrix)
     for group in range(len(layout.group_frames)):
         own = np.flatnonzero(layout.ring_group == group)

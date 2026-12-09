@@ -388,9 +388,8 @@ class Solve:
       default for now): unbounded water. `"image"`: the negative image of all vorticity about
       the plane (`young2003` eq. 19-21: the limit of an infinite Froude number); a case then
       needs a height and an attitude. `"wave"`: the image and the steady wave part of
-      `morch1992`; not built yet, `hs.build` refuses it (stage 5 plan task 10). The engine
-      `"warp"` has the image; it refuses a pose at which a lifting part reaches the plane
-      until the cut is built on it (stage 5 plan task 5).
+      `morch1992`; not built yet, `hs.build` refuses it (stage 5 plan task 10). Both engines
+      have the image and the cut of the lifting parts at the plane.
     - `wave_table`: the path of the wave table file (a text), or None (the default full table;
       plan ruling P3). Read with `free_surface="wave"` only.
     - `wave_min_speed_ms`: the lowest speed of the wave part, a number above 0, or None (the

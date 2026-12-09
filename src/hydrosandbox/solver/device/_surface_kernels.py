@@ -255,3 +255,493 @@ def put_count(
     """One thread: `out[offset]` gets the count of the wake nodes put on the plane (an integer,
     exact in fp32 up to 2^24)."""
     out[offset] = wp.float32(on_plane[0])
+
+
+# The cut at the calm-water plane (free-surface design 5.3, `reference.cut`; `surface` module
+# docstring). fp64 for the depths, the waterline and the laid-out nodes; fp32 for the outputs.
+
+DRY_MODE = wp.constant(3)
+"""`cut_parts` mode: each ring of the part is dry (rule 1 of `reference.cut`, or ruling R10)."""
+LAID_MODE = wp.constant(1)
+"""`cut_parts` mode: the strut gets the wetted-span layout (rule 2)."""
+ZERO_MODE = wp.constant(2)
+"""`cut_parts` mode: the zero form (rules 2 and 3): a ring with a corner above the plane is dry."""
+FOIL_FLAG = wp.constant(1)
+"""Bit of the part flags: a part that is not a strut has a dry ring (`FOIL_CUTS_SURFACE`)."""
+STRUT_FLAG = wp.constant(2)
+"""Bit of the part flags: a strut in the zero form has a dry ring (`STRUT_CUTS_SURFACE`)."""
+SHALLOW_FLAG = wp.constant(4)
+"""Bit of the part flags: a part that is not a strut is shallower than 0.25 chord
+(`SHALLOW_PART`)."""
+
+
+@wp.func
+def plane_depth(plane: wp.array(dtype=wp.float64), g: int, point: wp.vec3d) -> wp.float64:
+    """The depth of the rest point `point` of rigid group g: `c_g + a_g . point`, with `a_g =
+    R_g^T down` and `c_g = z0 + down . p_g` (`surface.cut_plane_values`)."""
+    a = wp.vec3d(plane[4 * g], plane[4 * g + 1], plane[4 * g + 2])
+    return plane[4 * g + 3] + wp.dot(a, point)  # pyright: ignore[reportCallIssue, reportArgumentType]
+
+
+@wp.func
+def single(value: wp.vec3d) -> wp.vec3:
+    """`value` cast to fp32."""
+    return wp.vec3(wp.float32(value[0]), wp.float32(value[1]), wp.float32(value[2]))  # pyright: ignore[reportIndexIssue]
+
+
+@wp.func
+def ring_dry(plane: wp.array(dtype=wp.float64), g: int, corners: wp.array2d(dtype=wp.vec3d),
+             r: int, mode: int) -> int:
+    """1 for a dry ring r of a part in `mode` (rules 1 to 3 of `reference.cut`), else 0."""
+    dry = 0
+    if mode == DRY_MODE:
+        dry = 1
+    elif mode == ZERO_MODE:
+        for k in range(4):
+            if plane_depth(plane, g, corners[r, k]) < wp.float64(0.0):
+                dry = 1
+    return dry
+
+
+@wp.func
+def search_line(eta: wp.array(dtype=wp.float64), line: int, n: int, value: wp.float64) -> int:
+    """`clip(searchsorted(eta, value, "right") - 1, 0, n - 1)` on the n + 1 node-line parameters
+    of a strut from `eta[line]` (they grow with the line)."""
+    k = wp.int32(0)
+    for m in range(1, n + 1):
+        if eta[line + m] <= value:
+            k = m
+    return wp.min(k, n - 1)  # pyright: ignore[reportCallIssue, reportArgumentType]
+
+
+@wp.kernel
+def cut_parts(
+    plane: wp.array(dtype=wp.float64),
+    part_strut: wp.array(dtype=wp.int32),
+    part_group: wp.array(dtype=wp.int32),
+    part_ring: wp.array(dtype=wp.int32),
+    part_rings: wp.array(dtype=wp.int32),
+    part_span: wp.array(dtype=wp.int32),
+    part_chord: wp.array(dtype=wp.int32),
+    part_node: wp.array(dtype=wp.int32),
+    part_line: wp.array(dtype=wp.int32),
+    part_floor: wp.array(dtype=wp.float64),
+    part_shallow: wp.array(dtype=wp.float64),
+    corners: wp.array2d(dtype=wp.vec3d),
+    collocation: wp.array(dtype=wp.vec3d),
+    nodes: wp.array(dtype=wp.vec3d),
+    eta: wp.array(dtype=wp.float64),
+    offset: int,
+    mode: wp.array(dtype=wp.int32),
+    root_line: wp.array(dtype=wp.int32),
+    new_eta: wp.array(dtype=wp.float64),
+    new_nodes: wp.array(dtype=wp.vec3d),
+    out: wp.array(dtype=wp.float32),
+):
+    """One thread for each part: the cut of the part (rules 1 to 3, 8 and 9 of `reference.cut`),
+    in fp64 on the rest points of its rigid group. `mode[p]`: 0 (not cut), `LAID_MODE`,
+    `ZERO_MODE` or `DRY_MODE`; `root_line[p]`: the root node line of a laid-out strut. For a
+    strut that the plane crosses with one end line in the water, each panel node gets its new
+    parameter `eta'` and its new rest point (`reference.cut._span` and `_relaid`), also when the
+    wet span is below the floor of ruling R10 (then the part is dry and no kernel reads them).
+    `out[offset + p]` gets the flags of the health lines (`FOIL_FLAG`, `STRUT_FLAG`,
+    `SHALLOW_FLAG`)."""
+    p = wp.tid()
+    g = part_group[p]
+    first = part_ring[p]
+    zero = wp.float64(0.0)
+    any_wet = wp.int32(0)
+    any_above = wp.int32(0)
+    for r in range(first, first + part_rings[p]):
+        for k in range(4):
+            d = plane_depth(plane, g, corners[r, k])
+            if d > zero:
+                any_wet = 1
+            if d < zero:
+                any_above = 1
+    strut = part_strut[p]
+    flags = wp.int32(0)
+    kind = wp.int32(0)
+    root = wp.int32(0)
+    if any_wet == 0:
+        kind = DRY_MODE
+        if strut == 0:
+            flags = FOIL_FLAG
+    elif strut != 0:
+        n = part_span[p]
+        nc = part_chord[p]
+        base = part_node[p]
+        line = part_line[p]
+        node_above = wp.int32(0)
+        end_0 = wp.int32(1)
+        end_n = wp.int32(1)
+        for i in range(n + 1):
+            for j in range(nc + 1):
+                d = plane_depth(plane, g, nodes[base + i * (nc + 1) + j])
+                if d < zero:
+                    node_above = 1
+                if i == 0 and d <= zero:
+                    end_0 = 0
+                if i == n and d <= zero:
+                    end_n = 0
+        if node_above != 0 and end_0 != end_n:
+            if end_0 == 0:
+                root = n
+            top = n - root
+            eta_root = eta[line + root]
+            eta_top = eta[line + top]
+            largest = zero
+            for j in range(nc + 1):
+                # The first node line from the root with a node above the plane.
+                after = wp.int32(0)
+                for k in range(1, n + 1):
+                    i = k
+                    if root != 0:
+                        i = n - k
+                    if after == 0 and plane_depth(plane, g, nodes[base + i * (nc + 1) + j]) < zero:
+                        after = k
+                crossed = after > 0
+                if after == 0:
+                    after = 1
+                i_0 = after - 1
+                i_1 = after
+                if root != 0:
+                    i_0 = n - i_0
+                    i_1 = n - i_1
+                d_0 = plane_depth(plane, g, nodes[base + i_0 * (nc + 1) + j])
+                d_1 = plane_depth(plane, g, nodes[base + i_1 * (nc + 1) + j])
+                # The wet span: the sides from the root to the waterline (rule 9).
+                wet = zero
+                limit = n
+                if crossed:
+                    limit = after - 1
+                for k in range(limit):
+                    i_a = k
+                    i_b = k + 1
+                    if root != 0:
+                        i_a = n - k
+                        i_b = n - k - 1
+                    wet = wet + wp.length(nodes[base + i_b * (nc + 1) + j]
+                                          - nodes[base + i_a * (nc + 1) + j])
+                ratio = wp.float64(1.0)
+                if crossed:
+                    fraction = d_0 / (d_0 - d_1)
+                    e_0 = eta[line + i_0]
+                    e_1 = eta[line + i_1]
+                    waterline = e_0 + fraction * (e_1 - e_0)
+                    ratio = (waterline - eta_root) / (eta_top - eta_root)
+                    wet = wet + fraction * wp.length(nodes[base + i_1 * (nc + 1) + j]
+                                                     - nodes[base + i_0 * (nc + 1) + j])
+                largest = wp.max(largest, wet)
+                for i in range(n + 1):
+                    here = base + i * (nc + 1) + j
+                    value = eta_root + (eta[line + i] - eta_root) * ratio
+                    new_eta[here] = value
+                    point = nodes[here]
+                    if i != root:
+                        m = search_line(eta, line, n, value)
+                        f = (value - eta[line + m]) / (eta[line + m + 1] - eta[line + m])
+                        point = ((wp.float64(1.0) - f) * nodes[base + m * (nc + 1) + j]
+                                 + f * nodes[base + (m + 1) * (nc + 1) + j])
+                    new_nodes[here] = point
+            kind = LAID_MODE
+            if largest < part_floor[p]:
+                kind = DRY_MODE
+        elif node_above != 0 and any_above != 0:
+            kind = ZERO_MODE
+            flags = STRUT_FLAG
+    elif any_above != 0:
+        kind = ZERO_MODE
+        flags = FOIL_FLAG
+    if strut == 0:
+        for r in range(first, first + part_rings[p]):
+            if plane_depth(plane, g, collocation[r]) < part_shallow[p]:
+                flags = flags | SHALLOW_FLAG
+    mode[p] = kind
+    root_line[p] = root
+    out[offset + p] = wp.float32(flags)  # pyright: ignore[reportOperatorIssue, reportArgumentType]
+
+
+@wp.func
+def node_of(new_nodes: wp.array(dtype=wp.vec3d), base: int, nc: int, i: int, j: int
+            ) -> wp.vec3d:
+    """The laid-out panel node (i, j) of a strut (rest point, fp64)."""
+    return new_nodes[base + i * (nc + 1) + j]
+
+
+@wp.func
+def grid_corner(corners: wp.array2d(dtype=wp.vec3), first: int, n: int, nc: int, i: int,
+                j: int) -> wp.vec3:
+    """The ring node (i, j) of the rest ring grid of a part from its ring corners
+    (`reference.cut._ring_grid`)."""
+    value = wp.vec3(0.0)
+    if i < n:
+        if j < nc:
+            value = corners[first + i * nc + j, 0]
+        else:
+            value = corners[first + i * nc + nc - 1, 3]
+    else:
+        if j < nc:
+            value = corners[first + (n - 1) * nc + j, 1]
+        else:
+            value = corners[first + (n - 1) * nc + nc - 1, 2]
+    return value
+
+
+@wp.func
+def laid_ring_node(new_nodes: wp.array(dtype=wp.vec3d), rest: wp.array2d(dtype=wp.vec3),
+                   first: int, base: int, n: int, nc: int, root: int, i: int, j: int) -> wp.vec3:
+    """The ring node (i, j) of a laid-out strut (`lattice.rings_and_collocation` on the new
+    nodes): each node moved aft by a quarter of its panel chord. The root node line keeps the
+    rest ring nodes (the junction and its patch do not move)."""
+    value = wp.vec3(0.0)
+    if i == root:
+        value = grid_corner(rest, first, n, nc, i, j)
+    else:
+        here = node_of(new_nodes, base, nc, i, j)
+        quarter = wp.float64(0.25)
+        if j < nc:
+            value = single(here + quarter * (node_of(new_nodes, base, nc, i, j + 1) - here))  # pyright: ignore[reportOperatorIssue]
+        else:
+            value = single(here + quarter * (here - node_of(new_nodes, base, nc, i, j - 1)))  # pyright: ignore[reportOperatorIssue]
+    return value
+
+
+@wp.func
+def panel_area(new_nodes: wp.array(dtype=wp.vec3d), base: int, nc: int, i: int, j: int
+               ) -> wp.float64:
+    """The area of the laid-out panel (i, j): half the size of the cross product of its two
+    diagonals (`reference.cut._relaid`)."""
+    one = node_of(new_nodes, base, nc, i + 1, j + 1) - node_of(new_nodes, base, nc, i, j)  # pyright: ignore[reportOperatorIssue]
+    two = node_of(new_nodes, base, nc, i + 1, j) - node_of(new_nodes, base, nc, i, j + 1)  # pyright: ignore[reportOperatorIssue]
+    return wp.float64(0.5) * wp.length(wp.cross(one, two))
+
+
+@wp.func
+def laid_normal(new_eta: wp.array(dtype=wp.float64), eta: wp.array(dtype=wp.float64),
+                normals: wp.array(dtype=wp.vec3d), first: int, base: int, line: int, n: int,
+                nc: int, i: int, j: int) -> wp.vec3:
+    """The normal of the laid-out ring (i, j) (rule 2 of `reference.cut`): the rest normals of
+    its chordwise row, linear in `eta` between the middles of two strips (`np.interp`: the end
+    value beyond the middle of an end strip), at the `eta'` of its collocation point, made
+    unit."""
+    w = nc + 1
+    q_0 = (wp.float64(0.25) * new_eta[base + i * w + j]
+           + wp.float64(0.75) * new_eta[base + i * w + j + 1])
+    q_1 = (wp.float64(0.25) * new_eta[base + (i + 1) * w + j]
+           + wp.float64(0.75) * new_eta[base + (i + 1) * w + j + 1])
+    at = wp.float64(0.5) * (q_0 + q_1)
+    value = normals[first + j]
+    last = wp.float64(0.5) * (eta[line + n - 1] + eta[line + n])
+    if at >= last:
+        value = normals[first + (n - 1) * nc + j]
+    elif at > wp.float64(0.5) * (eta[line] + eta[line + 1]):
+        for k in range(n - 1):
+            low = wp.float64(0.5) * (eta[line + k] + eta[line + k + 1])
+            high = wp.float64(0.5) * (eta[line + k + 1] + eta[line + k + 2])
+            if at >= low and at < high:
+                below = normals[first + k * nc + j]
+                above = normals[first + (k + 1) * nc + j]
+                value = below + ((at - low) / (high - low)) * (above - below)
+    return single(wp.normalize(value))
+
+
+@wp.kernel
+def cut_rows(
+    plane: wp.array(dtype=wp.float64),
+    ring_part: wp.array(dtype=wp.int32),
+    seg_part: wp.array(dtype=wp.int32),
+    strip_part: wp.array(dtype=wp.int32),
+    part_group: wp.array(dtype=wp.int32),
+    part_ring: wp.array(dtype=wp.int32),
+    part_span: wp.array(dtype=wp.int32),
+    part_chord: wp.array(dtype=wp.int32),
+    part_node: wp.array(dtype=wp.int32),
+    part_line: wp.array(dtype=wp.int32),
+    part_side: wp.array(dtype=wp.int32),
+    part_strip: wp.array(dtype=wp.int32),
+    seg_chordwise: wp.array(dtype=wp.int32),
+    corners64: wp.array2d(dtype=wp.vec3d),
+    normals64: wp.array(dtype=wp.vec3d),
+    area64: wp.array(dtype=wp.float64),
+    eta: wp.array(dtype=wp.float64),
+    rest_corners: wp.array2d(dtype=wp.vec3),
+    rest_collocation: wp.array(dtype=wp.vec3),
+    rest_normals: wp.array(dtype=wp.vec3),
+    rest_area: wp.array(dtype=wp.float32),
+    rest_start: wp.array(dtype=wp.vec3),
+    rest_end: wp.array(dtype=wp.vec3),
+    rest_te: wp.array2d(dtype=wp.vec3),
+    rest_point: wp.array(dtype=wp.vec3),
+    rest_width: wp.array(dtype=wp.float32),
+    mode: wp.array(dtype=wp.int32),
+    root_line: wp.array(dtype=wp.int32),
+    new_eta: wp.array(dtype=wp.float64),
+    new_nodes: wp.array(dtype=wp.vec3d),
+    offset: int,
+    corners: wp.array2d(dtype=wp.vec3),
+    collocation: wp.array(dtype=wp.vec3),
+    normals: wp.array(dtype=wp.vec3),
+    area: wp.array(dtype=wp.float32),
+    dry: wp.array(dtype=wp.int32),
+    seg_start: wp.array(dtype=wp.vec3),
+    seg_end: wp.array(dtype=wp.vec3),
+    te_nodes: wp.array2d(dtype=wp.vec3),
+    strip_point: wp.array(dtype=wp.vec3),
+    strip_width: wp.array(dtype=wp.float32),
+    strip_wet: wp.array(dtype=wp.float32),
+    out: wp.array(dtype=wp.float32),
+):
+    """One thread for each ring (t < R), then for each bound segment (t - R < M), then for each
+    strip, after `cut_parts`: the rest arrays of the step (`surface.CutArrays`) that the
+    geometry kernels move with the joints (`reference.cut.wet_geometry` at the rest pose of each
+    group). A row of a laid-out strut is made from its new nodes (`reference.cut._relaid`); each
+    other row keeps the bits of the layout. A ring gets its dry flag and its wet area (0 when
+    dry); a strip its fraction (rule 5) into `strip_wet` and into `out[offset + s]`, and its
+    width times the fraction (the section drag, `reference.drag.section_drag`)."""
+    t = wp.tid()
+    rings = ring_part.shape[0]
+    segments = seg_part.shape[0]
+    if t < rings:
+        r = t
+        p = ring_part[r]
+        kind = mode[p]
+        if kind == LAID_MODE:
+            first = part_ring[p]
+            n = part_span[p]
+            nc = part_chord[p]
+            base = part_node[p]
+            root = root_line[p]
+            i = (r - first) // nc
+            j = (r - first) - i * nc
+            corners[r, 0] = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root,
+                                           i, j)
+            corners[r, 1] = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root,
+                                           i + 1, j)
+            corners[r, 2] = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root,
+                                           i + 1, j + 1)
+            corners[r, 3] = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root,
+                                           i, j + 1)
+            three = wp.float64(0.75)
+            a = node_of(new_nodes, base, nc, i, j)
+            b = node_of(new_nodes, base, nc, i + 1, j)
+            front = a + three * (node_of(new_nodes, base, nc, i, j + 1) - a)  # pyright: ignore[reportOperatorIssue]
+            back = b + three * (node_of(new_nodes, base, nc, i + 1, j + 1) - b)  # pyright: ignore[reportOperatorIssue]
+            collocation[r] = single(wp.float64(0.5) * (front + back))
+            normals[r] = laid_normal(new_eta, eta, normals64, first, base, part_line[p], n, nc,
+                                     i, j)
+            area[r] = wp.float32(panel_area(new_nodes, base, nc, i, j))  # pyright: ignore[reportArgumentType]
+            dry[r] = 0
+        else:
+            for k in range(4):
+                corners[r, k] = rest_corners[r, k]
+            collocation[r] = rest_collocation[r]
+            normals[r] = rest_normals[r]
+            wet_ring = ring_dry(plane, part_group[p], corners64, r, kind)  # pyright: ignore[reportArgumentType]
+            dry[r] = wet_ring
+            value = rest_area[r]
+            if wet_ring != 0:
+                value = wp.float32(0.0)
+            area[r] = value
+    elif t < rings + segments:
+        m = t - rings
+        p = seg_part[m]
+        start = rest_start[m]
+        end = rest_end[m]
+        if mode[p] == LAID_MODE:
+            first = part_ring[p]
+            n = part_span[p]
+            nc = part_chord[p]
+            base = part_node[p]
+            root = root_line[p]
+            if seg_chordwise[m] == 0:
+                # The leading segment of ring m: its corners 0 and 1.
+                i = (m - first) // nc
+                j = (m - first) - i * nc
+                start = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root, i, j)
+                end = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root, i + 1, j)
+            else:
+                # `layout.side_segments`: node line by node line; the last one ends at the
+                # trailing-edge node; on the line n it runs front to aft.
+                side = m - part_side[p]
+                i = side // nc
+                j = side - i * nc
+                fore = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root, i, j)
+                aft = wp.vec3(0.0)
+                if j < nc - 1:
+                    aft = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root, i,
+                                         j + 1)
+                else:
+                    aft = single(node_of(new_nodes, base, nc, i, nc))
+                if i < n:
+                    start = aft
+                    end = fore
+                else:
+                    start = fore
+                    end = aft
+        seg_start[m] = start
+        seg_end[m] = end
+    else:
+        s = t - rings - segments
+        p = strip_part[s]
+        kind = mode[p]
+        wet = wp.float64(0.0)
+        total = wp.float64(0.0)
+        nc = part_chord[p]
+        first = part_ring[p]
+        i = s - part_strip[p]
+        if kind == LAID_MODE:
+            base = part_node[p]
+            for j in range(nc):
+                wet = wet + panel_area(new_nodes, base, nc, i, j)
+                total = total + area64[first + i * nc + j]
+            te_0 = node_of(new_nodes, base, nc, i, nc)
+            te_1 = node_of(new_nodes, base, nc, i + 1, nc)
+            te_nodes[s, 0] = single(te_0)
+            te_nodes[s, 1] = single(te_1)
+            half = wp.float64(0.5)
+            lead = half * (node_of(new_nodes, base, nc, i, 0)  # pyright: ignore[reportOperatorIssue]
+                           + node_of(new_nodes, base, nc, i + 1, 0))
+            trail = half * (te_0 + te_1)  # pyright: ignore[reportOperatorIssue]
+            strip_point[s] = single(lead + wp.float64(0.25) * (trail - lead))
+        else:
+            g = part_group[p]
+            for j in range(nc):
+                ring = first + i * nc + j
+                total = total + area64[ring]
+                if ring_dry(plane, g, corners64, ring, kind) == 0:
+                    wet = wet + area64[ring]
+            te_nodes[s, 0] = rest_te[s, 0]
+            te_nodes[s, 1] = rest_te[s, 1]
+            strip_point[s] = rest_point[s]
+        fraction = wp.float32(wet / total)
+        strip_wet[s] = fraction
+        strip_width[s] = rest_width[s] * fraction
+        out[offset + s] = fraction
+
+
+@wp.kernel
+def dry_matrix(
+    dry: wp.array(dtype=wp.int32),
+    matrix: wp.array2d(dtype=wp.float32),
+):
+    """One thread for each matrix entry, after the last add: an identity row and a zero column
+    for each dry ring (`reference.cut.dry_rows`)."""
+    i, j = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    if dry[i] != 0 or dry[j] != 0:
+        value = wp.float32(0.0)
+        if i == j:
+            value = wp.float32(1.0)
+        matrix[i, j] = value
+
+
+@wp.kernel
+def dry_values(
+    dry: wp.array(dtype=wp.int32),
+    values: wp.array(dtype=wp.float32),
+):
+    """One thread for each ring: `values[r]` (a right side, or the circulation after a solve)
+    gets 0 for a dry ring (design 5.3: the circulation of a dry ring is 0)."""
+    r = wp.tid()
+    if dry[r] != 0:
+        values[r] = wp.float32(0.0)
