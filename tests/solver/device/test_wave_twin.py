@@ -1,8 +1,11 @@
 # tests/solver/device/test_wave_twin.py
 """The wave part of the free surface on the device (free-surface design 5.5 and 7; stage 5 plan
 task 11) against the reference wave part (`solver.reference.waves`, task 10): check I4 (the
-twin, captive and march, within `RUN_BAND`), the health lines of the wave part (the low speed,
-the depth floor, the clamped reads), and the table on the device one time in a process.
+twin within `RUN_BAND`: captive with no tables, with the lift factors of part A and with part B
+"coupled", the section drag too; a march of 20 steps and a march with the free wake), the health
+lines of the wave part (the low speed, the depth floor, the clamped reads), and the table on the
+device: one array for each table key while an engine holds it, gone after the last one. The
+reference results are kept by `tests/oracle.py` (`stored`).
 
 The MiniPOC at 6 m/s at the ride height of `test_cut_twin`: roll 5 degrees and pitch 2 degrees
 (the incidence, given as pitch: the earth velocity is level, decision D3), the plane `ABOVE_M`
@@ -18,7 +21,9 @@ import math
 
 import numpy as np
 import pytest
+from built_crafts import typed_tables
 from numpy.typing import NDArray
+from oracle import stored
 
 from hydrosandbox.sim.engines import EngineRun, ReferenceEngine
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
@@ -27,6 +32,8 @@ from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import RUN_BAND
 from hydrosandbox.solver.device.step import DeviceEngine, DeviceMarchOutput
 from hydrosandbox.solver.device.surface import device_table, wave_arrays
+from hydrosandbox.solver.drag_tables import strip_tables
+from hydrosandbox.solver.lift_tables import strip_lift
 from hydrosandbox.solver.reference import waves
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import FlowSettings
@@ -41,6 +48,9 @@ PITCH = math.radians(2.0)
 ABOVE_M = 0.15
 """The height of the shallowest rest ring corner (the strut tops) above the plane."""
 STEPS = 20
+FREE_STEPS = 10
+"""The steps of the march with the free wake (final fix wave, item 6): short, so that a cold
+run of the reference stays near the time rule."""
 
 
 @functools.cache
@@ -53,9 +63,25 @@ def _setup(min_speed_ms: float | None = None) -> waves.WaveSetup:
     return waves.WaveSetup(table, low)
 
 
-def _settings(min_speed_ms: float | None = None) -> FlowSettings:
-    _, _, _, settings = craft("minipoc")
-    return dataclasses.replace(settings, free_surface="wave", wave=_setup(min_speed_ms))
+def _settings(min_speed_ms: float | None = None, lift: str = "lattice",
+              free_wake_m: float | None = None) -> FlowSettings:
+    """The settings of the MiniPOC with the wave part. `lift` `"factors"` or `"coupled"`: with
+    the frozen section tables of the MiniPOC and its lift record (part A; part B too with
+    `"coupled"`, 2 passes, the default of `Solve.lift_passes`), as `test_cut_twin`. `free_wake_m`:
+    the free wake of design 19.31 (None: none)."""
+    vessel, mesh, lay, settings = craft("minipoc")
+    settings = dataclasses.replace(settings, free_surface="wave", wave=_setup(min_speed_ms),
+                                   free_wake_m=free_wake_m)
+    if lift == "lattice":
+        return settings
+    solve = dataclasses.replace(mesh.solve, tables=typed_tables("minipoc"),
+                                density_kgm3=settings.density_kgm3, wake_core=settings.wake_core)
+    found, _ = strip_tables(vessel, lay, solve)
+    record, _ = strip_lift(vessel, lay, solve, found)
+    assert record is not None and record.mode == "factors"
+    if lift == "coupled":
+        record = dataclasses.replace(record, mode="coupled", passes=2)
+    return dataclasses.replace(settings, tables=found, lift=record)
 
 
 def _nu(speed_ms: float = SPEED_MS, sway_ms: float = 0.0) -> NDArray[np.float64]:
@@ -75,40 +101,52 @@ def _pose(above_m: float = ABOVE_M) -> Pose:
 
 
 @functools.cache
-def _engine(min_speed_ms: float | None = None) -> DeviceEngine:
+def _engine(min_speed_ms: float | None = None, lift: str = "lattice",
+            free_wake_m: float | None = None) -> DeviceEngine:
     _, mesh, lay, _ = craft("minipoc")
     solve = mesh.solve
-    return DeviceEngine(lay, _settings(min_speed_ms), solve.speed_range_ms[0],
-                        solve.reference_speed_ms, runtime.start(None),
+    return DeviceEngine(lay, _settings(min_speed_ms, lift, free_wake_m),
+                        solve.speed_range_ms[0], solve.reference_speed_ms, runtime.start(None),
                         straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
 
 
-def _reference(free_surface: str = "wave", min_speed_ms: float | None = None
-               ) -> ReferenceEngine:
+def _reference(free_surface: str = "wave", min_speed_ms: float | None = None,
+               lift: str = "lattice") -> ReferenceEngine:
     _, mesh, lay, base = craft("minipoc")
     config = dataclasses.replace(mesh.solve, density_kgm3=base.density_kgm3,
                                  wake_core=base.wake_core, free_surface=free_surface)
-    settings = (_settings(min_speed_ms) if free_surface == "wave"
+    settings = (_settings(min_speed_ms, lift) if free_surface == "wave"
                 else dataclasses.replace(base, free_surface=free_surface))
     return ReferenceEngine(lay, config, settings, largest_span_m(lay))
 
 
-@functools.cache
-def _reference_captive(free_surface: str = "wave") -> EngineRun:
-    return _reference(free_surface).captive(_nu(), {}, pose=_pose())
+@stored
+def _reference_captive(free_surface: str, lift: str) -> EngineRun:
+    """The reference captive case at the ride pose (`tests/oracle.py` keeps it: its inputs are
+    the frozen MiniPOC and tables, and the coarse wave table of `KEY_PATHS`)."""
+    return _reference(free_surface, lift=lift).captive(_nu(), {}, pose=_pose())
 
 
-@functools.cache
-def _reference_march() -> MarchOutput:
+MARCHES = {"march_20_steps": (STEPS, None), "march_free_wake": (FREE_STEPS, 0.0)}
+"""The marches of I4: `(steps, free_wake_m)`. `"march_free_wake"` has the free wake of design
+19.31 behind the aftmost trailing edge."""
+
+
+@stored
+def _reference_march(name: str) -> MarchOutput:
+    """The reference march `MARCHES[name]` at the ride pose (kept by `tests/oracle.py`)."""
     _, _, lay, _ = craft("minipoc")
-    nu = np.tile(_nu(), (STEPS, 1))
-    return march(lay, MarchInput(nu, tuple({} for _ in range(STEPS)), None,
-                                 poses=(_pose(),) * STEPS), _settings())
+    steps, free_wake_m = MARCHES[name]
+    nu = np.tile(_nu(), (steps, 1))
+    return march(lay, MarchInput(nu, tuple({} for _ in range(steps)), None,
+                                 poses=(_pose(),) * steps), _settings(free_wake_m=free_wake_m))
 
 
 @functools.cache
-def _device_march() -> DeviceMarchOutput:
-    return _engine().march(np.tile(_nu(), (STEPS, 1)), [{}] * STEPS, poses=[_pose()] * STEPS)
+def _device_march(name: str) -> DeviceMarchOutput:
+    steps, free_wake_m = MARCHES[name]
+    return _engine(free_wake_m=free_wake_m).march(np.tile(_nu(), (steps, 1)), [{}] * steps,
+                                                  poses=[_pose()] * steps)
 
 
 def _errors(device: NDArray[np.float64], reference: NDArray[np.float64]) -> tuple[float, float]:
@@ -124,24 +162,35 @@ def _errors(device: NDArray[np.float64], reference: NDArray[np.float64]) -> tupl
 
 
 @pytest.mark.gpu
-@pytest.mark.parametrize("case", ["captive", "march_20_steps"])
+@pytest.mark.parametrize("case", ["captive", "captive_factors", "captive_coupled",
+                                  "march_20_steps", "march_free_wake"])
 def test_i4_wave_twin(gpu, case):
-    if case == "captive":
-        reference = _reference_captive()
-        device = _engine().captive(_nu(), {}, pose=_pose())
+    if case.startswith("captive"):
+        lift = {"captive": "lattice", "captive_factors": "factors",
+                "captive_coupled": "coupled"}[case]
+        reference = _reference_captive("wave", lift)
+        device = _engine(lift=lift).captive(_nu(), {}, pose=_pose())
         force, moment = _errors(device.part_wrench, reference.part_wrench)
-        # The wave part acts at this pose: it moves the loads of the reference far more than
-        # the band (so a device with no wave part cannot pass).
-        image = _reference_captive("image")
-        acts = _errors(reference.part_wrench, image.part_wrench)
-        print(f"I4 captive: force {force:.2e}, moment {moment:.2e}, residual "
-              f"{device.residual:.2e}, solve runs {device.solve_runs}; wave against image "
-              f"(reference) force {acts[0]:.2e}, moment {acts[1]:.2e}")
-        assert min(acts) > 10.0 * RUN_BAND, acts
+        print(f"I4 {case}: force {force:.2e}, moment {moment:.2e}, residual "
+              f"{device.residual:.2e}, solve runs {device.solve_runs}")
+        if lift == "lattice":
+            # The wave part acts at this pose: it moves the loads of the reference far more
+            # than the band (so a device with no wave part cannot pass).
+            image = _reference_captive("image", "lattice")
+            acts = _errors(reference.part_wrench, image.part_wrench)
+            print(f"wave against image (reference) force {acts[0]:.2e}, moment {acts[1]:.2e}")
+            assert min(acts) > 10.0 * RUN_BAND, acts
+        else:
+            # The section drag of the strips (factors: part A; coupled: part B too).
+            assert device.drag is not None and reference.drag is not None
+            drag = _errors(device.drag.part_wrench, reference.drag.part_wrench)
+            print(f"drag: force {drag[0]:.2e}, moment {drag[1]:.2e}")
+            assert drag[0] <= RUN_BAND, drag
+            assert drag[1] <= RUN_BAND, drag
         assert without_device_lines(device.health) == reference.health
     else:
-        reference, device = _reference_march(), _device_march()
-        assert len(device.time_s) == STEPS
+        reference, device = _reference_march(case), _device_march(case)
+        assert len(device.time_s) == MARCHES[case][0]
         force, moment = _errors(device.part_wrench, reference.part_wrench)
         print(f"I4 {case}: force {force:.2e}, moment {moment:.2e}, largest residual "
               f"{device.residual.max():.2e}")
@@ -158,7 +207,7 @@ def test_the_march_reads_the_circulation_of_the_step_before(gpu):
     from hydrosandbox.solver.reference.step import FlowState
 
     _, _, lay, _ = craft("minipoc")
-    seed = _reference_captive().gamma
+    seed = _reference_captive("wave", "lattice").gamma
     engine = _engine()
     for gamma in (None, seed):
         state = FlowState.start(lay)

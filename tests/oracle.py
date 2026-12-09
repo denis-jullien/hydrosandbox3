@@ -67,11 +67,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 KEY_PATHS = ("src/hydrosandbox", "tests/data/crafts", "tests/built_crafts.py",
              "tests/helpers.py", "tests/oracle.py", "tests/data/tables",
+             "tests/data/wave_table_coarse.npz", "tests/wave_fixture.py",
              "tests/solver/device/cases.py", "tests/solver/device/runs.py", "pixi.lock")
 """The files and the directories (each file below them) of the stamp: the package, the frozen
 typed crafts of the tests (the MiniPOC and the kitefoil of `tests/data/crafts`, ruling W1 of
-stage 3) and their loader (`tests/built_crafts.py`), the helpers that make the craft and the
-runs, and the versions of the environment. No stored function reads `vessels/` (the craft
+stage 3) and their loader (`tests/built_crafts.py`), the coarse wave table of the tests and the
+module that makes it the default (plan ruling P3 of stage 5), the helpers that make the craft
+and the runs, and the versions of the environment. No stored function reads `vessels/` (the craft
 `"minipoc"` and `"kitefoil"` of `tests/solver/device/cases.py` are the frozen copies)."""
 
 NOT_KEY = ("src/hydrosandbox/solver/device",)
