@@ -85,6 +85,10 @@ def pytest_configure(config: pytest.Config) -> None:
     cache = getattr(config, "cache", None)  # None with `-p no:cacheprovider`
     directory = None if cache is None else cache.mkdir("hs-oracle")
     oracle.use(directory, cast("oracle.Mode", config.getoption("--oracle")))
+    # Plan ruling P3: the coarse wave table is the default table before any fixture of any scope
+    # is made (a module or session fixture that builds a solve reads `wave_table.DEFAULT_FILE`).
+    # A test that changes it with `monkeypatch` gets it back after the test.
+    wave_fixture.use_coarse_table()
 
 
 def pytest_report_header(config: pytest.Config) -> str:
@@ -327,11 +331,3 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
 def gpu() -> Any:
     """The device `"cuda:0"` of Warp (`runtime.start(None)`)."""
     return runtime.start(None)
-
-
-@pytest.fixture(autouse=True)
-def coarse_wave_table() -> Any:
-    """Each test reads the coarse wave table as the default table (plan ruling P3): it sets
-    `wave_table.DEFAULT_FILE` through `wave_fixture.use_coarse_table()`, the helper of the
-    baseline tools too."""
-    return wave_fixture.use_coarse_table()

@@ -9,14 +9,18 @@ The table values are not the same bits in every block layout of a build (task 8 
 check compares a digest of them.
 """
 
+import json
 import math
 
 import numpy as np
 import pytest
 import wave_fixture
 
+import hydrosandbox as hs
+from hydrosandbox.mesh.mesh import mesh_unchecked
 from hydrosandbox.solver import wave_kernel as wk
 from hydrosandbox.solver import wave_table as wt
+from hydrosandbox.solver.layout import layout
 
 NODE_BAND = 1e-6
 """A read at a node against the kernel: the fp32 store only (2.4e-8 relative is one fp32 step)."""
@@ -149,9 +153,61 @@ def test_committed_coarse_table_key_is_current(coarse):
     assert wave_fixture.COARSE_TABLE.stat().st_size < 5_000_000
 
 
-def test_the_tests_read_the_coarse_table_by_default():
-    """The autouse fixture (plan ruling P3) sets the module default to the coarse table."""
+@pytest.fixture(scope="module")
+def default_seen_by_a_module_fixture():
+    """The default table as a module-scoped fixture sees it when it is made (before the
+    function-scoped fixtures of the first test of the module)."""
+    return wt.DEFAULT_FILE
+
+
+def test_the_tests_read_the_coarse_table_by_default(default_seen_by_a_module_fixture):
+    """`pytest_configure` (plan ruling P3) sets the module default to the coarse table before any
+    fixture: a module-scoped fixture sees it too."""
+    assert default_seen_by_a_module_fixture == wave_fixture.COARSE_TABLE
     assert wt.DEFAULT_FILE == wave_fixture.COARSE_TABLE
+
+
+def test_a_file_of_another_format_or_no_npz_teaches_the_command(tmp_path, coarse):
+    """An old format, a file that is not npz, and an npz with no grid raise `MissingWaveTable`
+    with the command, never a parse error."""
+    old = tmp_path / "wave-old-format.npz"
+    record = coarse.grid.record() | {"format": wt.FORMAT - 1}
+    np.savez(old, values=coarse.values, parity=np.array(coarse.parity), key=np.array(coarse.key),
+             grid=np.array(json.dumps(record)))
+    text = tmp_path / "wave-text.npz"
+    text.write_text("not a table")
+    empty = tmp_path / "wave-empty.npz"
+    np.savez(empty, values=np.zeros(3))
+    for path in (old, text, empty):
+        with pytest.raises(wt.MissingWaveTable, match=r"make_wave_table.py --grid"):
+            wt.load(path)
+
+
+def test_a_read_in_an_end_cell_uses_the_ghost_nodes():
+    """A point in the first or the last cell of each axis reads the ghost node beyond the end
+    (the 4-node stencil): against the kernel it is as good as an inner point. With the ghost
+    values set to 0 it misses by much more."""
+    box = {"a_max": 0.8, "b_max": 0.8, "z_min": 0.3, "z_max": 2.0, "scale": 0.4}
+    table = wt.build_table(wt.grid_of("ends", (6.0, 6.0, 6.0), **box))
+    g = table.grid
+    a_ax, b_ax, z_ax = g.a_axis(), g.b_axis(), g.z_axis()
+    mid = (lambda ax, i: 0.5 * (ax[i] + ax[i + 1]))
+    inner = (mid(a_ax, g.a_nodes // 2 + 2), mid(b_ax, g.b_nodes // 2), mid(z_ax, g.z_nodes // 2))
+    points = np.array([(mid(a_ax, 1), inner[1], inner[2]), (mid(a_ax, g.a_nodes - 1), *inner[1:]),
+                       (inner[0], mid(b_ax, 1), inner[2]), (inner[0], mid(b_ax, g.b_nodes - 1),
+                                                            inner[2]),
+                       (*inner[:2], mid(z_ax, 1)), (*inner[:2], mid(z_ax, g.z_nodes - 1)),
+                       inner]).T
+    ref = wt._functions(*points)
+    err = np.max(np.abs(wt.read(table, *points) - ref), axis=0) / np.max(np.abs(ref), axis=0)
+    assert np.max(err[:-1]) < 1e-2, err
+    values = table.values.copy()
+    values[:, [0, -1]] = 0.0
+    values[:, :, [0, -1]] = 0.0
+    values[:, :, :, [0, -1]] = 0.0
+    no_ghost = wt.WaveTable(g, table.key, values, table.parity)
+    missed = np.max(np.abs(wt.read(no_ghost, *points) - ref), axis=0) / np.max(np.abs(ref), axis=0)
+    assert np.all(missed[:-1] > 10.0 * err[:-1]), (missed, err)
 
 
 def test_a_read_out_of_range_is_clamped_and_counted(coarse):
@@ -165,22 +221,70 @@ def test_a_read_out_of_range_is_clamped_and_counted(coarse):
     assert counts == {"clamped": 3}
     assert np.all(np.isfinite(out))
     assert np.array_equal(out[:, 0], inside[:, 0])
+    on_end = wt.read(coarse, [g.a_max * (1.0 + 1e-15)], [g.b_max], [g.z_min * (1.0 - 1e-15)],
+                     counts=counts)
+    assert counts == {"clamped": 3}                      # an end to a few ulp is not counted
+    nan = wt.read(coarse, [math.nan, 0.1, 0.1], [0.1, math.nan, 0.1], [0.5, 0.5, math.nan],
+                  counts=counts)
+    assert counts == {"clamped": 6}                      # NaN on any axis: counted, finite
+    assert np.all(np.isfinite(on_end)) and np.all(np.isfinite(nan))
 
 
-def test_full_grid_range_comes_from_the_crafts_and_the_speeds():
-    """The range of the full table (module docstring): a and b from the MiniPOC extents at
-    `U_LOW_MS`, z' from the 1 mm floor at `U_TOP_MS` to the deepest point at `U_LOW_MS`; the
-    coarse table has the same range. The P4 default speed of the MiniPOC is `U_LOW_MS`."""
+def _extents(path: str) -> tuple[float, float, float]:
+    """(largest |dx|, largest |dy|, deepest depth) in m of the craft file `path` at rest, as the
+    module docstring defines them: sources the spanwise bound segment middles of the lifting parts
+    that are not struts, receivers their collocation points and segment middles; the depth with
+    the top of the struts at the calm plane (no strut: the body origin at the plane)."""
+    loaded = hs.load(path)
+    assert loaded.solve is not None
+    lay = layout(loaded.craft, mesh_unchecked(loaded.craft, loaded.solve))
+    geo = lay.geometry()
+    struts = np.array(lay.strut_parts)
+    seg_part = lay.ring_part[lay.seg_plus]
+    sources = 0.5 * (geo.seg_start + geo.seg_end)[~struts[seg_part] & ~lay.seg_chordwise]
+    receivers = np.concatenate([geo.collocation[~struts[lay.ring_part]],
+                                0.5 * (geo.seg_start + geo.seg_end)[~struts[seg_part]]])
+    d = receivers[:, None, :] - sources[None, :, :]
+    top = geo.corners[struts[lay.ring_part]][..., 2].min() if struts.any() else 0.0
+    deepest = max(sources[:, 2].max(), receivers[:, 2].max())
+    return float(np.abs(d[..., 0]).max()), float(np.abs(d[..., 1]).max()), float(deepest - top)
+
+
+@pytest.mark.parametrize("craft", [
+    "minipoc", pytest.param("kitefoil", marks=pytest.mark.cad_slow), "poc"])
+def test_the_crafts_fit_the_full_table_above_their_p4_speed(craft):
+    """The range of `FULL_GRID` holds the crafts of `vessels/` (a guard against craft edits): the
+    extents of the MiniPOC and the kitefoil (64 s of CAD time for its solid parts: `cad_slow`) are
+    the `CRAFT_EXTENTS` of the range; at the P4 speed of each craft (`min_speed_ms`, from a, b and
+    z') no pair clamps, and up to `U_TOP_MS` the 1 mm floor stays above `z_min`. The POC does not
+    set the range; it is checked against it (P4 speed 7.44 m/s, from b)."""
+    dx, dy, depth = _extents(f"vessels/{craft}/{craft}.py")
+    if craft in wt.CRAFT_EXTENTS:
+        assert (dx, dy, depth) == pytest.approx(wt.CRAFT_EXTENTS[craft], abs=1e-4)
+    g = wt.FULL_GRID
+    k0 = wt.k0_of(wt.min_speed_ms(g, dx, dy, 2.0 * depth))
+    counts: dict[str, int] = {}
+    wt.read(wt.load(wave_fixture.COARSE_TABLE), [k0 * dx, -k0 * dx], [k0 * dy, 0.0],
+            [2.0 * k0 * depth, 2.0 * k0 * wt.DEPTH_FLOOR_M], counts=counts)
+    assert counts == {"clamped": 0}
+    assert 2.0 * wt.k0_of(wt.U_TOP_MS) * wt.DEPTH_FLOOR_M >= g.z_min * (1.0 - 1e-12)
+
+
+def test_full_grid_range_comes_from_the_craft_extents_and_the_speeds():
+    """a and b from the MiniPOC at `U_LOW_MS`, z' from the 1 mm floor at `U_TOP_MS` to the
+    deepest pair of the kitefoil at its P4 speed (2.46 m/s); the coarse table has the same range.
+    The P4 speed of the MiniPOC is `U_LOW_MS`."""
     full, coarse_grid = wt.FULL_GRID, wt.COARSE_GRID
     k_low, k_top = 9.80665 / 3.0**2, 9.80665 / 20.0**2
     assert full.a_max == pytest.approx(k_low * 0.8713, rel=1e-12)
     assert full.b_max == pytest.approx(k_low * 1.0369, rel=1e-12)
     assert full.z_min == pytest.approx(k_top * 0.002, rel=1e-12)
-    assert full.z_max == pytest.approx(k_low * 2.0 * 0.919, rel=1e-12)
+    k_kite = full.a_max / 0.5858                       # the kitefoil a ends at the table end
+    assert full.z_max == pytest.approx(k_kite * 2.0 * 0.9190, rel=1e-12)
     for field in ("a_max", "b_max", "z_min", "z_max", "scale"):
         assert getattr(coarse_grid, field) == getattr(full, field)
-    assert wt.min_speed_ms(full, 0.8713, 1.0369) == pytest.approx(3.0, rel=1e-12)
-    assert wt.min_speed_ms(full, 0.5858, 0.5941) < 3.0
+    assert wt.min_speed_ms(full, 0.8713, 1.0369, 2.0 * 0.3471) == pytest.approx(3.0, rel=1e-12)
+    assert wt.min_speed_ms(full, 0.5858, 0.5941, 2.0 * 0.9190) == pytest.approx(2.4599, abs=1e-4)
 
 
 def test_span_points_follow_the_rule():

@@ -33,33 +33,45 @@ axes (task 9 probe): the sources are the spanwise bound segment middles of the l
 are not struts (all of them, the trailing-edge segment too: at most one panel chord more), the
 receivers the collocation points and segment middles of the same parts.
 
-- `DX_MAX_M` 0.8713 m and `DY_MAX_M` 1.0369 m: the largest |dx| and |dy| over all pairs (both
-  from the MiniPOC; the kitefoil gives 0.5858 m and 0.5941 m).
-- `DEPTH_MAX_M` 0.919 m: the deepest source or receiver at the lowest ride height, taken as the
-  ride height with the top of the struts at the calm plane (the kitefoil: front wing 0.0390 m
-  below the body origin, mast top 0.8800 m above it; the MiniPOC gives 0.3471 m).
+- `CRAFT_EXTENTS`: per craft the largest |dx| and |dy| over all pairs and the deepest source
+  or receiver at the lowest ride height, taken as the ride height with the top of the struts at
+  the calm plane. MiniPOC 0.8713, 1.0369, 0.3471 m; kitefoil 0.5858, 0.5941, 0.9190 m (front
+  wing 0.0390 m below the body origin, mast top 0.8800 m above it).
+  `tests/solver/test_wave_table.py` measures them again from the craft files.
 - `DEPTH_FLOOR_M` 1 mm (`morch1992` §2.5): the shallowest source or receiver.
 - `U_LOW_MS` 3.0 m/s: the lowest end of the `speed_range_ms` of the two crafts (kitefoil 3.0,
   MiniPOC 4.5). `U_TOP_MS` 20 m/s: above the highest end of the speed ranges of the crafts of
   `vessels/` (POC 35 kn = 18.0 m/s; MiniPOC 8.0, kitefoil 5.0).
-- So `a_max = k0(U_LOW) DX_MAX` (0.9494), `b_max = k0(U_LOW) DY_MAX` (1.1298), `z_max = k0(U_LOW)
-  2 DEPTH_MAX` (2.0027), `z_min = k0(U_TOP) 2 DEPTH_FLOOR` (4.903e-5), `k0(U) = g / U^2`.
-- The default of `Solve.wave_min_speed_ms` (plan ruling P4) is `min_speed_ms(grid, dx, dy)`: the
-  MiniPOC gives 3.0 m/s (both of its extents end at the table ends), the kitefoil 2.46 m/s.
-  Below that speed k0 stays at its value there (task 10). Above `U_TOP_MS` the shallowest pairs
-  read z' clamped at `z_min` (counted).
+- So `a_max = k0(U_LOW) max dx` (0.9494) and `b_max = k0(U_LOW) max dy` (1.1298), both from the
+  MiniPOC; `z_min = k0(U_TOP) 2 DEPTH_FLOOR` (4.903e-5), `k0(U) = g / U^2`.
+- `z_max` (2.9788): the largest `k0(U_c) 2 depth_c` over the crafts, U_c the speed at which the
+  a and b of craft c stay inside the table (the kitefoil: 2.4599 m/s, 2 x 0.919 m; the MiniPOC
+  3.0 m/s gives 0.756). So no pair of these crafts clamps in z' at or above its P4 speed.
+- The default of `Solve.wave_min_speed_ms` (plan ruling P4) is `min_speed_ms(grid, dx, dy,
+  depth_sum)`: the lowest speed at which a, b and z' all stay inside the table. The MiniPOC
+  gives 3.0 m/s, the kitefoil 2.46 m/s. Below that speed k0 stays at its value there (task 10).
+  Above `U_TOP_MS` the shallowest pairs read z' clamped at `z_min` (counted).
+- The POC (`vessels/poc/poc.py`) does not set the range: it is checked against it. |dx| 0.7757 m,
+  |dy| 6.3711 m, deepest point 2.0199 m below its body origin (no strut part): its P4 speed is
+  7.44 m/s (from b), where its z' is at most 0.72, inside.
 
 The node density (nodes per unit of u or w, `FULL_DENSITY`) is a measured choice (no source): the
 Catmull-Rom error at random craft pairs, estimated from the kernel on the 4 x 4 x 4 stencil of
 each pair before the build (task 9 report). The a axis needs the most: near the track behind a
 shallow source the wave train turns its phase by about `a / (2 b)` rad per unit a, damped by
 about `exp(-z' a^2 / (4 b^2))` (stationary phase of the I3 integrand, measured to follow it). A
-pair with |dy| small against dx and a point within about 2 mm of the plane at low speed
+pair with |dy| small against dx and a point within about 2.5 mm of the plane at low speed
 turns faster than any grid of this size can follow: there the table misses the band of W2 (a
-stated limit). Measured (task 9, built table, 4000 pairs near the track with depths up to
-`DEPTH_MAX_M`): 5 misses (worst 2.4e-3), each with the shallower point 1.1 to 1.6 mm deep, the
-deeper one 2 cm deep or less, |dy| below dx / 20, U 3.0 to 6.0 m/s. A collocation point that
-shallow on a part with a mean chord of 6.4 mm or more gives SHALLOW_PART (`reference.cut` rule
+stated limit). Measured (task 9, first full table, 4000 pairs near the track with depths up to
+the deepest point, U from 3 m/s): 5 misses (worst 2.4e-3), each with the shallower point 1.1 to
+1.6 mm deep, the deeper one 2 cm deep or less, |dy| below dx / 20, U 3.0 to 6.0 m/s. On the first
+full table the largest corner errors of W2 were 5.93e-3 (a table read, near-track record) and
+5.31e-3 (a segment velocity, segment record). On the table of this range (U from the P4 speed of
+each craft, 2.46 m/s for the kitefoil; task 9 fix 1, 1000 near-track pairs): 6 misses, worst
+1.47e-2 (U 2.58 m/s, shallower point 1.6 mm, deeper 2.2 mm), all with the shallower point 1.0 to
+2.4 mm deep, the deeper one 6.6 mm deep or less, |dy| / dx 0.025 or less, U 2.58 to 4.21 m/s;
+the segment record had no miss (worst 5.09e-4). A collocation point that shallow on a part with a
+mean chord of 9.6 mm or more gives SHALLOW_PART (`reference.cut` rule
 8: depth below 0.25 of the mean chord). Cost if wrong: a less exact wave part on those pairs.
 """
 
@@ -70,6 +82,7 @@ import json
 import math
 import os
 import time
+import zipfile
 from collections.abc import Callable, MutableMapping
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
@@ -100,9 +113,13 @@ D2_INDEX = ((0, 0), (1, 0), (0, 1), (0, 2), (1, 2))
 PARITY_POINTS = ((0.7, 0.4, 0.3), (-0.5, 1.1, 0.05), (1.3, 0.2, 1.2), (0.0, 0.6, 0.02))
 """(a, b, z') where `build_table` measures the parity in dy of each function on the kernel."""
 
-DX_MAX_M = 0.8713
-DY_MAX_M = 1.0369
-DEPTH_MAX_M = 0.919
+CRAFT_EXTENTS = {"minipoc": (0.8713, 1.0369, 0.3471), "kitefoil": (0.5858, 0.5941, 0.9190)}
+"""Per craft file of `vessels/`: (largest |dx|, largest |dy|, deepest depth) in m (module
+docstring); the range of `FULL_GRID` comes from them."""
+
+DX_MAX_M = max(e[0] for e in CRAFT_EXTENTS.values())
+DY_MAX_M = max(e[1] for e in CRAFT_EXTENTS.values())
+DEPTH_MAX_M = max(e[2] for e in CRAFT_EXTENTS.values())
 DEPTH_FLOOR_M = 1e-3
 U_LOW_MS = 3.0
 U_TOP_MS = 20.0
@@ -164,11 +181,14 @@ class WaveGrid:
 
     def record(self) -> dict[str, object]:
         """The grid as it goes into the key and the file: the fields and the fixed layout."""
-        return {"format": FORMAT, "maps": {"a": "sinh, symmetric", "b": "sinh from 0",
-                                           "z": "log"},
+        return {"format": FORMAT,
+                "axes": {"a": "scale sinh(-asinh(a_max / scale) + a_step i), i = -1 .. a_nodes",
+                         "b": "scale sinh(b_step i), i = -1 .. b_nodes",
+                         "z": "z_min exp(z_step i), i = -1 .. z_nodes"},
                 "ghosts": "one beyond each end; b ghost at b < 0 from the kernel",
-                "functions": list(FUNCTIONS), "read": "separable Catmull-Rom",
-                "grid": asdict(self)}
+                "kernel": "wave_part_d2(a, b, -z', k0 = 1), fp64, stored fp32",
+                "functions": list(FUNCTIONS), "d2_index": [list(ij) for ij in D2_INDEX],
+                "read": "separable Catmull-Rom", "grid": asdict(self)}
 
 
 def grid_of(name: str, density: tuple[float, float, float], *, a_max: float, b_max: float,
@@ -180,9 +200,16 @@ def grid_of(name: str, density: tuple[float, float, float], *, a_max: float, b_m
     return WaveGrid(name, a_max, b_max, z_min, z_max, scale, 2 * half + 1, b_n, z_n)
 
 
+def _z_max(a_max: float, b_max: float) -> float:
+    """The largest `k0(U_c) 2 depth_c` over `CRAFT_EXTENTS`, U_c the speed at which the a and b
+    of craft c stay inside `a_max` and `b_max`."""
+    return max(2.0 * depth / max(dx / a_max, dy / b_max)          # k0(U_c) = 1 / max(...)
+               for dx, dy, depth in CRAFT_EXTENTS.values())
+
+
 _RANGE = {"a_max": k0_of(U_LOW_MS) * DX_MAX_M, "b_max": k0_of(U_LOW_MS) * DY_MAX_M,
-          "z_min": k0_of(U_TOP_MS) * 2.0 * DEPTH_FLOOR_M,
-          "z_max": k0_of(U_LOW_MS) * 2.0 * DEPTH_MAX_M}
+          "z_min": k0_of(U_TOP_MS) * 2.0 * DEPTH_FLOOR_M}
+_RANGE["z_max"] = _z_max(_RANGE["a_max"], _RANGE["b_max"])
 
 FULL_DENSITY = (24.0, 20.0, 10.0)
 """Nodes per unit of u (a, b) and of w (z') of `FULL_GRID`: measured (module docstring)."""
@@ -194,15 +221,21 @@ FULL_GRID = grid_of("full", FULL_DENSITY, scale=_RANGE["z_min"], **_RANGE)
 COARSE_GRID = grid_of("coarse", COARSE_DENSITY, scale=_RANGE["z_min"], **_RANGE)
 
 
-def min_speed_ms(grid: WaveGrid, dx_max_m: float, dy_max_m: float) -> float:
-    """The lowest speed at which the largest |dx_M| and |dy_M| of a craft stay inside the a and b
-    range of `grid` (plan ruling P4): `sqrt(g max(dx / a_max, dy / b_max))`."""
-    return math.sqrt(G_MS2 * max(dx_max_m / grid.a_max, dy_max_m / grid.b_max))
+def min_speed_ms(grid: WaveGrid, dx_max_m: float, dy_max_m: float, depth_sum_m: float) -> float:
+    """The lowest speed at which the largest |dx_M|, |dy_M| and depth sum (receiver plus source)
+    of a craft stay inside the a, b and z' range of `grid` (plan ruling P4): `sqrt(g max(dx /
+    a_max, dy / b_max, depth_sum / z_max))`. Above it no pair of the craft clamps (z' at the 1 mm
+    floor stays above `z_min` up to `U_TOP_MS`)."""
+    return math.sqrt(G_MS2 * max(dx_max_m / grid.a_max, dy_max_m / grid.b_max,
+                                 depth_sum_m / grid.z_max))
 
 
 def key_of(grid: WaveGrid) -> str:
     """The table key (plan ruling P3): sha256 of the source text of `wave_kernel.py` and of the
-    grid record. A change of the kernel file (a comment too) or of the grid gives a new key."""
+    grid record (`WaveGrid.record`: fields, axis formulas, ghosts, kernel call, function order and
+    d2 places, read rule, format). A change of the kernel file (a comment too) or of the grid gives
+    a new key. Not in the key: the NumPy version and the rest of this module (a change of the
+    build code here must change `FORMAT`)."""
     source = Path(wave_kernel.__file__).read_text(encoding="utf-8")
     record = json.dumps(grid.record(), sort_keys=True)
     return hashlib.sha256((source + "\n" + record).encode("utf-8")).hexdigest()
@@ -282,7 +315,7 @@ def build_table(grid: WaveGrid, *, workers: int = 1, resume: Path | None = None,
     if resume is not None:
         folder = resume / key
         folder.mkdir(parents=True, exist_ok=True)
-        for path in folder.glob("a-*.npy"):
+        for path in folder.glob("a-*.npy"):          # the temp files end in .npy.tmp
             i = int(path.stem[2:])
             values[:, i] = np.load(path).astype(np.float32)
             done.add(i)
@@ -294,8 +327,9 @@ def build_table(grid: WaveGrid, *, workers: int = 1, resume: Path | None = None,
         nonlocal count
         values[:, i] = slab.astype(np.float32)
         if folder is not None:
-            tmp = folder / f"a-{i}.tmp.npy"
-            np.save(tmp, slab)
+            tmp = folder / f"a-{i}.npy.tmp"
+            with tmp.open("wb") as handle:
+                np.save(handle, slab)
             tmp.replace(folder / f"a-{i}.npy")
         count += 1
         if log is not None and (count % max(1, grid.shape[0] // 50) == 0
@@ -340,17 +374,25 @@ def load(path: Path) -> WaveTable:
     path = Path(path)
     if not path.is_file():
         raise MissingWaveTable(f"no wave table at {path}; {_teach('full')}")
-    with np.load(path, allow_pickle=False) as data:
-        record = json.loads(str(data["grid"]))
-        grid = WaveGrid(**record["grid"])
-        stored = str(data["key"])
-        if record.get("format") != FORMAT or stored != key_of(grid):
-            raise MissingWaveTable(
-                f"the wave table at {path} has the key {stored[:12]}..., not the key of its "
-                f"grid with the present wave_kernel.py ({key_of(grid)[:12]}...); "
-                f"{_teach(grid.name)}")
-        values = np.asarray(data["values"], dtype=np.float32)
-        parity = tuple(int(p) for p in data["parity"])
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            record = json.loads(str(data["grid"]))
+            if not isinstance(record, dict) or record.get("format") != FORMAT:
+                raise MissingWaveTable(f"the wave table at {path} has another file format "
+                                       f"(not {FORMAT}); {_teach('full')}")
+            grid = WaveGrid(**record["grid"])
+            stored = str(data["key"])
+            values = np.asarray(data["values"], dtype=np.float32)
+            parity = tuple(int(p) for p in data["parity"])
+    except MissingWaveTable:
+        raise
+    except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as error:
+        raise MissingWaveTable(f"cannot read the wave table at {path} ({error}); "
+                               f"{_teach('full')}") from error
+    if stored != key_of(grid):
+        raise MissingWaveTable(
+            f"the wave table at {path} has the key {stored[:12]}..., not the key of its grid "
+            f"with the present wave_kernel.py ({key_of(grid)[:12]}...); {_teach(grid.name)}")
     if values.shape != (5, *grid.shape):
         raise MissingWaveTable(f"the wave table at {path} has the shape {values.shape}, not "
                                f"{(5, *grid.shape)}; {_teach(grid.name)}")
@@ -375,25 +417,36 @@ def _stencil(f: NDArray[np.float64], n: int) -> tuple[NDArray[np.int64], NDArray
 
 _READ_CHUNK = 8192
 
+_END_TOL = 1e-12
+"""Relative tolerance of the clamp count at the ends of an axis: a value that is on an end to a
+few ulp (as k0 dx of the farthest pair at the P4 speed) is not counted."""
+
 
 def read(table: WaveTable, a: ArrayLike, b: ArrayLike, zp: ArrayLike, *,
          counts: MutableMapping[str, int] | None = None) -> NDArray[np.float64]:
     """The five functions (5, ...) at k0 = 1 at (a, b, z'), `b = k0 |dy| >= 0`, `z' > 0`.
 
     Separable Catmull-Rom. A point outside the range of an axis is read at the end of that axis
-    and counted: `counts["clamped"]` (when `counts` is given) gets the number of such points."""
+    and counted: `counts["clamped"]` (when `counts` is given) gets the number of such points. A
+    point on an end within `_END_TOL` (relative) is not counted. A NaN on an axis is read at the
+    start of that axis (a = 0, b = 0, z' = z_min) and counted, the same on all three axes."""
     a_, b_, z_ = np.broadcast_arrays(*(np.asarray(v, dtype=np.float64) for v in (a, b, zp)))
     shape = a_.shape
     a_, b_, z_ = a_.ravel(), b_.ravel(), z_.ravel()
     g = table.grid
-    outside = ((np.abs(a_) > g.a_max) | (b_ < 0.0) | (b_ > g.b_max) | ~(z_ >= g.z_min)
-               | (z_ > g.z_max))
+    tol = _END_TOL
+    outside = (~(np.abs(a_) <= g.a_max * (1.0 + tol)) | ~(b_ >= 0.0)
+               | ~(b_ <= g.b_max * (1.0 + tol)) | ~(z_ >= g.z_min * (1.0 - tol))
+               | ~(z_ <= g.z_max * (1.0 + tol)))
+    a_ = np.nan_to_num(a_, nan=0.0)
+    b_ = np.nan_to_num(b_, nan=0.0)
+    z_ = np.nan_to_num(z_, nan=g.z_min)
     if counts is not None:
         counts["clamped"] = counts.get("clamped", 0) + int(np.count_nonzero(outside))
     fa = (np.arcsinh(np.clip(a_, -g.a_max, g.a_max) / g.scale)
           + math.asinh(g.a_max / g.scale)) / g.a_step
     fb = np.arcsinh(np.clip(b_, 0.0, g.b_max) / g.scale) / g.b_step
-    fz = np.log(np.clip(np.nan_to_num(z_, nan=g.z_min), g.z_min, g.z_max) / g.z_min) / g.z_step
+    fz = np.log(np.clip(z_, g.z_min, g.z_max) / g.z_min) / g.z_step
     ia, wa = _stencil(np.clip(fa, 0.0, g.a_nodes - 1), g.a_nodes)
     ib, wb = _stencil(np.clip(fb, 0.0, g.b_nodes - 1), g.b_nodes)
     iz, wz = _stencil(np.clip(fz, 0.0, g.z_nodes - 1), g.z_nodes)

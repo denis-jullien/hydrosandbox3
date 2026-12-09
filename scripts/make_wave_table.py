@@ -20,13 +20,14 @@ nodes per pair, the pairs with no valid rule (the build would raise there) and a
 the build time from a timed sample.
 
 `--check-random N` (check W2): the table of `--table` (default `DEFAULT_FILE`) against the direct
-kernel at N random craft pairs, and the span-point rule. The pairs: the speed log-uniform from
-`U_LOW_MS` to `U_TOP_MS`, dx and dy uniform in +-`DX_MAX_M` and +-`DY_MAX_M`, each depth
-log-uniform from the 1 mm floor to `DEPTH_MAX_M` (the range of `FULL_GRID`). The error of a
+kernel at N random craft pairs, and the span-point rule. The pairs: a craft of `CRAFT_EXTENTS`
+(MiniPOC or kitefoil, half each), the speed log-uniform from the P4 speed of that craft
+(`min_speed_ms`) to `U_TOP_MS`, dx and dy uniform in +- its extents, each depth log-uniform
+from the 1 mm floor to its deepest depth (so the whole range of `FULL_GRID`). The error of a
 pair is the largest difference of the five functions over the largest function (band 1e-3).
 Then, as records: the same on N / 2 pairs near the track behind a shallow source (dx 0.05 m to
-`DX_MAX_M`, |dy| log-uniform 0.1 mm to `DY_MAX_M`, both depths 1 mm to 2 cm; the stated limit of
-the module docstring), and the segment velocity of the table with the span points of
+the dx extent, |dy| log-uniform 0.1 mm to the dy extent, both depths 1 mm to 2 cm; the stated
+limit of the module docstring), and the segment velocity of the table with the span points of
 `SPAN_RULE` against the direct kernel with 64 span points on N / 2 random segments (lengths of
 the crafts 7.8 mm to 62.5 mm, dihedral +-30 deg).
 """
@@ -38,6 +39,7 @@ import os
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # before NumPy: one thread per worker
 
 import argparse
+import itertools
 import math
 import shutil
 import sys
@@ -111,21 +113,29 @@ def cost(args: argparse.Namespace) -> int:
     return 1 if bad.any() else 0
 
 
+def _craft_extents(rng: np.random.Generator, n: int):
+    """Per pair: a craft of `CRAFT_EXTENTS` (half each) as (dx, dy, depth, P4 speed) arrays."""
+    rows = np.array([(*e, wave_table.min_speed_ms(wave_table.FULL_GRID, e[0], e[1], 2.0 * e[2]))
+                     for e in wave_table.CRAFT_EXTENTS.values()])
+    return rows[rng.integers(0, len(rows), n)].T
+
+
 def _craft_pairs(rng: np.random.Generator, n: int, near_track: bool):
-    speed = np.exp(rng.uniform(math.log(wave_table.U_LOW_MS), math.log(wave_table.U_TOP_MS), n))
+    ex, ey, ed, low = _craft_extents(rng, n)
+    speed = np.exp(rng.uniform(np.log(low), math.log(wave_table.U_TOP_MS)))
     k0 = wave_table.G_MS2 / speed**2
     floor = wave_table.DEPTH_FLOOR_M
     if near_track:
-        dx = rng.uniform(0.05, wave_table.DX_MAX_M, n)
-        dy = np.exp(rng.uniform(math.log(1e-4), math.log(wave_table.DY_MAX_M), n))
+        dx = rng.uniform(0.05, ex)
+        dy = np.exp(rng.uniform(math.log(1e-4), np.log(ey)))
         dy *= rng.choice((-1.0, 1.0), n)
-        deep = 0.02
+        deep = np.full(n, 0.02)
     else:
-        dx = rng.uniform(-wave_table.DX_MAX_M, wave_table.DX_MAX_M, n)
-        dy = rng.uniform(-wave_table.DY_MAX_M, wave_table.DY_MAX_M, n)
-        deep = wave_table.DEPTH_MAX_M
-    d1 = np.exp(rng.uniform(math.log(floor), math.log(deep), n))
-    d2 = np.exp(rng.uniform(math.log(floor), math.log(deep), n))
+        dx = rng.uniform(-ex, ex)
+        dy = rng.uniform(-ey, ey)
+        deep = ed
+    d1 = np.exp(rng.uniform(math.log(floor), np.log(deep)))
+    d2 = np.exp(rng.uniform(math.log(floor), np.log(deep)))
     return speed, k0, dx, dy, d1, d2
 
 
@@ -151,20 +161,21 @@ def _segment(args):
     """One random segment pair: the direct kernel with 64 span points, the geometry."""
     seed, = args
     rng = np.random.default_rng(seed)
-    speed = math.exp(rng.uniform(math.log(wave_table.U_LOW_MS), math.log(wave_table.U_TOP_MS)))
+    ex, ey, ed, low = (float(v[0]) for v in _craft_extents(rng, 1))
+    speed = math.exp(rng.uniform(math.log(low), math.log(wave_table.U_TOP_MS)))
     k0 = wave_table.G_MS2 / speed**2
     ds = math.exp(rng.uniform(math.log(SEGMENT_M[0]), math.log(SEGMENT_M[1])))
     beta = math.radians(rng.uniform(-30.0, 30.0))
-    while True:  # inside the craft extents: |dy| <= DY_MAX, zsum <= 2 DEPTH_MAX
+    while True:  # inside the craft extents: |dy| <= dy extent, zsum <= 2 depth
         ratio = math.exp(rng.uniform(math.log(0.01), math.log(1.0)))      # ds / r_c
         rc = ds / ratio
         phi = rng.uniform(0.0, math.pi)
         dy, zs = rc * math.cos(phi), rc * math.sin(phi)
-        if abs(dy) <= wave_table.DY_MAX_M and zs <= 2.0 * wave_table.DEPTH_MAX_M:
+        if abs(dy) <= ey and zs <= 2.0 * ed:
             break
     d_s = max(wave_table.DEPTH_FLOOR_M + 0.5 * ds * abs(math.sin(beta)), rng.uniform(0.0, zs))
     d_r = max(zs - d_s, wave_table.DEPTH_FLOOR_M)
-    dx = rng.uniform(-wave_table.DX_MAX_M, wave_table.DX_MAX_M)
+    dx = rng.uniform(-ex, ex)
     mid = np.array([0.0, 0.0, -d_s])
     half = 0.5 * ds * np.array([0.0, math.cos(beta), math.sin(beta)])
     receiver = np.array([[dx, dy, -d_r]])
@@ -227,7 +238,8 @@ def check(args: argparse.Namespace) -> int:
     err_s, ratio, parts = _segment_errors(table, n // 2, args.seed, workers)
     _log("record " + _summary("segment velocity, table and SPAN_RULE against 64 span points",
                               err_s))
-    for lo, hi in ((0.0, 0.035), (0.035, 0.3), (0.3, 0.5), (0.5, 1.0)):
+    limits = [0.0] + [limit for limit, _ in wave_table.SPAN_RULE[:-1]] + [1.0]
+    for lo, hi in itertools.pairwise(limits):          # the bins of SPAN_RULE
         m = (ratio > lo) & (ratio <= hi)
         if m.any():
             _log(f"  ds / r_c in ({lo}, {hi}]: {m.sum()} pairs, worst {err_s[m].max():.2e}")
