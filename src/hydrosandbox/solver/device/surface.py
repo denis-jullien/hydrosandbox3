@@ -71,7 +71,7 @@ adds the wave columns of a steady solve (`wave_columns`, a ring is its front seg
 rear segment). No float atomic add, so the bits do not depend on the order of the threads. The
 counts of the depth floor and of the clamped reads are integer atomic adds (`counts`), one place
 for each phase, and go into the packed output (`launch_wave_counts`). The table is on the device
-one time in a process for each table key (`device_table`).
+one time for each table key while an engine holds it (`device_table`, a weak cache).
 """
 
 from __future__ import annotations
@@ -587,7 +587,8 @@ class WaveArrays:
 
 def wave_arrays(layout: Layout, setup: WaveSetup, device: Any) -> WaveArrays:
     """The `WaveArrays` of `layout` with the table and the lowest speed of `setup`, on
-    `device`, made one time at build (the table one time in a process, `device_table`)."""
+    `device`, made one time at build (the table one time for each key while an engine holds it,
+    `device_table`)."""
     if DEPTH_FLOOR_M != 1.0e-3:
         raise RuntimeError("wave_arrays: the depth floor of the kernels is 1 mm")
     grid = setup.table.grid

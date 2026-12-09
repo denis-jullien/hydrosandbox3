@@ -1671,7 +1671,8 @@ def _b2_check_lines(b: dict[str, Any]) -> list[str]:
          "trim converges with the front foil 0.12 or 0.17 m deep. Cause shown by this run: "
          "a Newton run-away into a shallow, then dry, front foil with the height pinned at "
          "0.15 m. The trim code is not changed. The message 'looks like degrees' on a diverged "
-         "iterate is misleading (noted for the final wave)."), ""]
+         "iterate was misleading; the final fix wave changed it to 'the trim diverged: the "
+         "iterate has <key>=<value> rad'."), ""]
 
 
 def _b3_lines(b: dict[str, Any]) -> list[str]:
