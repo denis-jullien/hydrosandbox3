@@ -51,7 +51,12 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
 5. The second half (additions 3 and 4): `body_step`, the body update (`body.body_update`) of the
    held wrench (the lattice, the terms of item 4, the weight, the buoyancy and `outside`) with
    `M`, `K` and the step length. `K` and `Ma` are of the lattice only (`measure_inertia`).
-6. `nu_{n+1} = nu_n + dt a_n`; the attitude turns by `dt` times the new rotation rate
+   With a free surface, `K` and `Ma` stay those measured at the pose of the state when they
+   were measured (at the start of the flight, or at the last call of `measure_inertia`); they do
+   not follow the height and the attitude (a stated limit, stage 5 plan task 6; cost if wrong:
+   a wrong inertia of the step near the plane, where the image changes the added mass).
+6. `nu_{n+1} = nu_n + dt a_n`; then `body.pose_step` (the one update of the pose, also that of
+   a prescribed march): the attitude turns by `dt` times the new rotation rate
    (`body.attitude_step`); the position moves by `dt R(q_{n+1}) v_{n+1}` in NED (the NEW
    attitude turns the new velocity, as in the test of the moving mass of `tests/sim/test_body.py`;
    the prototypes have no position). The order "the new velocity moves the pose" has no source
@@ -1233,7 +1238,7 @@ def advance(
             state, (*act.health, *flow.health, *table_lines, *out_of_range, line, *lines), flow_s
         )
     nu = step.nu
-    attitude = body.attitude_step(state._attitude, nu[3:], dt)
+    attitude, position = body.pose_step(state._attitude, state._position, nu, dt)
     rotation = body.rotation(attitude)
     mass_speeds = (places - state._places) / dt
     mass_accel = np.zeros_like(places)
@@ -1243,7 +1248,7 @@ def advance(
         v_before = (old[:3] + np.cross(old[3:], state._places) + state._mass_speeds) @ before.T
         v_after = (new[:3] + np.cross(new[3:], places) + mass_speeds) @ rotation.T
         mass_accel = (v_after - v_before) / dt @ before
-    state._position = state._position + dt * rotation @ nu[:3]
+    state._position = position
     state._nu, state._attitude, state._accel = nu, attitude, step.accel
     state._angles, state._rates, state._speeds = dict(angles), dict(act.rates), dict(act.speeds)
     state._places, state._mass_speeds = places, mass_speeds

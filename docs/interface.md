@@ -187,7 +187,7 @@ and `hs.write_params`).
   - `def turned(self, axes: Axes) -> Placement`
 - `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class PointMass(name: str, mass_kg: float, position_m: Vec3, on: Joint | Mount | None = None, declared_at: str = <factory>)`
-- `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, declared_at: str | None = None)`
+- `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, pose: Mapping[Quantity, float] | None = None, declared_at: str | None = None)`
 - `class Project(craft: Craft, solve: Solve)`
   - `classmethod load(folder: str | Path, *, files_from: str | Path | None = None) -> Project`
   - `def save(self, folder: str | Path) -> None`

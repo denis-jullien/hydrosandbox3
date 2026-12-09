@@ -40,6 +40,20 @@ def boat_solve(transition: Literal["tripped", "free"] | None = None, **fields: A
     return hs.Solve(dt_s=0.005, reference_speed_ms=SPEED_MS, speed_range_ms=(4.0, 10.0), **fields)
 
 
+def coarse_boat_solve(free_surface: Literal["none", "image", "wave"]) -> hs.Solve:
+    """A coarse solve of the boat with `free_surface` (stage 5 plan, tasks 3 and 6), so that a
+    reference trim costs about 5 s and a Warp trim with `linearize` about 1.5 s: two chordwise
+    rings and four strips on each part, `dt_s` 0.015 s, a wake of 2 m, no free wake and a wide
+    step-ratio gate. The tests that use it check the plumbing of the pose, not the physics of
+    the image: no band is checked on its values."""
+    one = hs.PartMesh(chordwise=2, least_strips=4, max_ring_aspect=20.0)
+    parts: dict[str, hs.PartMesh] = dict.fromkeys(
+        ("front_foil", "front_strut", "elevator", "rudder"), one)
+    return hs.Solve(dt_s=0.015, reference_speed_ms=SPEED_MS, speed_range_ms=(5.0, 7.0),
+                    parts=parts, wake_length_m=2.0, free_wake_m=None,
+                    step_ratio_limits=(0.2, 5.0), free_surface=free_surface)
+
+
 def boat_craft(
     craft: Any = None,
     engine: Literal["warp", "reference"] = "warp",

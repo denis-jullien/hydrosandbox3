@@ -321,6 +321,23 @@ def attitude_step(
     return out / np.linalg.norm(out)
 
 
+def pose_step(
+    attitude_q: NDArray[np.float64], position_ned: NDArray[np.float64], nu: NDArray[np.float64],
+    dt_s: float,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The attitude (4,) and the NED position of the body origin (3,) after `dt_s` at the body
+    velocities `nu` (6,): the attitude of `attitude_step` at the rates `nu[3:]`, then the
+    position moved by `dt_s` times the body velocity `nu[:3]` turned to NED with the new
+    attitude (`fossen2011` Eq. 2.58). This is the one update of the pose of the free flight
+    (`advance`) and of a prescribed march (`Simulator.prescribed`; free-surface design 6).
+
+    The position uses the attitude at the end of the step (the semi-implicit order of the free
+    flight, design 19.34), not a trapezoid sum. No source for this order; cost if wrong: an
+    error of order `dt_s` in the position, the error that the free flight has."""
+    attitude = attitude_step(attitude_q, nu[3:], dt_s)
+    return attitude, position_ned + dt_s * rotation(attitude) @ nu[:3]
+
+
 def body_update(
     *,
     mass: NDArray[np.float64],

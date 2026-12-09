@@ -17,8 +17,20 @@ columns are handles.
   state).
 - The roll and the pitch column: the weight and the buoyancy in closed form (`fossen2011`
   section 2.2.1 and section 4.1, Eq. 4.3 to 4.5). The derivative of `R^T (0, 0, 1)` is taken
-  by hand. Their spread is 0. The junction, pod and propeller terms do not change with the
-  attitude at fixed body velocities, so these columns do not have them.
+  by hand. The junction, pod and propeller terms do not change with the attitude at fixed body
+  velocities, so these columns do not have them. With `Solve.free_surface` `"none"` the flow
+  does not change with the attitude: the columns are the closed form only, with a spread of 0.
+- The pose columns with a free surface (free-surface design 6; stage 5 plan task 6): the roll
+  and the pitch columns also get the flow part, and the Jacobian gets the column
+  `flight.height` after them. Each flow part is measured in the same way as a velocity column:
+  central differences of `settle` on two copies of the settled state of the trim, at the body
+  velocities and the angles of the trim, at the pose of the trim with the roll, the pitch (step
+  0.1 deg) or the height (step `HEIGHT_STEP_M`) moved. These marches are internal steady solves
+  (plan ruling P6): a moved attitude at the body velocities of the trim gives a small vertical
+  velocity in the earth frame, and it is not refused. The weight does not change with the
+  height; the buoyancy does not change with it either until the buoyancy is clipped at the
+  plane (stage 5 plan task 7), so the height column is the flow part only. With `"none"` the
+  Jacobian has no height column: the Jacobian of before, and no march more.
 - A command column is the derivative of the whole wrench: the flow part by the marches plus
   the derivative of the weight and the buoyancy over the command (the masses and the volumes of
   the parts on the frame of the joint move with it), by a central difference at the same step,
@@ -34,7 +46,11 @@ columns are handles.
   moves no solved row.
 - A steady rotation rate gives a curved wake. The derivative is that of the steady turn: a
   quasi-steady derivative with no lag of the wake.
-- The added mass and the A and B matrices come with the second design.
+- The added mass and the A and B matrices come with the second design. The added mass `Ma`
+  and the inertia `K` of a flight are measured at the pose of the state (design 19.34,
+  `advance.measure_inertia`); with a free surface they stay those of the start pose (a stated
+  limit; cost if wrong: a wrong inertia near the plane, where the image changes the added
+  mass).
 """
 
 from __future__ import annotations
@@ -72,6 +88,7 @@ from hydrosandbox.sim.trim import (
     settle,
     with_terms,
 )
+from hydrosandbox.solver.surface import Pose, pose_of
 from hydrosandbox.wrench import Wrench
 
 if TYPE_CHECKING:
@@ -92,7 +109,13 @@ VELOCITIES: Final = (
 """The body velocities, in the order of `nu`."""
 
 ATTITUDES: Final = (flight.roll, flight.pitch)
-"""The columns of closed form."""
+"""The columns of closed form (with a free surface, also with the flow part)."""
+
+HEIGHT_STEP_M: Final = 1e-3
+"""The step `h` of the height column (m). No source: the 1 mm of check I3 of the plan (the
+scale of a smooth change of the loads with the height). Cost if wrong: a smaller step divides
+the settle noise by a smaller `2 h`, a larger step adds the curvature of the image loads near
+the plane; the spread (`h` and `2 h`) shows both in `health`."""
 
 
 def velocity_steps(nu: NDArray[np.float64], span_m: float) -> NDArray[np.float64]:
@@ -109,16 +132,18 @@ class Jacobian:
     """The derivative of the six rows at a trim (design 19.32).
 
     - `rows`: the six rows (`hs.rows`). `columns`: `flight.surge`, `sway`, `heave`, `roll_rate`,
-      `pitch_rate`, `yaw_rate`, `roll`, `pitch`, then each command of an angle of the craft in the
+      `pitch_rate`, `yaw_rate`, `roll`, `pitch`, then `flight.height` with a free surface (not
+      with `"none"`), then each command of an angle of the craft in the
       order of `craft.controls()`, then each command of a speed that drives a propeller with
       an `OpenWater` record, in the same order (design 19.36). Another command of a speed has
-      no column.
+      no column. Read a column by its handle (`of`, `columns.index`), not by its place.
     - `matrix` (6, n): the derivative at the step `h`, in N or N m for each unit of the column
       (a velocity or rate column: flow part by central differences, with the junction, pod and
       propeller terms; a command of an angle column: that flow part plus statics part; a speed
-      column: the propeller term only; the roll and pitch columns: closed form).
-    - `spread` (6, n): the matrix at `h` minus the matrix at `2 h`. It is 0 in the roll and
-      pitch columns.
+      column: the propeller term only; the roll and pitch columns: closed form, plus the flow
+      part with a free surface; the height column: the flow part).
+    - `spread` (6, n): the matrix at `h` minus the matrix at `2 h`. With `"none"` it is 0 in the
+      roll and pitch columns.
     - `health`: the lines of the engine, the entries whose spread is above 0.1 % of the largest
       entry of their row (the row, the column and the two values), then the build lines of
       the simulator (the line of `junction_without_core`, the notes of the propellers on a
@@ -202,6 +227,14 @@ def _statics(trim: Trim, angles: Mapping[Signal, float]) -> NDArray[np.float64]:
     )
 
 
+def _moved_pose(trim: Trim, column: Handle, delta: float) -> Pose:
+    """The pose of `trim` (roll 0, its pitch and its height) with `column` (`flight.roll`,
+    `flight.pitch` or `flight.height`) moved by `delta` (rad or m)."""
+    moved = {flight.roll: 0.0, flight.pitch: trim[flight.pitch], flight.height: trim[flight.height]}
+    moved[column] += delta  # pyright: ignore[reportArgumentType]  # a pose handle
+    return pose_of(moved[flight.height], moved[flight.roll], moved[flight.pitch])
+
+
 def _commands(craft: Craft) -> list[CommandEntry]:
     """The commands of angles (joints and flaps) of `craft`, in the order of its command map."""
     return [entry for entry in command_map_of(craft) if entry.unit == "rad"]
@@ -230,16 +263,21 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
     angle_step = math.radians(STEP_DEG)
     steps = velocity_steps(trim.nu, context.span_m)
     # Each march is at the pose of the trim (free-surface design 5.1; None with
-    # `free_surface` "none"). The pose columns come with stage 5 plan task 6.
+    # `free_surface` "none"), but those of the pose columns.
     pose = problem.pose(trim.values)
     # (the column, the index of its place in `nu` or None, the step h)
     flow: list[tuple[Handle, int | None, float]] = [
         (column, place, float(steps[place])) for place, column in enumerate(VELOCITIES)
     ]
+    surface = () if pose is None else (flight.height,)
+    if pose is not None:
+        flow += [(column, None, angle_step) for column in ATTITUDES]
+        flow += [(flight.height, None, HEIGHT_STEP_M)]
     flow += [(entry.command, None, angle_step) for entry in turns]
     columns = (
         *VELOCITIES,
         *ATTITUDES,
+        *surface,
         *(entry.command for entry in turns),
         *(entry.command for entry in speed_entries),
     )
@@ -252,9 +290,11 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
             wrench: list[NDArray[np.float64]] = []
             held: list[NDArray[np.float64]] = []
             for sign in (1.0, -1.0):
-                nu, angles = trim.nu.copy(), dict(trim.angles)
+                nu, angles, at = trim.nu.copy(), dict(trim.angles), pose
                 if place is not None:
                     nu[place] += sign * size
+                elif column in (*ATTITUDES, flight.height):
+                    at = _moved_pose(trim, column, sign * size)
                 else:
                     entry = next(s for s in turns if s.command == column)
                     for thing in entry.things:
@@ -263,7 +303,7 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
                     held.append(_statics(trim, angles))
                 try:
                     settled = settle(problem, engine.copy_state(flow_state_of(trim)), nu, angles,
-                                     pose)
+                                     at)
                 except TrimFailed as error:
                     raise TrimFailed(
                         f"linearize: the march of the column {column} ({sign:+.0f} step, size "
@@ -293,7 +333,7 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
             matrices[which][:, j] = (ends[0] - ends[1]) / (2.0 * size)
     closed = _statics_columns(trim)
     for matrix in matrices:
-        matrix[:, 6:8] = closed
+        matrix[:, 6:8] += closed  # the flow part (with a free surface) plus the closed form
     matrix, spread = matrices[0], matrices[0] - matrices[1]
     health = list(dict.fromkeys(engine_lines))
     for i, row in enumerate(ROW_ORDER):

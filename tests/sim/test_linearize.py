@@ -9,17 +9,27 @@ columns: the weight and the buoyancy in closed form. A shaft column: the propell
 
 import dataclasses
 import math
-from typing import cast
+from typing import Literal, cast
 
 import numpy as np
 import pytest
-from trim_craft import Fault, Linear, Solved, TrimSetup, boat_craft
+from trim_craft import Fault, Linear, Solved, TrimSetup, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
+from hydrosandbox.sim.linear import NO_HEIGHT_STATE, linear_model
+from hydrosandbox.sim.linearize import HEIGHT_STEP_M, VELOCITIES, _statics_columns
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
-from hydrosandbox.sim.trim import TrimProblem, context_of, flow_state_of, settle
+from hydrosandbox.sim.trim import (
+    ROW_ORDER,
+    TrimProblem,
+    context_of,
+    flow_state_of,
+    settle,
+    settled_jacobian,
+)
+from hydrosandbox.solver.surface import Pose, pose_of
 
 pytestmark = pytest.mark.gpu
 
@@ -374,3 +384,154 @@ def _narrow_boat() -> hs.Craft:
     narrow = hs.from_document(doc)
     assert narrow.thing("rake", hs.Joint).limits_rad == (-0.005, 0.005)
     return narrow
+
+
+# The pose columns with a free surface (free-surface design 6; stage 5 plan task 6). The coarse
+# boat of `trim_craft.coarse_boat_solve` at a height of 0.30 m: the foils are under calm water
+# (the front foil about 0.15 m deep, SHALLOW_PART off) and the struts pass the plane (the cut).
+
+SURFACE_HEIGHT_M = 0.30
+
+
+def _surface_linear(free_surface: Literal["none", "image"]) -> Linear:
+    craft = boat_craft(settings=coarse_boat_solve(free_surface))
+    solved = _solve(craft, height_m=SURFACE_HEIGHT_M)
+    return _linearize(craft, solved)
+
+
+def _solve(craft: TrimSetup, height_m: float) -> Solved:
+    problem = craft.sim.trim_problem(motion=hs.STRAIGHT, ties=craft.ties)
+    return Solved(problem, problem.solve({**craft.pins, hs.flight.height: height_m}), 0.0)
+
+
+def _linearize(craft: TrimSetup, solved: Solved) -> Linear:
+    return Linear(solved, craft.sim.linearize(solved.trim), 0.0)
+
+
+@pytest.fixture(scope="module")
+def image_linear() -> Linear:
+    return _surface_linear("image")
+
+
+@pytest.fixture(scope="module")
+def none_linear() -> Linear:
+    return _surface_linear("none")
+
+
+def _by_hand(solved: Solved, nu: np.ndarray, poses: tuple[Pose, Pose], step: float) -> np.ndarray:
+    """The central difference of two settled marches (`settle` on copies of the state of the
+    trim) at the two poses `poses` and the body velocities `nu`."""
+    trim, problem = solved.trim, solved.problem
+    engine = context_of(problem).engine
+    wrench = [settle(problem, engine.copy_state(flow_state_of(trim)), nu, trim.angles, pose).wrench
+              for pose in poses]
+    return (wrench[0] - wrench[1]) / (2.0 * step)
+
+
+def _close(column: np.ndarray, by_hand: np.ndarray) -> bool:
+    return bool(np.max(np.abs(column - by_hand)) <= 1e-6 * np.max(np.abs(by_hand)))
+
+
+def test_linearize_has_a_height_column_with_the_flow(image_linear: Linear) -> None:
+    """With "image" the Jacobian has the column `flight.height`. Its flow part is the central
+    difference of two settled marches (internal steady solves, plan ruling P6: not refused) at
+    the height of the trim plus and minus `HEIGHT_STEP_M`, at the pitch of the trim: 1e-6
+    relative. The buoyancy does not change with the height yet (plan task 7)."""
+    solved, jac = image_linear.solved, image_linear.jac
+    trim = solved.trim
+    assert jac.columns[:9] == (*VELOCITIES, hs.flight.roll, hs.flight.pitch, hs.flight.height)
+    step = HEIGHT_STEP_M
+    poses = tuple(pose_of(SURFACE_HEIGHT_M + sign * step, 0.0, trim[hs.flight.pitch])
+                  for sign in (1.0, -1.0))
+    by_hand = _by_hand(solved, trim.nu, poses, step)  # pyright: ignore[reportArgumentType]
+    column = _column(jac, hs.flight.height)
+    assert _close(column, by_hand)
+    assert column[2] != 0.0  # the height moves the lift
+    print(f"coarse boat, image, 0.30 m: dFz/dh {column[2]:.6g} N/m, dMy/dh {column[4]:.6g} N")
+
+
+def test_the_roll_and_pitch_columns_have_the_flow_part(image_linear: Linear) -> None:
+    """With "image" the roll and the pitch columns are the closed form of the weight and the
+    buoyancy (`_statics_columns`) plus the flow part: the central difference of two settled
+    marches at the attitude of the trim plus and minus 0.1 deg, at the body velocities of the
+    trim (1e-6 relative)."""
+    solved, jac = image_linear.solved, image_linear.jac
+    trim = solved.trim
+    step = math.radians(0.1)
+    pitch = trim[hs.flight.pitch]
+    closed = _statics_columns(trim)
+    for index, (handle, moved) in enumerate((
+            (hs.flight.roll, lambda s: pose_of(SURFACE_HEIGHT_M, s * step, pitch)),
+            (hs.flight.pitch, lambda s: pose_of(SURFACE_HEIGHT_M, 0.0, pitch + s * step)))):
+        flow = _by_hand(solved, trim.nu, (moved(1.0), moved(-1.0)), step)
+        assert _close(_column(jac, handle) - closed[:, index], flow), handle
+        assert np.any(flow != 0.0)
+        print(f"{handle.name}: flow part {flow.round(4).tolist()}, closed form "
+              f"{closed[:, index].round(4).tolist()}")
+    # A velocity column marches at the pose of the trim (linearize.py: the pose of each march).
+    speed = float(np.linalg.norm(trim.nu[:3]))
+    h = speed * math.tan(math.radians(0.1))
+    pose = pose_of(SURFACE_HEIGHT_M, 0.0, pitch)
+    engine = context_of(solved.problem).engine
+    wrench = []
+    for sign in (1.0, -1.0):
+        nu = trim.nu.copy()
+        nu[2] += sign * h
+        wrench.append(settle(solved.problem, engine.copy_state(flow_state_of(trim)), nu,
+                             trim.angles, pose).wrench)
+    assert _close(_column(jac, hs.flight.heave), (wrench[0] - wrench[1]) / (2.0 * h))
+
+
+def test_linearize_none_unchanged(none_linear: Linear) -> None:
+    """With "none" the Jacobian is that of today (the baseline keys of `tests/baseline` hold
+    it): no height column, and the roll and pitch columns are the closed form only (no march, a
+    spread of 0)."""
+    jac = none_linear.jac
+    assert hs.flight.height not in jac.columns
+    assert jac.columns[:8] == (*VELOCITIES, hs.flight.roll, hs.flight.pitch)
+    closed = _statics_columns(none_linear.solved.trim)
+    assert np.array_equal(np.asarray(jac.matrix)[:, 6:8], closed)
+    assert np.all(np.asarray(jac.spread)[:, 6:8] == 0.0)
+
+
+def test_the_linear_model_with_a_free_surface_has_no_height_state(image_linear: Linear) -> None:
+    """The linear model reads the Jacobian by handle: the states stay the six body velocities,
+    the roll and the pitch, and a health line says that the height column is not in `a`."""
+    solved, jac = image_linear.solved, image_linear.jac
+    model = linear_model(solved.trim, jac)
+    assert model.states == (*VELOCITIES, hs.flight.roll, hs.flight.pitch)
+    assert hs.flight.height not in model.inputs
+    assert NO_HEIGHT_STATE in model.health
+    # The same model from the Jacobian with no height column: the same `a` and `b`.
+    keep = [j for j, column in enumerate(jac.columns) if column != hs.flight.height]
+    without = dataclasses.replace(jac, columns=tuple(jac.columns[j] for j in keep),
+                                  matrix=np.asarray(jac.matrix)[:, keep],
+                                  spread=np.asarray(jac.spread)[:, keep])
+    other = linear_model(solved.trim, without)
+    assert np.array_equal(model.a, other.a) and np.array_equal(model.b, other.b)
+    assert NO_HEIGHT_STATE not in other.health
+
+
+def test_the_fall_back_jacobian_moves_the_pose_with_the_pitch(image_linear: Linear) -> None:
+    """The fall-back Jacobian of the trim (`settled_jacobian`): a moved pitch moves the pose of
+    the march too (`TrimProblem.pose` of the moved values), so the pitch column has the flow of
+    the image at the moved attitude."""
+    solved = image_linear.solved
+    trim, problem = solved.trim, solved.problem
+    values = {h: v for h, v in trim.values.items() if trim.role(h) in ("pinned", "solved")}
+    state = flow_state_of(trim)
+    out, steps, _ = settled_jacobian(problem, state, values, (hs.flight.pitch,))
+    assert steps > 0
+    step = math.radians(0.1)
+    rows = []
+    engine = context_of(problem).engine
+    for sign in (1.0, -1.0):
+        moved = {**values, hs.flight.pitch: values[hs.flight.pitch] + sign * step}
+        nu, angles, _ = problem.point(moved)
+        pose = problem.pose(moved)
+        assert pose is not None and pose.down[0] == pytest.approx(-math.sin(moved[hs.flight.pitch]))
+        settled = settle(problem, engine.copy_state(state), nu, angles, pose)
+        rows.append(problem.residual(settled.wrench, moved))
+    solved_rows = [ROW_ORDER.index(row) for row in problem.solved_rows]
+    by_hand = ((rows[0] - rows[1]) / (2.0 * step))[solved_rows]
+    assert _close(out[:, 0], by_hand)

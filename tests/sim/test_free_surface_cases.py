@@ -21,7 +21,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from trim_craft import TrimSetup, boat_craft
+from trim_craft import TrimSetup, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
 from hydrosandbox.sim.simulator import POSE_NO_EFFECT
@@ -33,24 +33,14 @@ HIGH_M, LOW_M = 0.35, 0.30
 PITCH = 0.05
 
 
-def _solve(free_surface: str) -> hs.Solve:
-    """The coarse solve of the boat (module docstring) with `free_surface`."""
-    one = hs.PartMesh(chordwise=2, least_strips=4, max_ring_aspect=20.0)
-    parts: dict[str, hs.PartMesh] = dict.fromkeys(
-        ("front_foil", "front_strut", "elevator", "rudder"), one)
-    return hs.Solve(dt_s=0.015, reference_speed_ms=6.0, speed_range_ms=(5.0, 7.0), parts=parts,
-                    wake_length_m=2.0, free_wake_m=None, step_ratio_limits=(0.2, 5.0),
-                    free_surface=free_surface)  # type: ignore[arg-type]
-
-
 @pytest.fixture(scope="module")
 def image() -> TrimSetup:
-    return boat_craft(engine="reference", settings=_solve("image"))
+    return boat_craft(engine="reference", settings=coarse_boat_solve("image"))
 
 
 @pytest.fixture(scope="module")
 def unbounded() -> TrimSetup:
-    return boat_craft(engine="reference", settings=_solve("none"))
+    return boat_craft(engine="reference", settings=coarse_boat_solve("none"))
 
 
 def _trim(boat: TrimSetup, height_m: float) -> hs.Trim:
@@ -80,6 +70,18 @@ def _force(result: hs.Result) -> np.ndarray:
 # 1. The captive case (D3, P5)
 
 
+HEAVE_TEXT = r"cos\(pitch\) cos\(roll\)\) = (\S+) m/s"
+PITCH_TEXT = r"atan2\(sway sin\(roll\) \+ heave cos\(roll\), surge\) = (\S+) rad"
+"""The two values of the D3 text: the heave at the pose of the case, the pitch at the body
+velocities of the case (each makes the earth vertical velocity zero)."""
+
+
+def _pasted_back(message: str) -> tuple[float, float]:
+    heave, pitch = re.search(HEAVE_TEXT, message), re.search(PITCH_TEXT, message)
+    assert heave is not None and pitch is not None, message
+    return float(heave[1]), float(pitch[1])
+
+
 def test_captive_with_vertical_earth_velocity_is_refused(image: TrimSetup) -> None:
     case = hs.Captive({hs.flight.surge: 6.0}, pose={hs.flight.height: 0.5, hs.flight.pitch: PITCH})
     with pytest.raises(hs.InvalidDefinition, match=r"heave = .*sin\(pitch\)") as error:
@@ -88,14 +90,26 @@ def test_captive_with_vertical_earth_velocity_is_refused(image: TrimSetup) -> No
     assert "pitch" in message and "test_free_surface_cases.py" in message  # the declaration site
     w_e = -6.0 * math.sin(PITCH)  # down . nu: the nose-up pitch makes the surge climb
     assert error.value.data["w_e"] == pytest.approx(w_e, rel=1e-12)
-    # The level values of the text, given back, make a case that runs.
-    found = re.search(r"surge = U cos\(pitch\) = (\S+) m/s and heave = U sin\(pitch\) = (\S+) m/s",
-                      message)
-    assert found is not None
-    surge, heave = float(found[1]), float(found[2])
-    level = hs.Captive({hs.flight.surge: surge, hs.flight.heave: heave},
+    # The two values of the text, given back, make cases that run.
+    heave, pitch = _pasted_back(message)
+    assert heave == pytest.approx(6.0 * math.tan(PITCH), rel=1e-15) and pitch == 0.0
+    level = hs.Captive({hs.flight.surge: 6.0, hs.flight.heave: heave},
                        pose={hs.flight.height: LOW_M, hs.flight.pitch: PITCH})
     assert np.all(np.isfinite(image.sim.captive(level).total_wrench_body))
+
+
+def test_the_d3_text_with_roll_and_sway_gives_values_that_run(image: TrimSetup) -> None:
+    """Ruling of the task 3 review: with roll and sway the values of the text make the earth
+    vertical velocity zero too. The heave at the pose of the case and the pitch at the body
+    velocities of the case, each given back, run with no D3 refusal."""
+    motion = {hs.flight.surge: 6.0, hs.flight.sway: 0.4, hs.flight.heave: 0.1}
+    pose = {hs.flight.height: LOW_M, hs.flight.roll: 0.08, hs.flight.pitch: PITCH}
+    with pytest.raises(hs.InvalidDefinition, match="atan2") as error:
+        image.sim.captive(hs.Captive(motion, pose=pose))
+    heave, pitch = _pasted_back(str(error.value))
+    for case in (hs.Captive({**motion, hs.flight.heave: heave}, pose=pose),
+                 hs.Captive(motion, pose={**pose, hs.flight.pitch: pitch})):
+        assert np.all(np.isfinite(image.sim.captive(case).total_wrench_body))
 
 
 def test_level_captive_with_pitch_runs(image: TrimSetup) -> None:
@@ -149,12 +163,6 @@ def test_a_pose_is_in_the_document_and_the_identity_of_a_case() -> None:
     plain = hs.to_document(hs.Captive(motion))
     assert "pose" not in plain  # a case with no pose keeps the document of before
     assert hs.identity(plain) != hs.identity(hs.to_document(posed))
-
-
-def test_a_prescribed_case_with_a_free_surface_is_refused(image: TrimSetup) -> None:
-    with pytest.raises(hs.InvalidDefinition, match="free_surface") as error:
-        image.sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.03))
-    assert error.value.data["field"] == "free_surface"
 
 
 # 2. The free flight (first: its setup makes one trim, the next test the other)
@@ -233,7 +241,7 @@ DEEP_M = -1.0
 
 @pytest.fixture(scope="module")
 def image_warp() -> TrimSetup:
-    return boat_craft(engine="warp", settings=_solve("image"))
+    return boat_craft(engine="warp", settings=coarse_boat_solve("image"))
 
 
 @pytest.mark.gpu

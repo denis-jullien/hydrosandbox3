@@ -31,6 +31,13 @@ Limits: the model has no memory of the wake, no actuator dynamics and no wake of
 rotation that changes in time. The trim must be straight: the roll and the three rates are 0.
 The kinematic rows and the terms that the model leaves out need this; a trim in a turn would
 give wrong rows.
+
+With a free surface (free-surface design 6) the `Jacobian` has the column `flight.height`. The
+model has no height state: no source in the design gives its row, so the height column is not
+in `a`, and the model gets the health line `NO_HEIGHT_STATE` (cost: the model misses the
+change of the loads with the height, which can be large near the plane). `Ma` is measured at
+the pose of the trim (a stated limit of `linearize`). The model reads the columns of the
+`Jacobian` by their handles.
 """
 
 from __future__ import annotations
@@ -57,6 +64,13 @@ from hydrosandbox.sim.trim import Trim, context_of, problem_of
 STATES: Final = (*VELOCITIES, *ATTITUDES)
 """The states of the model, in order."""
 
+NO_HEIGHT_STATE: Final = (
+    "linear model: no height state; the height column of the Jacobian (free surface) is not in "
+    "a, so the model misses the change of the loads with the height"
+)
+"""The health line of a linear model made from a `Jacobian` with the column `flight.height`
+(module docstring)."""
+
 D_STEP: Final = 1e-6
 """The step of the central differences of `D`: the writer's call (the term is quadratic in `nu`:
 a central difference is exact to rounding)."""
@@ -82,7 +96,7 @@ class LinearModel:
       the trim and no law of an actuator, so the actuation id is not in it (design 6.7 names
       it; a kept model has the key of its trim).
     - `health`: the health lines of the `Jacobian` that the model was made from
-      (`Jacobian.health`).
+      (`Jacobian.health`), then `NO_HEIGHT_STATE` when the `Jacobian` has a height column.
 
     `a_of(state_row, state_column)` and `b_of(state_row, input_column)` take handles. For
     `b_of`, the signal of one thing of a command of several things also names the column of
@@ -177,17 +191,21 @@ def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
             thing.speed if isinstance(thing, Propeller) else thing.angle for thing in entry.things
         )
         input_of[entry.command] = signals[0] if len(signals) == 1 else signals
-    command_columns = jacobian.columns[len(STATES):]
-    inputs = tuple(input_of[command] for command in command_columns)
+    columns = jacobian.columns
+    states = [columns.index(state) for state in STATES]
+    commands = [j for j, column in enumerate(columns)
+                if column not in STATES and column != flight.height]
+    inputs = tuple(input_of[columns[j]] for j in commands)
     j_matrix = np.asarray(jacobian.matrix, dtype=np.float64)
     inverse = np.linalg.inv(mass + added)
     a = np.zeros((8, 8))
-    a[:6, :6] = inverse @ (j_matrix[:, :6] - d_matrix)
-    a[:6, 6:] = inverse @ j_matrix[:, 6:8]
+    a[:6, :6] = inverse @ (j_matrix[:, states[:6]] - d_matrix)
+    a[:6, 6:] = inverse @ j_matrix[:, states[6:]]
     a[6, 3], a[6, 5] = 1.0, math.tan(trim[flight.pitch])
     a[7, 4] = 1.0
     b = np.zeros((8, len(inputs)))
-    b[:6] = inverse @ j_matrix[:, len(STATES):]
+    b[:6] = inverse @ j_matrix[:, commands]
+    height = (NO_HEIGHT_STATE,) if flight.height in columns else ()
     return LinearModel(
         states=STATES,
         inputs=inputs,
@@ -195,5 +213,5 @@ def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
         b=b,
         eigenvalues=np.linalg.eigvals(a).astype(np.complex128),
         made_by=dict(trim.made_by),
-        health=tuple(jacobian.health),
+        health=(*jacobian.health, *height),
     )

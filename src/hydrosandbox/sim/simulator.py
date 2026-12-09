@@ -2,19 +2,21 @@
 
 The simulator runs in unbounded water with `Solve.free_surface` `"none"`. With a free surface
 (free-surface design, stage 5) each solve and each step runs at a pose against calm water: a captive
-case gives it with `Captive.pose` (`case_pose`), the trim pins `flight.height`, and a state starts
-at that height and steps at its own pose. With no section tables and no open-water record it has no
-viscous effect and no thrust (stage 2). With the section tables of the solve (design 19.36) the
-results have the section drag, the junction drag and the pod drag; with an open-water record the
-trim, `linearize` and `advance` have the thrust of the propellers (a captive and a prescribed result
-have no propeller term). The build lines say the setting and the limits that apply: `viscous_line`,
-`propulsion.carried_notes`, the notes of the tables and of the junctions. There are two engines
-(design 19.27, decision 1; `hydrosandbox.sim.engines`): `"warp"`, the default, the GPU engine in
-fp32 on a CUDA device (`hydrosandbox.solver.device`), and `"reference"`, the fp64 NumPy reference on
-the host (`hydrosandbox.solver.reference`), the test oracle. Each result gives its engine in
-`made_by["engine"]` (`ENGINES`) and its platform in `made_by["platform"]` (`engines.platform_of`:
-the numpy version, or the GPU, the driver and the Warp version). The text below is the model of the
-two engines; the GPU engine is its fp32 twin, within the bands of design 19.27.
+case gives it with `Captive.pose` (`case_pose`), a prescribed case gives its start pose with
+`Prescribed.pose` and each step moves it with the velocity laws (`march_poses`), the trim pins
+`flight.height`, and a state starts at that height and steps at its own pose. With no section tables
+and no open-water record it has no viscous effect and no thrust (stage 2). With the section tables
+of the solve (design 19.36) the results have the section drag, the junction drag and the pod drag;
+with an open-water record the trim, `linearize` and `advance` have the thrust of the propellers (a
+captive and a prescribed result have no propeller term). The build lines say the setting and the
+limits that apply: `viscous_line`, `propulsion.carried_notes`, the notes of the tables and of the
+junctions. There are two engines (design 19.27, decision 1; `hydrosandbox.sim.engines`): `"warp"`,
+the default, the GPU engine in fp32 on a CUDA device (`hydrosandbox.solver.device`), and
+`"reference"`, the fp64 NumPy reference on the host (`hydrosandbox.solver.reference`), the test
+oracle. Each result gives its engine in `made_by["engine"]` (`ENGINES`) and its platform in
+`made_by["platform"]` (`engines.platform_of`: the numpy version, or the GPU, the driver and the Warp
+version). The text below is the model of the two engines; the GPU engine is its fp32 twin, within
+the bands of design 19.27.
 
 - `captive`: one steady solve (`katz1991` §12.3) with a straight wake along the onset flow at
   the body origin, of 100 times the largest span of the lattice of a lifting part
@@ -111,7 +113,7 @@ from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import Appendages, appendage_loads, appendages
-from hydrosandbox.sim.body import cg_of, mass_matrix
+from hydrosandbox.sim.body import cg_of, mass_matrix, pose_step, quaternion
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive_line, march_lines
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
@@ -142,7 +144,7 @@ from hydrosandbox.solver.reference.step import (
     straight_step_wake,
 )
 from hydrosandbox.solver.reference.wake import StepWake
-from hydrosandbox.solver.surface import Pose, pose_of
+from hydrosandbox.solver.surface import Pose, pose_from, pose_of
 from hydrosandbox.solver.table_jobs import kept_solve
 from hydrosandbox.store import Store
 from hydrosandbox.units import angle_rad
@@ -179,68 +181,98 @@ ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
 steady turn."""
 
 POSE_NO_EFFECT = "height and attitude have no effect with free_surface='none'"
-"""The health line of a captive case with a pose on a simulator with `free_surface="none"`
-(plan ruling P5): in unbounded water the pose does not change a load."""
-
-PRESCRIBED_POSE_NOT_BUILT = (
-    'free_surface="{value}" in a prescribed case is not built yet (stage 5 plan task 6: the '
-    'start pose of a march)')
-"""The refusal text of `Simulator.prescribed` with a free surface (stage 5 plan, tasks 3 to 5:
-a prescribed case takes its start pose with task 6). The trim, `advance` and a captive case take
-the pose from task 3."""
+"""The health line of a captive or a prescribed case with a pose on a simulator with
+`free_surface="none"` (plan ruling P5): in unbounded water the pose does not change a load."""
 
 VERTICAL_BAND = 1e-9
 """The largest vertical velocity in the earth frame `|w_e|` of a public captive case with a free
 surface, as a fraction of its speed `U` (decision D3, plan ruling P6). It is a round-off band of
-the level values `U cos(pitch)` and `U sin(pitch)`, not physics (no source)."""
+the values that the D3 text gives (`case_pose`), not physics (no source)."""
 
 
-def case_pose(solve: Solve, case: Captive, nu: NDArray[np.float64]
-              ) -> tuple[Pose | None, tuple[str, ...]]:
-    """The pose of the captive case `case` at the body velocities `nu` (6,), and its health
-    lines (free-surface design 5.1 and 6; plan rulings P5 and P6).
+def start_pose(solve: Solve, case: Captive | Prescribed, owner: str
+               ) -> tuple[Pose | None, tuple[str, ...]]:
+    """The pose of `case` (its `pose`, free-surface design 5.1 and 6, plan ruling P5) for the
+    solve `solve`, and its health lines. `owner`: `"captive"` or `"prescribed"`, the owner of
+    the refusal.
 
     - `solve.free_surface` `"none"`: no pose (None). A case with a pose gets `POSE_NO_EFFECT`.
     - Else the case needs `flight.height` in its pose (else `InvalidDefinition` with the field
-      `pose`). The pose is `pose_of(height, roll, pitch)`, a roll or a pitch not given is 0.
-      Decision D3: the case is refused (`InvalidDefinition`, field `heave`) when the vertical
-      velocity of the body origin in the earth frame `w_e = down . nu[:3]` is above
-      `VERTICAL_BAND` times the speed `U = |nu[:3]|`. `down` is the last row of the rotation
-      from body axes to NED (`pose_of`), so `w_e` is the NED z of `R nu[:3]`. A craft that moves
-      up or down through a fixed plane is not a steady case, and its straight wake can cross the
-      plane. The text gives the level values for no roll and no sway: `surge = U cos(pitch)`,
-      `heave = U sin(pitch)`, at full precision (`repr`): a value cut to 6 digits misses the
-      band by about 1e-8 U, so a case made from the text would be refused again.
-
-    Only `Simulator.captive` calls it: the internal steady solves of the trim and of
-    `linearize` are not refused (plan ruling P6)."""
+      `pose`). The pose is `pose_of(height, roll, pitch)`; a roll or a pitch not given is 0."""
     pose_values = dict(case.pose)
     if solve.free_surface == "none":
         return None, ((POSE_NO_EFFECT,) if pose_values else ())
     if flight.height not in pose_values:
         raise refused(
-            "captive",
+            owner,
             f"free_surface={solve.free_surface!r} needs the height of the body origin above "
             "calm water: give pose={hs.flight.height: <m>, hs.flight.pitch: <rad>} to the "
-            "Captive case (hs.flight.height is positive up)",
+            f"{type(case).__name__} case (hs.flight.height is positive up)",
             case.declared_at,
             field="pose",
             keys=[str(flight.height)],
         )
-    pitch = pose_values.get(flight.pitch, 0.0)
-    pose = pose_of(pose_values[flight.height], pose_values.get(flight.roll, 0.0), pitch)
+    return pose_of(pose_values[flight.height], pose_values.get(flight.roll, 0.0),
+                   pose_values.get(flight.pitch, 0.0)), ()
+
+
+def march_poses(case: Prescribed, nu: NDArray[np.float64], dt_s: float) -> tuple[Pose, ...]:
+    """The pose against calm water at the start of each step of the march of `case` at the body
+    velocities `nu` (N, 6) (`Simulator.prescribed`): the first from the start pose of the case
+    (the quaternion of its roll and pitch with no yaw, the body origin at NED z = -height), each
+    next one moved by `body.pose_step` at the body velocities of its step (as `advance`)."""
+    values = dict(case.pose)
+    attitude = quaternion(values.get(flight.roll, 0.0), values.get(flight.pitch, 0.0))
+    position = np.array([0.0, 0.0, -values[flight.height]])
+    poses = [pose_from(position, attitude)]
+    for n in range(1, len(nu)):
+        attitude, position = pose_step(attitude, position, nu[n], dt_s)
+        poses.append(pose_from(position, attitude))
+    return tuple(poses)
+
+
+def case_pose(solve: Solve, case: Captive, nu: NDArray[np.float64]
+              ) -> tuple[Pose | None, tuple[str, ...]]:
+    """The pose of the captive case `case` at the body velocities `nu` (6,), and its health
+    lines (`start_pose`; free-surface design 5.1 and 6; plan rulings P5 and P6).
+
+    Decision D3: with a free surface the case is refused (`InvalidDefinition`, field `heave`)
+    when the vertical velocity of the body origin in the earth frame `w_e = down . nu[:3]` is
+    above `VERTICAL_BAND` times the speed `U = |nu[:3]|`. `down` is the last row of the rotation
+    from body axes to NED (`pose_of`), so `w_e = -sin(p) u + cos(p) sin(r) v + cos(p) cos(r) w`
+    at the roll r and the pitch p. A craft that moves up or down through a fixed plane is not a
+    steady case, and its straight wake can cross the plane. The text gives two ways to make
+    `w_e` zero (ruling of the task 3 review, stage 5 plan): the heave at the pose of the case,
+    `w = (u sin(p) - v cos(p) sin(r)) / (cos(p) cos(r))`, and the pitch at the body velocities of
+    the case, `p = atan2(v sin(r) + w cos(r), u)` (at roll 0 and sway 0, `atan2(w, u)`: a heave
+    given as a pitch). Each is at full precision (`repr`): a value cut to 6 digits misses the
+    band by about 1e-8 U, so a case made from the text would be refused again.
+
+    Only `Simulator.captive` calls it: the internal steady solves of the trim and of
+    `linearize` are not refused (plan ruling P6)."""
+    pose, lines = start_pose(solve, case, "captive")
+    if pose is None:
+        return None, lines
     speed = float(np.linalg.norm(nu[:3]))
     vertical = float(pose.down @ nu[:3])
     if abs(vertical) > VERTICAL_BAND * speed:
+        pose_values = dict(case.pose)
+        roll = pose_values.get(flight.roll, 0.0)
+        pitch = pose_values.get(flight.pitch, 0.0)
+        u, v, w = (float(value) for value in nu[:3])
+        heave = ((u * math.sin(pitch) - v * math.cos(pitch) * math.sin(roll))
+                 / (math.cos(pitch) * math.cos(roll)))
+        level = math.atan2(v * math.sin(roll) + w * math.cos(roll), u)
         raise refused(
             "captive",
             f"the body origin moves {'down' if vertical > 0.0 else 'up'} through the calm-water "
             f"plane at w_e = {vertical:.6g} m/s (the NED z of the body velocity at the pose); "
             f"with free_surface={solve.free_surface!r} give the incidence with the pitch of "
-            f"pose=, not with a vertical velocity. For no roll and no sway at the speed U = "
-            f"{speed!r} m/s and the pitch {pitch!r} rad the level values are surge = "
-            f"U cos(pitch) = {speed * math.cos(pitch)!r} m/s and heave = U sin(pitch) = "
-            f"{speed * math.sin(pitch)!r} m/s",
+            "pose=, not with a vertical velocity. Two ways make w_e zero: at the pose of the "
+            f"case (roll {roll!r} rad, pitch {pitch!r} rad) and the surge {u!r} m/s and sway "
+            f"{v!r} m/s, heave = (surge sin(pitch) - sway cos(pitch) sin(roll)) / "
+            f"(cos(pitch) cos(roll)) = {heave!r} m/s; or at the body velocities of the case, "
+            f"pitch = atan2(sway sin(roll) + heave cos(roll), surge) = {level!r} rad",
             case.declared_at,
             field="heave",
             w_e=vertical,
@@ -1237,15 +1269,20 @@ class Simulator:
         the same key is read back with no march: the parts of its loads are the parts of this
         craft, and its `step_time_s` is the wall time of the run that made it.
 
-        With `Solve.free_surface` not `"none"` the case is refused (`InvalidDefinition`, field
-        `free_surface`, `PRESCRIBED_POSE_NOT_BUILT`): a march needs a start pose, which a
-        prescribed case does not take yet (stage 5 plan task 6)."""
+        The pose of the case (`Prescribed.pose`; free-surface design 6, plan ruling P5;
+        `start_pose`): with `Solve.free_surface` not `"none"` the case needs `flight.height`
+        (else `InvalidDefinition` before a march). The pose of the first step is the start pose
+        (the quaternion of its roll and pitch, no yaw, and the body origin at NED z = -height);
+        the pose of each next step is the pose before it moved by `body.pose_step` at the body
+        velocities of that step, the update of the free flight (`advance`). So the flow step of
+        each step runs at the pose at its start (design 5.1). No D3 refusal: a march may move
+        up and down. A gust keeps the rule of no rotation, and its water axes stay the body
+        axes at t = 0 (the shift is a trapezoid sum of the body velocity, the pose does not
+        enter it). With `"none"` a pose has no effect and gives the line `POSE_NO_EFFECT` after
+        the lines of the march. The march starts from rest with `"image"` (plan ruling P7: the
+        seed of the circulation is for `"wave"` only, stage 5 plan task 10)."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
-        if self._solve.free_surface != "none":
-            raise refused("prescribed",
-                          PRESCRIBED_POSE_NOT_BUILT.format(value=self._solve.free_surface),
-                          case.declared_at, field="free_surface",
-                          value=self._solve.free_surface)
+        start, pose_lines = start_pose(self._solve, case, "prescribed")
         if self._store is not None:
             from hydrosandbox.sim import kept
 
@@ -1274,10 +1311,14 @@ class Simulator:
             shift = np.concatenate(
                 (np.zeros((1, 3)), np.cumsum(0.5 * dt_s * (nu[1:, :3] + nu[:-1, :3]), axis=0))
             )
-        run = self._engine.prescribed(nu, angles, case.gust, shift)
+        if start is None:
+            run = self._engine.prescribed(nu, angles, case.gust, shift)
+        else:
+            run = self._engine.prescribed(nu, angles, case.gust, shift,
+                                          poses=march_poses(case, nu, dt_s))
         # The steps that the march made: a march that stops on a fault has fewer.
         done = len(run.time_s) if run.time_s is not None else steps
-        lines = march_lines(self._chord_check.steps(nu[:done], angles[:done]))
+        lines = march_lines(self._chord_check.steps(nu[:done], angles[:done])) + pose_lines
         viscous = self._viscous_loads(run, nu[:done], angles[:done])
         result = self._result(
             case, run, lines + (viscous.lines if viscous else ()), viscous, angles[:done]

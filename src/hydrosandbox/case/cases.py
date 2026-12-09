@@ -6,10 +6,11 @@
 
 The motion keys are the six body velocity quantities of `hs.flight`: `surge`, `sway`, `heave`
 (m/s) and `roll_rate`, `pitch_rate`, `yaw_rate` (rad/s). A quantity that is not given is 0.
-A height or an attitude quantity in the motion is refused. A `Captive` case takes the height
-and the attitude with the keyword `pose=` (free-surface design 6, plan ruling P5): the keys
-`flight.height`, `flight.roll` and `flight.pitch`, numbers. The simulator reads the pose with
-`Solve.free_surface` not `"none"`; with `"none"` the pose has no effect (a health line says so).
+A height or an attitude quantity in the motion is refused. A case takes the height and the
+attitude with the keyword `pose=` (free-surface design 6, plan ruling P5): the keys
+`flight.height`, `flight.roll` and `flight.pitch`, numbers. For a `Prescribed` case it is the
+pose at the start of the march. The simulator reads the pose with `Solve.free_surface` not
+`"none"`; with `"none"` the pose has no effect (a health line says so).
 The angle keys are signals; the simulator checks them against its craft (the joint signals of
 the frame tree and the flap angle signals, inside the travel `limits_rad` of the joint or the
 flap that owns each one).
@@ -127,7 +128,7 @@ def _value(owner: str, label: str, value: object, laws: bool, site: str) -> Law 
 
 def _motion(owner: str, given: object, laws: bool, site: str) -> tuple[tuple[Quantity, Any], ...]:
     """The motion pairs in the order of `BODY_VELOCITIES`. All wrong keys in one error. A
-    height or an attitude key gets a reason: for a `Captive` case it names the keyword `pose=`."""
+    height or an attitude key gets a reason that names the keyword `pose=`."""
     items = _pairs(owner, "motion", given, site)
     wrong = [key for key in items if not (isinstance(key, Quantity) and key in BODY_VELOCITIES)]
     if wrong:
@@ -139,8 +140,6 @@ def _motion(owner: str, given: object, laws: bool, site: str) -> tuple[tuple[Qua
             reason = (
                 "Height and attitude are not motion keys: give them with the keyword pose= "
                 "(hs.flight.height, hs.flight.roll, hs.flight.pitch). "
-                if owner == "Captive"
-                else "Height and attitude are not motion keys: a Prescribed case takes no pose. "
             )
         others = [
             f"give hs.flight.{hint}, not {key!r}" if hint is not None else f"not {key!r}"
@@ -273,13 +272,20 @@ class Prescribed:
     that is not given is 0. `angles` maps joint and flap angle signals to laws or numbers.
     `gust`: a frozen sinusoidal gust, or None; it needs a motion with no rotation (each rate 0
     at all times), because its water axes are the body axes at t = 0 moved by the body velocity.
-    The constructor also takes the stored form (module docstring).
+
+    `pose` maps `flight.height` (m, positive up), `flight.roll` and `flight.pitch` (rad) to
+    numbers, as for `Captive` (plan ruling P5; free-surface design 6): the pose at the start of
+    the march. The simulator moves it at each step with the velocity laws (`body.pose_step`).
+    With `Solve.free_surface` not `"none"`, `Simulator.prescribed` needs the height; with
+    `"none"` the pose has no effect. The constructor also takes the stored form (module
+    docstring).
     """
 
     motion: tuple[tuple[Quantity, Law | float], ...]
     duration_s: float
     angles: tuple[tuple[Signal, Law | float], ...] = ()
     gust: SineGust | None = None
+    pose: tuple[tuple[Quantity, float], ...] = ()
     declared_at: str = field(default="", compare=False, repr=False)
 
     def __init__(
@@ -289,6 +295,7 @@ class Prescribed:
         *,
         duration_s: float,
         gust: SineGust | None = None,
+        pose: Mapping[Quantity, float] | None = None,
         declared_at: str | None = None,
     ) -> None:
         site = caller_site() if declared_at is None else declared_at
@@ -310,4 +317,5 @@ class Prescribed:
         object.__setattr__(self, "duration_s", duration)
         object.__setattr__(self, "angles", _angles(owner, angles, True, site))
         object.__setattr__(self, "gust", gust)
+        object.__setattr__(self, "pose", _pose(owner, pose, site))
         object.__setattr__(self, "declared_at", site)

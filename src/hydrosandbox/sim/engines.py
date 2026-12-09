@@ -301,14 +301,25 @@ class ReferenceEngine:
         """The march of the steps of `nu` (N, 6) and `angles` (N mappings), with the gust `gust`
         and the body origin `shift` (N, 3) in the water axes at each step (None with no gust),
         and the pose against calm water at the start of each step `poses` (N; needed with
-        `free_surface` not `"none"`, not read with `"none"`)."""
+        `free_surface` not `"none"`, not read with `"none"`).
+
+        Plan ruling P7: with `"wave"` the march starts from a flow state whose circulation is
+        that of the steady solve (`captive`) at the first body velocities, angles and pose (the
+        wave part of step 1 reads the circulation of the step before, design 5.5); the wake
+        starts from rest. With `"none"` and `"image"` it starts from rest. (`"wave"` is refused
+        at build until stage 5 plan task 10: this path has not run yet.)"""
         lay, settings = self._layout, self._settings
         water = None
         if gust is not None and shift is not None:
             water = partial(gust_velocity, gust.velocity_ms, shift, settings.dt_s)
         start = time.perf_counter()
+        state = None
+        if settings.free_surface == "wave" and poses is not None and len(nu):
+            state = FlowState.start(lay)
+            state.gamma = self.captive(nu[0], angles[0], pose=poses[0]).gamma
         out = march(lay, MarchInput(nu, tuple(angles), water,
-                                    None if poses is None else tuple(poses)), settings)
+                                    None if poses is None else tuple(poses)), settings,
+                    state=state)
         done = len(out.time_s)
         elapsed = (time.perf_counter() - start) / max(done, 1)
         gamma = out.gamma[-1] if done else np.zeros(len(lay.ring_part))
