@@ -16,6 +16,7 @@ in `tests/case/test_cases.py` and `tests/sim/test_trim.py` (ruling F2 of the pla
 
 import dataclasses
 import math
+import re
 from typing import Any
 
 import numpy as np
@@ -87,7 +88,14 @@ def test_captive_with_vertical_earth_velocity_is_refused(image: TrimSetup) -> No
     assert "pitch" in message and "test_free_surface_cases.py" in message  # the declaration site
     w_e = -6.0 * math.sin(PITCH)  # down . nu: the nose-up pitch makes the surge climb
     assert error.value.data["w_e"] == pytest.approx(w_e, rel=1e-12)
-    assert f"{6.0 * math.sin(PITCH):.6g}" in message  # the level heave to give
+    # The level values of the text, given back, make a case that runs.
+    found = re.search(r"surge = U cos\(pitch\) = (\S+) m/s and heave = U sin\(pitch\) = (\S+) m/s",
+                      message)
+    assert found is not None
+    surge, heave = float(found[1]), float(found[2])
+    level = hs.Captive({hs.flight.surge: surge, hs.flight.heave: heave},
+                       pose={hs.flight.height: LOW_M, hs.flight.pitch: PITCH})
+    assert np.all(np.isfinite(image.sim.captive(level).total_wrench_body))
 
 
 def test_level_captive_with_pitch_runs(image: TrimSetup) -> None:
@@ -149,24 +157,7 @@ def test_a_prescribed_case_with_a_free_surface_is_refused(image: TrimSetup) -> N
     assert error.value.data["field"] == "free_surface"
 
 
-# 2. The trim (the height is a pin with an effect)
-
-
-def test_trim_height_has_an_effect(trim_low: hs.Trim, trim_high: hs.Trim) -> None:
-    assert trim_low[hs.flight.pitch] != pytest.approx(trim_high[hs.flight.pitch], abs=1e-4)
-    for trim, height in ((trim_low, LOW_M), (trim_high, HIGH_M)):
-        assert trim.role(hs.flight.height) == "pinned" and trim[hs.flight.height] == height
-        assert not any("no effect" in line for line in trim.health)
-
-
-def test_trim_without_height_is_refused(image: TrimSetup) -> None:
-    problem = image.sim.trim_problem(motion=hs.STRAIGHT)
-    with pytest.raises(hs.InvalidDefinition, match="flight.height") as error:
-        problem.solve(image.pins)
-    assert error.value.data["keys"] == ["height"]
-
-
-# 3. The free flight
+# 2. The free flight (first: its setup makes one trim, the next test the other)
 
 
 class _Poses:
@@ -214,3 +205,20 @@ def test_state_of_a_none_trim_stays_at_the_origin(unbounded: TrimSetup) -> None:
     assert np.array_equal(state.position_m, np.zeros(3))
     with pytest.raises(hs.UnknownKeys, match="height"):
         state[hs.flight.height]
+
+
+# 3. The trim (the height is a pin with an effect)
+
+
+def test_trim_height_has_an_effect(trim_low: hs.Trim, trim_high: hs.Trim) -> None:
+    assert trim_low[hs.flight.pitch] != pytest.approx(trim_high[hs.flight.pitch], abs=1e-4)
+    for trim, height in ((trim_low, LOW_M), (trim_high, HIGH_M)):
+        assert trim.role(hs.flight.height) == "pinned" and trim[hs.flight.height] == height
+        assert not any("no effect" in line for line in trim.health)
+
+
+def test_trim_without_height_is_refused(image: TrimSetup) -> None:
+    problem = image.sim.trim_problem(motion=hs.STRAIGHT)
+    with pytest.raises(hs.InvalidDefinition, match="flight.height") as error:
+        problem.solve(image.pins)
+    assert error.value.data["keys"] == ["height"]

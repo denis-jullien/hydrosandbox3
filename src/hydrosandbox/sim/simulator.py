@@ -209,7 +209,8 @@ def case_pose(solve: Solve, case: Captive, nu: NDArray[np.float64]
       from body axes to NED (`pose_of`), so `w_e` is the NED z of `R nu[:3]`. A craft that moves
       up or down through a fixed plane is not a steady case, and its straight wake can cross the
       plane. The text gives the level values for no roll and no sway: `surge = U cos(pitch)`,
-      `heave = U sin(pitch)`.
+      `heave = U sin(pitch)`, at full precision (`repr`): a value cut to 6 digits misses the
+      band by about 1e-8 U, so a case made from the text would be refused again.
 
     Only `Simulator.captive` calls it: the internal steady solves of the trim and of
     `linearize` are not refused (plan ruling P6)."""
@@ -237,9 +238,9 @@ def case_pose(solve: Solve, case: Captive, nu: NDArray[np.float64]
             f"plane at w_e = {vertical:.6g} m/s (the NED z of the body velocity at the pose); "
             f"with free_surface={solve.free_surface!r} give the incidence with the pitch of "
             f"pose=, not with a vertical velocity. For no roll and no sway at the speed U = "
-            f"{speed:.6g} m/s and the pitch {pitch:.6g} rad the level values are surge = "
-            f"U cos(pitch) = {speed * math.cos(pitch):.6g} m/s and heave = U sin(pitch) = "
-            f"{speed * math.sin(pitch):.6g} m/s",
+            f"{speed!r} m/s and the pitch {pitch!r} rad the level values are surge = "
+            f"U cos(pitch) = {speed * math.cos(pitch)!r} m/s and heave = U sin(pitch) = "
+            f"{speed * math.sin(pitch)!r} m/s",
             case.declared_at,
             field="heave",
             w_e=vertical,
