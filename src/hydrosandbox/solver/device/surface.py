@@ -44,14 +44,18 @@ fp32, about 3e-8 m at a depth of 0.3 m: a plane 1e-9 m from a ring edge would gi
 set than the reference); the outputs are cast to fp32. A row that the cut does not change keeps
 the bits of the layout, so with no part at the plane the step is that of the image only.
 
-A stated limit (controller ruling (c) of 2026-12-09): within about 1 mm of the plane the problem
-is ill-conditioned, and the fp32 loads leave the run band of the reference (1e-4) with the same
-dry set, a converged solve and laid-out points within 1.5e-8 m of the reference. The fp64
-reference itself changes by 1e-4 to 2e-3 for a shift of the plane of 1e-7 m there. Measured
-(force error of the captive case against the depth of the shallowest wet foil corner): 8.3 mm
-3.9e-7; 1.1 mm 3.5e-5; 0.74 mm 6.1e-3 (a strut wet over about 1 mm); 0.43 mm 8.3e-4; 0.35 mm
-1.5e-2; 0.23 to 0.31 mm 1.5e-4 (`tests/solver/device/test_cut_twin.py`). These poses have the
-lines `FOIL_CUTS_SURFACE` and/or `SHALLOW_PART`: outside the linear free-surface model.
+A stated limit (controller ruling (c) of 2026-12-09): within about 1 mm of the plane the fp32
+loads leave the run band of the reference (1e-4), with the same dry set, a converged solve and a
+circulation within about 1e-6 of the reference. Measured (force error of the captive case
+against the depth of the shallowest wet foil corner; the table and the method are in
+`tests/solver/device/test_cut_twin.py`): 8.3 mm 3.9e-7; 1.1 mm 3.5e-5; 0.23 to 0.31 mm with the
+struts in the zero form 1.5e-4 (cause not shown); 0.35 to 0.74 mm with the struts laid out over a
+wet span of about 1 mm 8.3e-4 to 1.5e-2. The cause of the last group is shown: the 8 node lines
+of such a strut are about 1.25e-4 m apart, and the fp32 velocity of near-parallel segments has a
+relative error of about 1e-7 / sine (velocity kernel docstring; up to 5 m/s on 2e4 m/s). Rule
+R10 lays out a strut down to a wet span of 1e-3 of its smallest strip width (4.4e-5 m on the
+MiniPOC), so such strips are possible. These poses have the lines `FOIL_CUTS_SURFACE` and/or
+`SHALLOW_PART`: outside the linear free-surface model.
 """
 
 from __future__ import annotations

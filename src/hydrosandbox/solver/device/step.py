@@ -779,9 +779,12 @@ class DeviceEngine:
     def host_state(self, state: DeviceState) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
         """`state` as host arrays and a plain record (a kept trim): the device
         arrays (`state_values`), the angles of the last valid step (`last_angles`, fp64, in the
-        order of the record) and their poses (`pose_rotation`, `pose_position`); the record
-        `steps_done`, `no_wake_said`, the names of the angles and a flag for poses of None. It
-        reads the device; it does not change `state` and adds no operation to a step."""
+        order of the record) and their poses (`pose_rotation`, `pose_position`), and with the
+        image the preconditioner of the state (`preconditioner`, (R, R) fp32: 4 R^2 bytes,
+        186624 for the MiniPOC; plan ruling P8), so that a state read back steps to the same
+        bits; the record `steps_done`, `no_wake_said`, the names of the angles and a flag for
+        poses of None and one for a preconditioner of None. It reads the device; it does not
+        change `state` and adds no operation to a step."""
         self._no_pending("host_state")
         arrays = self.state_values(state)
         signals = list(state.last_angles)
@@ -790,16 +793,22 @@ class DeviceEngine:
         if state.last_poses is not None:
             arrays["pose_rotation"] = np.array(state.last_poses[0], dtype=np.float64)
             arrays["pose_position"] = np.array(state.last_poses[1], dtype=np.float64)
+        if state.preconditioner is not None:
+            arrays["preconditioner"] = np.array(state.preconditioner, dtype=np.float32)
         record = {"steps_done": int(state.steps_done), "no_wake_said": bool(state.no_wake_said),
                   "last_angles": [str(s) for s in signals],
-                  "last_poses": state.last_poses is not None}
+                  "last_poses": state.last_poses is not None,
+                  "preconditioner": state.preconditioner is not None}
         return arrays, record
 
     def state_from_host(self, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any]
                         ) -> DeviceState:
         """A new state of this engine from the arrays and the record of `host_state`, with the
         same bits: new device arrays get the host values (`wp.array.assign`). Each name of an
-        angle is a joint or flap signal of the layout. The poses are read-only fp64 copies.
+        angle is a joint or flap signal of the layout. The poses and the preconditioner are
+        read-only copies. A record with no flag `preconditioner` (a state kept before stage 5
+        plan task 5) gives a state with no preconditioner: its next step makes it, as for a new
+        state.
 
         A host form with no `lift_incidence` (a state kept before part B of the lift
         corrections) is refused (`MissingKeys`, with the name), as
@@ -822,8 +831,12 @@ class DeviceEngine:
         if record["last_poses"]:
             poses = (read_only(arrays["pose_rotation"], np.float64),
                      read_only(arrays["pose_position"], np.float64))
+        preconditioner: NDArray[np.float32] | None = None
+        if record.get("preconditioner", False):
+            preconditioner = read_only(np.array(arrays["preconditioner"], dtype=np.float32),
+                                       np.float32)
         return DeviceState(self, new, int(record["steps_done"]), bool(record["no_wake_said"]),
-                           angles, poses)
+                           angles, poses, preconditioner)
 
     # The step.
 

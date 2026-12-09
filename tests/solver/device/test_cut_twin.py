@@ -12,21 +12,27 @@ the shallowest rest ring corner, so the plane crosses the two front struts and t
 A dry ring has the circulation 0 on both engines (an identity row, a zero column and a zero
 right side), so the dry set of the device is the set of rings with `gamma == 0`.
 
-A stated limit (controller ruling (c) of 2026-12-09): near the plane the problem is
-ill-conditioned and the fp32 twin leaves `RUN_BAND`, also with the same dry set, a converged
-solve (residual 1e-7 to 1e-6) and the laid-out geometry of the device within 1.5e-8 m of the
-reference. Measured on the captive case at pitch 2 degrees, roll 0, with the plane `delta` from
-the deepest node of the root line of the front port strut (`_root_pose`):
+A stated limit (controller ruling (c) of 2026-12-09): near the plane the fp32 twin leaves
+`RUN_BAND`, also with the same dry set and a converged solve. In each row the circulation of the
+device is within 1.1e-6 of the reference (relative), and an fp64 solve of the device matrix
+also: the miss is in the loads. Measured on the captive case at pitch 2 degrees, roll 0, with
+the plane `delta` from the deepest node of the root line of the front port strut (`_root_pose`;
+"estimate": the largest fp32 velocity error at a load point, `|v| 1e-7 / sine` of the velocity
+kernel docstring, from the fp64 reference pairs):
 
-    delta    shallowest wet foil corner   force error   reference change for a 1e-7 m shift
-    -1e-2    8.3 mm                       3.9e-07       1.9e-06
-    -3e-3    -                            1.9e-06       2.2e-05
-    -1e-3    0.74 mm (strut wet ~1 mm)    6.1e-03       1.1e-04
-    -1e-4    0.43 mm                      8.3e-04       1.5e-03
-    -2e-5    0.35 mm                      1.5e-02       -
-    +2e-5    0.31 mm (struts zero form)   1.5e-04       1.9e-03
-    +1e-4    0.23 mm (struts zero form)   1.5e-04       -
-    +1e-3    1.1 mm  (struts zero form)   3.5e-05       1.3e-04
+    delta  shallowest wet foil corner  force error  estimate   cause
+    -1e-2  8.3 mm                      3.9e-07      6.9e-05    -
+    -3e-3  -                           1.9e-06      7.7e-05    -
+    -1e-3  0.74 mm, struts laid out    6.1e-03      5.4 m/s    shown: fp32 sums of the laid-out
+                                                               strut (wet span about 1 mm, 8
+                                                               node lines about 1.25e-4 m apart:
+                                                               near-parallel segments, |v| up to
+                                                               2.2e4 m/s at a sine of 4e-4)
+    -1e-4  0.43 mm, struts laid out    8.3e-04      1.7 m/s    shown: the same
+    -2e-5  0.35 mm, struts laid out    1.5e-02      1.6 m/s    shown: the same
+    +2e-5  0.31 mm, struts zero form   1.5e-04      3.1e-05    cause not shown
+    +1e-4  0.23 mm, struts zero form   1.5e-04      -          cause not shown
+    +1e-3  1.1 mm,  struts zero form   3.5e-05      2.7e-06    (in band)
 
 These poses have the line FOIL_CUTS_SURFACE and/or SHALLOW_PART (outside the linear model). So
 the twins of this module keep to poses where the shallowest wet ring corner of a foil is at least
@@ -44,6 +50,7 @@ import math
 
 import numpy as np
 import pytest
+import warp as wp
 from built_crafts import typed_minipoc, typed_tables
 from oracle import stored
 
@@ -55,9 +62,12 @@ from hydrosandbox.sim.simulator import (
     largest_span_m,
 )
 from hydrosandbox.solver.device import runtime
+from hydrosandbox.solver.device.arrays import device_layout, vec3s
 from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
+from hydrosandbox.solver.device.geometry import _poses as geometry_poses  # pyright: ignore[reportPrivateUsage]
 from hydrosandbox.solver.device.solve import ITERATIONS
 from hydrosandbox.solver.device.step import DeviceEngine, DeviceStepOutput
+from hydrosandbox.solver.device.surface import cut_arrays, cut_values, launch_cut, write_cut_plane
 from hydrosandbox.solver.drag_tables import strip_tables
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.lift_tables import strip_lift
@@ -67,6 +77,7 @@ from hydrosandbox.solver.reference.cut import (
     STRUT_CUTS_SURFACE,
     Cut,
     cut,
+    wet_geometry,
 )
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import FlowSettings
@@ -527,3 +538,157 @@ def test_a_march_that_crosses_the_plane_gives_the_residual_line(gpu):
     assert np.all(np.isfinite(device.part_wrench))
     assert lines
     assert device.residual.max() > RESIDUAL_BAND
+
+
+# 8. A state read back from its host form steps to the same bits (plan ruling P8).
+
+
+@pytest.mark.gpu
+def test_a_state_read_back_with_the_image_steps_to_the_same_bits(gpu):
+    engine = _engine()
+    state = engine.new_state()
+    for _ in range(3):
+        engine.step(state, _nu(), {}, pose=_ride())
+    arrays, record = engine.host_state(state)
+    assert record["preconditioner"]
+    assert arrays["preconditioner"].nbytes == 4 * len(_lay().ring_part) ** 2
+    back = engine.state_from_host(arrays, record)
+    assert back.preconditioner is not None and state.preconditioner is not None
+    assert back.preconditioner.tobytes() == state.preconditioner.tobytes()
+    # Another pose: a state that made its preconditioner again here would give other bits.
+    other = _s2_poses(40)[0][-1]
+    one = engine.step(state, _nu(), {}, pose=other)
+    two = engine.step(back, _nu(), {}, pose=other)
+    assert isinstance(one, DeviceStepOutput) and isinstance(two, DeviceStepOutput)
+    assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
+    assert one.strip_force_n.tobytes() == two.strip_force_n.tobytes()
+
+
+# 9. The cut kernels alone against `reference.cut`, on paths that the MiniPOC twins above do not
+# reach (review of task 5, I4): the root at node line 0 (the boat upside down), ruling R10 (a
+# raised floor), normals that change along the span, and the cut with the free wake.
+
+
+def _kernel_cut(pose: Pose, *, floor_m: np.ndarray | None = None,
+                normals: np.ndarray | None = None):
+    """`surface.launch_cut` alone at `pose` (zero angles), with the floor of R10 `floor_m` (P,)
+    and the rest normals `normals` (R, 3) when given. Gives the `CutArrays` and the packed
+    values (the flags of the parts, then the strip fractions)."""
+    lay, device = _lay(), _engine()._device  # pyright: ignore[reportPrivateUsage]
+    dl = device_layout(lay, device)
+    if normals is not None:
+        dl = dataclasses.replace(dl, normals=vec3s(normals.astype(np.float32), device))
+    made = cut_arrays(lay, dl, device)
+    if normals is not None:
+        made.normals64.assign(np.asarray(normals, dtype=np.float64))
+    if floor_m is not None:
+        made.part_floor.assign(np.asarray(floor_m, dtype=np.float64))
+    rotation, position = geometry_poses(lay, {})
+    write_cut_plane(made, rotation, position, pose)
+    out = wp.zeros(cut_values(dl), dtype=wp.float32, device=device)
+    launch_cut(made, out, 0, device)
+    return made, out.numpy().astype(np.float64)
+
+
+def _span_normals() -> np.ndarray:
+    """The rest normals of the layout, each ring of a strut turned about the body x axis by 0.05
+    rad times its strip index in the part: normals that change along the span."""
+    lay = _lay()
+    normals = np.array(lay.normals, dtype=np.float64)
+    for index, strut in enumerate(lay.strut_parts):
+        if not strut:
+            continue
+        rings = np.flatnonzero(lay.ring_part == index)
+        first = int(np.flatnonzero(lay.strip_part == index)[0])
+        angle = 0.05 * (lay.ring_strip[rings] - first)
+        y, z = normals[rings, 1].copy(), normals[rings, 2].copy()
+        normals[rings, 1] = y * np.cos(angle) - z * np.sin(angle)
+        normals[rings, 2] = y * np.sin(angle) + z * np.cos(angle)
+    return normals
+
+
+KERNEL_CASES = ("ride", "upside_down", "raised_floor", "span_normals")
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("case", KERNEL_CASES)
+def test_the_cut_kernels_alone_against_the_reference(gpu, case, monkeypatch):
+    import hydrosandbox.solver.reference.cut as reference_cut
+
+    lay = _lay()
+    rest = lay.geometry({})
+    pose, floor_m, normals = _ride(), None, None
+    if case == "upside_down":
+        # Roll pi: node line 0 (the strut tops) is the wet end, so the root is line 0.
+        pose = pose_of(-0.25, math.pi, 0.0)
+    elif case == "raised_floor":
+        monkeypatch.setattr(reference_cut, "WET_SPAN_FLOOR", 100.0)
+        floor_m = np.array([100.0 * float(np.min(lay.strip_width_m[lay.strip_part == p]))
+                            for p in range(len(lay.part_names))])
+    elif case == "span_normals":
+        normals = _span_normals()
+        rest = dataclasses.replace(rest, normals=normals)
+    made = cut(lay, rest, pose)
+    wet = wet_geometry(lay, rest, made)
+    device, out = _kernel_cut(pose, floor_m=floor_m, normals=normals)
+    if case == "upside_down":
+        assert any(span.root == 0 for span in made.spans), made.spans
+    if case == "raised_floor":
+        struts = [i for i, strut in enumerate(lay.strut_parts) if strut]
+        assert not made.spans and all(made.dry[lay.ring_part == i].all() for i in struts)
+    if case == "span_normals":
+        assert made.spans
+    parts = len(lay.part_names)
+    np.testing.assert_array_equal(device.dry.numpy() != 0, made.dry)
+    for name, want in (("corners", wet.corners), ("collocation", wet.collocation),
+                       ("seg_start", wet.seg_start), ("seg_end", wet.seg_end),
+                       ("te_nodes", wet.te_nodes), ("strip_point", wet.strip_point)):
+        found = getattr(device, name).numpy().astype(np.float64)
+        np.testing.assert_allclose(found, want, rtol=0.0, atol=1e-7, err_msg=name)
+    np.testing.assert_allclose(device.normals.numpy().astype(np.float64), wet.normals,
+                               rtol=0.0, atol=1e-6, err_msg="normals")
+    np.testing.assert_allclose(device.area_m2.numpy().astype(np.float64),
+                               lay.area_m2 * made.ring_wet, rtol=1e-6, atol=1e-12,
+                               err_msg="area")
+    np.testing.assert_allclose(device.strip_wet.numpy().astype(np.float64), made.strip_wet,
+                               rtol=0.0, atol=1e-6, err_msg="strip_wet")
+    np.testing.assert_allclose(out[parts:], made.strip_wet, rtol=0.0, atol=1e-6)
+    np.testing.assert_allclose(device.strip_width_m.numpy().astype(np.float64),
+                               lay.strip_width_m * made.strip_wet, rtol=1e-6, atol=1e-12)
+    flags = out[:parts].astype(np.int64)
+    for flag, names in ((1, made.foils_cut), (2, made.struts_cut), (4, made.shallow)):
+        assert [n for n, v in zip(lay.part_names, flags, strict=True) if v & flag] == list(names)
+
+
+FREE_STEPS = 20
+
+
+@functools.cache
+def _free_engine() -> DeviceEngine:
+    _, mesh, lay, _ = craft("minipoc")
+    return DeviceEngine(lay, dataclasses.replace(_settings(), free_wake_m=0.0),
+                        mesh.solve.speed_range_ms[0], mesh.solve.reference_speed_ms,
+                        runtime.start(None),
+                        straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
+
+
+@stored
+def _reference_free_march() -> MarchOutput:
+    nu = np.tile(_nu(), (FREE_STEPS, 1))
+    return march(_lay(), MarchInput(nu, tuple({} for _ in range(FREE_STEPS)), None,
+                                    poses=(_ride(),) * FREE_STEPS),
+                 dataclasses.replace(_settings(), free_wake_m=0.0))
+
+
+@pytest.mark.gpu
+def test_the_cut_with_the_free_wake_twin(gpu):
+    reference = _reference_free_march()
+    device = _free_engine().march(np.tile(_nu(), (FREE_STEPS, 1)), [{}] * FREE_STEPS,
+                                  poses=[_ride()] * FREE_STEPS)
+    assert len(device.time_s) == FREE_STEPS
+    force, moment = _errors(device.part_wrench, reference.part_wrench)
+    print(f"free wake march: force {force:.2e}, moment {moment:.2e}, largest residual "
+          f"{device.residual.max():.2e}")
+    assert without_device_lines(device.health) == reference.health
+    assert force <= RUN_BAND, force
+    assert moment <= RUN_BAND, moment
