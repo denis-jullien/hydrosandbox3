@@ -497,6 +497,51 @@ def test_strut_zero_form_twin(gpu):
     assert set(reference.cut.struts_cut) == {"front_strut_port", "front_strut_stbd"}
 
 
+INSIDE_M = 0.032
+"""`_root_pose(-INSIDE_M)`: the front struts laid out over a largest wet span of 37.7 mm, with the
+waterline in the root strip of each station (so the ring nodes of each station are on the line
+from the snapped root corner to the top ring node, `c = 1 - s` of rule 2 of `reference.cut`),
+and no `SHALLOW_PART` (the front foil collocation points deeper than 0.25 chord: the line is on
+up to about 26 mm, `probe_inside6.py`)."""
+INSIDE_STEPS = 8
+
+
+@stored
+def _reference_inside_march() -> MarchOutput:
+    nu = np.tile(_nu(0.0, PITCH), (INSIDE_STEPS, 1))
+    return march(_lay(), MarchInput(nu, tuple({} for _ in range(INSIDE_STEPS)), None,
+                                    poses=(_root_pose(-INSIDE_M),) * INSIDE_STEPS), _settings())
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("case", ["captive", "march_8_steps"])
+def test_the_ruled_layout_inside_the_model_twin(gpu, case):
+    # Fix round 4 of task 5: a twin of the layout of ruling (i) inside the linear model.
+    lay = _lay()
+    pose = _root_pose(-INSIDE_M)
+    made = cut(lay, lay.geometry({}), pose)
+    assert made.shallow == ()
+    for name in ("front_strut_port", "front_strut_stbd"):
+        part = lay.part_names.index(name)
+        (span,) = [span for span in made.spans if span.part == part]
+        eta = np.asarray(lay.lattice_of(part).eta)
+        after = span.root - 1 if span.root else 1
+        assert np.all((span.eta[len(eta) - 1 - span.root] - eta[after])
+                      * (eta[span.root] - eta[after]) > 0.0)
+    if case == "captive":
+        _check_captive(pose, _nu(0.0, PITCH), "ruled layout inside the model")
+        return
+    reference = _reference_inside_march()
+    device = _engine().march(np.tile(_nu(0.0, PITCH), (INSIDE_STEPS, 1)), [{}] * INSIDE_STEPS,
+                             poses=[pose] * INSIDE_STEPS)
+    force, moment = _errors(device.part_wrench, reference.part_wrench)
+    print(f"ruled layout inside the model, march: force {force:.2e}, moment {moment:.2e}, "
+          f"largest residual {device.residual.max():.2e}")
+    assert without_device_lines(device.health) == reference.health
+    assert force <= RUN_BAND, force
+    assert moment <= RUN_BAND, moment
+
+
 class _BandMiss(Exception):
     """The twin left `RUN_BAND` (the only failure that the strict xfail accepts)."""
 
@@ -631,7 +676,29 @@ def _span_normals() -> np.ndarray:
     return normals
 
 
-KERNEL_CASES = ("ride", "upside_down", "raised_floor", "span_normals")
+KERNEL_CASES = ("ride", "upside_down", "raised_floor", "span_normals", "level_window",
+                "level_switch")
+
+
+def _level_root_pose(window: bool) -> Pose:
+    """Level. `window`: the deepest panel node of the root line of the front port strut 5.0e-4 m
+    deep (a largest wet span of 0.53 mm from the grid nodes), with a snapped root corner above
+    the plane, so the strut takes the zero form (the root-line decision reads the snapped ring
+    nodes, rule 2 of `reference.cut`). Else: 1e-6 m below the switch of R3, laid out."""
+    lay = _lay()
+    part = lay.part_names.index(STRUT)
+    root = float(np.asarray(lay.lattice_of(part).nodes)[-1, :, 2].max())
+    if window:
+        return pose_of(root - 5.0e-4, 0.0, 0.0)
+    geometry = lay.geometry({})
+    deep, high = root - 0.05, root
+    for _ in range(80):
+        middle = 0.5 * (deep + high)
+        if part in [span.part for span in cut(lay, geometry, pose_of(middle, 0.0, 0.0)).spans]:
+            deep = middle
+        else:
+            high = middle
+    return pose_of(deep - 1e-6, 0.0, 0.0)
 
 
 @pytest.mark.gpu
@@ -652,6 +719,8 @@ def test_the_cut_kernels_alone_against_the_reference(gpu, case, monkeypatch):
     elif case == "span_normals":
         normals = _span_normals()
         rest = dataclasses.replace(rest, normals=normals)
+    elif case.startswith("level"):
+        pose = _level_root_pose(case == "level_window")
     made = cut(lay, rest, pose)
     wet = wet_geometry(lay, rest, made)
     device, out = _kernel_cut(pose, floor_m=floor_m, normals=normals)
@@ -662,6 +731,10 @@ def test_the_cut_kernels_alone_against_the_reference(gpu, case, monkeypatch):
         assert not made.spans and all(made.dry[lay.ring_part == i].all() for i in struts)
     if case == "span_normals":
         assert made.spans
+    if case.startswith("level"):
+        laid = lay.part_names.index(STRUT) in [span.part for span in made.spans]
+        assert laid == (case == "level_switch")
+        assert laid or made.dry[lay.ring_part == lay.part_names.index(STRUT)].all()
     parts = len(lay.part_names)
     np.testing.assert_array_equal(device.dry.numpy() != 0, made.dry)
     for name, want in (("corners", wet.corners), ("collocation", wet.collocation),

@@ -384,6 +384,13 @@ def cut_parts(
                     end_0 = 0
                 if i == n and d <= zero:
                     end_n = 0
+        # An end line is in the water only when its ring nodes are too (the root line as it is:
+        # at a junction the snapped nodes; rule 2 of `reference.cut`).
+        for j in range(nc + 1):
+            if plane_depth(plane, g, ring_node64(corners, first, n, nc, 0, j)) <= zero:
+                end_0 = 0
+            if plane_depth(plane, g, ring_node64(corners, first, n, nc, n, j)) <= zero:
+                end_n = 0
         if node_above != 0 and end_0 != end_n:
             if end_0 == 0:
                 root = n
@@ -489,6 +496,24 @@ def grid_corner(corners: wp.array2d(dtype=wp.vec3), first: int, n: int, nc: int,
 
 
 @wp.func
+def ring_node64(corners: wp.array2d(dtype=wp.vec3d), first: int, n: int, nc: int, i: int,
+                j: int) -> wp.vec3d:
+    """The rest ring node (i, j) of a part from its fp64 ring corners (`grid_corner` in fp64)."""
+    value = wp.vec3d()
+    if i < n:
+        if j < nc:
+            value = corners[first + i * nc + j, 0]
+        else:
+            value = corners[first + i * nc + nc - 1, 3]
+    else:
+        if j < nc:
+            value = corners[first + (n - 1) * nc + j, 1]
+        else:
+            value = corners[first + (n - 1) * nc + nc - 1, 2]
+    return value
+
+
+@wp.func
 def snap_term(nodes: wp.array(dtype=wp.vec3d), eta: wp.array(dtype=wp.float64),
               corners64: wp.array2d(dtype=wp.vec3d), new_eta: wp.array(dtype=wp.float64),
               first: int, base: int, line: int, n: int, nc: int, root: int, i: int, j: int,
@@ -505,17 +530,7 @@ def snap_term(nodes: wp.array(dtype=wp.vec3d), eta: wp.array(dtype=wp.float64),
         shift = here + wp.float64(0.25) * (nodes[base + root * w_ + j + 1] - here)  # pyright: ignore[reportOperatorIssue]
     else:
         shift = here + wp.float64(0.25) * (here - nodes[base + root * w_ + j - 1])  # pyright: ignore[reportOperatorIssue]
-    snapped = wp.vec3d()
-    if root < n:
-        if j < nc:
-            snapped = corners64[first + j, 0]
-        else:
-            snapped = corners64[first + nc - 1, 3]
-    else:
-        if j < nc:
-            snapped = corners64[first + (n - 1) * nc + j, 1]
-        else:
-            snapped = corners64[first + (n - 1) * nc + nc - 1, 2]
+    snapped = ring_node64(corners64, first, n, nc, root, j)
     after = root + 1
     if root == n:
         after = root - 1

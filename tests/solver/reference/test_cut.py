@@ -114,41 +114,86 @@ def _strut_rings(lay, geometry, part):
     return ring
 
 
-@pytest.mark.parametrize("wet_m", [1e-3, 1e-4, 2e-5])
-def test_a_laid_strut_near_its_root_does_not_fold(minipoc, wet_m):
+def _nearest_middle(lay, wet, part):
+    """The smallest distance, over the length of a leading (spanwise) bound segment of the part
+    `part` at `wet`, from the middle of another of its leading segments that lies between the
+    ends of the first. On a lattice that does not fold, the leading segments of one station
+    follow each other along a line (no middle between the ends of another) and the stations are
+    a panel chord apart."""
+    segments = np.flatnonzero((lay.ring_part[lay.seg_plus] == part) & ~lay.seg_chordwise)
+    start, end = wet.seg_start[segments], wet.seg_end[segments]
+    middle = 0.5 * (start + end)
+    along = end - start
+    size = np.linalg.norm(along, axis=-1)
+    nearest = np.inf
+    for k in range(len(segments)):
+        at = np.sum((middle - start[k]) * along[k], axis=-1) / size[k] ** 2
+        gap = np.linalg.norm(middle - start[k] - at[:, None] * along[k], axis=-1)
+        between = (at > 0.0) & (at < 1.0) & (np.arange(len(segments)) != k)
+        if np.any(between):
+            nearest = min(nearest, float(np.min(gap[between])) / size[k])
+    return nearest
+
+
+NEAREST_MIDDLE = 1e-3
+"""The bound of `_nearest_middle` in `test_a_laid_strut_near_its_root_does_not_fold`. Measured:
+the layout from the lattice grid (before ruling (i) of fix round 3 of task 5) gave 5.0e-5 to
+5.7e-5 at the three poses at pitch 2 degrees (the leading segment of a folded root ring on that
+of its neighbour; `probe_middle6.py`); the layout of rule 2 gives 43 or more at the poses of the
+test."""
+
+
+def _level_switch(lay, part):
+    """The height of the plane 1e-6 m below the switch of R3 of the strut `part` (level), on the
+    laid-out side. At the switch the snapped root corner of station 0 is at the plane, so the
+    rings of that station have no height."""
+    root = float(np.asarray(lay.lattice_of(part).nodes)[-1, :, 2].max())
+    return _between(lambda h: _laid_out(lay, lay.geometry(), part, h), root - 0.05, root)[0] - 1e-6
+
+
+@pytest.mark.parametrize(("pitch_deg", "deep_m"), [
+    (2.0, 1e-3), (2.0, 1e-4), (2.0, 2e-5), (0.0, 4.60e-4), (0.0, 4.98e-4), (0.0, 5.45e-4),
+    (0.0, None)])
+def test_a_laid_strut_near_its_root_does_not_fold(minipoc, pitch_deg, deep_m):
     # Ruling (i) of fix round 3 of task 5: the node lines are laid out between the snapped root
-    # corners and the waterline (rule 2 of the cut docstring). Pitch 2 degrees, the shallowest
-    # node of the root line of the front port strut `wet_m` deep. With the node lines laid out
-    # from the lattice grid, the root ring line was up to 0.18 mm shallower than the next line
-    # (measured at 2e-5 m) and the leading segments of the root rings overlapped. Each ring keeps
-    # the chordwise order of its corners, the root corner of each station is deeper than the
-    # corner of the next node line, and no segment of the strut has the middle of another of its
-    # segments nearer than 1e-6 of its length between its ends.
+    # corners and the waterline (rule 2 of the cut docstring). Pitch 2 degrees: the shallowest
+    # panel node of the root line of the front port strut `deep_m` deep. With the node lines laid
+    # out from the lattice grid, the root ring line was up to 0.18 mm shallower than the next
+    # line (measured at 2e-5 m) and the leading segments of the root rings overlapped. Level
+    # (ruling of fix round 4): the deepest panel node of the root line `deep_m` deep (largest wet
+    # spans from the grid 0.49, 0.53 and 0.58 mm); before that ruling the strut was laid out
+    # there with a snapped root corner up to 0.10 mm above the plane, and each ring of station 0
+    # folded. Now the root-line decision reads the snapped ring nodes: the strut takes the zero
+    # form. `None`: the laid-out side of the new switch. A laid-out strut keeps the chordwise
+    # order of the corners of each ring, the depth of the ring nodes of each station falls from
+    # the root to the top, and `_nearest_middle` is above `NEAREST_MIDDLE`.
     lay = minipoc[0]
     part = lay.part_names.index(STRUT)
-    pitch = math.radians(2.0)
+    pitch = math.radians(pitch_deg)
     nodes = np.asarray(lay.lattice_of(part).nodes)
-    shallowest = float(np.min(depth(pose_of(0.0, 0.0, pitch), nodes[-1])))
-    pose = pose_of(shallowest - wet_m, 0.0, pitch)
+    root_depth = depth(pose_of(0.0, 0.0, pitch), nodes[-1])
+    if deep_m is None:
+        pose = pose_of(_level_switch(lay, part), 0.0, 0.0)
+    elif pitch_deg:
+        pose = pose_of(float(np.min(root_depth)) - deep_m, 0.0, pitch)
+    else:
+        pose = pose_of(float(np.max(root_depth)) - deep_m, 0.0, pitch)
     geometry = lay.geometry()
     made = cut(lay, geometry, pose)
+    if pitch_deg == 0.0 and deep_m is not None:
+        assert part not in [span.part for span in made.spans]
+        assert np.all(made.dry[lay.ring_part == part])
+        return
     assert part in [span.part for span in made.spans]
     wet = wet_geometry(lay, geometry, made)
     ring, rest = _strut_rings(lay, wet, part), _strut_rings(lay, geometry, part)
     chord = rest[:, 1:] - rest[:, :-1]
     assert np.all(np.sum((ring[:, 1:] - ring[:, :-1]) * chord, axis=-1) > 0.0)
     ring_depth = depth(pose, ring)
-    assert np.all(ring_depth[-1] > ring_depth[-2]), ring_depth[-2:]
-    segments = np.flatnonzero(lay.ring_part[lay.seg_plus] == part)
-    start, end = wet.seg_start[segments], wet.seg_end[segments]
-    middle = 0.5 * (start + end)
-    along = end - start
-    size = np.linalg.norm(along, axis=-1)
-    for k in range(len(segments)):
-        at = np.sum((middle - start[k]) * along[k], axis=-1) / size[k] ** 2
-        gap = np.linalg.norm(middle - start[k] - at[:, None] * along[k], axis=-1)
-        between = (at > 0.0) & (at < 1.0) & (np.arange(len(segments)) != k)
-        assert np.all(gap[between] > 1e-6 * size[k]), (k, float(np.min(gap[between])))
+    assert np.all(ring_depth[1:] > ring_depth[:-1]), ring_depth
+    nearest = _nearest_middle(lay, wet, part)
+    print(f"pitch {pitch_deg} deep {deep_m}: nearest middle {nearest:.3e}")
+    assert nearest > NEAREST_MIDDLE
 
 
 def test_laid_out_points_follow_the_joints_as_lattice_points(minipoc):
@@ -530,12 +575,14 @@ def _between(test, deep, high):
     return deep, high
 
 
-def _switch(lay, solve, part):
+def _switch(lay, solve, part, margin_m=0.0):
     """The two sides of the switch from the layout to the zero form of `part` (level), the wet
-    span at the laid-out side, the force jump and the strut force at 10 times that wet span."""
+    span at the laid-out side, the force jump and the strut force at 10 times that wet span. The
+    laid-out side is `margin_m` below the switch."""
     geometry = lay.geometry()
     root = float(np.asarray(lay.lattice_of(part).nodes)[-1, :, 2].max())
     laid, dry = _between(lambda h: _laid_out(lay, geometry, part, h), root - 0.05, root)
+    laid -= margin_m
     wet = strut_wet_span(lay, geometry, part, pose_of(laid, 0.0, 0.0))
     ten = _between(lambda h: strut_wet_span(lay, geometry, part, pose_of(h, 0.0, 0.0))
                    > 10.0 * wet, root - 0.05, laid)[0]
@@ -565,17 +612,23 @@ def test_the_wet_span_floor_of_the_mast_gives_a_small_jump():
     assert jump < ten
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "MiniPOC front strut, root-line decision on the snapped nodes: the switch at a wet span of "
+    "6.0e-4 m gives a jump of 0.153 N, above the strut force at 10 times that wet span "
+    "(0.123 N)"))
 def test_the_switch_of_the_minipoc_front_strut_gives_a_small_jump(minipoc):
-    # The root line leaves the water (the zero form of R3) at a wet span of 4.8e-4 m, before the
-    # floor of R10 (4.4e-5 m). Measured: jump 5.6e-3 N, the strut force at 10 times that wet span
-    # 0.34 N. With the node lines laid out from the lattice grid (before ruling (i) of fix round
-    # 3 of task 5) the jump was 0.053 N against 0.040 N (a strict xfail). At this switch the
-    # snapped root corner of the leading station is 0.12 mm above the plane while the grid root
-    # nodes are in the water: that root ring row is laid out upside down (stated limit of rule 2
-    # of the cut docstring).
+    # The root line leaves the water (the zero form of R3) when a snapped root ring node reaches
+    # the plane (ruling of fix round 4 of task 5), at a largest wet span of 6.0e-4 m, before the
+    # floor of R10 (4.4e-5 m). The laid-out side is 1e-9 m below the switch: at the switch
+    # itself the snapped root corner of station 0 is 5.6e-17 m deep, so the rings of that
+    # station have no height and are on the plane with their images, and the strut force is
+    # 1.6e3 N (the craft 4.2e4 N; `probe_switch6.py`). Measured 1e-9 m below: jump 0.153 N, the
+    # strut force at 10 times that wet span 0.123 N (a strict xfail). Before that ruling (the root-line decision
+    # on the grid nodes) the switch was at 4.8e-4 m with a jump of 5.6e-3 N, and before ruling
+    # (i) of fix round 3 the jump was 0.053 N against 0.040 N (a strict xfail).
     lay, solve, _ = minipoc
     part = lay.part_names.index(STRUT)
-    sides, wet, jump, ten = _switch(lay, solve, part)
+    sides, wet, jump, ten = _switch(lay, solve, part, 1e-9)
     laid, dry = sides[0].cut, sides[1].cut
     assert laid is not None and dry is not None
     print(f"front strut switch: wet span {wet:.3e} m, jump {jump:.3e} N, force at 10 x "

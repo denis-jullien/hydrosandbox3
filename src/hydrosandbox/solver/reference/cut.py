@@ -22,7 +22,10 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
    put the root-strip collocation of the MiniPOC front strut 7.6e-4 m off). No source
    (geometry). Cost if wrong: none for a rigid part; a part that bends between its corners is
    not modelled. An end line
-   is in the water when each of its panel nodes has depth > 0. With a panel node above the
+   is in the water when each of its panel nodes and each of its ring nodes (the root line as it
+   is: at a junction these are the snapped nodes) has depth > 0 (ruling of fix round 4 of task
+   5: the root-line decision reads the snapped corners, so no root ring node of a laid-out strut
+   is above the plane). With a panel node above the
    plane and one end line in the water (the root; at a strut-foil junction it is the junction
    end; no source for the choice of the root, cost if wrong: a strut laid out from the wrong
    end), the strut gets the wetted-span layout (SOURCE `walree1999`, the wetted length varies
@@ -60,15 +63,12 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
      1.22 mm (collocation points) against the layout from the lattice grid, and the strut force
      changes (0.104 against 0.104 N at a wet span of about 10 mm, 0.41 against 0.080 N at 3 mm,
      0.017 against 2.2 N at 1 mm, where the layout from the grid folded the root ring row).
-     Between wet spans of about 5.5 and 3.5 mm the strut force Fz goes smoothly from -0.42 to
-     +0.48 N (the grid layout: -0.03 to -0.06 N): the moved collocation point of the root strip
-     is then 0.05 to 0.06 mm from a bound segment of the front foil at the junction (0.44 to
-     0.51 mm with the grid layout). At the ride pose of the device twins the strut force changes
-     by 4.6e-3 N of 17.8 N. A
-     stated limit: with a snapped root corner above the plane and the root panel nodes in the
-     water, the root ring row of that station is laid out upside down (level MiniPOC front
-     struts: a largest wet span from 0.48 mm, the switch of R3, to about 0.6 mm, the corner up
-     to 0.12 mm above the plane; none at pitch 2 degrees and on the rudders).
+     With the shallowest root panel node 7 to 2 mm deep (pitch 2 degrees), the strut force |F|
+     is 0.13 to 0.41 N (the grid layout: 0.021 to 0.100 N); from 5.5 to 3.5 mm Fz goes smoothly
+     from -0.42 to +0.48 N (the grid layout: -0.03 to -0.06 N): the moved collocation point of
+     the root strip is then 0.05 to 0.06 mm from a bound segment of the front foil at the
+     junction (0.44 to 0.51 mm with the grid layout). At the ride pose of the device twins the strut force changes
+     by 4.6e-3 N of 17.8 N.
    - The normal of a new ring: the uncut normals of the rings of its chordwise row (the normals
      of the mean surface, `lattice`), linear in `eta` between the middles of two strips (the
      same value beyond the middle of an end strip), at the `eta'` of its collocation point, made
@@ -88,7 +88,11 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
    when a ring is dry (the text has no source). When the plane reaches the root line, the strut
    goes from the layout to the zero form (each ring dry): the force jumps. No source; cost if
    wrong: a jump of the strut force at the root line (on the kitefoil mast 3.3e-4 N at a wet
-   span of 0.1 mm; on the MiniPOC the front foil is then at the plane, rule 8). A strut with each
+   span of 0.1 mm; on the MiniPOC the front foil is then at the plane, rule 8; level MiniPOC
+   front strut: 0.153 N at a largest wet span of 6.0e-4 m, measured 1e-9 m below the switch).
+   Exactly at the switch a snapped root ring node can be within round-off of the plane (5.6e-17
+   m on the MiniPOC front strut): the rings of that station have no height and lie on the plane
+   with their images, and the strut force is 1.6e3 N (a stated limit, no guard). A strut with each
    panel node in the water is not cut, also when a corner of its last ring (a quarter panel
    behind the trailing edge) is above the plane (no source; cost if wrong: that corner is the
    start of the wake, not a lifting surface).
@@ -310,6 +314,14 @@ def _span(
     return eta[root] + (eta[:, None] - eta[root]) * ratio[None, :], wet
 
 
+def _wet_ends(ring_depth: NDArray[np.float64], node_depth: NDArray[np.float64]) -> list[bool]:
+    """For each end line (0, then n_span) of a strut: True when each of its ring nodes and each of
+    its panel nodes has depth > 0 (rule 2 of the module docstring), from the depths
+    (n_span + 1, n_chord + 1) of the ring nodes and of the panel nodes."""
+    return [bool(np.all(ring_depth[line] > 0.0) and np.all(node_depth[line] > 0.0))
+            for line in (0, len(node_depth) - 1)]
+
+
 def strut_wet_span(layout: Layout, geometry: Geometry, index: int, pose: Pose) -> float:
     """The largest wet span over the chordwise stations of the strut `layout.part_names[index]`
     at `geometry` and `pose`, m (rule 9 of the module docstring): the length along each station
@@ -317,9 +329,9 @@ def strut_wet_span(layout: Layout, geometry: Geometry, index: int, pose: Pose) -
     when both are; the whole length of the longest station when no panel node is above the
     plane."""
     part = _part(layout, index)
-    nodes = _grids(layout, geometry, index, part)[1]
+    ring, nodes = _grids(layout, geometry, index, part)
     node_depth = depth(pose, nodes)
-    ends = [bool(np.all(node_depth[line] > 0.0)) for line in (0, part.n_span)]
+    ends = _wet_ends(depth(pose, ring), node_depth)
     if ends[0] == ends[1]:
         return 0.0
     root = 0 if ends[0] else part.n_span
@@ -472,11 +484,11 @@ def cut(layout: Layout, geometry: Geometry, pose: Pose) -> Cut:
             continue
         above = np.any(part_depth < 0.0, axis=1)
         if strut:
-            nodes = _grids(layout, geometry, index, part)[1]
+            ring, nodes = _grids(layout, geometry, index, part)
             node_depth = depth(pose, nodes)
             if not np.any(node_depth < 0.0):
                 continue
-            ends = [bool(np.all(node_depth[line] > 0.0)) for line in (0, part.n_span)]
+            ends = _wet_ends(depth(pose, ring), node_depth)
             if ends[0] != ends[1]:
                 root = 0 if ends[0] else part.n_span
                 eta, wet = _span(np.asarray(layout.lattice_of(index).eta), nodes, node_depth,

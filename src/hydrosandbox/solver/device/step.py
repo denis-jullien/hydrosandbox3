@@ -73,7 +73,8 @@ gives the lines `FOIL_CUTS_SURFACE`, `STRUT_CUTS_SURFACE` and `SHALLOW_PART` of
 (`DeviceStepOutput.strip_wet`). A step never refuses a pose.
 
 The preconditioner of the solve with the image (plan ruling P8 of stage 5): the first `start`
-of a state with no preconditioner (a new state, or a state made from a host form) makes
+of a state with no preconditioner (a new state, or a state made from a host form that has
+none; a host form keeps the preconditioner of its state) makes
 `solve.group_inverse` at the angles and the pose of that step (with the image and the cut), on
 the host in fp64; the state keeps it (`DeviceState.preconditioner`, a copy keeps the same one)
 and the engine puts it in the solver when the step of another state ran last. A stated limit
@@ -1194,9 +1195,9 @@ class DeviceEngine:
         the launches of steps 1 to 4 run, the engine reads the steady matrix (with the cut, the
         image and the dry rows), inverts it on the host in fp64 and puts it in the captive
         solver, then the rest runs. No cache: the bits of a case do not depend on the cases
-        before it. A matrix that `numpy.linalg.inv` refuses (singular) or that is not finite
-        gives the identity (no preconditioner; no source: the residual line then says how far
-        the solve is)."""
+        before it. A matrix that `numpy.linalg.inv` refuses (singular) or that is not finite,
+        or whose inverse is not finite after the cast to fp32, gives the identity (no
+        preconditioner; no source: the residual line then says how far the solve is)."""
         self._no_pending("captive")
         surface = self._surface_values(pose, "DeviceEngine.captive")
         values = np.asarray(nu, dtype=np.float64)
