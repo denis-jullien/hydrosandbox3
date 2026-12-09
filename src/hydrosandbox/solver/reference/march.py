@@ -29,7 +29,7 @@ from hydrosandbox.solver.reference.step import (
     StepInput,
     step,
 )
-from hydrosandbox.solver.reference.waves import WAVE_PREFIX
+from hydrosandbox.solver.reference.waves import line_kind, run_line
 from hydrosandbox.solver.surface import Pose
 
 
@@ -134,42 +134,51 @@ def _checked(inputs: MarchInput, site: str) -> NDArray[np.float64]:
 
 @dataclass
 class _Run:
-    """A run of consecutive steps with the same line of the wave part (`_stopped_ranges`)."""
+    """A run of consecutive steps with a line of the wave part of one kind (`_stopped_ranges`):
+    the first and the last step, the kind and the largest count of one step (`waves.line_kind`).
+    """
 
     first: int
     last: int
-    text: str
+    kind: str
+    count: int | None
 
     def line(self) -> str:
-        steps = (f"step {self.first}" if self.first == self.last
-                 else f"steps {self.first} to {self.last}")
-        return f"{steps}: {self.text}"
+        steps = self.last - self.first + 1
+        return f"{_steps(self.first, self.last)}: {run_line(self.kind, self.count, steps)}"
 
 
 def _stopped_ranges(health: list[tuple[int, str]]) -> tuple[str, ...]:
     """The health lines of `(step, text)` pairs in step order. Consecutive steps with the text
     `NO_FORWARD_MOTION` (with no other line between them) give one line: `"steps <first> to
-    <last>: ..."`. Consecutive steps with the same line of the wave part (a text that starts
-    with `waves.WAVE_PREFIX`) give one line in the same form, at the place of its first step;
-    a line of the wave part does not stop a run of `NO_FORWARD_MOTION`. Another text gives
-    `"step <n>: <text>"`."""
+    <last>: ..."`. Consecutive steps with a line of the wave part of the same kind (the depth
+    floor, the clamped reads, the low speed: `waves.line_kind`) give one line in the same form,
+    at the place of its first step, with the largest count of one step (`waves.run_line`); a
+    line of the wave part does not stop a run of `NO_FORWARD_MOTION`. Another text gives `"step
+    <n>: <text>"`."""
     lines: list[str | _Run] = []
     run: list[int] = []
     waves: dict[str, _Run] = {}
 
     def close() -> None:
         if run:
-            lines.append(_Run(run[0], run[-1], NO_FORWARD_MOTION).line())
+            lines.append(f"{_steps(run[0], run[-1])}: {NO_FORWARD_MOTION}")
             run.clear()
 
     for number, text in health:
-        if text.startswith(WAVE_PREFIX):
-            open_run = waves.get(text)
+        wave = line_kind(text)
+        if wave is not None:
+            if run and number > run[-1] + 1:
+                close()                                    # the run stopped before this step
+            kind, count = wave
+            open_run = waves.get(kind)
             if open_run is not None and number == open_run.last + 1:
                 open_run.last = number
+                if count is not None and open_run.count is not None:
+                    open_run.count = max(open_run.count, count)
             else:
-                waves[text] = _Run(number, number, text)
-                lines.append(waves[text])
+                waves[kind] = _Run(number, number, kind, count)
+                lines.append(waves[kind])
             continue
         if text == NO_FORWARD_MOTION and (not run or number == run[-1] + 1):
             run.append(number)
@@ -181,6 +190,10 @@ def _stopped_ranges(health: list[tuple[int, str]]) -> tuple[str, ...]:
             lines.append(f"step {number}: {text}")
     close()
     return tuple(item.line() if isinstance(item, _Run) else item for item in lines)
+
+
+def _steps(first: int, last: int) -> str:
+    return f"step {first}" if first == last else f"steps {first} to {last}"
 
 
 def march(

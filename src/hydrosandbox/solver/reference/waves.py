@@ -65,12 +65,12 @@ from hydrosandbox.solver.surface import Pose, depth
 from hydrosandbox.solver.wave_table import DEPTH_FLOOR_M, G_MS2, WaveGrid, WaveTable
 
 __all__ = ["WAVE_CLAMPED", "WAVE_FLOOR", "WAVE_LOW_SPEED", "WAVE_PREFIX", "WAVE_UNSTEADY",
-           "WaveSetup", "WaveSources", "min_speed_of", "wave_frame", "wave_lines", "wave_matrix",
-           "wave_sources", "wave_velocity"]
+           "WaveSetup", "WaveSources", "line_kind", "min_speed_of", "run_line", "wave_frame",
+           "wave_lines", "wave_matrix", "wave_sources", "wave_velocity"]
 
 WAVE_PREFIX = "wave part: "
 """The start of each health line of a step of the wave part. A march gives one line for a run of
-steps with the same line (`reference.march`)."""
+consecutive steps with a line of the same kind (`line_kind`, `run_line`, `reference.march`)."""
 
 WAVE_FLOOR = (WAVE_PREFIX + "{count} sources or receivers above the depth floor of 1 mm took the "
               "floor (morch1992 §2.5)")
@@ -276,6 +276,29 @@ def wave_lines(sources: WaveSources, counts: MutableMapping[str, int], low: str 
     if counts.get("clamped", 0):
         lines.append(WAVE_CLAMPED.format(count=counts["clamped"]))
     return tuple(lines)
+
+
+def line_kind(text: str) -> tuple[str, int | None] | None:
+    """The kind and the count of a health line of the wave part, or None for another text. The
+    kind of `WAVE_FLOOR` and `WAVE_CLAMPED` is the text after the count (the count is the first
+    word after `WAVE_PREFIX`); the kind of `WAVE_LOW_SPEED` is its text, with no count."""
+    if not text.startswith(WAVE_PREFIX):
+        return None
+    rest = text[len(WAVE_PREFIX):]
+    head, _, tail = rest.partition(" ")
+    if head.isdigit():
+        return tail, int(head)
+    return rest, None
+
+
+def run_line(kind: str, count: int | None, steps: int) -> str:
+    """The line (without the step numbers) of a run of `steps` consecutive steps with a line of
+    the wave part of the kind `kind` (`line_kind`). `count`: the largest count of one step of
+    the run, given as `"up to <count>"` for a run of more than one step; None for a line with no
+    count."""
+    if count is None:
+        return WAVE_PREFIX + kind
+    return f"{WAVE_PREFIX}{'' if steps == 1 else 'up to '}{count} {kind}"
 
 
 def min_speed_of(layout: Layout, grid: WaveGrid) -> float:

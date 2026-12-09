@@ -21,9 +21,10 @@ and in the flow id):
   the table (`wave_table.stored_key` of the file of `wave_table`, or of
   `wave_table.DEFAULT_FILE` when it is None) in place of the path (plan ruling P3, carry C3):
   two paths to one table give one id, and a result of one table never stands for a result of
-  another. The key is read when the id is first asked (the id is kept); with no table file the
-  id holds the text `"no table at <path>"` (the build then stops with
-  `wave_table.MissingWaveTable`). With `"none"` and `"image"` the table is not read and the
+  another. The key is read when the id is first asked (the id and `Solve.wave_table_key` are
+  kept); with no table file the id holds the text `"no table at <path>"` (the build then stops
+  with `wave_table.MissingWaveTable`). A build whose table has another key than the kept one is
+  refused (`simulator.wave_setup`). With `"none"` and `"image"` the table is not read and the
   path text stays in the id as given.
 - `viscous_id`: the digest of each table, `transition`, `viscosity_m2s`, and with tables `lift`
   and `lift_passes` (always in the id, also at their defaults). With no tables
@@ -186,8 +187,9 @@ LIFT_MODES = ("lattice", "factors", "coupled")
 
 _VISCOUS_FIELDS = ("tables", "transition", "viscosity_m2s", *LIFT_FIELDS)
 """The fields of the document of a `Solve` in each of its three ids."""
-_KEPT_IDS = ("mesh_id", "flow_id", "viscous_id")
-"""The three ids that a `Solve` keeps after their first ask (`functools.cached_property`)."""
+_KEPT_IDS = ("mesh_id", "flow_id", "viscous_id", "wave_table_key")
+"""The three ids and the wave table key that a `Solve` keeps after their first ask
+(`functools.cached_property`)."""
 
 
 def check_wake_core(owner: str, value: object, site: str) -> float:
@@ -757,15 +759,20 @@ class Solve:
         optional = (*SAMPLING_FIELDS, *SURFACE_FIELDS)
         given = {name: doc[name] for name in wanted if name in doc or name not in optional}
         if layer == "flow" and self.free_surface == "wave":
-            given["wave_table"] = self._wave_table_key()
+            given["wave_table"] = self.wave_table_key
         if layer == "viscous" and self.tables is not None:
             given["lift_setting"] = [self.lift, self.lift_passes]
         if layer == "viscous" and self.tables == KEPT:
             given["table_maker_version"] = TABLE_MAKER_VERSION
         return identity({"type": "Solve", "layer": layer, **given})
 
-    def _wave_table_key(self) -> str:
-        """The key of the wave table of this solve for the flow id (module docstring)."""
+    @cached_property
+    def wave_table_key(self) -> str:
+        """The key of the wave table of this solve that the flow id holds with
+        `free_surface="wave"` (module docstring), or `"no table at <path>"`. Kept after the first
+        ask, as the flow id: `hs.build` checks it against the key of the table that it loads
+        (`simulator.wave_setup`), so a solve whose id was made with another table, or with no
+        table, does not run."""
         from pathlib import Path
 
         # Imported here: the solver layer imports this module (`solver.surface`).

@@ -26,7 +26,9 @@ from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference import waves
 from hydrosandbox.solver.reference.cut import cut, wet_geometry
 from hydrosandbox.solver.reference.loads import segment_middles
+from hydrosandbox.solver.reference.march import MarchInput, _stopped_ranges, march
 from hydrosandbox.solver.reference.step import (
+    NO_FORWARD_MOTION,
     FlowSettings,
     FlowState,
     StepInput,
@@ -336,6 +338,57 @@ def test_depth_floor_counts_and_is_finite():
     assert re.search(r"\b(\d+) sources or receivers", floor[0])
 
 
+def test_wave_lines_of_one_kind_give_one_line_for_a_run():
+    # Fix round 1: the count is in the text; the run is by kind, with the largest count. A line
+    # of the wave part does not stop a run of NO_FORWARD_MOTION.
+    floor = waves.WAVE_FLOOR.format
+    clamped = waves.WAVE_CLAMPED.format
+    low = waves.WAVE_LOW_SPEED.format(speed=2.0)
+    health = [(3, floor(count=4)), (3, low), (3, NO_FORWARD_MOTION),
+              (4, floor(count=9)), (4, clamped(count=2)), (4, low), (4, NO_FORWARD_MOTION),
+              (5, floor(count=6)), (5, low), (5, NO_FORWARD_MOTION),
+              (7, floor(count=1)), (7, "other line")]
+    assert _stopped_ranges(health) == (
+        "steps 3 to 5: " + waves.run_line(*_kind(floor(count=9)), 3),
+        "steps 3 to 5: " + low,
+        "step 4: " + clamped(count=2),
+        "steps 3 to 5: " + NO_FORWARD_MOTION,
+        "step 7: " + floor(count=1),
+        "step 7: other line",
+    )
+    assert "up to 9 sources" in waves.run_line(*_kind(floor(count=9)), 3)
+
+
+def _kind(text: str) -> tuple[str, int | None]:
+    found = waves.line_kind(text)
+    assert found is not None
+    return found
+
+
+def test_a_march_with_a_moving_floor_count_gives_one_line(monkeypatch):
+    # The wing pitched 0.03 rad rises 0.3 mm in each of 5 steps from 0.1 mm deep: the count of
+    # points above the depth floor changes in each step of the run; the march gives one line.
+    _, _, lay, _ = _wing(4)
+    pitch = 0.03
+    poses = tuple(pose_of(_height(1e-4 + 3e-4 * k), 0.0, pitch) for k in range(5))
+    texts: list[tuple[str, ...]] = []
+    real = waves.wave_lines
+
+    def spy(*args, **kwargs):
+        texts.append(real(*args, **kwargs))
+        return texts[-1]
+
+    monkeypatch.setattr(sys.modules["hydrosandbox.solver.reference.step"], "wave_lines", spy)
+    out = march(lay, MarchInput(np.array([_nu(pitch=pitch)] * 5), ({},) * 5, None, poses),
+                _wave_settings())
+    counts = [count for lines in texts for _, count in map(_kind, lines)
+              if "floor" in lines[0] and count is not None]
+    assert len(counts) >= 3 and len(set(counts)) >= 2     # the count moves in the run
+    wave = [line for line in out.health if waves.WAVE_PREFIX in line]
+    assert wave == [f"steps 0 to {len(counts) - 1}: "
+                    + waves.run_line(_kind(texts[0][0])[0], max(counts), len(counts))]
+
+
 # 4. The build: the table, the identity, the refusal on Warp
 
 
@@ -387,6 +440,30 @@ def test_wave_identity_takes_the_table_key_not_the_path(tmp_path):
     with other.open("wb") as handle:
         np.savez(handle, **entries)
     assert solve.with_(free_surface="wave", wave_table=str(other)).flow_id != wave.flow_id
+
+
+def test_a_solve_whose_id_has_another_table_key_is_refused(tmp_path, monkeypatch):
+    # The flow id keeps the key of its first ask. A solve whose id was made with no table, or
+    # with another table at its path, does not build: its results would carry a wrong id.
+    craft, mesh, _, solve = _wing(4)
+    monkeypatch.setattr(wave_table, "DEFAULT_FILE", tmp_path / "not_built_yet.npz")
+    early = solve.with_(free_surface="wave")
+    assert early.flow_id and early.wave_table_key.startswith("no table at")
+    monkeypatch.setattr(wave_table, "DEFAULT_FILE", COARSE_TABLE)
+    with pytest.raises(InvalidDefinition, match="make the solve again"):
+        hs.build(craft, mesh, early)
+    hs.build(craft, mesh, early.with_())                      # a new solve reads the table
+    path = tmp_path / "table.npz"
+    with np.load(COARSE_TABLE, allow_pickle=False) as data:
+        entries = {name: data[name] for name in data.files}
+    entries["key"] = np.array("0" * 64)
+    with path.open("wb") as handle:
+        np.savez(handle, **entries)
+    changed = solve.with_(free_surface="wave", wave_table=str(path))
+    assert changed.flow_id
+    path.write_bytes(COARSE_TABLE.read_bytes())               # the table is built again
+    with pytest.raises(InvalidDefinition, match="wave table key"):
+        hs.build(craft, mesh, changed)
 
 
 def test_wave_is_refused_on_warp_until_task_11():

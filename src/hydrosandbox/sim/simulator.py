@@ -484,7 +484,10 @@ def wave_setup(lay: Layout, solve: Solve) -> WaveSetup | None:
     when it is None, and the lowest speed of k0, `solve.wave_min_speed_ms` or
     `waves.min_speed_of` the layout. No table file, or a table of another kernel or grid:
     `wave_table.MissingWaveTable` with the command that builds it, at build (never in a
-    step)."""
+    step). A table whose key is not the key in the flow id of the solve
+    (`Solve.wave_table_key`, kept from the first ask of the id: then the table was missing or
+    another file) is refused (`InvalidDefinition`, owner `build`, field `wave_table`): the
+    results would carry the id of another table."""
     if solve.free_surface != "wave":
         return None
     from pathlib import Path
@@ -493,6 +496,14 @@ def wave_setup(lay: Layout, solve: Solve) -> WaveSetup | None:
 
     path = wave_table.DEFAULT_FILE if solve.wave_table is None else Path(solve.wave_table)
     table = wave_table.load(path)
+    if solve.wave_table_key != table.key:
+        raise refused(
+            "build",
+            f"the flow id of the solve holds the wave table key {solve.wave_table_key[:24]!r}, "
+            f"but the table at {path} has the key {table.key[:12]}...: the id was made before "
+            "the table was built or changed; make the solve again (`solve.with_()`) so that its "
+            "flow id reads the present table",
+            solve.declared_at, field="wave_table", value=str(path))
     low = solve.wave_min_speed_ms
     return WaveSetup(table, min_speed_of(lay, table.grid) if low is None else float(low))
 
