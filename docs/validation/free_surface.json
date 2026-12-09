@@ -304,7 +304,403 @@
   },
   "b2": {
    "image 3 m/s": {
-    "error": "TrimFailed: trim failed: the solved rows are not within their tolerance after 8 points. Last values {'speed': 3.0, 'flap_port_cmd': 0.0, 'yaw_port_cmd': 0.0, 'height': 0.15, 'pitch': 1.045636123446133, 'rake_port_cmd': -0.5733319447393033, 'prop_port_cmd': 70.01413563458449}; rows {'force_x': 124.50509201231421, 'force_y': -5.466863512992859e-07, 'force_z': 121.6535291826237, 'moment_x': 0.0012893"
+    "data": {
+     "reason": "the solved rows are not within their tolerance after 8 points",
+     "rows": {
+      "force_x": 124.505092012,
+      "force_y": -5.46686351299e-07,
+      "force_z": 121.653529183,
+      "moment_x": 0.00128933014839,
+      "moment_y": 23.7562626171,
+      "moment_z": -0.000752927598412
+     },
+     "tolerance": {
+      "force_x": 0.00544661341,
+      "force_y": 0.00544661341,
+      "force_z": 0.00544661341,
+      "moment_x": 0.00563417662046,
+      "moment_y": 0.00563417662046,
+      "moment_z": 0.00563417662046
+     },
+     "values": {
+      "flap_port_cmd": 0.0,
+      "height": 0.15,
+      "pitch": 1.04563612345,
+      "prop_port_cmd": 70.0141356346,
+      "rake_port_cmd": -0.573331944739,
+      "speed": 3.0,
+      "yaw_port_cmd": 0.0
+     }
+    },
+    "error": "TrimFailed: trim failed: the solved rows are not within their tolerance after 8 points. Last values {'speed': 3.0, 'flap_port_cmd': 0.0, 'yaw_port_cmd': 0.0, 'height': 0.15, 'pitch': 1.045636123446133, 'rake_port_cmd': -0.5733319447393033, 'prop_port_cmd': 70.01413563458449}; rows {'force_x': 124.50509201231421, 'force_y': -5.466863512992859e-07, 'force_z': 121.6535291826237, 'moment_x': 0.0012893301483943367, 'moment_y': 23.75626261711062, 'moment_z': -0.0007529275984120565}",
+    "iterates": [
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": 0.129099,
+        "shallowest_m": 0.129099
+       },
+       "elevator_stbd": {
+        "mean_m": 0.129099,
+        "shallowest_m": 0.129099
+       },
+       "front_foil": {
+        "mean_m": 0.13939,
+        "shallowest_m": 0.13939
+       }
+      },
+      "health": [
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 0,
+      "rows": {
+       "force_x": 12.3900902086,
+       "force_y": 0.0280474610627,
+       "force_z": 289.00867582,
+       "moment_x": 0.0849759397774,
+       "moment_y": -196.221810015,
+       "moment_z": 0.0219178494733
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 0.0,
+       "prop_port_cmd": 30.3333333333,
+       "rake_port_cmd": 0.0,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     },
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": 0.119814231257,
+        "shallowest_m": 0.118728673102
+       },
+       "elevator_stbd": {
+        "mean_m": 0.119814231257,
+        "shallowest_m": 0.118728673102
+       },
+       "front_foil": {
+        "mean_m": 0.0637202339105,
+        "shallowest_m": 0.0637202339105
+       }
+      },
+      "health": [
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 1,
+      "rows": {
+       "force_x": 10.0395031161,
+       "force_y": 0.0286974608898,
+       "force_z": 17.7495157973,
+       "moment_x": 0.157618139048,
+       "moment_y": -20.4762118099,
+       "moment_z": -0.0010645226175
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 0.0811537534276,
+       "prop_port_cmd": 35.5782640237,
+       "rake_port_cmd": 0.172550014204,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     },
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": 0.117002755359,
+        "shallowest_m": 0.115625301791
+       },
+       "elevator_stbd": {
+        "mean_m": 0.117002755359,
+        "shallowest_m": 0.115625301791
+       },
+       "front_foil": {
+        "mean_m": 0.0430469046622,
+        "shallowest_m": 0.0430469046622
+       }
+      },
+      "health": [
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 2,
+      "rows": {
+       "force_x": 0.19529443365,
+       "force_y": 0.0259748101234,
+       "force_z": 9.45865410544,
+       "moment_x": 0.157776672117,
+       "moment_y": -8.83385181764,
+       "moment_z": -0.00811732633331
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 0.103044428428,
+       "prop_port_cmd": 33.7494995795,
+       "rake_port_cmd": 0.143457056444,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     },
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": 0.112957570507,
+        "shallowest_m": 0.111182650492
+       },
+       "elevator_stbd": {
+        "mean_m": 0.112957570507,
+        "shallowest_m": 0.111182650492
+       },
+       "front_foil": {
+        "mean_m": 0.014671698808,
+        "shallowest_m": 0.014671698808
+       }
+      },
+      "health": [
+       "front_foil is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 3,
+      "rows": {
+       "force_x": -2.50055626033,
+       "force_y": 0.0341597795486,
+       "force_z": 38.214191462,
+       "moment_x": 0.135738608197,
+       "moment_y": -37.8251673392,
+       "moment_z": -0.00283987633821
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 0.132934393072,
+       "prop_port_cmd": 34.3251349989,
+       "rake_port_cmd": 0.129661097397,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     },
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": 0.114570331585,
+        "shallowest_m": 0.112950936844
+       },
+       "elevator_stbd": {
+        "mean_m": 0.114570331585,
+        "shallowest_m": 0.112950936844
+       },
+       "front_foil": {
+        "mean_m": 0.0258056952248,
+        "shallowest_m": 0.0258056952248
+       }
+      },
+      "health": [
+       "front_foil is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 4,
+      "rows": {
+       "force_x": -1.56411920965,
+       "force_y": 0.0296298861504,
+       "force_z": 14.976739898,
+       "moment_x": 0.148280165283,
+       "moment_y": -14.9764405393,
+       "moment_z": -0.00738247395396
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 0.121225969324,
+       "prop_port_cmd": 33.8766024672,
+       "rake_port_cmd": 0.135426777618,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     },
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": 0.116377706176,
+        "shallowest_m": 0.114937192687
+       },
+       "elevator_stbd": {
+        "mean_m": 0.116377706176,
+        "shallowest_m": 0.114937192687
+       },
+       "front_foil": {
+        "mean_m": 0.038562400394,
+        "shallowest_m": 0.038562400394
+       }
+      },
+      "health": [
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 5,
+      "rows": {
+       "force_x": -0.594223692006,
+       "force_y": 0.0256387889385,
+       "force_z": 8.25462826083,
+       "moment_x": 0.156767021932,
+       "moment_y": -8.21034987924,
+       "moment_z": -0.00906247943808
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 0.107779754556,
+       "prop_port_cmd": 33.6939608076,
+       "rake_port_cmd": 0.142020295424,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     },
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": -0.101934552814,
+        "shallowest_m": -0.113579483079
+       },
+       "elevator_stbd": {
+        "mean_m": -0.101934552814,
+        "shallowest_m": -0.113579483079
+       },
+       "front_foil": {
+        "mean_m": -0.808610750438,
+        "shallowest_m": -0.808610750438
+       }
+      },
+      "health": [
+       "lifting foil front_foil, elevator_stbd, elevator_port cuts the surface: ventilation is not modelled (stage 8)",
+       "front_foil, elevator_stbd, elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 6,
+      "rows": {
+       "force_x": -217.53536091,
+       "force_y": 5.65923983231e-07,
+       "force_z": 255.114397139,
+       "moment_x": 0.00129924823862,
+       "moment_y": -49.131203598,
+       "moment_z": -0.000736978893905
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 1.05437567897,
+       "prop_port_cmd": 55.2856319025,
+       "rake_port_cmd": -0.315930192939,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     },
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": -0.0993699504952,
+        "shallowest_m": -0.110956649004
+       },
+       "elevator_stbd": {
+        "mean_m": -0.0993699504952,
+        "shallowest_m": -0.110956649004
+       },
+       "front_foil": {
+        "mean_m": -0.802408910876,
+        "shallowest_m": -0.802408910876
+       }
+      },
+      "health": [
+       "lifting foil front_foil cuts the surface: ventilation is not modelled (stage 8)",
+       "front_foil is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 7,
+      "rows": {
+       "force_x": 124.505092012,
+       "force_y": -5.46686351299e-07,
+       "force_z": 121.653529183,
+       "moment_x": 0.00128933014839,
+       "moment_y": 23.7562626171,
+       "moment_z": -0.000752927598412
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 1.04563612345,
+       "prop_port_cmd": 70.0141356346,
+       "rake_port_cmd": -0.573331944739,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     }
+    ]
    },
    "image 4.5 m/s": {
     "health": [
@@ -475,7 +871,221 @@
     }
    },
    "wave 3 m/s": {
-    "error": "TrimFailed: trim failed: trim: angles[rake_stbd.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians; angles[rake_port.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians. Last values {'speed': 3.0, 'flap_port_cmd': 0.0, 'yaw_port_cmd': 0.0, 'height': 0.15, 'pitch': 1.1020827856245423, 'rake_port_cmd': -50.827038851816276, 'prop_port_cmd': 67.457290815362"
+    "data": {
+     "reason": "trim: angles[rake_stbd.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians; angles[rake_port.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians",
+     "rows": {
+      "force_x": 516.619897468,
+      "force_y": 5.49304473907e-07,
+      "force_z": 201.02779624,
+      "moment_x": 0.00138364903609,
+      "moment_y": 229.223944027,
+      "moment_z": -0.000564028053294
+     },
+     "tolerance": {
+      "force_x": 0.00544661341,
+      "force_y": 0.00544661341,
+      "force_z": 0.00544661341,
+      "moment_x": 0.00563417662046,
+      "moment_y": 0.00563417662046,
+      "moment_z": 0.00563417662046
+     },
+     "values": {
+      "flap_port_cmd": 0.0,
+      "height": 0.15,
+      "pitch": 1.10208278562,
+      "prop_port_cmd": 67.4572908154,
+      "rake_port_cmd": -50.8270388518,
+      "speed": 3.0,
+      "yaw_port_cmd": 0.0
+     }
+    },
+    "error": "TrimFailed: trim failed: trim: angles[rake_stbd.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians; angles[rake_port.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians. Last values {'speed': 3.0, 'flap_port_cmd': 0.0, 'yaw_port_cmd': 0.0, 'height': 0.15, 'pitch': 1.1020827856245423, 'rake_port_cmd': -50.827038851816276, 'prop_port_cmd': 67.4572908153626}; rows {'force_x': 516.6198974675991, 'force_y': 5.493044739068864e-07, 'force_z': 201.02779623977503, 'moment_x': 0.001383649036087859, 'moment_y': 229.22394402718254, 'moment_z': -0.0005640280532936345}",
+    "iterates": [
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": 0.129099,
+        "shallowest_m": 0.129099
+       },
+       "elevator_stbd": {
+        "mean_m": 0.129099,
+        "shallowest_m": 0.129099
+       },
+       "front_foil": {
+        "mean_m": 0.13939,
+        "shallowest_m": 0.13939
+       }
+      },
+      "health": [
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 0,
+      "rows": {
+       "force_x": 11.2195386766,
+       "force_y": 0.0241087265313,
+       "force_z": 297.754644463,
+       "moment_x": 0.0883194921284,
+       "moment_y": -210.604727668,
+       "moment_z": 0.0185797509473
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 0.0,
+       "prop_port_cmd": 30.3333333333,
+       "rake_port_cmd": 0.0,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     },
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": 0.11784473479,
+        "shallowest_m": 0.116553248622
+       },
+       "elevator_stbd": {
+        "mean_m": 0.11784473479,
+        "shallowest_m": 0.116553248622
+       },
+       "front_foil": {
+        "mean_m": 0.0491499717046,
+        "shallowest_m": 0.0491499717046
+       }
+      },
+      "health": [
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 1,
+      "rows": {
+       "force_x": 16.244777483,
+       "force_y": 0.0127506554127,
+       "force_z": 29.6814744753,
+       "moment_x": 0.172603974391,
+       "moment_y": -43.6117634528,
+       "moment_z": -0.00470126214508
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 0.096592634986,
+       "prop_port_cmd": 37.892241395,
+       "rake_port_cmd": 0.141910952296,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     },
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": 0.0951175128369,
+        "shallowest_m": 0.0918219930659
+       },
+       "elevator_stbd": {
+        "mean_m": 0.0951175128369,
+        "shallowest_m": 0.0918219930659
+       },
+       "front_foil": {
+        "mean_m": -0.0963356533015,
+        "shallowest_m": -0.0963356533015
+       }
+      },
+      "health": [
+       "lifting foil front_foil cuts the surface: ventilation is not modelled (stage 8)",
+       "front_foil is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 2,
+      "rows": {
+       "force_x": -50.8907252103,
+       "force_y": 3.73646616936e-06,
+       "force_z": 413.657709058,
+       "moment_x": 0.000368791759856,
+       "moment_y": -360.545675921,
+       "moment_z": -0.00144854231453
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 0.248649180424,
+       "prop_port_cmd": 36.9696717529,
+       "rake_port_cmd": -0.0693998475304,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     },
+     {
+      "foil_depths": {
+       "elevator_port": {
+        "mean_m": -0.140233331611,
+        "shallowest_m": -0.152634191125
+       },
+       "elevator_stbd": {
+        "mean_m": -0.140233331611,
+        "shallowest_m": -0.152634191125
+       },
+       "front_foil": {
+        "mean_m": -0.894310538028,
+        "shallowest_m": -0.894310538028
+       }
+      },
+      "health": [
+       "lifting foil front_foil, elevator_stbd, elevator_port cuts the surface: ventilation is not modelled (stage 8)",
+       "front_foil, elevator_stbd, elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+       "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+       "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+       "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+      ],
+      "iteration": 3,
+      "rows": {
+       "force_x": 516.619897468,
+       "force_y": 5.49304473907e-07,
+       "force_z": 201.02779624,
+       "moment_x": 0.00138364903609,
+       "moment_y": 229.223944027,
+       "moment_z": -0.000564028053294
+      },
+      "values": {
+       "flap_port_cmd": 0.0,
+       "height": 0.15,
+       "pitch": 1.18378608019,
+       "prop_port_cmd": 108.542722453,
+       "rake_port_cmd": -0.401681881491,
+       "speed": 3.0,
+       "yaw_port_cmd": 0.0
+      }
+     }
+    ]
    },
    "wave 4.5 m/s": {
     "health": [
@@ -543,8 +1153,132 @@
     }
    }
   },
+  "b2_check": {
+   "image 3 m/s height 0.05 m": {
+    "foil_depths": {
+     "elevator_port": {
+      "mean_m": 0.220899828034,
+      "shallowest_m": 0.219930870679
+     },
+     "elevator_stbd": {
+      "mean_m": 0.220899828034,
+      "shallowest_m": 0.219930870679
+     },
+     "front_foil": {
+      "mean_m": 0.171939560532,
+      "shallowest_m": 0.171939560532
+     }
+    },
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "wake buffer full (130 rows), the oldest row is dropped",
+     "front_foil, strips 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19: Reynolds number 2.67e+05 is outside the axis of the section table, limit 3.12e+05; the drag and the lift factors take their value at the limit",
+     "front_strut_port, strips 0, 1, 2, 3, 4, 5, 6, 7: Reynolds number 2.14e+05 is outside the axis of the section table, limit 2.2e+05; the drag and the lift factors take their value at the limit",
+     "front_strut_stbd, strips 0, 1, 2, 3, 4, 5, 6, 7: Reynolds number 2.13e+05 is outside the axis of the section table, limit 2.2e+05; the drag and the lift factors take their value at the limit",
+     "elevator_stbd, strips 0, 15: Reynolds number 7.22e+04 is outside the axis of the section table, limit 7.79e+04; the drag and the lift factors take their value at the limit",
+     "rudder_stbd, strips 5, 6, 7: Reynolds number 1.32e+05 is outside the axis of the section table, limit 1.56e+05; the drag and the lift factors take their value at the limit",
+     "elevator_port, strips 0, 15: Reynolds number 7.22e+04 is outside the axis of the section table, limit 7.79e+04; the drag and the lift factors take their value at the limit",
+     "rudder_port, strips 5, 6, 7: Reynolds number 1.32e+05 is outside the axis of the section table, limit 1.56e+05; the drag and the lift factors take their value at the limit",
+     "force_y is -0.0374918, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is 0.184853, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is -0.0396486, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "pinned_height_m": 0.05,
+    "values": {
+     "flap_port_cmd": 0.0,
+     "flap_stbd_cmd": 0.0,
+     "heave": 0.217072408546,
+     "height": 0.05,
+     "pitch": 0.0724207579065,
+     "prop_port_cmd": 33.032146794,
+     "prop_stbd_cmd": 33.032146794,
+     "rake_port_cmd": 0.144392191596,
+     "rake_stbd_cmd": 0.144392191596,
+     "speed": 3.0,
+     "surge": 2.99213628858,
+     "yaw_port_cmd": 0.0,
+     "yaw_stbd_cmd": 0.0
+    }
+   },
+   "image 3 m/s height 0.1 m": {
+    "foil_depths": {
+     "elevator_port": {
+      "mean_m": 0.170076850625,
+      "shallowest_m": 0.169019290428
+     },
+     "elevator_stbd": {
+      "mean_m": 0.170076850625,
+      "shallowest_m": 0.169019290428
+     },
+     "front_foil": {
+      "mean_m": 0.115695862492,
+      "shallowest_m": 0.115695862492
+     }
+    },
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "wake buffer full (130 rows), the oldest row is dropped",
+     "front_foil, strips 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19: Reynolds number 2.67e+05 is outside the axis of the section table, limit 3.12e+05; the drag and the lift factors take their value at the limit",
+     "front_strut_port, strips 0, 1, 2, 3, 4, 5, 6, 7: Reynolds number 2.14e+05 is outside the axis of the section table, limit 2.2e+05; the drag and the lift factors take their value at the limit",
+     "front_strut_stbd, strips 0, 1, 2, 3, 4, 5, 6, 7: Reynolds number 2.13e+05 is outside the axis of the section table, limit 2.2e+05; the drag and the lift factors take their value at the limit",
+     "elevator_stbd, strips 0, 15: Reynolds number 7.22e+04 is outside the axis of the section table, limit 7.79e+04; the drag and the lift factors take their value at the limit",
+     "rudder_stbd, strips 5, 6, 7: Reynolds number 1.32e+05 is outside the axis of the section table, limit 1.56e+05; the drag and the lift factors take their value at the limit",
+     "elevator_port, strips 0, 15: Reynolds number 7.22e+04 is outside the axis of the section table, limit 7.79e+04; the drag and the lift factors take their value at the limit",
+     "rudder_port, strips 5, 6, 7: Reynolds number 1.32e+05 is outside the axis of the section table, limit 1.56e+05; the drag and the lift factors take their value at the limit",
+     "moment_x is 0.188566, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "pinned_height_m": 0.1,
+    "values": {
+     "flap_port_cmd": 0.0,
+     "flap_stbd_cmd": 0.0,
+     "heave": 0.236921818977,
+     "height": 0.1,
+     "pitch": 0.0790562627891,
+     "prop_port_cmd": 33.1446508363,
+     "prop_stbd_cmd": 33.1446508363,
+     "rake_port_cmd": 0.148442579347,
+     "rake_stbd_cmd": 0.148442579347,
+     "speed": 3.0,
+     "surge": 2.9906300426,
+     "yaw_port_cmd": 0.0,
+     "yaw_stbd_cmd": 0.0
+    }
+   }
+  },
+  "b2_speed_range_ms": [
+   4.5,
+   8.0
+  ],
   "b3": {
    "image": {
+    "captive_dfz_dheight_n_per_m_by_part": {
+     "elevator_port": 35.1663768291,
+     "elevator_stbd": 36.1894011497,
+     "front_foil": 133.28846693,
+     "front_strut_port": -56.5400093794,
+     "front_strut_stbd": -57.719451189,
+     "pod_port": 0.0,
+     "pod_stbd": 0.0,
+     "rudder_port": -1.21291969133,
+     "rudder_stbd": -1.21517609966,
+     "sum": 87.9566885499
+    },
     "captive_total_dfz_dheight_n_per_m": 87.9566885499,
     "dlift_dheight_n_per_m": {
      "elevator_port": -35.2360186916,
@@ -553,6 +1287,18 @@
     }
    },
    "wave": {
+    "captive_dfz_dheight_n_per_m_by_part": {
+     "elevator_port": 19.5651531219,
+     "elevator_stbd": 20.598089695,
+     "front_foil": 162.106227875,
+     "front_strut_port": -56.0600206256,
+     "front_strut_stbd": -57.231849432,
+     "pod_port": 0.0,
+     "pod_stbd": 0.0,
+     "rudder_port": -1.19576153958,
+     "rudder_stbd": -1.19806465375,
+     "sum": 86.5837744408
+    },
     "captive_total_dfz_dheight_n_per_m": 86.5837744408,
     "dlift_dheight_n_per_m": {
      "elevator_port": -19.6026378022,
@@ -566,32 +1312,60 @@
      -0.450803476687,
      -55.7620924618,
      0.237758021759
-    ]
+    ],
+    "jacobian_height_split": {
+     "column": [
+      98.2036341797,
+      0.977571634576,
+      117.193846297,
+      -0.450803476687,
+      -55.7620924618,
+      0.237758021759
+     ],
+     "flow": [
+      92.3633526312,
+      0.977571634576,
+      88.2035876042,
+      -0.44133476913,
+      -36.7222983448,
+      0.23892223835
+     ],
+     "held_statics": [
+      1.46295312904,
+      0.0,
+      29.2094965117,
+      -0.00938685110985,
+      -16.4285800738,
+      0.000470138990516
+     ],
+     "step_m": 0.001,
+     "terms": [
+      4.37732841947,
+      0.0,
+      -0.219237818958,
+      -8.18564473183e-05,
+      -2.61121404318,
+      -0.00163435558184
+     ]
+    }
    }
   },
   "coarse": false,
   "version": {
    "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
+    "scripts/validate_free_surface.py"
    ],
-   "commit": "5ca56b9",
-   "date": "2026-12-09 10:07",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "commit": "39e1ab4",
+   "date": "2026-12-09 10:59",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12237 MiB",
    "load_average": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
+    0.4873046875,
+    0.49560546875,
+    0.70751953125
    ],
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ]
+   "new": []
   },
-  "wall_s": 70.18313616
+  "wall_s": 68.307150366
  },
  "m1": {
   "alpha_deg": [
@@ -2712,6 +3486,8 @@
   "rows": [
    {
     "chord_froude": 1.6,
+    "code_total_n": 0.0998553234382,
+    "code_total_over_wu_total": 0.982097472837,
     "health": [
      "wave part: the horizontal speed is below wave_min_speed_ms=2.21183 m/s; k0 uses that speed (plan ruling P4)",
      "wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
@@ -2727,10 +3503,13 @@
     "wave_min_speed_ms": null,
     "wu_d2_d3_n": -0.0419360367709,
     "wu_d4_n": 0.143611609919,
-    "wu_d4_plus_2_d23_n": 0.0597395363773
+    "wu_d4_plus_2_d23_n": 0.0597395363773,
+    "wu_total_n": 0.101675573148
    },
    {
     "chord_froude": 1.6,
+    "code_total_n": 0.124366490286,
+    "code_total_over_wu_total": 1.00508395163,
     "health": [
      "wave part: 25600 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
     ],
@@ -2745,10 +3524,13 @@
     "wave_min_speed_ms": 1.56861193488,
     "wu_d2_d3_n": -0.0396065385696,
     "wu_d4_n": 0.163343953821,
-    "wu_d4_plus_2_d23_n": 0.0841308766822
+    "wu_d4_plus_2_d23_n": 0.0841308766822,
+    "wu_total_n": 0.123737415252
    },
    {
     "chord_froude": 3.2,
+    "code_total_n": 0.309897596015,
+    "code_total_over_wu_total": 0.97978935306,
     "health": [],
     "k0_speed_ms": 3.16891299975,
     "kappa": 0.9765625,
@@ -2761,10 +3543,13 @@
     "wave_min_speed_ms": null,
     "wu_d2_d3_n": -0.181979709884,
     "wu_d4_n": 0.498269731865,
-    "wu_d4_plus_2_d23_n": 0.134310312096
+    "wu_d4_plus_2_d23_n": 0.134310312096,
+    "wu_total_n": 0.31629002198
    },
    {
     "chord_froude": 6.4,
+    "code_total_n": 0.898685184523,
+    "code_total_over_wu_total": 0.973377382904,
     "health": [],
     "k0_speed_ms": 6.3378259995,
     "kappa": 0.244140625,
@@ -2777,7 +3562,8 @@
     "wave_min_speed_ms": null,
     "wu_d2_d3_n": -0.786380247953,
     "wu_d4_n": 1.70964516073,
-    "wu_d4_plus_2_d23_n": 0.13688466482
+    "wu_d4_plus_2_d23_n": 0.13688466482,
+    "wu_total_n": 0.923264912773
    }
   ],
   "self_test": {
@@ -2791,26 +3577,19 @@
   },
   "version": {
    "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
+    "scripts/validate_free_surface.py"
    ],
-   "commit": "5ca56b9",
-   "date": "2026-12-09 10:07",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "commit": "39e1ab4",
+   "date": "2026-12-09 10:59",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12237 MiB",
    "load_average": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
+    0.4873046875,
+    0.49560546875,
+    0.70751953125
    ],
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ]
+   "new": []
   },
-  "wall_s": 13.809810378
+  "wall_s": 15.727326924
  },
  "w4": {
   "coarse": false,
@@ -2942,6 +3721,62 @@
  "w5": {
   "band": 0.01,
   "coarse": false,
+  "crafts": {
+   "kitefoil": {
+    "foils": {
+     "front_wing": {
+      "fn_c_at_p4": 2.57260805208,
+      "mean_chord_m": 0.0932301188676
+     },
+     "stabiliser": {
+      "fn_c_at_p4": 3.20056101347,
+      "mean_chord_m": 0.0602353260817
+     }
+    },
+    "lowest_fn_c": 2.57260805208,
+    "p4_speed_ms": 2.45986957746,
+    "speed_range_ms": [
+     3.0,
+     5.0
+    ]
+   },
+   "minipoc": {
+    "foils": {
+     "elevator_port": {
+      "fn_c_at_p4": 4.25268964354,
+      "mean_chord_m": 0.0507451399701
+     },
+     "elevator_stbd": {
+      "fn_c_at_p4": 4.25268964354,
+      "mean_chord_m": 0.0507451399701
+     },
+     "front_foil": {
+      "fn_c_at_p4": 2.94299783165,
+      "mean_chord_m": 0.10596
+     }
+    },
+    "lowest_fn_c": 2.94299783165,
+    "p4_speed_ms": 3.0,
+    "speed_range_ms": [
+     4.5,
+     8.0
+    ]
+   },
+   "poc": {
+    "foils": {
+     "front_foil": {
+      "fn_c_at_p4": 2.6379143639,
+      "mean_chord_m": 0.81036
+     }
+    },
+    "lowest_fn_c": 2.6379143639,
+    "p4_speed_ms": 7.43635353135,
+    "speed_range_ms": [
+     2.05777777778,
+     18.0055555556
+    ]
+   }
+  },
   "depth_c": 1.0,
   "mesh": [
    8,
@@ -2951,6 +3786,7 @@
   "pitch_deg": 3.0,
   "rows": [
    {
+    "b_at_case_speed": 2.13068181818,
     "banded": true,
     "c_xr": 1.11808455866,
     "c_zr": 0.914363571091,
@@ -2975,12 +3811,14 @@
      8,
      16
     ],
+    "outside_table_range": true,
     "pitch_deg": 3.0,
     "speed_ms": 1.58445649988,
     "walree_c_xr": -1.184,
     "walree_c_zr": 0.885
    },
    {
+    "b_at_case_speed": 2.13068181818,
     "banded": false,
     "c_xr": 1.11211970486,
     "c_zr": 0.911631443538,
@@ -3005,12 +3843,14 @@
      8,
      16
     ],
+    "outside_table_range": true,
     "pitch_deg": 1.5,
     "speed_ms": 1.58445649988,
     "walree_c_xr": -1.184,
     "walree_c_zr": 0.885
    },
    {
+    "b_at_case_speed": 2.13068181818,
     "banded": false,
     "c_xr": 1.13027980303,
     "c_zr": 0.919926594014,
@@ -3035,12 +3875,14 @@
      8,
      16
     ],
+    "outside_table_range": true,
     "pitch_deg": 6.0,
     "speed_ms": 1.58445649988,
     "walree_c_xr": -1.184,
     "walree_c_zr": 0.885
    },
    {
+    "b_at_case_speed": 2.13068181818,
     "banded": false,
     "c_xr": 1.11487969446,
     "c_zr": 0.915831220492,
@@ -3064,12 +3906,14 @@
      12,
      32
     ],
+    "outside_table_range": true,
     "pitch_deg": 3.0,
     "speed_ms": 1.58445649988,
     "walree_c_xr": -1.184,
     "walree_c_zr": 0.885
    },
    {
+    "b_at_case_speed": 2.13068181818,
     "banded": false,
     "c_xr": 1.197241567,
     "c_zr": 0.8912339014,
@@ -3093,6 +3937,7 @@
      8,
      16
     ],
+    "outside_table_range": true,
     "pitch_deg": 3.0,
     "speed_ms": 1.58445649988,
     "walree_c_xr": -1.184,
@@ -3100,6 +3945,7 @@
     "wave_min_speed_ms": 1.56861193488
    },
    {
+    "b_at_case_speed": 0.532670454545,
     "banded": true,
     "c_xr": 1.0638393491,
     "c_zr": 0.950575778211,
@@ -3121,12 +3967,14 @@
      8,
      16
     ],
+    "outside_table_range": false,
     "pitch_deg": 3.0,
     "speed_ms": 3.16891299975,
     "walree_c_xr": -1.066,
     "walree_c_zr": 0.957
    },
    {
+    "b_at_case_speed": 0.532670454545,
     "banded": false,
     "c_xr": 1.06181130345,
     "c_zr": 0.949842697348,
@@ -3148,12 +3996,14 @@
      8,
      16
     ],
+    "outside_table_range": false,
     "pitch_deg": 1.5,
     "speed_ms": 3.16891299975,
     "walree_c_xr": -1.066,
     "walree_c_zr": 0.957
    },
    {
+    "b_at_case_speed": 0.532670454545,
     "banded": false,
     "c_xr": 1.06803116858,
     "c_zr": 0.952103257469,
@@ -3175,12 +4025,14 @@
      8,
      16
     ],
+    "outside_table_range": false,
     "pitch_deg": 6.0,
     "speed_ms": 3.16891299975,
     "walree_c_xr": -1.066,
     "walree_c_zr": 0.957
    },
    {
+    "b_at_case_speed": 0.532670454545,
     "banded": false,
     "c_xr": 1.06365751283,
     "c_zr": 0.950493421834,
@@ -3202,12 +4054,14 @@
      12,
      32
     ],
+    "outside_table_range": false,
     "pitch_deg": 3.0,
     "speed_ms": 3.16891299975,
     "walree_c_xr": -1.066,
     "walree_c_zr": 0.957
    },
    {
+    "b_at_case_speed": 0.133167613636,
     "banded": true,
     "c_xr": 1.01594706544,
     "c_zr": 0.987289342726,
@@ -3229,12 +4083,14 @@
      8,
      16
     ],
+    "outside_table_range": false,
     "pitch_deg": 3.0,
     "speed_ms": 6.3378259995,
     "walree_c_xr": -1.013,
     "walree_c_zr": 0.991
    },
    {
+    "b_at_case_speed": 0.133167613636,
     "banded": false,
     "c_xr": 1.0156728374,
     "c_zr": 0.987286603611,
@@ -3256,12 +4112,14 @@
      8,
      16
     ],
+    "outside_table_range": false,
     "pitch_deg": 1.5,
     "speed_ms": 6.3378259995,
     "walree_c_xr": -1.013,
     "walree_c_zr": 0.991
    },
    {
+    "b_at_case_speed": 0.133167613636,
     "banded": false,
     "c_xr": 1.01653022306,
     "c_zr": 0.987313499725,
@@ -3283,12 +4141,14 @@
      8,
      16
     ],
+    "outside_table_range": false,
     "pitch_deg": 6.0,
     "speed_ms": 6.3378259995,
     "walree_c_xr": -1.013,
     "walree_c_zr": 0.991
    },
    {
+    "b_at_case_speed": 0.133167613636,
     "banded": false,
     "c_xr": 1.01590191678,
     "c_zr": 0.987267823552,
@@ -3310,6 +4170,7 @@
      12,
      32
     ],
+    "outside_table_range": false,
     "pitch_deg": 3.0,
     "speed_ms": 6.3378259995,
     "walree_c_xr": -1.013,
@@ -3326,28 +4187,27 @@
    "what": "Computed, not measured: Unvlm-nl (the non-linear unsteady lattice of the thesis), a rectangular, uncambered lifting surface of aspect ratio 6 at a submergence of one chord, steady flow (an impulsive start, run to the steady state). C_Xr = C_XG / C_XnG and C_Zr = C_ZG / C_ZnG (eq. 5.5): the force coefficients with the G^f terms (the wave part) over those without them (only 1/R and 1/R0: the negative image). The text above the table: without G^f the coefficients do not depend on the Froude number.",
    "where": "Section 5.2 'The significance of the Green's function G^f terms', Table 5.2 and eq. (5.5); corpus markdown corpus/hydrodynamics/free-surface/walree1999/walree1999.md lines 3900 to 3913 (marine-alexandria). Table 5.3 and eq. (5.6): lines 3917 to 3933."
   },
+  "table_range": {
+   "b_max": 1.12983504278,
+   "dy_max_over_c": 5.45454545455,
+   "fn_c_lowest_inside": 2.19721098847,
+   "note": "b = (dy/c) / Fn_c^2: the same at any model scale (scale-free)"
+  },
   "version": {
    "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
+    "scripts/validate_free_surface.py"
    ],
-   "commit": "5ca56b9",
-   "date": "2026-12-09 10:07",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "commit": "39e1ab4",
+   "date": "2026-12-09 10:59",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12237 MiB",
    "load_average": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
+    0.4873046875,
+    0.49560546875,
+    0.70751953125
    ],
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ]
+   "new": []
   },
-  "wall_s": 16.127321159,
+  "wall_s": 80.273283757,
   "worst_c_zr_error": 0.0331791763746
  }
 }

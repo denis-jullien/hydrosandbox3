@@ -68,6 +68,26 @@ S1_GATE_MS = 4.0
 S1_RULING = ("Owner ruling 2026-12-09 'Recover time, keep results': the wave part stays as built; "
              "S1/S2 is recorded as MISSED; 'wave + factors <= 4 ms' is the target of the kernel "
              "split and fusion work after stage 5.")
+W5_RULING = ("Task 12 fix round 1 (controller ruling): W5 at Fn_c 1.6 is outside the range of the "
+             "wave table at any model scale: b = k0 dy = (dy/c) / Fn_c^2 = 2.13 against b_max "
+             "1.13 (dy/c 5.45 between the strip points; the AR 6 wing is inside only from Fn_c "
+             "2.20). The build clamps k0 at the P4 speed (C_Zr 0.9144 against 0.885, +3.32 %, "
+             "band 1 %); with no clamp the reads are held at the end of the b axis (+0.70 %, "
+             "25 600 clamped reads). Fn_c 1.6 is below the Fn_c of the project crafts at their "
+             "P4 speeds (kitefoil 2.57, POC 2.64, MiniPOC 2.94). FULL_GRID is not widened: the "
+             "owner decides.")
+M1_RULING = ("Task 12 fix round 1 (controller ruling): M1 AR 4 at 15 fps misses the 3 % band "
+             "(1.09 c: 0.8920 against 0.9237, -3.43 %; 2.09 c: 0.9658 against 0.9989, -3.32 %). "
+             "The tank no. 2 is 6.0 ft deep: sqrt(g h) = 13.9 fps, so the depth Froude number "
+             "is 1.08, near the critical speed (wadlin1955 md lines 112, 578 to 592); the model "
+             "is deep water. Not confirmed: wadlin1955 found no appreciable effect of the "
+             "critical speed on the lift-curve slope (md lines 104, 240). The 2.09 c point at "
+             "15 fps has the same pixel as the 4.09 c point (the symbols merge): it is not an "
+             "independent read.")
+M1_TANK_DEPTH_FT = 6.0
+"""The water depth of Langley tank no. 2 (wadlin1955 md lines 196, 222; Fig. 4)."""
+M1_FAILED = {(15.0, 1.09), (15.0, 2.09)}
+"""The M1 points (fps, h/c) of the strict expected failure `M1_RULING`."""
 
 
 # Common
@@ -267,9 +287,68 @@ def w5_walree(coarse: bool) -> dict[str, Any]:
             print(f"w5: Fn {froude} with no clamp of k0: C_Zr {c_zr:.4f}", flush=True)
     banded = [r for r in rows if r["banded"]]
     worst = max(abs(r["c_zr_error"]) for r in banded)
+    span = _w5_table_range(coarse)
+    for r in rows:
+        r["b_at_case_speed"] = span["dy_max_over_c"] / r["chord_froude"] ** 2
+        r["outside_table_range"] = r["b_at_case_speed"] > span["b_max"]
     return {"rows": rows, "band": W5_BAND, "worst_c_zr_error": worst,
             "pass": worst <= W5_BAND, "mesh": list(W5_MESH), "pitch_deg": W5_PITCH_DEG,
-            "depth_c": W5_DEPTH_C, "source": data.get("source")}
+            "depth_c": W5_DEPTH_C, "source": data.get("source"), "table_range": span,
+            "crafts": _craft_froudes()}
+
+
+POC_EXTENTS = (0.7757, 6.3711, 2.0199)
+"""The POC: largest |dx|, |dy| and the deepest point in m (the module docstring of
+`solver.wave_table`, task 9 probe; the POC is not in `CRAFT_EXTENTS`)."""
+
+
+def _w5_table_range(coarse: bool) -> dict[str, Any]:
+    """The b range of the wave table against the W5 wing (scale-free). `b = k0 dy`, k0 = g /
+    U^2, U = Fn_c sqrt(g c): so `b = (dy / c) / Fn_c^2` at any chord. dy: the largest spanwise
+    distance between two strip points of the wing at `W5_MESH` (the pairs of the wave part are
+    those of the bound segment middles and the collocation points, at the strip points). The
+    wing is inside the b axis only from `Fn_c = sqrt((dy / c) / b_max)`."""
+    from hydrosandbox.solver import wave_table
+
+    _, sim = _wing_sim("none", _chord_speed(3.2), coarse)
+    y = sim.layout.strip_point[:, 1]
+    dy_c = float(y.max() - y.min()) / WING_CHORD_M
+    b_max = float(wave_table.FULL_GRID.b_max)
+    return {"dy_max_over_c": dy_c, "b_max": b_max,
+            "fn_c_lowest_inside": math.sqrt(dy_c / b_max),
+            "note": "b = (dy/c) / Fn_c^2: the same at any model scale (scale-free)"}
+
+
+def _craft_froudes() -> dict[str, Any]:
+    """The chord Froude number Fn_c = U_P4 / sqrt(g c) of each foil of the project crafts at
+    the P4 speed of the craft (`wave_table.min_speed_ms` on `FULL_GRID` with the extents of the
+    craft; plan ruling P4). c: the mean chord of the foil (the strip chords weighted with the
+    strip widths, as `reference.cut` rule 8). The POC mesh is made with the step-ratio gate
+    open (geometry only: the gate reads the step, not the chords)."""
+    hs = _hs()
+    from hydrosandbox.solver import wave_table
+    from hydrosandbox.solver.layout import layout
+
+    extents = {**wave_table.CRAFT_EXTENTS, "poc": POC_EXTENTS}
+    found: dict[str, Any] = {}
+    for name, (dx, dy, depth) in extents.items():
+        loaded = hs.load(str(ROOT / "vessels" / name / f"{name}.py"), params={})
+        craft, solve = loaded.craft, loaded.solve.with_(step_ratio_limits=(1e-3, 1e3))
+        lay = layout(craft, hs.mesh(craft, solve))
+        p4 = wave_table.min_speed_ms(wave_table.FULL_GRID, dx, dy, 2.0 * depth)
+        foils = {}
+        for part in craft.lifting_parts():
+            if not isinstance(part, hs.Foil):
+                continue
+            sel = lay.strip_part == lay.part_names.index(part.name)
+            width = lay.strip_width_m[sel]
+            chord = float((lay.strip_chord_m[sel] * width).sum() / width.sum())
+            foils[part.name] = {"mean_chord_m": chord,
+                                "fn_c_at_p4": p4 / math.sqrt(G * chord)}
+        found[name] = {"p4_speed_ms": p4, "speed_range_ms": list(solve.speed_range_ms),
+                       "foils": foils,
+                       "lowest_fn_c": min(f["fn_c_at_p4"] for f in foils.values())}
+    return found
 
 
 # M1: wadlin1955 Fig. 15
@@ -406,12 +485,7 @@ MINIPOC_HEIGHT_M = 0.15
 
 
 def _minipoc_trim(problem: Any, craft: Any, speed: float, surface: str) -> Any:
-    hs = _hs()
-    pins = {hs.flight.speed: speed, craft.thing("flap_port", hs.Flap).command: 0.0,
-            craft.thing("yaw_port", hs.Joint).command: 0.0}
-    if surface != "none":
-        pins[hs.flight.height] = MINIPOC_HEIGHT_M
-    return problem.solve(pins)
+    return problem.solve(_b2_pins(craft, speed, surface))
 
 
 def _trim_motion(trim: Any) -> dict[Any, float]:
@@ -730,7 +804,9 @@ def _w3_row(froude: float, coarse: bool, min_speed: float | None) -> dict[str, A
             "wave_min_speed_ms": min_speed, "kj_wave_drag_n": kj, "kj_image_drag_n": kj_image,
             "wu_d4_n": d4, "wu_d2_d3_n": d23, "wu_d4_plus_2_d23_n": referenced,
             "kj_over_d4_plus_2_d23": kj / referenced, "kj_over_d4": kj / d4,
-            "kj_image_over_d2_d3": kj_image / d23, "health": lines}
+            "kj_image_over_d2_d3": kj_image / d23,
+            "code_total_n": kj_image + kj, "wu_total_n": d23 + d4,
+            "code_total_over_wu_total": (kj_image + kj) / (d23 + d4), "health": lines}
 
 
 def w3_wave_drag(coarse: bool) -> dict[str, Any]:
@@ -1091,13 +1167,14 @@ def b_trims(store: Path, coarse: bool) -> dict[str, Any]:
             try:
                 trim = _minipoc_trim(problem, craft, speed, surface)
             except Exception as error:  # noqa: BLE001 - a trim that fails is a record
-                found["b2"][key] = {"error": f"{type(error).__name__}: {error}"[:400]}
+                found["b2"][key] = _trim_failure(error, sim, craft, problem, speed, surface)
                 continue
             found["b2"][key] = {"values": {h.name: float(v) for h, v in trim.values.items()},
                                 "thrust_needed_n": float(trim.thrust_needed_n),
-                                "health": list(trim.health)[:20]}
+                                "health": list(trim.health)}
             if speed != 6.0:
                 continue
+            jac = None
             if surface in ("none", "wave"):
                 jac = sim.linearize(trim)
                 model = linear_model(trim, jac)
@@ -1119,9 +1196,147 @@ def b_trims(store: Path, coarse: bool) -> dict[str, Any]:
                 block["dlift_dheight_n_per_m"] = derivative
                 block["captive_total_dfz_dheight_n_per_m"] = float(
                     (results[0].total_wrench_body[2] - results[1].total_wrench_body[2]) / 0.01)
+                block["captive_dfz_dheight_n_per_m_by_part"] = _dfz_by_part(craft, results)
+                if jac is not None:
+                    block["jacobian_height_split"] = _height_split(trim, jac)
+        if surface == "image" and not coarse:
+            found["b2_check"] = _b2_check(sim, craft, problem)
         print(f"b: {surface} done", flush=True)
+    found["b2_speed_range_ms"] = list(_minipoc_speed_range())
     found["b1_boat"] = _boat_roll(coarse)
     return found
+
+
+B2_CHECK_HEIGHTS_M = (0.10, 0.05)
+"""The lower height pins of the B2 check at 3 m/s with "image" (controller ruling, task 12 fix
+round 1). No source."""
+
+
+def _minipoc_speed_range() -> tuple[float, float]:
+    hs = _hs()
+    loaded = hs.load(str(ROOT / "vessels" / "minipoc" / "minipoc.py"), params={})
+    return tuple(loaded.solve.speed_range_ms)
+
+
+def _foil_depths(sim: Any, craft: Any, height: float, pitch: float) -> dict[str, Any]:
+    """The depth below calm water of the strip points of each foil at the pose (height, pitch,
+    roll 0): `-height + down . p`, down = (-sin pitch, 0, cos pitch) (decision D3). The strip
+    points are those of the layout (joint angles at 0: the rake of the elevator is not in it; a
+    stated limit, about 1 mm per 0.1 rad over the elevator chord)."""
+    import numpy as np
+
+    lay = sim.layout
+    down = np.array([-math.sin(pitch), 0.0, math.cos(pitch)])
+    out = {}
+    for foil in _foils(craft):
+        sel = lay.strip_part == lay.part_names.index(foil.name)
+        depth = -height + np.asarray(lay.strip_point)[sel] @ down
+        out[foil.name] = {"shallowest_m": float(depth.min()), "mean_m": float(depth.mean())}
+    return out
+
+
+def _trim_failure(error: Exception, sim: Any, craft: Any, problem: Any, speed: float,
+                  surface: str) -> dict[str, Any]:
+    """The record of a trim that fails: the full error text, the data of `TrimFailed` (each
+    iterate of stage 1: the values and the rows), for each iterate the depth of the foils, and
+    the health lines of a captive solve at the iterate (the same solve as stage 1)."""
+    data = dict(getattr(error, "data", {}) or {})
+    history = list(data.pop("history", []))
+    names = {str(h): h for h in (*problem.unknowns(_b2_pins(craft, speed, surface), {}),
+                                 *_b2_pins(craft, speed, surface))}
+    iterates = []
+    for item in history:
+        values = item["values"]
+        found = {**item}
+        pitch = values.get(str(_hs().flight.pitch), values.get("pitch", 0.0))
+        height = values.get(str(_hs().flight.height), values.get("height", MINIPOC_HEIGHT_M))
+        found["foil_depths"] = _foil_depths(sim, craft, height, pitch)
+        try:
+            _, health = problem.captive_solve({names[k]: v for k, v in values.items()
+                                               if k in names})
+            found["health"] = list(health)
+        except Exception as fault:  # noqa: BLE001 - the iterate is a record
+            found["health"] = [f"captive solve at the iterate: {type(fault).__name__}: {fault}"]
+        iterates.append(found)
+    return {"error": f"{type(error).__name__}: {error}", "data": data, "iterates": iterates}
+
+
+def _b2_pins(craft: Any, speed: float, surface: str, height: float = MINIPOC_HEIGHT_M
+             ) -> dict[Any, float]:
+    hs = _hs()
+    pins = {hs.flight.speed: speed, craft.thing("flap_port", hs.Flap).command: 0.0,
+            craft.thing("yaw_port", hs.Joint).command: 0.0}
+    if surface != "none":
+        pins[hs.flight.height] = height
+    return pins
+
+
+def _b2_check(sim: Any, craft: Any, problem: Any) -> dict[str, Any]:
+    """The decisive check of B2 (controller ruling, task 12 fix round 1): the 3 m/s MiniPOC
+    trim with "image" at the height `MINIPOC_HEIGHT_M` and at `B2_CHECK_HEIGHTS_M`, with every
+    iterate of stage 1 and the depth of the foils at each iterate (`_trim_failure`; the
+    height `MINIPOC_HEIGHT_M` is the B2 row "image 3 m/s"). The trim code is not changed."""
+    found: dict[str, Any] = {}
+    for height in B2_CHECK_HEIGHTS_M:
+        key = f"image 3 m/s height {height:g} m"
+        try:
+            trim = problem.solve(_b2_pins(craft, 3.0, "image", height))
+        except Exception as error:  # noqa: BLE001 - a trim that fails is a record
+            found[key] = _trim_failure(error, sim, craft, problem, 3.0, "image")
+            found[key]["pinned_height_m"] = height
+            print(f"b2 check: {key}: {str(error)[:120]}", flush=True)
+            continue
+        pitch = float(trim[_hs().flight.pitch])
+        found[key] = {"pinned_height_m": height,
+                      "values": {h.name: float(v) for h, v in trim.values.items()},
+                      "health": list(trim.health),
+                      "foil_depths": _foil_depths(sim, craft, height, pitch)}
+        print(f"b2 check: {key}: trimmed, pitch {pitch:.4f}", flush=True)
+    return found
+
+
+def _dfz_by_part(craft: Any, results: Sequence[Any]) -> dict[str, float]:
+    """The captive dFz / dheight (body Fz, N/m) of each lifting part and pod (the +-5 mm
+    difference of B3); the parts with no wrench (propellers, sensors) are not in it."""
+    from hydrosandbox.errors import UnknownKeys
+
+    out = {}
+    for part in craft.parts:
+        try:
+            ends = [float(r.wrench(part).force_n[2]) for r in results]
+        except UnknownKeys:
+            continue
+        out[part.name] = (ends[0] - ends[1]) / 0.01
+    out["sum"] = sum(out.values())
+    return out
+
+
+def _height_split(trim: Any, jac: Any) -> dict[str, Any]:
+    """The column `flight.height` of the Jacobian (wave) split as `linearize` makes it: the
+    held-statics part (the weight and the buoyancy clipped at the moved pose, `_statics`, the
+    same step `HEIGHT_STEP_M`), the terms part (junction, pod and propeller terms with the strut
+    drag at the waterline, `with_terms` on a zero wrench), and the flow part (the settled
+    marches: the column minus the two). The flow part is the one to compare with the captive
+    dFz (the captive case has a straight wake and no settle)."""
+    import numpy as np
+
+    from hydrosandbox.sim.linearize import HEIGHT_STEP_M, _moved_pose, _statics
+    from hydrosandbox.sim.trim import problem_of, with_terms
+
+    hs = _hs()
+    problem = problem_of(trim)
+    h = HEIGHT_STEP_M
+    statics, terms = [], []
+    for sign in (1.0, -1.0):
+        at, attitude = _moved_pose(trim, hs.flight.height, sign * h)
+        statics.append(_statics(trim, dict(trim.angles), at, attitude))
+        terms.append(with_terms(problem, np.zeros(6), trim.nu, dict(trim.angles), trim.speeds,
+                                at))
+    column = np.asarray(jac.matrix)[:, jac.columns.index(hs.flight.height)]
+    held = (statics[0] - statics[1]) / (2.0 * h)
+    added = (terms[0] - terms[1]) / (2.0 * h)
+    return {"column": column.tolist(), "held_statics": held.tolist(), "terms": added.tolist(),
+            "flow": (column - held - added).tolist(), "step_m": h}
 
 
 BOAT_HEIGHT_M = 0.30
@@ -1210,9 +1425,33 @@ def _w2_section(w2: dict[str, Any]) -> list[str]:
 def _w5_row(r: dict[str, Any]) -> list[str]:
     band = ("yes" if r["banded"] else
             "record, no clamp of k0" if "wave_min_speed_ms" in r else "record")
+    if r.get("outside_table_range"):
+        band += "; outside the table range (scale-free)"
     return [_f(r["chord_froude"]), "x".join(map(str, r["mesh"])), _f(r["pitch_deg"]),
             _f(r["c_zr"]), _f(r["walree_c_zr"]), f"{100 * r['c_zr_error']:+.2f} %",
-            _f(r["c_xr"]), _f(r["walree_c_xr"]), band]
+            _f(r["c_xr"]), _f(r["walree_c_xr"]), _f(r.get("b_at_case_speed")), band]
+
+
+def _w5_range_lines(w5: dict[str, Any]) -> list[str]:
+    span = w5["table_range"]
+    crafts = [f"{name} {_f(c['lowest_fn_c'], 3)} (P4 speed {_f(c['p4_speed_ms'], 3)} m/s; "
+              + ", ".join(f"{f} c {_f(v['mean_chord_m'], 4)} m: {_f(v['fn_c_at_p4'], 3)}"
+                          for f, v in c["foils"].items()) + ")"
+              for name, c in w5["crafts"].items()]
+    return [
+        (f"Table range (scale-free): b = k0 dy = (dy/c) / Fn_c^2 with dy/c "
+         f"{_f(span['dy_max_over_c'], 4)} (strip points of the wing); b_max of FULL_GRID "
+         f"{_f(span['b_max'], 4)}. The wing is inside the b axis only from Fn_c "
+         f"{_f(span['fn_c_lowest_inside'], 3)}. At Fn_c 1.6 the row is outside the table range "
+         "at any model scale: the build clamps k0 at the P4 speed, the row with no clamp "
+         "reads b at the end of the axis. Ruling: a strict expected failure, FULL_GRID is not "
+         "widened (the owner decides)."),
+        "",
+        ("Fn_c of the project crafts at their P4 speeds (lowest over the foils; the mean "
+         "chord of each foil): " + "; ".join(crafts) + ". Fn_c 1.6 is "
+         + ("below each of them." if all(c["lowest_fn_c"] > 1.6 for c in w5["crafts"].values())
+            else "NOT below each of them.")),
+    ]
 
 
 def _w5_section(w5: dict[str, Any]) -> list[str]:
@@ -1221,25 +1460,51 @@ def _w5_section(w5: dict[str, Any]) -> list[str]:
     return ["## W5: walree1999 Table 5.2, C_Zr = wave / image (band 1 %)", "",
             _run_line(w5), "",
             *_table(["Fn_c", "mesh", "pitch deg", "C_Zr", "walree", "error", "C_Xr",
-                     "walree C_Xr", "band"], [_w5_row(r) for r in w5["rows"]]),
+                     "walree C_Xr", "b at U", "band"], [_w5_row(r) for r in w5["rows"]]),
             (f"Worst banded C_Zr error {100 * w5['worst_c_zr_error']:.2f} %: "
              f"{'PASS' if w5['pass'] else 'FAIL'}."), "",
+            *_w5_range_lines(w5), "",
             "Health lines: " + ("; ".join(lines) if lines else "none") + ".", ""]
 
 
+def _depth_froude(speed_fps: float) -> float:
+    """Fn_h = V / sqrt(g h), h the water depth of tank no. 2 (`M1_TANK_DEPTH_FT`). The critical
+    speed of wadlin1955 (md line 163, V_c; lines 578 to 592) is Fn_h = 1."""
+    return speed_fps * FPS / math.sqrt(G * M1_TANK_DEPTH_FT * FPS)
+
+
+def _m1_band(r: dict[str, Any]) -> str:
+    if not r["banded"]:
+        return "record"
+    return ("yes, strict xfail (ruling)" if (r["speed_fps"], r["depth_c"]) in M1_FAILED
+            else "yes")
+
+
 def _m1_section(m1: dict[str, Any]) -> list[str]:
-    rows = [[_f(r["speed_fps"]), _f(r["depth_c"]), _f(r["ratio_to_4_09"]), _f(r["measured"]),
+    rows = [[_f(r["speed_fps"]), _f(_depth_froude(r["speed_fps"]), 3), _f(r["depth_c"]),
+             _f(r["ratio_to_4_09"]), _f(r["measured"]),
              "-" if "error" not in r else f"{100 * r['error']:+.2f} %",
-             _f(r["ratio_to_3_09"]), str(r["how"]), "yes" if r["banded"] else "record"]
+             _f(r["ratio_to_3_09"]), str(r["how"]), _m1_band(r)]
             for r in m1["ar4"]]
     ar10 = [[_f(r["speed_fps"]), _f(r["ratio"]), _f(r.get("tank_1")), _f(r.get("tank_2"))]
             for r in m1["ar10"]]
     return ["## M1: wadlin1955 Fig. 15, slope ratio (band 3 % at h/c >= 1)", "",
             _run_line(m1), "",
-            *_table(["fps", "h/c", "model a2/a1 (to 4.09)", "measured", "error", "to 3.09",
-                     "read", "band"], rows),
+            *_table(["fps", "Fn_h", "h/c", "model a2/a1 (to 4.09)", "measured", "error",
+                     "to 3.09", "read", "band"], rows),
             (f"Worst banded error {100 * m1['worst_error']:.2f} %: "
              f"{'PASS' if m1['pass'] else 'FAIL'}."), "",
+            (f"Fn_h = V / sqrt(g h) with the water depth of tank no. 2, h = "
+             f"{M1_TANK_DEPTH_FT:g} ft (sqrt(g h) = "
+             f"{math.sqrt(G * M1_TANK_DEPTH_FT * FPS) / FPS:.1f} fps). The misses are at 15 fps, "
+             f"Fn_h {_depth_froude(15.0):.2f}: near the critical speed of the tank (wadlin1955 "
+             "md line 112: below and above it the lift and drag differ; lines 578 to 592: the "
+             "transverse waves go with the foil only below it). The model is deep water. Likely "
+             "cause, not confirmed: wadlin1955 found no appreciable effect of the critical "
+             "speed on the lift-curve slope (md lines 104 and 240, the AR 10 foil in two tanks). "
+             "The 2.09 c point at 15 fps has the same pixel as the 4.09 c point (882, 1357): the "
+             "symbols merge, so it is not an independent read."), "",
+            "Ruling: " + M1_RULING, "",
             "AR 10, slope at 0.84 over slope at 3.84 chords (record):", "",
             *_table(["fps", "model", "tank 1", "tank 2"], ar10)]
 
@@ -1271,13 +1536,24 @@ def _w3_section(w3: dict[str, Any]) -> list[str]:
     rows = [[_f(r["chord_froude"]), _f(r["k0_speed_ms"]), _f(r["kj_wave_drag_n"]),
              _f(r["wu_d4_n"]), _f(r["wu_d4_plus_2_d23_n"]), _f(r["kj_over_d4_plus_2_d23"]),
              _f(r["kj_over_d4"]), _f(r["kj_image_over_d2_d3"])] for r in w3["rows"]]
+    totals = [[_f(r["chord_froude"]), _f(r["k0_speed_ms"]), _f(r["kj_image_drag_n"]),
+               _f(r["kj_wave_drag_n"]), _f(r["code_total_n"]), _f(r["wu_d2_d3_n"]),
+               _f(r["wu_d4_n"]), _f(r["wu_total_n"]), _f(r["code_total_over_wu_total"])]
+              for r in w3["rows"]]
     st = w3["self_test"]
     return ["## W3: wave drag, Kutta-Joukowski against wu1953 (record)", "",
             _run_line(w3), "",
             *_table(["Fn_c", "k0 speed m/s", "KJ wave drag N", "D4 N", "D4 + 2 (D2+D3) N",
                      "KJ / (D4 + 2 (D2+D3))", "KJ / D4", "image KJ / (D2+D3)"], rows),
             ("D4 + 2 (D2+D3): eq. (29) taken about the code's image (the image KJ drag is "
-             "-(D2+D3)); see `w3_wave_drag`."),
+             "-(D2+D3)); see `w3_wave_drag`."), "",
+            ("The total free-surface drag, with no re-referencing: the code's image KJ plus "
+             "wave KJ drag against D2 + D3 + D4 of wu1953 (eq. (28) plus eq. (29)):"), "",
+            *_table(["Fn_c", "k0 speed m/s", "image KJ N", "wave KJ N", "code total N",
+                     "D2+D3 N", "D4 N", "D2+D3+D4 N", "code total / wu1953 total"], totals),
+            ("KJ / D4 is not a fair comparison: the spec text 'KJ against the far-field D4' "
+             "does not fit the code's split, because the code's image is about -(D2+D3), not "
+             "D2+D3. The owner rules on the spec wording."), "",
             (f"Self-test: elliptic loading, strips / eq. (63) = {_f(st['elliptic_ratio'], 6)}; "
              f"D4 at kappa {st['kappa_small']} / (-2 (D2+D3)) = {_f(st['limit_ratio'], 5)}."),
             "Stated limit: wu1953 is a lifting line (no phase along the chord).", ""]
@@ -1294,13 +1570,35 @@ def _m2_section(m2: dict[str, Any]) -> list[str]:
 
 
 def _m3_section(m3: dict[str, Any]) -> list[str]:
+    cases = ("flap 0 h 457", "flap 0 h 100", "flap 6 h 457", "flap 6 h 100")
+    areas = [[_f(r["speed_ms"]), *(f"{_f(r[c]['area_m2'])} / {_f(r[c]['measured_m2'])}"
+                                   for c in cases)] for r in m3["rows"]]
     rows = [[_f(r["speed_ms"]),
              *(_f(r[key][which]) for key in ("ratio flap 0", "ratio flap 6",
                                              "flap increment ratio")
                for which in ("model", "measured"))] for r in m3["rows"]]
+    flap0 = [r["flap 0 h 457"]["area_m2"] / r["flap 0 h 457"]["measured_m2"] - 1.0
+             for r in m3["rows"]]
+    inc = [(r["flap 6 h 457"]["area_m2"] - r["flap 0 h 457"]["area_m2"])
+           / (r["flap 6 h 457"]["measured_m2"] - r["flap 0 h 457"]["measured_m2"])
+           for r in m3["rows"]]
     return ["## M3: day2019 Moth, immersion 100 / 457 mm (record)", "", _run_line(m3), "",
+            "Lift area L / (0.5 rho V^2) in m^2, model / measured (day2019 Fig. 9):", "",
+            *_table(["U m/s", *(c.replace(" h ", ", h ") + " mm" for c in cases)], areas),
+            "Ratios shallow / deep:", "",
             *_table(["U m/s", "ratio flap 0", "measured", "ratio flap 6", "measured",
-                     "flap increment ratio", "measured"], rows)]
+                     "flap increment ratio", "measured"], rows),
+            (f"Before any free-surface effect the model differs from the deep data: the flap-0 "
+             f"lift area at 457 mm is {100 * min(flap0):+.0f} to {100 * max(flap0):+.0f} % "
+             f"against the data, and the deep flap increment (flap 6 minus flap 0) is "
+             f"{min(inc):.2f} to {max(inc):.2f} times the data. So the shallow / deep ratios do "
+             "not isolate the free surface. day2019 flags the zero positions of the incidence "
+             "and of the flap as uncertain (md line 121), the flap pointer moving by more than "
+             "2 deg under load (md line 123), a vertical raked forward about 7 deg in the boat "
+             "with the horizontal mounted to reflect it (md lines 54, 99; the craft file has no "
+             "rake), and a possible depth Froude effect at the shallow immersion (md line 171). "
+             "A linear lattice gives about one shallow / deep ratio at both flap angles (the "
+             "model columns); the data do not. A record: no verdict on the free surface."), ""]
 
 
 def _m4_section(m4: dict[str, Any]) -> list[str]:
@@ -1334,6 +1632,72 @@ def _b1_row(name: str, value: dict[str, Any]) -> list[str]:
             "; ".join(_eigen(e) for e in pole["spectrum"])]
 
 
+def _b2_iterates(b: dict[str, Any]) -> list[str]:
+    rows = []
+    for key, value in b["b2"].items():
+        for it in value.get("iterates", []):
+            v = it["values"]
+            depth = it["foil_depths"]
+            flags = [h.split(":")[0][:60] for h in it["health"]
+                     if "cuts the surface" in h or "shallower than" in h or "looks like" in h]
+            largest = max(abs(it["rows"][r]) / value["data"]["tolerance"][r]
+                          for r in it["rows"] if r in value["data"]["tolerance"])
+            rows.append([key, str(it.get("iteration")), _f(v.get("pitch")),
+                         _f(v.get("rake_port_cmd")), _f(v.get("prop_port_cmd")),
+                         _f(depth["front_foil"]["shallowest_m"], 3),
+                         _f(depth["elevator_port"]["shallowest_m"], 3),
+                         _f(largest, 3), "; ".join(flags) or "-"])
+    return _table(["B2 trim that fails", "iterate", "pitch rad", "rake rad", "prop rad/s",
+                   "front foil depth m", "elevator depth m", "largest row / tolerance",
+                   "health (surface lines)"], rows)
+
+
+def _b2_check_lines(b: dict[str, Any]) -> list[str]:
+    rows = [[key, ("error: " + v["error"][:80]) if "error" in v else "trimmed",
+             _f(v.get("values", {}).get("pitch")),
+             _f(v["foil_depths"]["front_foil"]["shallowest_m"], 3) if "foil_depths" in v else "-"]
+            for key, v in b.get("b2_check", {}).items()]
+    low, high = b["b2_speed_range_ms"]
+    return [
+        *_table(["B2 check (image, 3 m/s, lower height pin)", "result", "pitch rad",
+                 "front foil depth m"], rows),
+        (f"3 m/s is outside the MiniPOC speed_range_ms ({low:g}, {high:g}). The iterates of the "
+         "failed trims (table above, full text and health lines in the json): with the height "
+         "pinned at 0.15 m the trim needs a pitch near 0.11 rad, which puts the front foil "
+         "within 1.5 to 6.4 cm of the plane (SHALLOW_PART: under 0.25 chord, 2.7 cm). The rows "
+         "do not fall below their tolerances, and one Newton step then runs away to a pitch "
+         "near 1.05 rad with the front foil out of the water (image), or to 0.25 then 1.18 rad "
+         "and a rake of -50.8 rad (wave). With the height pinned at 0.10 or 0.05 m the same "
+         "trim converges with the front foil 0.12 or 0.17 m deep. Cause shown by this run: "
+         "a Newton run-away into a shallow, then dry, front foil with the height pinned at "
+         "0.15 m. The trim code is not changed. The message 'looks like degrees' on a diverged "
+         "iterate is misleading (noted for the final wave)."), ""]
+
+
+def _b3_lines(b: dict[str, Any]) -> list[str]:
+    names = sorted({k for v in b["b3"].values()
+                    for k in v.get("captive_dfz_dheight_n_per_m_by_part", {})})
+    rows = [[n, *(_f(b["b3"][s].get("captive_dfz_dheight_n_per_m_by_part", {}).get(n))
+                  for s in ("image", "wave"))] for n in names]
+    out = ["Captive dFz / dheight by part (body Fz, N/m; struts in it):", "",
+           *_table(["part", "image", "wave"], rows)]
+    split = b["b3"].get("wave", {}).get("jacobian_height_split")
+    if split:
+        captive = b["b3"]["wave"]["captive_total_dfz_dheight_n_per_m"]
+        out += [("Column flight.height of the Jacobian (wave), split as `linearize` makes it "
+                 "(Fx, Fy, Fz, Mx, My, Mz):"), "",
+                *_table(["part of the column", "values"],
+                        [[k, ", ".join(_f(x) for x in split[k])]
+                         for k in ("column", "held_statics", "terms", "flow")]),
+                (f"Like with like: the flow part Fz {_f(split['flow'][2])} N/m against the "
+                 f"captive Fz {_f(captive)} N/m ({100 * (split['flow'][2] / captive - 1):+.1f} "
+                 "%; settled marches against a straight wake). The held statics (the clipped "
+                 f"buoyancy, rho g A_wp of the struts) give {_f(split['held_statics'][2])} N/m, "
+                 f"the terms (strut drag at the waterline, pods, propellers) "
+                 f"{_f(split['terms'][2])} N/m."), ""]
+    return out
+
+
 def _b_section(b: dict[str, Any]) -> list[str]:
     b2 = [[key, "error: " + value["error"][:80], "-"] if "error" in value else
           [key, ", ".join(f"{k} {_f(v)}" for k, v in value["values"].items()),
@@ -1351,10 +1715,12 @@ def _b_section(b: dict[str, Any]) -> list[str]:
     return ["## B1 to B3: trims, roll pole, height derivative (record)", "", _run_line(b), "",
             *_table(["B2 trim", "values (rad, m, m/s; prop commands rad/s)",
                      "thrust needed N (nan: the propellers are trimmed)"], b2),
+            *_b2_iterates(b), *_b2_check_lines(b),
             *_table(["B1", "roll pole (largest p share) 1/s", "imag rad/s", "p share",
                      "largest roll-angle share: eigenvalue", "spectrum"],
                     [_b1_row(n, v) for n, v in b1]),
-            *_table(["B3 surface", "foil or whole craft", "d lift / d height N/m"], b3)]
+            *_table(["B3 surface", "foil or whole craft", "d lift / d height N/m"], b3),
+            *_b3_lines(b)]
 
 
 SECTIONS: tuple[tuple[str, Callable[[dict[str, Any]], list[str]]], ...] = (

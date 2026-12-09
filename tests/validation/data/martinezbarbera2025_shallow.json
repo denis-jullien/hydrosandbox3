@@ -1,7 +1,7 @@
 {
  "source": {
   "paper": "martinezbarbera2025: the kitefoil of Polymer-Technology SL in the towing tank of CEHINAV ETSIN-UPM (100 m x 3.8 m x 2.2 m). Corpus file corpus/hydrodynamics/hydrofoil/martinezbarbera2025/martinezbarbera2025.md of marine-alexandria.",
-  "rows": "Tables B1 to B3 (Appendix B), every row with h_c below 9.5 (the rows at 9.5 are in martinezbarbera2025_deep.json). Read from the corpus markdown table text (no figure is digitised); each row keeps its corpus line. The script that wrote this file compared each cell with its line.",
+  "method": "Tables B1 to B3 (Appendix B), every row with h_c below 9.5 (the rows at 9.5 are in martinezbarbera2025_deep.json). Read from the corpus markdown table text (no figure is digitised); each row keeps its corpus line. The script that wrote this file compared each cell with its line.",
   "submergence": "h_c = h / c, c the mean chord 0.0735 m (Table 1), h the submergence of the origin O_w of the water frame (eq. 1, line 210), and O_w is the origin O_b of the body frame (line 160): the mast axis at the fuselage.",
   "reference": "The coefficients are C_i = F_i / (1/2 rho u^2 S), S = 0.0590 m2 (Table 1), the forces in the water frame (line 202); alpha is the rotation of the body frame about y_w (Figure 6, line 156).",
   "uncertainty": "u_cl and u_cd: the columns U(C_l) and U(C_d) (Appendix B, eq. B8, coverage factor 2). n: the column N, the count of repeated tests.",
