@@ -67,10 +67,21 @@ Catmull-Rom error at random craft pairs, estimated from the kernel on the 4 x 4 
 each pair before the build (`scripts/make_wave_table.py`, task 9 of the stage 5 plan). The a axis
 needs the most: near the track behind a shallow source the wave train turns its phase by about
 `a / (2 b)` rad per unit a, damped by about `exp(-z' a^2 / (4 b^2))` (stationary phase of the I3
-integrand, measured to follow it). A
-pair with |dy| small against dx and a point within about 2.5 mm of the plane at low speed
-turns faster than any grid of this size can follow: there the table misses the band of W2 (a
-stated limit. The measurements below are of the tables of `U_LOW_MS` 3.0 m/s (history). Task 9,
+integrand, measured to follow it). A pair with |dy| small against dx and a point within about
+2.5 mm of the plane at low speed (below 2.5 m/s: within about 1 cm) turns faster than any grid
+of this size can follow: there the table misses the band of W2 (a stated limit).
+
+The table of `U_LOW_MS` 2.0 m/s (stage 5 decisions task 3): built in 1758 s on 22 workers (the
+3.0 m/s table: 1151 s). W2, seed 0, 2000 random craft pairs: worst 1.84e-3, 1 pair above the
+band of 1e-3, so W2 MISSES its band (recorded, the density is not changed). That pair: U
+1.67 m/s (a kitefoil pair below `U_LOW_MS`), depths 10.1 and 9.4 mm, |dy| / dx 0.066; the next
+worst 5.36e-4. Near-track record: 14 of 1000 above the band, worst 2.66e-2, |dy| / dx 0.065 or
+less, deeper depth 7.8 mm or less, U 1.67 to 4.61 m/s. Segment record: 2 of 1000 above the
+band, worst 2.29e-2 (table part 2.14e-2; U 2.02 m/s, depths 4.2 and 1.7 mm). Seeds 1 and 2
+(record only): W2 worst 3.16e-3 (1 pair above: U 2.51 m/s, depths 2.6 and 4.4 mm, |dy| / dx
+0.024) and 4.84e-4 (none above).
+
+The measurements below are of the tables of `U_LOW_MS` 3.0 m/s (history). Task 9,
 first full table, 4000 pairs near the track with depths up to the deepest point, U from 3 m/s:
 5 misses (worst 2.4e-3), each with the shallower point 1.1 to 1.6 mm deep, the deeper one 2 cm
 deep or less, |dy| below dx / 20, U 3.0 to 6.0 m/s. On the first full table the largest corner
