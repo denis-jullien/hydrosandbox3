@@ -15,6 +15,7 @@ mirror points, and the kernels here add `-M` times their result.
 
 import warp as wp
 
+from hydrosandbox.solver.device._junction_kernels import patch_total
 from hydrosandbox.solver.device._velocity_kernels import listed_point, ring
 
 
@@ -147,22 +148,15 @@ def patch_velocity_image(
     surface: wp.array(dtype=wp.float32),
     velocity: wp.array(dtype=wp.vec3),
 ):
-    """One thread for each point: the twin of `_junction_kernels.patch_velocity` at the mirror
-    point `image_points[i]`, added to `velocity[i]` as `-M total` (the image of the patch
-    triangles). The point keeps the part of its real point for the core rule."""
+    """One thread for each point: `_junction_kernels.patch_total` at the mirror point
+    `image_points[i]`, added to `velocity[i]` as `-M total` (the image of the patch triangles).
+    The point keeps the part of its real point for the core rule."""
     # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
     i = listed_point(wp.tid(), index, index_count)  # pyright: ignore[reportArgumentType]
     if i < 0:
         return
-    point = image_points[i]
-    part = point_part[i]
-    total = wp.vec3(0.0)
-    for p in range(triangle.shape[0]):
-        radius = wp.vec4(0.0)
-        if tri_part[p] != part:
-            radius = core[p]
-        total += gamma[te_ring[tri_strip[p]]] * ring(point, triangle[p, 0], triangle[p, 1],
-                                                    triangle[p, 2], triangle[p, 3], radius)
+    total = patch_total(image_points[i], point_part[i], gamma, te_ring, tri_strip, tri_part,
+                        triangle, core)
     velocity[i] = velocity[i] - reflect_of(surface, total)
 
 

@@ -216,6 +216,31 @@ def patch_columns(
     matrix[i, column] = value
 
 
+@wp.func
+def patch_total(
+    point: wp.vec3,
+    part: int,
+    gamma: wp.array(dtype=wp.float32),
+    te_ring: wp.array(dtype=wp.int32),
+    tri_strip: wp.array(dtype=wp.int32),
+    tri_part: wp.array(dtype=wp.int32),
+    triangle: wp.array2d(dtype=wp.vec3),
+    core: wp.array(dtype=wp.vec4),
+) -> wp.vec3:
+    """The velocity at `point` (of the part `part`) of the patch triangles, each with the
+    circulation of the trailing-edge ring of its strip, summed in their order
+    (`loads._from_patch`). A triangle has its core at the points of another part only. The one
+    loop of `patch_velocity` and `_surface_kernels.patch_velocity_image`."""
+    total = wp.vec3(0.0)
+    for p in range(triangle.shape[0]):
+        radius = wp.vec4(0.0)
+        if tri_part[p] != part:
+            radius = core[p]
+        total += gamma[te_ring[tri_strip[p]]] * ring(point, triangle[p, 0], triangle[p, 1],
+                                                    triangle[p, 2], triangle[p, 3], radius)
+    return total
+
+
 @wp.kernel
 def patch_velocity(
     points: wp.array(dtype=wp.vec3),
@@ -238,13 +263,6 @@ def patch_velocity(
     i = listed_point(wp.tid(), index, index_count)  # pyright: ignore[reportArgumentType]
     if i < 0:
         return
-    point = points[i]
-    part = point_part[i]
-    total = wp.vec3(0.0)
-    for p in range(triangle.shape[0]):
-        radius = wp.vec4(0.0)
-        if tri_part[p] != part:
-            radius = core[p]
-        total += gamma[te_ring[tri_strip[p]]] * ring(point, triangle[p, 0], triangle[p, 1],
-                                                    triangle[p, 2], triangle[p, 3], radius)
+    total = patch_total(points[i], point_part[i], gamma, te_ring, tri_strip, tri_part, triangle,
+                        core)
     velocity[i] = velocity[i] + total
