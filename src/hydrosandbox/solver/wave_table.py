@@ -54,10 +54,13 @@ Catmull-Rom error at random craft pairs, estimated from the kernel on the 4 x 4 
 each pair before the build (task 9 report). The a axis needs the most: near the track behind a
 shallow source the wave train turns its phase by about `a / (2 b)` rad per unit a, damped by
 about `exp(-z' a^2 / (4 b^2))` (stationary phase of the I3 integrand, measured to follow it). A
-pair with |dy| below about dx / 30 and both points within about 1 cm of the plane at low speed
+pair with |dy| small against dx and a point within about 2 mm of the plane at low speed
 turns faster than any grid of this size can follow: there the table misses the band of W2 (a
-stated limit; both points are then far inside the SHALLOW_PART line of a foil with a chord of 4 cm
-or more). Cost if wrong: a less exact wave part on the pairs where the table misses.
+stated limit). Measured (task 9, built table, 4000 pairs near the track with depths up to
+`DEPTH_MAX_M`): 5 misses (worst 2.4e-3), each with the shallower point 1.1 to 1.6 mm deep, the
+deeper one 2 cm deep or less, |dy| below dx / 20, U 3.0 to 6.0 m/s. A collocation point that
+shallow on a part with a mean chord of 6.4 mm or more gives SHALLOW_PART (`reference.cut` rule
+8: depth below 0.25 of the mean chord). Cost if wrong: a less exact wave part on those pairs.
 """
 
 from __future__ import annotations
@@ -431,17 +434,20 @@ def segment_velocity_from_table(table: WaveTable, dx: ArrayLike, dy: ArrayLike, 
     return scale * (-eta * np.sin(beta_)[..., None] + zeta * np.cos(beta_)[..., None])
 
 
-SPAN_RULE = ((0.035, 1), (0.3, 2), (0.5, 4), (math.inf, 8))
+SPAN_RULE = ((0.035, 1), (0.2, 2), (0.5, 4), (math.inf, 8))
 """The span-point rule of near pairs (spec 5.5, check W2): `(limit, n)` rows; a source segment of
 length ds and a receiver at the crossflow distance `r_c = sqrt(dy^2 + zsum^2)` (to the mirrored
 segment middle, x left out: downstream the trailing legs keep the pair near) take n
 Gauss-Legendre span points for the first row with `ds / r_c <= limit`. Measured in task 9 on
 3000 random segment pairs of the crafts (direct kernel, n points against 64, error relative to
 |v| of the segment): one point misses 1e-3 from ds / r_c = 0.039 (error about 0.65 (ds / r_c)^2);
-2 points hold to 0.338 (9.3e-4), 4 points 5.9e-6 below 0.5, 8 points 6.3e-7 below 1.0. Above
-ds / r_c = 1 (a foil shallower than half its strip width) 8 points do not converge (1.2e-2 to
-O(1)): a stated limit, inside the SHALLOW_PART line. No source; numerical. Cost if wrong: a
-wave part of a near pair off by more than the W2 band, or more table reads than needed."""
+2 points 1.2e-4 below 0.2 and 8.6e-4 in 0.2-0.3; 4 points 5.9e-6 below 0.5; 8 points 6.3e-7
+below 1.0. A second sample (3000 segments, the span part of the W2 record): 5.8e-4 at 1 point
+below 0.035, 1.3e-4 at 2 points in 0.1-0.2, 2.9e-5 at 4 points in 0.3-0.5; one pair in the
+near-track corner of the module docstring gave 2.4e-3 at 2 points (ds / r_c 0.27), so the
+2-point limit is 0.2, not 0.3. Above ds / r_c = 1 (a foil shallower than half its strip width)
+8 points do not converge (1.2e-2 to O(1)): a stated limit. No source; numerical. Cost if wrong:
+a wave part of a near pair off by more than the W2 band, or more table reads than needed."""
 
 
 def span_points(ds: ArrayLike, dy: ArrayLike, zsum: ArrayLike) -> NDArray[np.int64]:

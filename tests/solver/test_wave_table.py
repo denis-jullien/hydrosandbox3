@@ -185,6 +185,6 @@ def test_full_grid_range_comes_from_the_crafts_and_the_speeds():
 
 def test_span_points_follow_the_rule():
     """`SPAN_RULE` by ds / r_c, r_c = |(dy, zsum)|: 1, 2, 4, 8 points."""
-    ds = np.array([0.03, 0.04, 0.3, 0.5, 0.9, 3.0])
-    got = wt.span_points(ds, np.zeros(6), np.full(6, -1.0))
-    assert got.tolist() == [1, 2, 2, 4, 8, 8]
+    ds = np.array([0.03, 0.04, 0.2, 0.3, 0.5, 0.9, 3.0])
+    got = wt.span_points(ds, np.zeros(7), np.full(7, -1.0))
+    assert got.tolist() == [1, 2, 2, 4, 4, 8, 8]
