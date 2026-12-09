@@ -40,7 +40,8 @@ includes the take-off and low speed.
    axis x2, 626 MB": `FULL_DENSITY[0]` 24 -> 48, 31.32 M nodes, 626 MB (measured, not the
    estimate), key df5ad1921a02, built in 3498 s (58 min) on 22 workers. W2 passes: worst
    5.38e-4, 5.06e-4, 4.87e-4 (seeds 0 to 2). The W5 result is in design 19.40.
-2. **The preconditioner on a change of the dry set.** The Warp march compares the dry set of the
+2. **The preconditioner on a change of the dry set (replaced by D-a in the build).**
+   The Warp march compares the dry set of the
    step with the dry set of the preconditioner. On a change, it makes the preconditioner again,
    as `group_inverse(pose=...)` does at the start. First measure what reading the dry set costs
    on a normal step (a host sync). If it adds time to a step with no change, stop and report

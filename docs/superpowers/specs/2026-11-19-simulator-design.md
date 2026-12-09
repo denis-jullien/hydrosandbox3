@@ -8254,8 +8254,9 @@ a step with no source. Commit 16a8b83.
   +0.65 1/s with no height state (19.39). The reviewer's explanation, from the Jacobian of
   task 2 (coarse table, `tables=None`): the height stiffness J[Fz, h] = +85.2 N/m acts about
   0.56 m aft of the CG (the CG at x 0.794 m from the body origin), so a rise pitches the nose
-  up, and the nose-up pitch makes the rise grow. The heave-height loop alone is stable. This is a model result, not tuned; the controller must
-  hold it, as the stage 3 pole of 19.38 item 9. The coarse boat with `"image"` at 0.30 m has
+  up, and the nose-up pitch makes the rise grow. The heave-height loop alone is stable. This
+  is a model result, not tuned; the controller must hold it, as the stage 3 pole of 19.38
+  item 9. The coarse boat with `"image"` at 0.30 m has
   +0.09 1/s (record of the test `test_height_state_gives_nine_finite_eigenvalues`).
 
 **The record on the new table (task 4).** `docs/validation/free_surface.md`, run on commit
@@ -8263,12 +8264,14 @@ a step with no source. Commit 16a8b83.
 
 - W5 (band 1 % on C_Zr): `Fn_c` 1.6 is now inside the table (b 2.13 against b_max 2.54, no
   clamped read, no P4 clamp): C_Zr 0.8965 against 0.885, +1.30 % (was +3.32 % with the P4
-  clamp): MISSED. 12 x 32 gives +1.28 %, so not the mesh. Measured cause: at this `Fn_c` C_Zr
-  grows linearly with the incidence (the pitch of the pose), about 0.0049 per deg: -0.22 % at
-  0.25 deg, -0.09 % at 0.5, +0.19 % at 1.0, +0.46 % at 1.5, +1.30 % at 3, +2.98 % at 6; the line
-  gives -0.36 % at 0 deg. At `Fn_c` 3.2 and 6.4 the pitch changes C_Zr by 0.24 % and 0.003 %.
-  `walree1999` does not give the incidence of Table 5.2, and the incidence of the check (3 deg,
-  `W5_PITCH_DEG`) has no source. The band and the pitch are not changed; the strict expected
+  clamp): MISSED. 12 x 32 gives +1.28 %, so not the mesh. Measured sensitivity to the
+  incidence of the pose: at this `Fn_c` C_Zr grows linearly with the pitch, about 0.0049 per
+  deg: -0.22 % at 0.25 deg, -0.09 % at 0.5, +0.19 % at 1.0, +0.46 % at 1.5, +1.30 % at 3,
+  +2.98 % at 6; the line gives -0.36 % at 0 deg. At `Fn_c` 3.2 and 6.4 the pitch changes C_Zr
+  by 0.24 % and 0.003 %. `walree1999` does not give the incidence of Table 5.2, and the
+  incidence of the check (3 deg, `W5_PITCH_DEG`) has no source. In its linear theory the ratio
+  does not depend on the incidence, so the slope comes from the depths of the pitched pose
+  about h = 1 c. The band and the pitch are not changed; the strict expected
   failure stays (`W5_RULING`). 3.2 and 6.4 pass as before (-0.67 %, -0.37 %).
 - W3 (record): total ratio 0.977 at `Fn_c` 1.6 (was 0.982 at the clamped k0 speed 2.21 m/s and
   1.005 with no clamp), 0.980 at 3.2 and 0.973 at 6.4 (no change). KJ/D4 0.505, 0.268, 0.080.
@@ -8310,15 +8313,16 @@ reference_slow"`) gives 116 passed. Reference boat trim at 6 m/s (reference engi
 trim: pitch -3.6185 deg (no change at 5 digits), rake 3.3471 -> 3.3469 deg.
 
 **S1.** The gate stays 4 ms on `"wave"` with lift factors, and it stays MISSED (the strict
-expected failure of the record). The S1 recovery target is now 4.256 ms (gate 4 ms kept): the
-step time of D-a (interleaved), not 4.247 ms. It is the start value that the kernel work must
-recover from, not a new gate. The table of D-b adds time to a normal `"wave"` step: an
-interleaved A/B of task 4 (3 pairs, MiniPOC 6 m/s, 0.15 m, factors, the same tree, only
-`wave_table.DEFAULT_FILE` changed) gives 4.251, 4.252, 4.262 ms (mean 4.255) with the old
-254 MB table (key 0a074182ca53) and 4.262, 4.279, 4.282 ms (mean 4.274) with the 626 MB table:
-+0.019 ms. So with the table of D-b the step to recover from is 4.274 ms (target 4.256 ms
-plus the table). The record of task 4 (one run per setting, not interleaved) gives none 2.538,
-image 3.937, wave 4.279, wave with coupled lift 5.367 ms (were 2.528, 3.932, 4.247, 5.348).
+expected failure of the record). The goal of the kernel work is that gate. Its start value
+is 4.274 ms: the MiniPOC `"wave"` step with factors, interleaved, on this tree with the 626 MB
+table. It is about 4.249 ms (the base before stage 5 decisions) + 0.007 ms (D-a) + 0.019 ms
+(the table of D-b). 4.256 ms is the step of D-a on the old table (interleaved, task 1). The
+table cost comes from an interleaved A/B of task 4 (3 pairs, MiniPOC 6 m/s, 0.15 m, factors,
+the same tree, only `wave_table.DEFAULT_FILE` changed): 4.251, 4.252, 4.262 ms (mean 4.255)
+with the old 254 MB table (key 0a074182ca53) and 4.262, 4.279, 4.282 ms (mean 4.274) with the
+626 MB table: +0.019 ms. The record of task 4 (one run per setting, not interleaved) gives
+none 2.538, image 3.937, wave 4.279, wave with coupled lift 5.367 ms (were 2.528, 3.932,
+4.247, 5.348).
 
 **Waits for Denis.**
 

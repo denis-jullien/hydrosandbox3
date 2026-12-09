@@ -72,13 +72,15 @@ W5_RULING = ("Stage 5 decisions task 4 (controller ruling; the band and the pitc
              "changed): on the widened table (key df5ad1921a02, b_max 2.54) W5 at Fn_c 1.6 is "
              "inside the table (b 2.13; no clamped read, no P4 clamp) and misses the band: C_Zr "
              "0.8965 against 0.885 (+1.30 %, band 1 %). Not the mesh: 12x32 gives +1.28 %. "
-             "Measured cause: at this Fn_c C_Zr grows linearly with the incidence (the pitch of "
-             "the pose): +0.46 % at 1.5 deg, +1.30 % at 3, +2.98 % at 6 (record rows), and in a "
-             "probe -0.22 % at 0.25 deg, -0.09 % at 0.5, +0.19 % at 1.0 (about 0.0049 per deg; "
-             "the line gives 0.882, -0.36 %, at 0 deg). At Fn_c 3.2 and 6.4 the pitch changes "
-             "C_Zr by 0.24 % and 0.003 % only. walree1999 does not give the incidence of Table "
-             "5.2 and W5_PITCH_DEG (3 deg) has no source. Before: outside the table, +3.32 % "
-             "with the P4 clamp (task 12). The owner decides the incidence of the check.")
+             "Measured sensitivity to the incidence of the pose: at this Fn_c C_Zr grows "
+             "linearly with the pitch: +0.46 % at 1.5 deg, +1.30 % at 3, +2.98 % at 6 (record "
+             "rows), and in a probe -0.22 % at 0.25 deg, -0.09 % at 0.5, +0.19 % at 1.0 "
+             "(about 0.0049 per deg; the line gives 0.882, -0.36 %, at 0 deg). At Fn_c 3.2 and "
+             "6.4 the pitch changes C_Zr by 0.24 % and 0.003 % only. walree1999 does not give "
+             "the incidence of Table 5.2 and W5_PITCH_DEG (3 deg) has no source; in its linear "
+             "theory the ratio does not depend on the incidence, so the slope comes from the "
+             "depths of the pitched pose about h = 1 c. Before: outside the table, +3.32 % with "
+             "the P4 clamp (task 12). The owner decides the incidence of the check.")
 M1_RULING = ("Task 12 fix round 1 (controller ruling): M1 AR 4 at 15 fps misses the 3 % band "
              "(1.09 c: 0.8920 against 0.9237, -3.43 %; 2.09 c: 0.9658 against 0.9989, -3.32 %). "
              "The tank no. 2 is 6.0 ft deep: sqrt(g h) = 13.9 fps, so the depth Froude number "
@@ -179,8 +181,8 @@ W2_RECORD = {
         "misses": "each a table miss of a shallow pair (both points 1.7 to 4.2 mm deep) at U "
                   "2.02 to 2.05 m/s",
         "stated_limit": "inside SHALLOW_PART: both points 4.2 mm deep or less, so the "
-                        "shallow-part line fires for any part with a mean chord of 16.8 mm or "
-                        "more at that depth (the smallest mean chord of a project foil is "
+                        "shallow-part line fires for any part with a mean chord of more than "
+                        "16.8 mm at that depth (the smallest mean chord of a project foil is "
                         "50.75 mm, the MiniPOC elevators)"},
     "near_track_corner": {
         "pairs": 1000, "above_band": 4, "above_band_by_seed": [2, 4, 4], "worst": 1.39e-2,
@@ -189,8 +191,8 @@ W2_RECORD = {
         "misses": "|dy|/dx 0.043 or less, the deeper point 6.6 mm deep or less, U 1.64 to "
                   "3.12 m/s",
         "stated_limit": "inside SHALLOW_PART: both points 6.6 mm deep or less, so the "
-                        "shallow-part line fires for any part with a mean chord of 26.4 mm or "
-                        "more at that depth (the smallest mean chord of a project foil is "
+                        "shallow-part line fires for any part with a mean chord of more than "
+                        "26.4 mm at that depth (the smallest mean chord of a project foil is "
                         "50.75 mm, the MiniPOC elevators); controller ruling of task 9, kept "
                         "in stage 5 decisions task 3"},
 }

@@ -3304,7 +3304,7 @@
    ],
    "misses": "|dy|/dx 0.043 or less, the deeper point 6.6 mm deep or less, U 1.64 to 3.12 m/s",
    "pairs": 1000,
-   "stated_limit": "inside SHALLOW_PART: both points 6.6 mm deep or less, so the shallow-part line fires for any part with a mean chord of 26.4 mm or more at that depth (the smallest mean chord of a project foil is 50.75 mm, the MiniPOC elevators); controller ruling of task 9, kept in stage 5 decisions task 3",
+   "stated_limit": "inside SHALLOW_PART: both points 6.6 mm deep or less, so the shallow-part line fires for any part with a mean chord of more than 26.4 mm at that depth (the smallest mean chord of a project foil is 50.75 mm, the MiniPOC elevators); controller ruling of task 9, kept in stage 5 decisions task 3",
    "worst": 0.0139,
    "worst_at": "seed 2 (the log gives the range of the misses only)",
    "worst_by_seed": [
@@ -3327,7 +3327,7 @@
    ],
    "misses": "each a table miss of a shallow pair (both points 1.7 to 4.2 mm deep) at U 2.02 to 2.05 m/s",
    "segments": 1000,
-   "stated_limit": "inside SHALLOW_PART: both points 4.2 mm deep or less, so the shallow-part line fires for any part with a mean chord of 16.8 mm or more at that depth (the smallest mean chord of a project foil is 50.75 mm, the MiniPOC elevators)",
+   "stated_limit": "inside SHALLOW_PART: both points 4.2 mm deep or less, so the shallow-part line fires for any part with a mean chord of more than 16.8 mm at that depth (the smallest mean chord of a project foil is 50.75 mm, the MiniPOC elevators)",
    "worst": 0.0227,
    "worst_at": "seed 1, U 2.05 m/s, ds 27.4 mm, r_c 46.5 mm, dx 0.832 m, depths 3.7 and 3.9 mm; the table part 2.27e-2, the span rule 3.7e-6",
    "worst_by_seed": [
