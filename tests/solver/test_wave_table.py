@@ -289,7 +289,7 @@ def test_the_crafts_fit_the_full_table_above_their_p4_speed(craft):
     extents of the MiniPOC and the kitefoil (64 s of CAD time for its solid parts: `cad_slow`) are
     the `CRAFT_EXTENTS` of the range; at the P4 speed of each craft (`min_speed_ms`, from a, b and
     z') no pair clamps, and up to `U_TOP_MS` the 1 mm floor stays above `z_min`. The POC does not
-    set the range; it is checked against it (P4 speed 7.44 m/s, from b)."""
+    set the range; it is checked against it (P4 speed 4.96 m/s, from b)."""
     dx, dy, depth = _extents(f"vessels/{craft}/{craft}.py")
     if craft in wt.CRAFT_EXTENTS:
         assert (dx, dy, depth) == pytest.approx(wt.CRAFT_EXTENTS[craft], abs=1e-4)
@@ -303,11 +303,11 @@ def test_the_crafts_fit_the_full_table_above_their_p4_speed(craft):
 
 
 def test_full_grid_range_comes_from_the_craft_extents_and_the_speeds():
-    """a and b from the MiniPOC at `U_LOW_MS`, z' from the 1 mm floor at `U_TOP_MS` to the
-    deepest pair of the kitefoil at its P4 speed (2.46 m/s); the coarse table has the same range.
-    The P4 speed of the MiniPOC is `U_LOW_MS`."""
+    """a and b from the MiniPOC at `U_LOW_MS` (2.0 m/s), z' from the 1 mm floor at `U_TOP_MS`
+    to the deepest pair of the kitefoil at its P4 speed (1.64 m/s, below `U_LOW_MS`); the coarse
+    table has the same range. The P4 speed of the MiniPOC is `U_LOW_MS`."""
     full, coarse_grid = wt.FULL_GRID, wt.COARSE_GRID
-    k_low, k_top = 9.80665 / 3.0**2, 9.80665 / 20.0**2
+    k_low, k_top = 9.80665 / 2.0**2, 9.80665 / 20.0**2
     assert full.a_max == pytest.approx(k_low * 0.8713, rel=1e-12)
     assert full.b_max == pytest.approx(k_low * 1.0369, rel=1e-12)
     assert full.z_min == pytest.approx(k_top * 0.002, rel=1e-12)
@@ -315,8 +315,8 @@ def test_full_grid_range_comes_from_the_craft_extents_and_the_speeds():
     assert full.z_max == pytest.approx(k_kite * 2.0 * 0.9190, rel=1e-12)
     for field in ("a_max", "b_max", "z_min", "z_max", "scale"):
         assert getattr(coarse_grid, field) == getattr(full, field)
-    assert wt.min_speed_ms(full, 0.8713, 1.0369, 2.0 * 0.3471) == pytest.approx(3.0, rel=1e-12)
-    assert wt.min_speed_ms(full, 0.5858, 0.5941, 2.0 * 0.9190) == pytest.approx(2.4599, abs=1e-4)
+    assert wt.min_speed_ms(full, 0.8713, 1.0369, 2.0 * 0.3471) == pytest.approx(2.0, rel=1e-12)
+    assert wt.min_speed_ms(full, 0.5858, 0.5941, 2.0 * 0.9190) == pytest.approx(1.6399, abs=1e-4)
 
 
 def test_span_points_follow_the_rule():

@@ -39,21 +39,28 @@ receivers the collocation points and segment middles of the same parts.
   wing 0.0390 m below the body origin, mast top 0.8800 m above it).
   `tests/solver/test_wave_table.py` measures them again from the craft files.
 - `DEPTH_FLOOR_M` 1 mm (`morch1992` §2.5): the shallowest source or receiver.
-- `U_LOW_MS` 3.0 m/s: the lowest end of the `speed_range_ms` of the two crafts (kitefoil 3.0,
-  MiniPOC 4.5). `U_TOP_MS` 20 m/s: above the highest end of the speed ranges of the crafts of
-  `vessels/` (POC 35 kn = 18.0 m/s; MiniPOC 8.0, kitefoil 5.0).
-- So `a_max = k0(U_LOW) max dx` (0.9494) and `b_max = k0(U_LOW) max dy` (1.1298), both from the
+- `U_LOW_MS` 2.0 m/s: a controller call with no source (stage 5 decisions design, item 1; it
+  was 3.0, the lowest end of the `speed_range_ms` of the two crafts: kitefoil 3.0, MiniPOC 4.5).
+  The W5 wing at a chord Froude number of 1.6 needs b 2.13, and the crafts get the wave part
+  down to about 2 m/s (take-off and low speed). Cost if wrong: a larger table (315 MB, was
+  254 MB) and a longer build; below the P4 speed of a craft k0 stays at its value there.
+  `U_TOP_MS` 20 m/s: above the highest end of the speed ranges of the crafts of `vessels/`
+  (POC 35 kn = 18.0 m/s; MiniPOC 8.0, kitefoil 5.0).
+- So `a_max = k0(U_LOW) max dx` (2.1361) and `b_max = k0(U_LOW) max dy` (2.5421), both from the
   MiniPOC; `z_min = k0(U_TOP) 2 DEPTH_FLOOR` (4.903e-5), `k0(U) = g / U^2`.
-- `z_max` (2.9788): the largest `k0(U_c) 2 depth_c` over the crafts, U_c the speed at which the
-  a and b of craft c stay inside the table (the kitefoil: 2.4599 m/s, 2 x 0.919 m; the MiniPOC
-  3.0 m/s gives 0.756). So no pair of these crafts clamps in z' at or above its P4 speed.
+- `z_max` (6.7023): the largest `k0(U_c) 2 depth_c` over the crafts, U_c the speed at which the
+  a and b of craft c stay inside the table (the kitefoil: 1.6399 m/s, 2 x 0.919 m; the MiniPOC
+  2.0 m/s gives 1.702). So no pair of these crafts clamps in z' at or above its P4 speed. The
+  kitefoil U_c is below `U_LOW_MS` (its |dx| and |dy| are smaller than those of the MiniPOC),
+  and it sets z_max. With this rule the table is 315 MB, below the 800 MB stop of the design, so
+  the rule stays; z_max at max(U_c, U_LOW_MS) per craft would give 4.506 and 304 MB.
 - The default of `Solve.wave_min_speed_ms` (plan ruling P4) is `min_speed_ms(grid, dx, dy,
   depth_sum)`: the lowest speed at which a, b and z' all stay inside the table. The MiniPOC
-  gives 3.0 m/s, the kitefoil 2.46 m/s. Below that speed k0 stays at its value there (task 10).
+  gives 2.0 m/s, the kitefoil 1.64 m/s. Below that speed k0 stays at its value there (task 10).
   Above `U_TOP_MS` the shallowest pairs read z' clamped at `z_min` (counted).
 - The POC (`vessels/poc/poc.py`) does not set the range: it is checked against it. |dx| 0.7757 m,
   |dy| 6.3711 m, deepest point 2.0199 m below its body origin (no strut part): its P4 speed is
-  7.44 m/s (from b), where its z' is at most 0.72, inside.
+  4.96 m/s (from b), where its z' is at most 1.61, inside.
 
 The node density (nodes per unit of u or w, `FULL_DENSITY`) is a measured choice (no source): the
 Catmull-Rom error at random craft pairs, estimated from the kernel on the 4 x 4 x 4 stencil of
@@ -63,15 +70,16 @@ needs the most: near the track behind a shallow source the wave train turns its 
 integrand, measured to follow it). A
 pair with |dy| small against dx and a point within about 2.5 mm of the plane at low speed
 turns faster than any grid of this size can follow: there the table misses the band of W2 (a
-stated limit). Measured (task 9, first full table, 4000 pairs near the track with depths up to
-the deepest point, U from 3 m/s): 5 misses (worst 2.4e-3), each with the shallower point 1.1 to
-1.6 mm deep, the deeper one 2 cm deep or less, |dy| below dx / 20, U 3.0 to 6.0 m/s. On the first
-full table the largest corner errors of W2 were 5.93e-3 (a table read, near-track record) and
-5.31e-3 (a segment velocity, segment record). On the table of this range (U from the P4 speed of
-each craft, 2.46 m/s for the kitefoil; task 9 fix 1, 1000 near-track pairs): 6 misses, worst
-1.47e-2 (U 2.58 m/s, shallower point 1.6 mm, deeper 2.2 mm), all with the shallower point 1.0 to
-2.4 mm deep, the deeper one 6.6 mm deep or less, |dy| / dx 0.025 or less, U 2.58 to 4.21 m/s;
-the segment record had no miss (worst 5.09e-4). A collocation point that shallow on a part with a
+stated limit. The measurements below are of the tables of `U_LOW_MS` 3.0 m/s (history). Task 9,
+first full table, 4000 pairs near the track with depths up to the deepest point, U from 3 m/s:
+5 misses (worst 2.4e-3), each with the shallower point 1.1 to 1.6 mm deep, the deeper one 2 cm
+deep or less, |dy| below dx / 20, U 3.0 to 6.0 m/s. On the first full table the largest corner
+errors of W2 were 5.93e-3 (a table read, near-track record) and 5.31e-3 (a segment velocity,
+segment record). Task 9 fix 1 (U from the P4 speed of each craft, 2.46 m/s for the kitefoil;
+1000 near-track pairs): 6 misses, worst 1.47e-2 (U 2.58 m/s, shallower point 1.6 mm, deeper
+2.2 mm), all with the shallower point 1.0 to 2.4 mm deep, the deeper one 6.6 mm deep or less,
+|dy| / dx 0.025 or less, U 2.58 to 4.21 m/s; the segment record had no miss (worst 5.09e-4).
+A collocation point that shallow on a part with a
 mean chord of 9.6 mm or more gives SHALLOW_PART (`reference.cut` rule
 8: depth below 0.25 of the mean chord). Cost if wrong: a less exact wave part on those pairs.
 """
@@ -127,7 +135,7 @@ DX_MAX_M = max(e[0] for e in CRAFT_EXTENTS.values())
 DY_MAX_M = max(e[1] for e in CRAFT_EXTENTS.values())
 DEPTH_MAX_M = max(e[2] for e in CRAFT_EXTENTS.values())
 DEPTH_FLOOR_M = 1e-3
-U_LOW_MS = 3.0
+U_LOW_MS = 2.0
 U_TOP_MS = 20.0
 
 
@@ -431,7 +439,7 @@ _SHARED = _SharedTables()
 
 def shared(path: Path) -> WaveTable:
     """The table of `path` (`load`), read one time while a holder keeps it: the builds of one
-    file share one read-only table (`values.flags.writeable` False; the full table is 254 MB).
+    file share one read-only table (`values.flags.writeable` False; the full table is 315 MB).
     The cache key is the resolved path, the modification time in ns and the size of the file, so
     a file that is written again is read again. The cache holds each table weakly: a table that
     no simulator holds goes. No file: `MissingWaveTable` of `load`. No source for the key

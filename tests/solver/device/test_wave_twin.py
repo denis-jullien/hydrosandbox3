@@ -247,12 +247,14 @@ def _shallow_pose() -> Pose:
 
 @pytest.mark.gpu
 def test_the_lines_of_the_wave_part_are_those_of_the_reference(gpu):
-    # A captive case at 2 m/s with a sideslip of 45 degrees and the lowest speed of k0 at 2.5
+    # A captive case at 2 m/s with a sideslip of 45 degrees and the lowest speed of k0 at 2.2
     # m/s: the low-speed line, and pairs out of the range of the table (the craft turned in the
     # frame of `morch1992`) give the clamped line; the shallow foil gives the depth floor line.
     # The counts are integers: the two engines give the same lines. The loads of this case are
-    # outside the linear model (a foil at the plane): not compared.
-    low = 2.5
+    # outside the linear model (a foil at the plane): not compared. The table of `U_LOW_MS`
+    # 2.0 m/s holds every pair of this case at 2.5 m/s (no clamped line); at 2.2 m/s 8920 reads
+    # clamp.
+    low = 2.2
     nu = _nu(2.0 / math.sqrt(2.0), 2.0 / math.sqrt(2.0))
     reference = _reference(min_speed_ms=low).captive(nu, {}, pose=_shallow_pose())
     device = _engine(low).captive(nu, {}, pose=_shallow_pose())
