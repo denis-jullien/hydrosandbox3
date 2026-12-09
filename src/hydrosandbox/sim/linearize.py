@@ -333,7 +333,10 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
             matrices[which][:, j] = (ends[0] - ends[1]) / (2.0 * size)
     closed = _statics_columns(trim)
     for matrix in matrices:
-        matrix[:, 6:8] += closed  # the flow part (with a free surface) plus the closed form
+        if pose is None:
+            matrix[:, 6:8] = closed  # "none": the closed form only, the bits of before
+        else:
+            matrix[:, 6:8] += closed  # the flow part plus the closed form
     matrix, spread = matrices[0], matrices[0] - matrices[1]
     health = list(dict.fromkeys(engine_lines))
     for i, row in enumerate(ROW_ORDER):

@@ -185,7 +185,8 @@ def test_prescribed_wave_seeds_gamma_from_the_steady_solve(monkeypatch: pytest.M
     march = engines.march
 
     def spy(*args: Any, **kwargs: Any) -> Any:
-        started.append(kwargs.get("state"))
+        given = kwargs.get("state")  # a snapshot: `march` writes the state in place
+        started.append(None if given is None else given.copy())
         return march(*args, **kwargs)
 
     monkeypatch.setattr(engines, "march", spy)

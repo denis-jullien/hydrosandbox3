@@ -1026,7 +1026,9 @@ class Simulator:
 
     def linearize(self, trim: Trim) -> Jacobian:
         """The derivative of the six rows at `trim` over the body velocities, the roll, the
-        pitch, each command of an angle and each command of a speed that drives a propeller with an
+        pitch, the height (`flight.height`; only with `Solve.free_surface` not `"none"`: then the
+        roll and the pitch columns also have the flow part, free-surface design 6), each command
+        of an angle and each command of a speed that drives a propeller with an
         `OpenWater` record (design 19.36), with the spread of two steps
         (`hydrosandbox.sim.linearize`; design 19.32). A trim whose ids (`TRIM_IDS`) are not
         those of this simulator is refused (`InvalidDefinition`, naming each id that differs).
