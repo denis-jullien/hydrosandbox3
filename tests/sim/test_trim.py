@@ -199,7 +199,7 @@ def test_a_correction_that_looks_like_degrees_fails_the_trim(
     with pytest.raises(hs.TrimFailed) as error:
         _solve(boat)
     data = error.value.data
-    assert "degrees" in str(data["reason"])
+    assert str(data["reason"]).startswith("the trim diverged: the iterate has ")  # item 12
     assert {"values", "rows", "history"} <= set(data)
     assert str(boat.rake) in data["values"]  # type: ignore[operator]
 

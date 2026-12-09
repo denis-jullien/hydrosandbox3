@@ -1544,12 +1544,15 @@ class Simulator:
 
     def _trim_check_angles(self, angles: Mapping[Signal, float]) -> None:
         """Refuse an angle of a trim point that looks like degrees (`LooksLikeDegrees`, naming
-        the keys). No travel check: the trim does not clip a command (design 19.32)."""
+        the keys, with their values in the data). No travel check: the trim does not clip a
+        command (design 19.32)."""
         looks, reasons = self._looks_like_degrees(
             {signal: np.array([value]) for signal, value in angles.items()}
         )
         if looks:
-            raise LooksLikeDegrees(f"trim: {'; '.join(reasons)}", data={"keys": looks})
+            by_name = {str(signal): float(value) for signal, value in angles.items()}
+            raise LooksLikeDegrees(f"trim: {'; '.join(reasons)}",
+                                   data={"keys": looks, "values": [by_name[k] for k in looks]})
 
     def _check_angles(self, values: Mapping[Signal, NDArray[np.float64]], site: str) -> None:
         """Refuse the angle keys that are not joint or flap angle signals of the craft

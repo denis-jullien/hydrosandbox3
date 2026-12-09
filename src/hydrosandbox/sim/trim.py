@@ -786,7 +786,7 @@ class TrimProblem:
             angle_rad(pitch, str(flight.pitch))
         except LooksLikeDegrees as error:
             raise LooksLikeDegrees(
-                f"trim: {error.message}", data={"keys": [str(flight.pitch)]}
+                f"trim: {error.message}", data={"keys": [str(flight.pitch)], "values": [pitch]}
             ) from None
         if have_speed:
             speed = float(values[flight.speed])
@@ -936,7 +936,7 @@ class TrimProblem:
             try:
                 nu, angles, _ = self.point(values)
             except LooksLikeDegrees as error:
-                raise _failed(error.message, self, values, rows_now, history) from None
+                raise _failed(_diverged(error), self, values, rows_now, history) from None
             settled = settle(self, state, nu, angles, self.pose(values))
             steps += settled.steps
             lines.extend(settled.health)
@@ -965,7 +965,10 @@ class TrimProblem:
                 )
             if largest > previous / FALL_BACK_FACTOR:
                 fall_back = True
-                jacobian, more, extra = settled_jacobian(self, state, values, one.free)
+                try:
+                    jacobian, more, extra = settled_jacobian(self, state, values, one.free)
+                except LooksLikeDegrees as error:
+                    raise _failed(_diverged(error), self, values, rows_now, history) from None
                 steps += more
                 lines.extend(extra)
             previous = largest
@@ -1269,6 +1272,23 @@ def _require_rank(
     )
 
 
+def _diverged(error: LooksLikeDegrees) -> str:
+    """The reason of a failed trim whose iterate (a value that the solver made: a Newton step, a
+    correction or a step of a Jacobian) has an angle above 1.6 rad, the guard of
+    `units.angle_rad`. Such a value is not an input in degrees, so the reason names the iterate
+    and its values in rad, not the teaching text of `LooksLikeDegrees` (final fix wave of stage
+    5, item 12). A pin or a guess in degrees is still refused at once with that text
+    (`stage_1`)."""
+    keys = error.data.get("keys", [])
+    values = error.data.get("values", [])
+    names = [str(key) for key in keys] if isinstance(keys, list) else []
+    numbers = [float(value) for value in values] if isinstance(values, list) else []
+    shown = ", ".join(f"{name}={value:g} rad"
+                      for name, value in zip(names, numbers, strict=False)) or ", ".join(names)
+    return (f"the trim diverged: the iterate has {shown}, above 1.6 rad (a value of the solver, "
+            "not an input)")
+
+
 def _failed(
     reason: str,
     problem: TrimProblem,
@@ -1321,7 +1341,7 @@ def stage_1(
             flow, health = problem.captive_solve(values)
             residual = problem.residual(flow, values)
         except LooksLikeDegrees as error:
-            raise _failed(error.message, problem, values, last, history) from None
+            raise _failed(_diverged(error), problem, values, last, history) from None
         last = residual
         history.append(
             {
@@ -1339,7 +1359,7 @@ def stage_1(
         try:
             jacobian = straight_jacobian(problem, values, free)
         except LooksLikeDegrees as error:
-            raise _failed(error.message, problem, values, residual, history) from None
+            raise _failed(_diverged(error), problem, values, residual, history) from None
         if not np.all(np.isfinite(jacobian)):
             raise _failed("the Jacobian is not finite", problem, values, residual, history)
         where = (

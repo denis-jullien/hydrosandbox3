@@ -7,6 +7,7 @@ stage 1 needs 5 solves for each iteration. The simulator is shared between the t
 
 import dataclasses
 import math
+import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -394,4 +395,8 @@ def test_a_newton_step_that_looks_like_degrees_fails_the_trim(boat: Any) -> None
     pins = {**_pins(vessel), hs.flight.speed: 0.5}
     with pytest.raises(hs.TrimFailed) as error:
         stage_1(problem, pins, {})
-    assert "looks like degrees" in str(error.value.data["reason"])
+    # Final fix wave, item 12: an iterate of the solver is not an input in degrees.
+    reason = str(error.value.data["reason"])
+    assert reason.startswith("the trim diverged: the iterate has ")
+    assert "looks like degrees" not in reason and "give radians" not in reason
+    assert re.search(r"=-?\d[\d.e+-]* rad", reason), reason
