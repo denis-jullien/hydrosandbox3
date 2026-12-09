@@ -469,13 +469,13 @@ def wave_setup(lay: Layout, solve: Solve) -> WaveSetup | None:
     """The wave part of a build (free-surface design 5.5, 7; plan rulings P3, P4): None with
     `solve.free_surface` not `"wave"` (no table is read). With `"wave"`: the table of
     `solve.wave_table` (a path), or of `wave_table.DEFAULT_FILE` (read at the time of the call)
-    when it is None, and the lowest speed of k0, `solve.wave_min_speed_ms` or
-    `waves.min_speed_of` the layout. No table file, or a table of another kernel or grid:
-    `MissingWaveTable` (`hs.MissingWaveTable`) with the command that builds it, at build (never in a
-    step). A table whose key is not the key in the flow id of the solve
-    (`Solve.wave_table_key`, kept from the first ask of the id: then the table was missing or
-    another file) is refused (`InvalidDefinition`, owner `build`, field `wave_table`): the
-    results would carry the id of another table."""
+    when it is None (`wave_table.shared`: the builds of one file share one read-only table), and
+    the lowest speed of k0, `solve.wave_min_speed_ms` or `waves.min_speed_of` the layout. No
+    table file, or a table of another kernel or grid: `MissingWaveTable` (`hs.MissingWaveTable`)
+    with the command that builds it, at build (never in a step). A table whose key is not the
+    key in the flow id of the solve (`Solve.wave_table_key`, kept from the first ask of the id:
+    then the table was missing or another file) is refused (`InvalidDefinition`, owner
+    `build`, field `wave_table`): the results would carry the id of another table."""
     if solve.free_surface != "wave":
         return None
     from pathlib import Path
@@ -483,7 +483,7 @@ def wave_setup(lay: Layout, solve: Solve) -> WaveSetup | None:
     from hydrosandbox.solver import wave_table
 
     path = wave_table.DEFAULT_FILE if solve.wave_table is None else Path(solve.wave_table)
-    table = wave_table.load(path)
+    table = wave_table.shared(path)
     if solve.wave_table_key != table.key:
         raise refused(
             "build",

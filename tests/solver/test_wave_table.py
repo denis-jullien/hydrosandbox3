@@ -140,6 +140,32 @@ def test_missing_table_teaches_the_command(tmp_path):
     assert "MissingWaveTable" in hs.__all__
 
 
+def test_the_shared_table_is_read_one_time_while_it_is_used(tmp_path):
+    # Final fix wave, item 4: `shared` reads a file one time and gives one read-only table while
+    # a holder keeps it; a changed file (its mtime) is read again; with no holder it goes.
+    import gc
+    import os
+    import shutil
+
+    path = tmp_path / "wave-copy.npz"
+    shutil.copy(wave_fixture.COARSE_TABLE, path)
+    first = wt.shared(path)
+    assert wt.shared(path) is first
+    assert wt.shared(tmp_path / "." / "wave-copy.npz") is first      # one resolved path
+    assert not first.values.flags.writeable
+    stat = path.stat()
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    again = wt.shared(path)
+    assert again is not first and again.key == first.key
+    assert np.array_equal(again.values, first.values)
+    count = len(wt._SHARED)  # pyright: ignore[reportPrivateUsage]
+    del first, again
+    gc.collect()
+    assert len(wt._SHARED) == count - 2  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(hs.MissingWaveTable, match="no wave table"):
+        wt.shared(tmp_path / "wave-none.npz")
+
+
 def test_wrong_key_is_refused(tmp_path, coarse):
     """A file whose key is not the key of its grid with the present `wave_kernel.py` (here: a key
     of an other kernel) is refused with the command of its grid."""

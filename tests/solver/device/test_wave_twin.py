@@ -240,3 +240,63 @@ def test_table_loaded_once_per_process(gpu):
     _, nb, nz = first.grid.shape
     node = (a * nb + b) * nz + z
     assert np.array_equal(values[5 * node: 5 * node + 5], first.values[:, a, b, z])
+
+
+@pytest.mark.gpu
+def test_the_device_table_goes_with_the_last_engine(gpu):
+    # Final fix wave, item 3: the cache of the device tables holds each table weakly. An engine
+    # of a table with its own key (the module engines of this file keep the coarse key) makes
+    # the entry; a captive case and a march use it; after the engine, its states and its runs
+    # are deleted and collected, the entry is gone.
+    import gc
+
+    import warp as wp
+
+    from hydrosandbox.solver.device import surface
+
+    _, mesh, lay, _ = craft("minipoc")
+    base = _setup()
+    table = dataclasses.replace(base.table, key="release-test-" + base.table.key)
+    settings = dataclasses.replace(_settings(), wave=waves.WaveSetup(table, base.min_speed_ms))
+    device = runtime.start(None)
+    engine = DeviceEngine(lay, settings, mesh.solve.speed_range_ms[0],
+                          mesh.solve.reference_speed_ms, device,
+                          straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
+    name = (table.key, str(wp.get_device(device)))
+    assert name in surface._TABLES  # pyright: ignore[reportPrivateUsage]
+    captive = engine.captive(_nu(), {}, pose=_pose())
+    state = engine.new_state()
+    run = engine.march(np.tile(_nu(), (2, 1)), [{}] * 2, poses=[_pose()] * 2, state=state)
+    assert np.all(np.isfinite(captive.part_wrench)) and len(run.time_s) == 2
+    del engine, state, run, captive
+    gc.collect()
+    assert name not in surface._TABLES  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.gpu
+def test_a_simulator_lets_its_device_table_go(gpu):
+    # Final fix wave, item 3, through the public calls: in a new process (the module engines of
+    # this file keep the coarse key here), a Warp build with "wave", a captive case and a march;
+    # after the simulator is deleted and collected, no device table is left.
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    tests = Path(__file__).resolve().parents[2]
+    code = ("import gc, sys\n"
+            f"sys.path.insert(0, {str(tests)!r})\n"
+            "from wave_fixture import use_coarse_table\n"
+            "use_coarse_table()\n"
+            "import hydrosandbox as hs\n"
+            "from trim_craft import boat_craft, coarse_boat_solve\n"
+            "from hydrosandbox.solver.device import surface\n"
+            "boat = boat_craft(engine='warp', settings=coarse_boat_solve('wave'))\n"
+            "pose = {hs.flight.height: 0.30, hs.flight.pitch: 0.0}\n"
+            "boat.sim.captive(hs.Captive({hs.flight.surge: 6.0}, pose=pose))\n"
+            "boat.sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.06,"
+            " pose=pose))\n"
+            "assert len(surface._TABLES) == 1, dict(surface._TABLES)\n"
+            "del boat\n"
+            "gc.collect()\n"
+            "assert len(surface._TABLES) == 0, dict(surface._TABLES)\n")
+    subprocess.run([sys.executable, "-c", code], check=True)

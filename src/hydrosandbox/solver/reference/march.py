@@ -249,9 +249,9 @@ def march(
     step): `"step <n>: <text>"`. Consecutive steps with no forward motion give one line `"steps
     <first> to <last>: no forward motion, no wake shed"`; the lines of the wave part, of the cut
     and of the plane are grouped into runs in the same form (`health_lines`); the lines of each
-    march are made from its own steps. A step with a fault (`step.StepFault`): the march stops, returns the steps
-    before it, and `health` gets the texts of that step, the fault text last (`"step <n>: fault,
-    ..."`). The state is then the state after the last step done.
+    march are made from its own steps. A step with a fault (`step.StepFault`): the march stops,
+    returns the steps before it, and `health` gets the texts of that step, the fault text last
+    (`"step <n>: fault, ..."`). The state is then the state after the last step done.
 
     A given `state` must come from `layout` (not checked). The state does not keep the settings:
     the time of a step is `steps_done * settings.dt_s`, so a march with another `dt_s` than the

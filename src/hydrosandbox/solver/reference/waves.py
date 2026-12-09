@@ -89,7 +89,7 @@ made horizontal (no source)."""
 
 @dataclass(frozen=True, eq=False)
 class WaveSetup:
-    """The wave part of a run: the table (`wave_table.load` at build) and the lowest speed of
+    """The wave part of a run: the table (`wave_table.shared` at build) and the lowest speed of
     k0 in m/s (`Solve.wave_min_speed_ms`, or `min_speed_of` the craft; plan ruling P4)."""
 
     table: WaveTable

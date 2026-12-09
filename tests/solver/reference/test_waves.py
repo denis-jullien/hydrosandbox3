@@ -414,6 +414,23 @@ def test_none_and_image_do_not_read_the_table(monkeypatch):
         monkeypatch.undo()
 
 
+def test_two_builds_share_one_table():
+    # Final fix wave, item 4: the builds of one table file share one host table
+    # (`wave_table.shared`), not one copy each (the full table is 254 MB).
+    craft, mesh, _, solve = _wing(4)
+    wave = solve.with_(free_surface="wave")
+    one = hs.build(craft, mesh, wave)
+    two = hs.build(craft, mesh, wave.with_(wave_table=str(COARSE_TABLE)))
+    tables = []
+    for sim in (one, two):
+        engine = sim._engine  # pyright: ignore[reportPrivateUsage]
+        assert isinstance(engine, ReferenceEngine)
+        setup = engine._settings.wave  # pyright: ignore[reportPrivateUsage]
+        assert setup is not None
+        tables.append(setup.table)
+    assert tables[0] is tables[1]
+
+
 def test_missing_table_stops_at_build(monkeypatch):
     craft, mesh, _, solve = _wing(4)
     missing = COARSE_TABLE.parent / "no_such_table.npz"

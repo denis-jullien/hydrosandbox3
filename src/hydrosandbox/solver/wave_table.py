@@ -82,6 +82,7 @@ import json
 import math
 import os
 import time
+import weakref
 import zipfile
 from collections.abc import Callable, MutableMapping
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -96,8 +97,8 @@ from hydrosandbox.solver import wave_kernel
 
 __all__ = ["COARSE_GRID", "DEFAULT_FILE", "FULL_GRID", "FUNCTIONS", "SPAN_RULE",
            "WaveGrid", "WaveTable", "build_table", "cache_folder", "key_of",
-           "load", "min_speed_ms", "read", "save", "segment_velocity_from_table", "span_points",
-           "stored_key"]
+           "load", "min_speed_ms", "read", "save", "segment_velocity_from_table", "shared",
+           "span_points", "stored_key"]
 
 G_MS2 = 9.80665
 """Standard gravity, as `k0 = g / U^2` of the global constraints."""
@@ -404,6 +405,35 @@ def load(path: Path) -> WaveTable:
         raise _missing(f"the wave table at {path} has the shape {values.shape}, not "
                        f"{(5, *grid.shape)}", path, grid.name)
     return WaveTable(grid, stored, values, parity)
+
+
+_SHARED: weakref.WeakValueDictionary[tuple[str, int, int], WaveTable] = (
+    weakref.WeakValueDictionary())
+"""The tables of `shared` by (resolved path, `st_mtime_ns`, `st_size`), held weakly."""
+
+
+def shared(path: Path) -> WaveTable:
+    """The table of `path` (`load`), read one time while a holder keeps it: the builds of one
+    file share one read-only table (`values.flags.writeable` False; the full table is 254 MB).
+    The cache key is the resolved path, the modification time in ns and the size of the file, so
+    a file that is written again is read again. The cache holds each table weakly: a table that
+    no simulator holds goes. No file: `MissingWaveTable` of `load`. No source for the key
+    (a file stamp, not a content hash). Cost if wrong: a file written again in the same
+    nanosecond with the same size gives the old table (`load` checks the key of the new file at
+    the next read)."""
+    path = Path(path)
+    try:
+        resolved = path.resolve()
+        stat = resolved.stat()
+    except OSError:
+        return load(path)
+    name = (str(resolved), stat.st_mtime_ns, stat.st_size)
+    found = _SHARED.get(name)
+    if found is None:
+        found = load(path)
+        found.values.flags.writeable = False
+        _SHARED[name] = found
+    return found
 
 
 def stored_key(path: Path) -> str | None:

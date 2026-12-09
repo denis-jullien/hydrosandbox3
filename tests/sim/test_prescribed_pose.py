@@ -9,7 +9,7 @@ through it (the cut lays them out over their wetted span).
 
 import dataclasses
 import math
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pytest
@@ -273,7 +273,8 @@ def test_warp_prescribed_wave_seeds_gamma_and_is_in_the_run_band(
 
 
 @pytest.mark.parametrize("engine", ["reference", pytest.param("warp", marks=pytest.mark.gpu)])
-def test_a_wave_march_from_zero_speed_starts_from_rest_with_one_line(engine: str) -> None:
+def test_a_wave_march_from_zero_speed_starts_from_rest_with_one_line(
+        engine: Literal["reference", "warp"]) -> None:
     """Final fix wave, item 2 (option (a) of the controller): a Prescribed march with `"wave"`
     whose first step has no onset speed has no steady solve of step 1 (its straight wake has no
     direction). It starts from rest, as with `"image"`, with the line `SEED_SKIPPED` one time

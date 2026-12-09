@@ -78,6 +78,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import weakref
 from dataclasses import dataclass
 from typing import Any
 
@@ -487,20 +488,38 @@ WAVE_VALUES = 2
 """The values of the wave part in a packed output: the count of the sources and the receivers
 at the depth floor, and the count of the clamped table reads (`_surface_kernels.wave_counts`)."""
 
-_TABLES: dict[tuple[str, str], wp.array] = {}
-"""The wave tables on the devices of this process, by table key and device (`device_table`)."""
+_TABLES: weakref.WeakValueDictionary[tuple[str, str], wp.array] = weakref.WeakValueDictionary()
+"""The wave tables on the devices of this process, by table key and device (`device_table`),
+held weakly: the arrays of the wave part of each engine (`WaveArrays.table`) hold them, and a
+table that no engine holds goes (final fix wave of stage 5, item 3)."""
+
+_UPLOAD_BYTES = 1 << 24
+"""The largest host slab of one copy of `device_table` (16 MB): the full table goes to the device
+in slabs of a nodes, with no second host copy of the whole table. No source (a size of memory
+use, not physics)."""
 
 
 def device_table(table: WaveTable, device: Any) -> wp.array:
     """The values of `table` on `device`: one flat fp32 array, node by node with the five
-    functions of a node side by side (`_surface_kernels.table_read`). Made one time in a process
-    for each table key and device: a second engine with a table of the same key gets the same
-    array (the full table is 254 MB)."""
+    functions of a node side by side (`_surface_kernels.table_read`). Made one time for each
+    table key and device while an engine holds it: a second engine with a table of the same key
+    gets the same array (the full table is 254 MB). The copy goes in slabs of a nodes of at most
+    `_UPLOAD_BYTES` (the host has one slab in the device layout at a time, not a copy of the
+    whole table)."""
     name = (table.key, str(wp.get_device(device)))
     found = _TABLES.get(name)
     if found is None:
-        values = np.ascontiguousarray(np.moveaxis(table.values, 0, -1), dtype=np.float32)
-        found = wp.array(values.reshape(-1), dtype=wp.float32, device=device)
+        values = table.values
+        functions, count_a, count_b, count_z = values.shape
+        node = count_b * count_z * functions
+        found = wp.zeros(count_a * node, dtype=wp.float32, device=device)
+        step = max(1, _UPLOAD_BYTES // (4 * node))
+        for start in range(0, count_a, step):
+            stop = min(count_a, start + step)
+            slab = np.ascontiguousarray(np.moveaxis(values[:, start:stop], 0, -1),
+                                        dtype=np.float32)
+            wp.copy(found, wp.array(slab.reshape(-1), dtype=wp.float32, device="cpu"),
+                    dest_offset=start * node, count=slab.size)
         _TABLES[name] = found
     return found
 
