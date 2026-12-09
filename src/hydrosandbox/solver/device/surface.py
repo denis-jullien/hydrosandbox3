@@ -539,8 +539,11 @@ class WaveArrays:
       `gauss_start` (K,), `gauss_x`, `gauss_w`: the Gauss-Legendre nodes and weights of each
       count (`numpy.polynomial.legendre.leggauss`).
     - `frame_host` (10,) fp32, a pinned host array, and `frame_values` its numpy view
-      (`write_wave_frame`); `frame` (10,) on the device (each phase that reads it first copies
-      it): the rows `x_M`, `y_M`, `z_M` of the `morch1992` frame in body axes, then k0.
+      (`write_wave_frame`); `frame` (10,) on the device: the rows `x_M`, `y_M`, `z_M` of the
+      `morch1992` frame in body axes, then k0. One copy from `frame_host` to `frame` in each
+      march step or captive case, at the start of the phase of the ring receivers
+      (`_sources_phase`, from `launch_wave_right` or `launch_wave_matrix`); the phase of the
+      loads (`launch_wave_loads`) reads that copy, so it runs after one of them.
     - `source_seg`, `source_plus`, `source_minus` (N,): the segment of each source and its two
       rings (`Layout.seg_plus`, `Layout.seg_minus`).
     - `ring_receiver`, `ring_plus`, `ring_minus` (Pr,): the ring of each ring receiver (and -1).
@@ -673,6 +676,13 @@ def _sources_phase(wave: WaveArrays, geometry: StepGeometry, cut: CutArrays,
 def _launch_pairs(wave: WaveArrays, points: wp.array, receiver: wp.array, plus: wp.array,
                   minus: wp.array, geometry: StepGeometry, cut: CutArrays,
                   image: SurfaceArrays, slot: int, device: Any) -> None:
+    """The launch of `_surface_kernels.wave_pairs` on (receivers, sources): `wave.pairs[p, n]`
+    gets the wave velocity in body axes at receiver p (the point `points[receiver[p]]`: the
+    collocation points or the segment middles; its rings `plus[p]`, `minus[p]`) of source n
+    with a unit net circulation (`reference.waves._influence`: the table read in the
+    `morch1992` frame of `wave.frame`, Gauss-Legendre stations over the segment by
+    `wave_table.SPAN_RULE`), 0 when the receiver or the source is not wet. The table reads out
+    of range are counted in `wave.counts[slot]` (`RING_CLAMPED` or `MIDDLE_CLAMPED`)."""
     wp.launch(wave_pairs, dim=(receiver.shape[0], wave.source_seg.shape[0]), device=device,
               inputs=[points, receiver, plus, minus, cut.dry, wave.source_seg,
                       wave.source_plus, wave.source_minus, geometry.seg_start, geometry.seg_end,

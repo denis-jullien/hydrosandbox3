@@ -8067,9 +8067,10 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
 - The guide (`docs/write-a-craft.md`, section 7) and the README say what a user must give: the
   height pin of a trim, `pose=` of a case, the incidence as pitch, the wave table one time on a
   machine. The guide boat trims at a height of 0.45 m.
-- Test time (P3, coarse table in the tests): each `"wave"` build loads the wave table again
-  (the coarse table in tests, the full table of 254 MB in use; not optimised here, a final-wave
-  item). Measured on the default baseline guard (`pytest tests/baseline -m "not cad_slow and
+- Test time (P3, coarse table in the tests): each `"wave"` build loaded the wave table again
+  (the coarse table in tests, the full table of 254 MB in use); the final fix wave reads it one
+  time while a build holds it (`wave_table.shared`, Waits item 9). Measured before that fix on
+  the default baseline guard (`pytest tests/baseline -m "not cad_slow and
   not reference_slow"`): 38.5 s before the change of the default, 61.2 s after it (the captive
   solves and the trims of the five crafts with the wave part); `tests/sim/test_simulator.py`:
   8.1 s before and after.
@@ -8119,13 +8120,28 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
 5. The linear model has no height state (no source gives one; line `NO_HEIGHT_STATE`); the
    height step of 1 mm has no source.
 6. The prescribed case starts from the steady solve with `"wave"` only (P7); with `"image"` it
-   starts from rest. A prescribed `"wave"` case at U 0 raises in the seed on both engines.
+   starts from rest. A prescribed `"wave"` case whose first step has no onset speed (U 0) raised
+   `InvalidGeometry` in the seed on both engines (the straight wake of the steady solve has no
+   direction). The final fix wave took option (a) of the controller: such a march starts from
+   rest, as with `"image"`, with one health line (`engines.SEED_SKIPPED`) and the lines of no
+   forward motion, on both engines (`engines.seeds`). Its cost (no source): with rotation rates
+   at zero speed, circulation 0 is not the steady state of the first step, so the first steps
+   have a start transient. Denis can switch to a teaching refusal.
 7. `hoerner1965` eq. 31 strut drag: C_Ds 0.24 holds above F_c 3; the wave-drag humps below 0.5
    are not in the model (an under-prediction there).
 8. The near-track corner of the wave table (W2: 6 of 1000 pairs above the band, worst 1.47e-2,
    inside `SHALLOW_PART`) is a stated limit.
-9. The Warp wave table stays on the GPU for the life of the process (254 MB): a long-lived
-   process (`hs studio`) holds it while idle, against the rule of this machine.
+9. The wave table and long-lived processes. The final review found that the Warp table (254
+   MB) stayed on the GPU for the life of a process, and that each build read the host table
+   again and kept its own copy. Today no project process holds it while idle: the studio
+   server and its worker never import Warp (`hydrosandbox_studio.device`: only a short child
+   process reads the platform text), the language server (`hs lsp`) imports no core, and no
+   other project process lives long. The final fix wave
+   releases the table in all processes: the device cache is weak (`surface.device_table`: the
+   array goes with the last engine that holds it; the Warp memory pool has a release threshold
+   of 0, so the memory goes back to the device, measured), and the host table is one read-only
+   copy for each file, also weak (`wave_table.shared`, by the resolved path, the modification
+   time and the size). Nothing waits on this item now.
 10. B2: the MiniPOC trim at 3 m/s (outside its speed range) runs away into a dry front foil
     with the height pinned at 0.15 m; it converges at 0.10 and 0.05 m.
 11. M3 (`day2019` Moth): the flap gain of the model is 1.5 times the measured gain at depth;

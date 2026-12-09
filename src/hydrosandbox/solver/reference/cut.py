@@ -67,12 +67,16 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
      1.22 mm (collocation points) against the layout from the lattice grid, and the strut force
      changes (0.104 against 0.104 N at a wet span of about 10 mm, 0.41 against 0.080 N at 3 mm,
      0.017 against 2.2 N at 1 mm, where the layout from the grid folded the root ring row).
-     With the shallowest root panel node 7 to 2 mm deep (pitch 2 degrees), the strut force |F|
-     is 0.13 to 0.41 N (the grid layout: 0.021 to 0.100 N); from 5.5 to 3.5 mm Fz goes smoothly
-     from -0.42 to +0.48 N (the grid layout: -0.03 to -0.06 N): the moved collocation point of
-     the root strip is then 0.05 to 0.06 mm from a bound segment of the front foil at the
-     junction (0.44 to 0.51 mm with the grid layout). At the ride pose of the device twins the
-     strut force changes by 4.6e-3 N of 17.8 N.
+     The axis of the next numbers is the depth of the shallowest node of the root line of the
+     front port strut (pitch 2 degrees; about the wet span of the strut; `_root_pose` of
+     `tests/solver/device/test_cut_twin.py`). At 7, 5, 4, 3 and 2 mm the strut force |F| is 0.13
+     to 0.41 N (the grid layout: 0.021 to 0.100 N). A sweep in 0.1 mm steps from 5.5 to 3.5 mm
+     shows a smooth swing of the strut force Fz: -0.28 N at 5.5 mm, -0.42 N at 4.7 mm, then
+     +0.48 N at 3.6 mm, so |F| goes to 0.48 N near the junction (the grid layout: Fz -0.03 to
+     -0.06 N; stage 5 plan, task 5 report, addendum): the moved collocation point of the root
+     strip is then 0.05 to 0.06 mm from a bound segment of the front foil at the junction (0.44
+     to 0.51 mm with the grid layout). At the ride pose of the device twins the strut force
+     changes by 4.6e-3 N of 17.8 N.
    - The normal of a new ring: the uncut normals of the rings of its chordwise row (the normals
      of the mean surface, `lattice`), linear in `eta` between the middles of two strips (the
      same value beyond the middle of an end strip), at the `eta'` of its collocation point, made
@@ -104,7 +108,8 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
    edge crosses the plane: a stated limit of this case, which is outside the model.
 4. A dry ring gets an identity row, a zero column and a zero right side in the matrix
    (`dry_rows`), so it has the circulation 0 and the matrix keeps its size. The trailing-edge
-   ring of a dry strip sheds wake rings of circulation 0. There is no area or thickness cut-off.
+   ring of a dry strip sheds wake rings of circulation 0. There is no area or thickness cut-off
+   (the wet-span floor of rule 9 is the only floor).
 5. `Cut.ring_wet`: the panel area of each ring at the step over `Layout.area_m2` (0 for a dry
    ring, 1 for a ring that is not cut). `Cut.strip_wet`: the same for the strip, the sum over
    its rings.

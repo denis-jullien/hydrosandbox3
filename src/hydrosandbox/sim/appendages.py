@@ -356,14 +356,22 @@ def waterline_of(item: WaterlineItem, rotation: _Array, position: _Array, pose: 
     motion `x -> rotation x + position` of the strut; None when the plane does not cross it.
 
     The plane crosses a strut when one end of the line of the middles of its chords is in the
-    water (depth > 0) and the other is not. From the wet end, the first place where the depth
-    of the line changes sign is the waterline; the point, the chord and the thickness are
-    linear in the depth between two stations of the table. A strut with both ends in the water,
-    or both above it, has no waterline (a strut with a wet middle and two dry ends is outside
-    the model, design 5.3). No source for the line of the middles of the chords (the source
-    gives no place on a slanted section). Cost if wrong: on a strut at a large pitch or roll
-    the plane crosses the leading and the trailing edge at sections up to a chord apart, and
-    the section read here is that at the middle of the chord. This test is not the end-line
+    water (depth > 0) and the other is not. The search for the change of sign always starts at
+    the first station of the table: when the first station is the wet end, the waterline is
+    between the last wet station before the first dry one and that dry station; when the last
+    station is the wet end, it is between the first wet station and the dry station before it.
+    So the waterline is the change of sign nearest to the first station, from the wet end or
+    from the dry end. The two orders (from the wet end, or from the first station) give the same
+    place when the depth of the line changes sign one time; they differ when it changes sign
+    three or more times (a bent mast, or a large roll that puts a middle part of the line above
+    or below the plane). No source for the order; cost if wrong: in that case the drag reads the
+    section at another crossing than the one nearest to the wet end. The point, the chord and
+    the thickness are linear in the depth between two stations of the table. A strut with both
+    ends in the water, or both above it, has no waterline (a strut with a wet middle and two dry
+    ends is outside the model, design 5.3). No source for the line of the middles of the chords
+    (the source gives no place on a slanted section). Cost if wrong: on a strut at a large pitch
+    or roll the plane crosses the leading and the trailing edge at sections up to a chord apart,
+    and the section read here is that at the middle of the chord. This test is not the end-line
     test of the cut (`reference.cut`, ruling R10), so near the switch of the cut (a wet span
     under about 1e-3 of a strip width) the drag and the cut can disagree for that small span."""
     points = item.points_m @ np.asarray(rotation).T + np.asarray(position)

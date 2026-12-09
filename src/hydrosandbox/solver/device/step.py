@@ -100,7 +100,8 @@ change), the wave velocity of the circulation of the step in the loads of 8 (`lo
 with `wave`) and the counts of the depth floor and of the clamped reads in the packed output
 (`surface.launch_wave_counts`); `finish` gives their lines (`reference.waves.count_lines`). A
 captive case has the wave columns in its steady matrix (no lag), so the preconditioner of the case
-holds them. The table is on the device one time in a process (`surface.device_table`).
+holds them. The table is on the device one time for each table key while an engine holds it
+(`surface.device_table`, a weak cache).
 
 The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
