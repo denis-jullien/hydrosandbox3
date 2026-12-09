@@ -44,18 +44,16 @@ fp32, about 3e-8 m at a depth of 0.3 m: a plane 1e-9 m from a ring edge would gi
 set than the reference); the outputs are cast to fp32. A row that the cut does not change keeps
 the bits of the layout, so with no part at the plane the step is that of the image only.
 
-A stated limit (controller ruling (c) of 2026-12-09): within about 1 mm of the plane the loads
+A stated limit (controller ruling (c) of 2026-12-09): within about 0.5 mm of the plane the loads
 leave the run band of the reference (1e-4), with the same dry set and a converged solve. Measured
 (force error of the captive case against the depth of the shallowest wet foil corner; the table
-and its probes are in `tests/solver/device/test_cut_twin.py`): 8.3 mm 3.2e-7; 1.1 mm 3.5e-5;
-0.23 to 0.31 mm with the struts in the zero form 1.5e-4 (cause not shown); 0.35 to 0.74 mm with
-the struts laid out over a wet span of about 1 mm 8.3e-4 to 1.5e-2. The cause of the last group
-is shown, and it is a defect of the cut form on both engines (a decision for the owner): the
-root ring keeps its snapped junction corners (about 7 mm along the chord from the lattice grid
-from which the node lines are laid out), so with a wet span of about 1 mm its leading segment
-folds back over that of the ring above it, and the two engines meet a pair of segments 1e-8 m
-apart: the fp64 reference keeps it (2e4 m/s), the fp32 device cuts it off. These poses have the
-lines `FOIL_CUTS_SURFACE` and/or `SHALLOW_PART`: outside the linear free-surface model.
+and its probes are in `tests/solver/device/test_cut_twin.py`): 8.3 mm 4.5e-7; 1.1 mm 3.5e-5;
+0.74 mm with the struts laid out 3.0e-5; 0.23 to 0.31 mm with the struts in the zero form
+1.5e-4; 0.35 to 0.43 mm with the struts laid out 1.7e-4 to 2.9e-4. No ring folds at these poses
+(the ring nodes of a laid-out strut are laid out between the snapped root corner and the
+waterline, rule 2 of `reference.cut`); the worst segment is a leading segment of the front foil;
+the cause of the misses is not shown. These poses have the lines `FOIL_CUTS_SURFACE` and/or
+`SHALLOW_PART`: outside the linear free-surface model.
 """
 
 from __future__ import annotations
@@ -398,7 +396,8 @@ def launch_cut(cut: CutArrays, out: wp.array, offset: int, device: Any) -> None:
               inputs=[cut.plane, rest.ring_part, cut.seg_part, rest.strip_part, cut.part_group,
                       cut.part_ring, cut.part_span, cut.part_chord, cut.part_node,
                       cut.part_line, cut.part_side, cut.part_strip, rest.seg_chordwise,
-                      cut.corners64, cut.normals64, cut.area64, cut.eta64, rest.corners,
+                      cut.corners64, cut.normals64, cut.area64, cut.nodes64, cut.eta64,
+                      rest.corners,
                       rest.collocation, rest.normals, rest.area_m2, rest.seg_start,
                       rest.seg_end, rest.te_nodes, rest.strip_point, rest.strip_width_m,
                       cut.mode, cut.root, cut.new_eta, cut.new_nodes,

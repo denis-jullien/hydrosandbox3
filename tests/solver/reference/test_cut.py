@@ -101,6 +101,56 @@ def test_a_crossed_strut_keeps_its_strips_and_its_top_line_is_on_the_plane(minip
         assert np.all((made.strip_wet[strips] > 0.0) & (made.strip_wet[strips] < 1.0))
 
 
+def _strut_rings(lay, geometry, part):
+    """The ring nodes (n_span + 1, n_chord + 1, 3) of the part `part` at `geometry`."""
+    rows = np.flatnonzero(lay.ring_part == part)
+    n_chord = int(lay.ring_chord_index[rows].max()) + 1
+    corners = geometry.corners[rows].reshape(-1, n_chord, 4, 3)
+    ring = np.empty((corners.shape[0] + 1, n_chord + 1, 3))
+    ring[:-1, :-1] = corners[:, :, 0]
+    ring[-1, :-1] = corners[-1, :, 1]
+    ring[:-1, -1] = corners[:, -1, 3]
+    ring[-1, -1] = corners[-1, -1, 2]
+    return ring
+
+
+@pytest.mark.parametrize("wet_m", [1e-3, 1e-4, 2e-5])
+def test_a_laid_strut_near_its_root_does_not_fold(minipoc, wet_m):
+    # Ruling (i) of fix round 3 of task 5: the node lines are laid out between the snapped root
+    # corners and the waterline (rule 2 of the cut docstring). Pitch 2 degrees, the shallowest
+    # node of the root line of the front port strut `wet_m` deep. With the node lines laid out
+    # from the lattice grid, the root ring line was up to 0.18 mm shallower than the next line
+    # (measured at 2e-5 m) and the leading segments of the root rings overlapped. Each ring keeps
+    # the chordwise order of its corners, the root corner of each station is deeper than the
+    # corner of the next node line, and no segment of the strut has the middle of another of its
+    # segments nearer than 1e-6 of its length between its ends.
+    lay = minipoc[0]
+    part = lay.part_names.index(STRUT)
+    pitch = math.radians(2.0)
+    nodes = np.asarray(lay.lattice_of(part).nodes)
+    shallowest = float(np.min(depth(pose_of(0.0, 0.0, pitch), nodes[-1])))
+    pose = pose_of(shallowest - wet_m, 0.0, pitch)
+    geometry = lay.geometry()
+    made = cut(lay, geometry, pose)
+    assert part in [span.part for span in made.spans]
+    wet = wet_geometry(lay, geometry, made)
+    ring, rest = _strut_rings(lay, wet, part), _strut_rings(lay, geometry, part)
+    chord = rest[:, 1:] - rest[:, :-1]
+    assert np.all(np.sum((ring[:, 1:] - ring[:, :-1]) * chord, axis=-1) > 0.0)
+    ring_depth = depth(pose, ring)
+    assert np.all(ring_depth[-1] > ring_depth[-2]), ring_depth[-2:]
+    segments = np.flatnonzero(lay.ring_part[lay.seg_plus] == part)
+    start, end = wet.seg_start[segments], wet.seg_end[segments]
+    middle = 0.5 * (start + end)
+    along = end - start
+    size = np.linalg.norm(along, axis=-1)
+    for k in range(len(segments)):
+        at = np.sum((middle - start[k]) * along[k], axis=-1) / size[k] ** 2
+        gap = np.linalg.norm(middle - start[k] - at[:, None] * along[k], axis=-1)
+        between = (at > 0.0) & (at < 1.0) & (np.arange(len(segments)) != k)
+        assert np.all(gap[between] > 1e-6 * size[k]), (k, float(np.min(gap[between])))
+
+
 def test_laid_out_points_follow_the_joints_as_lattice_points(minipoc):
     # Ruling R4: the same (eta', j) on two uncut geometries. A joint turns a strut as a rigid
     # body, so the distances between its laid-out points stay and the points move.
@@ -515,11 +565,14 @@ def test_the_wet_span_floor_of_the_mast_gives_a_small_jump():
     assert jump < ten
 
 
-@pytest.mark.xfail(strict=True, reason="MiniPOC front strut: the root line leaves the water "
-                   "(zero form of R3) at a wet span of 4.8e-4 m, before the floor of R10 "
-                   "(4.4e-5 m); jump 0.053 N, above the strut force at 10 times that wet span "
-                   "(0.040 N); the strut force near the front foil at the plane is not monotone")
 def test_the_switch_of_the_minipoc_front_strut_gives_a_small_jump(minipoc):
+    # The root line leaves the water (the zero form of R3) at a wet span of 4.8e-4 m, before the
+    # floor of R10 (4.4e-5 m). Measured: jump 5.6e-3 N, the strut force at 10 times that wet span
+    # 0.34 N. With the node lines laid out from the lattice grid (before ruling (i) of fix round
+    # 3 of task 5) the jump was 0.053 N against 0.040 N (a strict xfail). At this switch the
+    # snapped root corner of the leading station is 0.12 mm above the plane while the grid root
+    # nodes are in the water: that root ring row is laid out upside down (stated limit of rule 2
+    # of the cut docstring).
     lay, solve, _ = minipoc
     part = lay.part_names.index(STRUT)
     sides, wet, jump, ten = _switch(lay, solve, part)

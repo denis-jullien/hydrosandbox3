@@ -489,21 +489,75 @@ def grid_corner(corners: wp.array2d(dtype=wp.vec3), first: int, n: int, nc: int,
 
 
 @wp.func
-def laid_ring_node(new_nodes: wp.array(dtype=wp.vec3d), rest: wp.array2d(dtype=wp.vec3),
-                   first: int, base: int, n: int, nc: int, root: int, i: int, j: int) -> wp.vec3:
-    """The ring node (i, j) of a laid-out strut (`lattice.rings_and_collocation` on the new
-    nodes): each node moved aft by a quarter of its panel chord. The root node line keeps the
-    rest ring nodes (the junction and its patch do not move)."""
+def snap_term(nodes: wp.array(dtype=wp.vec3d), eta: wp.array(dtype=wp.float64),
+              corners64: wp.array2d(dtype=wp.vec3d), new_eta: wp.array(dtype=wp.float64),
+              first: int, base: int, line: int, n: int, nc: int, root: int, i: int, j: int,
+              point: int) -> wp.vec3d:
+    """The part of the snap offset of station j that the ring node (i, j) of a laid-out strut
+    gets (`point` 0), or the corner (i, j) of the collocation rule (`point` 1)
+    (`reference.cut._snap_weights`, rule 2 of `reference.cut`): the snapped rest root ring node
+    less the quarter-chord shift of the rest root panel node, in fp64, times
+    `w(eta') - s w(eta'_top)` (`w(eta'_top)` on the root line for `point` 1)."""
+    w_ = nc + 1
+    here = nodes[base + root * w_ + j]
+    shift = wp.vec3d()
+    if j < nc:
+        shift = here + wp.float64(0.25) * (nodes[base + root * w_ + j + 1] - here)  # pyright: ignore[reportOperatorIssue]
+    else:
+        shift = here + wp.float64(0.25) * (here - nodes[base + root * w_ + j - 1])  # pyright: ignore[reportOperatorIssue]
+    snapped = wp.vec3d()
+    if root < n:
+        if j < nc:
+            snapped = corners64[first + j, 0]
+        else:
+            snapped = corners64[first + nc - 1, 3]
+    else:
+        if j < nc:
+            snapped = corners64[first + (n - 1) * nc + j, 1]
+        else:
+            snapped = corners64[first + (n - 1) * nc + nc - 1, 2]
+    after = root + 1
+    if root == n:
+        after = root - 1
+    top = n - root
+    eta_root = eta[line + root]
+    eta_after = eta[line + after]
+    one = wp.float64(1.0)
+    zero = wp.float64(0.0)
+    w_top = wp.clamp((new_eta[base + top * w_ + j] - eta_after) / (eta_root - eta_after), zero,
+                     one)
+    weight = w_top
+    if i != root or point == 0:
+        w_here = wp.clamp((new_eta[base + i * w_ + j] - eta_after) / (eta_root - eta_after),
+                          zero, one)
+        s_here = (eta[line + i] - eta_root) / (eta[line + top] - eta_root)
+        weight = w_here - s_here * w_top
+    return weight * (snapped - shift)  # pyright: ignore[reportOperatorIssue]
+
+
+@wp.func
+def laid_ring_node(new_nodes: wp.array(dtype=wp.vec3d), new_eta: wp.array(dtype=wp.float64),
+                   nodes: wp.array(dtype=wp.vec3d), eta: wp.array(dtype=wp.float64),
+                   corners64: wp.array2d(dtype=wp.vec3d), rest: wp.array2d(dtype=wp.vec3),
+                   first: int, base: int, line: int, n: int, nc: int, root: int, i: int,
+                   j: int) -> wp.vec3:
+    """The ring node (i, j) of a laid-out strut (`reference.cut._relaid`): the new node moved
+    aft by a quarter of its panel chord (`lattice.rings_and_collocation`), plus its part of the
+    snap offset (`snap_term`). The root node line keeps the rest ring nodes (the junction and
+    its patch do not move)."""
     value = wp.vec3(0.0)
     if i == root:
         value = grid_corner(rest, first, n, nc, i, j)
     else:
         here = node_of(new_nodes, base, nc, i, j)
         quarter = wp.float64(0.25)
+        shift = wp.vec3d()
         if j < nc:
-            value = single(here + quarter * (node_of(new_nodes, base, nc, i, j + 1) - here))  # pyright: ignore[reportOperatorIssue]
+            shift = here + quarter * (node_of(new_nodes, base, nc, i, j + 1) - here)  # pyright: ignore[reportOperatorIssue]
         else:
-            value = single(here + quarter * (here - node_of(new_nodes, base, nc, i, j - 1)))  # pyright: ignore[reportOperatorIssue]
+            shift = here + quarter * (here - node_of(new_nodes, base, nc, i, j - 1))  # pyright: ignore[reportOperatorIssue]
+        value = single(shift + snap_term(nodes, eta, corners64, new_eta, first, base, line, n,  # pyright: ignore[reportOperatorIssue]
+                                         nc, root, i, j, 0))
     return value
 
 
@@ -564,6 +618,7 @@ def cut_rows(
     corners64: wp.array2d(dtype=wp.vec3d),
     normals64: wp.array(dtype=wp.vec3d),
     area64: wp.array(dtype=wp.float64),
+    nodes: wp.array(dtype=wp.vec3d),
     eta: wp.array(dtype=wp.float64),
     rest_corners: wp.array2d(dtype=wp.vec3),
     rest_collocation: wp.array(dtype=wp.vec3),
@@ -612,24 +667,38 @@ def cut_rows(
             nc = part_chord[p]
             base = part_node[p]
             root = root_line[p]
+            line = part_line[p]
             i = (r - first) // nc
             j = (r - first) - i * nc
-            corners[r, 0] = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root,
-                                           i, j)
-            corners[r, 1] = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root,
-                                           i + 1, j)
-            corners[r, 2] = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root,
-                                           i + 1, j + 1)
-            corners[r, 3] = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root,
-                                           i, j + 1)
+            corners[r, 0] = laid_ring_node(new_nodes, new_eta, nodes, eta, corners64,
+                                           rest_corners, first, base, line, n, nc, root, i, j)
+            corners[r, 1] = laid_ring_node(new_nodes, new_eta, nodes, eta, corners64,
+                                           rest_corners, first, base, line, n, nc, root, i + 1, j)
+            corners[r, 2] = laid_ring_node(new_nodes, new_eta, nodes, eta, corners64,
+                                           rest_corners, first, base, line, n, nc, root, i + 1,
+                                           j + 1)
+            corners[r, 3] = laid_ring_node(new_nodes, new_eta, nodes, eta, corners64,
+                                           rest_corners, first, base, line, n, nc, root, i, j + 1)
             three = wp.float64(0.75)
             a = node_of(new_nodes, base, nc, i, j)
             b = node_of(new_nodes, base, nc, i + 1, j)
             front = a + three * (node_of(new_nodes, base, nc, i, j + 1) - a)  # pyright: ignore[reportOperatorIssue]
             back = b + three * (node_of(new_nodes, base, nc, i + 1, j + 1) - b)  # pyright: ignore[reportOperatorIssue]
-            collocation[r] = single(wp.float64(0.5) * (front + back))
-            normals[r] = laid_normal(new_eta, eta, normals64, first, base, part_line[p], n, nc,
-                                     i, j)
+            # Each collocation point moves by the mean of the snap terms of the four corners
+            # of its ring (rule 2 of `reference.cut`).
+            moved = wp.vec3d()
+            for corner in range(4):
+                c_i = i
+                c_j = j
+                if corner == 1 or corner == 2:
+                    c_i = i + 1
+                if corner == 2 or corner == 3:
+                    c_j = j + 1
+                moved = moved + snap_term(nodes, eta, corners64, new_eta, first, base, line, n,  # pyright: ignore[reportOperatorIssue]
+                                          nc, root, c_i, c_j, 1)
+            middle = wp.float64(0.5) * (front + back)  # pyright: ignore[reportOperatorIssue]
+            collocation[r] = single(middle + wp.float64(0.25) * moved)  # pyright: ignore[reportOperatorIssue]
+            normals[r] = laid_normal(new_eta, eta, normals64, first, base, line, n, nc, i, j)
             area[r] = wp.float32(panel_area(new_nodes, base, nc, i, j))  # pyright: ignore[reportArgumentType]
             dry[r] = 0
         else:
@@ -654,23 +723,27 @@ def cut_rows(
             nc = part_chord[p]
             base = part_node[p]
             root = root_line[p]
+            line = part_line[p]
             if seg_chordwise[m] == 0:
                 # The leading segment of ring m: its corners 0 and 1.
                 i = (m - first) // nc
                 j = (m - first) - i * nc
-                start = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root, i, j)
-                end = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root, i + 1, j)
+                start = laid_ring_node(new_nodes, new_eta, nodes, eta, corners64,
+                                       rest_corners, first, base, line, n, nc, root, i, j)
+                end = laid_ring_node(new_nodes, new_eta, nodes, eta, corners64,
+                                     rest_corners, first, base, line, n, nc, root, i + 1, j)
             else:
                 # `layout.side_segments`: node line by node line; the last one ends at the
                 # trailing-edge node; on the line n it runs front to aft.
                 side = m - part_side[p]
                 i = side // nc
                 j = side - i * nc
-                fore = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root, i, j)
+                fore = laid_ring_node(new_nodes, new_eta, nodes, eta, corners64,
+                                      rest_corners, first, base, line, n, nc, root, i, j)
                 aft = wp.vec3(0.0)
                 if j < nc - 1:
-                    aft = laid_ring_node(new_nodes, rest_corners, first, base, n, nc, root, i,
-                                         j + 1)
+                    aft = laid_ring_node(new_nodes, new_eta, nodes, eta, corners64,
+                                         rest_corners, first, base, line, n, nc, root, i, j + 1)
                 else:
                     aft = single(node_of(new_nodes, base, nc, i, nc))
                 if i < n:

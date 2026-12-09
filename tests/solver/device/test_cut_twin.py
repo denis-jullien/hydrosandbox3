@@ -14,39 +14,36 @@ right side), so the dry set of the device is the set of rings with `gamma == 0`.
 
 A stated limit (controller ruling (c) of 2026-12-09): near the plane the twin leaves
 `RUN_BAND`, also with the same dry set and a converged solve. Measured on the captive case at
-pitch 2 degrees, roll 0, with the plane `delta` from the deepest node of the root line of the
-front port strut (`_root_pose`). The force error is from `probe_near.py` and the folded rings
-and the worst segment are from `probe_fold.py` and `probe_s25.py` (the task 5 probes in
-`~/claude-scratch/2026-12-08/free-surface/task5/`):
+pitch 2 degrees, roll 0, with the plane `delta` from the shallowest node of the root line of the
+front port strut (`_root_pose`), after the fix of the fold of the laid strut (ruling (i) of fix
+round 3: the ring nodes are laid out between the snapped root corner and the waterline, rule 2
+of `reference.cut`). The force error is from `probe_near.py`, the folded rings and the worst
+segment from `probe_fold.py` (the task 5 probes in `~/claude-scratch/2026-12-08/free-surface/
+task5/`):
 
-    delta  shallowest wet foil corner  force error  folded root rings  cause
-    -1e-2  8.3 mm                      3.2e-07      none               -
-    -3e-3  1.3 mm                      2.4e-06      none               -
-    -1e-3  0.74 mm, struts laid out    6.1e-03      93, 117            shown: the fold (below)
-    -1e-4  0.43 mm, struts laid out    8.3e-04      93, 117            shown: the fold
-    -2e-5  0.35 mm, struts laid out    1.5e-02      93, 117            shown: the fold
-    +2e-5  0.31 mm, struts zero form   1.5e-04      -                  cause not shown
-    +1e-4  0.23 mm, struts zero form   1.5e-04      -                  cause not shown
-    +1e-3  1.1 mm,  struts zero form   3.5e-05      -                  (in band)
+    delta  shallowest wet foil corner  force error  folded rings  worst segment
+    -1e-2  8.3 mm                      4.5e-07      none          front foil, leading
+    -3e-3  1.3 mm                      2.6e-06      none          front foil, leading
+    -1e-3  0.74 mm, struts laid out    3.0e-05      none          front foil, leading (in band)
+    -1e-4  0.43 mm, struts laid out    2.9e-04      none          front foil, leading
+    -2e-5  0.35 mm, struts laid out    1.7e-04      none          front foil, leading
+    +2e-5  0.31 mm, struts zero form   1.5e-04      -             cause not shown
+    +1e-4  0.23 mm, struts zero form   1.5e-04      -             cause not shown
+    +1e-3  1.1 mm,  struts zero form   3.5e-05      -             (in band)
 
-The fold (a defect of the cut form, on both engines; a decision for the owner): the corners of a
-root ring on the root line keep the bits of the layout ("the root does not move"), and these are
-the snapped junction nodes, about 7 mm along the chord from the lattice grid. The node lines are
-laid out from the grid. With a wet span of about 1 mm at pitch 2 degrees, the root corner at
-station 0 is shallower than the corner of the laid line above it (ring 93: 0.00113 m against
-0.001188 m). So the leading segment of the root ring turns back over that of ring 90 on the same
-line. At -1e-3 the middle of segment 93 (6.1e-5 m long) is 1.0e-8 m from the line of side 0 of
-ring 90, inside its ends. The reference keeps that pair (distance over length above 1e-12) and
-gives 2.15e4 m/s there (strip 25: 2.15 N against 0.08 N at its neighbours). The device positions
-in fp32 put the pair on one line, so it is cut off (-5.4 m/s, strip 25: 0.0785 N). Each of the
-two values comes from a degenerate pair of segments.
+Before the fix, the force error at -1e-3, -1e-4 and -2e-5 was 6.1e-03, 8.3e-04 and 1.5e-02: the
+root ring row of each front strut (rings 93 and 117) folded, and the two engines took two
+different values from a degenerate pair of segments. Now no ring folds, and the worst segment is
+a leading segment of the front foil (not of a strut) at each pose; the cause of the misses that
+are left is not shown.
 
 These poses have the line FOIL_CUTS_SURFACE and/or SHALLOW_PART (outside the linear model). So
 the twins of this module keep to poses where the shallowest wet ring corner of a foil is at least
 1 mm deep (`test_strut_zero_form_twin`), and `test_the_fp32_floor_within_1_mm_of_the_plane` is a
-strict xfail inside 1 mm. The two exceptions are the poses of
+strict xfail inside 1 mm at the three poses that miss. The exceptions are the poses of
 `test_plane_1e_9_from_a_ring_edge_on_warp` (roll 5 degrees, so one corner of one ring only is at
-the plane): the brief asks for them as a test of the decisions at the edge, and they are in band.
+the plane): the brief asks for them as a test of the decisions at the edge, and they are in band;
+and `test_a_strut_laid_out_1_mm_from_its_root_twin` (-1e-3), in band after the fix.
 """
 
 from __future__ import annotations
@@ -473,8 +470,8 @@ def test_joint_and_flap_angles_twin_at_the_foil_edge(gpu):
 
 
 def _root_pose(delta_m: float) -> Pose:
-    """Pitch 2 degrees, roll 0: the plane `delta_m` above (> 0) or below the deepest node of the
-    root line of the front port strut. Above it, both front struts have no end in the water (the
+    """Pitch 2 degrees, roll 0: the plane `delta_m` above (> 0) or below the shallowest node of
+    the root line of the front port strut. Above it, both front struts have no end in the water (the
     zero form); below it, they are laid out over a wet span of about `-delta_m`."""
     lay = _lay()
     nodes = np.asarray(lay.lattice_of(lay.part_names.index(STRUT)).nodes)
@@ -504,11 +501,30 @@ class _BandMiss(Exception):
 
 
 @pytest.mark.gpu
-@pytest.mark.xfail(strict=True, raises=_BandMiss, reason=(
-    "stated fp32 limit (ruling (c) 2026-12-09): shallowest wet foil corner 0.23 mm deep, force "
-    "error 1.5e-04 against RUN_BAND 1e-04 with the same dry set and a residual of about 2e-07"))
-def test_the_fp32_floor_within_1_mm_of_the_plane(gpu):
-    pose, nu = _root_pose(1e-4), _nu(0.0, PITCH)
+def test_a_strut_laid_out_1_mm_from_its_root_twin(gpu):
+    # In band after the fix of the fold (module docstring): force error 3.0e-05 (probe_near.py).
+    pose = _root_pose(-1e-3)
+    reference = _check_captive(pose, _nu(0.0, PITCH), "strut laid out 1 mm from its root")
+    assert reference.cut is not None
+    laid = {_lay().part_names[span.part] for span in reference.cut.spans}
+    assert {"front_strut_port", "front_strut_stbd"} <= laid
+
+
+_FLOOR_MISSES = (
+    (1e-4, "struts zero form, shallowest wet foil corner 0.23 mm deep, force error 1.5e-04"),
+    (-1e-4, "struts laid out, shallowest wet foil corner 0.43 mm deep, force error 2.9e-04"),
+    (-2e-5, "struts laid out, shallowest wet foil corner 0.35 mm deep, force error 1.7e-04"),
+)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("delta_m", [
+    pytest.param(delta, marks=pytest.mark.xfail(strict=True, raises=_BandMiss, reason=(
+        f"stated limit (ruling (c) 2026-12-09): {text} against RUN_BAND 1e-04 with the same dry "
+        "set and a residual in RESIDUAL_BAND; no ring folds")))
+    for delta, text in _FLOOR_MISSES])
+def test_the_fp32_floor_within_1_mm_of_the_plane(gpu, delta_m):
+    pose, nu = _root_pose(delta_m), _nu(0.0, PITCH)
     assert _shallowest_wet_foil_corner(pose) < 1e-3
     reference = _captive(pose, nu)
     assert reference.cut is not None

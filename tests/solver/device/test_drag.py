@@ -232,7 +232,8 @@ def count_launches(run) -> int:
 def launches(settings: FlowSettings) -> tuple[int, ...]:
     """The launches of one march step and of the three captive launches, with no graph."""
     plain = engine(settings, graph=False)
-    first, again, last = plain._captive_launches()
+    matrix, first, again, last = plain._captive_launches()
+    assert matrix is None  # the matrix launch is there only with the cut
     return tuple(count_launches(run) for run in (plain._launch, first, again, last))
 
 

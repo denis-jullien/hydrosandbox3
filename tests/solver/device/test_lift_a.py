@@ -186,7 +186,8 @@ def test_the_factor_kernels_give_the_ring_lift_of_the_reference(gpu):
 
 def kernel_keys(engine: DeviceEngine) -> list[list[str]]:
     """The kernel keys of one march step and of the three captive launches, with no graph."""
-    first, again, last = engine._captive_launches()
+    matrix, first, again, last = engine._captive_launches()
+    assert matrix is None  # the matrix launch is there only with the cut
     found: list[list[str]] = []
     real = wp.launch
     for run in (engine._launch, first, again, last):
