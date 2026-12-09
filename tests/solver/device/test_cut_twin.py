@@ -39,8 +39,9 @@ are left is not shown.
 
 These poses have the line FOIL_CUTS_SURFACE and/or SHALLOW_PART (outside the linear model). So
 the twins of this module keep to poses where the shallowest wet ring corner of a foil is at least
-1 mm deep (`test_strut_zero_form_twin`), and `test_the_fp32_floor_within_1_mm_of_the_plane` is a
-strict xfail inside 1 mm at the three poses that miss. The exceptions are the poses of
+1 mm deep (`test_strut_zero_form_twin`), and
+`test_the_twin_misses_within_half_a_mm_of_the_plane` is a strict xfail at the three poses that
+miss. The exceptions are the poses of
 `test_plane_1e_9_from_a_ring_edge_on_warp` (roll 5 degrees, so one corner of one ring only is at
 the plane): the brief asks for them as a test of the decisions at the edge, and they are in band;
 and `test_a_strut_laid_out_1_mm_from_its_root_twin` (-1e-3), in band after the fix.
@@ -466,7 +467,7 @@ def test_joint_and_flap_angles_twin_at_the_foil_edge(gpu):
     assert moment <= RUN_BAND, moment
 
 
-# 7. Near the plane: the strut zero form, the fp32 floor, a march that crosses the plane.
+# 7. Near the plane: the strut zero form, the misses of the twin, a march that crosses the plane.
 
 
 def _root_pose(delta_m: float) -> Pose:
@@ -523,7 +524,7 @@ _FLOOR_MISSES = (
         f"stated limit (ruling (c) 2026-12-09): {text} against RUN_BAND 1e-04 with the same dry "
         "set and a residual in RESIDUAL_BAND; no ring folds")))
     for delta, text in _FLOOR_MISSES])
-def test_the_fp32_floor_within_1_mm_of_the_plane(gpu, delta_m):
+def test_the_twin_misses_within_half_a_mm_of_the_plane(gpu, delta_m):
     pose, nu = _root_pose(delta_m), _nu(0.0, PITCH)
     assert _shallowest_wet_foil_corner(pose) < 1e-3
     reference = _captive(pose, nu)
@@ -533,7 +534,7 @@ def test_the_fp32_floor_within_1_mm_of_the_plane(gpu, delta_m):
                           np.flatnonzero(reference.cut.dry))
     assert device.residual <= RESIDUAL_BAND
     force, moment = _errors(device.part_wrench, reference.loads.part_wrench)
-    print(f"fp32 floor: force {force:.2e}, moment {moment:.2e}, residual {device.residual:.1e}")
+    print(f"near the plane: force {force:.2e}, moment {moment:.2e}, residual {device.residual:.1e}")
     if force > RUN_BAND or moment > RUN_BAND:
         raise _BandMiss(f"force {force:.2e}, moment {moment:.2e}")
 

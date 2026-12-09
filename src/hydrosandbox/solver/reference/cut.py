@@ -59,7 +59,12 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
      MiniPOC front strut at pitch 2 degrees: the laid geometry moves up to 1.16 mm (corners) and
      1.22 mm (collocation points) against the layout from the lattice grid, and the strut force
      changes (0.104 against 0.104 N at a wet span of about 10 mm, 0.41 against 0.080 N at 3 mm,
-     0.017 against 2.2 N at 1 mm, where the layout from the grid folded the root ring row). A
+     0.017 against 2.2 N at 1 mm, where the layout from the grid folded the root ring row).
+     Between wet spans of about 5.5 and 3.5 mm the strut force Fz goes smoothly from -0.42 to
+     +0.48 N (the grid layout: -0.03 to -0.06 N): the moved collocation point of the root strip
+     is then 0.05 to 0.06 mm from a bound segment of the front foil at the junction (0.44 to
+     0.51 mm with the grid layout). At the ride pose of the device twins the strut force changes
+     by 4.6e-3 N of 17.8 N. A
      stated limit: with a snapped root corner above the plane and the root panel nodes in the
      water, the root ring row of that station is laid out upside down (level MiniPOC front
      struts: a largest wet span from 0.48 mm, the switch of R3, to about 0.6 mm, the corner up
