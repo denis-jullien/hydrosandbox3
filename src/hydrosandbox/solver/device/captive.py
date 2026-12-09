@@ -360,8 +360,9 @@ def run_captive(first: Callable[[], None], again: Callable[[], None],
                 loads: Callable[[], None], arrays: CaptiveArrays, *, fixed: bool = False
                 ) -> tuple[NDArray[np.float64], int]:
     """Run a captive case (ruling P19) and give `(packed output (fp64), count of solve runs)`.
-    `first`, `again` and `loads` run `launch_captive`, `launch_captive_again` and
-    `launch_captive_loads` (in a graph or as plain launches).
+    `first`, `again` and `loads` run `launch_captive` (with the cut: `launch_captive_solve`,
+    after `launch_captive_matrix` and the preconditioner of the case, `DeviceEngine.captive`),
+    `launch_captive_again` and `launch_captive_loads` (in a graph or as plain launches).
 
     `first`; read the output. While the residual is not `<= RESIDUAL_BAND` (also NaN) and the
     count is below `CAPTIVE_SOLVES`: `again`, read the residual. After a second run: `loads`,

@@ -378,8 +378,9 @@ class DeviceState:
     - `last_angles`: the joint and flap angles of the last valid step ({} before the first);
       `last_poses`: the poses of the rigid groups at these angles (None before the first).
     - `preconditioner`: with the image, the preconditioner of the solve of this state (R, R)
-      fp32, read-only (plan ruling P8, module docstring); None before the first step and for a
-      state made from a host form (the next step makes it).
+      fp32, read-only (plan ruling P8, module docstring); None before the first step (the
+      next step makes it). A state made from a host form keeps the preconditioner of the host
+      form (`host_state`), or None for a host form with none.
 
     Make one with `DeviceEngine.new_state`. A state goes on only with the engine that made it
     (not checked). A step with a fault changes nothing of the state.
@@ -549,14 +550,18 @@ class DeviceCaptive:
 
 def _case_inverse(matrix: NDArray[Any]) -> NDArray[np.float32]:
     """The preconditioner of a captive case with the image (`DeviceEngine.captive`): the
-    inverse of `matrix` (R, R) in fp64, cast to fp32; the identity when the matrix is not finite
-    or `numpy.linalg.inv` refuses it."""
+    inverse of `matrix` (R, R) in fp64, cast to fp32; the identity when the matrix is not finite,
+    when `numpy.linalg.inv` refuses it, or when the inverse is not finite after the cast to fp32
+    (no source: then the residual line says how far the solve is)."""
     values = np.asarray(matrix, dtype=np.float64)
     if np.all(np.isfinite(values)):
         try:
-            return np.linalg.inv(values).astype(np.float32)
+            with np.errstate(over="ignore"):   # an fp32 overflow is the test below
+                inverse = np.linalg.inv(values).astype(np.float32)
         except np.linalg.LinAlgError:
-            pass
+            inverse = None
+        if inverse is not None and np.all(np.isfinite(inverse)):
+            return inverse
     return np.eye(len(values), dtype=np.float32)
 
 
