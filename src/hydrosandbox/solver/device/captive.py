@@ -57,8 +57,11 @@ followed by `surface.launch_mirror` (the mirror points and normals at the pose o
 the matrix of step 4 gets the image of the bound rings, of the straight wake columns and of the
 patch columns (the same launches on the mirror points with the image normals), and the loads
 of step 8 the image of each sum (`loads.launch_loads` with `image`). The right side of a captive
-case has no wake term, so it has no image. The steady inverse stays that of unbounded water
-(measured with the cut: stage 5 plan task 5 report).
+case has no wake term, so it has no image. With the image the solver gets a steady inverse
+made at the pose of the case (`solve.pose_steady_inverse`: the cut, the image and the dry rows),
+which `DeviceEngine.captive` puts in `CaptiveArrays.solver` and keeps for each dry set. With the
+inverse of unbounded water the captive solve did not converge near the plane (residual 4e-4 with
+a dry foil, up to 2.5e-2 with a foil 0.4 mm under the plane); with it, 1e-7 to 1e-6.
 
 With the cut at the plane (free-surface design 5.3, `surface.launch_cut`; `cut` not None): the
 cut runs before step 1 and writes its values into the packed output from

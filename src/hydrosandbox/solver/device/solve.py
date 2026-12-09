@@ -56,8 +56,8 @@ from hydrosandbox.solver.device._solve_kernels import (
     rho_beta,
     update,
 )
-from hydrosandbox.solver.layout import Layout
-from hydrosandbox.solver.reference.cut import cut, dry_rows, wet_geometry
+from hydrosandbox.solver.layout import Geometry, Layout
+from hydrosandbox.solver.reference.cut import Cut, cut, dry_rows, wet_geometry
 from hydrosandbox.solver.reference.image import image_matrix
 from hydrosandbox.solver.reference.junction import junction_wake
 from hydrosandbox.solver.reference.kernels import (
@@ -65,6 +65,7 @@ from hydrosandbox.solver.reference.kernels import (
     assemble,
     image_targets,
     ring_velocity,
+    steady_matrix,
 )
 from hydrosandbox.solver.reference.step import (
     FlowSettings,
@@ -96,8 +97,11 @@ def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
     `reference.step.step` makes it: the cut at the plane (`reference.cut`: the wet geometry and
     the dry rows) and the image of the bound rings and of the patch. With the image the own block
     of a group changes when the group moves against the plane, so the engine makes it at the
-    pose of the first step of a state and keeps it (the S2 check measures the miss). With no
-    pose `angles` must be None: the result is that of the build, bit for bit."""
+    pose of the first step of a state and keeps it (the S2 check measures the miss: 7.0e-7 with
+    it, 1.25e-5 with the inverse of unbounded water). It is not made again when the dry set
+    changes in a march: a stated limit (`step` module docstring; 1.5e-2 to 1.0e-1 when a foil
+    crosses the plane, with the residual line). With no pose `angles` must be None: the result
+    is that of the build, bit for bit."""
     if pose is None and angles is not None:
         raise ValueError("group_inverse: angles are read only with a pose")
     nu = np.array([speed_ms, 0.0, 0.0, 0.0, 0.0, 0.0])
@@ -144,6 +148,26 @@ def steady_inverse(layout: Layout, settings: FlowSettings, length_m: float
                              ring_part=wake.part)
     np.add.at(matrix.T, layout.te_ring, np.einsum("ksx,kx->ks", velocity, geometry.normals).T)
     add_patch(matrix, geometry, layout.te_ring, wake, point_part=layout.ring_part)
+    return np.linalg.inv(matrix)
+
+
+def pose_steady_inverse(layout: Layout, settings: FlowSettings, length_m: float,
+                        nu: NDArray[np.float64], geometry: Geometry, made: Cut, pose: Pose
+                        ) -> NDArray[np.float64]:
+    """The preconditioner of a captive case with the image of the calm-water plane (stage 5
+    plan task 5, controller ruling (c) of 2026-12-09), on the host in fp64: (R, R), the inverse
+    of the steady matrix of `simulator.captive_solve` at the pose: the wet geometry of the cut
+    `made` (`reference.cut.wet_geometry` of `geometry`, the layout at the joint and flap angles
+    of the case), the straight wake of `nu` (`length_m` long), the image of the bound rings, of
+    the straight wake and of the patch, and the dry rows (`kernels.steady_matrix` with `pose`
+    and `dry`). The engine keeps one for each dry set (`DeviceEngine.captive`): it is only a
+    preconditioner, the residual check of the solve stays."""
+    wet = wet_geometry(layout, geometry, made)
+    junction = junction_wake(layout, wet)
+    wake = straight_step_wake(layout, wet, junction, np.asarray(nu, dtype=np.float64), length_m,
+                              settings.wake_core)
+    matrix = steady_matrix(wet, layout.te_ring, wake, point_part=layout.ring_part, pose=pose,
+                           dry=made.dry)
     return np.linalg.inv(matrix)
 
 

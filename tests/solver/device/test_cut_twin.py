@@ -11,6 +11,29 @@ the shallowest rest ring corner, so the plane crosses the two front struts and t
 
 A dry ring has the circulation 0 on both engines (an identity row, a zero column and a zero
 right side), so the dry set of the device is the set of rings with `gamma == 0`.
+
+A stated limit (controller ruling (c) of 2026-12-09): near the plane the problem is
+ill-conditioned and the fp32 twin leaves `RUN_BAND`, also with the same dry set, a converged
+solve (residual 1e-7 to 1e-6) and the laid-out geometry of the device within 1.5e-8 m of the
+reference. Measured on the captive case at pitch 2 degrees, roll 0, with the plane `delta` from
+the deepest node of the root line of the front port strut (`_root_pose`):
+
+    delta    shallowest wet foil corner   force error   reference change for a 1e-7 m shift
+    -1e-2    8.3 mm                       3.9e-07       1.9e-06
+    -3e-3    -                            1.9e-06       2.2e-05
+    -1e-3    0.74 mm (strut wet ~1 mm)    6.1e-03       1.1e-04
+    -1e-4    0.43 mm                      8.3e-04       1.5e-03
+    -2e-5    0.35 mm                      1.5e-02       -
+    +2e-5    0.31 mm (struts zero form)   1.5e-04       1.9e-03
+    +1e-4    0.23 mm (struts zero form)   1.5e-04       -
+    +1e-3    1.1 mm  (struts zero form)   3.5e-05       1.3e-04
+
+These poses have the line FOIL_CUTS_SURFACE and/or SHALLOW_PART (outside the linear model). So
+the twins of this module keep to poses where the shallowest wet ring corner of a foil is at least
+1 mm deep (`test_strut_zero_form_twin`), and `test_the_fp32_floor_within_1_mm_of_the_plane` is a
+strict xfail inside 1 mm. The two exceptions are the poses of
+`test_plane_1e_9_from_a_ring_edge_on_warp` (roll 5 degrees, so one corner of one ring only is at
+the plane): the brief asks for them as a test of the decisions at the edge, and they are in band.
 """
 
 from __future__ import annotations
@@ -426,3 +449,81 @@ def test_joint_and_flap_angles_twin_at_the_foil_edge(gpu):
     assert without_device_lines(device.health) == reference.health
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
+
+
+# 7. Near the plane: the strut zero form, the fp32 floor, a march that crosses the plane.
+
+
+def _root_pose(delta_m: float) -> Pose:
+    """Pitch 2 degrees, roll 0: the plane `delta_m` above (> 0) or below the deepest node of the
+    root line of the front port strut. Above it, both front struts have no end in the water (the
+    zero form); below it, they are laid out over a wet span of about `-delta_m`."""
+    lay = _lay()
+    nodes = np.asarray(lay.lattice_of(lay.part_names.index(STRUT)).nodes)
+    root = float(np.min(depth(pose_of(0.0, 0.0, PITCH), nodes[-1])))
+    return pose_of(root + delta_m, 0.0, PITCH)
+
+
+def _shallowest_wet_foil_corner(pose: Pose) -> float:
+    lay = _lay()
+    geometry = lay.geometry({})
+    made = cut(lay, geometry, pose)
+    foils = ~np.asarray(lay.strut_parts)[lay.ring_part] & ~made.dry
+    return float(np.min(depth(pose, geometry.corners[foils])))
+
+
+@pytest.mark.gpu
+def test_strut_zero_form_twin(gpu):
+    pose = _root_pose(1e-3)
+    assert _shallowest_wet_foil_corner(pose) >= 1e-3
+    reference = _check_captive(pose, _nu(0.0, PITCH), "strut zero form")
+    assert reference.cut is not None
+    assert set(reference.cut.struts_cut) == {"front_strut_port", "front_strut_stbd"}
+
+
+class _BandMiss(Exception):
+    """The twin left `RUN_BAND` (the only failure that the strict xfail accepts)."""
+
+
+@pytest.mark.gpu
+@pytest.mark.xfail(strict=True, raises=_BandMiss, reason=(
+    "stated fp32 limit (ruling (c) 2026-12-09): shallowest wet foil corner 0.23 mm deep, force "
+    "error 1.5e-04 against RUN_BAND 1e-04 with the same dry set and a residual of about 2e-07"))
+def test_the_fp32_floor_within_1_mm_of_the_plane(gpu):
+    pose, nu = _root_pose(1e-4), _nu(0.0, PITCH)
+    assert _shallowest_wet_foil_corner(pose) < 1e-3
+    reference = _captive(pose, nu)
+    assert reference.cut is not None
+    device = _engine().captive(nu, {}, pose=pose)
+    assert np.array_equal(np.flatnonzero(device.fields.gamma == 0.0),
+                          np.flatnonzero(reference.cut.dry))
+    assert device.residual <= RESIDUAL_BAND
+    force, moment = _errors(device.part_wrench, reference.loads.part_wrench)
+    print(f"fp32 floor: force {force:.2e}, moment {moment:.2e}, residual {device.residual:.1e}")
+    if force > RUN_BAND or moment > RUN_BAND:
+        raise _BandMiss(f"force {force:.2e}, moment {moment:.2e}")
+
+
+CROSS_STEPS, CROSS_RISE_MS = 20, 3.0
+
+
+@pytest.mark.gpu
+def test_a_march_that_crosses_the_plane_gives_the_residual_line(gpu):
+    # A stated limit (ruling (c) 2026-12-09): the preconditioner of plan ruling P8 is made at
+    # the pose of the first step; when the dry set changes in the march, the solve can leave
+    # RESIDUAL_BAND. The step must then say so and give finite loads.
+    lay = _lay()
+    dt_s = craft("minipoc")[1].solve.dt_s
+    start = _height(ABOVE_M, 0.0, PITCH)
+    poses = [pose_of(start + CROSS_RISE_MS * n * dt_s, 0.0, PITCH) for n in range(CROSS_STEPS)]
+    dry = [int(cut(lay, lay.geometry({}), pose).dry.sum()) for pose in poses]
+    assert dry[0] == 0 and dry[-1] > 0
+    nus = np.tile(_nu(0.0, PITCH, -CROSS_RISE_MS), (CROSS_STEPS, 1))
+    device = _engine().march(nus, [{}] * CROSS_STEPS, poses=poses)
+    lines = [line for line in device.health if "solve residual" in line]
+    print(f"crossing march: dry {dry[0]} -> {dry[-1]}, worst residual "
+          f"{device.residual.max():.1e}, {len(lines)} residual lines, first {lines[:1]}")
+    assert len(device.time_s) == CROSS_STEPS
+    assert np.all(np.isfinite(device.part_wrench))
+    assert lines
+    assert device.residual.max() > RESIDUAL_BAND

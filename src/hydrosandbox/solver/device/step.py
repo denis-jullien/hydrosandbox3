@@ -76,8 +76,14 @@ The preconditioner of the solve with the image (plan ruling P8 of stage 5): the 
 of a state with no preconditioner (a new state, or a state made from a host form) makes
 `solve.group_inverse` at the angles and the pose of that step (with the image and the cut), on
 the host in fp64; the state keeps it (`DeviceState.preconditioner`, a copy keeps the same one)
-and the engine puts it in the solver when the step of another state ran last. A captive case
-keeps the steady inverse of unbounded water.
+and the engine puts it in the solver when the step of another state ran last. A stated limit
+(controller ruling (c) of 2026-12-09): the engine does not make it again when the dry set of the
+cut changes in a march (a foil that crosses the plane). The solve can then leave `RESIDUAL_BAND`
+(measured: 1.5e-2 to 1.0e-1 when a foil crosses), and the step gives `RESIDUAL_LINE` and finite
+loads. A rebuild on a change of the dry set needs a host read of the dry set in the step; the
+owner decides it. Cost if wrong: in a march through the plane, the loads of the steps after the
+change are those of a solve that did not converge, and only the health line says so. A captive
+case gets a steady inverse made at its pose, kept for each dry set (`captive`).
 
 The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
@@ -197,7 +203,12 @@ from hydrosandbox.solver.device.lift import (
 )
 from hydrosandbox.solver.device.loads import launch_flap_moments, launch_loads, step_loads
 from hydrosandbox.solver.device.segments import wake_segments
-from hydrosandbox.solver.device.solve import group_inverse, launch_solve, make_solver
+from hydrosandbox.solver.device.solve import (
+    group_inverse,
+    launch_solve,
+    make_solver,
+    pose_steady_inverse,
+)
 from hydrosandbox.solver.device.surface import (
     CutArrays,
     SurfaceArrays,
@@ -227,8 +238,15 @@ from hydrosandbox.solver.device.wake import (
 from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripStall, coupling_line
+from hydrosandbox.solver.reference.cut import cut
 from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION, FlowSettings
 from hydrosandbox.solver.surface import WAKE_ON_PLANE, Pose
+
+CAPTIVE_INVERSES = 32
+"""The most preconditioners of a captive case with the image that the engine keeps, one for
+each dry set (`DeviceEngine.captive`); when it has more, it drops the oldest. No source: 32 of
+(R, R) fp32 is 6 MB for the MiniPOC (R = 216). If too small, a sweep through more dry sets pays
+the host inverse (about 0.07 s) again; if too large, only host memory is lost."""
 
 RESIDUAL_LINE = "solve residual {value:.1e} above 1e-05"
 """The health line of a step whose relative residual is above `RESIDUAL_BAND` (decision 5), or
@@ -623,6 +641,10 @@ class DeviceEngine:
         # The preconditioner in the solver now (plan ruling P8): that of a state, or None (the
         # one of the build).
         self._preconditioner: NDArray[np.float32] | None = None
+        # The preconditioners of a captive case with the image, by dry set (`captive`), and
+        # the one in the captive solver now (None: the steady inverse of the build).
+        self._captive_inverses: dict[bytes, NDArray[np.float32]] = {}
+        self._captive_preconditioner: NDArray[np.float32] | None = None
         if settings.free_surface != "none":
             nodes = 0 if self._free is None else self._free.nodes
             self._surface = surface_arrays(dl, self._inputs, nodes, device)
@@ -1022,6 +1044,28 @@ class DeviceEngine:
             self._solver.preconditioner.assign(state.preconditioner)
             self._preconditioner = state.preconditioner
 
+    def _captive_precondition(self, nu: NDArray[np.float64], angles: Mapping[Signal, float],
+                              pose: Pose) -> None:
+        """Put in the captive solver the preconditioner of the dry set of the cut of `pose` at
+        `angles` (`captive` docstring): from the store of the engine, else made now at `nu`,
+        `angles` and `pose` and kept. The key is the dry set of the host cut (fp64, the same
+        decisions as the device cut)."""
+        layout = self._layout
+        geometry = layout.geometry(angles)
+        made = cut(layout, geometry, pose)
+        key = np.packbits(made.dry).tobytes()
+        inverse = self._captive_inverses.get(key)
+        if inverse is None:
+            made_now = pose_steady_inverse(layout, self._settings, self._captive.length_m, nu,
+                                           geometry, made, pose)
+            inverse = read_only(made_now.astype(np.float32), np.float32)
+            if len(self._captive_inverses) >= CAPTIVE_INVERSES:
+                del self._captive_inverses[next(iter(self._captive_inverses))]
+            self._captive_inverses[key] = inverse
+        if self._captive_preconditioner is not inverse:
+            self._captive.solver.preconditioner.assign(inverse)
+            self._captive_preconditioner = inverse
+
     def _unpack_cut(self, out: NDArray[np.float64], offset: int | None
                     ) -> tuple[tuple[str, ...], NDArray[np.float64] | None]:
         """The health lines of the cut and the strip fractions (S,) of a packed output `out`
@@ -1129,7 +1173,12 @@ class DeviceEngine:
         `RESIDUAL_BAND` or not a number; with part B `coupling_line` first above
         `COUPLING_BAND`. A step that is pending gives `RuntimeError` (module docstring).
 
-        `pose`: the pose of the case against calm water, as in `start` (needed with the image)."""
+        `pose`: the pose of the case against calm water, as in `start` (needed with the image).
+        With the image the captive solver gets the preconditioner made at the pose
+        (`solve.pose_steady_inverse`, with the cut and the image), kept for each dry set of the
+        cut (`CAPTIVE_INVERSES`): the first case of a dry set pays about 0.07 s on the host
+        (MiniPOC), a later case with the same dry set only the host cut (`reference.cut.cut`,
+        for the key)."""
         self._no_pending("captive")
         surface = self._surface_values(pose, "DeviceEngine.captive")
         values = np.asarray(nu, dtype=np.float64)
@@ -1141,6 +1190,7 @@ class DeviceEngine:
                              True, layout_aft=True, surface=surface)
         if pose is not None and self._cut is not None:
             write_cut_plane(self._cut, poses[0], poses[1], pose)
+            self._captive_precondition(values, angles, pose)
         if self._captive_graphs is None:
             first, again, last = self._captive_launches()
         else:
