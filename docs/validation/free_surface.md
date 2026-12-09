@@ -6,34 +6,35 @@ constraints of the stage 5 plan; a band that fails stays as it is.
 
 ## S1: step time on the final tree (gate 4 ms on "wave")
 
-Run: commit 5ca56b9, changed 5 tracked file(s), 2026-12-09 10:07, load 2.67, 50.09 s.
+Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 54.81 s.
 
 | case | median ms | commit | tree | load before |
 |---|---|---|---|---|
-| image factors | 3.932 | 5ca56b9 | tracked files changed: docs/validation/lift.json, docs/validation/lift.md, scripts/validate_lift.py, tests/data/crafts/wadlin_ar10.py, tests/validation/test_lift_record.py; 2 new file(s); src/ as the commit | 2.42 |
-| none factors | 2.528 | 5ca56b9 | tracked files changed: docs/validation/lift.json, docs/validation/lift.md, scripts/validate_lift.py, tests/data/crafts/wadlin_ar10.py, tests/validation/test_lift_record.py; 2 new file(s); src/ as the commit | 2.67 |
-| wave coupled | 5.348 | 5ca56b9 | tracked files changed: docs/validation/lift.json, docs/validation/lift.md, scripts/validate_lift.py, tests/data/crafts/wadlin_ar10.py, tests/validation/test_lift_record.py; 2 new file(s); src/ as the commit | 1.93 |
-| wave factors | 4.247 | 5ca56b9 | tracked files changed: docs/validation/lift.json, docs/validation/lift.md, scripts/validate_lift.py, tests/data/crafts/wadlin_ar10.py, tests/validation/test_lift_record.py; 2 new file(s); src/ as the commit | 2.2 |
+| image factors | 3.937 | 818b5bb | tracked files as the commit; src/ as the commit | 2.46 |
+| none factors | 2.538 | 818b5bb | tracked files as the commit; src/ as the commit | 0.636 |
+| wave coupled | 5.367 | 818b5bb | tracked files as the commit; src/ as the commit | 1.88 |
+| wave factors | 4.279 | 818b5bb | tracked files as the commit; src/ as the commit | 2.14 |
 
 Gate: 4.0 ms on "wave factors". Owner ruling 2026-12-09 'Recover time, keep results': the wave part stays as built; S1/S2 is recorded as MISSED; 'wave + factors <= 4 ms' is the target of the kernel split and fusion work after stage 5.
 
-## W2: the wave table against the direct kernel (task 9, no run here)
+## W2: the wave table against the direct kernel (table check, no run here)
 
-2000 craft pairs: worst 0.00058, p99 0.000284, 0 above the band 0.001: PASS. Source: task 9 of the stage 5 plan (commit 4778ae0, `scripts/make_wave_table.py --check-random`, the full table key 0a074182ca53, log ~/claude-scratch/2026-12-08/free-surface/task9/w2-2.log).
+Table key df5ad1921a02, seeds 0, 1, 2. 2000 craft pairs per seed: worst 0.000538, 0.000506, 0.000487, p99 0.000289, 0.000274, 0.000264, 0 above the band 0.001: PASS. Source: stage 5 decisions task 3 (commit bb78439, `scripts/make_wave_table.py --check-random 2000 --seed 0, 1, 2`, the full table key df5ad1921a02, U_LOW_MS 2.0 m/s, a density 48; logs ~/claude-scratch/2026-12-09/stage5-decisions/task3-w2-a48-seed0.log to seed2.log).
 
-Stated limit, the near-track corner: 6 of 1000 pairs above the band, worst 0.0147 (U 2.58 m/s, dx 0.563 m, dy 9.2 mm, depths 1.6 and 2.2 mm); the misses: shallower point 1.0 to 2.4 mm deep, deeper point 6.6 mm or less, |dy|/dx 0.025 or less, U 2.58 to 4.21 m/s; inside SHALLOW_PART: the shallow-part line fires for any part with a mean chord of 9.6 mm or more at that depth (every foil of a craft is far larger); controller ruling of task 9.
+Stated limit, the near-track corner: 2, 4, 4 of 1000 pairs above the band, worst 0.00471, 0.00562, 0.0139 (seed 2 (the log gives the range of the misses only)); the misses: |dy|/dx 0.043 or less, the deeper point 6.6 mm deep or less, U 1.64 to 3.12 m/s; inside SHALLOW_PART: both points 6.6 mm deep or less, so the shallow-part line fires for any part with a mean chord of 26.4 mm or more at that depth (the smallest mean chord of a project foil is 50.75 mm, the MiniPOC elevators); controller ruling of task 9, kept in stage 5 decisions task 3.
+
+Stated limit, the segment record (table and span rule against 64 span points): 1, 1, 0 of 1000 segments above the band, worst 0.0125, 0.0227, 0.000958 (seed 1, U 2.05 m/s, ds 27.4 mm, r_c 46.5 mm, dx 0.832 m, depths 3.7 and 3.9 mm; the table part 2.27e-2, the span rule 3.7e-6); the misses: each a table miss of a shallow pair (both points 1.7 to 4.2 mm deep) at U 2.02 to 2.05 m/s; inside SHALLOW_PART: both points 4.2 mm deep or less, so the shallow-part line fires for any part with a mean chord of 16.8 mm or more at that depth (the smallest mean chord of a project foil is 50.75 mm, the MiniPOC elevators).
 
 ## W5: walree1999 Table 5.2, C_Zr = wave / image (band 1 %)
 
-Run: commit 39e1ab4, changed 1 tracked file(s), 2026-12-09 10:59, load 0.487, 80.27 s.
+Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 80.58 s.
 
 | Fn_c | mesh | pitch deg | C_Zr | walree | error | C_Xr | walree C_Xr | b at U | band |
 |---|---|---|---|---|---|---|---|---|---|
-| 1.6 | 8x16 | 3 | 0.9144 | 0.885 | +3.32 % | 1.118 | -1.184 | 2.131 | yes; outside the table range (scale-free) |
-| 1.6 | 8x16 | 1.5 | 0.9116 | 0.885 | +3.01 % | 1.112 | -1.184 | 2.131 | record; outside the table range (scale-free) |
-| 1.6 | 8x16 | 6 | 0.9199 | 0.885 | +3.95 % | 1.13 | -1.184 | 2.131 | record; outside the table range (scale-free) |
-| 1.6 | 12x32 | 3 | 0.9158 | 0.885 | +3.48 % | 1.115 | -1.184 | 2.131 | record; outside the table range (scale-free) |
-| 1.6 | 8x16 | 3 | 0.8912 | 0.885 | +0.70 % | 1.197 | -1.184 | 2.131 | record, no clamp of k0; outside the table range (scale-free) |
+| 1.6 | 8x16 | 3 | 0.8965 | 0.885 | +1.30 % | 1.196 | -1.184 | 2.131 | yes |
+| 1.6 | 8x16 | 1.5 | 0.8891 | 0.885 | +0.46 % | 1.181 | -1.184 | 2.131 | record |
+| 1.6 | 8x16 | 6 | 0.9114 | 0.885 | +2.98 % | 1.226 | -1.184 | 2.131 | record |
+| 1.6 | 12x32 | 3 | 0.8963 | 0.885 | +1.28 % | 1.195 | -1.184 | 2.131 | record |
 | 3.2 | 8x16 | 3 | 0.9506 | 0.957 | -0.67 % | 1.064 | -1.066 | 0.5327 | yes |
 | 3.2 | 8x16 | 1.5 | 0.9498 | 0.957 | -0.75 % | 1.062 | -1.066 | 0.5327 | record |
 | 3.2 | 8x16 | 6 | 0.9521 | 0.957 | -0.51 % | 1.068 | -1.066 | 0.5327 | record |
@@ -43,17 +44,19 @@ Run: commit 39e1ab4, changed 1 tracked file(s), 2026-12-09 10:59, load 0.487, 80
 | 6.4 | 8x16 | 6 | 0.9873 | 0.991 | -0.37 % | 1.017 | -1.013 | 0.1332 | record |
 | 6.4 | 12x32 | 3 | 0.9873 | 0.991 | -0.38 % | 1.016 | -1.013 | 0.1332 | record |
 
-Worst banded C_Zr error 3.32 %: FAIL.
+Worst banded C_Zr error 1.30 %: FAIL.
 
-Table range (scale-free): b = k0 dy = (dy/c) / Fn_c^2 with dy/c 5.455 (strip points of the wing); b_max of FULL_GRID 1.13. The wing is inside the b axis only from Fn_c 2.2. At Fn_c 1.6 the row is outside the table range at any model scale: the build clamps k0 at the P4 speed, the row with no clamp reads b at the end of the axis. Ruling: a strict expected failure, FULL_GRID is not widened (the owner decides).
+Ruling (a strict expected failure): Stage 5 decisions task 4 (controller ruling; the band and the pitch are not changed): on the widened table (key df5ad1921a02, b_max 2.54) W5 at Fn_c 1.6 is inside the table (b 2.13; no clamped read, no P4 clamp) and misses the band: C_Zr 0.8965 against 0.885 (+1.30 %, band 1 %). Not the mesh: 12x32 gives +1.28 %. Measured cause: at this Fn_c C_Zr grows linearly with the incidence (the pitch of the pose): +0.46 % at 1.5 deg, +1.30 % at 3, +2.98 % at 6 (record rows), and in a probe -0.22 % at 0.25 deg, -0.09 % at 0.5, +0.19 % at 1.0 (about 0.0049 per deg; the line gives 0.882, -0.36 %, at 0 deg). At Fn_c 3.2 and 6.4 the pitch changes C_Zr by 0.24 % and 0.003 % only. walree1999 does not give the incidence of Table 5.2 and W5_PITCH_DEG (3 deg) has no source. Before: outside the table, +3.32 % with the P4 clamp (task 12). The owner decides the incidence of the check.
 
-Fn_c of the project crafts at their P4 speeds (lowest over the foils; the mean chord of each foil): kitefoil 2.57 (P4 speed 2.46 m/s; front_wing c 0.09323 m: 2.57, stabiliser c 0.06024 m: 3.2); minipoc 2.94 (P4 speed 3 m/s; elevator_port c 0.05075 m: 4.25, elevator_stbd c 0.05075 m: 4.25, front_foil c 0.106 m: 2.94); poc 2.64 (P4 speed 7.44 m/s; front_foil c 0.8104 m: 2.64). Fn_c 1.6 is below each of them.
+Table range (scale-free): b = k0 dy = (dy/c) / Fn_c^2 with dy/c 5.455 (strip points of the wing); b_max of FULL_GRID 2.542. The wing is inside the b axis from Fn_c 1.46. Each banded row is inside the b axis (Fn_c 1.6 and up): the table of the stage 5 decisions (U_LOW_MS 2.0 m/s, Denis 2026-12-09, item 1) was widened for this. The health lines below name each read out of the range of any axis.
 
-Health lines: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5); wave part: 25600 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5); wave part: the horizontal speed is below wave_min_speed_ms=2.21183 m/s; k0 uses that speed (plan ruling P4); wave part: the horizontal speed is below wave_min_speed_ms=2.24668 m/s; k0 uses that speed (plan ruling P4).
+Fn_c of the project crafts at their P4 speeds (lowest over the foils; the mean chord of each foil): kitefoil 1.72 (P4 speed 1.64 m/s; front_wing c 0.09323 m: 1.72, stabiliser c 0.06024 m: 2.13); minipoc 1.96 (P4 speed 2 m/s; elevator_port c 0.05075 m: 2.84, elevator_stbd c 0.05075 m: 2.84, front_foil c 0.106 m: 1.96); poc 1.76 (P4 speed 4.96 m/s; front_foil c 0.8104 m: 1.76). Fn_c 1.6 is below each of them.
+
+Health lines: none.
 
 ## M1: wadlin1955 Fig. 15, slope ratio (band 3 % at h/c >= 1)
 
-Run: commit 5ca56b9, changed 5 tracked file(s), 2026-12-09 10:07, load 2.67, 204.5 s.
+Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 210.6 s.
 
 | fps | Fn_h | h/c | model a2/a1 (to 4.09) | measured | error | to 3.09 | read | band |
 |---|---|---|---|---|---|---|---|---|
@@ -104,7 +107,7 @@ AR 10, slope at 0.84 over slope at 3.84 chords (record):
 
 ## W4: the march against the steady solve
 
-Run: commit 5ca56b9, changed 5 tracked file(s), 2026-12-09 10:07, load 2.67, 1309 s.
+Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 1390 s.
 
 Part 1 (band): MiniPOC trim with "wave", 6 m/s, height 0.15 m, pitch -2.867 deg, reference engine.
 
@@ -121,75 +124,71 @@ Part 2 (record): the heave of walree1999 section 5.2 (0.75 c about 1 c, k 0.25),
 |---|---|---|---|
 | 0.000997 | 0.0908 | 1.0004 | 7, 5.54 |
 
-## W3: wave drag, Kutta-Joukowski against wu1953 (record)
+## W3: total free-surface drag, Kutta-Joukowski against wu1953 (record, no band)
 
-Run: commit 39e1ab4, changed 1 tracked file(s), 2026-12-09 10:59, load 0.487, 15.73 s.
+Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 14.39 s.
 
-| Fn_c | k0 speed m/s | KJ wave drag N | D4 N | D4 + 2 (D2+D3) N | KJ / (D4 + 2 (D2+D3)) | KJ / D4 | image KJ / (D2+D3) |
-|---|---|---|---|---|---|---|---|
-| 1.6 | 2.212 | 0.05918 | 0.1436 | 0.05974 | 0.9907 | 0.4121 | -0.9698 |
-| 1.6 | 1.584 | 0.08596 | 0.1633 | 0.08413 | 1.022 | 0.5262 | -0.9698 |
-| 3.2 | 3.169 | 0.1334 | 0.4983 | 0.1343 | 0.9933 | 0.2677 | -0.9698 |
-| 6.4 | 6.338 | 0.136 | 1.71 | 0.1369 | 0.9938 | 0.07957 | -0.9698 |
-
-D4 + 2 (D2+D3): eq. (29) taken about the code's image (the image KJ drag is -(D2+D3)); see `w3_wave_drag`.
-
-The total free-surface drag, with no re-referencing: the code's image KJ plus wave KJ drag against D2 + D3 + D4 of wu1953 (eq. (28) plus eq. (29)):
+The total free-surface drag (Denis 2026-12-09, stage 5 decisions item 2): the code's image KJ plus wave KJ drag against D2 + D3 + D4 of wu1953 (eq. (28) plus eq. (29)), with no re-referencing:
 
 | Fn_c | k0 speed m/s | image KJ N | wave KJ N | code total N | D2+D3 N | D4 N | D2+D3+D4 N | code total / wu1953 total |
 |---|---|---|---|---|---|---|---|---|
-| 1.6 | 2.212 | 0.04067 | 0.05918 | 0.09986 | -0.04194 | 0.1436 | 0.1017 | 0.9821 |
-| 1.6 | 1.584 | 0.03841 | 0.08596 | 0.1244 | -0.03961 | 0.1633 | 0.1237 | 1.005 |
+| 1.6 | 1.584 | 0.03879 | 0.08345 | 0.1222 | -0.04 | 0.1651 | 0.1251 | 0.9771 |
 | 3.2 | 3.169 | 0.1765 | 0.1334 | 0.3099 | -0.182 | 0.4983 | 0.3163 | 0.9798 |
 | 6.4 | 6.338 | 0.7627 | 0.136 | 0.8987 | -0.7864 | 1.71 | 0.9233 | 0.9734 |
 
-KJ / D4 is not a fair comparison: the spec text 'KJ against the far-field D4' does not fit the code's split, because the code's image is about -(D2+D3), not D2+D3. The owner rules on the spec wording.
+Second line, the wave part alone: the wave KJ drag against D4 and against D4 + 2 (D2+D3), eq. (29) taken about the code's image (the image KJ drag is -(D2+D3)); see `w3_wave_drag`. KJ / D4 alone does not compare one quantity: the code's image is about -(D2+D3), not D2+D3.
+
+| Fn_c | k0 speed m/s | KJ wave drag N | D4 N | D4 + 2 (D2+D3) N | KJ / (D4 + 2 (D2+D3)) | KJ / D4 | image KJ / (D2+D3) |
+|---|---|---|---|---|---|---|---|
+| 1.6 | 1.584 | 0.08345 | 0.1651 | 0.08511 | 0.9805 | 0.5054 | -0.9698 |
+| 3.2 | 3.169 | 0.1334 | 0.4983 | 0.1343 | 0.9933 | 0.2677 | -0.9698 |
+| 6.4 | 6.338 | 0.136 | 1.71 | 0.1369 | 0.9938 | 0.07957 | -0.9698 |
 
 Self-test: elliptic loading, strips / eq. (63) = 1.00002; D4 at kappa 0.001 / (-2 (D2+D3)) = 1.0003.
 Stated limit: wu1953 is a lifting line (no phase along the chord).
 
 ## M2: morch1992 tandem, aft foil ratios (record)
 
-Run: commit 5ca56b9, changed 5 tracked file(s), 2026-12-09 10:07, load 2.67, 20.61 s.
+Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 27.8 s.
 
 | panel | h m | U m/s | forward foil | x/b | C_Lr | measured | C_Dr | measured |
 |---|---|---|---|---|---|---|---|---|
 | a | 0.1575 | 3.45 | front 0 deg | 0.737 | 0.7683 | 0.532 | 1.339 | 1.287 |
-| a | 0.1575 | 3.45 | front 0 deg | 1.47 | 0.8862 | 0.927 | 1.22 | 1.039 |
-| a | 0.1575 | 3.45 | front 0 deg | 2.95 | 0.9492 | 1.066 | 1.082 | 0.981 |
-| a | 0.1575 | 3.45 | front 0 deg | 4.42 | 0.9598 | 0.829 | 1.048 | 1.345 |
+| a | 0.1575 | 3.45 | front 0 deg | 1.47 | 0.8986 | 0.927 | 1.207 | 1.039 |
+| a | 0.1575 | 3.45 | front 0 deg | 2.95 | 0.9422 | 1.066 | 1.067 | 0.981 |
+| a | 0.1575 | 3.45 | front 0 deg | 4.42 | 0.8868 | 0.829 | 1.152 | 1.345 |
 | a | 0.1575 | 3.45 | front 4 deg | 0.737 | 0.4658 | 0.532 | 1.216 | 1.287 |
-| a | 0.1575 | 3.45 | front 4 deg | 1.47 | 0.7344 | 0.927 | 1.309 | 1.039 |
-| a | 0.1575 | 3.45 | front 4 deg | 2.95 | 0.8623 | 1.066 | 1.12 | 0.981 |
-| a | 0.1575 | 3.45 | front 4 deg | 4.42 | 0.8793 | 0.829 | 1.076 | 1.345 |
+| a | 0.1575 | 3.45 | front 4 deg | 1.47 | 0.7686 | 0.927 | 1.298 | 1.039 |
+| a | 0.1575 | 3.45 | front 4 deg | 2.95 | 0.8747 | 1.066 | 1.08 | 0.981 |
+| a | 0.1575 | 3.45 | front 4 deg | 4.42 | 0.7294 | 0.829 | 1.225 | 1.345 |
 | b | 0.1575 | 5.167 | front 0 deg | 0.737 | 0.7365 | 0.479 | 1.386 | 1.413 |
 | b | 0.1575 | 5.167 | front 0 deg | 1.47 | 0.8125 | 0.641 | 1.328 | 1.303 |
 | b | 0.1575 | 5.167 | front 0 deg | 2.95 | 0.9274 | 0.948 | 1.138 | 1.052 |
-| b | 0.1575 | 5.167 | front 0 deg | 4.42 | 0.9399 | 1.035 | 1.098 | 1.06 |
+| b | 0.1575 | 5.167 | front 0 deg | 4.42 | 0.9222 | 1.035 | 1.126 | 1.06 |
 | b | 0.1575 | 5.167 | front 4 deg | 0.737 | 0.3983 | 0.479 | 1.164 | 1.413 |
 | b | 0.1575 | 5.167 | front 4 deg | 1.47 | 0.5662 | 0.641 | 1.339 | 1.303 |
 | b | 0.1575 | 5.167 | front 4 deg | 2.95 | 0.8382 | 0.948 | 1.182 | 1.052 |
-| b | 0.1575 | 5.167 | front 4 deg | 4.42 | 0.8611 | 1.035 | 1.127 | 1.06 |
+| b | 0.1575 | 5.167 | front 4 deg | 4.42 | 0.8273 | 1.035 | 1.182 | 1.06 |
 | c | 0.075 | 3.45 | front 0 deg | 0.737 | 0.7957 | 0.572 | 1.3 | 0.996 |
-| c | 0.075 | 3.45 | front 0 deg | 1.47 | 0.9747 | 0.949 | 1.096 | 0.786 |
-| c | 0.075 | 3.45 | front 0 deg | 2.95 | 1.058 | 1.141 | 0.8825 | 0.751 |
-| c | 0.075 | 3.45 | front 0 deg | 4.42 | 1.061 | 0.857 | 0.8634 | 1.038 |
+| c | 0.075 | 3.45 | front 0 deg | 1.47 | 0.9889 | 0.949 | 1.072 | 0.786 |
+| c | 0.075 | 3.45 | front 0 deg | 2.95 | 0.9993 | 1.141 | 0.9469 | 0.751 |
+| c | 0.075 | 3.45 | front 0 deg | 4.42 | 0.9205 | 0.857 | 1.086 | 1.038 |
 | c | 0.075 | 3.45 | front 4 deg | 0.737 | 0.5295 | 0.572 | 1.251 | 0.996 |
-| c | 0.075 | 3.45 | front 4 deg | 1.47 | 0.9412 | 0.949 | 1.137 | 0.786 |
-| c | 0.075 | 3.45 | front 4 deg | 2.95 | 1.1 | 1.141 | 0.6525 | 0.751 |
-| c | 0.075 | 3.45 | front 4 deg | 4.42 | 1.092 | 0.857 | 0.6453 | 1.038 |
+| c | 0.075 | 3.45 | front 4 deg | 1.47 | 0.9847 | 0.949 | 1.072 | 0.786 |
+| c | 0.075 | 3.45 | front 4 deg | 2.95 | 1.011 | 1.141 | 0.8182 | 0.751 |
+| c | 0.075 | 3.45 | front 4 deg | 4.42 | 0.7986 | 0.857 | 1.138 | 1.038 |
 | d | 0.075 | 5.167 | front 0 deg | 0.737 | 0.741 | 0.494 | 1.351 | 1.102 |
 | d | 0.075 | 5.167 | front 0 deg | 1.47 | 0.8635 | 0.617 | 1.259 | 0.897 |
 | d | 0.075 | 5.167 | front 0 deg | 2.95 | 1.018 | 1.012 | 0.9352 | 0.674 |
-| d | 0.075 | 5.167 | front 0 deg | 4.42 | 1.022 | 1.086 | 0.9092 | 0.715 |
+| d | 0.075 | 5.167 | front 0 deg | 4.42 | 0.9804 | 1.086 | 0.996 | 0.715 |
 | d | 0.075 | 5.167 | front 4 deg | 0.737 | 0.4093 | 0.494 | 1.141 | 1.102 |
 | d | 0.075 | 5.167 | front 4 deg | 1.47 | 0.6861 | 0.617 | 1.35 | 0.897 |
-| d | 0.075 | 5.167 | front 4 deg | 2.95 | 1.055 | 1.012 | 0.7059 | 0.674 |
-| d | 0.075 | 5.167 | front 4 deg | 4.42 | 1.053 | 1.086 | 0.6795 | 0.715 |
+| d | 0.075 | 5.167 | front 4 deg | 2.95 | 1.055 | 1.012 | 0.7058 | 0.674 |
+| d | 0.075 | 5.167 | front 4 deg | 4.42 | 0.9668 | 1.086 | 0.9245 | 0.715 |
 
 ## M3: day2019 Moth, immersion 100 / 457 mm (record)
 
-Run: commit 5ca56b9, changed 5 tracked file(s), 2026-12-09 10:07, load 2.67, 5.091 s.
+Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 5.017 s.
 
 Lift area L / (0.5 rho V^2) in m^2, model / measured (day2019 Fig. 9):
 
@@ -213,7 +212,7 @@ Before any free-surface effect the model differs from the deep data: the flap-0 
 
 ## M4: martinezbarbera2025 kitefoil, shallow / deep C_L (record)
 
-Run: commit 5ca56b9, changed 5 tracked file(s), 2026-12-09 10:07, load 2.67, 28.59 s.
+Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 28.63 s.
 
 | alpha deg | h_c | U m/s | model ratio | measured ratio |
 |---|---|---|---|---|
@@ -278,16 +277,16 @@ Run: commit 5ca56b9, changed 5 tracked file(s), 2026-12-09 10:07, load 2.67, 28.
 
 ## S2: Warp solve residual in heave and roll (record, residual line 1e-5)
 
-Run: commit 5ca56b9, changed 5 tracked file(s), 2026-12-09 10:07, load 2.67, 5.363 s.
+Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 5.744 s.
 
 | march | steps | largest residual | steps above 1e-5 | iterations |
 |---|---|---|---|---|
-| heave | 401 | 7.33e-07 | 0 | 5 |
-| roll | 401 | 6.68e-07 | 0 | 5 |
+| heave | 401 | 7.45e-07 | 0 | 5 |
+| roll | 401 | 6.98e-07 | 0 | 5 |
 
 ## B1 to B3: trims, roll pole, height derivative (record)
 
-Run: commit 39e1ab4, changed 1 tracked file(s), 2026-12-09 10:59, load 0.487, 68.31 s.
+Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 77.44 s.
 
 | B2 trim | values (rad, m, m/s; prop commands rad/s) | thrust needed N (nan: the propellers are trimmed) |
 |---|---|---|
@@ -297,7 +296,7 @@ Run: commit 39e1ab4, changed 1 tracked file(s), 2026-12-09 10:59, load 0.487, 68
 | none 3 m/s | flap_port_cmd 0, flap_stbd_cmd 0, heave 0.1748, pitch 0.0583, prop_port_cmd 32.13, prop_stbd_cmd 32.13, rake_port_cmd 0.126, rake_stbd_cmd 0.126, speed 3, surge 2.995, yaw_port_cmd 0, yaw_stbd_cmd 0 | nan |
 | none 4.5 m/s | flap_port_cmd 0, flap_stbd_cmd 0, heave -0.09441, pitch -0.02098, prop_port_cmd 41.42, prop_stbd_cmd 41.42, rake_port_cmd 0.05878, rake_stbd_cmd 0.05878, speed 4.5, surge 4.499, yaw_port_cmd 0, yaw_stbd_cmd 0 | nan |
 | none 6 m/s | flap_port_cmd 0, flap_stbd_cmd 0, heave -0.3129, pitch -0.05217, prop_port_cmd 53.06, prop_stbd_cmd 53.06, rake_port_cmd 0.04731, rake_stbd_cmd 0.04731, speed 6, surge 5.992, yaw_port_cmd 0, yaw_stbd_cmd 0 | nan |
-| wave 3 m/s | error: TrimFailed: trim failed: trim: angles[rake_stbd.angle]=-50.827 looks like degree | - |
+| wave 3 m/s | error: TrimFailed: trim failed: the trim diverged: the iterate has rake_stbd.angle=-50. | - |
 | wave 4.5 m/s | flap_port_cmd 0, flap_stbd_cmd 0, heave -0.05651, height 0.15, pitch -0.01256, prop_port_cmd 40.46, prop_stbd_cmd 40.46, rake_port_cmd 0.06135, rake_stbd_cmd 0.06135, speed 4.5, surge 4.5, yaw_port_cmd 0, yaw_stbd_cmd 0 | nan |
 | wave 6 m/s | flap_port_cmd 0, flap_stbd_cmd 0, heave -0.3001, height 0.15, pitch -0.05004, prop_port_cmd 51.19, prop_stbd_cmd 51.19, rake_port_cmd 0.04963, rake_stbd_cmd 0.04963, speed 6, surge 5.992, yaw_port_cmd 0, yaw_stbd_cmd 0 | nan |
 
@@ -313,8 +312,8 @@ Run: commit 39e1ab4, changed 1 tracked file(s), 2026-12-09 10:59, load 0.487, 68
 | image 3 m/s | 7 | 1.046 | -0.5733 | 70.01 | -0.802 | -0.111 | 2.29e+04 | lifting foil front_foil cuts the surface; front_foil is shallower than 0.25 chord |
 | wave 3 m/s | 0 | 0 | 0 | 30.33 | 0.139 | 0.129 | 5.47e+04 | - |
 | wave 3 m/s | 1 | 0.09659 | 0.1419 | 37.89 | 0.0491 | 0.117 | 7.74e+03 | - |
-| wave 3 m/s | 2 | 0.2486 | -0.0694 | 36.97 | -0.0963 | 0.0918 | 7.59e+04 | lifting foil front_foil cuts the surface; front_foil is shallower than 0.25 chord |
-| wave 3 m/s | 3 | 1.184 | -0.4017 | 108.5 | -0.894 | -0.153 | 9.49e+04 | lifting foil front_foil, elevator_stbd, elevator_port cuts t; front_foil, elevator_stbd, elevator_port is shallower than 0 |
+| wave 3 m/s | 2 | 0.2487 | -0.06945 | 36.97 | -0.0964 | 0.0918 | 7.59e+04 | lifting foil front_foil cuts the surface; front_foil is shallower than 0.25 chord |
+| wave 3 m/s | 3 | 1.184 | -0.4017 | 108.5 | -0.894 | -0.153 | 9.48e+04 | lifting foil front_foil, elevator_stbd, elevator_port cuts t; front_foil, elevator_stbd, elevator_port is shallower than 0 |
 
 | B2 check (image, 3 m/s, lower height pin) | result | pitch rad | front foil depth m |
 |---|---|---|---|
@@ -326,28 +325,28 @@ Run: commit 39e1ab4, changed 1 tracked file(s), 2026-12-09 10:59, load 0.487, 68
 | B1 | roll pole (largest p share) 1/s | imag rad/s | p share | largest roll-angle share: eigenvalue | spectrum |
 |---|---|---|---|---|---|
 | MiniPOC none | -11.01 | 0 | 0.696 | 0.6512 (share 0.585) | -38.2; -32.1; -24.8; -22.3; -11; -1.72; 0.722; 0.651 |
-| MiniPOC wave | -22.41 | 0 | 0.903 | 0.2939 (share 0.374) | -28.8; -23.7; -22.4; -5.83 3.36i; -5.83 -3.36i; -1.62; 0.649; 0.294 |
+| MiniPOC wave | -22.41 | 0 | 0.903 | 0.2939 (share 0.374) | -28.8; -23.3; -22.4; -5.83 3.36i; -5.83 -3.36i; -2.43; 1.15; -0.0661; 0.294 |
 | boat none | -3.54 | 0 | 0.863 | 1.483 (share 0.221) | -20; -19.3; -0.115 1.11i; -0.115 -1.11i; 1.48; -3.54; -8.1; -8.38 |
-| boat wave | -4.762 | 2.895 | 0.533 | -1.746 (share 0.141) | -17.6; -7.79; -4.76 2.89i; -4.76 -2.89i; -0.195 1.27i; -0.195 -1.27i; 1.13; -1.75 |
+| boat wave | -4.762 | 2.895 | 0.533 | -1.746 (share 0.141) | -17.1; -8.18; -0.219 1.96i; -0.219 -1.96i; -0.0118; 1.13; -1.75; -4.76 2.89i; -4.76 -2.89i |
 
 | B3 surface | foil or whole craft | d lift / d height N/m |
 |---|---|---|
 | image | elevator_port | -35.24 |
 | image | elevator_stbd | -36.26 |
 | image | front_foil | -133.3 |
-| wave | elevator_port | -19.6 |
-| wave | elevator_stbd | -20.64 |
+| wave | elevator_port | -19.59 |
+| wave | elevator_stbd | -20.63 |
 | wave | front_foil | -162.1 |
 | image | whole craft, captive body Fz (flow) | 87.96 |
-| wave | whole craft, captive body Fz (flow) | 86.58 |
-| wave | Jacobian column flight.height (Fx, Fy, Fz, Mx, My, Mz) | 98.2, 0.9776, 117.2, -0.4508, -55.76, 0.2378 |
+| wave | whole craft, captive body Fz (flow) | 86.56 |
+| wave | Jacobian column flight.height (Fx, Fy, Fz, Mx, My, Mz) | 98.2, 0.9748, 117.1, -0.447, -55.76, 0.2337 |
 
 Captive dFz / dheight by part (body Fz, N/m; struts in it):
 
 | part | image | wave |
 |---|---|---|
-| elevator_port | 35.17 | 19.57 |
-| elevator_stbd | 36.19 | 20.6 |
+| elevator_port | 35.17 | 19.55 |
+| elevator_stbd | 36.19 | 20.59 |
 | front_foil | 133.3 | 162.1 |
 | front_strut_port | -56.54 | -56.06 |
 | front_strut_stbd | -57.72 | -57.23 |
@@ -355,15 +354,15 @@ Captive dFz / dheight by part (body Fz, N/m; struts in it):
 | pod_stbd | 0 | 0 |
 | rudder_port | -1.213 | -1.196 |
 | rudder_stbd | -1.215 | -1.198 |
-| sum | 87.96 | 86.58 |
+| sum | 87.96 | 86.56 |
 
 Column flight.height of the Jacobian (wave), split as `linearize` makes it (Fx, Fy, Fz, Mx, My, Mz):
 
 | part of the column | values |
 |---|---|
-| column | 98.2, 0.9776, 117.2, -0.4508, -55.76, 0.2378 |
+| column | 98.2, 0.9748, 117.1, -0.447, -55.76, 0.2337 |
 | held_statics | 1.463, 0, 29.21, -0.009387, -16.43, 0.0004701 |
 | terms | 4.377, 0, -0.2192, -8.186e-05, -2.611, -0.001634 |
-| flow | 92.36, 0.9776, 88.2, -0.4413, -36.72, 0.2389 |
+| flow | 92.36, 0.9748, 88.14, -0.4375, -36.72, 0.2349 |
 
-Like with like: the flow part Fz 88.2 N/m against the captive Fz 86.58 N/m (+1.9 %; settled marches against a straight wake). The held statics (the clipped buoyancy, rho g A_wp of the struts) give 29.21 N/m, the terms (strut drag at the waterline, pods, propellers) -0.2192 N/m.
+Like with like: the flow part Fz 88.14 N/m against the captive Fz 86.56 N/m (+1.8 %; settled marches against a straight wake). The held statics (the clipped buoyancy, rho g A_wp of the struts) give 29.21 N/m, the terms (strut drag at the waterline, pods, propellers) -0.2192 N/m.

@@ -87,67 +87,72 @@
      "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
      "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
-     "linear model: no height state; the height column of the Jacobian (free surface) is not in a, so the model misses the change of the loads with the height"
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
     ],
     "roll_pole": {
      "imag": 0.0,
-     "p_share": 0.903336907256,
-     "real": -22.4102444752,
+     "p_share": 0.903140545771,
+     "real": -22.4102477292,
      "roll_angle_mode": {
       "imag": 0.0,
-      "p_share": 0.04737526334,
-      "real": 0.293893400956,
-      "roll_share": 0.373722133099
+      "p_share": 0.0473849494775,
+      "real": 0.293925420715,
+      "roll_share": 0.37373209636
      },
      "spectrum": [
       {
        "imag": 0.0,
-       "p_share": 0.000320879462952,
-       "real": -28.7895634165,
-       "roll_share": 3.85219588954e-07
+       "p_share": 0.000311929657149,
+       "real": -28.7751798477,
+       "roll_share": 3.74942519888e-07
       },
       {
        "imag": 0.0,
-       "p_share": 1.97663746145e-05,
-       "real": -23.6653214265,
-       "roll_share": 3.48824677132e-08
+       "p_share": 1.78241702901e-05,
+       "real": -23.3045482909,
+       "roll_share": 3.25363893112e-08
       },
       {
        "imag": 0.0,
-       "p_share": 0.903336907256,
-       "real": -22.4102444752,
-       "roll_share": 0.00178028307667
+       "p_share": 0.903140545771,
+       "real": -22.4102477292,
+       "roll_share": 0.00177989622546
       },
       {
-       "imag": 3.35915921588,
-       "p_share": 0.225862243478,
-       "real": -5.82779778256,
-       "roll_share": 0.0047233797211
+       "imag": 3.35915869392,
+       "p_share": 0.225859150122,
+       "real": -5.82777653518,
+       "roll_share": 0.00472333933425
       },
       {
-       "imag": -3.35915921588,
-       "p_share": 0.225862243478,
-       "real": -5.82779778256,
-       "roll_share": 0.0047233797211
-      },
-      {
-       "imag": 0.0,
-       "p_share": 4.45920705876e-08,
-       "real": -1.61811426463,
-       "roll_share": 2.26873784954e-08
+       "imag": -3.35915869392,
+       "p_share": 0.225859150122,
+       "real": -5.82777653518,
+       "roll_share": 0.00472333933425
       },
       {
        "imag": 0.0,
-       "p_share": 1.6344798659e-09,
-       "real": 0.648656408981,
-       "roll_share": 1.07800392674e-08
+       "p_share": 2.90088462485e-06,
+       "real": -2.43040269979,
+       "roll_share": 5.64059384463e-07
       },
       {
        "imag": 0.0,
-       "p_share": 0.04737526334,
-       "real": 0.293893400956,
-       "roll_share": 0.373722133099
+       "p_share": 4.37134871937e-08,
+       "real": 1.15183035565,
+       "roll_share": 1.25304526412e-07
+      },
+      {
+       "imag": 0.0,
+       "p_share": 4.87504702519e-09,
+       "real": -0.0660831110294,
+       "roll_share": 1.44700938722e-06
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.0473849494775,
+       "real": 0.293925420715,
+       "roll_share": 0.37373209636
       }
      ]
     }
@@ -235,68 +240,73 @@
      "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open high in 10 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'front_strut', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'elevator', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
-     "linear model: no height state; the height column of the Jacobian (free surface) is not in a, so the model misses the change of the loads with the height"
+     "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value"
     ],
-    "pitch_deg": 2.43734039598,
+    "pitch_deg": 2.43734037197,
     "roll_pole": {
-     "imag": 2.89488531555,
-     "p_share": 0.532819395178,
-     "real": -4.76192109122,
+     "imag": 2.89486885956,
+     "p_share": 0.532820411758,
+     "real": -4.76193492173,
      "roll_angle_mode": {
       "imag": 0.0,
-      "p_share": 0.466161030361,
-      "real": -1.74632005002,
-      "roll_share": 0.141255575341
+      "p_share": 0.466165129972,
+      "real": -1.74632705266,
+      "roll_share": 0.141255746228
      },
      "spectrum": [
       {
        "imag": 0.0,
-       "p_share": 3.91526909864e-12,
-       "real": -17.600510926,
-       "roll_share": 1.31887057891e-14
+       "p_share": 1.93507412227e-11,
+       "real": -17.1442502553,
+       "roll_share": 6.74078919472e-14
       },
       {
        "imag": 0.0,
-       "p_share": 2.67658525818e-11,
-       "real": -7.78585927138,
-       "roll_share": 4.46755294964e-13
+       "p_share": 3.19160859108e-10,
+       "real": -8.18097563171,
+       "roll_share": 4.85342277607e-12
       },
       {
-       "imag": 2.89488531555,
-       "p_share": 0.532819395178,
-       "real": -4.76192109122,
-       "roll_share": 0.018017097587
+       "imag": 1.96095521778,
+       "p_share": 2.22515232453e-09,
+       "real": -0.21935424927,
+       "roll_share": 5.44638184736e-10
       },
       {
-       "imag": -2.89488531555,
-       "p_share": 0.532819395178,
-       "real": -4.76192109122,
-       "roll_share": 0.018017097587
-      },
-      {
-       "imag": 1.27107811955,
-       "p_share": 4.21351227178e-11,
-       "real": -0.194664561426,
-       "roll_share": 2.43558305615e-11
-      },
-      {
-       "imag": -1.27107811955,
-       "p_share": 4.21351227178e-11,
-       "real": -0.194664561426,
-       "roll_share": 2.43558305615e-11
+       "imag": -1.96095521778,
+       "p_share": 2.22515232453e-09,
+       "real": -0.21935424927,
+       "roll_share": 5.44638184736e-10
       },
       {
        "imag": 0.0,
-       "p_share": 0.167284543285,
-       "real": 1.13380049653,
-       "roll_share": 0.138211154145
+       "p_share": 2.07424123216e-11,
+       "real": -0.0117893867971,
+       "roll_share": 5.0982446288e-09
       },
       {
        "imag": 0.0,
-       "p_share": 0.466161030361,
-       "real": -1.74632005002,
-       "roll_share": 0.141255575341
+       "p_share": 0.167290828256,
+       "real": 1.13381687647,
+       "roll_share": 0.138212281667
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.466165129972,
+       "real": -1.74632705266,
+       "roll_share": 0.141255746228
+      },
+      {
+       "imag": 2.89486885956,
+       "p_share": 0.532820411758,
+       "real": -4.76193492173,
+       "roll_share": 0.0180171099294
+      },
+      {
+       "imag": -2.89486885956,
+       "p_share": 0.532820411758,
+       "real": -4.76193492173,
+       "roll_share": 0.0180171099294
       }
      ]
     }
@@ -872,14 +882,14 @@
    },
    "wave 3 m/s": {
     "data": {
-     "reason": "trim: angles[rake_stbd.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians; angles[rake_port.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians",
+     "reason": "the trim diverged: the iterate has rake_stbd.angle=-50.8002 rad, rake_port.angle=-50.8002 rad, above 1.6 rad (a value of the solver, not an input)",
      "rows": {
-      "force_x": 516.619897468,
-      "force_y": 5.49304473907e-07,
-      "force_z": 201.02779624,
-      "moment_x": 0.00138364903609,
-      "moment_y": 229.223944027,
-      "moment_z": -0.000564028053294
+      "force_x": 516.545100413,
+      "force_y": 5.49446582454e-07,
+      "force_z": 201.035664755,
+      "moment_x": 0.00138364009208,
+      "moment_y": 229.194345292,
+      "moment_z": -0.000564049933914
      },
      "tolerance": {
       "force_x": 0.00544661341,
@@ -892,14 +902,14 @@
      "values": {
       "flap_port_cmd": 0.0,
       "height": 0.15,
-      "pitch": 1.10208278562,
-      "prop_port_cmd": 67.4572908154,
-      "rake_port_cmd": -50.8270388518,
+      "pitch": 1.10208918974,
+      "prop_port_cmd": 67.4455541192,
+      "rake_port_cmd": -50.8002004226,
       "speed": 3.0,
       "yaw_port_cmd": 0.0
      }
     },
-    "error": "TrimFailed: trim failed: trim: angles[rake_stbd.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians; angles[rake_port.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians. Last values {'speed': 3.0, 'flap_port_cmd': 0.0, 'yaw_port_cmd': 0.0, 'height': 0.15, 'pitch': 1.1020827856245423, 'rake_port_cmd': -50.827038851816276, 'prop_port_cmd': 67.4572908153626}; rows {'force_x': 516.6198974675991, 'force_y': 5.493044739068864e-07, 'force_z': 201.02779623977503, 'moment_x': 0.001383649036087859, 'moment_y': 229.22394402718254, 'moment_z': -0.0005640280532936345}",
+    "error": "TrimFailed: trim failed: the trim diverged: the iterate has rake_stbd.angle=-50.8002 rad, rake_port.angle=-50.8002 rad, above 1.6 rad (a value of the solver, not an input). Last values {'speed': 3.0, 'flap_port_cmd': 0.0, 'yaw_port_cmd': 0.0, 'height': 0.15, 'pitch': 1.1020891897375826, 'rake_port_cmd': -50.80020042261419, 'prop_port_cmd': 67.44555411923477}; rows {'force_x': 516.5451004125714, 'force_y': 5.494465824540384e-07, 'force_z': 201.0356647551037, 'moment_x': 0.001383640092081478, 'moment_y': 229.19434529235713, 'moment_z': -0.0005640499339137212}",
     "iterates": [
      {
       "foil_depths": {
@@ -929,12 +939,12 @@
       ],
       "iteration": 0,
       "rows": {
-       "force_x": 11.2195386766,
-       "force_y": 0.0241087265313,
-       "force_z": 297.754644463,
-       "moment_x": 0.0883194921284,
-       "moment_y": -210.604727668,
-       "moment_z": 0.0185797509473
+       "force_x": 11.2195445975,
+       "force_y": 0.0241090767086,
+       "force_z": 297.754653896,
+       "moment_x": 0.0883324039846,
+       "moment_y": -210.604642783,
+       "moment_z": 0.0185788941305
       },
       "values": {
        "flap_port_cmd": 0.0,
@@ -949,16 +959,16 @@
      {
       "foil_depths": {
        "elevator_port": {
-        "mean_m": 0.11784473479,
-        "shallowest_m": 0.116553248622
+        "mean_m": 0.117844568401,
+        "shallowest_m": 0.116553065126
        },
        "elevator_stbd": {
-        "mean_m": 0.11784473479,
-        "shallowest_m": 0.116553248622
+        "mean_m": 0.117844568401,
+        "shallowest_m": 0.116553065126
        },
        "front_foil": {
-        "mean_m": 0.0491499717046,
-        "shallowest_m": 0.0491499717046
+        "mean_m": 0.0491487584259,
+        "shallowest_m": 0.0491487584259
        }
       },
       "health": [
@@ -974,19 +984,19 @@
       ],
       "iteration": 1,
       "rows": {
-       "force_x": 16.244777483,
-       "force_y": 0.0127506554127,
-       "force_z": 29.6814744753,
-       "moment_x": 0.172603974391,
-       "moment_y": -43.6117634528,
-       "moment_z": -0.00470126214508
+       "force_x": 16.2449916565,
+       "force_y": 0.0127476453781,
+       "force_z": 29.676142714,
+       "moment_x": 0.172611293575,
+       "moment_y": -43.6099230204,
+       "moment_z": -0.00470343995281
       },
       "values": {
        "flap_port_cmd": 0.0,
        "height": 0.15,
-       "pitch": 0.096592634986,
-       "prop_port_cmd": 37.892241395,
-       "rake_port_cmd": 0.141910952296,
+       "pitch": 0.0965939184535,
+       "prop_port_cmd": 37.8924194175,
+       "rake_port_cmd": 0.141918435675,
        "speed": 3.0,
        "yaw_port_cmd": 0.0
       }
@@ -994,16 +1004,16 @@
      {
       "foil_depths": {
        "elevator_port": {
-        "mean_m": 0.0951175128369,
-        "shallowest_m": 0.0918219930659
+        "mean_m": 0.0951116643619,
+        "shallowest_m": 0.091815694675
        },
        "elevator_stbd": {
-        "mean_m": 0.0951175128369,
-        "shallowest_m": 0.0918219930659
+        "mean_m": 0.0951116643619,
+        "shallowest_m": 0.091815694675
        },
        "front_foil": {
-        "mean_m": -0.0963356533015,
-        "shallowest_m": -0.0963356533015
+        "mean_m": -0.0963690891833,
+        "shallowest_m": -0.0963690891833
        }
       },
       "health": [
@@ -1021,19 +1031,19 @@
       ],
       "iteration": 2,
       "rows": {
-       "force_x": -50.8907252103,
-       "force_y": 3.73646616936e-06,
-       "force_z": 413.657709058,
-       "moment_x": 0.000368791759856,
-       "moment_y": -360.545675921,
-       "moment_z": -0.00144854231453
+       "force_x": -50.90408437,
+       "force_y": 3.27080488205e-06,
+       "force_z": 413.661952957,
+       "moment_x": 0.000367090612627,
+       "moment_y": -360.539807472,
+       "moment_z": -0.00144770499677
       },
       "values": {
        "flap_port_cmd": 0.0,
        "height": 0.15,
-       "pitch": 0.248649180424,
-       "prop_port_cmd": 36.9696717529,
-       "rake_port_cmd": -0.0693998475304,
+       "pitch": 0.248683844375,
+       "prop_port_cmd": 36.9699310614,
+       "rake_port_cmd": -0.0694504550178,
        "speed": 3.0,
        "yaw_port_cmd": 0.0
       }
@@ -1041,16 +1051,16 @@
      {
       "foil_depths": {
        "elevator_port": {
-        "mean_m": -0.140233331611,
-        "shallowest_m": -0.152634191125
+        "mean_m": -0.140228631811,
+        "shallowest_m": -0.152629411456
        },
        "elevator_stbd": {
-        "mean_m": -0.140233331611,
-        "shallowest_m": -0.152634191125
+        "mean_m": -0.140228631811,
+        "shallowest_m": -0.152629411456
        },
        "front_foil": {
-        "mean_m": -0.894310538028,
-        "shallowest_m": -0.894310538028
+        "mean_m": -0.894300805864,
+        "shallowest_m": -0.894300805864
        }
       },
       "health": [
@@ -1068,19 +1078,19 @@
       ],
       "iteration": 3,
       "rows": {
-       "force_x": 516.619897468,
-       "force_y": 5.49304473907e-07,
-       "force_z": 201.02779624,
-       "moment_x": 0.00138364903609,
-       "moment_y": 229.223944027,
-       "moment_z": -0.000564028053294
+       "force_x": 516.545100413,
+       "force_y": 5.49446582454e-07,
+       "force_z": 201.035664755,
+       "moment_x": 0.00138364009208,
+       "moment_y": 229.194345292,
+       "moment_z": -0.000564049933914
       },
       "values": {
        "flap_port_cmd": 0.0,
        "height": 0.15,
-       "pitch": 1.18378608019,
-       "prop_port_cmd": 108.542722453,
-       "rake_port_cmd": -0.401681881491,
+       "pitch": 1.18377027769,
+       "prop_port_cmd": 108.538577338,
+       "rake_port_cmd": -0.401694815817,
        "speed": 3.0,
        "yaw_port_cmd": 0.0
       }
@@ -1099,23 +1109,23 @@
      "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
      "wake buffer full (130 rows), the oldest row is dropped",
-     "force_y is 0.0713468, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
-     "moment_x is 0.252191, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
-     "moment_z is 0.0618568, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+     "force_y is 0.0713449, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is 0.252194, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is 0.0618555, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
     ],
     "thrust_needed_n": NaN,
     "values": {
      "flap_port_cmd": 0.0,
      "flap_stbd_cmd": 0.0,
-     "heave": -0.0565120469723,
+     "heave": -0.0565119897315,
      "height": 0.15,
-     "pitch": -0.0125585627754,
-     "prop_port_cmd": 40.4550661623,
-     "prop_stbd_cmd": 40.4550661623,
-     "rake_port_cmd": 0.0613461364613,
-     "rake_stbd_cmd": 0.0613461364613,
+     "pitch": -0.0125585500542,
+     "prop_port_cmd": 40.4550661579,
+     "prop_stbd_cmd": 40.4550661579,
+     "rake_port_cmd": 0.0613460605641,
+     "rake_stbd_cmd": 0.0613460605641,
      "speed": 4.5,
-     "surge": 4.49964514029,
+     "surge": 4.49964514101,
      "yaw_port_cmd": 0.0,
      "yaw_stbd_cmd": 0.0
     }
@@ -1132,22 +1142,22 @@
      "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
      "force_y is 0.297777, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
-     "moment_x is 0.187489, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
-     "moment_z is 0.261884, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+     "moment_x is 0.187496, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is 0.261888, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
     ],
     "thrust_needed_n": NaN,
     "values": {
      "flap_port_cmd": 0.0,
      "flap_stbd_cmd": 0.0,
-     "heave": -0.300132870232,
+     "heave": -0.300132888031,
      "height": 0.15,
-     "pitch": -0.0500430295901,
-     "prop_port_cmd": 51.1909233547,
-     "prop_stbd_cmd": 51.1909233547,
-     "rake_port_cmd": 0.0496338628253,
-     "rake_stbd_cmd": 0.0496338628253,
+     "pitch": -0.0500430325602,
+     "prop_port_cmd": 51.190923544,
+     "prop_stbd_cmd": 51.190923544,
+     "rake_port_cmd": 0.0496338729732,
+     "rake_stbd_cmd": 0.0496338729732,
      "speed": 6.0,
-     "surge": 5.99248865332,
+     "surge": 5.99248865243,
      "yaw_port_cmd": 0.0,
      "yaw_stbd_cmd": 0.0
     }
@@ -1288,84 +1298,82 @@
    },
    "wave": {
     "captive_dfz_dheight_n_per_m_by_part": {
-     "elevator_port": 19.5651531219,
-     "elevator_stbd": 20.598089695,
-     "front_foil": 162.106227875,
-     "front_strut_port": -56.0600206256,
-     "front_strut_stbd": -57.231849432,
+     "elevator_port": 19.5545688272,
+     "elevator_stbd": 20.5866456032,
+     "front_foil": 162.106239796,
+     "front_strut_port": -56.0598745942,
+     "front_strut_stbd": -57.2319895029,
      "pod_port": 0.0,
      "pod_stbd": 0.0,
-     "rudder_port": -1.19576153958,
-     "rudder_stbd": -1.19806465375,
-     "sum": 86.5837744408
+     "rudder_port": -1.19576098743,
+     "rudder_stbd": -1.19806419472,
+     "sum": 86.5617649467
     },
-    "captive_total_dfz_dheight_n_per_m": 86.5837744408,
+    "captive_total_dfz_dheight_n_per_m": 86.5617649467,
     "dlift_dheight_n_per_m": {
-     "elevator_port": -19.6026378022,
-     "elevator_stbd": -20.6375066943,
-     "front_foil": -162.111520133
+     "elevator_port": -19.5920315763,
+     "elevator_stbd": -20.6260387662,
+     "front_foil": -162.111532028
     },
     "jacobian_height_column": [
-     98.2036341797,
-     0.977571634576,
-     117.193846297,
-     -0.450803476687,
-     -55.7620924618,
-     0.237758021759
+     98.1989226619,
+     0.97479740507,
+     117.128204541,
+     -0.446983063391,
+     -55.7641263708,
+     0.233713893202
     ],
     "jacobian_height_split": {
      "column": [
-      98.2036341797,
-      0.977571634576,
-      117.193846297,
-      -0.450803476687,
-      -55.7620924618,
-      0.237758021759
+      98.1989226619,
+      0.97479740507,
+      117.128204541,
+      -0.446983063391,
+      -55.7641263708,
+      0.233713893202
      ],
      "flow": [
-      92.3633526312,
-      0.977571634576,
-      88.2035876042,
-      -0.44133476913,
-      -36.7222983448,
-      0.23892223835
+      92.3586410238,
+      0.97479740507,
+      88.1379458471,
+      -0.437514355872,
+      -36.7243322369,
+      0.234878109768
      ],
      "held_statics": [
-      1.46295312904,
+      1.46295321671,
       0.0,
-      29.2094965117,
-      -0.00938685110985,
-      -16.4285800738,
-      0.000470138990516
+      29.2094965258,
+      -0.00938685106733,
+      -16.4285800888,
+      0.000470139016315
      ],
      "step_m": 0.001,
      "terms": [
-      4.37732841947,
+      4.37732842144,
       0.0,
-      -0.219237818958,
-      -8.18564473183e-05,
-      -2.61121404318,
-      -0.00163435558184
+      -0.219237832091,
+      -8.18564521859e-05,
+      -2.61121404509,
+      -0.00163435558195
      ]
     }
    }
   },
   "coarse": false,
   "version": {
-   "changed": [
-    "scripts/validate_free_surface.py"
-   ],
-   "commit": "39e1ab4",
-   "date": "2026-12-09 10:59",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12237 MiB",
+   "changed": [],
+   "commit": "818b5bb",
+   "date": "2026-12-09 23:57",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
    "load_average": [
-    0.4873046875,
-    0.49560546875,
-    0.70751953125
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
    ],
    "new": []
   },
-  "wall_s": 68.307150366
+  "wall_s": 77.438654498
  },
  "m1": {
   "alpha_deg": [
@@ -1381,53 +1389,53 @@
   "ar10": [
    {
     "health": [],
-    "ratio": 0.80577604141,
+    "ratio": 0.805776010587,
     "speed_fps": 15.0
    },
    {
     "health": [],
-    "ratio": 0.820167632847,
+    "ratio": 0.820167784949,
     "speed_fps": 17.0,
     "tank_2": 0.833556631969
    },
    {
     "health": [],
-    "ratio": 0.834024517848,
+    "ratio": 0.8340244761,
     "speed_fps": 20.0,
     "tank_1": 0.857321261318,
     "tank_2": 0.828860759494
    },
    {
     "health": [],
-    "ratio": 0.840122393243,
+    "ratio": 0.840122390531,
     "speed_fps": 22.0,
     "tank_1": 0.853605917403,
     "tank_2": 0.81676491158
    },
    {
     "health": [],
-    "ratio": 0.84650020524,
+    "ratio": 0.846500165947,
     "speed_fps": 25.0,
     "tank_1": 0.856276344197,
     "tank_2": 0.858069091277
    },
    {
     "health": [],
-    "ratio": 0.852949797667,
+    "ratio": 0.85294978616,
     "speed_fps": 30.0,
     "tank_1": 0.853592876372,
     "tank_2": 0.843493903658
    },
    {
     "health": [],
-    "ratio": 0.856701563622,
+    "ratio": 0.856701563485,
     "speed_fps": 35.0,
     "tank_1": 0.857083764219,
     "tank_2": 0.837951385416
    },
    {
     "health": [],
-    "ratio": 0.859077210265,
+    "ratio": 0.859077217369,
     "speed_fps": 40.0,
     "tank_2": 0.838421746627
    }
@@ -1436,49 +1444,49 @@
    {
     "banded": false,
     "depth_c": 0.59,
-    "error": -0.000815750904167,
+    "error": -0.000815764514663,
     "health": [],
     "how": "blob",
     "measured": 0.7862,
-    "ratio_to_3_09": 0.793767502714,
-    "ratio_to_4_09": 0.785558656639,
-    "slope_per_deg": 85.1611386813,
+    "ratio_to_3_09": 0.793767466184,
+    "ratio_to_4_09": 0.785558645939,
+    "slope_per_deg": 85.1611462534,
     "speed_fps": 15.0
    },
    {
     "banded": true,
     "depth_c": 1.09,
-    "error": -0.0343336181865,
+    "error": -0.0343335952068,
     "health": [],
     "how": "blob",
     "measured": 0.9237,
-    "ratio_to_3_09": 0.901307016309,
-    "ratio_to_4_09": 0.891986036881,
-    "slope_per_deg": 96.6987581979,
+    "ratio_to_3_09": 0.901307008555,
+    "ratio_to_4_09": 0.891986058107,
+    "slope_per_deg": 96.6987704141,
     "speed_fps": 15.0
    },
    {
     "banded": true,
     "depth_c": 2.09,
-    "error": -0.0331563709129,
+    "error": -0.0331563669402,
     "health": [],
     "how": "on_line",
     "measured": 0.9989,
-    "ratio_to_3_09": 0.975872205772,
-    "ratio_to_4_09": 0.965780101095,
-    "slope_per_deg": 104.698652901,
+    "ratio_to_3_09": 0.975872178163,
+    "ratio_to_4_09": 0.965780105063,
+    "slope_per_deg": 104.698664067,
     "speed_fps": 15.0
    },
    {
     "banded": true,
     "depth_c": 3.09,
-    "error": 0.0195306219395,
+    "error": 0.019530654972,
     "health": [],
     "how": "profile",
     "measured": 0.9707,
     "ratio_to_3_09": 1.0,
-    "ratio_to_4_09": 0.989658374717,
-    "slope_per_deg": 107.28725778,
+    "ratio_to_4_09": 0.989658406781,
+    "slope_per_deg": 107.287272257,
     "speed_fps": 15.0
    },
    {
@@ -1488,57 +1496,57 @@
     "health": [],
     "how": "on_line",
     "measured": 0.9989,
-    "ratio_to_3_09": 1.01044969208,
+    "ratio_to_3_09": 1.01044965934,
     "ratio_to_4_09": 1.0,
-    "slope_per_deg": 108.408376589,
+    "slope_per_deg": 108.408387704,
     "speed_fps": 15.0
    },
    {
     "banded": false,
     "depth_c": 0.59,
-    "error": 0.00417695199096,
+    "error": 0.00417702289987,
     "health": [],
     "how": "blob",
     "measured": 0.7972,
-    "ratio_to_3_09": 0.807945208857,
-    "ratio_to_4_09": 0.800529866127,
-    "slope_per_deg": 154.243348513,
+    "ratio_to_3_09": 0.807945324511,
+    "ratio_to_4_09": 0.800529922656,
+    "slope_per_deg": 154.243366852,
     "speed_fps": 20.0
    },
    {
     "banded": true,
     "depth_c": 1.09,
-    "error": -0.0131551179771,
+    "error": -0.01315519101,
     "health": [],
     "how": "blob",
     "measured": 0.9135,
-    "ratio_to_3_09": 0.909833273843,
-    "ratio_to_4_09": 0.901482799728,
-    "slope_per_deg": 173.694613456,
+    "ratio_to_3_09": 0.909833272501,
+    "ratio_to_4_09": 0.901482733012,
+    "slope_per_deg": 173.694608988,
     "speed_fps": 20.0
    },
    {
     "banded": true,
     "depth_c": 2.09,
-    "error": -0.013153506143,
+    "error": -0.013153647773,
     "health": [],
     "how": "profile",
     "measured": 0.9823,
-    "ratio_to_3_09": 0.978358713346,
-    "ratio_to_4_09": 0.969379310916,
-    "slope_per_deg": 186.776680323,
+    "ratio_to_3_09": 0.978358643897,
+    "ratio_to_4_09": 0.969379171793,
+    "slope_per_deg": 186.776662536,
     "speed_fps": 20.0
    },
    {
     "banded": true,
     "depth_c": 3.09,
-    "error": -0.00159011158629,
+    "error": -0.00159018400279,
     "health": [],
     "how": "hidden",
     "measured": 0.9924,
     "ratio_to_3_09": 1.0,
-    "ratio_to_4_09": 0.990821973262,
-    "slope_per_deg": 190.908178948,
+    "ratio_to_4_09": 0.990821901396,
+    "slope_per_deg": 190.908174319,
     "speed_fps": 20.0
    },
    {
@@ -1548,57 +1556,57 @@
     "health": [],
     "how": "profile",
     "measured": 1.002,
-    "ratio_to_3_09": 1.0092630432,
+    "ratio_to_3_09": 1.0092631164,
     "ratio_to_4_09": 1.0,
-    "slope_per_deg": 192.676569656,
+    "slope_per_deg": 192.676578959,
     "speed_fps": 20.0
    },
    {
     "banded": false,
     "depth_c": 0.59,
-    "error": 0.0257374866427,
+    "error": 0.0257374516597,
     "health": [],
     "how": "blob",
     "measured": 0.787,
-    "ratio_to_3_09": 0.814251243363,
-    "ratio_to_4_09": 0.807255401988,
-    "slope_per_deg": 243.187688042,
+    "ratio_to_3_09": 0.814251170809,
+    "ratio_to_4_09": 0.807255374456,
+    "slope_per_deg": 243.187675317,
     "speed_fps": 25.0
    },
    {
     "banded": true,
     "depth_c": 1.09,
-    "error": -0.00836058885487,
+    "error": -0.008360566668,
     "health": [],
     "how": "blob",
     "measured": 0.9134,
-    "ratio_to_3_09": 0.913612970421,
-    "ratio_to_4_09": 0.90576343814,
-    "slope_per_deg": 272.863477769,
+    "ratio_to_3_09": 0.913612940613,
+    "ratio_to_4_09": 0.905763458405,
+    "slope_per_deg": 272.863478903,
     "speed_fps": 25.0
    },
    {
     "banded": true,
     "depth_c": 2.09,
-    "error": -0.013938899114,
+    "error": -0.0139388245588,
     "health": [],
     "how": "profile",
     "measured": 0.9848,
-    "ratio_to_3_09": 0.97948849029,
-    "ratio_to_4_09": 0.971072972152,
-    "slope_per_deg": 292.538136551,
+    "ratio_to_3_09": 0.979488510476,
+    "ratio_to_4_09": 0.971073045575,
+    "slope_per_deg": 292.538153339,
     "speed_fps": 25.0
    },
    {
     "banded": true,
     "depth_c": 3.09,
-    "error": -0.00140184111343,
+    "error": -0.00140178618988,
     "health": [],
     "how": "hidden",
     "measured": 0.9928,
     "ratio_to_3_09": 1.0,
-    "ratio_to_4_09": 0.991408252143,
-    "slope_per_deg": 298.664189984,
+    "ratio_to_4_09": 0.991408306671,
+    "slope_per_deg": 298.664200968,
     "speed_fps": 25.0
    },
    {
@@ -1608,57 +1616,57 @@
     "health": [],
     "how": "profile",
     "measured": 1.0019,
-    "ratio_to_3_09": 1.00866620571,
+    "ratio_to_3_09": 1.00866615023,
     "ratio_to_4_09": 1.0,
-    "slope_per_deg": 301.252475293,
+    "slope_per_deg": 301.252469804,
     "speed_fps": 25.0
    },
    {
     "banded": false,
     "depth_c": 0.59,
-    "error": 0.030366060423,
+    "error": 0.0303660682711,
     "health": [],
     "how": "blob",
     "measured": 0.7869,
-    "ratio_to_3_09": 0.817568399156,
-    "ratio_to_4_09": 0.810795052947,
-    "slope_per_deg": 351.924486435,
+    "ratio_to_3_09": 0.817568405256,
+    "ratio_to_4_09": 0.810795059122,
+    "slope_per_deg": 351.924498412,
     "speed_fps": 30.0
    },
    {
     "banded": true,
     "depth_c": 1.09,
-    "error": -0.00110585788876,
+    "error": -0.00110587170278,
     "health": [],
     "how": "blob",
     "measured": 0.909,
-    "ratio_to_3_09": 0.915580123592,
-    "ratio_to_4_09": 0.907994775179,
-    "slope_per_deg": 394.113893244,
+    "ratio_to_3_09": 0.915580110788,
+    "ratio_to_4_09": 0.907994762622,
+    "slope_per_deg": 394.113898205,
     "speed_fps": 30.0
    },
    {
     "banded": true,
     "depth_c": 2.09,
-    "error": 0.0213874600568,
+    "error": 0.0213874452117,
     "health": [],
     "how": "profile",
     "measured": 0.9516,
-    "ratio_to_3_09": 0.98007195381,
-    "ratio_to_4_09": 0.97195230699,
-    "slope_per_deg": 421.874572659,
+    "ratio_to_3_09": 0.980071939413,
+    "ratio_to_4_09": 0.971952292863,
+    "slope_per_deg": 421.874577673,
     "speed_fps": 30.0
    },
    {
     "banded": true,
     "depth_c": 3.09,
-    "error": 0.00498100363429,
+    "error": 0.00498100379065,
     "health": [],
     "how": "on_line",
     "measured": 0.9868,
     "ratio_to_3_09": 1.0,
-    "ratio_to_4_09": 0.991715254386,
-    "slope_per_deg": 430.452653011,
+    "ratio_to_4_09": 0.991715254541,
+    "slope_per_deg": 430.452664449,
     "speed_fps": 30.0
    },
    {
@@ -1668,57 +1676,57 @@
     "health": [],
     "how": "on_line",
     "measured": 1.0023,
-    "ratio_to_3_09": 1.00835395601,
+    "ratio_to_3_09": 1.00835395586,
     "ratio_to_4_09": 1.0,
-    "slope_per_deg": 434.048635541,
+    "slope_per_deg": 434.048647007,
     "speed_fps": 30.0
    },
    {
     "banded": false,
     "depth_c": 0.59,
-    "error": 0.013948162787,
+    "error": 0.0139481612018,
     "health": [],
     "how": "blob",
     "measured": 0.8017,
-    "ratio_to_3_09": 0.819526844056,
-    "ratio_to_4_09": 0.812882242106,
-    "slope_per_deg": 480.436164038,
+    "ratio_to_3_09": 0.81952683371,
+    "ratio_to_4_09": 0.812882240835,
+    "slope_per_deg": 480.436170596,
     "speed_fps": 35.0
    },
    {
     "banded": true,
     "depth_c": 1.09,
-    "error": 0.00165067824009,
+    "error": 0.00165067985648,
     "health": [],
     "how": "blob",
     "measured": 0.9078,
-    "ratio_to_3_09": 0.916731206189,
-    "ratio_to_4_09": 0.909298485706,
-    "slope_per_deg": 537.420863453,
+    "ratio_to_3_09": 0.916731197528,
+    "ratio_to_4_09": 0.909298487174,
+    "slope_per_deg": 537.420872496,
     "speed_fps": 35.0
    },
    {
     "banded": true,
     "depth_c": 2.09,
-    "error": 0.00181373083564,
+    "error": 0.001813739881,
     "health": [],
     "how": "profile",
     "measured": 0.9707,
-    "ratio_to_3_09": 0.980409603998,
-    "ratio_to_4_09": 0.972460588522,
-    "slope_per_deg": 574.75143462,
+    "ratio_to_3_09": 0.980409602005,
+    "ratio_to_4_09": 0.972460597302,
+    "slope_per_deg": 574.751448554,
     "speed_fps": 35.0
    },
    {
     "banded": true,
     "depth_c": 3.09,
-    "error": 0.00475298673287,
+    "error": 0.00475299784671,
     "health": [],
     "how": "on_line",
     "measured": 0.9872,
     "ratio_to_3_09": 1.0,
-    "ratio_to_4_09": 0.991892148503,
-    "slope_per_deg": 586.236030611,
+    "ratio_to_4_09": 0.991892159474,
+    "slope_per_deg": 586.236046014,
     "speed_fps": 35.0
    },
    {
@@ -1728,45 +1736,36 @@
     "health": [],
     "how": "on_line",
     "measured": 1.0027,
-    "ratio_to_3_09": 1.0081741261,
+    "ratio_to_3_09": 1.00817411495,
     "ratio_to_4_09": 1.0,
-    "slope_per_deg": 591.027997848,
+    "slope_per_deg": 591.028006839,
     "speed_fps": 35.0
    }
   ],
   "band": 0.03,
   "coarse": false,
   "mean_error_by_depth": {
-   "0.59": 0.0146825821879,
-   "1.09": -0.0110609009334,
-   "2.09": -0.0074095170555,
-   "3.09": 0.00525453192138,
+   "0.59": 0.0146825879035,
+   "1.09": -0.0110609089462,
+   "2.09": -0.00740953083586,
+   "3.09": 0.00525453728334,
    "4.09": -0.00155572905333
   },
   "pass": false,
   "version": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
-   "date": "2026-12-09 10:07",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "changed": [],
+   "commit": "818b5bb",
+   "date": "2026-12-09 23:57",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
    "load_average": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
    ],
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ]
+   "new": []
   },
-  "wall_s": 204.502822534,
-  "worst_error": 0.0343336181865
+  "wall_s": 210.614062338,
+  "worst_error": 0.0343335952068
  },
  "m2": {
   "aft_deg": 2.0,
@@ -1777,13 +1776,13 @@
     "h_m": 0.1575,
     "runs": {
      "front 0 deg": {
-      "alone_drag_n": 3.61015211056,
+      "alone_drag_n": 3.61015429526,
       "alone_health": [],
-      "alone_lift_n": 168.918924611,
+      "alone_lift_n": 168.918906278,
       "rows": [
        {
-        "c_dr": 1.33943104981,
-        "c_lr": 0.768301787064,
+        "c_dr": 1.33943127792,
+        "c_lr": 0.768302260109,
         "health": [],
         "measured_c_dr": 1.287,
         "measured_c_lr": 0.532,
@@ -1791,32 +1790,28 @@
         "x_over_bt": 0.737100737101
        },
        {
-        "c_dr": 1.22034112774,
-        "c_lr": 0.88624288573,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=3.64632 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 1.2067757501,
+        "c_lr": 0.898645552175,
+        "health": [],
         "measured_c_dr": 1.039,
         "measured_c_lr": 0.927,
         "spacing_m": 1.2,
         "x_over_bt": 1.4742014742
        },
        {
-        "c_dr": 1.08197584745,
-        "c_lr": 0.949195801777,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=5.06862 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 1.06731175759,
+        "c_lr": 0.942198992633,
+        "health": [],
         "measured_c_dr": 0.981,
         "measured_c_lr": 1.066,
         "spacing_m": 2.4,
         "x_over_bt": 2.9484029484
        },
        {
-        "c_dr": 1.04819309566,
-        "c_lr": 0.959810322978,
+        "c_dr": 1.15192730844,
+        "c_lr": 0.886753265337,
         "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=6.1714 m/s; k0 uses that speed (plan ruling P4)"
+         "wave part: the horizontal speed is below wave_min_speed_ms=4.11427 m/s; k0 uses that speed (plan ruling P4)"
         ],
         "measured_c_dr": 1.345,
         "measured_c_lr": 0.829,
@@ -1826,13 +1821,13 @@
       ]
      },
      "front 4 deg": {
-      "alone_drag_n": 3.61015211056,
+      "alone_drag_n": 3.61015429526,
       "alone_health": [],
-      "alone_lift_n": 168.918924611,
+      "alone_lift_n": 168.918906278,
       "rows": [
        {
-        "c_dr": 1.21632731401,
-        "c_lr": 0.46584544066,
+        "c_dr": 1.21632874283,
+        "c_lr": 0.465846541238,
         "health": [],
         "measured_c_dr": 1.287,
         "measured_c_lr": 0.532,
@@ -1840,32 +1835,28 @@
         "x_over_bt": 0.737100737101
        },
        {
-        "c_dr": 1.30883395956,
-        "c_lr": 0.734356341237,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=3.64637 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 1.29755726737,
+        "c_lr": 0.768611428583,
+        "health": [],
         "measured_c_dr": 1.039,
         "measured_c_lr": 0.927,
         "spacing_m": 1.2,
         "x_over_bt": 1.4742014742
        },
        {
-        "c_dr": 1.12047825661,
-        "c_lr": 0.86229400541,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=5.06866 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 1.08022663686,
+        "c_lr": 0.87470290486,
+        "health": [],
         "measured_c_dr": 0.981,
         "measured_c_lr": 1.066,
         "spacing_m": 2.4,
         "x_over_bt": 2.9484029484
        },
        {
-        "c_dr": 1.07612118079,
-        "c_lr": 0.879285956285,
+        "c_dr": 1.22482460645,
+        "c_lr": 0.729369285036,
         "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=6.17143 m/s; k0 uses that speed (plan ruling P4)"
+         "wave part: the horizontal speed is below wave_min_speed_ms=4.11429 m/s; k0 uses that speed (plan ruling P4)"
         ],
         "measured_c_dr": 1.345,
         "measured_c_lr": 0.829,
@@ -1882,13 +1873,13 @@
     "h_m": 0.1575,
     "runs": {
      "front 0 deg": {
-      "alone_drag_n": 7.73134929129,
+      "alone_drag_n": 7.73135017572,
       "alone_health": [],
-      "alone_lift_n": 386.914979497,
+      "alone_lift_n": 386.914957903,
       "rows": [
        {
-        "c_dr": 1.38588115308,
-        "c_lr": 0.736459081532,
+        "c_dr": 1.38588004718,
+        "c_lr": 0.736458893114,
         "health": [],
         "measured_c_dr": 1.413,
         "measured_c_lr": 0.479,
@@ -1896,8 +1887,8 @@
         "x_over_bt": 0.737100737101
        },
        {
-        "c_dr": 1.32798028324,
-        "c_lr": 0.812470182124,
+        "c_dr": 1.32797997884,
+        "c_lr": 0.812470388097,
         "health": [],
         "measured_c_dr": 1.303,
         "measured_c_lr": 0.641,
@@ -1905,8 +1896,8 @@
         "x_over_bt": 1.4742014742
        },
        {
-        "c_dr": 1.13793325136,
-        "c_lr": 0.927352265439,
+        "c_dr": 1.13793189664,
+        "c_lr": 0.927353097325,
         "health": [],
         "measured_c_dr": 1.052,
         "measured_c_lr": 0.948,
@@ -1914,11 +1905,9 @@
         "x_over_bt": 2.9484029484
        },
        {
-        "c_dr": 1.09786827136,
-        "c_lr": 0.93991139233,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=6.1714 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 1.12561909998,
+        "c_lr": 0.922233647925,
+        "health": [],
         "measured_c_dr": 1.06,
         "measured_c_lr": 1.035,
         "spacing_m": 3.6,
@@ -1927,13 +1916,13 @@
       ]
      },
      "front 4 deg": {
-      "alone_drag_n": 7.73134929129,
+      "alone_drag_n": 7.73135017572,
       "alone_health": [],
-      "alone_lift_n": 386.914979497,
+      "alone_lift_n": 386.914957903,
       "rows": [
        {
-        "c_dr": 1.16382122738,
-        "c_lr": 0.398266591467,
+        "c_dr": 1.16381883048,
+        "c_lr": 0.398266192276,
         "health": [],
         "measured_c_dr": 1.413,
         "measured_c_lr": 0.479,
@@ -1941,8 +1930,8 @@
         "x_over_bt": 0.737100737101
        },
        {
-        "c_dr": 1.33917535556,
-        "c_lr": 0.566249516893,
+        "c_dr": 1.33917430939,
+        "c_lr": 0.566249988515,
         "health": [],
         "measured_c_dr": 1.303,
         "measured_c_lr": 0.641,
@@ -1950,8 +1939,8 @@
         "x_over_bt": 1.4742014742
        },
        {
-        "c_dr": 1.18235420254,
-        "c_lr": 0.838232986913,
+        "c_dr": 1.18234898493,
+        "c_lr": 0.83823481806,
         "health": [],
         "measured_c_dr": 1.052,
         "measured_c_lr": 0.948,
@@ -1959,11 +1948,9 @@
         "x_over_bt": 2.9484029484
        },
        {
-        "c_dr": 1.12711990321,
-        "c_lr": 0.861056468806,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=6.17143 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 1.18174188434,
+        "c_lr": 0.827270685721,
+        "health": [],
         "measured_c_dr": 1.06,
         "measured_c_lr": 1.035,
         "spacing_m": 3.6,
@@ -1979,13 +1966,13 @@
     "h_m": 0.075,
     "runs": {
      "front 0 deg": {
-      "alone_drag_n": 3.54221431592,
+      "alone_drag_n": 3.54221311371,
       "alone_health": [],
-      "alone_lift_n": 150.229694505,
+      "alone_lift_n": 150.229671389,
       "rows": [
        {
-        "c_dr": 1.29981786183,
-        "c_lr": 0.795723844501,
+        "c_dr": 1.29981948265,
+        "c_lr": 0.795722606329,
         "health": [],
         "measured_c_dr": 0.996,
         "measured_c_lr": 0.572,
@@ -1993,32 +1980,28 @@
         "x_over_bt": 0.737100737101
        },
        {
-        "c_dr": 1.09636545286,
-        "c_lr": 0.974685656013,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=3.64632 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 1.07157181687,
+        "c_lr": 0.988871264382,
+        "health": [],
         "measured_c_dr": 0.786,
         "measured_c_lr": 0.949,
         "spacing_m": 1.2,
         "x_over_bt": 1.4742014742
        },
        {
-        "c_dr": 0.882480356808,
-        "c_lr": 1.05778991188,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=5.06862 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 0.94690273407,
+        "c_lr": 0.999268597742,
+        "health": [],
         "measured_c_dr": 0.751,
         "measured_c_lr": 1.141,
         "spacing_m": 2.4,
         "x_over_bt": 2.9484029484
        },
        {
-        "c_dr": 0.863448933945,
-        "c_lr": 1.06060889034,
+        "c_dr": 1.08623263406,
+        "c_lr": 0.92054158768,
         "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=6.1714 m/s; k0 uses that speed (plan ruling P4)"
+         "wave part: the horizontal speed is below wave_min_speed_ms=4.11427 m/s; k0 uses that speed (plan ruling P4)"
         ],
         "measured_c_dr": 1.038,
         "measured_c_lr": 0.857,
@@ -2028,13 +2011,13 @@
       ]
      },
      "front 4 deg": {
-      "alone_drag_n": 3.54221431592,
+      "alone_drag_n": 3.54221311371,
       "alone_health": [],
-      "alone_lift_n": 150.229694505,
+      "alone_lift_n": 150.229671389,
       "rows": [
        {
-        "c_dr": 1.25146166612,
-        "c_lr": 0.529498551974,
+        "c_dr": 1.25146056112,
+        "c_lr": 0.529495711377,
         "health": [],
         "measured_c_dr": 0.996,
         "measured_c_lr": 0.572,
@@ -2042,32 +2025,28 @@
         "x_over_bt": 0.737100737101
        },
        {
-        "c_dr": 1.13693418444,
-        "c_lr": 0.941155086884,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=3.64637 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 1.07202958882,
+        "c_lr": 0.984727023107,
+        "health": [],
         "measured_c_dr": 0.786,
         "measured_c_lr": 0.949,
         "spacing_m": 1.2,
         "x_over_bt": 1.4742014742
        },
        {
-        "c_dr": 0.652519790913,
-        "c_lr": 1.10031920991,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=5.06866 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 0.818164117874,
+        "c_lr": 1.01148293824,
+        "health": [],
         "measured_c_dr": 0.751,
         "measured_c_lr": 1.141,
         "spacing_m": 2.4,
         "x_over_bt": 2.9484029484
        },
        {
-        "c_dr": 0.645301730691,
-        "c_lr": 1.09242590819,
+        "c_dr": 1.13801231152,
+        "c_lr": 0.798579568191,
         "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=6.17143 m/s; k0 uses that speed (plan ruling P4)"
+         "wave part: the horizontal speed is below wave_min_speed_ms=4.11429 m/s; k0 uses that speed (plan ruling P4)"
         ],
         "measured_c_dr": 1.038,
         "measured_c_lr": 0.857,
@@ -2084,13 +2063,13 @@
     "h_m": 0.075,
     "runs": {
      "front 0 deg": {
-      "alone_drag_n": 7.54577156441,
+      "alone_drag_n": 7.54577069081,
       "alone_health": [],
-      "alone_lift_n": 349.721097658,
+      "alone_lift_n": 349.721093236,
       "rows": [
        {
-        "c_dr": 1.35061580827,
-        "c_lr": 0.741043180923,
+        "c_dr": 1.3506146077,
+        "c_lr": 0.741042765239,
         "health": [],
         "measured_c_dr": 1.102,
         "measured_c_lr": 0.494,
@@ -2098,8 +2077,8 @@
         "x_over_bt": 0.737100737101
        },
        {
-        "c_dr": 1.25885257565,
-        "c_lr": 0.863506644168,
+        "c_dr": 1.2588549674,
+        "c_lr": 0.863506136528,
         "health": [],
         "measured_c_dr": 0.897,
         "measured_c_lr": 0.617,
@@ -2107,8 +2086,8 @@
         "x_over_bt": 1.4742014742
        },
        {
-        "c_dr": 0.935188801892,
-        "c_lr": 1.017773395,
+        "c_dr": 0.935181616769,
+        "c_lr": 1.01777370374,
         "health": [],
         "measured_c_dr": 0.674,
         "measured_c_lr": 1.012,
@@ -2116,11 +2095,9 @@
         "x_over_bt": 2.9484029484
        },
        {
-        "c_dr": 0.909173086095,
-        "c_lr": 1.02194599831,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=6.1714 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 0.996009288537,
+        "c_lr": 0.980431800309,
+        "health": [],
         "measured_c_dr": 0.715,
         "measured_c_lr": 1.086,
         "spacing_m": 3.6,
@@ -2129,13 +2106,13 @@
       ]
      },
      "front 4 deg": {
-      "alone_drag_n": 7.54577156441,
+      "alone_drag_n": 7.54577069081,
       "alone_health": [],
-      "alone_lift_n": 349.721097658,
+      "alone_lift_n": 349.721093236,
       "rows": [
        {
-        "c_dr": 1.14101091182,
-        "c_lr": 0.40928192871,
+        "c_dr": 1.14100778768,
+        "c_lr": 0.409281006708,
         "health": [],
         "measured_c_dr": 1.102,
         "measured_c_lr": 0.494,
@@ -2143,8 +2120,8 @@
         "x_over_bt": 0.737100737101
        },
        {
-        "c_dr": 1.35039175697,
-        "c_lr": 0.68609922781,
+        "c_dr": 1.35039552258,
+        "c_lr": 0.686098292861,
         "health": [],
         "measured_c_dr": 0.897,
         "measured_c_lr": 0.617,
@@ -2152,8 +2129,8 @@
         "x_over_bt": 1.4742014742
        },
        {
-        "c_dr": 0.705865110431,
-        "c_lr": 1.05504544168,
+        "c_dr": 0.705844803718,
+        "c_lr": 1.05504592115,
         "health": [],
         "measured_c_dr": 0.674,
         "measured_c_lr": 1.012,
@@ -2161,11 +2138,9 @@
         "x_over_bt": 2.9484029484
        },
        {
-        "c_dr": 0.679473843664,
-        "c_lr": 1.05260317492,
-        "health": [
-         "wave part: the horizontal speed is below wave_min_speed_ms=6.17143 m/s; k0 uses that speed (plan ruling P4)"
-        ],
+        "c_dr": 0.924525519103,
+        "c_lr": 0.966755251135,
+        "health": [],
         "measured_c_dr": 0.715,
         "measured_c_lr": 1.086,
         "spacing_m": 3.6,
@@ -2178,194 +2153,176 @@
    }
   },
   "version": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
-   "date": "2026-12-09 10:07",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "changed": [],
+   "commit": "818b5bb",
+   "date": "2026-12-09 23:57",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
    "load_average": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
    ],
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ]
+   "new": []
   },
-  "wall_s": 20.608091889
+  "wall_s": 27.804783698
  },
  "m3": {
   "coarse": false,
   "rows": [
    {
     "flap 0 h 100": {
-     "area_m2": 0.0218624783813,
+     "area_m2": 0.0218624743375,
      "health": [],
      "measured_m2": 0.03804
     },
     "flap 0 h 457": {
-     "area_m2": 0.0259287523448,
+     "area_m2": 0.0259287500955,
      "health": [],
      "measured_m2": 0.04016
     },
     "flap 6 h 100": {
-     "area_m2": 0.0475779247426,
+     "area_m2": 0.0475779139675,
      "health": [],
      "measured_m2": 0.04816
     },
     "flap 6 h 457": {
-     "area_m2": 0.0571839052073,
+     "area_m2": 0.0571838988326,
      "health": [],
      "measured_m2": 0.06088
     },
     "flap increment ratio": {
      "measured": 0.488416988417,
-     "model": 0.822758617577
+     "model": 0.822758510808
     },
     "ratio flap 0": {
      "measured": 0.947211155378,
-     "model": 0.84317510116
+     "model": 0.843175018348
     },
     "ratio flap 6": {
      "measured": 0.791064388962,
-     "model": 0.832016011675
+     "model": 0.832015915998
     },
     "speed_ms": 3.0
    },
    {
     "flap 0 h 100": {
-     "area_m2": 0.0223381866373,
+     "area_m2": 0.022338186026,
      "health": [],
      "measured_m2": 0.03793
     },
     "flap 0 h 457": {
-     "area_m2": 0.025911022448,
+     "area_m2": 0.0259110223686,
      "health": [],
      "measured_m2": 0.03847
     },
     "flap 6 h 100": {
-     "area_m2": 0.0485911924417,
+     "area_m2": 0.0485911900323,
      "health": [],
      "measured_m2": 0.04842
     },
     "flap 6 h 457": {
-     "area_m2": 0.05711067973,
+     "area_m2": 0.0571106798921,
      "health": [],
      "measured_m2": 0.0602
     },
     "flap increment ratio": {
      "measured": 0.482742751956,
-     "model": 0.841451736702
+     "model": 0.841451672555
     },
     "ratio flap 0": {
      "measured": 0.985963088121,
-     "model": 0.862111353656
+     "model": 0.862111332707
     },
     "ratio flap 6": {
      "measured": 0.804318936877,
-     "model": 0.850824971291
+     "model": 0.850824926688
     },
     "speed_ms": 3.5
    },
    {
     "flap 0 h 100": {
-     "area_m2": 0.0226743906992,
+     "area_m2": 0.0226743886521,
      "health": [],
      "measured_m2": 0.03793
     },
     "flap 0 h 457": {
-     "area_m2": 0.0259349807739,
+     "area_m2": 0.0259349787605,
      "health": [],
      "measured_m2": 0.03716
     },
     "flap 6 h 100": {
-     "area_m2": 0.0493153398095,
+     "area_m2": 0.0493153350052,
      "health": [],
      "measured_m2": 0.0479
     },
     "flap 6 h 457": {
-     "area_m2": 0.0571420546782,
+     "area_m2": 0.057142048974,
      "health": [],
      "measured_m2": 0.05865
     },
     "flap increment ratio": {
      "measured": 0.463936714751,
-     "model": 0.853683020457
+     "model": 0.853683033069
     },
     "ratio flap 0": {
      "measured": 1.0207212056,
-     "model": 0.874278292199
+     "model": 0.874278281142
     },
     "ratio flap 6": {
      "measured": 0.816709292413,
-     "model": 0.863030566317
+     "model": 0.863030568394
     },
     "speed_ms": 4.0
    },
    {
     "flap 0 h 100": {
-     "area_m2": 0.0229155129083,
+     "area_m2": 0.0229155134691,
      "health": [],
      "measured_m2": 0.03651
     },
     "flap 0 h 457": {
-     "area_m2": 0.0259702807903,
+     "area_m2": 0.0259702813285,
      "health": [],
      "measured_m2": 0.03575
     },
     "flap 6 h 100": {
-     "area_m2": 0.0498387221898,
+     "area_m2": 0.0498387229912,
      "health": [],
      "measured_m2": 0.04695
     },
     "flap 6 h 457": {
-     "area_m2": 0.0572063652812,
+     "area_m2": 0.0572063668551,
      "health": [],
      "measured_m2": 0.05736
     },
     "flap increment ratio": {
      "measured": 0.483109671448,
-     "model": 0.861926509688
+     "model": 0.861926488806
     },
     "ratio flap 0": {
      "measured": 1.02125874126,
-     "model": 0.882374476168
+     "model": 0.882374479479
     },
     "ratio flap 6": {
      "measured": 0.818514644351,
-     "model": 0.871209382817
+     "model": 0.871209372855
     },
     "speed_ms": 4.5
    }
   ],
   "version": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
-   "date": "2026-12-09 10:07",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "changed": [],
+   "commit": "818b5bb",
+   "date": "2026-12-09 23:57",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
    "load_average": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
    ],
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ]
+   "new": []
   },
-  "wall_s": 5.09060021801
+  "wall_s": 5.01678640296
  },
  "m4": {
   "coarse": false,
@@ -2373,758 +2330,743 @@
   "rows": [
    {
     "alpha_deg": -5.0,
-    "cl": -0.222814385598,
-    "cl_deep": -0.235395197061,
+    "cl": -0.22281445442,
+    "cl_deep": -0.235395248845,
     "h_c": 2.0,
     "health": [],
     "measured_cl": -0.1034,
     "measured_cl_deep": -0.1145,
     "measured_ratio": 0.903056768559,
-    "ratio": 0.946554510797,
+    "ratio": 0.946554594935,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": -5.0,
-    "cl": -0.223910078422,
-    "cl_deep": -0.235648458201,
+    "cl": -0.223910090867,
+    "cl_deep": -0.235648448417,
     "h_c": 2.0,
     "health": [],
     "measured_cl": -0.1035,
     "measured_cl_deep": -0.1126,
     "measured_ratio": 0.91918294849,
-    "ratio": 0.950186901845,
+    "ratio": 0.950186994109,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": -5.0,
-    "cl": -0.225980741852,
-    "cl_deep": -0.235395197061,
+    "cl": -0.225980732474,
+    "cl_deep": -0.235395248845,
     "h_c": 2.5,
     "health": [],
     "measured_cl": -0.1043,
     "measured_cl_deep": -0.1145,
     "measured_ratio": 0.910917030568,
-    "ratio": 0.960005746396,
+    "ratio": 0.960005495362,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": -5.0,
-    "cl": -0.226992972296,
-    "cl_deep": -0.235648458201,
+    "cl": -0.226992926048,
+    "cl_deep": -0.235648448417,
     "h_c": 2.5,
     "health": [],
     "measured_cl": -0.1042,
     "measured_cl_deep": -0.1126,
     "measured_ratio": 0.92539964476,
-    "ratio": 0.963269499104,
+    "ratio": 0.963269342843,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": -5.0,
-    "cl": -0.230583558865,
-    "cl_deep": -0.235395197061,
+    "cl": -0.230583583597,
+    "cl_deep": -0.235395248845,
     "h_c": 4.0,
     "health": [],
     "measured_cl": -0.111,
     "measured_cl_deep": -0.1145,
     "measured_ratio": 0.96943231441,
-    "ratio": 0.979559318729,
+    "ratio": 0.979559208303,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": -5.0,
-    "cl": -0.231352073019,
-    "cl_deep": -0.235648458201,
+    "cl": -0.231352011139,
+    "cl_deep": -0.235648448417,
     "h_c": 4.0,
     "health": [],
     "measured_cl": -0.1103,
     "measured_cl_deep": -0.1126,
     "measured_ratio": 0.979573712256,
-    "ratio": 0.981767819683,
+    "ratio": 0.981767597851,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": -2.5,
-    "cl": -0.0137903998664,
-    "cl_deep": -0.00793005287437,
+    "cl": -0.0137904957553,
+    "cl_deep": -0.00793004281239,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.1086,
     "measured_cl_deep": 0.1206,
     "measured_ratio": 0.900497512438,
-    "ratio": 1.73900478154,
+    "ratio": 1.73901907992,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": -2.5,
-    "cl": -0.0137824273773,
-    "cl_deep": -0.00770520664778,
+    "cl": -0.0137823865982,
+    "cl_deep": -0.00770520002976,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.1095,
     "measured_cl_deep": 0.1221,
     "measured_ratio": 0.896805896806,
-    "ratio": 1.788716125,
+    "ratio": 1.78871236892,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": -2.5,
-    "cl": -0.0127256276578,
-    "cl_deep": -0.00793005287437,
+    "cl": -0.0127256913125,
+    "cl_deep": -0.00793004281239,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 0.1107,
     "measured_cl_deep": 0.1206,
     "measured_ratio": 0.917910447761,
-    "ratio": 1.60473427598,
+    "ratio": 1.60474433916,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": -2.5,
-    "cl": -0.0126519281844,
-    "cl_deep": -0.00770520664778,
+    "cl": -0.0126518481512,
+    "cl_deep": -0.00770520002976,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 0.1118,
     "measured_cl_deep": 0.1221,
     "measured_ratio": 0.915642915643,
-    "ratio": 1.64199725754,
+    "ratio": 1.64198828094,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": -2.5,
-    "cl": -0.0102362801801,
-    "cl_deep": -0.00793005287437,
+    "cl": -0.0102363249728,
+    "cl_deep": -0.00793004281239,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 0.1162,
     "measured_cl_deep": 0.1206,
     "measured_ratio": 0.963515754561,
-    "ratio": 1.29082117638,
+    "ratio": 1.29082846272,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": -2.5,
-    "cl": -0.0100899971979,
-    "cl_deep": -0.00770520664778,
+    "cl": -0.0100900454348,
+    "cl_deep": -0.00770520002976,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 0.1167,
     "measured_cl_deep": 0.1221,
     "measured_ratio": 0.955773955774,
-    "ratio": 1.30950377572,
+    "ratio": 1.30951116075,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": -1.25,
-    "cl": 0.0902516760277,
-    "cl_deep": 0.105253776444,
+    "cl": 0.0902518590558,
+    "cl_deep": 0.105253790923,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.2202,
     "measured_cl_deep": 0.2415,
     "measured_ratio": 0.911801242236,
-    "ratio": 0.857467342992,
+    "ratio": 0.857468963959,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": -1.25,
-    "cl": 0.0907258486397,
-    "cl_deep": 0.105680304108,
+    "cl": 0.090725874854,
+    "cl_deep": 0.105680302989,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.2228,
     "measured_cl_deep": 0.2407,
     "measured_ratio": 0.925633568758,
-    "ratio": 0.858493447813,
+    "ratio": 0.858493704959,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": -1.25,
-    "cl": 0.0933997562233,
-    "cl_deep": 0.105253776444,
+    "cl": 0.0933998984452,
+    "cl_deep": 0.105253790923,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 0.2257,
     "measured_cl_deep": 0.2415,
     "measured_ratio": 0.934575569358,
-    "ratio": 0.887376770491,
+    "ratio": 0.88737799965,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": -1.25,
-    "cl": 0.0939268980444,
-    "cl_deep": 0.105680304108,
+    "cl": 0.093926835412,
+    "cl_deep": 0.105680302989,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 0.2292,
     "measured_cl_deep": 0.2407,
     "measured_ratio": 0.952222683839,
-    "ratio": 0.888783381511,
+    "ratio": 0.888782798266,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": -1.25,
-    "cl": 0.0994214897489,
-    "cl_deep": 0.105253776444,
+    "cl": 0.0994213649078,
+    "cl_deep": 0.105253790923,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 0.234,
     "measured_cl_deep": 0.2415,
     "measured_ratio": 0.968944099379,
-    "ratio": 0.944588337895,
+    "ratio": 0.94458702186,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": -1.25,
-    "cl": 0.0999401050798,
-    "cl_deep": 0.105680304108,
+    "cl": 0.0999402404906,
+    "cl_deep": 0.105680302989,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 0.2387,
     "measured_cl_deep": 0.2407,
     "measured_ratio": 0.991690901537,
-    "ratio": 0.945683360047,
+    "ratio": 0.945684651389,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 0.0,
-    "cl": 0.195571207644,
-    "cl_deep": 0.219574474165,
+    "cl": 0.195571009999,
+    "cl_deep": 0.219574466557,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.3393,
     "measured_cl_deep": 0.3708,
     "measured_ratio": 0.915048543689,
-    "ratio": 0.890682800846,
+    "ratio": 0.890681931583,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 0.0,
-    "cl": 0.194669902659,
-    "cl_deep": 0.218969330642,
+    "cl": 0.194669856437,
+    "cl_deep": 0.218969337089,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.3346,
     "measured_cl_deep": 0.3643,
     "measured_ratio": 0.918473785342,
-    "ratio": 0.889028167045,
+    "ratio": 0.889027929774,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 0.0,
-    "cl": 0.200884254652,
-    "cl_deep": 0.219574474165,
+    "cl": 0.200884083306,
+    "cl_deep": 0.219574466557,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 0.3489,
     "measured_cl_deep": 0.3708,
     "measured_ratio": 0.940938511327,
-    "ratio": 0.914879816589,
+    "ratio": 0.914879067936,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 0.0,
-    "cl": 0.201693179857,
-    "cl_deep": 0.218969330642,
+    "cl": 0.201693410103,
+    "cl_deep": 0.218969337089,
     "h_c": 2.7,
     "health": [],
     "measured_cl": 0.3454,
     "measured_cl_deep": 0.3643,
     "measured_ratio": 0.948119681581,
-    "ratio": 0.921102417704,
+    "ratio": 0.921103442081,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 0.0,
-    "cl": 0.210421509713,
-    "cl_deep": 0.219574474165,
+    "cl": 0.210421583745,
+    "cl_deep": 0.219574466557,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 0.3491,
     "measured_cl_deep": 0.3708,
     "measured_ratio": 0.941477885653,
-    "ratio": 0.95831498863,
+    "ratio": 0.958315358995,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 1.25,
-    "cl": 0.299743993512,
-    "cl_deep": 0.333575526345,
+    "cl": 0.299743579943,
+    "cl_deep": 0.333575516115,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.4354,
     "measured_cl_deep": 0.4793,
     "measured_ratio": 0.908408095139,
-    "ratio": 0.898579091806,
+    "ratio": 0.898577879559,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 1.25,
-    "cl": 0.301034475285,
-    "cl_deep": 0.334335156273,
+    "cl": 0.301034812005,
+    "cl_deep": 0.3343351479,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.4403,
     "measured_cl_deep": 0.4791,
     "measured_ratio": 0.919014819453,
-    "ratio": 0.900397309816,
+    "ratio": 0.900398339497,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 1.25,
-    "cl": 0.307227510154,
-    "cl_deep": 0.333575526345,
+    "cl": 0.307227108252,
+    "cl_deep": 0.333575516115,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 0.4441,
     "measured_cl_deep": 0.4793,
     "measured_ratio": 0.926559566034,
-    "ratio": 0.921013341475,
+    "ratio": 0.921012164893,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 1.25,
-    "cl": 0.308525176958,
-    "cl_deep": 0.334335156273,
+    "cl": 0.308525586917,
+    "cl_deep": 0.3343351479,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 0.4491,
     "measured_cl_deep": 0.4791,
     "measured_ratio": 0.937382592361,
-    "ratio": 0.922802078004,
+    "ratio": 0.922803327305,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 1.25,
-    "cl": 0.32056908032,
-    "cl_deep": 0.333575526345,
+    "cl": 0.32056950015,
+    "cl_deep": 0.333575516115,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 0.4615,
     "measured_cl_deep": 0.4793,
     "measured_ratio": 0.962862507824,
-    "ratio": 0.961008991973,
+    "ratio": 0.961010280021,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 1.25,
-    "cl": 0.321690682206,
-    "cl_deep": 0.334335156273,
+    "cl": 0.321690594822,
+    "cl_deep": 0.3343351479,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 0.4657,
     "measured_cl_deep": 0.4791,
     "measured_ratio": 0.972030891254,
-    "ratio": 0.962180243896,
+    "ratio": 0.962180006625,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 2.5,
-    "cl": 0.371400886118,
-    "cl_deep": 0.448979409827,
+    "cl": 0.371400957336,
+    "cl_deep": 0.448979378418,
     "h_c": 1.0,
     "health": [],
     "measured_cl": 0.4964,
     "measured_cl_deep": 0.5927,
     "measured_ratio": 0.83752319892,
-    "ratio": 0.827211399875,
+    "ratio": 0.827211616366,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 2.5,
-    "cl": 0.372768318758,
-    "cl_deep": 0.449867936946,
+    "cl": 0.372768123225,
+    "cl_deep": 0.449867938057,
     "h_c": 1.0,
     "health": [],
     "measured_cl": 0.5018,
     "measured_cl_deep": 0.5954,
     "measured_ratio": 0.842794759825,
-    "ratio": 0.82861721884,
+    "ratio": 0.82861678215,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 2.5,
-    "cl": 0.405346083057,
-    "cl_deep": 0.448979409827,
+    "cl": 0.405346532405,
+    "cl_deep": 0.448979378418,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.5359,
     "measured_cl_deep": 0.5927,
     "measured_ratio": 0.904167369664,
-    "ratio": 0.902816641888,
+    "ratio": 0.902817705868,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 2.5,
-    "cl": 0.406986253129,
-    "cl_deep": 0.449867936946,
+    "cl": 0.406986318175,
+    "cl_deep": 0.449867938057,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.5398,
     "measured_cl_deep": 0.5954,
     "measured_ratio": 0.906617400067,
-    "ratio": 0.904679395228,
+    "ratio": 0.904679537584,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 2.5,
-    "cl": 0.415118289394,
-    "cl_deep": 0.448979409827,
+    "cl": 0.415118620285,
+    "cl_deep": 0.448979378418,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 0.5476,
     "measured_cl_deep": 0.5927,
     "measured_ratio": 0.923907541758,
-    "ratio": 0.924582019371,
+    "ratio": 0.924582821038,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 2.5,
-    "cl": 0.416733204314,
-    "cl_deep": 0.449867936946,
+    "cl": 0.416733364387,
+    "cl_deep": 0.449867938057,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 0.5513,
     "measured_cl_deep": 0.5954,
     "measured_ratio": 0.925932146456,
-    "ratio": 0.926345645219,
+    "ratio": 0.926345998754,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 2.5,
-    "cl": 0.432294100063,
-    "cl_deep": 0.448979409827,
+    "cl": 0.432294292207,
+    "cl_deep": 0.448979378418,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 0.5687,
     "measured_cl_deep": 0.5927,
     "measured_ratio": 0.959507339295,
-    "ratio": 0.962837249552,
+    "ratio": 0.962837744866,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 2.5,
-    "cl": 0.433645856918,
-    "cl_deep": 0.449867936946,
+    "cl": 0.433645590603,
+    "cl_deep": 0.449867938057,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 0.5725,
     "measured_cl_deep": 0.5954,
     "measured_ratio": 0.961538461538,
-    "ratio": 0.963940350721,
+    "ratio": 0.963939756357,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 5.0,
-    "cl": 0.565354855875,
-    "cl_deep": 0.681294261519,
+    "cl": 0.565354845331,
+    "cl_deep": 0.681294192982,
     "h_c": 1.0,
     "health": [],
     "measured_cl": 0.6736,
     "measured_cl_deep": 0.8308,
     "measured_ratio": 0.810784785749,
-    "ratio": 0.829824772946,
+    "ratio": 0.829824840949,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 5.0,
-    "cl": 0.567464743524,
-    "cl_deep": 0.682365262289,
+    "cl": 0.567464518119,
+    "cl_deep": 0.68236534126,
     "h_c": 1.0,
     "health": [],
     "measured_cl": 0.6808,
     "measured_cl_deep": 0.8426,
     "measured_ratio": 0.807975314503,
-    "ratio": 0.831614349214,
+    "ratio": 0.83161392264,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 5.0,
-    "cl": 0.596706766239,
-    "cl_deep": 0.681294261519,
+    "cl": 0.596706845444,
+    "cl_deep": 0.681294192982,
     "h_c": 1.5,
     "health": [],
     "measured_cl": 0.7053,
     "measured_cl_deep": 0.8308,
     "measured_ratio": 0.848940779971,
-    "ratio": 0.875842935927,
+    "ratio": 0.875843140292,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 5.0,
-    "cl": 0.598950253792,
-    "cl_deep": 0.682365262289,
+    "cl": 0.598949893084,
+    "cl_deep": 0.68236534126,
     "h_c": 1.5,
     "health": [],
     "measured_cl": 0.713,
     "measured_cl_deep": 0.8426,
     "measured_ratio": 0.846190363162,
-    "ratio": 0.877756074192,
+    "ratio": 0.877755443994,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 5.0,
-    "cl": 0.617345300128,
-    "cl_deep": 0.681294261519,
+    "cl": 0.617344669488,
+    "cl_deep": 0.681294192982,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.7509,
     "measured_cl_deep": 0.8308,
     "measured_ratio": 0.903827636013,
-    "ratio": 0.906136063367,
+    "ratio": 0.906135228873,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 5.0,
-    "cl": 0.619570097343,
-    "cl_deep": 0.682365262289,
+    "cl": 0.619570199729,
+    "cl_deep": 0.68236534126,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 0.7611,
     "measured_cl_deep": 0.8426,
     "measured_ratio": 0.903275575599,
-    "ratio": 0.907974264788,
+    "ratio": 0.907974309751,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 5.0,
-    "cl": 0.631930478085,
-    "cl_deep": 0.681294261519,
+    "cl": 0.631930060099,
+    "cl_deep": 0.681294192982,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 0.7638,
     "measured_cl_deep": 0.8308,
     "measured_ratio": 0.91935483871,
-    "ratio": 0.927544107999,
+    "ratio": 0.927543587791,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 5.0,
-    "cl": 0.634047299323,
-    "cl_deep": 0.682365262289,
+    "cl": 0.634046987932,
+    "cl_deep": 0.68236534126,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 0.772,
     "measured_cl_deep": 0.8426,
     "measured_ratio": 0.916211725611,
-    "ratio": 0.929190470799,
+    "ratio": 0.929189906921,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 5.0,
-    "cl": 0.657104443789,
-    "cl_deep": 0.681294261519,
+    "cl": 0.657104067574,
+    "cl_deep": 0.681294192982,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 0.7864,
     "measured_cl_deep": 0.8308,
     "measured_ratio": 0.946557534906,
-    "ratio": 0.964494317512,
+    "ratio": 0.964493862333,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 5.0,
-    "cl": 0.658772230545,
-    "cl_deep": 0.682365262289,
+    "cl": 0.658772123832,
+    "cl_deep": 0.68236534126,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 0.7887,
     "measured_cl_deep": 0.8426,
     "measured_ratio": 0.936031331593,
-    "ratio": 0.965424629524,
+    "ratio": 0.965424361406,
     "speed_ms": 4.0
    },
    {
     "alpha_deg": 10.0,
-    "cl": 0.853321177224,
-    "cl_deep": 1.15036941673,
+    "cl": 0.853321034977,
+    "cl_deep": 1.15036947734,
     "h_c": 0.5,
     "health": [],
     "measured_cl": 0.9091,
     "measured_cl_deep": 1.1505,
     "measured_ratio": 0.790178183399,
-    "ratio": 0.741780131504,
+    "ratio": 0.741779968774,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 10.0,
-    "cl": 0.95013216989,
-    "cl_deep": 1.15036941673,
+    "cl": 0.950132521874,
+    "cl_deep": 1.15036947734,
     "h_c": 1.0,
     "health": [],
     "measured_cl": 1.0022,
     "measured_cl_deep": 1.1505,
     "measured_ratio": 0.871099521947,
-    "ratio": 0.825936569652,
+    "ratio": 0.825936832115,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 10.0,
-    "cl": 1.00627191082,
-    "cl_deep": 1.15036941673,
+    "cl": 1.0062713407,
+    "cl_deep": 1.15036947734,
     "h_c": 1.5,
     "health": [],
     "measured_cl": 1.0501,
     "measured_cl_deep": 1.1505,
     "measured_ratio": 0.91273359409,
-    "ratio": 0.874738059078,
+    "ratio": 0.874737517399,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 10.0,
-    "cl": 1.04267447081,
-    "cl_deep": 1.15036941673,
+    "cl": 1.04267371444,
+    "cl_deep": 1.15036947734,
     "h_c": 2.0,
     "health": [],
     "measured_cl": 1.0784,
     "measured_cl_deep": 1.1505,
     "measured_ratio": 0.937331594959,
-    "ratio": 0.906382293934,
+    "ratio": 0.906381588678,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 10.0,
-    "cl": 1.06795363622,
-    "cl_deep": 1.15036941673,
+    "cl": 1.06795348795,
+    "cl_deep": 1.15036947734,
     "h_c": 2.5,
     "health": [],
     "measured_cl": 1.1052,
     "measured_cl_deep": 1.1505,
     "measured_ratio": 0.960625814863,
-    "ratio": 0.928357117878,
+    "ratio": 0.928356940086,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 10.0,
-    "cl": 1.08630267718,
-    "cl_deep": 1.15036941673,
+    "cl": 1.08630221608,
+    "cl_deep": 1.15036947734,
     "h_c": 3.0,
     "health": [],
     "measured_cl": 1.1198,
     "measured_cl_deep": 1.1505,
     "measured_ratio": 0.973315949587,
-    "ratio": 0.944307681846,
+    "ratio": 0.944307231272,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 10.0,
-    "cl": 1.10003652941,
-    "cl_deep": 1.15036941673,
+    "cl": 1.10003752627,
+    "cl_deep": 1.15036947734,
     "h_c": 3.5,
     "health": [],
     "measured_cl": 1.1303,
     "measured_cl_deep": 1.1505,
     "measured_ratio": 0.982442416341,
-    "ratio": 0.956246326971,
+    "ratio": 0.956247143149,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 10.0,
-    "cl": 1.11056499815,
-    "cl_deep": 1.15036941673,
+    "cl": 1.11056569687,
+    "cl_deep": 1.15036947734,
     "h_c": 4.0,
     "health": [],
     "measured_cl": 1.1305,
     "measured_cl_deep": 1.1505,
     "measured_ratio": 0.982616253803,
-    "ratio": 0.965398577186,
+    "ratio": 0.965399133711,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 10.0,
-    "cl": 1.1187928834,
-    "cl_deep": 1.15036941673,
+    "cl": 1.11879333306,
+    "cl_deep": 1.15036947734,
     "h_c": 4.5,
     "health": [],
     "measured_cl": 1.1482,
     "measured_cl_deep": 1.1505,
     "measured_ratio": 0.998000869187,
-    "ratio": 0.972550962431,
+    "ratio": 0.972551302084,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 10.0,
-    "cl": 1.12532619509,
-    "cl_deep": 1.15036941673,
+    "cl": 1.12532674676,
+    "cl_deep": 1.15036947734,
     "h_c": 5.0,
     "health": [],
     "measured_cl": 1.1513,
     "measured_cl_deep": 1.1505,
     "measured_ratio": 1.00069534985,
-    "ratio": 0.978230278655,
+    "ratio": 0.97823070668,
     "speed_ms": 3.5
    },
    {
     "alpha_deg": 10.0,
-    "cl": 1.13486912367,
-    "cl_deep": 1.15036941673,
+    "cl": 1.13486884445,
+    "cl_deep": 1.15036947734,
     "h_c": 6.0,
     "health": [],
     "measured_cl": 1.1478,
     "measured_cl_deep": 1.1505,
     "measured_ratio": 0.997653194263,
-    "ratio": 0.986525812634,
+    "ratio": 0.986525517937,
     "speed_ms": 3.5
    }
   ],
   "transition": "tripped",
   "version": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
-   "date": "2026-12-09 10:07",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "changed": [],
+   "commit": "818b5bb",
+   "date": "2026-12-09 23:57",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
    "load_average": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
    ],
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ]
+   "new": []
   },
-  "wall_s": 28.592577997
+  "wall_s": 28.626217571
  },
  "s1": {
   "coarse": false,
   "gate_ms": 4.0,
   "image factors": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
+   "changed": [],
+   "commit": "818b5bb",
    "load_average_before": [
-    2.416015625,
-    3.18017578125,
-    2.099609375
+    2.45947265625,
+    3.38916015625,
+    11.5556640625
    ],
    "measured": {
     "cases": {
      "minipoc 6 m/s": {
       "craft": "minipoc",
       "percentiles": {
-       "mean": 3.935,
-       "p50": 3.932,
-       "p90": 3.954,
-       "p99": 3.995
+       "mean": 3.941,
+       "p50": 3.937,
+       "p90": 3.959,
+       "p99": 4.036
       },
       "speed_ms": 6.0,
       "split": {
-       "graph_ms": 3.407,
-       "inputs_ms": 0.097,
-       "other_ms": 2.017,
-       "overlap_ms": 1.587
+       "graph_ms": 3.418,
+       "inputs_ms": 0.099,
+       "other_ms": 2.002,
+       "overlap_ms": 1.578
       }
      }
     },
@@ -3132,53 +3074,44 @@
     "height_m": 0.15,
     "lift": "factors",
     "run": {
-     "commit": "5ca56b9",
+     "commit": "818b5bb",
      "gpu": "NVIDIA GeForce RTX 5060 Ti",
      "load_average": [
-      2.19775390625,
-      3.10791015625,
-      2.0869140625
+      2.13525390625,
+      3.271484375,
+      11.3857421875
      ],
      "warp": "1.19.0"
     }
    },
-   "median_ms": 3.932,
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ],
+   "median_ms": 3.937,
+   "new": [],
    "src_differs_from_commit": false
   },
   "none factors": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
+   "changed": [],
+   "commit": "818b5bb",
    "load_average_before": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
    ],
    "measured": {
     "cases": {
      "minipoc 6 m/s": {
       "craft": "minipoc",
       "percentiles": {
-       "mean": 2.53,
-       "p50": 2.528,
-       "p90": 2.543,
-       "p99": 2.572
+       "mean": 2.542,
+       "p50": 2.538,
+       "p90": 2.556,
+       "p99": 2.649
       },
       "speed_ms": 6.0,
       "split": {
-       "graph_ms": 2.061,
-       "inputs_ms": 0.095,
-       "other_ms": 0.837,
-       "overlap_ms": 0.463
+       "graph_ms": 2.067,
+       "inputs_ms": 0.096,
+       "other_ms": 0.845,
+       "overlap_ms": 0.467
       }
      }
     },
@@ -3186,76 +3119,58 @@
     "height_m": 0.15,
     "lift": "factors",
     "run": {
-     "commit": "5ca56b9",
+     "commit": "818b5bb",
      "gpu": "NVIDIA GeForce RTX 5060 Ti",
      "load_average": [
-      2.416015625,
-      3.18017578125,
-      2.099609375
+      2.45947265625,
+      3.38916015625,
+      11.5556640625
      ],
      "warp": "1.19.0"
     }
    },
-   "median_ms": 2.528,
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ],
+   "median_ms": 2.538,
+   "new": [],
    "src_differs_from_commit": false
   },
   "ruling": "Owner ruling 2026-12-09 'Recover time, keep results': the wave part stays as built; S1/S2 is recorded as MISSED; 'wave + factors <= 4 ms' is the target of the kernel split and fusion work after stage 5.",
   "version": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
-   "date": "2026-12-09 10:07",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "changed": [],
+   "commit": "818b5bb",
+   "date": "2026-12-09 23:57",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
    "load_average": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
    ],
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ]
+   "new": []
   },
-  "wall_s": 50.093688575,
+  "wall_s": 54.814626626,
   "wave coupled": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
+   "changed": [],
+   "commit": "818b5bb",
    "load_average_before": [
-    1.931640625,
-    3.00390625,
-    2.0693359375
+    1.8828125,
+    3.15966796875,
+    11.2182617188
    ],
    "measured": {
     "cases": {
      "minipoc 6 m/s": {
       "craft": "minipoc",
       "percentiles": {
-       "mean": 5.351,
-       "p50": 5.348,
-       "p90": 5.369,
-       "p99": 5.468
+       "mean": 5.369,
+       "p50": 5.367,
+       "p90": 5.39,
+       "p99": 5.414
       },
       "speed_ms": 6.0,
       "split": {
-       "graph_ms": 4.777,
-       "inputs_ms": 0.097,
-       "other_ms": 2.063,
-       "overlap_ms": 1.586
+       "graph_ms": 4.793,
+       "inputs_ms": 0.099,
+       "other_ms": 2.066,
+       "overlap_ms": 1.588
       }
      }
     },
@@ -3263,57 +3178,48 @@
     "height_m": 0.15,
     "lift": "coupled",
     "run": {
-     "commit": "5ca56b9",
+     "commit": "818b5bb",
      "gpu": "NVIDIA GeForce RTX 5060 Ti",
      "load_average": [
-      1.724609375,
-      2.9052734375,
-      2.0517578125
+      1.6865234375,
+      3.05322265625,
+      11.0537109375
      ],
      "warp": "1.19.0"
     },
     "wave_table": {
-     "file": "/home/denis/.cache/hydrosandbox/wave/wave-0a074182ca532ce68f8ade1c330de5aefd79b85ea067defa14ca7eb73d9782df.npz",
-     "key": "0a074182ca532ce68f8ade1c330de5aefd79b85ea067defa14ca7eb73d9782df"
+     "file": "/home/denis/.cache/hydrosandbox/wave/wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz",
+     "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610"
     }
    },
-   "median_ms": 5.348,
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ],
+   "median_ms": 5.367,
+   "new": [],
    "src_differs_from_commit": false
   },
   "wave factors": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
+   "changed": [],
+   "commit": "818b5bb",
    "load_average_before": [
-    2.19775390625,
-    3.10791015625,
-    2.0869140625
+    2.13525390625,
+    3.271484375,
+    11.3857421875
    ],
    "measured": {
     "cases": {
      "minipoc 6 m/s": {
       "craft": "minipoc",
       "percentiles": {
-       "mean": 4.25,
-       "p50": 4.247,
-       "p90": 4.271,
-       "p99": 4.322
+       "mean": 4.281,
+       "p50": 4.279,
+       "p90": 4.303,
+       "p99": 4.324
       },
       "speed_ms": 6.0,
       "split": {
-       "graph_ms": 3.688,
+       "graph_ms": 3.706,
        "inputs_ms": 0.099,
-       "other_ms": 2.064,
-       "overlap_ms": 1.601
+       "other_ms": 2.055,
+       "overlap_ms": 1.578
       }
      }
     },
@@ -3321,25 +3227,22 @@
     "height_m": 0.15,
     "lift": "factors",
     "run": {
-     "commit": "5ca56b9",
+     "commit": "818b5bb",
      "gpu": "NVIDIA GeForce RTX 5060 Ti",
      "load_average": [
-      1.931640625,
-      3.00390625,
-      2.0693359375
+      1.8828125,
+      3.15966796875,
+      11.2182617188
      ],
      "warp": "1.19.0"
     },
     "wave_table": {
-     "file": "/home/denis/.cache/hydrosandbox/wave/wave-0a074182ca532ce68f8ade1c330de5aefd79b85ea067defa14ca7eb73d9782df.npz",
-     "key": "0a074182ca532ce68f8ade1c330de5aefd79b85ea067defa14ca7eb73d9782df"
+     "file": "/home/denis/.cache/hydrosandbox/wave/wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz",
+     "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610"
     }
    },
-   "median_ms": 4.247,
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ],
+   "median_ms": 4.279,
+   "new": [],
    "src_differs_from_commit": false
   }
  },
@@ -3351,28 +3254,11 @@
   "heave": {
    "above_band": 0,
    "health": [
-    "step 87: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 88: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 89: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 90: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 91: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 92: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 93: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 94: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 95: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 96: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 97: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 98: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 99: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 100: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 101: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 102: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 103: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 104: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 105: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 106: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)"
+    "steps 87 to 114: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "steps 286 to 314: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
    ],
-   "largest": 7.33102865524e-07,
+   "largest": 7.44986664358e-07,
    "not_finite": 0,
    "steps": 401
   },
@@ -3380,101 +3266,106 @@
   "roll": {
    "above_band": 0,
    "health": [
-    "step 0: 1 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 1: 3 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 2: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 3: 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 4: 6 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 5: 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 6: 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 7: 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 8: 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 9: 11 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 10: 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 11: 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 12: 14 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 13: 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 14: 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 15: 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 16: 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 17: 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 18: 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-    "step 19: 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)"
+    "steps 0 to 46: up to 26 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "steps 74 to 147: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "steps 173 to 247: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "steps 273 to 347: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "steps 373 to 400: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
    ],
-   "largest": 6.67532276566e-07,
+   "largest": 6.97752739143e-07,
    "not_finite": 0,
    "steps": 401
   },
-  "trim_pitch_deg": -2.86725438956,
+  "trim_pitch_deg": -2.86725455974,
   "version": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
-   "date": "2026-12-09 10:07",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "changed": [],
+   "commit": "818b5bb",
+   "date": "2026-12-09 23:57",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
    "load_average": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
    ],
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ]
+   "new": []
   },
-  "wall_s": 5.362789721
+  "wall_s": 5.74353856198
  },
  "w2": {
   "band": 0.001,
   "coarse": false,
   "near_track_corner": {
-   "above_band": 6,
-   "misses": "shallower point 1.0 to 2.4 mm deep, deeper point 6.6 mm or less, |dy|/dx 0.025 or less, U 2.58 to 4.21 m/s",
+   "above_band": 4,
+   "above_band_by_seed": [
+    2,
+    4,
+    4
+   ],
+   "misses": "|dy|/dx 0.043 or less, the deeper point 6.6 mm deep or less, U 1.64 to 3.12 m/s",
    "pairs": 1000,
-   "stated_limit": "inside SHALLOW_PART: the shallow-part line fires for any part with a mean chord of 9.6 mm or more at that depth (every foil of a craft is far larger); controller ruling of task 9",
-   "worst": 0.0147,
-   "worst_at": "U 2.58 m/s, dx 0.563 m, dy 9.2 mm, depths 1.6 and 2.2 mm"
-  },
-  "pass": true,
-  "segment_record": {
-   "above_band": 0,
-   "segments": 1000,
-   "worst": 0.000509
-  },
-  "source": "task 9 of the stage 5 plan (commit 4778ae0, `scripts/make_wave_table.py --check-random`, the full table key 0a074182ca53, log ~/claude-scratch/2026-12-08/free-surface/task9/w2-2.log)",
-  "table_at_craft_pairs": {
-   "above_band": 0,
-   "p99": 0.000284,
-   "pairs": 2000,
-   "worst": 0.00058
-  },
-  "version": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
-   "date": "2026-12-09 10:07",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
-   "load_average": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
-   ],
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
+   "stated_limit": "inside SHALLOW_PART: both points 6.6 mm deep or less, so the shallow-part line fires for any part with a mean chord of 26.4 mm or more at that depth (the smallest mean chord of a project foil is 50.75 mm, the MiniPOC elevators); controller ruling of task 9, kept in stage 5 decisions task 3",
+   "worst": 0.0139,
+   "worst_at": "seed 2 (the log gives the range of the misses only)",
+   "worst_by_seed": [
+    0.00471,
+    0.00562,
+    0.0139
    ]
   },
-  "wall_s": 1.78400077857e-05
+  "pass": true,
+  "seeds": [
+   0,
+   1,
+   2
+  ],
+  "segment_record": {
+   "above_band_by_seed": [
+    1,
+    1,
+    0
+   ],
+   "misses": "each a table miss of a shallow pair (both points 1.7 to 4.2 mm deep) at U 2.02 to 2.05 m/s",
+   "segments": 1000,
+   "stated_limit": "inside SHALLOW_PART: both points 4.2 mm deep or less, so the shallow-part line fires for any part with a mean chord of 16.8 mm or more at that depth (the smallest mean chord of a project foil is 50.75 mm, the MiniPOC elevators)",
+   "worst": 0.0227,
+   "worst_at": "seed 1, U 2.05 m/s, ds 27.4 mm, r_c 46.5 mm, dx 0.832 m, depths 3.7 and 3.9 mm; the table part 2.27e-2, the span rule 3.7e-6",
+   "worst_by_seed": [
+    0.0125,
+    0.0227,
+    0.000958
+   ]
+  },
+  "source": "stage 5 decisions task 3 (commit bb78439, `scripts/make_wave_table.py --check-random 2000 --seed 0, 1, 2`, the full table key df5ad1921a02, U_LOW_MS 2.0 m/s, a density 48; logs ~/claude-scratch/2026-12-09/stage5-decisions/task3-w2-a48-seed0.log to seed2.log)",
+  "table_at_craft_pairs": {
+   "above_band": 0,
+   "p99_by_seed": [
+    0.000289,
+    0.000274,
+    0.000264
+   ],
+   "pairs": 2000,
+   "worst": 0.000538,
+   "worst_by_seed": [
+    0.000538,
+    0.000506,
+    0.000487
+   ]
+  },
+  "table_key": "df5ad1921a02",
+  "version": {
+   "changed": [],
+   "commit": "818b5bb",
+   "date": "2026-12-09 23:57",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
+   "load_average": [
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
+   ],
+   "new": []
+  },
+  "wall_s": 4.24510217272e-05
  },
  "w3": {
   "coarse": false,
@@ -3486,84 +3377,60 @@
   "rows": [
    {
     "chord_froude": 1.6,
-    "code_total_n": 0.0998553234382,
-    "code_total_over_wu_total": 0.982097472837,
-    "health": [
-     "wave part: the horizontal speed is below wave_min_speed_ms=2.21183 m/s; k0 uses that speed (plan ruling P4)",
-     "wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
-    ],
-    "k0_speed_ms": 2.21183,
-    "kappa": 2.00455135498,
-    "kj_image_drag_n": 0.0406709340318,
-    "kj_image_over_d2_d3": -0.969832563194,
-    "kj_over_d4": 0.412114239508,
-    "kj_over_d4_plus_2_d23": 0.990707209922,
-    "kj_wave_drag_n": 0.0591843894064,
-    "speed_ms": 1.58445649988,
-    "wave_min_speed_ms": null,
-    "wu_d2_d3_n": -0.0419360367709,
-    "wu_d4_n": 0.143611609919,
-    "wu_d4_plus_2_d23_n": 0.0597395363773,
-    "wu_total_n": 0.101675573148
-   },
-   {
-    "chord_froude": 1.6,
-    "code_total_n": 0.124366490286,
-    "code_total_over_wu_total": 1.00508395163,
-    "health": [
-     "wave part: 25600 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
-    ],
+    "code_total_n": 0.122234620152,
+    "code_total_over_wu_total": 0.977063822521,
+    "health": [],
     "k0_speed_ms": 1.58445649988,
     "kappa": 3.90625,
-    "kj_image_drag_n": 0.0384107284102,
-    "kj_image_over_d2_d3": -0.969807758958,
-    "kj_over_d4": 0.526225549616,
-    "kj_over_d4_plus_2_d23": 1.0216910279,
-    "kj_wave_drag_n": 0.085955761876,
+    "kj_image_drag_n": 0.038788452613,
+    "kj_image_over_d2_d3": -0.969826966072,
+    "kj_over_d4": 0.505430299021,
+    "kj_over_d4_plus_2_d23": 0.980464642933,
+    "kj_wave_drag_n": 0.0834461675391,
     "speed_ms": 1.58445649988,
-    "wave_min_speed_ms": 1.56861193488,
-    "wu_d2_d3_n": -0.0396065385696,
-    "wu_d4_n": 0.163343953821,
-    "wu_d4_plus_2_d23_n": 0.0841308766822,
-    "wu_total_n": 0.123737415252
+    "wave_min_speed_ms": null,
+    "wu_d2_d3_n": -0.0399952300461,
+    "wu_d4_n": 0.165099258396,
+    "wu_d4_plus_2_d23_n": 0.0851087983036,
+    "wu_total_n": 0.12510402835
    },
    {
     "chord_froude": 3.2,
-    "code_total_n": 0.309897596015,
-    "code_total_over_wu_total": 0.97978935306,
+    "code_total_n": 0.309898067477,
+    "code_total_over_wu_total": 0.979791139838,
     "health": [],
     "k0_speed_ms": 3.16891299975,
     "kappa": 0.9765625,
-    "kj_image_drag_n": 0.176489291455,
-    "kj_image_over_d2_d3": -0.969829502242,
-    "kj_over_d4": 0.267743143981,
-    "kj_over_d4_plus_2_d23": 0.993284152783,
-    "kj_wave_drag_n": 0.13340830456,
+    "kj_image_drag_n": 0.176489237039,
+    "kj_image_over_d2_d3": -0.969829502186,
+    "kj_over_d4": 0.267744280909,
+    "kj_over_d4_plus_2_d23": 0.993288360386,
+    "kj_wave_drag_n": 0.133408830437,
     "speed_ms": 3.16891299975,
     "wave_min_speed_ms": null,
-    "wu_d2_d3_n": -0.181979709884,
-    "wu_d4_n": 0.498269731865,
-    "wu_d4_plus_2_d23_n": 0.134310312096,
-    "wu_total_n": 0.31629002198
+    "wu_d2_d3_n": -0.181979653786,
+    "wu_d4_n": 0.498269580155,
+    "wu_d4_plus_2_d23_n": 0.134310272583,
+    "wu_total_n": 0.316289926369
    },
    {
     "chord_froude": 6.4,
-    "code_total_n": 0.898685184523,
-    "code_total_over_wu_total": 0.973377382904,
+    "code_total_n": 0.898685629049,
+    "code_total_over_wu_total": 0.973377931809,
     "health": [],
     "k0_speed_ms": 6.3378259995,
     "kappa": 0.244140625,
-    "kj_image_drag_n": 0.762651336561,
-    "kj_image_over_d2_d3": -0.969825143175,
-    "kj_over_d4": 0.0795684689936,
-    "kj_over_d4_plus_2_d23": 0.993784425302,
-    "kj_wave_drag_n": 0.136033847961,
+    "kj_image_drag_n": 0.762651283447,
+    "kj_image_over_d2_d3": -0.969825143169,
+    "kj_over_d4": 0.0795687655973,
+    "kj_over_d4_plus_2_d23": 0.993788127564,
+    "kj_wave_drag_n": 0.136034345602,
     "speed_ms": 6.3378259995,
     "wave_min_speed_ms": null,
-    "wu_d2_d3_n": -0.786380247953,
-    "wu_d4_n": 1.70964516073,
-    "wu_d4_plus_2_d23_n": 0.13688466482,
-    "wu_total_n": 0.923264912773
+    "wu_d2_d3_n": -0.786380193192,
+    "wu_d4_n": 1.709645042,
+    "wu_d4_plus_2_d23_n": 0.136884655621,
+    "wu_total_n": 0.923264848813
    }
   ],
   "self_test": {
@@ -3576,33 +3443,31 @@
    "minus_2_d23": 267.729175701
   },
   "version": {
-   "changed": [
-    "scripts/validate_free_surface.py"
-   ],
-   "commit": "39e1ab4",
-   "date": "2026-12-09 10:59",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12237 MiB",
+   "changed": [],
+   "commit": "818b5bb",
+   "date": "2026-12-09 23:57",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
    "load_average": [
-    0.4873046875,
-    0.49560546875,
-    0.70751953125
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
    ],
    "new": []
   },
-  "wall_s": 15.727326924
+  "wall_s": 14.391463264
  },
  "w4": {
   "coarse": false,
   "part_1": {
-   "band": 0.00368520433132,
+   "band": 0.00368520449897,
    "image": {
-    "difference": 0.00268520433132,
+    "difference": 0.00268520449897,
     "dt_s": 0.005,
     "health": [],
-    "march_lift_n": 535.205264148,
-    "steady_lift_n": 536.646269034,
+    "march_lift_n": 535.205255445,
+    "steady_lift_n": 536.646260397,
     "steps": 237,
-    "tail": 8.15638724806e-08
+    "tail": 8.1563872734e-08
    },
    "pass": true,
    "trim": {
@@ -3617,28 +3482,28 @@
      "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
      "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
      "force_y is 0.297777, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
-     "moment_x is 0.187489, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
-     "moment_z is 0.261884, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+     "moment_x is 0.187496, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is 0.261888, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
     ],
     "height_m": 0.15,
-    "pitch_deg": -2.86725438956,
+    "pitch_deg": -2.86725455974,
     "speed_ms": 6.0
    },
    "wave": {
-    "difference": 0.00266037867245,
+    "difference": 0.00266037809352,
     "dt_s": 0.005,
     "health": [
      "step 0: 2 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
      "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
     ],
-    "march_lift_n": 528.419089038,
-    "steady_lift_n": 529.828633836,
+    "march_lift_n": 528.419058749,
+    "steady_lift_n": 529.828603158,
     "steps": 237,
-    "tail": 7.74414600106e-08
+    "tail": 7.74414254424e-08
    }
   },
   "part_2": {
-   "amplitude_ratio": 1.00043055242,
+   "amplitude_ratio": 1.00043055278,
    "case": {
     "amplitude_c": 0.75,
     "depth_c": 1.0,
@@ -3655,68 +3520,49 @@
     "steps": 202
    },
    "in_step": {
-    "amplitude_n": 1350.17500091,
+    "amplitude_n": 1350.17499222,
     "health": [
-     "step 35: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 36: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 37: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 38: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 39: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 40: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 85: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 86: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 87: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 88: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     "steps 35 to 40: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "steps 85 to 90: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "steps 135 to 140: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "steps 186 to 190: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
     ],
-    "mean_n": 175.509720951,
-    "phase_deg": 3.72897072183
+    "mean_n": 175.50972152,
+    "phase_deg": 3.72897083557
    },
    "iterations": {
     "largest": 7,
     "mean": 5.54455445545
    },
    "lag": {
-    "amplitude_n": 1350.75632202,
+    "amplitude_n": 1350.75631382,
     "health": [
-     "step 35: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 36: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 37: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 38: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 39: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 40: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 85: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 86: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 87: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 88: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     "steps 35 to 40: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "steps 85 to 90: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "steps 135 to 140: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "steps 186 to 190: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
     ],
-    "mean_n": 176.002493673,
-    "phase_deg": 3.81978817411
+    "mean_n": 176.002494841,
+    "phase_deg": 3.81978839393
    },
-   "largest_difference_over_range": 0.00099742599331,
-   "phase_lag_deg": 0.0908174522708
+   "largest_difference_over_range": 0.000997429238179,
+   "phase_lag_deg": 0.090817558366
   },
   "version": {
-   "changed": [
-    "docs/validation/lift.json",
-    "docs/validation/lift.md",
-    "scripts/validate_lift.py",
-    "tests/data/crafts/wadlin_ar10.py",
-    "tests/validation/test_lift_record.py"
-   ],
-   "commit": "5ca56b9",
-   "date": "2026-12-09 10:07",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "changed": [],
+   "commit": "818b5bb",
+   "date": "2026-12-09 23:57",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
    "load_average": [
-    2.673828125,
-    3.2548828125,
-    2.1123046875
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
    ],
-   "new": [
-    "scripts/validate_free_surface.py",
-    "tests/validation/test_free_surface_record.py"
-   ]
+   "new": []
   },
-  "wall_s": 1308.97440547
+  "wall_s": 1390.27399169
  },
  "w5": {
   "band": 0.01,
@@ -3725,16 +3571,16 @@
    "kitefoil": {
     "foils": {
      "front_wing": {
-      "fn_c_at_p4": 2.57260805208,
+      "fn_c_at_p4": 1.71507203472,
       "mean_chord_m": 0.0932301188676
      },
      "stabiliser": {
-      "fn_c_at_p4": 3.20056101347,
+      "fn_c_at_p4": 2.13370734231,
       "mean_chord_m": 0.0602353260817
      }
     },
-    "lowest_fn_c": 2.57260805208,
-    "p4_speed_ms": 2.45986957746,
+    "lowest_fn_c": 1.71507203472,
+    "p4_speed_ms": 1.63991305164,
     "speed_range_ms": [
      3.0,
      5.0
@@ -3743,20 +3589,20 @@
    "minipoc": {
     "foils": {
      "elevator_port": {
-      "fn_c_at_p4": 4.25268964354,
+      "fn_c_at_p4": 2.83512642902,
       "mean_chord_m": 0.0507451399701
      },
      "elevator_stbd": {
-      "fn_c_at_p4": 4.25268964354,
+      "fn_c_at_p4": 2.83512642902,
       "mean_chord_m": 0.0507451399701
      },
      "front_foil": {
-      "fn_c_at_p4": 2.94299783165,
+      "fn_c_at_p4": 1.96199855443,
       "mean_chord_m": 0.10596
      }
     },
-    "lowest_fn_c": 2.94299783165,
-    "p4_speed_ms": 3.0,
+    "lowest_fn_c": 1.96199855443,
+    "p4_speed_ms": 2.0,
     "speed_range_ms": [
      4.5,
      8.0
@@ -3765,12 +3611,12 @@
    "poc": {
     "foils": {
      "front_foil": {
-      "fn_c_at_p4": 2.6379143639,
+      "fn_c_at_p4": 1.75860957593,
       "mean_chord_m": 0.81036
      }
     },
-    "lowest_fn_c": 2.6379143639,
-    "p4_speed_ms": 7.43635353135,
+    "lowest_fn_c": 1.75860957593,
+    "p4_speed_ms": 4.9575690209,
     "speed_range_ms": [
      2.05777777778,
      18.0055555556
@@ -3788,9 +3634,9 @@
    {
     "b_at_case_speed": 2.13068181818,
     "banded": true,
-    "c_xr": 1.11808455866,
-    "c_zr": 0.914363571091,
-    "c_zr_error": 0.0331791763746,
+    "c_xr": 1.19574434029,
+    "c_zr": 0.896461116459,
+    "c_zr_error": 0.0129504140782,
     "cases": {
      "image": {
       "health": [],
@@ -3798,12 +3644,9 @@
       "x_n": -0.208054338187
      },
      "wave": {
-      "health": [
-       "wave part: the horizontal speed is below wave_min_speed_ms=2.21183 m/s; k0 uses that speed (plan ruling P4)",
-       "wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
-      ],
-      "lift_n": 13.4784462357,
-      "x_n": -0.232622342889
+      "health": [],
+      "lift_n": 13.2145498165,
+      "x_n": -0.248779797361
      }
     },
     "chord_froude": 1.6,
@@ -3811,7 +3654,7 @@
      8,
      16
     ],
-    "outside_table_range": true,
+    "outside_table_range": false,
     "pitch_deg": 3.0,
     "speed_ms": 1.58445649988,
     "walree_c_xr": -1.184,
@@ -3820,9 +3663,9 @@
    {
     "b_at_case_speed": 2.13068181818,
     "banded": false,
-    "c_xr": 1.11211970486,
-    "c_zr": 0.911631443538,
-    "c_zr_error": 0.0300920265964,
+    "c_xr": 1.18084060557,
+    "c_zr": 0.889106980801,
+    "c_zr_error": 0.00464065627245,
     "cases": {
      "image": {
       "health": [],
@@ -3830,12 +3673,9 @@
       "x_n": -0.0523534335118
      },
      "wave": {
-      "health": [
-       "wave part: the horizontal speed is below wave_min_speed_ms=2.21183 m/s; k0 uses that speed (plan ruling P4)",
-       "wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
-      ],
-      "lift_n": 6.7530165592,
-      "x_n": -0.0582232850257
+      "health": [],
+      "lift_n": 6.5861639666,
+      "x_n": -0.0618210601319
      }
     },
     "chord_froude": 1.6,
@@ -3843,7 +3683,7 @@
      8,
      16
     ],
-    "outside_table_range": true,
+    "outside_table_range": false,
     "pitch_deg": 1.5,
     "speed_ms": 1.58445649988,
     "walree_c_xr": -1.184,
@@ -3852,9 +3692,9 @@
    {
     "b_at_case_speed": 2.13068181818,
     "banded": false,
-    "c_xr": 1.13027980303,
-    "c_zr": 0.919926594014,
-    "c_zr_error": 0.0394650779817,
+    "c_xr": 1.22609727278,
+    "c_zr": 0.911374077552,
+    "c_zr_error": 0.0298012175726,
     "cases": {
      "image": {
       "health": [],
@@ -3862,12 +3702,9 @@
       "x_n": -0.8214849772
      },
      "wave": {
-      "health": [
-       "wave part: the horizontal speed is below wave_min_speed_ms=2.21183 m/s; k0 uses that speed (plan ruling P4)",
-       "wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
-      ],
-      "lift_n": 26.8414437081,
-      "x_n": -0.928507878221
+      "health": [],
+      "lift_n": 26.5919000047,
+      "x_n": -1.00722049018
      }
     },
     "chord_froude": 1.6,
@@ -3875,7 +3712,7 @@
      8,
      16
     ],
-    "outside_table_range": true,
+    "outside_table_range": false,
     "pitch_deg": 6.0,
     "speed_ms": 1.58445649988,
     "walree_c_xr": -1.184,
@@ -3884,9 +3721,9 @@
    {
     "b_at_case_speed": 2.13068181818,
     "banded": false,
-    "c_xr": 1.11487969446,
-    "c_zr": 0.915831220492,
-    "c_zr_error": 0.0348375372787,
+    "c_xr": 1.19527837088,
+    "c_zr": 0.896301999197,
+    "c_zr_error": 0.0127706205615,
     "cases": {
      "image": {
       "health": [],
@@ -3894,11 +3731,9 @@
       "x_n": -0.208765874921
      },
      "wave": {
-      "health": [
-       "wave part: the horizontal speed is below wave_min_speed_ms=2.24668 m/s; k0 uses that speed (plan ruling P4)"
-      ],
-      "lift_n": 13.5280934264,
-      "x_n": -0.232748834846
+      "health": [],
+      "lift_n": 13.2396198253,
+      "x_n": -0.249533334871
      }
     },
     "chord_froude": 1.6,
@@ -3906,50 +3741,18 @@
      12,
      32
     ],
-    "outside_table_range": true,
+    "outside_table_range": false,
     "pitch_deg": 3.0,
     "speed_ms": 1.58445649988,
     "walree_c_xr": -1.184,
     "walree_c_zr": 0.885
    },
    {
-    "b_at_case_speed": 2.13068181818,
-    "banded": false,
-    "c_xr": 1.197241567,
-    "c_zr": 0.8912339014,
-    "c_zr_error": 0.00704395638446,
-    "cases": {
-     "image": {
-      "health": [],
-      "lift_n": 14.7407953049,
-      "x_n": -0.208054338187
-     },
-     "wave": {
-      "health": [
-       "wave part: 25600 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
-      ],
-      "lift_n": 13.1374965093,
-      "x_n": -0.249091301873
-     }
-    },
-    "chord_froude": 1.6,
-    "mesh": [
-     8,
-     16
-    ],
-    "outside_table_range": true,
-    "pitch_deg": 3.0,
-    "speed_ms": 1.58445649988,
-    "walree_c_xr": -1.184,
-    "walree_c_zr": 0.885,
-    "wave_min_speed_ms": 1.56861193488
-   },
-   {
     "b_at_case_speed": 0.532670454545,
     "banded": true,
-    "c_xr": 1.0638393491,
-    "c_zr": 0.950575778211,
-    "c_zr_error": -0.00671287543283,
+    "c_xr": 1.06383972997,
+    "c_zr": 0.950575635609,
+    "c_zr_error": -0.00671302444177,
     "cases": {
      "image": {
       "health": [],
@@ -3958,8 +3761,8 @@
      },
      "wave": {
       "health": [],
-      "lift_n": 56.0489718737,
-      "x_n": -0.885345566861
+      "lift_n": 56.0489634654,
+      "x_n": -0.885345883825
      }
     },
     "chord_froude": 3.2,
@@ -3976,9 +3779,9 @@
    {
     "b_at_case_speed": 0.532670454545,
     "banded": false,
-    "c_xr": 1.06181130345,
-    "c_zr": 0.949842697348,
-    "c_zr_error": -0.00747889514308,
+    "c_xr": 1.06181167521,
+    "c_zr": 0.949842526107,
+    "c_zr_error": -0.0074790740785,
     "cases": {
      "image": {
       "health": [],
@@ -3987,8 +3790,8 @@
      },
      "wave": {
       "health": [],
-      "lift_n": 28.1442835667,
-      "x_n": -0.222357869908
+      "lift_n": 28.1442784928,
+      "x_n": -0.22235794776
      }
     },
     "chord_froude": 3.2,
@@ -4005,9 +3808,9 @@
    {
     "b_at_case_speed": 0.532670454545,
     "banded": false,
-    "c_xr": 1.06803116858,
-    "c_zr": 0.952103257469,
-    "c_zr_error": -0.00511676335544,
+    "c_xr": 1.06803159168,
+    "c_zr": 0.952103234728,
+    "c_zr_error": -0.00511678711826,
     "cases": {
      "image": {
       "health": [],
@@ -4016,8 +3819,8 @@
      },
      "wave": {
       "health": [],
-      "lift_n": 111.12115317,
-      "x_n": -3.50948624068
+      "lift_n": 111.121150516,
+      "x_n": -3.50948763097
      }
     },
     "chord_froude": 3.2,
@@ -4034,9 +3837,9 @@
    {
     "b_at_case_speed": 0.532670454545,
     "banded": false,
-    "c_xr": 1.06365751283,
-    "c_zr": 0.950493421834,
-    "c_zr_error": -0.00679893225284,
+    "c_xr": 1.06365787543,
+    "c_zr": 0.950493225239,
+    "c_zr_error": -0.00679913768104,
     "cases": {
      "image": {
       "health": [],
@@ -4045,8 +3848,8 @@
      },
      "wave": {
       "health": [],
-      "lift_n": 56.1604082677,
-      "x_n": -0.888221565134
+      "lift_n": 56.1603966518,
+      "x_n": -0.888221867927
      }
     },
     "chord_froude": 3.2,
@@ -4063,9 +3866,9 @@
    {
     "b_at_case_speed": 0.133167613636,
     "banded": true,
-    "c_xr": 1.01594706544,
-    "c_zr": 0.987289342726,
-    "c_zr_error": -0.00374435648246,
+    "c_xr": 1.01594715227,
+    "c_zr": 0.987289308553,
+    "c_zr_error": -0.00374439096526,
     "cases": {
      "image": {
       "health": [],
@@ -4074,8 +3877,8 @@
      },
      "wave": {
       "health": [],
-      "lift_n": 232.854881726,
-      "x_n": -3.38195510934
+      "lift_n": 232.854873666,
+      "x_n": -3.38195539838
      }
     },
     "chord_froude": 6.4,
@@ -4092,9 +3895,9 @@
    {
     "b_at_case_speed": 0.133167613636,
     "banded": false,
-    "c_xr": 1.0156728374,
-    "c_zr": 0.987286603611,
-    "c_zr_error": -0.00374712047349,
+    "c_xr": 1.01567291963,
+    "c_zr": 0.987286562407,
+    "c_zr_error": -0.00374716205122,
     "cases": {
      "image": {
       "health": [],
@@ -4103,8 +3906,8 @@
      },
      "wave": {
       "health": [],
-      "lift_n": 117.015056119,
-      "x_n": -0.850783365803
+      "lift_n": 117.015051236,
+      "x_n": -0.85078343468
      }
     },
     "chord_froude": 6.4,
@@ -4121,9 +3924,9 @@
    {
     "b_at_case_speed": 0.133167613636,
     "banded": false,
-    "c_xr": 1.01653022306,
-    "c_zr": 0.987313499725,
-    "c_zr_error": -0.00371998009596,
+    "c_xr": 1.0165303191,
+    "c_zr": 0.98731348958,
+    "c_zr_error": -0.00371999033295,
     "cases": {
      "image": {
       "health": [],
@@ -4132,8 +3935,8 @@
      },
      "wave": {
       "health": [],
-      "lift_n": 460.922337023,
-      "x_n": -13.3610289138
+      "lift_n": 460.922332286,
+      "x_n": -13.3610301762
      }
     },
     "chord_froude": 6.4,
@@ -4150,9 +3953,9 @@
    {
     "b_at_case_speed": 0.133167613636,
     "banded": false,
-    "c_xr": 1.01590191678,
-    "c_zr": 0.987267823552,
-    "c_zr_error": -0.00376607108765,
+    "c_xr": 1.01590200945,
+    "c_zr": 0.987267801604,
+    "c_zr_error": -0.00376609323493,
     "cases": {
      "image": {
       "health": [],
@@ -4161,8 +3964,8 @@
      },
      "wave": {
       "health": [],
-      "lift_n": 233.332973239,
-      "x_n": -3.39337043986
+      "lift_n": 233.332968052,
+      "x_n": -3.39337074939
      }
     },
     "chord_froude": 6.4,
@@ -4188,26 +3991,24 @@
    "where": "Section 5.2 'The significance of the Green's function G^f terms', Table 5.2 and eq. (5.5); corpus markdown corpus/hydrodynamics/free-surface/walree1999/walree1999.md lines 3900 to 3913 (marine-alexandria). Table 5.3 and eq. (5.6): lines 3917 to 3933."
   },
   "table_range": {
-   "b_max": 1.12983504278,
+   "b_max": 2.54212884625,
    "dy_max_over_c": 5.45454545455,
-   "fn_c_lowest_inside": 2.19721098847,
+   "fn_c_lowest_inside": 1.46480732565,
    "note": "b = (dy/c) / Fn_c^2: the same at any model scale (scale-free)"
   },
   "version": {
-   "changed": [
-    "scripts/validate_free_surface.py"
-   ],
-   "commit": "39e1ab4",
-   "date": "2026-12-09 10:59",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12237 MiB",
+   "changed": [],
+   "commit": "818b5bb",
+   "date": "2026-12-09 23:57",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
    "load_average": [
-    0.4873046875,
-    0.49560546875,
-    0.70751953125
+    0.6357421875,
+    3.0654296875,
+    11.5400390625
    ],
    "new": []
   },
-  "wall_s": 80.273283757,
-  "worst_c_zr_error": 0.0331791763746
+  "wall_s": 80.580096399,
+  "worst_c_zr_error": 0.0129504140782
  }
 }

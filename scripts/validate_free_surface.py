@@ -68,14 +68,17 @@ S1_GATE_MS = 4.0
 S1_RULING = ("Owner ruling 2026-12-09 'Recover time, keep results': the wave part stays as built; "
              "S1/S2 is recorded as MISSED; 'wave + factors <= 4 ms' is the target of the kernel "
              "split and fusion work after stage 5.")
-W5_RULING = ("Task 12 fix round 1 (controller ruling): W5 at Fn_c 1.6 is outside the range of the "
-             "wave table at any model scale: b = k0 dy = (dy/c) / Fn_c^2 = 2.13 against b_max "
-             "1.13 (dy/c 5.45 between the strip points; the AR 6 wing is inside only from Fn_c "
-             "2.20). The build clamps k0 at the P4 speed (C_Zr 0.9144 against 0.885, +3.32 %, "
-             "band 1 %); with no clamp the reads are held at the end of the b axis (+0.70 %, "
-             "25 600 clamped reads). Fn_c 1.6 is below the Fn_c of the project crafts at their "
-             "P4 speeds (kitefoil 2.57, POC 2.64, MiniPOC 2.94). FULL_GRID is not widened: the "
-             "owner decides.")
+W5_RULING = ("Stage 5 decisions task 4 (controller ruling; the band and the pitch are not "
+             "changed): on the widened table (key df5ad1921a02, b_max 2.54) W5 at Fn_c 1.6 is "
+             "inside the table (b 2.13; no clamped read, no P4 clamp) and misses the band: C_Zr "
+             "0.8965 against 0.885 (+1.30 %, band 1 %). Not the mesh: 12x32 gives +1.28 %. "
+             "Measured cause: at this Fn_c C_Zr grows linearly with the incidence (the pitch of "
+             "the pose): +0.46 % at 1.5 deg, +1.30 % at 3, +2.98 % at 6 (record rows), and in a "
+             "probe -0.22 % at 0.25 deg, -0.09 % at 0.5, +0.19 % at 1.0 (about 0.0049 per deg; "
+             "the line gives 0.882, -0.36 %, at 0 deg). At Fn_c 3.2 and 6.4 the pitch changes "
+             "C_Zr by 0.24 % and 0.003 % only. walree1999 does not give the incidence of Table "
+             "5.2 and W5_PITCH_DEG (3 deg) has no source. Before: outside the table, +3.32 % "
+             "with the P4 clamp (task 12). The owner decides the incidence of the check.")
 M1_RULING = ("Task 12 fix round 1 (controller ruling): M1 AR 4 at 15 fps misses the 3 % band "
              "(1.09 c: 0.8920 against 0.9237, -3.43 %; 2.09 c: 0.9658 against 0.9989, -3.32 %). "
              "The tank no. 2 is 6.0 ft deep: sqrt(g h) = 13.9 fps, so the depth Froude number "
@@ -1501,6 +1504,7 @@ def _w5_section(w5: dict[str, Any]) -> list[str]:
                      "walree C_Xr", "b at U", "band"], [_w5_row(r) for r in w5["rows"]]),
             (f"Worst banded C_Zr error {100 * w5['worst_c_zr_error']:.2f} %: "
              f"{'PASS' if w5['pass'] else 'FAIL'}."), "",
+            *([] if w5["pass"] else [f"Ruling (a strict expected failure): {W5_RULING}", ""]),
             *_w5_range_lines(w5), "",
             "Health lines: " + ("; ".join(lines) if lines else "none") + ".", ""]
 

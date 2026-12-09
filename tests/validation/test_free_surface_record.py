@@ -5,10 +5,11 @@ The bands (the global constraints of the stage 5 plan): W5, 1 % on C_Zr (walree1
 M1, 3 % on the slope ratio at h/c >= 1 (wadlin1955 Fig. 15(e)); W4 part 1, the settled
 difference of "image" plus 1e-3; S1, 4 ms (the owner ruling of 2026-12-09 keeps the miss: a
 strict expected failure). The other checks are records: the test checks that they are finite.
-A band that fails is a strict expected failure with the ruling of the controller (task 12 fix
-round 1: W5 at Fn_c 1.6, `W5_RULING`; M1 at 15 fps, `M1_RULING`): the band is not changed, and
-a later run that passes makes the tier fail, so the record is read again. `scripts/validate_free_surface.py`
-makes the file and the page `docs/validation/free_surface.md`.
+A band that fails is a strict expected failure with the ruling of the controller (W5 at Fn_c
+1.6, stage 5 decisions task 4, `W5_RULING`; M1 at 15 fps, task 12 fix round 1, `M1_RULING`):
+the band is not changed, and a later run that passes makes the tier fail, so the record is read
+again. `scripts/validate_free_surface.py` makes the file and the page
+`docs/validation/free_surface.md`.
 """
 
 import json
