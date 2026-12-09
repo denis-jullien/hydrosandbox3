@@ -226,3 +226,46 @@ def test_a_flight_step_has_the_strut_drag(monkeypatch: pytest.MonkeyPatch) -> No
         np.testing.assert_allclose(found.loads.of(part).viscous_wrench_body
                                    - without.loads.of(part).viscous_wrench_body, row, rtol=0,
                                    atol=1e-9 * np.abs(row).max())
+
+
+def test_a_prescribed_march_has_the_strut_drag_of_each_step(
+        reference: TrimSetup, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A prescribed march with "image" and the section tables (reference engine, 3 steps at
+    0.4 m/s level, the pose of the captive cases): the result less the result with
+    `strut_loads` zeroed is the wrench of `strut_loads` at the pose of each step
+    (`march_poses`), on each strut. The chord Froude number of the front strut is 0.40, so each
+    step has the health line once, with the count of the steps."""
+    from hydrosandbox.sim.simulator import march_poses
+
+    boat = reference
+    pose = {hs.flight.height: HEIGHT_M, hs.flight.pitch: PITCH}
+    steps = 3
+    case = hs.Prescribed(_level(0.4, PITCH), duration_s=steps * boat.sim.solve.dt_s, pose=pose)
+    found = boat.sim.prescribed(case)
+    real = appendages_module.strut_loads
+
+    def no_term(*args, **kwargs) -> StrutLoads:
+        made = real(*args, **kwargs)
+        return StrutLoads(np.zeros_like(made.wrench), np.zeros(6), ())
+
+    monkeypatch.setattr(simulator_module, "strut_loads", no_term)
+    without = boat.sim.prescribed(case)
+    monkeypatch.undo()
+    assert found.time_s is not None
+    count = len(found.time_s)
+    nu = np.tile([0.4 * math.cos(PITCH), 0.0, 0.4 * math.sin(PITCH), 0.0, 0.0, 0.0], (count, 1))
+    poses = march_poses(case, nu, boat.sim.solve.dt_s)
+    items = _items(boat)
+    joints = {signal: 0.0 for signal in boat.sim._layout.joint_signals}  # pyright: ignore[reportPrivateUsage]
+    for k in range(count):
+        term = real(items, boat.sim._layout.frames, nu[k], joints, RHO, poses[k])  # pyright: ignore[reportPrivateUsage]
+        assert term.total[0] < 0.0
+        for item, row in zip(items, term.wrench, strict=True):
+            part = boat.craft.part(item.part.name)
+            np.testing.assert_allclose(
+                np.asarray(found.loads.of(part).viscous_wrench_body)[k]
+                - np.asarray(without.loads.of(part).viscous_wrench_body)[k], row, rtol=0,
+                atol=1e-9 * np.abs(term.wrench).max())
+    lines = [line for line in found.health if line.startswith("strut front_strut:")]
+    assert len(lines) == 1 and f"(in {count} of the {count} steps" in lines[0], found.health
+    print(f"{count} steps; {lines[0][-48:]}")
