@@ -1,0 +1,216 @@
+"""Height and attitude in captive cases, the trim and the free flight (free-surface design 5.1
+and 6; stage 5 plan task 3, rulings P5 and P6, decision D3).
+
+The tests run the reference engine (the Warp engine gets the pose in plan task 4) on a coarse
+mesh of the reference boat, so that a trim costs about 5 s: two chordwise rings and four strips
+on each part, `dt_s` 0.015 s, a wake of 2 m, no free wake and a wide step-ratio gate. The values
+of this mesh are not checked against a band: the tests check the plumbing of the pose, not the
+physics of the image (`tests/solver/reference/test_image.py`, `test_cut.py`).
+
+The foils of the boat are about 0.45 m below the body origin, so a height of the body origin
+of 0.45 m or more puts them above calm water. The heights here are 0.30 m and 0.35 m (front
+foil 0.15 m and 0.10 m deep, about 1.0 and 0.7 of its chord: above the 0.25 chord of
+`SHALLOW_PART`). The unbounded-water cases (`free_surface="none"`) of the earlier tests stay
+in `tests/case/test_cases.py` and `tests/sim/test_trim.py` (ruling F2 of the plan).
+"""
+
+import dataclasses
+import math
+from typing import Any
+
+import numpy as np
+import pytest
+from trim_craft import TrimSetup, boat_craft
+
+import hydrosandbox as hs
+from hydrosandbox.sim.simulator import POSE_NO_EFFECT
+from hydrosandbox.solver.surface import Pose, pose_from
+
+HIGH_M, LOW_M = 0.35, 0.30
+"""The two heights of the body origin above calm water of the trims (module docstring)."""
+
+PITCH = 0.05
+
+
+def _solve(free_surface: str) -> hs.Solve:
+    """The coarse solve of the boat (module docstring) with `free_surface`."""
+    one = hs.PartMesh(chordwise=2, least_strips=4, max_ring_aspect=20.0)
+    parts: dict[str, hs.PartMesh] = dict.fromkeys(
+        ("front_foil", "front_strut", "elevator", "rudder"), one)
+    return hs.Solve(dt_s=0.015, reference_speed_ms=6.0, speed_range_ms=(5.0, 7.0), parts=parts,
+                    wake_length_m=2.0, free_wake_m=None, step_ratio_limits=(0.2, 5.0),
+                    free_surface=free_surface)  # type: ignore[arg-type]
+
+
+@pytest.fixture(scope="module")
+def image() -> TrimSetup:
+    return boat_craft(engine="reference", settings=_solve("image"))
+
+
+@pytest.fixture(scope="module")
+def unbounded() -> TrimSetup:
+    return boat_craft(engine="reference", settings=_solve("none"))
+
+
+def _trim(boat: TrimSetup, height_m: float) -> hs.Trim:
+    problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
+    return problem.solve({**boat.pins, hs.flight.height: height_m})
+
+
+@pytest.fixture(scope="module")
+def trim_high(image: TrimSetup) -> hs.Trim:
+    return _trim(image, HIGH_M)
+
+
+@pytest.fixture(scope="module")
+def trim_low(image: TrimSetup) -> hs.Trim:
+    return _trim(image, LOW_M)
+
+
+def _level(speed_ms: float, pitch: float) -> dict[hs.Quantity, float]:
+    """The level body velocities at `pitch` (no roll, no sway): `U cos(pitch)`, `U sin(pitch)`."""
+    return {hs.flight.surge: speed_ms * math.cos(pitch), hs.flight.heave: speed_ms * math.sin(pitch)}
+
+
+def _force(result: hs.Result) -> np.ndarray:
+    return np.asarray(result.total_wrench_body)
+
+
+# 1. The captive case (D3, P5)
+
+
+def test_captive_with_vertical_earth_velocity_is_refused(image: TrimSetup) -> None:
+    case = hs.Captive({hs.flight.surge: 6.0}, pose={hs.flight.height: 0.5, hs.flight.pitch: PITCH})
+    with pytest.raises(hs.InvalidDefinition, match=r"heave = .*sin\(pitch\)") as error:
+        image.sim.captive(case)
+    message = str(error.value)
+    assert "pitch" in message and "test_free_surface_cases.py" in message  # the declaration site
+    w_e = -6.0 * math.sin(PITCH)  # down . nu: the nose-up pitch makes the surge climb
+    assert error.value.data["w_e"] == pytest.approx(w_e, rel=1e-12)
+    assert f"{6.0 * math.sin(PITCH):.6g}" in message  # the level heave to give
+
+
+def test_level_captive_with_pitch_runs(image: TrimSetup) -> None:
+    pose = {hs.flight.height: LOW_M, hs.flight.pitch: PITCH}
+    result = image.sim.captive(hs.Captive(_level(6.0, PITCH), pose=pose))
+    force = _force(result)
+    assert np.all(np.isfinite(force)) and force[2] < 0.0  # lift is up: -z
+    assert POSE_NO_EFFECT not in result.health
+    higher = image.sim.captive(hs.Captive(_level(6.0, PITCH), pose={**pose, hs.flight.height: HIGH_M}))
+    assert not np.array_equal(force, _force(higher))  # the height moves the loads
+
+
+def test_captive_without_height_is_refused_with_the_field_name(image: TrimSetup) -> None:
+    for pose in (None, {hs.flight.pitch: 0.0}):
+        with pytest.raises(hs.InvalidDefinition, match="flight.height") as error:
+            image.sim.captive(hs.Captive({hs.flight.surge: 6.0}, pose=pose))
+        assert error.value.data["field"] == "pose"
+    with pytest.raises(hs.InvalidDefinition, match="flight.height"):
+        image.sim.captive({hs.flight.surge: 6.0})  # a mapping is a case with no pose
+
+
+def test_pose_with_none_has_no_effect_and_says_so(unbounded: TrimSetup) -> None:
+    motion = _level(6.0, PITCH)
+    plain = unbounded.sim.captive(hs.Captive(motion))
+    posed = unbounded.sim.captive(hs.Captive(motion, pose={hs.flight.height: LOW_M,
+                                                           hs.flight.pitch: PITCH}))
+    assert np.array_equal(_force(plain), _force(posed))
+    assert POSE_NO_EFFECT in posed.health and POSE_NO_EFFECT not in plain.health
+    # With "none" a vertical velocity is the old form: no D3 refusal.
+    unbounded.sim.captive(hs.Captive({hs.flight.surge: 6.0, hs.flight.heave: 0.3},
+                                     pose={hs.flight.height: LOW_M}))
+
+
+def test_pose_key_in_motion_names_pose_keyword() -> None:
+    with pytest.raises(hs.InvalidDefinition, match="pose=") as error:
+        hs.Captive({hs.flight.surge: 6.0, hs.flight.height: 0.3})
+    assert error.value.data["keys"] == ["height"]
+    with pytest.raises(hs.InvalidDefinition, match="not pose keys"):
+        hs.Captive({hs.flight.surge: 6.0}, pose={hs.flight.heave: 0.3})
+    with pytest.raises(hs.LooksLikeDegrees):
+        hs.Captive({hs.flight.surge: 6.0}, pose={hs.flight.height: 0.3, hs.flight.pitch: 3.0})
+
+
+def test_a_pose_is_in_the_document_and_the_identity_of_a_case() -> None:
+    motion = {hs.flight.surge: 6.0}
+    posed = hs.Captive(motion, pose={hs.flight.pitch: PITCH, hs.flight.height: LOW_M})
+    assert [key for key, _ in posed.pose] == [hs.flight.height, hs.flight.pitch]  # stored order
+    again = hs.from_document(hs.to_document(posed))
+    assert again == posed
+    assert hs.identity(hs.to_document(again)) == hs.identity(hs.to_document(posed))
+    plain = hs.to_document(hs.Captive(motion))
+    assert "pose" not in plain  # a case with no pose keeps the document of before
+    assert hs.identity(plain) != hs.identity(hs.to_document(posed))
+
+
+def test_a_prescribed_case_with_a_free_surface_is_refused(image: TrimSetup) -> None:
+    with pytest.raises(hs.InvalidDefinition, match="free_surface") as error:
+        image.sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.03))
+    assert error.value.data["field"] == "free_surface"
+
+
+# 2. The trim (the height is a pin with an effect)
+
+
+def test_trim_height_has_an_effect(trim_low: hs.Trim, trim_high: hs.Trim) -> None:
+    assert trim_low[hs.flight.pitch] != pytest.approx(trim_high[hs.flight.pitch], abs=1e-4)
+    for trim, height in ((trim_low, LOW_M), (trim_high, HIGH_M)):
+        assert trim.role(hs.flight.height) == "pinned" and trim[hs.flight.height] == height
+        assert not any("no effect" in line for line in trim.health)
+
+
+def test_trim_without_height_is_refused(image: TrimSetup) -> None:
+    problem = image.sim.trim_problem(motion=hs.STRAIGHT)
+    with pytest.raises(hs.InvalidDefinition, match="flight.height") as error:
+        problem.solve(image.pins)
+    assert error.value.data["keys"] == ["height"]
+
+
+# 3. The free flight
+
+
+class _Poses:
+    """The seam of an engine that keeps the pose of each `start` and passes the step on."""
+
+    def __init__(self, engine: Any) -> None:
+        self._engine, self.poses = engine, []
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._engine, name)
+
+    def start(self, state: Any, nu: Any, angles: Any, *, pose: Pose | None = None) -> Any:
+        self.poses.append(pose)
+        return self._engine.start(state, nu, angles, pose=pose)
+
+
+def test_state_starts_at_the_trim_height(image: TrimSetup, trim_high: hs.Trim) -> None:
+    sim = image.sim
+    state = sim.state(trim_high)
+    assert state[hs.flight.height] == pytest.approx(HIGH_M, abs=1e-12)
+    assert state.position_m[2] == -HIGH_M
+    # Each flow step runs at the pose of the state before the update (design 5.1).
+    context = state._context  # pyright: ignore[reportPrivateUsage]
+    spy = _Poses(context.engine)
+    state._context = dataclasses.replace(context, engine=spy)  # pyright: ignore[reportPrivateUsage]
+    command, push = sim.command(trim_high), sim.thrust_of(trim_high)
+    state[hs.flight.heave] = trim_high.nu[2] + 0.05  # a kick: the craft moves down
+    before = []
+    for _ in range(3):
+        before.append(pose_from(state.position_m, state.attitude))
+        assert sim.advance(state, command, outside=push).stepped
+    assert len(spy.poses) == 3
+    for made, expected in zip(spy.poses, before, strict=True):
+        assert made.z0_m == expected.z0_m and np.array_equal(made.down, expected.down)
+    assert state[hs.flight.height] < HIGH_M  # the kick moved the body origin down
+
+
+def test_state_of_a_none_trim_stays_at_the_origin(unbounded: TrimSetup) -> None:
+    """With "none" the height pin has no effect: the state starts at the origin of NED and has
+    no height (`tests/sim/test_state.py`)."""
+    problem = unbounded.sim.trim_problem(motion=hs.STRAIGHT)
+    trim = problem.solve({**unbounded.pins, hs.flight.height: LOW_M})
+    assert trim.role(hs.flight.height) == "no effect"
+    state = unbounded.sim.state(trim)
+    assert np.array_equal(state.position_m, np.zeros(3))
+    with pytest.raises(hs.UnknownKeys, match="height"):
+        state[hs.flight.height]

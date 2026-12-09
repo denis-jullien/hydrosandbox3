@@ -229,6 +229,9 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
     speed_entries = _speed_entries(problem)
     angle_step = math.radians(STEP_DEG)
     steps = velocity_steps(trim.nu, context.span_m)
+    # Each march is at the pose of the trim (free-surface design 5.1; None with
+    # `free_surface` "none"). The pose columns come with stage 5 plan task 6.
+    pose = problem.pose(trim.values)
     # (the column, the index of its place in `nu` or None, the step h)
     flow: list[tuple[Handle, int | None, float]] = [
         (column, place, float(steps[place])) for place, column in enumerate(VELOCITIES)
@@ -259,7 +262,8 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
                             angles[thing.angle] += sign * size
                     held.append(_statics(trim, angles))
                 try:
-                    settled = settle(problem, engine.copy_state(flow_state_of(trim)), nu, angles)
+                    settled = settle(problem, engine.copy_state(flow_state_of(trim)), nu, angles,
+                                     pose)
                 except TrimFailed as error:
                     raise TrimFailed(
                         f"linearize: the march of the column {column} ({sign:+.0f} step, size "

@@ -1,18 +1,20 @@
 """`hs.build` and the simulator: a craft, its mesh and its solve settings that run cases.
 
-The simulator runs in unbounded water. With no section tables and no open-water record it has no
+The simulator runs in unbounded water with `Solve.free_surface` `"none"`. With a free surface
+(free-surface design, stage 5) each solve and each step runs at a pose against calm water: a captive
+case gives it with `Captive.pose` (`case_pose`), the trim pins `flight.height`, and a state starts
+at that height and steps at its own pose. With no section tables and no open-water record it has no
 viscous effect and no thrust (stage 2). With the section tables of the solve (design 19.36) the
 results have the section drag, the junction drag and the pod drag; with an open-water record the
-trim, `linearize` and `advance` have the thrust of the propellers (a captive and a prescribed
-result have no propeller term). The build lines say the setting and the limits that apply:
-`viscous_line`, `propulsion.carried_notes`, the notes of the tables and of the junctions. There
-are two engines (design 19.27,
-decision 1; `hydrosandbox.sim.engines`): `"warp"`, the default, the GPU engine in fp32 on a CUDA
-device (`hydrosandbox.solver.device`), and `"reference"`, the fp64 NumPy reference on the host
-(`hydrosandbox.solver.reference`), the test oracle. Each result gives its engine in
+trim, `linearize` and `advance` have the thrust of the propellers (a captive and a prescribed result
+have no propeller term). The build lines say the setting and the limits that apply: `viscous_line`,
+`propulsion.carried_notes`, the notes of the tables and of the junctions. There are two engines
+(design 19.27, decision 1; `hydrosandbox.sim.engines`): `"warp"`, the default, the GPU engine in
+fp32 on a CUDA device (`hydrosandbox.solver.device`), and `"reference"`, the fp64 NumPy reference on
+the host (`hydrosandbox.solver.reference`), the test oracle. Each result gives its engine in
 `made_by["engine"]` (`ENGINES`) and its platform in `made_by["platform"]` (`engines.platform_of`:
-the numpy version, or the GPU, the driver and the Warp version). The text below is the model of
-the two engines; the GPU engine is its fp32 twin, within the bands of design 19.27.
+the numpy version, or the GPU, the driver and the Warp version). The text below is the model of the
+two engines; the GPU engine is its fp32 twin, within the bands of design 19.27.
 
 - `captive`: one steady solve (`katz1991` §12.3) with a straight wake along the onset flow at
   the body origin, of 100 times the largest span of the lattice of a lifting part
@@ -102,6 +104,7 @@ from hydrosandbox.case.result import (
 from hydrosandbox.definition.craft import Craft, command_map_of, frame_tree_of
 from hydrosandbox.definition.parts import Pod, Propeller
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
+from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.mesh import Mesh, check_shape
@@ -139,7 +142,7 @@ from hydrosandbox.solver.reference.step import (
     straight_step_wake,
 )
 from hydrosandbox.solver.reference.wake import StepWake
-from hydrosandbox.solver.surface import Pose
+from hydrosandbox.solver.surface import Pose, pose_of
 from hydrosandbox.solver.table_jobs import kept_solve
 from hydrosandbox.store import Store
 from hydrosandbox.units import angle_rad
@@ -174,6 +177,76 @@ the text of the fault of a step (`reference.step.step`). The loads are then not 
 ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
 """The health line of a captive case with a rotation rate: the straight wake does not model a
 steady turn."""
+
+POSE_NO_EFFECT = "height and attitude have no effect with free_surface='none'"
+"""The health line of a captive case with a pose on a simulator with `free_surface="none"`
+(plan ruling P5): in unbounded water the pose does not change a load."""
+
+PRESCRIBED_POSE_NOT_BUILT = (
+    'free_surface="{value}" in a prescribed case is not built yet (stage 5 plan task 6: the '
+    'start pose of a march)')
+"""The refusal text of `Simulator.prescribed` with a free surface (stage 5 plan, tasks 3 to 5:
+a prescribed case takes its start pose with task 6). The trim, `advance` and a captive case take
+the pose from task 3."""
+
+VERTICAL_BAND = 1e-9
+"""The largest vertical velocity in the earth frame `|w_e|` of a public captive case with a free
+surface, as a fraction of its speed `U` (decision D3, plan ruling P6). It is a round-off band of
+the level values `U cos(pitch)` and `U sin(pitch)`, not physics (no source)."""
+
+
+def case_pose(solve: Solve, case: Captive, nu: NDArray[np.float64]
+              ) -> tuple[Pose | None, tuple[str, ...]]:
+    """The pose of the captive case `case` at the body velocities `nu` (6,), and its health
+    lines (free-surface design 5.1 and 6; plan rulings P5 and P6).
+
+    - `solve.free_surface` `"none"`: no pose (None). A case with a pose gets `POSE_NO_EFFECT`.
+    - Else the case needs `flight.height` in its pose (else `InvalidDefinition` with the field
+      `pose`). The pose is `pose_of(height, roll, pitch)`, a roll or a pitch not given is 0.
+      Decision D3: the case is refused (`InvalidDefinition`, field `heave`) when the vertical
+      velocity of the body origin in the earth frame `w_e = down . nu[:3]` is above
+      `VERTICAL_BAND` times the speed `U = |nu[:3]|`. `down` is the last row of the rotation
+      from body axes to NED (`pose_of`), so `w_e` is the NED z of `R nu[:3]`. A craft that moves
+      up or down through a fixed plane is not a steady case, and its straight wake can cross the
+      plane. The text gives the level values for no roll and no sway: `surge = U cos(pitch)`,
+      `heave = U sin(pitch)`.
+
+    Only `Simulator.captive` calls it: the internal steady solves of the trim and of
+    `linearize` are not refused (plan ruling P6)."""
+    pose_values = dict(case.pose)
+    if solve.free_surface == "none":
+        return None, ((POSE_NO_EFFECT,) if pose_values else ())
+    if flight.height not in pose_values:
+        raise refused(
+            "captive",
+            f"free_surface={solve.free_surface!r} needs the height of the body origin above "
+            "calm water: give pose={hs.flight.height: <m>, hs.flight.pitch: <rad>} to the "
+            "Captive case (hs.flight.height is positive up)",
+            case.declared_at,
+            field="pose",
+            keys=[str(flight.height)],
+        )
+    pitch = pose_values.get(flight.pitch, 0.0)
+    pose = pose_of(pose_values[flight.height], pose_values.get(flight.roll, 0.0), pitch)
+    speed = float(np.linalg.norm(nu[:3]))
+    vertical = float(pose.down @ nu[:3])
+    if abs(vertical) > VERTICAL_BAND * speed:
+        raise refused(
+            "captive",
+            f"the body origin moves {'down' if vertical > 0.0 else 'up'} through the calm-water "
+            f"plane at w_e = {vertical:.6g} m/s (the NED z of the body velocity at the pose); "
+            f"with free_surface={solve.free_surface!r} give the incidence with the pitch of "
+            f"pose=, not with a vertical velocity. For no roll and no sway at the speed U = "
+            f"{speed:.6g} m/s and the pitch {pitch:.6g} rad the level values are surge = "
+            f"U cos(pitch) = {speed * math.cos(pitch):.6g} m/s and heave = U sin(pitch) = "
+            f"{speed * math.sin(pitch):.6g} m/s",
+            case.declared_at,
+            field="heave",
+            w_e=vertical,
+            speed=speed,
+        )
+    return pose, ()
+
 
 def viscous_line(solve: Solve) -> str:
     """The build line of a simulator with section tables (design 19.36, "The config": "A result
@@ -868,7 +941,13 @@ class Simulator:
         (`DragCheck`: stall, Reynolds number, flap angle) come after those of the case, then the
         build lines (`viscous_line`, the notes of the tables and of the junctions). A captive
         result has no propeller term and no line for it, also for a craft with an open-water
-        record (a towed craft has no propeller speed)."""
+        record (a towed craft has no propeller speed).
+
+        The pose of the case (`Captive.pose`; free-surface design 6, plan rulings P5 and P6;
+        `case_pose`): with `Solve.free_surface` not `"none"` the case needs `flight.height`, and
+        a vertical velocity in the earth frame is refused (decision D3: give the incidence with
+        the pitch), both with `InvalidDefinition` before a solve. With `"none"` a pose has no
+        effect and gives the line `POSE_NO_EFFECT` after the lines of the case."""
         if not isinstance(case, Captive):
             case = Captive(case)
         angles = dict(case.angles)
@@ -876,9 +955,12 @@ class Simulator:
             {signal: np.array([value]) for signal, value in angles.items()}, case.declared_at
         )
         nu = self._nu(dict(case.motion), np.zeros(1))[0]
-        run = self._engine.captive(nu, angles)
+        pose, pose_lines = case_pose(self._solve, case, nu)
+        run = (self._engine.captive(nu, angles) if pose is None
+               else self._engine.captive(nu, angles, pose=pose))
         viscous = self._viscous_loads(run, nu, angles)
-        lines = self._captive_lines(nu, angles) + (viscous.lines if viscous else ())
+        lines = (self._captive_lines(nu, angles) + pose_lines
+                 + (viscous.lines if viscous else ()))
         return self._result(case, run, lines, viscous, angles)
 
     def trim_problem(
@@ -913,6 +995,7 @@ class Simulator:
             appendages=self._appendages,
             propellers=self._propellers,
             frames=self._layout.frames,
+            free_surface=self._solve.free_surface,
             store=self._store,
             owner=self,
         )
@@ -1092,13 +1175,16 @@ class Simulator:
         return lines + captive_line(self._chord_check.parts(nu, angles))
 
     def _trim_captive(
-        self, nu: NDArray[np.float64], angles: Mapping[Signal, float]
+        self, nu: NDArray[np.float64], angles: Mapping[Signal, float], pose: Pose | None = None
     ) -> tuple[NDArray[np.float64], StripDrag | None, tuple[str, ...]]:
-        """One captive solve for the trim: the lattice part wrench (parts, 6), the section drag
+        """One captive solve for the trim at the pose `pose` against calm water (None with
+        `free_surface="none"`): the lattice part wrench (parts, 6), the section drag
         (None with no section tables) and the health lines of `captive` with no line of the
         section tables (the trim takes those of its settled march: `_trim_drag_lines`), with no
-        check of the angles (no travel check: design 19.32)."""
-        run = self._engine.captive(nu, angles)
+        check of the angles (no travel check: design 19.32). It is an internal solve: no D3
+        refusal (plan ruling P6)."""
+        run = (self._engine.captive(nu, angles) if pose is None
+               else self._engine.captive(nu, angles, pose=pose))
         health = (
             run.health + self._captive_lines(nu, angles) + self._build_health
             + self._engine.health
@@ -1158,8 +1244,17 @@ class Simulator:
         With the store of the build the result is kept (`kept.CASE_KIND`) under the ids of the
         result and the document of the case at full precision (`kept.case_key`), and a result of
         the same key is read back with no march: the parts of its loads are the parts of this
-        craft, and its `step_time_s` is the wall time of the run that made it."""
+        craft, and its `step_time_s` is the wall time of the run that made it.
+
+        With `Solve.free_surface` not `"none"` the case is refused (`InvalidDefinition`, field
+        `free_surface`, `PRESCRIBED_POSE_NOT_BUILT`): a march needs a start pose, which a
+        prescribed case does not take yet (stage 5 plan task 6)."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
+        if self._solve.free_surface != "none":
+            raise refused("prescribed",
+                          PRESCRIBED_POSE_NOT_BUILT.format(value=self._solve.free_surface),
+                          case.declared_at, field="free_surface",
+                          value=self._solve.free_surface)
         if self._store is not None:
             from hydrosandbox.sim import kept
 

@@ -6,13 +6,18 @@
 
 The motion keys are the six body velocity quantities of `hs.flight`: `surge`, `sway`, `heave`
 (m/s) and `roll_rate`, `pitch_rate`, `yaw_rate` (rad/s). A quantity that is not given is 0.
-Stage 2 runs in unbounded water, so a case refuses height and attitude. The angle keys are
-signals; the simulator checks them against its craft (the joint signals of the frame tree and
-the flap angle signals, inside the travel `limits_rad` of the joint or the flap that owns each one).
+A height or an attitude quantity in the motion is refused. A `Captive` case takes the height
+and the attitude with the keyword `pose=` (free-surface design 6, plan ruling P5): the keys
+`flight.height`, `flight.roll` and `flight.pitch`, numbers. The simulator reads the pose with
+`Solve.free_surface` not `"none"`; with `"none"` the pose has no effect (a health line says so).
+The angle keys are signals; the simulator checks them against its craft (the joint signals of
+the frame tree and the flap angle signals, inside the travel `limits_rad` of the joint or the
+flap that owns each one).
 
-Stored form (the form of the document): `motion` and `angles` are tuples of `(key, value)`
-pairs, the motion in the order of the body velocities and the angles in the order of their
-text. So two cases with the same keys in a different order are equal and have one identity.
+Stored form (the form of the document): `motion`, `angles` and `pose` are tuples of
+`(key, value)` pairs, the motion in the order of the body velocities, the pose in the order of
+`POSE_KEYS` and the angles in the order of their text. So two cases with the same keys in a
+different order are equal and have one identity.
 """
 
 from __future__ import annotations
@@ -55,7 +60,11 @@ RATES: tuple[Quantity, ...] = BODY_VELOCITIES[3:]
 """The rotation rates of the body."""
 
 _POSE = ("height", "down", "position", "pitch", "roll", "q")
-"""Quantities of the position and the attitude: no effect in unbounded water."""
+"""Quantities of the position and the attitude: not body velocities, so not motion keys."""
+
+POSE_KEYS: tuple[Quantity, ...] = (flight.height, flight.roll, flight.pitch)
+"""The keys of the pose of a case (plan ruling P5), in the stored order: the height of the body
+origin above calm water (m, positive up), the roll and the pitch (rad)."""
 
 
 @dataclass(frozen=True)
@@ -117,18 +126,22 @@ def _value(owner: str, label: str, value: object, laws: bool, site: str) -> Law 
 
 
 def _motion(owner: str, given: object, laws: bool, site: str) -> tuple[tuple[Quantity, Any], ...]:
-    """The motion pairs in the order of `BODY_VELOCITIES`. All wrong keys in one error."""
+    """The motion pairs in the order of `BODY_VELOCITIES`. All wrong keys in one error. A
+    height or an attitude key gets a reason: for a `Captive` case it names the keyword `pose=`."""
     items = _pairs(owner, "motion", given, site)
     wrong = [key for key in items if not (isinstance(key, Quantity) and key in BODY_VELOCITIES)]
     if wrong:
         names = [key.name if isinstance(key, Quantity) else str(key) for key in wrong]
         known = [q.name for q in BODY_VELOCITIES]
         near = [nearest(name, known) for name in names]
-        reason = (
-            "the simulator runs in unbounded water: height and attitude have no effect. "
-            if any(name in _POSE for name in names)
-            else ""
-        )
+        reason = ""
+        if any(name in _POSE for name in names):
+            reason = (
+                "Height and attitude are not motion keys: give them with the keyword pose= "
+                "(hs.flight.height, hs.flight.roll, hs.flight.pitch). "
+                if owner == "Captive"
+                else "Height and attitude are not motion keys: a Prescribed case takes no pose. "
+            )
         others = [
             f"give hs.flight.{hint}, not {key!r}" if hint is not None else f"not {key!r}"
             for key, hint in zip(wrong, near, strict=True)
@@ -153,6 +166,32 @@ def _motion(owner: str, given: object, laws: bool, site: str) -> tuple[tuple[Qua
         for key in BODY_VELOCITIES
         if key in items
     )
+
+
+def _pose(owner: str, given: object, site: str) -> tuple[tuple[Quantity, float], ...]:
+    """The pose pairs in the order of `POSE_KEYS` (None: no pose). A key that is not in
+    `POSE_KEYS` is refused with the others in one error; the height is a real number, the roll
+    and the pitch are angles in rad."""
+    items = {} if given is None else _pairs(owner, "pose", given, site)
+    wrong = [key for key in items if not (isinstance(key, Quantity) and key in POSE_KEYS)]
+    if wrong:
+        names = [key.name if isinstance(key, Quantity) else str(key) for key in wrong]
+        raise refused(
+            owner,
+            f"pose key(s) {', '.join(names)} are not pose keys; the pose takes hs.flight.height "
+            "(m, positive up), hs.flight.roll and hs.flight.pitch (rad)",
+            site,
+            field="pose",
+            keys=names,
+        )
+
+    def value(key: Quantity) -> float:
+        label = f"pose[{key.name}]"
+        if key == flight.height:
+            return check_real(owner, label, items[key], site)
+        return check_angle(owner, label, items[key], site)
+
+    return tuple((key, value(key)) for key in POSE_KEYS if key in items)
 
 
 def _angles(owner: str, given: object, laws: bool, site: str) -> tuple[tuple[Signal, Any], ...]:
@@ -183,12 +222,20 @@ class Captive:
     (surge, sway, heave, roll_rate, pitch_rate, yaw_rate) to values; a quantity that is not
     given is 0. `angles` maps joint and flap angle signals to values.
 
+    `pose` maps `flight.height` (m, positive up), `flight.roll` and `flight.pitch` (rad) to
+    numbers (plan ruling P5; free-surface design 6): the height and the attitude of the body
+    against calm water. A roll or a pitch that is not given is 0. With `Solve.free_surface` not
+    `"none"`, `Simulator.captive` needs the height, and it refuses a vertical velocity in the
+    earth frame (decision D3: give the incidence with the pitch). With `"none"` the pose has no
+    effect.
+
     A captive case needs a forward speed (`surge > 0`): the straight wake goes along the onset
     flow. The constructor also takes the stored form (module docstring).
     """
 
     motion: tuple[tuple[Quantity, float], ...]
     angles: tuple[tuple[Signal, float], ...] = ()
+    pose: tuple[tuple[Quantity, float], ...] = ()
     declared_at: str = field(default="", compare=False, repr=False)
 
     def __init__(
@@ -196,6 +243,7 @@ class Captive:
         motion: Mapping[Quantity, float],
         angles: Mapping[Signal, float] | None = None,
         *,
+        pose: Mapping[Quantity, float] | None = None,
         declared_at: str | None = None,
     ) -> None:
         site = caller_site() if declared_at is None else declared_at
@@ -213,6 +261,7 @@ class Captive:
             )
         object.__setattr__(self, "motion", pairs)
         object.__setattr__(self, "angles", _angles(owner, angles, False, site))
+        object.__setattr__(self, "pose", _pose(owner, pose, site))
         object.__setattr__(self, "declared_at", site)
 
 

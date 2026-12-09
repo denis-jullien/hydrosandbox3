@@ -166,11 +166,12 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
     Strut: frozenset({"sections", "source"}),
     Flap: frozenset({"span_m"}),
     Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS)),
+    Captive: frozenset({"pose"}),
 })
 """The fields that `to_document` leaves out at their default value (the document rule): a
 propeller with no open-water record, a typed part (no `source`), a part with a source (no
 `sections`), a flap with no `span_m`, a solve with the default sampling, lift and free-surface
-settings. Each
+settings, a captive case with no pose. Each
 came after saved files: with this rule the saved files of before stay byte-equal. Read-only."""
 
 _INF = "inf"

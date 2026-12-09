@@ -22,8 +22,9 @@ pending, raise `RuntimeError`. While a step is pending, call no other method of 
   calm water (`solver.surface.Pose`, free-surface design 5.1): `captive(..., pose=)`,
   `prescribed(..., poses=)` (one for each step), `start(..., pose=)` and `step(..., pose=)`.
   With `Solve.free_surface` not `"none"` the pose is needed (None raises `ValueError`, a fault
-  of the code); with `"none"` it is not read. The `WarpEngine` gets the same seam in stage 5
-  plan task 4; until then `hs.build` refuses a free surface on it.
+  of the code); with `"none"` it is not read. The `WarpEngine` takes the same keyword `pose=`
+  on `captive`, `start` and `step` and does not read it: it gets the image in stage 5 plan
+  task 4; until then `hs.build` refuses a free surface on it.
 - `WarpEngine` (`"warp"`): the GPU engine (`hydrosandbox.solver.device.step.DeviceEngine`) in
   fp32 on a CUDA device. It imports the device package inside its functions, so `import
   hydrosandbox` and the engine `"reference"` do not import Warp (decision 2). Its build solves
@@ -430,9 +431,12 @@ class WarpEngine:
             () if difference <= KERNEL_BAND else (FP32_LINE.format(value=difference),)
         )
 
-    def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> EngineRun:
+    def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
+                pose: Pose | None = None) -> EngineRun:
         """The steady solve on the device (`DeviceEngine.captive`). The time is that of the
-        whole call, with the reads of the output and of the fields."""
+        whole call, with the reads of the output and of the fields. `pose` is not read: until
+        stage 5 plan task 4 `hs.build` refuses a free surface on this engine, so no caller gives
+        one."""
         start = time.perf_counter()
         out = self._engine.captive(nu, angles)
         elapsed = time.perf_counter() - start
@@ -489,10 +493,11 @@ class WarpEngine:
         """A flow state at rest on the device: no step done (`DeviceEngine.new_state`)."""
         return self._engine.new_state()
 
-    def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float]
-              ) -> PendingStep:
+    def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
+              pose: Pose | None = None) -> PendingStep:
         """The first half of a march step of `state` at `nu` (6,) and `angles`
-        (`DeviceEngine.start`, no gust): check the values, write the inputs and launch the
+        (`DeviceEngine.start`, no gust; `pose` is not read until stage 5 plan task 4, as in
+        `captive`): check the values, write the inputs and launch the
         graph. It does not wait for the device. A value that is not finite makes no launch: the
         result holds the fault. A step that is pending gives `RuntimeError`: the graph copies
         the pinned host inputs when it runs, so they must not change before `finish`."""
@@ -516,12 +521,12 @@ class WarpEngine:
                           out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm,
                           out.lift_incidence, out.lift_stall)
 
-    def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float]
-             ) -> EngineStep:
+    def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
+             pose: Pose | None = None) -> EngineStep:
         """One march step of `state` at `nu` (6,) and `angles`: `finish(start(...))`. A step
         that is done writes `state`. A step with a fault leaves it as it was and gives no
-        wrench."""
-        return self.finish(self.start(state, nu, angles))
+        wrench. `pose` is not read until stage 5 plan task 4 (as in `captive`)."""
+        return self.finish(self.start(state, nu, angles, pose=pose))
 
     def copy_state(self, state: Any) -> Any:
         """A copy of `state`. A later step of one state does not change the other

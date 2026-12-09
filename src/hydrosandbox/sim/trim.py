@@ -12,8 +12,15 @@ the ties is that of `analysis/trim.py` of pycontrol (design section 6, rule 6).
   order of `craft.controls()`) and, with the row `force_x`, each command of a speed that drives
   a propeller with an `OpenWater` record and is not tied (the speed unknowns). Another command
   of a speed is not an unknown: no row depends on it. `flight.speed` can be pinned in place of the
-  surge. A pin on `flight.height` or on a command of a speed that is not an unknown is taken; its
-  role is "no effect".
+  surge. A pin on a command of a speed that is not an unknown is taken; its role is "no
+  effect". With `Solve.free_surface` `"none"` a pin on `flight.height` is taken with the role
+  "no effect" too. With a free surface (`"image"`, `"wave"`) the height is a pin with an effect
+  and is needed (free-surface design 6): its role is "pinned", and a trim with no height pin is
+  refused (`InvalidDefinition`, the field `flight.height`).
+- The pose against calm water of each solve of the trim (`TrimProblem.pose`, free-surface design
+  5.1): the pinned height, roll 0 and the pitch of the point. The stage 1 solves and the
+  settled march are level (`point`), so the case has no vertical velocity in the earth frame;
+  these internal solves are never refused (plan ruling P6).
 - A tie `{a: b}` gives the command `a` the value of the command `b`: a command of an angle to a
   command of an angle, or a speed unknown to a speed unknown.
 - The rows are `tau_flow + tau_weight + tau_buoyancy + tau_appendages + tau_propellers`
@@ -86,6 +93,7 @@ from hydrosandbox.definition.craft import command_map_of
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import (
     IllPosedTrim,
+    InvalidDefinition,
     LooksLikeDegrees,
     MissingKeys,
     RankDeficient,
@@ -99,6 +107,7 @@ from hydrosandbox.sim.appendages import AppendageLoads, appendage_loads
 from hydrosandbox.sim.propulsion import PropellerItem, propeller_loads
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.solver.lift_tables import StripStall
+from hydrosandbox.solver.surface import Pose, pose_of
 from hydrosandbox.units import angle_rad
 
 if TYPE_CHECKING:
@@ -499,10 +508,12 @@ class TrimContext:
     - `check_angles(angles)`: refuses an angle that looks like degrees (`LooksLikeDegrees`, with
       the keys). It has no travel check. `TrimProblem.point` calls it, so a captive solve
       and a march step both pass it.
-    - `captive(nu, angles)`: one captive solve (a straight wake). It gives the lattice part
+    - `captive(nu, angles, pose)`: one captive solve (a straight wake) at the pose `pose`
+      against calm water (None with `free_surface` `"none"`). It gives the lattice part
       wrench (parts, 6), the section drag (`StripDrag`, or None with no section tables) and the
       health lines of `Simulator.captive` with no line of the section tables. It has no
-      travel check: a trim does not clip a command (design 19.32).
+      travel check: a trim does not clip a command (design 19.32), and no D3 refusal (plan
+      ruling P6).
     - `drag_lines(drag, angles, incidence, stall)`: the lines of the section tables
       (`DragCheck.captive_lines`) for the section drag `drag` of one step at the joint and flap
       `angles`, with the summed corrections of part B of that step (`EngineStep.lift_incidence`)
@@ -520,6 +531,8 @@ class TrimContext:
       `propellers`: the items of the propellers with an `OpenWater` record
       (`propulsion.propeller_items`), made one time at build. `frames`: the frame tree of the
       lattice (`Layout.frames`).
+    - `free_surface`: `Solve.free_surface` of the simulator (`"none"`, `"image"`, `"wave"`).
+      With a value that is not `"none"` each solve and each step of the engine gets a pose.
     - `store`: the store of the build (`hs.build(..., store=)`): a trim is kept
       there and read from there (`sim.kept`); None: nothing is kept.
     - `owner`: the simulator that made the context. A simulator adopts a trim whose context has
@@ -537,7 +550,7 @@ class TrimContext:
     made_by: Mapping[str, str]
     engine: Any
     captive: Callable[
-        [NDArray[np.float64], Mapping[Signal, float]],
+        [NDArray[np.float64], Mapping[Signal, float], Pose | None],
         tuple[NDArray[np.float64], StripDrag | None, tuple[str, ...]],
     ]
     check_angles: Callable[[Mapping[Signal, float]], None]
@@ -553,6 +566,7 @@ class TrimContext:
     appendages: Appendages | None
     propellers: tuple[PropellerItem, ...]
     frames: FrameTree
+    free_surface: str
     store: Store | None = field(default=None, repr=False, compare=False)
     owner: object = field(default=None, repr=False, compare=False)
 
@@ -773,15 +787,24 @@ class TrimProblem:
         }
         return nu, angles, speeds
 
+    def pose(self, values: Mapping[Handle, float]) -> Pose | None:
+        """The pose against calm water of the point of `values` (free-surface design 5.1):
+        `pose_of(values[flight.height], 0.0, values[flight.pitch])`, roll 0 (`hs.STRAIGHT`).
+        None with `free_surface` `"none"`: the engine then reads no pose. `unknowns` checks that
+        the height is pinned when it is needed."""
+        if self._context.free_surface == "none":
+            return None
+        return pose_of(float(values[flight.height]), 0.0, float(values[flight.pitch]))
+
     def captive_solve(
         self, values: Mapping[Handle, float]
     ) -> tuple[NDArray[np.float64], tuple[str, ...]]:
         """`tau_flow` (6,) and the health lines of a captive solve (a straight wake) at
-        `point(values)`: one solve of the engine. `tau_flow` is the lattice wrench plus the
-        section drag wrench (with section tables)."""
+        `point(values)` and the pose `pose(values)`: one solve of the engine. `tau_flow` is the
+        lattice wrench plus the section drag wrench (with section tables)."""
         nu, angles, _ = self.point(values)
         wired = {signal: value for signal, value in angles.items() if signal in self._wired}
-        part_wrench, drag, health = self._context.captive(nu, wired)
+        part_wrench, drag, health = self._context.captive(nu, wired, self.pose(values))
         flow = np.asarray(part_wrench.sum(axis=0), dtype=np.float64)
         if drag is not None:
             flow = flow + np.asarray(drag.part_wrench, dtype=np.float64).sum(axis=0)
@@ -889,7 +912,7 @@ class TrimProblem:
                 nu, angles, _ = self.point(values)
             except LooksLikeDegrees as error:
                 raise _failed(error.message, self, values, rows_now, history) from None
-            settled = settle(self, state, nu, angles)
+            settled = settle(self, state, nu, angles, self.pose(values))
             steps += settled.steps
             lines.extend(settled.health)
             table = settled.table_health
@@ -996,7 +1019,7 @@ class TrimProblem:
                     f"{row} is {value:g}, above its tolerance {tol:g}: the craft or its commands "
                     "are not symmetric; this motion cannot trim it"
                 )
-        if flight.height in case.pins:
+        if flight.height in case.pins and self._context.free_surface == "none":
             health.append(f"{flight.height} is pinned: no effect in unbounded water")
         return Trim(
             values=out,
@@ -1032,11 +1055,13 @@ class TrimProblem:
 
         A pin fixes a candidate; `flight.speed` can be pinned in place of the surge; a pin on
         `flight.height` or on any command of a speed is taken. A guess is for a free unknown only.
-        Refused: a handle that the motion does not know (`UnknownKeys`: also `flight.height` in
-        the guess, which is never a free unknown); pins on the speed and the surge, a pin on a tied
-        command, a guess on a pinned, a tied or a not free handle, a value that is not a finite
-        number, a free surge with no guess, and a count of free unknowns that is not the count of
-        solved rows (`IllPosedTrim`, naming the free unknowns and the rows)."""
+        With `free_surface` not `"none"` the pin on `flight.height` is needed (else
+        `InvalidDefinition` that names it). Refused: a handle that the motion does not know
+        (`UnknownKeys`: also `flight.height` in the guess, which is never a free unknown); pins on
+        the speed and the surge, a pin on a tied command, a guess on a pinned, a tied or a not free
+        handle, a value that is not a finite number, a free surge with no guess, and a count of free
+        unknowns that is not the count of solved rows (`IllPosedTrim`, naming the free unknowns and
+        the rows)."""
         candidates = self.candidates
         spun = self.speed_commands
         pinnable = {*candidates, *self._ties, flight.speed, flight.height, *spun}
@@ -1071,6 +1096,13 @@ class TrimProblem:
                     "speed or a surge must be above 0",
                     data={"keys": [str(h) for h in low]},
                 )
+        surface = self._context.free_surface
+        if surface != "none" and flight.height not in pins:
+            raise InvalidDefinition(
+                f"trim: free_surface={surface!r} needs the height of the body origin above calm "
+                "water: pin hs.flight.height (m, positive up) in the pins of the trim",
+                data={"field": "pins", "keys": [str(flight.height)]},
+            )
         if flight.speed in pins and flight.surge in pins:
             raise IllPosedTrim(
                 f"trim: pins on {flight.speed} and on {flight.surge}; pin one of them",
@@ -1321,10 +1353,13 @@ def stage_1(
 def _roles(
     problem: TrimProblem, pins: Mapping[Handle, float], free: tuple[Handle, ...]
 ) -> dict[Handle, Role]:
-    """The role of each pinned and free handle. A pin on the height or on a command of a speed that
-    is not a speed unknown has no effect (design 19.32, 19.36)."""
+    """The role of each pinned and free handle. A pin on a command of a speed that is not a speed
+    unknown has no effect (design 19.32, 19.36); a pin on the height too with `free_surface`
+    `"none"` (with a free surface the height is pinned: free-surface design 6)."""
     spun = set(problem.speed_unknowns)
-    no_effect = {flight.height, *(c for c in problem.speed_commands if c not in spun)}
+    no_effect: set[Handle] = {c for c in problem.speed_commands if c not in spun}
+    if context_of(problem).free_surface == "none":
+        no_effect.add(flight.height)
     roles: dict[Handle, Role] = {h: ROLE_NO_EFFECT if h in no_effect else ROLE_PINNED for h in pins}
     roles.update({h: ROLE_SOLVED for h in free})
     return roles
@@ -1355,8 +1390,11 @@ def settle(
     state: Any,
     nu: NDArray[np.float64],
     angles: Mapping[Signal, float],
+    pose: Pose | None = None,
 ) -> Settled:
     """March `state` (a state of the engine seam) at `nu` (6,) and `angles` until it is settled.
+    Each step is at the pose `pose` against calm water (`TrimProblem.pose`; None with
+    `free_surface` `"none"`: the engine gets no pose).
 
     Settled (design 19.32; the numbers have no source): the march has made the steps in which
     the craft moves by its length plus the largest chord (`ceil((length + chord) / (U dt))`; the
@@ -1384,7 +1422,8 @@ def settle(
     sums: list[NDArray[np.float64]] = []
     lines: list[str] = []
     for count in range(1, limit + 1):
-        out = context.engine.step(state, nu, wired)
+        out = (context.engine.step(state, nu, wired) if pose is None
+               else context.engine.step(state, nu, wired, pose=pose))
         lines.extend(out.health)
         total = None
         if out.part_wrench is not None:
@@ -1443,7 +1482,7 @@ def settled_jacobian(
         for sign in (1.0, -1.0):
             moved = {**values, handle: values[handle] + sign * step}
             nu, angles, _ = problem.point(moved)
-            settled = settle(problem, engine.copy_state(state), nu, angles)
+            settled = settle(problem, engine.copy_state(state), nu, angles, problem.pose(moved))
             steps += settled.steps
             lines.extend(settled.health)
             rows_pm.append(problem.residual(settled.wrench, moved)[solved])
@@ -1457,8 +1496,9 @@ class Trim:
 
     - `trim[handle]`: the value of a handle (a pin, a solved unknown, a tied command, a derived
       flight quantity); `trim.role(handle)`: `"pinned"`, `"solved"`, `"derived"` or `"no effect"`.
-      A pin on the height or on a command of a speed that is not a speed unknown has no effect. A
-      key that is not in the trim: `UnknownKeys`.
+      A pin on a command of a speed that is not a speed unknown has no effect, and a pin on the
+      height with `free_surface` `"none"` (with a free surface it is pinned). A key that is not
+      in the trim: `UnknownKeys`.
     - `trim.row_left(row)` (N or N m): the value of a row of `hs.rows` at the settled march.
       `trim.tolerance_of(row)`: the tolerance of the row. A handle that is not a row:
       `UnknownKeys`. `thrust_needed_n`: minus the row `force_x` for a trim with two solved rows

@@ -34,7 +34,10 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
    2026-12-07-step-time): `start` of the engine comes after item 2, the host work of item 3 and
    the terms of `terms_of` come next (they do not use the flow output; the GPU engine runs its
    graph in this time), then `finish` gives the loads. The order of the floating-point
-   operations of each value is that of one step. The terms of design 19.36 ("Where the
+   operations of each value is that of one step. With `Solve.free_surface` not `"none"` the
+   flow step runs at the pose of the state at the start of the step (`pose_from` of the position
+   and the attitude before the update; free-surface design 5.1), as the weight and the buoyancy
+   do. The terms of design 19.36 ("Where the
    terms enter"): the section drag of the engine step (with the section tables), and the
    junction, pod and propeller terms of `trim.terms_of` at `nu_n`, the joint and flap angles and the
    propeller speeds of the step (the one path of the trim and `linearize`). The terms are
@@ -98,6 +101,7 @@ from hydrosandbox.sim.trim import (
     problem_of,
     terms_of,
 )
+from hydrosandbox.solver.surface import Pose, pose_from
 from hydrosandbox.wrench import ORIGIN, Wrench
 
 
@@ -223,6 +227,8 @@ class StepTable:
     centroids at zero joint angles: `statics.point_masses`, `statics.lofts`), the frames that
     move them, the lifting parts and their strips in the order of the lattice, the revolute
     joints, and the speed range of the solve (`Solve.speed_range_ms`, for `speed_line`).
+    `surface`: True with `Solve.free_surface` not `"none"` (each flow step then gets the pose of
+    the state, `State._pose`).
     The poses of a step are plain arrays (`FrameTree.motion_arrays`); they also hold the frames
     of the junction, pod and propeller items, which `trim.terms_of` reads.
 
@@ -249,6 +255,7 @@ class StepTable:
         self.terms = context.drag_solve is not None or bool(self.propellers)
         low, high = context.mesh.solve.speed_range_ms
         self.speed_range_ms = (float(low), float(high))
+        self.surface = context.free_surface != "none"
         self.wired = frozenset((*lay.joint_signals, *lay.flap_signals))
         self.flaps = frozenset(lay.flap_signals)
         by_signal = {t.angle: t for t in craft.things() if isinstance(t, Flap)}
@@ -378,7 +385,9 @@ class State:
     internal.
 
     - `state[handle]`: a body velocity (`flight.surge` ... `flight.yaw_rate`), `flight.roll`,
-      `flight.pitch`, `flight.speed` (the size of the linear velocity), the `angle` or
+      `flight.pitch`, `flight.height` (the height of the body origin above calm water,
+      `-position_m[2]`; only with `free_surface` not `"none"`: in unbounded water a state has
+      no height), `flight.speed` (the size of the linear velocity), the `angle` or
       `rate` of a joint or a flap, or the `speed` of a propeller. Any other handle:
       `UnknownKeys`.
     - `state[quantity] = value`: sets one of the six body velocities (a kick), also a held one.
@@ -499,6 +508,8 @@ class State:
             quantity: float(self._nu[place]) for place, quantity in enumerate(VELOCITIES)
         }
         values[flight.roll], values[flight.pitch] = roll, pitch
+        if self._table.surface:
+            values[flight.height] = -float(self._position[2])
         values[flight.speed] = float(np.linalg.norm(self._nu[:3]))
         for signals in (self._angles, self._rates, self._speeds):
             values.update(signals.items())
@@ -524,6 +535,14 @@ class State:
         change[place] = float(value) - self._nu[place]
         self._nu[place] = float(value)
         self._momentum = self._momentum + self._table.mass_matrix(self._places) @ change
+
+    def _pose(self) -> Pose | None:
+        """The pose against calm water of the state as it is (free-surface design 5.1;
+        `pose_from` of the position and the attitude). None with `free_surface` `"none"`: the
+        engine then gets no pose."""
+        if not self._table.surface:
+            return None
+        return pose_from(self._position, self._attitude)
 
     def copy(self) -> State:
         """A copy with its own flow state (a step of one does not change the other)."""
@@ -844,11 +863,13 @@ def _held(held: Sequence[Quantity]) -> tuple[Quantity, ...]:
 
 def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
     """The state at `trim`: the body at the origin of NED with roll 0, the pitch of the trim and
-    yaw 0; `nu` and the joint and flap angles of the trim; joint and flap rates 0; the propeller
-    speeds of the trim (`Trim.speeds`; 0 for a propeller that the trim does not have; design
-    19.36: a start at 0 would give a jump of the whole thrust); a copy of the settled flow
-    state; `p = M nu`; `K` and `Ma` measured. Its `made_by` is that of the trim with the
-    actuation id of the craft of the trim. The caller checked the ids of the trim."""
+    yaw 0 (with `free_surface` not `"none"` the body origin is at NED z = -height, the pinned
+    height of the trim: free-surface design 6; with `"none"` the height has no effect and the
+    origin stays at 0); `nu` and the joint and flap angles of the trim; joint and flap rates 0;
+    the propeller speeds of the trim (`Trim.speeds`; 0 for a propeller that the trim does not
+    have; design 19.36: a start at 0 would give a jump of the whole thrust); a copy of the
+    settled flow state; `p = M nu`; `K` and `Ma` measured. Its `made_by` is that of the trim
+    with the actuation id of the craft of the trim. The caller checked the ids of the trim."""
     held_in_order = _held(held)
     problem = problem_of(trim)
     context = context_of(problem)
@@ -869,13 +890,16 @@ def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
         attitude=body.quaternion(0.0, trim[flight.pitch]), angles=angles, rates=rates,
         speeds=speeds, flow=context.engine.copy_state(flow_state_of(trim)), momentum=None,
     )
+    if state._table.surface:
+        state._position[2] = -float(trim[flight.height])
     measure_inertia(state)
     return state
 
 
 def measure_inertia(state: State) -> None:
     """`K` and `Ma` again, at the present `nu`, joint and flap angles and flow state of `state`
-    (module docstring). The state does not change but for the two matrices. A faulted state is
+    (module docstring), at the pose of the state (`State._pose`). The state does not change but
+    for the two matrices. A faulted state is
     refused (`InvalidDefinition`) and no flow step is made. A linear velocity of size zero is
     refused (`InvalidDefinition`) before a flow step: the step `d` is then zero; the state keeps its
     matrices. A flow step with a fault gives `TrimFailed` with the column and the health lines:
@@ -894,6 +918,7 @@ def measure_inertia(state: State) -> None:
     context, engine = state._context, state._context.engine
     angles = {s: v for s, v in state._angles.items() if s in state._wired}
     steps = velocity_steps(state._nu, context.span_m)
+    pose = state._pose()
     k_matrix = np.zeros((6, 6))
     ma_matrix = np.zeros((6, 6))
     for j, column in enumerate(VELOCITIES):
@@ -904,7 +929,8 @@ def measure_inertia(state: State) -> None:
             flow = engine.copy_state(state._flow)
             made: list[NDArray[np.float64]] = []
             for count in (1, 2):
-                out = engine.step(flow, nu, angles)
+                out = (engine.step(flow, nu, angles) if pose is None
+                       else engine.step(flow, nu, angles, pose=pose))
                 if out.part_wrench is None:
                     raise TrimFailed(
                         f"measure_inertia: flow step {count} of the {sign:+.0f} step of {column} "
@@ -1118,7 +1144,9 @@ def advance(
     engine = state._context.engine
     wired = {signal: value for signal, value in angles.items() if signal in table.wired}
     began = time.perf_counter()
-    pending = engine.start(state._flow, state._nu, wired)
+    pose = state._pose()  # the pose before the update (free-surface design 5.1)
+    pending = (engine.start(state._flow, state._nu, wired) if pose is None
+               else engine.start(state._flow, state._nu, wired, pose=pose))
     flow_s = time.perf_counter() - began
     try:
         poses = table.poses(angles)

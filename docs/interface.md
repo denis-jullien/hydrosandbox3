@@ -41,7 +41,7 @@ and `hs.write_params`).
   - `property down: str`
 - `class Body(mass_kg: float, cg_m: Vec3, gyradius_m: Vec3 | None = None, inertia_cg_kgm2: Mat3 | None = None, *, declared_at: str | None = None)`
 - `class Break(eta: float, before: str, after: str)`
-- `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, declared_at: str | None = None)`
+- `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, pose: Mapping[Quantity, float] | None = None, declared_at: str | None = None)`
 - `class Command(values: Mapping[Control, float], made_by: Mapping[str, str])`
   - `def with_(self, control: Control, value: float) -> Command`
 - `class Control(name: str, unit: str | None = None)`
@@ -343,6 +343,7 @@ and `hs.write_params`).
   - `property speed_unknowns: tuple[Control, ...]`
   - `property candidates: tuple[Handle, ...]`
   - `def point(self, values: Mapping[Handle, float]) -> tuple[NDArray[np.float64], dict[Signal, float], dict[Signal, float]]`
+  - `def pose(self, values: Mapping[Handle, float]) -> Pose | None`
   - `def captive_solve(self, values: Mapping[Handle, float]) -> tuple[NDArray[np.float64], tuple[str, ...]]`
   - `def captive_wrench(self, values: Mapping[Handle, float]) -> NDArray[np.float64]`
   - `def residual(self, wrench_flow: NDArray[np.float64], values: Mapping[Handle, float]) -> NDArray[np.float64]`

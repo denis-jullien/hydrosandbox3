@@ -27,8 +27,10 @@ def test_a_case_converts_to_a_document_and_back_with_the_same_identity():
 
 
 def test_attitude_and_height_are_refused_with_the_reason():
+    # Plan ruling P5: the reason names the keyword pose= of a captive case.
     with pytest.raises(hs.InvalidDefinition,
-                       match="the simulator runs in unbounded water: height and attitude") as error:
+                       match="Height and attitude are not motion keys: give them with the keyword "
+                             "pose=") as error:
         hs.Captive({hs.flight.surge: 6.0, hs.flight.pitch: 0.02, hs.flight.height: 0.3})
     assert "stage" not in str(error.value)
     assert error.value.data["keys"] == ["pitch", "height"]

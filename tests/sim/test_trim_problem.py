@@ -368,8 +368,8 @@ def test_a_captive_health_line_reaches_the_result(boat: Any) -> None:
     context = context_of(problem)
     assert context.craft is vessel
 
-    def with_line(nu: Any, angles: Any) -> Any:
-        wrench, drag, health = context.captive(nu, angles)
+    def with_line(nu: Any, angles: Any, pose: Any) -> Any:
+        wrench, drag, health = context.captive(nu, angles, pose)
         return wrench, drag, (*health, "test line")
 
     wrapped = trim.TrimProblem(dataclasses.replace(context, captive=with_line), hs.STRAIGHT, None)
