@@ -36,8 +36,8 @@ rule (a node above the plane goes on the plane) is numerical and has no source i
 no source gives a rule for a wake node at the plane. Cost if wrong: the wake near the plane,
 so the downwash on an aft foil near the surface, moves."""
 
-PRECONDITIONER_LINE = ("solve residual above 1e-05: the preconditioner was made again at the pose "
-                       "of the step and the step ran again (no source)")
+PRECONDITIONER_LINE = ("preconditioner made again at the pose of the step (the residual was above "
+                       "1e-05), step ran again (no source)")
 """The health line of a Warp march step with the image whose solve missed the band: the engine
 made the preconditioner again at the pose of the step and ran the step one more time
 (`solver.device.step` module docstring; stage 5 decisions, item 4). The line has no step data,

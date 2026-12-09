@@ -227,11 +227,13 @@ def moment_magnitude(reference: MarchOutput) -> float:
     return float(np.max(np.linalg.norm(reference.part_wrench[..., 3:], axis=-1)))
 
 
-DEVICE_LINES = ("solve residual", "wake buffer full", "junction patch")
+DEVICE_LINES = ("solve residual", "wake buffer full", "junction patch",
+                "preconditioner made again")
 
 
 def without_device_lines(health: Sequence[str]) -> tuple[str, ...]:
-    """`health` with no line of decisions 5 to 7 (the texts after the step number)."""
+    """`health` with no line of decisions 5 to 7 and no `PRECONDITIONER_LINE` (Warp only, stage 5
+    decisions item 4) (the texts after the step number)."""
     return tuple(line for line in health
                  if not line.split(": ", 1)[-1].startswith(DEVICE_LINES))
 

@@ -90,14 +90,16 @@ plane, so a preconditioner made at one pose can miss at another: in a march wher
 near the plane and crosses it, the solve left `RESIDUAL_BAND` (1e-5) up to 1.0e-1, also on
 steps before the dry set changes (the foil near its image, `SHALLOW_PART`). So, with the image,
 the graph has `_step_kernels.hold_on_band` after the last launch that writes the fault flag:
-when the residual of the solve is not `<= RESIDUAL_BAND` and the step has no fault, it sets the
-flag `HOLD`, and the commit (and the commit of `D` of part B) writes nothing. `finish` (where
-the host waits for the device already) then makes `solve.group_inverse` at the pose and the
-angles of the step, puts it in the solver and runs the graph one more time (the state and the
-pinned inputs are those of the first run). The second run cannot hold (the gate is open), so a
-step runs at most two times; when it still misses, it keeps `RESIDUAL_LINE`. Each such step
-gives `surface.PRECONDITIONER_LINE` (one line for a run of steps,
-`reference.march.health_lines`). The graph does not hold a step whose preconditioner was made
+when the residual of the solve is finite and above `RESIDUAL_BAND` and the step has no fault,
+it sets the flag `HOLD`, and the commit (and the commit of `D` of part B) writes nothing.
+`finish` (where the host waits for the device already) then makes `solve.group_inverse` at the
+pose and the angles of the step, puts it in the solver and runs the graph one more time (the
+state and the pinned inputs are those of the first run). The second run cannot hold (the gate is
+open), so a step runs at most two times; when it still misses, it keeps `RESIDUAL_LINE`. Each
+step that runs again gives `surface.PRECONDITIONER_LINE` (one line for a run of steps,
+`reference.march.health_lines`). A residual that is not finite (with a finite circulation and
+finite loads) does not hold: the step runs one time and keeps `RESIDUAL_LINE` ("nan"), as before
+this rule. The graph does not hold a step whose preconditioner was made
 at the same pose and the same angles (made in `start` for a state with none, or in the retry of
 an earlier step at that pose: `DeviceState.made_at`): a rebuild there gives the same
 preconditioner. The new preconditioner goes into the state only after a step with no fault.
@@ -413,11 +415,9 @@ class DeviceState:
       next step makes it). A state made from a host form keeps the preconditioner of the host
       form (`host_state`), or None for a host form with none.
     - `made_at`: the pose and the angles at which this engine made `preconditioner`
-      (`_made_at`), or None (not known: a state from a host form, or no preconditioner). Not in
-      the host form. A step at that pose and those angles does not run again on a missed band
-      (module docstring): a rebuild there gives the same preconditioner. A state read back can
-      so run one such step again where the state it came from does not; the second run has the
-      same preconditioner, so the same loads, and one more health line.
+      (`_made_at`), or None (no preconditioner, or a host form kept before this key). The host
+      form keeps it (`host_state`). A step at that pose and those angles does not run again on
+      a missed band (module docstring): a rebuild there gives the same preconditioner.
 
     Make one with `DeviceEngine.new_state`. A state goes on only with the engine that made it
     (not checked). A step with a fault changes nothing of the state.
@@ -874,10 +874,13 @@ class DeviceEngine:
         arrays (`state_values`), the angles of the last valid step (`last_angles`, fp64, in the
         order of the record) and their poses (`pose_rotation`, `pose_position`), and with the
         image the preconditioner of the state (`preconditioner`, (R, R) fp32: 4 R^2 bytes,
-        186624 for the MiniPOC; plan ruling P8), so that a state read back steps to the same
-        bits; the record `steps_done`, `no_wake_said`, the names of the angles and a flag for
-        poses of None and one for a preconditioner of None. It reads the device; it does not
-        change `state` and adds no operation to a step."""
+        186624 for the MiniPOC; plan ruling P8) and the place where it was made
+        (`DeviceState.made_at`: `made_at_z0_m` fp64 scalar, `made_at_down` (3,) fp64,
+        `made_at_angles` fp64 in the order of the record), so that a state read back steps to
+        the same bits and gives the same health; the record `steps_done`, `no_wake_said`, the
+        names of the angles, a flag for poses of None, one for a preconditioner of None, one for
+        a `made_at` of None and the names of its angles. It reads the device; it does not change
+        `state` and adds no operation to a step."""
         self._no_pending("host_state")
         arrays = self.state_values(state)
         signals = list(state.last_angles)
@@ -891,7 +894,16 @@ class DeviceEngine:
         record = {"steps_done": int(state.steps_done), "no_wake_said": bool(state.no_wake_said),
                   "last_angles": [str(s) for s in signals],
                   "last_poses": state.last_poses is not None,
-                  "preconditioner": state.preconditioner is not None}
+                  "preconditioner": state.preconditioner is not None,
+                  "made_at": state.made_at is not None}
+        if state.made_at is not None:
+            z0_m, down, made_angles = state.made_at
+            arrays["made_at_z0_m"] = np.array(z0_m, dtype=np.float64)
+            arrays["made_at_down"] = np.frombuffer(down, dtype=np.float64).copy()
+            names = list(made_angles)
+            arrays["made_at_angles"] = np.array([float(made_angles[s]) for s in names],
+                                                dtype=np.float64)
+            record["made_at_angles"] = [str(s) for s in names]
         return arrays, record
 
     def state_from_host(self, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any]
@@ -901,7 +913,10 @@ class DeviceEngine:
         angle is a joint or flap signal of the layout. The poses and the preconditioner are
         read-only copies. A record with no flag `preconditioner` (a state kept before stage 5
         plan task 5) gives a state with no preconditioner: its next step makes it, as for a new
-        state.
+        state. A record with no flag `made_at` (a state kept before stage 5 decisions, task 1)
+        gives `made_at` None: one step at the place of its preconditioner can then run again
+        where the state it came from does not (the same preconditioner, so the same loads, and
+        one more health line).
 
         A host form with no `lift_incidence` (a state kept before part B of the lift
         corrections) is refused (`MissingKeys`, with the name), as
@@ -928,8 +943,16 @@ class DeviceEngine:
         if record.get("preconditioner", False):
             preconditioner = read_only(np.array(arrays["preconditioner"], dtype=np.float32),
                                        np.float32)
+        made_at: _MadeAt | None = None
+        if record.get("made_at", False):
+            made_angles = {by_name[str(name)]: float(value)
+                           for name, value in zip(record["made_at_angles"],
+                                                  arrays["made_at_angles"], strict=True)}
+            made_at = (float(arrays["made_at_z0_m"]),
+                       np.asarray(arrays["made_at_down"], dtype=np.float64).tobytes(),
+                       made_angles)
         return DeviceState(self, new, int(record["steps_done"]), bool(record["no_wake_said"]),
-                           angles, poses, preconditioner)
+                           angles, poses, preconditioner, made_at)
 
     # The step.
 

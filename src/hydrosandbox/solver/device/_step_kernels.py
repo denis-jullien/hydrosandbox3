@@ -75,10 +75,12 @@ def hold_on_band(
 ):
     """One thread, after the last launch that writes the fault flag and before the commit (only
     with the image, `step` module docstring): when `gate[0]` is 1 and the step has no fault, a
-    residual of the solve that is not `<= band` (also NaN) sets `fault[0] = HOLD`, so the commit
-    writes nothing. The compare is in fp64 on the fp32 residual, as the host compare of
-    `step.step_health`."""
-    if gate[0] != 0 and fault[0] == 0 and not (wp.float64(residual[0]) <= band):
+    finite residual of the solve above `band` sets `fault[0] = HOLD`, so the commit writes
+    nothing. A residual that is not finite does not hold: the step keeps `RESIDUAL_LINE` (a new
+    preconditioner does not make a NaN finite). The compare is in fp64 on the fp32 residual, as
+    the host compare of `step.step_health`."""
+    value = wp.float64(residual[0])
+    if gate[0] != 0 and fault[0] == 0 and wp.isfinite(value) and value > band:
         fault[0] = HOLD
 
 

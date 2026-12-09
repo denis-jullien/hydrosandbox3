@@ -637,8 +637,7 @@ def test_a_crossing_march_makes_the_preconditioner_again(gpu):
     assert len(device.time_s) == CROSS_STEPS
     assert np.all(np.isfinite(device.part_wrench))
     assert np.all(device.residual <= RESIDUAL_BAND), device.residual
-    assert not any("solve residual" in line and PRECONDITIONER_LINE not in line
-                   for line in device.health), device.health
+    assert not any("solve residual" in line for line in device.health), device.health
     assert rebuilt == CROSS_REBUILDS
     # One line for each run of steps (`reference.march.health_lines`).
     assert [line for line in device.health if PRECONDITIONER_LINE in line] == [
@@ -704,6 +703,103 @@ def test_a_miss_that_the_rebuild_cannot_fix_runs_again_one_time(gpu, monkeypatch
     assert [PRECONDITIONER_LINE in out.health for out in outs] == [False, True, False]
     assert len(calls) == 2 and calls[1] is other
     assert state.steps_done == 3
+
+
+@pytest.mark.gpu
+def test_a_step_that_ran_again_leaves_no_trace(gpu):
+    # The step that runs again (hold, rebuild, second run) gives the bits of a step of a copy of
+    # the state with no preconditioner, which makes it at that pose in `start` and runs one
+    # time: the first run leaves no trace in the loads, the residual or the state.
+    engine = _engine()
+    poses, nus = _crossing()
+    at = CROSS_REBUILDS[0]
+    state = engine.new_state()
+    engine.march(nus[:at], [{}] * at, state=state, poses=poses[:at])
+    fresh = state.copy()
+    fresh.preconditioner, fresh.made_at = None, None
+    again = engine.step(state, nus[at], {}, pose=poses[at])
+    once = engine.step(fresh, nus[at], {}, pose=poses[at])
+    assert isinstance(again, DeviceStepOutput) and isinstance(once, DeviceStepOutput)
+    assert PRECONDITIONER_LINE in again.health and PRECONDITIONER_LINE not in once.health
+    assert tuple(line for line in again.health if line != PRECONDITIONER_LINE) == once.health
+    for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
+        assert getattr(again, name).tobytes() == getattr(once, name).tobytes(), name
+    assert again.residual == once.residual
+    live, copy = engine.state_values(state), engine.state_values(fresh)
+    assert live.keys() == copy.keys()
+    for name in live:
+        assert live[name].tobytes() == copy[name].tobytes(), name
+    assert state.preconditioner is not None and fresh.preconditioner is not None
+    assert state.preconditioner.tobytes() == fresh.preconditioner.tobytes()
+    assert state.made_at == fresh.made_at
+
+
+@pytest.mark.gpu
+def test_a_state_read_back_keeps_the_place_of_its_preconditioner(gpu, monkeypatch):
+    # The host form keeps `made_at`: a state read back at the pose of its preconditioner does not
+    # run a missed step again, as the live state (each step misses here: a block that cannot be
+    # inverted, as in `test_a_march_step_with_a_block_that_cannot_be_inverted_goes_on`).
+    from hydrosandbox.solver.device import solve, step
+
+    engine = _engine()  # built before the patch
+    own = np.flatnonzero(_lay().ring_group == 1)
+    real_assemble, real_inverse = solve.assemble, step.group_inverse
+    calls: list[Pose] = []
+
+    def broken(*args, **kwargs):
+        matrix = real_assemble(*args, **kwargs)
+        matrix[own[0], own[0]] = np.nan
+        return matrix
+
+    def counted(*args, **kwargs):
+        calls.append(kwargs["pose"])
+        return real_inverse(*args, **kwargs)
+
+    monkeypatch.setattr(solve, "assemble", broken)
+    monkeypatch.setattr(step, "group_inverse", counted)
+    state = engine.new_state()
+    engine.march(np.tile(_nu(), (3, 1)), [{}] * 3, state=state, poses=[_ride()] * 3)
+    assert len(calls) == 1
+    arrays, record = engine.host_state(state)
+    assert record["made_at"] and record["made_at_angles"] == []
+    back = engine.state_from_host(arrays, record)
+    assert back.made_at == state.made_at
+    one = engine.step(state, _nu(), {}, pose=_ride())
+    two = engine.step(back, _nu(), {}, pose=_ride())
+    assert isinstance(one, DeviceStepOutput) and isinstance(two, DeviceStepOutput)
+    assert len(calls) == 1
+    assert one.health == two.health
+    assert one.health[-1] == RESIDUAL_LINE.format(value=one.residual)
+    assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
+    # A host form kept before the key (no flag `made_at`) gives None, as before.
+    old = {key: value for key, value in record.items() if not key.startswith("made_at")}
+    assert engine.state_from_host(arrays, old).made_at is None
+
+
+@pytest.mark.gpu
+def test_the_hold_takes_a_finite_residual_above_the_band_only(gpu):
+    # `hold_on_band` alone: a residual that is not finite does not hold (the step keeps its
+    # residual line). A NaN residual with a finite circulation and finite loads is not cheap to
+    # make in a step, so the kernel is checked alone.
+    from hydrosandbox.solver.device._step_kernels import HOLD, hold_on_band
+
+    device = _engine()._device  # pyright: ignore[reportPrivateUsage]
+
+    def fault_of(residual: float, gate: int = 1, fault: int = 0) -> int:
+        flag = wp.array([fault], dtype=wp.int32, device=device)
+        wp.launch(hold_on_band, dim=1, device=device,
+                  inputs=[wp.array([residual], dtype=wp.float32, device=device),
+                          wp.array([gate], dtype=wp.int32, device=device), RESIDUAL_BAND],
+                  outputs=[flag])
+        return int(flag.numpy()[0])
+
+    assert fault_of(1e-3) == HOLD
+    assert fault_of(1e-6) == 0
+    assert fault_of(RESIDUAL_BAND) == 0
+    assert fault_of(float("nan")) == 0
+    assert fault_of(float("inf")) == 0
+    assert fault_of(1e-3, gate=0) == 0
+    assert fault_of(1e-3, fault=2) == 2
 
 
 @pytest.mark.gpu
