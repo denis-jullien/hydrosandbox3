@@ -140,7 +140,12 @@ def test_c10_the_three_modes_give_a_finite_slope_and_zero_lift_angle_at_each_spe
             assert _finite([s["residual_max"] for s in speeds]), run
     assert set(c10["fig_10"]) == set(c10["runs"])
     assert set(c10["fig_7b"]) == set(c10["runs"])
-    assert 0.9 < c10["free_surface"]["a2_over_a1"] < 1.0
+    # Stage 5 (free-surface plan task 12): the runs have the wave part at 3.84 chords; the
+    # estimate of wadlin1955 eq. (9) is not in the record.
+    assert c10["free_surface"]["setting"] == "wave"
+    assert c10["free_surface"]["depth_c"] == 3.84
+    assert c10["free_surface"]["wave_table_key"]
+    assert all("difference_with_a2_over_a1" not in run["slope"] for run in c10["fig_10"].values())
 
 
 def test_c10_c11_the_data_files_have_two_ticks_per_axis_and_their_points():

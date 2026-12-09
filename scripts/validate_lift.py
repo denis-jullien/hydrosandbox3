@@ -691,7 +691,7 @@ def axis_flap_slope() -> dict[str, Any]:
         context = sim.trim_problem(motion=hs.STRAIGHT, ties={})._context
 
         def fz(flap: float, context: Any = context, part: int = part) -> float:
-            return float(context.captive(nu, {elevator.angle: flap})[0][part, 2])
+            return float(context.captive(nu, {elevator.angle: flap}, None)[0][part, 2])
 
         found: dict[str, Any] = {}
         for end_deg, inward in zip(AXIS_FLAP_DEG, (1.0, -1.0), strict=True):
@@ -702,7 +702,7 @@ def axis_flap_slope() -> dict[str, Any]:
                                      "ratio": central / inside}
         past = math.radians(AXIS_PAST_DEG)
         with _captive_solves() as solves:
-            part_wrench, drag, _ = context.captive(nu, {elevator.angle: past})
+            part_wrench, drag, _ = context.captive(nu, {elevator.angle: past}, None)
         incidence = solves[-1].lift_incidence if mode == "coupled" else None
         lines = ([] if drag is None else
                  list(context.drag_lines(drag, {elevator.angle: past}, incidence, None)))
@@ -733,21 +733,28 @@ C10_RUNS = (("lattice", "lattice", "tripped"), ("factors tripped", "factors", "t
             ("coupled free", "coupled", "free"))
 """(name, lift mode, transition). The lattice mode does not read the transition for the lift
 (its section drag does)."""
+C10_DEPTH_C = 3.84
+"""The depth of the quarter-chord point of the runs of C10 in chords: that of the points of
+Fig. 10 (`wadlin1955`)."""
 C10_MESH = ((6, 40), (6, 80), (10, 40))
 """(chordwise rings, strips) of the mesh check of the lattice slope at 20 fps; the first is the
 mesh of the craft file."""
 
 
 def _c10_case(sim: Any, speed: float, alpha_deg: float, area: float,
-              density: float) -> tuple[float, list[str], float]:
+              density: float, z_c: float, depth: float) -> tuple[float, list[str], float]:
     """The lift coefficient of the craft (body wrench: the force normal to the flow, over
-    `q S`), the health lines and the residual of part B of one captive case."""
+    `q S`), the health lines and the residual of part B of one captive case. The incidence is
+    the pitch of the pose (free-surface decision D3: the earth velocity is level) and the
+    height puts the quarter-chord point, `z_c` below the body origin on the z axis, at the depth
+    `depth` (m) at that pitch."""
     import hydrosandbox as hs
 
     alpha = math.radians(alpha_deg)
     motion = {hs.flight.surge: speed * math.cos(alpha), hs.flight.heave: speed * math.sin(alpha)}
+    pose = {hs.flight.height: z_c * math.cos(alpha) - depth, hs.flight.pitch: alpha}
     with _captive_solves() as solves:
-        result = sim.captive(hs.Captive(motion, {}))
+        result = sim.captive(hs.Captive(motion, {}, pose=pose))
     force = result.total_wrench_body
     lift = -float(force[2]) * math.cos(alpha) + float(force[0]) * math.sin(alpha)
     return (lift / (0.5 * density * speed * speed * area), _lines(sim, result),
@@ -777,8 +784,7 @@ def _at_re(speeds: Sequence[dict[str, Any]], re: float, key: str) -> tuple[float
 
 def _c10_fig_10(runs: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
     """Each run against each digitised point of Fig. 10 (3.84 chords): the run read at the
-    Reynolds number of the point; for the slope also the run times `a2/a1` of eq. (9)."""
-    ratio = data["free_surface"]["a2_over_a1"]
+    Reynolds number of the point."""
     found: dict[str, Any] = {}
     for name, run in runs.items():
         rows: dict[str, Any] = {}
@@ -787,17 +793,13 @@ def _c10_fig_10(runs: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
             points = []
             for point in data["fig_10"][panel]["points"]:
                 ours, held = _at_re(run["speeds"], point["re"], key)
-                row = {"tank": point["tank"], "re": point["re"], "measured": point[value],
-                       "run": ours, "difference": ours - point[value], "held_at_end": held}
-                if panel == "slope":
-                    row["difference_with_a2_over_a1"] = ours * ratio - point[value]
-                points.append(row)
-            rows[panel] = {"points": points}
-            for field in ("difference", "difference_with_a2_over_a1"):
-                values = [p[field] for p in points if field in p]
-                if values:
-                    rows[panel][field] = {"mean": sum(values) / len(values),
-                                          "smallest": min(values), "largest": max(values)}
+                points.append({"tank": point["tank"], "re": point["re"],
+                               "measured": point[value], "run": ours,
+                               "difference": ours - point[value], "held_at_end": held})
+            values = [p["difference"] for p in points]
+            rows[panel] = {"points": points,
+                           "difference": {"mean": sum(values) / len(values),
+                                          "smallest": min(values), "largest": max(values)}}
         found[name] = rows
     return found
 
@@ -846,10 +848,13 @@ def c10_wadlin(store: Path | None) -> dict[str, Any]:
     coefficient at each incidence of `C10_ALPHA_DEG`, the line fit (slope per deg, zero-lift
     angle), the health lines and the largest residual of part B. The solve of each speed has the
     reference speed and the time step of that speed, so the mesh is the same at each speed. The
-    water is that of tank no. 1 (the craft file). The solver has no free surface (stage 5): the
-    record gives eq. (9) of `wadlin1955` at 3.84 chords from the data file. Then the comparison
-    with the data file (`_c10_fig_10`, `_c10_fig_7b`) and the mesh check (`C10_MESH`). No band
-    (decision D5)."""
+    water is that of tank no. 1 (the craft file). The free surface (stage 5): `"wave"` (the
+    wave table of `wave_table.DEFAULT_FILE`) with the quarter-chord point at `C10_DEPTH_C`
+    chords; the incidence is the pitch of the pose (`_c10_case`). The estimate of `wadlin1955`
+    eq. (9) of the record before stage 5 (a2/a1 0.9704) is replaced by these runs. Then the
+    comparison with the data file (`_c10_fig_10`, `_c10_fig_7b`) and the mesh check
+    (`C10_MESH`). No band (decision D5). The tank bottom (10.64 ft mean, tank no. 1) is not
+    in the model (deep water)."""
     import hydrosandbox as hs
     from hydrosandbox.mesh.mesh import mesh_unchecked
     from hydrosandbox.solver.layout import layout
@@ -875,11 +880,14 @@ def c10_wadlin(store: Path | None) -> dict[str, Any]:
     area = chord * abs(foil.sections[1].le_m[1] - foil.sections[0].le_m[1])
     density, viscosity = solve.density_kgm3, solve.viscosity_m2s
     rings = solve.part(craft, foil.name).chordwise
+    z_c = float(foil.sections[0].le_m[2])
+    depth = C10_DEPTH_C * chord
 
     def speed_solve(speed: float, lift: str, transition: str) -> Any:
         return solve.with_(dt_s=chord / (rings * speed), reference_speed_ms=speed,
                            speed_range_ms=(0.95 * speed, 1.05 * speed), tables=tables,
-                           transition=transition, lift=lift, engine="reference")
+                           transition=transition, lift=lift, engine="reference",
+                           free_surface="wave")
 
     runs: dict[str, Any] = {}
     for name, lift, transition in C10_RUNS:
@@ -890,7 +898,7 @@ def c10_wadlin(store: Path | None) -> dict[str, Any]:
             sim = hs.build(craft, hs.mesh(craft, setting), setting)
             cls, lines, residuals = [], [], []
             for alpha in C10_ALPHA_DEG:
-                cl, health, residual = _c10_case(sim, speed, alpha, area, density)
+                cl, health, residual = _c10_case(sim, speed, alpha, area, density, z_c, depth)
                 cls.append(cl)
                 lines += [line for line in health if line not in lines]
                 residuals.append(residual)
@@ -908,7 +916,8 @@ def c10_wadlin(store: Path | None) -> dict[str, Any]:
             foil.name, chordwise=chordwise, least_strips=strips).with_(
             dt_s=chord / (chordwise * speed))
         sim = hs.build(craft, hs.mesh(craft, setting), setting)
-        cls = [_c10_case(sim, speed, alpha, area, density)[0] for alpha in C10_ALPHA_DEG]
+        cls = [_c10_case(sim, speed, alpha, area, density, z_c, depth)[0]
+               for alpha in C10_ALPHA_DEG]
         slope, alpha0 = _line_fit(C10_ALPHA_DEG, cls)
         mesh[f"{chordwise} x {strips}"] = {"chordwise": chordwise, "strips": strips,
                                            "slope_per_deg": slope, "alpha0_deg": alpha0}
@@ -921,7 +930,13 @@ def c10_wadlin(store: Path | None) -> dict[str, Any]:
         "area_m2": area, "chord_m": chord, "density_kgm3": density, "viscosity_m2s": viscosity,
         "rings": rings, "strips": int(lay.strip_chord_m.size),
         "runs": runs, "fig_10": _c10_fig_10(runs, data), "fig_7b": _c10_fig_7b(runs, data),
-        "mesh": mesh, "free_surface": data["free_surface"],
+        "mesh": mesh,
+        "free_surface": {"setting": "wave", "depth_c": C10_DEPTH_C,
+                         "wave_table_key": speed_solve(20.0 * FPS, "lattice", "tripped")
+                         .wave_table_key,
+                         "replaces": "the estimate of wadlin1955 eq. (9), a2/a1 "
+                                     f"{data['free_surface']['a2_over_a1']}, of the record "
+                                     "before stage 5"},
         "fig_10_points": {panel: data["fig_10"][panel]["points"]
                           for panel in ("slope", "zero_lift")},
         "fig_10_reading_uncertainty": data["fig_10"]["reading_uncertainty"],
@@ -1632,7 +1647,7 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
     c10 = record["c10"]
     runs = c10["runs"]
     names = [name for name, _, _ in C10_RUNS if name in runs]  # the file sorts its keys
-    ratio = c10["free_surface"]["a2_over_a1"]
+    free = c10["free_surface"]
     table = c10["table"]
 
     def by_speed(key: str, digits: int, measured: dict[float, float]) -> list[list[str]]:
@@ -1653,7 +1668,6 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
         fig_10, fig_7b = c10["fig_10"][name], c10["fig_7b"][name]
         summary.append([
             name, spread(fig_10["slope"]["difference"], 4),
-            spread(fig_10["slope"]["difference_with_a2_over_a1"], 4),
             spread(fig_10["zero_lift"]["difference"], 2),
             f"{fig_7b['inside']} of {len(fig_7b['cells'])}",
             f"{_f(fig_7b['largest_below'], 3)} / {_f(fig_7b['largest_above'], 3)}"])
@@ -1714,7 +1728,7 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
         "",
         ("Which values are measured: the Fig. 10 and Fig. 7(b) values are measured in the tank "
          "by `wadlin1955` and read from its figures here; the run values come from the solver "
-         "in this run. The free-surface value is estimated (below)."),
+         "in this run, with the free surface (below)."),
         "",
         "**Slope per deg against the Reynolds number**",
         "",
@@ -1732,7 +1746,7 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
         "**Each run against all the digitised points at 3.84 chords (both tanks)**",
         "",
         *_table(("Run", "Slope: run - Fig. 10, mean (smallest to largest)",
-                 f"Slope x {ratio:g} - Fig. 10", "Zero-lift angle: run - Fig. 10 (deg)",
+                 "Zero-lift angle: run - Fig. 10 (deg)",
                  "Fig. 7(b) cells inside the band", "Fig. 7(b) farthest below / above"),
                 summary),
         "",
@@ -1749,13 +1763,11 @@ def _c10_section(record: dict[str, Any]) -> list[str]:
          f"cells (the {len(c10['fig_7_speeds_fps'])} speeds of the lift panel x the "
          f"{len(c10['alpha_deg'])} incidences) inside it; the distance outside is in `CL`."),
         "",
-        ("Free surface (estimated): the solver has no free surface (stage 5). `wadlin1955` eq. "
-         f"(9), only the free surface, at depth 3.84 chords and A = 10 gives `a2/a1` = "
-         f"{_g(ratio, 4)}: the slope at 3.84 chords is {_f(100 * (1 - ratio), 1)} % below the "
-         f"slope in deep water (check: {c10['free_surface']['check']}). The third column of "
-         "the table above multiplies the run slope by this ratio. "
-         "The report gives no estimate of the effect on the zero-lift angle. The effect is "
-         "stated, not removed from the result."),
+        ("Free surface (stage 5): each run has the wave part (`free_surface=\"wave\"`, wave "
+         f"table key `{free['wave_table_key'][:16]}`) with the quarter-chord point "
+         f"{_g(free['depth_c'])} chords under calm water at each incidence (the incidence is "
+         "the pitch of the pose, decision D3). This replaces "
+         f"{free['replaces']}. The tank bottom is not in the model (deep water)."),
         "",
         ("Mesh check of the lattice slope at 20 fps: " + "; ".join(
              f"{m['chordwise']} rings x {m['strips']} strips: {_f(m['slope_per_deg'], 5)} per "

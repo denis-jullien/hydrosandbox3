@@ -138,418 +138,386 @@
    "coupled free": {
     "slope": {
      "difference": {
-      "largest": 0.00925803388551,
-      "mean": 0.00400188276894,
-      "smallest": 0.0010232505125
-     },
-     "difference_with_a2_over_a1": {
-      "largest": 0.0066470760825,
-      "mean": 0.00147988511306,
-      "smallest": -0.00149965370267
+      "largest": 0.00536589291938,
+      "mean": 0.000547390466601,
+      "smallest": -0.00223061304319
      },
      "points": [
       {
-       "difference": 0.00925803388551,
-       "difference_with_a2_over_a1": 0.0066470760825,
+       "difference": 0.00536589291938,
        "held_at_end": true,
        "measured": 0.07895,
        "re": 186000.0,
-       "run": 0.0882080338855,
+       "run": 0.0843158929194,
        "tank": 1
       },
       {
-       "difference": 0.00567349651151,
-       "difference_with_a2_over_a1": 0.00316597701477,
+       "difference": 0.00183640573772,
        "held_at_end": false,
        "measured": 0.07904,
        "re": 268800.0,
-       "run": 0.0847134965115,
+       "run": 0.0808764057377,
        "tank": 1
       },
       {
-       "difference": 0.00576303257305,
-       "difference_with_a2_over_a1": 0.00327062280889,
+       "difference": 0.00205801156444,
        "held_at_end": false,
        "measured": 0.07844,
        "re": 346900.0,
-       "run": 0.084203032573,
+       "run": 0.0804980115644,
        "tank": 1
       },
       {
-       "difference": 0.00653339536473,
-       "difference_with_a2_over_a1": 0.00403268686194,
+       "difference": 0.00295848103133,
        "held_at_end": false,
        "measured": 0.07795,
        "re": 427400.0,
-       "run": 0.0844833953647,
+       "run": 0.0809084810313,
        "tank": 1
       },
       {
-       "difference": 0.00511027301757,
-       "difference_with_a2_over_a1": 0.00260492093625,
+       "difference": 0.00157625375098,
        "held_at_end": false,
        "measured": 0.07953,
        "re": 510400.0,
-       "run": 0.0846402730176,
+       "run": 0.081106253751,
        "tank": 1
       },
       {
-       "difference": 0.00488657151158,
-       "difference_with_a2_over_a1": 0.00237836899484,
+       "difference": 0.00129920740057,
        "held_at_end": false,
        "measured": 0.07985,
        "re": 572500.0,
-       "run": 0.0847365715116,
+       "run": 0.0811492074006,
        "tank": 1
       },
       {
-       "difference": 0.00458118776926,
-       "difference_with_a2_over_a1": 0.00206929661129,
+       "difference": 0.00102371090655,
        "held_at_end": false,
        "measured": 0.08028,
        "re": 657700.0,
-       "run": 0.0848611877693,
+       "run": 0.0813037109066,
        "tank": 1
       },
       {
-       "difference": 0.0039923705359,
-       "difference_with_a2_over_a1": 0.00147807636804,
+       "difference": 0.00048836907486,
        "held_at_end": false,
        "measured": 0.08095,
        "re": 706100.0,
-       "run": 0.0849423705359,
+       "run": 0.0814383690749,
        "tank": 1
       },
       {
-       "difference": 0.00343570454319,
-       "difference_with_a2_over_a1": 0.000918351688707,
+       "difference": 7.60176891226e-07,
        "held_at_end": false,
        "measured": 0.08161,
        "re": 772900.0,
-       "run": 0.0850457045432,
+       "run": 0.0816107601769,
        "tank": 1
       },
       {
-       "difference": 0.00390610256972,
-       "difference_with_a2_over_a1": 0.00138577793366,
+       "difference": 0.000568095269552,
        "held_at_end": false,
        "measured": 0.08124,
        "re": 844100.0,
-       "run": 0.0851461025697,
+       "run": 0.0818080952696,
        "tank": 1
       },
       {
-       "difference": 0.00294726727254,
-       "difference_with_a2_over_a1": 0.000422468161274,
+       "difference": -0.000244787257359,
        "held_at_end": false,
        "measured": 0.08235,
        "re": 963900.0,
-       "run": 0.0852972672725,
+       "run": 0.0821052127426,
        "tank": 1
       },
       {
-       "difference": 0.00251692625492,
-       "difference_with_a2_over_a1": -1.34867622265e-05,
+       "difference": -0.000492319873326,
        "held_at_end": false,
        "measured": 0.08297,
        "re": 1152600.0,
-       "run": 0.0854869262549,
+       "run": 0.0824776801267,
        "tank": 1
       },
       {
-       "difference": 0.00333283361539,
-       "difference_with_a2_over_a1": 0.000797509740376,
+       "difference": 0.000452993804797,
        "held_at_end": false,
        "measured": 0.08232,
        "re": 1348000.0,
-       "run": 0.0856528336154,
+       "run": 0.0827729938048,
        "tank": 1
       },
       {
-       "difference": 0.00786803388551,
-       "difference_with_a2_over_a1": 0.0052570760825,
+       "difference": 0.00397589291938,
        "held_at_end": true,
        "measured": 0.08034,
        "re": 167800.0,
-       "run": 0.0882080338855,
+       "run": 0.0843158929194,
        "tank": 2
       },
       {
-       "difference": 0.00493346215172,
-       "difference_with_a2_over_a1": 0.00240699967203,
+       "difference": 0.00108628986275,
        "held_at_end": false,
        "measured": 0.08042,
        "re": 252900.0,
-       "run": 0.0853534621517,
+       "run": 0.0815062898628,
        "tank": 2
       },
       {
-       "difference": 0.00366016938467,
-       "difference_with_a2_over_a1": 0.00116518037088,
+       "difference": -6.92399927999e-05,
        "held_at_end": false,
        "measured": 0.08063,
        "re": 331100.0,
-       "run": 0.0842901693847,
+       "run": 0.0805607600072,
        "tank": 2
       },
       {
-       "difference": 0.0035039020321,
-       "difference_with_a2_over_a1": 0.00100436253195,
+       "difference": -8.86085509968e-05,
        "held_at_end": false,
        "measured": 0.08094,
        "re": 414000.0,
-       "run": 0.0844439020321,
+       "run": 0.080851391449,
        "tank": 2
       },
       {
-       "difference": 0.0053801537354,
-       "difference_with_a2_over_a1": 0.00287687718483,
+       "difference": 0.00183568854425,
        "held_at_end": false,
        "measured": 0.07919,
        "re": 471200.0,
-       "run": 0.0845701537354,
+       "run": 0.0810256885443,
        "tank": 2
       },
       {
-       "difference": 0.00454420753078,
-       "difference_with_a2_over_a1": 0.00203873898787,
+       "difference": 0.0010080087286,
        "held_at_end": false,
        "measured": 0.0801,
        "re": 512800.0,
-       "run": 0.0846442075308,
+       "run": 0.0811080087286,
        "tank": 2
       },
       {
-       "difference": 0.00312598837526,
-       "difference_with_a2_over_a1": 0.000618691119357,
+       "difference": -0.000444434114118,
        "held_at_end": false,
        "measured": 0.08158,
        "re": 552000.0,
-       "run": 0.0847059883753,
+       "run": 0.0811355658859,
        "tank": 2
       },
       {
-       "difference": 0.0027989583977,
-       "difference_with_a2_over_a1": 0.000288613229128,
+       "difference": -0.00077485929838,
        "held_at_end": false,
        "measured": 0.08201,
        "re": 621100.0,
-       "run": 0.0848089583977,
+       "run": 0.0812351407016,
        "tank": 2
       },
       {
-       "difference": 0.00162948794147,
-       "difference_with_a2_over_a1": -0.000885904901595,
+       "difference": -0.00185006414128,
        "held_at_end": false,
        "measured": 0.08335,
        "re": 729400.0,
-       "run": 0.0849794879415,
+       "run": 0.0814999358587,
        "tank": 2
       },
       {
-       "difference": 0.00210923216635,
-       "difference_with_a2_over_a1": -0.000409409105775,
+       "difference": -0.0012836850782,
        "held_at_end": false,
        "measured": 0.08298,
        "re": 803000.0,
-       "run": 0.0850892321663,
+       "run": 0.0816963149218,
        "tank": 2
       },
       {
-       "difference": 0.0010232505125,
-       "difference_with_a2_over_a1": -0.00149965370267,
+       "difference": -0.00223061304319,
        "held_at_end": false,
        "measured": 0.08421,
        "re": 911200.0,
-       "run": 0.0852332505125,
+       "run": 0.0819793869568,
        "tank": 2
       },
       {
-       "difference": 0.0012905068225,
-       "difference_with_a2_over_a1": -0.00123823617944,
+       "difference": -0.00177312083903,
        "held_at_end": false,
        "measured": 0.08414,
        "re": 1092900.0,
-       "run": 0.0854305068225,
+       "run": 0.082366879161,
        "tank": 2
       },
       {
-       "difference": 0.00140551140499,
-       "difference_with_a2_over_a1": -0.0011281157326,
+       "difference": -0.00151883270391,
        "held_at_end": false,
        "measured": 0.08419,
        "re": 1277000.0,
-       "run": 0.085595511405,
+       "run": 0.0826711672961,
        "tank": 2
       },
       {
-       "difference": 0.00284077499565,
-       "difference_with_a2_over_a1": 0.000304032055781,
+       "difference": 1.60457987177e-05,
        "held_at_end": false,
        "measured": 0.08286,
        "re": 1458500.0,
-       "run": 0.0857007749957,
+       "run": 0.0828760457987,
        "tank": 2
       }
      ]
     },
     "zero_lift": {
      "difference": {
-      "largest": 0.197317391305,
-      "mean": 0.0295308821001,
-      "smallest": -0.162027346228
+      "largest": 0.189251249361,
+      "mean": 0.0219524242721,
+      "smallest": -0.173664575366
      },
      "points": [
       {
-       "difference": 0.186619836308,
+       "difference": 0.178463379584,
        "held_at_end": false,
        "measured": -3.18734,
        "re": 194500.0,
-       "run": -3.00072016369,
+       "run": -3.00887662042,
        "tank": 1
       },
       {
-       "difference": 0.00709280762606,
+       "difference": -0.00394367594357,
        "held_at_end": false,
        "measured": -3.24844,
        "re": 274900.0,
-       "run": -3.24134719237,
+       "run": -3.25238367594,
        "tank": 1
       },
       {
-       "difference": -0.0339688230518,
+       "difference": -0.0418691818662,
        "held_at_end": false,
        "measured": -3.25624,
        "re": 345700.0,
-       "run": -3.29020882305,
+       "run": -3.29810918187,
        "tank": 1
       },
       {
-       "difference": 0.0206136259831,
+       "difference": 0.0172528734289,
        "held_at_end": false,
        "measured": -3.31496,
        "re": 424200.0,
-       "run": -3.29434637402,
+       "run": -3.29770712657,
        "tank": 1
       },
       {
-       "difference": 0.117272589415,
+       "difference": 0.114310225523,
        "held_at_end": false,
        "measured": -3.41954,
        "re": 576700.0,
-       "run": -3.30226741058,
+       "run": -3.30522977448,
        "tank": 1
       },
       {
-       "difference": 0.118305169036,
+       "difference": 0.113323609446,
        "held_at_end": false,
        "measured": -3.42313,
        "re": 655800.0,
-       "run": -3.30482483096,
+       "run": -3.30980639055,
        "tank": 1
       },
       {
-       "difference": 0.0289929303902,
+       "difference": 0.0211752939441,
        "held_at_end": false,
        "measured": -3.33298,
        "re": 770900.0,
-       "run": -3.30398706961,
+       "run": -3.31180470606,
        "tank": 1
       },
       {
-       "difference": 0.0330867958479,
+       "difference": 0.0243165060162,
        "held_at_end": false,
        "measured": -3.33652,
        "re": 849000.0,
-       "run": -3.30343320415,
+       "run": -3.31220349398,
        "tank": 1
       },
       {
-       "difference": 0.0391052229332,
+       "difference": 0.0290772223181,
        "held_at_end": false,
        "measured": -3.34179,
        "re": 965100.0,
-       "run": -3.30268477707,
+       "run": -3.31271277768,
        "tank": 1
       },
       {
-       "difference": 0.0317626606576,
+       "difference": 0.0207249730402,
        "held_at_end": false,
        "measured": -3.3321,
        "re": 1156900.0,
-       "run": -3.30033733934,
+       "run": -3.31137502696,
        "tank": 1
       },
       {
-       "difference": 0.0172858283869,
+       "difference": 0.00571952551944,
        "held_at_end": false,
        "measured": -3.31566,
        "re": 1351600.0,
-       "run": -3.29837417161,
+       "run": -3.30994047448,
        "tank": 1
       },
       {
-       "difference": 0.197317391305,
+       "difference": 0.189251249361,
        "held_at_end": true,
        "measured": -3.19123,
        "re": 178800.0,
-       "run": -2.9939126087,
+       "run": -3.00197875064,
        "tank": 2
       },
       {
-       "difference": -0.0159805811739,
+       "difference": -0.0265845110882,
        "held_at_end": false,
        "measured": -3.16922,
        "re": 251000.0,
-       "run": -3.18520058117,
+       "run": -3.19580451109,
        "tank": 2
       },
       {
-       "difference": -0.116568541161,
+       "difference": -0.12527185731,
        "held_at_end": false,
        "measured": -3.16113,
        "re": 326000.0,
-       "run": -3.27769854116,
+       "run": -3.28640185731,
        "tank": 2
       },
       {
-       "difference": 0.0251224307923,
+       "difference": 0.0205620340363,
        "held_at_end": false,
        "measured": -3.31854,
        "re": 401900.0,
-       "run": -3.29341756921,
+       "run": -3.29797796596,
        "tank": 2
       },
       {
-       "difference": 0.117716493765,
+       "difference": 0.115637563031,
        "held_at_end": false,
        "measured": -3.41487,
        "re": 473700.0,
-       "run": -3.29715350623,
+       "run": -3.29923243697,
        "tank": 2
       },
       {
-       "difference": 0.0219333482568,
+       "difference": 0.0194615488395,
        "held_at_end": false,
        "measured": -3.32302,
        "re": 551300.0,
-       "run": -3.30108665174,
+       "run": -3.30355845116,
        "tank": 2
       },
       {
-       "difference": -0.0725950791857,
+       "difference": -0.0808461413443,
        "held_at_end": false,
        "measured": -3.23114,
        "re": 805500.0,
-       "run": -3.30373507919,
+       "run": -3.31198614134,
        "tank": 2
       },
       {
-       "difference": -0.162027346228,
+       "difference": -0.173664575366,
        "held_at_end": false,
        "measured": -3.13641,
        "re": 1453000.0,
-       "run": -3.29843734623,
+       "run": -3.31007457537,
        "tank": 2
       }
      ]
@@ -558,418 +526,386 @@
    "coupled tripped": {
     "slope": {
      "difference": {
-      "largest": 0.00424099343686,
-      "mean": 0.00150526351867,
-      "smallest": -0.000629353770529
-     },
-     "difference_with_a2_over_a1": {
-      "largest": 0.00180814003113,
-      "mean": -0.000942834207409,
-      "smallest": -0.00310334089892
+      "largest": 0.000899409456301,
+      "mean": -0.00173192201719,
+      "smallest": -0.00377764128287
      },
      "points": [
       {
-       "difference": 0.00125840149336,
-       "difference_with_a2_over_a1": -0.00111576719085,
+       "difference": -0.0020046819096,
        "held_at_end": true,
        "measured": 0.07895,
        "re": 186000.0,
-       "run": 0.0802084014934,
+       "run": 0.0769453180904,
        "tank": 1
       },
       {
-       "difference": 0.0020444557892,
-       "difference_with_a2_over_a1": -0.000355644102164,
+       "difference": -0.00125132023158,
        "held_at_end": false,
        "measured": 0.07904,
        "re": 268800.0,
-       "run": 0.0810844557892,
+       "run": 0.0777886797684,
        "tank": 1
       },
       {
-       "difference": 0.0032637148577,
-       "difference_with_a2_over_a1": 0.000845284897912,
+       "difference": -5.72473288671e-05,
        "held_at_end": false,
        "measured": 0.07844,
        "re": 346900.0,
-       "run": 0.0817037148577,
+       "run": 0.0783827526711,
        "tank": 1
       },
       {
-       "difference": 0.00424099343686,
-       "difference_with_a2_over_a1": 0.00180814003113,
+       "difference": 0.000899409456301,
        "held_at_end": false,
        "measured": 0.07795,
        "re": 427400.0,
-       "run": 0.0821909934369,
+       "run": 0.0788494094563,
        "tank": 1
       },
       {
-       "difference": 0.00301458810996,
-       "difference_with_a2_over_a1": 0.000571268301908,
+       "difference": -0.000356011318213,
        "held_at_end": false,
        "measured": 0.07953,
        "re": 510400.0,
-       "run": 0.08254458811,
+       "run": 0.0791739886818,
        "tank": 1
       },
       {
-       "difference": 0.00291983670186,
-       "difference_with_a2_over_a1": 0.000469849535483,
+       "difference": -0.000537842574002,
        "held_at_end": false,
        "measured": 0.07985,
        "re": 572500.0,
-       "run": 0.0827698367019,
+       "run": 0.079312157426,
        "tank": 1
       },
       {
-       "difference": 0.00275398394926,
-       "difference_with_a2_over_a1": 0.000296178024365,
+       "difference": -0.000705468617414,
        "held_at_end": false,
        "measured": 0.08028,
        "re": 657700.0,
-       "run": 0.0830339839493,
+       "run": 0.0795745313826,
        "tank": 1
       },
       {
-       "difference": 0.00220349723545,
-       "difference_with_a2_over_a1": -0.000257846282722,
+       "difference": -0.00119927411568,
        "held_at_end": false,
        "measured": 0.08095,
        "re": 706100.0,
-       "run": 0.0831534972354,
+       "run": 0.0797507258843,
        "tank": 1
       },
       {
-       "difference": 0.00169560237953,
-       "difference_with_a2_over_a1": -0.000770243450908,
+       "difference": -0.00163415217755,
        "held_at_end": false,
        "measured": 0.08161,
        "re": 772900.0,
-       "run": 0.0833056023795,
+       "run": 0.0799758478224,
        "tank": 1
       },
       {
-       "difference": 0.00221284019992,
-       "difference_with_a2_over_a1": -0.000257363869998,
+       "difference": -0.00101977053029,
        "held_at_end": false,
        "measured": 0.08124,
        "re": 844100.0,
-       "run": 0.0834528401999,
+       "run": 0.0802202294697,
        "tank": 1
       },
       {
-       "difference": 0.00132450321487,
-       "difference_with_a2_over_a1": -0.00115226208029,
+       "difference": -0.00176185494883,
        "held_at_end": false,
        "measured": 0.08235,
        "re": 963900.0,
-       "run": 0.0836745032149,
+       "run": 0.0805881450512,
        "tank": 1
       },
       {
-       "difference": 0.000973769567824,
-       "difference_with_a2_over_a1": -0.00151096601138,
+       "difference": -0.0019332879355,
        "held_at_end": false,
        "measured": 0.08297,
        "re": 1152600.0,
-       "run": 0.0839437695678,
+       "run": 0.0810367120645,
        "tank": 1
       },
       {
-       "difference": 0.0018595023323,
-       "difference_with_a2_over_a1": -0.000632210936732,
+       "difference": -0.000921536466205,
        "held_at_end": false,
        "measured": 0.08232,
        "re": 1348000.0,
-       "run": 0.0841795023323,
+       "run": 0.0813984635338,
        "tank": 1
       },
       {
-       "difference": -0.000131598506642,
-       "difference_with_a2_over_a1": -0.00250576719085,
+       "difference": -0.0033946819096,
        "held_at_end": true,
        "measured": 0.08034,
        "re": 167800.0,
-       "run": 0.0802084014934,
+       "run": 0.0769453180904,
        "tank": 2
       },
       {
-       "difference": 0.000504021205647,
-       "difference_with_a2_over_a1": -0.00189132982204,
+       "difference": -0.00278576771302,
        "held_at_end": false,
        "measured": 0.08042,
        "re": 252900.0,
-       "run": 0.0809240212056,
+       "run": 0.077634232287,
        "tank": 2
       },
       {
-       "difference": 0.000960686851462,
-       "difference_with_a2_over_a1": -0.00145439747934,
+       "difference": -0.0023556719276,
        "held_at_end": false,
        "measured": 0.08063,
        "re": 331100.0,
-       "run": 0.0815906868515,
+       "run": 0.0782743280724,
        "tank": 2
       },
       {
-       "difference": 0.00117907823015,
-       "difference_with_a2_over_a1": -0.00125164648546,
+       "difference": -0.00215939602005,
        "held_at_end": false,
        "measured": 0.08094,
        "re": 414000.0,
-       "run": 0.0821190782302,
+       "run": 0.0787806039799,
        "tank": 2
       },
       {
-       "difference": 0.00319572423111,
-       "difference_with_a2_over_a1": 0.000757106793872,
+       "difference": -0.000154989883349,
        "held_at_end": false,
        "measured": 0.07919,
        "re": 471200.0,
-       "run": 0.0823857242311,
+       "run": 0.0790350101167,
        "tank": 2
       },
       {
-       "difference": 0.00245379119842,
-       "difference_with_a2_over_a1": 1.01989789515e-05,
+       "difference": -0.000920366092354,
        "held_at_end": false,
        "measured": 0.0801,
        "re": 512800.0,
-       "run": 0.0825537911984,
+       "run": 0.0791796339076,
        "tank": 2
       },
       {
-       "difference": 0.00111830070888,
-       "difference_with_a2_over_a1": -0.00132956899211,
+       "difference": -0.0023117231516,
        "held_at_end": false,
        "measured": 0.08158,
        "re": 552000.0,
-       "run": 0.0826983007089,
+       "run": 0.0792682768484,
        "tank": 2
       },
       {
-       "difference": 0.000915707711326,
-       "difference_with_a2_over_a1": -0.00153889323693,
+       "difference": -0.00254790831336,
        "held_at_end": false,
        "measured": 0.08201,
        "re": 621100.0,
-       "run": 0.0829257077113,
+       "run": 0.0794620916866,
        "tank": 2
       },
       {
-       "difference": -0.000141860341061,
-       "difference_with_a2_over_a1": -0.00260482127497,
+       "difference": -0.00351871659034,
        "held_at_end": false,
        "measured": 0.08335,
        "re": 729400.0,
-       "run": 0.0832081396589,
+       "run": 0.0798312834097,
        "tank": 2
       },
       {
-       "difference": 0.000389437422729,
-       "difference_with_a2_over_a1": -0.00207829792498,
+       "difference": -0.00289820037136,
        "held_at_end": false,
        "measured": 0.08298,
        "re": 803000.0,
-       "run": 0.0833694374227,
+       "run": 0.0800817996286,
        "tank": 2
       },
       {
-       "difference": -0.000629353770529,
-       "difference_with_a2_over_a1": -0.00310334089892,
+       "difference": -0.00377764128287,
        "held_at_end": false,
        "measured": 0.08421,
        "re": 911200.0,
-       "run": 0.0835806462295,
+       "run": 0.0804323587171,
        "tank": 2
       },
       {
-       "difference": -0.000276331330177,
-       "difference_with_a2_over_a1": -0.0027586959228,
+       "difference": -0.00323672688986,
        "held_at_end": false,
        "measured": 0.08414,
        "re": 1092900.0,
-       "run": 0.0838636686698,
+       "run": 0.0809032731101,
        "tank": 2
       },
       {
-       "difference": -9.19463370428e-05,
-       "difference_with_a2_over_a1": -0.00258124872547,
+       "difference": -0.00291631682815,
        "held_at_end": false,
        "measured": 0.08419,
        "re": 1277000.0,
-       "run": 0.084098053663,
+       "run": 0.0812736831718,
        "tank": 2
       },
       {
-       "difference": 0.0014307684617,
-       "difference_with_a2_over_a1": -0.00106423828477,
+       "difference": -0.0013007487933,
        "held_at_end": false,
        "measured": 0.08286,
        "re": 1458500.0,
-       "run": 0.0842907684617,
+       "run": 0.0815592512067,
        "tank": 2
       }
      ]
     },
     "zero_lift": {
      "difference": {
-      "largest": 0.420055234708,
-      "mean": 0.285787243645,
-      "smallest": 0.0811362161331
+      "largest": 0.419992003669,
+      "mean": 0.281969088043,
+      "smallest": 0.070887312085
      },
      "points": [
       {
-       "difference": 0.242041875284,
+       "difference": 0.241916380757,
        "held_at_end": false,
        "measured": -3.18734,
        "re": 194500.0,
-       "run": -2.94529812472,
+       "run": -2.94542361924,
        "tank": 1
       },
       {
-       "difference": 0.281793083225,
+       "difference": 0.281756162054,
        "held_at_end": false,
        "measured": -3.24844,
        "re": 274900.0,
-       "run": -2.96664691678,
+       "run": -2.96668383795,
        "tank": 1
       },
       {
-       "difference": 0.27760657133,
+       "difference": 0.277577590991,
        "held_at_end": false,
        "measured": -3.25624,
        "re": 345700.0,
-       "run": -2.97863342867,
+       "run": -2.97866240901,
        "tank": 1
       },
       {
-       "difference": 0.326289355242,
+       "difference": 0.326249705472,
        "held_at_end": false,
        "measured": -3.31496,
        "re": 424200.0,
-       "run": -2.98867064476,
+       "run": -2.98871029453,
        "tank": 1
       },
       {
-       "difference": 0.413730310546,
+       "difference": 0.411096177766,
        "held_at_end": false,
        "measured": -3.41954,
        "re": 576700.0,
-       "run": -3.00580968945,
+       "run": -3.00844382223,
        "tank": 1
       },
       {
-       "difference": 0.410126596848,
+       "difference": 0.404927859091,
        "held_at_end": false,
        "measured": -3.42313,
        "re": 655800.0,
-       "run": -3.01300340315,
+       "run": -3.01820214091,
        "tank": 1
       },
       {
-       "difference": 0.310768510669,
+       "difference": 0.303400045394,
        "held_at_end": false,
        "measured": -3.33298,
        "re": 770900.0,
-       "run": -3.02221148933,
+       "run": -3.02957995461,
        "tank": 1
       },
       {
-       "difference": 0.308883109827,
+       "difference": 0.300791161654,
        "held_at_end": false,
        "measured": -3.33652,
        "re": 849000.0,
-       "run": -3.02763689017,
+       "run": -3.03572883835,
        "tank": 1
       },
       {
-       "difference": 0.306956338894,
+       "difference": 0.297909722512,
        "held_at_end": false,
        "measured": -3.34179,
        "re": 965100.0,
-       "run": -3.03483366111,
+       "run": -3.04388027749,
        "tank": 1
       },
       {
-       "difference": 0.288024271518,
+       "difference": 0.278260676104,
        "held_at_end": false,
        "measured": -3.3321,
        "re": 1156900.0,
-       "run": -3.04407572848,
+       "run": -3.0538393239,
        "tank": 1
       },
       {
-       "difference": 0.263705750103,
+       "difference": 0.25357319154,
        "held_at_end": false,
        "measured": -3.31566,
        "re": 1351600.0,
-       "run": -3.0519542499,
+       "run": -3.06208680846,
        "tank": 1
       },
       {
-       "difference": 0.246517681718,
+       "difference": 0.246389657517,
        "held_at_end": true,
        "measured": -3.19123,
        "re": 178800.0,
-       "run": -2.94471231828,
+       "run": -2.94484034248,
        "tank": 2
       },
       {
-       "difference": 0.208046892919,
+       "difference": 0.207989950942,
        "held_at_end": false,
        "measured": -3.16922,
        "re": 251000.0,
-       "run": -2.96117310708,
+       "run": -2.96123004906,
        "tank": 2
       },
       {
-       "difference": 0.185565536499,
+       "difference": 0.185534523031,
        "held_at_end": false,
        "measured": -3.16113,
        "re": 326000.0,
-       "run": -2.9755644635,
+       "run": -2.97559547697,
        "tank": 2
       },
       {
-       "difference": 0.332518855378,
+       "difference": 0.332482181941,
        "held_at_end": false,
        "measured": -3.31854,
        "re": 401900.0,
-       "run": -2.98602114462,
+       "run": -2.98605781806,
        "tank": 2
       },
       {
-       "difference": 0.420055234708,
+       "difference": 0.419992003669,
        "held_at_end": false,
        "measured": -3.41487,
        "re": 473700.0,
-       "run": -2.99481476529,
+       "run": -2.99487799633,
        "tank": 2
       },
       {
-       "difference": 0.319731305295,
+       "difference": 0.317915863181,
        "held_at_end": false,
        "measured": -3.32302,
        "re": 551300.0,
-       "run": -3.00328869471,
+       "run": -3.00510413682,
        "tank": 2
       },
       {
-       "difference": 0.206460133124,
+       "difference": 0.198762507112,
        "held_at_end": false,
        "measured": -3.23114,
        "re": 805500.0,
-       "run": -3.02467986688,
+       "run": -3.03237749289,
        "tank": 2
       },
       {
-       "difference": 0.0811362161331,
+       "difference": 0.070887312085,
        "held_at_end": false,
        "measured": -3.13641,
        "re": 1453000.0,
-       "run": -3.05527378387,
+       "run": -3.06552268791,
        "tank": 2
       }
      ]
@@ -978,418 +914,386 @@
    "factors free": {
     "slope": {
      "difference": {
-      "largest": 0.00934164892866,
-      "mean": 0.00368077138544,
-      "smallest": 0.000537458503746
-     },
-     "difference_with_a2_over_a1": {
-      "largest": 0.00672821612037,
-      "mean": 0.00116827862651,
-      "smallest": -0.00197106626797
+      "largest": 0.00568805324469,
+      "mean": 0.000294298382239,
+      "smallest": -0.0027250548751
      },
      "points": [
       {
-       "difference": 0.00934164892866,
-       "difference_with_a2_over_a1": 0.00672821612037,
+       "difference": 0.00568805324469,
        "held_at_end": true,
        "measured": 0.07895,
        "re": 186000.0,
-       "run": 0.0882916489287,
+       "run": 0.0846380532447,
        "tank": 1
       },
       {
-       "difference": 0.00570617197132,
-       "difference_with_a2_over_a1": 0.00319768528097,
+       "difference": 0.00220477836551,
        "held_at_end": false,
        "measured": 0.07904,
        "re": 268800.0,
-       "run": 0.0847461719713,
+       "run": 0.0812447783655,
        "tank": 1
       },
       {
-       "difference": 0.00563949085801,
-       "difference_with_a2_over_a1": 0.00315073792861,
+       "difference": 0.00216688656198,
        "held_at_end": false,
        "measured": 0.07844,
        "re": 346900.0,
-       "run": 0.084079490858,
+       "run": 0.080606886562,
        "tank": 1
       },
       {
-       "difference": 0.00624645555395,
-       "difference_with_a2_over_a1": 0.00375424046956,
+       "difference": 0.00276911476633,
        "held_at_end": false,
        "measured": 0.07795,
        "re": 427400.0,
-       "run": 0.084196455554,
+       "run": 0.0807191147663,
        "tank": 1
       },
       {
-       "difference": 0.00477569781059,
-       "difference_with_a2_over_a1": 0.00228024915539,
+       "difference": 0.00127970968971,
        "held_at_end": false,
        "measured": 0.07953,
        "re": 510400.0,
-       "run": 0.0843056978106,
+       "run": 0.0808097096897,
        "tank": 1
       },
       {
-       "difference": 0.00452692737946,
-       "difference_with_a2_over_a1": 0.00202937032903,
+       "difference": 0.000941031050501,
        "held_at_end": false,
        "measured": 0.07985,
        "re": 572500.0,
-       "run": 0.0843769273795,
+       "run": 0.0807910310505,
        "tank": 1
       },
       {
-       "difference": 0.00418944190611,
-       "difference_with_a2_over_a1": 0.00168914642569,
+       "difference": 0.000600921515378,
        "held_at_end": false,
        "measured": 0.08028,
        "re": 657700.0,
-       "run": 0.0844694419061,
+       "run": 0.0808809215154,
        "tank": 1
       },
       {
-       "difference": 0.00357946276333,
-       "difference_with_a2_over_a1": 0.00107739066553,
+       "difference": 4.98354610978e-05,
        "held_at_end": false,
        "measured": 0.08095,
        "re": 706100.0,
-       "run": 0.0845294627633,
+       "run": 0.0809998354611,
        "tank": 1
       },
       {
-       "difference": 0.00299591044266,
-       "difference_with_a2_over_a1": 0.00049157549356,
+       "difference": -0.000457805047022,
        "held_at_end": false,
        "measured": 0.08161,
        "re": 772900.0,
-       "run": 0.0846059104427,
+       "run": 0.081152194953,
        "tank": 1
       },
       {
-       "difference": 0.00344168464375,
-       "difference_with_a2_over_a1": 0.000935106778299,
+       "difference": 9.03244041907e-05,
        "held_at_end": false,
        "measured": 0.08124,
        "re": 844100.0,
-       "run": 0.0846816846438,
+       "run": 0.0813303244042,
        "tank": 1
       },
       {
-       "difference": 0.00244591847007,
-       "difference_with_a2_over_a1": -6.40407166398e-05,
+       "difference": -0.0007513431967,
        "held_at_end": false,
        "measured": 0.08235,
        "re": 963900.0,
-       "run": 0.0847959184701,
+       "run": 0.0815986568033,
        "tank": 1
       },
       {
-       "difference": 0.00201784581775,
-       "difference_with_a2_over_a1": -0.000497794418458,
+       "difference": -0.0009904717693,
        "held_at_end": false,
        "measured": 0.08297,
        "re": 1152600.0,
-       "run": 0.0849878458177,
+       "run": 0.0819795282307,
        "tank": 1
       },
       {
-       "difference": 0.00283595618866,
-       "difference_with_a2_over_a1": 0.000315339885479,
+       "difference": -3.81088593106e-05,
        "held_at_end": false,
        "measured": 0.08232,
        "re": 1348000.0,
-       "run": 0.0851559561887,
+       "run": 0.0822818911407,
        "tank": 1
       },
       {
-       "difference": 0.00795164892866,
-       "difference_with_a2_over_a1": 0.00533821612037,
+       "difference": 0.00429805324469,
        "held_at_end": true,
        "measured": 0.08034,
        "re": 167800.0,
-       "run": 0.0882916489287,
+       "run": 0.0846380532447,
        "tank": 2
       },
       {
-       "difference": 0.00497546633793,
-       "difference_with_a2_over_a1": 0.00244776053433,
+       "difference": 0.00144619948598,
        "held_at_end": false,
        "measured": 0.08042,
        "re": 252900.0,
-       "run": 0.0853954663379,
+       "run": 0.081866199486,
        "tank": 2
       },
       {
-       "difference": 0.00356551243059,
-       "difference_with_a2_over_a1": 0.00107332526265,
+       "difference": 8.78959244617e-05,
        "held_at_end": false,
        "measured": 0.08063,
        "re": 331100.0,
-       "run": 0.0841955124306,
+       "run": 0.0807178959245,
        "tank": 2
       },
       {
-       "difference": 0.00323820545366,
-       "difference_with_a2_over_a1": 0.000746530572233,
+       "difference": -0.000238392663133,
        "held_at_end": false,
        "measured": 0.08094,
        "re": 414000.0,
-       "run": 0.0841782054537,
+       "run": 0.0807016073369,
        "tank": 2
       },
       {
-       "difference": 0.00506645347851,
-       "difference_with_a2_over_a1": 0.00257246245555,
+       "difference": 0.00158663433375,
        "held_at_end": false,
        "measured": 0.07919,
        "re": 471200.0,
-       "run": 0.0842564534785,
+       "run": 0.0807766343338,
        "tank": 2
       },
       {
-       "difference": 0.00420860807084,
-       "difference_with_a2_over_a1": 0.00171307327194,
+       "difference": 0.000708946527692,
        "held_at_end": false,
        "measured": 0.0801,
        "re": 512800.0,
-       "run": 0.0843086080708,
+       "run": 0.0808089465277,
        "tank": 2
       },
       {
-       "difference": 0.00277430580435,
-       "difference_with_a2_over_a1": 0.000277418352545,
+       "difference": -0.000783036859128,
        "held_at_end": false,
        "measured": 0.08158,
        "re": 552000.0,
-       "run": 0.0843543058044,
+       "run": 0.0807969631409,
        "tank": 2
       },
       {
-       "difference": 0.00242066566694,
-       "difference_with_a2_over_a1": -7.84820368035e-05,
+       "difference": -0.0011718274612,
        "held_at_end": false,
        "measured": 0.08201,
        "re": 621100.0,
-       "run": 0.0844306656669,
+       "run": 0.0808381725388,
        "tank": 2
       },
       {
-       "difference": 0.00120690477587,
-       "difference_with_a2_over_a1": -0.0012959796055,
+       "difference": -0.00229579613863,
        "held_at_end": false,
        "measured": 0.08335,
        "re": 729400.0,
-       "run": 0.0845569047759,
+       "run": 0.0810542038614,
        "tank": 2
       },
       {
-       "difference": 0.00165876239189,
-       "difference_with_a2_over_a1": -0.000846544974907,
+       "difference": -0.0017505769192,
        "held_at_end": false,
        "measured": 0.08298,
        "re": 803000.0,
-       "run": 0.0846387623919,
+       "run": 0.0812294230808,
        "tank": 2
       },
       {
-       "difference": 0.000537458503746,
-       "difference_with_a2_over_a1": -0.00197106626797,
+       "difference": -0.0027250548751,
        "held_at_end": false,
        "measured": 0.08421,
        "re": 911200.0,
-       "run": 0.0847474585037,
+       "run": 0.0814849451249,
        "tank": 2
       },
       {
-       "difference": 0.000790751595869,
-       "difference_with_a2_over_a1": -0.00172319865137,
+       "difference": -0.00227377275557,
        "held_at_end": false,
        "measured": 0.08414,
        "re": 1092900.0,
-       "run": 0.0849307515959,
+       "run": 0.0818662272444,
        "tank": 2
       },
       {
-       "difference": 0.000907871341313,
-       "difference_with_a2_over_a1": -0.00161102565039,
+       "difference": -0.00201236888255,
        "held_at_end": false,
        "measured": 0.08419,
        "re": 1277000.0,
-       "run": 0.0850978713413,
+       "run": 0.0821776311174,
        "tank": 2
       },
       {
-       "difference": 0.0023355998925,
-       "difference_with_a2_over_a1": -0.000186189864321,
+       "difference": -0.000483772828655,
        "held_at_end": false,
        "measured": 0.08286,
        "re": 1458500.0,
-       "run": 0.0851955998925,
+       "run": 0.0823762271713,
        "tank": 2
       }
      ]
     },
     "zero_lift": {
      "difference": {
-      "largest": 0.179946434519,
-      "mean": 0.00199846250176,
-      "smallest": -0.183349363186
+      "largest": 0.178327980368,
+      "mean": -0.00349540024563,
+      "smallest": -0.195909933423
      },
      "points": [
       {
-       "difference": 0.168785353988,
+       "difference": 0.167180964683,
        "held_at_end": false,
        "measured": -3.18734,
        "re": 194500.0,
-       "run": -3.01855464601,
+       "run": -3.02015903532,
        "tank": 1
       },
       {
-       "difference": -0.0270055560315,
+       "difference": -0.0281126576024,
        "held_at_end": false,
        "measured": -3.24844,
        "re": 274900.0,
-       "run": -3.27544555603,
+       "run": -3.2765526576,
        "tank": 1
       },
       {
-       "difference": -0.0699355790495,
+       "difference": -0.0709400710167,
        "held_at_end": false,
        "measured": -3.25624,
        "re": 345700.0,
-       "run": -3.32617557905,
+       "run": -3.32718007102,
        "tank": 1
       },
       {
-       "difference": -0.0160704387137,
+       "difference": -0.017064901273,
        "held_at_end": false,
        "measured": -3.31496,
        "re": 424200.0,
-       "run": -3.33103043871,
+       "run": -3.33202490127,
        "tank": 1
       },
       {
-       "difference": 0.089203569418,
+       "difference": 0.0850692814581,
        "held_at_end": false,
        "measured": -3.41954,
        "re": 576700.0,
-       "run": -3.33033643058,
+       "run": -3.33447071854,
        "tank": 1
       },
       {
-       "difference": 0.0933501622012,
+       "difference": 0.0861099643093,
        "held_at_end": false,
        "measured": -3.42313,
        "re": 655800.0,
-       "run": -3.3297798378,
+       "run": -3.33702003569,
        "tank": 1
       },
       {
-       "difference": 0.0045066075975,
+       "difference": -0.00526136808812,
        "held_at_end": false,
        "measured": -3.33298,
        "re": 770900.0,
-       "run": -3.3284733924,
+       "run": -3.33824136809,
        "tank": 1
       },
       {
-       "difference": 0.00889357286281,
+       "difference": -0.00165505913791,
        "held_at_end": false,
        "measured": -3.33652,
        "re": 849000.0,
-       "run": -3.32762642714,
+       "run": -3.33817505914,
        "tank": 1
       },
       {
-       "difference": 0.0153066067676,
+       "difference": 0.00372904028031,
        "held_at_end": false,
        "measured": -3.34179,
        "re": 965100.0,
-       "run": -3.32648339323,
+       "run": -3.33806095972,
        "tank": 1
       },
       {
-       "difference": 0.00905782912116,
+       "difference": -0.00317289268048,
        "held_at_end": false,
        "measured": -3.3321,
        "re": 1156900.0,
-       "run": -3.32304217088,
+       "run": -3.33527289268,
        "tank": 1
       },
       {
-       "difference": -0.00445886688355,
+       "difference": -0.0169549505377,
        "held_at_end": false,
        "measured": -3.31566,
        "re": 1351600.0,
-       "run": -3.32011886688,
+       "run": -3.33261495054,
        "tank": 1
       },
       {
-       "difference": 0.179946434519,
+       "difference": 0.178327980368,
        "held_at_end": true,
        "measured": -3.19123,
        "re": 178800.0,
-       "run": -3.01128356548,
+       "run": -3.01290201963,
        "tank": 2
       },
       {
-       "difference": -0.0463763110977,
+       "difference": -0.0475995520345,
        "held_at_end": false,
        "measured": -3.16922,
        "re": 251000.0,
-       "run": -3.2155963111,
+       "run": -3.21681955203,
        "tank": 2
       },
       {
-       "difference": -0.152056923545,
+       "difference": -0.15308768715,
        "held_at_end": false,
        "measured": -3.16113,
        "re": 326000.0,
-       "run": -3.31318692354,
+       "run": -3.31421768715,
        "tank": 2
       },
       {
-       "difference": -0.0113924630488,
+       "difference": -0.0123892023795,
        "held_at_end": false,
        "measured": -3.31854,
        "re": 401900.0,
-       "run": -3.32993246305,
+       "run": -3.33092920238,
        "tank": 2
       },
       {
-       "difference": 0.0839833457148,
+       "difference": 0.0829886488684,
        "held_at_end": false,
        "measured": -3.41487,
        "re": 473700.0,
-       "run": -3.33088665429,
+       "run": -3.33188135113,
        "tank": 2
       },
       {
-       "difference": -0.00746914181938,
+       "difference": -0.0105990095974,
        "held_at_end": false,
        "measured": -3.32302,
        "re": 551300.0,
-       "run": -3.33048914182,
+       "run": -3.3336190096,
        "tank": 2
       },
       {
-       "difference": -0.0969480512815,
+       "difference": -0.107071199714,
        "held_at_end": false,
        "measured": -3.23114,
        "re": 805500.0,
-       "run": -3.32808805128,
+       "run": -3.33821119971,
        "tank": 2
       },
       {
-       "difference": -0.183349363186,
+       "difference": -0.195909933423,
        "held_at_end": false,
        "measured": -3.13641,
        "re": 1453000.0,
-       "run": -3.31975936319,
+       "run": -3.33231993342,
        "tank": 2
       }
      ]
@@ -1398,418 +1302,386 @@
    "factors tripped": {
     "slope": {
      "difference": {
-      "largest": 0.00414559181628,
-      "mean": 0.00141655197529,
-      "smallest": -0.00070319480499
-     },
-     "difference_with_a2_over_a1": {
-      "largest": 0.00171556229852,
-      "mean": -0.0010289198891,
-      "smallest": -0.00317499623876
+      "largest": 0.000747570194486,
+      "mean": -0.00186716219786,
+      "smallest": -0.00389009155568
      },
      "points": [
       {
-       "difference": 0.00112303607577,
-       "difference_with_a2_over_a1": -0.00124712579208,
+       "difference": -0.00219221617992,
        "held_at_end": true,
        "measured": 0.07895,
        "re": 186000.0,
-       "run": 0.0800730360758,
+       "run": 0.0767577838201,
        "tank": 1
       },
       {
-       "difference": 0.00192437884181,
-       "difference_with_a2_over_a1": -0.000472166771908,
+       "difference": -0.00142733737279,
        "held_at_end": false,
        "measured": 0.07904,
        "re": 268800.0,
-       "run": 0.0809643788418,
+       "run": 0.0776126626272,
        "tank": 1
       },
       {
-       "difference": 0.00315703636927,
-       "difference_with_a2_over_a1": 0.00074176409274,
+       "difference": -0.000220577929389,
        "held_at_end": false,
        "measured": 0.07844,
        "re": 346900.0,
-       "run": 0.0815970363693,
+       "run": 0.0782194220706,
        "tank": 1
       },
       {
-       "difference": 0.00414559181628,
-       "difference_with_a2_over_a1": 0.00171556229852,
+       "difference": 0.000747570194486,
        "held_at_end": false,
        "measured": 0.07795,
        "re": 427400.0,
-       "run": 0.0820955918163,
+       "run": 0.0786975701945,
        "tank": 1
       },
       {
-       "difference": 0.00292549074154,
-       "difference_with_a2_over_a1": 0.00048480821559,
+       "difference": -0.000499617542131,
        "held_at_end": false,
        "measured": 0.07953,
        "re": 510400.0,
-       "run": 0.0824554907415,
+       "run": 0.0790303824579,
        "tank": 1
       },
       {
-       "difference": 0.00283468776224,
-       "difference_with_a2_over_a1": 0.00038722100448,
+       "difference": -0.000676153724129,
        "held_at_end": false,
        "measured": 0.07985,
        "re": 572500.0,
-       "run": 0.0826846877622,
+       "run": 0.0791738462759,
        "tank": 1
       },
       {
-       "difference": 0.00267324653558,
-       "difference_with_a2_over_a1": 0.000217830438127,
+       "difference": -0.000836049916974,
        "held_at_end": false,
        "measured": 0.08028,
        "re": 657700.0,
-       "run": 0.0829532465356,
+       "run": 0.079443950083,
        "tank": 1
       },
       {
-       "difference": 0.00212422864108,
-       "difference_with_a2_over_a1": -0.000334768526697,
+       "difference": -0.00132589280157,
        "held_at_end": false,
        "measured": 0.08095,
        "re": 706100.0,
-       "run": 0.0830742286411,
+       "run": 0.0796241071984,
        "tank": 1
       },
       {
-       "difference": 0.00161820616924,
-       "difference_with_a2_over_a1": -0.00084534873337,
+       "difference": -0.00175572752834,
        "held_at_end": false,
        "measured": 0.08161,
        "re": 772900.0,
-       "run": 0.0832282061692,
+       "run": 0.0798542724717,
        "tank": 1
       },
       {
-       "difference": 0.00213734716376,
-       "difference_with_a2_over_a1": -0.000330622312284,
+       "difference": -0.00113646099966,
        "held_at_end": false,
        "measured": 0.08124,
        "re": 844100.0,
-       "run": 0.0833773471638,
+       "run": 0.0801035390003,
        "tank": 1
       },
       {
-       "difference": 0.00125187622997,
-       "difference_with_a2_over_a1": -0.00122273930643,
+       "difference": -0.00187119040399,
        "held_at_end": false,
        "measured": 0.08235,
        "re": 963900.0,
-       "run": 0.08360187623,
+       "run": 0.080478809596,
        "tank": 1
       },
       {
-       "difference": 0.000904917013939,
-       "difference_with_a2_over_a1": -0.00157778052967,
+       "difference": -0.00203337100671,
        "held_at_end": false,
        "measured": 0.08297,
        "re": 1152600.0,
-       "run": 0.0838749170139,
+       "run": 0.0809366289933,
        "tank": 1
       },
       {
-       "difference": 0.0017940730837,
-       "difference_with_a2_over_a1": -0.000695703479581,
+       "difference": -0.00101414981642,
        "held_at_end": false,
        "measured": 0.08232,
        "re": 1348000.0,
-       "run": 0.0841140730837,
+       "run": 0.0813058501836,
        "tank": 1
       },
       {
-       "difference": -0.000266963924235,
-       "difference_with_a2_over_a1": -0.00263712579208,
+       "difference": -0.00358221617992,
        "held_at_end": true,
        "measured": 0.08034,
        "re": 167800.0,
-       "run": 0.0800730360758,
+       "run": 0.0767577838201,
        "tank": 2
       },
       {
-       "difference": 0.000381144432539,
-       "difference_with_a2_over_a1": -0.00201056944266,
+       "difference": -0.00296389402237,
        "held_at_end": false,
        "measured": 0.08042,
        "re": 252900.0,
-       "run": 0.0808011444325,
+       "run": 0.0774561059776,
        "tank": 2
       },
       {
-       "difference": 0.000851554952012,
-       "difference_with_a2_over_a1": -0.00156029907457,
+       "difference": -0.00252133202206,
        "held_at_end": false,
        "measured": 0.08063,
        "re": 331100.0,
-       "run": 0.081481554952,
+       "run": 0.0781086679779,
        "tank": 2
       },
       {
-       "difference": 0.00108208891408,
-       "difference_with_a2_over_a1": -0.00134576491778,
+       "difference": -0.0023129265236,
        "held_at_end": false,
        "measured": 0.08094,
        "re": 414000.0,
-       "run": 0.0820220889141,
+       "run": 0.0786270734764,
        "tank": 2
       },
       {
-       "difference": 0.00310380121623,
-       "difference_with_a2_over_a1": 0.000667904700234,
+       "difference": -0.000302300101385,
        "held_at_end": false,
        "measured": 0.07919,
        "re": 471200.0,
-       "run": 0.0822938012162,
+       "run": 0.0788876998986,
        "tank": 2
       },
       {
-       "difference": 0.00236485515283,
-       "difference_with_a2_over_a1": -7.61045596954e-05,
+       "difference": -0.00106375597293,
        "held_at_end": false,
        "measured": 0.0801,
        "re": 512800.0,
-       "run": 0.0824648551528,
+       "run": 0.0790362440271,
        "tank": 2
       },
       {
-       "difference": 0.00103189780015,
-       "difference_with_a2_over_a1": -0.00141341437473,
+       "difference": -0.00245171594759,
        "held_at_end": false,
        "measured": 0.08158,
        "re": 552000.0,
-       "run": 0.0826118978002,
+       "run": 0.0791282840524,
        "tank": 2
       },
       {
-       "difference": 0.000833185476638,
-       "difference_with_a2_over_a1": -0.00161897281347,
+       "difference": -0.00268171927775,
        "held_at_end": false,
        "measured": 0.08201,
        "re": 621100.0,
-       "run": 0.0828431854766,
+       "run": 0.0793282807222,
        "tank": 2
       },
       {
-       "difference": -0.000220457379576,
-       "difference_with_a2_over_a1": -0.00268109184114,
+       "difference": -0.0036435235378,
        "held_at_end": false,
        "measured": 0.08335,
        "re": 729400.0,
-       "run": 0.0831295426204,
+       "run": 0.0797064764622,
        "tank": 2
       },
       {
-       "difference": 0.0003128663347,
-       "difference_with_a2_over_a1": -0.00215260250881,
+       "difference": -0.00301765787895,
        "held_at_end": false,
        "measured": 0.08298,
        "re": 803000.0,
-       "run": 0.0832928663347,
+       "run": 0.0799623421211,
        "tank": 2
       },
       {
-       "difference": -0.00070319480499,
-       "difference_with_a2_over_a1": -0.00317499623876,
+       "difference": -0.00389009155568,
        "held_at_end": false,
        "measured": 0.08421,
        "re": 911200.0,
-       "run": 0.083506805195,
+       "run": 0.0803199084443,
        "tank": 2
       },
       {
-       "difference": -0.000346306695399,
-       "difference_with_a2_over_a1": -0.00282660001722,
+       "difference": -0.00333956234455,
        "held_at_end": false,
        "measured": 0.08414,
        "re": 1092900.0,
-       "run": 0.0837936933046,
+       "run": 0.0808004376554,
        "tank": 2
       },
       {
-       "difference": -0.000158559185665,
-       "difference_with_a2_over_a1": -0.00264588983377,
+       "difference": -0.00301150679776,
        "held_at_end": false,
        "measured": 0.08419,
        "re": 1277000.0,
-       "run": 0.0840314408143,
+       "run": 0.0811784932022,
        "tank": 2
       },
       {
-       "difference": 0.00136687459947,
-       "difference_with_a2_over_a1": -0.00112624088868,
+       "difference": -0.00139000215233,
        "held_at_end": false,
        "measured": 0.08286,
        "re": 1458500.0,
-       "run": 0.0842268745995,
+       "run": 0.0814699978477,
        "tank": 2
       }
      ]
     },
     "zero_lift": {
      "difference": {
-      "largest": 0.425849036042,
-      "mean": 0.290574479454,
-      "smallest": 0.0841513105115
+      "largest": 0.424184399176,
+      "mean": 0.28535998178,
+      "smallest": 0.073158660279
      },
      "points": [
       {
-       "difference": 0.245905771719,
+       "difference": 0.244151590624,
        "held_at_end": false,
        "measured": -3.18734,
        "re": 194500.0,
-       "run": -2.94143422828,
+       "run": -2.94318840938,
        "tank": 1
       },
       {
-       "difference": 0.286860528969,
+       "difference": 0.285144084805,
        "held_at_end": false,
        "measured": -3.24844,
        "re": 274900.0,
-       "run": -2.96157947103,
+       "run": -2.9632959152,
        "tank": 1
       },
       {
-       "difference": 0.283188893048,
+       "difference": 0.281494073145,
        "held_at_end": false,
        "measured": -3.25624,
        "re": 345700.0,
-       "run": -2.97305110695,
+       "run": -2.97474592685,
        "tank": 1
       },
       {
-       "difference": 0.332173362927,
+       "difference": 0.33049696437,
        "held_at_end": false,
        "measured": -3.31496,
        "re": 424200.0,
-       "run": -2.98278663707,
+       "run": -2.98446303563,
        "tank": 1
       },
       {
-       "difference": 0.419285056608,
+       "difference": 0.415117318283,
        "held_at_end": false,
        "measured": -3.41954,
        "re": 576700.0,
-       "run": -3.00025494339,
+       "run": -3.00442268172,
        "tank": 1
       },
       {
-       "difference": 0.415446594348,
+       "difference": 0.408808808184,
        "held_at_end": false,
        "measured": -3.42313,
        "re": 655800.0,
-       "run": -3.00768340565,
+       "run": -3.01432119182,
        "tank": 1
       },
       {
-       "difference": 0.315659837929,
+       "difference": 0.307015128594,
        "held_at_end": false,
        "measured": -3.33298,
        "re": 770900.0,
-       "run": -3.01732016207,
+       "run": -3.02596487141,
        "tank": 1
       },
       {
-       "difference": 0.313484570397,
+       "difference": 0.30421002337,
        "held_at_end": false,
        "measured": -3.33652,
        "re": 849000.0,
-       "run": -3.0230354296,
+       "run": -3.03230997663,
        "tank": 1
       },
       {
-       "difference": 0.311173134991,
+       "difference": 0.301068115873,
        "held_at_end": false,
        "measured": -3.34179,
        "re": 965100.0,
-       "run": -3.03061686501,
+       "run": -3.04072188413,
        "tank": 1
       },
       {
-       "difference": 0.291730965608,
+       "difference": 0.281065949022,
        "held_at_end": false,
        "measured": -3.3321,
        "re": 1156900.0,
-       "run": -3.04036903439,
+       "run": -3.05103405098,
        "tank": 1
       },
       {
-       "difference": 0.266933124232,
+       "difference": 0.256010871519,
        "held_at_end": false,
        "measured": -3.31566,
        "re": 1351600.0,
-       "run": -3.04872687577,
+       "run": -3.05964912848,
        "tank": 1
       },
       {
-       "difference": 0.250348170987,
+       "difference": 0.248592955435,
        "held_at_end": true,
        "measured": -3.19123,
        "re": 178800.0,
-       "run": -2.94088182901,
+       "run": -2.94263704456,
        "tank": 2
       },
       {
-       "difference": 0.212816102349,
+       "difference": 0.211089954385,
        "held_at_end": false,
        "measured": -3.16922,
        "re": 251000.0,
-       "run": -2.95640389765,
+       "run": -2.95813004561,
        "tank": 2
       },
       {
-       "difference": 0.191016032008,
+       "difference": 0.18931567554,
        "held_at_end": false,
        "measured": -3.16113,
        "re": 326000.0,
-       "run": -2.97011396799,
+       "run": -2.97181432446,
        "tank": 2
       },
       {
-       "difference": 0.338325135758,
+       "difference": 0.336643870811,
        "held_at_end": false,
        "measured": -3.31854,
        "re": 401900.0,
-       "run": -2.98021486424,
+       "run": -2.98189612919,
        "tank": 2
       },
       {
-       "difference": 0.425849036042,
+       "difference": 0.424184399176,
        "held_at_end": false,
        "measured": -3.41487,
        "re": 473700.0,
-       "run": -2.98902096396,
+       "run": -2.99068560082,
        "tank": 2
       },
       {
-       "difference": 0.325347900544,
+       "difference": 0.321982894358,
        "held_at_end": false,
        "measured": -3.32302,
        "re": 551300.0,
-       "run": -2.99767209946,
+       "run": -3.00103710564,
        "tank": 2
       },
       {
-       "difference": 0.211219580649,
+       "difference": 0.202288316041,
        "held_at_end": false,
        "measured": -3.23114,
        "re": 805500.0,
-       "run": -3.01992041935,
+       "run": -3.02885168396,
        "tank": 2
       },
       {
-       "difference": 0.0841513105115,
+       "difference": 0.073158660279,
        "held_at_end": false,
        "measured": -3.13641,
        "re": 1453000.0,
-       "run": -3.05225868949,
+       "run": -3.06325133972,
        "tank": 2
       }
      ]
@@ -1818,418 +1690,386 @@
    "lattice": {
     "slope": {
      "difference": {
-      "largest": 0.00634295972715,
-      "mean": 0.00309221898641,
-      "smallest": 8.29597271537e-05
-     },
-     "difference_with_a2_over_a1": {
-      "largest": 0.00384788811923,
-      "mean": 0.000597147378489,
-      "smallest": -0.00241211188077
+      "largest": 0.0028595392534,
+      "mean": -0.00026696981412,
+      "smallest": -0.00315324360913
      },
      "points": [
       {
-       "difference": 0.00534295972715,
-       "difference_with_a2_over_a1": 0.00284788811923,
+       "difference": 0.0018595392534,
        "held_at_end": true,
        "measured": 0.07895,
        "re": 186000.0,
-       "run": 0.0842929597272,
+       "run": 0.0808095392534,
        "tank": 1
       },
       {
-       "difference": 0.00525295972715,
-       "difference_with_a2_over_a1": 0.00275788811923,
+       "difference": 0.0017695392534,
        "held_at_end": false,
        "measured": 0.07904,
        "re": 268800.0,
-       "run": 0.0842929597272,
+       "run": 0.0808095392534,
        "tank": 1
       },
       {
-       "difference": 0.00585295972715,
-       "difference_with_a2_over_a1": 0.00335788811923,
+       "difference": 0.0023695392534,
        "held_at_end": false,
        "measured": 0.07844,
        "re": 346900.0,
-       "run": 0.0842929597272,
+       "run": 0.0808095392534,
        "tank": 1
       },
       {
-       "difference": 0.00634295972715,
-       "difference_with_a2_over_a1": 0.00384788811923,
+       "difference": 0.0028595392534,
        "held_at_end": false,
        "measured": 0.07795,
        "re": 427400.0,
-       "run": 0.0842929597272,
+       "run": 0.0808095392534,
        "tank": 1
       },
       {
-       "difference": 0.00476295972715,
-       "difference_with_a2_over_a1": 0.00226788811923,
+       "difference": 0.0012658042768,
        "held_at_end": false,
        "measured": 0.07953,
        "re": 510400.0,
-       "run": 0.0842929597272,
+       "run": 0.0807958042768,
        "tank": 1
       },
       {
-       "difference": 0.00444295972715,
-       "difference_with_a2_over_a1": 0.00194788811923,
+       "difference": 0.000861298462687,
        "held_at_end": false,
        "measured": 0.07985,
        "re": 572500.0,
-       "run": 0.0842929597272,
+       "run": 0.0807112984627,
        "tank": 1
       },
       {
-       "difference": 0.00401295972715,
-       "difference_with_a2_over_a1": 0.00151788811923,
+       "difference": 0.000435969407938,
        "held_at_end": false,
        "measured": 0.08028,
        "re": 657700.0,
-       "run": 0.0842929597272,
+       "run": 0.0807159694079,
        "tank": 1
       },
       {
-       "difference": 0.00334295972715,
-       "difference_with_a2_over_a1": 0.00084788811923,
+       "difference": -0.000171499996314,
        "held_at_end": false,
        "measured": 0.08095,
        "re": 706100.0,
-       "run": 0.0842929597272,
+       "run": 0.0807785000037,
        "tank": 1
       },
       {
-       "difference": 0.00268295972715,
-       "difference_with_a2_over_a1": 0.00018788811923,
+       "difference": -0.000750990157988,
        "held_at_end": false,
        "measured": 0.08161,
        "re": 772900.0,
-       "run": 0.0842929597272,
+       "run": 0.080859009842,
        "tank": 1
       },
       {
-       "difference": 0.00305295972715,
-       "difference_with_a2_over_a1": 0.00055788811923,
+       "difference": -0.000275131507267,
        "held_at_end": false,
        "measured": 0.08124,
        "re": 844100.0,
-       "run": 0.0842929597272,
+       "run": 0.0809648684927,
        "tank": 1
       },
       {
-       "difference": 0.00194295972715,
-       "difference_with_a2_over_a1": -0.00055211188077,
+       "difference": -0.00122575736176,
        "held_at_end": false,
        "measured": 0.08235,
        "re": 963900.0,
-       "run": 0.0842929597272,
+       "run": 0.0811242426382,
        "tank": 1
       },
       {
-       "difference": 0.00132295972715,
-       "difference_with_a2_over_a1": -0.00117211188077,
+       "difference": -0.00164997058366,
        "held_at_end": false,
        "measured": 0.08297,
        "re": 1152600.0,
-       "run": 0.0842929597272,
+       "run": 0.0813200294163,
        "tank": 1
       },
       {
-       "difference": 0.00197295972715,
-       "difference_with_a2_over_a1": -0.00052211188077,
+       "difference": -0.000860469902826,
        "held_at_end": false,
        "measured": 0.08232,
        "re": 1348000.0,
-       "run": 0.0842929597272,
+       "run": 0.0814595300972,
        "tank": 1
       },
       {
-       "difference": 0.00395295972715,
-       "difference_with_a2_over_a1": 0.00145788811923,
+       "difference": 0.000469539253402,
        "held_at_end": true,
        "measured": 0.08034,
        "re": 167800.0,
-       "run": 0.0842929597272,
+       "run": 0.0808095392534,
        "tank": 2
       },
       {
-       "difference": 0.00387295972715,
-       "difference_with_a2_over_a1": 0.00137788811923,
+       "difference": 0.000389539253403,
        "held_at_end": false,
        "measured": 0.08042,
        "re": 252900.0,
-       "run": 0.0842929597272,
+       "run": 0.0808095392534,
        "tank": 2
       },
       {
-       "difference": 0.00366295972715,
-       "difference_with_a2_over_a1": 0.00116788811923,
+       "difference": 0.000179539253403,
        "held_at_end": false,
        "measured": 0.08063,
        "re": 331100.0,
-       "run": 0.0842929597272,
+       "run": 0.0808095392534,
        "tank": 2
       },
       {
-       "difference": 0.00335295972715,
-       "difference_with_a2_over_a1": 0.00085788811923,
+       "difference": -0.000130460746598,
        "held_at_end": false,
        "measured": 0.08094,
        "re": 414000.0,
-       "run": 0.0842929597272,
+       "run": 0.0808095392534,
        "tank": 2
       },
       {
-       "difference": 0.00510295972715,
-       "difference_with_a2_over_a1": 0.00260788811923,
+       "difference": 0.0016195392534,
        "held_at_end": false,
        "measured": 0.07919,
        "re": 471200.0,
-       "run": 0.0842929597272,
+       "run": 0.0808095392534,
        "tank": 2
       },
       {
-       "difference": 0.00419295972715,
-       "difference_with_a2_over_a1": 0.00169788811923,
+       "difference": 0.000692351582704,
        "held_at_end": false,
        "measured": 0.0801,
        "re": 512800.0,
-       "run": 0.0842929597272,
+       "run": 0.0807923515827,
        "tank": 2
       },
       {
-       "difference": 0.00271295972715,
-       "difference_with_a2_over_a1": 0.00021788811923,
+       "difference": -0.000841863601172,
        "held_at_end": false,
        "measured": 0.08158,
        "re": 552000.0,
-       "run": 0.0842929597272,
+       "run": 0.0807381363988,
        "tank": 2
       },
       {
-       "difference": 0.00228295972715,
-       "difference_with_a2_over_a1": -0.00021211188077,
+       "difference": -0.00130103358392,
        "held_at_end": false,
        "measured": 0.08201,
        "re": 621100.0,
-       "run": 0.0842929597272,
+       "run": 0.0807089664161,
        "tank": 2
       },
       {
-       "difference": 0.000942959727154,
-       "difference_with_a2_over_a1": -0.00155211188077,
+       "difference": -0.00254291051139,
        "held_at_end": false,
        "measured": 0.08335,
        "re": 729400.0,
-       "run": 0.0842929597272,
+       "run": 0.0808070894886,
        "tank": 2
       },
       {
-       "difference": 0.00131295972715,
-       "difference_with_a2_over_a1": -0.00118211188077,
+       "difference": -0.00207509507801,
        "held_at_end": false,
        "measured": 0.08298,
        "re": 803000.0,
-       "run": 0.0842929597272,
+       "run": 0.080904904922,
        "tank": 2
       },
       {
-       "difference": 8.29597271537e-05,
-       "difference_with_a2_over_a1": -0.00241211188077,
+       "difference": -0.00315324360913,
        "held_at_end": false,
        "measured": 0.08421,
        "re": 911200.0,
-       "run": 0.0842929597272,
+       "run": 0.0810567563909,
        "tank": 2
       },
       {
-       "difference": 0.000152959727154,
-       "difference_with_a2_over_a1": -0.00234211188077,
+       "difference": -0.00287821290236,
        "held_at_end": false,
        "measured": 0.08414,
        "re": 1092900.0,
-       "run": 0.0842929597272,
+       "run": 0.0812617870976,
        "tank": 2
       },
       {
-       "difference": 0.000102959727154,
-       "difference_with_a2_over_a1": -0.00239211188077,
+       "difference": -0.00277845335669,
        "held_at_end": false,
        "measured": 0.08419,
        "re": 1277000.0,
-       "run": 0.0842929597272,
+       "run": 0.0814115466433,
        "tank": 2
       },
       {
-       "difference": 0.00143295972715,
-       "difference_with_a2_over_a1": -0.00106211188077,
+       "difference": -0.00134482983951,
        "held_at_end": false,
        "measured": 0.08286,
        "re": 1458500.0,
-       "run": 0.0842929597272,
+       "run": 0.0815151701605,
        "tank": 2
       }
      ]
     },
     "zero_lift": {
      "difference": {
-      "largest": 0.188426777716,
-      "mean": 0.0523630935057,
-      "smallest": -0.0982932222838
+      "largest": 0.18136498497,
+      "mean": 0.0470357163449,
+      "smallest": -0.110312107513
      },
      "points": [
       {
-       "difference": -0.0473632222838,
+       "difference": -0.048552517485,
        "held_at_end": false,
        "measured": -3.18734,
        "re": 194500.0,
-       "run": -3.23470322228,
+       "run": -3.23589251749,
        "tank": 1
       },
       {
-       "difference": 0.0137367777162,
+       "difference": 0.012547482515,
        "held_at_end": false,
        "measured": -3.24844,
        "re": 274900.0,
-       "run": -3.23470322228,
+       "run": -3.23589251749,
        "tank": 1
       },
       {
-       "difference": 0.0215367777162,
+       "difference": 0.020347482515,
        "held_at_end": false,
        "measured": -3.25624,
        "re": 345700.0,
-       "run": -3.23470322228,
+       "run": -3.23589251749,
        "tank": 1
       },
       {
-       "difference": 0.0802567777162,
+       "difference": 0.079067482515,
        "held_at_end": false,
        "measured": -3.31496,
        "re": 424200.0,
-       "run": -3.23470322228,
+       "run": -3.23589251749,
        "tank": 1
       },
       {
-       "difference": 0.184836777716,
+       "difference": 0.180688835823,
        "held_at_end": false,
        "measured": -3.41954,
        "re": 576700.0,
-       "run": -3.23470322228,
+       "run": -3.23885116418,
        "tank": 1
       },
       {
-       "difference": 0.188426777716,
+       "difference": 0.18136498497,
        "held_at_end": false,
        "measured": -3.42313,
        "re": 655800.0,
-       "run": -3.23470322228,
+       "run": -3.24176501503,
        "tank": 1
       },
       {
-       "difference": 0.0982767777162,
+       "difference": 0.088855853258,
        "held_at_end": false,
        "measured": -3.33298,
        "re": 770900.0,
-       "run": -3.23470322228,
+       "run": -3.24412414674,
        "tank": 1
       },
       {
-       "difference": 0.101816777716,
+       "difference": 0.0916715501848,
        "held_at_end": false,
        "measured": -3.33652,
        "re": 849000.0,
-       "run": -3.23470322228,
+       "run": -3.24484844982,
        "tank": 1
       },
       {
-       "difference": 0.107086777716,
+       "difference": 0.0959868537839,
        "held_at_end": false,
        "measured": -3.34179,
        "re": 965100.0,
-       "run": -3.23470322228,
+       "run": -3.24580314622,
        "tank": 1
       },
       {
-       "difference": 0.0973967777162,
+       "difference": 0.0856869959262,
        "held_at_end": false,
        "measured": -3.3321,
        "re": 1156900.0,
-       "run": -3.23470322228,
+       "run": -3.24641300407,
        "tank": 1
       },
       {
-       "difference": 0.0809567777162,
+       "difference": 0.0689965781652,
        "held_at_end": false,
        "measured": -3.31566,
        "re": 1351600.0,
-       "run": -3.23470322228,
+       "run": -3.24666342183,
        "tank": 1
       },
       {
-       "difference": -0.0434732222838,
+       "difference": -0.044662517485,
        "held_at_end": true,
        "measured": -3.19123,
        "re": 178800.0,
-       "run": -3.23470322228,
+       "run": -3.23589251749,
        "tank": 2
       },
       {
-       "difference": -0.0654832222838,
+       "difference": -0.066672517485,
        "held_at_end": false,
        "measured": -3.16922,
        "re": 251000.0,
-       "run": -3.23470322228,
+       "run": -3.23589251749,
        "tank": 2
       },
       {
-       "difference": -0.0735732222838,
+       "difference": -0.074762517485,
        "held_at_end": false,
        "measured": -3.16113,
        "re": 326000.0,
-       "run": -3.23470322228,
+       "run": -3.23589251749,
        "tank": 2
       },
       {
-       "difference": 0.0838367777162,
+       "difference": 0.082647482515,
        "held_at_end": false,
        "measured": -3.31854,
        "re": 401900.0,
-       "run": -3.23470322228,
+       "run": -3.23589251749,
        "tank": 2
       },
       {
-       "difference": 0.180166777716,
+       "difference": 0.178977482515,
        "held_at_end": false,
        "measured": -3.41487,
        "re": 473700.0,
-       "run": -3.23470322228,
+       "run": -3.23589251749,
        "tank": 2
       },
       {
-       "difference": 0.0883167777162,
+       "difference": 0.0851154039525,
        "held_at_end": false,
        "measured": -3.32302,
        "re": 551300.0,
-       "run": -3.23470322228,
+       "run": -3.23790459605,
        "tank": 2
       },
       {
-       "difference": -0.00356322228378,
+       "difference": -0.0133136806315,
        "held_at_end": false,
        "measured": -3.23114,
        "re": 805500.0,
-       "run": -3.23470322228,
+       "run": -3.24445368063,
        "tank": 2
       },
       {
-       "difference": -0.0982932222838,
+       "difference": -0.110312107513,
        "held_at_end": false,
        "measured": -3.13641,
        "re": 1453000.0,
-       "run": -3.23470322228,
+       "run": -3.24672210751,
        "tank": 2
       }
      ]
@@ -2771,8 +2611,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.00337624690161,
-      "outside": -0.00842375309839,
+      "cl": 0.0035371551351,
+      "outside": -0.0082628448649,
       "speed_fps": 5.0
      },
      {
@@ -2781,8 +2621,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0921870760027,
-      "outside": 0.0,
+      "cl": 0.0884992778542,
+      "outside": -0.00250072214584,
       "speed_fps": 5.0
      },
      {
@@ -2791,7 +2631,7 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.178152832388,
+      "cl": 0.171239253725,
       "outside": 0.0,
       "speed_fps": 5.0
      },
@@ -2801,7 +2641,7 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.259869099191,
+      "cl": 0.250134425898,
       "outside": 0.0,
       "speed_fps": 5.0
      },
@@ -2811,8 +2651,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.340002103541,
-      "outside": 0.0,
+      "cl": 0.326994875052,
+      "outside": -0.0013051249482,
       "speed_fps": 5.0
      },
      {
@@ -2821,7 +2661,7 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.431811313585,
+      "cl": 0.411803789483,
       "outside": 0.0,
       "speed_fps": 5.0
      },
@@ -2831,8 +2671,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.533989425849,
-      "outside": 0.018489425849,
+      "cl": 0.509279597633,
+      "outside": 0.0,
       "speed_fps": 5.0
      },
      {
@@ -2841,8 +2681,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.626141196789,
-      "outside": 0.0285411967886,
+      "cl": 0.600691347978,
+      "outside": 0.00309134797844,
       "speed_fps": 5.0
      },
      {
@@ -2851,8 +2691,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.0264941664474,
-      "outside": 0.00329416644735,
+      "cl": 0.0257670906139,
+      "outside": 0.00256709061386,
       "speed_fps": 11.0
      },
      {
@@ -2861,8 +2701,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.107523331353,
-      "outside": 0.00222333135281,
+      "cl": 0.103185608192,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -2871,8 +2711,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.192773104687,
-      "outside": 0.00547310468735,
+      "cl": 0.184723643182,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -2881,8 +2721,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.278407781724,
-      "outside": 0.00900778172391,
+      "cl": 0.266686396687,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -2891,8 +2731,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.363930143071,
-      "outside": 0.0125301430714,
+      "cl": 0.348659615833,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -2901,8 +2741,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.44820663783,
-      "outside": 0.0147066378302,
+      "cl": 0.429842844024,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -2911,8 +2751,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.530542808504,
-      "outside": 0.0150428085044,
+      "cl": 0.509140482998,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -2921,8 +2761,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.616361201927,
-      "outside": 0.0187612019266,
+      "cl": 0.589820738566,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -2931,8 +2771,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.028722073239,
-      "outside": 0.00552207323896,
+      "cl": 0.0281156343094,
+      "outside": 0.00491563430937,
       "speed_fps": 20.0
      },
      {
@@ -2941,8 +2781,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.10874708076,
-      "outside": 0.00344708076011,
+      "cl": 0.105096513775,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -2951,8 +2791,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.194079972413,
-      "outside": 0.00677997241309,
+      "cl": 0.18695847309,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -2961,8 +2801,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.280180350771,
-      "outside": 0.0107803507712,
+      "cl": 0.269521996805,
+      "outside": 0.000121996805087,
       "speed_fps": 20.0
      },
      {
@@ -2971,8 +2811,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.366477917209,
-      "outside": 0.0150779172093,
+      "cl": 0.352212722351,
+      "outside": 0.000812722351487,
       "speed_fps": 20.0
      },
      {
@@ -2981,8 +2821,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.452443760036,
-      "outside": 0.0189437600362,
+      "cl": 0.434621247414,
+      "outside": 0.00112124741395,
       "speed_fps": 20.0
      },
      {
@@ -2991,8 +2831,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.537253206899,
-      "outside": 0.0217532068992,
+      "cl": 0.516145312173,
+      "outside": 0.000645312172734,
       "speed_fps": 20.0
      },
      {
@@ -3001,8 +2841,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.62010041985,
-      "outside": 0.0225004198502,
+      "cl": 0.595808173225,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -3011,8 +2851,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.0293076006023,
-      "outside": 0.00610760060232,
+      "cl": 0.0288007468856,
+      "outside": 0.00560074688558,
       "speed_fps": 25.0
      },
      {
@@ -3021,8 +2861,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.109131369896,
-      "outside": 0.00383136989594,
+      "cl": 0.105990779071,
+      "outside": 0.00069077907149,
       "speed_fps": 25.0
      },
      {
@@ -3031,8 +2871,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.194132427479,
-      "outside": 0.00683242747874,
+      "cl": 0.187835155949,
+      "outside": 0.000535155948576,
       "speed_fps": 25.0
      },
      {
@@ -3041,8 +2881,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.280422843994,
-      "outside": 0.0110228439944,
+      "cl": 0.270869516524,
+      "outside": 0.00146951652409,
       "speed_fps": 25.0
      },
      {
@@ -3051,8 +2891,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.367117515665,
-      "outside": 0.0157175156646,
+      "cl": 0.354203736306,
+      "outside": 0.00280373630554,
       "speed_fps": 25.0
      },
      {
@@ -3061,8 +2901,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.453511944502,
-      "outside": 0.020011944502,
+      "cl": 0.437254899766,
+      "outside": 0.00375489976608,
       "speed_fps": 25.0
      },
      {
@@ -3071,8 +2911,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.538903454002,
-      "outside": 0.0234034540016,
+      "cl": 0.519435729483,
+      "outside": 0.00393572948303,
       "speed_fps": 25.0
      },
      {
@@ -3081,8 +2921,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.622340422525,
-      "outside": 0.0247404225247,
+      "cl": 0.599933212368,
+      "outside": 0.00233321236772,
       "speed_fps": 25.0
      },
      {
@@ -3091,8 +2931,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.0288972081602,
-      "outside": 0.00569720816024,
+      "cl": 0.0284817379042,
+      "outside": 0.00528173790422,
       "speed_fps": 30.0
      },
      {
@@ -3101,8 +2941,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.109610899028,
-      "outside": 0.00431089902753,
+      "cl": 0.106787551406,
+      "outside": 0.00148755140573,
       "speed_fps": 30.0
      },
      {
@@ -3111,8 +2951,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.194349841665,
-      "outside": 0.00704984166534,
+      "cl": 0.188589735351,
+      "outside": 0.00128973535051,
       "speed_fps": 30.0
      },
      {
@@ -3121,8 +2961,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.280810883787,
-      "outside": 0.0114108837873,
+      "cl": 0.272008571826,
+      "outside": 0.00260857182616,
       "speed_fps": 30.0
      },
      {
@@ -3131,8 +2971,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.367693218717,
-      "outside": 0.0162932187168,
+      "cl": 0.355738373084,
+      "outside": 0.0043383730837,
       "speed_fps": 30.0
      },
      {
@@ -3141,8 +2981,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.454257585696,
-      "outside": 0.0207575856963,
+      "cl": 0.439142412991,
+      "outside": 0.00564241299147,
       "speed_fps": 30.0
      },
      {
@@ -3151,8 +2991,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.539859468148,
-      "outside": 0.0243594681478,
+      "cl": 0.52167219788,
+      "outside": 0.00617219787983,
       "speed_fps": 30.0
      },
      {
@@ -3161,8 +3001,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.623657380521,
-      "outside": 0.0260573805208,
+      "cl": 0.602601740474,
+      "outside": 0.00500174047379,
       "speed_fps": 30.0
      },
      {
@@ -3171,8 +3011,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.0285522679349,
-      "outside": 0.00535226793491,
+      "cl": 0.0281952925805,
+      "outside": 0.00499529258048,
       "speed_fps": 35.0
      },
      {
@@ -3181,8 +3021,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.110017121658,
-      "outside": 0.00471712165815,
+      "cl": 0.107399333822,
+      "outside": 0.00209933382201,
       "speed_fps": 35.0
      },
      {
@@ -3191,8 +3031,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.194533722161,
-      "outside": 0.00723372216123,
+      "cl": 0.189122628853,
+      "outside": 0.00182262885294,
       "speed_fps": 35.0
      },
      {
@@ -3201,8 +3041,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.281138961557,
-      "outside": 0.0117389615574,
+      "cl": 0.272828643878,
+      "outside": 0.00342864387845,
       "speed_fps": 35.0
      },
      {
@@ -3211,8 +3051,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.368179940765,
-      "outside": 0.0167799407652,
+      "cl": 0.35685903731,
+      "outside": 0.00545903730988,
       "speed_fps": 35.0
      },
      {
@@ -3221,8 +3061,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.454887987548,
-      "outside": 0.0213879875483,
+      "cl": 0.440534388573,
+      "outside": 0.00703438857336,
       "speed_fps": 35.0
      },
      {
@@ -3231,8 +3071,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.540667809516,
-      "outside": 0.0251678095164,
+      "cl": 0.523341029201,
+      "outside": 0.00784102920141,
       "speed_fps": 35.0
      },
      {
@@ -3241,14 +3081,14 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.624770860527,
-      "outside": 0.0271708605268,
+      "cl": 0.604630289086,
+      "outside": 0.00703028908557,
       "speed_fps": 35.0
      }
     ],
-    "inside": 5,
-    "largest_above": 0.0285411967886,
-    "largest_below": -0.00842375309839
+    "inside": 14,
+    "largest_above": 0.00784102920141,
+    "largest_below": -0.0082628448649
    },
    "coupled tripped": {
     "cells": [
@@ -3258,8 +3098,8 @@
        0.0118,
        0.0232
       ],
-      "cl": -0.00598915703275,
-      "outside": -0.0177891570328,
+      "cl": -0.00544434201968,
+      "outside": -0.0172443420197,
       "speed_fps": 5.0
      },
      {
@@ -3268,8 +3108,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0754244339703,
-      "outside": -0.0155755660297,
+      "cl": 0.0724252459345,
+      "outside": -0.0185747540655,
       "speed_fps": 5.0
      },
      {
@@ -3278,8 +3118,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.156554776584,
-      "outside": -0.0135452234162,
+      "cl": 0.150086221367,
+      "outside": -0.0200137786333,
       "speed_fps": 5.0
      },
      {
@@ -3288,8 +3128,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.237330880373,
-      "outside": -0.011869119627,
+      "cl": 0.227478767673,
+      "outside": -0.0217212323267,
       "speed_fps": 5.0
      },
      {
@@ -3298,8 +3138,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.317677771182,
-      "outside": -0.0106222288178,
+      "cl": 0.304526036886,
+      "outside": -0.0237739631144,
       "speed_fps": 5.0
      },
      {
@@ -3308,8 +3148,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.397513035857,
-      "outside": -0.00998696414346,
+      "cl": 0.381184612156,
+      "outside": -0.0263153878442,
       "speed_fps": 5.0
      },
      {
@@ -3318,8 +3158,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.476724165324,
-      "outside": -0.00987583467568,
+      "cl": 0.457363452083,
+      "outside": -0.0292365479173,
       "speed_fps": 5.0
      },
      {
@@ -3328,8 +3168,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.555123042974,
-      "outside": -0.0105769570264,
+      "cl": 0.532894693305,
+      "outside": -0.0328053066949,
       "speed_fps": 5.0
      },
      {
@@ -3338,8 +3178,8 @@
        0.0118,
        0.0232
       ],
-      "cl": -0.00280200299247,
-      "outside": -0.0146020029925,
+      "cl": -0.00238885963534,
+      "outside": -0.0141888596353,
       "speed_fps": 11.0
      },
      {
@@ -3348,8 +3188,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0808429041223,
-      "outside": -0.0101570958777,
+      "cl": 0.0776066918125,
+      "outside": -0.0133933081875,
       "speed_fps": 11.0
      },
      {
@@ -3358,8 +3198,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.164194290977,
-      "outside": -0.0059057090234,
+      "cl": 0.157395077861,
+      "outside": -0.0127049221386,
       "speed_fps": 11.0
      },
      {
@@ -3368,8 +3208,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.247009393117,
-      "outside": -0.00219060688258,
+      "cl": 0.236761302952,
+      "outside": -0.0124386970482,
       "speed_fps": 11.0
      },
      {
@@ -3378,8 +3218,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.329214796689,
-      "outside": 0.0,
+      "cl": 0.315614307916,
+      "outside": -0.0126856920838,
       "speed_fps": 11.0
      },
      {
@@ -3388,8 +3228,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.410826949852,
-      "outside": 0.0,
+      "cl": 0.393994482818,
+      "outside": -0.013505517182,
       "speed_fps": 11.0
      },
      {
@@ -3398,8 +3238,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.491863164237,
-      "outside": 0.0,
+      "cl": 0.47190848689,
+      "outside": -0.0146915131104,
       "speed_fps": 11.0
      },
      {
@@ -3408,8 +3248,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.572263283693,
-      "outside": 0.0,
+      "cl": 0.549307315099,
+      "outside": -0.0163926849012,
       "speed_fps": 11.0
      },
      {
@@ -3418,8 +3258,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.000281612705423,
-      "outside": -0.0115183872946,
+      "cl": 0.000708655303008,
+      "outside": -0.011091344697,
       "speed_fps": 20.0
      },
      {
@@ -3428,8 +3268,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0847101751528,
-      "outside": -0.00628982484716,
+      "cl": 0.0819011469621,
+      "outside": -0.00909885303788,
       "speed_fps": 20.0
      },
      {
@@ -3438,8 +3278,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.169077637432,
-      "outside": -0.00102236256789,
+      "cl": 0.16296157747,
+      "outside": -0.00713842252982,
       "speed_fps": 20.0
      },
      {
@@ -3448,8 +3288,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.253035091413,
-      "outside": 0.0,
+      "cl": 0.243603124525,
+      "outside": -0.00559687547524,
       "speed_fps": 20.0
      },
      {
@@ -3458,8 +3298,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.336382563515,
-      "outside": 0.0,
+      "cl": 0.323610871329,
+      "outside": -0.00468912867117,
       "speed_fps": 20.0
      },
      {
@@ -3468,8 +3308,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.419151497064,
-      "outside": 0.0,
+      "cl": 0.403032841643,
+      "outside": -0.00446715835744,
       "speed_fps": 20.0
      },
      {
@@ -3478,8 +3318,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.501411798661,
-      "outside": 0.0,
+      "cl": 0.481919199796,
+      "outside": -0.0046808002041,
       "speed_fps": 20.0
      },
      {
@@ -3488,8 +3328,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.583166714456,
-      "outside": 0.0,
+      "cl": 0.560279982362,
+      "outside": -0.00542001763829,
       "speed_fps": 20.0
      },
      {
@@ -3498,8 +3338,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.00149406896428,
-      "outside": -0.0103059310357,
+      "cl": 0.00189268888179,
+      "outside": -0.00990731111821,
       "speed_fps": 25.0
      },
      {
@@ -3508,8 +3348,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0861348745255,
-      "outside": -0.00486512547448,
+      "cl": 0.0836612976928,
+      "outside": -0.00733870230715,
       "speed_fps": 25.0
      },
      {
@@ -3518,8 +3358,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.170794513616,
-      "outside": 0.0,
+      "cl": 0.165334161934,
+      "outside": -0.00476583806627,
       "speed_fps": 25.0
      },
      {
@@ -3528,8 +3368,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.255125926879,
-      "outside": 0.0,
+      "cl": 0.246631607894,
+      "outside": -0.00256839210565,
       "speed_fps": 25.0
      },
      {
@@ -3538,8 +3378,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.338863245729,
-      "outside": 0.0,
+      "cl": 0.327275955275,
+      "outside": -0.00102404472458,
       "speed_fps": 25.0
      },
      {
@@ -3548,8 +3388,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.422034862396,
-      "outside": 0.0,
+      "cl": 0.407309450339,
+      "outside": -0.000190549661341,
       "speed_fps": 25.0
      },
      {
@@ -3558,7 +3398,7 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.504722998511,
+      "cl": 0.486794396985,
       "outside": 0.0,
       "speed_fps": 25.0
      },
@@ -3568,7 +3408,7 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.586950137574,
+      "cl": 0.565758001211,
       "outside": 0.0,
       "speed_fps": 25.0
      },
@@ -3578,8 +3418,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.00241316830421,
-      "outside": -0.00938683169579,
+      "cl": 0.00278794440849,
+      "outside": -0.00901205559151,
       "speed_fps": 30.0
      },
      {
@@ -3588,8 +3428,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0872179324058,
-      "outside": -0.00378206759419,
+      "cl": 0.0849604257001,
+      "outside": -0.00603957429994,
       "speed_fps": 30.0
      },
      {
@@ -3598,8 +3438,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.172053090987,
-      "outside": 0.0,
+      "cl": 0.167029393592,
+      "outside": -0.003070606408,
       "speed_fps": 30.0
      },
      {
@@ -3608,8 +3448,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.25665278851,
-      "outside": 0.0,
+      "cl": 0.248794874294,
+      "outside": -0.000405125706386,
       "speed_fps": 30.0
      },
      {
@@ -3618,7 +3458,7 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.340681783512,
+      "cl": 0.329914209508,
       "outside": 0.0,
       "speed_fps": 30.0
      },
@@ -3628,7 +3468,7 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.42416046106,
+      "cl": 0.410419289152,
       "outside": 0.0,
       "speed_fps": 30.0
      },
@@ -3638,7 +3478,7 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.507178606779,
+      "cl": 0.490380066831,
       "outside": 0.0,
       "speed_fps": 30.0
      },
@@ -3648,7 +3488,7 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.589770652926,
+      "cl": 0.56983508706,
       "outside": 0.0,
       "speed_fps": 30.0
      },
@@ -3658,8 +3498,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.00319060073259,
-      "outside": -0.00860939926741,
+      "cl": 0.00354599063169,
+      "outside": -0.00825400936831,
       "speed_fps": 35.0
      },
      {
@@ -3668,8 +3508,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0881342312843,
-      "outside": -0.00286576871572,
+      "cl": 0.0860124465829,
+      "outside": -0.00498755341709,
       "speed_fps": 35.0
      },
      {
@@ -3678,8 +3518,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.173117397007,
-      "outside": 0.0,
+      "cl": 0.168373644921,
+      "outside": -0.00172635507921,
       "speed_fps": 35.0
      },
      {
@@ -3688,7 +3528,7 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.257943758693,
+      "cl": 0.250498282997,
       "outside": 0.0,
       "speed_fps": 35.0
      },
@@ -3698,7 +3538,7 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.342219288563,
+      "cl": 0.331988226767,
       "outside": 0.0,
       "speed_fps": 35.0
      },
@@ -3708,7 +3548,7 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.425957522325,
+      "cl": 0.412866470264,
       "outside": 0.0,
       "speed_fps": 35.0
      },
@@ -3718,7 +3558,7 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.509254582362,
+      "cl": 0.493209079792,
       "outside": 0.0,
       "speed_fps": 35.0
      },
@@ -3728,14 +3568,14 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.592154977911,
+      "cl": 0.573064098282,
       "outside": 0.0,
       "speed_fps": 35.0
      }
     ],
-    "inside": 27,
+    "inside": 11,
     "largest_above": 0.0,
-    "largest_below": -0.0177891570328
+    "largest_below": -0.0328053066949
    },
    "factors free": {
     "cells": [
@@ -3745,8 +3585,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.000707638379837,
-      "outside": -0.0110923616202,
+      "cl": 0.00098384633215,
+      "outside": -0.0108161536678,
       "speed_fps": 5.0
      },
      {
@@ -3755,8 +3595,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0892060451909,
-      "outside": -0.00179395480914,
+      "cl": 0.0856816578654,
+      "outside": -0.00531834213461,
       "speed_fps": 5.0
      },
      {
@@ -3765,7 +3605,7 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.177676178708,
+      "cl": 0.170392438315,
       "outside": 0.0,
       "speed_fps": 5.0
      },
@@ -3775,7 +3615,7 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.26609090931,
+      "cl": 0.255094341571,
       "outside": 0.0,
       "speed_fps": 5.0
      },
@@ -3785,8 +3625,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.354423136431,
-      "outside": 0.00302313643092,
+      "cl": 0.339765428375,
+      "outside": 0.0,
       "speed_fps": 5.0
      },
      {
@@ -3795,8 +3635,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.442645802145,
-      "outside": 0.00914580214494,
+      "cl": 0.424383673259,
+      "outside": 0.0,
       "speed_fps": 5.0
      },
      {
@@ -3805,8 +3645,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.530731904699,
-      "outside": 0.0152319046988,
+      "cl": 0.508926971769,
+      "outside": 0.0,
       "speed_fps": 5.0
      },
      {
@@ -3815,8 +3655,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.618654511956,
-      "outside": 0.0210545119564,
+      "cl": 0.59337314796,
+      "outside": 0.0,
       "speed_fps": 5.0
      },
      {
@@ -3825,8 +3665,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.0275957572216,
-      "outside": 0.00439575722161,
+      "cl": 0.026698557292,
+      "outside": 0.00349855729196,
       "speed_fps": 11.0
      },
      {
@@ -3835,8 +3675,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.111984042874,
-      "outside": 0.00668404287419,
+      "cl": 0.107468171721,
+      "outside": 0.00216817172123,
       "speed_fps": 11.0
      },
      {
@@ -3845,8 +3685,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.196344880449,
-      "outside": 0.00904488044906,
+      "cl": 0.18825020049,
+      "outside": 0.000950200489692,
       "speed_fps": 11.0
      },
      {
@@ -3855,8 +3695,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.280652783632,
-      "outside": 0.0112527836318,
+      "cl": 0.269024141722,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -3865,8 +3705,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.364882293065,
-      "outside": 0.0134822930647,
+      "cl": 0.349769404384,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -3875,8 +3715,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.449007988734,
-      "outside": 0.0155079887335,
+      "cl": 0.430465314519,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -3885,8 +3725,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.533004502297,
-      "outside": 0.0175045022968,
+      "cl": 0.511091121743,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -3895,8 +3735,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.61684652934,
-      "outside": 0.0192465293405,
+      "cl": 0.591626006009,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -3905,8 +3745,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.0275142029103,
-      "outside": 0.00431420291031,
+      "cl": 0.0269224876605,
+      "outside": 0.0037224876605,
       "speed_fps": 20.0
      },
      {
@@ -3915,8 +3755,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.11231581599,
-      "outside": 0.00701581599024,
+      "cl": 0.108487616034,
+      "outside": 0.00318761603402,
       "speed_fps": 20.0
      },
      {
@@ -3925,8 +3765,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.197089812035,
-      "outside": 0.00978981203499,
+      "cl": 0.189944230372,
+      "outside": 0.00264423037185,
       "speed_fps": 20.0
      },
      {
@@ -3935,8 +3775,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.281810541301,
-      "outside": 0.0124105413013,
+      "cl": 0.271271600521,
+      "outside": 0.00187160052131,
       "speed_fps": 20.0
      },
      {
@@ -3945,8 +3785,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.366452381264,
-      "outside": 0.0150523812636,
+      "cl": 0.352449034815,
+      "outside": 0.00104903481547,
       "speed_fps": 20.0
      },
      {
@@ -3955,8 +3795,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.45098974912,
-      "outside": 0.0174897491197,
+      "cl": 0.433455885652,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -3965,8 +3805,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.535397114237,
-      "outside": 0.0198971142373,
+      "cl": 0.514271555665,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -3975,8 +3815,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.619649010526,
-      "outside": 0.0220490105262,
+      "cl": 0.594875503965,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -3985,8 +3825,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.0274103585411,
-      "outside": 0.00421035854109,
+      "cl": 0.0269546137121,
+      "outside": 0.00375461371215,
       "speed_fps": 25.0
      },
      {
@@ -3995,8 +3835,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.112404422103,
-      "outside": 0.00710442210251,
+      "cl": 0.109062860541,
+      "outside": 0.00376286054115,
       "speed_fps": 25.0
      },
      {
@@ -4005,8 +3845,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.197370791888,
-      "outside": 0.0100707918882,
+      "cl": 0.191032391766,
+      "outside": 0.00373239176647,
       "speed_fps": 25.0
      },
      {
@@ -4015,8 +3855,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.282283741929,
-      "outside": 0.0128837419286,
+      "cl": 0.272842124007,
+      "outside": 0.00344212400719,
       "speed_fps": 25.0
      },
      {
@@ -4025,8 +3865,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.367117573592,
-      "outside": 0.0157175735925,
+      "cl": 0.354471047382,
+      "outside": 0.00307104738247,
       "speed_fps": 25.0
      },
      {
@@ -4035,8 +3875,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.451846628148,
-      "outside": 0.0183466281481,
+      "cl": 0.435898231591,
+      "outside": 0.00239823159067,
       "speed_fps": 25.0
      },
      {
@@ -4045,8 +3885,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.536445299265,
-      "outside": 0.0209452992646,
+      "cl": 0.517102832062,
+      "outside": 0.00160283206248,
       "speed_fps": 25.0
      },
      {
@@ -4055,8 +3895,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.620888045439,
-      "outside": 0.023288045439,
+      "cl": 0.59806409618,
+      "outside": 0.000464096179908,
       "speed_fps": 25.0
      },
      {
@@ -4065,8 +3905,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.0271792864814,
-      "outside": 0.00397928648144,
+      "cl": 0.026809297405,
+      "outside": 0.00360929740503,
       "speed_fps": 30.0
      },
      {
@@ -4075,8 +3915,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.112369643695,
-      "outside": 0.00706964369472,
+      "cl": 0.10934568484,
+      "outside": 0.0040456848402,
       "speed_fps": 30.0
      },
      {
@@ -4085,8 +3925,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.197532232674,
-      "outside": 0.0102322326743,
+      "cl": 0.191730518997,
+      "outside": 0.00443051899654,
       "speed_fps": 30.0
      },
      {
@@ -4095,8 +3935,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.282641249612,
-      "outside": 0.0132412496119,
+      "cl": 0.273942428885,
+      "outside": 0.00454242888517,
       "speed_fps": 30.0
      },
      {
@@ -4105,8 +3945,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.367670918158,
-      "outside": 0.0162709181579,
+      "cl": 0.355960133335,
+      "outside": 0.00456013333477,
       "speed_fps": 30.0
      },
      {
@@ -4115,8 +3955,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.45259550204,
-      "outside": 0.0190955020399,
+      "cl": 0.43776244725,
+      "outside": 0.00426244725002,
       "speed_fps": 30.0
      },
      {
@@ -4125,8 +3965,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.53738931762,
-      "outside": 0.0218893176199,
+      "cl": 0.519328287922,
+      "outside": 0.00382828792197,
       "speed_fps": 30.0
      },
      {
@@ -4135,8 +3975,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.622026746377,
-      "outside": 0.0244267463772,
+      "cl": 0.600636681382,
+      "outside": 0.00303668138249,
       "speed_fps": 30.0
      },
      {
@@ -4145,8 +3985,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.0269828594287,
-      "outside": 0.0037828594287,
+      "cl": 0.0266671003615,
+      "outside": 0.00346710036145,
       "speed_fps": 35.0
      },
      {
@@ -4155,8 +3995,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.11233918052,
-      "outside": 0.00703918052038,
+      "cl": 0.10951973464,
+      "outside": 0.00421973464024,
       "speed_fps": 35.0
      },
      {
@@ -4165,8 +4005,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.197667670454,
-      "outside": 0.0103676704539,
+      "cl": 0.192214715457,
+      "outside": 0.00491471545661,
       "speed_fps": 35.0
      },
      {
@@ -4175,8 +4015,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.282942459543,
-      "outside": 0.0135424595425,
+      "cl": 0.274730460302,
+      "outside": 0.00533046030176,
       "speed_fps": 35.0
      },
      {
@@ -4185,8 +4025,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.368137705661,
-      "outside": 0.0167377056612,
+      "cl": 0.357045484947,
+      "outside": 0.00564548494747,
       "speed_fps": 35.0
      },
      {
@@ -4195,8 +4035,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.453227606912,
-      "outside": 0.0197276069117,
+      "cl": 0.439138409851,
+      "outside": 0.00563840985116,
       "speed_fps": 35.0
      },
      {
@@ -4205,8 +4045,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.538186414228,
-      "outside": 0.0226864142281,
+      "cl": 0.520987966601,
+      "outside": 0.00548796660097,
       "speed_fps": 35.0
      },
      {
@@ -4215,14 +4055,14 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.622988443908,
-      "outside": 0.0253884439078,
+      "cl": 0.602573004392,
+      "outside": 0.00497300439191,
       "speed_fps": 35.0
      }
     ],
-    "inside": 2,
-    "largest_above": 0.0253884439078,
-    "largest_below": -0.0110923616202
+    "inside": 14,
+    "largest_above": 0.00564548494747,
+    "largest_below": -0.0108161536678
    },
    "factors tripped": {
     "cells": [
@@ -4232,8 +4072,8 @@
        0.0118,
        0.0232
       ],
-      "cl": -0.00498771070701,
-      "outside": -0.016787710707,
+      "cl": -0.0044942510238,
+      "outside": -0.0162942510238,
       "speed_fps": 5.0
      },
      {
@@ -4242,8 +4082,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0752672379062,
-      "outside": -0.0157327620938,
+      "cl": 0.0723127842308,
+      "outside": -0.0186872157692,
       "speed_fps": 5.0
      },
      {
@@ -4252,8 +4092,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.155497320948,
-      "outside": -0.0146026790516,
+      "cl": 0.149132266501,
+      "outside": -0.0209677334988,
       "speed_fps": 5.0
      },
      {
@@ -4262,8 +4102,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.235678663996,
-      "outside": -0.0135213360037,
+      "cl": 0.225945026437,
+      "outside": -0.0232549735631,
       "speed_fps": 5.0
      },
      {
@@ -4272,8 +4112,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.315787416386,
-      "outside": -0.0125125836137,
+      "cl": 0.30273180908,
+      "outside": -0.0255681909196,
       "speed_fps": 5.0
      },
      {
@@ -4282,8 +4122,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.395799762451,
-      "outside": -0.0117002375494,
+      "cl": 0.379473279403,
+      "outside": -0.0280267205966,
       "speed_fps": 5.0
      },
      {
@@ -4292,8 +4132,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.475691932699,
-      "outside": -0.0109080673009,
+      "cl": 0.456150028093,
+      "outside": -0.0304499719068,
       "speed_fps": 5.0
      },
      {
@@ -4302,8 +4142,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.555440214936,
-      "outside": -0.0102597850637,
+      "cl": 0.53274257758,
+      "outside": -0.0329574224203,
       "speed_fps": 5.0
      },
      {
@@ -4312,8 +4152,8 @@
        0.0118,
        0.0232
       ],
-      "cl": -0.00167865165001,
-      "outside": -0.01347865165,
+      "cl": -0.0013209482232,
+      "outside": -0.0131209482232,
       "speed_fps": 11.0
      },
      {
@@ -4322,8 +4162,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0805882214118,
-      "outside": -0.0104117785882,
+      "cl": 0.07741232494,
+      "outside": -0.01358767506,
       "speed_fps": 11.0
      },
      {
@@ -4332,8 +4172,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.162829360281,
-      "outside": -0.00727063971866,
+      "cl": 0.156158172258,
+      "outside": -0.0139418277419,
       "speed_fps": 11.0
      },
      {
@@ -4342,8 +4182,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.245020109971,
-      "outside": -0.00417989002943,
+      "cl": 0.234896782792,
+      "outside": -0.0143032172078,
       "speed_fps": 11.0
      },
      {
@@ -4352,8 +4192,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.327135840532,
-      "outside": -0.00116415946756,
+      "cl": 0.313608258151,
+      "outside": -0.0146917418495,
       "speed_fps": 11.0
      },
      {
@@ -4362,8 +4202,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.409151958851,
-      "outside": 0.0,
+      "cl": 0.392272618355,
+      "outside": -0.0152273816453,
       "speed_fps": 11.0
      },
      {
@@ -4372,8 +4212,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.491043920375,
-      "outside": 0.0,
+      "cl": 0.470869807963,
+      "outside": -0.0157301920375,
       "speed_fps": 11.0
      },
      {
@@ -4382,8 +4222,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.572787240784,
-      "outside": 0.0,
+      "cl": 0.54937970244,
+      "outside": -0.0163202975602,
       "speed_fps": 11.0
      },
      {
@@ -4392,8 +4232,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.00117281361655,
-      "outside": -0.0106271863835,
+      "cl": 0.00156124614298,
+      "outside": -0.010238753857,
       "speed_fps": 20.0
      },
      {
@@ -4402,8 +4242,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0845878626895,
-      "outside": -0.00641213731053,
+      "cl": 0.08181488497,
+      "outside": -0.00918511502999,
       "speed_fps": 20.0
      },
      {
@@ -4412,8 +4252,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.167976645674,
-      "outside": -0.002123354326,
+      "cl": 0.161963098589,
+      "outside": -0.0081369014105,
       "speed_fps": 20.0
      },
      {
@@ -4422,8 +4262,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.251314058185,
-      "outside": 0.0,
+      "cl": 0.241985606152,
+      "outside": -0.00721439384832,
       "speed_fps": 20.0
      },
      {
@@ -4432,8 +4272,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.334575021644,
-      "outside": 0.0,
+      "cl": 0.321862163206,
+      "outside": -0.00643783679445,
       "speed_fps": 20.0
      },
      {
@@ -4442,8 +4282,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.41773449539,
-      "outside": 0.0,
+      "cl": 0.401572567048,
+      "outside": -0.00592743295183,
       "speed_fps": 20.0
      },
      {
@@ -4452,8 +4292,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.500767488739,
-      "outside": 0.0,
+      "cl": 0.48109666265,
+      "outside": -0.00550333735043,
       "speed_fps": 20.0
      },
      {
@@ -4462,8 +4302,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.583649072961,
-      "outside": 0.0,
+      "cl": 0.560414348651,
+      "outside": -0.00528565134906,
       "speed_fps": 20.0
      },
      {
@@ -4472,8 +4312,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.00228252100388,
-      "outside": -0.00951747899612,
+      "cl": 0.00265094610618,
+      "outside": -0.00914905389382,
       "speed_fps": 25.0
      },
      {
@@ -4482,8 +4322,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0860764449363,
-      "outside": -0.00492355506369,
+      "cl": 0.083627343516,
+      "outside": -0.00737265648401,
       "speed_fps": 25.0
      },
      {
@@ -4492,8 +4332,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.169843920642,
-      "outside": -0.000256079358028,
+      "cl": 0.164468366513,
+      "outside": -0.00563163348678,
       "speed_fps": 25.0
      },
      {
@@ -4502,8 +4342,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.253559694816,
-      "outside": 0.0,
+      "cl": 0.245153323293,
+      "outside": -0.0040466767074,
       "speed_fps": 25.0
      },
      {
@@ -4512,8 +4352,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.33719854022,
-      "outside": 0.0,
+      "cl": 0.325661592981,
+      "outside": -0.00263840701922,
       "speed_fps": 25.0
      },
      {
@@ -4522,8 +4362,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.420735267898,
-      "outside": 0.0,
+      "cl": 0.405972631506,
+      "outside": -0.00152736849425,
       "speed_fps": 25.0
      },
      {
@@ -4532,8 +4372,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.504144739342,
-      "outside": 0.0,
+      "cl": 0.48606597754,
+      "outside": -0.000534022459869,
       "speed_fps": 25.0
      },
      {
@@ -4542,7 +4382,7 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.587401878579,
+      "cl": 0.565921258511,
       "outside": 0.0,
       "speed_fps": 25.0
      },
@@ -4552,8 +4392,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.00311254124189,
-      "outside": -0.00868745875811,
+      "cl": 0.00346268160124,
+      "outside": -0.00833731839876,
       "speed_fps": 30.0
      },
      {
@@ -4562,8 +4402,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.0871858020276,
-      "outside": -0.00381419797245,
+      "cl": 0.0849456920368,
+      "outside": -0.00605430796316,
       "speed_fps": 30.0
      },
      {
@@ -4572,8 +4412,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.171232479376,
-      "outside": 0.0,
+      "cl": 0.166280526155,
+      "outside": -0.00381947384508,
       "speed_fps": 30.0
      },
      {
@@ -4582,8 +4422,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.255227209986,
-      "outside": 0.0,
+      "cl": 0.24744618001,
+      "outside": -0.00175381998991,
       "speed_fps": 30.0
      },
      {
@@ -4592,7 +4432,7 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.339144656813,
+      "cl": 0.328421736759,
       "outside": 0.0,
       "speed_fps": 30.0
      },
@@ -4602,7 +4442,7 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.422959521367,
+      "cl": 0.409186372723,
       "outside": 0.0,
       "speed_fps": 30.0
      },
@@ -4612,7 +4452,7 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.506646555956,
+      "cl": 0.489719363494,
       "outside": 0.0,
       "speed_fps": 30.0
      },
@@ -4622,7 +4462,7 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.590180575852,
+      "cl": 0.570000090101,
       "outside": 0.0,
       "speed_fps": 30.0
      },
@@ -4632,8 +4472,8 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.00381857685205,
-      "outside": -0.00798142314795,
+      "cl": 0.00415311552236,
+      "outside": -0.00764688447764,
       "speed_fps": 35.0
      },
      {
@@ -4642,8 +4482,8 @@
        0.091,
        0.1053
       ],
-      "cl": 0.088128013271,
-      "outside": -0.00287198672898,
+      "cl": 0.0860185281661,
+      "outside": -0.00498147183393,
       "speed_fps": 35.0
      },
      {
@@ -4652,8 +4492,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.172410751426,
-      "outside": 0.0,
+      "cl": 0.167729578061,
+      "outside": -0.00237042193887,
       "speed_fps": 35.0
      },
      {
@@ -4662,7 +4502,7 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.256641334881,
+      "cl": 0.249265028571,
       "outside": 0.0,
       "speed_fps": 35.0
      },
@@ -4672,7 +4512,7 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.340794333618,
+      "cl": 0.330603738637,
       "outside": 0.0,
       "speed_fps": 35.0
      },
@@ -4682,7 +4522,7 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.424844356407,
+      "cl": 0.411724668991,
       "outside": 0.0,
       "speed_fps": 35.0
      },
@@ -4692,7 +4532,7 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.508766063111,
+      "cl": 0.492606888418,
       "outside": 0.0,
       "speed_fps": 35.0
      },
@@ -4702,14 +4542,14 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.592534176918,
+      "cl": 0.573229580043,
       "outside": 0.0,
       "speed_fps": 35.0
      }
     ],
-    "inside": 25,
+    "inside": 10,
     "largest_above": 0.0,
-    "largest_below": -0.016787710707
+    "largest_below": -0.0329574224203
    },
    "lattice": {
     "cells": [
@@ -4719,7 +4559,7 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.01951002236,
+      "cl": 0.0189618091474,
       "outside": 0.0,
       "speed_fps": 5.0
      },
@@ -4729,7 +4569,7 @@
        0.091,
        0.1053
       ],
-      "cl": 0.103999453338,
+      "cl": 0.0998265699329,
       "outside": 0.0,
       "speed_fps": 5.0
      },
@@ -4739,8 +4579,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.188461639265,
-      "outside": 0.0011616392654,
+      "cl": 0.180703837377,
+      "outside": 0.0,
       "speed_fps": 5.0
      },
      {
@@ -4749,8 +4589,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.272871053456,
-      "outside": 0.00347105345641,
+      "cl": 0.26157307864,
+      "outside": 0.0,
       "speed_fps": 5.0
      },
      {
@@ -4759,8 +4599,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.35720219608,
-      "outside": 0.00580219607987,
+      "cl": 0.34241367156,
+      "outside": 0.0,
       "speed_fps": 5.0
      },
      {
@@ -4769,8 +4609,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.441429606576,
-      "outside": 0.00792960657617,
+      "cl": 0.423204910901,
+      "outside": 0.0,
       "speed_fps": 5.0
      },
      {
@@ -4779,8 +4619,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.525527876015,
-      "outside": 0.0100278760151,
+      "cl": 0.503926014869,
+      "outside": 0.0,
       "speed_fps": 5.0
      },
      {
@@ -4789,8 +4629,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.60947165938,
-      "outside": 0.0118716593799,
+      "cl": 0.584556131878,
+      "outside": 0.0,
       "speed_fps": 5.0
      },
      {
@@ -4799,7 +4639,7 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.01951002236,
+      "cl": 0.0189618091474,
       "outside": 0.0,
       "speed_fps": 11.0
      },
@@ -4809,7 +4649,7 @@
        0.091,
        0.1053
       ],
-      "cl": 0.103999453338,
+      "cl": 0.0998265699329,
       "outside": 0.0,
       "speed_fps": 11.0
      },
@@ -4819,8 +4659,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.188461639265,
-      "outside": 0.0011616392654,
+      "cl": 0.180703837377,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -4829,8 +4669,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.272871053456,
-      "outside": 0.00347105345641,
+      "cl": 0.26157307864,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -4839,8 +4679,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.35720219608,
-      "outside": 0.00580219607987,
+      "cl": 0.34241367156,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -4849,8 +4689,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.441429606576,
-      "outside": 0.00792960657617,
+      "cl": 0.423204910901,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -4859,8 +4699,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.525527876015,
-      "outside": 0.0100278760151,
+      "cl": 0.503926014869,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -4869,8 +4709,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.60947165938,
-      "outside": 0.0118716593799,
+      "cl": 0.584556131878,
+      "outside": 0.0,
       "speed_fps": 11.0
      },
      {
@@ -4879,7 +4719,7 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.01951002236,
+      "cl": 0.0192172876914,
       "outside": 0.0,
       "speed_fps": 20.0
      },
@@ -4889,7 +4729,7 @@
        0.091,
        0.1053
       ],
-      "cl": 0.103999453338,
+      "cl": 0.100488922893,
       "outside": 0.0,
       "speed_fps": 20.0
      },
@@ -4899,8 +4739,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.188461639265,
-      "outside": 0.0011616392654,
+      "cl": 0.181652769953,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -4909,8 +4749,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.272871053456,
-      "outside": 0.00347105345641,
+      "cl": 0.262688200161,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -4919,8 +4759,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.35720219608,
-      "outside": 0.00580219607987,
+      "cl": 0.343574622797,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -4929,8 +4769,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.441429606576,
-      "outside": 0.00792960657617,
+      "cl": 0.424291490665,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -4939,8 +4779,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.525527876015,
-      "outside": 0.0100278760151,
+      "cl": 0.504818306202,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -4949,8 +4789,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.60947165938,
-      "outside": 0.0118716593799,
+      "cl": 0.585134627665,
+      "outside": 0.0,
       "speed_fps": 20.0
      },
      {
@@ -4959,7 +4799,7 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.01951002236,
+      "cl": 0.0193134009158,
       "outside": 0.0,
       "speed_fps": 25.0
      },
@@ -4969,7 +4809,7 @@
        0.091,
        0.1053
       ],
-      "cl": 0.103999453338,
+      "cl": 0.100942897524,
       "outside": 0.0,
       "speed_fps": 25.0
      },
@@ -4979,8 +4819,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.188461639265,
-      "outside": 0.0011616392654,
+      "cl": 0.182435059728,
+      "outside": 0.0,
       "speed_fps": 25.0
      },
      {
@@ -4989,8 +4829,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.272871053456,
-      "outside": 0.00347105345641,
+      "cl": 0.26376896938,
+      "outside": 0.0,
       "speed_fps": 25.0
      },
      {
@@ -4999,8 +4839,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.35720219608,
-      "outside": 0.00580219607987,
+      "cl": 0.344923780772,
+      "outside": 0.0,
       "speed_fps": 25.0
      },
      {
@@ -5009,8 +4849,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.441429606576,
-      "outside": 0.00792960657617,
+      "cl": 0.425878726624,
+      "outside": 0.0,
       "speed_fps": 25.0
      },
      {
@@ -5019,8 +4859,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.525527876015,
-      "outside": 0.0100278760151,
+      "cl": 0.50661312415,
+      "outside": 0.0,
       "speed_fps": 25.0
      },
      {
@@ -5029,8 +4869,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.60947165938,
-      "outside": 0.0118716593799,
+      "cl": 0.587106381192,
+      "outside": 0.0,
       "speed_fps": 25.0
      },
      {
@@ -5039,7 +4879,7 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.01951002236,
+      "cl": 0.019368367297,
       "outside": 0.0,
       "speed_fps": 30.0
      },
@@ -5049,7 +4889,7 @@
        0.091,
        0.1053
       ],
-      "cl": 0.103999453338,
+      "cl": 0.101235016038,
       "outside": 0.0,
       "speed_fps": 30.0
      },
@@ -5059,8 +4899,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.188461639265,
-      "outside": 0.0011616392654,
+      "cl": 0.182952142624,
+      "outside": 0.0,
       "speed_fps": 30.0
      },
      {
@@ -5069,8 +4909,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.272871053456,
-      "outside": 0.00347105345641,
+      "cl": 0.264498607617,
+      "outside": 0.0,
       "speed_fps": 30.0
      },
      {
@@ -5079,8 +4919,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.35720219608,
-      "outside": 0.00580219607987,
+      "cl": 0.345853359754,
+      "outside": 0.0,
       "speed_fps": 30.0
      },
      {
@@ -5089,8 +4929,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.441429606576,
-      "outside": 0.00792960657617,
+      "cl": 0.426995442083,
+      "outside": 0.0,
       "speed_fps": 30.0
      },
      {
@@ -5099,8 +4939,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.525527876015,
-      "outside": 0.0100278760151,
+      "cl": 0.507903998151,
+      "outside": 0.0,
       "speed_fps": 30.0
      },
      {
@@ -5109,8 +4949,8 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.60947165938,
-      "outside": 0.0118716593799,
+      "cl": 0.588558278236,
+      "outside": 0.0,
       "speed_fps": 30.0
      },
      {
@@ -5119,7 +4959,7 @@
        0.0118,
        0.0232
       ],
-      "cl": 0.01951002236,
+      "cl": 0.0194019253788,
       "outside": 0.0,
       "speed_fps": 35.0
      },
@@ -5129,7 +4969,7 @@
        0.091,
        0.1053
       ],
-      "cl": 0.103999453338,
+      "cl": 0.101422614262,
       "outside": 0.0,
       "speed_fps": 35.0
      },
@@ -5139,8 +4979,8 @@
        0.1701,
        0.1873
       ],
-      "cl": 0.188461639265,
-      "outside": 0.0011616392654,
+      "cl": 0.183288222729,
+      "outside": 0.0,
       "speed_fps": 35.0
      },
      {
@@ -5149,8 +4989,8 @@
        0.2492,
        0.2694
       ],
-      "cl": 0.272871053456,
-      "outside": 0.00347105345641,
+      "cl": 0.264977456589,
+      "outside": 0.0,
       "speed_fps": 35.0
      },
      {
@@ -5159,8 +4999,8 @@
        0.3283,
        0.3514
       ],
-      "cl": 0.35720219608,
-      "outside": 0.00580219607987,
+      "cl": 0.346469117796,
+      "outside": 0.0,
       "speed_fps": 35.0
      },
      {
@@ -5169,8 +5009,8 @@
        0.4075,
        0.4335
       ],
-      "cl": 0.441429606576,
-      "outside": 0.00792960657617,
+      "cl": 0.427742110698,
+      "outside": 0.0,
       "speed_fps": 35.0
      },
      {
@@ -5179,8 +5019,8 @@
        0.4866,
        0.5155
       ],
-      "cl": 0.525527876015,
-      "outside": 0.0100278760151,
+      "cl": 0.508775448334,
+      "outside": 0.0,
       "speed_fps": 35.0
      },
      {
@@ -5189,13 +5029,13 @@
        0.5657,
        0.5976
       ],
-      "cl": 0.60947165938,
-      "outside": 0.0118716593799,
+      "cl": 0.589548258754,
+      "outside": 0.0,
       "speed_fps": 35.0
      }
     ],
-    "inside": 12,
-    "largest_above": 0.0118716593799,
+    "inside": 48,
+    "largest_above": 0.0,
     "largest_below": 0.0
    }
   },
@@ -5234,29 +5074,28 @@
    ]
   },
   "free_surface": {
-   "a2_over_a1": 0.9704,
-   "check": "Fig. 14(a) (A = 10, c = 0.667 ft), report page 15: the line of tank no. 1 reads about 0.96 to 0.97 at 3.84 chords",
-   "equation": "wadlin1955 eq. (9), report page 11 (PDF page 14), read from the page image: the lift-curve slope at finite depth over that at infinite depth when only the free surface is considered (supercritical speeds). The OCR of the corpus markdown of eq. (9) is wrong; the equation above it (Gamma1/Gamma2) gives the same 0.970.",
-   "value": "a2/a1 = 0.970 at f/c = 3.84 and A = 10 (estimated)",
-   "zero_lift": "the report gives no estimate of the free-surface effect on the zero-lift angle"
+   "depth_c": 3.84,
+   "replaces": "the estimate of wadlin1955 eq. (9), a2/a1 0.9704, of the record before stage 5",
+   "setting": "wave",
+   "wave_table_key": "0a074182ca532ce68f8ade1c330de5aefd79b85ea067defa14ca7eb73d9782df"
   },
   "mesh": {
    "10 x 40": {
-    "alpha0_deg": -3.19327280637,
+    "alpha0_deg": -3.20261995731,
     "chordwise": 10,
-    "slope_per_deg": 0.0843063428263,
+    "slope_per_deg": 0.080870538421,
     "strips": 40
    },
    "6 x 40": {
-    "alpha0_deg": -3.23470322228,
+    "alpha0_deg": -3.24412232496,
     "chordwise": 6,
-    "slope_per_deg": 0.0842929597272,
+    "slope_per_deg": 0.0808556057278,
     "strips": 40
    },
    "6 x 80": {
-    "alpha0_deg": -3.23579720448,
+    "alpha0_deg": -3.24523905223,
     "chordwise": 6,
-    "slope_per_deg": 0.0843331278426,
+    "slope_per_deg": 0.0808930727908,
     "strips": 80
    }
   },
@@ -5266,136 +5105,146 @@
     "lift": "coupled",
     "speeds": [
      {
-      "alpha0_deg": -2.9939126087,
+      "alpha0_deg": -3.00197875064,
       "cl": [
-       0.00337624690161,
-       0.0921870760027,
-       0.178152832388,
-       0.259869099191,
-       0.340002103541,
-       0.431811313585,
-       0.533989425849,
-       0.626141196789
+       0.0035371551351,
+       0.0884992778542,
+       0.171239253725,
+       0.250134425898,
+       0.326994875052,
+       0.411803789483,
+       0.509279597633,
+       0.600691347978
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 192678.22736,
-      "residual_max": 0.00011859344123,
-      "slope_per_deg": 0.0882080338855,
+      "residual_max": 8.75831421497e-05,
+      "slope_per_deg": 0.0843158929194,
       "speed_fps": 5.0,
       "speed_ms": 1.524
      },
      {
-      "alpha0_deg": -3.2373144979,
+      "alpha0_deg": -3.24860981509,
       "cl": [
-       0.0244299037431,
-       0.105541772484,
-       0.188501230302,
-       0.272073791872,
-       0.355325125955,
-       0.438312113572,
-       0.526881153958,
-       0.620636180963
+       0.0237771397048,
+       0.101389529155,
+       0.180888553617,
+       0.26095203934,
+       0.340935491412,
+       0.420382489363,
+       0.50317239441,
+       0.592802653417
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 269749.518304,
-      "residual_max": 2.28509732929e-05,
-      "slope_per_deg": 0.0846764860928,
+      "residual_max": 1.5352223862e-05,
+      "slope_per_deg": 0.0808399783521,
       "speed_fps": 7.0,
       "speed_ms": 2.1336
      },
      {
-      "alpha0_deg": -3.29089898483,
+      "alpha0_deg": -3.29875504645,
       "cl": [
-       0.0276710948097,
-       0.107816572434,
-       0.191475750854,
-       0.276208378651,
-       0.361009957045,
-       0.44378649358,
-       0.527785797593,
-       0.617878049178
+       0.026910400688,
+       0.103535454387,
+       0.183588186775,
+       0.26464709054,
+       0.346001733866,
+       0.425902922317,
+       0.505310648481,
+       0.590427518634
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 346820.809249,
-      "residual_max": 3.02594787804e-06,
-      "slope_per_deg": 0.0842027215827,
+      "residual_max": 2.22800108007e-06,
+      "slope_per_deg": 0.0804975553101,
       "speed_fps": 9.0,
       "speed_ms": 2.7432
      },
      {
-      "alpha0_deg": -3.29432790637,
+      "alpha0_deg": -3.29769709181,
       "cl": [
-       0.0264941664474,
-       0.107523331353,
-       0.192773104687,
-       0.278407781724,
-       0.363930143071,
-       0.44820663783,
-       0.530542808504,
-       0.616361201927
+       0.0257670906139,
+       0.103185608192,
+       0.184723643182,
+       0.266686396687,
+       0.348659615833,
+       0.429842844024,
+       0.509140482998,
+       0.589820738566
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 423892.100193,
-      "residual_max": 1.03912714802e-06,
-      "slope_per_deg": 0.0844760666058,
+      "residual_max": 1.02219911033e-06,
+      "slope_per_deg": 0.0808985801353,
       "speed_fps": 11.0,
       "speed_ms": 3.3528
      },
      {
-      "alpha0_deg": -3.29857676421,
+      "alpha0_deg": -3.30000579213,
       "cl": [
-       0.0270889535339,
-       0.107862070707,
-       0.193321721917,
-       0.279114983491,
-       0.364835904482,
-       0.449687571362,
-       0.532706773621,
-       0.617006983371
+       0.0263149044302,
+       0.103507237228,
+       0.185239723449,
+       0.267359021402,
+       0.349499853223,
+       0.431112326717,
+       0.511199622869,
+       0.591188948596
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 500963.391137,
-      "residual_max": 1.35782094221e-06,
-      "slope_per_deg": 0.0846246213423,
+      "residual_max": 1.32266338053e-06,
+      "slope_per_deg": 0.081099272369,
       "speed_fps": 13.0,
       "speed_ms": 3.9624
      },
      {
-      "alpha0_deg": -3.30232800868,
+      "alpha0_deg": -3.30531554899,
       "cl": [
-       0.0277224736275,
-       0.108199798968,
-       0.193748543423,
-       0.279629327976,
-       0.365487694626,
-       0.450775787342,
-       0.534548086691,
-       0.617703658067
+       0.0269726762461,
+       0.103925955604,
+       0.185715761802,
+       0.267852952685,
+       0.349999065392,
+       0.431775102166,
+       0.512416671171,
+       0.591838111969
       ],
       "health": [],
       "notes": [
@@ -5404,22 +5253,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 578034.682081,
-      "residual_max": 1.62615235423e-06,
-      "slope_per_deg": 0.0847446408107,
+      "residual_max": 1.56633418863e-06,
+      "slope_per_deg": 0.0811528066868,
       "speed_fps": 15.0,
       "speed_ms": 4.572
      },
      {
-      "alpha0_deg": -3.30483031585,
+      "alpha0_deg": -3.30979329223,
       "cl": [
-       0.0282381806373,
-       0.108477853611,
-       0.194052347638,
-       0.280015439172,
-       0.366015454419,
-       0.451657962832,
-       0.536026119588,
-       0.618438474462
+       0.027546049612,
+       0.104428121695,
+       0.18632967687,
+       0.268594436793,
+       0.350869374194,
+       0.432872568658,
+       0.513998294646,
+       0.59313572373
       ],
       "health": [],
       "notes": [
@@ -5428,22 +5277,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 655105.973025,
-      "residual_max": 1.70927471621e-06,
-      "slope_per_deg": 0.0848566696129,
+      "residual_max": 1.63156248248e-06,
+      "slope_per_deg": 0.0812962166232,
       "speed_fps": 17.0,
       "speed_ms": 5.1816
      },
      {
-      "alpha0_deg": -3.30398846271,
+      "alpha0_deg": -3.31180370301,
       "cl": [
-       0.028722073239,
-       0.10874708076,
-       0.194079972413,
-       0.280180350771,
-       0.366477917209,
-       0.452443760036,
-       0.537253206899,
-       0.62010041985
+       0.0281156343094,
+       0.105096513775,
+       0.18695847309,
+       0.269521996805,
+       0.352212722351,
+       0.434621247414,
+       0.516145312173,
+       0.595808173225
       ],
       "health": [],
       "notes": [
@@ -5452,22 +5301,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 770712.909441,
-      "residual_max": 1.17190826168e-06,
-      "slope_per_deg": 0.0850424760272,
+      "residual_max": 1.10925522544e-06,
+      "slope_per_deg": 0.0816044144395,
       "speed_fps": 20.0,
       "speed_ms": 6.096
      },
      {
-      "alpha0_deg": -3.30270772866,
+      "alpha0_deg": -3.31272584262,
       "cl": [
-       0.0293076006023,
-       0.109131369896,
-       0.194132427479,
-       0.280422843994,
-       0.367117515665,
-       0.453511944502,
-       0.538903454002,
-       0.622340422525
+       0.0288007468856,
+       0.105990779071,
+       0.187835155949,
+       0.270869516524,
+       0.354203736306,
+       0.437254899766,
+       0.519435729483,
+       0.599933212368
       ],
       "health": [],
       "notes": [
@@ -5476,22 +5325,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 963391.136802,
-      "residual_max": 8.98686204419e-07,
-      "slope_per_deg": 0.0852967071039,
+      "residual_max": 9.2203172777e-07,
+      "slope_per_deg": 0.0821041126389,
       "speed_fps": 25.0,
       "speed_ms": 7.62
      },
      {
-      "alpha0_deg": -3.30034653788,
+      "alpha0_deg": -3.31138176066,
       "cl": [
-       0.0288972081602,
-       0.109610899028,
-       0.194349841665,
-       0.280810883787,
-       0.367693218717,
-       0.454257585696,
-       0.539859468148,
-       0.623657380521
+       0.0284817379042,
+       0.106787551406,
+       0.188589735351,
+       0.272008571826,
+       0.355738373084,
+       0.439142412991,
+       0.52167219788,
+       0.602601740474
       ],
       "health": [],
       "notes": [
@@ -5500,22 +5349,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 1156069.36416,
-      "residual_max": 3.43701051703e-07,
-      "slope_per_deg": 0.0854901145137,
+      "residual_max": 3.51969628463e-07,
+      "slope_per_deg": 0.0824839414826,
       "speed_fps": 30.0,
       "speed_ms": 9.144
      },
      {
-      "alpha0_deg": -3.29837232669,
+      "alpha0_deg": -3.30993655826,
       "cl": [
-       0.0285522679349,
-       0.110017121658,
-       0.194533722161,
-       0.281138961557,
-       0.368179940765,
-       0.454887987548,
-       0.540667809516,
-       0.624770860527
+       0.0281952925805,
+       0.107399333822,
+       0.189122628853,
+       0.272828643878,
+       0.35685903731,
+       0.440534388573,
+       0.523341029201,
+       0.604630289086
       ],
       "health": [],
       "notes": [
@@ -5524,22 +5373,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 1348747.59152,
-      "residual_max": 2.40079552669e-07,
-      "slope_per_deg": 0.0856534209858,
+      "residual_max": 2.26338939022e-07,
+      "slope_per_deg": 0.0827740372027,
       "speed_fps": 35.0,
       "speed_ms": 10.668
      },
      {
-      "alpha0_deg": -3.29848893772,
+      "alpha0_deg": -3.31018408873,
       "cl": [
-       0.0282008607766,
-       0.110439778066,
-       0.194856898465,
-       0.281480305887,
-       0.368555454954,
-       0.455302659995,
-       0.541136068728,
-       0.625312707488
+       0.0278848733797,
+       0.10793404512,
+       0.189675032461,
+       0.273500419627,
+       0.357663846002,
+       0.441469696692,
+       0.524407862191,
+       0.605846052494
       ],
       "health": [],
       "notes": [
@@ -5548,8 +5397,8 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 1541425.81888,
-      "residual_max": 1.69354483062e-07,
-      "slope_per_deg": 0.0857342477851,
+      "residual_max": 1.56996107475e-07,
+      "slope_per_deg": 0.0829481518835,
       "speed_fps": 40.0,
       "speed_ms": 12.192
      }
@@ -5560,136 +5409,146 @@
     "lift": "coupled",
     "speeds": [
      {
-      "alpha0_deg": -2.94471231828,
+      "alpha0_deg": -2.94484034248,
       "cl": [
-       -0.00598915703275,
-       0.0754244339703,
-       0.156554776584,
-       0.237330880373,
-       0.317677771182,
-       0.397513035857,
-       0.476724165324,
-       0.555123042974
+       -0.00544434201968,
+       0.0724252459345,
+       0.150086221367,
+       0.227478767673,
+       0.304526036886,
+       0.381184612156,
+       0.457363452083,
+       0.532894693305
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 192678.22736,
-      "residual_max": 2.09289507946e-09,
-      "slope_per_deg": 0.0802084014934,
+      "residual_max": 2.08875606741e-09,
+      "slope_per_deg": 0.0769453180904,
       "speed_fps": 5.0,
       "speed_ms": 1.524
      },
      {
-      "alpha0_deg": -2.9656576346,
+      "alpha0_deg": -2.96569521115,
       "cl": [
-       -0.00456269494038,
-       0.0779408399639,
-       0.160110233916,
-       0.241811837443,
-       0.322987482482,
-       0.403601519885,
-       0.483600305472,
-       0.562855423271
+       -0.00407617840975,
+       0.0748288243516,
+       0.153486264568,
+       0.23177610234,
+       0.309630376048,
+       0.387046967563,
+       0.463978507657,
+       0.540311619932
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 269749.518304,
-      "residual_max": 3.36399270592e-09,
-      "slope_per_deg": 0.0810937340234,
+      "residual_max": 3.43922820258e-09,
+      "slope_per_deg": 0.0777976117573,
       "speed_fps": 7.0,
       "speed_ms": 2.1336
      },
      {
-      "alpha0_deg": -2.978802736,
+      "alpha0_deg": -2.97883160418,
       "cl": [
-       -0.00357666072378,
-       0.0795874076776,
-       0.162431092914,
-       0.24476198721,
-       0.326516559111,
-       0.407689095788,
-       0.488266149232,
-       0.56815829814
+       -0.00313112436385,
+       0.076404353219,
+       0.155707226708,
+       0.234605672705,
+       0.313021798801,
+       0.390978237225,
+       0.46845810467,
+       0.545384612924
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 346820.809249,
-      "residual_max": 3.55559150698e-09,
-      "slope_per_deg": 0.0817031785755,
+      "residual_max": 3.63456061601e-09,
+      "slope_per_deg": 0.078382238999,
       "speed_fps": 9.0,
       "speed_ms": 2.7432
      },
      {
-      "alpha0_deg": -2.98863022364,
+      "alpha0_deg": -2.98866971827,
       "cl": [
-       -0.00280200299247,
-       0.0808429041223,
-       0.164194290977,
-       0.247009393117,
-       0.329214796689,
-       0.410826949852,
-       0.491863164237,
-       0.572263283693
+       -0.00238885963534,
+       0.0776066918125,
+       0.157395077861,
+       0.236761302952,
+       0.315614307916,
+       0.393994482818,
+       0.47190848689,
+       0.549307315099
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 423892.100193,
-      "residual_max": 3.42027382978e-09,
-      "slope_per_deg": 0.0821745438997,
+      "residual_max": 3.49556036373e-09,
+      "slope_per_deg": 0.0788337311709,
       "speed_fps": 11.0,
       "speed_ms": 3.3528
      },
      {
-      "alpha0_deg": -2.99792992619,
+      "alpha0_deg": -2.99800511329,
       "cl": [
-       -0.0019737762994,
-       0.0819255730331,
-       0.165594691814,
-       0.248749387265,
-       0.331287954317,
-       0.413234421894,
-       0.494623704858,
-       0.575415040657
+       -0.00159621074415,
+       0.0786463403365,
+       0.158736642938,
+       0.238428840889,
+       0.317602489052,
+       0.396302584071,
+       0.474548842056,
+       0.55231017264
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 500963.391137,
-      "residual_max": 2.65541365285e-09,
-      "slope_per_deg": 0.0825079777989,
+      "residual_max": 2.71300900495e-09,
+      "slope_per_deg": 0.0791515317125,
       "speed_fps": 13.0,
       "speed_ms": 3.9624
      },
      {
-      "alpha0_deg": -3.00593907022,
+      "alpha0_deg": -3.00861521928,
       "cl": [
-       -0.00124894029143,
-       0.0828563522567,
-       0.166788848061,
-       0.25022923174,
-       0.333049726787,
-       0.415279983588,
-       0.496969251339,
-       0.57809296752
+       -0.00083755677235,
+       0.0796299162474,
+       0.159953618217,
+       0.239862586423,
+       0.319210715334,
+       0.398047067707,
+       0.476402812967,
+       0.554262557256
       ],
       "health": [],
       "notes": [
@@ -5698,22 +5557,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 578034.682081,
-      "residual_max": 2.07750342623e-09,
-      "slope_per_deg": 0.08278871133,
+      "residual_max": 2.12018030563e-09,
+      "slope_per_deg": 0.0793237352283,
       "speed_fps": 15.0,
       "speed_ms": 4.572
      },
      {
-      "alpha0_deg": -3.01294310625,
+      "alpha0_deg": -3.01812762693,
       "cl": [
-       -0.000605114814999,
-       0.0836682653988,
-       0.167818563381,
-       0.25150124658,
-       0.334563091843,
-       0.417037349409,
-       0.498984740481,
-       0.58039422157
+       -0.000172331301039,
+       0.0806007666366,
+       0.161229861842,
+       0.24142585883,
+       0.321018193127,
+       0.400058285286,
+       0.478587399381,
+       0.556602835531
       ],
       "health": [],
       "notes": [
@@ -5722,22 +5581,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 655105.973025,
-      "residual_max": 1.64105434103e-09,
-      "slope_per_deg": 0.0830273325412,
+      "residual_max": 1.67170934734e-09,
+      "slope_per_deg": 0.0795647254307,
       "speed_fps": 17.0,
       "speed_ms": 5.1816
      },
      {
-      "alpha0_deg": -3.02219784323,
+      "alpha0_deg": -3.02956448878,
       "cl": [
-       0.000281612705423,
-       0.0847101751528,
-       0.169077637432,
-       0.253035091413,
-       0.336382563515,
-       0.419151497064,
-       0.501411798661,
-       0.583166714456
+       0.000708655303008,
+       0.0819011469621,
+       0.16296157747,
+       0.243603124525,
+       0.323610871329,
+       0.403032841643,
+       0.481919199796,
+       0.560279982362
       ],
       "health": [],
       "notes": [
@@ -5746,22 +5605,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 770712.909441,
-      "residual_max": 1.1099678815e-09,
-      "slope_per_deg": 0.0833008676285,
+      "residual_max": 1.12784971987e-09,
+      "slope_per_deg": 0.0799679892012,
       "speed_fps": 20.0,
       "speed_ms": 6.096
      },
      {
-      "alpha0_deg": -3.03474330076,
+      "alpha0_deg": -3.04378289624,
       "cl": [
-       0.00149406896428,
-       0.0861348745255,
-       0.170794513616,
-       0.255125926879,
-       0.338863245729,
-       0.422034862396,
-       0.504722998511,
-       0.586950137574
+       0.00189268888179,
+       0.0836612976928,
+       0.165334161934,
+       0.246631607894,
+       0.327275955275,
+       0.407309450339,
+       0.486794396985,
+       0.565758001211
       ],
       "health": [],
       "notes": [
@@ -5770,22 +5629,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 963391.136802,
-      "residual_max": 7.27784194021e-10,
-      "slope_per_deg": 0.0836737079213,
+      "residual_max": 6.9994973706e-10,
+      "slope_per_deg": 0.0805868201828,
       "speed_fps": 25.0,
       "speed_ms": 7.62
      },
      {
-      "alpha0_deg": -3.04403930165,
+      "alpha0_deg": -3.0538011858,
       "cl": [
-       0.00241316830421,
-       0.0872179324058,
-       0.172053090987,
-       0.25665278851,
-       0.340681783512,
-       0.42416046106,
-       0.507178606779,
-       0.589770652926
+       0.00278794440849,
+       0.0849604257001,
+       0.167029393592,
+       0.248794874294,
+       0.329914209508,
+       0.410419289152,
+       0.490380066831,
+       0.56983508706
       ],
       "health": [],
       "notes": [
@@ -5794,22 +5653,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 1156069.36416,
-      "residual_max": 5.1783163868e-10,
-      "slope_per_deg": 0.0839482960648,
+      "residual_max": 4.95643442955e-10,
+      "slope_per_deg": 0.0810442526918,
       "speed_fps": 30.0,
       "speed_ms": 9.144
      },
      {
-      "alpha0_deg": -3.05185730768,
+      "alpha0_deg": -3.06198646854,
       "cl": [
-       0.00319060073259,
-       0.0881342312843,
-       0.173117397007,
-       0.257943758693,
-       0.342219288563,
-       0.425957522325,
-       0.509254582362,
-       0.592154977911
+       0.00354599063169,
+       0.0860124465829,
+       0.168373644921,
+       0.250498282997,
+       0.331988226767,
+       0.412866470264,
+       0.493209079792,
+       0.573064098282
       ],
       "health": [],
       "notes": [
@@ -5818,22 +5677,22 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 1348747.59152,
-      "residual_max": 4.08868605639e-10,
-      "slope_per_deg": 0.0841803369221,
+      "residual_max": 3.93085342054e-10,
+      "slope_per_deg": 0.0813997421357,
       "speed_fps": 35.0,
       "speed_ms": 10.668
      },
      {
-      "alpha0_deg": -3.05798467808,
+      "alpha0_deg": -3.06832859555,
       "cl": [
-       0.00380552939311,
-       0.0888803803268,
-       0.173961706732,
-       0.258964123557,
-       0.343442510779,
-       0.4273959972,
-       0.510927630694,
-       0.594086111702
+       0.00414661965374,
+       0.0868466063304,
+       0.169404449999,
+       0.251793575836,
+       0.333570585004,
+       0.41474170635,
+       0.495389358679,
+       0.575567426538
       ],
       "health": [],
       "notes": [
@@ -5842,8 +5701,8 @@
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value"
       ],
       "re": 1541425.81888,
-      "residual_max": 3.72405550841e-10,
-      "slope_per_deg": 0.0843688284122,
+      "residual_max": 3.57309126731e-10,
+      "slope_per_deg": 0.0816720022399,
       "speed_fps": 40.0,
       "speed_ms": 12.192
      }
@@ -5854,18 +5713,20 @@
     "lift": "factors",
     "speeds": [
      {
-      "alpha0_deg": -3.01128356548,
+      "alpha0_deg": -3.01290201963,
       "cl": [
-       0.000707638379837,
-       0.0892060451909,
-       0.177676178708,
-       0.26609090931,
-       0.354423136431,
-       0.442645802145,
-       0.530731904699,
-       0.618654511956
+       0.00098384633215,
+       0.0856816578654,
+       0.170392438315,
+       0.255094341571,
+       0.339765428375,
+       0.424383673259,
+       0.508926971769,
+       0.59337314796
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -5873,23 +5734,25 @@
       ],
       "re": 192678.22736,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0882916489287,
+      "slope_per_deg": 0.0846380532447,
       "speed_fps": 5.0,
       "speed_ms": 1.524
      },
      {
-      "alpha0_deg": -3.27125865763,
+      "alpha0_deg": -3.27237422787,
       "cl": [
-       0.0227020496009,
-       0.107608688333,
-       0.19248781368,
-       0.277313734068,
-       0.362060785105,
-       0.446703342125,
-       0.531215832656,
-       0.615572748832
+       0.0220176401762,
+       0.103282352767,
+       0.184559560168,
+       0.265828593133,
+       0.347068692734,
+       0.428259016688,
+       0.509378645945,
+       0.590406591533
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -5897,23 +5760,25 @@
       ],
       "re": 269749.518304,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0847086220548,
+      "slope_per_deg": 0.0812088404113,
       "speed_fps": 7.0,
       "speed_ms": 2.1336
      },
      {
-      "alpha0_deg": -3.32689213154,
+      "alpha0_deg": -3.32789517416,
       "cl": [
-       0.027211161383,
-       0.111487049414,
-       0.195735547525,
-       0.279931213758,
-       0.364048633033,
-       0.4480624295,
-       0.531947278842,
-       0.615677920492
+       0.0263301577966,
+       0.10699212083,
+       0.187666496496,
+       0.268332819479,
+       0.348970535406,
+       0.429559007059,
+       0.510077520859,
+       0.5905052936
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -5921,23 +5786,25 @@
       ],
       "re": 346820.809249,
       "residual_max": 0.0,
-      "slope_per_deg": 0.084079363406,
+      "slope_per_deg": 0.0806067642665,
       "speed_fps": 9.0,
       "speed_ms": 2.7432
      },
      {
-      "alpha0_deg": -3.33103138465,
+      "alpha0_deg": -3.33202584566,
       "cl": [
-       0.0275957572216,
-       0.111984042874,
-       0.196344880449,
-       0.280652783632,
-       0.364882293065,
-       0.449007988734,
-       0.533004502297,
-       0.61684652934
+       0.026698557292,
+       0.107468171721,
+       0.18825020049,
+       0.269024141722,
+       0.349769404384,
+       0.430465314519,
+       0.511091121743,
+       0.591626006009
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -5945,23 +5812,25 @@
       ],
       "re": 423892.100193,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0841913873361,
+      "slope_per_deg": 0.0807142559033,
       "speed_fps": 11.0,
       "speed_ms": 3.3528
      },
      {
-      "alpha0_deg": -3.33081375343,
+      "alpha0_deg": -3.33180856907,
       "cl": [
-       0.0276109846619,
-       0.112102316019,
-       0.196566156123,
-       0.280976977954,
-       0.365309281512,
-       0.449537606237,
-       0.533636543366,
-       0.617580748216
+       0.0267134828279,
+       0.107581722463,
+       0.188462381568,
+       0.269334924805,
+       0.350178727585,
+       0.430973082317,
+       0.511697204928,
+       0.592330241636
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -5969,21 +5838,21 @@
       ],
       "re": 500963.391137,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842941206609,
+      "slope_per_deg": 0.0808127455835,
       "speed_fps": 13.0,
       "speed_ms": 3.9624
      },
      {
-      "alpha0_deg": -3.33032859324,
+      "alpha0_deg": -3.33451442937,
       "cl": [
-       0.0275990397103,
-       0.112179414233,
-       0.196732260941,
-       0.281232017615,
-       0.365653149119,
-       0.449970159834,
-       0.534157606047,
-       0.618190108257
+       0.0267816013168,
+       0.107749092917,
+       0.188688024052,
+       0.269577912558,
+       0.350398229344,
+       0.431128404452,
+       0.511747833329,
+       0.592235883303
       ],
       "health": [],
       "notes": [
@@ -5993,21 +5862,21 @@
       ],
       "re": 578034.682081,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0843828960366,
+      "slope_per_deg": 0.0807894658804,
       "speed_fps": 15.0,
       "speed_ms": 4.572
      },
      {
-      "alpha0_deg": -3.32978839146,
+      "alpha0_deg": -3.33701202513,
       "cl": [
-       0.0275805463491,
-       0.112244376763,
-       0.196880645303,
-       0.281463756747,
-       0.365968143008,
-       0.450368275592,
-       0.534638678013,
-       0.618753938122
+       0.026865529697,
+       0.108043394172,
+       0.189150868931,
+       0.270167422349,
+       0.351072519713,
+       0.431845629144,
+       0.512466227693,
+       0.592913807596
       ],
       "health": [],
       "notes": [
@@ -6017,21 +5886,21 @@
       ],
       "re": 655105.973025,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0844661014975,
+      "slope_per_deg": 0.0808743034631,
       "speed_fps": 17.0,
       "speed_ms": 5.1816
      },
      {
-      "alpha0_deg": -3.32847552271,
+      "alpha0_deg": -3.33824153487,
       "cl": [
-       0.0275142029103,
-       0.11231581599,
-       0.197089812035,
-       0.281810541301,
-       0.366452381264,
-       0.45098974912,
-       0.535397114237,
-       0.619649010526
+       0.0269224876605,
+       0.108487616034,
+       0.189944230372,
+       0.271271600521,
+       0.352449034815,
+       0.433455885652,
+       0.514271555665,
+       0.594875503965
       ],
       "health": [],
       "notes": [
@@ -6041,21 +5910,21 @@
       ],
       "re": 770712.909441,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0846034737591,
+      "slope_per_deg": 0.0811464668146,
       "speed_fps": 20.0,
       "speed_ms": 6.096
      },
      {
-      "alpha0_deg": -3.3265170376,
+      "alpha0_deg": -3.33808820498,
       "cl": [
-       0.0274103585411,
-       0.112404422103,
-       0.197370791888,
-       0.282283741929,
-       0.367117573592,
-       0.451846628148,
-       0.536445299265,
-       0.620888045439
+       0.0269546137121,
+       0.109062860541,
+       0.191032391766,
+       0.272842124007,
+       0.354471047382,
+       0.435898231591,
+       0.517102832062,
+       0.59806409618
       ],
       "health": [],
       "notes": [
@@ -6065,21 +5934,21 @@
       ],
       "re": 963391.136802,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0847953516017,
+      "slope_per_deg": 0.0815975318777,
       "speed_fps": 25.0,
       "speed_ms": 7.62
      },
      {
-      "alpha0_deg": -3.32305580619,
+      "alpha0_deg": -3.33528529461,
       "cl": [
-       0.0271792864814,
-       0.112369643695,
-       0.197532232674,
-       0.282641249612,
-       0.367670918158,
-       0.45259550204,
-       0.53738931762,
-       0.622026746377
+       0.026809297405,
+       0.10934568484,
+       0.191730518997,
+       0.273942428885,
+       0.355960133335,
+       0.43776244725,
+       0.519328287922,
+       0.600636681382
       ],
       "health": [],
       "notes": [
@@ -6089,21 +5958,21 @@
       ],
       "re": 1156069.36416,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0849910722088,
+      "slope_per_deg": 0.0819859308626,
       "speed_fps": 30.0,
       "speed_ms": 9.144
      },
      {
-      "alpha0_deg": -3.32012936567,
+      "alpha0_deg": -3.33262356609,
       "cl": [
-       0.0269828594287,
-       0.11233918052,
-       0.197667670454,
-       0.282942459543,
-       0.368137705661,
-       0.453227606912,
-       0.538186414228,
-       0.622988443908
+       0.0266671003615,
+       0.10951973464,
+       0.192214715457,
+       0.274730460302,
+       0.357045484947,
+       0.439138409851,
+       0.520987966601,
+       0.602573004392
       ],
       "health": [],
       "notes": [
@@ -6113,21 +5982,21 @@
       ],
       "re": 1348747.59152,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0851565513736,
+      "slope_per_deg": 0.0822829594744,
       "speed_fps": 35.0,
       "speed_ms": 10.668
      },
      {
-      "alpha0_deg": -3.31946577484,
+      "alpha0_deg": -3.33207900798,
       "cl": [
-       0.026947363939,
-       0.112370534858,
-       0.197765847921,
-       0.28310740689,
-       0.368369343132,
-       0.453525828302,
-       0.538551086968,
-       0.62341940916
+       0.0266638089965,
+       0.109685178124,
+       0.192545904963,
+       0.275224275478,
+       0.357698678512,
+       0.439947612331,
+       0.521949691164,
+       0.603683651766
       ],
       "health": [],
       "notes": [
@@ -6137,7 +6006,7 @@
       ],
       "re": 1541425.81888,
       "residual_max": 0.0,
-      "slope_per_deg": 0.085223201839,
+      "slope_per_deg": 0.0824421546395,
       "speed_fps": 40.0,
       "speed_ms": 12.192
      }
@@ -6148,18 +6017,20 @@
     "lift": "factors",
     "speeds": [
      {
-      "alpha0_deg": -2.94088182901,
+      "alpha0_deg": -2.94263704456,
       "cl": [
-       -0.00498771070701,
-       0.0752672379062,
-       0.155497320948,
-       0.235678663996,
-       0.315787416386,
-       0.395799762451,
-       0.475691932699,
-       0.555440214936
+       -0.0044942510238,
+       0.0723127842308,
+       0.149132266501,
+       0.225945026437,
+       0.30273180908,
+       0.379473279403,
+       0.456150028093,
+       0.53274257758
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -6167,23 +6038,25 @@
       ],
       "re": 192678.22736,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0800730360758,
+      "slope_per_deg": 0.0767577838201,
       "speed_fps": 5.0,
       "speed_ms": 1.524
      },
      {
-      "alpha0_deg": -2.96063268309,
+      "alpha0_deg": -2.96235091197,
       "cl": [
-       -0.00344546555494,
-       0.0777130041122,
-       0.158846218707,
-       0.239929954373,
-       0.320940011586,
-       0.401852226636,
-       0.48264248306,
-       0.563286722996
+       -0.00301539469017,
+       0.0746566926782,
+       0.152341285703,
+       0.230018927865,
+       0.307670076208,
+       0.385275107022,
+       0.462814321779,
+       0.540267953314
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -6191,23 +6064,25 @@
       ],
       "re": 269749.518304,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0809738189952,
+      "slope_per_deg": 0.0776217165932,
       "speed_fps": 7.0,
       "speed_ms": 2.1336
      },
      {
-      "alpha0_deg": -2.97321314175,
+      "alpha0_deg": -2.97490765622,
       "cl": [
-       -0.00244609491398,
-       0.0793369414264,
-       0.161094453247,
-       0.242801974089,
-       0.324435062224,
-       0.405969312309,
-       0.487380366988,
-       0.568643928422
+       -0.00205696571003,
+       0.0762130827621,
+       0.154495676056,
+       0.232771158236,
+       0.311019786355,
+       0.389221736242,
+       0.467357108543,
+       0.54540593501
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -6215,23 +6090,25 @@
       ],
       "re": 346820.809249,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0815964875772,
+      "slope_per_deg": 0.0782188957454,
       "speed_fps": 9.0,
       "speed_ms": 2.7432
      },
      {
-      "alpha0_deg": -2.9827456225,
+      "alpha0_deg": -2.98442209843,
       "cl": [
-       -0.00167865165001,
-       0.0805882214118,
-       0.162829360281,
-       0.245020109971,
-       0.327135840532,
-       0.409151958851,
-       0.491043920375,
-       0.572787240784
+       -0.0013209482232,
+       0.07741232494,
+       0.156158172258,
+       0.234896782792,
+       0.313608258151,
+       0.392272618355,
+       0.470869807963,
+       0.54937970244
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -6239,23 +6116,25 @@
       ],
       "re": 423892.100193,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0820788484301,
+      "slope_per_deg": 0.0786815093262,
       "speed_fps": 11.0,
       "speed_ms": 3.3528
      },
      {
-      "alpha0_deg": -2.99218186082,
+      "alpha0_deg": -2.99384053434,
       "cl": [
-       -0.000908259955063,
-       0.0816990649078,
-       0.164280500793,
-       0.246811259759,
-       0.329266579127,
-       0.411621733371,
-       0.493852045943,
-       0.575932901033
+       -0.000582601811708,
+       0.0784766666234,
+       0.157548527094,
+       0.23661305927,
+       0.315650255059,
+       0.39464002453,
+       0.473562202093,
+       0.552396552932
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -6263,21 +6142,21 @@
       ],
       "re": 500963.391137,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0824182386808,
+      "slope_per_deg": 0.0790070648648,
       "speed_fps": 13.0,
       "speed_ms": 3.9624
      },
      {
-      "alpha0_deg": -3.00038749834,
+      "alpha0_deg": -3.00459643393,
       "cl": [
-       -0.000233098473995,
-       0.0826607790582,
-       0.165528636088,
-       0.24834557257,
-       0.331086713916,
-       0.413727222957,
-       0.496242311854,
-       0.578607253936
+       0.000128966864207,
+       0.0794862799418,
+       0.158816404866,
+       0.238099407014,
+       0.317315304883,
+       0.39644407585,
+       0.475465662153,
+       0.554359977064
       ],
       "health": [],
       "notes": [
@@ -6287,21 +6166,21 @@
       ],
       "re": 578034.682081,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0827038932476,
+      "slope_per_deg": 0.0791858677771,
       "speed_fps": 15.0,
       "speed_ms": 4.572
      },
      {
-      "alpha0_deg": -3.00762030233,
+      "alpha0_deg": -3.01424493753,
       "cl": [
-       0.000365870521221,
-       0.0835031349032,
-       0.166614265979,
-       0.249674268347,
-       0.332658172226,
-       0.415541045486,
-       0.498298005623,
-       0.580904231672
+       0.000753186582112,
+       0.0804813481321,
+       0.160141488298,
+       0.23971356952,
+       0.319177549982,
+       0.398513389274,
+       0.477701054226,
+       0.556720524889
       ],
       "health": [],
       "notes": [
@@ -6311,21 +6190,21 @@
       ],
       "re": 655105.973025,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0829465133816,
+      "slope_per_deg": 0.0794339235953,
       "speed_fps": 17.0,
       "speed_ms": 5.1816
      },
      {
-      "alpha0_deg": -3.01730578689,
+      "alpha0_deg": -3.02594891204,
       "cl": [
-       0.00117281361655,
-       0.0845878626895,
-       0.167976645674,
-       0.251314058185,
-       0.334575021644,
-       0.41773449539,
-       0.500767488739,
-       0.583649072961
+       0.00156124614298,
+       0.08181488497,
+       0.161963098589,
+       0.241985606152,
+       0.321862163206,
+       0.401572567048,
+       0.48109666265,
+       0.560414348651
       ],
       "health": [],
       "notes": [
@@ -6335,21 +6214,21 @@
       ],
       "re": 770712.909441,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0832234102175,
+      "slope_per_deg": 0.0798462567665,
       "speed_fps": 20.0,
       "speed_ms": 6.096
      },
      {
-      "alpha0_deg": -3.03052151936,
+      "alpha0_deg": -3.0406210534,
       "cl": [
-       0.00228252100388,
-       0.0860764449363,
-       0.169843920642,
-       0.253559694816,
-       0.33719854022,
-       0.420735267898,
-       0.504144739342,
-       0.587401878579
+       0.00265094610618,
+       0.083627343516,
+       0.164468366513,
+       0.245153323293,
+       0.325661592981,
+       0.405972631506,
+       0.48606597754,
+       0.565921258511
       ],
       "health": [],
       "notes": [
@@ -6359,21 +6238,21 @@
       ],
       "re": 963391.136802,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0836010697884,
+      "slope_per_deg": 0.0804774574002,
       "speed_fps": 25.0,
       "speed_ms": 7.62
      },
      {
-      "alpha0_deg": -3.04033039281,
+      "alpha0_deg": -3.05099421486,
       "cl": [
-       0.00311254124189,
-       0.0871858020276,
-       0.171232479376,
-       0.255227209986,
-       0.339144656813,
-       0.422959521367,
-       0.506646555956,
-       0.590180575852
+       0.00346268160124,
+       0.0849456920368,
+       0.166280526155,
+       0.24744618001,
+       0.328421736759,
+       0.409186372723,
+       0.489719363494,
+       0.570000090101
       ],
       "health": [],
       "notes": [
@@ -6383,21 +6262,21 @@
       ],
       "re": 1156069.36416,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0838795069609,
+      "slope_per_deg": 0.0809443251576,
       "speed_fps": 30.0,
       "speed_ms": 9.144
      },
      {
-      "alpha0_deg": -3.04862373422,
+      "alpha0_deg": -3.05954393108,
       "cl": [
-       0.00381857685205,
-       0.088128013271,
-       0.172410751426,
-       0.256641334881,
-       0.340794333618,
-       0.424844356407,
-       0.508766063111,
-       0.592534176918
+       0.00415311552236,
+       0.0860185281661,
+       0.167729578061,
+       0.249265028571,
+       0.330603738637,
+       0.411724668991,
+       0.492606888418,
+       0.573229580043
       ],
       "health": [],
       "notes": [
@@ -6407,21 +6286,21 @@
       ],
       "re": 1348747.59152,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0841149198017,
+      "slope_per_deg": 0.0813071551876,
       "speed_fps": 35.0,
       "speed_ms": 10.668
      },
      {
-      "alpha0_deg": -3.05514294175,
+      "alpha0_deg": -3.06619308205,
       "cl": [
-       0.0043766225908,
-       0.0888777694842,
-       0.173352125105,
-       0.257774157325,
-       0.342118360569,
-       0.426359268233,
-       0.510471465048,
-       0.59442959937
+       0.00469943086999,
+       0.0868534369914,
+       0.168849783822,
+       0.250667062861,
+       0.332283966012,
+       0.413679291956,
+       0.494831952524,
+       0.575720979092
       ],
       "health": [],
       "notes": [
@@ -6431,7 +6310,7 @@
       ],
       "re": 1541425.81888,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0843060112846,
+      "slope_per_deg": 0.0815851052711,
       "speed_fps": 40.0,
       "speed_ms": 12.192
      }
@@ -6442,18 +6321,20 @@
     "lift": "lattice",
     "speeds": [
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.23589251749,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.0189618091474,
+       0.0998265699329,
+       0.180703837377,
+       0.26157307864,
+       0.34241367156,
+       0.423204910901,
+       0.503926014869,
+       0.584556131878
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -6461,23 +6342,25 @@
       ],
       "re": 192678.22736,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.0808095392534,
       "speed_fps": 5.0,
       "speed_ms": 1.524
      },
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.23589251749,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.0189618091474,
+       0.0998265699329,
+       0.180703837377,
+       0.26157307864,
+       0.34241367156,
+       0.423204910901,
+       0.503926014869,
+       0.584556131878
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -6485,23 +6368,25 @@
       ],
       "re": 269749.518304,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.0808095392534,
       "speed_fps": 7.0,
       "speed_ms": 2.1336
      },
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.23589251749,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.0189618091474,
+       0.0998265699329,
+       0.180703837377,
+       0.26157307864,
+       0.34241367156,
+       0.423204910901,
+       0.503926014869,
+       0.584556131878
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -6509,23 +6394,25 @@
       ],
       "re": 346820.809249,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.0808095392534,
       "speed_fps": 9.0,
       "speed_ms": 2.7432
      },
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.23589251749,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.0189618091474,
+       0.0998265699329,
+       0.180703837377,
+       0.26157307864,
+       0.34241367156,
+       0.423204910901,
+       0.503926014869,
+       0.584556131878
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -6533,23 +6420,25 @@
       ],
       "re": 423892.100193,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.0808095392534,
       "speed_fps": 11.0,
       "speed_ms": 3.3528
      },
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.23589251749,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.0189618091474,
+       0.0998265699329,
+       0.180703837377,
+       0.26157307864,
+       0.34241367156,
+       0.423204910901,
+       0.503926014869,
+       0.584556131878
       ],
-      "health": [],
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)"
+      ],
       "notes": [
        "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables",
        "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable",
@@ -6557,21 +6446,21 @@
       ],
       "re": 500963.391137,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.0808095392534,
       "speed_fps": 13.0,
       "speed_ms": 3.9624
      },
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.2388997433,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.0190373024408,
+       0.099918968706,
+       0.180772220873,
+       0.261576607431,
+       0.342311629889,
+       0.422956748813,
+       0.503491390082,
+       0.583894951343
       ],
       "health": [],
       "notes": [
@@ -6581,21 +6470,21 @@
       ],
       "re": 578034.682081,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.0807042173271,
       "speed_fps": 15.0,
       "speed_ms": 4.572
      },
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.24174955585,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.0191236720805,
+       0.100138481734,
+       0.181083230007,
+       0.261937442265,
+       0.342680640606,
+       0.423292349753,
+       0.503752103116,
+       0.584039449017
       ],
       "health": [],
       "notes": [
@@ -6605,21 +6494,21 @@
       ],
       "re": 655105.973025,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.080712489322,
       "speed_fps": 17.0,
       "speed_ms": 5.1816
      },
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.24412232496,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.0192172876914,
+       0.100488922893,
+       0.181652769953,
+       0.262688200161,
+       0.343574622797,
+       0.424291490665,
+       0.504818306202,
+       0.585134627665
       ],
       "health": [],
       "notes": [
@@ -6629,21 +6518,21 @@
       ],
       "re": 770712.909441,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.0808556057278,
       "speed_fps": 20.0,
       "speed_ms": 6.096
      },
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.24579717143,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.0193134009158,
+       0.100942897524,
+       0.182435059728,
+       0.26376896938,
+       0.344923780772,
+       0.425878726624,
+       0.50661312415,
+       0.587106381192
       ],
       "health": [],
       "notes": [
@@ -6653,21 +6542,21 @@
       ],
       "re": 963391.136802,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.0811236643708,
       "speed_fps": 25.0,
       "speed_ms": 7.62
      },
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.24641183985,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.019368367297,
+       0.101235016038,
+       0.182952142624,
+       0.264498607617,
+       0.345853359754,
+       0.426995442083,
+       0.507903998151,
+       0.588558278236
       ],
       "health": [],
       "notes": [
@@ -6677,21 +6566,21 @@
       ],
       "re": 1156069.36416,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.0813233206863,
       "speed_fps": 30.0,
       "speed_ms": 9.144
      },
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.246661708,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.0194019253788,
+       0.101422614262,
+       0.183288222729,
+       0.264977456589,
+       0.346469117796,
+       0.427742110698,
+       0.508775448334,
+       0.589548258754
       ],
       "health": [],
       "notes": [
@@ -6701,21 +6590,21 @@
       ],
       "re": 1348747.59152,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.081460021775,
       "speed_fps": 35.0,
       "speed_ms": 10.668
      },
      {
-      "alpha0_deg": -3.23470322228,
+      "alpha0_deg": -3.24677003311,
       "cl": [
-       0.01951002236,
-       0.103999453338,
-       0.188461639265,
-       0.272871053456,
-       0.35720219608,
-       0.441429606576,
-       0.525527876015,
-       0.60947165938
+       0.0194236206549,
+       0.101547165135,
+       0.183512876903,
+       0.265299353835,
+       0.346885294323,
+       0.428249503643,
+       0.509370900336,
+       0.590228522605
       ],
       "health": [],
       "notes": [
@@ -6725,7 +6614,7 @@
       ],
       "re": 1541425.81888,
       "residual_max": 0.0,
-      "slope_per_deg": 0.0842929597272,
+      "slope_per_deg": 0.0815541525043,
       "speed_fps": 40.0,
       "speed_ms": 12.192
      }
@@ -6793,23 +6682,25 @@
   },
   "version": {
    "changed": [
-    "docs/validation/lift.json",
     "scripts/validate_lift.py",
-    "tests/validation/data/grumman1965_64a309_flap.json",
+    "tests/data/crafts/wadlin_ar10.py",
     "tests/validation/test_lift_record.py"
    ],
-   "commit": "3eeab2b",
-   "date": "2026-12-08 15:25",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12250 MiB",
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:00",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
    "load_average": [
-    0.10791015625,
-    0.51025390625,
-    1.48583984375
+    0.537109375,
+    0.65185546875,
+    0.794921875
    ],
-   "new": []
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
   },
   "viscosity_m2s": 1.607222592e-06,
-  "wall_s": 57.589319521
+  "wall_s": 401.047704935
  },
  "c11": {
   "data": "tests/validation/data/grumman1965_64a309_flap.json",

@@ -14,10 +14,11 @@ The numbers and their source (`wadlin1955`, DESCRIPTION OF MODELS, and Table I; 
   0.004 in, as the table gives it.
 - The strut of the model is not in the craft (spec 6.4): the report takes the strut tares out of
   its data.
-- The depth of the quarter-chord point is 3.84 chords (the depth of the points of C10), so the
-  foil is 0.78029 m below the origin. The solver has no free surface (stage 5): the depth has
-  no effect on a result. The record states the free-surface effect at 3.84 chords next to the
-  result (wadlin1955 eq. (9)).
+- The foil is 3.84 chords (0.78029 m) below the origin, the depth of the points of C10. With
+  `free_surface` not "none" the depth has an effect: the depth is that of the pose of each case.
+  Part `c10` gives the incidence with the pitch and sets the height so that the quarter-chord
+  point is 3.84 chords deep at each pitch (`height = DEPTH_M cos(pitch) - 3.84 c`). Check M1
+  (`scripts/validate_free_surface.py`) puts it at 0.84 chords the same way.
 - The body is not of the model: a captive case does not read it. Its numbers are plain values.
 """
 

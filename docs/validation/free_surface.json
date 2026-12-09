@@ -1,0 +1,3353 @@
+{
+ "b": {
+  "b1": {
+   "none": {
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
+    ],
+    "roll_pole": {
+     "imag": 0.0,
+     "p_share": 0.695757277327,
+     "real": -11.0061294639,
+     "roll_angle_mode": {
+      "imag": 0.0,
+      "p_share": 0.265740139651,
+      "real": 0.651210672977,
+      "roll_share": 0.585132174737
+     },
+     "spectrum": [
+      {
+       "imag": 0.0,
+       "p_share": 0.344267896764,
+       "real": -38.2228744912,
+       "roll_share": 0.000213844661017
+      },
+      {
+       "imag": 0.0,
+       "p_share": 4.55590522762e-05,
+       "real": -32.0954893616,
+       "roll_share": 3.03020569828e-08
+      },
+      {
+       "imag": 0.0,
+       "p_share": 1.25605251047e-05,
+       "real": -24.7854521136,
+       "roll_share": 2.63451051811e-08
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.0776630272337,
+       "real": -22.2828318732,
+       "roll_share": 0.000210724398217
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.695757277327,
+       "real": -11.0061294639,
+       "roll_share": 0.00536246703341
+      },
+      {
+       "imag": 0.0,
+       "p_share": 1.02301434301e-07,
+       "real": -1.72346306715,
+       "roll_share": 4.07588296754e-08
+      },
+      {
+       "imag": 0.0,
+       "p_share": 1.58788013168e-05,
+       "real": 0.722280218458,
+       "roll_share": 2.88955326456e-05
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.265740139651,
+       "real": 0.651210672977,
+       "roll_share": 0.585132174737
+      }
+     ]
+    }
+   },
+   "wave": {
+    "health": [
+     "2 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+     "4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "linear model: no height state; the height column of the Jacobian (free surface) is not in a, so the model misses the change of the loads with the height"
+    ],
+    "roll_pole": {
+     "imag": 0.0,
+     "p_share": 0.903336907256,
+     "real": -22.4102444752,
+     "roll_angle_mode": {
+      "imag": 0.0,
+      "p_share": 0.04737526334,
+      "real": 0.293893400956,
+      "roll_share": 0.373722133099
+     },
+     "spectrum": [
+      {
+       "imag": 0.0,
+       "p_share": 0.000320879462952,
+       "real": -28.7895634165,
+       "roll_share": 3.85219588954e-07
+      },
+      {
+       "imag": 0.0,
+       "p_share": 1.97663746145e-05,
+       "real": -23.6653214265,
+       "roll_share": 3.48824677132e-08
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.903336907256,
+       "real": -22.4102444752,
+       "roll_share": 0.00178028307667
+      },
+      {
+       "imag": 3.35915921588,
+       "p_share": 0.225862243478,
+       "real": -5.82779778256,
+       "roll_share": 0.0047233797211
+      },
+      {
+       "imag": -3.35915921588,
+       "p_share": 0.225862243478,
+       "real": -5.82779778256,
+       "roll_share": 0.0047233797211
+      },
+      {
+       "imag": 0.0,
+       "p_share": 4.45920705876e-08,
+       "real": -1.61811426463,
+       "roll_share": 2.26873784954e-08
+      },
+      {
+       "imag": 0.0,
+       "p_share": 1.6344798659e-09,
+       "real": 0.648656408981,
+       "roll_share": 1.07800392674e-08
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.04737526334,
+       "real": 0.293893400956,
+       "roll_share": 0.373722133099
+      }
+     ]
+    }
+   }
+  },
+  "b1_boat": {
+   "none": {
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 2 tables",
+     "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the confidence of the tripped setting is 0.0568 at flap 20.1 deg, Re 3.78e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open low in 9 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open high in 10 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'elevator', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value"
+    ],
+    "pitch_deg": 1.74993295566,
+    "roll_pole": {
+     "imag": 0.0,
+     "p_share": 0.862810155193,
+     "real": -3.53956867102,
+     "roll_angle_mode": {
+      "imag": 0.0,
+      "p_share": 0.477715001999,
+      "real": 1.48333669981,
+      "roll_share": 0.220892498299
+     },
+     "spectrum": [
+      {
+       "imag": 0.0,
+       "p_share": 5.89826605589e-10,
+       "real": -19.9756911939,
+       "roll_share": 1.5570666666e-12
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.452956855475,
+       "real": -19.3182117796,
+       "roll_share": 0.00128201391063
+      },
+      {
+       "imag": 1.11271222011,
+       "p_share": 3.55445022208e-11,
+       "real": -0.115316030365,
+       "roll_share": 2.8113890804e-11
+      },
+      {
+       "imag": -1.11271222011,
+       "p_share": 3.55445022208e-11,
+       "real": -0.115316030365,
+       "roll_share": 2.8113890804e-11
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.477715001999,
+       "real": 1.48333669981,
+       "roll_share": 0.220892498299
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.862810155193,
+       "real": -3.53956867102,
+       "roll_share": 0.0678312387144
+      },
+      {
+       "imag": 0.0,
+       "p_share": 5.49153361417e-11,
+       "real": -8.10458978544,
+       "roll_share": 1.03894565585e-12
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.0816939002349,
+       "real": -8.38204493993,
+       "roll_share": 0.00139198878738
+      }
+     ]
+    }
+   },
+   "wave": {
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 2 tables",
+     "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the confidence of the tripped setting is 0.0568 at flap 20.1 deg, Re 3.78e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open low in 9 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_foil', section 'NACA 4412' (9176bd5aee4b66a2): the incidence sweep is open high in 10 of 60 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'elevator', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder', section 'NACA 0012' (07e3669a71a18890): the incidence sweep is open low in 1 of 5 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "linear model: no height state; the height column of the Jacobian (free surface) is not in a, so the model misses the change of the loads with the height"
+    ],
+    "pitch_deg": 2.43734039598,
+    "roll_pole": {
+     "imag": 2.89488531555,
+     "p_share": 0.532819395178,
+     "real": -4.76192109122,
+     "roll_angle_mode": {
+      "imag": 0.0,
+      "p_share": 0.466161030361,
+      "real": -1.74632005002,
+      "roll_share": 0.141255575341
+     },
+     "spectrum": [
+      {
+       "imag": 0.0,
+       "p_share": 3.91526909864e-12,
+       "real": -17.600510926,
+       "roll_share": 1.31887057891e-14
+      },
+      {
+       "imag": 0.0,
+       "p_share": 2.67658525818e-11,
+       "real": -7.78585927138,
+       "roll_share": 4.46755294964e-13
+      },
+      {
+       "imag": 2.89488531555,
+       "p_share": 0.532819395178,
+       "real": -4.76192109122,
+       "roll_share": 0.018017097587
+      },
+      {
+       "imag": -2.89488531555,
+       "p_share": 0.532819395178,
+       "real": -4.76192109122,
+       "roll_share": 0.018017097587
+      },
+      {
+       "imag": 1.27107811955,
+       "p_share": 4.21351227178e-11,
+       "real": -0.194664561426,
+       "roll_share": 2.43558305615e-11
+      },
+      {
+       "imag": -1.27107811955,
+       "p_share": 4.21351227178e-11,
+       "real": -0.194664561426,
+       "roll_share": 2.43558305615e-11
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.167284543285,
+       "real": 1.13380049653,
+       "roll_share": 0.138211154145
+      },
+      {
+       "imag": 0.0,
+       "p_share": 0.466161030361,
+       "real": -1.74632005002,
+       "roll_share": 0.141255575341
+      }
+     ]
+    }
+   }
+  },
+  "b2": {
+   "image 3 m/s": {
+    "error": "TrimFailed: trim failed: the solved rows are not within their tolerance after 8 points. Last values {'speed': 3.0, 'flap_port_cmd': 0.0, 'yaw_port_cmd': 0.0, 'height': 0.15, 'pitch': 1.045636123446133, 'rake_port_cmd': -0.5733319447393033, 'prop_port_cmd': 70.01413563458449}; rows {'force_x': 124.50509201231421, 'force_y': -5.466863512992859e-07, 'force_z': 121.6535291826237, 'moment_x': 0.0012893"
+   },
+   "image 4.5 m/s": {
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "wake buffer full (130 rows), the oldest row is dropped",
+     "force_y is 0.0790462, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is 0.237189, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is 0.0675457, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "thrust_needed_n": NaN,
+    "values": {
+     "flap_port_cmd": 0.0,
+     "flap_stbd_cmd": 0.0,
+     "heave": -0.0696103032958,
+     "height": 0.15,
+     "pitch": -0.0154695732786,
+     "prop_port_cmd": 40.2041484582,
+     "prop_stbd_cmd": 40.2041484582,
+     "rake_port_cmd": 0.0652527271345,
+     "rake_stbd_cmd": 0.0652527271345,
+     "speed": 4.5,
+     "surge": 4.49946156842,
+     "yaw_port_cmd": 0.0,
+     "yaw_stbd_cmd": 0.0
+    }
+   },
+   "image 6 m/s": {
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "2 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+     "force_y is 0.302483, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is 0.185104, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is 0.265738, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "thrust_needed_n": NaN,
+    "values": {
+     "flap_port_cmd": 0.0,
+     "flap_stbd_cmd": 0.0,
+     "heave": -0.304901567723,
+     "height": 0.15,
+     "pitch": -0.0508388246772,
+     "prop_port_cmd": 51.1279828099,
+     "prop_stbd_cmd": 51.1279828099,
+     "rake_port_cmd": 0.0505868000608,
+     "rake_stbd_cmd": 0.0505868000608,
+     "speed": 6.0,
+     "surge": 5.99224791159,
+     "yaw_port_cmd": 0.0,
+     "yaw_stbd_cmd": 0.0
+    }
+   },
+   "none 3 m/s": {
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "wake buffer full (130 rows), the oldest row is dropped",
+     "front_foil, strips 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19: Reynolds number 2.67e+05 is outside the axis of the section table, limit 3.12e+05; the drag and the lift factors take their value at the limit",
+     "front_strut_port, strips 0, 1, 2, 3, 4, 5, 6, 7: Reynolds number 2.14e+05 is outside the axis of the section table, limit 2.2e+05; the drag and the lift factors take their value at the limit",
+     "front_strut_stbd, strips 0, 1, 2, 3, 4, 5, 6, 7: Reynolds number 2.13e+05 is outside the axis of the section table, limit 2.2e+05; the drag and the lift factors take their value at the limit",
+     "elevator_stbd, strips 0, 15: Reynolds number 7.22e+04 is outside the axis of the section table, limit 7.79e+04; the drag and the lift factors take their value at the limit",
+     "rudder_stbd, strips 5, 6, 7: Reynolds number 1.32e+05 is outside the axis of the section table, limit 1.56e+05; the drag and the lift factors take their value at the limit",
+     "elevator_port, strips 0, 15: Reynolds number 7.22e+04 is outside the axis of the section table, limit 7.79e+04; the drag and the lift factors take their value at the limit",
+     "rudder_port, strips 5, 6, 7: Reynolds number 1.32e+05 is outside the axis of the section table, limit 1.56e+05; the drag and the lift factors take their value at the limit",
+     "force_y is -0.0484681, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is 0.147284, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is -0.0556522, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "thrust_needed_n": NaN,
+    "values": {
+     "flap_port_cmd": 0.0,
+     "flap_stbd_cmd": 0.0,
+     "heave": 0.174803401665,
+     "pitch": 0.0583008222209,
+     "prop_port_cmd": 32.1341065722,
+     "prop_stbd_cmd": 32.1341065722,
+     "rake_port_cmd": 0.126026365411,
+     "rake_stbd_cmd": 0.126026365411,
+     "speed": 3.0,
+     "surge": 2.99490296517,
+     "yaw_port_cmd": 0.0,
+     "yaw_stbd_cmd": 0.0
+    }
+   },
+   "none 4.5 m/s": {
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "wake buffer full (130 rows), the oldest row is dropped",
+     "force_y is 0.122851, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is 0.244345, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is 0.130159, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "thrust_needed_n": NaN,
+    "values": {
+     "flap_port_cmd": 0.0,
+     "flap_stbd_cmd": 0.0,
+     "heave": -0.0944142000663,
+     "pitch": -0.0209824729527,
+     "prop_port_cmd": 41.4229816181,
+     "prop_stbd_cmd": 41.4229816181,
+     "rake_port_cmd": 0.0587826725808,
+     "rake_stbd_cmd": 0.0587826725808,
+     "speed": 4.5,
+     "surge": 4.49900944196,
+     "yaw_port_cmd": 0.0,
+     "yaw_stbd_cmd": 0.0
+    }
+   },
+   "none 6 m/s": {
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "force_y is 0.448755, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is 0.21661, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is 0.411355, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "thrust_needed_n": NaN,
+    "values": {
+     "flap_port_cmd": 0.0,
+     "flap_stbd_cmd": 0.0,
+     "heave": -0.312885440982,
+     "pitch": -0.0521712372189,
+     "prop_port_cmd": 53.0557804833,
+     "prop_stbd_cmd": 53.0557804833,
+     "rake_port_cmd": 0.0473122823312,
+     "rake_stbd_cmd": 0.0473122823312,
+     "speed": 6.0,
+     "surge": 5.99183633795,
+     "yaw_port_cmd": 0.0,
+     "yaw_stbd_cmd": 0.0
+    }
+   },
+   "wave 3 m/s": {
+    "error": "TrimFailed: trim failed: trim: angles[rake_stbd.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians; angles[rake_port.angle]=-50.827 looks like degrees (-50.827 rad = -2912 deg): give radians. Last values {'speed': 3.0, 'flap_port_cmd': 0.0, 'yaw_port_cmd': 0.0, 'height': 0.15, 'pitch': 1.1020827856245423, 'rake_port_cmd': -50.827038851816276, 'prop_port_cmd': 67.457290815362"
+   },
+   "wave 4.5 m/s": {
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "wake buffer full (130 rows), the oldest row is dropped",
+     "force_y is 0.0713468, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is 0.252191, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is 0.0618568, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "thrust_needed_n": NaN,
+    "values": {
+     "flap_port_cmd": 0.0,
+     "flap_stbd_cmd": 0.0,
+     "heave": -0.0565120469723,
+     "height": 0.15,
+     "pitch": -0.0125585627754,
+     "prop_port_cmd": 40.4550661623,
+     "prop_stbd_cmd": 40.4550661623,
+     "rake_port_cmd": 0.0613461364613,
+     "rake_stbd_cmd": 0.0613461364613,
+     "speed": 4.5,
+     "surge": 4.49964514029,
+     "yaw_port_cmd": 0.0,
+     "yaw_stbd_cmd": 0.0
+    }
+   },
+   "wave 6 m/s": {
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "force_y is 0.297777, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is 0.187489, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is 0.261884, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "thrust_needed_n": NaN,
+    "values": {
+     "flap_port_cmd": 0.0,
+     "flap_stbd_cmd": 0.0,
+     "heave": -0.300132870232,
+     "height": 0.15,
+     "pitch": -0.0500430295901,
+     "prop_port_cmd": 51.1909233547,
+     "prop_stbd_cmd": 51.1909233547,
+     "rake_port_cmd": 0.0496338628253,
+     "rake_stbd_cmd": 0.0496338628253,
+     "speed": 6.0,
+     "surge": 5.99248865332,
+     "yaw_port_cmd": 0.0,
+     "yaw_stbd_cmd": 0.0
+    }
+   }
+  },
+  "b3": {
+   "image": {
+    "captive_total_dfz_dheight_n_per_m": 87.9566885499,
+    "dlift_dheight_n_per_m": {
+     "elevator_port": -35.2360186916,
+     "elevator_stbd": -36.260968863,
+     "front_foil": -133.298011149
+    }
+   },
+   "wave": {
+    "captive_total_dfz_dheight_n_per_m": 86.5837744408,
+    "dlift_dheight_n_per_m": {
+     "elevator_port": -19.6026378022,
+     "elevator_stbd": -20.6375066943,
+     "front_foil": -162.111520133
+    },
+    "jacobian_height_column": [
+     98.2036341797,
+     0.977571634576,
+     117.193846297,
+     -0.450803476687,
+     -55.7620924618,
+     0.237758021759
+    ]
+   }
+  },
+  "coarse": false,
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:07",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "load_average": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
+  },
+  "wall_s": 70.18313616
+ },
+ "m1": {
+  "alpha_deg": [
+   -3.0,
+   -2.0,
+   -1.0,
+   0.0,
+   1.0,
+   2.0,
+   3.0,
+   4.0
+  ],
+  "ar10": [
+   {
+    "health": [],
+    "ratio": 0.80577604141,
+    "speed_fps": 15.0
+   },
+   {
+    "health": [],
+    "ratio": 0.820167632847,
+    "speed_fps": 17.0,
+    "tank_2": 0.833556631969
+   },
+   {
+    "health": [],
+    "ratio": 0.834024517848,
+    "speed_fps": 20.0,
+    "tank_1": 0.857321261318,
+    "tank_2": 0.828860759494
+   },
+   {
+    "health": [],
+    "ratio": 0.840122393243,
+    "speed_fps": 22.0,
+    "tank_1": 0.853605917403,
+    "tank_2": 0.81676491158
+   },
+   {
+    "health": [],
+    "ratio": 0.84650020524,
+    "speed_fps": 25.0,
+    "tank_1": 0.856276344197,
+    "tank_2": 0.858069091277
+   },
+   {
+    "health": [],
+    "ratio": 0.852949797667,
+    "speed_fps": 30.0,
+    "tank_1": 0.853592876372,
+    "tank_2": 0.843493903658
+   },
+   {
+    "health": [],
+    "ratio": 0.856701563622,
+    "speed_fps": 35.0,
+    "tank_1": 0.857083764219,
+    "tank_2": 0.837951385416
+   },
+   {
+    "health": [],
+    "ratio": 0.859077210265,
+    "speed_fps": 40.0,
+    "tank_2": 0.838421746627
+   }
+  ],
+  "ar4": [
+   {
+    "banded": false,
+    "depth_c": 0.59,
+    "error": -0.000815750904167,
+    "health": [],
+    "how": "blob",
+    "measured": 0.7862,
+    "ratio_to_3_09": 0.793767502714,
+    "ratio_to_4_09": 0.785558656639,
+    "slope_per_deg": 85.1611386813,
+    "speed_fps": 15.0
+   },
+   {
+    "banded": true,
+    "depth_c": 1.09,
+    "error": -0.0343336181865,
+    "health": [],
+    "how": "blob",
+    "measured": 0.9237,
+    "ratio_to_3_09": 0.901307016309,
+    "ratio_to_4_09": 0.891986036881,
+    "slope_per_deg": 96.6987581979,
+    "speed_fps": 15.0
+   },
+   {
+    "banded": true,
+    "depth_c": 2.09,
+    "error": -0.0331563709129,
+    "health": [],
+    "how": "on_line",
+    "measured": 0.9989,
+    "ratio_to_3_09": 0.975872205772,
+    "ratio_to_4_09": 0.965780101095,
+    "slope_per_deg": 104.698652901,
+    "speed_fps": 15.0
+   },
+   {
+    "banded": true,
+    "depth_c": 3.09,
+    "error": 0.0195306219395,
+    "health": [],
+    "how": "profile",
+    "measured": 0.9707,
+    "ratio_to_3_09": 1.0,
+    "ratio_to_4_09": 0.989658374717,
+    "slope_per_deg": 107.28725778,
+    "speed_fps": 15.0
+   },
+   {
+    "banded": false,
+    "depth_c": 4.09,
+    "error": 0.00110121133247,
+    "health": [],
+    "how": "on_line",
+    "measured": 0.9989,
+    "ratio_to_3_09": 1.01044969208,
+    "ratio_to_4_09": 1.0,
+    "slope_per_deg": 108.408376589,
+    "speed_fps": 15.0
+   },
+   {
+    "banded": false,
+    "depth_c": 0.59,
+    "error": 0.00417695199096,
+    "health": [],
+    "how": "blob",
+    "measured": 0.7972,
+    "ratio_to_3_09": 0.807945208857,
+    "ratio_to_4_09": 0.800529866127,
+    "slope_per_deg": 154.243348513,
+    "speed_fps": 20.0
+   },
+   {
+    "banded": true,
+    "depth_c": 1.09,
+    "error": -0.0131551179771,
+    "health": [],
+    "how": "blob",
+    "measured": 0.9135,
+    "ratio_to_3_09": 0.909833273843,
+    "ratio_to_4_09": 0.901482799728,
+    "slope_per_deg": 173.694613456,
+    "speed_fps": 20.0
+   },
+   {
+    "banded": true,
+    "depth_c": 2.09,
+    "error": -0.013153506143,
+    "health": [],
+    "how": "profile",
+    "measured": 0.9823,
+    "ratio_to_3_09": 0.978358713346,
+    "ratio_to_4_09": 0.969379310916,
+    "slope_per_deg": 186.776680323,
+    "speed_fps": 20.0
+   },
+   {
+    "banded": true,
+    "depth_c": 3.09,
+    "error": -0.00159011158629,
+    "health": [],
+    "how": "hidden",
+    "measured": 0.9924,
+    "ratio_to_3_09": 1.0,
+    "ratio_to_4_09": 0.990821973262,
+    "slope_per_deg": 190.908178948,
+    "speed_fps": 20.0
+   },
+   {
+    "banded": false,
+    "depth_c": 4.09,
+    "error": -0.00199600798403,
+    "health": [],
+    "how": "profile",
+    "measured": 1.002,
+    "ratio_to_3_09": 1.0092630432,
+    "ratio_to_4_09": 1.0,
+    "slope_per_deg": 192.676569656,
+    "speed_fps": 20.0
+   },
+   {
+    "banded": false,
+    "depth_c": 0.59,
+    "error": 0.0257374866427,
+    "health": [],
+    "how": "blob",
+    "measured": 0.787,
+    "ratio_to_3_09": 0.814251243363,
+    "ratio_to_4_09": 0.807255401988,
+    "slope_per_deg": 243.187688042,
+    "speed_fps": 25.0
+   },
+   {
+    "banded": true,
+    "depth_c": 1.09,
+    "error": -0.00836058885487,
+    "health": [],
+    "how": "blob",
+    "measured": 0.9134,
+    "ratio_to_3_09": 0.913612970421,
+    "ratio_to_4_09": 0.90576343814,
+    "slope_per_deg": 272.863477769,
+    "speed_fps": 25.0
+   },
+   {
+    "banded": true,
+    "depth_c": 2.09,
+    "error": -0.013938899114,
+    "health": [],
+    "how": "profile",
+    "measured": 0.9848,
+    "ratio_to_3_09": 0.97948849029,
+    "ratio_to_4_09": 0.971072972152,
+    "slope_per_deg": 292.538136551,
+    "speed_fps": 25.0
+   },
+   {
+    "banded": true,
+    "depth_c": 3.09,
+    "error": -0.00140184111343,
+    "health": [],
+    "how": "hidden",
+    "measured": 0.9928,
+    "ratio_to_3_09": 1.0,
+    "ratio_to_4_09": 0.991408252143,
+    "slope_per_deg": 298.664189984,
+    "speed_fps": 25.0
+   },
+   {
+    "banded": false,
+    "depth_c": 4.09,
+    "error": -0.00189639684599,
+    "health": [],
+    "how": "profile",
+    "measured": 1.0019,
+    "ratio_to_3_09": 1.00866620571,
+    "ratio_to_4_09": 1.0,
+    "slope_per_deg": 301.252475293,
+    "speed_fps": 25.0
+   },
+   {
+    "banded": false,
+    "depth_c": 0.59,
+    "error": 0.030366060423,
+    "health": [],
+    "how": "blob",
+    "measured": 0.7869,
+    "ratio_to_3_09": 0.817568399156,
+    "ratio_to_4_09": 0.810795052947,
+    "slope_per_deg": 351.924486435,
+    "speed_fps": 30.0
+   },
+   {
+    "banded": true,
+    "depth_c": 1.09,
+    "error": -0.00110585788876,
+    "health": [],
+    "how": "blob",
+    "measured": 0.909,
+    "ratio_to_3_09": 0.915580123592,
+    "ratio_to_4_09": 0.907994775179,
+    "slope_per_deg": 394.113893244,
+    "speed_fps": 30.0
+   },
+   {
+    "banded": true,
+    "depth_c": 2.09,
+    "error": 0.0213874600568,
+    "health": [],
+    "how": "profile",
+    "measured": 0.9516,
+    "ratio_to_3_09": 0.98007195381,
+    "ratio_to_4_09": 0.97195230699,
+    "slope_per_deg": 421.874572659,
+    "speed_fps": 30.0
+   },
+   {
+    "banded": true,
+    "depth_c": 3.09,
+    "error": 0.00498100363429,
+    "health": [],
+    "how": "on_line",
+    "measured": 0.9868,
+    "ratio_to_3_09": 1.0,
+    "ratio_to_4_09": 0.991715254386,
+    "slope_per_deg": 430.452653011,
+    "speed_fps": 30.0
+   },
+   {
+    "banded": false,
+    "depth_c": 4.09,
+    "error": -0.00229472213908,
+    "health": [],
+    "how": "on_line",
+    "measured": 1.0023,
+    "ratio_to_3_09": 1.00835395601,
+    "ratio_to_4_09": 1.0,
+    "slope_per_deg": 434.048635541,
+    "speed_fps": 30.0
+   },
+   {
+    "banded": false,
+    "depth_c": 0.59,
+    "error": 0.013948162787,
+    "health": [],
+    "how": "blob",
+    "measured": 0.8017,
+    "ratio_to_3_09": 0.819526844056,
+    "ratio_to_4_09": 0.812882242106,
+    "slope_per_deg": 480.436164038,
+    "speed_fps": 35.0
+   },
+   {
+    "banded": true,
+    "depth_c": 1.09,
+    "error": 0.00165067824009,
+    "health": [],
+    "how": "blob",
+    "measured": 0.9078,
+    "ratio_to_3_09": 0.916731206189,
+    "ratio_to_4_09": 0.909298485706,
+    "slope_per_deg": 537.420863453,
+    "speed_fps": 35.0
+   },
+   {
+    "banded": true,
+    "depth_c": 2.09,
+    "error": 0.00181373083564,
+    "health": [],
+    "how": "profile",
+    "measured": 0.9707,
+    "ratio_to_3_09": 0.980409603998,
+    "ratio_to_4_09": 0.972460588522,
+    "slope_per_deg": 574.75143462,
+    "speed_fps": 35.0
+   },
+   {
+    "banded": true,
+    "depth_c": 3.09,
+    "error": 0.00475298673287,
+    "health": [],
+    "how": "on_line",
+    "measured": 0.9872,
+    "ratio_to_3_09": 1.0,
+    "ratio_to_4_09": 0.991892148503,
+    "slope_per_deg": 586.236030611,
+    "speed_fps": 35.0
+   },
+   {
+    "banded": false,
+    "depth_c": 4.09,
+    "error": -0.00269272963,
+    "health": [],
+    "how": "on_line",
+    "measured": 1.0027,
+    "ratio_to_3_09": 1.0081741261,
+    "ratio_to_4_09": 1.0,
+    "slope_per_deg": 591.027997848,
+    "speed_fps": 35.0
+   }
+  ],
+  "band": 0.03,
+  "coarse": false,
+  "mean_error_by_depth": {
+   "0.59": 0.0146825821879,
+   "1.09": -0.0110609009334,
+   "2.09": -0.0074095170555,
+   "3.09": 0.00525453192138,
+   "4.09": -0.00155572905333
+  },
+  "pass": false,
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:07",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "load_average": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
+  },
+  "wall_s": 204.502822534,
+  "worst_error": 0.0343336181865
+ },
+ "m2": {
+  "aft_deg": 2.0,
+  "coarse": false,
+  "panels": {
+   "a": {
+    "fn_h": 2.77599371311,
+    "h_m": 0.1575,
+    "runs": {
+     "front 0 deg": {
+      "alone_drag_n": 3.61015211056,
+      "alone_health": [],
+      "alone_lift_n": 168.918924611,
+      "rows": [
+       {
+        "c_dr": 1.33943104981,
+        "c_lr": 0.768301787064,
+        "health": [],
+        "measured_c_dr": 1.287,
+        "measured_c_lr": 0.532,
+        "spacing_m": 0.6,
+        "x_over_bt": 0.737100737101
+       },
+       {
+        "c_dr": 1.22034112774,
+        "c_lr": 0.88624288573,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=3.64632 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 1.039,
+        "measured_c_lr": 0.927,
+        "spacing_m": 1.2,
+        "x_over_bt": 1.4742014742
+       },
+       {
+        "c_dr": 1.08197584745,
+        "c_lr": 0.949195801777,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=5.06862 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 0.981,
+        "measured_c_lr": 1.066,
+        "spacing_m": 2.4,
+        "x_over_bt": 2.9484029484
+       },
+       {
+        "c_dr": 1.04819309566,
+        "c_lr": 0.959810322978,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=6.1714 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 1.345,
+        "measured_c_lr": 0.829,
+        "spacing_m": 3.6,
+        "x_over_bt": 4.4226044226
+       }
+      ]
+     },
+     "front 4 deg": {
+      "alone_drag_n": 3.61015211056,
+      "alone_health": [],
+      "alone_lift_n": 168.918924611,
+      "rows": [
+       {
+        "c_dr": 1.21632731401,
+        "c_lr": 0.46584544066,
+        "health": [],
+        "measured_c_dr": 1.287,
+        "measured_c_lr": 0.532,
+        "spacing_m": 0.6,
+        "x_over_bt": 0.737100737101
+       },
+       {
+        "c_dr": 1.30883395956,
+        "c_lr": 0.734356341237,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=3.64637 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 1.039,
+        "measured_c_lr": 0.927,
+        "spacing_m": 1.2,
+        "x_over_bt": 1.4742014742
+       },
+       {
+        "c_dr": 1.12047825661,
+        "c_lr": 0.86229400541,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=5.06866 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 0.981,
+        "measured_c_lr": 1.066,
+        "spacing_m": 2.4,
+        "x_over_bt": 2.9484029484
+       },
+       {
+        "c_dr": 1.07612118079,
+        "c_lr": 0.879285956285,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=6.17143 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 1.345,
+        "measured_c_lr": 0.829,
+        "spacing_m": 3.6,
+        "x_over_bt": 4.4226044226
+       }
+      ]
+     }
+    },
+    "speed_ms": 3.45
+   },
+   "b": {
+    "fn_h": 4.15755348279,
+    "h_m": 0.1575,
+    "runs": {
+     "front 0 deg": {
+      "alone_drag_n": 7.73134929129,
+      "alone_health": [],
+      "alone_lift_n": 386.914979497,
+      "rows": [
+       {
+        "c_dr": 1.38588115308,
+        "c_lr": 0.736459081532,
+        "health": [],
+        "measured_c_dr": 1.413,
+        "measured_c_lr": 0.479,
+        "spacing_m": 0.6,
+        "x_over_bt": 0.737100737101
+       },
+       {
+        "c_dr": 1.32798028324,
+        "c_lr": 0.812470182124,
+        "health": [],
+        "measured_c_dr": 1.303,
+        "measured_c_lr": 0.641,
+        "spacing_m": 1.2,
+        "x_over_bt": 1.4742014742
+       },
+       {
+        "c_dr": 1.13793325136,
+        "c_lr": 0.927352265439,
+        "health": [],
+        "measured_c_dr": 1.052,
+        "measured_c_lr": 0.948,
+        "spacing_m": 2.4,
+        "x_over_bt": 2.9484029484
+       },
+       {
+        "c_dr": 1.09786827136,
+        "c_lr": 0.93991139233,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=6.1714 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 1.06,
+        "measured_c_lr": 1.035,
+        "spacing_m": 3.6,
+        "x_over_bt": 4.4226044226
+       }
+      ]
+     },
+     "front 4 deg": {
+      "alone_drag_n": 7.73134929129,
+      "alone_health": [],
+      "alone_lift_n": 386.914979497,
+      "rows": [
+       {
+        "c_dr": 1.16382122738,
+        "c_lr": 0.398266591467,
+        "health": [],
+        "measured_c_dr": 1.413,
+        "measured_c_lr": 0.479,
+        "spacing_m": 0.6,
+        "x_over_bt": 0.737100737101
+       },
+       {
+        "c_dr": 1.33917535556,
+        "c_lr": 0.566249516893,
+        "health": [],
+        "measured_c_dr": 1.303,
+        "measured_c_lr": 0.641,
+        "spacing_m": 1.2,
+        "x_over_bt": 1.4742014742
+       },
+       {
+        "c_dr": 1.18235420254,
+        "c_lr": 0.838232986913,
+        "health": [],
+        "measured_c_dr": 1.052,
+        "measured_c_lr": 0.948,
+        "spacing_m": 2.4,
+        "x_over_bt": 2.9484029484
+       },
+       {
+        "c_dr": 1.12711990321,
+        "c_lr": 0.861056468806,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=6.17143 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 1.06,
+        "measured_c_lr": 1.035,
+        "spacing_m": 3.6,
+        "x_over_bt": 4.4226044226
+       }
+      ]
+     }
+    },
+    "speed_ms": 5.167
+   },
+   "c": {
+    "fn_h": 4.02279707417,
+    "h_m": 0.075,
+    "runs": {
+     "front 0 deg": {
+      "alone_drag_n": 3.54221431592,
+      "alone_health": [],
+      "alone_lift_n": 150.229694505,
+      "rows": [
+       {
+        "c_dr": 1.29981786183,
+        "c_lr": 0.795723844501,
+        "health": [],
+        "measured_c_dr": 0.996,
+        "measured_c_lr": 0.572,
+        "spacing_m": 0.6,
+        "x_over_bt": 0.737100737101
+       },
+       {
+        "c_dr": 1.09636545286,
+        "c_lr": 0.974685656013,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=3.64632 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 0.786,
+        "measured_c_lr": 0.949,
+        "spacing_m": 1.2,
+        "x_over_bt": 1.4742014742
+       },
+       {
+        "c_dr": 0.882480356808,
+        "c_lr": 1.05778991188,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=5.06862 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 0.751,
+        "measured_c_lr": 1.141,
+        "spacing_m": 2.4,
+        "x_over_bt": 2.9484029484
+       },
+       {
+        "c_dr": 0.863448933945,
+        "c_lr": 1.06060889034,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=6.1714 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 1.038,
+        "measured_c_lr": 0.857,
+        "spacing_m": 3.6,
+        "x_over_bt": 4.4226044226
+       }
+      ]
+     },
+     "front 4 deg": {
+      "alone_drag_n": 3.54221431592,
+      "alone_health": [],
+      "alone_lift_n": 150.229694505,
+      "rows": [
+       {
+        "c_dr": 1.25146166612,
+        "c_lr": 0.529498551974,
+        "health": [],
+        "measured_c_dr": 0.996,
+        "measured_c_lr": 0.572,
+        "spacing_m": 0.6,
+        "x_over_bt": 0.737100737101
+       },
+       {
+        "c_dr": 1.13693418444,
+        "c_lr": 0.941155086884,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=3.64637 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 0.786,
+        "measured_c_lr": 0.949,
+        "spacing_m": 1.2,
+        "x_over_bt": 1.4742014742
+       },
+       {
+        "c_dr": 0.652519790913,
+        "c_lr": 1.10031920991,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=5.06866 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 0.751,
+        "measured_c_lr": 1.141,
+        "spacing_m": 2.4,
+        "x_over_bt": 2.9484029484
+       },
+       {
+        "c_dr": 0.645301730691,
+        "c_lr": 1.09242590819,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=6.17143 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 1.038,
+        "measured_c_lr": 0.857,
+        "spacing_m": 3.6,
+        "x_over_bt": 4.4226044226
+       }
+      ]
+     }
+    },
+    "speed_ms": 3.45
+   },
+   "d": {
+    "fn_h": 6.02486738616,
+    "h_m": 0.075,
+    "runs": {
+     "front 0 deg": {
+      "alone_drag_n": 7.54577156441,
+      "alone_health": [],
+      "alone_lift_n": 349.721097658,
+      "rows": [
+       {
+        "c_dr": 1.35061580827,
+        "c_lr": 0.741043180923,
+        "health": [],
+        "measured_c_dr": 1.102,
+        "measured_c_lr": 0.494,
+        "spacing_m": 0.6,
+        "x_over_bt": 0.737100737101
+       },
+       {
+        "c_dr": 1.25885257565,
+        "c_lr": 0.863506644168,
+        "health": [],
+        "measured_c_dr": 0.897,
+        "measured_c_lr": 0.617,
+        "spacing_m": 1.2,
+        "x_over_bt": 1.4742014742
+       },
+       {
+        "c_dr": 0.935188801892,
+        "c_lr": 1.017773395,
+        "health": [],
+        "measured_c_dr": 0.674,
+        "measured_c_lr": 1.012,
+        "spacing_m": 2.4,
+        "x_over_bt": 2.9484029484
+       },
+       {
+        "c_dr": 0.909173086095,
+        "c_lr": 1.02194599831,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=6.1714 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 0.715,
+        "measured_c_lr": 1.086,
+        "spacing_m": 3.6,
+        "x_over_bt": 4.4226044226
+       }
+      ]
+     },
+     "front 4 deg": {
+      "alone_drag_n": 7.54577156441,
+      "alone_health": [],
+      "alone_lift_n": 349.721097658,
+      "rows": [
+       {
+        "c_dr": 1.14101091182,
+        "c_lr": 0.40928192871,
+        "health": [],
+        "measured_c_dr": 1.102,
+        "measured_c_lr": 0.494,
+        "spacing_m": 0.6,
+        "x_over_bt": 0.737100737101
+       },
+       {
+        "c_dr": 1.35039175697,
+        "c_lr": 0.68609922781,
+        "health": [],
+        "measured_c_dr": 0.897,
+        "measured_c_lr": 0.617,
+        "spacing_m": 1.2,
+        "x_over_bt": 1.4742014742
+       },
+       {
+        "c_dr": 0.705865110431,
+        "c_lr": 1.05504544168,
+        "health": [],
+        "measured_c_dr": 0.674,
+        "measured_c_lr": 1.012,
+        "spacing_m": 2.4,
+        "x_over_bt": 2.9484029484
+       },
+       {
+        "c_dr": 0.679473843664,
+        "c_lr": 1.05260317492,
+        "health": [
+         "wave part: the horizontal speed is below wave_min_speed_ms=6.17143 m/s; k0 uses that speed (plan ruling P4)"
+        ],
+        "measured_c_dr": 0.715,
+        "measured_c_lr": 1.086,
+        "spacing_m": 3.6,
+        "x_over_bt": 4.4226044226
+       }
+      ]
+     }
+    },
+    "speed_ms": 5.167
+   }
+  },
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:07",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "load_average": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
+  },
+  "wall_s": 20.608091889
+ },
+ "m3": {
+  "coarse": false,
+  "rows": [
+   {
+    "flap 0 h 100": {
+     "area_m2": 0.0218624783813,
+     "health": [],
+     "measured_m2": 0.03804
+    },
+    "flap 0 h 457": {
+     "area_m2": 0.0259287523448,
+     "health": [],
+     "measured_m2": 0.04016
+    },
+    "flap 6 h 100": {
+     "area_m2": 0.0475779247426,
+     "health": [],
+     "measured_m2": 0.04816
+    },
+    "flap 6 h 457": {
+     "area_m2": 0.0571839052073,
+     "health": [],
+     "measured_m2": 0.06088
+    },
+    "flap increment ratio": {
+     "measured": 0.488416988417,
+     "model": 0.822758617577
+    },
+    "ratio flap 0": {
+     "measured": 0.947211155378,
+     "model": 0.84317510116
+    },
+    "ratio flap 6": {
+     "measured": 0.791064388962,
+     "model": 0.832016011675
+    },
+    "speed_ms": 3.0
+   },
+   {
+    "flap 0 h 100": {
+     "area_m2": 0.0223381866373,
+     "health": [],
+     "measured_m2": 0.03793
+    },
+    "flap 0 h 457": {
+     "area_m2": 0.025911022448,
+     "health": [],
+     "measured_m2": 0.03847
+    },
+    "flap 6 h 100": {
+     "area_m2": 0.0485911924417,
+     "health": [],
+     "measured_m2": 0.04842
+    },
+    "flap 6 h 457": {
+     "area_m2": 0.05711067973,
+     "health": [],
+     "measured_m2": 0.0602
+    },
+    "flap increment ratio": {
+     "measured": 0.482742751956,
+     "model": 0.841451736702
+    },
+    "ratio flap 0": {
+     "measured": 0.985963088121,
+     "model": 0.862111353656
+    },
+    "ratio flap 6": {
+     "measured": 0.804318936877,
+     "model": 0.850824971291
+    },
+    "speed_ms": 3.5
+   },
+   {
+    "flap 0 h 100": {
+     "area_m2": 0.0226743906992,
+     "health": [],
+     "measured_m2": 0.03793
+    },
+    "flap 0 h 457": {
+     "area_m2": 0.0259349807739,
+     "health": [],
+     "measured_m2": 0.03716
+    },
+    "flap 6 h 100": {
+     "area_m2": 0.0493153398095,
+     "health": [],
+     "measured_m2": 0.0479
+    },
+    "flap 6 h 457": {
+     "area_m2": 0.0571420546782,
+     "health": [],
+     "measured_m2": 0.05865
+    },
+    "flap increment ratio": {
+     "measured": 0.463936714751,
+     "model": 0.853683020457
+    },
+    "ratio flap 0": {
+     "measured": 1.0207212056,
+     "model": 0.874278292199
+    },
+    "ratio flap 6": {
+     "measured": 0.816709292413,
+     "model": 0.863030566317
+    },
+    "speed_ms": 4.0
+   },
+   {
+    "flap 0 h 100": {
+     "area_m2": 0.0229155129083,
+     "health": [],
+     "measured_m2": 0.03651
+    },
+    "flap 0 h 457": {
+     "area_m2": 0.0259702807903,
+     "health": [],
+     "measured_m2": 0.03575
+    },
+    "flap 6 h 100": {
+     "area_m2": 0.0498387221898,
+     "health": [],
+     "measured_m2": 0.04695
+    },
+    "flap 6 h 457": {
+     "area_m2": 0.0572063652812,
+     "health": [],
+     "measured_m2": 0.05736
+    },
+    "flap increment ratio": {
+     "measured": 0.483109671448,
+     "model": 0.861926509688
+    },
+    "ratio flap 0": {
+     "measured": 1.02125874126,
+     "model": 0.882374476168
+    },
+    "ratio flap 6": {
+     "measured": 0.818514644351,
+     "model": 0.871209382817
+    },
+    "speed_ms": 4.5
+   }
+  ],
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:07",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "load_average": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
+  },
+  "wall_s": 5.09060021801
+ },
+ "m4": {
+  "coarse": false,
+  "lift": "factors",
+  "rows": [
+   {
+    "alpha_deg": -5.0,
+    "cl": -0.222814385598,
+    "cl_deep": -0.235395197061,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": -0.1034,
+    "measured_cl_deep": -0.1145,
+    "measured_ratio": 0.903056768559,
+    "ratio": 0.946554510797,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": -5.0,
+    "cl": -0.223910078422,
+    "cl_deep": -0.235648458201,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": -0.1035,
+    "measured_cl_deep": -0.1126,
+    "measured_ratio": 0.91918294849,
+    "ratio": 0.950186901845,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": -5.0,
+    "cl": -0.225980741852,
+    "cl_deep": -0.235395197061,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": -0.1043,
+    "measured_cl_deep": -0.1145,
+    "measured_ratio": 0.910917030568,
+    "ratio": 0.960005746396,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": -5.0,
+    "cl": -0.226992972296,
+    "cl_deep": -0.235648458201,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": -0.1042,
+    "measured_cl_deep": -0.1126,
+    "measured_ratio": 0.92539964476,
+    "ratio": 0.963269499104,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": -5.0,
+    "cl": -0.230583558865,
+    "cl_deep": -0.235395197061,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": -0.111,
+    "measured_cl_deep": -0.1145,
+    "measured_ratio": 0.96943231441,
+    "ratio": 0.979559318729,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": -5.0,
+    "cl": -0.231352073019,
+    "cl_deep": -0.235648458201,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": -0.1103,
+    "measured_cl_deep": -0.1126,
+    "measured_ratio": 0.979573712256,
+    "ratio": 0.981767819683,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": -2.5,
+    "cl": -0.0137903998664,
+    "cl_deep": -0.00793005287437,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.1086,
+    "measured_cl_deep": 0.1206,
+    "measured_ratio": 0.900497512438,
+    "ratio": 1.73900478154,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": -2.5,
+    "cl": -0.0137824273773,
+    "cl_deep": -0.00770520664778,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.1095,
+    "measured_cl_deep": 0.1221,
+    "measured_ratio": 0.896805896806,
+    "ratio": 1.788716125,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": -2.5,
+    "cl": -0.0127256276578,
+    "cl_deep": -0.00793005287437,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 0.1107,
+    "measured_cl_deep": 0.1206,
+    "measured_ratio": 0.917910447761,
+    "ratio": 1.60473427598,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": -2.5,
+    "cl": -0.0126519281844,
+    "cl_deep": -0.00770520664778,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 0.1118,
+    "measured_cl_deep": 0.1221,
+    "measured_ratio": 0.915642915643,
+    "ratio": 1.64199725754,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": -2.5,
+    "cl": -0.0102362801801,
+    "cl_deep": -0.00793005287437,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 0.1162,
+    "measured_cl_deep": 0.1206,
+    "measured_ratio": 0.963515754561,
+    "ratio": 1.29082117638,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": -2.5,
+    "cl": -0.0100899971979,
+    "cl_deep": -0.00770520664778,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 0.1167,
+    "measured_cl_deep": 0.1221,
+    "measured_ratio": 0.955773955774,
+    "ratio": 1.30950377572,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": -1.25,
+    "cl": 0.0902516760277,
+    "cl_deep": 0.105253776444,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.2202,
+    "measured_cl_deep": 0.2415,
+    "measured_ratio": 0.911801242236,
+    "ratio": 0.857467342992,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": -1.25,
+    "cl": 0.0907258486397,
+    "cl_deep": 0.105680304108,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.2228,
+    "measured_cl_deep": 0.2407,
+    "measured_ratio": 0.925633568758,
+    "ratio": 0.858493447813,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": -1.25,
+    "cl": 0.0933997562233,
+    "cl_deep": 0.105253776444,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 0.2257,
+    "measured_cl_deep": 0.2415,
+    "measured_ratio": 0.934575569358,
+    "ratio": 0.887376770491,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": -1.25,
+    "cl": 0.0939268980444,
+    "cl_deep": 0.105680304108,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 0.2292,
+    "measured_cl_deep": 0.2407,
+    "measured_ratio": 0.952222683839,
+    "ratio": 0.888783381511,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": -1.25,
+    "cl": 0.0994214897489,
+    "cl_deep": 0.105253776444,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 0.234,
+    "measured_cl_deep": 0.2415,
+    "measured_ratio": 0.968944099379,
+    "ratio": 0.944588337895,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": -1.25,
+    "cl": 0.0999401050798,
+    "cl_deep": 0.105680304108,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 0.2387,
+    "measured_cl_deep": 0.2407,
+    "measured_ratio": 0.991690901537,
+    "ratio": 0.945683360047,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cl": 0.195571207644,
+    "cl_deep": 0.219574474165,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.3393,
+    "measured_cl_deep": 0.3708,
+    "measured_ratio": 0.915048543689,
+    "ratio": 0.890682800846,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cl": 0.194669902659,
+    "cl_deep": 0.218969330642,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.3346,
+    "measured_cl_deep": 0.3643,
+    "measured_ratio": 0.918473785342,
+    "ratio": 0.889028167045,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 0.0,
+    "cl": 0.200884254652,
+    "cl_deep": 0.219574474165,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 0.3489,
+    "measured_cl_deep": 0.3708,
+    "measured_ratio": 0.940938511327,
+    "ratio": 0.914879816589,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 0.0,
+    "cl": 0.201693179857,
+    "cl_deep": 0.218969330642,
+    "h_c": 2.7,
+    "health": [],
+    "measured_cl": 0.3454,
+    "measured_cl_deep": 0.3643,
+    "measured_ratio": 0.948119681581,
+    "ratio": 0.921102417704,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 0.0,
+    "cl": 0.210421509713,
+    "cl_deep": 0.219574474165,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 0.3491,
+    "measured_cl_deep": 0.3708,
+    "measured_ratio": 0.941477885653,
+    "ratio": 0.95831498863,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 1.25,
+    "cl": 0.299743993512,
+    "cl_deep": 0.333575526345,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.4354,
+    "measured_cl_deep": 0.4793,
+    "measured_ratio": 0.908408095139,
+    "ratio": 0.898579091806,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 1.25,
+    "cl": 0.301034475285,
+    "cl_deep": 0.334335156273,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.4403,
+    "measured_cl_deep": 0.4791,
+    "measured_ratio": 0.919014819453,
+    "ratio": 0.900397309816,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 1.25,
+    "cl": 0.307227510154,
+    "cl_deep": 0.333575526345,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 0.4441,
+    "measured_cl_deep": 0.4793,
+    "measured_ratio": 0.926559566034,
+    "ratio": 0.921013341475,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 1.25,
+    "cl": 0.308525176958,
+    "cl_deep": 0.334335156273,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 0.4491,
+    "measured_cl_deep": 0.4791,
+    "measured_ratio": 0.937382592361,
+    "ratio": 0.922802078004,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 1.25,
+    "cl": 0.32056908032,
+    "cl_deep": 0.333575526345,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 0.4615,
+    "measured_cl_deep": 0.4793,
+    "measured_ratio": 0.962862507824,
+    "ratio": 0.961008991973,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 1.25,
+    "cl": 0.321690682206,
+    "cl_deep": 0.334335156273,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 0.4657,
+    "measured_cl_deep": 0.4791,
+    "measured_ratio": 0.972030891254,
+    "ratio": 0.962180243896,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.5,
+    "cl": 0.371400886118,
+    "cl_deep": 0.448979409827,
+    "h_c": 1.0,
+    "health": [],
+    "measured_cl": 0.4964,
+    "measured_cl_deep": 0.5927,
+    "measured_ratio": 0.83752319892,
+    "ratio": 0.827211399875,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 2.5,
+    "cl": 0.372768318758,
+    "cl_deep": 0.449867936946,
+    "h_c": 1.0,
+    "health": [],
+    "measured_cl": 0.5018,
+    "measured_cl_deep": 0.5954,
+    "measured_ratio": 0.842794759825,
+    "ratio": 0.82861721884,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.5,
+    "cl": 0.405346083057,
+    "cl_deep": 0.448979409827,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.5359,
+    "measured_cl_deep": 0.5927,
+    "measured_ratio": 0.904167369664,
+    "ratio": 0.902816641888,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 2.5,
+    "cl": 0.406986253129,
+    "cl_deep": 0.449867936946,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.5398,
+    "measured_cl_deep": 0.5954,
+    "measured_ratio": 0.906617400067,
+    "ratio": 0.904679395228,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.5,
+    "cl": 0.415118289394,
+    "cl_deep": 0.448979409827,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 0.5476,
+    "measured_cl_deep": 0.5927,
+    "measured_ratio": 0.923907541758,
+    "ratio": 0.924582019371,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 2.5,
+    "cl": 0.416733204314,
+    "cl_deep": 0.449867936946,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 0.5513,
+    "measured_cl_deep": 0.5954,
+    "measured_ratio": 0.925932146456,
+    "ratio": 0.926345645219,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 2.5,
+    "cl": 0.432294100063,
+    "cl_deep": 0.448979409827,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 0.5687,
+    "measured_cl_deep": 0.5927,
+    "measured_ratio": 0.959507339295,
+    "ratio": 0.962837249552,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 2.5,
+    "cl": 0.433645856918,
+    "cl_deep": 0.449867936946,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 0.5725,
+    "measured_cl_deep": 0.5954,
+    "measured_ratio": 0.961538461538,
+    "ratio": 0.963940350721,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 5.0,
+    "cl": 0.565354855875,
+    "cl_deep": 0.681294261519,
+    "h_c": 1.0,
+    "health": [],
+    "measured_cl": 0.6736,
+    "measured_cl_deep": 0.8308,
+    "measured_ratio": 0.810784785749,
+    "ratio": 0.829824772946,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 5.0,
+    "cl": 0.567464743524,
+    "cl_deep": 0.682365262289,
+    "h_c": 1.0,
+    "health": [],
+    "measured_cl": 0.6808,
+    "measured_cl_deep": 0.8426,
+    "measured_ratio": 0.807975314503,
+    "ratio": 0.831614349214,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 5.0,
+    "cl": 0.596706766239,
+    "cl_deep": 0.681294261519,
+    "h_c": 1.5,
+    "health": [],
+    "measured_cl": 0.7053,
+    "measured_cl_deep": 0.8308,
+    "measured_ratio": 0.848940779971,
+    "ratio": 0.875842935927,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 5.0,
+    "cl": 0.598950253792,
+    "cl_deep": 0.682365262289,
+    "h_c": 1.5,
+    "health": [],
+    "measured_cl": 0.713,
+    "measured_cl_deep": 0.8426,
+    "measured_ratio": 0.846190363162,
+    "ratio": 0.877756074192,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 5.0,
+    "cl": 0.617345300128,
+    "cl_deep": 0.681294261519,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.7509,
+    "measured_cl_deep": 0.8308,
+    "measured_ratio": 0.903827636013,
+    "ratio": 0.906136063367,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 5.0,
+    "cl": 0.619570097343,
+    "cl_deep": 0.682365262289,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 0.7611,
+    "measured_cl_deep": 0.8426,
+    "measured_ratio": 0.903275575599,
+    "ratio": 0.907974264788,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 5.0,
+    "cl": 0.631930478085,
+    "cl_deep": 0.681294261519,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 0.7638,
+    "measured_cl_deep": 0.8308,
+    "measured_ratio": 0.91935483871,
+    "ratio": 0.927544107999,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 5.0,
+    "cl": 0.634047299323,
+    "cl_deep": 0.682365262289,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 0.772,
+    "measured_cl_deep": 0.8426,
+    "measured_ratio": 0.916211725611,
+    "ratio": 0.929190470799,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 5.0,
+    "cl": 0.657104443789,
+    "cl_deep": 0.681294261519,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 0.7864,
+    "measured_cl_deep": 0.8308,
+    "measured_ratio": 0.946557534906,
+    "ratio": 0.964494317512,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 5.0,
+    "cl": 0.658772230545,
+    "cl_deep": 0.682365262289,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 0.7887,
+    "measured_cl_deep": 0.8426,
+    "measured_ratio": 0.936031331593,
+    "ratio": 0.965424629524,
+    "speed_ms": 4.0
+   },
+   {
+    "alpha_deg": 10.0,
+    "cl": 0.853321177224,
+    "cl_deep": 1.15036941673,
+    "h_c": 0.5,
+    "health": [],
+    "measured_cl": 0.9091,
+    "measured_cl_deep": 1.1505,
+    "measured_ratio": 0.790178183399,
+    "ratio": 0.741780131504,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 10.0,
+    "cl": 0.95013216989,
+    "cl_deep": 1.15036941673,
+    "h_c": 1.0,
+    "health": [],
+    "measured_cl": 1.0022,
+    "measured_cl_deep": 1.1505,
+    "measured_ratio": 0.871099521947,
+    "ratio": 0.825936569652,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 10.0,
+    "cl": 1.00627191082,
+    "cl_deep": 1.15036941673,
+    "h_c": 1.5,
+    "health": [],
+    "measured_cl": 1.0501,
+    "measured_cl_deep": 1.1505,
+    "measured_ratio": 0.91273359409,
+    "ratio": 0.874738059078,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 10.0,
+    "cl": 1.04267447081,
+    "cl_deep": 1.15036941673,
+    "h_c": 2.0,
+    "health": [],
+    "measured_cl": 1.0784,
+    "measured_cl_deep": 1.1505,
+    "measured_ratio": 0.937331594959,
+    "ratio": 0.906382293934,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 10.0,
+    "cl": 1.06795363622,
+    "cl_deep": 1.15036941673,
+    "h_c": 2.5,
+    "health": [],
+    "measured_cl": 1.1052,
+    "measured_cl_deep": 1.1505,
+    "measured_ratio": 0.960625814863,
+    "ratio": 0.928357117878,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 10.0,
+    "cl": 1.08630267718,
+    "cl_deep": 1.15036941673,
+    "h_c": 3.0,
+    "health": [],
+    "measured_cl": 1.1198,
+    "measured_cl_deep": 1.1505,
+    "measured_ratio": 0.973315949587,
+    "ratio": 0.944307681846,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 10.0,
+    "cl": 1.10003652941,
+    "cl_deep": 1.15036941673,
+    "h_c": 3.5,
+    "health": [],
+    "measured_cl": 1.1303,
+    "measured_cl_deep": 1.1505,
+    "measured_ratio": 0.982442416341,
+    "ratio": 0.956246326971,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 10.0,
+    "cl": 1.11056499815,
+    "cl_deep": 1.15036941673,
+    "h_c": 4.0,
+    "health": [],
+    "measured_cl": 1.1305,
+    "measured_cl_deep": 1.1505,
+    "measured_ratio": 0.982616253803,
+    "ratio": 0.965398577186,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 10.0,
+    "cl": 1.1187928834,
+    "cl_deep": 1.15036941673,
+    "h_c": 4.5,
+    "health": [],
+    "measured_cl": 1.1482,
+    "measured_cl_deep": 1.1505,
+    "measured_ratio": 0.998000869187,
+    "ratio": 0.972550962431,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 10.0,
+    "cl": 1.12532619509,
+    "cl_deep": 1.15036941673,
+    "h_c": 5.0,
+    "health": [],
+    "measured_cl": 1.1513,
+    "measured_cl_deep": 1.1505,
+    "measured_ratio": 1.00069534985,
+    "ratio": 0.978230278655,
+    "speed_ms": 3.5
+   },
+   {
+    "alpha_deg": 10.0,
+    "cl": 1.13486912367,
+    "cl_deep": 1.15036941673,
+    "h_c": 6.0,
+    "health": [],
+    "measured_cl": 1.1478,
+    "measured_cl_deep": 1.1505,
+    "measured_ratio": 0.997653194263,
+    "ratio": 0.986525812634,
+    "speed_ms": 3.5
+   }
+  ],
+  "transition": "tripped",
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:07",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "load_average": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
+  },
+  "wall_s": 28.592577997
+ },
+ "s1": {
+  "coarse": false,
+  "gate_ms": 4.0,
+  "image factors": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "load_average_before": [
+    2.416015625,
+    3.18017578125,
+    2.099609375
+   ],
+   "measured": {
+    "cases": {
+     "minipoc 6 m/s": {
+      "craft": "minipoc",
+      "percentiles": {
+       "mean": 3.935,
+       "p50": 3.932,
+       "p90": 3.954,
+       "p99": 3.995
+      },
+      "speed_ms": 6.0,
+      "split": {
+       "graph_ms": 3.407,
+       "inputs_ms": 0.097,
+       "other_ms": 2.017,
+       "overlap_ms": 1.587
+      }
+     }
+    },
+    "free_surface": "image",
+    "height_m": 0.15,
+    "lift": "factors",
+    "run": {
+     "commit": "5ca56b9",
+     "gpu": "NVIDIA GeForce RTX 5060 Ti",
+     "load_average": [
+      2.19775390625,
+      3.10791015625,
+      2.0869140625
+     ],
+     "warp": "1.19.0"
+    }
+   },
+   "median_ms": 3.932,
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ],
+   "src_differs_from_commit": false
+  },
+  "none factors": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "load_average_before": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "measured": {
+    "cases": {
+     "minipoc 6 m/s": {
+      "craft": "minipoc",
+      "percentiles": {
+       "mean": 2.53,
+       "p50": 2.528,
+       "p90": 2.543,
+       "p99": 2.572
+      },
+      "speed_ms": 6.0,
+      "split": {
+       "graph_ms": 2.061,
+       "inputs_ms": 0.095,
+       "other_ms": 0.837,
+       "overlap_ms": 0.463
+      }
+     }
+    },
+    "free_surface": "none",
+    "height_m": 0.15,
+    "lift": "factors",
+    "run": {
+     "commit": "5ca56b9",
+     "gpu": "NVIDIA GeForce RTX 5060 Ti",
+     "load_average": [
+      2.416015625,
+      3.18017578125,
+      2.099609375
+     ],
+     "warp": "1.19.0"
+    }
+   },
+   "median_ms": 2.528,
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ],
+   "src_differs_from_commit": false
+  },
+  "ruling": "Owner ruling 2026-12-09 'Recover time, keep results': the wave part stays as built; S1/S2 is recorded as MISSED; 'wave + factors <= 4 ms' is the target of the kernel split and fusion work after stage 5.",
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:07",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "load_average": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
+  },
+  "wall_s": 50.093688575,
+  "wave coupled": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "load_average_before": [
+    1.931640625,
+    3.00390625,
+    2.0693359375
+   ],
+   "measured": {
+    "cases": {
+     "minipoc 6 m/s": {
+      "craft": "minipoc",
+      "percentiles": {
+       "mean": 5.351,
+       "p50": 5.348,
+       "p90": 5.369,
+       "p99": 5.468
+      },
+      "speed_ms": 6.0,
+      "split": {
+       "graph_ms": 4.777,
+       "inputs_ms": 0.097,
+       "other_ms": 2.063,
+       "overlap_ms": 1.586
+      }
+     }
+    },
+    "free_surface": "wave",
+    "height_m": 0.15,
+    "lift": "coupled",
+    "run": {
+     "commit": "5ca56b9",
+     "gpu": "NVIDIA GeForce RTX 5060 Ti",
+     "load_average": [
+      1.724609375,
+      2.9052734375,
+      2.0517578125
+     ],
+     "warp": "1.19.0"
+    },
+    "wave_table": {
+     "file": "/home/denis/.cache/hydrosandbox/wave/wave-0a074182ca532ce68f8ade1c330de5aefd79b85ea067defa14ca7eb73d9782df.npz",
+     "key": "0a074182ca532ce68f8ade1c330de5aefd79b85ea067defa14ca7eb73d9782df"
+    }
+   },
+   "median_ms": 5.348,
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ],
+   "src_differs_from_commit": false
+  },
+  "wave factors": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "load_average_before": [
+    2.19775390625,
+    3.10791015625,
+    2.0869140625
+   ],
+   "measured": {
+    "cases": {
+     "minipoc 6 m/s": {
+      "craft": "minipoc",
+      "percentiles": {
+       "mean": 4.25,
+       "p50": 4.247,
+       "p90": 4.271,
+       "p99": 4.322
+      },
+      "speed_ms": 6.0,
+      "split": {
+       "graph_ms": 3.688,
+       "inputs_ms": 0.099,
+       "other_ms": 2.064,
+       "overlap_ms": 1.601
+      }
+     }
+    },
+    "free_surface": "wave",
+    "height_m": 0.15,
+    "lift": "factors",
+    "run": {
+     "commit": "5ca56b9",
+     "gpu": "NVIDIA GeForce RTX 5060 Ti",
+     "load_average": [
+      1.931640625,
+      3.00390625,
+      2.0693359375
+     ],
+     "warp": "1.19.0"
+    },
+    "wave_table": {
+     "file": "/home/denis/.cache/hydrosandbox/wave/wave-0a074182ca532ce68f8ade1c330de5aefd79b85ea067defa14ca7eb73d9782df.npz",
+     "key": "0a074182ca532ce68f8ade1c330de5aefd79b85ea067defa14ca7eb73d9782df"
+    }
+   },
+   "median_ms": 4.247,
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ],
+   "src_differs_from_commit": false
+  }
+ },
+ "s2": {
+  "band": 1e-05,
+  "chord_m": 0.10596,
+  "coarse": false,
+  "front_foil": "front_foil",
+  "heave": {
+   "above_band": 0,
+   "health": [
+    "step 87: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 88: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 89: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 90: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 91: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 92: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 93: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 94: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 95: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 96: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 97: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 98: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 99: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 100: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 101: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 102: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 103: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 104: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 105: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 106: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)"
+   ],
+   "largest": 7.33102865524e-07,
+   "not_finite": 0,
+   "steps": 401
+  },
+  "iterations": 5,
+  "roll": {
+   "above_band": 0,
+   "health": [
+    "step 0: 1 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 1: 3 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 2: 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 3: 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 4: 6 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 5: 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 6: 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 7: 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 8: 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 9: 11 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 10: 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 11: 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 12: 14 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 13: 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 14: 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 15: 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 16: 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 17: 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 18: 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+    "step 19: 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)"
+   ],
+   "largest": 6.67532276566e-07,
+   "not_finite": 0,
+   "steps": 401
+  },
+  "trim_pitch_deg": -2.86725438956,
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:07",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "load_average": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
+  },
+  "wall_s": 5.362789721
+ },
+ "w2": {
+  "band": 0.001,
+  "coarse": false,
+  "near_track_corner": {
+   "above_band": 6,
+   "misses": "shallower point 1.0 to 2.4 mm deep, deeper point 6.6 mm or less, |dy|/dx 0.025 or less, U 2.58 to 4.21 m/s",
+   "pairs": 1000,
+   "stated_limit": "inside SHALLOW_PART: the shallow-part line fires for any part with a mean chord of 9.6 mm or more at that depth (every foil of a craft is far larger); controller ruling of task 9",
+   "worst": 0.0147,
+   "worst_at": "U 2.58 m/s, dx 0.563 m, dy 9.2 mm, depths 1.6 and 2.2 mm"
+  },
+  "pass": true,
+  "segment_record": {
+   "above_band": 0,
+   "segments": 1000,
+   "worst": 0.000509
+  },
+  "source": "task 9 of the stage 5 plan (commit 4778ae0, `scripts/make_wave_table.py --check-random`, the full table key 0a074182ca53, log ~/claude-scratch/2026-12-08/free-surface/task9/w2-2.log)",
+  "table_at_craft_pairs": {
+   "above_band": 0,
+   "p99": 0.000284,
+   "pairs": 2000,
+   "worst": 0.00058
+  },
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:07",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "load_average": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
+  },
+  "wall_s": 1.78400077857e-05
+ },
+ "w3": {
+  "coarse": false,
+  "mesh": [
+   8,
+   16
+  ],
+  "pitch_deg": 3.0,
+  "rows": [
+   {
+    "chord_froude": 1.6,
+    "health": [
+     "wave part: the horizontal speed is below wave_min_speed_ms=2.21183 m/s; k0 uses that speed (plan ruling P4)",
+     "wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+    ],
+    "k0_speed_ms": 2.21183,
+    "kappa": 2.00455135498,
+    "kj_image_drag_n": 0.0406709340318,
+    "kj_image_over_d2_d3": -0.969832563194,
+    "kj_over_d4": 0.412114239508,
+    "kj_over_d4_plus_2_d23": 0.990707209922,
+    "kj_wave_drag_n": 0.0591843894064,
+    "speed_ms": 1.58445649988,
+    "wave_min_speed_ms": null,
+    "wu_d2_d3_n": -0.0419360367709,
+    "wu_d4_n": 0.143611609919,
+    "wu_d4_plus_2_d23_n": 0.0597395363773
+   },
+   {
+    "chord_froude": 1.6,
+    "health": [
+     "wave part: 25600 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+    ],
+    "k0_speed_ms": 1.58445649988,
+    "kappa": 3.90625,
+    "kj_image_drag_n": 0.0384107284102,
+    "kj_image_over_d2_d3": -0.969807758958,
+    "kj_over_d4": 0.526225549616,
+    "kj_over_d4_plus_2_d23": 1.0216910279,
+    "kj_wave_drag_n": 0.085955761876,
+    "speed_ms": 1.58445649988,
+    "wave_min_speed_ms": 1.56861193488,
+    "wu_d2_d3_n": -0.0396065385696,
+    "wu_d4_n": 0.163343953821,
+    "wu_d4_plus_2_d23_n": 0.0841308766822
+   },
+   {
+    "chord_froude": 3.2,
+    "health": [],
+    "k0_speed_ms": 3.16891299975,
+    "kappa": 0.9765625,
+    "kj_image_drag_n": 0.176489291455,
+    "kj_image_over_d2_d3": -0.969829502242,
+    "kj_over_d4": 0.267743143981,
+    "kj_over_d4_plus_2_d23": 0.993284152783,
+    "kj_wave_drag_n": 0.13340830456,
+    "speed_ms": 3.16891299975,
+    "wave_min_speed_ms": null,
+    "wu_d2_d3_n": -0.181979709884,
+    "wu_d4_n": 0.498269731865,
+    "wu_d4_plus_2_d23_n": 0.134310312096
+   },
+   {
+    "chord_froude": 6.4,
+    "health": [],
+    "k0_speed_ms": 6.3378259995,
+    "kappa": 0.244140625,
+    "kj_image_drag_n": 0.762651336561,
+    "kj_image_over_d2_d3": -0.969825143175,
+    "kj_over_d4": 0.0795684689936,
+    "kj_over_d4_plus_2_d23": 0.993784425302,
+    "kj_wave_drag_n": 0.136033847961,
+    "speed_ms": 6.3378259995,
+    "wave_min_speed_ms": null,
+    "wu_d2_d3_n": -0.786380247953,
+    "wu_d4_n": 1.70964516073,
+    "wu_d4_plus_2_d23_n": 0.13688466482
+   }
+  ],
+  "self_test": {
+   "d4_at_small_kappa": 267.812859063,
+   "elliptic_eq_63": 365.119611742,
+   "elliptic_ratio": 1.00002218632,
+   "elliptic_strips": 365.127712404,
+   "kappa_small": 0.001,
+   "limit_ratio": 1.00031256721,
+   "minus_2_d23": 267.729175701
+  },
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:07",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "load_average": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
+  },
+  "wall_s": 13.809810378
+ },
+ "w4": {
+  "coarse": false,
+  "part_1": {
+   "band": 0.00368520433132,
+   "image": {
+    "difference": 0.00268520433132,
+    "dt_s": 0.005,
+    "health": [],
+    "march_lift_n": 535.205264148,
+    "steady_lift_n": 536.646269034,
+    "steps": 237,
+    "tail": 8.15638724806e-08
+   },
+   "pass": true,
+   "trim": {
+    "health": [
+     "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
+     "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
+     "force_y is 0.297777, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_x is 0.187489, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+     "moment_z is 0.261884, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+    ],
+    "height_m": 0.15,
+    "pitch_deg": -2.86725438956,
+    "speed_ms": 6.0
+   },
+   "wave": {
+    "difference": 0.00266037867245,
+    "dt_s": 0.005,
+    "health": [
+     "step 0: 2 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
+     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+    ],
+    "march_lift_n": 528.419089038,
+    "steady_lift_n": 529.828633836,
+    "steps": 237,
+    "tail": 7.74414600106e-08
+   }
+  },
+  "part_2": {
+   "amplitude_ratio": 1.00043055242,
+   "case": {
+    "amplitude_c": 0.75,
+    "depth_c": 1.0,
+    "dt_s": 0.00416666666667,
+    "mesh": [
+     4,
+     16
+    ],
+    "omega_rad_s": 30.0,
+    "periods": 4,
+    "pitch_deg": 3.0,
+    "reduced_frequency": 0.25,
+    "speed_ms": 6.0,
+    "steps": 202
+   },
+   "in_step": {
+    "amplitude_n": 1350.17500091,
+    "health": [
+     "step 35: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 36: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 37: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 38: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 39: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 40: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 85: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 86: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 87: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 88: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+    ],
+    "mean_n": 175.509720951,
+    "phase_deg": 3.72897072183
+   },
+   "iterations": {
+    "largest": 7,
+    "mean": 5.54455445545
+   },
+   "lag": {
+    "amplitude_n": 1350.75632202,
+    "health": [
+     "step 35: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 36: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 37: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 38: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 39: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 40: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 85: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 86: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 87: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "step 88: wing is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+    ],
+    "mean_n": 176.002493673,
+    "phase_deg": 3.81978817411
+   },
+   "largest_difference_over_range": 0.00099742599331,
+   "phase_lag_deg": 0.0908174522708
+  },
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:07",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "load_average": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
+  },
+  "wall_s": 1308.97440547
+ },
+ "w5": {
+  "band": 0.01,
+  "coarse": false,
+  "depth_c": 1.0,
+  "mesh": [
+   8,
+   16
+  ],
+  "pass": false,
+  "pitch_deg": 3.0,
+  "rows": [
+   {
+    "banded": true,
+    "c_xr": 1.11808455866,
+    "c_zr": 0.914363571091,
+    "c_zr_error": 0.0331791763746,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 14.7407953049,
+      "x_n": -0.208054338187
+     },
+     "wave": {
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=2.21183 m/s; k0 uses that speed (plan ruling P4)",
+       "wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+      ],
+      "lift_n": 13.4784462357,
+      "x_n": -0.232622342889
+     }
+    },
+    "chord_froude": 1.6,
+    "mesh": [
+     8,
+     16
+    ],
+    "pitch_deg": 3.0,
+    "speed_ms": 1.58445649988,
+    "walree_c_xr": -1.184,
+    "walree_c_zr": 0.885
+   },
+   {
+    "banded": false,
+    "c_xr": 1.11211970486,
+    "c_zr": 0.911631443538,
+    "c_zr_error": 0.0300920265964,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 7.4076169784,
+      "x_n": -0.0523534335118
+     },
+     "wave": {
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=2.21183 m/s; k0 uses that speed (plan ruling P4)",
+       "wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+      ],
+      "lift_n": 6.7530165592,
+      "x_n": -0.0582232850257
+     }
+    },
+    "chord_froude": 1.6,
+    "mesh": [
+     8,
+     16
+    ],
+    "pitch_deg": 1.5,
+    "speed_ms": 1.58445649988,
+    "walree_c_xr": -1.184,
+    "walree_c_zr": 0.885
+   },
+   {
+    "banded": false,
+    "c_xr": 1.13027980303,
+    "c_zr": 0.919926594014,
+    "c_zr_error": 0.0394650779817,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 29.1778103631,
+      "x_n": -0.8214849772
+     },
+     "wave": {
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=2.21183 m/s; k0 uses that speed (plan ruling P4)",
+       "wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+      ],
+      "lift_n": 26.8414437081,
+      "x_n": -0.928507878221
+     }
+    },
+    "chord_froude": 1.6,
+    "mesh": [
+     8,
+     16
+    ],
+    "pitch_deg": 6.0,
+    "speed_ms": 1.58445649988,
+    "walree_c_xr": -1.184,
+    "walree_c_zr": 0.885
+   },
+   {
+    "banded": false,
+    "c_xr": 1.11487969446,
+    "c_zr": 0.915831220492,
+    "c_zr_error": 0.0348375372787,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 14.7713826781,
+      "x_n": -0.208765874921
+     },
+     "wave": {
+      "health": [
+       "wave part: the horizontal speed is below wave_min_speed_ms=2.24668 m/s; k0 uses that speed (plan ruling P4)"
+      ],
+      "lift_n": 13.5280934264,
+      "x_n": -0.232748834846
+     }
+    },
+    "chord_froude": 1.6,
+    "mesh": [
+     12,
+     32
+    ],
+    "pitch_deg": 3.0,
+    "speed_ms": 1.58445649988,
+    "walree_c_xr": -1.184,
+    "walree_c_zr": 0.885
+   },
+   {
+    "banded": false,
+    "c_xr": 1.197241567,
+    "c_zr": 0.8912339014,
+    "c_zr_error": 0.00704395638446,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 14.7407953049,
+      "x_n": -0.208054338187
+     },
+     "wave": {
+      "health": [
+       "wave part: 25600 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+      ],
+      "lift_n": 13.1374965093,
+      "x_n": -0.249091301873
+     }
+    },
+    "chord_froude": 1.6,
+    "mesh": [
+     8,
+     16
+    ],
+    "pitch_deg": 3.0,
+    "speed_ms": 1.58445649988,
+    "walree_c_xr": -1.184,
+    "walree_c_zr": 0.885,
+    "wave_min_speed_ms": 1.56861193488
+   },
+   {
+    "banded": true,
+    "c_xr": 1.0638393491,
+    "c_zr": 0.950575778211,
+    "c_zr_error": -0.00671287543283,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 58.9631812197,
+      "x_n": -0.83221735275
+     },
+     "wave": {
+      "health": [],
+      "lift_n": 56.0489718737,
+      "x_n": -0.885345566861
+     }
+    },
+    "chord_froude": 3.2,
+    "mesh": [
+     8,
+     16
+    ],
+    "pitch_deg": 3.0,
+    "speed_ms": 3.16891299975,
+    "walree_c_xr": -1.066,
+    "walree_c_zr": 0.957
+   },
+   {
+    "banded": false,
+    "c_xr": 1.06181130345,
+    "c_zr": 0.949842697348,
+    "c_zr_error": -0.00747889514308,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 29.6304679136,
+      "x_n": -0.209413734047
+     },
+     "wave": {
+      "health": [],
+      "lift_n": 28.1442835667,
+      "x_n": -0.222357869908
+     }
+    },
+    "chord_froude": 3.2,
+    "mesh": [
+     8,
+     16
+    ],
+    "pitch_deg": 1.5,
+    "speed_ms": 3.16891299975,
+    "walree_c_xr": -1.066,
+    "walree_c_zr": 0.957
+   },
+   {
+    "banded": false,
+    "c_xr": 1.06803116858,
+    "c_zr": 0.952103257469,
+    "c_zr_error": -0.00511676335544,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 116.711241452,
+      "x_n": -3.2859399088
+     },
+     "wave": {
+      "health": [],
+      "lift_n": 111.12115317,
+      "x_n": -3.50948624068
+     }
+    },
+    "chord_froude": 3.2,
+    "mesh": [
+     8,
+     16
+    ],
+    "pitch_deg": 6.0,
+    "speed_ms": 3.16891299975,
+    "walree_c_xr": -1.066,
+    "walree_c_zr": 0.957
+   },
+   {
+    "banded": false,
+    "c_xr": 1.06365751283,
+    "c_zr": 0.950493421834,
+    "c_zr_error": -0.00679893225284,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 59.0855307124,
+      "x_n": -0.835063499685
+     },
+     "wave": {
+      "health": [],
+      "lift_n": 56.1604082677,
+      "x_n": -0.888221565134
+     }
+    },
+    "chord_froude": 3.2,
+    "mesh": [
+     12,
+     32
+    ],
+    "pitch_deg": 3.0,
+    "speed_ms": 3.16891299975,
+    "walree_c_xr": -1.066,
+    "walree_c_zr": 0.957
+   },
+   {
+    "banded": true,
+    "c_xr": 1.01594706544,
+    "c_zr": 0.987289342726,
+    "c_zr_error": -0.00374435648246,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 235.852724879,
+      "x_n": -3.328869411
+     },
+     "wave": {
+      "health": [],
+      "lift_n": 232.854881726,
+      "x_n": -3.38195510934
+     }
+    },
+    "chord_froude": 6.4,
+    "mesh": [
+     8,
+     16
+    ],
+    "pitch_deg": 3.0,
+    "speed_ms": 6.3378259995,
+    "walree_c_xr": -1.013,
+    "walree_c_zr": 0.991
+   },
+   {
+    "banded": false,
+    "c_xr": 1.0156728374,
+    "c_zr": 0.987286603611,
+    "c_zr_error": -0.00374712047349,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 118.521871654,
+      "x_n": -0.837654936188
+     },
+     "wave": {
+      "health": [],
+      "lift_n": 117.015056119,
+      "x_n": -0.850783365803
+     }
+    },
+    "chord_froude": 6.4,
+    "mesh": [
+     8,
+     16
+    ],
+    "pitch_deg": 1.5,
+    "speed_ms": 6.3378259995,
+    "walree_c_xr": -1.013,
+    "walree_c_zr": 0.991
+   },
+   {
+    "banded": false,
+    "c_xr": 1.01653022306,
+    "c_zr": 0.987313499725,
+    "c_zr_error": -0.00371998009596,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 466.84496581,
+      "x_n": -13.1437596352
+     },
+     "wave": {
+      "health": [],
+      "lift_n": 460.922337023,
+      "x_n": -13.3610289138
+     }
+    },
+    "chord_froude": 6.4,
+    "mesh": [
+     8,
+     16
+    ],
+    "pitch_deg": 6.0,
+    "speed_ms": 6.3378259995,
+    "walree_c_xr": -1.013,
+    "walree_c_zr": 0.991
+   },
+   {
+    "banded": false,
+    "c_xr": 1.01590191678,
+    "c_zr": 0.987267823552,
+    "c_zr_error": -0.00376607108765,
+    "cases": {
+     "image": {
+      "health": [],
+      "lift_n": 236.34212285,
+      "x_n": -3.34025399874
+     },
+     "wave": {
+      "health": [],
+      "lift_n": 233.332973239,
+      "x_n": -3.39337043986
+     }
+    },
+    "chord_froude": 6.4,
+    "mesh": [
+     12,
+     32
+    ],
+    "pitch_deg": 3.0,
+    "speed_ms": 6.3378259995,
+    "walree_c_xr": -1.013,
+    "walree_c_zr": 0.991
+   }
+  ],
+  "source": {
+   "cite_key": "walree1999",
+   "faults": "C_Xr is printed negative. By eq. (5.5) it is a ratio of two drag coefficients of the same sign, so a negative value is not expected (recon A section 6). The sign is not clear; check W5 records C_Xr with no band and compares its size only.",
+   "incidence": "Not stated for Table 5.2. In a linear lattice the ratio C_Zr does not depend on the incidence of an uncambered surface (both forces are linear in it).",
+   "mesh": "Section 5.1, line 3876 (OCR damaged: the text prints \"A/\" for M): N = 4 chordwise and M = 16 spanwise elements give errors below 2.5 % in lift and 1 % in induced drag for uncambered sections; \"for comparisons with analytical and experimental data\" N = 8 and M = 16 give errors below 1 %. N is the chordwise count and M the spanwise count (section 3.3, line 2629: \"4 and 8 respectively\" for chordwise and spanwise). The mesh of the Table 5.2 run is not stated.",
+   "method": "Read from the OCR text of the corpus markdown (read_section). The corpus has no PDF of this thesis (get_page fails), so no cell can be checked against the page. No figure is digitised.",
+   "title": "Computational Methods for Hydrofoil Craft in Steady and Unsteady Flow (PhD thesis, TU Delft, 1999)",
+   "what": "Computed, not measured: Unvlm-nl (the non-linear unsteady lattice of the thesis), a rectangular, uncambered lifting surface of aspect ratio 6 at a submergence of one chord, steady flow (an impulsive start, run to the steady state). C_Xr = C_XG / C_XnG and C_Zr = C_ZG / C_ZnG (eq. 5.5): the force coefficients with the G^f terms (the wave part) over those without them (only 1/R and 1/R0: the negative image). The text above the table: without G^f the coefficients do not depend on the Froude number.",
+   "where": "Section 5.2 'The significance of the Green's function G^f terms', Table 5.2 and eq. (5.5); corpus markdown corpus/hydrodynamics/free-surface/walree1999/walree1999.md lines 3900 to 3913 (marine-alexandria). Table 5.3 and eq. (5.6): lines 3917 to 3933."
+  },
+  "version": {
+   "changed": [
+    "docs/validation/lift.json",
+    "docs/validation/lift.md",
+    "scripts/validate_lift.py",
+    "tests/data/crafts/wadlin_ar10.py",
+    "tests/validation/test_lift_record.py"
+   ],
+   "commit": "5ca56b9",
+   "date": "2026-12-09 10:07",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12703 MiB",
+   "load_average": [
+    2.673828125,
+    3.2548828125,
+    2.1123046875
+   ],
+   "new": [
+    "scripts/validate_free_surface.py",
+    "tests/validation/test_free_surface_record.py"
+   ]
+  },
+  "wall_s": 16.127321159,
+  "worst_c_zr_error": 0.0331791763746
+ }
+}

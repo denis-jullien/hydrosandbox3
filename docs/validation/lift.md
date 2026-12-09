@@ -219,67 +219,67 @@ At 28.6 deg: stabiliser `Fz` -124.17 N with factors, -121.93 N with coupled. The
 
 ## C10. wadlin1955: the foil of aspect ratio 10 (recorded, no band)
 
-The run: commit 3eeab2b with the changes of the commit of this record (docs/validation/lift.json, scripts/validate_lift.py, tests/validation/data/grumman1965_64a309_flap.json, tests/validation/test_lift_record.py), 2026-12-08 15:25, GPU NVIDIA GeForce RTX 5060 Ti, 12250 MiB, load average 0.11.
+The run: commit 5ca56b9 with the changes of the commit of this record (scripts/validate_lift.py, tests/data/crafts/wadlin_ar10.py, tests/validation/test_lift_record.py, scripts/validate_free_surface.py, tests/validation/test_free_surface_record.py), 2026-12-09 10:00, GPU NVIDIA GeForce RTX 5060 Ti, 12703 MiB, load average 0.54.
 
 Command: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run python scripts/validate_lift.py --store <kept tables> --parts c10`. The craft is `tests/data/crafts/wadlin_ar10.py`: rectangular, aspect ratio 10, chord 0.2032 m, NACA 64A412 from Table I of `wadlin1955`, no twist, no strut. The data are in `tests/validation/data/wadlin1955_ar10.json`: each point is read again from the figure image of the corpus (the data file gives the calibration of each figure, the pixels and the scatter). The section table is made by `scripts/make_tables.py` for 5 to 40 fps (key `f412f34aebc96bc5`, digest `bd92f13551bb306a`, Reynolds axis 1.31e+05 to 2.1e+06, scripts/make_tables.py, neuralfoil 0.3.3 xlarge, aerosandbox 4.2.10; store `~/claude-scratch/2026-12-07/step-time/kept`). The jobs file is the job of `hs.tables_needed(craft, solve)` with the speed range 5 to 40 fps (`write_jobs`); the command of the table: `systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 pixi run -e tables make-tables <jobs file>`.
 
 The cases: captive, reference engine, the water of tank no. 1 at 44 F (density 1013.2 kg/m3, viscosity 1.607e-06 m2/s), so each speed has the Reynolds number of its square in Fig. 10. The mesh is 6 rings along the chord and 40 strips at each speed (the time step of each speed gives one ring chord of travel). `CL` is the force of the craft normal to the flow over `q S`, S the plan area. The slope (per deg) and the zero-lift angle (deg) are the least-squares line of `CL` at incidence -3 to 4 deg in steps of 1 deg (no source for this window: `wadlin1955` reads its lines of Fig. 7). Runs: `lattice` (no correction), `factors` (part A) and `coupled` (part A then B), each with the `tripped` and the `free` transition of the table. The model of the report was polished stainless steel (no trip).
 
-Which values are measured: the Fig. 10 and Fig. 7(b) values are measured in the tank by `wadlin1955` and read from its figures here; the run values come from the solver in this run. The free-surface value is estimated (below).
+Which values are measured: the Fig. 10 and Fig. 7(b) values are measured in the tank by `wadlin1955` and read from its figures here; the run values come from the solver in this run, with the free surface (below).
 
 **Slope per deg against the Reynolds number**
 
 | Speed (fps) | Re (1e6) | lattice | factors tripped | factors free | coupled tripped | coupled free | Fig. 10, tank no. 1 |
 |---|---|---|---|---|---|---|---|
-| 5 | 0.193 | 0.0843 | 0.0801 | 0.0883 | 0.0802 | 0.0882 | 0.0790 |
-| 7 | 0.270 | 0.0843 | 0.0810 | 0.0847 | 0.0811 | 0.0847 | 0.0790 |
-| 9 | 0.347 | 0.0843 | 0.0816 | 0.0841 | 0.0817 | 0.0842 | 0.0784 |
-| 11 | 0.424 | 0.0843 | 0.0821 | 0.0842 | 0.0822 | 0.0845 | 0.0780 |
-| 13 | 0.501 | 0.0843 | 0.0824 | 0.0843 | 0.0825 | 0.0846 | 0.0795 |
-| 15 | 0.578 | 0.0843 | 0.0827 | 0.0844 | 0.0828 | 0.0847 | 0.0799 |
-| 17 | 0.655 | 0.0843 | 0.0829 | 0.0845 | 0.0830 | 0.0849 | 0.0803 |
-| 20 | 0.771 | 0.0843 | 0.0832 | 0.0846 | 0.0833 | 0.0850 | 0.0816 |
-| 25 | 0.963 | 0.0843 | 0.0836 | 0.0848 | 0.0837 | 0.0853 | 0.0824 |
-| 30 | 1.156 | 0.0843 | 0.0839 | 0.0850 | 0.0839 | 0.0855 | 0.0830 |
-| 35 | 1.349 | 0.0843 | 0.0841 | 0.0852 | 0.0842 | 0.0857 | 0.0823 |
-| 40 | 1.541 | 0.0843 | 0.0843 | 0.0852 | 0.0844 | 0.0857 | - |
+| 5 | 0.193 | 0.0808 | 0.0768 | 0.0846 | 0.0769 | 0.0843 | 0.0790 |
+| 7 | 0.270 | 0.0808 | 0.0776 | 0.0812 | 0.0778 | 0.0808 | 0.0790 |
+| 9 | 0.347 | 0.0808 | 0.0782 | 0.0806 | 0.0784 | 0.0805 | 0.0784 |
+| 11 | 0.424 | 0.0808 | 0.0787 | 0.0807 | 0.0788 | 0.0809 | 0.0780 |
+| 13 | 0.501 | 0.0808 | 0.0790 | 0.0808 | 0.0792 | 0.0811 | 0.0795 |
+| 15 | 0.578 | 0.0807 | 0.0792 | 0.0808 | 0.0793 | 0.0812 | 0.0799 |
+| 17 | 0.655 | 0.0807 | 0.0794 | 0.0809 | 0.0796 | 0.0813 | 0.0803 |
+| 20 | 0.771 | 0.0809 | 0.0798 | 0.0811 | 0.0800 | 0.0816 | 0.0816 |
+| 25 | 0.963 | 0.0811 | 0.0805 | 0.0816 | 0.0806 | 0.0821 | 0.0824 |
+| 30 | 1.156 | 0.0813 | 0.0809 | 0.0820 | 0.0810 | 0.0825 | 0.0830 |
+| 35 | 1.349 | 0.0815 | 0.0813 | 0.0823 | 0.0814 | 0.0828 | 0.0823 |
+| 40 | 1.541 | 0.0816 | 0.0816 | 0.0824 | 0.0817 | 0.0829 | - |
 
 **Zero-lift angle (deg) against the Reynolds number**
 
 | Speed (fps) | Re (1e6) | lattice | factors tripped | factors free | coupled tripped | coupled free | Fig. 10, tank no. 1 |
 |---|---|---|---|---|---|---|---|
-| 5 | 0.193 | -3.23 | -2.94 | -3.01 | -2.94 | -2.99 | -3.19 |
-| 7 | 0.270 | -3.23 | -2.96 | -3.27 | -2.97 | -3.24 | -3.25 |
-| 9 | 0.347 | -3.23 | -2.97 | -3.33 | -2.98 | -3.29 | -3.26 |
-| 11 | 0.424 | -3.23 | -2.98 | -3.33 | -2.99 | -3.29 | -3.31 |
-| 13 | 0.501 | -3.23 | -2.99 | -3.33 | -3.00 | -3.30 | - |
-| 15 | 0.578 | -3.23 | -3.00 | -3.33 | -3.01 | -3.30 | -3.42 |
-| 17 | 0.655 | -3.23 | -3.01 | -3.33 | -3.01 | -3.30 | -3.42 |
-| 20 | 0.771 | -3.23 | -3.02 | -3.33 | -3.02 | -3.30 | -3.33 |
-| 25 | 0.963 | -3.23 | -3.03 | -3.33 | -3.03 | -3.30 | -3.34 |
-| 30 | 1.156 | -3.23 | -3.04 | -3.32 | -3.04 | -3.30 | -3.33 |
-| 35 | 1.349 | -3.23 | -3.05 | -3.32 | -3.05 | -3.30 | -3.32 |
-| 40 | 1.541 | -3.23 | -3.06 | -3.32 | -3.06 | -3.30 | - |
+| 5 | 0.193 | -3.24 | -2.94 | -3.01 | -2.94 | -3.00 | -3.19 |
+| 7 | 0.270 | -3.24 | -2.96 | -3.27 | -2.97 | -3.25 | -3.25 |
+| 9 | 0.347 | -3.24 | -2.97 | -3.33 | -2.98 | -3.30 | -3.26 |
+| 11 | 0.424 | -3.24 | -2.98 | -3.33 | -2.99 | -3.30 | -3.31 |
+| 13 | 0.501 | -3.24 | -2.99 | -3.33 | -3.00 | -3.30 | - |
+| 15 | 0.578 | -3.24 | -3.00 | -3.33 | -3.01 | -3.31 | -3.42 |
+| 17 | 0.655 | -3.24 | -3.01 | -3.34 | -3.02 | -3.31 | -3.42 |
+| 20 | 0.771 | -3.24 | -3.03 | -3.34 | -3.03 | -3.31 | -3.33 |
+| 25 | 0.963 | -3.25 | -3.04 | -3.34 | -3.04 | -3.31 | -3.34 |
+| 30 | 1.156 | -3.25 | -3.05 | -3.34 | -3.05 | -3.31 | -3.33 |
+| 35 | 1.349 | -3.25 | -3.06 | -3.33 | -3.06 | -3.31 | -3.32 |
+| 40 | 1.541 | -3.25 | -3.07 | -3.33 | -3.07 | -3.31 | - |
 
 Fig. 10 column: the square of tank no. 1 at the same speed (the same Reynolds number), "-" where the square cannot be read (the zero-lift panel) or was not tested.
 
 **Each run against all the digitised points at 3.84 chords (both tanks)**
 
-| Run | Slope: run - Fig. 10, mean (smallest to largest) | Slope x 0.9704 - Fig. 10 | Zero-lift angle: run - Fig. 10 (deg) | Fig. 7(b) cells inside the band | Fig. 7(b) farthest below / above |
-|---|---|---|---|---|---|
-| lattice | 0.0031 (0.0001 to 0.0063) | 0.0006 (-0.0024 to 0.0038) | 0.05 (-0.10 to 0.19) | 12 of 48 | 0.000 / 0.012 |
-| factors tripped | 0.0014 (-0.0007 to 0.0041) | -0.0010 (-0.0032 to 0.0017) | 0.29 (0.08 to 0.43) | 25 of 48 | -0.017 / 0.000 |
-| factors free | 0.0037 (0.0005 to 0.0093) | 0.0012 (-0.0020 to 0.0067) | 0.00 (-0.18 to 0.18) | 2 of 48 | -0.011 / 0.025 |
-| coupled tripped | 0.0015 (-0.0006 to 0.0042) | -0.0009 (-0.0031 to 0.0018) | 0.29 (0.08 to 0.42) | 27 of 48 | -0.018 / 0.000 |
-| coupled free | 0.0040 (0.0010 to 0.0093) | 0.0015 (-0.0015 to 0.0066) | 0.03 (-0.16 to 0.20) | 5 of 48 | -0.008 / 0.029 |
+| Run | Slope: run - Fig. 10, mean (smallest to largest) | Zero-lift angle: run - Fig. 10 (deg) | Fig. 7(b) cells inside the band | Fig. 7(b) farthest below / above |
+|---|---|---|---|---|
+| lattice | -0.0003 (-0.0032 to 0.0029) | 0.05 (-0.11 to 0.18) | 48 of 48 | 0.000 / 0.000 |
+| factors tripped | -0.0019 (-0.0039 to 0.0007) | 0.29 (0.07 to 0.42) | 10 of 48 | -0.033 / 0.000 |
+| factors free | 0.0003 (-0.0027 to 0.0057) | -0.00 (-0.20 to 0.18) | 14 of 48 | -0.011 / 0.006 |
+| coupled tripped | -0.0017 (-0.0038 to 0.0009) | 0.28 (0.07 to 0.42) | 11 of 48 | -0.033 / 0.000 |
+| coupled free | 0.0005 (-0.0022 to 0.0054) | 0.02 (-0.17 to 0.19) | 14 of 48 | -0.008 / 0.008 |
 
 The run is read at the Reynolds number of each point, linearly in `log10 Re`, and held at the end speed outside the speeds of the run (Re 1.68e+05, 1.79e+05, 1.86e+05). Fig. 10 has 27 slope points and 19 zero-lift points at 3.84 chords. The measured points: slope 0.0780 to 0.0842 per deg, zero-lift angle -3.14 to -3.42 deg; the reading uncertainty is 0.0003 per deg and 0.05 deg (the data file gives the scatter). Fig. 7(b): the record keeps the band of the faired lines of the lift panel, 0.011 to 0.032 in `CL` wide, and counts the cells (the 6 speeds of the lift panel x the 8 incidences) inside it; the distance outside is in `CL`.
 
-Free surface (estimated): the solver has no free surface (stage 5). `wadlin1955` eq. (9), only the free surface, at depth 3.84 chords and A = 10 gives `a2/a1` = 0.9704: the slope at 3.84 chords is 3.0 % below the slope in deep water (check: Fig. 14(a) (A = 10, c = 0.667 ft), report page 15: the line of tank no. 1 reads about 0.96 to 0.97 at 3.84 chords). The third column of the table above multiplies the run slope by this ratio. The report gives no estimate of the effect on the zero-lift angle. The effect is stated, not removed from the result.
+Free surface (stage 5): each run has the wave part (`free_surface="wave"`, wave table key `0a074182ca532ce6`) with the quarter-chord point 3.84 chords under calm water at each incidence (the incidence is the pitch of the pose, decision D3). This replaces the estimate of wadlin1955 eq. (9), a2/a1 0.9704, of the record before stage 5. The tank bottom is not in the model (deep water).
 
-Mesh check of the lattice slope at 20 fps: 6 rings x 40 strips: 0.08429 per deg, -3.235 deg; 6 rings x 80 strips: 0.08433 per deg, -3.236 deg; 10 rings x 40 strips: 0.08431 per deg, -3.193 deg (the first is the mesh of the runs; the slopes differ from it by 0.05 % at most). Largest residual of part B: 0.00012. Health lines of the runs: none.
+Mesh check of the lattice slope at 20 fps: 6 rings x 40 strips: 0.08086 per deg, -3.244 deg; 6 rings x 80 strips: 0.08089 per deg, -3.245 deg; 10 rings x 40 strips: 0.08087 per deg, -3.203 deg (the first is the mesh of the runs; the slopes differ from it by 0.05 % at most). Largest residual of part B: 8.8e-05. Health lines of the runs: "wave part: the horizontal speed is below wave_min_speed_ms=4.14749 m/s; k0 uses that speed (plan ruling P4)".
 
-Build notes of the runs (the notes of the section table at the build, at each speed of the runs named; not in the health lines above): "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable" (factors free, coupled free); "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable" (lattice, factors tripped, coupled tripped); "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value" (factors free, coupled free); "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value" (lattice, factors tripped, coupled tripped); "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables" (factors free, coupled free); "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables" (lattice, factors tripped, coupled tripped). The lowest confidence of the table at each Reynolds node, incidence -4 to 4 deg: tripped 0.93 at Re 1.31e+05, 0.93 at Re 1.95e+05, 0.92 at Re 2.89e+05, 0.92 at Re 4.3e+05, 0.91 at Re 6.39e+05, 0.91 at Re 9.5e+05, 0.90 at Re 1.41e+06, 0.90 at Re 2.1e+06 (lowest at Re 2.1e+06); free 0.95 at Re 1.31e+05, 0.94 at Re 1.95e+05, 0.95 at Re 2.89e+05, 0.95 at Re 4.3e+05, 0.96 at Re 6.39e+05, 0.95 at Re 9.5e+05, 0.95 at Re 1.41e+06, 0.95 at Re 2.1e+06 (lowest at Re 1.95e+05). The two lowest speeds (5 and 7 fps) of each run: lattice: slope 0.0843 and 0.0843, zero-lift angle -3.23 and -3.23 deg; factors tripped: slope 0.0801 and 0.0810, zero-lift angle -2.94 and -2.96 deg; factors free: slope 0.0883 and 0.0847, zero-lift angle -3.01 and -3.27 deg; coupled tripped: slope 0.0802 and 0.0811, zero-lift angle -2.94 and -2.97 deg; coupled free: slope 0.0882 and 0.0847, zero-lift angle -2.99 and -3.24 deg.
+Build notes of the runs (the notes of the section table at the build, at each speed of the runs named; not in the health lines above): "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the free setting is 0.14 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable" (factors free, coupled free); "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the confidence of the tripped setting is 0.335 at flap 0.0 deg, Re 2.89e+05, below 0.5; the section drag there is not reliable" (lattice, factors tripped, coupled tripped); "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 1 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value" (factors free, coupled free); "viscous: part 'hydrofoil', section 'NACA 64A412 (wadlin1955 Table I)' (a72b43f202ce045a): the incidence sweep is open low in 3 of 8 cells; it does not reach the stall on that side and the drag outside it is the end value" (lattice, factors tripped, coupled tripped); "viscous: the free setting, viscosity 1.60722e-06 m2/s, 1 tables" (factors free, coupled free); "viscous: the tripped setting, viscosity 1.60722e-06 m2/s, 1 tables" (lattice, factors tripped, coupled tripped). The lowest confidence of the table at each Reynolds node, incidence -4 to 4 deg: tripped 0.93 at Re 1.31e+05, 0.93 at Re 1.95e+05, 0.92 at Re 2.89e+05, 0.92 at Re 4.3e+05, 0.91 at Re 6.39e+05, 0.91 at Re 9.5e+05, 0.90 at Re 1.41e+06, 0.90 at Re 2.1e+06 (lowest at Re 2.1e+06); free 0.95 at Re 1.31e+05, 0.94 at Re 1.95e+05, 0.95 at Re 2.89e+05, 0.95 at Re 4.3e+05, 0.96 at Re 6.39e+05, 0.95 at Re 9.5e+05, 0.95 at Re 1.41e+06, 0.95 at Re 2.1e+06 (lowest at Re 1.95e+05). The two lowest speeds (5 and 7 fps) of each run: lattice: slope 0.0808 and 0.0808, zero-lift angle -3.24 and -3.24 deg; factors tripped: slope 0.0768 and 0.0776, zero-lift angle -2.94 and -2.96 deg; factors free: slope 0.0846 and 0.0812, zero-lift angle -3.01 and -3.27 deg; coupled tripped: slope 0.0769 and 0.0778, zero-lift angle -2.94 and -2.97 deg; coupled free: slope 0.0843 and 0.0808, zero-lift angle -3.00 and -3.25 deg.
 
 ## C11. grumman1965: the section NACA 64A309 with a 25 % flap (recorded, no band)
 
