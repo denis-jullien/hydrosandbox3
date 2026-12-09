@@ -8250,10 +8250,11 @@ a step with no source. Commit 16a8b83.
   longitudinal (surge, height, pitch) root. Task 2 (coarse test table, `tables=None`, Warp):
   +1.17 1/s with the height state, +0.52 1/s with no height state (time to double 0.59 s). The
   record B1 (full table, the kept drag tables of the craft file, Warp): +1.15 1/s with the
-  height state, +0.65 1/s with no height state (19.39). The reviewer's explanation: the height
-  stiffness J[Fz, h] = +85.2 N/m acts about 0.56 m aft of the CG (the CG at x 0.794 m from the
-  body origin), so a rise pitches the nose up, and the nose-up pitch makes the rise grow. The
-  heave-height loop alone is stable. This is a model result, not tuned; the controller must
+  height state (its roll-rate and roll-angle shares are below 1e-6, so it is not lateral),
+  +0.65 1/s with no height state (19.39). The reviewer's explanation, from the Jacobian of
+  task 2 (coarse table, `tables=None`): the height stiffness J[Fz, h] = +85.2 N/m acts about
+  0.56 m aft of the CG (the CG at x 0.794 m from the body origin), so a rise pitches the nose
+  up, and the nose-up pitch makes the rise grow. The heave-height loop alone is stable. This is a model result, not tuned; the controller must
   hold it, as the stage 3 pole of 19.38 item 9. The coarse boat with `"image"` at 0.30 m has
   +0.09 1/s (record of the test `test_height_state_gives_nine_finite_eigenvalues`).
 
@@ -8278,9 +8279,8 @@ a step with no source. Commit 16a8b83.
   15 fps stay), M3, M4 (58 rows), W4 (part 1 PASS: wave 2.66e-3 against 3.69e-3), B1 roll
   poles, B2, B3 (captive dFz/dh with "wave" 86.58 -> 86.56 N/m). S2 largest residual 7.4e-7 and
   7.0e-7 (were 7.3e-7, 6.7e-7).
-- B2: the MiniPOC trim at 3 m/s with "wave" still runs away (rake -50.8 rad); with the new P4
-  speed of 2.0 m/s k0 is no longer clamped at 3 m/s, so the cause of 19.39 item 10 (a pinned
-  height of 0.15 m) stands.
+- B2: the MiniPOC trim at 3 m/s with "wave" still runs away (rake -50.8 rad); the cause of
+  19.39 item 10 (a pinned height of 0.15 m) stands.
 - The health line of `NO_HEIGHT_STATE` is gone from B1.
 - The strict expected failures of the record are four, as in 19.39: S1, W5 at `Fn_c` 1.6, M1
   at 15 fps (two points).
@@ -8310,12 +8310,15 @@ reference_slow"`) gives 116 passed. Reference boat trim at 6 m/s (reference engi
 trim: pitch -3.6185 deg (no change at 5 digits), rake 3.3471 -> 3.3469 deg.
 
 **S1.** The gate stays 4 ms on `"wave"` with lift factors, and it stays MISSED (the strict
-expected failure of the record). The step time that the kernel work must recover from is now
-4.256 ms (D-a, interleaved), not 4.247 ms: this is a start value for the recovery, not a new
-gate. The record of task 4 (one run per setting, not interleaved, with the 626 MB table on the
-device) gives none 2.538, image 3.937, wave 4.279, wave with coupled lift 5.367 ms (were 2.528,
-3.932, 4.247, 5.348); the difference of +0.032 ms on "wave" is not split between the larger
-table and the spread of one run.
+expected failure of the record). The S1 recovery target is now 4.256 ms (gate 4 ms kept): the
+step time of D-a (interleaved), not 4.247 ms. It is the start value that the kernel work must
+recover from, not a new gate. The table of D-b adds time to a normal `"wave"` step: an
+interleaved A/B of task 4 (3 pairs, MiniPOC 6 m/s, 0.15 m, factors, the same tree, only
+`wave_table.DEFAULT_FILE` changed) gives 4.251, 4.252, 4.262 ms (mean 4.255) with the old
+254 MB table (key 0a074182ca53) and 4.262, 4.279, 4.282 ms (mean 4.274) with the 626 MB table:
++0.019 ms. So with the table of D-b the step to recover from is 4.274 ms (target 4.256 ms
+plus the table). The record of task 4 (one run per setting, not interleaved) gives none 2.538,
+image 3.937, wave 4.279, wave with coupled lift 5.367 ms (were 2.528, 3.932, 4.247, 5.348).
 
 **Waits for Denis.**
 
@@ -8327,10 +8330,13 @@ table and the spread of one run.
    miss, or set an incidence with a source.
 3. Kernel joining (the S1 work): must a joined kernel give the same bits as the separate
    kernels, or results inside a band (and which band)? He has not answered.
-4. The new stated limits of the table: the segment record (worst 2.27e-2) and the near-track
+4. The time of the D-b table: +0.019 ms on a normal `"wave"` step (4.255 -> 4.274 ms,
+   interleaved A/B above; the global constraints ask for a report of any added step time).
+   Accept it into the recovery work, or ask for a cause (the larger table on the device).
+5. The new stated limits of the table: the segment record (worst 2.27e-2) and the near-track
    corner (worst 1.39e-2), both inside `SHALLOW_PART`.
-5. M3 (the Moth, `day2019`): the separate look of item 11.
-6. The items of 19.39 that this section accepts as stated limits stay as written there.
+6. M3 (the Moth, `day2019`): the separate look of item 11.
+7. The items of 19.39 that this section accepts as stated limits stay as written there.
 
-**Next.** The per-kernel split of the step time (where the 4.256 ms go), then kernel joining
+**Next.** The per-kernel split of the step time (where the 4.274 ms go), then kernel joining
 against the target of 4 ms on `"wave"`; then stage 4 (beams).
