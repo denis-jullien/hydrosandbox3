@@ -19,6 +19,12 @@ The own segments of a load point (ruling P9): at the segment middles against the
 `launch_induced` gets `DeviceLayout.seg_own_ring` and `seg_own_side`, and the two ring segments
 on which a middle lies give nothing, by their index.
 
+The negative image of the calm-water plane (free-surface design 5.2, `surface`): with `image`
+(the four values of the pose, `StepInputs.surface`) `launch_induced` and `launch_wake_induced`
+run their sum on the mirror points that the caller gives, and the last launch adds `-M` times
+the sum into `out` (`_surface_kernels.image_total`) in place of a write. So the call after the
+sum of the real sources at the real points gives `out` the real sources and their image.
+
 `CUTOFF_SINE` (6.6e-5) is the fp32 guard of decision 8; its docstring in `_velocity_kernels`
 gives the measurement that sets it.
 """
@@ -30,6 +36,7 @@ from typing import TYPE_CHECKING, Any
 
 import warp as wp
 
+from hydrosandbox.solver.device._surface_kernels import image_total
 from hydrosandbox.solver.device._velocity_kernels import (
     induced_chunks,
     induced_total,
@@ -99,7 +106,7 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
                    count: int, out: wp.array, partial: wp.array, device: Any,
                    own_ring: wp.array | None = None, own_side: wp.array | None = None,
                    active_index: wp.array | None = None,
-                   active_count: wp.array | None = None) -> None:
+                   active_count: wp.array | None = None, image: wp.array | None = None) -> None:
     """The twin of `kernels.induced_velocity` into `out` (P,) vec3: the velocity at `points`
     (P,) vec3 of the rings 0 to `count - 1` of `corners` (Q, 4) vec3 with the circulation
     `gamma` (Q,) fp32.
@@ -126,7 +133,11 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
     2026-12-07-step-time): the points `active_index[0]` to `active_index[active_count[0] - 1]`.
     The launch sizes stay those of P points; the threads past the count stop. The value of `out`
     at a point that is not in the list is not written. At a point of the list the sum has the
-    bits of the sum with no list (each point; the kernels then get NULL arrays)."""
+    bits of the sum with no list (each point; the kernels then get NULL arrays).
+
+    `image` (4,) fp32 or None: with the pose of the step (`StepInputs.surface`), `points` are
+    mirror points and the sum is added to `out` as `-M` times the sum (the image, module
+    docstring); give no own segments then (`reference.loads`: a mirror point has none)."""
     size = points.shape[0]
     if not 0 <= count <= corners.shape[0]:
         raise ValueError(f"launch_induced: count {count} is not in 0 to {corners.shape[0]}")
@@ -149,18 +160,34 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
             raise ValueError(f"launch_induced: {name} has the shape {array.shape}, not "
                              f"{(size, 2)}")
     chunk = max(1, -(-count // CHUNKS))
+    if image is not None and own_ring is not None:
+        raise ValueError("launch_induced: a mirror point has no own segments; give image or "
+                         "own_ring, not both")
     wp.launch(induced_chunks, dim=(size, CHUNKS), device=device,
               inputs=[points, point_part, point_core, own_ring, own_side, active_index,
                       active_count, corners, gamma, core, ring_part, count, chunk],
               outputs=[partial])
-    wp.launch(induced_total, dim=size, device=device,
-              inputs=[partial, active_index, active_count], outputs=[out])
+    _launch_total(partial, active_index, active_count, image, out, device)
+
+
+def _launch_total(partial: wp.array, active_index: wp.array | None,
+                  active_count: wp.array | None, image: wp.array | None, out: wp.array,
+                  device: Any) -> None:
+    """The last launch of a sum: the total of the partial sums into `out` (`induced_total`), or
+    with `image` its image added to `out` (`image_total`)."""
+    if image is None:
+        wp.launch(induced_total, dim=out.shape[0], device=device,
+                  inputs=[partial, active_index, active_count], outputs=[out])
+    else:
+        wp.launch(image_total, dim=out.shape[0], device=device,
+                  inputs=[partial, active_index, active_count, image], outputs=[out])
 
 
 def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
                         wake: WakeBuffer, core: wp.array, segs: WakeSegments, out: wp.array,
                         partial: wp.array, device: Any, active_index: wp.array | None = None,
-                        active_count: wp.array | None = None) -> None:
+                        active_count: wp.array | None = None, image: wp.array | None = None
+                        ) -> None:
     """The velocity at `points` (P,) vec3 of all K * S rings of `wake`, into `out` (P,) vec3,
     by segment (`segments.WakeSegments` `segs`, made for the rows and strips of `wake`): the
     sum of `launch_induced` over the wake rings, with each shared line one time.
@@ -190,7 +217,11 @@ def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.a
     all M segments, so each sum keeps its order and its bits. `wake_lines` stops there too: the
     flags after it are never read. The segment count M is a Python int of the build (no launch
     argument reads a device value). `segs.pair` is written by each launch: one launch at a time
-    for one table."""
+    for one table.
+
+    `image` (4,) fp32 or None: as `launch_induced` (the sum on mirror points, added as `-M`
+    times the sum). The flags of `wake_lines` read only the corners, the radii and the parts of
+    the rings, not the points, so they are the same for the mirror points."""
     site = "launch_wake_induced"
     size = points.shape[0]
     if segs.capacity != wake.capacity or segs.strips != wake.strips:
@@ -220,5 +251,4 @@ def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.a
                       wake.gamma, core, wake.part, segs.ring_a, segs.side_a, segs.pair,
                       segs.row_end, wake.live, count, chunk],
               outputs=[partial])
-    wp.launch(induced_total, dim=size, device=device,
-              inputs=[partial, active_index, active_count], outputs=[out])
+    _launch_total(partial, active_index, active_count, image, out, device)

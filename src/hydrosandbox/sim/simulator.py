@@ -416,24 +416,14 @@ WAVE_NOT_BUILT = 'free_surface="wave" is not built yet (stage 5 plan task 10)'
 """The refusal text of a build with `free_surface="wave"` on any engine (stage 5 plan, tasks 1
 to 9: the wave part comes with task 10)."""
 
-WARP_IMAGE_NOT_BUILT = (
-    'free_surface="{value}" on the warp engine is not built yet (stage 5 plan task 4)')
-"""The refusal text of a build with `free_surface` not `"none"` on the engine `"warp"` (stage 5
-plan, tasks 1 to 3: the image on the GPU comes with task 4)."""
-
-
 def refuse_free_surface(solve: Solve) -> None:
     """Refuse at build (`InvalidDefinition`, owner `build`, with the field `free_surface`) a
-    free surface that is not built yet: `"wave"` on each engine (`WAVE_NOT_BUILT`), and a value
-    that is not `"none"` on the engine `"warp"` (`WARP_IMAGE_NOT_BUILT`). A build refuses before
-    it makes an engine, so no step meets the refusal."""
+    free surface that is not built yet: `"wave"` on each engine (`WAVE_NOT_BUILT`). A build
+    refuses before it makes an engine, so no step meets the refusal."""
     value = solve.free_surface
     if value == "wave":
         raise refused("build", WAVE_NOT_BUILT, solve.declared_at, field="free_surface",
                       value=value)
-    if value != "none" and solve.engine == "warp":
-        raise refused("build", WARP_IMAGE_NOT_BUILT.format(value=value), solve.declared_at,
-                      field="free_surface", value=value, engine=solve.engine)
 
 
 def captive_solve(

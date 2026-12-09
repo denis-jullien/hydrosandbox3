@@ -51,6 +51,18 @@ the launches of one march step in one graph, in the order of `step.step`:
     `high`, the flag `past` (S, each) and the residual; `lift.coupling_values`), and `D` into the
     state (with no fault).
 
+The negative image of the calm-water plane (free-surface design 5.1, 5.2, 5.7 and 7; only with
+`FlowSettings.free_surface` not `"none"`): `start` and `captive` take the pose of the step
+(`solver.surface.Pose`) and write it into the pinned inputs (`StepInputs.surface`). The graph
+then has `surface.launch_mirror` after 1, the image of the bound rings after 4
+(`surface.launch_image_matrix`) and of the patch columns, and the image in each sum of 5, 8 and
+10 (`surface` module docstring); 10 moves the free nodes with the rule of design 5.7 and puts
+their count into the packed output (`surface.launch_put_count`), and `finish` gives the line
+`solver.surface.WAKE_ON_PLANE`. With `"none"` the graph has none of these launches. The cut at
+the plane is not built here yet (stage 5 plan task 5): `start` and `captive` refuse a pose at
+which a ring corner is at depth 0 or less (`surface.check_wet`). The preconditioners stay those
+of unbounded water until task 5.
+
 The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
 A step has two halves (lever H1 of design 2026-12-07-step-time). `DeviceEngine.start` writes
@@ -87,7 +99,8 @@ them (as `ReferenceEngine.captive`).
 
 The health texts of a step, in this order: `NO_FORWARD_MOTION`, the "no wake" text of
 `march_wake` (one time for a state), `WAKE_FULL_LINE`, `PATCH_SIGN_LINE`, `RESIDUAL_LINE`, the
-line of part B (`lift_tables.coupling_line`, above `COUPLING_BAND`), a fault text last. The
+line of part B (`lift_tables.coupling_line`, above `COUPLING_BAND`), `WAKE_ON_PLANE` (a step
+with no fault), a fault text last. The
 texts of the reference that are not constants there (the "no wake" and the fault texts) are made
 here with the same words; the tests compare them with the reference.
 """
@@ -168,6 +181,16 @@ from hydrosandbox.solver.device.lift import (
 from hydrosandbox.solver.device.loads import launch_flap_moments, launch_loads, step_loads
 from hydrosandbox.solver.device.segments import wake_segments
 from hydrosandbox.solver.device.solve import group_inverse, launch_solve, make_solver
+from hydrosandbox.solver.device.surface import (
+    SurfaceArrays,
+    check_wet,
+    launch_image_matrix,
+    launch_mirror,
+    launch_put_count,
+    rest_corners,
+    surface_arrays,
+    surface_values,
+)
 from hydrosandbox.solver.device.velocity import launch_matrix
 from hydrosandbox.solver.device.wake import (
     WakeBuffer,
@@ -181,6 +204,7 @@ from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripStall, coupling_line
 from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION, FlowSettings
+from hydrosandbox.solver.surface import WAKE_ON_PLANE, Pose
 
 RESIDUAL_LINE = "solve residual {value:.1e} above 1e-05"
 """The health line of a step whose relative residual is above `RESIDUAL_BAND` (decision 5), or
@@ -217,13 +241,16 @@ def step_health(
     residual: float,
     fault: int,
     lift_residual: float = 0.0,
+    on_plane: int = 0,
 ) -> tuple[str, ...]:
     """The health texts of one device step, with no step number, in the order of the module
     docstring. `forward`: `nu[0] > 0`. `no_wake`: the cut left no row (`WakeBuffer.flags[1]`);
     its text comes when the state has not said it (`no_wake_said`). `wake_full`, `sign_flag`:
     the flags of decisions 6 and 7. A `residual` that is not `<= RESIDUAL_BAND` (also NaN)
     gives `RESIDUAL_LINE`. A `lift_residual` of part B above `COUPLING_BAND` gives
-    `coupling_line` (0.0 with no part B). `fault`: the flag of `FAULTS` (0: none)."""
+    `coupling_line` (0.0 with no part B). `on_plane`: the count of the free wake nodes put on
+    the calm-water plane (design 5.7); above 0 it gives `WAKE_ON_PLANE` in a step with no fault,
+    as `reference.step.step`. `fault`: the flag of `FAULTS` (0: none)."""
     lines: list[str] = []
     if not forward:
         lines.append(NO_FORWARD_MOTION)
@@ -237,6 +264,8 @@ def step_health(
         lines.append(RESIDUAL_LINE.format(value=residual))
     if lift_residual > COUPLING_BAND:
         lines.append(coupling_line(lift_residual))
+    if on_plane > 0 and not fault:
+        lines.append(WAKE_ON_PLANE.format(count=on_plane))
     if fault:
         lines.append(FAULT_LINE.format(what=FAULTS[fault - 1]))
     return tuple(lines)
@@ -511,7 +540,8 @@ class DeviceEngine:
     `settings.lift` not None, the lift tables of `lift.lift_tables` in `_lift` and the arrays
     of `lift.ring_lift_arrays` in `_ring_lift`; else `_lift` is None and `_ring_lift` is
     `lift.no_lift`; with part B, `StripLift.mode` `"coupled"`, also the arrays of
-    `lift.coupling_arrays` in `_coupling`, else None),
+    `lift.coupling_arrays` in `_coupling`, else None; with `settings.free_surface` not
+    `"none"`, the arrays of the image `surface.surface_arrays` in `_surface`, else None),
     and the graph of one step; for a captive case, the arrays of `captive.captive_arrays` (the
     solver with the steady inverse of a straight wake of `straight_wake_m`:
     `STRAIGHT_WAKE_SPANS` times `largest_span_m` in `Simulator.captive`) and three more graphs.
@@ -547,6 +577,13 @@ class DeviceEngine:
         self._free: FreeWake | None = None
         if settings.free_wake_m is not None:
             self._free = free_wake(layout, dl, self.capacity, device)
+        # The arrays of the image of the calm-water plane (free-surface design 7): none with
+        # `free_surface` "none".
+        self._surface: SurfaceArrays | None = None
+        self._rest = rest_corners(layout)
+        if settings.free_surface != "none":
+            nodes = 0 if self._free is None else self._free.nodes
+            self._surface = surface_arrays(dl, self._inputs, nodes, device)
         # The arrays of the section drag (design 19.36): none with `tables` None.
         self._drag: StepDrag | None = None
         self._wrench_values = dl.parts * 6
@@ -573,6 +610,12 @@ class DeviceEngine:
                 self._flags += coupling_values(dl)
         else:
             self._ring_lift = no_lift(dl, self._geometry, device)
+        # The count of the free nodes put on the plane (design 5.7): one value, only with the
+        # image and the free wake, before the moments of the flaps.
+        self._plane_offset: int | None = None
+        if self._surface is not None and self._free is not None:
+            self._plane_offset = self._flags
+            self._flags += 1
         self._flags += dl.flaps
         self._out = wp.zeros(self._flags + OUTPUT_VALUES, dtype=wp.float32, device=device)
         # The pinned host copy of `_out` (lever H2): the graph copies `_out` there.
@@ -715,17 +758,23 @@ class DeviceEngine:
         dl, form, device, settings = self._dl, self._form, self._device, self._settings
         inputs, geometry, patch, wake = self._inputs, self._geometry, self._patch, self._wake
         state, solver, loads = self._resident_arrays, self._solver, self._loads
+        image = self._surface
         launch_geometry(dl, inputs, geometry, device)
+        if image is not None:
+            launch_mirror(dl, geometry, image, device)
         launch_patch(dl, form, geometry, settings.wake_core, patch, device)
         launch_wake(dl, inputs, geometry, patch.lead, state.lead, state.gamma, state.wake, wake,
                     settings.wake_length_m, settings.wake_core, self._scratch, device)
         launch_matrix(dl, geometry, self._matrix, device)
         launch_patch_columns(dl, form, geometry, patch, self._matrix, device)
+        if image is not None:
+            launch_image_matrix(dl, geometry, image, self._matrix, device)
+            launch_patch_columns(dl, form, geometry, patch, self._matrix, device, image=image)
         if self._lift is not None:
             launch_lift_factors(dl, inputs, geometry, self._lift, self._ring_lift, device)
         segs = self._segments
         launch_right_side(dl, geometry, self._ring_lift, wake, segs, self._right, self._scratch,
-                          device)
+                          device, image=image)
         coupling, lift_dev = self._coupling, self._lift
         if coupling is not None:
             launch_coupling_start(dl, state.lift_incidence, self._ring_lift, coupling,
@@ -741,7 +790,7 @@ class DeviceEngine:
         wp.launch(circulation_rate, dim=dl.rings, device=device,
                   inputs=[solver.x, state.gamma, inputs.scalars], outputs=[self._rate])
         launch_loads(dl, form, geometry, wake, segs, patch, solver.x, self._rate,
-                     settings.density_kgm3, settings.wake_core, loads, device)
+                     settings.density_kgm3, settings.wake_core, loads, device, image=image)
         launch_flap_moments(dl, inputs, geometry, loads, device)
         wp.launch(find_fault, dim=1, device=device,
                   inputs=[solver.x, loads.strip_force, loads.part_wrench], outputs=[self._fault])
@@ -756,9 +805,11 @@ class DeviceEngine:
             # `free.lead`. `launch_wake` copied `patch.lead` into corners 0 and 1 of row 0, so
             # node (0, l) and lead node l have the same bits.
             launch_free(dl, form, free, inputs, geometry, patch, wake, segs, solver.x,
-                        settings.free_wake_m, settings.wake_core, device)
+                        settings.free_wake_m, settings.wake_core, device, image=image)
             launch_wake_fault(free, wake, self._fault, device)
             lead = free.lead
+            if image is not None and self._plane_offset is not None:
+                launch_put_count(image, self._out, self._plane_offset, device)
         if coupling is not None:
             launch_coupling_out(dl, coupling, self._fault, self._out, self._coupling_offset,
                                 state.lift_incidence, device)
@@ -775,9 +826,21 @@ class DeviceEngine:
                            state.wake.live, state.gamma, state.lead, state.corners,
                            state.patch])
 
+    def _surface_values(self, pose: Pose | None, owner: str) -> NDArray[np.float64] | None:
+        """The input values of `pose` with the image (`surface.surface_values`), or None with
+        `free_surface` "none" (the pose is not read). With the image and no pose, `ValueError`
+        (a fault of the code, as `reference.step.step`)."""
+        if self._surface is None:
+            return None
+        if pose is None:
+            raise ValueError(
+                f"{owner}: free_surface={self._settings.free_surface!r} needs the pose of the "
+                "step; the caller gave none (a fault of the code, not of the input)")
+        return surface_values(pose)
+
     def start(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
-              gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None
-              ) -> DevicePending:
+              gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None, *,
+              pose: Pose | None = None) -> DevicePending:
         """The first half of a march step of `state` at the time `state.steps_done * dt_s`:
         `nu` (6,), the joint and flap angles `angles` (a missing angle is 0), the gust `gust`
         with the body origin at `shift_m` (3,) in the water axes (None: at the origin). It writes
@@ -786,8 +849,14 @@ class DeviceEngine:
 
         A value of `nu` or of `angles` that is not finite writes no input and makes no launch:
         the result holds the fault, and `finish` gives it. A step that is pending (a `start`
-        with no `finish`) gives `RuntimeError`: the graph can still read the pinned inputs."""
+        with no `finish`) gives `RuntimeError`: the graph can still read the pinned inputs.
+
+        `pose`: the pose of the step against calm water (module docstring); needed with the
+        image (else `ValueError`), not read with `"none"`. A pose at which a ring corner is at
+        depth 0 or less is refused (`surface.check_wet`, `InvalidDefinition`) before the
+        launch: the state does not change."""
         self._no_pending("start")
+        surface = self._surface_values(pose, "DeviceEngine.start")
         time_s = state.steps_done * self._settings.dt_s
         values = np.asarray(nu, dtype=np.float64)
         fault = None
@@ -798,10 +867,12 @@ class DeviceEngine:
         if fault is not None:
             pending = DevicePending(state, time_s, False, {}, None, fault)
         else:
-            self._load(state)
             poses = write_inputs(self._inputs, self._layout, values, angles, state.last_angles,
                                  self._settings, time_s, state.steps_done == 0, gust=gust,
-                                 shift_m=shift_m, last_poses=state.last_poses)
+                                 shift_m=shift_m, last_poses=state.last_poses, surface=surface)
+            if pose is not None and surface is not None:
+                check_wet(self._rest, poses[0], poses[1], pose, "DeviceEngine.start")
+            self._load(state)
             if self._graph is None:
                 self._launch()
             else:
@@ -836,11 +907,12 @@ class DeviceEngine:
         fault = int(after[FAULT])
         no_wake = bool(after[NO_WAKE])
         lift_incidence, lift_residual, lift_stall = self._unpack_coupling(out)
+        on_plane = 0 if self._plane_offset is None else int(out[self._plane_offset])
         health = step_health(
             settings, self.capacity, forward=pending.forward, no_wake=no_wake,
             no_wake_said=state.no_wake_said, wake_full=bool(after[WAKE_FULL]),
             sign_flag=bool(after[SIGN_FLAG]), residual=residual, fault=fault,
-            lift_residual=lift_residual)
+            lift_residual=lift_residual, on_plane=on_plane)
         if fault:
             return DeviceStepFault(time_s, health)
         state.steps_done += 1
@@ -868,10 +940,10 @@ class DeviceEngine:
         )
 
     def step(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
-             gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None
-             ) -> DeviceStepOutput | DeviceStepFault:
-        """One march step: `finish(start(state, nu, angles, gust, shift_m))`."""
-        return self.finish(self.start(state, nu, angles, gust, shift_m))
+             gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None, *,
+             pose: Pose | None = None) -> DeviceStepOutput | DeviceStepFault:
+        """One march step: `finish(start(state, nu, angles, gust, shift_m, pose=pose))`."""
+        return self.finish(self.start(state, nu, angles, gust, shift_m, pose=pose))
 
     def _unpack_drag(self, out: NDArray[np.float64]
                      ) -> tuple[StripDrag | None, NDArray[np.float64] | None]:
@@ -926,7 +998,7 @@ class DeviceEngine:
                 wp.copy(coupling.incidence, coupling.zeros)
             launch_captive(dl, form, settings, self._inputs, geometry, patch, self._matrix,
                            self._right, loads, arrays, self._drag, self._lift, self._ring_lift,
-                           self._fault, device)
+                           self._fault, device, image=self._surface)
 
         def again() -> None:
             if coupling is not None and lift_dev is not None:
@@ -940,14 +1012,15 @@ class DeviceEngine:
                                      self._ring_lift, coupling, self._right, device,
                                      apply=False)
             launch_captive_loads(dl, form, settings, self._inputs, geometry, patch, loads, arrays,
-                                 self._drag, self._fault, device)
+                                 self._drag, self._fault, device, image=self._surface)
             if coupling is not None:
                 launch_coupling_out(dl, coupling, self._fault, arrays.out, arrays.coupling_offset,
                                     None, device)
 
         return first, again, last
 
-    def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float]) -> DeviceCaptive:
+    def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
+                pose: Pose | None = None) -> DeviceCaptive:
         """The steady solve of a captive case (the twin of `sim.simulator.captive_solve`):
         the body velocities `nu` (6,), the joint and flap angles `angles` (a missing angle is
         0). The state of a march does not change.
@@ -960,15 +1033,21 @@ class DeviceEngine:
         (ruling R4 of the lift-corrections plan). The health has `PATCH_SIGN_LINE` when the
         sign flag of the patch is set, and `RESIDUAL_LINE` when the last residual is above
         `RESIDUAL_BAND` or not a number; with part B `coupling_line` first above
-        `COUPLING_BAND`. A step that is pending gives `RuntimeError` (module docstring)."""
+        `COUPLING_BAND`. A step that is pending gives `RuntimeError` (module docstring).
+
+        `pose`: the pose of the case against calm water, as in `start` (needed with the image,
+        refused when a ring corner is at depth 0 or less)."""
         self._no_pending("captive")
+        surface = self._surface_values(pose, "DeviceEngine.captive")
         values = np.asarray(nu, dtype=np.float64)
         if values.shape != (6,):
             raise refused("DeviceEngine.captive", f"nu has the shape {values.shape}, give (6,)",
                           caller_site(), field="nu", value=list(values.shape))
         check_wake_direction(values)
-        write_inputs(self._inputs, self._layout, values, angles, {}, self._settings, 0.0, True,
-                     layout_aft=True)
+        poses = write_inputs(self._inputs, self._layout, values, angles, {}, self._settings, 0.0,
+                             True, layout_aft=True, surface=surface)
+        if pose is not None and surface is not None:
+            check_wet(self._rest, poses[0], poses[1], pose, "DeviceEngine.captive")
         if self._captive_graphs is None:
             first, again, last = self._captive_launches()
         else:
@@ -1013,7 +1092,8 @@ class DeviceEngine:
 
     def march(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
               gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None, *,
-              state: DeviceState | None = None) -> DeviceMarchOutput:
+              state: DeviceState | None = None, poses: Sequence[Pose] | None = None
+              ) -> DeviceMarchOutput:
         """March the N steps of `nu` (N, 6) and `angles` (N mappings) from `state` (None:
         `new_state()`), with the gust `gust` and the body origin `shift_m` (N, 3) in the water
         axes at each step (None: at the origin). The twin of `reference.march.march`: the health
@@ -1021,8 +1101,12 @@ class DeviceEngine:
         line, a fault stops the march (its texts are the last lines; the state is that after the
         last step done).
 
+        `poses`: the pose of each step against calm water (`start`), or None (needed with the
+        image).
+
         Refused (`InvalidDefinition`, owner `DeviceEngine.march`): `nu` that is not (N, 6),
-        `angles` with a length other than N, `shift_m` that is not (N, 3)."""
+        `angles` with a length other than N, `shift_m` that is not (N, 3), `poses` with a length
+        other than N."""
         site, owner = caller_site(), "DeviceEngine.march"
         values = np.asarray(nu, dtype=np.float64)
         if values.ndim != 2 or values.shape[1] != 6:
@@ -1037,6 +1121,10 @@ class DeviceEngine:
         if shift is not None and shift.shape != (steps, 3):
             raise refused(owner, f"shift_m has the shape {shift.shape}, give ({steps}, 3)", site,
                           field="shift_m", value=list(shift.shape))
+        if poses is not None and len(poses) != steps:
+            raise refused(owner, f"poses has {len(poses)} steps and nu has {steps}: give one "
+                          "pose for each step", site, field="poses", value=len(poses),
+                          steps=steps)
         if state is None:
             state = self.new_state()
         times: list[float] = []
@@ -1053,7 +1141,8 @@ class DeviceEngine:
         for n in range(steps):
             number = state.steps_done
             out = self.step(state, values[n], angles[n], gust,
-                            None if shift is None else shift[n])
+                            None if shift is None else shift[n],
+                            pose=None if poses is None else poses[n])
             health.extend((number, text) for text in out.health)
             if isinstance(out, DeviceStepFault):
                 break

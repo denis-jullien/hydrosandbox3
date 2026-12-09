@@ -2,7 +2,7 @@
 
     pixi run python scripts/measure_step.py --store FOLDER --out FILE.json \
         [--craft minipoc boat kitefoil] [--speeds 6 4.5 8] [--steps 1000] [--warm 100] \
-        [--lift factors]
+        [--lift factors] [--free-surface image --height-m H]
 
 Each case builds a craft, solves its trim and holds the body velocities (so the flight does not
 drift). It makes `--warm` steps, then times `--steps` steps with `time.perf_counter`. A second
@@ -24,6 +24,13 @@ record `docs/validation/step_time.md`). With `--lift` they get their section tab
 lift setting acts (check C8 of the lift corrections): the boat the tables of
 `tests/data/tables/boat`, the kitefoil the tables of its frozen typed folder. The transition is
 the default of `hs.Solve` (`tripped`).
+
+`--free-surface` sets `Solve.free_surface` of the MiniPOC (free-surface design, stage 5; default
+`"none"`). With a value that is not `"none"`, `--height-m` is needed: the height of the body
+origin above calm water, a pin of the trim (stage 5 plan task 3); the state starts at that
+height and each step runs at the pose of the state. Check S1 of the design measures the MiniPOC
+at 6 m/s with `--lift factors --free-surface image` and a height that puts the strut tops 0.05 m
+under the plane (plan ruling P1). The boat and the kitefoil take no free surface here.
 
 The boat and the kitefoil run at their own trim speed only. One line is printed for each case.
 The JSON has the step percentiles, the split, and the run (commit, load, GPU, Warp version).
@@ -68,7 +75,8 @@ class Case:
         self.sim, self.trim, self.outside, self.speed = sim, trim, outside, speed
 
 
-def _minipoc(store_folder: Path, speeds: Sequence[float], lift: str | None
+def _minipoc(store_folder: Path, speeds: Sequence[float], lift: str | None,
+             free_surface: str = "none", height_m: float | None = None
              ) -> list[tuple[str, Case]]:
     import hydrosandbox as hs
     from hydrosandbox.store import Store
@@ -79,6 +87,7 @@ def _minipoc(store_folder: Path, speeds: Sequence[float], lift: str | None
         raise ValueError("measure_step: the MiniPOC craft file has no solve")
     if lift is not None:
         solve = solve.with_(lift=lift)
+    solve = solve.with_(free_surface=free_surface)
     sim = hs.build(craft, hs.mesh(craft, solve), solve, store=Store(store_folder))
     flap, yaw = craft.thing("flap_port", hs.Flap), craft.thing("yaw_port", hs.Joint)
     ties = {
@@ -90,8 +99,10 @@ def _minipoc(store_folder: Path, speeds: Sequence[float], lift: str | None
     }
     problem = sim.trim_problem(motion=hs.STRAIGHT, ties=ties)
     found = []
+    height = {} if height_m is None else {hs.flight.height: height_m}
     for speed in speeds:
-        trim = problem.solve({hs.flight.speed: speed, flap.command: 0.0, yaw.command: 0.0})
+        trim = problem.solve({hs.flight.speed: speed, flap.command: 0.0, yaw.command: 0.0,
+                              **height})
         found.append((f"minipoc {speed:g} m/s", Case(sim, trim, None, speed)))
     return found
 
@@ -208,16 +219,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lift", choices=("lattice", "factors", "coupled"), default=None,
                         help="Solve.lift of the MiniPOC (default: that of its craft file); "
                              "the boat and the kitefoil then get their section tables")
+    parser.add_argument("--free-surface", choices=("none", "image"), default="none",
+                        help="Solve.free_surface of the MiniPOC (the boat and the kitefoil take "
+                             "none)")
+    parser.add_argument("--height-m", type=float, default=None,
+                        help="the height of the body origin above calm water, a pin of the "
+                             "MiniPOC trim; needed with --free-surface other than none")
     args = parser.parse_args(argv)
+    if args.free_surface != "none" and (args.height_m is None or args.craft != ["minipoc"]):
+        parser.error("--free-surface needs --height-m and --craft minipoc only")
 
     from hydrosandbox.errors import MissingKeys
 
     builders: dict[str, Callable[[], list[tuple[str, Case]]]] = {
-        "minipoc": lambda: _minipoc(args.store, args.speeds, args.lift),
+        "minipoc": lambda: _minipoc(args.store, args.speeds, args.lift, args.free_surface,
+                                    args.height_m),
         "boat": lambda: _boat(args.lift),
         "kitefoil": lambda: _kitefoil(args.store, args.lift),
     }
-    document: dict[str, Any] = {"run": None, "lift": args.lift, "cases": {}}
+    document: dict[str, Any] = {"run": None, "lift": args.lift,
+                                "free_surface": args.free_surface, "height_m": args.height_m,
+                                "cases": {}}
     for name in args.craft:
         try:
             cases = builders[name]()

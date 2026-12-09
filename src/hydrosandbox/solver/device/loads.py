@@ -64,6 +64,7 @@ from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.junction import PatchForm, StepPatch, launch_patch_velocity
 from hydrosandbox.solver.device.segments import WakeSegments
+from hydrosandbox.solver.device.surface import SurfaceArrays
 from hydrosandbox.solver.device.velocity import (
     NO_POINT_CORE,
     launch_induced,
@@ -315,7 +316,7 @@ def step_loads(dl: DeviceLayout, form: PatchForm, device: Any) -> StepLoads:
 def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake: WakeBuffer,
                  segs: WakeSegments, patch: StepPatch, gamma: wp.array, gamma_rate: wp.array,
                  density_kgm3: float, junction_core: float, out: StepLoads,
-                 device: Any) -> None:
+                 device: Any, image: SurfaceArrays | None = None) -> None:
     """The twin of `loads.loads` as `step.step` calls it (module docstring), into `out`.
 
     `geometry`: the step geometry (with the aft corners); `wake`: the wake rows of the step
@@ -324,8 +325,11 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
     circulation and its rate; `density_kgm3`: the fluid density;
     `junction_core`: `delta_v` of the junction core (`hs.Solve.wake_core`; 0: no core), a
     finite number of 0 or more. 12 launches, and one more for the patch when the form has a
-    triangle. `ValueError` on a shape that does not fit or a `junction_core` that is not a
-    finite number of 0 or more."""
+    triangle. With `image` (the arrays of the image, `surface.launch_mirror` done; free-surface
+    design 5.2) each of the three sums of step 2 runs again at the mirror middles and adds its
+    image: the middle keeps its part and its core radius, with no own segments
+    (`reference.loads`); 5 launches more, and one more for the patch. `ValueError` on a shape
+    that does not fit or a `junction_core` that is not a finite number of 0 or more."""
     site = "launch_loads"
     factor = float(junction_core)
     if not (math.isfinite(factor) and factor >= 0.0):
@@ -363,6 +367,14 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
     launch_wake_induced(middle, tables.point_part, tables.no_point_core, wake, wake.core, segs,
                         out.induced, out.partial, device)
     launch_patch_velocity(dl, form, patch, middle, tables.point_part, gamma, out.induced, device)
+    if image is not None:
+        launch_induced(image.middle, tables.point_part, out.point_core, geometry.corners, gamma,
+                       out.ring_core, dl.ring_part, rings, out.bound, out.partial, device,
+                       image=image.pose)
+        launch_wake_induced(image.middle, tables.point_part, tables.no_point_core, wake,
+                            wake.core, segs, out.induced, out.partial, device, image=image.pose)
+        launch_patch_velocity(dl, form, patch, image.middle, tables.point_part, gamma,
+                              out.induced, device, image=image.pose)
 
     # 3. The forces of the segments and of the rings.
     wp.launch(segment_forces, dim=segments, device=device,

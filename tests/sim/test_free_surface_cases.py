@@ -1,8 +1,8 @@
 """Height and attitude in captive cases, the trim and the free flight (free-surface design 5.1
 and 6; stage 5 plan task 3, rulings P5 and P6, decision D3).
 
-The tests run the reference engine (the Warp engine gets the pose in plan task 4) on a coarse
-mesh of the reference boat, so that a trim costs about 5 s: two chordwise rings and four strips
+The tests run the reference engine on a coarse mesh of the reference boat (section 4 runs the
+Warp engine, plan task 4), so that a trim costs about 5 s: two chordwise rings and four strips
 on each part, `dt_s` 0.015 s, a wake of 2 m, no free wake and a wide step-ratio gate. The values
 of this mesh are not checked against a band: the tests check the plumbing of the pose, not the
 physics of the image (`tests/solver/reference/test_image.py`, `test_cut.py`).
@@ -222,3 +222,37 @@ def test_trim_without_height_is_refused(image: TrimSetup) -> None:
     with pytest.raises(hs.InvalidDefinition, match="flight.height") as error:
         problem.solve(image.pins)
     assert error.value.data["keys"] == ["height"]
+
+
+# 4. The Warp engine (plan task 4): the image, and no cut yet (task 5)
+
+DEEP_M = -1.0
+"""A height of the body origin that puts each lifting part of the boat well under calm water
+(the body origin 1 m deep), so that no part needs the cut."""
+
+
+@pytest.fixture(scope="module")
+def image_warp() -> TrimSetup:
+    return boat_craft(engine="warp", settings=_solve("image"))
+
+
+@pytest.mark.gpu
+def test_warp_captive_with_a_pose_is_in_the_run_band_of_the_reference(
+        image: TrimSetup, image_warp: TrimSetup) -> None:
+    from hydrosandbox.solver.device.compare import RUN_BAND
+
+    case = hs.Captive(_level(6.0, PITCH), pose={hs.flight.height: DEEP_M, hs.flight.pitch: PITCH})
+    want, found = _force(image.sim.captive(case)), _force(image_warp.sim.captive(case))
+    assert np.abs(found - want).max() <= RUN_BAND * np.abs(want).max()
+    deeper = hs.Captive(_level(6.0, PITCH), pose={hs.flight.height: 2.0 * DEEP_M,
+                                                  hs.flight.pitch: PITCH})
+    assert not np.array_equal(found, _force(image_warp.sim.captive(deeper)))  # the pose is read
+
+
+@pytest.mark.gpu
+def test_warp_refuses_a_pose_at_which_a_part_reaches_the_plane(image_warp: TrimSetup) -> None:
+    # The struts of the boat pass the plane at a height of 0.30 m: the cut (task 5) is needed.
+    case = hs.Captive(_level(6.0, PITCH), pose={hs.flight.height: LOW_M, hs.flight.pitch: PITCH})
+    with pytest.raises(hs.InvalidDefinition, match=re.escape(
+            "the cut at the plane on the warp engine is not built yet (stage 5 plan task 5)")):
+        image_warp.sim.captive(case)

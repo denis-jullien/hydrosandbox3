@@ -428,13 +428,6 @@ def test_the_new_solve_fields_are_checked(name, value):
         solve.with_(**{name: value})
 
 
-def test_image_on_warp_is_refused_until_task_4():
-    craft, mesh, _, solve = _wing()
-    with pytest.raises(InvalidDefinition, match=re.escape(
-            'free_surface="image" on the warp engine is not built yet (stage 5 plan task 4)')):
-        hs.build(craft, mesh, solve.with_(free_surface="image", engine="warp"))
-
-
 def test_wave_is_refused_until_built():
     craft, mesh, _, solve = _wing()
     for engine in ("reference", "warp"):

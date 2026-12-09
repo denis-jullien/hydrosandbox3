@@ -14,6 +14,13 @@ The sums at the free nodes work only for the active nodes (lever K3 of design
 2026-12-07-step-time): each step makes the list of the active nodes in node order on the device
 (`launch_active_list`), and the launches of the sums keep their size and stop each thread past
 the count of the list.
+
+With the negative image of the calm-water plane (free-surface design 5.2 and 5.7, `surface`):
+the mirror points of the active nodes are made after their list, each sum at the nodes runs
+again on them and adds its image, and the move of each node has the rule of design 5.7 (no
+source): a node that ends above the plane goes on the plane and is counted
+(`_surface_kernels.plane_shift`, `shift_rows`, `shift_lead`, in place of `displace` and
+`displace_lead`).
 """
 
 from __future__ import annotations
@@ -40,10 +47,12 @@ from hydrosandbox.solver.device._step_kernels import (
     find_wake_flag,
     merge_wake_fault,
 )
+from hydrosandbox.solver.device._surface_kernels import plane_shift, shift_lead, shift_rows
 from hydrosandbox.solver.device.arrays import DeviceLayout, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.junction import PatchForm, StepPatch, launch_patch_velocity
 from hydrosandbox.solver.device.segments import WakeSegments
+from hydrosandbox.solver.device.surface import SurfaceArrays, launch_mirror_listed
 from hydrosandbox.solver.device.velocity import (
     NO_POINT_CORE,
     launch_induced,
@@ -192,7 +201,8 @@ def _check(dl: DeviceLayout, free: FreeWake, wake: WakeBuffer, site: str) -> Non
 
 def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepInputs,
                 geometry: StepGeometry, patch: StepPatch, wake: WakeBuffer, segs: WakeSegments,
-                gamma: wp.array, free_wake_m: float, wake_core: float, device: Any) -> None:
+                gamma: wp.array, free_wake_m: float, wake_core: float, device: Any,
+                image: SurfaceArrays | None = None) -> None:
     """The twin of `free_wake.wake_free` and of rule 9 in `step`: moves the corners of the live
     rows of `wake` in place and writes the moved start corners into `free.lead`. Rule 9 (no
     node moves with `nu[0] <= 0`) is in this launch on the device.
@@ -222,7 +232,14 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
 
     A corner moves by its weight times `dt_s` times the velocity. A corner of a node that is not
     active keeps its bits. No launch size and no launch argument
-    reads a device value."""
+    reads a device value.
+
+    With `image` (the arrays of the image; free-surface design 5.2 and 5.7): after step 2 the
+    mirror points of the active nodes (`surface.launch_mirror_listed` into `image.nodes`); in
+    step 4 each of the three sums runs again on them and adds its image (a node keeps its part
+    -1 and has no radius); step 5 is `plane_shift` (the move of each active node, put on the
+    plane when it ends above it, counted in `image.on_plane`), then `shift_rows` and
+    `shift_lead`."""
     site = "launch_free"
     _check(dl, free, wake, site)
     if not free_wake_m >= 0.0:
@@ -234,6 +251,8 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
     if patch.lead.shape != (dl.strips, 2):
         raise ValueError(f"{site}: patch.lead has the shape {patch.lead.shape}, not "
                          f"{(dl.strips, 2)}")
+    if image is not None and image.nodes.shape[0] != free.nodes:
+        raise ValueError(f"{site}: the image has {image.nodes.shape[0]} nodes, not {free.nodes}")
     rows, strips, lines = wake.capacity, dl.strips, free.lines
     wp.launch(free_limit, dim=1, device=device,
               inputs=[geometry.te_nodes, inputs.nu, inputs.scalars, float(free_wake_m)],
@@ -258,6 +277,9 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
     launch_induced(free.points, free.point_part, free.point_core, geometry.corners, gamma,
                    free.bound_core, dl.ring_part, dl.rings, free.bound_velocity, free.partial,
                    device, active_index=index, active_count=count)
+    if image is not None:
+        _launch_image(dl, form, free, inputs, geometry, patch, wake, segs, gamma, image, device)
+        return
     wp.launch(displace, dim=(rows, strips), device=device,
               inputs=[free.strip_line, lines, wake.live, free.active, free.weight, free.velocity,
                       free.bound_velocity, inputs.scalars],
@@ -284,3 +306,31 @@ def launch_wake_fault(free: FreeWake, wake: WakeBuffer, fault: wp.array, device:
               inputs=[wake.corners, wake.live, free.lead], outputs=[free.fault_flag])
     wp.launch(merge_wake_fault, dim=1, device=device, inputs=[free.fault_flag],
               outputs=[fault])
+
+
+def _launch_image(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepInputs,
+                  geometry: StepGeometry, patch: StepPatch, wake: WakeBuffer, segs: WakeSegments,
+                  gamma: wp.array, image: SurfaceArrays, device: Any) -> None:
+    """The part of `launch_free` with the image (its docstring), after the three sums of the
+    real sources at the active nodes."""
+    index, count, pose = free.active_index, free.active_count, image.pose
+    launch_mirror_listed(pose, free.points, index, count, image.nodes, device)
+    launch_wake_induced(image.nodes, free.point_part, free.point_core, wake, free.wake_core,
+                        segs, free.velocity, free.partial, device, active_index=index,
+                        active_count=count, image=pose)
+    launch_patch_velocity(dl, form, patch, image.nodes, free.point_part, gamma, free.velocity,
+                          device, active_index=index, active_count=count, image=pose)
+    launch_induced(image.nodes, free.point_part, free.point_core, geometry.corners, gamma,
+                   free.bound_core, dl.ring_part, dl.rings, free.bound_velocity, free.partial,
+                   device, active_index=index, active_count=count, image=pose)
+    wp.launch(plane_shift, dim=free.nodes, device=device,
+              inputs=[free.points, index, count, free.weight, free.velocity,
+                      free.bound_velocity, inputs.scalars, pose],
+              outputs=[image.shift, image.on_plane])
+    rows, strips, lines = wake.capacity, dl.strips, free.lines
+    wp.launch(shift_rows, dim=(rows, strips), device=device,
+              inputs=[free.strip_line, lines, wake.live, free.active, image.shift],
+              outputs=[wake.corners])
+    wp.launch(shift_lead, dim=strips, device=device,
+              inputs=[free.strip_line, (rows + 1) * lines, free.active, image.shift, patch.lead],
+              outputs=[free.lead])

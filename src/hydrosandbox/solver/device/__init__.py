@@ -25,6 +25,9 @@ does not start Warp (`tests/test_import_boundary.py`). Import the modules by the
 - `step`: `DeviceEngine`, one captured graph for a march step, the device state and the march;
   `DeviceEngine.captive`, a captive case.
 - `captive`: the launches of a captive case (the steady solve with a straight wake).
+- `surface`: the negative image of the calm-water plane (free-surface design 5.2 and 7): the
+  mirror points, the image in each sum, the wake-node rule of design 5.7; only with
+  `FlowSettings.free_surface` not `"none"`.
 
 Each phase has its kernels in a module of its own (`_geometry_kernels`): a Warp kernel has
 annotations that are calls, and the type check turns off one rule in these files only.

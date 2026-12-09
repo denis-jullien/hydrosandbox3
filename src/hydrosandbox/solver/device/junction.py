@@ -42,8 +42,10 @@ from hydrosandbox.solver.device._junction_kernels import (
     patch_velocity,
     patch_weights,
 )
+from hydrosandbox.solver.device._surface_kernels import patch_velocity_image
 from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
 from hydrosandbox.solver.device.geometry import StepGeometry
+from hydrosandbox.solver.device.surface import SurfaceArrays
 from hydrosandbox.solver.device.velocity import check_active_list
 from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.reference.junction import SAME_POINT_M
@@ -359,19 +361,26 @@ def launch_patch(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
 
 
 def launch_patch_columns(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry,
-                         patch: StepPatch, matrix: wp.array, device: Any) -> None:
+                         patch: StepPatch, matrix: wp.array, device: Any,
+                         image: SurfaceArrays | None = None) -> None:
     """The twin of `kernels.add_patch`: adds to `matrix` (R, R) fp32 the velocity of each
     triangle of `patch` at the collocation points of `geometry`, along `geometry.normals`, in
     the column of the trailing-edge ring of its strip; the core at the points of another part
-    only. No launch when the form has no triangle."""
+    only. No launch when the form has no triangle. With `image` (`surface.SurfaceArrays`, the
+    mirror points done) the launch runs at the mirror collocation points along the image
+    normals `-(M n)`: it adds the image of the triangles (free-surface design 5.2), and the
+    caller makes the launch with no image first."""
     _check(dl, form, patch, "launch_patch_columns")
     if matrix.shape != (dl.rings, dl.rings):
         raise ValueError(f"launch_patch_columns: matrix has the shape {matrix.shape}, not "
                          f"{(dl.rings, dl.rings)}")
     if not form.triangles:
         return
+    points, normals = geometry.collocation, geometry.normals
+    if image is not None:
+        points, normals = image.collocation, image.normals
     wp.launch(patch_columns, dim=(dl.rings, form.columns), device=device,
-              inputs=[geometry.collocation, geometry.normals, dl.ring_part, form.column_ring,
+              inputs=[points, normals, dl.ring_part, form.column_ring,
                       form.column_start, form.column_triangles, patch.corners, patch.core,
                       patch.part],
               outputs=[matrix])
@@ -380,13 +389,17 @@ def launch_patch_columns(dl: DeviceLayout, form: PatchForm, geometry: StepGeomet
 def launch_patch_velocity(dl: DeviceLayout, form: PatchForm, patch: StepPatch, points: wp.array,
                           point_part: wp.array, gamma: wp.array, out: wp.array,
                           device: Any, active_index: wp.array | None = None,
-                          active_count: wp.array | None = None) -> None:
+                          active_count: wp.array | None = None, image: wp.array | None = None
+                          ) -> None:
     """The twin of `loads._from_patch`: adds to `out` (N,) vec3 the velocity at `points` (N,)
     vec3 of the triangles of `patch`, each with the circulation `gamma[te_ring[strip]]` (`gamma`
     (R,) fp32, the bound circulation), with the core at the points of another part
     (`point_part` (N,) int32) only. No point radius and no own segments (ruling P9). No launch
     when the form has no triangle. `active_index`, `active_count`: the list of the points, as
-    `velocity.launch_induced` (None and None: each point)."""
+    `velocity.launch_induced` (None and None: each point). `image` (4,) fp32 or None: with the
+    pose of the step (`StepInputs.surface`), `points` are mirror points and the velocity of the
+    triangles is added as `-M` times the velocity (the image, free-surface design 5.2;
+    `_surface_kernels.patch_velocity_image`)."""
     _check(dl, form, patch, "launch_patch_velocity")
     count = points.shape[0]
     if point_part.shape[0] != count or out.shape[0] != count:
@@ -398,7 +411,13 @@ def launch_patch_velocity(dl: DeviceLayout, form: PatchForm, patch: StepPatch, p
     check_active_list("launch_patch_velocity", count, active_index, active_count)
     if not form.triangles:
         return
-    wp.launch(patch_velocity, dim=count, device=device,
-              inputs=[points, point_part, gamma, dl.te_ring, patch.strip, patch.part,
-                      patch.corners, patch.core, active_index, active_count],
-              outputs=[out])
+    if image is None:
+        wp.launch(patch_velocity, dim=count, device=device,
+                  inputs=[points, point_part, gamma, dl.te_ring, patch.strip, patch.part,
+                          patch.corners, patch.core, active_index, active_count],
+                  outputs=[out])
+    else:
+        wp.launch(patch_velocity_image, dim=count, device=device,
+                  inputs=[points, point_part, gamma, dl.te_ring, patch.strip, patch.part,
+                          patch.corners, patch.core, active_index, active_count, image],
+                  outputs=[out])

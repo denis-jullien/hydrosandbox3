@@ -22,9 +22,9 @@ pending, raise `RuntimeError`. While a step is pending, call no other method of 
   calm water (`solver.surface.Pose`, free-surface design 5.1): `captive(..., pose=)`,
   `prescribed(..., poses=)` (one for each step), `start(..., pose=)` and `step(..., pose=)`.
   With `Solve.free_surface` not `"none"` the pose is needed (None raises `ValueError`, a fault
-  of the code); with `"none"` it is not read. The `WarpEngine` takes the same keyword `pose=`
-  on `captive`, `start` and `step` and does not read it: it gets the image in stage 5 plan
-  task 4; until then `hs.build` refuses a free surface on it.
+  of the code); with `"none"` it is not read. The `WarpEngine` takes the same keywords and has
+  the image too (`solver.device.surface`, stage 5 plan task 4); the cut at the plane is not
+  built on it yet (task 5), so it refuses a pose at which a lifting part reaches the plane.
 - `WarpEngine` (`"warp"`): the GPU engine (`hydrosandbox.solver.device.step.DeviceEngine`) in
   fp32 on a CUDA device. It imports the device package inside its functions, so `import
   hydrosandbox` and the engine `"reference"` do not import Warp (decision 2). Its build solves
@@ -78,7 +78,7 @@ from hydrosandbox.solver.reference.step import (
     StepInput,
     step,
 )
-from hydrosandbox.solver.surface import Pose
+from hydrosandbox.solver.surface import Pose, pose_of
 
 
 def platform_of(engine: str, device: str | None = None) -> str:
@@ -433,12 +433,11 @@ class WarpEngine:
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
                 pose: Pose | None = None) -> EngineRun:
-        """The steady solve on the device (`DeviceEngine.captive`). The time is that of the
-        whole call, with the reads of the output and of the fields. `pose` is not read: until
-        stage 5 plan task 4 `hs.build` refuses a free surface on this engine, so no caller gives
-        one."""
+        """The steady solve on the device (`DeviceEngine.captive`) at the pose `pose` against
+        calm water (needed with a free surface, not read with `"none"`). The time is that of
+        the whole call, with the reads of the output and of the fields."""
         start = time.perf_counter()
-        out = self._engine.captive(nu, angles)
+        out = self._engine.captive(nu, angles, pose=pose)
         elapsed = time.perf_counter() - start
         fields = out.fields
         return EngineRun(
@@ -461,12 +460,14 @@ class WarpEngine:
         )
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
-                   gust: SineGust | None, shift: NDArray[np.float64] | None) -> EngineRun:
-        """The march on the device from a new state (`DeviceEngine.march`). Each step reads its
-        output, a device synchronisation, so the mean time of a step is the time of the march
-        over its steps."""
+                   gust: SineGust | None, shift: NDArray[np.float64] | None, *,
+                   poses: Sequence[Pose] | None = None) -> EngineRun:
+        """The march on the device from a new state (`DeviceEngine.march`), with the pose
+        against calm water at the start of each step `poses` (N; needed with a free surface,
+        not read with `"none"`). Each step reads its output, a device synchronisation, so the
+        mean time of a step is the time of the march over its steps."""
         start = time.perf_counter()
-        out = self._engine.march(nu, angles, gust, shift)
+        out = self._engine.march(nu, angles, gust, shift, poses=poses)
         done = len(out.time_s)
         elapsed = (time.perf_counter() - start) / max(done, 1)
         fields = out.fields
@@ -496,14 +497,14 @@ class WarpEngine:
     def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
               pose: Pose | None = None) -> PendingStep:
         """The first half of a march step of `state` at `nu` (6,) and `angles`
-        (`DeviceEngine.start`, no gust; `pose` is not read until stage 5 plan task 4, as in
+        (`DeviceEngine.start`, no gust) at the pose `pose` against calm water (as in
         `captive`): check the values, write the inputs and launch the
         graph. It does not wait for the device. A value that is not finite makes no launch: the
         result holds the fault. A step that is pending gives `RuntimeError`: the graph copies
         the pinned host inputs when it runs, so they must not change before `finish`."""
         if self._engine.pending is not None:
             raise _pending_error("WarpEngine")
-        return PendingStep(self._engine.start(state, nu, angles))
+        return PendingStep(self._engine.start(state, nu, angles, pose=pose))
 
     def finish(self, pending: PendingStep) -> EngineStep:
         """The second half of the step `pending` of `start` (`DeviceEngine.finish`): wait for
@@ -525,7 +526,7 @@ class WarpEngine:
              pose: Pose | None = None) -> EngineStep:
         """One march step of `state` at `nu` (6,) and `angles`: `finish(start(...))`. A step
         that is done writes `state`. A step with a fault leaves it as it was and gives no
-        wrench. `pose` is not read until stage 5 plan task 4 (as in `captive`)."""
+        wrench. `pose`: as in `start`."""
         return self.finish(self.start(state, nu, angles, pose=pose))
 
     def copy_state(self, state: Any) -> Any:
@@ -546,8 +547,8 @@ class WarpEngine:
 
 
 def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
-              device_captive: Callable[[NDArray[np.float64], Mapping[Signal, float]], EngineRun],
-              *, tables: StripTables | None = None, lift: StripLift | None = None) -> float:
+              device_captive: Callable[..., EngineRun], *, tables: StripTables | None = None,
+              lift: StripLift | None = None) -> float:
     """The test solve of the build of a GPU engine (design 19.27, decision 14; section 12: "The
     build reports the fp32 against fp64 difference of a test solve"; the case of ruling P22 of
     plan 2026-11-24-stage2b-warp-engine): one captive case with `captive_solve` and with
@@ -562,16 +563,34 @@ def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
     When the reference circulation is exactly 0 at each ring, there is no scale: the value is
     then the largest absolute circulation of the device in m^2/s. So a device round-off near 0
     gives a small value and no line, and a device circulation where the reference has none gives
-    a large value and the line (`band_error` would give infinity for each of the two)."""
+    a large value and the line (`band_error` would give infinity for each of the two).
+
+    With `solve.free_surface` not `"none"` the two sides solve the case with the image at the
+    pose `fp32_pose(lay, span_m)` (`device_captive` gets it as `pose=`)."""
     from hydrosandbox.solver.device import compare
 
     side = speed_ms * math.tan(TEST_ANGLE_RAD)
     nu = np.array([speed_ms, side, side, 0.0, 0.0, 0.0])
-    reference = captive_solve(lay, solve, nu, {}, span_m, tables=tables, lift=lift)
-    device = np.asarray(device_captive(nu, {}).gamma, dtype=np.float64)
+    pose = None if solve.free_surface == "none" else fp32_pose(lay, span_m)
+    reference = captive_solve(lay, solve, nu, {}, span_m, tables=tables, lift=lift, pose=pose)
+    run = device_captive(nu, {}) if pose is None else device_captive(nu, {}, pose=pose)
+    device = np.asarray(run.gamma, dtype=np.float64)
     if not np.any(reference.gamma != 0.0):
         return float(np.max(np.abs(device), initial=0.0))
     return compare.band_error(device, reference.gamma)
+
+
+def fp32_pose(lay: Layout, span_m: float) -> Pose:
+    """The pose of the test solve of `fp32_test` with a free surface: level (no roll, no pitch),
+    the shallowest ring corner of `lay` at zero joint angles `span_m` (`largest_span_m`) below
+    calm water. No source (a choice of this build check): the test sees the fp32 error of the
+    image kernels with each part well in the water and no cut. Cost if wrong: an fp32 fault of
+    the image that shows only near the plane is not in this line (check I4 of the free-surface
+    design tests it)."""
+    # The depth of a corner is `-height + z` (body z down): the height that gives the smallest
+    # depth `span_m` is `min(z) - span_m` (below 0: the body origin is in the water).
+    corners = np.asarray(lay.corners, dtype=np.float64)
+    return pose_of(float(np.min(corners[..., 2])) - span_m, 0.0, 0.0)
 
 
 def gust_velocity(

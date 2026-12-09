@@ -3,7 +3,8 @@ decisions 3 and 4).
 
 Before each step the host writes the small arrays of `StepInputs` (`write_inputs`): the body
 velocity, the pose of each rigid group from the frame tree and its rate (made in fp64, then
-cast), the flap angles and their rate, and the scalars of the step. The nine arrays are parts of
+cast), the flap angles and their rate, the gust, the pose against calm water (free-surface design
+7: four values, read only with the image) and the scalars of the step. The ten arrays are parts of
 one packed device array, and the host writes them into one pinned host array; `launch_geometry`
 copies that host array to the device in one copy (lever H2 of design 2026-12-07-step-time; the
 copy is in the captured graph). `launch_geometry` then makes the arrays of `StepGeometry` on the
@@ -58,6 +59,10 @@ from hydrosandbox.units import angle_rad
 GUST_VALUES = 8
 """`StepInputs.gust`: amplitude (3, m/s), wave vector `2 pi along / wavelength` (3, rad/m), phase
 `wave . shift + phase_rad` modulo 2 pi (rad), on (1.0) or off (0.0)."""
+SURFACE_VALUES = 4
+"""`StepInputs.surface`: the pose of the step against calm water (free-surface design 5.1 and 7),
+`z0_m` (m) and the down unit vector `down` (3,) in body axes; zeros in unbounded water
+(`surface.surface_values`)."""
 SCALARS = 5
 """`StepInputs.scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the aft
 corners of the layout (1.0, a captive case) or of rule D (0.0, a march step)."""
@@ -93,10 +98,12 @@ class StepInputs:
     - `flap` (F + 1,) fp32: the flap angles (rad), the last value 0. `flap_rate` (F + 1,) fp32:
       their rate (rad/s), 0 at the first step, the last value 0.
     - `gust` (`GUST_VALUES`,) fp32: the gust of the step (`gust_values`).
+    - `surface` (`SURFACE_VALUES`,) fp32: the pose of the step against calm water, `z0_m` and
+      `down` (`surface.surface_values`; zeros with no pose).
     - `scalars` (5,) fp32: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the
       aft corners of the layout (1.0) or of rule D (0.0).
 
-    The nine arrays are views of parts of `packed` (T,) fp32 on the device, in the order above
+    The ten arrays are views of parts of `packed` (T,) fp32 on the device, in the order above
     (no copy of their own). `host` (T,) fp32 is a pinned host array with the same order, and
     `values` its numpy view: `write_inputs` writes there, and `launch_geometry` copies `host` to
     `packed`. Write `host` only when no launch that reads it runs: one step at a time is pending
@@ -112,6 +119,7 @@ class StepInputs:
     flap: wp.array
     flap_rate: wp.array
     gust: wp.array
+    surface: wp.array
     scalars: wp.array
     packed: wp.array
     host: wp.array
@@ -161,7 +169,7 @@ def _input_parts(dl: DeviceLayout) -> tuple[tuple[str, Any, int, int], ...]:
             ("position", wp.vec3, groups, 3), ("rotation_rate", wp.mat33, groups, 9),
             ("position_rate", wp.vec3, groups, 3), ("flap", wp.float32, flaps, 1),
             ("flap_rate", wp.float32, flaps, 1), ("gust", wp.float32, GUST_VALUES, 1),
-            ("scalars", wp.float32, SCALARS, 1))
+            ("surface", wp.float32, SURFACE_VALUES, 1), ("scalars", wp.float32, SCALARS, 1))
 
 
 def step_inputs(dl: DeviceLayout, device: wp.Device) -> StepInputs:
@@ -267,6 +275,7 @@ def write_inputs(
     shift_m: ArrayLike | None = None,
     last_poses: Poses | None = None,
     layout_aft: bool = False,
+    surface: ArrayLike | None = None,
 ) -> Poses:
     """Write the inputs of one step into `inputs` (host side).
 
@@ -280,8 +289,9 @@ def write_inputs(
     them (None: made from `last_angles`; one set of poses takes about 0.04 ms on the boat and
     0.07 ms on the MiniPOC).
     `layout_aft`: True keeps the aft corners of the layout in the trailing-edge rings (a captive
-    case, `captive_solve`); False makes those of rule D (a march step). Gives the poses of
-    `angles`.
+    case, `captive_solve`); False makes those of rule D (a march step). `surface`: the
+    `SURFACE_VALUES` values of the pose against calm water (`surface.surface_values`; None:
+    zeros). Gives the poses of `angles`.
 
     The values go into the pinned host array `inputs.values` (fp64 cast to fp32, the bits of
     `np.float32`); the device arrays get them at the next `launch_geometry` (one copy)."""
@@ -299,6 +309,8 @@ def write_inputs(
     parts = (np.asarray(nu, dtype=np.float64).reshape(6), rotation, position, rotation_rate,
              position_rate, np.append(flap, 0.0), np.append(flap_rate, 0.0),
              gust_values(gust, shift_m),
+             np.zeros(SURFACE_VALUES) if surface is None
+             else np.asarray(surface, dtype=np.float64).reshape(SURFACE_VALUES),
              np.array([settings.dt_s, settings.te_fraction, time_s, 1.0 if first else 0.0,
                        1.0 if layout_aft else 0.0]))
     values, start = inputs.values, 0
