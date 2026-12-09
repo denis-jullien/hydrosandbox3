@@ -229,6 +229,7 @@ def loads(
     junction_core: float = 0.0,
     pose: Pose | None = None,
     ring_wet: ArrayLike | None = None,
+    wave_velocity: ArrayLike | None = None,
 ) -> Loads:
     """The loads of the bound rings with circulation `gamma` (R,) in m^2/s and its rate
     `gamma_rate` (R,) in m^2/s^2 at `geometry`, for the fluid density `density_kgm3`.
@@ -283,6 +284,11 @@ def loads(
     a ring uses the area `Layout.area_m2 * ring_wet` (a laid-out strut ring, or 0 for a dry
     ring). None: the rest area.
 
+    `wave_velocity` (M, 3) or None: the velocity of the wave part of the free surface at the
+    segment middles (`reference.waves.wave_velocity` with the circulation of this solve,
+    free-surface design 5.5). It is added to the velocity at the middles, as the image: so the
+    wave lift and the wave drag come out of the same force rule (`walree1999` eq. 2.65-2.69).
+
     Strip forces: a chordwise segment between two neighbour strips gives half its force to each
     of them (`Layout.seg_strip`, `Layout.seg_strip_other`); a leading segment and a segment at a
     tip give all of it to their strip. Each ring gives its unsteady force to its strip.
@@ -313,6 +319,8 @@ def loads(
             net, junction.seg_index,
             junction.seg_weight * strength[layout.te_ring[junction.seg_strip]],
         )
+    if wave_velocity is not None:
+        velocity += np.asarray(wave_velocity, dtype=np.float64)
     if middle_velocity is not None:
         velocity -= np.asarray(middle_velocity, dtype=np.float64)
     segment_force = rho * np.cross(velocity, net[:, None] * (end - start))

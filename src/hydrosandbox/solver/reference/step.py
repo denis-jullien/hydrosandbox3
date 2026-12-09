@@ -56,6 +56,16 @@ source: the matrix (`image.image_matrix` for the bound rings, `kernels.add_patch
 wake-node rule of design 5.7 (`surface.WAKE_ON_PLANE`, no source). The pose is in the key of the
 stored inverse. With `"none"` the pose is not read and no code of the image or of the cut runs.
 
+The wave part (free-surface design 5.5, `reference.waves`), with `"wave"` (`FlowSettings.wave`):
+phase `right_side` gets the wave velocity at the collocation points from the circulation of the
+step before (`FlowState.gamma`: one step of lag, `godo2023` eq. 16-17; zeros at the first step of
+a state at rest), and phase `loads` gets the wave velocity at the segment middles from the
+circulation of this step (after the passes of part B; no lag). The matrix of the march has no
+wave part, so the stored inverse and its key do not change. The frame and k0 come from `nu` and
+the pose of the step (`waves.wave_frame`); the sources and the receivers from the wet geometry and
+the cut. The lines of the wave part (low speed, depth floor, clamped reads; `waves.wave_lines`)
+are in the health of the step.
+
 The cut at the plane (free-surface design 5.3, `reference.cut`): with a pose, phase `geometry`
 cuts the geometry of the step (`cut.cut`) before phase `wake_advance`. A strut that the plane
 crosses gets the wetted-span layout (`cut.wet_geometry`): the collocation points, the segment
@@ -185,6 +195,13 @@ from hydrosandbox.solver.reference.kernels import (
 )
 from hydrosandbox.solver.reference.loads import Loads, loads, segment_middles
 from hydrosandbox.solver.reference.wake import StepWake, check_point_part
+from hydrosandbox.solver.reference.waves import (
+    WaveSetup,
+    wave_frame,
+    wave_lines,
+    wave_sources,
+    wave_velocity,
+)
 from hydrosandbox.solver.surface import FREE_SURFACES, WAKE_ON_PLANE, Pose
 
 NO_FORWARD_MOTION = "no forward motion, no wake shed"
@@ -248,15 +265,18 @@ class FlowSettings:
       lift corrections (module docstring), and with `StripLift.mode` `"coupled"` part B after
       it (phase `solve`); with None it calls no function of part A or B.
     - `free_surface`: `"none"` (the default: unbounded water), `"image"` (the negative image
-      about the calm-water plane, free-surface design 5.2) or `"wave"` (the image; the wave part
-      of design 5.5 comes with stage 5 plan task 10, and `hs.build` refuses `"wave"` until
-      then). With a value that is not `"none"` each step needs a pose (`StepInput.pose`).
+      about the calm-water plane, free-surface design 5.2) or `"wave"` (the image and the wave
+      part of design 5.5, `reference.waves`). With a value that is not `"none"` each step needs
+      a pose (`StepInput.pose`).
+    - `wave`: the wave table and the lowest speed of k0 (`waves.WaveSetup`), needed with
+      `"wave"` and not read with another value.
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
     outside 0.2 to 0.3, `wake_core` that is not a finite number of 0 or more, `free_wake_m` that
     is not None, 0 or a length in m, or `math.inf`, `free_surface` that is not one of
-    `surface.FREE_SURFACES`. The values are stored as floats.
+    `surface.FREE_SURFACES`, `free_surface="wave"` with no `wave`. The values are stored as
+    floats.
     """
 
     dt_s: float
@@ -268,6 +288,7 @@ class FlowSettings:
     tables: StripTables | None = None
     lift: StripLift | None = None
     free_surface: Literal["none", "image", "wave"] = "none"
+    wave: WaveSetup | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -296,6 +317,15 @@ class FlowSettings:
                 site,
                 field="free_surface",
                 value=self.free_surface,
+            )
+        if self.free_surface == "wave" and not isinstance(self.wave, WaveSetup):
+            raise refused(
+                owner,
+                'free_surface="wave" needs the wave table: give wave=WaveSetup(table, '
+                "min_speed_ms) (hs.build loads the table of the solve)",
+                site,
+                field="wave",
+                value=repr(self.wave),
             )
 
 
@@ -1027,6 +1057,16 @@ def step(
     # 4. right_side (the wake rows only: the patch is in the matrix); 5. solve
     right = right_side(step_geometry, onset, wake, wake_gamma, point_part=layout.ring_part,
                        lift=lift, pose=pose)
+    lag = None
+    if settings.wave is not None and settings.free_surface == "wave" and pose is not None:
+        # The wave part (design 5.5): the circulation of the step before (one step of lag).
+        frame, k0, low = wave_frame(pose, nu, settings.wave.min_speed_ms)
+        sources = wave_sources(layout, step_geometry, made, pose)
+        lagged, counts = wave_velocity(settings.wave.table, sources, state.gamma,
+                                       step_geometry.collocation, pose, frame, k0,
+                                       receive=sources.ring_receiver)
+        right = right - np.sum(lagged * step_geometry.normals, axis=1)
+        lag = (frame, k0, low, sources, counts)
     if dry is not None:
         right[dry] = 0.0
     gamma = solve(inverse, right)
@@ -1058,15 +1098,23 @@ def step(
         if residual > COUPLING_BAND:
             health.append(coupling_line(residual))
 
-    # 6. loads
+    # 6. loads; the wave part with the circulation of this step (no lag, design 5.5)
     gamma_rate = np.zeros_like(gamma) if state.steps_done == 0 else (gamma - state.gamma) / dt_s
+    middle_wave = None
+    if lag is not None and settings.wave is not None and pose is not None:
+        frame, k0, low, sources, counts = lag
+        middle_wave, more = wave_velocity(settings.wave.table, sources, gamma,
+                                          segment_middles(step_geometry), pose, frame, k0,
+                                          receive=sources.middle_receiver)
+        counts = {name: counts.get(name, 0) + more.get(name, 0) for name in ("floor", "clamped")}
+        health.extend(wave_lines(sources, counts, low))
     # A load that overflows is the fault text below, not a NumPy warning.
     with np.errstate(over="ignore", invalid="ignore"):
         out = loads(layout, step_geometry, gamma, gamma_rate,
                     onset_at(segment_middles(step_geometry)), wake, wake_gamma,
                     settings.density_kgm3, middle_velocity=middle_velocity,
                     junction_core=settings.wake_core, pose=pose,
-                    ring_wet=None if made is None else made.ring_wet)
+                    ring_wet=None if made is None else made.ring_wet, wave_velocity=middle_wave)
     drag = None
     if settings.tables is not None and strip_onset is not None:
         with np.errstate(over="ignore", invalid="ignore"):

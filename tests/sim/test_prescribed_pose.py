@@ -171,7 +171,6 @@ def test_a_prescribed_pose_is_in_the_document_and_the_identity() -> None:
         hs.Prescribed(motion, duration_s=0.1, pose={hs.flight.height: 0.3, hs.flight.roll: 3.0})
 
 
-@pytest.mark.xfail(strict=True, reason="wave: task 10")
 def test_prescribed_wave_seeds_gamma_from_the_steady_solve(monkeypatch: pytest.MonkeyPatch
                                                            ) -> None:
     """Plan ruling P7: a Prescribed march with `"wave"` starts from a flow state whose

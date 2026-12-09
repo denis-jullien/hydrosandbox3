@@ -29,6 +29,7 @@ from hydrosandbox.solver.reference.step import (
     StepInput,
     step,
 )
+from hydrosandbox.solver.reference.waves import WAVE_PREFIX
 from hydrosandbox.solver.surface import Pose
 
 
@@ -131,20 +132,45 @@ def _checked(inputs: MarchInput, site: str) -> NDArray[np.float64]:
     return nu
 
 
+@dataclass
+class _Run:
+    """A run of consecutive steps with the same line of the wave part (`_stopped_ranges`)."""
+
+    first: int
+    last: int
+    text: str
+
+    def line(self) -> str:
+        steps = (f"step {self.first}" if self.first == self.last
+                 else f"steps {self.first} to {self.last}")
+        return f"{steps}: {self.text}"
+
+
 def _stopped_ranges(health: list[tuple[int, str]]) -> tuple[str, ...]:
     """The health lines of `(step, text)` pairs in step order. Consecutive steps with the text
     `NO_FORWARD_MOTION` (with no other line between them) give one line: `"steps <first> to
-    <last>: ..."`; another text gives `"step <n>: <text>"`."""
-    lines: list[str] = []
+    <last>: ..."`. Consecutive steps with the same line of the wave part (a text that starts
+    with `waves.WAVE_PREFIX`) give one line in the same form, at the place of its first step;
+    a line of the wave part does not stop a run of `NO_FORWARD_MOTION`. Another text gives
+    `"step <n>: <text>"`."""
+    lines: list[str | _Run] = []
     run: list[int] = []
+    waves: dict[str, _Run] = {}
 
     def close() -> None:
         if run:
-            steps = f"step {run[0]}" if len(run) == 1 else f"steps {run[0]} to {run[-1]}"
-            lines.append(f"{steps}: {NO_FORWARD_MOTION}")
+            lines.append(_Run(run[0], run[-1], NO_FORWARD_MOTION).line())
             run.clear()
 
     for number, text in health:
+        if text.startswith(WAVE_PREFIX):
+            open_run = waves.get(text)
+            if open_run is not None and number == open_run.last + 1:
+                open_run.last = number
+            else:
+                waves[text] = _Run(number, number, text)
+                lines.append(waves[text])
+            continue
         if text == NO_FORWARD_MOTION and (not run or number == run[-1] + 1):
             run.append(number)
             continue
@@ -154,7 +180,7 @@ def _stopped_ranges(health: list[tuple[int, str]]) -> tuple[str, ...]:
         else:
             lines.append(f"step {number}: {text}")
     close()
-    return tuple(lines)
+    return tuple(item.line() if isinstance(item, _Run) else item for item in lines)
 
 
 def march(

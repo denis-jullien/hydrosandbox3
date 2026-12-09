@@ -95,7 +95,8 @@ from hydrosandbox.solver import wave_kernel
 
 __all__ = ["COARSE_GRID", "DEFAULT_FILE", "FULL_GRID", "FUNCTIONS", "SPAN_RULE",
            "MissingWaveTable", "WaveGrid", "WaveTable", "build_table", "cache_folder", "key_of",
-           "load", "min_speed_ms", "read", "save", "segment_velocity_from_table", "span_points"]
+           "load", "min_speed_ms", "read", "save", "segment_velocity_from_table", "span_points",
+           "stored_key"]
 
 G_MS2 = 9.80665
 """Standard gravity, as `k0 = g / U^2` of the global constraints."""
@@ -397,6 +398,21 @@ def load(path: Path) -> WaveTable:
         raise MissingWaveTable(f"the wave table at {path} has the shape {values.shape}, not "
                                f"{(5, *grid.shape)}; {_teach(grid.name)}")
     return WaveTable(grid, stored, values, parity)
+
+
+def stored_key(path: Path) -> str | None:
+    """The key that the table file `path` holds, or None when there is no file that NumPy can
+    read with a key. Only the key entry of the file is read, not the values: the flow id of a
+    solve with `free_surface="wave"` holds it (`Solve.flow_id`, carry C3 of the stage 5 plan).
+    It does not check the key against the kernel and the grid: `load` does that at build."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            return str(data["key"])
+    except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile):
+        return None
 
 
 # --- read -----------------------------------------------------------------------------------------

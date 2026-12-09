@@ -241,7 +241,7 @@ from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripStall, coupling_line
 from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION, FlowSettings
-from hydrosandbox.solver.surface import WAKE_ON_PLANE, Pose
+from hydrosandbox.solver.surface import WAKE_ON_PLANE, WAVE_ON_WARP, Pose
 
 RESIDUAL_LINE = "solve residual {value:.1e} above 1e-05"
 """The health line of a step whose relative residual is above `RESIDUAL_BAND` (decision 5), or
@@ -618,6 +618,10 @@ class DeviceEngine:
     def __init__(self, layout: Layout, settings: FlowSettings, speed_low_ms: float,
                  reference_speed_ms: float, device: Any, *, straight_wake_m: float,
                  graph: bool = True) -> None:
+        if settings.free_surface == "wave":
+            # Carry C8 of the stage 5 plan: no run of "wave" as the image with no message.
+            raise refused("DeviceEngine", WAVE_ON_WARP, settings.declared_at,
+                          field="free_surface", value=settings.free_surface)
         self._layout = layout
         self._settings = settings
         self._device = device

@@ -44,6 +44,12 @@ must give the same values.
 |                | side, the loads, the free wake), with the pose of                       |
 |                | `hydrosandbox.solver.surface`; the wake-node rule of design 5.7 in      |
 |                | `free_wake.wake_free`                                                   |
+| `assemble`     | the wave part of the free surface (free-surface design 5.5,             |
+|                | `free_surface="wave"`): `waves.wave_matrix` in the steady matrix        |
+|                | (`kernels.steady_matrix`, `wave=`); `waves.wave_velocity` on the right  |
+|                | side of the march (the circulation of the step before) and in the loads |
+|                | (`loads.loads`, `wave_velocity=`, the circulation of the solve), with   |
+|                | `waves.wave_sources` and `waves.wave_frame`                             |
 
 `step.step` runs the seven phases of one time step, from a `step.FlowState` with the settings of
 `step.FlowSettings` (design 19.25); `march.march` is a loop over `step.step`.

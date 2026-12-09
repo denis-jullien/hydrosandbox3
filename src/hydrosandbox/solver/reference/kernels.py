@@ -671,6 +671,7 @@ def solve_steady(
     lift: RingLift | None = None,
     pose: Pose | None = None,
     dry: NDArray[np.bool_] | None = None,
+    wave: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64]:
     """gamma (R,) of the steady problem: each wake ring has the circulation of its
     trailing-edge ring (katz1991 §12.3, the steady trailing-edge condition, Eq. 12.19).
@@ -693,8 +694,12 @@ def solve_steady(
 
     `dry` (R,) or None: the dry rings of the cut at the calm-water plane (`reference.cut`,
     free-surface design 5.3): identity rows and zero columns in the matrix (`steady_matrix`)
-    and a zero right side, so their circulation is 0 (also that of their straight wake)."""
-    matrix = steady_matrix(geometry, te_ring, wake, point_part=point_part, pose=pose, dry=dry)
+    and a zero right side, so their circulation is 0 (also that of their straight wake).
+
+    `wave` (R, R) or None: the wave columns of the free surface (`reference.waves.wave_matrix`,
+    free-surface design 5.5), added to the matrix (`steady_matrix`)."""
+    matrix = steady_matrix(geometry, te_ring, wake, point_part=point_part, pose=pose, dry=dry,
+                           wave=wave)
     right = -kinematic_normal(np.asarray(onset, dtype=np.float64), geometry, lift)
     if dry is not None:
         right[dry] = 0.0
@@ -709,6 +714,7 @@ def steady_matrix(
     point_part: ArrayLike | None = None,
     pose: Pose | None = None,
     dry: NDArray[np.bool_] | None = None,
+    wave: NDArray[np.float64] | None = None,
 ) -> NDArray[np.float64]:
     """The matrix (R, R) of `solve_steady`: the bound rings, each wake ring of `wake` added to
     the column of its trailing-edge ring, and the patch of the junction (`add_patch`). Part B
@@ -722,7 +728,12 @@ def steady_matrix(
 
     `dry` (R,) or None: the dry rings of the cut (`reference.cut.dry_rows`, free-surface
     design 5.3), made identity rows and zero columns after all the sums (the bound rings, the
-    straight wake, the patch and the image)."""
+    straight wake, the patch and the image).
+
+    `wave` (R, R) or None: the wave columns of the free surface (`reference.waves.wave_matrix`,
+    free-surface design 5.5: in the steady solve the wave part is in the matrix, with no lag),
+    added after the image and before the dry rows. The image sum of this function gets no
+    wave columns: the wave part acts at the real collocation points only."""
     check_point_part("solve_steady", wake, point_part)
     matrix = assemble(geometry.collocation, geometry.normals, geometry.corners)
     velocity = ring_velocity(
@@ -737,6 +748,8 @@ def steady_matrix(
     if pose is not None:
         matrix += steady_matrix(image_targets(pose, geometry), te_ring, wake,
                                 point_part=point_part)
+    if wave is not None:
+        matrix += wave
     if dry is not None:
         dry_rows(matrix, dry)
     return matrix

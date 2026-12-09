@@ -17,7 +17,14 @@ and in the flow id):
   `wake_core`, `free_wake_m`, `density_kgm3`, `engine` and the free-surface settings
   (`free_surface`, `wave_table`, `wave_min_speed_ms`). The engine reads them. A free-surface
   setting at its default is not in the id and not in the document: so the flow id of a solve
-  from before these settings does not move.
+  from before these settings does not move. With `free_surface="wave"` the id holds the key of
+  the table (`wave_table.stored_key` of the file of `wave_table`, or of
+  `wave_table.DEFAULT_FILE` when it is None) in place of the path (plan ruling P3, carry C3):
+  two paths to one table give one id, and a result of one table never stands for a result of
+  another. The key is read when the id is first asked (the id is kept); with no table file the
+  id holds the text `"no table at <path>"` (the build then stops with
+  `wave_table.MissingWaveTable`). With `"none"` and `"image"` the table is not read and the
+  path text stays in the id as given.
 - `viscous_id`: the digest of each table, `transition`, `viscosity_m2s`, and with tables `lift`
   and `lift_passes` (always in the id, also at their defaults). With no tables
   nothing reads `transition` and `viscosity_m2s`, but a change of them still changes this id
@@ -388,8 +395,9 @@ class Solve:
       default for now): unbounded water. `"image"`: the negative image of all vorticity about
       the plane (`young2003` eq. 19-21: the limit of an infinite Froude number); a case then
       needs a height and an attitude. `"wave"`: the image and the steady wave part of
-      `morch1992`; not built yet, `hs.build` refuses it (stage 5 plan task 10). Both engines
-      have the image and the cut of the lifting parts at the plane.
+      `morch1992` (`solver.reference.waves`); the engine `"reference"` has it, `hs.build`
+      refuses it on `"warp"` until stage 5 plan task 11. Both engines have the image and the
+      cut of the lifting parts at the plane.
     - `wave_table`: the path of the wave table file (a text), or None (the default full table;
       plan ruling P3). Read with `free_surface="wave"` only.
     - `wave_min_speed_ms`: the lowest speed of the wave part, a number above 0, or None (the
@@ -748,11 +756,24 @@ class Solve:
         wanted = [n for n in names if n not in LIFT_FIELDS]
         optional = (*SAMPLING_FIELDS, *SURFACE_FIELDS)
         given = {name: doc[name] for name in wanted if name in doc or name not in optional}
+        if layer == "flow" and self.free_surface == "wave":
+            given["wave_table"] = self._wave_table_key()
         if layer == "viscous" and self.tables is not None:
             given["lift_setting"] = [self.lift, self.lift_passes]
         if layer == "viscous" and self.tables == KEPT:
             given["table_maker_version"] = TABLE_MAKER_VERSION
         return identity({"type": "Solve", "layer": layer, **given})
+
+    def _wave_table_key(self) -> str:
+        """The key of the wave table of this solve for the flow id (module docstring)."""
+        from pathlib import Path
+
+        # Imported here: the solver layer imports this module (`solver.surface`).
+        from hydrosandbox.solver import wave_table
+
+        path = wave_table.DEFAULT_FILE if self.wave_table is None else Path(self.wave_table)
+        key = wave_table.stored_key(path)
+        return key if key is not None else f"no table at {path}"
 
     def part(self, craft: Craft, name: str, *, store: Store | None = None) -> PartMesh:
         """The counts of the lifting part `name` of `craft`: the `PartMesh` of `parts`, or the

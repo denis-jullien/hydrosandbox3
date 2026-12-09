@@ -4,7 +4,9 @@ The simulator runs in unbounded water with `Solve.free_surface` `"none"`. With a
 (free-surface design, stage 5) each solve and each step runs at a pose against calm water: a captive
 case gives it with `Captive.pose` (`case_pose`), a prescribed case gives its start pose with
 `Prescribed.pose` and each step moves it with the velocity laws (`march_poses`), the trim pins
-`flight.height`, and a state starts at that height and steps at its own pose. With no section tables
+`flight.height`, and a state starts at that height and steps at its own pose. With `"wave"` the
+build loads the wave table (`wave_setup`; the engine `"reference"` only, `"warp"` is refused until
+stage 5 plan task 11). With no section tables
 and no open-water record it has no viscous effect and no thrust (stage 2). With the section tables
 of the solve (design 19.36) the results have the section drag, the junction drag and the pod drag;
 with an open-water record the trim, `linearize` and `advance` have the thrust of the propellers (a
@@ -151,7 +153,17 @@ from hydrosandbox.solver.reference.step import (
     straight_step_wake,
 )
 from hydrosandbox.solver.reference.wake import StepWake
-from hydrosandbox.solver.surface import Pose, pose_from, pose_of
+from hydrosandbox.solver.reference.waves import (
+    WAVE_UNSTEADY,
+    WaveSetup,
+    min_speed_of,
+    wave_frame,
+    wave_lines,
+    wave_matrix,
+    wave_sources,
+    wave_velocity,
+)
+from hydrosandbox.solver.surface import WAVE_ON_WARP, Pose, pose_from, pose_of
 from hydrosandbox.solver.table_jobs import kept_solve
 from hydrosandbox.store import Store
 from hydrosandbox.units import angle_rad
@@ -438,7 +450,9 @@ class CaptiveSolve(NamedTuple):
     `lift_incidence` (S,), the sum of the corrections of each strip (rad), and `lift_residual`,
     the largest `|cl_t - cl_l|` after the last solve; else zeros and 0.0. `cut`: the cut at the
     calm-water plane (`reference.cut.Cut`, free-surface design 5.3) with a free surface, else
-    None; `geometry` is then the wet geometry (`cut.wet_geometry`)."""
+    None; `geometry` is then the wet geometry (`cut.wet_geometry`). `wave_lines`: the health
+    lines of the wave part (`reference.waves.wave_lines`) with `free_surface="wave"`, else
+    empty."""
 
     geometry: Geometry
     gamma: NDArray[np.float64]
@@ -449,20 +463,38 @@ class CaptiveSolve(NamedTuple):
     lift_incidence: NDArray[np.float64]
     lift_residual: float
     cut: Cut | None = None
+    wave_lines: tuple[str, ...] = ()
 
-
-WAVE_NOT_BUILT = 'free_surface="wave" is not built yet (stage 5 plan task 10)'
-"""The refusal text of a build with `free_surface="wave"` on any engine (stage 5 plan, tasks 1
-to 9: the wave part comes with task 10)."""
 
 def refuse_free_surface(solve: Solve) -> None:
     """Refuse at build (`InvalidDefinition`, owner `build`, with the field `free_surface`) a
-    free surface that is not built yet: `"wave"` on each engine (`WAVE_NOT_BUILT`). A build
-    refuses before it makes an engine, so no step meets the refusal."""
+    free surface that is not built yet: `"wave"` on the engine `"warp"` (`surface.WAVE_ON_WARP`,
+    until stage 5 plan task 11). A build refuses before it makes an engine, so no step meets
+    the refusal."""
     value = solve.free_surface
-    if value == "wave":
-        raise refused("build", WAVE_NOT_BUILT, solve.declared_at, field="free_surface",
+    if value == "wave" and solve.engine == "warp":
+        raise refused("build", WAVE_ON_WARP, solve.declared_at, field="free_surface",
                       value=value)
+
+
+def wave_setup(lay: Layout, solve: Solve) -> WaveSetup | None:
+    """The wave part of a build (free-surface design 5.5, 7; plan rulings P3, P4): None with
+    `solve.free_surface` not `"wave"` (no table is read). With `"wave"`: the table of
+    `solve.wave_table` (a path), or of `wave_table.DEFAULT_FILE` (read at the time of the call)
+    when it is None, and the lowest speed of k0, `solve.wave_min_speed_ms` or
+    `waves.min_speed_of` the layout. No table file, or a table of another kernel or grid:
+    `wave_table.MissingWaveTable` with the command that builds it, at build (never in a
+    step)."""
+    if solve.free_surface != "wave":
+        return None
+    from pathlib import Path
+
+    from hydrosandbox.solver import wave_table
+
+    path = wave_table.DEFAULT_FILE if solve.wave_table is None else Path(solve.wave_table)
+    table = wave_table.load(path)
+    low = solve.wave_min_speed_ms
+    return WaveSetup(table, min_speed_of(lay, table.grid) if low is None else float(low))
 
 
 def captive_solve(
@@ -476,6 +508,7 @@ def captive_solve(
     tables: StripTables | None = None,
     lift: StripLift | None = None,
     pose: Pose | None = None,
+    wave: WaveSetup | None = None,
 ) -> CaptiveSolve:
     """The steady solve of `Simulator.captive` (module docstring): the geometry of `lay` at
     `angles`, the straight wake along the onset of the body velocity `nu` (6,), of
@@ -524,13 +557,27 @@ def captive_solve(
     zero right side (also in each pass of part B), so it and its straight wake have the
     circulation 0; a dry strip gets no correction of part B and no residual (no source: a dry
     strip has no section in the water). The section drag and the unsteady load use the area
-    fractions (`Cut.strip_wet`, `Cut.ring_wet`). `CaptiveSolve.cut` holds the cut."""
+    fractions (`Cut.strip_wet`, `Cut.ring_wet`). `CaptiveSolve.cut` holds the cut.
+
+    The wave part (free-surface design 5.5, `reference.waves`), with `solve.free_surface`
+    `"wave"` and `wave` (the table and the lowest speed; needed then, None raises `ValueError`,
+    a fault of the code): its columns are in the matrix (`waves.wave_matrix`, with no lag; also
+    in each pass of part B), and the loads get its velocity at the segment middles from the
+    circulation of the solve (`waves.wave_velocity`). The frame and k0 come from `nu` and the
+    pose (`waves.wave_frame`). `CaptiveSolve.wave_lines` holds its health lines."""
     if solve.free_surface == "none":
         pose = None
     elif pose is None:
         raise ValueError(
             f"captive_solve: free_surface={solve.free_surface!r} needs the pose of the case; the "
             "caller gave none (a fault of the code, not of the input)"
+        )
+    if solve.free_surface != "wave":
+        wave = None
+    elif wave is None:
+        raise ValueError(
+            'captive_solve: free_surface="wave" needs the wave table (wave=); the caller gave '
+            "none (a fault of the code, not of the input)"
         )
     geometry = lay.geometry(angles)
     made, dry, strip_dry = None, None, None
@@ -542,6 +589,13 @@ def captive_solve(
     junction = junction_wake(lay, geometry)
     factor = solve.wake_core
     wake = straight_step_wake(lay, geometry, junction, nu, STRAIGHT_WAKE_SPANS * span_m, factor)
+    columns, lag, counts = None, None, {"floor": 0, "clamped": 0}
+    if wave is not None and pose is not None:
+        frame, k0, low = wave_frame(pose, nu, wave.min_speed_ms)
+        sources = wave_sources(lay, geometry, made, pose)
+        columns = wave_matrix(wave.table, sources, geometry.collocation, geometry.normals, pose,
+                              frame, k0, receive=sources.ring_receiver, counts=counts)
+        lag = (frame, k0, low, sources)
     flap = np.array([float(angles.get(s, 0.0)) for s in lay.flap_signals])
     ring, factors, speed = None, None, None
     incidence, residual = np.zeros(len(lay.te_ring)), 0.0
@@ -553,7 +607,7 @@ def captive_solve(
     if (ring is not None and factors is not None and speed is not None and lift is not None
             and lift.mode == "coupled"):
         matrix = steady_matrix(geometry, lay.te_ring, wake, point_part=lay.ring_part,
-                               pose=pose, dry=dry)
+                               pose=pose, dry=dry, wave=columns)
         right = -kinematic_normal(onset_at(geometry.collocation), geometry, ring)
         if dry is not None:
             right[dry] = 0.0
@@ -581,13 +635,20 @@ def captive_solve(
     else:
         gamma = solve_steady(
             geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part,
-            lift=ring, pose=pose, dry=dry,
+            lift=ring, pose=pose, dry=dry, wave=columns,
         )
+    middle_wave, lines = None, ()
+    if lag is not None and wave is not None and pose is not None:
+        frame, k0, low, sources = lag
+        middle_wave, more = wave_velocity(wave.table, sources, gamma, segment_middles(geometry),
+                                          pose, frame, k0, receive=sources.middle_receiver)
+        counts = {name: counts[name] + more.get(name, 0) for name in counts}
+        lines = wave_lines(sources, counts, low)
     out = loads(
         lay, geometry, gamma, np.zeros_like(gamma), onset_at(segment_middles(geometry)), wake,
         gamma[lay.te_ring], solve.density_kgm3,
         junction_core=factor if junction_core is None else junction_core, pose=pose,
-        ring_wet=None if made is None else made.ring_wet,
+        ring_wet=None if made is None else made.ring_wet, wave_velocity=middle_wave,
     )
     drag = None
     if tables is not None:
@@ -598,7 +659,8 @@ def captive_solve(
             drag = section_drag(lay, geometry, gamma, onset_at(geometry.strip_point), tables,
                                 flap, solve.density_kgm3,
                                 wet=None if made is None else made.strip_wet)
-    return CaptiveSolve(geometry, gamma, wake, out, junction, drag, incidence, residual, made)
+    return CaptiveSolve(geometry, gamma, wake, out, junction, drag, incidence, residual, made,
+                        lines)
 
 
 def force_check_differences(
@@ -859,6 +921,7 @@ class Simulator:
             tables=self._strip_tables,
             lift=self._strip_lift,
             free_surface=solve.free_surface,
+            wave=wave_setup(lay, solve),
         )
         # The engine module uses `captive_solve` of this module, so it is imported here.
         from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine
@@ -873,9 +936,12 @@ class Simulator:
                 raise NoDevice(
                     f"build: {error.message}, declared at {site}", data={**error.data, "site": site}
                 ) from None
-        # The lines that each step of `advance` gets last: made one time (the two are fixed at
-        # build).
-        self._step_lines = self._build_health + self._engine.health
+        # The march lines of the build (one line, not one for each step): the stated limit of
+        # the steady wave part in a march (free-surface design 12). The lines that each step of
+        # `advance` gets last: made one time (they are fixed at build).
+        self._march_lines: tuple[str, ...] = (
+            (WAVE_UNSTEADY,) if solve.free_surface == "wave" else ())
+        self._step_lines = self._build_health + self._march_lines + self._engine.health
         self._id = _identity(self.document())
         # The ids of a trim and of a state or a command of this simulator (`TRIM_IDS`,
         # `STATE_IDS`): made one time, so that the check of `advance` is one comparison.
@@ -1292,8 +1358,10 @@ class Simulator:
         up and down. A gust keeps the rule of no rotation, and its water axes stay the body
         axes at t = 0 (the shift is a trapezoid sum of the body velocity, the pose does not
         enter it). With `"none"` a pose has no effect and gives the line `POSE_NO_EFFECT` after
-        the lines of the march. The march starts from rest with `"image"` (plan ruling P7: the
-        seed of the circulation is for `"wave"` only, stage 5 plan task 10)."""
+        the lines of the march. The march starts from rest with `"image"`; with `"wave"` it
+        starts from the circulation of the steady solve at the first step (plan ruling P7,
+        `engines.ReferenceEngine.prescribed`), and the result gets the line
+        `waves.WAVE_UNSTEADY` (the steady wave part in a march is a stated limit)."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
         start, pose_lines = start_pose(self._solve, case, "prescribed")
         if self._store is not None:
@@ -1331,7 +1399,8 @@ class Simulator:
             run = self._engine.prescribed(nu, angles, case.gust, shift, poses=poses)
         # The steps that the march made: a march that stops on a fault has fewer.
         done = len(run.time_s) if run.time_s is not None else steps
-        lines = march_lines(self._chord_check.steps(nu[:done], angles[:done])) + pose_lines
+        lines = (march_lines(self._chord_check.steps(nu[:done], angles[:done])) + pose_lines
+                 + self._march_lines)
         viscous = self._viscous_loads(run, nu[:done], angles[:done],
                                       None if poses is None else poses[:done])
         result = self._result(

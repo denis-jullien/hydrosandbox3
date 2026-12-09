@@ -4,7 +4,6 @@ three new fields of `hs.Solve` and the refusals at build."""
 
 import dataclasses
 import math
-import re
 
 import numpy as np
 import pytest
@@ -426,12 +425,3 @@ def test_the_new_solve_fields_are_checked(name, value):
     _, solve = typed_minipoc()
     with pytest.raises(InvalidDefinition, match=name):
         solve.with_(**{name: value})
-
-
-def test_wave_is_refused_until_built():
-    craft, mesh, _, solve = _wing()
-    for engine in ("reference", "warp"):
-        with pytest.raises(InvalidDefinition, match=re.escape(
-                'free_surface="wave" is not built yet (stage 5 plan task 10)')):
-            hs.build(craft, mesh, solve.with_(free_surface="wave", engine=engine))
-    hs.build(craft, mesh, solve.with_(free_surface="image"))  # the reference image builds

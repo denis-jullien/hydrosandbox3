@@ -22,9 +22,11 @@ pending, raise `RuntimeError`. While a step is pending, call no other method of 
   calm water (`solver.surface.Pose`, free-surface design 5.1): `captive(..., pose=)`,
   `prescribed(..., poses=)` (one for each step), `start(..., pose=)` and `step(..., pose=)`.
   With `Solve.free_surface` not `"none"` the pose is needed (None raises `ValueError`, a fault
-  of the code); with `"none"` it is not read. The `WarpEngine` takes the same keywords and has
+  of the code); with `"none"` it is not read. With `"wave"` it has the wave part
+  (`reference.waves`, stage 5 plan task 10). The `WarpEngine` takes the same keywords and has
   the image and the cut at the plane too (`solver.device.surface`, stage 5 plan tasks 4 and 5);
-  its steps give the strip fractions of the cut (`EngineStep.strip_wet`).
+  its steps give the strip fractions of the cut (`EngineStep.strip_wet`). It has no wave part
+  yet: `"wave"` is refused at its build (`surface.WAVE_ON_WARP`, until task 11).
 - `WarpEngine` (`"warp"`): the GPU engine (`hydrosandbox.solver.device.step.DeviceEngine`) in
   fp32 on a CUDA device. It imports the device package inside its functions, so `import
   hydrosandbox` and the engine `"reference"` do not import Warp (decision 2). Its build solves
@@ -109,6 +111,10 @@ def platform_of(engine: str, device: str | None = None) -> str:
     raise UnknownKeys(f'platform_of: the engine {engine!r} is not known; the engines are '
                       '"warp" and "reference"', data={"keys": [repr(engine)]})
 
+
+SEED_LINE = "start state (the steady solve of step 1, plan ruling P7): {line}"
+"""The form of a health line of the steady solve that seeds a march with `free_surface="wave"`
+(`ReferenceEngine.prescribed`)."""
 
 TEST_ANGLE_RAD = math.radians(2.0)
 """The incidence and the leeway of the test solve of a GPU build (`fp32_test`, ruling P22): the
@@ -258,12 +264,13 @@ class ReferenceEngine:
         of the lift corrections, a residual above `COUPLING_BAND` gives `coupling_line`. A lifting
         part that is not a strut and cuts the plane gives `cut.FOIL_CUTS_SURFACE`, a strut in the
         zero form `cut.STRUT_CUTS_SURFACE`, a foil shallower than 0.25 of its chord
-        `cut.SHALLOW_PART` (design 5.3)."""
+        `cut.SHALLOW_PART` (design 5.3). With `"wave"` the solve has the wave part of the
+        settings (`FlowSettings.wave`) and its lines (`CaptiveSolve.wave_lines`) come first."""
         lay = self._layout
         start = time.perf_counter()
         solved = captive_solve(
             lay, self._solve, nu, angles, self._span_m, tables=self._settings.tables,
-            lift=self._settings.lift, pose=pose,
+            lift=self._settings.lift, pose=pose, wave=self._settings.wave,
         )
         elapsed = time.perf_counter() - start
         geometry, gamma, out, junction, drag = (
@@ -277,6 +284,7 @@ class ReferenceEngine:
             health = (STRUT_CUTS_SURFACE.format(names=", ".join(solved.cut.struts_cut)), *health)
         if solved.cut is not None and solved.cut.foils_cut:
             health = (FOIL_CUTS_SURFACE.format(names=", ".join(solved.cut.foils_cut)), *health)
+        health = (*solved.wave_lines, *health)
         return EngineRun(
             time_s=None,
             part_wrench=out.part_wrench,
@@ -306,17 +314,23 @@ class ReferenceEngine:
         Plan ruling P7: with `"wave"` the march starts from a flow state whose circulation is
         that of the steady solve (`captive`) at the first body velocities, angles and pose (the
         wave part of step 1 reads the circulation of the step before, design 5.5); the wake
-        starts from rest. With `"none"` and `"image"` it starts from rest. (`"wave"` is refused
-        at build until stage 5 plan task 10: this path has not run yet.)"""
+        starts from rest. With `"none"` and `"image"` it starts from rest. The lines of that
+        steady solve come first in `health`, each after `SEED_LINE` (a `CAPTIVE_FAULT` there
+        is not silent), and its time is not in `step_time_s` (the mean time of the march
+        steps)."""
         lay, settings = self._layout, self._settings
         water = None
         if gust is not None and shift is not None:
             water = partial(gust_velocity, gust.velocity_ms, shift, settings.dt_s)
-        start = time.perf_counter()
-        state = None
+        state, seed_lines = None, ()
         if settings.free_surface == "wave" and poses is not None and len(nu):
+            seed = self.captive(nu[0], angles[0], pose=poses[0])
             state = FlowState.start(lay)
-            state.gamma = self.captive(nu[0], angles[0], pose=poses[0]).gamma
+            gamma = np.array(seed.gamma, dtype=np.float64)
+            gamma.setflags(write=False)
+            state.gamma = gamma
+            seed_lines = tuple(SEED_LINE.format(line=line) for line in seed.health)
+        start = time.perf_counter()
         out = march(lay, MarchInput(nu, tuple(angles), water,
                                     None if poses is None else tuple(poses)), settings,
                     state=state)
@@ -327,7 +341,7 @@ class ReferenceEngine:
             time_s=out.time_s,
             part_wrench=out.part_wrench,
             strip_force_n=out.strip_force_n,
-            health=out.health,
+            health=seed_lines + out.health,
             step_time_s=elapsed,
             corners=out.geometry.corners,
             gamma=gamma,
