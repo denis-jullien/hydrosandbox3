@@ -59,9 +59,11 @@ Quadrature (numerical method, not physics):
   position_sign`).
 - I3: `t = tan(theta)` (`hally1994` Eq. 2, `godo2023` §2.8). Two rules, each a sum of
   Gauss-Legendre panels of 8 nodes with a panel count that is a power of 2 from the pair alone
-  (so the rule of a pair does not depend on its batch; the NumPy sums can differ in the last
-  bit). Upstream (`dx <= 0`) I3 is 0 and is not evaluated
-  (`morch1992` App. A).
+  (so the rule of a pair does not depend on its batch). The NumPy sums of a pair alone and of the
+  same pair in a batch are not always the same bits: the review of task 8 measured up to 4.0e-14
+  (I3 contour) and 1.1e-13 (I2) relative; task 9 measured 3.9e-16 on 43 random pairs. So a table
+  is not bit-identical across block layouts; compare its values with a band, never by a digest.
+  Upstream (`dx <= 0`) I3 is 0 and is not evaluated (`morch1992` App. A).
   The real `t` rule: the range is cut where `e^(k0 zsum (1 + t^2)) < e^-40`, `T_PANELS_PER_WAVE`
   panels per wave of the phase and 8 panels per width of the Gauss envelope. Its count is about
   `25.5 |dy / zsum| + 4.03 |k0 dx| / sqrt(|k0 zsum|)`: large for a shallow pair far apart.
@@ -78,8 +80,10 @@ Quadrature (numerical method, not physics):
   a build.
 
 Cost (one core): about 0.25 ms per pair at the default rule for `|k0 dx|, |k0 dy| <= 3`,
-`k0 zsum` from -3 to -0.05, most of it in `_e1_scaled`; about 0.6 ms per pair at zsum = -2 mm,
-|dy| <= 6 m, |dx| <= 5 m, k0 0.5 to 6 (contour, 32 panels per leg or fewer).
+`k0 zsum` from -3 to -0.05, most of it in `_e1_scaled`; about 0.56 to 0.63 ms per pair at zsum =
+-2 mm, |dy| <= 6 m, |dx| <= 5 m, k0 0.5 to 6 (contour, 32 panels per leg or fewer; about half of
+it sizes the rule). Each leg has its own panel count, so a leg of no length costs nothing (task 9:
+0.31 of the nodes of one count for all legs, values within 4.5e-13).
 
 The depth floor (1 mm, `morch1992` §2.5) is applied by the caller: `zsum` must be < 0 here.
 """
@@ -128,9 +132,16 @@ CONTOUR_PANELS_MAX = 512
 (then the real rule, or ValueError). The shallow corner (zsum = -2 mm, |dy| <= 6 m, |dx| <= 5 m,
 k0 0.5 to 6) needs 32 or fewer."""
 
-_C_MARGIN = 60.0  # a contour leg is live where Re U is within 60 of its largest value
-_C_SAMPLES = 129  # samples of U per leg that size the contour rule
-_C_PASSES = 6     # passes that cut each leg to its live window (each about 64 times shorter)
+# The live window of a contour leg (`_live_window`). No source; numerical choices. A leg is live
+# where Re U is within `_C_MARGIN` of the largest Re U of the pair (e^-60 = 9e-27 of the largest
+# term, far below fp64 against it); `_C_SAMPLES` samples per leg, `_C_PASSES` passes (each pass
+# about 64 times shorter). Cost if wrong: a live region narrower than 1/128 of its leg is missed
+# on the first pass and its part of the integral is lost (not seen in a probe; the legs 3 and 4
+# end at the saddle, so the largest term is always sampled), or a margin too small cuts a tail of
+# more than fp64 size. The contour test against the real t rule (1e-9) would show either.
+_C_MARGIN = 60.0
+_C_SAMPLES = 129
+_C_PASSES = 6
 _LOG_TOL = 40.0   # the I3 range ends where the Gauss envelope is below e^-40
 _T_GL = 8         # Gauss-Legendre nodes per panel of the I3 rule
 _CHUNK = 512      # pairs per block (memory of the (pairs, nodes) arrays)
@@ -252,7 +263,9 @@ class _I2:
     def __init__(self, dx, dy, zs, n, far):
         a, b = zs, np.abs(dy)
         delta, self.w, ts = _i2_rule(a, b, n)
-        theta = ts[:, None] + delta
+        # A fine rule (n_theta 650 or more) puts its end nodes 1 ulp past +-pi/2; there cos(theta)
+        # is -1.6e-16 and Im v0 < 0 (the E1 guard raises). The clip keeps cos(theta) >= 0.
+        theta = np.clip(ts[:, None] + delta, -0.5 * math.pi, 0.5 * math.pi)
         self.c, self.s = np.cos(theta), np.sin(theta)
         self.cts, self.sts = np.cos(ts)[:, None], np.sin(ts)[:, None]
         self.cdiff = np.cos(delta)
@@ -428,6 +441,10 @@ def _hally_legs(x, y, depth):
       pair far downstream (y >> depth, x large) oscillates there as on the real axis; on the line
       Re t = 1 the real part falls first.
 
+    Cost if wrong (both changes): speed, or a pair that the contour cannot take (then the real
+    rule, or ValueError). The value cannot change without a check failing: by Cauchy each valid
+    path gives the same integral, and the contour test holds it against the real `t` rule (1e-9).
+
     Leg 4 is long enough for `Re U` to fall `_C_MARGIN + 20` below its value at its start."""
     rho = np.hypot(y, depth)
     ray = np.exp(0.5j * np.arctan2(y, depth))
@@ -478,7 +495,13 @@ def _leg_cost(starts, dirs, lo, hi, x, y, depth, per_wave, samples):
     2 pi of phase, `per_wave / 16` per unit fall of Re U, `per_wave / 2` per unit of
     `asinh(distance along the leg / distance to a branch point +-i)` (Gauss-Legendre panels as
     wide as half their distance to the branch point), and one panel per leg. Also the largest
-    phase step between samples."""
+    phase step between samples.
+
+    No source for the weights (`per_wave` per wave, `per_wave / 16` per unit fall of Re U, the
+    `asinh` grade at `per_wave / 2` per unit, one panel per leg); they were set by measurement in
+    task 8 (a saddle 0.5 from -i gave 1.6e-6 before the grade). Cost if wrong: too few panels
+    give a value that is not converged (the doubling checks of the contour tests, 1e-9, would
+    show it); too many give a slower build."""
     u = np.linspace(0.0, 1.0, samples)
     s = [lo[..., None] + (hi - lo)[..., None] * u]
     near = []
@@ -506,28 +529,39 @@ def _contour_rule(x, y, depth, per_wave):
     (P,), a mask of the pairs where the rule is valid, and the cost samples (rows, s, C) from
     which `_edges` places the panels.
 
-    The legs are first cut to their live window (`_C_PASSES` passes), then each leg gets n panels
-    with their edges at equal steps of the cost `_leg_cost` (so the panels are graded near a
-    branch point and follow the phase). A phase step above 1 rad between cost samples is sampled
-    16 times finer; above 2 rad after that, or `n > CONTOUR_PANELS_MAX`, the pair is not valid."""
+    The legs are first cut to their live window (`_C_PASSES` passes), then each leg gets its own
+    panel count n (P, legs), a power of 2 (2 or more), with the edges at equal steps of the cost
+    `_leg_cost` (so the panels are graded near a branch point and follow the phase). A leg of no
+    length or with no live window (cost 0) gets 0 panels and is not evaluated: its integral is 0
+    (an empty live window holds less than e^-60 of the largest term). A phase step above 1 rad
+    between cost samples is sampled 16 times finer; above 2 rad after that, or a leg with
+    `n > CONTOUR_PANELS_MAX`, the pair is not valid. No source for the 1 rad and 2 rad steps and
+    the 16 times finer samples (numerical; cost if wrong: panels placed from a phase that is not
+    resolved, so a value that is not converged, which the doubling checks of the contour tests
+    would show, or pairs sent to the real rule that the contour could take)."""
     starts, dirs, lengths = _hally_legs(x, y, depth)
     lo, hi = np.zeros_like(lengths), lengths
     for _ in range(_C_PASSES):
         lo, hi = _live_window(starts, dirs, lo, hi, x, y, depth)
     s, cost, step = _leg_cost(starts, dirs, lo, hi, x, y, depth, per_wave, _C_SAMPLES)
-    n = _pow2(cost[..., -1].max(axis=1), 2.0)
-    ok = (step <= 1.0) & (n <= CONTOUR_PANELS_MAX)
-    rough = np.flatnonzero((step > 1.0) & (n <= CONTOUR_PANELS_MAX))
+    n = _leg_panels(cost[..., -1])
+    ok = (step <= 1.0) & (n.max(axis=1) <= CONTOUR_PANELS_MAX)
+    rough = np.flatnonzero((step > 1.0) & (n.max(axis=1) <= CONTOUR_PANELS_MAX))
     results = []
     if rough.size:
         s2, cost2, step2 = _leg_cost(starts[rough], dirs[rough], lo[rough], hi[rough], x[rough],
                                      y[rough], depth[rough], per_wave, 16 * (_C_SAMPLES - 1) + 1)
-        n[rough] = _pow2(cost2[..., -1].max(axis=1), 2.0)
-        ok[rough] = (step2 <= 2.0) & (n[rough] <= CONTOUR_PANELS_MAX)
+        n[rough] = _leg_panels(cost2[..., -1])
+        ok[rough] = (step2 <= 2.0) & (n[rough].max(axis=1) <= CONTOUR_PANELS_MAX)
         results.append((rough, s2, cost2))
     smooth = np.flatnonzero(step <= 1.0)
     results.append((smooth, s[smooth], cost[smooth]))
     return starts, dirs, n, ok, results
+
+
+def _leg_panels(total: NDArray[np.float64]) -> NDArray[np.int64]:
+    """Panel count of each leg from its total cost: a power of 2 (2 or more), 0 for cost 0."""
+    return np.where(total > 0.0, _pow2(total, 2.0), 0)
 
 
 def _edges(s, cost, n):
@@ -550,24 +584,23 @@ def _contour_integrals(x, y, depth, kfuns, per_wave):
     starts, dirs, n, ok, results = _contour_rule(x, y, depth, per_wave)
     out = np.zeros((x.size, len(kfuns)), complex)
     g, gw = np.polynomial.legendre.leggauss(_T_GL)
-    legs = starts.shape[1]
     for rows, s, cost in results:
-        for panels in np.unique(n[rows][ok[rows]]):
-            pick = np.flatnonzero((n[rows] == panels) & ok[rows])
+        counts = np.where(ok[rows, None], n[rows], 0)                  # (R, legs); 0: skip
+        for panels in np.unique(counts[counts > 0]):
+            pick, leg = np.nonzero(counts == panels)                     # in pair, then leg order
             idx = rows[pick]
-            edge = _edges(s[pick].reshape(-1, s.shape[2]), cost[pick].reshape(-1, s.shape[2]),
-                          int(panels)).reshape(idx.size, legs, -1)
-            mid = 0.5 * (edge[..., 1:] + edge[..., :-1])
-            rad = 0.5 * (edge[..., 1:] - edge[..., :-1])
-            sn = (mid[..., None] + rad[..., None] * g).reshape(idx.size, legs, -1)
-            ws = (rad[..., None] * gw).reshape(idx.size, legs, -1)
-            t = (starts[idx, :, None] + dirs[idx, :, None] * sn).reshape(idx.size, -1)
-            dt = (dirs[idx, :, None] * ws).reshape(idx.size, -1)
+            edge = _edges(s[pick, leg], cost[pick, leg], int(panels))   # (K, panels + 1)
+            mid = 0.5 * (edge[:, 1:] + edge[:, :-1])
+            rad = 0.5 * (edge[:, 1:] - edge[:, :-1])
+            sn = (mid[..., None] + rad[..., None] * g).reshape(idx.size, -1)
+            ws = (rad[..., None] * gw).reshape(idx.size, -1)
+            t = starts[idx, leg, None] + dirs[idx, leg, None] * sn
+            dt = dirs[idx, leg, None] * ws
             expo, q = _exponent(t, x[idx, None], y[idx, None], depth[idx, None])
             with np.errstate(over="ignore", invalid="ignore"):
                 val = dt * np.exp(expo)
             for k, (fun, _) in enumerate(kfuns):
-                out[idx, k] = np.sum(fun(t, q) * val, axis=1)
+                np.add.at(out[:, k], idx, np.sum(fun(t, q) * val, axis=1))
     ok &= np.all(np.isfinite(out), axis=1)
     return out, ok
 
@@ -716,8 +749,8 @@ def _i3_cost(x, b, depth, per_wave):
         total, ok = np.zeros(sel.size), np.ones(sel.size, bool)
         for xs in (np.zeros(sel.size), x[sel]):
             for ys in (b[sel], -b[sel]):
-                starts, _, n, valid, _ = _contour_rule(xs, ys, depth[sel], per_wave)
-                total += starts.shape[1] * n * _T_GL
+                _, _, n, valid, _ = _contour_rule(xs, ys, depth[sel], per_wave)
+                total += n.sum(axis=1) * _T_GL
                 ok &= valid
         fallback = np.where(real[sel] <= T_PANELS_MAX, real[sel] * _T_GL, np.inf)
         cost[sel] = np.where(ok, total, fallback)
@@ -727,9 +760,10 @@ def _i3_cost(x, b, depth, per_wave):
 def pair_cost(dx: ArrayLike, dy: ArrayLike, zsum: ArrayLike, k0: float, *,
               t_panels_per_wave: float = T_PANELS_PER_WAVE) -> NDArray[np.float64]:
     """Pre-flight cost of `wave_part_d2` per pair, in I3 integrand nodes: the real `t` rule
-    (panels x 8) or the `hally1994` contour (2 halves x 2 parts (steady, train) x 4 legs x panels
-    x 8). 0 upstream (no I3). inf where no rule is valid: `wave_part_d2` raises ValueError there.
-    Every pair also has the fixed I2 cost (2 `N_THETA` theta nodes with E1).
+    (panels x 8) or the `hally1994` contour (over 2 halves x 2 parts (steady, train), the sum of
+    the panels of each leg x 8; a leg with 0 panels costs 0). 0 upstream (no I3). inf where no
+    rule is valid: `wave_part_d2` raises ValueError there. Every pair also has the fixed I2 cost
+    (2 `N_THETA` theta nodes with E1).
 
     Measured on one core (fp64, blocks of 512 pairs): real rule about 0.18 ms per pair at 2048
     nodes and 3 ms at 32768 nodes (the cap); contour about 0.3 ms per pair at 512 to 2048

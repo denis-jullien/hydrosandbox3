@@ -452,12 +452,18 @@ def test_planted_train_sign_in_the_contour_fails(monkeypatch):
     assert _worst_per_pair(wk._i3_d2_unit(dx, dy, zs, rule="contour"), real) > 1e-2
 
 
+ALONE_BAND = 1e-12
+"""A pair alone against the same pair in a batch. Measured in the review of task 8: up to 4.0e-14
+(I3 contour) and 1.1e-13 (I2) relative; the sums of NumPy over a row can take another order."""
+
+
 def test_contour_reaches_the_shallow_wide_corner():
     """zsum = -2 mm, |dy| up to 6 m, dx in +-5 m, k0 0.5 to 6: the real t rule needs up to 131072
     panels there (past its cap); the contour is converged (doubling its panels moves the result by
     3e-11 or less, measured; dx = 0.01 and 0.1 m, where the steady and train parts cancel,
     included) and `pair_cost` is finite. A contour pair alone gives the value it has in a mixed
-    batch: its rule is from the pair alone (the NumPy sums can differ in the last bit)."""
+    batch to `ALONE_BAND`: its rule is from the pair alone, but the NumPy sums are not always the
+    same bits."""
     dxs = np.concatenate([np.linspace(-5.0, 5.0, 11), [0.01, 0.1]])
     dys = (0.0, 1e-3, 0.01, 0.1, 0.5, 1.5, 3.0, 6.0, -6.0)
     dx, dy = np.array(list(itertools.product(dxs, dys))).T
@@ -471,7 +477,7 @@ def test_contour_reaches_the_shallow_wide_corner():
         fine = wk.wave_part_d2(dx, dy, zs, k0, t_panels_per_wave=4.0)
         assert _worst_per_pair(base, fine) < CONTOUR_BAND, k0
         alone = wk.wave_part_d2(dx[-5:-4], dy[-5:-4], zs[-5:-4], k0)     # (0.1, 0.5): contour
-        assert _worst_per_pair(alone, base[-5:-4]) < 1e-14
+        assert _worst_per_pair(alone, base[-5:-4]) < ALONE_BAND
 
 
 def test_no_valid_rule_raises_and_pair_cost_shows_it():
@@ -487,11 +493,51 @@ def test_no_valid_rule_raises_and_pair_cost_shows_it():
 
 def test_pair_cost_follows_the_rule_switch():
     """Below `CONTOUR_SWITCH` the cost is the real rule (panels x 8); past it the contour
-    (2 halves x 2 parts x 4 legs x panels x 8); upstream 0."""
+    (2 halves x 2 parts, the panels of each leg x 8, a leg of no length 0); upstream 0."""
     dx, dy, zs = np.array([1.0, 0.2, -1.0]), np.array([0.5, 4.0, 0.5]), np.array([-1.0, -0.02, -1.0])
     need, _ = wk._real_need(dx[:2], np.abs(dy[:2]), -zs[:2], wk.T_PANELS_PER_WAVE)
     assert need[0] <= wk.CONTOUR_SWITCH < need[1]
     cost = wk.pair_cost(dx, dy, zs, 1.0)
     assert cost[0] == wk._pow2(need[:1], 4.0)[0] * 8
-    assert cost[1] % (2 * 2 * 4 * 8) == 0 and cost[1] < wk._pow2(need[1:2], 4.0)[0] * 8
+    assert cost[1] % 8 == 0 and cost[1] < wk._pow2(need[1:2], 4.0)[0] * 8
     assert cost[2] == 0.0
+
+
+def test_pair_cost_equals_the_contour_nodes_evaluated(monkeypatch):
+    """`pair_cost` is the real work: on contour pairs it equals the count of integrand nodes that
+    `wave_part_d2` evaluates on the contour (the 2-D calls of `_exponent`; the 3-D calls size the
+    rule). A leg of no length is not evaluated: the steady contour (x = 0) of a pair with
+    |t_s| <= 0.5 has one leg, so its cost is below 4 legs at the largest count."""
+    nodes = []
+    real_exponent = wk._exponent
+
+    def counted(t, x, y, depth):
+        if t.ndim == 2:
+            nodes.append(t.size)
+        return real_exponent(t, x, y, depth)
+
+    monkeypatch.setattr(wk, "_exponent", counted)
+    for dx, dy, zs in ((0.2, 4.0, -0.02), (3.0, 1.5, -0.002), (0.1, 0.5, -0.002)):
+        args = np.array([dx]), np.array([dy]), np.array([zs])
+        need, _ = wk._real_need(args[0], np.abs(args[1]), -args[2], wk.T_PANELS_PER_WAVE)
+        assert need[0] > wk.CONTOUR_SWITCH
+        nodes.clear()
+        cost = wk.pair_cost(*args, 1.0)[0]
+        assert not nodes                       # pair_cost sizes the rule only
+        wk.wave_part_d2(*args, 1.0)
+        assert sum(nodes) == cost, (dx, dy, zs, sum(nodes), cost)
+    starts, _, n, ok, _ = wk._contour_rule(np.zeros(1), np.array([4.0]), np.array([0.02]),
+                                           wk.T_PANELS_PER_WAVE)
+    assert ok[0] and np.count_nonzero(n[0]) < starts.shape[1]
+
+
+def test_a_fine_i2_rule_does_not_reach_past_the_ends():
+    """n_theta 700: the graded map puts end nodes 1 ulp past +-pi/2 (cos theta = -1.6e-16, so
+    Im v0 < 0 and the E1 guard raised at 650 and more). The clip keeps the rule valid; the value
+    moves by less than 1e-6 from the default rule."""
+    pairs = np.array([(dx, dy, zs) for dx in (-1.0, 0.0, 1.5) for dy in (0.0, 0.7)
+                      for zs in (-0.05, -1.0, -6.0)])
+    dx, dy, zs = pairs.T
+    fine = wk.wave_part_d2(dx, dy, zs, 1.0, n_theta=700)
+    assert np.all(np.isfinite(fine))
+    assert _worst_per_pair(wk.wave_part_d2(dx, dy, zs, 1.0), fine) < 1e-6
