@@ -270,3 +270,22 @@ def test_warp_prescribed_wave_seeds_gamma_and_is_in_the_run_band(
     error = float(np.max(np.abs(total - expected) / scale))
     print(f"warp wave prescribed against the reference: {error:.2e}")
     assert error <= RUN_BAND, error
+
+
+@pytest.mark.parametrize("engine", ["reference", pytest.param("warp", marks=pytest.mark.gpu)])
+def test_a_wave_march_from_zero_speed_starts_from_rest_with_one_line(engine: str) -> None:
+    """Final fix wave, item 2 (option (a) of the controller): a Prescribed march with `"wave"`
+    whose first step has no onset speed has no steady solve of step 1 (its straight wake has no
+    direction). It starts from rest, as with `"image"`, with the line `SEED_SKIPPED` one time
+    and the lines of no forward motion, on the two engines."""
+    from hydrosandbox.sim.engines import SEED_SKIPPED
+    from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION
+
+    boat = boat_craft(engine=engine, settings=coarse_boat_solve("wave"))
+    pose = {hs.flight.height: HEIGHT_M, hs.flight.pitch: PITCH}
+    result = boat.sim.prescribed(hs.Prescribed({hs.flight.pitch_rate: 0.1}, duration_s=0.06,
+                                               pose=pose))
+    assert np.all(np.isfinite(result.total_wrench_body))
+    assert result.health[0] == SEED_SKIPPED
+    assert result.health.count(SEED_SKIPPED) == 1
+    assert f"steps 0 to 4: {NO_FORWARD_MOTION}" in result.health

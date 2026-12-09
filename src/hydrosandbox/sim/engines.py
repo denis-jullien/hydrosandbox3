@@ -117,6 +117,26 @@ SEED_LINE = "start state (the steady solve of step 1, plan ruling P7): {line}"
 """The form of a health line of the steady solve that seeds a march with `free_surface="wave"`
 (`ReferenceEngine.prescribed`, `WarpEngine.prescribed`)."""
 
+SEED_SKIPPED = ("start state: no steady solve of step 1 (plan ruling P7), because the first step "
+                "has no finite nonzero onset speed; the march starts from rest")
+"""The health line of a march with `free_surface="wave"` whose first step has no onset speed
+(`seeds`): the steady solve needs a direction for its straight wake, so the march starts from
+rest (circulation 0), as with `"image"`. Final fix wave of stage 5, item 2, option (a) of the
+controller. No source: with rotation rates at zero speed, circulation 0 is not the steady state
+of the first step. Cost if wrong: the first steps of such a march have a start transient that a
+seeded march does not have. A teaching refusal is the other option (Denis)."""
+
+
+def seeds(nu: NDArray[np.float64]) -> bool:
+    """True when a march with `free_surface="wave"` starts from the steady solve of its first
+    step (plan ruling P7): the onset speed `|nu[0, :3]|` of the first step is finite and above 0.
+    Else the march starts from rest with the line `SEED_SKIPPED`. The same rule on both
+    engines."""
+    if not len(nu):
+        return False
+    speed = float(np.linalg.norm(np.asarray(nu, dtype=np.float64)[0, :3]))
+    return math.isfinite(speed) and speed > 0.0
+
 TEST_ANGLE_RAD = math.radians(2.0)
 """The incidence and the leeway of the test solve of a GPU build (`fp32_test`, ruling P22): the
 incidence of record item 6 of stage 2a. A test input, not physics."""
@@ -318,19 +338,23 @@ class ReferenceEngine:
         starts from rest. With `"none"` and `"image"` it starts from rest. The lines of that
         steady solve come first in `health`, each after `SEED_LINE` (a `CAPTIVE_FAULT` there
         is not silent), and its time is not in `step_time_s` (the mean time of the march
-        steps)."""
+        steps). A first step with no finite nonzero onset speed (`seeds`) has no steady solve:
+        the march starts from rest and `SEED_SKIPPED` comes first in `health`."""
         lay, settings = self._layout, self._settings
         water = None
         if gust is not None and shift is not None:
             water = partial(gust_velocity, gust.velocity_ms, shift, settings.dt_s)
         state, seed_lines = None, ()
         if settings.free_surface == "wave" and poses is not None and len(nu):
-            seed = self.captive(nu[0], angles[0], pose=poses[0])
-            state = FlowState.start(lay)
-            gamma = np.array(seed.gamma, dtype=np.float64)
-            gamma.setflags(write=False)
-            state.gamma = gamma
-            seed_lines = tuple(SEED_LINE.format(line=line) for line in seed.health)
+            if not seeds(nu):
+                seed_lines = (SEED_SKIPPED,)
+            else:
+                seed = self.captive(nu[0], angles[0], pose=poses[0])
+                state = FlowState.start(lay)
+                gamma = np.array(seed.gamma, dtype=np.float64)
+                gamma.setflags(write=False)
+                state.gamma = gamma
+                seed_lines = tuple(SEED_LINE.format(line=line) for line in seed.health)
         start = time.perf_counter()
         out = march(lay, MarchInput(nu, tuple(angles), water,
                                     None if poses is None else tuple(poses)), settings,
@@ -497,12 +521,17 @@ class WarpEngine:
         Plan ruling P7, as `ReferenceEngine.prescribed`: with `"wave"` the march starts from a
         new state whose circulation is that of the steady solve (`captive`) at the first body
         velocities, angles and pose; the wake starts from rest. The lines of that steady solve
-        come first in `health`, each after `SEED_LINE`, and its time is not in `step_time_s`."""
+        come first in `health`, each after `SEED_LINE`, and its time is not in `step_time_s`.
+        With no finite nonzero onset speed at the first step (`seeds`): from rest, with
+        `SEED_SKIPPED` first."""
         state, seed_lines = None, ()
         if self._free_surface == "wave" and poses is not None and len(nu):
-            seed = self.captive(nu[0], angles[0], pose=poses[0])
-            state = self._engine.new_state(gamma=seed.gamma)
-            seed_lines = tuple(SEED_LINE.format(line=line) for line in seed.health)
+            if not seeds(nu):
+                seed_lines = (SEED_SKIPPED,)
+            else:
+                seed = self.captive(nu[0], angles[0], pose=poses[0])
+                state = self._engine.new_state(gamma=seed.gamma)
+                seed_lines = tuple(SEED_LINE.format(line=line) for line in seed.health)
         start = time.perf_counter()
         out = self._engine.march(nu, angles, gust, shift, state=state, poses=poses)
         done = len(out.time_s)
