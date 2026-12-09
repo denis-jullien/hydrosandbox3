@@ -67,15 +67,19 @@ its depth is below 0. The cut reads each part on the uncut geometry of the step.
      1.22 mm (collocation points) against the layout from the lattice grid, and the strut force
      changes (0.104 against 0.104 N at a wet span of about 10 mm, 0.41 against 0.080 N at 3 mm,
      0.017 against 2.2 N at 1 mm, where the layout from the grid folded the root ring row).
-     The axis of the next numbers is the depth of the shallowest node of the root line of the
-     front port strut (pitch 2 degrees; about the wet span of the strut; `_root_pose` of
-     `tests/solver/device/test_cut_twin.py`). At 7, 5, 4, 3 and 2 mm the strut force |F| is 0.13
-     to 0.41 N (the grid layout: 0.021 to 0.100 N). A sweep in 0.1 mm steps from 5.5 to 3.5 mm
-     shows a smooth swing of the strut force Fz: -0.28 N at 5.5 mm, -0.42 N at 4.7 mm, then
-     +0.48 N at 3.6 mm, so |F| goes to 0.48 N near the junction (the grid layout: Fz -0.03 to
-     -0.06 N; stage 5 plan, task 5 report, addendum): the moved collocation point of the root
-     strip is then 0.05 to 0.06 mm from a bound segment of the front foil at the junction (0.44
-     to 0.51 mm with the grid layout). At the ride pose of the device twins the strut force
+     Method of the next numbers (measured, 2026-12-08): reference captive solve of the MiniPOC
+     (`_captive` and `_root_pose` of `tests/solver/device/test_cut_twin.py`: U 6 m/s, pitch 2
+     degrees, roll 0, "image"), strut force from `part_wrench` of `front_strut_port`, the grid
+     layout by zero snap weights. The axis is the depth of the shallowest node of the root line
+     of that strut (about its wet span). At 20, 10, 7, 5, 4, 3, 2 and 1 mm and 0.1 and 0.02 mm,
+     the strut |F| is 0.499, 0.104, 0.133, 0.403, 0.263, 0.405, 0.187, 0.017, 0.021 and 0.019 N
+     (the grid layout: 0.512, 0.104, 0.021, 0.043, 0.062, 0.080, 0.100, 2.247, 0.080 and 0.076
+     N). A sweep in 0.1 mm steps from 5.5 to 3.5 mm shows a smooth swing of the strut Fz: -0.28
+     N at 5.5 mm, -0.42 N at 4.7 mm, 0 between 4.2 and 4.1 mm, +0.48 N at 3.6 mm (largest strut
+     |gamma| 0.0022 to 0.0098), so |F| goes to 0.48 N near the junction (the grid layout: Fz
+     -0.03 to -0.06 N, smooth): the moved collocation point of the root strip is then 0.05 to
+     0.06 mm from a bound segment of the front foil at the junction (0.44 to 0.51 mm with the
+     grid layout). At the ride pose of the device twins the strut force
      changes by 4.6e-3 N of 17.8 N.
    - The normal of a new ring: the uncut normals of the rings of its chordwise row (the normals
      of the mean surface, `lattice`), linear in `eta` between the middles of two strips (the

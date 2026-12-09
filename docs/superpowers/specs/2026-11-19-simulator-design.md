@@ -8108,7 +8108,7 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
   not fit the image split of the code (KJ/D4 0.08 to 0.53). The total free-surface drag against
   `wu1953` D2+D3+D4 is 0.980 and 0.973. Denis decides the wording.
 
-**Waits for Denis** (from the ledger of the plan; each with its record):
+**Waits for Denis** (each with its record):
 
 1. W5 below `Fn_c` 2.2: (b) a check-only table with a wider b axis, or (c) a wider `FULL_GRID`.
 2. The W3 wording (above).
@@ -8165,8 +8165,8 @@ table lines). The record of the checks is `docs/validation/free_surface.md`.
     one-line reason.
 14. The ride heights of the baseline crafts and of the guide (0.30, 0.45 and 0.15 m) have no
     source.
-15. The switch jump at the root line of the MiniPOC front strut: the ledger ruling of task 2
-    accepted 0.053 N as a stated limit; the later fixes of task 5 moved it (5.6e-3 N, then
+15. The switch jump at the root line of the MiniPOC front strut: a ruling of task 2 of the
+    build accepted 0.053 N as a stated limit; the later fixes of task 5 moved it (5.6e-3 N, then
     0.153 N as a strict expected failure, then 0.177 N against 0.190 N at ten times the switch
     value: the test now passes with a margin of 7 %, see item 3).
 

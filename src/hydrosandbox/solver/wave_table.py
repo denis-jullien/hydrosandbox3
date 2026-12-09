@@ -57,9 +57,10 @@ receivers the collocation points and segment middles of the same parts.
 
 The node density (nodes per unit of u or w, `FULL_DENSITY`) is a measured choice (no source): the
 Catmull-Rom error at random craft pairs, estimated from the kernel on the 4 x 4 x 4 stencil of
-each pair before the build (task 9 report). The a axis needs the most: near the track behind a
-shallow source the wave train turns its phase by about `a / (2 b)` rad per unit a, damped by
-about `exp(-z' a^2 / (4 b^2))` (stationary phase of the I3 integrand, measured to follow it). A
+each pair before the build (`scripts/make_wave_table.py`, task 9 of the stage 5 plan). The a axis
+needs the most: near the track behind a shallow source the wave train turns its phase by about
+`a / (2 b)` rad per unit a, damped by about `exp(-z' a^2 / (4 b^2))` (stationary phase of the I3
+integrand, measured to follow it). A
 pair with |dy| small against dx and a point within about 2.5 mm of the plane at low speed
 turns faster than any grid of this size can follow: there the table misses the band of W2 (a
 stated limit). Measured (task 9, first full table, 4000 pairs near the track with depths up to
