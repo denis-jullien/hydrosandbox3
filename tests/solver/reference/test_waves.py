@@ -115,6 +115,35 @@ def test_sources_skip_struts_and_trailing_edge_segments():
     assert np.any(sources.middle_receiver & lay.seg_chordwise)
 
 
+def test_a_foil_that_cuts_the_surface_has_wave_parts_on_its_wet_rings_only():
+    # The cut (design 5.3) with "wave": the wing rolled 0.2 rad with its middle 3 cm deep has one
+    # tip above the plane. Dry rings carry no circulation, give no source between two dry rings
+    # and are no receivers; no point above the plane enters a pair or the floor count.
+    _, _, lay, solve = _wing(8)
+    roll = 0.2
+    pose = pose_of(math.cos(roll) * WING_Z_M - 0.03, roll, 0.0)
+    geometry = lay.geometry({})
+    made = cut(lay, geometry, pose)
+    assert made.dry.any() and not made.dry.all()
+    sources = waves.wave_sources(lay, geometry, made, pose)
+    wet = ~made.dry
+    for k in range(len(sources.start)):
+        assert wet[sources.ring[sources.source == k]].any()
+    assert not np.any(sources.ring_receiver & made.dry)
+    middles = segment_middles(geometry)
+    assert np.all(depth(pose, geometry.collocation[sources.ring_receiver]) >= 0.0)
+    assert np.all(depth(pose, middles[sources.middle_receiver]) >= -1e-15)
+    assert np.all(depth(pose, sources.start) >= -1e-15)
+    assert np.all(depth(pose, sources.end) >= -1e-15)
+    out = captive_solve(lay, solve.with_(free_surface="wave"), _nu(), {},
+                        largest_span_m(lay), pose=pose, wave=_setup())
+    assert np.all(np.isfinite(out.loads.total_wrench))
+    assert np.all(out.gamma[made.dry] == 0.0) and np.any(out.gamma[wet] != 0.0)
+    image = captive_solve(lay, solve.with_(free_surface="image"), _nu(), {},
+                          largest_span_m(lay), pose=pose)
+    assert not np.allclose(out.gamma, image.gamma, rtol=1e-6, atol=0.0)
+
+
 def _tee_mesh():
     from helpers import tee
 
@@ -142,7 +171,7 @@ def test_steady_wave_matrix_column_equals_horseshoe_sum(monkeypatch):
     assert np.all(matrix[~receive] == 0.0)
     corners = geometry.corners
     te = set(lay.te_ring.tolist())
-    for ring in (0, 1, 3):                                       # rings 1 and 3: trailing edge
+    for ring in (0, 1, 3):                                       # ring 3: trailing edge
         legs = [(corners[ring, 0], corners[ring, 1], 1.0)]
         if ring not in te:
             legs.append((corners[ring, 3], corners[ring, 2], -1.0))
@@ -207,42 +236,46 @@ def test_march_uses_previous_gamma_and_loads_use_present(monkeypatch):
     assert not np.allclose(again.gamma, out.gamma, rtol=0.0, atol=1e-9)
 
 
+SETTLE_WAKE_M = 4.0
+"""The march wake of the settle test. With the default wake of the march (2 spans, about 1.3 m)
+the march and the steady solve (a straight wake of 100 spans) differ by 6.3e-3 of the lift
+with the image too (task 10 probe: 6.31e-3 image, 6.13e-3 wave at step 299; with a 10 m wake
+1.10e-4 and 1.08e-4); with 4 m, 5.3e-4. The wake length is a setting of the test, not a band."""
+
+
 @pytest.fixture(scope="module")
 def wing_sims():
     craft, mesh, _, solve = _wing(4)
-    return {name: hs.build(craft, mesh, solve.with_(free_surface=name))
+    return {name: hs.build(craft, mesh, solve.with_(free_surface=name,
+                                                    wake_length_m=SETTLE_WAKE_M))
             for name in ("image", "wave")}
 
 
-def _lift(wrench) -> float:
+def _lift(wrench) -> float | np.ndarray:
     """The lift of a level case at `PITCH`: the force against the down vector."""
     down = pose_of(0.0, 0.0, PITCH).down
-    return -float(np.asarray(wrench)[..., :3] @ down)
+    return -(np.asarray(wrench)[..., :3] @ down)
 
 
 def test_march_settles_to_the_steady_solve(wing_sims):
-    # Check W4 (spec 8): a march held at the steady case (300 steps, the march of "wave" from
-    # the steady circulation, P7) settles to the steady solve with the wave part in the matrix.
-    # Band: the settled difference of the image (today) plus 1e-3 of the lift. Today the march
-    # and the steady solve differ by about 6e-3 with the image too (the march wake is cut at
-    # 2 spans, the straight wake of a captive case is 100 spans long), so the lag alone is
-    # checked as well: the wave part of the lift in the march against that in the steady solve.
+    # A march held at the steady case (300 steps, from the steady circulation: P7) settles to the
+    # steady solve with the wave part in the matrix, within 1e-3 of the lift (check W4 of spec 8:
+    # the settled difference of today is below 1e-3 here too, `SETTLE_WAKE_M`). Lone wing AR 6,
+    # h/c 1, 6 m/s, pitch 3 deg.
     pose = {hs.flight.height: _height(CHORD_M), hs.flight.pitch: PITCH}
-    case = hs.Prescribed(_level(), duration_s=299 * 0.005, pose=pose)
-    steady, settled = {}, {}
-    for name, sim in wing_sims.items():
-        steady[name] = _lift(sim.captive(hs.Captive(_level(), pose=pose)).total_wrench_body)
-        march = sim.prescribed(case)
-        assert len(march.time_s) == 300
-        settled[name] = _lift(march.total_wrench_body[-1])
-        assert (waves.WAVE_UNSTEADY in march.health) == (name == "wave")
-    scale = abs(steady["image"])
-    difference = {name: abs(settled[name] - steady[name]) / scale for name in steady}
-    lag = abs((settled["wave"] - settled["image"]) - (steady["wave"] - steady["image"])) / scale
-    print(f"lift steady {steady}, settled {settled}, differences {difference}, lag {lag:.3e}")
-    assert abs(steady["wave"] - steady["image"]) > 1e-3 * scale       # the wave part acts
-    assert difference["wave"] <= difference["image"] + 1e-3
-    assert lag <= 1e-3
+    steady = {name: float(_lift(sim.captive(hs.Captive(_level(), pose=pose)).total_wrench_body))
+              for name, sim in wing_sims.items()}
+    march = wing_sims["wave"].prescribed(
+        hs.Prescribed(_level(), duration_s=299 * 0.005, pose=pose))
+    lift = np.asarray(_lift(march.total_wrench_body))
+    assert len(lift) == 300
+    assert waves.WAVE_UNSTEADY in march.health
+    difference = abs(lift[-1] - steady["wave"]) / abs(steady["wave"])
+    tail = float(np.max(np.abs(np.diff(lift[-50:])))) / abs(steady["wave"])
+    print(f"steady {steady}, march {lift[-1]:.4f}, difference {difference:.3e}, tail {tail:.1e}")
+    assert abs(steady["wave"] - steady["image"]) > 1e-3 * abs(steady["image"])  # the wave acts
+    assert tail < 1e-6                                     # settled: no swing, no growth
+    assert difference <= 1e-3
 
 
 def test_the_seed_of_a_wave_march_keeps_its_lines(wing_sims):
@@ -346,6 +379,14 @@ def test_wave_identity_takes_the_table_key_not_the_path(tmp_path):
     by_path = solve.with_(free_surface="wave", wave_table=str(copy))
     assert by_path.flow_id == wave.flow_id                    # same table, another path
     assert wave.flow_id != solve.with_(free_surface="image").flow_id
+    # Another key (the same file with another key entry) gives another flow id.
+    with np.load(COARSE_TABLE, allow_pickle=False) as data:
+        entries = {name: data[name] for name in data.files}
+    entries["key"] = np.array("0" * 64)
+    other = tmp_path / "other.npz"
+    with other.open("wb") as handle:
+        np.savez(handle, **entries)
+    assert solve.with_(free_surface="wave", wave_table=str(other)).flow_id != wave.flow_id
 
 
 def test_wave_is_refused_on_warp_until_task_11():
