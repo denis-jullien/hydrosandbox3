@@ -1,14 +1,21 @@
 """`linear_model`: the matrices A and B of the small motions about a trim (design 19.34, "The
 linear model").
 
-The states are the six body velocities, the roll and the pitch. The inputs are the joint and flap
+The states are the six body velocities, the roll and the pitch, then, with a free surface, the
+height (`flight.height`, the last state). The inputs are the joint and flap
 angles, then the speed of each propeller with an `OpenWater` record (design 19.36, "`linearize`
 and the linear model"), one input for each command of the craft. A command that drives several
 things gives the tuple of their signals (ruling T20). All values are the difference from the
 trim.
 
-    (M + Ma) d(nu)/dt = J_nu d(nu) + J_att d(roll, pitch) - D d(nu) + J_cmd d(inputs)
+    (M + Ma) d(nu)/dt = J_nu d(nu) + J_att d(roll, pitch) + J_h d(height) - D d(nu)
+                        + J_cmd d(inputs)
     d(roll)/dt = p + tan(pitch) r        d(pitch)/dt = q
+    d(height)/dt = sin(pitch) d(u) - cos(pitch) d(w) + (u cos(pitch) + w sin(pitch)) d(pitch)
+                   - v cos(pitch) d(roll)
+
+(`pitch`, `u`, `v`, `w`: the values of the trim; `J_h d(height)` and the height row only with a
+free surface.)
 
 - `J` is the `Jacobian` of `linearize`. A command of an angle column has the flow part and the
   statics part. A joint or flap angle replaces its command: the model has no actuator dynamics. A
@@ -24,20 +31,37 @@ trim.
 
 Sources: the equation of motion is `fossen2011` Eq. 3.1. The mass matrix is Eq. 3.44. The
 roll rate is Eq. 2.29 (the component form of the attitude kinematics, Eq. 2.26) at roll 0.
+The height rate is the down row of the position kinematics `p_dot = R(Theta) v`
+(`fossen2011` Eq. 2.20), in the component form of Eq. 2.23:
+`D_dot = -u sin(pitch) + v cos(pitch) sin(roll) + w cos(pitch) cos(roll)`, and
+`height = -D`, so `height_dot = u sin(pitch) - v cos(pitch) sin(roll) - w cos(pitch) cos(roll)`.
+The height row above is this relation at roll 0. `steinert2026` Eq. 1 and 5 have the height
+as a state with `h_dot = -w` (w: the down velocity in the NED frame, so the same relation
+before the turn to body axes). `j_oceaneng_02_0042004` (kim2004) section 2.2 has the states
+`z`, `theta`, `z_dot`, `theta_dot` of a heave-pitch model. Those two put the origin at the
+CG. Here the point is the body origin: `flight.height` is the height of the body origin
+above calm water (positive up; `solver.surface.pose_of`), and `nu[:3]` is the velocity of the
+body origin, the `v` of Eq. 2.20 (`p` is the position of the body origin `o_b`). So the
+point of the height and the point of the velocity are the same, and the pitch moves the
+height through `(u cos(pitch) + w sin(pitch)) d(pitch)` only: there is no lever-arm term.
+At a level trim (no vertical earth velocity) that factor is the speed U.
 The linearization about the trim (the derivative `D`, the use of `Ma` on the left side, the
-columns of the command) is the writer's algebra: it has no source.
+columns of the command, the height row as the derivative of Eq. 2.23 at the trim) is the
+writer's algebra: it has no source.
 
 Limits: the model has no memory of the wake, no actuator dynamics and no wake of a
 rotation that changes in time. The trim must be straight: the roll and the three rates are 0.
 The kinematic rows and the terms that the model leaves out need this; a trim in a turn would
 give wrong rows.
 
-With a free surface (free-surface design 6) the `Jacobian` has the column `flight.height`. The
-model has no height state: no source in the design gives its row, so the height column is not
-in `a`, and the model gets the health line `NO_HEIGHT_STATE` (cost: the model misses the
-change of the loads with the height, which can be large near the plane). `Ma` is measured at
-the pose of the trim (a stated limit of `linearize`). The model reads the columns of the
-`Jacobian` by their handles.
+With a free surface (free-surface design 6) the `Jacobian` has the column `flight.height`, and
+the model has the height as its ninth and last state (stage 5 decisions, item 5): the column
+`J_h` goes in `a` over `(M + Ma)`, the height row is the kinematic row above, and the roll and
+pitch rows have 0 in the height column. The height is last so that the first eight states keep
+their places (a reader by place, as `_roll_pole` of `scripts/validate_free_surface.py`, reads
+the same state). With `"none"` the model has the eight states of before and the same bits.
+`Ma` is measured at the pose of the trim (a stated limit of `linearize`). The model reads the
+columns of the `Jacobian` by their handles.
 """
 
 from __future__ import annotations
@@ -62,14 +86,9 @@ from hydrosandbox.sim.linearize import ATTITUDES, VELOCITIES, Jacobian
 from hydrosandbox.sim.trim import Trim, context_of, problem_of
 
 STATES: Final = (*VELOCITIES, *ATTITUDES)
-"""The states of the model, in order."""
-
-NO_HEIGHT_STATE: Final = (
-    "linear model: no height state; the height column of the Jacobian (free surface) is not in "
-    "a, so the model misses the change of the loads with the height"
-)
-"""The health line of a linear model made from a `Jacobian` with the column `flight.height`
-(module docstring)."""
+"""The states of a model with `free_surface` `"none"`, in order. With a free surface the model
+also has `flight.height`, last (module docstring). `LinearModel.states` gives the states of a
+model."""
 
 D_STEP: Final = 1e-6
 """The step of the central differences of `D`: the writer's call (the term is quadratic in `nu`:
@@ -82,7 +101,8 @@ class LinearModel:
     docstring).
 
     - `states`: `flight.surge`, `sway`, `heave`, `roll_rate`, `pitch_rate`, `yaw_rate`,
-      `roll`, `pitch`. `inputs`: one input for each command column of the `Jacobian`, in its
+      `roll`, `pitch`, then `height` with a free surface (`n` = 8, or 9 with the height).
+      `inputs`: one input for each command column of the `Jacobian`, in its
       order: the `angle` handle of the joint or the flap of each command of an angle (in the
       order of the command map), then the `speed` handle of the propeller of each command of a
       speed that has a column (a propeller with an `OpenWater` record; design 19.36). A command
@@ -90,13 +110,13 @@ class LinearModel:
       signal of the thing, or by the tuple of the signals for a command over several things, as
       the model is built (ruling T20). The model has no actuator dynamics: the angle or the speed
       stands for its command, so no input is keyed by the command itself.
-    - `a` (8, 8) and `b` (8, n): read-only. A row is a state, a column is a state or an input.
-    - `eigenvalues` (8,): of `a`, complex, read-only.
+    - `a` (n, n) and `b` (n, m): read-only. A row is a state, a column is a state or an input.
+    - `eigenvalues` (n,): of `a`, complex, read-only.
     - `made_by`: the ids of its trim (`Trim.made_by`, `simulator.TRIM_IDS`). The model reads
       the trim and no law of an actuator, so the actuation id is not in it (design 6.7 names
       it; a kept model has the key of its trim).
     - `health`: the health lines of the `Jacobian` that the model was made from
-      (`Jacobian.health`), then `NO_HEIGHT_STATE` when the `Jacobian` has a height column.
+      (`Jacobian.health`).
 
     `a_of(state_row, state_column)` and `b_of(state_row, input_column)` take handles. For
     `b_of`, the signal of one thing of a command of several things also names the column of
@@ -104,8 +124,8 @@ class LinearModel:
     not when the one thing moves alone. A handle that is not in the model gives `UnknownKeys`.
 
     Sources: `fossen2011` Eq. 3.1 (the equation), Eq. 3.44 (the mass matrix), Eq. 2.29 (the
-    roll rate; Eq. 2.26 is its matrix form). The linearization about the trim is the writer's
-    algebra (19.34 says the same).
+    roll rate; Eq. 2.26 is its matrix form), Eq. 2.23 (the height rate; Eq. 2.20 is its matrix
+    form). The linearization about the trim is the writer's algebra (19.34 says the same).
 
     Limits: no memory of the wake, no actuator dynamics. The trim must be straight: the
     roll and the three rates are 0 (the kinematic rows and the left-out terms need it; a trim in
@@ -192,26 +212,37 @@ def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
         )
         input_of[entry.command] = signals[0] if len(signals) == 1 else signals
     columns = jacobian.columns
+    # With a free surface the height is the last state (module docstring).
+    model_states = (*STATES, flight.height) if flight.height in columns else STATES
     states = [columns.index(state) for state in STATES]
-    commands = [j for j, column in enumerate(columns)
-                if column not in STATES and column != flight.height]
+    commands = [j for j, column in enumerate(columns) if column not in model_states]
     inputs = tuple(input_of[columns[j]] for j in commands)
     j_matrix = np.asarray(jacobian.matrix, dtype=np.float64)
     inverse = np.linalg.inv(mass + added)
-    a = np.zeros((8, 8))
+    n = len(model_states)
+    pitch = trim[flight.pitch]
+    a = np.zeros((n, n))
     a[:6, :6] = inverse @ (j_matrix[:, states[:6]] - d_matrix)
-    a[:6, 6:] = inverse @ j_matrix[:, states[6:]]
-    a[6, 3], a[6, 5] = 1.0, math.tan(trim[flight.pitch])
+    a[:6, 6:8] = inverse @ j_matrix[:, states[6:]]
+    a[6, 3], a[6, 5] = 1.0, math.tan(pitch)
     a[7, 4] = 1.0
-    b = np.zeros((8, len(inputs)))
+    if n == 9:
+        # The height column over (M + Ma), and the height row: `fossen2011` Eq. 2.23 at roll 0
+        # (module docstring). Its own product, so the first eight columns keep their bits.
+        a[:6, 8] = inverse @ j_matrix[:, columns.index(flight.height)]
+        u, v, w = (float(value) for value in nu[:3])
+        cp, sp = math.cos(pitch), math.sin(pitch)
+        a[8, 0], a[8, 2] = sp, -cp
+        a[8, 6] = -v * cp
+        a[8, 7] = u * cp + w * sp
+    b = np.zeros((n, len(inputs)))
     b[:6] = inverse @ j_matrix[:, commands]
-    height = (NO_HEIGHT_STATE,) if flight.height in columns else ()
     return LinearModel(
-        states=STATES,
+        states=model_states,
         inputs=inputs,
         a=a,
         b=b,
         eigenvalues=np.linalg.eigvals(a).astype(np.complex128),
         made_by=dict(trim.made_by),
-        health=(*jacobian.health, *height),
+        health=jacobian.health,
     )

@@ -34,7 +34,8 @@ columns are handles.
   wet volume too. These marches are internal steady solves (plan ruling P6): a moved attitude
   at the body velocities of the trim gives a small vertical velocity in the earth frame, and it
   is not refused. With `"none"` the Jacobian has no height column: the Jacobian of before, and
-  no march more.
+  no march more. The linear model takes the height column with the height as its last state
+  (`sim.linear`; the height rate is `fossen2011` Eq. 2.23).
 - A command column is the derivative of the whole wrench: the flow part by the marches plus
   the derivative of the weight and the buoyancy over the command (the masses and the volumes of
   the parts on the frame of the joint move with it), by a central difference at the same step,

@@ -1122,8 +1122,9 @@ class Simulator:
     def linear_model(self, trim: Trim) -> LinearModel:
         """The `LinearModel` of the small motions about `trim` (design 19.34, "The linear
         model"; `hydrosandbox.sim.linear`): the matrices `a` and `b` over the six body velocities,
-        the roll and the pitch, with the joint and flap angles and the propeller speeds with a
-        column in the Jacobian as inputs, and the eigenvalues of `a`. It calls `linearize` one
+        the roll and the pitch (with a free surface also the height, last), with the joint and
+        flap angles and the propeller speeds with a column in the Jacobian as inputs, and the
+        eigenvalues of `a`. It calls `linearize` one
         time and measures the added mass of the trim. It has no memory of the wake and no
         actuator dynamics. A trim whose ids (`TRIM_IDS`) are not those of this simulator is
         refused (`InvalidDefinition`); a trim of another simulator with the same ids is adopted

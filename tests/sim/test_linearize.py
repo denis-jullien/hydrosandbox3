@@ -20,7 +20,10 @@ from trim_craft import TABLES, Fault, Linear, Solved, TrimSetup, boat_craft, coa
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
-from hydrosandbox.sim.linear import NO_HEIGHT_STATE, linear_model
+from hydrosandbox.sim import body
+from hydrosandbox.sim.advance import make_state
+from hydrosandbox.sim.kept import linear_arrays, linear_from
+from hydrosandbox.sim.linear import STATES, linear_model
 from hydrosandbox.sim.linearize import HEIGHT_STEP_M, VELOCITIES, _statics_columns
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
@@ -504,22 +507,113 @@ def test_linearize_none_unchanged(none_linear: Linear) -> None:
     assert np.all(np.asarray(jac.spread)[:, 6:8] == 0.0)
 
 
-def test_the_linear_model_with_a_free_surface_has_no_height_state(image_linear: Linear) -> None:
-    """The linear model reads the Jacobian by handle: the states stay the six body velocities,
-    the roll and the pitch, and a health line says that the height column is not in `a`."""
+def _without_height(jac: hs.Jacobian) -> hs.Jacobian:
+    """`jac` with no height column."""
+    keep = [j for j, column in enumerate(jac.columns) if column != hs.flight.height]
+    return dataclasses.replace(jac, columns=tuple(jac.columns[j] for j in keep),
+                               matrix=np.asarray(jac.matrix)[:, keep],
+                               spread=np.asarray(jac.spread)[:, keep])
+
+
+def _height_rate(nu: np.ndarray, roll: float, pitch: float) -> float:
+    """The height rate of the body origin: minus the down part of the body velocity turned to
+    NED (`fossen2011` Eq. 2.20; the down row of the rotation is `pose_of(...).down`)."""
+    return -float(pose_of(0.0, roll, pitch).down @ nu[:3])
+
+
+def test_the_height_state_rate_is_the_kinematic_relation(image_linear: Linear) -> None:
+    """With a free surface the height is the ninth and last state. Its row is the derivative of
+    the height rate `fossen2011` Eq. 2.23 at the trim: the central difference (step 1e-6) of
+    the height rate over each state, against the row. Closed forms at the level trim: a pure
+    heave gives `-cos(pitch)` and a pure pitch gives the speed U. The height column of `a` is
+    the height column of the Jacobian over `(M + Ma)`; the roll and pitch rows have 0 in it."""
+    solved, jac = image_linear.solved, image_linear.jac
+    trim = solved.trim
+    model = linear_model(trim, jac)
+    assert model.states == (*STATES, hs.flight.height)
+    assert np.asarray(model.a).shape == (9, 9) and np.asarray(model.b).shape[0] == 9
+    nu, pitch = np.asarray(trim.nu, dtype=np.float64), trim[hs.flight.pitch]
+    step = 1e-6
+    by_hand = np.zeros(9)
+    for k in (0, 1, 2):
+        moved = [nu.copy(), nu.copy()]
+        moved[0][k] += step
+        moved[1][k] -= step
+        by_hand[k] = (_height_rate(moved[0], 0.0, pitch) - _height_rate(moved[1], 0.0, pitch)) / (
+            2.0 * step)
+    by_hand[6] = (_height_rate(nu, step, pitch) - _height_rate(nu, -step, pitch)) / (2.0 * step)
+    by_hand[7] = (_height_rate(nu, 0.0, pitch + step) - _height_rate(nu, 0.0, pitch - step)) / (
+        2.0 * step)
+    row = np.asarray(model.a)[8]
+    print(f"height row {row.tolist()}, by hand {by_hand.tolist()}")
+    assert np.allclose(row, by_hand, rtol=0.0, atol=1e-7)
+    # The level trim (decision D3): no vertical earth velocity, so a pure pitch gives U.
+    speed = float(np.linalg.norm(nu[:3]))
+    assert abs(_height_rate(nu, 0.0, pitch)) < 1e-9 * speed
+    assert model.a_of(hs.flight.height, hs.flight.heave) == -math.cos(pitch)
+    assert math.isclose(model.a_of(hs.flight.height, hs.flight.pitch), speed, rel_tol=1e-12)
+    # The height column: J_h over (M + Ma), the mass and the added mass of the trim.
+    mass = body.mass_matrix(context_of(solved.problem).craft, trim.angles)
+    added = make_state(trim, ()).mass_added.matrix
+    a = np.asarray(model.a)
+    assert np.array_equal(a[:6, 8], np.linalg.inv(mass + added) @ _column(jac, hs.flight.height))
+    assert np.all(a[6:8, 8] == 0.0) and a[8, 8] == 0.0
+    # The kept model reads back with nine states.
+    back = linear_from(*linear_arrays(model), trim)
+    assert back.states == model.states
+    assert np.array_equal(back.a, model.a) and np.array_equal(back.b, model.b)
+    assert back.a_of(hs.flight.height, hs.flight.pitch) == model.a_of(hs.flight.height,
+                                                                     hs.flight.pitch)
+
+
+def test_none_has_no_height_state(none_linear: Linear, image_linear: Linear) -> None:
+    """With "none" the model is that of before: no height column in the Jacobian, so eight
+    states (`STATES`), `a` (8, 8) and `b` with eight rows (the bits are the baseline keys of
+    `tests/baseline`). With a free surface the first eight rows and columns of `a` and the
+    first eight rows of `b` are those of the model made from the same Jacobian with no height
+    column, bit for bit: the height adds one row and one column only."""
+    none = linear_model(none_linear.solved.trim, none_linear.jac)
+    assert none.states == STATES
+    assert np.asarray(none.a).shape == (8, 8) and np.asarray(none.b).shape[0] == 8
+    assert none.health == none_linear.jac.health
     solved, jac = image_linear.solved, image_linear.jac
     model = linear_model(solved.trim, jac)
-    assert model.states == (*VELOCITIES, hs.flight.roll, hs.flight.pitch)
+    other = linear_model(solved.trim, _without_height(jac))
+    assert other.states == STATES and model.inputs == other.inputs
     assert hs.flight.height not in model.inputs
-    assert NO_HEIGHT_STATE in model.health
-    # The same model from the Jacobian with no height column: the same `a` and `b`.
-    keep = [j for j, column in enumerate(jac.columns) if column != hs.flight.height]
-    without = dataclasses.replace(jac, columns=tuple(jac.columns[j] for j in keep),
-                                  matrix=np.asarray(jac.matrix)[:, keep],
-                                  spread=np.asarray(jac.spread)[:, keep])
-    other = linear_model(solved.trim, without)
-    assert np.array_equal(model.a, other.a) and np.array_equal(model.b, other.b)
-    assert NO_HEIGHT_STATE not in other.health
+    assert np.array_equal(np.asarray(model.a)[:8, :8], other.a)
+    assert np.array_equal(np.asarray(model.b)[:8], other.b)
+    assert np.all(np.asarray(model.b)[8] == 0.0)
+    assert model.health == jac.health
+
+
+def _height_mode(model: hs.LinearModel) -> tuple[complex, float]:
+    """The eigenvalue whose unit eigenvector has the largest share of the height state, and
+    that share."""
+    values, vectors = np.linalg.eig(np.asarray(model.a))
+    vectors = vectors / np.linalg.norm(vectors, axis=0)
+    share = np.abs(vectors[model.states.index(hs.flight.height)]) ** 2
+    k = int(np.argmax(share))
+    return complex(values[k]), float(share[k])
+
+
+def test_height_state_gives_the_heave_mode(image_linear: Linear) -> None:
+    """A record, not a band (stage 5 decisions, task 2). The coarse boat with "image" at
+    0.30 m (`image_linear`; the free-surface MiniPOC takes 24 s in `linearize`, above the 10 s
+    of a test: its eigenvalues are in the report of task 2). The eigenvalues of the model with
+    the height state are finite, there are nine, and the height mode (the largest share of the
+    height in the eigenvector) is printed with the eigenvalues of the model with no height
+    column. The test does not check that the height mode is stable."""
+    solved, jac = image_linear.solved, image_linear.jac
+    model = linear_model(solved.trim, jac)
+    before = linear_model(solved.trim, _without_height(jac))
+    values = np.asarray(model.eigenvalues)
+    assert values.shape == (9,) and np.all(np.isfinite(values))
+    mode, share = _height_mode(model)
+    print(f"eigenvalues with the height: {np.sort_complex(values).round(4).tolist()}")
+    print(f"eigenvalues with no height: "
+          f"{np.sort_complex(np.asarray(before.eigenvalues)).round(4).tolist()}")
+    print(f"height mode {mode:.4f} (share of the height {share:.3f}); stable: {mode.real < 0}")
 
 
 def test_the_fall_back_jacobian_moves_the_pose_with_the_pitch(image_linear: Linear) -> None:
