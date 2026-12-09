@@ -129,9 +129,15 @@ def test_dihedral_segment_reads_both_x_functions(coarse):
 
 
 def test_missing_table_teaches_the_command(tmp_path):
-    with pytest.raises(wt.MissingWaveTable,
-                       match=r"run: pixi run python scripts/make_wave_table.py --grid full"):
-        wt.load(tmp_path / "wave-none.npz")
+    # Final fix wave, item 1: a kind of `hs.HsError` with the path and the command as data.
+    path = tmp_path / "wave-none.npz"
+    with pytest.raises(hs.MissingWaveTable,
+                       match=r"run: pixi run python scripts/make_wave_table.py --grid full") as error:
+        wt.load(path)
+    assert isinstance(error.value, hs.HsError)
+    assert error.value.data == {"path": str(path),
+                                "command": "pixi run python scripts/make_wave_table.py --grid full"}
+    assert "MissingWaveTable" in hs.__all__
 
 
 def test_wrong_key_is_refused(tmp_path, coarse):
@@ -139,7 +145,7 @@ def test_wrong_key_is_refused(tmp_path, coarse):
     of an other kernel) is refused with the command of its grid."""
     path = tmp_path / "wave-old.npz"
     wt.save(wt.WaveTable(coarse.grid, "0" * 64, coarse.values, coarse.parity), path)
-    with pytest.raises(wt.MissingWaveTable,
+    with pytest.raises(hs.MissingWaveTable,
                        match=r"run: pixi run python scripts/make_wave_table.py --grid coarse"):
         wt.load(path)
 
@@ -179,7 +185,7 @@ def test_a_file_of_another_format_or_no_npz_teaches_the_command(tmp_path, coarse
     empty = tmp_path / "wave-empty.npz"
     np.savez(empty, values=np.zeros(3))
     for path in (old, text, empty):
-        with pytest.raises(wt.MissingWaveTable, match=r"make_wave_table.py --grid"):
+        with pytest.raises(hs.MissingWaveTable, match=r"make_wave_table.py --grid"):
             wt.load(path)
 
 

@@ -152,6 +152,9 @@ and `hs.write_params`).
 - `class MissingKeys(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
+- `class MissingWaveTable(message: str, *, data: dict[str, object] | None = None)`
+  - `property kind: str`
+  - `def document(self) -> dict[str, object]`
 - `class Motion(name: str)`
 - `class Mount(name: str, at_m: Vec3, rotation: Mat3 | None = None, *, parent: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class NoDevice(message: str, *, data: dict[str, object] | None = None)`

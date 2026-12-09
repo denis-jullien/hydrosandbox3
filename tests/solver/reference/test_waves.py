@@ -417,10 +417,10 @@ def test_none_and_image_do_not_read_the_table(monkeypatch):
 def test_missing_table_stops_at_build(monkeypatch):
     craft, mesh, _, solve = _wing(4)
     missing = COARSE_TABLE.parent / "no_such_table.npz"
-    with pytest.raises(wave_table.MissingWaveTable, match="make_wave_table.py"):
+    with pytest.raises(hs.MissingWaveTable, match="make_wave_table.py"):
         hs.build(craft, mesh, solve.with_(free_surface="wave", wave_table=str(missing)))
     monkeypatch.setattr(wave_table, "DEFAULT_FILE", missing)
-    with pytest.raises(wave_table.MissingWaveTable, match="make_wave_table.py --grid full"):
+    with pytest.raises(hs.MissingWaveTable, match="make_wave_table.py --grid full"):
         hs.build(craft, mesh, solve.with_(free_surface="wave"))
 
 

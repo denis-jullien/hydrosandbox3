@@ -26,7 +26,7 @@ and in the flow id):
   two paths to one table give one id, and a result of one table never stands for a result of
   another. The key is read when the id is first asked (the id and `Solve.wave_table_key` are
   kept); with no table file the id holds the text `"no table at <path>"` (the build then stops
-  with `wave_table.MissingWaveTable`). A build whose table has another key than the kept one is
+  with `MissingWaveTable`). A build whose table has another key than the kept one is
   refused (`simulator.wave_setup`). With `"none"` and `"image"` the table is not read and the
   path text stays in the id as given.
 - `viscous_id`: the digest of each table, `transition`, `viscosity_m2s`, and with tables `lift`

@@ -482,6 +482,23 @@ def test_an_error_of_a_mesh_or_a_build_names_the_values_of_the_load(tmp_path, mo
     assert raised.value.__notes__ == [note]
 
 
+def test_a_missing_wave_table_names_the_values_of_the_load(tmp_path):
+    # Final fix wave, item 1: `MissingWaveTable` is an `HsError`, so the note that names the load
+    # is on it too. A real missing table on the reference engine (no GPU).
+    missing = tmp_path / "no_such_table.npz"
+    folder = tmp_path / "boat"
+    path = write(folder, solve=False)
+    path.write_text(path.read_text() + SOLVE.replace(
+        'engine="warp",\n                    free_surface="none")',
+        f'engine="reference",\n                    free_surface="wave", wave_table={str(missing)!r})'))
+    with pytest.raises(hs.MissingWaveTable, match="make_wave_table.py") as raised:
+        hs.sensitivity(path, ("pitch",), ("mass_kg",), trim=case_of(hs.load(path).craft))
+    assert raised.value.data["path"] == str(missing)
+    note = (f"hs.sensitivity: the mesh, the build or the trim of the craft file {path} at the "
+            "base values")
+    assert raised.value.__notes__ == [note]
+
+
 def _record(health: dict[str, tuple[str, ...]]) -> hs.Sensitivity:
     """A made sensitivity of one output and one parameter with the health lines `health`."""
     return hs.Sensitivity(("pitch",), ("mass_kg",), (0.01, 0.02), {"mass_kg": (0.2, 0.4)},

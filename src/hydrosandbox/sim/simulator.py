@@ -471,7 +471,7 @@ def wave_setup(lay: Layout, solve: Solve) -> WaveSetup | None:
     `solve.wave_table` (a path), or of `wave_table.DEFAULT_FILE` (read at the time of the call)
     when it is None, and the lowest speed of k0, `solve.wave_min_speed_ms` or
     `waves.min_speed_of` the layout. No table file, or a table of another kernel or grid:
-    `wave_table.MissingWaveTable` with the command that builds it, at build (never in a
+    `MissingWaveTable` (`hs.MissingWaveTable`) with the command that builds it, at build (never in a
     step). A table whose key is not the key in the flow id of the solve
     (`Solve.wave_table_key`, kept from the first ask of the id: then the table was missing or
     another file) is refused (`InvalidDefinition`, owner `build`, field `wave_table`): the
@@ -754,7 +754,10 @@ def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
     step, speed or part counts). The flow and the viscous settings of `solve` can differ from
     those of the mesh: give your solve with other flow or viscous settings (`solve.with_(...)`).
     With `"warp"` and no CUDA device, or a `device` that is not one: `NoDevice`, which names a
-    solve with `engine="reference"`. A mesh of `hs.mesh_unchecked` is accepted.
+    solve with `engine="reference"`. With `free_surface="wave"` and no wave table at the path of
+    the solve (`Solve.wave_table`, or the default file), or a table of another wave kernel or
+    grid: `MissingWaveTable`, with the path and the command that builds the table (`wave_setup`).
+    A mesh of `hs.mesh_unchecked` is accepted.
 
     `store`: the store of the kept results (`hs.store.Store(folder)`). A solve with
     `tables="kept"` reads the drag tables from it (design 6.5); with no store, or a store with no

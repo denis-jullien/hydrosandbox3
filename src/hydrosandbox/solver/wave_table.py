@@ -91,10 +91,11 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from hydrosandbox.errors import MissingWaveTable
 from hydrosandbox.solver import wave_kernel
 
 __all__ = ["COARSE_GRID", "DEFAULT_FILE", "FULL_GRID", "FUNCTIONS", "SPAN_RULE",
-           "MissingWaveTable", "WaveGrid", "WaveTable", "build_table", "cache_folder", "key_of",
+           "WaveGrid", "WaveTable", "build_table", "cache_folder", "key_of",
            "load", "min_speed_ms", "read", "save", "segment_velocity_from_table", "span_points",
            "stored_key"]
 
@@ -129,10 +130,6 @@ U_TOP_MS = 20.0
 def k0_of(speed_ms: float) -> float:
     """`k0 = g / U^2` in 1/m."""
     return G_MS2 / (speed_ms * speed_ms)
-
-
-class MissingWaveTable(RuntimeError):
-    """No wave table file, or a file whose key does not hold for the present kernel and grid."""
 
 
 @dataclass(frozen=True)
@@ -355,8 +352,17 @@ def build_table(grid: WaveGrid, *, workers: int = 1, resume: Path | None = None,
 
 # --- file -----------------------------------------------------------------------------------------
 
-def _teach(name: str) -> str:
-    return f"run: pixi run python scripts/make_wave_table.py --grid {name}"
+def _command(name: str) -> str:
+    """The command that builds the table of the grid `name`."""
+    return f"pixi run python scripts/make_wave_table.py --grid {name}"
+
+
+def _missing(text: str, path: Path, name: str) -> MissingWaveTable:
+    """`MissingWaveTable` with `text`, the command that builds the table of the grid `name`, and
+    the data `path` and `command`."""
+    command = _command(name)
+    return MissingWaveTable(f"{text}; run: {command}",
+                            data={"path": str(path), "command": command})
 
 
 def save(table: WaveTable, path: Path) -> None:
@@ -374,13 +380,13 @@ def load(path: Path) -> WaveTable:
     present kernel source, raises `MissingWaveTable` with the command that builds it."""
     path = Path(path)
     if not path.is_file():
-        raise MissingWaveTable(f"no wave table at {path}; {_teach('full')}")
+        raise _missing(f"no wave table at {path}", path, "full")
     try:
         with np.load(path, allow_pickle=False) as data:
             record = json.loads(str(data["grid"]))
             if not isinstance(record, dict) or record.get("format") != FORMAT:
-                raise MissingWaveTable(f"the wave table at {path} has another file format "
-                                       f"(not {FORMAT}); {_teach('full')}")
+                raise _missing(f"the wave table at {path} has another file format (not "
+                               f"{FORMAT})", path, "full")
             grid = WaveGrid(**record["grid"])
             stored = str(data["key"])
             values = np.asarray(data["values"], dtype=np.float32)
@@ -388,15 +394,15 @@ def load(path: Path) -> WaveTable:
     except MissingWaveTable:
         raise
     except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as error:
-        raise MissingWaveTable(f"cannot read the wave table at {path} ({error}); "
-                               f"{_teach('full')}") from error
+        raise _missing(f"cannot read the wave table at {path} ({error})", path,
+                       "full") from error
     if stored != key_of(grid):
-        raise MissingWaveTable(
+        raise _missing(
             f"the wave table at {path} has the key {stored[:12]}..., not the key of its grid "
-            f"with the present wave_kernel.py ({key_of(grid)[:12]}...); {_teach(grid.name)}")
+            f"with the present wave_kernel.py ({key_of(grid)[:12]}...)", path, grid.name)
     if values.shape != (5, *grid.shape):
-        raise MissingWaveTable(f"the wave table at {path} has the shape {values.shape}, not "
-                               f"{(5, *grid.shape)}; {_teach(grid.name)}")
+        raise _missing(f"the wave table at {path} has the shape {values.shape}, not "
+                       f"{(5, *grid.shape)}", path, grid.name)
     return WaveTable(grid, stored, values, parity)
 
 

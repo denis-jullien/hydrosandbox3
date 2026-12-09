@@ -100,6 +100,13 @@ class TrimFailed(HsError):
     has the data of the march and `column` and `sign` (the column whose march failed)."""
 
 
+class MissingWaveTable(HsError):
+    """No wave table file, or a file that is not a table of the present wave kernel and grid
+    (`solver.wave_table.load`, free-surface design 7; the build of a solve with
+    `free_surface="wave"`). The data has `path` (the file) and `command` (the command that builds
+    the table). The message teaches the same command."""
+
+
 class JunctionWarning(UserWarning):
     """An end of a lifting part is near another lifting part, and the craft does not declare it
     (`ends_on`, design 6.3). The end is a free tip. The mesh gives this warning (Python
