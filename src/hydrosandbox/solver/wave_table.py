@@ -42,8 +42,9 @@ receivers the collocation points and segment middles of the same parts.
 - `U_LOW_MS` 2.0 m/s: a controller call with no source (stage 5 decisions design, item 1; it
   was 3.0, the lowest end of the `speed_range_ms` of the two crafts: kitefoil 3.0, MiniPOC 4.5).
   The W5 wing at a chord Froude number of 1.6 needs b 2.13, and the crafts get the wave part
-  down to about 2 m/s (take-off and low speed). Cost if wrong: a larger table (315 MB, was
-  254 MB) and a longer build; below the P4 speed of a craft k0 stays at its value there.
+  down to about 2 m/s (take-off and low speed). Cost if wrong: a larger table (626 MB with the
+  a density of 48, was 254 MB) and a longer build; below the P4 speed of a craft k0 stays at
+  its value there.
   `U_TOP_MS` 20 m/s: above the highest end of the speed ranges of the crafts of `vessels/`
   (POC 35 kn = 18.0 m/s; MiniPOC 8.0, kitefoil 5.0).
 - So `a_max = k0(U_LOW) max dx` (2.1361) and `b_max = k0(U_LOW) max dy` (2.5421), both from the
@@ -52,8 +53,9 @@ receivers the collocation points and segment middles of the same parts.
   a and b of craft c stay inside the table (the kitefoil: 1.6399 m/s, 2 x 0.919 m; the MiniPOC
   2.0 m/s gives 1.702). So no pair of these crafts clamps in z' at or above its P4 speed. The
   kitefoil U_c is below `U_LOW_MS` (its |dx| and |dy| are smaller than those of the MiniPOC),
-  and it sets z_max. With this rule the table is 315 MB, below the 800 MB stop of the design, so
-  the rule stays; z_max at max(U_c, U_LOW_MS) per craft would give 4.506 and 304 MB.
+  and it sets z_max. With this rule the table was 315 MB at the a density of 24, below the
+  800 MB stop of the design, so the rule stays; z_max at max(U_c, U_LOW_MS) per craft would
+  give 4.506 and 304 MB.
 - The default of `Solve.wave_min_speed_ms` (plan ruling P4) is `min_speed_ms(grid, dx, dy,
   depth_sum)`: the lowest speed at which a, b and z' all stay inside the table. The MiniPOC
   gives 2.0 m/s, the kitefoil 1.64 m/s. Below that speed k0 stays at its value there (task 10).
@@ -68,18 +70,31 @@ each pair before the build (`scripts/make_wave_table.py`, task 9 of the stage 5 
 needs the most: near the track behind a shallow source the wave train turns its phase by about
 `a / (2 b)` rad per unit a, damped by about `exp(-z' a^2 / (4 b^2))` (stationary phase of the I3
 integrand, measured to follow it). A pair with |dy| small against dx and a point within about
-2.5 mm of the plane at low speed (below 2.5 m/s: within about 1 cm) turns faster than any grid
-of this size can follow: there the table misses the band of W2 (a stated limit).
+2.5 mm of the plane at low speed (with the a density 24, below 2.5 m/s: within about 1 cm)
+turns faster than any grid of this size can follow: there the table misses the band of W2 (a
+stated limit).
 
-The table of `U_LOW_MS` 2.0 m/s (stage 5 decisions task 3): built in 1758 s on 22 workers (the
-3.0 m/s table: 1151 s). W2, seed 0, 2000 random craft pairs: worst 1.84e-3, 1 pair above the
-band of 1e-3, so W2 MISSES its band (recorded, the density is not changed). That pair: U
-1.67 m/s (a kitefoil pair below `U_LOW_MS`), depths 10.1 and 9.4 mm, |dy| / dx 0.066; the next
-worst 5.36e-4. Near-track record: 14 of 1000 above the band, worst 2.66e-2, |dy| / dx 0.065 or
-less, deeper depth 7.8 mm or less, U 1.67 to 4.61 m/s. Segment record: 2 of 1000 above the
-band, worst 2.29e-2 (table part 2.14e-2; U 2.02 m/s, depths 4.2 and 1.7 mm). Seeds 1 and 2
-(record only): W2 worst 3.16e-3 (1 pair above: U 2.51 m/s, depths 2.6 and 4.4 mm, |dy| / dx
-0.024) and 4.84e-4 (none above).
+`FULL_DENSITY` (48, 20, 10), Denis 2026-12-09 (stage 5 decisions task 3): the a density goes
+from 24 to 48 because W2 missed its band on the first table of `U_LOW_MS` 2.0 m/s (below). A
+probe on 7 miss pairs (the W2 worst of seeds 0 and 1, the 5 worst near-track pairs of seed 0)
+refined one axis of a local Catmull-Rom stencil at a time against the kernel: the a axis drives
+the error (a 0.72 to 1.94, the outer cells of the a sinh map, about a du wide: 0.6 to 1.2 rad
+of the phase turn per cell); b and z' refined alone change almost nothing; the kernel with a
+quadrature 4 times tighter agrees to 2.6e-14. With a x 2 the two W2 misses go to 2.88e-4 and
+8.4e-5; two near-track pairs stay above the band (3.9e-3 and 3.0e-3: there b is the limit; a
+stated limit). So `FULL_GRID` has 1095, 232, 120 nodes (1097 x 234 x 122 with the ghost
+nodes), 31.32 M nodes, 626 MB, key df5ad1921a02. Cost if wrong: a table 2 times larger and a
+build 2 times longer (about 1 h on 22 workers).
+
+The first table of `U_LOW_MS` 2.0 m/s (history; a density 24: 549, 232, 120 nodes, 15.73 M nodes,
+315 MB, key e76c9ddd8379): built in 1758 s on 22 workers (the 3.0 m/s table: 1151 s). W2, seed 0,
+2000 random craft pairs: worst 1.84e-3, 1 pair above the band of 1e-3, so W2 MISSED its band. That
+pair: U 1.67 m/s (a kitefoil pair below `U_LOW_MS`), depths 10.1 and 9.4 mm, |dy| / dx 0.066; the
+next worst 5.36e-4. Near-track record: 14 of 1000 above the band, worst 2.66e-2, |dy| / dx 0.065 or
+less, deeper depth 7.8 mm or less, U 1.67 to 4.61 m/s. Segment record: 2 of 1000 above the band,
+worst 2.29e-2 (table part 2.14e-2; U 2.02 m/s, depths 4.2 and 1.7 mm). Seeds 1 and 2 (record only):
+W2 worst 3.16e-3 (1 pair above: U 2.51 m/s, depths 2.6 and 4.4 mm, |dy| / dx 0.024) and 4.84e-4
+(none above).
 
 The measurements below are of the tables of `U_LOW_MS` 3.0 m/s (history). Task 9,
 first full table, 4000 pairs near the track with depths up to the deepest point, U from 3 m/s:
@@ -238,8 +253,9 @@ def _grid_range() -> dict[str, float]:
 
 _RANGE = types.MappingProxyType(_grid_range())
 
-FULL_DENSITY = (24.0, 20.0, 10.0)
-"""Nodes per unit of u (a, b) and of w (z') of `FULL_GRID`: measured (module docstring)."""
+FULL_DENSITY = (48.0, 20.0, 10.0)
+"""Nodes per unit of u (a, b) and of w (z') of `FULL_GRID`: measured (module docstring); the a
+density 48 (was 24) is the decision of Denis on 2026-12-09 after the W2 miss."""
 
 COARSE_DENSITY = (2.0, 2.0, 1.5)
 """Nodes per unit of `COARSE_GRID`: a small file for the tests (same range)."""
@@ -450,7 +466,7 @@ _SHARED = _SharedTables()
 
 def shared(path: Path) -> WaveTable:
     """The table of `path` (`load`), read one time while a holder keeps it: the builds of one
-    file share one read-only table (`values.flags.writeable` False; the full table is 315 MB).
+    file share one read-only table (`values.flags.writeable` False; the full table is 626 MB).
     The cache key is the resolved path, the modification time in ns and the size of the file, so
     a file that is written again is read again. The cache holds each table weakly: a table that
     no simulator holds goes. No file: `MissingWaveTable` of `load`. No source for the key
