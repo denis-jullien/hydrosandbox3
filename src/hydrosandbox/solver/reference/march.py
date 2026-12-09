@@ -8,7 +8,7 @@ of N - N1 steps from the returned state give the same arrays, bit for bit.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -134,7 +134,7 @@ def _checked(inputs: MarchInput, site: str) -> NDArray[np.float64]:
 
 @dataclass
 class _Run:
-    """A run of consecutive steps with a line of the wave part of one kind (`_stopped_ranges`):
+    """A run of consecutive steps with a line of the wave part of one kind (`health_lines`):
     the first and the last step, the kind and the largest count of one step (`waves.line_kind`).
     """
 
@@ -148,8 +148,9 @@ class _Run:
         return f"{_steps(self.first, self.last)}: {run_line(self.kind, self.count, steps)}"
 
 
-def _stopped_ranges(health: list[tuple[int, str]]) -> tuple[str, ...]:
-    """The health lines of `(step, text)` pairs in step order. Consecutive steps with the text
+def health_lines(health: Sequence[tuple[int, str]]) -> tuple[str, ...]:
+    """The health lines of a march from the `(step, text)` pairs in step order (both engines:
+    `solver.device.step.DeviceEngine.march` uses this function too). Consecutive steps with the text
     `NO_FORWARD_MOTION` (with no other line between them) give one line: `"steps <first> to
     <last>: ..."`. Consecutive steps with a line of the wave part of the same kind (the depth
     floor, the clamped reads, the low speed: `waves.line_kind`) give one line in the same form,
@@ -288,7 +289,7 @@ def march(
         patch_corners=read_only(patch_corners, np.float64),
         patch_gamma=read_only(patch_gamma, np.float64),
         geometry=geometry,
-        health=_stopped_ranges(health),
+        health=health_lines(health),
         state=state,
         drag=drag,
         strip_moment_nm=read_only(np.reshape(moments, (done, strips, 3)), np.float64),

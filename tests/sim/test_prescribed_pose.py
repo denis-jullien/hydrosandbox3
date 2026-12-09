@@ -222,3 +222,51 @@ def test_warp_prescribed_with_a_moving_pose_is_in_the_run_band_of_the_reference(
     assert np.all(np.abs(found - want) <= RUN_BAND * scale)
     still = dataclasses.replace(case, pose=((hs.flight.height, HEIGHT_M - 0.05),))
     assert not np.array_equal(found, image_warp.sim.prescribed(still).total_wrench_body)
+
+
+SHALLOW_HEIGHT_M = 0.43
+"""A start height with the front foil of the coarse boat shallower than 0.25 of its chord: the
+steady solve of the start state gives `SHALLOW_PART`."""
+
+
+@pytest.mark.gpu
+def test_warp_prescribed_wave_seeds_gamma_and_is_in_the_run_band(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Plan ruling P7 on the Warp engine (stage 5 plan task 11): a Prescribed march with
+    `"wave"` starts from a new device state with the circulation of the steady solve of the
+    device at the start pose, the lines of that solve come first (`engines.SEED_LINE`), and the
+    march is the twin of the reference march (`RUN_BAND`, the same lines)."""
+    from hydrosandbox.sim.engines import SEED_LINE
+    from hydrosandbox.solver.device.compare import RUN_BAND
+    from hydrosandbox.solver.device.step import DeviceEngine
+
+    reference = boat_craft(engine="reference", settings=coarse_boat_solve("wave"))
+    warp = boat_craft(engine="warp", settings=coarse_boat_solve("wave"))
+    started: list[Any] = []
+    march = DeviceEngine.march
+
+    def spy(self: DeviceEngine, *args: Any, **kwargs: Any) -> Any:
+        given = kwargs.get("state")
+        started.append(None if given is None else self.state_values(given)["gamma"])
+        return march(self, *args, **kwargs)
+
+    monkeypatch.setattr(DeviceEngine, "march", spy)
+    level = {hs.flight.surge: 6.0 * math.cos(PITCH), hs.flight.heave: 6.0 * math.sin(PITCH)}
+    pose = {hs.flight.height: SHALLOW_HEIGHT_M, hs.flight.pitch: PITCH}
+    case = hs.Prescribed(level, duration_s=0.06, pose=pose)
+    found = warp.sim.prescribed(case)
+    want = reference.sim.prescribed(case)
+    steady = warp.sim.captive(hs.Captive(level, pose=pose))
+    (gamma,) = started
+    assert gamma is not None
+    assert np.array_equal(gamma, np.asarray(steady.fields.gamma, dtype=np.float32))
+    assert steady.health
+    assert found.health[:len(steady.health)] == tuple(
+        SEED_LINE.format(line=line) for line in steady.health)
+    assert found.health == want.health
+    total, expected = np.asarray(found.total_wrench_body), np.asarray(want.total_wrench_body)
+    assert total.shape == expected.shape == (5, 6)
+    scale = np.abs(expected).max(axis=1, keepdims=True)
+    error = float(np.max(np.abs(total - expected) / scale))
+    print(f"warp wave prescribed against the reference: {error:.2e}")
+    assert error <= RUN_BAND, error

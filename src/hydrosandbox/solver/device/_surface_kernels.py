@@ -839,3 +839,389 @@ def dry_values(
     r = wp.tid()
     if dry[r] != 0:
         values[r] = wp.float32(0.0)
+
+
+# The wave part of the free surface (free-surface design 5.5, `reference.waves`; stage 5 plan
+# task 11). fp32. The table is one flat array with the five functions of each node side by
+# side, and the node index `(ia * nb + ib) * nz + iz` (z' last): the 4 x 4 x 4 nodes of a read
+# are 16 runs of 4 nodes (20 values) each. `frame` (10,) holds the rows `x_M`, `y_M`, `z_M` of
+# the `morch1992` frame in body axes, then k0 (`waves.wave_frame`, made on the host in fp64).
+
+vec5 = wp.types.vector(length=5, dtype=wp.float32)
+"""The five functions of the table at one point, in the order of `wave_table.FUNCTIONS`."""
+
+FUNCTION_COUNT = wp.constant(5)
+DEPTH_FLOOR = wp.constant(1.0e-3)
+"""`wave_table.DEPTH_FLOOR_M` (`morch1992` §2.5); `surface.wave_arrays` checks that they are
+the same."""
+FOUR_PI = wp.constant(12.566370614359172)
+
+# The places of the values of `grid` (fp32) and `nodes` (int32) (`surface.wave_arrays`).
+A_MAX = wp.constant(0)
+B_MAX = wp.constant(1)
+Z_MIN = wp.constant(2)
+Z_MAX = wp.constant(3)
+SCALE = wp.constant(4)
+A_OFF = wp.constant(5)
+A_STEP = wp.constant(6)
+B_STEP = wp.constant(7)
+Z_STEP = wp.constant(8)
+END_TOL = wp.constant(9)
+
+# The places of the counts (int32) of the wave part: each phase sets its own to 0 at its start,
+# so a phase that runs again (the loads of a captive case) does not count two times.
+SOURCE_FLOOR = wp.constant(0)
+RING_FLOOR = wp.constant(1)
+RING_CLAMPED = wp.constant(2)
+MIDDLE_FLOOR = wp.constant(3)
+MIDDLE_CLAMPED = wp.constant(4)
+
+
+@wp.func
+def wave_active(plus: int, minus: int, dry: wp.array(dtype=wp.int32)) -> int:
+    """1 when the ring `plus` is wet or the ring `minus` (-1: none) is wet, else 0: the test of a
+    source and of a segment middle of `waves.wave_sources` (a ring receiver has `minus` -1)."""
+    if dry[plus] == 0:
+        return 1
+    # Two tests: a Warp condition reads both sides, and `dry[-1]` is out of the array.
+    if minus >= 0:  # noqa: SIM102
+        if dry[minus] == 0:
+            return 1
+    return 0
+
+
+@wp.func
+def arc_sinh(x: float) -> float:
+    """`asinh(x)` (Warp 1.19 has no `asinh`)."""
+    size = wp.abs(x)
+    value = wp.log(size + wp.sqrt(size * size + 1.0))
+    if x < 0.0:
+        return -value
+    return value
+
+
+@wp.func
+def catmull_rom(t: float) -> wp.vec4:
+    """The four Catmull-Rom weights of the nodes i-1, i, i+1, i+2 at t in [0, 1]
+    (`wave_table._catmull_rom`)."""
+    t2 = t * t
+    t3 = t2 * t
+    return 0.5 * wp.vec4(-t3 + 2.0 * t2 - t, 3.0 * t3 - 5.0 * t2 + 2.0,
+                         -3.0 * t3 + 4.0 * t2 + t, t3 - t2)
+
+
+@wp.func
+def node_cell(f: float, n: int) -> int:
+    """The first file index (the ghost node is 0) of the cell of the node coordinate f in
+    [0, n - 1] (`wave_table._stencil`)."""
+    return wp.min(int(wp.floor(f)), n - 2)
+
+
+@wp.func
+def table_outside(grid: wp.array(dtype=wp.float32), a: float, b: float, z: float) -> int:
+    """1 when (a, b, z') is outside the range of the table (`wave_table.read`: the count of the
+    clamped reads), else 0. The tolerance at the ends is `grid[END_TOL]` (relative)."""
+    tol = grid[END_TOL]
+    if wp.abs(a) > grid[A_MAX] * (1.0 + tol):
+        return 1
+    if b < 0.0 or b > grid[B_MAX] * (1.0 + tol):
+        return 1
+    if z < grid[Z_MIN] * (1.0 - tol) or z > grid[Z_MAX] * (1.0 + tol):
+        return 1
+    return 0
+
+
+@wp.func
+def table_read(table: wp.array(dtype=wp.float32), grid: wp.array(dtype=wp.float32),
+               nodes: wp.array(dtype=wp.int32), a: float, b: float, z: float) -> vec5:
+    """The five functions at (a, b, z') (`wave_table.read`): each axis clamped to its range,
+    separable Catmull-Rom on the 4 x 4 x 4 nodes of the cell."""
+    scale = grid[SCALE]
+    a_nodes = nodes[0]
+    b_nodes = nodes[1]
+    z_nodes = nodes[2]
+    fa = (arc_sinh(wp.clamp(a, -grid[A_MAX], grid[A_MAX]) / scale) + grid[A_OFF]) / grid[A_STEP]
+    fb = arc_sinh(wp.clamp(b, 0.0, grid[B_MAX]) / scale) / grid[B_STEP]
+    fz = wp.log(wp.clamp(z, grid[Z_MIN], grid[Z_MAX]) / grid[Z_MIN]) / grid[Z_STEP]
+    fa = wp.clamp(fa, 0.0, float(a_nodes - 1))
+    fb = wp.clamp(fb, 0.0, float(b_nodes - 1))
+    fz = wp.clamp(fz, 0.0, float(z_nodes - 1))
+    ia = node_cell(fa, a_nodes)
+    ib = node_cell(fb, b_nodes)
+    iz = node_cell(fz, z_nodes)
+    wa = catmull_rom(fa - float(ia))
+    wb = catmull_rom(fb - float(ib))
+    wz = catmull_rom(fz - float(iz))
+    nb = b_nodes + 2
+    nz = z_nodes + 2
+    total = vec5()
+    for i in range(4):
+        for j in range(4):
+            # The stubs of Warp 1.19 do not type a component of a vec4 (a float here).
+            weight = wa[i] * wb[j]  # pyright: ignore[reportOperatorIssue]
+            base = ((ia + i) * nb + ib + j) * nz + iz
+            for k in range(4):
+                w = weight * wz[k]  # pyright: ignore[reportOperatorIssue]
+                index = (base + k) * FUNCTION_COUNT
+                total = total + w * vec5(table[index], table[index + 1], table[index + 2],
+                                         table[index + 3], table[index + 4])
+    return total
+
+
+@wp.kernel
+def wave_reset(
+    first: int,
+    counts: wp.array(dtype=wp.int32),
+):
+    """One thread for each count of a phase of the wave part, from `counts[first]`: set to 0."""
+    counts[first + wp.tid()] = 0  # pyright: ignore[reportOperatorIssue]
+
+
+@wp.kernel
+def wave_source_floor(
+    source_seg: wp.array(dtype=wp.int32),
+    source_plus: wp.array(dtype=wp.int32),
+    source_minus: wp.array(dtype=wp.int32),
+    dry: wp.array(dtype=wp.int32),
+    seg_start: wp.array(dtype=wp.vec3),
+    seg_end: wp.array(dtype=wp.vec3),
+    surface: wp.array(dtype=wp.float32),
+    counts: wp.array(dtype=wp.int32),
+):
+    """One thread for each source: a source of a wet ring with an end shallower than the depth
+    floor adds 1 to `counts[SOURCE_FLOOR]` (`WaveSources.floor`). An integer sum: the order of
+    the atomic adds does not change it."""
+    n = wp.tid()
+    if wave_active(source_plus[n], source_minus[n], dry) == 0:
+        return
+    m = source_seg[n]
+    shallow = wp.min(depth_of(surface, seg_start[m]), depth_of(surface, seg_end[m]))
+    if shallow < DEPTH_FLOOR:
+        wp.atomic_add(counts, SOURCE_FLOOR, 1)
+
+
+@wp.kernel
+def wave_pairs(
+    points: wp.array(dtype=wp.vec3),
+    receiver: wp.array(dtype=wp.int32),
+    receiver_plus: wp.array(dtype=wp.int32),
+    receiver_minus: wp.array(dtype=wp.int32),
+    dry: wp.array(dtype=wp.int32),
+    source_seg: wp.array(dtype=wp.int32),
+    source_plus: wp.array(dtype=wp.int32),
+    source_minus: wp.array(dtype=wp.int32),
+    seg_start: wp.array(dtype=wp.vec3),
+    seg_end: wp.array(dtype=wp.vec3),
+    surface: wp.array(dtype=wp.float32),
+    frame: wp.array(dtype=wp.float32),
+    table: wp.array(dtype=wp.float32),
+    grid: wp.array(dtype=wp.float32),
+    nodes: wp.array(dtype=wp.int32),
+    parity: wp.array(dtype=wp.int32),
+    span_limit: wp.array(dtype=wp.float32),
+    span_count: wp.array(dtype=wp.int32),
+    gauss_start: wp.array(dtype=wp.int32),
+    gauss_x: wp.array(dtype=wp.float32),
+    gauss_w: wp.array(dtype=wp.float32),
+    clamped_slot: int,
+    pairs: wp.array2d(dtype=wp.vec3),
+    counts: wp.array(dtype=wp.int32),
+):
+    """One thread for each (receiver p, source n): `pairs[p, n]` gets the wave velocity in body
+    axes at the receiver point `points[receiver[p]]` of source n with a unit net circulation
+    (`waves._influence`), 0 when the receiver or the source is not wet (`wave_active`). The
+    span points of the pair come from `span_limit` and `span_count` (`wave_table.SPAN_RULE`,
+    the ratio of the length of the segment normal to `x_M` to the crossflow distance to the
+    mirrored middle), the Gauss-Legendre stations from `gauss_start`, `gauss_x`, `gauss_w`. A
+    read outside the table adds 1 to `counts[clamped_slot]`. The depths of the receiver and of
+    each station take the floor `DEPTH_FLOOR`."""
+    p, n = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    if (wave_active(receiver_plus[p], receiver_minus[p], dry) == 0
+            or wave_active(source_plus[n], source_minus[n], dry) == 0):
+        pairs[p, n] = wp.vec3(0.0)
+        return
+    x_m = wp.vec3(frame[0], frame[1], frame[2])
+    y_m = wp.vec3(frame[3], frame[4], frame[5])
+    z_m = wp.vec3(frame[6], frame[7], frame[8])
+    k0 = frame[9]
+    point = points[receiver[p]]
+    d_r = wp.max(depth_of(surface, point), DEPTH_FLOOR)
+    # The stubs of Warp 1.19: `dot` takes `vec3` here.
+    r_x = wp.dot(x_m, point)  # pyright: ignore[reportCallIssue, reportArgumentType]
+    r_y = wp.dot(y_m, point)  # pyright: ignore[reportCallIssue, reportArgumentType]
+    m = source_seg[n]
+    start = seg_start[m]
+    along = seg_end[m] - start
+    seg_y = wp.dot(y_m, along)  # pyright: ignore[reportCallIssue, reportArgumentType]
+    seg_z = wp.dot(z_m, along)  # pyright: ignore[reportCallIssue, reportArgumentType]
+    ds = wp.sqrt(seg_y * seg_y + seg_z * seg_z)
+    sin_b = wp.float32(0.0)
+    cos_b = wp.float32(1.0)
+    if ds > 0.0:
+        sin_b = seg_z / ds
+        cos_b = seg_y / ds
+    middle = start + 0.5 * along
+    d_mid = wp.max(depth_of(surface, middle), DEPTH_FLOOR)
+    cross_y = r_y - wp.dot(y_m, middle)  # pyright: ignore[reportCallIssue, reportArgumentType]
+    cross_z = d_r + d_mid
+    ratio = ds / wp.sqrt(cross_y * cross_y + cross_z * cross_z)
+    rules = span_count.shape[0]
+    rule = rules - 1
+    for k in range(rules - 1):
+        if rule == rules - 1 and ratio <= span_limit[k]:
+            rule = k
+    count = span_count[rule]
+    first = gauss_start[rule]
+    factor = k0 * k0 / FOUR_PI * 0.5 * ds
+    total = wp.vec3(0.0)
+    clamped = wp.int32(0)
+    for q in range(count):
+        station = start + (0.5 * (gauss_x[first + q] + 1.0)) * along
+        d_s = wp.max(depth_of(surface, station), DEPTH_FLOOR)
+        dx = r_x - wp.dot(x_m, station)  # pyright: ignore[reportCallIssue, reportArgumentType]
+        dy = r_y - wp.dot(y_m, station)  # pyright: ignore[reportCallIssue, reportArgumentType]
+        a = k0 * dx
+        b = k0 * wp.abs(dy)
+        z = k0 * (d_r + d_s)
+        clamped = clamped + table_outside(grid, a, b, z)
+        f = table_read(table, grid, nodes, a, b, z)
+        sign = wp.float32(0.0)
+        if dy > 0.0:
+            sign = wp.float32(1.0)
+        elif dy < 0.0:
+            sign = wp.float32(-1.0)
+        for c in range(5):
+            if parity[c] < 0:
+                f[c] = f[c] * sign
+        eta = wp.vec3(f[0], f[2], f[3])
+        zeta = wp.vec3(f[1], -f[3], f[4])
+        total = total + (factor * gauss_w[first + q]) * (-sin_b * eta + cos_b * zeta)
+    # The stubs of Warp 1.19 do not type a component of a vec3 (a float here).
+    pairs[p, n] = total[0] * x_m + total[1] * y_m + total[2] * z_m  # pyright: ignore[reportOperatorIssue]
+    if clamped > 0:
+        wp.atomic_add(counts, clamped_slot, clamped)
+
+
+@wp.func
+def net_circulation(gamma: wp.array(dtype=wp.float32), plus: int, minus: int) -> float:
+    """The net circulation `gamma[plus] - gamma[minus]` of a source (0 for `minus` -1)."""
+    value = gamma[plus]
+    if minus >= 0:
+        value = value - gamma[minus]
+    return value
+
+
+@wp.func
+def receiver_floor(surface: wp.array(dtype=wp.float32), point: wp.vec3,
+                   counts: wp.array(dtype=wp.int32), slot: int):
+    """A receiver shallower than the depth floor adds 1 to `counts[slot]`."""
+    if depth_of(surface, point) < DEPTH_FLOOR:
+        wp.atomic_add(counts, slot, 1)
+
+
+@wp.kernel
+def wave_right(
+    receiver: wp.array(dtype=wp.int32),
+    dry: wp.array(dtype=wp.int32),
+    pairs: wp.array2d(dtype=wp.vec3),
+    gamma: wp.array(dtype=wp.float32),
+    source_plus: wp.array(dtype=wp.int32),
+    source_minus: wp.array(dtype=wp.int32),
+    collocation: wp.array(dtype=wp.vec3),
+    normals: wp.array(dtype=wp.vec3),
+    surface: wp.array(dtype=wp.float32),
+    right: wp.array(dtype=wp.float32),
+    counts: wp.array(dtype=wp.int32),
+):
+    """One thread for each ring receiver p (ring i): with a wet ring, `right[i]` gets minus the
+    normal part of the wave velocity of the circulation `gamma` (the state: the step before),
+    the sum over the sources in their order (`reference.step.step`); a receiver shallower than
+    the floor adds 1 to `counts[RING_FLOOR]`."""
+    p = wp.tid()
+    i = receiver[p]
+    if dry[i] != 0:
+        return
+    receiver_floor(surface, collocation[i], counts, RING_FLOOR)
+    total = wp.vec3(0.0)
+    for n in range(source_plus.shape[0]):
+        total = total + net_circulation(gamma, source_plus[n], source_minus[n]) * pairs[p, n]
+    # The stubs of Warp 1.19: `dot` takes `vec3` here.
+    right[i] = right[i] - wp.dot(total, normals[i])  # pyright: ignore[reportCallIssue, reportArgumentType]
+
+
+@wp.kernel
+def wave_middle(
+    receiver: wp.array(dtype=wp.int32),
+    receiver_plus: wp.array(dtype=wp.int32),
+    receiver_minus: wp.array(dtype=wp.int32),
+    dry: wp.array(dtype=wp.int32),
+    pairs: wp.array2d(dtype=wp.vec3),
+    gamma: wp.array(dtype=wp.float32),
+    source_plus: wp.array(dtype=wp.int32),
+    source_minus: wp.array(dtype=wp.int32),
+    middle: wp.array(dtype=wp.vec3),
+    surface: wp.array(dtype=wp.float32),
+    velocity: wp.array(dtype=wp.vec3),
+    counts: wp.array(dtype=wp.int32),
+):
+    """One thread for each middle receiver p (segment m): with a wet ring on one side,
+    `velocity[m]` gets the wave velocity of the circulation `gamma` (the present one), the sum
+    over the sources in their order (`reference.loads.loads`, `wave_velocity`); a receiver
+    shallower than the floor adds 1 to `counts[MIDDLE_FLOOR]`."""
+    p = wp.tid()
+    if wave_active(receiver_plus[p], receiver_minus[p], dry) == 0:
+        return
+    m = receiver[p]
+    receiver_floor(surface, middle[m], counts, MIDDLE_FLOOR)
+    total = wp.vec3(0.0)
+    for n in range(source_plus.shape[0]):
+        total = total + net_circulation(gamma, source_plus[n], source_minus[n]) * pairs[p, n]
+    velocity[m] = velocity[m] + total
+
+
+@wp.kernel
+def wave_columns(
+    receiver: wp.array(dtype=wp.int32),
+    dry: wp.array(dtype=wp.int32),
+    pairs: wp.array2d(dtype=wp.vec3),
+    front: wp.array(dtype=wp.int32),
+    rear: wp.array(dtype=wp.int32),
+    collocation: wp.array(dtype=wp.vec3),
+    normals: wp.array(dtype=wp.vec3),
+    surface: wp.array(dtype=wp.float32),
+    matrix: wp.array2d(dtype=wp.float32),
+    counts: wp.array(dtype=wp.int32),
+):
+    """One thread for each (ring receiver p, ring j), before the dry rows: with a wet ring i of
+    p, `matrix[i, j]` gets the normal part of the wave velocity of ring j with a unit
+    circulation: its front segment (+1, source `front[j]`) and its rear segment (-1, source
+    `rear[j]`, -1 for a trailing-edge ring), `waves.wave_matrix`. Thread j = 0 counts a receiver
+    shallower than the floor in `counts[RING_FLOOR]`."""
+    p, j = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    i = receiver[p]
+    if dry[i] != 0:
+        return
+    if j == 0:
+        receiver_floor(surface, collocation[i], counts, RING_FLOOR)
+    source = front[j]
+    if source < 0:
+        return
+    value = pairs[p, source]
+    behind = rear[j]
+    if behind >= 0:
+        value = value - pairs[p, behind]
+    # The stubs of Warp 1.19: `dot` takes `vec3` here.
+    matrix[i, j] = matrix[i, j] + wp.dot(value, normals[i])  # pyright: ignore[reportCallIssue, reportArgumentType]
+
+
+@wp.kernel
+def wave_counts(
+    counts: wp.array(dtype=wp.int32),
+    offset: int,
+    out: wp.array(dtype=wp.float32),
+):
+    """One thread: `out[offset]` gets the count of the sources and receivers at the depth floor
+    and `out[offset + 1]` the count of the clamped table reads (integers, exact in fp32 up to
+    2^24)."""
+    out[offset] = wp.float32(counts[SOURCE_FLOOR] + counts[RING_FLOOR] + counts[MIDDLE_FLOOR])
+    out[offset + 1] = wp.float32(counts[RING_CLAMPED] + counts[MIDDLE_CLAMPED])  # pyright: ignore[reportOperatorIssue]

@@ -1,7 +1,7 @@
 """The wave part of the free surface on the reference engine (free-surface design 5.5; stage 5
 plan task 10): `solver.reference.waves`, the wave columns of the steady matrix, the wave velocity
 of the march with one step of lag, the loads with the present circulation, the build with the
-table, and the refusal of `"wave"` on the Warp engine until task 11.
+table. The twin of the Warp engine (task 11) is in `tests/solver/device/test_wave_twin.py`.
 
 The tests read the coarse table of `tests/data` (`pytest_configure`). They check the wiring and
 the algebra of the lattice; the physics of the table is check W2 of task 9."""
@@ -26,7 +26,7 @@ from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference import waves
 from hydrosandbox.solver.reference.cut import cut, wet_geometry
 from hydrosandbox.solver.reference.loads import segment_middles
-from hydrosandbox.solver.reference.march import MarchInput, _stopped_ranges, march
+from hydrosandbox.solver.reference.march import MarchInput, health_lines, march
 from hydrosandbox.solver.reference.step import (
     NO_FORWARD_MOTION,
     FlowSettings,
@@ -35,7 +35,7 @@ from hydrosandbox.solver.reference.step import (
     StepOutput,
     step,
 )
-from hydrosandbox.solver.surface import WAVE_ON_WARP, Pose, depth, pose_of
+from hydrosandbox.solver.surface import Pose, depth, pose_of
 
 CHORD_M, SPEED_MS, PITCH = 0.1, 6.0, math.radians(3.0)
 WING_Z_M = 0.45
@@ -348,7 +348,7 @@ def test_wave_lines_of_one_kind_give_one_line_for_a_run():
               (4, floor(count=9)), (4, clamped(count=2)), (4, low), (4, NO_FORWARD_MOTION),
               (5, floor(count=6)), (5, low), (5, NO_FORWARD_MOTION),
               (7, floor(count=1)), (7, "other line")]
-    assert _stopped_ranges(health) == (
+    assert health_lines(health) == (
         "steps 3 to 5: " + waves.run_line(*_kind(floor(count=9)), 3),
         "steps 3 to 5: " + low,
         "step 4: " + clamped(count=2),
@@ -466,19 +466,8 @@ def test_a_solve_whose_id_has_another_table_key_is_refused(tmp_path, monkeypatch
         hs.build(craft, mesh, changed)
 
 
-def test_wave_is_refused_on_warp_until_task_11():
-    # Ruling F1: the old refusal of "wave" on each engine is now the refusal on Warp only.
-    craft, mesh, _, solve = _wing(4)
-    with pytest.raises(InvalidDefinition, match=re.escape(WAVE_ON_WARP)):
-        hs.build(craft, mesh, solve.with_(free_surface="wave", engine="warp"))
-    hs.build(craft, mesh, solve.with_(free_surface="wave"))   # the reference builds
-    # Carry C8: a device engine with "wave" in its settings is refused too (before any device
-    # work), not run as the image with no message.
-    from hydrosandbox.solver.device.step import DeviceEngine
-
-    with pytest.raises(InvalidDefinition, match=re.escape(WAVE_ON_WARP)):
-        DeviceEngine(layout(craft, mesh), _wave_settings("wave"), 4.0, 6.0, None,
-                     straight_wake_m=60.0)
+def test_flow_settings_with_wave_need_the_table():
+    # A FlowSettings with "wave" and no wave table is refused (the wave part needs it).
     with pytest.raises(InvalidDefinition, match="wave"):
         FlowSettings(dt_s=0.005, te_fraction=0.25, wake_length_m=1.0, density_kgm3=1025.0,
                      wake_core=0.0, free_wake_m=None, free_surface="wave")

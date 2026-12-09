@@ -25,8 +25,8 @@ pending, raise `RuntimeError`. While a step is pending, call no other method of 
   of the code); with `"none"` it is not read. With `"wave"` it has the wave part
   (`reference.waves`, stage 5 plan task 10). The `WarpEngine` takes the same keywords and has
   the image and the cut at the plane too (`solver.device.surface`, stage 5 plan tasks 4 and 5);
-  its steps give the strip fractions of the cut (`EngineStep.strip_wet`). It has no wave part
-  yet: `"wave"` is refused at its build (`surface.WAVE_ON_WARP`, until task 11).
+  its steps give the strip fractions of the cut (`EngineStep.strip_wet`), and with `"wave"` the
+  wave part (stage 5 plan task 11), with the start state of plan ruling P7 in `prescribed`.
 - `WarpEngine` (`"warp"`): the GPU engine (`hydrosandbox.solver.device.step.DeviceEngine`) in
   fp32 on a CUDA device. It imports the device package inside its functions, so `import
   hydrosandbox` and the engine `"reference"` do not import Warp (decision 2). Its build solves
@@ -80,6 +80,7 @@ from hydrosandbox.solver.reference.step import (
     StepInput,
     step,
 )
+from hydrosandbox.solver.reference.waves import WaveSetup
 from hydrosandbox.solver.surface import Pose, pose_of
 
 
@@ -114,7 +115,7 @@ def platform_of(engine: str, device: str | None = None) -> str:
 
 SEED_LINE = "start state (the steady solve of step 1, plan ruling P7): {line}"
 """The form of a health line of the steady solve that seeds a march with `free_surface="wave"`
-(`ReferenceEngine.prescribed`)."""
+(`ReferenceEngine.prescribed`, `WarpEngine.prescribed`)."""
 
 TEST_ANGLE_RAD = math.radians(2.0)
 """The incidence and the leeway of the test solve of a GPU build (`fp32_test`, ruling P22): the
@@ -447,9 +448,10 @@ class WarpEngine:
             lay, settings, solve.speed_range_ms[0], solve.reference_speed_ms, cuda,
             straight_wake_m=STRAIGHT_WAKE_SPANS * span_m,
         )
+        self._free_surface = settings.free_surface
         self.fp32_difference: float | None = fp32_test(
             lay, solve, span_m, solve.reference_speed_ms, self.captive, tables=settings.tables,
-            lift=settings.lift,
+            lift=settings.lift, wave=settings.wave,
         )
         difference = self.fp32_difference
         self.health: tuple[str, ...] = (
@@ -490,9 +492,19 @@ class WarpEngine:
         """The march on the device from a new state (`DeviceEngine.march`), with the pose
         against calm water at the start of each step `poses` (N; needed with a free surface,
         not read with `"none"`). Each step reads its output, a device synchronisation, so the
-        mean time of a step is the time of the march over its steps."""
+        mean time of a step is the time of the march over its steps.
+
+        Plan ruling P7, as `ReferenceEngine.prescribed`: with `"wave"` the march starts from a
+        new state whose circulation is that of the steady solve (`captive`) at the first body
+        velocities, angles and pose; the wake starts from rest. The lines of that steady solve
+        come first in `health`, each after `SEED_LINE`, and its time is not in `step_time_s`."""
+        state, seed_lines = None, ()
+        if self._free_surface == "wave" and poses is not None and len(nu):
+            seed = self.captive(nu[0], angles[0], pose=poses[0])
+            state = self._engine.new_state(gamma=seed.gamma)
+            seed_lines = tuple(SEED_LINE.format(line=line) for line in seed.health)
         start = time.perf_counter()
-        out = self._engine.march(nu, angles, gust, shift, poses=poses)
+        out = self._engine.march(nu, angles, gust, shift, state=state, poses=poses)
         done = len(out.time_s)
         elapsed = (time.perf_counter() - start) / max(done, 1)
         fields = out.fields
@@ -500,7 +512,7 @@ class WarpEngine:
             time_s=out.time_s,
             part_wrench=out.part_wrench,
             strip_force_n=out.strip_force_n,
-            health=out.health,
+            health=seed_lines + out.health,
             step_time_s=elapsed,
             corners=fields.corners,
             gamma=fields.gamma,
@@ -573,7 +585,7 @@ class WarpEngine:
 
 def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
               device_captive: Callable[..., EngineRun], *, tables: StripTables | None = None,
-              lift: StripLift | None = None) -> float:
+              lift: StripLift | None = None, wave: WaveSetup | None = None) -> float:
     """The test solve of the build of a GPU engine (design 19.27, decision 14; section 12: "The
     build reports the fp32 against fp64 difference of a test solve"; the case of ruling P22 of
     plan 2026-11-24-stage2b-warp-engine): one captive case with `captive_solve` and with
@@ -591,13 +603,15 @@ def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
     a large value and the line (`band_error` would give infinity for each of the two).
 
     With `solve.free_surface` not `"none"` the two sides solve the case with the image at the
-    pose `fp32_pose(lay, span_m)` (`device_captive` gets it as `pose=`)."""
+    pose `fp32_pose(lay, span_m)` (`device_captive` gets it as `pose=`); with `"wave"` also with
+    the wave part of `wave` (the setup of the device engine; `captive_solve` needs it)."""
     from hydrosandbox.solver.device import compare
 
     side = speed_ms * math.tan(TEST_ANGLE_RAD)
     nu = np.array([speed_ms, side, side, 0.0, 0.0, 0.0])
     pose = None if solve.free_surface == "none" else fp32_pose(lay, span_m)
-    reference = captive_solve(lay, solve, nu, {}, span_m, tables=tables, lift=lift, pose=pose)
+    reference = captive_solve(lay, solve, nu, {}, span_m, tables=tables, lift=lift, pose=pose,
+                              wave=wave)
     run = device_captive(nu, {}) if pose is None else device_captive(nu, {}, pose=pose)
     device = np.asarray(run.gamma, dtype=np.float64)
     if not np.any(reference.gamma != 0.0):

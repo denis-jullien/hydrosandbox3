@@ -30,7 +30,10 @@ the default of `hs.Solve` (`tripped`).
 origin above calm water, a pin of the trim (stage 5 plan task 3); the state starts at that
 height and each step runs at the pose of the state. Check S1 of the design measures the MiniPOC
 at 6 m/s with `--lift factors --free-surface image` and a height that puts the strut tops 0.05 m
-under the plane (plan ruling P1). The boat and the kitefoil take no free surface here.
+under the plane (plan ruling P1); stage 5 plan task 11 measures it again with `--free-surface
+wave` at a ride height (`--height-m 0.15`). With `"wave"` the build reads the default wave table
+(`wave_table.DEFAULT_FILE`, the full table), and the JSON gives its file and key. The boat and
+the kitefoil take no free surface here.
 
 The boat and the kitefoil run at their own trim speed only. One line is printed for each case.
 The JSON has the step percentiles, the split, and the run (commit, load, GPU, Warp version).
@@ -219,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lift", choices=("lattice", "factors", "coupled"), default=None,
                         help="Solve.lift of the MiniPOC (default: that of its craft file); "
                              "the boat and the kitefoil then get their section tables")
-    parser.add_argument("--free-surface", choices=("none", "image"), default="none",
+    parser.add_argument("--free-surface", choices=("none", "image", "wave"), default="none",
                         help="Solve.free_surface of the MiniPOC (the boat and the kitefoil take "
                              "none)")
     parser.add_argument("--height-m", type=float, default=None,
@@ -240,6 +243,11 @@ def main(argv: list[str] | None = None) -> int:
     document: dict[str, Any] = {"run": None, "lift": args.lift,
                                 "free_surface": args.free_surface, "height_m": args.height_m,
                                 "cases": {}}
+    if args.free_surface == "wave":
+        from hydrosandbox.solver import wave_table
+
+        document["wave_table"] = {"file": str(wave_table.DEFAULT_FILE),
+                                  "key": wave_table.stored_key(wave_table.DEFAULT_FILE)}
     for name in args.craft:
         try:
             cases = builders[name]()

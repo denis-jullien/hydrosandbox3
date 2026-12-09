@@ -54,11 +54,30 @@ and its probes are in `tests/solver/device/test_cut_twin.py`): 8.3 mm 4.5e-7; 1.
 waterline, rule 2 of `reference.cut`); the worst segment is a leading segment of the front foil;
 the cause of the misses is not shown. These poses have the lines `FOIL_CUTS_SURFACE` and/or
 `SHALLOW_PART`: outside the linear free-surface model.
+
+The wave part (free-surface design 5.5, the twin of `reference.waves`; stage 5 plan task 11),
+with `free_surface="wave"`. Sources: the leading segments of the parts that are not struts;
+receivers: the collocation points and the segment middles of the same parts (`WaveArrays`, lists
+made at build); the cut of the step sets which are wet (`_surface_kernels.wave_active`), so no
+dry point enters a pair or a count. The `morch1992` frame and k0 come from the host
+(`write_wave_frame`, `reference.waves.wave_frame` in fp64). One thread for each (receiver,
+source) pair (`_surface_kernels.wave_pairs`) gives the velocity of the source with a unit net
+circulation: the span points of `wave_table.SPAN_RULE` in an inner loop, each a separable
+Catmull-Rom read of the table (`table_read`, the twin of `wave_table.read`). Then one thread for
+each receiver sums its pairs in the order of the sources, with the net circulation `G_k - G_(k-1)`
+(`wave_right`: the right side of a march step from the circulation of the state, one step of lag;
+`wave_middle`: the loads from the circulation of the solve), or one thread for each matrix entry
+adds the wave columns of a steady solve (`wave_columns`, a ring is its front segment minus its
+rear segment). No float atomic add, so the bits do not depend on the order of the threads. The
+counts of the depth floor and of the clamped reads are integer atomic adds (`counts`), one place
+for each phase, and go into the packed output (`launch_wave_counts`). The table is on the device
+one time in a process for each table key (`device_table`).
 """
 
 from __future__ import annotations
 
 import dataclasses
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -68,7 +87,11 @@ from numpy.typing import NDArray
 
 from hydrosandbox.solver.device._surface_kernels import (
     FOIL_FLAG,
+    MIDDLE_CLAMPED,
+    MIDDLE_FLOOR,
+    RING_CLAMPED,
     SHALLOW_FLAG,
+    SOURCE_FLOOR,
     STRUT_FLAG,
     cut_parts,
     cut_rows,
@@ -78,6 +101,13 @@ from hydrosandbox.solver.device._surface_kernels import (
     mirror_listed,
     mirror_points,
     put_count,
+    wave_columns,
+    wave_counts,
+    wave_middle,
+    wave_pairs,
+    wave_reset,
+    wave_right,
+    wave_source_floor,
 )
 from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
@@ -90,7 +120,9 @@ from hydrosandbox.solver.reference.cut import (
     STRUT_CUTS_SURFACE,
     WET_SPAN_FLOOR,
 )
+from hydrosandbox.solver.reference.waves import WaveSetup, count_lines, wave_frame
 from hydrosandbox.solver.surface import Pose
+from hydrosandbox.solver.wave_table import DEPTH_FLOOR_M, SPAN_RULE, WaveTable
 
 
 @dataclass(frozen=True, eq=False)
@@ -440,3 +472,259 @@ def cut_health(cut: CutArrays, flags: NDArray[np.float64]) -> tuple[str, ...]:
         if names:
             lines.append(text.format(names=", ".join(names)))
     return tuple(lines)
+
+
+# The wave part (free-surface design 5.5, the twin of `reference.waves`; stage 5 plan task 11).
+
+WAVE_END_TOL = 1e-6
+"""The relative tolerance of the clamp count at the ends of an axis of the table on the device
+(`wave_table._END_TOL` is 1e-12, below the fp32 round-off): a read within 1e-6 of an end (as k0
+dx of the farthest pair at the P4 speed) is not counted. No source; cost if wrong: near the
+P4 speed the clamp count of the device can differ from the reference by the reads within 1e-6
+of an end (the values read are the same)."""
+
+WAVE_VALUES = 2
+"""The values of the wave part in a packed output: the count of the sources and the receivers
+at the depth floor, and the count of the clamped table reads (`_surface_kernels.wave_counts`)."""
+
+_TABLES: dict[tuple[str, str], wp.array] = {}
+"""The wave tables on the devices of this process, by table key and device (`device_table`)."""
+
+
+def device_table(table: WaveTable, device: Any) -> wp.array:
+    """The values of `table` on `device`: one flat fp32 array, node by node with the five
+    functions of a node side by side (`_surface_kernels.table_read`). Made one time in a process
+    for each table key and device: a second engine with a table of the same key gets the same
+    array (the full table is 254 MB)."""
+    name = (table.key, str(wp.get_device(device)))
+    found = _TABLES.get(name)
+    if found is None:
+        values = np.ascontiguousarray(np.moveaxis(table.values, 0, -1), dtype=np.float32)
+        found = wp.array(values.reshape(-1), dtype=wp.float32, device=device)
+        _TABLES[name] = found
+    return found
+
+
+@dataclass(frozen=True, eq=False)
+class WaveArrays:
+    """The arrays of the wave part (made at build by `wave_arrays`). R rings, N sources (the
+    leading segments of the parts that are not struts), Pr ring receivers (the rings of these
+    parts), Pm middle receivers (the bound segments of these parts); the cut sets which of them
+    are wet in each step (`_surface_kernels.wave_active`, as `reference.waves.wave_sources`).
+
+    - `min_speed_ms`: the lowest speed of k0 (`WaveSetup.min_speed_ms`, plan ruling P4).
+    - `table` (`device_table`), `grid` (10,) fp32 and `nodes` (3,) int32 (the places of
+      `_surface_kernels`: the range, the sinh scale, the offset and the steps of the axes, the
+      tolerance `WAVE_END_TOL`; the node counts), `parity` (5,) int32.
+    - `span_limit` (K - 1,) fp32 and `span_count` (K,) int32: `wave_table.SPAN_RULE`;
+      `gauss_start` (K,), `gauss_x`, `gauss_w`: the Gauss-Legendre nodes and weights of each
+      count (`numpy.polynomial.legendre.leggauss`).
+    - `frame_host` (10,) fp32, a pinned host array, and `frame_values` its numpy view
+      (`write_wave_frame`); `frame` (10,) on the device (each phase that reads it first copies
+      it): the rows `x_M`, `y_M`, `z_M` of the `morch1992` frame in body axes, then k0.
+    - `source_seg`, `source_plus`, `source_minus` (N,): the segment of each source and its two
+      rings (`Layout.seg_plus`, `Layout.seg_minus`).
+    - `ring_receiver`, `ring_plus`, `ring_minus` (Pr,): the ring of each ring receiver (and -1).
+    - `middle_receiver`, `middle_plus`, `middle_minus` (Pm,): the segment of each middle
+      receiver and its two rings.
+    - `front`, `rear` (R,): the source of the front segment of each ring and of its rear
+      segment (the front segment of the ring behind it), -1 for none (a strut ring; the rear of
+      a trailing-edge ring).
+    - `pairs` (max(Pr, Pm), N) vec3: the work array of `wave_pairs`.
+    - `counts` (5,) int32: the counts of the phases (`_surface_kernels.SOURCE_FLOOR` to
+      `MIDDLE_CLAMPED`).
+    """
+
+    min_speed_ms: float
+    table: wp.array
+    grid: wp.array
+    nodes: wp.array
+    parity: wp.array
+    span_limit: wp.array
+    span_count: wp.array
+    gauss_start: wp.array
+    gauss_x: wp.array
+    gauss_w: wp.array
+    frame_host: wp.array
+    frame_values: NDArray[np.float32]
+    frame: wp.array
+    source_seg: wp.array
+    source_plus: wp.array
+    source_minus: wp.array
+    ring_receiver: wp.array
+    ring_plus: wp.array
+    ring_minus: wp.array
+    middle_receiver: wp.array
+    middle_plus: wp.array
+    middle_minus: wp.array
+    front: wp.array
+    rear: wp.array
+    pairs: wp.array
+    counts: wp.array
+
+
+def wave_arrays(layout: Layout, setup: WaveSetup, device: Any) -> WaveArrays:
+    """The `WaveArrays` of `layout` with the table and the lowest speed of `setup`, on
+    `device`, made one time at build (the table one time in a process, `device_table`)."""
+    if DEPTH_FLOOR_M != 1.0e-3:
+        raise RuntimeError("wave_arrays: the depth floor of the kernels is 1 mm")
+    grid = setup.table.grid
+    strut = np.asarray(layout.strut_parts, dtype=bool)
+    plus, minus = np.asarray(layout.seg_plus), np.asarray(layout.seg_minus)
+    lifting = ~strut[layout.ring_part[plus]]
+    sources = np.flatnonzero(lifting & ~np.asarray(layout.seg_chordwise))
+    middles = np.flatnonzero(lifting)
+    rings = np.flatnonzero(~strut[layout.ring_part])
+    count = len(layout.ring_part)
+    front = np.full(count, -1)
+    rear = np.full(count, -1)
+    front[plus[sources]] = np.arange(len(sources))
+    behind = minus[sources] >= 0
+    rear[minus[sources][behind]] = np.arange(len(sources))[behind]
+    span_limit = [limit for limit, _ in SPAN_RULE[:-1]]
+    span_count = [n for _, n in SPAN_RULE]
+    gauss = [np.polynomial.legendre.leggauss(n) for n in span_count]
+    gauss_start = np.cumsum([0, *span_count[:-1]])
+    frame_host = wp.zeros(10, dtype=wp.float32, device="cpu", pinned=True)
+    scale = grid.scale
+    values = [grid.a_max, grid.b_max, grid.z_min, grid.z_max, scale,
+              math.asinh(grid.a_max / scale), grid.a_step, grid.b_step, grid.z_step,
+              WAVE_END_TOL]
+    return WaveArrays(
+        min_speed_ms=float(setup.min_speed_ms),
+        table=device_table(setup.table, device),
+        grid=floats(values, device),
+        nodes=ints([grid.a_nodes, grid.b_nodes, grid.z_nodes], device),
+        parity=ints(setup.table.parity, device),
+        span_limit=floats(span_limit, device),
+        span_count=ints(span_count, device),
+        gauss_start=ints(gauss_start, device),
+        gauss_x=floats(np.concatenate([x for x, _ in gauss]), device),
+        gauss_w=floats(np.concatenate([w for _, w in gauss]), device),
+        frame_host=frame_host,
+        frame_values=np.asarray(frame_host.numpy(), dtype=np.float32),
+        frame=wp.zeros(10, dtype=wp.float32, device=device),
+        source_seg=ints(sources, device),
+        source_plus=ints(plus[sources], device),
+        source_minus=ints(minus[sources], device),
+        ring_receiver=ints(rings, device),
+        ring_plus=ints(rings, device),
+        ring_minus=ints(np.full(len(rings), -1), device),
+        middle_receiver=ints(middles, device),
+        middle_plus=ints(plus[middles], device),
+        middle_minus=ints(minus[middles], device),
+        front=ints(front, device),
+        rear=ints(rear, device),
+        pairs=wp.zeros((max(len(rings), len(middles), 1), max(len(sources), 1)),
+                       dtype=wp.vec3, device=device),
+        counts=wp.zeros(5, dtype=wp.int32, device=device),
+    )
+
+
+def write_wave_frame(wave: WaveArrays, pose: Pose, nu: NDArray[np.float64]) -> str | None:
+    """Write the `morch1992` frame and k0 of the body velocities `nu` (6,) at `pose` into
+    `wave.frame_values` (fp64 on the host by `reference.waves.wave_frame`, stored fp32; the
+    device gets them at the next phase of the wave part) and give the health line of the low
+    speed (`WAVE_LOW_SPEED`) or None."""
+    frame, k0, low = wave_frame(pose, np.asarray(nu, dtype=np.float64).reshape(6),
+                                wave.min_speed_ms)
+    wave.frame_values[:9] = np.asarray(frame, dtype=np.float64).reshape(9)
+    wave.frame_values[9] = k0
+    return low
+
+
+def _sources_phase(wave: WaveArrays, geometry: StepGeometry, cut: CutArrays,
+                   image: SurfaceArrays, device: Any) -> None:
+    """The start of the phase of the ring receivers: the copy of the frame, the counts of the
+    phase set to 0, the sources at the depth floor, then the pairs of the ring receivers."""
+    wp.copy(wave.frame, wave.frame_host)
+    wp.launch(wave_reset, dim=3, device=device, inputs=[int(SOURCE_FLOOR)],
+              outputs=[wave.counts])
+    sources = wave.source_seg.shape[0]
+    if sources == 0 or wave.ring_receiver.shape[0] == 0:
+        return
+    wp.launch(wave_source_floor, dim=sources, device=device,
+              inputs=[wave.source_seg, wave.source_plus, wave.source_minus, cut.dry,
+                      geometry.seg_start, geometry.seg_end, image.pose],
+              outputs=[wave.counts])
+    _launch_pairs(wave, geometry.collocation, wave.ring_receiver, wave.ring_plus,
+                  wave.ring_minus, geometry, cut, image, int(RING_CLAMPED), device)
+
+
+def _launch_pairs(wave: WaveArrays, points: wp.array, receiver: wp.array, plus: wp.array,
+                  minus: wp.array, geometry: StepGeometry, cut: CutArrays,
+                  image: SurfaceArrays, slot: int, device: Any) -> None:
+    wp.launch(wave_pairs, dim=(receiver.shape[0], wave.source_seg.shape[0]), device=device,
+              inputs=[points, receiver, plus, minus, cut.dry, wave.source_seg,
+                      wave.source_plus, wave.source_minus, geometry.seg_start, geometry.seg_end,
+                      image.pose, wave.frame, wave.table, wave.grid, wave.nodes, wave.parity,
+                      wave.span_limit, wave.span_count, wave.gauss_start, wave.gauss_x,
+                      wave.gauss_w, slot],
+              outputs=[wave.pairs, wave.counts])
+
+
+def launch_wave_right(wave: WaveArrays, geometry: StepGeometry, cut: CutArrays,
+                      image: SurfaceArrays, gamma: wp.array, right: wp.array,
+                      device: Any) -> None:
+    """The wave part of the right side of a march step (`reference.step.step`), after
+    `wake.launch_right_side`: at each wet ring receiver, `right` gets minus the normal part of
+    the wave velocity of the circulation `gamma` (R,) (the state: the circulation of the step
+    before, one step of lag). It also makes the counts of the sources and of the ring
+    receivers. The march matrix has no wave part."""
+    _sources_phase(wave, geometry, cut, image, device)
+    if wave.source_seg.shape[0] == 0 or wave.ring_receiver.shape[0] == 0:
+        return
+    wp.launch(wave_right, dim=wave.ring_receiver.shape[0], device=device,
+              inputs=[wave.ring_receiver, cut.dry, wave.pairs, gamma, wave.source_plus,
+                      wave.source_minus, geometry.collocation, geometry.normals, image.pose],
+              outputs=[right, wave.counts])
+
+
+def launch_wave_matrix(wave: WaveArrays, geometry: StepGeometry, cut: CutArrays,
+                       image: SurfaceArrays, matrix: wp.array, device: Any) -> None:
+    """The wave columns of the steady matrix of a captive case (`reference.waves.wave_matrix`;
+    no lag in a steady solve), added before the dry rows. It also makes the counts of the
+    sources and of the ring receivers."""
+    _sources_phase(wave, geometry, cut, image, device)
+    rings = matrix.shape[0]
+    if wave.source_seg.shape[0] == 0 or wave.ring_receiver.shape[0] == 0:
+        return
+    wp.launch(wave_columns, dim=(wave.ring_receiver.shape[0], rings), device=device,
+              inputs=[wave.ring_receiver, cut.dry, wave.pairs, wave.front, wave.rear,
+                      geometry.collocation, geometry.normals, image.pose],
+              outputs=[matrix, wave.counts])
+
+
+def launch_wave_loads(wave: WaveArrays, geometry: StepGeometry, cut: CutArrays,
+                      image: SurfaceArrays, gamma: wp.array, velocity: wp.array,
+                      device: Any) -> None:
+    """The wave part of the loads (`reference.loads.loads` with `wave_velocity`): at each wet
+    middle receiver, `velocity` (M,) gets the wave velocity of the circulation `gamma` (R,) of
+    this solve (no lag). Its counts are set to 0 first, so a run of the loads again (a captive
+    case) does not count two times."""
+    wp.launch(wave_reset, dim=2, device=device, inputs=[int(MIDDLE_FLOOR)],
+              outputs=[wave.counts])
+    if wave.source_seg.shape[0] == 0 or wave.middle_receiver.shape[0] == 0:
+        return
+    _launch_pairs(wave, geometry.seg_middle, wave.middle_receiver, wave.middle_plus,
+                  wave.middle_minus, geometry, cut, image, int(MIDDLE_CLAMPED), device)
+    wp.launch(wave_middle, dim=wave.middle_receiver.shape[0], device=device,
+              inputs=[wave.middle_receiver, wave.middle_plus, wave.middle_minus, cut.dry,
+                      wave.pairs, gamma, wave.source_plus, wave.source_minus,
+                      geometry.seg_middle, image.pose],
+              outputs=[velocity, wave.counts])
+
+
+def launch_wave_counts(wave: WaveArrays, out: wp.array, offset: int, device: Any) -> None:
+    """`out[offset]` and `out[offset + 1]` get the counts of the wave part (`WAVE_VALUES`)."""
+    if offset < 0 or offset + WAVE_VALUES > out.shape[0]:
+        raise ValueError(f"launch_wave_counts: out has {out.shape[0]} values, the wave part "
+                         f"needs {WAVE_VALUES} from {offset}")
+    wp.launch(wave_counts, dim=1, device=device, inputs=[wave.counts, int(offset)],
+              outputs=[out])
+
+
+def wave_health(values: NDArray[np.float64], low: str | None) -> tuple[str, ...]:
+    """The health lines of the wave part from the `WAVE_VALUES` values of a packed output and
+    the line of the low speed (`reference.waves.count_lines`)."""
+    return count_lines(int(values[0]), int(values[1]), low)

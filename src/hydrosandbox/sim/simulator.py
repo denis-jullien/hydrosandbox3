@@ -5,8 +5,7 @@ The simulator runs in unbounded water with `Solve.free_surface` `"none"`. With a
 case gives it with `Captive.pose` (`case_pose`), a prescribed case gives its start pose with
 `Prescribed.pose` and each step moves it with the velocity laws (`march_poses`), the trim pins
 `flight.height`, and a state starts at that height and steps at its own pose. With `"wave"` the
-build loads the wave table (`wave_setup`; the engine `"reference"` only, `"warp"` is refused until
-stage 5 plan task 11). With no section tables
+build loads the wave table (`wave_setup`; both engines). With no section tables
 and no open-water record it has no viscous effect and no thrust (stage 2). With the section tables
 of the solve (design 19.36) the results have the section drag, the junction drag and the pod drag;
 with an open-water record the trim, `linearize` and `advance` have the thrust of the propellers (a
@@ -163,7 +162,7 @@ from hydrosandbox.solver.reference.waves import (
     wave_sources,
     wave_velocity,
 )
-from hydrosandbox.solver.surface import WAVE_ON_WARP, Pose, pose_from, pose_of
+from hydrosandbox.solver.surface import Pose, pose_from, pose_of
 from hydrosandbox.solver.table_jobs import kept_solve
 from hydrosandbox.store import Store
 from hydrosandbox.units import angle_rad
@@ -464,17 +463,6 @@ class CaptiveSolve(NamedTuple):
     lift_residual: float
     cut: Cut | None = None
     wave_lines: tuple[str, ...] = ()
-
-
-def refuse_free_surface(solve: Solve) -> None:
-    """Refuse at build (`InvalidDefinition`, owner `build`, with the field `free_surface`) a
-    free surface that is not built yet: `"wave"` on the engine `"warp"` (`surface.WAVE_ON_WARP`,
-    until stage 5 plan task 11). A build refuses before it makes an engine, so no step meets
-    the refusal."""
-    value = solve.free_surface
-    if value == "wave" and solve.engine == "warp":
-        raise refused("build", WAVE_ON_WARP, solve.declared_at, field="free_surface",
-                      value=value)
 
 
 def wave_setup(lay: Layout, solve: Solve) -> WaveSetup | None:
@@ -819,7 +807,6 @@ class Simulator:
         if store is not None:
             check_type("build", "store", store, Store, site)
         engine = solve.engine
-        refuse_free_surface(solve)
         if device is not None and not isinstance(device, str):
             raise refused(
                 "build",

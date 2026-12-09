@@ -26,8 +26,8 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.mesh.solve import FREE_SURFACES
 
-__all__ = ["FREE_SURFACES", "WAKE_ON_PLANE", "WAVE_ON_WARP", "Pose", "depth", "mirror", "pose_from",
-           "pose_of", "reflect"]
+__all__ = ["FREE_SURFACES", "WAKE_ON_PLANE", "Pose", "depth", "mirror", "pose_from", "pose_of",
+           "reflect"]
 
 WAKE_ON_PLANE = ("{count} free wake nodes were above the calm-water plane and were put on the "
                  "plane (rule of free-surface design 5.7, no source)")
@@ -36,12 +36,6 @@ rule (a node above the plane goes on the plane) is numerical and has no source i
 no source gives a rule for a wake node at the plane. Cost if wrong: the wake near the plane,
 so the downwash on an aft foil near the surface, moves."""
 
-
-WAVE_ON_WARP = ('free_surface="wave" on the warp engine is not built yet (stage 5 plan task '
-                '11); give engine="reference"')
-"""The refusal text of `free_surface="wave"` on the Warp engine: at `hs.build`
-(`simulator.refuse_free_surface`) and at `solver.device.step.DeviceEngine`. The reference engine
-has the wave part (stage 5 plan task 10)."""
 
 
 class Pose(NamedTuple):

@@ -65,8 +65,8 @@ from hydrosandbox.solver.surface import Pose, depth
 from hydrosandbox.solver.wave_table import DEPTH_FLOOR_M, G_MS2, WaveGrid, WaveTable
 
 __all__ = ["WAVE_CLAMPED", "WAVE_FLOOR", "WAVE_LOW_SPEED", "WAVE_PREFIX", "WAVE_UNSTEADY",
-           "WaveSetup", "WaveSources", "line_kind", "min_speed_of", "run_line", "wave_frame",
-           "wave_lines", "wave_matrix", "wave_sources", "wave_velocity"]
+           "WaveSetup", "WaveSources", "count_lines", "line_kind", "min_speed_of", "run_line",
+           "wave_frame", "wave_lines", "wave_matrix", "wave_sources", "wave_velocity"]
 
 WAVE_PREFIX = "wave part: "
 """The start of each health line of a step of the wave part. A march gives one line for a run of
@@ -268,13 +268,21 @@ def wave_matrix(table: WaveTable, sources: WaveSources, collocation: NDArray[np.
 def wave_lines(sources: WaveSources, counts: MutableMapping[str, int], low: str | None
                ) -> tuple[str, ...]:
     """The health lines of the wave part of a solve or a step: the low speed (`low`), the depth
-    floor (the sources and the receivers of `counts["floor"]`) and the clamped reads."""
+    floor (the sources and the receivers of `counts["floor"]`) and the clamped reads
+    (`count_lines`)."""
+    return count_lines(sources.floor + counts.get("floor", 0), counts.get("clamped", 0), low)
+
+
+def count_lines(floor: int, clamped: int, low: str | None) -> tuple[str, ...]:
+    """The health lines of the wave part from the counts: the low speed (`low`, or None),
+    `WAVE_FLOOR` with the count of sources and receivers at the depth floor `floor`, and
+    `WAVE_CLAMPED` with the count of clamped table reads `clamped` (each line only when its
+    count is above 0). The Warp engine gives its counts through its flags."""
     lines = [] if low is None else [low]
-    floor = sources.floor + counts.get("floor", 0)
     if floor:
         lines.append(WAVE_FLOOR.format(count=floor))
-    if counts.get("clamped", 0):
-        lines.append(WAVE_CLAMPED.format(count=counts["clamped"]))
+    if clamped:
+        lines.append(WAVE_CLAMPED.format(count=clamped))
     return tuple(lines)
 
 

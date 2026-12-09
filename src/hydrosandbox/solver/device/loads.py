@@ -64,7 +64,12 @@ from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.junction import PatchForm, StepPatch, launch_patch_velocity
 from hydrosandbox.solver.device.segments import WakeSegments
-from hydrosandbox.solver.device.surface import SurfaceArrays
+from hydrosandbox.solver.device.surface import (
+    CutArrays,
+    SurfaceArrays,
+    WaveArrays,
+    launch_wave_loads,
+)
 from hydrosandbox.solver.device.velocity import (
     NO_POINT_CORE,
     launch_induced,
@@ -316,7 +321,8 @@ def step_loads(dl: DeviceLayout, form: PatchForm, device: Any) -> StepLoads:
 def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake: WakeBuffer,
                  segs: WakeSegments, patch: StepPatch, gamma: wp.array, gamma_rate: wp.array,
                  density_kgm3: float, junction_core: float, out: StepLoads,
-                 device: Any, image: SurfaceArrays | None = None) -> None:
+                 device: Any, image: SurfaceArrays | None = None,
+                 wave: tuple[WaveArrays, CutArrays] | None = None) -> None:
     """The twin of `loads.loads` as `step.step` calls it (module docstring), into `out`.
 
     `geometry`: the step geometry (with the aft corners); `wake`: the wake rows of the step
@@ -328,8 +334,11 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
     triangle. With `image` (the arrays of the image, `surface.launch_mirror` done; free-surface
     design 5.2) each of the three sums of step 2 runs again at the mirror middles and adds its
     image: the middle keeps its part and its core radius, with no own segments
-    (`reference.loads`); 5 launches more, and one more for the patch. `ValueError` on a shape
-    that does not fit or a `junction_core` that is not a finite number of 0 or more."""
+    (`reference.loads`); 5 launches more, and one more for the patch. With `wave` (the arrays
+    of the wave part and of the cut; only with `image`, free-surface design 5.5) the wave
+    velocity of `gamma` at the wet segment middles is added after the image
+    (`surface.launch_wave_loads`). `ValueError` on a shape that does not fit or a
+    `junction_core` that is not a finite number of 0 or more."""
     site = "launch_loads"
     factor = float(junction_core)
     if not (math.isfinite(factor) and factor >= 0.0):
@@ -375,6 +384,8 @@ def launch_loads(dl: DeviceLayout, form: PatchForm, geometry: StepGeometry, wake
                             wake.core, segs, out.induced, out.partial, device, image=image.pose)
         launch_patch_velocity(dl, form, patch, image.middle, tables.point_part, gamma,
                               out.induced, device, image=image.pose)
+        if wave is not None:
+            launch_wave_loads(wave[0], geometry, wave[1], image, gamma, out.induced, device)
 
     # 3. The forces of the segments and of the rings.
     wp.launch(segment_forces, dim=segments, device=device,

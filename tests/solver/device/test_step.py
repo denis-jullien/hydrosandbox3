@@ -46,7 +46,6 @@ from hydrosandbox.solver.device.step import (
     DeviceMarchOutput,
     DeviceStepFault,
     DeviceStepOutput,
-    march_lines,
     step_health,
 )
 from hydrosandbox.solver.layout import Layout
@@ -54,7 +53,6 @@ from hydrosandbox.solver.reference.free_wake import WAKE_FAULT
 from hydrosandbox.solver.reference.march import (
     MarchInput,
     MarchOutput,
-    _stopped_ranges,  # ruling P3: the rule that `march_lines` copies
     march,
 )
 from hydrosandbox.solver.reference.step import (
@@ -524,28 +522,6 @@ def test_the_health_lines_of_a_step_are_in_the_order_of_the_brief():
                        wake_full=False, sign_flag=False, residual=1e-7, fault=2) == (
         "fault, not a number in the loads",)
     assert RESIDUAL_LINE.format(value=2e-5) == "solve residual 2.0e-05 above 1e-05"
-
-
-def test_the_lines_of_a_march_follow_the_rule_of_the_reference():
-    # `march_lines` is the rule of the private `reference.march._stopped_ranges`: equal lines on
-    # each sequence of (step, text) pairs below. (The run tests compare the march lines of the
-    # two engines, which come from the two functions.)
-    other, full = "no wake, said", WAKE_FULL_LINE.format(rows=3)
-    stop = NO_FORWARD_MOTION
-    sequences = [
-        [],
-        [(0, stop)],
-        [(3, stop), (4, stop), (5, stop), (9, stop), (10, stop)],
-        [(3, stop), (4, full), (4, stop), (5, stop), (6, other)],
-        [(1, other), (2, stop), (2, full), (3, stop), (7, stop), (8, full)],
-        [(0, stop), (1, stop), (1, "fault, not a number in gamma")],
-        # Two ranges with exactly one step between them; a range that ends at the last step.
-        [(3, stop), (4, stop), (5, stop), (7, stop), (8, stop)],
-        [(3, stop), (4, stop), (5, full), (6, stop)],
-        [(0, other), (5, stop), (6, stop), (7, stop)],
-    ]
-    for pairs in sequences:
-        assert march_lines(pairs) == _stopped_ranges(list(pairs))
 
 
 @pytest.mark.gpu
