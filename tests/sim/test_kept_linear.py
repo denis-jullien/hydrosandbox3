@@ -157,6 +157,28 @@ def test_the_entry_names_the_craft_and_the_trim_and_the_record_has_no_float(
     assert kept_linear(None, trim) is None             # ruling Y18: no store, no read
 
 
+def test_a_model_with_the_height_state_goes_through_the_disk_with_its_bits(
+    boat_solved: Solved, boat_model: hs.LinearModel, tmp_path: Path
+) -> None:
+    # Stage 5 decisions, task 2: with a free surface the model has nine states, the height last.
+    # A nine-state model made by hand (no march) on the trim of the boat goes through the disk
+    # of a store and comes back with the same bits and the same handles.
+    trim = boat_solved.trim
+    states = (*linear_module.STATES, hs.flight.height)
+    rng = np.random.default_rng(9)
+    a, b = rng.normal(size=(9, 9)), rng.normal(size=(9, len(boat_model.inputs)))
+    model = LinearModel(states=states, inputs=boat_model.inputs, a=a, b=b,
+                        eigenvalues=np.linalg.eigvals(a).astype(np.complex128),
+                        made_by=trim.made_by, health=("one line",))
+    keep_linear(Store(tmp_path), trim, model)
+    back = kept_linear(Store(tmp_path), trim)
+    assert back is not None
+    assert_same_model(back, model)
+    assert back.states[-1] is hs.flight.height
+    assert back.a_of(hs.flight.height, hs.flight.pitch) == model.a_of(hs.flight.height,
+                                                                     hs.flight.pitch)
+
+
 def test_the_input_of_a_command_of_two_things_comes_back_as_a_tuple(tmp_path: Path) -> None:
     # One actuator on the two flaps of the boat (`test_shared_actuator.py`): the input of its
     # command is the pair of the two flap angles. A model with the inputs of this craft, made by

@@ -160,7 +160,7 @@ def test_s2_and_b_records_are_finite():
             assert value["iterates"] and all("health" in it for it in value["iterates"])
 
 
-def test_w2_record_of_task_9():
+def test_w2_record_of_the_table_check():
     w2 = _record()["w2"]
     assert w2["table_at_craft_pairs"]["worst"] <= w2["band"] == 1e-3
     assert w2["near_track_corner"]["stated_limit"]

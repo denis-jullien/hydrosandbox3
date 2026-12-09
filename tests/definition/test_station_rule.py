@@ -298,9 +298,9 @@ STATED_HOLDERS = {
     "here: wave_kernel.py is in the table key)",
     # Two weak holders of the wave table (final fix wave of stage 5, items 3 and 4):
     "hydrosandbox.solver.wave_table._SHARED": "the read-only host wave table of each file, by "
-    "path, mtime and size; weak so a table that no simulator holds goes (254 MB); no craft state",
+    "path, mtime and size; weak so a table that no simulator holds goes (626 MB); no craft state",
     "hydrosandbox.solver.device.surface._TABLES": "the device wave table of each table key and "
-    "device; weak so a table that no engine holds goes from the GPU (254 MB); no craft state",
+    "device; weak so a table that no engine holds goes from the GPU (626 MB); no craft state",
 }
 
 

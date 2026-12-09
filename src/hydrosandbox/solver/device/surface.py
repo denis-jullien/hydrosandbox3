@@ -512,7 +512,7 @@ def device_table(table: WaveTable, device: Any) -> wp.array:
     """The values of `table` on `device`: one flat fp32 array, node by node with the five
     functions of a node side by side (`_surface_kernels.table_read`). Made one time for each
     table key and device while an engine holds it: a second engine with a table of the same key
-    gets the same array (the full table is 254 MB). The copy goes in slabs of a nodes of at most
+    gets the same array (the full table is 626 MB). The copy goes in slabs of a nodes of at most
     `_UPLOAD_BYTES` (the host has one slab in the device layout at a time, not a copy of the
     whole table)."""
     name = (table.key, str(wp.get_device(device)))

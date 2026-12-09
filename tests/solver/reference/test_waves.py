@@ -416,7 +416,7 @@ def test_none_and_image_do_not_read_the_table(monkeypatch):
 
 def test_two_builds_share_one_table():
     # Final fix wave, item 4: the builds of one table file share one host table
-    # (`wave_table.shared`), not one copy each (the full table is 254 MB).
+    # (`wave_table.shared`), not one copy each (the full table is 626 MB).
     craft, mesh, _, solve = _wing(4)
     wave = solve.with_(free_surface="wave")
     one = hs.build(craft, mesh, wave)

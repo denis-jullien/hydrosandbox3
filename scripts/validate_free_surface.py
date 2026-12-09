@@ -154,26 +154,45 @@ def _line_fit(xs: Sequence[float], ys: Sequence[float]) -> tuple[float, float]:
     return a, mx - my / a
 
 
-# W2: the record of task 9 (no case runs)
+# W2: the record of the table check (no case runs)
 
 
 W2_RECORD = {
-    "source": "task 9 of the stage 5 plan (commit 4778ae0, `scripts/make_wave_table.py "
-              "--check-random`, the full table key 0a074182ca53, log "
-              "~/claude-scratch/2026-12-08/free-surface/task9/w2-2.log)",
+    "source": "stage 5 decisions task 3 (commit bb78439, `scripts/make_wave_table.py "
+              "--check-random 2000 --seed 0, 1, 2`, the full table key df5ad1921a02, "
+              "U_LOW_MS 2.0 m/s, a density 48; logs "
+              "~/claude-scratch/2026-12-09/stage5-decisions/task3-w2-a48-seed0.log to seed2.log)",
+    "table_key": "df5ad1921a02",
     "band": 1e-3,
-    "table_at_craft_pairs": {"pairs": 2000, "worst": 5.80e-4, "p99": 2.84e-4, "above_band": 0},
-    "segment_record": {"segments": 1000, "worst": 5.09e-4, "above_band": 0},
+    "seeds": [0, 1, 2],
+    "table_at_craft_pairs": {"pairs": 2000, "worst": 5.38e-4,
+                             "worst_by_seed": [5.38e-4, 5.06e-4, 4.87e-4],
+                             "p99_by_seed": [2.89e-4, 2.74e-4, 2.64e-4], "above_band": 0},
+    "segment_record": {
+        "segments": 1000, "worst": 2.27e-2, "worst_by_seed": [1.25e-2, 2.27e-2, 9.58e-4],
+        "above_band_by_seed": [1, 1, 0],
+        "worst_at": "seed 1, U 2.05 m/s, ds 27.4 mm, r_c 46.5 mm, dx 0.832 m, depths 3.7 and "
+                    "3.9 mm; the table part 2.27e-2, the span rule 3.7e-6",
+        "misses": "each a table miss of a shallow pair (both points 1.7 to 4.2 mm deep) at U "
+                  "2.02 to 2.05 m/s",
+        "stated_limit": "inside SHALLOW_PART: both points 4.2 mm deep or less, so the "
+                        "shallow-part line fires for any part with a mean chord of 16.8 mm or "
+                        "more at that depth (the smallest mean chord of a project foil is "
+                        "50.75 mm, the MiniPOC elevators)"},
     "near_track_corner": {
-        "pairs": 1000, "above_band": 6, "worst": 1.47e-2, "worst_at": "U 2.58 m/s, dx 0.563 m, "
-        "dy 9.2 mm, depths 1.6 and 2.2 mm",
-        "misses": "shallower point 1.0 to 2.4 mm deep, deeper point 6.6 mm or less, |dy|/dx "
-                  "0.025 or less, U 2.58 to 4.21 m/s",
-        "stated_limit": "inside SHALLOW_PART: the shallow-part line fires for any part with a "
-                        "mean chord of 9.6 mm or more at that depth (every foil of a craft is "
-                        "far larger); controller ruling of task 9"},
+        "pairs": 1000, "above_band": 4, "above_band_by_seed": [2, 4, 4], "worst": 1.39e-2,
+        "worst_by_seed": [4.71e-3, 5.62e-3, 1.39e-2],
+        "worst_at": "seed 2 (the log gives the range of the misses only)",
+        "misses": "|dy|/dx 0.043 or less, the deeper point 6.6 mm deep or less, U 1.64 to "
+                  "3.12 m/s",
+        "stated_limit": "inside SHALLOW_PART: both points 6.6 mm deep or less, so the "
+                        "shallow-part line fires for any part with a mean chord of 26.4 mm or "
+                        "more at that depth (the smallest mean chord of a project foil is "
+                        "50.75 mm, the MiniPOC elevators); controller ruling of task 9, kept "
+                        "in stage 5 decisions task 3"},
 }
-"""W2 of the design (the table against the direct kernel), measured in task 9."""
+"""W2 of the design (the table against the direct kernel), measured on the full table of the
+stage 5 decisions (task 3)."""
 
 
 def w2_record() -> dict[str, Any]:
@@ -825,8 +844,9 @@ def w3_wave_drag(coarse: bool) -> dict[str, Any]:
     ratio is about -1, so the code's "image" mode is the image of that high-speed limit, the
     opposite of the image of eq. (28). Taken about the code's image, the wave drag of wu1953 is
     D2 + D3 + D4 - (-(D2 + D3)) = D4 + 2 (D2 + D3) (eq. (29) re-referenced: an analysis of
-    this script, not a formula of wu1953). The record gives the code's drag over
-    D4 + 2 (D2 + D3) (the comparison of one quantity) and over D4. Stated limit: wu1953
+    this script, not a formula of wu1953). The record states first the total free-surface
+    drag, the code's image plus wave KJ drag over D2 + D3 + D4 (Denis 2026-12-09, stage 5
+    decisions item 2), then the wave KJ drag over D4 + 2 (D2 + D3) and over D4. Stated limit: wu1953
     collapses the chord to a lifting line (no phase along x of the chord); the code keeps the
     chord."""
     data = json.loads((DATA / "walree1999_table52.json").read_text())
@@ -1410,16 +1430,28 @@ def _s1_section(s1: dict[str, Any]) -> list[str]:
             f"Gate: {S1_GATE_MS} ms on \"wave factors\". {S1_RULING}", ""]
 
 
+def _by_seed(values: Sequence[float], digits: int = 3) -> str:
+    return ", ".join(_f(v, digits) for v in values)
+
+
 def _w2_section(w2: dict[str, Any]) -> list[str]:
     table, corner = w2["table_at_craft_pairs"], w2["near_track_corner"]
-    return ["## W2: the wave table against the direct kernel (task 9, no run here)", "",
-            (f"{table['pairs']} craft pairs: worst {_f(table['worst'], 3)}, p99 "
-             f"{_f(table['p99'], 3)}, {table['above_band']} above the band "
+    segment, seeds = w2["segment_record"], _by_seed(w2["seeds"])
+    return ["## W2: the wave table against the direct kernel (table check, no run here)", "",
+            (f"Table key {w2['table_key']}, seeds {seeds}. {table['pairs']} craft pairs per "
+             f"seed: worst {_by_seed(table['worst_by_seed'])}, p99 "
+             f"{_by_seed(table['p99_by_seed'])}, {table['above_band']} above the band "
              f"{_f(w2['band'], 2)}: {'PASS' if w2['pass'] else 'FAIL'}. Source: {w2['source']}."),
             "",
-            (f"Stated limit, the near-track corner: {corner['above_band']} of {corner['pairs']} "
-             f"pairs above the band, worst {_f(corner['worst'], 3)} ({corner['worst_at']}); "
-             f"the misses: {corner['misses']}; {corner['stated_limit']}."), ""]
+            (f"Stated limit, the near-track corner: {_by_seed(corner['above_band_by_seed'])} of "
+             f"{corner['pairs']} pairs above the band, worst "
+             f"{_by_seed(corner['worst_by_seed'])} ({corner['worst_at']}); the misses: "
+             f"{corner['misses']}; {corner['stated_limit']}."), "",
+            (f"Stated limit, the segment record (table and span rule against 64 span points): "
+             f"{_by_seed(segment['above_band_by_seed'])} of {segment['segments']} segments "
+             f"above the band, worst {_by_seed(segment['worst_by_seed'])} "
+             f"({segment['worst_at']}); the misses: {segment['misses']}; "
+             f"{segment['stated_limit']}."), ""]
 
 
 def _w5_row(r: dict[str, Any]) -> list[str]:
@@ -1438,18 +1470,24 @@ def _w5_range_lines(w5: dict[str, Any]) -> list[str]:
               + ", ".join(f"{f} c {_f(v['mean_chord_m'], 4)} m: {_f(v['fn_c_at_p4'], 3)}"
                           for f, v in c["foils"].items()) + ")"
               for name, c in w5["crafts"].items()]
+    lowest = min(r["chord_froude"] for r in w5["rows"])
+    outside = [r["chord_froude"] for r in w5["rows"] if r["banded"] and r["outside_table_range"]]
+    where = (f"At Fn_c {', '.join(_f(f) for f in sorted(set(outside)))} the row is outside the "
+             "b axis at any model scale: the build clamps k0 at the P4 speed, the row with no "
+             "clamp reads b at the end of the axis." if outside else
+             f"Each banded row is inside the b axis (Fn_c {_f(lowest)} and up): the table of "
+             "the stage 5 decisions (U_LOW_MS 2.0 m/s, Denis 2026-12-09, item 1) was widened "
+             "for this. The health lines below name each read out of the range of any axis.")
     return [
         (f"Table range (scale-free): b = k0 dy = (dy/c) / Fn_c^2 with dy/c "
          f"{_f(span['dy_max_over_c'], 4)} (strip points of the wing); b_max of FULL_GRID "
-         f"{_f(span['b_max'], 4)}. The wing is inside the b axis only from Fn_c "
-         f"{_f(span['fn_c_lowest_inside'], 3)}. At Fn_c 1.6 the row is outside the table range "
-         "at any model scale: the build clamps k0 at the P4 speed, the row with no clamp "
-         "reads b at the end of the axis. Ruling: a strict expected failure, FULL_GRID is not "
-         "widened (the owner decides)."),
+         f"{_f(span['b_max'], 4)}. The wing is inside the b axis from Fn_c "
+         f"{_f(span['fn_c_lowest_inside'], 3)}. {where}"),
         "",
         ("Fn_c of the project crafts at their P4 speeds (lowest over the foils; the mean "
-         "chord of each foil): " + "; ".join(crafts) + ". Fn_c 1.6 is "
-         + ("below each of them." if all(c["lowest_fn_c"] > 1.6 for c in w5["crafts"].values())
+         "chord of each foil): " + "; ".join(crafts) + f". Fn_c {_f(lowest)} is "
+         + ("below each of them." if all(c["lowest_fn_c"] > lowest
+                                         for c in w5["crafts"].values())
             else "NOT below each of them.")),
     ]
 
@@ -1541,19 +1579,20 @@ def _w3_section(w3: dict[str, Any]) -> list[str]:
                _f(r["wu_d4_n"]), _f(r["wu_total_n"]), _f(r["code_total_over_wu_total"])]
               for r in w3["rows"]]
     st = w3["self_test"]
-    return ["## W3: wave drag, Kutta-Joukowski against wu1953 (record)", "",
+    return ["## W3: total free-surface drag, Kutta-Joukowski against wu1953 (record, no band)",
+            "",
             _run_line(w3), "",
-            *_table(["Fn_c", "k0 speed m/s", "KJ wave drag N", "D4 N", "D4 + 2 (D2+D3) N",
-                     "KJ / (D4 + 2 (D2+D3))", "KJ / D4", "image KJ / (D2+D3)"], rows),
-            ("D4 + 2 (D2+D3): eq. (29) taken about the code's image (the image KJ drag is "
-             "-(D2+D3)); see `w3_wave_drag`."), "",
-            ("The total free-surface drag, with no re-referencing: the code's image KJ plus "
-             "wave KJ drag against D2 + D3 + D4 of wu1953 (eq. (28) plus eq. (29)):"), "",
+            ("The total free-surface drag (Denis 2026-12-09, stage 5 decisions item 2): the "
+             "code's image KJ plus wave KJ drag against D2 + D3 + D4 of wu1953 (eq. (28) plus "
+             "eq. (29)), with no re-referencing:"), "",
             *_table(["Fn_c", "k0 speed m/s", "image KJ N", "wave KJ N", "code total N",
                      "D2+D3 N", "D4 N", "D2+D3+D4 N", "code total / wu1953 total"], totals),
-            ("KJ / D4 is not a fair comparison: the spec text 'KJ against the far-field D4' "
-             "does not fit the code's split, because the code's image is about -(D2+D3), not "
-             "D2+D3. The owner rules on the spec wording."), "",
+            ("Second line, the wave part alone: the wave KJ drag against D4 and against "
+             "D4 + 2 (D2+D3), eq. (29) taken about the code's image (the image KJ drag is "
+             "-(D2+D3)); see `w3_wave_drag`. KJ / D4 alone does not compare one quantity: the "
+             "code's image is about -(D2+D3), not D2+D3."), "",
+            *_table(["Fn_c", "k0 speed m/s", "KJ wave drag N", "D4 N", "D4 + 2 (D2+D3) N",
+                     "KJ / (D4 + 2 (D2+D3))", "KJ / D4", "image KJ / (D2+D3)"], rows),
             (f"Self-test: elliptic loading, strips / eq. (63) = {_f(st['elliptic_ratio'], 6)}; "
              f"D4 at kappa {st['kappa_small']} / (-2 (D2+D3)) = {_f(st['limit_ratio'], 5)}."),
             "Stated limit: wu1953 is a lifting line (no phase along the chord).", ""]

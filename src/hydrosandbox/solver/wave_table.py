@@ -79,7 +79,7 @@ from 24 to 48 because W2 missed its band on the first table of `U_LOW_MS` 2.0 m/
 probe on 7 miss pairs (the W2 worst of seeds 0 and 1, the 5 worst near-track pairs of seed 0)
 refined one axis of a local Catmull-Rom stencil at a time against the kernel: the a axis drives
 the error (a 0.72 to 1.94, the outer cells of the a sinh map, about a du wide: 0.6 to 1.2 rad
-of the phase turn per cell); b and z' refined alone change almost nothing; the kernel with a
+of the phase turn per cell); b and z' refined alone change little; the kernel with a
 quadrature 4 times tighter agrees to 2.6e-14. With a x 2 the two W2 misses go to 2.88e-4 and
 8.4e-5; two near-track pairs stay above the band (3.9e-3 and 3.0e-3: there b is the limit; a
 stated limit). So `FULL_GRID` has 1095, 232, 120 nodes (1097 x 234 x 122 with the ghost
@@ -92,7 +92,7 @@ passes). Near-track record: worst 4.71e-3, 5.62e-3 and 1.39e-2; 2, 4 and 4 of 10
 band, all with |dy| / dx 0.043 or less, the deeper point 6.6 mm deep or less, U 1.64 to
 3.12 m/s (the stated limit). Segment record: worst 1.25e-2, 2.27e-2 and 9.58e-4; 1, 1 and 0
 of 1000 above the band, each miss a table miss of a shallow pair (both points 1.7 to 4.2 mm
-deep) at U 2.02 to 2.05 m/s.
+deep) at U 2.02 to 2.05 m/s (a stated limit).
 
 The first table of `U_LOW_MS` 2.0 m/s (history; a density 24: 549, 232, 120 nodes, 15.73 M nodes,
 315 MB, key e76c9ddd8379): built in 1758 s on 22 workers (the 3.0 m/s table: 1151 s). W2, seed 0,

@@ -597,13 +597,15 @@ def _height_mode(model: hs.LinearModel) -> tuple[complex, float]:
     return complex(values[k]), float(share[k])
 
 
-def test_height_state_gives_the_heave_mode(image_linear: Linear) -> None:
+def test_height_state_gives_nine_finite_eigenvalues(image_linear: Linear) -> None:
     """A record, not a band (stage 5 decisions, task 2). The coarse boat with "image" at
     0.30 m (`image_linear`; the free-surface MiniPOC takes 24 s in `linearize`, above the 10 s
-    of a test: its eigenvalues are in the report of task 2). The eigenvalues of the model with
-    the height state are finite, there are nine, and the height mode (the largest share of the
-    height in the eigenvector) is printed with the eigenvalues of the model with no height
-    column. The test does not check that the height mode is stable."""
+    of a test: its eigenvalues are in design 19.40). The eigenvalues of the model with the
+    height state are finite and there are nine. The test prints them, the eigenvalues of the
+    model with no height column, and the eigenvalue whose eigenvector has the largest share of
+    the height. That eigenvalue is not a stability label: the share mixes m, m/s and rad (on
+    the MiniPOC with "wave" it picks -1.73, not the unstable root +1.17). The test does not
+    check stability."""
     solved, jac = image_linear.solved, image_linear.jac
     model = linear_model(solved.trim, jac)
     before = linear_model(solved.trim, _without_height(jac))
@@ -613,7 +615,7 @@ def test_height_state_gives_the_heave_mode(image_linear: Linear) -> None:
     print(f"eigenvalues with the height: {np.sort_complex(values).round(4).tolist()}")
     print(f"eigenvalues with no height: "
           f"{np.sort_complex(np.asarray(before.eigenvalues)).round(4).tolist()}")
-    print(f"height mode {mode:.4f} (share of the height {share:.3f}); stable: {mode.real < 0}")
+    print(f"eigenvalue with the largest height share {mode:.4f} (share {share:.3f})")
 
 
 def test_the_fall_back_jacobian_moves_the_pose_with_the_pitch(image_linear: Linear) -> None:

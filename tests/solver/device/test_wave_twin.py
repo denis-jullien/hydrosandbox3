@@ -273,7 +273,7 @@ def test_the_lines_of_the_wave_part_are_those_of_the_reference(gpu):
 @pytest.mark.gpu
 def test_table_loaded_once_per_process(gpu):
     # Two loads of the table file (two `WaveTable` objects of one key) and two builds of the
-    # arrays of the wave part give one device array: the full table is 254 MB.
+    # arrays of the wave part give one device array: the full table is 626 MB.
     _, _, lay, _ = craft("minipoc")
     first = wave_table.load(wave_table.DEFAULT_FILE)
     second = wave_table.load(wave_table.DEFAULT_FILE)
