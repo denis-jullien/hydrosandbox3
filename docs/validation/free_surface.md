@@ -6,16 +6,16 @@ constraints of the stage 5 plan; a band that fails stays as it is.
 
 ## S1: step time on the final tree (gate 4 ms on "wave")
 
-Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 54.81 s.
+Run: commit dfabfb6, changed 0 tracked file(s), 2026-12-10 21:49, load 0.206, 43.58 s.
 
 | case | median ms | commit | tree | load before |
 |---|---|---|---|---|
-| image factors | 3.937 | 818b5bb | tracked files as the commit; src/ as the commit | 2.46 |
-| none factors | 2.538 | 818b5bb | tracked files as the commit; src/ as the commit | 0.636 |
-| wave coupled | 5.367 | 818b5bb | tracked files as the commit; src/ as the commit | 1.88 |
-| wave factors | 4.279 | 818b5bb | tracked files as the commit; src/ as the commit | 2.14 |
+| image factors | 3.179 | dfabfb6 | tracked files as the commit; src/ as the commit | 0.27 |
+| none factors | 1.94 | dfabfb6 | tracked files as the commit; src/ as the commit | 0.206 |
+| wave coupled | 3.672 | dfabfb6 | tracked files as the commit; src/ as the commit | 0.921 |
+| wave factors | 3.423 | dfabfb6 | tracked files as the commit; src/ as the commit | 0.906 |
 
-Gate: 4.0 ms on "wave factors". Owner ruling 2026-12-09 'Recover time, keep results': the wave part stays as built; S1/S2 is recorded as MISSED; 'wave + factors <= 4 ms' is the target of the kernel split and fusion work after stage 5.
+Gate: 4.0 ms on "wave factors". Kernel joining (design 19.41, 2026-12-10): S1 passes the 4 ms gate on 'wave + factors' (the target that the owner ruling of 2026-12-09 'Recover time, keep results' set for the work after stage 5; the wave part stays as built). S2 is not run again here: it keeps its status of the record of 2026-12-09 (that ruling recorded S1/S2 as MISSED).
 
 ## W2: the wave table against the direct kernel (table check, no run here)
 

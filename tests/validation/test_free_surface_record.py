@@ -1,15 +1,14 @@
 """The record of the free surface, `docs/validation/free_surface.json` (free-surface design
 section 8: checks W3 to W5, M1 to M4, S1, S2, B1 to B3). No case runs: the test reads the file.
 
-The bands (the global constraints of the stage 5 plan): W5, 1 % on C_Zr (walree1999 Table 5.2);
-M1, 3 % on the slope ratio at h/c >= 1 (wadlin1955 Fig. 15(e)); W4 part 1, the settled
-difference of "image" plus 1e-3; S1, 4 ms (the owner ruling of 2026-12-09 keeps the miss: a
-strict expected failure). The other checks are records: the test checks that they are finite.
-A band that fails is a strict expected failure with the ruling of the controller (W5 at Fn_c
-1.6, stage 5 decisions task 4, `W5_RULING`; M1 at 15 fps, task 12 fix round 1, `M1_RULING`):
-the band is not changed, and a later run that passes makes the tier fail, so the record is read
-again. `scripts/validate_free_surface.py` makes the file and the page
-`docs/validation/free_surface.md`.
+The bands (the global constraints of the stage 5 plan): W5, 1 % on C_Zr (walree1999 Table 5.2); M1,
+3 % on the slope ratio at h/c >= 1 (wadlin1955 Fig. 15(e)); W4 part 1, the settled difference of
+"image" plus 1e-3; S1, 4 ms (it passes after kernel joining, design 19.41). The other checks are
+records: the test checks that they are finite. A band that fails is a strict expected failure with
+the ruling of the controller (W5 at Fn_c 1.6, stage 5 decisions task 4, `W5_RULING`; M1 at 15 fps,
+task 12 fix round 1, `M1_RULING`): the band is not changed, and a later run that passes makes the
+tier fail, so the record is read again. `scripts/validate_free_surface.py` makes the file and the
+page `docs/validation/free_surface.md`.
 """
 
 import json
@@ -26,7 +25,6 @@ from scripts.validate_free_surface import (
     PARTS,
     RECORD,
     S1_GATE_MS,
-    S1_RULING,
     W2_RECORD,
     W4_ADD,
     W5_BAND,
@@ -186,11 +184,7 @@ def test_s1_records_the_tree_and_the_load():
         assert s1[case]["commit"] and isinstance(s1[case]["changed"], list), case
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=S1_RULING)
 def test_s1_wave_step_time_gate():
-    """The MiniPOC step with "wave" and "factors" at 6 m/s, ride height 0.15 m: under 4 ms. A
-    strict expected failure (the owner ruling); a run that passes fails the tier, so the record
-    is read again."""
     median = _record()["s1"]["wave factors"]["median_ms"]
     assert median <= S1_GATE_MS, f"{median:.3f} ms against {S1_GATE_MS} ms"
 
