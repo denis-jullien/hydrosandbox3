@@ -27,6 +27,7 @@ from scripts.validate_free_surface import (
     RECORD,
     S1_GATE_MS,
     S1_RULING,
+    W2_RECORD,
     W4_ADD,
     W5_BAND,
     W5_RULING,
@@ -165,6 +166,17 @@ def test_w2_record_of_the_table_check():
     w2 = _record()["w2"]
     assert w2["table_at_craft_pairs"]["worst"] <= w2["band"] == 1e-3
     assert w2["near_track_corner"]["stated_limit"]
+
+
+def test_w2_record_is_the_text_of_the_script():
+    # The w2 part copies `W2_RECORD` (no case runs): a change of that text needs a run of
+    # `--parts w2` on the committed tree, so that the stamp of the part names the commit of the
+    # text (final review of stage 5 decisions, minor 1).
+    w2 = dict(_record()["w2"])
+    for run_field in ("version", "wall_s", "coarse"):
+        del w2[run_field]
+    assert w2.pop("pass") is (W2_RECORD["table_at_craft_pairs"]["worst"] <= W2_RECORD["band"])
+    assert w2 == W2_RECORD
 
 
 def test_s1_records_the_tree_and_the_load():
