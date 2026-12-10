@@ -1,7 +1,7 @@
 # Step time: kernel joining (short design)
 
-Date 2026-12-10. Status: written after Denis's "yes" to approach A with a measure-only look at the
-wake sum (B) and the table read (C). Waits for his approval of this text.
+Date 2026-12-10. Status: APPROVED by Denis ("yes", 2026-12-10), after his "yes" to approach A with a measure-only look at the
+wake sum (B) and the table read (C).
 
 ## Intent
 
