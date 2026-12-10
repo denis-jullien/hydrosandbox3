@@ -116,16 +116,16 @@ lever that does not make the S1 median faster by more than its spread is not kep
 The record: `docs/validation/step_time.md` (section "Kernel joining") and `step_time.json` (key
 `kernel_joining`). Design entry: 19.41 of the simulator design.
 
-- **The gate holds.** S1 (the MiniPOC craft file, 6 m/s, `"wave"`, `lift="factors"`, 0.15 m):
-  3.438, 3.436 and 3.443 ms in three runs on the final tree, interleaved with the base df1b94c
-  (4.264, 4.273 and 4.282 ms). The gate is 4 ms; 19.40 gave 4.274 ms. Boat 1.300 to 1.305 -> 0.911 to 0.915 ms, kitefoil
-  1.290 to 1.294 -> 0.979 to 0.981 ms (limit +5 %).
+- **The gate holds.** S1 (the MiniPOC craft file, 6 m/s, `"wave"`, `lift="factors"`, 0.15 m): 3.438,
+  3.436 and 3.443 ms in three runs on the final tree, interleaved with the base df1b94c (4.264,
+  4.273 and 4.282 ms). The gate is 4 ms; 19.40 gave 4.274 ms. Boat 1.300 to 1.305 -> 0.911 to 0.915
+  ms, kitefoil 1.290 to 1.294 -> 0.979 to 0.981 ms (limit +5 %).
 - **S1 by task.** Base 4.261 (task 1 A/B); task 1 3.840; task 2 3.525; task 3 3.436 ms.
-- **Kept.** A1, the solve in one kernel: 53 -> 1 launches, 147 -> 95 a step, the solve kernel
-  sum 522 -> 102 us (task 1 trace), S1 -0.42 ms. It changes the order of the sums of the solve (the only lever that
-  changes bits). A3 became a better read, not a join (task 2, ruled by the controller): the ten
-  totals in blocks of 32, then one warp a point with a shared tile, 353 -> 39 us, S1 -0.32 ms,
-  same bits. C1, the table read with one 16 B load of four values and b innermost: `wave_pairs`
+- **Kept.** A1, the solve in one kernel: 53 -> 1 launches, 147 -> 95 a step, the solve kernel sum
+  522 -> 102 us (task 1 trace), S1 -0.42 ms. It changes the order of the sums of the solve (the only
+  lever that changes bits). A3 became a better read, not a join (task 2, ruled by the controller):
+  the ten totals in blocks of 32, then one warp a point with a shared tile, 353 -> 39 us, S1 -0.32
+  ms, same bits. C1, the table read with one 16 B load of four values and b innermost: `wave_pairs`
   228 -> 138 us, S1 -0.09 ms, same bits. A2 was not built (A1 was kept).
 - **Not built.** The joins of A3: 9 launches less at about 0.7 us each, about 6 us in total,
   under the spread (14 to 23 us). B1 is a measurement only (next item).
@@ -148,22 +148,22 @@ The record: `docs/validation/step_time.md` (section "Kernel joining") and `step_
   against the old solve; the residual stays in `RESIDUAL_BAND`; the rebuild steps of the
   crossing marches do not change ([10, 12, 13], [10, 12, 13, 27, 28, 32], [11, 13]). The twin
   bands did not change.
-- **The baseline.** One ruled change (route (a): one `record.py --change sim/warp` run, written
-  by `tests/baseline/changes/apply_change.py` with the prefixes of the change of stage 5, so that
-  the digests cover the prefixes of the earlier sections; section of 2026-12-10 in
+- **The baseline.** One ruled change (route (a): one `record.py --change sim/warp` run, written by
+  `tests/baseline/changes/apply_change.py` with the prefixes of the change of stage 5, so that the
+  digests cover the prefixes of the earlier sections; section of 2026-12-10 in
   `tests/baseline/rulings.md`, with a digest of each craft; guard 116 passed): 1156 keys below
-  `sim/warp` of 6 crafts; outside `sim/warp` 0 changed, 0 new, 0 gone. Each row of 19.40 item
-  3, the largest change (margin = change / band): loads and flow 7.8e-05 of its group (0.78);
-  Jacobian and linear model (`jacobian/matrix`, `linear/a`, `linear/b`) 6.2e-05 relative to
-  the largest entry of the matrix (0.62); eigenvalues 7.9e-04 1/s (0.79); trim
-  angles 5.3e-08 rad (0.01); values near zero 5.0e-04 N (0.50). Settle counts: trims -1 to +1
-  steps; Jacobians -22 to +2 steps in total, one march of reference_boat 125 -> 108 steps (the
-  re-worded row, above). No row: the Jacobian spread changes by 0.109 (0.78 of its largest
-  value), and `trim/conditioning` (7 keys, a solver diagnostic) by 1.2e-05 relative. Each other
-  key goes to "loads and flow" by default (the advance states, the trim speeds, `nu` and the
-  other states too): each is in band on its own key, at most 9.8e-05 relative or at most
-  2.0e-05 absolute (the largest absolute change of the row is 6.7e-04 N). `NONE_DIGESTS` of `tests/solver/device/test_image_twin.py` gets the digests of the
-  new sum order with the same ruling.
+  `sim/warp` of 6 crafts; outside `sim/warp` 0 changed, 0 new, 0 gone. Each row of 19.40 item 3, the
+  largest change (margin = change / band): loads and flow 7.8e-05 of its group (0.78); Jacobian and
+  linear model (`jacobian/matrix`, `linear/a`, `linear/b`) 6.2e-05 relative to the largest entry of
+  the matrix (0.62); eigenvalues 7.9e-04 1/s (0.79); trim angles 5.3e-08 rad (0.01); values near
+  zero 5.0e-04 N (0.50). Settle counts: trims -1 to +1 steps; Jacobians -22 to +2 steps in total,
+  one march of reference_boat 125 -> 108 steps (the re-worded row, above). No row: the Jacobian
+  spread changes by 0.109 (0.78 of its largest value), and `trim/conditioning` (7 keys, a solver
+  diagnostic) by 1.2e-05 relative. Each other key goes to "loads and flow" by default (the advance
+  states, the trim speeds, `nu` and the other states too): each is in band on its own key, at most
+  9.8e-05 relative or at most 2.0e-05 absolute (the largest absolute change of the row is 6.7e-04
+  N). `NONE_DIGESTS` of `tests/solver/device/test_image_twin.py` gets the digests of the new sum
+  order with the same ruling.
 - **The minors of the task 3 review** (e66a931, same bits): `device_table` refuses a device
   that is not CUDA; `DeviceTable` checks its layout (vec4 and fp32, one entry a node, contiguous,
   a 16 B start); the slab goes straight into the two host arrays (one to two slabs of 16 MB on
