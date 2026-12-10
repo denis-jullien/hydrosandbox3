@@ -336,12 +336,16 @@ def test_table_loaded_once_per_process(gpu):
     assert device_table(first, device) is one.table
     made = _engine()._wave  # pyright: ignore[reportPrivateUsage]
     assert made is not None and made.table is one.table
-    # The layout of the device array: node by node, the five functions side by side.
-    values = one.table.numpy()
+    # The layout of the device arrays: node by node with b last, the first four functions in
+    # the vec4 array, the fifth in the fp32 array; 20 B a node.
+    quad, last = one.table.quad.numpy(), one.table.last.numpy()
     a, b, z = 3, 2, 1
-    _, nb, nz = first.grid.shape
-    node = (a * nb + b) * nz + z
-    assert np.array_equal(values[5 * node: 5 * node + 5], first.values[:, a, b, z])
+    na, nb, nz = first.grid.shape
+    node = (a * nz + z) * nb + b
+    assert np.array_equal(quad[node], first.values[:4, a, b, z])
+    assert last[node] == first.values[4, a, b, z]
+    assert quad.shape == (na * nb * nz, 4) and last.shape == (na * nb * nz,)
+    assert one.table.quad.ptr is not None and one.table.quad.ptr % 16 == 0
 
 
 @pytest.mark.gpu

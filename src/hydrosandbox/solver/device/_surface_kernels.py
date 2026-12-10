@@ -848,15 +848,18 @@ def dry_values(
 
 
 # The wave part of the free surface (free-surface design 5.5, `reference.waves`; stage 5 plan
-# task 11). fp32. The table is one flat array with the five functions of each node side by
-# side, and the node index `(ia * nb + ib) * nz + iz` (z' last): the 4 x 4 x 4 nodes of a read
-# are 16 runs of 4 nodes (20 values) each. `frame` (10,) holds the rows `x_M`, `y_M`, `z_M` of
-# the `morch1992` frame in body axes, then k0 (`waves.wave_frame`, made on the host in fp64).
+# task 11). fp32. The table is two arrays with the node index `(ia * nz + iz) * nb + ib` (b
+# last; the file has z' last): `quad` (vec4) holds the first four functions of each node,
+# `last` (fp32) the fifth (`surface.device_table`). A node is one 16 B load and one 4 B load
+# (`quad_at`); the 4 x 4 x 4 nodes of a read are 16 runs of 4 nodes along b. In the S1 case this
+# form made `wave_pairs` 227 -> 138 us against one flat array with z' last and five 4 B loads a
+# node (kernel joining task 3); the values and the order of the sums are the same. `frame` (10,)
+# holds the rows `x_M`, `y_M`, `z_M` of the `morch1992` frame in body axes, then k0
+# (`waves.wave_frame`, made on the host in fp64).
 
 vec5 = wp.types.vector(length=5, dtype=wp.float32)
 """The five functions of the table at one point, in the order of `wave_table.FUNCTIONS`."""
 
-FUNCTION_COUNT = wp.constant(5)
 DEPTH_FLOOR = wp.constant(1.0e-3)
 """`wave_table.DEPTH_FLOOR_M` (`morch1992` §2.5); `surface.wave_arrays` checks that they are
 the same."""
@@ -937,9 +940,27 @@ def table_outside(grid: wp.array(dtype=wp.float32), a: float, b: float, z: float
     return 0
 
 
+# The first four functions of the table node `node`: one 16 B load on CUDA (a read of
+# `quad[node]` in Warp 1.19 gives four 4 B loads, as `wp.vec4` has the alignment of a float).
+# `quad` is contiguous and its start is a multiple of 16 B (`surface.device_table` checks it).
+# The values are the same as those of `quad[node]`. A plain load, not `__ldg`: in the S1 case
+# the read-only path made `wave_pairs` 15 us slower (kernel joining task 3).
+@wp.func_native("""
+#if defined(__CUDA_ARCH__)
+const float4 q = reinterpret_cast<const float4*>(quad.data)[node];
+return wp::vec4(q.x, q.y, q.z, q.w);
+#else
+return quad.data[node];
+#endif
+""")
+def quad_at(quad: wp.array(dtype=wp.vec4), node: int) -> wp.vec4:
+    ...
+
+
 @wp.func
-def table_read(table: wp.array(dtype=wp.float32), grid: wp.array(dtype=wp.float32),
-               nodes: wp.array(dtype=wp.int32), a: float, b: float, z: float) -> vec5:
+def table_read(quad: wp.array(dtype=wp.vec4), last: wp.array(dtype=wp.float32),
+               grid: wp.array(dtype=wp.float32), nodes: wp.array(dtype=wp.int32), a: float,
+               b: float, z: float) -> vec5:
     """The five functions at (a, b, z') (`wave_table.read`): each axis clamped to its range,
     separable Catmull-Rom on the 4 x 4 x 4 nodes of the cell."""
     scale = grid[SCALE]
@@ -965,12 +986,12 @@ def table_read(table: wp.array(dtype=wp.float32), grid: wp.array(dtype=wp.float3
         for j in range(4):
             # The stubs of Warp 1.19 do not type a component of a vec4 (a float here).
             weight = wa[i] * wb[j]  # pyright: ignore[reportOperatorIssue]
-            base = ((ia + i) * nb + ib + j) * nz + iz
+            row = (ia + i) * nz + iz
             for k in range(4):
                 w = weight * wz[k]  # pyright: ignore[reportOperatorIssue]
-                index = (base + k) * FUNCTION_COUNT
-                total = total + w * vec5(table[index], table[index + 1], table[index + 2],
-                                         table[index + 3], table[index + 4])
+                node = (row + k) * nb + ib + j
+                q = quad_at(quad, node)
+                total = total + w * vec5(q[0], q[1], q[2], q[3], last[node])
     return total
 
 
@@ -1020,7 +1041,8 @@ def wave_pairs(
     seg_end: wp.array(dtype=wp.vec3),
     surface: wp.array(dtype=wp.float32),
     frame: wp.array(dtype=wp.float32),
-    table: wp.array(dtype=wp.float32),
+    quad: wp.array(dtype=wp.vec4),
+    last: wp.array(dtype=wp.float32),
     grid: wp.array(dtype=wp.float32),
     nodes: wp.array(dtype=wp.int32),
     parity: wp.array(dtype=wp.int32),
@@ -1090,7 +1112,7 @@ def wave_pairs(
         b = k0 * wp.abs(dy)
         z = k0 * (d_r + d_s)
         clamped = clamped + table_outside(grid, a, b, z)
-        f = table_read(table, grid, nodes, a, b, z)
+        f = table_read(quad, last, grid, nodes, a, b, z)
         sign = wp.float32(0.0)
         if dy > 0.0:
             sign = wp.float32(1.0)

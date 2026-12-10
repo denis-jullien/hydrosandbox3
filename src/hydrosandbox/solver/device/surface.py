@@ -496,7 +496,7 @@ class _DeviceTables:
     craft."""
 
     def __init__(self) -> None:
-        self.tables: weakref.WeakValueDictionary[tuple[str, str], wp.array] = (
+        self.tables: weakref.WeakValueDictionary[tuple[str, str], DeviceTable] = (
             weakref.WeakValueDictionary())
 
 
@@ -508,11 +508,24 @@ in slabs of a nodes, with no second host copy of the whole table. No source (a s
 use, not physics)."""
 
 
-def device_table(table: WaveTable, device: Any) -> wp.array:
-    """The values of `table` on `device`: one flat fp32 array, node by node with the five
-    functions of a node side by side (`_surface_kernels.table_read`). Made one time for each
-    table key and device while an engine holds it: a second engine with a table of the same key
-    gets the same array (the full table is 626 MB). The copy goes in slabs of a nodes of at most
+@dataclass(frozen=True, eq=False)
+class DeviceTable:
+    """The values of a wave table on a device (`device_table`), node by node with the node index
+    `(ia * nz + iz) * nb + ib` of `_surface_kernels.table_read` (b last): `quad` (nodes,) vec4
+    holds the first four functions of each node (`wave_table.FUNCTIONS`), `last` (nodes,) fp32
+    the fifth.
+    The start of `quad` is a multiple of 16 B, so that `_surface_kernels.quad_at` reads a node
+    with one 16 B load. The same fp32 values as the file; 20 B a node (626 MB for the full
+    table)."""
+
+    quad: wp.array
+    last: wp.array
+
+
+def device_table(table: WaveTable, device: Any) -> DeviceTable:
+    """The values of `table` on `device` (`DeviceTable`). Made one time for each table key and
+    device while an engine holds it: a second engine with a table of the same key gets the same
+    arrays (the full table is 626 MB). The copy goes in slabs of a nodes of at most
     `_UPLOAD_BYTES` (the host has one slab in the device layout at a time, not a copy of the
     whole table)."""
     name = (table.key, str(wp.get_device(device)))
@@ -520,15 +533,23 @@ def device_table(table: WaveTable, device: Any) -> wp.array:
     if found is None:
         values = table.values
         functions, count_a, count_b, count_z = values.shape
-        node = count_b * count_z * functions
-        found = wp.zeros(count_a * node, dtype=wp.float32, device=device)
-        step = max(1, _UPLOAD_BYTES // (4 * node))
+        plane = count_b * count_z
+        found = DeviceTable(quad=wp.zeros(count_a * plane, dtype=wp.vec4, device=device),
+                            last=wp.zeros(count_a * plane, dtype=wp.float32, device=device))
+        if found.quad.ptr is None or found.quad.ptr % 16 != 0:
+            raise RuntimeError("device_table: the start of the vec4 array is not a multiple of "
+                               "16 B")
+        step = max(1, _UPLOAD_BYTES // (4 * functions * plane))
         for start in range(0, count_a, step):
             stop = min(count_a, start + step)
-            slab = np.ascontiguousarray(np.moveaxis(values[:, start:stop], 0, -1),
-                                        dtype=np.float32)
-            wp.copy(found, wp.array(slab.reshape(-1), dtype=wp.float32, device="cpu"),
-                    dest_offset=start * node, count=slab.size)
+            # (function, a, b, z') of the file -> (a, z', b, function).
+            slab = np.transpose(values[:, start:stop], (1, 3, 2, 0)).reshape(-1, functions)
+            quad = np.ascontiguousarray(slab[:, :4], dtype=np.float32)
+            last = np.ascontiguousarray(slab[:, 4], dtype=np.float32)
+            wp.copy(found.quad, wp.array(quad, dtype=wp.vec4, device="cpu"),
+                    dest_offset=start * plane, count=len(quad))
+            wp.copy(found.last, wp.array(last, dtype=wp.float32, device="cpu"),
+                    dest_offset=start * plane, count=len(last))
         _TABLES.tables[name] = found
     return found
 
@@ -541,9 +562,9 @@ class WaveArrays:
     are wet in each step (`_surface_kernels.wave_active`, as `reference.waves.wave_sources`).
 
     - `min_speed_ms`: the lowest speed of k0 (`WaveSetup.min_speed_ms`, plan ruling P4).
-    - `table` (`device_table`), `grid` (10,) fp32 and `nodes` (3,) int32 (the places of
-      `_surface_kernels`: the range, the sinh scale, the offset and the steps of the axes, the
-      tolerance `WAVE_END_TOL`; the node counts), `parity` (5,) int32.
+    - `table` (`DeviceTable`, `device_table`), `grid` (10,) fp32 and `nodes` (3,) int32 (the
+      places of `_surface_kernels`: the range, the sinh scale, the offset and the steps of the
+      axes, the tolerance `WAVE_END_TOL`; the node counts), `parity` (5,) int32.
     - `span_limit` (K - 1,) fp32 and `span_count` (K,) int32: `wave_table.SPAN_RULE`;
       `gauss_start` (K,), `gauss_x`, `gauss_w`: the Gauss-Legendre nodes and weights of each
       count (`numpy.polynomial.legendre.leggauss`).
@@ -567,7 +588,7 @@ class WaveArrays:
     """
 
     min_speed_ms: float
-    table: wp.array
+    table: DeviceTable
     grid: wp.array
     nodes: wp.array
     parity: wp.array
@@ -696,9 +717,9 @@ def _launch_pairs(wave: WaveArrays, points: wp.array, receiver: wp.array, plus: 
     wp.launch(wave_pairs, dim=(receiver.shape[0], wave.source_seg.shape[0]), device=device,
               inputs=[points, receiver, plus, minus, cut.dry, wave.source_seg,
                       wave.source_plus, wave.source_minus, geometry.seg_start, geometry.seg_end,
-                      image.pose, wave.frame, wave.table, wave.grid, wave.nodes, wave.parity,
-                      wave.span_limit, wave.span_count, wave.gauss_start, wave.gauss_x,
-                      wave.gauss_w, slot],
+                      image.pose, wave.frame, wave.table.quad, wave.table.last, wave.grid,
+                      wave.nodes, wave.parity, wave.span_limit, wave.span_count,
+                      wave.gauss_start, wave.gauss_x, wave.gauss_w, slot],
               outputs=[wave.pairs, wave.counts])
 
 
