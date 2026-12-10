@@ -126,8 +126,8 @@ The record: `docs/validation/step_time.md` (section "Kernel joining") and `step_
   totals in blocks of 32, then one warp a point with a shared tile, 353 -> 39 us, S1 -0.32 ms,
   same bits. C1, the table read with one 16 B load of four values and b innermost: `wave_pairs`
   228 -> 138 us, S1 -0.09 ms, same bits. A2 was not built (A1 was kept).
-- **Not built.** The joins of A3: each of the 6 chains is about 0.7 us a launch removed, about 6
-  us in total, under the spread (14 to 23 us). B1 is a measurement only (next item).
+- **Not built.** The joins of A3: 9 launches less at about 0.7 us each, about 6 us in total,
+  under the spread (14 to 23 us). B1 is a measurement only (next item).
 - **B1, the wake sum (task 4, no code change).** `wake_chunks` is 1.95 ms of the S1 step. About
   33 G segment evaluations a second; 53 registers, 67 % occupancy; about 8 % of the FP32 peak
   and 10 % of the SFU peak; about 13 us of DRAM traffic a step. So it is not bound by memory
@@ -165,6 +165,7 @@ The record: `docs/validation/step_time.md` (section "Kernel joining") and `step_
 - **Cold build.** With an empty Warp kernel cache the S1 build compiles 14 modules in 4.24 s
   (base: 12 modules, 2.78 s). The new variants: `_surface_kernels` and `_velocity_kernels` with
   blocks of 32 (0.82 s and 0.41 s), `_solve_kernels` with blocks of 1024 (0.43 s; base 0.09 s).
+  A second pair of runs with new empty caches gave the same (2.82 s and 4.26 s).
 
 **Decisions for Denis.**
 

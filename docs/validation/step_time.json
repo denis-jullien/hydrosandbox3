@@ -1629,7 +1629,7 @@
     "outcome": "kept"
    },
    {
-    "lever": "A3 joined chains (9 launches, 6 chains)",
+    "lever": "A3 joined chains (9 launches less)",
     "task": 2,
     "bound_ms": 0.006,
     "spread": [
@@ -1812,7 +1812,13 @@
     "_velocity_kernels block 32": 0.41,
     "_solve_kernels block 1024": 0.43
    },
-   "base_solve_kernels_block_256": 0.09
+   "base_solve_kernels_block_256": 0.09,
+   "repeat": {
+    "base_total": 2.82,
+    "final_total": 4.26,
+    "note": "second pair, each with a new empty cache; run walls 6.6 to 7.8 s"
+   },
+   "first_runs_note": "the first two runs of the day had walls of 47 s (base) and 18 s (final) with no module log: other one-time costs (for example the first read of the 626 MB table file), not measured apart"
   },
   "baseline": {
    "keys_changed": 1156,

@@ -347,7 +347,7 @@ gains more than its spread.
 | A2: coalesced matrix products | - | - | - | - | - | - | not built (A1 kept) |
 | 2a: the ten totals (`induced_total`, `image_total`) in blocks of 32; 353 -> 96 us | 2, 33b8598 | 3.843 -> 3.584 | -0.259 | 0.023 | 1.065 -> 0.934, 1.138 -> 1.000 | same | kept |
 | 2b: a total reads the 128 partial sums of a point with one warp into a shared tile, adds in the same order; 96 -> 39 us | 2, 76a005c | 3.581 -> 3.525 | -0.056 | 0.014 | 0.934 -> 0.910, 1.000 -> 0.978 | same | kept |
-| A3: joined chains (9 launches in 6 chains, bound 9 x 0.7 us) | 2 | - | about 0.006 (bound) | 0.014 to 0.023 | - | same | not built: under the spread |
+| A3: joined chains (9 launches less, bound 9 x 0.7 us) | 2 | - | about 0.006 (bound) | 0.014 to 0.023 | - | same | not built: under the spread |
 | C1: the table read, f0..f3 with one 16 B load (vec4) and f4 from a second array, b innermost; `wave_pairs` 227.6 -> 138.0 us | 3, 1dfd99b | 3.523 -> 3.436 | -0.087 | 0.014 | 0.917 -> 0.907, 0.984 -> 0.976 (host time only: no wave in their step) | same | kept |
 | C1 form 1 alone on top of form 2 | 3 | 3.469 -> 3.439 | -0.030 | 0.010 | - | same | kept (with form 2) |
 | C1 form 2 alone on top of form 1 | 3 | 3.512 -> 3.433 | -0.079 | 0.011 | - | same | kept (with form 1) |
@@ -359,20 +359,25 @@ The minors of the task 3 review (task 5, e66a931: a guard for a device that is n
 layout check of `DeviceTable`, the slab copy) keep the bits: the 2026 key arrays of the six Warp
 crafts are equal to those of 672de48, byte for byte.
 
-**Cold build of the kernel variants.** Measured on the final tree and on the base, each with an empty private
-Warp kernel cache (`WARP_CACHE_PATH` on the SSD, deleted after; `t5/cold.sh`, `t5/cold_probe.py`:
+**Cold build of the kernel variants.** Measured on the final tree and on the base, each with an
+empty private Warp kernel cache (`WARP_CACHE_PATH` on the SSD, deleted after; `t5/cold.sh`, `t5/cold_probe.py`:
 the S1 build and 10 steps, the Warp module log at DEBUG). The modules that compile: base 12, 2.78
 s in total; final tree 14, 4.24 s in total (+1.46 s, one time for each kernel cache). The new
 variants: `_surface_kernels` with blocks of 32 (`image_total`) 0.82 s, `_velocity_kernels` with
 blocks of 32 (`induced_total`) 0.41 s; `_solve_kernels` is now built for blocks of 1024 only
-(0.43 s; base 0.09 s for blocks of 256). The other modules take the same time.
+(0.43 s; base 0.09 s for blocks of 256). The other modules take the same time. A second pair
+of runs, each with a new empty cache, gave the same: base 12 modules 2.82 s, final 14 modules
+4.26 s. The wall of a whole run was 6.6 to 7.8 s. The first two runs of the day had walls of 47
+s (base) and 18 s (final) and printed no module times (the log level was not yet set): they hold
+other one-time costs, for example the first read of the 626 MB table file; these are not
+measured apart.
 
 ### What task 4 measured (no change of code)
 
 The report: `~/claude-scratch/2026-12-10/kernel-joining/task4/report.md`.
 
 - **The wake sum (`wake_chunks`, 1.95 ms of the S1 step).** One thread for each (chunk, point),
-  22834 segments in S1 at 6 m/s. About 33 G segment evaluations a second, linear in the live
+  22834 segments, of which 17059 are live in S1 at 6 m/s. About 33 G segment evaluations a second, linear in the live
   segments times the points. 53 registers, no spill, 67 % occupancy; a register cap of 40 (100
   % occupancy) gives -16 us (noise). A bound by hand: about 8 % of the FP32 peak, about 10 % of
   the SFU peak, about 13 us of DRAM traffic a step. So it is not bound by memory or occupancy.
