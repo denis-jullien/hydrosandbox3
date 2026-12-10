@@ -38,6 +38,7 @@ import warp as wp
 
 from hydrosandbox.solver.device._surface_kernels import image_total
 from hydrosandbox.solver.device._velocity_kernels import (
+    CHUNKS,
     induced_chunks,
     induced_total,
     influence,
@@ -51,23 +52,21 @@ from hydrosandbox.solver.device.segments import WakeSegments
 if TYPE_CHECKING:
     from hydrosandbox.solver.device.wake import WakeBuffer
 
-__all__ = ["CHUNKS", "NO_POINT_CORE", "TOTAL_BLOCK", "check_active_list", "launch_induced",
-           "launch_matrix", "launch_wake_induced", "partial_sums"]
-
-CHUNKS = 128
-"""The count of chunks of the rings in `launch_induced` (one thread for each point and chunk).
-The fastest of 16, 32, 64 and 128 on the RTX 5060 Ti (plan 2026-11-24-stage2b-warp-engine,
-task 2, ruling P8): p50 0.092 ms for 160 points and 1,920 wake rings (boat), 0.228 ms for 216
-points and 8,000 rings (a full MiniPOC wake buffer); one thread for each point gave 2.59 ms and
-10.9 ms."""
+__all__ = ["CHUNKS", "NO_POINT_CORE", "TOTAL_BLOCK", "TOTAL_BLOCKS", "check_active_list",
+           "launch_induced", "launch_matrix", "launch_wake_induced", "partial_sums"]
 
 TOTAL_BLOCK = 32
-"""The block size of the launch of the total (`induced_total`, `image_total`). One thread reads
-the 128 partial sums of its point, so the reads of a warp touch 32 rows (not coalesced), and the
-time is set by the reads that one SM can do. With 32 threads to a block the points go to more
-SMs. The kernel and the order of each sum do not change, so the bits do not change. Measured on
-the RTX 5060 Ti (kernel joining task 2, a graph of 200 launches): 224 points 31.3 -> 7.6 us,
-450 points 35.7 -> 7.6 us, 12,032 points with 450 in the list 36.2 -> 8.2 us."""
+"""The block size of the totals (`induced_total`, `image_total`): one warp for each point at a
+time. The warp loads the 128 partial sums of the point in one coalesced load, then adds them in
+the order of the chunks. The order of each sum does not change, so the bits do not change.
+Measured on the RTX 5060 Ti (kernel joining task 2, a graph of 200 launches): 224 points 31.3 us
+with one thread for each point in blocks of 256, 7.6 us in blocks of 32, 2.1 us in this form;
+12,032 points with 1,800 in the list 36.4, 10.9 and 7.3 us."""
+
+TOTAL_BLOCKS = 1152
+"""The largest count of blocks of a total; each block works for the points b, b + blocks, ...
+With the list of the free nodes (12,032 points, 1,800 in the list) 1,152 blocks gave 7.3 us,
+one block for each point 16.3 us (most blocks stop at once), 576 blocks 8.2 us."""
 
 NO_POINT_CORE = math.inf
 """The point radius of `launch_induced` for a point with no radius of its own: the radius of a
@@ -183,12 +182,14 @@ def _launch_total(partial: wp.array, active_index: wp.array | None,
                   device: Any) -> None:
     """The last launch of a sum: the total of the partial sums into `out` (`induced_total`), or
     with `image` its image added to `out` (`image_total`)."""
+    blocks = min(out.shape[0], TOTAL_BLOCKS)
     if image is None:
-        wp.launch(induced_total, dim=out.shape[0], device=device, block_dim=TOTAL_BLOCK,
-                  inputs=[partial, active_index, active_count], outputs=[out])
+        wp.launch_tiled(induced_total, dim=[blocks], block_dim=TOTAL_BLOCK, device=device,
+                        inputs=[partial, active_index, active_count, blocks], outputs=[out])
     else:
-        wp.launch(image_total, dim=out.shape[0], device=device, block_dim=TOTAL_BLOCK,
-                  inputs=[partial, active_index, active_count, image], outputs=[out])
+        wp.launch_tiled(image_total, dim=[blocks], block_dim=TOTAL_BLOCK, device=device,
+                        inputs=[partial, active_index, active_count, image, blocks],
+                        outputs=[out])
 
 
 def launch_wake_induced(points: wp.array, point_part: wp.array, point_core: wp.array,

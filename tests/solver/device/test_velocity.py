@@ -2,14 +2,14 @@ import numpy as np
 import pytest
 import warp as wp
 
-from hydrosandbox.solver.device._surface_kernels import image_total
-from hydrosandbox.solver.device._velocity_kernels import induced_total, segment
+from hydrosandbox.solver.device._surface_kernels import reflect_of
+from hydrosandbox.solver.device._velocity_kernels import listed_point, segment
 from hydrosandbox.solver.device.arrays import device_layout, floats, ints, vec3s
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.velocity import (
     CHUNKS,
     NO_POINT_CORE,
-    TOTAL_BLOCK,
+    TOTAL_BLOCKS,
     launch_induced,
     launch_matrix,
     partial_sums,
@@ -266,11 +266,42 @@ def test_a_point_that_is_not_in_the_list_is_not_written_and_the_others_keep_thei
     assert np.array_equal(some[active].view(np.uint32), every[active].view(np.uint32))
 
 
-@pytest.mark.gpu
-def test_the_total_in_small_blocks_gives_the_bits_of_the_total_in_blocks_of_256(gpu):
-    # The totals are launched with `TOTAL_BLOCK` threads to a block (kernel joining task 2). The
-    # oracle is the same total kernel with the default block of 256 threads, on the partial sums
-    # that `launch_induced` left: with each point, with a list of points, and with the image.
+@wp.kernel
+def old_induced_total(partial: wp.array2d(dtype=wp.vec3),  # pyright: ignore[reportInvalidTypeForm]
+                      index: wp.array(dtype=wp.int32),  # pyright: ignore[reportInvalidTypeForm]
+                      index_count: wp.array(dtype=wp.int32),  # pyright: ignore[reportInvalidTypeForm]
+                      velocity: wp.array(dtype=wp.vec3)):  # pyright: ignore[reportInvalidTypeForm]
+    """The oracle: the total of 462874c (one thread for each point, blocks of 256)."""
+    # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
+    i = listed_point(wp.tid(), index, index_count)  # pyright: ignore[reportArgumentType]
+    if i < 0:
+        return
+    total = wp.vec3(0.0)
+    for c in range(partial.shape[1]):
+        total += partial[i, c]
+    velocity[i] = total
+
+
+@wp.kernel
+def old_image_total(partial: wp.array2d(dtype=wp.vec3),  # pyright: ignore[reportInvalidTypeForm]
+                    index: wp.array(dtype=wp.int32),  # pyright: ignore[reportInvalidTypeForm]
+                    index_count: wp.array(dtype=wp.int32),  # pyright: ignore[reportInvalidTypeForm]
+                    surface: wp.array(dtype=wp.float32),  # pyright: ignore[reportInvalidTypeForm]
+                    velocity: wp.array(dtype=wp.vec3)):  # pyright: ignore[reportInvalidTypeForm]
+    """The oracle: the image total of 462874c."""
+    # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
+    i = listed_point(wp.tid(), index, index_count)  # pyright: ignore[reportArgumentType]
+    if i < 0:
+        return
+    total = wp.vec3(0.0)
+    for c in range(partial.shape[1]):
+        total += partial[i, c]
+    velocity[i] = velocity[i] - reflect_of(surface, total)
+
+
+def boat_wake_sum(gpu) -> tuple:
+    """The arguments of `launch_induced` for the wake rings of the boat state "manoeuvre" with
+    their radii at the collocation points (more rings than chunks)."""
     case = reference_states("boat")["manoeuvre"]
     _, _, lay, _ = craft("boat")
     wake = case.phase.wake
@@ -278,33 +309,60 @@ def test_the_total_in_small_blocks_gives_the_bits_of_the_total_in_blocks_of_256(
     wake_gamma = case.phase.row_gamma.reshape(-1)
     points = vec3s(case.phase.geometry.collocation, gpu)
     size = points.shape[0]
-    arguments = (points, ints(lay.ring_part, gpu), floats(np.full(size, NO_POINT_CORE), gpu),
-                 vec3s(wake.corners, gpu), floats(wake_gamma, gpu),
-                 wp.array(np.asarray(wake.core_m, dtype=np.float32), dtype=wp.vec4, device=gpu),
-                 ints(wake.part, gpu), len(wake_gamma))
+    return (points, ints(lay.ring_part, gpu), floats(np.full(size, NO_POINT_CORE), gpu),
+            vec3s(wake.corners, gpu), floats(wake_gamma, gpu),
+            wp.array(np.asarray(wake.core_m, dtype=np.float32), dtype=wp.vec4, device=gpu),
+            ints(wake.part, gpu), len(wake_gamma))
+
+
+def many_points_sum(gpu, size: int) -> tuple:
+    """The arguments of `launch_induced` for 300 random rings at `size` random points: more
+    points than `TOTAL_BLOCKS`, so a block of the total works for more than one point."""
+    rng = np.random.default_rng(size)
+    rings = 300
+    corners = rng.uniform(-1.0, 1.0, (rings, 4, 3))
+    return (vec3s(rng.uniform(-1.5, 1.5, (size, 3)), gpu), ints(np.zeros(size, np.int32), gpu),
+            floats(np.full(size, NO_POINT_CORE), gpu), vec3s(corners, gpu),
+            floats(rng.standard_normal(rings), gpu),
+            wp.array(np.full((rings, 4), 0.01, np.float32), dtype=wp.vec4, device=gpu),
+            ints(np.ones(rings, np.int32), gpu), rings)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("points", ["boat", 3000])
+def test_the_total_gives_the_bits_of_the_total_of_one_thread_for_each_point(gpu, points):
+    # The totals load the partial sums of a point in one block and add them in the order of
+    # the chunks (kernel joining task 2). The oracle is the total of 462874c, on the partial
+    # sums that `launch_induced` left: with each point, with a list of points (a part of the
+    # points, in a mixed order), and with the image. The bits must be the same.
+    arguments = boat_wake_sum(gpu) if points == "boat" else many_points_sum(gpu, points)
+    size = arguments[0].shape[0]
+    assert (size > TOTAL_BLOCKS) == (points != "boat")
     rng = np.random.default_rng(7)
-    listed = np.flatnonzero(rng.random(size) < 0.4).astype(np.int32)
+    listed = rng.permutation(np.flatnonzero(rng.random(size) < 0.6)).astype(np.int32)
     index = ints(np.concatenate((listed, np.zeros(size - len(listed), np.int32))), gpu)
     count = ints([len(listed)], gpu)
     down = rng.standard_normal(3)
     pose = floats(np.concatenate(([0.3], down / np.linalg.norm(down))), gpu)
     start = rng.standard_normal((size, 3))
-    assert TOTAL_BLOCK < 256
     for image in (None, pose):
         for active_index, active_count in ((None, None), (index, count)):
             found = vec3s(start, gpu)
             partial = partial_sums(size, gpu)
-            launch_induced(*arguments, found, partial, gpu, active_index=active_index,
-                           active_count=active_count, image=image)
+            launch_induced(*arguments, out=found, partial=partial, device=gpu,
+                           active_index=active_index, active_count=active_count, image=image)
             oracle = vec3s(start, gpu)
             if image is None:
-                wp.launch(induced_total, dim=size, device=gpu,
+                wp.launch(old_induced_total, dim=size, device=gpu,
                           inputs=[partial, active_index, active_count], outputs=[oracle])
             else:
-                wp.launch(image_total, dim=size, device=gpu,
+                wp.launch(old_image_total, dim=size, device=gpu,
                           inputs=[partial, active_index, active_count, image],
                           outputs=[oracle])
-            assert not np.array_equal(found.numpy(), start.astype(np.float32))
+            written = found.numpy() != start.astype(np.float32)
+            if active_index is not None:
+                assert not written[np.setdiff1d(np.arange(size), listed)].any()
+            assert written[listed if active_index is not None else slice(None)].any(axis=1).all()
             assert found.numpy().tobytes() == oracle.numpy().tobytes()
 
 

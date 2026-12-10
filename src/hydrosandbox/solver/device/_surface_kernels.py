@@ -16,7 +16,7 @@ mirror points, and the kernels here add `-M` times their result.
 import warp as wp
 
 from hydrosandbox.solver.device._junction_kernels import patch_total
-from hydrosandbox.solver.device._velocity_kernels import listed_point, ring
+from hydrosandbox.solver.device._velocity_kernels import CHUNKS, listed_point, ring
 
 
 @wp.func
@@ -117,20 +117,26 @@ def image_total(
     index: wp.array(dtype=wp.int32),
     index_count: wp.array(dtype=wp.int32),
     surface: wp.array(dtype=wp.float32),
+    blocks: int,
     velocity: wp.array(dtype=wp.vec3),
 ):
-    """One thread for each point, after the sum of the real sources wrote `velocity`: the sum of
-    the partial sums of the mirror point in the order of the chunks (`induced_total`), then
-    `velocity[i] - M total` (the image, `reference.image.imaged`). `index`, `index_count`: as
-    `induced_chunks`."""
-    # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
-    i = listed_point(wp.tid(), index, index_count)  # pyright: ignore[reportArgumentType]
-    if i < 0:
-        return
-    total = wp.vec3(0.0)
-    for c in range(partial.shape[1]):
-        total += partial[i, c]
-    velocity[i] = velocity[i] - reflect_of(surface, total)
+    """The total of `_velocity_kernels.induced_total` (one block for each group of points; the
+    sum in the order of the chunks), after the sum of the real sources wrote `velocity`: thread
+    0 writes `velocity[i] - M total` (the image, `reference.image.imaged`) for the mirror point
+    i. `index`, `index_count`: as `induced_chunks`."""
+    b, lane = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    for t in range(b, partial.shape[0], blocks):
+        # All threads of the block have the same t and i (`induced_total`).
+        i = listed_point(t, index, index_count)
+        if i < 0:
+            break
+        row = wp.tile_load(partial[i], shape=CHUNKS, storage="shared")
+        total = wp.vec3(0.0)
+        for c in range(CHUNKS):
+            # The stubs of Warp 1.19 have no index of a tile; Warp has it.
+            total += row[c]  # pyright: ignore[reportIndexIssue]
+        if lane == 0:
+            velocity[i] = velocity[i] - reflect_of(surface, total)
 
 
 @wp.kernel

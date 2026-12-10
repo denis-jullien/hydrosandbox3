@@ -16,6 +16,13 @@ numerical guard with no source). The docstring of `CUTOFF_SINE` gives the measur
 
 import warp as wp
 
+CHUNKS = wp.constant(128)
+"""The count of chunks of the rings in `velocity.launch_induced` (one thread for each point and
+chunk). The fastest of 16, 32, 64 and 128 on the RTX 5060 Ti (plan 2026-11-24-stage2b-warp-engine,
+task 2, ruling P8): p50 0.092 ms for 160 points and 1,920 wake rings (boat), 0.228 ms for 216
+points and 8,000 rings (a full MiniPOC wake buffer); one thread for each point gave 2.59 ms and
+10.9 ms."""
+
 CUTOFF_SINE = wp.constant(6.6e-5)
 """The fp32 cut-off of decision 8: a pair with a sine of `|r1 x r2| / (|r1| |r2|)` at or below
 this value gives no velocity. Numerical guard, no source.
@@ -386,15 +393,26 @@ def induced_total(
     partial: wp.array2d(dtype=wp.vec3),
     index: wp.array(dtype=wp.int32),
     index_count: wp.array(dtype=wp.int32),
+    blocks: int,
     velocity: wp.array(dtype=wp.vec3),
 ):
-    """One thread for each point: the sum of its partial sums in the order of the chunks.
-    `index`, `index_count`: as `induced_chunks`."""
-    # The stubs of Warp 1.19 do not type `wp.tid()` by its count (one int here).
-    i = listed_point(wp.tid(), index, index_count)  # pyright: ignore[reportArgumentType]
-    if i < 0:
-        return
-    total = wp.vec3(0.0)
-    for c in range(partial.shape[1]):
-        total += partial[i, c]
-    velocity[i] = total
+    """One block (`velocity.TOTAL_BLOCK` threads) for each of `blocks` groups of points: block
+    b works for the points b, b + blocks, ... in turn. For a point the block loads its `CHUNKS`
+    partial sums into shared memory (one coalesced load), then each thread adds them in the
+    order of the chunks (the bits of a sum in one thread), and thread 0 writes the total.
+    `index`, `index_count`: as `induced_chunks`; the block stops at the first thread past the
+    count. Launch with `wp.launch_tiled` (`velocity._launch_total`)."""
+    b, lane = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+    for t in range(b, partial.shape[0], blocks):
+        # All threads of the block have the same t and i, so they all stop at one time and
+        # all get to the shared load.
+        i = listed_point(t, index, index_count)
+        if i < 0:
+            break
+        row = wp.tile_load(partial[i], shape=CHUNKS, storage="shared")
+        total = wp.vec3(0.0)
+        for c in range(CHUNKS):
+            # The stubs of Warp 1.19 have no index of a tile; Warp has it.
+            total += row[c]  # pyright: ignore[reportIndexIssue]
+        if lane == 0:
+            velocity[i] = total
