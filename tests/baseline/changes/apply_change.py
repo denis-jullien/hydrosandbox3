@@ -1,6 +1,7 @@
 """Apply the ruled baseline change of task 13 of stage 5 from the record of `record_changed`."""
 
-# Driver of the baseline change of 2026-12-09 (tests/baseline/rulings.md). From the repository
+# Driver of the baseline change of 2026-12-09 and of the change of kernel joining of 2026-12-10
+# (tests/baseline/rulings.md). From the repository
 # root:
 #     pixi run python -m tests.baseline.changes.apply_change RECORD.json PREFIX... [--write]
 #         [--ruling TEXT]

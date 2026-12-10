@@ -239,10 +239,12 @@ NONE_LAUNCHES = {None: ({"launch": 39, "copy": 2}, {"launch": 47, "copy": 1}),
 stage 5 plan task 4): 91 and 151, 108 and 151. Then the solve in one kernel (kernel joining task
 1: 53 launches of a solve become 1; the captive case has two solves). A count has `wp.launch`
 and `wp.launch_tiled`."""
-NONE_DIGESTS = {None: "54d87cee73b1810f", 0.0: "037648505f2cb3b4"}
-"""The digest of the results of `_none_digest` at 88fae8b on the RTX 5060 Ti (the bits of the
-device depend on the GPU, the driver and the Warp version, as the `sim/warp` keys of the
-baseline)."""
+NONE_DIGESTS = {None: "d6847f8300813470", 0.0: "1377c3ccf2cb970e"}
+"""The digest of the results of `_none_digest` on the RTX 5060 Ti (the bits of the device depend
+on the GPU, the driver and the Warp version, as the `sim/warp` keys of the baseline). Written
+again with the ruled baseline change of kernel joining (`tests/baseline/rulings.md`, the second
+section of 2026-12-10, "kernel joining"; design 19.41): the solve in one kernel (task 1, 8bea0fe)
+adds in another order. Before: 54d87cee73b1810f and 037648505f2cb3b4 (at 88fae8b)."""
 NONE_PLATFORM = ("NVIDIA GeForce RTX 5060 Ti", "1.19.0")
 """The device name and the Warp version of `NONE_DIGESTS`. On another device or Warp version
 the digest check is skipped with a reason (final fix wave of stage 5, item 14); the launch counts

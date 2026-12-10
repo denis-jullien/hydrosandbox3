@@ -265,3 +265,211 @@ compares), `compare_baseline.py` (the compare of the baseline records, relative 
 `grouped.py` (relative to the group), `lin.py` (trim, Jacobian and linear keys, eigenvalues
 sorted), `top_changes.py` (the largest changes by key), `make_record.py` (`step_time.json`).
 The npz records of the baseline are in `~/claude-scratch/2026-12-07/step-time/rec/`.
+
+## Kernel joining (2026-12-10)
+
+Design: `docs/superpowers/specs/2026-12-10-kernel-joining-design.md` (approved by Denis on
+2026-12-10). Branch `kernel-joining`, base df1b94c (`main`), final src tree e66a931 (the src of the final commit). The gate
+case S1 is the MiniPOC craft file at 6 m/s with `"wave"` (the full table, key df5ad1921a02),
+`lift="factors"` and the ride height 0.15 m: `scripts/measure_step.py --craft minipoc --speeds 6
+--lift factors --free-surface wave --height-m 0.15`. The boat and the kitefoil are the cases of
+the section above (no free surface, `measure_step.py` default). The numbers are in the key
+`kernel_joining` of `step_time.json`. The files are in `~/claude-scratch/2026-12-10/kernel-joining/`.
+
+### The results in short
+
+1. **The gate holds.** The S1 median is 3.438, 3.436 and 3.443 ms in three runs on the final
+   tree (gate 4 ms). The base, in turn with it: 4.264, 4.273 and 4.282 ms (19.40: 4.274).
+2. **The boat and the kitefoil are faster.** Boat 1.305, 1.305, 1.300 -> 0.915, 0.911, 0.914 ms
+   (-30 %); kitefoil 1.293, 1.294, 1.290 -> 0.980, 0.979, 0.981 ms (-24 %). The limit was +5 %.
+3. **Three levers are kept.** The solve in one kernel (A1, task 1), the totals in blocks of 32
+   and with a shared tile (task 2), and the table read with a 16 B load and b innermost (C1, task
+   3). Only A1 changes bits. No kernel was joined (task 2: each chain is under the spread).
+4. **The premise of the design was wrong.** The design gave 633 us of "gaps between kernels"
+   and put the joins there. The step is one captured graph. Of the 633 us, about 580 to 594 us
+   is the time between two graphs: the host Python of the step (the end of one step and the start
+   of the next) is on the critical path, and the GPU waits. Inside the graph the gaps are about
+   31 us. So all joins together can remove at most about 16 us. The gain came from coalesced reads
+   and from more threads at work, not from fewer launches.
+5. **The baseline.** One ruled change: 1156 keys below `sim/warp` of 6 crafts, all from A1,
+   each row in the band of 19.40 item 3 (table below). The settle count of one Jacobian march
+   moves by 17 steps; Denis re-worded the row for this case on 2026-12-10.
+
+### The S1 history (median p50, ms)
+
+| Tree | S1 | Boat | Kitefoil | How |
+|---|---|---|---|---|
+| df1b94c (base, 19.40) | 4.274 | - | - | 19.40, interleaved on the day of stage 5 |
+| df1b94c (base, task 1 A/B) | 4.261 | 1.304 | 1.297 | 3 pairs against A1 |
+| A1 (8bea0fe, task 1) | 3.840 | 1.070 | 1.139 | 3 pairs against the base |
+| 2a (33b8598) | 3.584 | 0.934 | 1.000 | 3 pairs against 462874c |
+| 2b (76a005c, task 2) | 3.525 | 0.910 | 0.978 | 3 pairs against 2a |
+| C1 (1dfd99b, task 3) | 3.436 | 0.907 | 0.976 | 3 pairs against bc9f628 |
+| Gate, final tree e66a931 | 3.438 / 3.436 / 3.443 | 0.915 / 0.911 / 0.914 | 0.980 / 0.979 / 0.981 | 3 pairs against the base |
+
+Each row is the median of its own A/B set. The gate row and its base are one set of 3 pairs
+(`t5/ab_gate.sh`, `t5/ab/gate.log`, load average 0.97 to 2.88). The final tree has the src of
+e66a931; the commit after it changes only tests and text.
+
+### The split by kernel group (nsys node trace, 1000 S1 steps, us a step)
+
+`t5/groups.py` on `before/nsys-base-2` (df1b94c) and `t5/nsys-final-1` (the final src tree).
+"Span" is the time from the first kernel start to the last kernel end, divided by the step
+count, so it holds the time between two graphs.
+
+| Group | Before (df1b94c) | Launches | After (final) | Launches |
+|---|---|---|---|---|
+| Wake sums (`wake_chunks`) | 1943.3 | 6 | 1953.1 | 6 |
+| Bi-CGSTAB solve (10 kernels; after: `solve_block`) | 522.0 | 53 | 103.6 | 1 |
+| Velocity sums and totals (`induced_chunks`, `induced_total`, `image_total`) | 466.3 | 14 | 152.0 | 14 |
+| Wave part (`wave_pairs`, `wave_middle`, `wave_right`) | 277.5 | 4 | 189.1 | 4 |
+| Cut (`cut_parts`, `cut_fraction`, `cut_rows`) | 151.2 | 3 | 152.1 | 3 |
+| Other kernels (57 names) | 281.7 | 67 | 282.7 | 67 |
+| All kernels | 3642.0 | 147 | 2832.5 | 95 |
+| Span | 4278.6 | | 3455.7 | |
+| Gaps (span minus kernels) | 636.7 | | 623.2 | |
+
+In the velocity group the totals go 353 -> 39 us (`induced_chunks` stays about 113 us); in the
+wave group `wave_pairs` goes 227 -> 138 us. The gaps stay: about 590 us of them is the host time
+between two graphs (task 2 trace: 594 us before `cut_parts`, the first kernel of a step), and
+about 31 us is inside the graph. The trace shows the kernel time; the step time of
+`measure_step.py` also holds the host time, so the two do not add to the same value.
+
+### The levers
+
+Each lever was measured with interleaved A/B runs of `scripts/measure_step.py` (3 pairs, p50),
+against the tree before it. The spread is the largest range of one side. A lever is kept when it
+gains more than its spread.
+
+| Lever | Task, commit | S1 before -> after (ms) | Gain | Spread | Boat, kitefoil (ms) | Bits | Outcome |
+|---|---|---|---|---|---|---|---|
+| A1: the Bi-CGSTAB solve in one kernel (`solve_block`, one block of 1024 threads; 53 -> 1 launches, 147 -> 95 a step); solve 522 -> 102 us | 1, 8bea0fe + 462874c | 4.261 -> 3.840 | -0.421 | 0.018 | 1.304 -> 1.070, 1.297 -> 1.139 | changes the order of the sums (circulation 4.0e-07 of its largest value) | kept |
+| A2: coalesced matrix products | - | - | - | - | - | - | not built (A1 kept) |
+| 2a: the ten totals (`induced_total`, `image_total`) in blocks of 32; 353 -> 96 us | 2, 33b8598 | 3.843 -> 3.584 | -0.259 | 0.023 | 1.065 -> 0.934, 1.138 -> 1.000 | same | kept |
+| 2b: a total reads the 128 partial sums of a point with one warp into a shared tile, adds in the same order; 96 -> 39 us | 2, 76a005c | 3.581 -> 3.525 | -0.056 | 0.014 | 0.934 -> 0.910, 1.000 -> 0.978 | same | kept |
+| A3: joined chains (9 launches in 6 chains, bound 9 x 0.7 us) | 2 | - | about 0.006 (bound) | 0.014 to 0.023 | - | same | not built: under the spread |
+| C1: the table read, f0..f3 with one 16 B load (vec4) and f4 from a second array, b innermost; `wave_pairs` 227.6 -> 138.0 us | 3, 1dfd99b | 3.523 -> 3.436 | -0.087 | 0.014 | 0.917 -> 0.907, 0.984 -> 0.976 (host time only: no wave in their step) | same | kept |
+| C1 form 1 alone on top of form 2 | 3 | 3.469 -> 3.439 | -0.030 | 0.010 | - | same | kept (with form 2) |
+| C1 form 2 alone on top of form 1 | 3 | 3.512 -> 3.433 | -0.079 | 0.011 | - | same | kept (with form 1) |
+| C1 with `__ldg` (read-only path) | 3 | `wave_pairs` +15 us (form 1), +19 us (forms 1 and 2) | - | - | - | same | dropped |
+| L1: `wake_chunks` in blocks of 128 | 4 (measure only) | 3.437 -> 3.391 | -0.046 | 0.017 | - | same | not built (B is measure only) |
+| `wave_pairs` in blocks of 128 / register cap 128 | 4 (measure only) | +0.001 / +0.028 | - | 0.016 | - | same | rejected: not bound by occupancy |
+
+The minors of the task 3 review (task 5, e66a931: a guard for a device that is not CUDA, the
+layout check of `DeviceTable`, the slab copy) keep the bits: the 2026 key arrays of the six Warp
+crafts are equal to those of 672de48, byte for byte.
+
+**Cold build of the kernel variants.** Measured on the final tree and on the base, each with an empty private
+Warp kernel cache (`WARP_CACHE_PATH` on the SSD, deleted after; `t5/cold.sh`, `t5/cold_probe.py`:
+the S1 build and 10 steps, the Warp module log at DEBUG). The modules that compile: base 12, 2.78
+s in total; final tree 14, 4.24 s in total (+1.46 s, one time for each kernel cache). The new
+variants: `_surface_kernels` with blocks of 32 (`image_total`) 0.82 s, `_velocity_kernels` with
+blocks of 32 (`induced_total`) 0.41 s; `_solve_kernels` is now built for blocks of 1024 only
+(0.43 s; base 0.09 s for blocks of 256). The other modules take the same time.
+
+### What task 4 measured (no change of code)
+
+The report: `~/claude-scratch/2026-12-10/kernel-joining/task4/report.md`.
+
+- **The wake sum (`wake_chunks`, 1.95 ms of the S1 step).** One thread for each (chunk, point),
+  22834 segments in S1 at 6 m/s. About 33 G segment evaluations a second, linear in the live
+  segments times the points. 53 registers, no spill, 67 % occupancy; a register cap of 40 (100
+  % occupancy) gives -16 us (noise). A bound by hand: about 8 % of the FP32 peak, about 10 % of
+  the SFU peak, about 13 us of DRAM traffic a step. So it is not bound by memory or occupancy.
+  The likely limit is the count of instructions of the IEEE divisions and square roots (fast
+  math is 18.5 % faster): this is an inference, because `ncu` needs root on this machine
+  (`RmProfilingAdminOnly 1`); the root command is in the task 4 report.
+- **The levers of the wake sum (for a later design).**
+
+| Lever | Estimate (S1) | Same bits |
+|---|---|---|
+| L1: blocks of 128 | -0.046 ms (measured) | yes |
+| L2: one record for each segment in `wake_lines` | -0.2 to -0.4 ms (estimate) | yes |
+| L3: shared tiles | 0 to -5 % | yes |
+| L4: the real and the image sums in one launch | -60 to -70 us (estimate) | yes |
+| L5: more chunks for small sums | about -70 us | no |
+| L6: fast math or a reciprocal | -0.40 ms (measured: -361 us in the kernel; 1152 of 2026 key arrays differ) | no (band not checked) |
+| L7: register cap 40 | noise | yes |
+| L1 + L2 + L4 | -0.3 to -0.5 ms (estimate) | yes |
+
+- **The host window between two graphs** (`perf_counter_ns` marks, median of 1000 steps; from
+  the return of the sync in `finish` to the next `capture_launch`): S1 593 us, boat 266 us,
+  kitefoil 218 us. The largest S1 sections: `flap_section` 142, `write_inputs` 97, `Outputs` /
+  `_StepLoads` 43, `write_wave_frame` 42, `actuator_step` 32, `body_step` 27, `capture_launch` 25,
+  `drag_lines` 25, `pose_step` 23 us, the lines and copies of `finish` about 36 us.
+  - The work that does not feed the next step could run while the GPU runs: `flap_section`,
+    `drag_lines`, `Outputs` / `_StepLoads`, the lines and copies of `finish`, the viscous copy.
+    S1 about 0.24 ms (3.44 -> about 3.20 ms, estimate), boat and kitefoil about 0.05 ms each.
+  - The work that feeds the next step can only get faster, not overlap: about 0.31 ms on S1.
+  - Host work that already runs while the GPU runs: 1.57 ms of a 2.87 ms graph on S1. If the
+    graph gets more than 1.2 ms faster, this host work sets the step time.
+- **`wave_pairs` occupancy** (140 registers, one block of 256 on each SM after C1): blocks of 128
+  +3.9 us, a register cap of 128 +28.9 us, both +31.3 us. Rejected.
+
+### The baseline (`tests/baseline/typed_crafts.json`)
+
+The keys of the six Warp crafts were recorded on each tree with `keys/warp_keys.py` (2277 keys
+below `sim/warp`; the base run is equal to the file of df1b94c, 0 keys differ). Tasks 2, 3 and
+the minors of task 5 keep the bits: their 2026 key arrays are equal to those of task 1, byte for
+byte. So the union of the changes against the base is the change of A1. `t5/band.py` puts each
+changed key in one row of 19.40 item 3 (`t5/band-t5.txt`). The relative change is the largest
+absolute change divided by the largest old value of its group (same craft and family, with the
+step, the part and the scalar name set to "any"; the rule of 2026-12-07).
+
+| Row of 19.40 item 3 | Keys | Largest change | Key | Band | Margin |
+|---|---|---|---|---|---|
+| Loads and flow | 1043 | 7.8e-05 of its group | user_boat `sim/warp/advance/step5/joint_load/pitch/total_nm` | 1e-4 | 0.78 |
+| Jacobian and linear model (`jacobian/matrix`, `linear/a`, `linear/b`) | 12 | 6.2e-05 relative (matrix 3.2e-05) | reference_boat `sim/warp/linear/a` | 1e-4 | 0.62 |
+| Eigenvalues (sorted) | 4 | 7.9e-04 1/s | saved_minipoc `sim/warp/linear/eigenvalues` | 1e-3 | 0.79 |
+| Trim angles | 41 | 5.3e-08 rad | file_minipoc_gomboc `sim/warp/trim/straight_wake/command/rake_port` | 1e-5 | 0.01 |
+| Values near zero (trim residual rows) | 42 | 5.0e-04 N | user_boat `sim/warp/trim/row/force_z` | 1e-3 | 0.50 |
+| Settle count, trims | 6 | -1 to +1 steps | | 15 steps | in |
+| Settle count, Jacobians | 4 | -22 to +2 steps in total; one march -17 | reference_boat `sim/warp/jacobian/steps` 5064 -> 5042 | re-worded row | in (see below) |
+| No row: the Jacobian spread | 4 | 0.109 (0.78 of its largest value) | saved_minipoc `sim/warp/jacobian/spread` | - | - |
+
+- No key of the "loads and flow" row needed the near-zero row: each one is inside 1e-4 of its
+  group.
+- **The settle count.** One Jacobian march of reference_boat stops at 108 steps, not 125. Its
+  settle measure (the largest change of the window mean over the six rows, over its tolerance)
+  has a local dip at step 108: 1.040 on the base, 0.941 on A1, so the march stops there. The
+  start of the march is the settled trim, and that trim moved by one step (263 -> 264). The
+  difference of the measure is about 0.1 from the first steps on and does not grow. Its Jacobian
+  changes by 3.2e-05 and its trim angles by 1.8e-08 rad at most. Denis re-worded the settle row
+  on 2026-12-10 ("accept, re-word the row"): a march that stops at another local dip of its
+  settle measure is allowed when the Jacobian and the trim that it gives stay in their band.
+- **The spread of the Jacobian** (the matrix at the step h minus the matrix at 2 h) has no row.
+  It changes by 0.109 (saved_minipoc, largest old value 0.14; the largest Jacobian entry is about
+  3200). On 2026-12-07 it changed by 0.10.
+- **The change.** `pixi run python -m tests.baseline.record --change sim/warp --ruling ... --out
+  REC.json` on the final tree: 1156 keys of 6 crafts changed below `sim/warp`, 0 changed, new or
+  gone outside it (a dry run before gave the same counts and the same values as the key run). Its
+  write with the prefix `sim/warp` alone broke `test_frozen_keys` (593 keys outside `sim/warp`):
+  the digest of a change section covers all its prefixes, and the latest sections (2026-12-08
+  lift and 2026-12-10 stage 5) hold `sim/warp`. So the write was reverted, and
+  `tests/baseline/changes/apply_change.py` wrote the change from the same record with the
+  prefixes of the change of stage 5 (`captive`, `sim/result`, `sim/trim`, `sim/advance`,
+  `sim/warp`), which hold those of all earlier change sections. The keys changed are the same
+  1156. The section of 2026-12-10 with the six digests is in `tests/baseline/rulings.md`.
+  Guard: `pytest tests/baseline -m "not cad_slow and not reference_slow"`: 116 passed.
+- `NONE_DIGESTS` of `tests/solver/device/test_image_twin.py` (it failed since 8bea0fe: A1 adds in
+  another order) is written again with the same ruling: d6847f8300813470 and 1377c3ccf2cb970e.
+- The accuracy checks of task 1 against the old solve: circulation 4.0e-07 of its largest value
+  at most; the residual in `RESIDUAL_BAND`; the rebuild steps of the crossing marches do not
+  change ([10, 12, 13]; [10, 12, 13, 27, 28, 32]; wave coupled [11, 13]).
+
+### The free-surface record
+
+The S1 row of `docs/validation/free_surface.json` (4.279 ms, stage 5) is stale until its S1 part
+runs again. `tests/validation/test_free_surface_record.py::test_s1_wave_step_time_gate` is a
+strict expected failure that reads that stored record, so it stays an expected failure until
+then. A new run of S1 there passes the gate and makes the strict expected failure fail: that run
+must change `S1_RULING` and the mark in the same commit.
+
+### Scripts (`~/claude-scratch/2026-12-10/kernel-joining/`)
+
+`run_one.sh` (one `measure_step.py` run of a tree), `t5/ab_gate.sh` (the gate pairs),
+`nsys_one.sh` and `prof_s1.py` (the node trace of 1000 S1 steps), `split.py` (the solve split),
+`t5/groups.py` (the groups above), `keys/warp_keys.py`, `keys/compare.py`, `keys/same_npz.py`,
+`keys/settles.py`, `keys/settle_probe.py` (the keys and the settle marches), `t5/band.py` (the
+rows), `t5/cold.sh` and `t5/cold_probe.py` (the cold build). Task 2: `t2/`; task 3: `t3/`; task
+4: `task4/`.

@@ -8357,6 +8357,13 @@ none 2.538, image 3.937, wave 4.279, wave with coupled lift 5.367 ms (were 2.528
    - the loads and the flow of a step: 1e-4 of the largest value of its group (2026-12-07: 5.3e-5);
    - the Jacobian: 1e-4 relative (2.7e-5); the eigenvalues: 1e-3 absolute (1.3e-4);
    - the trim angles: 1e-5 rad; the settle step count: 15 steps (1 to 14);
+   - (row re-worded by Denis on 2026-12-10, "accept, re-word the row"; 19.41) the settle step
+     count: a march that stops at another local dip of its settle measure, so that its step
+     count moves by more than 15 steps, is allowed when the Jacobian and the trim that it gives
+     stay in their band. A last-bit change can move the measure across the settle threshold at
+     a local dip, and the stop then moves by the steps to the next dip. Example:
+     reference_boat `sim/warp/jacobian/steps` 5064 -> 5042, one march 125 -> 108 steps, with
+     its Jacobian at 3.2e-05 and its trim angles at 1.8e-08 rad;
    - the values near zero (side loads of a symmetric craft, trim residual rows): 1e-3 N or
      N m absolute (3.1e-4 N).
 
@@ -8373,3 +8380,63 @@ none 2.538, image 3.937, wave 4.279, wave with coupled lift 5.367 ms (were 2.528
 
 **Next.** The per-kernel split of the step time (where the 4.274 ms go), then kernel joining
 against the target of 4 ms on `"wave"`; then stage 4 (beams).
+
+### 19.41 Kernel joining: built (2026-12-10)
+
+*What this section is.* The S1 work of 19.40 ("Next"): short design
+`docs/superpowers/specs/2026-12-10-kernel-joining-design.md` (approved by Denis, "yes",
+2026-12-10), plan `docs/superpowers/plans/2026-12-10-kernel-joining.md` (5 tasks, branch
+`kernel-joining`, base df1b94c). This section gives the outcome, the baseline change and what
+waits for Denis. The detail is in the Results of the design and in
+`docs/validation/step_time.md` (section "Kernel joining"). The branch is not merged: it merges
+only on his word.
+
+**The gate of S1 holds.** The MiniPOC craft file at 6 m/s with `"wave"`, `lift="factors"` and
+0.15 m: 3.438, 3.436 and 3.443 ms in three runs on the final tree, interleaved with the base
+(4.264, 4.273 and 4.282 ms; 19.40 gave 4.274 ms). Gate 4 ms. Boat 1.300 to 1.305 -> 0.911 to 0.915 ms, kitefoil
+1.290 to 1.294 -> 0.979 to 0.981 ms.
+
+| Lever | Outcome | S1 (ms) | Bits |
+|---|---|---|---|
+| A1 the Bi-CGSTAB solve in one kernel (53 -> 1 launches, 147 -> 95 a step) | kept | 4.261 -> 3.840 | changed (order of the sums) |
+| A2 coalesced products | not built (A1 kept) | - | - |
+| A3 joined chains | not built: about 6 us in total, under the spread; the totals got a better read in its place (blocks of 32, then a shared tile) | 3.843 -> 3.525 | same |
+| B1 profile of the wake sum | measured only | - | - |
+| C1 table read, 16 B load and b innermost | kept | 3.523 -> 3.436 | same |
+
+**The premise of the design was wrong.** Of the 633 us of "gaps" of 19.40, about 580 to 594 us
+is the time between two graphs (one captured graph a step): host Python on the critical path.
+In the graph the gaps are about 31 us. Joins cannot remove the host time.
+
+**The settle count row of 19.40 item 3 is re-worded** (Denis 2026-12-10, "accept, re-word the
+row"; the text is in item 3). Task 1 moved one Jacobian march of reference_boat from 125 to 108
+steps (`sim/warp/jacobian/steps` 5064 -> 5042): its trim start moved by one step (263 -> 264),
+and the settle measure then went below 1 at an earlier local dip (0.941; base 1.040). Its
+Jacobian (3.2e-05) and trim (1.8e-08 rad) stay in their band.
+
+**The baseline change.** One ruled change (route (a); `tests/baseline/rulings.md`, the second
+section of 2026-12-10, "kernel joining", a digest per craft; written with the prefixes of the
+change of stage 5, so that the digests cover the prefixes of the earlier sections): 1156 keys
+below `sim/warp` of 6 crafts, 0 outside it. The largest change of each row of 19.40 item 3 (margin = change / band):
+loads and flow 7.8e-05 (0.78), Jacobian and linear model 6.2e-05 (0.62), eigenvalues 7.9e-04
+1/s (0.79), trim angles 5.3e-08 rad (0.01), values near zero 5.0e-04 N (0.50); trims -1 to +1
+steps; Jacobians -22 to +2 steps (the re-worded row). The Jacobian spread (no row) changes by
+0.109. `NONE_DIGESTS` of `tests/solver/device/test_image_twin.py` is written again with the same
+ruling (it failed since 8bea0fe).
+
+**The free-surface record.** Its S1 row (`docs/validation/free_surface.json`, 4.279 ms) is
+stale until its S1 part runs again. `test_s1_wave_step_time_gate` (a strict expected failure)
+reads that record, so it stays an expected failure until then; the next run of S1 there passes
+the gate, and that run must change `S1_RULING` and the mark.
+
+**Waits for Denis.**
+
+1. The next step-time design: the host work that does not feed the next step runs while the
+   GPU runs (about -0.24 ms on S1, estimate), plus the wake-sum levers L1, L2 and L4 with the
+   same bits (about -0.3 to -0.5 ms, estimate; L1 measured -0.046 ms).
+2. `ncu` as root, for the counters of `wake_chunks` and `wave_pairs` (command in
+   `~/claude-scratch/2026-12-10/kernel-joining/task4/report.md`).
+3. Fast math in the wake sum: -0.40 ms on S1, but not the same bits (1152 of 2026 key arrays
+   differ): it needs a band check against item 3 first.
+
+**Next.** On his word: merge, then the design of item 1, or stage 4 (beams).

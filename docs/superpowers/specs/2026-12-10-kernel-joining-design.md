@@ -1,7 +1,7 @@
 # Step time: kernel joining (short design)
 
 Date 2026-12-10. Status: APPROVED by Denis ("yes", 2026-12-10), after his "yes" to approach A with a measure-only look at the
-wake sum (B) and the table read (C).
+wake sum (B) and the table read (C). Built on the branch `kernel-joining`: see "Results".
 
 ## Intent
 
@@ -71,6 +71,11 @@ lever that does not make the S1 median faster by more than its spread is not kep
   group; Jacobian 1e-4 relative; eigenvalues 1e-3 absolute; trim angles 1e-5 rad; settle count
   15 steps; values near zero 1e-3 absolute. A lever outside the band stops and goes to Denis; no
   row is made wider.
+- The settle count row, re-worded by Denis on 2026-12-10 ("accept, re-word the row", after task
+  1): a march that stops at another local dip of its settle measure, so that its step count
+  moves by more than 15 steps, is allowed when the Jacobian and the trim that it gives stay in
+  their band. Example: reference_boat `sim/warp/jacobian/steps` 5064 -> 5042, one march 125 ->
+  108 steps. The same text is in 19.40 item 3.
 - The twin bands (Warp against the reference engine) and the record tests do not change.
 - `RESIDUAL_BAND` (1e-5) and the rebuild rule of D-a: the residual of the solve must stay in the
   band as today (the crossing march of `test_cut_twin.py`: worst 6e-6, rebuilds at 10 12 13 27 28
@@ -104,3 +109,82 @@ lever that does not make the S1 median faster by more than its spread is not kep
 - A change of the wake sum (B is a measurement only).
 - A graded a axis of the wave table.
 - The 99th percentile and low speeds as gates.
+
+## Results (2026-12-10, branch `kernel-joining`)
+
+The record: `docs/validation/step_time.md` (section "Kernel joining") and `step_time.json` (key
+`kernel_joining`). Design entry: 19.41 of the simulator design.
+
+- **The gate holds.** S1 (the MiniPOC craft file, 6 m/s, `"wave"`, `lift="factors"`, 0.15 m):
+  3.438, 3.436 and 3.443 ms in three runs on the final tree, interleaved with the base df1b94c
+  (4.264, 4.273 and 4.282 ms). The gate is 4 ms; 19.40 gave 4.274 ms. Boat 1.300 to 1.305 -> 0.911 to 0.915 ms, kitefoil
+  1.290 to 1.294 -> 0.979 to 0.981 ms (limit +5 %).
+- **S1 by task.** Base 4.261 (task 1 A/B); task 1 3.840; task 2 3.525; task 3 3.436 ms.
+- **Kept.** A1, the solve in one kernel: 53 -> 1 launches, 147 -> 95 a step, the solve 522 ->
+  102 us, S1 -0.42 ms. It changes the order of the sums of the solve (the only lever that
+  changes bits). A3 became a better read, not a join (task 2, ruled by the controller): the ten
+  totals in blocks of 32, then one warp a point with a shared tile, 353 -> 39 us, S1 -0.32 ms,
+  same bits. C1, the table read with one 16 B load of four values and b innermost: `wave_pairs`
+  228 -> 138 us, S1 -0.09 ms, same bits. A2 was not built (A1 was kept).
+- **Not built.** The joins of A3: each of the 6 chains is about 0.7 us a launch removed, about 6
+  us in total, under the spread (14 to 23 us). B1 is a measurement only (next item).
+- **B1, the wake sum (task 4, no code change).** `wake_chunks` is 1.95 ms of the S1 step. About
+  33 G segment evaluations a second; 53 registers, 67 % occupancy; about 8 % of the FP32 peak
+  and 10 % of the SFU peak; about 13 us of DRAM traffic a step. So it is not bound by memory
+  or occupancy; the likely limit is the instructions of the IEEE divisions and square roots (an
+  inference: `ncu` needs root). The host window between two graphs: S1 593 us, boat 266 us,
+  kitefoil 218 us; about 0.24 ms of the S1 window does not feed the next step. `wave_pairs`
+  with blocks of 128 or a register cap of 128 is slower: rejected.
+- **The premise of the design was wrong.** The design put 633 us of "gaps between kernels" in
+  the step and planned joins to remove them. The step is one captured graph of 99 nodes. About
+  580 to 594 us of the 633 us is the time between two graphs: the host Python of the end of one
+  step and the start of the next runs while the GPU waits. Inside the graph the gaps are about
+  31 us. So joins cannot gain much here. The gain of this work came from coalesced reads and
+  from more threads at work (A1, the totals, C1), not from fewer launches. After this work the
+  gaps of the graph span are still about 630 us a step (nsys, final tree).
+- **Accuracy.** Only A1 changes results. Circulation 4.0e-07 of its largest value at most
+  against the old solve; the residual stays in `RESIDUAL_BAND`; the rebuild steps of the
+  crossing marches do not change ([10, 12, 13], [10, 12, 13, 27, 28, 32], [11, 13]). The twin
+  bands did not change.
+- **The baseline.** One ruled change (route (a): one `record.py --change sim/warp` run, written
+  by `tests/baseline/changes/apply_change.py` with the prefixes of the change of stage 5, so that
+  the digests cover the prefixes of the earlier sections; section of 2026-12-10 in
+  `tests/baseline/rulings.md`, with a digest of each craft; guard 116 passed): 1156 keys below
+  `sim/warp` of 6 crafts; outside `sim/warp` 0 changed, 0 new, 0 gone. Each row of 19.40 item
+  3, the largest change (margin = change / band): loads and flow 7.8e-05 of its group (0.78);
+  Jacobian and linear model 6.2e-05 relative (0.62); eigenvalues 7.9e-04 1/s (0.79); trim
+  angles 5.3e-08 rad (0.01); values near zero 5.0e-04 N (0.50). Settle counts: trims -1 to +1
+  steps; Jacobians -22 to +2 steps in total, one march of reference_boat 125 -> 108 steps (the
+  re-worded row, above). The Jacobian spread (no row) changes by 0.109 (0.78 of its largest
+  value). `NONE_DIGESTS` of `tests/solver/device/test_image_twin.py` gets the digests of the
+  new sum order with the same ruling.
+- **The minors of the task 3 review** (e66a931, same bits): `device_table` refuses a device
+  that is not CUDA; `DeviceTable` checks its layout (vec4 and fp32, one entry a node, contiguous,
+  a 16 B start); the slab goes straight into the two host arrays (one to two slabs of 16 MB on
+  the host, not about three).
+- **Cold build.** With an empty Warp kernel cache the S1 build compiles 14 modules in 4.24 s
+  (base: 12 modules, 2.78 s). The new variants: `_surface_kernels` and `_velocity_kernels` with
+  blocks of 32 (0.82 s and 0.41 s), `_solve_kernels` with blocks of 1024 (0.43 s; base 0.09 s).
+
+**Decisions for Denis.**
+
+1. **The next step-time design.** Two parts, both with the same bits:
+   - the host work that does not feed the next step (`flap_section`, `drag_lines`, `Outputs`,
+     the lines and copies of `finish`) runs while the GPU runs: about -0.24 ms on S1 (3.44 ->
+     about 3.20 ms; estimate from the task 4 marks), about -0.05 ms on the boat and the
+     kitefoil;
+   - the wake-sum levers L1 (blocks of 128, -0.046 ms measured), L2 (one record for each
+     segment) and L4 (the real and the image sums in one launch): about -0.3 to -0.5 ms
+     together (estimate).
+   Note: when the graph gets more than about 1.2 ms faster, the host work that already
+   overlaps the graph (1.57 ms) sets the step time.
+2. **`ncu` as root.** The counters of `wake_chunks` and `wave_pairs` need root on this machine
+   (`RmProfilingAdminOnly 1`). The command is in `~/claude-scratch/2026-12-10/kernel-joining/
+   task4/report.md`. It replaces the bound by hand of B1 with measured counters.
+3. **Fast math in the wake sum (L6).** -0.40 ms on S1 (measured), but NOT the same bits: 1152
+   of 2026 key arrays differ. It needs a band check (19.40 item 3) before it can be kept.
+4. **The S1 row of the free-surface record** (`docs/validation/free_surface.json`, 4.279 ms) is
+   stale until its S1 part is run again. Its test (`test_s1_wave_step_time_gate`, a strict
+   expected failure) reads the stored record, so it stays an expected failure until then. A new
+   run of S1 there will pass the gate and make the strict expected failure fail: the ruling text
+   `S1_RULING` and the mark must change in the same commit.
