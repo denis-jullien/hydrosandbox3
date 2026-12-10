@@ -40,7 +40,7 @@ from hydrosandbox.solver.device._surface_kernels import (
     table_read,
     vec5,
 )
-from hydrosandbox.solver.device.surface import wave_arrays
+from hydrosandbox.solver.device.surface import DeviceTable, device_table, wave_arrays
 from hydrosandbox.solver.reference import waves
 
 from .cases import craft
@@ -154,3 +154,30 @@ def test_the_read_of_the_full_table_gives_the_bytes_of_the_flat_read(gpu):
     if not path.is_file():
         pytest.skip(f"no full wave table in the cache ({path.name})")
     _same_bytes(wave_table.load(path), runtime.start(None))
+
+
+def test_a_device_that_is_not_cuda_is_refused():
+    with pytest.raises(ValueError, match="not a CUDA device"):
+        device_table(wave_table.load(wave_table.DEFAULT_FILE), "cpu")
+
+
+@pytest.mark.gpu
+def test_a_device_table_with_another_layout_is_refused(gpu):
+    device = runtime.start(None)
+    quad = wp.zeros(8, dtype=wp.vec4, device=device)
+    last = wp.zeros(8, dtype=wp.float32, device=device)
+    DeviceTable(quad=quad, last=last)  # the layout of `device_table`
+    flat = wp.zeros(8 * 4 + 1, dtype=wp.float32, device=device)
+    assert flat.ptr is not None
+    shifted = wp.array(ptr=flat.ptr + 4, dtype=wp.vec4, shape=(8,), device=device)
+    wide = wp.zeros((8, 2), dtype=wp.vec4, device=device)
+    bad = {
+        "must be vec4": (wp.zeros(8, dtype=wp.vec3, device=device), last),
+        "and last fp32": (quad, wp.zeros(8, dtype=wp.float64, device=device)),
+        "one entry a node": (quad, wp.zeros(7, dtype=wp.float32, device=device)),
+        "contiguous": (wide[:, 0], last),
+        "multiple of 16 B": (shifted, last),
+    }
+    for text, (q, f) in bad.items():
+        with pytest.raises(ValueError, match=text):
+            DeviceTable(quad=q, last=f)

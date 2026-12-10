@@ -942,7 +942,7 @@ def table_outside(grid: wp.array(dtype=wp.float32), a: float, b: float, z: float
 
 # The first four functions of the table node `node`: one 16 B load on CUDA (a read of
 # `quad[node]` in Warp 1.19 gives four 4 B loads, as `wp.vec4` has the alignment of a float).
-# `quad` is contiguous and its start is a multiple of 16 B (`surface.device_table` checks it).
+# `quad` is contiguous and its start is a multiple of 16 B (`surface.DeviceTable` checks it).
 # The values are the same as those of `quad[node]`. A plain load, not `__ldg`: in the S1 case
 # the read-only path made `wave_pairs` 15 us slower (kernel joining task 3).
 @wp.func_native("""

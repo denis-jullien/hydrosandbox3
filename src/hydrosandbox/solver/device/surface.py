@@ -516,40 +516,63 @@ class DeviceTable:
     the fifth.
     The start of `quad` is a multiple of 16 B, so that `_surface_kernels.quad_at` reads a node
     with one 16 B load. The same fp32 values as the file; 20 B a node (626 MB for the full
-    table)."""
+    table). `__post_init__` refuses arrays that break this layout (`ValueError`): the native
+    load of `quad_at` reads the memory of `quad` with no check of its own."""
 
     quad: wp.array
     last: wp.array
+
+    def __post_init__(self) -> None:
+        quad, last = self.quad, self.last
+        if quad.dtype != wp.vec4 or last.dtype != wp.float32:
+            raise ValueError(f"DeviceTable: quad must be vec4 and last fp32, not {quad.dtype} "
+                             f"and {last.dtype}")
+        if quad.ndim != 1 or last.ndim != 1 or quad.shape[0] != last.shape[0]:
+            raise ValueError(f"DeviceTable: quad and last must be 1-D with one entry a node, not "
+                             f"{quad.shape} and {last.shape}")
+        if not (quad.is_contiguous and last.is_contiguous):
+            raise ValueError("DeviceTable: quad and last must be contiguous")
+        if quad.ptr is None or quad.ptr % 16 != 0:
+            raise ValueError("DeviceTable: the start of quad must be a multiple of 16 B")
 
 
 def device_table(table: WaveTable, device: Any) -> DeviceTable:
     """The values of `table` on `device` (`DeviceTable`). Made one time for each table key and
     device while an engine holds it: a second engine with a table of the same key gets the same
-    arrays (the full table is 626 MB). The copy goes in slabs of a nodes of at most
-    `_UPLOAD_BYTES` (the host has one slab in the device layout at a time, not a copy of the
-    whole table)."""
+    arrays (the full table is 626 MB). A device that is not a CUDA device gives `ValueError`
+    (`_surface_kernels.quad_at` is a native 16 B load; its CPU branch is not used).
+
+    The copy goes in slabs of a nodes of at most `_UPLOAD_BYTES` (16 MB). Each slab is made one
+    time in the device layout, directly as the two host arrays of `quad` and `last` (16 B and
+    4 B a node); the Warp host arrays use the same memory (`copy=False`). So the host has one
+    slab at a time, and for a short time two (about 32 MB), in addition to `table.values`."""
+    if not wp.get_device(device).is_cuda:
+        raise ValueError(f"device_table: the device {device!r} is not a CUDA device (the table "
+                         "read of the wave part is a native 16 B load)")
     name = (table.key, str(wp.get_device(device)))
     found = _TABLES.tables.get(name)
     if found is None:
         values = table.values
         functions, count_a, count_b, count_z = values.shape
+        assert functions == 5, functions  # f0..f3 in quad, f4 in last (wave_table.FUNCTIONS)
         plane = count_b * count_z
         found = DeviceTable(quad=wp.zeros(count_a * plane, dtype=wp.vec4, device=device),
                             last=wp.zeros(count_a * plane, dtype=wp.float32, device=device))
-        if found.quad.ptr is None or found.quad.ptr % 16 != 0:
-            raise RuntimeError("device_table: the start of the vec4 array is not a multiple of "
-                               "16 B")
         step = max(1, _UPLOAD_BYTES // (4 * functions * plane))
         for start in range(0, count_a, step):
             stop = min(count_a, start + step)
-            # (function, a, b, z') of the file -> (a, z', b, function).
-            slab = np.transpose(values[:, start:stop], (1, 3, 2, 0)).reshape(-1, functions)
-            quad = np.ascontiguousarray(slab[:, :4], dtype=np.float32)
-            last = np.ascontiguousarray(slab[:, 4], dtype=np.float32)
-            wp.copy(found.quad, wp.array(quad, dtype=wp.vec4, device="cpu"),
-                    dest_offset=start * plane, count=len(quad))
-            wp.copy(found.last, wp.array(last, dtype=wp.float32, device="cpu"),
-                    dest_offset=start * plane, count=len(last))
+            # (function, a, b, z') of the file -> (a, z', b, function), split into f0..f3 and f4.
+            quad = np.ascontiguousarray(
+                np.transpose(values[:4, start:stop], (1, 3, 2, 0)), dtype=np.float32)
+            last = np.ascontiguousarray(
+                np.transpose(values[4, start:stop], (0, 2, 1)), dtype=np.float32)
+            count = (stop - start) * plane
+            wp.copy(found.quad, wp.array(quad.reshape(count, 4), dtype=wp.vec4, device="cpu",
+                                         copy=False),
+                    dest_offset=start * plane, count=count)
+            wp.copy(found.last, wp.array(last.reshape(count), dtype=wp.float32, device="cpu",
+                                         copy=False),
+                    dest_offset=start * plane, count=count)
         _TABLES.tables[name] = found
     return found
 
