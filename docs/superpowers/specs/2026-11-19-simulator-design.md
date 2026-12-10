@@ -8190,7 +8190,7 @@ closes the list of 19.39. The branch is not merged: it merges only on his word.
 
 | Item of 19.39 | Decision | Outcome |
 |---|---|---|
-| 1 W5 below `Fn_c` 2.2 | Widen the project table (option c) | Built: `U_LOW_MS` 3.0 -> 2.0 m/s and the a density 24 -> 48 (D-b); full table 626 MB, key df5ad1921a02. W5 at `Fn_c` 1.6 is now inside the table and MISSES its band (+1.30 %, below); the strict expected failure stays with its new cause |
+| 1 W5 below `Fn_c` 2.2 | Widen the project table (option c) | Built: `U_LOW_MS` 3.0 -> 2.0 m/s and the a density 24 -> 48 (D-b); full table 626 MB, key df5ad1921a02. W5 at `Fn_c` 1.6 is now inside the table and MISSES its band (+1.30 %, below); the strict expected failure stays with its new ruling text (cause not measured) |
 | 2 W3 wording | The total free-surface drag against `wu1953` D2 + D3 + D4 | Built: the record states the total ratio first, KJ/D4 as a second line; free-surface design W3 text amended. Total ratio 0.977, 0.980, 0.973 at `Fn_c` 1.6, 3.2, 6.4 (record, no band) |
 | 3, 7, 8, 10, 15 | Stated limits | Accepted. Item 8 on the new table: see W2 below |
 | 4 dry set changes in a march | Rebuild the preconditioner on a dry-set change | Replaced in the build by D-a (rebuild on a missed band). Crossing worst 3.5e-6 (was 1.0e-1) |
