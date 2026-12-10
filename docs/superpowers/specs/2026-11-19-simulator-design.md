@@ -8415,17 +8415,19 @@ Jacobian (3.2e-05) and trim (1.8e-08 rad) stay in their band.
 **The baseline change.** One ruled change (route (a); `tests/baseline/rulings.md`, the second
 section of 2026-12-10, "kernel joining", a digest per craft; written with the prefixes of the
 change of stage 5, so that the digests cover the prefixes of the earlier sections): 1156 keys
-below `sim/warp` of 6 crafts, 0 outside it. The largest change of each row of 19.40 item 3 (margin = change / band):
-loads and flow 7.8e-05 (0.78), Jacobian and linear model 6.2e-05 (0.62), eigenvalues 7.9e-04
-1/s (0.79), trim angles 5.3e-08 rad (0.01), values near zero 5.0e-04 N (0.50); trims -1 to +1
-steps; Jacobians -22 to +2 steps (the re-worded row). The Jacobian spread (no row) changes by
-0.109. `NONE_DIGESTS` of `tests/solver/device/test_image_twin.py` is written again with the same
+below `sim/warp` of 6 crafts, 0 outside it. The largest change of each row of 19.40 item 3
+(margin = change / band): loads and flow 7.8e-05 (0.78); the Jacobian row (`jacobian/matrix`,
+`linear/a`, `linear/b`) 6.2e-05 relative to the largest entry of the matrix (0.62); eigenvalues
+7.9e-04 1/s (0.79); trim angles 5.3e-08 rad (0.01); values near zero 5.0e-04 N (0.50); trims -1
+to +1 steps; Jacobians -22 to +2 steps (the re-worded row). No row: the Jacobian spread changes
+by 0.109, and `trim/conditioning` (7 keys, a solver diagnostic) by 1.2e-05 relative. `NONE_DIGESTS` of `tests/solver/device/test_image_twin.py` is written again with the same
 ruling (it failed since 8bea0fe).
 
-**The free-surface record.** Its S1 row (`docs/validation/free_surface.json`, 4.279 ms) is
-stale until its S1 part runs again. `test_s1_wave_step_time_gate` (a strict expected failure)
-reads that record, so it stays an expected failure until then; the next run of S1 there passes
-the gate, and that run must change `S1_RULING` and the mark.
+**The free-surface record.** Its S1 part was run again on this branch (commit dfabfb6, src of
+e66a931): "wave factors" 3.423 ms (19.40: 4.279), "none factors" 1.940, "image factors" 3.179,
+"wave coupled" 3.672. `S1_RULING` now says that S1 passes after kernel joining and that S2 was
+not run again (it keeps its status of 2026-12-09). The strict expected failure of
+`test_s1_wave_step_time_gate` is removed: the test passes.
 
 **Waits for Denis.**
 
@@ -8434,7 +8436,8 @@ the gate, and that run must change `S1_RULING` and the mark.
    same bits (about -0.3 to -0.5 ms, estimate; L1 measured -0.046 ms).
 2. `ncu` as root, for the counters of `wake_chunks` and `wave_pairs` (command in
    `~/claude-scratch/2026-12-10/kernel-joining/task4/report.md`).
-3. Fast math in the wake sum: -0.40 ms on S1, but not the same bits (1152 of 2026 key arrays
-   differ): it needs a band check against item 3 first.
+3. Fast math in the wake sum: -0.40 ms on S1 (one nsys run each, no A/B, no spread; a
+   reciprocal form was not measured), but not the same bits (1152 of 2026 key arrays differ):
+   it needs an A/B and a band check against item 3 first.
 
 **Next.** On his word: merge, then the design of item 1, or stage 4 (beams).

@@ -1578,7 +1578,12 @@
      1.139
     ],
     "same_bits": false,
-    "outcome": "kept"
+    "outcome": "kept",
+    "solve_kernel_sum_us": [
+     522.0,
+     102.1
+    ],
+    "solve_kernel_sum_note": "task 1 trace; the final-tree trace gives 103.6"
    },
    {
     "lever": "A2 coalesced products",
@@ -1727,7 +1732,7 @@
     {
      "lever": "L1 blocks of 128",
      "estimate_ms": -0.046,
-     "measured": true,
+     "measured": "interleaved A/B, 3 pairs, spread 0.017 ms",
      "same_bits": true
     },
     {
@@ -1757,11 +1762,11 @@
      "same_bits": false
     },
     {
-     "lever": "L6 fast math or reciprocal",
+     "lever": "L6 fast math",
      "estimate_ms": -0.4,
-     "measured": true,
+     "measured": "one nsys run each (base and fast math), no A/B, no spread",
      "same_bits": false,
-     "note": "1152 of 2026 key arrays differ; band not checked"
+     "note": "1152 of 2026 key arrays differ; band not checked; a reciprocal form was not measured"
     },
     {
      "lever": "L7 register cap 40",
@@ -1841,15 +1846,17 @@
      "keys": 1043,
      "largest": 7.83e-05,
      "key": "user_boat sim/warp/advance/step5/joint_load/pitch/total_nm",
-     "band": 0.0001
+     "band": 0.0001,
+     "mapping": "default row: each key that no other row takes (part and joint loads, the advance states, trim speeds, nu, buoyancy and the other states); each is in band on its own key: at most 9.8e-05 of its own largest value, or at most 2.0e-05 absolute; largest absolute change 6.7e-04 N"
     },
     {
-     "row": "Jacobian and linear model",
+     "row": "Jacobian and linear model (jacobian/matrix, linear/a, linear/b)",
      "keys": 12,
      "largest": 6.17e-05,
      "key": "reference_boat sim/warp/linear/a",
      "band": 0.0001,
-     "matrix": 3.24e-05
+     "matrix": 3.24e-05,
+     "relative_to": "the largest entry of each matrix"
     },
     {
      "row": "eigenvalues (sorted, abs)",
@@ -1899,13 +1906,37 @@
      "keys": 4,
      "largest_abs": 0.109,
      "relative_to_own_max": 0.78
+    },
+    {
+     "row": "no row: trim/conditioning (solver diagnostic)",
+     "keys": 7,
+     "largest_relative": 1.16e-05,
+     "note": "counted in loads and flow by t5/band.py; no row of 19.40 item 3 names it, as for jacobian/spread"
     }
    ],
    "none_digests": {
     "None": "d6847f8300813470",
     "0.0": "1377c3ccf2cb970e"
    },
-   "guard": "116 passed"
+   "guard": "116 passed",
+   "mapping": "t5/band.py: steps -> settle rows; eigenvalues; jacobian/matrix, linear/a, linear/b -> Jacobian row; jacobian/spread -> no row; trim residual rows -> near zero; trim angles, pitch and the commands of angle things -> trim angles; any other key -> loads and flow"
+  },
+  "free_surface_s1": {
+   "commit": "dfabfb6",
+   "src": "e66a931",
+   "median_ms": {
+    "wave factors": 3.423,
+    "none factors": 1.94,
+    "image factors": 3.179,
+    "wave coupled": 3.672
+   },
+   "before_ms": {
+    "wave factors": 4.279,
+    "none factors": 2.538,
+    "image factors": 3.937,
+    "wave coupled": 5.367
+   },
+   "note": "S1_RULING changed; strict xfail of test_s1_wave_step_time_gate removed"
   }
  }
 }

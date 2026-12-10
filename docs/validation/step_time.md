@@ -343,7 +343,7 @@ gains more than its spread.
 
 | Lever | Task, commit | S1 before -> after (ms) | Gain | Spread | Boat, kitefoil (ms) | Bits | Outcome |
 |---|---|---|---|---|---|---|---|
-| A1: the Bi-CGSTAB solve in one kernel (`solve_block`, one block of 1024 threads; 53 -> 1 launches, 147 -> 95 a step); solve 522 -> 102 us | 1, 8bea0fe + 462874c | 4.261 -> 3.840 | -0.421 | 0.018 | 1.304 -> 1.070, 1.297 -> 1.139 | changes the order of the sums (circulation 4.0e-07 of its largest value) | kept |
+| A1: the Bi-CGSTAB solve in one kernel (`solve_block`, one block of 1024 threads; 53 -> 1 launches, 147 -> 95 a step); solve kernel sum 522 -> 102 us (task 1 trace) | 1, 8bea0fe + 462874c | 4.261 -> 3.840 | -0.421 | 0.018 | 1.304 -> 1.070, 1.297 -> 1.139 | changes the order of the sums (circulation 4.0e-07 of its largest value) | kept |
 | A2: coalesced matrix products | - | - | - | - | - | - | not built (A1 kept) |
 | 2a: the ten totals (`induced_total`, `image_total`) in blocks of 32; 353 -> 96 us | 2, 33b8598 | 3.843 -> 3.584 | -0.259 | 0.023 | 1.065 -> 0.934, 1.138 -> 1.000 | same | kept |
 | 2b: a total reads the 128 partial sums of a point with one warp into a shared tile, adds in the same order; 96 -> 39 us | 2, 76a005c | 3.581 -> 3.525 | -0.056 | 0.014 | 0.934 -> 0.910, 1.000 -> 0.978 | same | kept |
@@ -377,10 +377,10 @@ measured apart.
 The report: `~/claude-scratch/2026-12-10/kernel-joining/task4/report.md`.
 
 - **The wake sum (`wake_chunks`, 1.95 ms of the S1 step).** One thread for each (chunk, point),
-  22834 segments, of which 17059 are live in S1 at 6 m/s. About 33 G segment evaluations a second, linear in the live
-  segments times the points. 53 registers, no spill, 67 % occupancy; a register cap of 40 (100
-  % occupancy) gives -16 us (noise). A bound by hand: about 8 % of the FP32 peak, about 10 % of
-  the SFU peak, about 13 us of DRAM traffic a step. So it is not bound by memory or occupancy.
+  22834 segments, of which 17059 are live in S1 at 6 m/s. About 33 G segment evaluations a
+  second, linear in the live segments times the points. 53 registers, no spill, 67 % occupancy; a register cap of 40 (100
+  % occupancy) gives -16 us (noise). A bound by hand (an estimate, with assumed peaks): about 8 %
+  of the FP32 peak, about 10 % of the SFU peak, about 13 us of DRAM traffic a step. So it is not bound by memory or occupancy.
   The likely limit is the count of instructions of the IEEE divisions and square roots (fast
   math is 18.5 % faster): this is an inference, because `ncu` needs root on this machine
   (`RmProfilingAdminOnly 1`); the root command is in the task 4 report.
@@ -393,7 +393,7 @@ The report: `~/claude-scratch/2026-12-10/kernel-joining/task4/report.md`.
 | L3: shared tiles | 0 to -5 % | yes |
 | L4: the real and the image sums in one launch | -60 to -70 us (estimate) | yes |
 | L5: more chunks for small sums | about -70 us | no |
-| L6: fast math or a reciprocal | -0.40 ms (measured: -361 us in the kernel; 1152 of 2026 key arrays differ) | no (band not checked) |
+| L6: fast math (a reciprocal form was not measured) | -0.40 ms (one nsys run each, no A/B, no spread: -361 us in the kernel; 1152 of 2026 key arrays differ) | no (band not checked) |
 | L7: register cap 40 | noise | yes |
 | L1 + L2 + L4 | -0.3 to -0.5 ms (estimate) | yes |
 
@@ -424,7 +424,7 @@ step, the part and the scalar name set to "any"; the rule of 2026-12-07).
 | Row of 19.40 item 3 | Keys | Largest change | Key | Band | Margin |
 |---|---|---|---|---|---|
 | Loads and flow | 1043 | 7.8e-05 of its group | user_boat `sim/warp/advance/step5/joint_load/pitch/total_nm` | 1e-4 | 0.78 |
-| Jacobian and linear model (`jacobian/matrix`, `linear/a`, `linear/b`) | 12 | 6.2e-05 relative (matrix 3.2e-05) | reference_boat `sim/warp/linear/a` | 1e-4 | 0.62 |
+| Jacobian and linear model (`jacobian/matrix`, `linear/a`, `linear/b`; relative to the largest entry of each matrix) | 12 | 6.2e-05 relative (matrix 3.2e-05) | reference_boat `sim/warp/linear/a` | 1e-4 | 0.62 |
 | Eigenvalues (sorted) | 4 | 7.9e-04 1/s | saved_minipoc `sim/warp/linear/eigenvalues` | 1e-3 | 0.79 |
 | Trim angles | 41 | 5.3e-08 rad | file_minipoc_gomboc `sim/warp/trim/straight_wake/command/rake_port` | 1e-5 | 0.01 |
 | Values near zero (trim residual rows) | 42 | 5.0e-04 N | user_boat `sim/warp/trim/row/force_z` | 1e-3 | 0.50 |
@@ -432,8 +432,20 @@ step, the part and the scalar name set to "any"; the rule of 2026-12-07).
 | Settle count, Jacobians | 4 | -22 to +2 steps in total; one march -17 | reference_boat `sim/warp/jacobian/steps` 5064 -> 5042 | re-worded row | in (see below) |
 | No row: the Jacobian spread | 4 | 0.109 (0.78 of its largest value) | saved_minipoc `sim/warp/jacobian/spread` | - | - |
 
-- No key of the "loads and flow" row needed the near-zero row: each one is inside 1e-4 of its
-  group.
+- **How the keys map to the rows.** `t5/band.py` puts the steps keys in the settle rows, the
+  eigenvalues, `jacobian/matrix`, `linear/a` and `linear/b`, `jacobian/spread`, the trim
+  residual rows and the trim angles (angles, pitch, the commands of angle things) in their rows.
+  Each other key goes to "loads and flow" by default: the part loads and joint loads, and also
+  the advance states (flight, attitude, position, acceleration, rates, added mass), the trim
+  speeds, `nu`, the buoyancy and the other states. Each key of that row is in band on its own:
+  at most 9.8e-05 of its own largest value, or (a value near zero) at most 2.0e-05 absolute;
+  the largest absolute change of the row is 6.7e-04 N. So no key needed the near-zero row of
+  1e-3.
+- **No row: `trim/conditioning`** (7 keys: `sim/warp/trim/conditioning` of the six crafts and
+  `sim/warp/viscous/trim/conditioning` of saved_minipoc) is a solver diagnostic (the conditioning
+  of the trim correction), not a physical value. It changes by 1.2e-05 of its own value at most.
+  No row of 19.40 item 3 names it, as for the Jacobian spread. `band.py` counted it in "loads and
+  flow".
 - **The settle count.** One Jacobian march of reference_boat stops at 108 steps, not 125. Its
   settle measure (the largest change of the window mean over the six rows, over its tolerance)
   has a local dip at step 108: 1.040 on the base, 0.941 on A1, so the march stops there. The
@@ -464,11 +476,14 @@ step, the part and the scalar name set to "any"; the rule of 2026-12-07).
 
 ### The free-surface record
 
-The S1 row of `docs/validation/free_surface.json` (4.279 ms, stage 5) is stale until its S1 part
-runs again. `tests/validation/test_free_surface_record.py::test_s1_wave_step_time_gate` is a
-strict expected failure that reads that stored record, so it stays an expected failure until
-then. A new run of S1 there passes the gate and makes the strict expected failure fail: that run
-must change `S1_RULING` and the mark in the same commit.
+The S1 part of `docs/validation/free_surface.json` was run again on this branch (commit dfabfb6,
+a clean tree with the src of e66a931; `validate_free_surface.py --parts s1 --store ...`, the full
+table; the page by `--page`). Medians (one run each, ms): "wave factors" 3.423 (stage 5: 4.279),
+"none factors" 1.940 (2.538), "image factors" 3.179 (3.937), "wave coupled" 3.672 (5.367).
+`S1_RULING` now says that S1 passes the 4 ms gate after kernel joining and that S2 was not run
+again (it keeps its status of 2026-12-09). The strict expected failure of
+`tests/validation/test_free_surface_record.py::test_s1_wave_step_time_gate` is removed: the test
+passes.
 
 ### Scripts (`~/claude-scratch/2026-12-10/kernel-joining/`)
 
