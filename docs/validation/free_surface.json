@@ -3258,7 +3258,7 @@
     "steps 286 to 314: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
    ],
-   "largest": 7.44986664358e-07,
+   "largest": 4.30138896945e-07,
    "not_finite": 0,
    "steps": 401
   },
@@ -3273,24 +3273,24 @@
     "steps 373 to 400: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
    ],
-   "largest": 6.97752739143e-07,
+   "largest": 3.34791565137e-07,
    "not_finite": 0,
    "steps": 401
   },
-  "trim_pitch_deg": -2.86725455974,
+  "trim_pitch_deg": -2.8672530387,
   "version": {
    "changed": [],
-   "commit": "818b5bb",
-   "date": "2026-12-09 23:57",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12685 MiB",
+   "commit": "7cdc640",
+   "date": "2026-12-10 22:05",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12657 MiB",
    "load_average": [
-    0.6357421875,
-    3.0654296875,
-    11.5400390625
+    0.68603515625,
+    0.513671875,
+    0.56201171875
    ],
    "new": []
   },
-  "wall_s": 5.74353856198
+  "wall_s": 7.45018768898
  },
  "w2": {
   "band": 0.001,

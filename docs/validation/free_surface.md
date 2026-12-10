@@ -15,7 +15,7 @@ Run: commit dfabfb6, changed 0 tracked file(s), 2026-12-10 21:49, load 0.206, 43
 | wave coupled | 3.672 | dfabfb6 | tracked files as the commit; src/ as the commit | 0.921 |
 | wave factors | 3.423 | dfabfb6 | tracked files as the commit; src/ as the commit | 0.906 |
 
-Gate: 4.0 ms on "wave factors". Kernel joining (design 19.41, 2026-12-10): S1 passes the 4 ms gate on 'wave + factors' (the target that the owner ruling of 2026-12-09 'Recover time, keep results' set for the work after stage 5; the wave part stays as built). S2 is not run again here: it keeps its status of the record of 2026-12-09 (that ruling recorded S1/S2 as MISSED).
+Gate: 4.0 ms on "wave factors". Kernel joining (design 19.41, 2026-12-10): S1 passes the 4 ms gate on 'wave + factors' (the target that the owner ruling of 2026-12-09 'Recover time, keep results' set for the work after stage 5; the wave part stays as built). S2 is run again on the one-kernel Bi-CGSTAB solve (kernel joining, A1): its band is not changed.
 
 ## W2: the wave table against the direct kernel (table check, no run here)
 
@@ -277,12 +277,12 @@ Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 28
 
 ## S2: Warp solve residual in heave and roll (record, residual line 1e-5)
 
-Run: commit 818b5bb, changed 0 tracked file(s), 2026-12-09 23:57, load 0.636, 5.744 s.
+Run: commit 7cdc640, changed 0 tracked file(s), 2026-12-10 22:05, load 0.686, 7.45 s.
 
 | march | steps | largest residual | steps above 1e-5 | iterations |
 |---|---|---|---|---|
-| heave | 401 | 7.45e-07 | 0 | 5 |
-| roll | 401 | 6.98e-07 | 0 | 5 |
+| heave | 401 | 4.3e-07 | 0 | 5 |
+| roll | 401 | 3.35e-07 | 0 | 5 |
 
 ## B1 to B3: trims, roll pole, height derivative (record)
 
