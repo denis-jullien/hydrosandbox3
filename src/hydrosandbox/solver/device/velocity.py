@@ -138,7 +138,8 @@ def launch_induced(points: wp.array, point_part: wp.array, point_core: wp.array,
     `active_index` (P,) int32 and `active_count` (1,) int32, or None and None: the list of the
     points to sum (the active free nodes of design 19.31, lever K3 of design
     2026-12-07-step-time): the points `active_index[0]` to `active_index[active_count[0] - 1]`.
-    The launch sizes stay those of P points; the threads past the count stop. The value of `out`
+    The launch sizes do not read the count: the sum has those of P points, and the total
+    `min(P, TOTAL_BLOCKS)` blocks; the threads past the count stop. The value of `out`
     at a point that is not in the list is not written. At a point of the list the sum has the
     bits of the sum with no list (each point; the kernels then get NULL arrays).
 
