@@ -76,11 +76,12 @@ W5_RULING = ("Stage 5 decisions task 4 (controller ruling; the band and the pitc
              "linearly with the pitch: +0.46 % at 1.5 deg, +1.30 % at 3, +2.98 % at 6 (record "
              "rows), and in a probe -0.22 % at 0.25 deg, -0.09 % at 0.5, +0.19 % at 1.0 "
              "(about 0.0049 per deg; the line gives 0.882, -0.36 %, at 0 deg). At Fn_c 3.2 and "
-             "6.4 the pitch changes C_Zr by 0.24 % and 0.003 % only. walree1999 does not give "
-             "the incidence of Table 5.2 and W5_PITCH_DEG (3 deg) has no source; in its linear "
-             "theory the ratio does not depend on the incidence, so the slope comes from the "
-             "depths of the pitched pose about h = 1 c. Before: outside the table, +3.32 % with "
-             "the P4 clamp (task 12). The owner decides the incidence of the check.")
+             "6.4 the pitch changes C_Zr by 0.24 % and 0.003 % only. The cause of this "
+             "sensitivity is not measured (one guess: the depths of the pitched pose about "
+             "h = 1 c; another: the wake laid along the pitched pose). walree1999 does not give "
+             "the incidence of Table 5.2 and W5_PITCH_DEG (3 deg) has no source. Before: "
+             "outside the table, +3.32 % with the P4 clamp (task 12). The owner decides the "
+             "incidence of the check.")
 M1_RULING = ("Task 12 fix round 1 (controller ruling): M1 AR 4 at 15 fps misses the 3 % band "
              "(1.09 c: 0.8920 against 0.9237, -3.43 %; 2.09 c: 0.9658 against 0.9989, -3.32 %). "
              "The tank no. 2 is 6.0 ft deep: sqrt(g h) = 13.9 fps, so the depth Froude number "

@@ -8268,10 +8268,10 @@ a step with no source. Commit 16a8b83.
   incidence of the pose: at this `Fn_c` C_Zr grows linearly with the pitch, about 0.0049 per
   deg: -0.22 % at 0.25 deg, -0.09 % at 0.5, +0.19 % at 1.0, +0.46 % at 1.5, +1.30 % at 3,
   +2.98 % at 6; the line gives -0.36 % at 0 deg. At `Fn_c` 3.2 and 6.4 the pitch changes C_Zr
-  by 0.24 % and 0.003 %. `walree1999` does not give the incidence of Table 5.2, and the
-  incidence of the check (3 deg, `W5_PITCH_DEG`) has no source. In its linear theory the ratio
-  does not depend on the incidence, so the slope comes from the depths of the pitched pose
-  about h = 1 c. The band and the pitch are not changed; the strict expected
+  by 0.24 % and 0.003 %. The cause of this sensitivity is not measured (one guess: the depths
+  of the pitched pose about h = 1 c; another: the wake laid along the pitched pose).
+  `walree1999` does not give the incidence of Table 5.2, and the incidence of the check (3 deg,
+  `W5_PITCH_DEG`) has no source. The band and the pitch are not changed; the strict expected
   failure stays (`W5_RULING`). 3.2 and 6.4 pass as before (-0.67 %, -0.37 %).
 - W3 (record): total ratio 0.977 at `Fn_c` 1.6 (was 0.982 at the clamped k0 speed 2.21 m/s and
   1.005 with no clamp), 0.980 at 3.2 and 0.973 at 6.4 (no change). KJ/D4 0.505, 0.268, 0.080.
@@ -8293,7 +8293,10 @@ result of the new table (the flow id holds the table key: test
 `tests/solver/reference/test_waves.py::test_wave_identity_takes_the_table_key_not_the_path`;
 the MiniPOC craft file solve gives flow 0ba3e7e5abf7 with the old table and 35fa25c7b4d1 with
 the new one, same mesh id). `hs.status` reads it as out of date with `"solve flow"`
-(`tests/project/test_status.py`, the `density_kgm3` row), and a trim is made again.
+(`tests/project/test_status.py`, the `density_kgm3` row), and a trim is made again. The lift
+record `docs/validation/lift.json` and its page `lift.md` keep the table key 0a074182ca53: it
+is the key of the run that made them (the page is made from the json;
+`tests/validation/test_lift_record.py`).
 
 **The baseline change (task 4).** One ruled change for tasks 1 to 3: the section of 2026-12-10
 in `tests/baseline/rulings.md` (commit cea668a), with the digest of each craft. Route: the
@@ -8314,9 +8317,9 @@ trim: pitch -3.6185 deg (no change at 5 digits), rake 3.3471 -> 3.3469 deg.
 
 **S1.** The gate stays 4 ms on `"wave"` with lift factors, and it stays MISSED (the strict
 expected failure of the record). The goal of the kernel work is that gate. Its start value
-is 4.274 ms: the MiniPOC `"wave"` step with factors, interleaved, on this tree with the 626 MB
-table. It is about 4.249 ms (the base before stage 5 decisions) + 0.007 ms (D-a) + 0.019 ms
-(the table of D-b). 4.256 ms is the step of D-a on the old table (interleaved, task 1). The
+is 4.274 ms measured (the sum of the parts is 4.275 ms): the MiniPOC `"wave"` step with
+factors, interleaved, on this tree with the 626 MB table. The parts are 4.249 ms (the base
+before stage 5 decisions) + 0.007 ms (D-a) + 0.019 ms (the table of D-b). 4.256 ms is the step of D-a on the old table (interleaved, task 1). The
 table cost comes from an interleaved A/B of task 4 (3 pairs, MiniPOC 6 m/s, 0.15 m, factors,
 the same tree, only `wave_table.DEFAULT_FILE` changed): 4.251, 4.252, 4.262 ms (mean 4.255)
 with the old 254 MB table (key 0a074182ca53) and 4.262, 4.279, 4.282 ms (mean 4.274) with the
