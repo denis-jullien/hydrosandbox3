@@ -53,15 +53,16 @@ INCIDENCE_RAD = math.radians(2.0)
 FLAP_RAD = math.radians(3.0)
 RAKE_STEP_RAD = math.radians(0.1)
 
-LAUNCHES_TODAY = (91, 82, 53, 16)
+LAUNCHES_TODAY = (39, 30, 1, 16)
 """The launches of the boat with no free wake at commit d3647c2 (before the section drag on the
 device): one march step, then the three captive launches (`first`, `again`, `last`); plus the
 launch of the strip moments in `loads.launch_loads` (stage 3, Task 5; ruling W7: 87, 80, 53, 14
 before); plus the launch of the flap moments in the march step (`loads.launch_flap_moments`, the
 check value of the lattice, for a craft with a flap; the boat has two flaps; 88 before); plus
 the launch `wake_lines` before each wake sum (lever K1 of design 2026-12-07-step-time: two in a
-march step, one in `first` and one in `last`; 89, 81, 53, 15 before). The captive launches do
-not change with the tables."""
+march step, one in `first` and one in `last`; 89, 81, 53, 15 before); then the solve in one
+kernel (kernel joining task 1: 53 launches of a solve become 1; 91, 82, 53, 16 before). The
+captive launches do not change with the tables. A count has `wp.launch` and `wp.launch_tiled`."""
 DRAG_LAUNCHES = 2
 """The launches of `drag.launch_drag`: the strips, then the packed values and the sums."""
 LIFT_LAUNCHES = 2
@@ -214,18 +215,23 @@ def test_the_same_in_the_manoeuvre_of_the_device_tests_with_a_gust(gpu):
 
 
 def count_launches(run) -> int:
-    real = wp.launch
+    """The launches of `run`: `wp.launch` and `wp.launch_tiled`."""
+    real, real_tiled = wp.launch, wp.launch_tiled
     count = [0]
 
     def counted(*args, **kwargs):
         count[0] += 1
         return real(*args, **kwargs)
 
-    wp.launch = counted
+    def counted_tiled(*args, **kwargs):
+        count[0] += 1
+        return real_tiled(*args, **kwargs)
+
+    wp.launch, wp.launch_tiled = counted, counted_tiled
     try:
         run()
     finally:
-        wp.launch = real
+        wp.launch, wp.launch_tiled = real, real_tiled
     return count[0]
 
 
@@ -237,11 +243,12 @@ def launches(settings: FlowSettings) -> tuple[int, ...]:
     return tuple(count_launches(run) for run in (plain._launch, first, again, last))
 
 
-NO_FLAP_LAUNCHES = 86
+NO_FLAP_LAUNCHES = 34
 """The launches of one march step of the T shape `t_equal` (no flap, no tables, no free wake),
 measured on the tree before the check value of the lattice (commit d6278ce) and after it: the
 same count (84). Then 86: the launch `wake_lines` before each of the two wake sums (lever K1 of
-design 2026-12-07-step-time)."""
+design 2026-12-07-step-time). Then 34: the solve in one kernel (kernel joining task 1, 53
+launches become 1)."""
 
 
 @pytest.mark.gpu
@@ -255,17 +262,21 @@ def test_a_craft_with_no_flap_has_no_flap_launch_and_no_flap_value(gpu):
                              straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay),
                              graph=False)
         keys: list[str] = []
-        real = wp.launch
+        real, real_tiled = wp.launch, wp.launch_tiled
 
         def counted(kernel, *args, **kwargs):
             keys.append(kernel.key)
             return real(kernel, *args, **kwargs)
 
-        wp.launch = counted
+        def counted_tiled(kernel, *args, **kwargs):
+            keys.append(kernel.key)
+            return real_tiled(kernel, *args, **kwargs)
+
+        wp.launch, wp.launch_tiled = counted, counted_tiled
         try:
             found._launch()
         finally:
-            wp.launch = real
+            wp.launch, wp.launch_tiled = real, real_tiled
         return keys, found, len(lay.part_names) * 6 + len(lay.te_ring) * 6
 
     keys, plain, values = kernels_of("t_equal")

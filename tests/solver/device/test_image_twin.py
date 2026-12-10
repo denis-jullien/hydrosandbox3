@@ -232,11 +232,13 @@ def test_free_nodes_above_the_plane_are_put_on_it_and_counted(gpu):
 
 # 4. The graph of "none" stays that of today.
 
-NONE_LAUNCHES = {None: ({"launch": 91, "copy": 2}, {"launch": 151, "copy": 1}),
-                 0.0: ({"launch": 108, "copy": 2}, {"launch": 151, "copy": 1})}
+NONE_LAUNCHES = {None: ({"launch": 39, "copy": 2}, {"launch": 47, "copy": 1}),
+                 0.0: ({"launch": 56, "copy": 2}, {"launch": 47, "copy": 1})}
 """The launches of one MiniPOC march step and of one captive case (the three graphs) with
 `free_surface="none"`, with no free wake and with the free wake, counted at 88fae8b (before
-stage 5 plan task 4)."""
+stage 5 plan task 4): 91 and 151, 108 and 151. Then the solve in one kernel (kernel joining task
+1: 53 launches of a solve become 1; the captive case has two solves). A count has `wp.launch`
+and `wp.launch_tiled`."""
 NONE_DIGESTS = {None: "54d87cee73b1810f", 0.0: "037648505f2cb3b4"}
 """The digest of the results of `_none_digest` at 88fae8b on the RTX 5060 Ti (the bits of the
 device depend on the GPU, the driver and the Warp version, as the `sim/warp` keys of the
@@ -251,21 +253,25 @@ driver that changes the bits fails the check, and the failure text names the dri
 @contextmanager
 def _counted() -> Iterator[dict[str, int]]:
     counts = {"launch": 0, "copy": 0}
-    launch, copy = wp.launch, wp.copy
+    launch, launch_tiled, copy = wp.launch, wp.launch_tiled, wp.copy
 
     def counted_launch(*args, **kwargs):
         counts["launch"] += 1
         return launch(*args, **kwargs)
 
+    def counted_launch_tiled(*args, **kwargs):
+        counts["launch"] += 1
+        return launch_tiled(*args, **kwargs)
+
     def counted_copy(*args, **kwargs):
         counts["copy"] += 1
         return copy(*args, **kwargs)
 
-    wp.launch, wp.copy = counted_launch, counted_copy
+    wp.launch, wp.launch_tiled, wp.copy = counted_launch, counted_launch_tiled, counted_copy
     try:
         yield counts
     finally:
-        wp.launch, wp.copy = launch, copy
+        wp.launch, wp.launch_tiled, wp.copy = launch, launch_tiled, copy
 
 
 def _launch_counts(engine: DeviceEngine) -> tuple[dict[str, int], dict[str, int]]:
