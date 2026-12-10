@@ -643,7 +643,48 @@ def test_a_crossing_march_makes_the_preconditioner_again(gpu):
     assert [line for line in device.health if PRECONDITIONER_LINE in line] == [
         f"step 10: {PRECONDITIONER_LINE}", f"steps 12 to 13: {PRECONDITIONER_LINE}"]
     state = device.state
-    assert state.preconditioned_at is not None and state.preconditioned_at[0] == poses[CROSS_REBUILDS[-1]].z0_m
+    assert state.preconditioned_at is not None
+    assert state.preconditioned_at[0] == poses[CROSS_REBUILDS[-1]].z0_m
+
+
+CROSS_BACK_REBUILDS = [10, 12, 13, 27, 28, 32]
+"""The steps of the crossing march up and down again (`_crossing_back`) that run again with a
+preconditioner made at their pose (reviewer probe of the final review of stage 5 decisions,
+2026-12-10): 3 on the way up (as `CROSS_REBUILDS`) and 3 on the way down."""
+
+
+def _crossing_back() -> tuple[list[Pose], np.ndarray]:
+    """The poses and the body velocities of the march of `_crossing`, then of the same poses in
+    the opposite order with the heave sign flipped (a descent at `CROSS_RISE_MS`): the dry set
+    becomes empty again on the way down."""
+    poses, nus = _crossing()
+    down = np.tile(_nu(0.0, PITCH, CROSS_RISE_MS), (CROSS_STEPS, 1))
+    return poses + poses[::-1], np.concatenate((nus, down))
+
+
+@pytest.mark.gpu
+def test_a_crossing_march_up_and_down_stays_in_the_band(gpu):
+    # Final review of stage 5 decisions, item 2: the crossing march of
+    # `test_a_crossing_march_makes_the_preconditioner_again` only rises. Here it goes down again
+    # through the plane: each step is in RESIDUAL_BAND with no residual line, and steps run again
+    # on both legs.
+    lay = _lay()
+    poses, nus = _crossing_back()
+    steps = len(poses)
+    dry = [int(cut(lay, lay.geometry({}), pose).dry.sum()) for pose in poses]
+    assert dry[0] == 0 and dry[CROSS_STEPS] > 0 and dry[-1] == 0
+    assert nus[0, 2] * nus[-1, 2] < 0  # the heave of the two legs has opposite signs
+    device = _engine().march(nus, [{}] * steps, poses=poses)
+    rebuilt = _rebuilt_steps(device.health)
+    print(f"crossing up and down: worst residual {device.residual.max():.1e}, rebuilds "
+          f"{len(rebuilt)} at steps {rebuilt}; health {device.health}")
+    assert len(device.time_s) == steps
+    assert np.all(np.isfinite(device.part_wrench))
+    assert np.all(device.residual <= RESIDUAL_BAND), device.residual
+    residual_head = RESIDUAL_LINE.partition("{")[0]
+    assert not any(residual_head in line for line in device.health), device.health
+    assert any(s < CROSS_STEPS for s in rebuilt) and any(s >= CROSS_STEPS for s in rebuilt)
+    assert rebuilt == CROSS_BACK_REBUILDS
 
 
 @pytest.mark.gpu
@@ -736,9 +777,10 @@ def test_a_step_that_ran_again_leaves_no_trace(gpu):
 
 @pytest.mark.gpu
 def test_a_state_read_back_keeps_the_place_of_its_preconditioner(gpu, monkeypatch):
-    # The host form keeps `preconditioned_at`: a state read back at the pose of its preconditioner does not
-    # run a missed step again, as the live state (each step misses here: a block that cannot be
-    # inverted, as in `test_a_march_step_with_a_block_that_cannot_be_inverted_goes_on`).
+    # The host form keeps `preconditioned_at`: a state read back at the pose of its
+    # preconditioner does not run a missed step again, as the live state (each step misses here:
+    # a block that cannot be inverted, as in
+    # `test_a_march_step_with_a_block_that_cannot_be_inverted_goes_on`).
     from hydrosandbox.solver.device import solve, step
 
     engine = _engine()  # built before the patch

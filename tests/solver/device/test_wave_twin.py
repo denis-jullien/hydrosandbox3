@@ -29,15 +29,20 @@ from hydrosandbox.sim.engines import EngineRun, ReferenceEngine
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
 from hydrosandbox.solver import wave_table
 from hydrosandbox.solver.device import runtime
-from hydrosandbox.solver.device.compare import RUN_BAND
-from hydrosandbox.solver.device.step import DeviceEngine, DeviceMarchOutput
+from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
+from hydrosandbox.solver.device.step import (
+    RESIDUAL_LINE,
+    DeviceEngine,
+    DeviceMarchOutput,
+    DeviceStepOutput,
+)
 from hydrosandbox.solver.device.surface import device_table, wave_arrays
 from hydrosandbox.solver.drag_tables import strip_tables
 from hydrosandbox.solver.lift_tables import strip_lift
 from hydrosandbox.solver.reference import waves
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import FlowSettings
-from hydrosandbox.solver.surface import Pose, depth, pose_of
+from hydrosandbox.solver.surface import PRECONDITIONER_LINE, Pose, depth, pose_of
 
 from .cases import craft
 from .runs import without_device_lines
@@ -226,6 +231,52 @@ def test_the_march_reads_the_circulation_of_the_step_before(gpu):
     seeded = engine.march(_nu()[None, :], [{}], poses=[_pose()],
                           state=engine.new_state(gamma=seed))
     assert not np.array_equal(rest.part_wrench, seeded.part_wrench)
+
+
+@pytest.mark.gpu
+def test_a_crossing_march_with_the_wave_part_and_coupled_lift_runs_again_with_no_trace(gpu):
+    # Final review of stage 5 decisions, item 3: the tests of the rebuild on a missed band
+    # (decision D-a) in `test_cut_twin` use "image" only. The crossing march of
+    # `test_cut_twin` with "wave" and lift "coupled" (part B): each step ends in RESIDUAL_BAND,
+    # with no residual line, and some steps run again. The first step that runs again gives the
+    # bits of one step of a copy of the state with no preconditioner (made in `start` at that
+    # pose, one run): the same loads, device arrays and `lift_incidence`. Measured 2026-12-10:
+    # rebuilds at steps 11 and 13, worst residual 2.3e-6.
+    from .test_cut_twin import CROSS_STEPS, _crossing, _rebuilt_steps
+
+    engine = _engine(lift="coupled")
+    poses, nus = _crossing()
+    device = engine.march(nus, [{}] * CROSS_STEPS, poses=poses)
+    rebuilt = _rebuilt_steps(device.health)
+    print(f"wave coupled crossing: worst residual {device.residual.max():.1e}, rebuilds "
+          f"{rebuilt}")
+    assert np.all(np.isfinite(device.part_wrench))
+    assert np.all(device.residual <= RESIDUAL_BAND), device.residual
+    assert not any(RESIDUAL_LINE.partition("{")[0] in line for line in device.health)
+    assert rebuilt, device.health
+
+    at = rebuilt[0]
+    state = engine.new_state()
+    engine.march(nus[:at], [{}] * at, state=state, poses=poses[:at])
+    fresh = state.copy()
+    fresh.preconditioner, fresh.preconditioned_at = None, None
+    again = engine.step(state, nus[at], {}, pose=poses[at])
+    once = engine.step(fresh, nus[at], {}, pose=poses[at])
+    assert isinstance(again, DeviceStepOutput) and isinstance(once, DeviceStepOutput)
+    assert PRECONDITIONER_LINE in again.health and PRECONDITIONER_LINE not in once.health
+    assert tuple(line for line in again.health if line != PRECONDITIONER_LINE) == once.health
+    assert again.lift_incidence is not None and once.lift_incidence is not None
+    for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm",
+                 "lift_incidence"):
+        assert getattr(again, name).tobytes() == getattr(once, name).tobytes(), name
+    assert again.residual == once.residual
+    live, copy = engine.state_values(state), engine.state_values(fresh)
+    assert live.keys() == copy.keys() and "lift_incidence" in live
+    for name in live:
+        assert live[name].tobytes() == copy[name].tobytes(), name
+    assert state.preconditioner is not None and fresh.preconditioner is not None
+    assert state.preconditioner.tobytes() == fresh.preconditioner.tobytes()
+    assert state.preconditioned_at == fresh.preconditioned_at
 
 
 # 2. The health lines of the wave part.
