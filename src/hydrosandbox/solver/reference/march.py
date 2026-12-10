@@ -141,11 +141,11 @@ _PLANE_HEAD, _, _PLANE_TAIL = WAKE_ON_PLANE.partition("{count}")
 
 
 def _run_kind(text: str) -> tuple[str, str, int | None] | None:
-    """The family (`"wave"`, `"cut"` or `"plane"`), the kind and the count of a line that
-    `health_lines` groups into runs, or None for another text. The wave part: `waves.line_kind`.
-    A line of the cut with names (`_NAMED_LINES`): its whole text, no count. `WAKE_ON_PLANE`:
-    the text after the count, and the count. `PRECONDITIONER_LINE` (Warp only): its text, no
-    count."""
+    """The family (`"wave"`, `"cut"`, `"plane"` or `"line"`), the kind and the count of a line
+    that `health_lines` groups into runs, or None for another text. The wave part (`"wave"`):
+    `waves.line_kind`. A line of the cut with names (`"cut"`, `_NAMED_LINES`): its whole text,
+    no count. `WAKE_ON_PLANE` (`"plane"`): the text after the count, and the count.
+    `PRECONDITIONER_LINE` (`"line"`, Warp only): its text, no count."""
     wave = line_kind(text)
     if wave is not None:
         return "wave", wave[0], wave[1]
