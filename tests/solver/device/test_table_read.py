@@ -171,13 +171,15 @@ def test_a_device_table_with_another_layout_is_refused(gpu):
     assert flat.ptr is not None
     shifted = wp.array(ptr=flat.ptr + 4, dtype=wp.vec4, shape=(8,), device=device)
     wide = wp.zeros((8, 2), dtype=wp.vec4, device=device)
-    bad = {
-        "must be vec4": (wp.zeros(8, dtype=wp.vec3, device=device), last),
-        "and last fp32": (quad, wp.zeros(8, dtype=wp.float64, device=device)),
-        "one entry a node": (quad, wp.zeros(7, dtype=wp.float32, device=device)),
-        "contiguous": (wide[:, 0], last),
-        "multiple of 16 B": (shifted, last),
-    }
-    for text, (q, f) in bad.items():
+    bad = [
+        ("must be vec4", (wp.zeros(8, dtype=wp.vec3, device=device), last)),
+        ("and last fp32", (quad, wp.zeros(8, dtype=wp.float64, device=device))),
+        ("one entry a node", (quad, wp.zeros(7, dtype=wp.float32, device=device))),
+        ("must be 1-D", (wide, last)),  # contiguous, 8 rows: only the ndim check refuses it
+        ("contiguous", (wide[:, 0], last)),
+        ("multiple of 16 B", (shifted, last)),
+    ]
+    assert wide.is_contiguous and wide.shape[0] == last.shape[0]
+    for text, (q, f) in bad:
         with pytest.raises(ValueError, match=text):
             DeviceTable(quad=q, last=f)

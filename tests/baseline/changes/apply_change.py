@@ -1,4 +1,6 @@
-"""Apply the ruled baseline change of task 13 of stage 5 from the record of `record_changed`."""
+"""Apply a ruled baseline change from a record file: the change of task 13 of stage 5 (2026-12-09,
+the record of `record_changed`) and the change of kernel joining (2026-12-10, the record of
+`record.py --change sim/warp --out`)."""
 
 # Driver of the baseline change of 2026-12-09 and of the change of kernel joining of 2026-12-10
 # (tests/baseline/rulings.md). From the repository
