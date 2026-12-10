@@ -643,7 +643,7 @@ def test_a_crossing_march_makes_the_preconditioner_again(gpu):
     assert [line for line in device.health if PRECONDITIONER_LINE in line] == [
         f"step 10: {PRECONDITIONER_LINE}", f"steps 12 to 13: {PRECONDITIONER_LINE}"]
     state = device.state
-    assert state.made_at is not None and state.made_at[0] == poses[CROSS_REBUILDS[-1]].z0_m
+    assert state.preconditioned_at is not None and state.preconditioned_at[0] == poses[CROSS_REBUILDS[-1]].z0_m
 
 
 @pytest.mark.gpu
@@ -657,7 +657,7 @@ def test_no_miss_keeps_the_preconditioner_and_the_bits(gpu, monkeypatch):
     held = engine.march(nus, [{}] * STEPS, state=state, poses=poses)
     assert np.all(held.residual <= RESIDUAL_BAND)
     assert not any(PRECONDITIONER_LINE in line for line in held.health), held.health
-    assert state.made_at is not None and state.made_at[0] == poses[0].z0_m
+    assert state.preconditioned_at is not None and state.preconditioned_at[0] == poses[0].z0_m
 
     real = DeviceEngine._open_gate  # pyright: ignore[reportPrivateUsage]
     monkeypatch.setattr(DeviceEngine, "_open_gate", lambda self, _: real(self, True))
@@ -716,7 +716,7 @@ def test_a_step_that_ran_again_leaves_no_trace(gpu):
     state = engine.new_state()
     engine.march(nus[:at], [{}] * at, state=state, poses=poses[:at])
     fresh = state.copy()
-    fresh.preconditioner, fresh.made_at = None, None
+    fresh.preconditioner, fresh.preconditioned_at = None, None
     again = engine.step(state, nus[at], {}, pose=poses[at])
     once = engine.step(fresh, nus[at], {}, pose=poses[at])
     assert isinstance(again, DeviceStepOutput) and isinstance(once, DeviceStepOutput)
@@ -731,12 +731,12 @@ def test_a_step_that_ran_again_leaves_no_trace(gpu):
         assert live[name].tobytes() == copy[name].tobytes(), name
     assert state.preconditioner is not None and fresh.preconditioner is not None
     assert state.preconditioner.tobytes() == fresh.preconditioner.tobytes()
-    assert state.made_at == fresh.made_at
+    assert state.preconditioned_at == fresh.preconditioned_at
 
 
 @pytest.mark.gpu
 def test_a_state_read_back_keeps_the_place_of_its_preconditioner(gpu, monkeypatch):
-    # The host form keeps `made_at`: a state read back at the pose of its preconditioner does not
+    # The host form keeps `preconditioned_at`: a state read back at the pose of its preconditioner does not
     # run a missed step again, as the live state (each step misses here: a block that cannot be
     # inverted, as in `test_a_march_step_with_a_block_that_cannot_be_inverted_goes_on`).
     from hydrosandbox.solver.device import solve, step
@@ -761,9 +761,9 @@ def test_a_state_read_back_keeps_the_place_of_its_preconditioner(gpu, monkeypatc
     engine.march(np.tile(_nu(), (3, 1)), [{}] * 3, state=state, poses=[_ride()] * 3)
     assert len(calls) == 1
     arrays, record = engine.host_state(state)
-    assert record["made_at"] and record["made_at_angles"] == []
+    assert record["preconditioned_at"] and record["preconditioned_at_angles"] == []
     back = engine.state_from_host(arrays, record)
-    assert back.made_at == state.made_at
+    assert back.preconditioned_at == state.preconditioned_at
     one = engine.step(state, _nu(), {}, pose=_ride())
     two = engine.step(back, _nu(), {}, pose=_ride())
     assert isinstance(one, DeviceStepOutput) and isinstance(two, DeviceStepOutput)
@@ -771,9 +771,9 @@ def test_a_state_read_back_keeps_the_place_of_its_preconditioner(gpu, monkeypatc
     assert one.health == two.health
     assert one.health[-1] == RESIDUAL_LINE.format(value=one.residual)
     assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
-    # A host form kept before the key (no flag `made_at`) gives None, as before.
-    old = {key: value for key, value in record.items() if not key.startswith("made_at")}
-    assert engine.state_from_host(arrays, old).made_at is None
+    # A host form kept before the key (no flag `preconditioned_at`) gives None, as before.
+    old = {key: value for key, value in record.items() if not key.startswith("preconditioned_at")}
+    assert engine.state_from_host(arrays, old).preconditioned_at is None
 
 
 @pytest.mark.gpu

@@ -101,7 +101,7 @@ step that runs again gives `surface.PRECONDITIONER_LINE` (one line for a run of 
 finite loads) does not hold: the step runs one time and keeps `RESIDUAL_LINE` ("nan"), as before
 this rule. The graph does not hold a step whose preconditioner was made
 at the same pose and the same angles (made in `start` for a state with none, or in the retry of
-an earlier step at that pose: `DeviceState.made_at`): a rebuild there gives the same
+an earlier step at that pose: `DeviceState.preconditioned_at`): a rebuild there gives the same
 preconditioner. The new preconditioner goes into the state only after a step with no fault.
 The time of a step that runs again includes the rebuild and the second run: about 70 ms for the
 MiniPOC (`group_inverse` on the host in fp64), against about 4 ms for a step. A step in the band
@@ -414,10 +414,11 @@ class DeviceState:
       fp32, read-only (plan ruling P8, module docstring); None before the first step (the
       next step makes it). A state made from a host form keeps the preconditioner of the host
       form (`host_state`), or None for a host form with none.
-    - `made_at`: the pose and the angles at which this engine made `preconditioner`
-      (`_made_at`), or None (no preconditioner, or a host form kept before this key). The host
-      form keeps it (`host_state`). A step at that pose and those angles does not run again on
-      a missed band (module docstring): a rebuild there gives the same preconditioner.
+    - `preconditioned_at`: the pose and the angles at which this engine made
+      `preconditioner` (`_preconditioned_at`), or None (no preconditioner, or a host form kept
+      before this key). The host form keeps it (`host_state`). A step at that pose and those
+      angles does not run again on a missed band (module docstring): a rebuild there gives the
+      same preconditioner.
 
     Make one with `DeviceEngine.new_state`. A state goes on only with the engine that made it
     (not checked). A step with a fault changes nothing of the state.
@@ -427,7 +428,7 @@ class DeviceState:
                  no_wake_said: bool, last_angles: Mapping[Signal, float],
                  last_poses: Poses | None,
                  preconditioner: NDArray[np.float32] | None = None,
-                 made_at: _MadeAt | None = None) -> None:
+                 preconditioned_at: _PreconditionedAt | None = None) -> None:
         self._engine = engine
         self._arrays = arrays
         self.steps_done = steps_done
@@ -435,7 +436,7 @@ class DeviceState:
         self.last_angles: dict[Signal, float] = dict(last_angles)
         self.last_poses = last_poses
         self.preconditioner = preconditioner
-        self.made_at = made_at
+        self.preconditioned_at = preconditioned_at
 
     def copy(self) -> DeviceState:
         """A new state with new device arrays that hold the values of this one, and a copy of
@@ -493,8 +494,9 @@ class DevicePending:
     `write_inputs`), with the wave part the line of the low speed (`write_wave_frame`) or
     None, with the image the preconditioner that this step made for a state with none
     (`DeviceEngine._precondition`; `finish` gives it to the state after a step with no fault)
-    or None, and its `made_at` (`_made_at`) or None; `pose`: the pose of the step with the image
-    (`finish` makes the preconditioner there when the step runs again), else None."""
+    or None, and its `preconditioned_at` (`_preconditioned_at`) or None; `pose`: the pose of
+    the step with the image (`finish` makes the preconditioner there when the step runs again),
+    else None."""
 
     state: DeviceState
     time_s: float
@@ -504,7 +506,7 @@ class DevicePending:
     fault: DeviceStepFault | None
     wave_low: str | None = None
     preconditioner: NDArray[np.float32] | None = None
-    made_at: _MadeAt | None = None
+    preconditioned_at: _PreconditionedAt | None = None
     pose: Pose | None = None
 
 
@@ -627,21 +629,24 @@ def _fields(corners: NDArray[Any], gamma: NDArray[Any], wake_corners: NDArray[An
     )
 
 
-_MadeAt = tuple[float, bytes, dict[Signal, float]]
-"""The pose and the angles at which a preconditioner was made (`_made_at`)."""
+_PreconditionedAt = tuple[float, bytes, dict[Signal, float]]
+"""The pose and the angles at which a preconditioner was made (`_preconditioned_at`)."""
 
 
-def _made_at(pose: Pose, angles: Mapping[Signal, float]) -> _MadeAt:
-    """The key of a preconditioner made at `pose` and `angles` (`DeviceState.made_at`): `z0_m`,
-    the bytes of `down` (fp64) and a copy of the angles."""
+def _preconditioned_at(pose: Pose, angles: Mapping[Signal, float]) -> _PreconditionedAt:
+    """The key of a preconditioner made at `pose` and `angles`
+    (`DeviceState.preconditioned_at`): `z0_m`, the bytes of `down` (fp64) and a copy of the
+    angles."""
     return (float(pose.z0_m), np.asarray(pose.down, dtype=np.float64).tobytes(), dict(angles))
 
 
-def _same_place(made_at: _MadeAt | None, pose: Pose, angles: Mapping[Signal, float]) -> bool:
-    """True when `made_at` is the key of `pose` and `angles` (`_made_at`), bit for bit."""
-    return (made_at is not None and made_at[0] == float(pose.z0_m)
-            and made_at[1] == np.asarray(pose.down, dtype=np.float64).tobytes()
-            and made_at[2] == dict(angles))
+def _same_place(preconditioned_at: _PreconditionedAt | None, pose: Pose,
+                angles: Mapping[Signal, float]) -> bool:
+    """True when `preconditioned_at` is the key of `pose` and `angles` (`_preconditioned_at`),
+    bit for bit."""
+    return (preconditioned_at is not None and preconditioned_at[0] == float(pose.z0_m)
+            and preconditioned_at[1] == np.asarray(pose.down, dtype=np.float64).tobytes()
+            and preconditioned_at[2] == dict(angles))
 
 
 def _not_finite(values: ArrayLike) -> bool:
@@ -860,7 +865,7 @@ class DeviceEngine:
         arrays = self._new_arrays()
         self._current(state).copy_into(arrays)
         return DeviceState(self, arrays, state.steps_done, state.no_wake_said, state.last_angles,
-                           state.last_poses, state.preconditioner, state.made_at)
+                           state.last_poses, state.preconditioner, state.preconditioned_at)
 
     def state_values(self, state: DeviceState) -> dict[str, NDArray[Any]]:
         """Host copies of the device arrays of `state` (for a check): the wake buffer (corners,
@@ -875,12 +880,13 @@ class DeviceEngine:
         order of the record) and their poses (`pose_rotation`, `pose_position`), and with the
         image the preconditioner of the state (`preconditioner`, (R, R) fp32: 4 R^2 bytes,
         186624 for the MiniPOC; plan ruling P8) and the place where it was made
-        (`DeviceState.made_at`: `made_at_z0_m` fp64 scalar, `made_at_down` (3,) fp64,
-        `made_at_angles` fp64 in the order of the record), so that a state read back steps to
-        the same bits and gives the same health; the record `steps_done`, `no_wake_said`, the
-        names of the angles, a flag for poses of None, one for a preconditioner of None, one for
-        a `made_at` of None and the names of its angles. It reads the device; it does not change
-        `state` and adds no operation to a step."""
+        (`DeviceState.preconditioned_at`: `preconditioned_at_z0_m` fp64 scalar,
+        `preconditioned_at_down` (3,) fp64, `preconditioned_at_angles` fp64 in the order of the
+        record), so that a state read back steps to the same bits and gives the same health; the
+        record `steps_done`, `no_wake_said`, the names of the angles, a flag for poses of None,
+        one for a preconditioner of None, one for a `preconditioned_at` of None and the names of
+        its angles. It reads the device; it does not change `state` and adds no operation to a
+        step."""
         self._no_pending("host_state")
         arrays = self.state_values(state)
         signals = list(state.last_angles)
@@ -895,15 +901,15 @@ class DeviceEngine:
                   "last_angles": [str(s) for s in signals],
                   "last_poses": state.last_poses is not None,
                   "preconditioner": state.preconditioner is not None,
-                  "made_at": state.made_at is not None}
-        if state.made_at is not None:
-            z0_m, down, made_angles = state.made_at
-            arrays["made_at_z0_m"] = np.array(z0_m, dtype=np.float64)
-            arrays["made_at_down"] = np.frombuffer(down, dtype=np.float64).copy()
+                  "preconditioned_at": state.preconditioned_at is not None}
+        if state.preconditioned_at is not None:
+            z0_m, down, made_angles = state.preconditioned_at
+            arrays["preconditioned_at_z0_m"] = np.array(z0_m, dtype=np.float64)
+            arrays["preconditioned_at_down"] = np.frombuffer(down, dtype=np.float64).copy()
             names = list(made_angles)
-            arrays["made_at_angles"] = np.array([float(made_angles[s]) for s in names],
+            arrays["preconditioned_at_angles"] = np.array([float(made_angles[s]) for s in names],
                                                 dtype=np.float64)
-            record["made_at_angles"] = [str(s) for s in names]
+            record["preconditioned_at_angles"] = [str(s) for s in names]
         return arrays, record
 
     def state_from_host(self, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any]
@@ -913,10 +919,10 @@ class DeviceEngine:
         angle is a joint or flap signal of the layout. The poses and the preconditioner are
         read-only copies. A record with no flag `preconditioner` (a state kept before stage 5
         plan task 5) gives a state with no preconditioner: its next step makes it, as for a new
-        state. A record with no flag `made_at` (a state kept before stage 5 decisions, task 1)
-        gives `made_at` None: one step at the place of its preconditioner can then run again
-        where the state it came from does not (the same preconditioner, so the same loads, and
-        one more health line).
+        state. A record with no flag `preconditioned_at` (a state kept before stage 5 decisions,
+        task 1) gives `preconditioned_at` None: one step at the place of its preconditioner can
+        then run again where the state it came from does not (the same preconditioner, so the
+        same loads, and one more health line).
 
         A host form with no `lift_incidence` (a state kept before part B of the lift
         corrections) is refused (`MissingKeys`, with the name), as
@@ -943,16 +949,16 @@ class DeviceEngine:
         if record.get("preconditioner", False):
             preconditioner = read_only(np.array(arrays["preconditioner"], dtype=np.float32),
                                        np.float32)
-        made_at: _MadeAt | None = None
-        if record.get("made_at", False):
+        preconditioned_at: _PreconditionedAt | None = None
+        if record.get("preconditioned_at", False):
             made_angles = {by_name[str(name)]: float(value)
-                           for name, value in zip(record["made_at_angles"],
-                                                  arrays["made_at_angles"], strict=True)}
-            made_at = (float(arrays["made_at_z0_m"]),
-                       np.asarray(arrays["made_at_down"], dtype=np.float64).tobytes(),
+                           for name, value in zip(record["preconditioned_at_angles"],
+                                                  arrays["preconditioned_at_angles"], strict=True)}
+            preconditioned_at = (float(arrays["preconditioned_at_z0_m"]),
+                       np.asarray(arrays["preconditioned_at_down"], dtype=np.float64).tobytes(),
                        made_angles)
         return DeviceState(self, new, int(record["steps_done"]), bool(record["no_wake_said"]),
-                           angles, poses, preconditioner, made_at)
+                           angles, poses, preconditioner, preconditioned_at)
 
     # The step.
 
@@ -1100,19 +1106,20 @@ class DeviceEngine:
             poses = write_inputs(self._inputs, self._layout, values, angles, state.last_angles,
                                  self._settings, time_s, state.steps_done == 0, gust=gust,
                                  shift_m=shift_m, last_poses=state.last_poses, surface=surface)
-            wave_low, made, made_at = None, None, None
+            wave_low, made, preconditioned_at = None, None, None
             if pose is not None and self._cut is not None:
                 write_cut_plane(self._cut, poses[0], poses[1], pose)
                 made = self._precondition(state, angles, pose)
                 if made is not None:
-                    made_at = _made_at(pose, angles)
-                self._open_gate(made is not None or _same_place(state.made_at, pose, angles))
+                    preconditioned_at = _preconditioned_at(pose, angles)
+                self._open_gate(made is not None
+                                or _same_place(state.preconditioned_at, pose, angles))
                 if self._wave is not None:
                     wave_low = write_wave_frame(self._wave, pose, values)
             self._load(state)
             self._run_graph()
             pending = DevicePending(state, time_s, bool(values.reshape(6)[0] > 0.0),
-                                    dict(angles), poses, None, wave_low, made, made_at,
+                                    dict(angles), poses, None, wave_low, made, preconditioned_at,
                                     None if self._cut is None else pose)
         self._pending = pending
         return pending
@@ -1139,10 +1146,10 @@ class DeviceEngine:
         # `astype` makes a new array.
         wp.synchronize_device(self._device)
         out = self._out_values.astype(np.float64)
-        preconditioner, made_at = pending.preconditioner, pending.made_at
+        preconditioner, preconditioned_at = pending.preconditioner, pending.preconditioned_at
         rebuilt = int(out[self._flags + FAULT]) == HOLD
         if rebuilt:
-            preconditioner, made_at = self._run_again(pending)
+            preconditioner, preconditioned_at = self._run_again(pending)
             out = self._out_values.astype(np.float64)
         after = out[self._flags:]
         residual = float(after[RESIDUAL])
@@ -1166,7 +1173,7 @@ class DeviceEngine:
         state.steps_done += 1
         if preconditioner is not None:
             state.preconditioner = preconditioner
-            state.made_at = made_at
+            state.preconditioned_at = preconditioned_at
         state.no_wake_said = state.no_wake_said or no_wake
         state.last_angles = pending.angles
         state.last_poses = pending.poses
@@ -1225,12 +1232,12 @@ class DeviceEngine:
         else:
             wp.capture_launch(self._graph)
 
-    def _run_again(self, pending: DevicePending) -> tuple[NDArray[np.float32], _MadeAt]:
+    def _run_again(self, pending: DevicePending) -> tuple[NDArray[np.float32], _PreconditionedAt]:
         """The step `pending` that the graph held (module docstring): make
         `solve.group_inverse` at its angles and its pose (on the host, fp64, cast to fp32), put
         it in the solver, open the gate and run the graph again on the same state and inputs,
-        then wait for the device. Gives the new preconditioner and its `made_at`; `finish` keeps
-        them in the state only after a step with no fault."""
+        then wait for the device. Gives the new preconditioner and its `preconditioned_at`;
+        `finish` keeps them in the state only after a step with no fault."""
         pose = pending.pose
         if pose is None:
             raise RuntimeError("DeviceEngine.finish: a held step has no pose (a fault of the "
@@ -1243,7 +1250,7 @@ class DeviceEngine:
         self._open_gate(True)
         self._run_graph()
         wp.synchronize_device(self._device)
-        return made, _made_at(pose, pending.angles)
+        return made, _preconditioned_at(pose, pending.angles)
 
     def _wave_lines(self, out: NDArray[np.float64], offset: int, low: str | None
                     ) -> tuple[str, ...]:
