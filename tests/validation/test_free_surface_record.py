@@ -185,6 +185,7 @@ def test_s1_records_the_tree_and_the_load():
 
 
 def test_s1_wave_step_time_gate():
+    """The stored S1 wave-factors median is at or under the 4 ms gate."""
     median = _record()["s1"]["wave factors"]["median_ms"]
     assert median <= S1_GATE_MS, f"{median:.3f} ms against {S1_GATE_MS} ms"
 

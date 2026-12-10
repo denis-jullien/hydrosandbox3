@@ -554,7 +554,8 @@ def device_table(table: WaveTable, device: Any) -> DeviceTable:
     if found is None:
         values = table.values
         functions, count_a, count_b, count_z = values.shape
-        assert functions == 5, functions  # f0..f3 in quad, f4 in last (wave_table.FUNCTIONS)
+        if functions != 5:  # f0..f3 in quad, f4 in last (wave_table.FUNCTIONS)
+            raise ValueError(f"device_table: the table has {functions} functions, not 5")
         plane = count_b * count_z
         found = DeviceTable(quad=wp.zeros(count_a * plane, dtype=wp.vec4, device=device),
                             last=wp.zeros(count_a * plane, dtype=wp.float32, device=device))

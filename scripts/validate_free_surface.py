@@ -67,9 +67,9 @@ W4_ADD = 1e-3
 S1_GATE_MS = 4.0
 S1_RULING = ("Kernel joining (design 19.41, 2026-12-10): S1 passes the 4 ms gate on 'wave + "
              "factors' (the target that the owner ruling of 2026-12-09 'Recover time, keep "
-             "results' set for the work after stage 5; the wave part stays as built). S2 is not "
-             "run again here: it keeps its status of the record of 2026-12-09 (that ruling "
-             "recorded S1/S2 as MISSED).")
+             "results' set for the work after stage 5; the wave part stays as built). S2 is run "
+             "again on the one-kernel Bi-CGSTAB solve (kernel joining, A1): its band is not "
+             "changed.")
 W5_RULING = ("Stage 5 decisions task 4 (controller ruling; the band and the pitch are not "
              "changed): on the widened table (key df5ad1921a02, b_max 2.54) W5 at Fn_c 1.6 is "
              "inside the table (b 2.13; no clamped read, no P4 clamp) and misses the band: C_Zr "

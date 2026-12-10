@@ -183,7 +183,7 @@ The record: `docs/validation/step_time.md` (section "Kernel joining") and `step_
    - the wake-sum levers L1 (blocks of 128, -0.046 ms measured), L2 (one record for each
      segment) and L4 (the real and the image sums in one launch): about -0.3 to -0.5 ms
      together (estimate).
-   Note: when the graph gets more than about 1.2 ms faster, the host work that already
+   Note: when the graph gets about 1.3 ms faster (estimate: graph 2.87 ms minus overlapped host work 1.57 ms), the host work that already
    overlaps the graph (1.57 ms) sets the step time.
 2. **`ncu` as root.** The counters of `wake_chunks` and `wave_pairs` need root on this machine
    (`RmProfilingAdminOnly 1`). The command is in `~/claude-scratch/2026-12-10/kernel-joining/

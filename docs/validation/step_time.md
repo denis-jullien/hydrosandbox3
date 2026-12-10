@@ -407,7 +407,8 @@ The report: `~/claude-scratch/2026-12-10/kernel-joining/task4/report.md`.
     S1 about 0.24 ms (3.44 -> about 3.20 ms, estimate), boat and kitefoil about 0.05 ms each.
   - The work that feeds the next step can only get faster, not overlap: about 0.31 ms on S1.
   - Host work that already runs while the GPU runs: 1.57 ms of a 2.87 ms graph on S1. If the
-    graph gets more than 1.2 ms faster, this host work sets the step time.
+    graph gets about 1.3 ms faster (estimate: graph 2.87 ms minus overlapped host work 1.57 ms),
+    this host work sets the step time.
 - **`wave_pairs` occupancy** (140 registers, one block of 256 on each SM after C1): blocks of 128
   +3.9 us, a register cap of 128 +28.9 us, both +31.3 us. Rejected.
 

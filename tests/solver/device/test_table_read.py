@@ -15,6 +15,7 @@ when it is in the cache (`wave_table.cache_folder`).
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import math
 
@@ -183,3 +184,11 @@ def test_a_device_table_with_another_layout_is_refused(gpu):
     for text, (q, f) in bad:
         with pytest.raises(ValueError, match=text):
             DeviceTable(quad=q, last=f)
+
+
+@pytest.mark.gpu
+def test_a_table_with_four_functions_is_refused(gpu):
+    table = wave_table.load(wave_table.DEFAULT_FILE)
+    short = dataclasses.replace(table, key="four-functions", values=table.values[:4])
+    with pytest.raises(ValueError, match="4 functions, not 5"):
+        device_table(short, runtime.start(None))
