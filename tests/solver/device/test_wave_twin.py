@@ -4,7 +4,7 @@ task 11) against the reference wave part (`solver.reference.waves`, task 10): ch
 twin within `RUN_BAND`: captive with no tables, with the lift factors of part A and with part B
 "coupled", the section drag too; a march of 20 steps and a march with the free wake), the health
 lines of the wave part (the low speed, the depth floor, the clamped reads), and the table on the
-device: one array for each table key while an engine holds it, gone after the last one. The
+device: one `DeviceTable` for each table key while an engine holds it, gone after the last one. The
 reference results are kept by `tests/oracle.py` (`stored`).
 
 The MiniPOC at 6 m/s at the ride height of `test_cut_twin`: roll 5 degrees and pitch 2 degrees
@@ -324,7 +324,7 @@ def test_the_lines_of_the_wave_part_are_those_of_the_reference(gpu):
 @pytest.mark.gpu
 def test_table_loaded_once_per_process(gpu):
     # Two loads of the table file (two `WaveTable` objects of one key) and two builds of the
-    # arrays of the wave part give one device array: the full table is 626 MB.
+    # arrays of the wave part give one device table: the full table is 626 MB.
     _, _, lay, _ = craft("minipoc")
     first = wave_table.load(wave_table.DEFAULT_FILE)
     second = wave_table.load(wave_table.DEFAULT_FILE)
