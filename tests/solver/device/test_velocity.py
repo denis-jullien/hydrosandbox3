@@ -2,12 +2,14 @@ import numpy as np
 import pytest
 import warp as wp
 
-from hydrosandbox.solver.device._velocity_kernels import segment
+from hydrosandbox.solver.device._surface_kernels import image_total
+from hydrosandbox.solver.device._velocity_kernels import induced_total, segment
 from hydrosandbox.solver.device.arrays import device_layout, floats, ints, vec3s
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.velocity import (
     CHUNKS,
     NO_POINT_CORE,
+    TOTAL_BLOCK,
     launch_induced,
     launch_matrix,
     partial_sums,
@@ -262,6 +264,48 @@ def test_a_point_that_is_not_in_the_list_is_not_written_and_the_others_keep_thei
     assert np.all(np.any(every != 0.0, axis=1))
     assert np.all(np.isnan(some[~active]))
     assert np.array_equal(some[active].view(np.uint32), every[active].view(np.uint32))
+
+
+@pytest.mark.gpu
+def test_the_total_in_small_blocks_gives_the_bits_of_the_total_in_blocks_of_256(gpu):
+    # The totals are launched with `TOTAL_BLOCK` threads to a block (kernel joining task 2). The
+    # oracle is the same total kernel with the default block of 256 threads, on the partial sums
+    # that `launch_induced` left: with each point, with a list of points, and with the image.
+    case = reference_states("boat")["manoeuvre"]
+    _, _, lay, _ = craft("boat")
+    wake = case.phase.wake
+    assert wake.core_m is not None and wake.part is not None
+    wake_gamma = case.phase.row_gamma.reshape(-1)
+    points = vec3s(case.phase.geometry.collocation, gpu)
+    size = points.shape[0]
+    arguments = (points, ints(lay.ring_part, gpu), floats(np.full(size, NO_POINT_CORE), gpu),
+                 vec3s(wake.corners, gpu), floats(wake_gamma, gpu),
+                 wp.array(np.asarray(wake.core_m, dtype=np.float32), dtype=wp.vec4, device=gpu),
+                 ints(wake.part, gpu), len(wake_gamma))
+    rng = np.random.default_rng(7)
+    listed = np.flatnonzero(rng.random(size) < 0.4).astype(np.int32)
+    index = ints(np.concatenate((listed, np.zeros(size - len(listed), np.int32))), gpu)
+    count = ints([len(listed)], gpu)
+    down = rng.standard_normal(3)
+    pose = floats(np.concatenate(([0.3], down / np.linalg.norm(down))), gpu)
+    start = rng.standard_normal((size, 3))
+    assert TOTAL_BLOCK < 256
+    for image in (None, pose):
+        for active_index, active_count in ((None, None), (index, count)):
+            found = vec3s(start, gpu)
+            partial = partial_sums(size, gpu)
+            launch_induced(*arguments, found, partial, gpu, active_index=active_index,
+                           active_count=active_count, image=image)
+            oracle = vec3s(start, gpu)
+            if image is None:
+                wp.launch(induced_total, dim=size, device=gpu,
+                          inputs=[partial, active_index, active_count], outputs=[oracle])
+            else:
+                wp.launch(image_total, dim=size, device=gpu,
+                          inputs=[partial, active_index, active_count, image],
+                          outputs=[oracle])
+            assert not np.array_equal(found.numpy(), start.astype(np.float32))
+            assert found.numpy().tobytes() == oracle.numpy().tobytes()
 
 
 @pytest.mark.gpu

@@ -51,8 +51,8 @@ from hydrosandbox.solver.device.segments import WakeSegments
 if TYPE_CHECKING:
     from hydrosandbox.solver.device.wake import WakeBuffer
 
-__all__ = ["CHUNKS", "NO_POINT_CORE", "check_active_list", "launch_induced", "launch_matrix",
-           "launch_wake_induced", "partial_sums"]
+__all__ = ["CHUNKS", "NO_POINT_CORE", "TOTAL_BLOCK", "check_active_list", "launch_induced",
+           "launch_matrix", "launch_wake_induced", "partial_sums"]
 
 CHUNKS = 128
 """The count of chunks of the rings in `launch_induced` (one thread for each point and chunk).
@@ -60,6 +60,14 @@ The fastest of 16, 32, 64 and 128 on the RTX 5060 Ti (plan 2026-11-24-stage2b-wa
 task 2, ruling P8): p50 0.092 ms for 160 points and 1,920 wake rings (boat), 0.228 ms for 216
 points and 8,000 rings (a full MiniPOC wake buffer); one thread for each point gave 2.59 ms and
 10.9 ms."""
+
+TOTAL_BLOCK = 32
+"""The block size of the launch of the total (`induced_total`, `image_total`). One thread reads
+the 128 partial sums of its point, so the reads of a warp touch 32 rows (not coalesced), and the
+time is set by the reads that one SM can do. With 32 threads to a block the points go to more
+SMs. The kernel and the order of each sum do not change, so the bits do not change. Measured on
+the RTX 5060 Ti (kernel joining task 2, a graph of 200 launches): 224 points 31.3 -> 7.6 us,
+450 points 35.7 -> 7.6 us, 12,032 points with 450 in the list 36.2 -> 8.2 us."""
 
 NO_POINT_CORE = math.inf
 """The point radius of `launch_induced` for a point with no radius of its own: the radius of a
@@ -176,10 +184,10 @@ def _launch_total(partial: wp.array, active_index: wp.array | None,
     """The last launch of a sum: the total of the partial sums into `out` (`induced_total`), or
     with `image` its image added to `out` (`image_total`)."""
     if image is None:
-        wp.launch(induced_total, dim=out.shape[0], device=device,
+        wp.launch(induced_total, dim=out.shape[0], device=device, block_dim=TOTAL_BLOCK,
                   inputs=[partial, active_index, active_count], outputs=[out])
     else:
-        wp.launch(image_total, dim=out.shape[0], device=device,
+        wp.launch(image_total, dim=out.shape[0], device=device, block_dim=TOTAL_BLOCK,
                   inputs=[partial, active_index, active_count, image], outputs=[out])
 
 
