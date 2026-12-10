@@ -8345,5 +8345,31 @@ none 2.538, image 3.937, wave 4.279, wave with coupled lift 5.367 ms (were 2.528
 6. M3 (the Moth, `day2019`): the separate look of item 11.
 7. The items of 19.39 that this section accepts as stated limits stay as written there.
 
+**Denis's answers (2026-12-10).**
+
+1. Accepted: the open-loop root +1.15 to +1.17 1/s of the MiniPOC with `"wave"` is a model
+   result for the controller.
+2. Kept: W5 at `Fn_c` 1.6 stays a miss at 3 deg (strict xfail).
+3. Kernel joining gives results inside a band, not the same bits ("results inside a band"; the
+   rows below are the controller's proposal, and his "other are ok" accepts them). Each row comes
+   from the largest change of the step-time change of 2026-12-07 (route (a), 19.36 record
+   `docs/validation/step_time.md`) and from the rank tolerance 1e-4 of 19.35:
+   - the loads and the flow of a step: 1e-4 of the largest value of its group (2026-12-07: 5.3e-5);
+   - the Jacobian: 1e-4 relative (2.7e-5); the eigenvalues: 1e-3 absolute (1.3e-4);
+   - the trim angles: 1e-5 rad; the settle step count: 15 steps (1 to 14);
+   - the values near zero (side loads of a symmetric craft, trim residual rows): 1e-3 N or
+     N m absolute (3.1e-4 N).
+
+   The twin bands (Warp against the reference engine) do not change: they are the check of the
+   physics. The baseline changes by one ruled change with a digest per craft and the largest
+   change of each group. A change outside a row stops the work and goes to Denis; no row is made
+   wider. A graded a axis of the wave table changes the table values, not only the order of a
+   sum: it is a separate item with its own build and W2 (band 1e-3).
+4. to 7. Accepted as written ("other are ok"). The cause of item 4 is measured: the +14.4 us is in
+   `wave_pairs`, from the a density 48 (the reads fall on 1.7 times more a planes); the size of
+   the table gives about 10 % of it. The fixes go to the step-time work: a graded a axis (about
+   18 us back, new bits, W2 again), or a 16 B load of four of the five values or another axis
+   order (same bits, not measured). Record: `~/claude-scratch/2026-12-10/table-time/report.md`.
+
 **Next.** The per-kernel split of the step time (where the 4.274 ms go), then kernel joining
 against the target of 4 ms on `"wave"`; then stage 4 (beams).
