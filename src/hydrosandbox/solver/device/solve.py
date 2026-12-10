@@ -32,6 +32,13 @@ A denominator of zero (`rho_k-1` or `omega` in `beta`, `r0 . v` in `alpha`, `t .
 gives a scalar of zero, by a branch in the kernel; the iteration then adds no value that is not
 finite. Each sum has a fixed order, so a run gives the same bits again. `launch_solve` reads no
 device value and makes no allocation: it can be in a captured graph.
+
+The whole solve is one launch of one thread block (`_solve_kernels.solve_block`; kernel joining,
+lever A1, design 2026-12-10): the 53 launches of before (3 + 10 `ITERATIONS`) were 522 us of
+the S1 step (nsys). The order of the sums is not that of the launches of before; the result is
+in the band of 19.40 item 3. The block works for each R (the loops of a thread go over the rows
+in steps of the block): one streaming multiprocessor does the solve, so its time increases as
+R squared.
 """
 
 from __future__ import annotations
@@ -45,18 +52,7 @@ import warp as wp
 from numpy.typing import NDArray
 
 from hydrosandbox.handles import Signal
-from hydrosandbox.solver.device._solve_kernels import (
-    alpha_of,
-    direction,
-    final_residual,
-    first_residual,
-    half_step,
-    omega_of,
-    product,
-    residual_norm,
-    rho_beta,
-    update,
-)
+from hydrosandbox.solver.device._solve_kernels import BLOCK, solve_block
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.cut import cut, dry_rows, wet_geometry
 from hydrosandbox.solver.reference.image import image_matrix
@@ -231,8 +227,8 @@ def launch_solve(solver: Solver, matrix: wp.array, right: wp.array, start: wp.ar
     `ITERATIONS` iterations from `start` (R,) fp32, on `matrix` (R, R) fp32 (with the patch
     columns) and the right side `right` (R,) fp32. Writes `solver.x` and `solver.residual`
     (the iteration is in the module docstring). `start` can be `solver.x` (the circulation of
-    the last solve). 3 + 10 `ITERATIONS` launches; no launch size or argument reads a device
-    value. `ValueError` on a shape that does not fit."""
+    the last solve). One launch of one block of `BLOCK` threads; no launch size or argument
+    reads a device value. `ValueError` on a shape that does not fit."""
     rings = solver.rings
     if matrix.shape != (rings, rings):
         raise ValueError(f"launch_solve: matrix has the shape {matrix.shape}, not "
@@ -241,21 +237,7 @@ def launch_solve(solver: Solver, matrix: wp.array, right: wp.array, start: wp.ar
         if array.shape != (rings,):
             raise ValueError(f"launch_solve: {name} has the shape {array.shape}, not "
                              f"{(rings,)}")
-    m, sc = solver.preconditioner, solver.scalars
-    r, shadow, p, v = solver.r, solver.shadow, solver.p, solver.v
-    y, s, z, t, x = solver.y, solver.s, solver.z, solver.t, solver.x
-    wp.launch(first_residual, dim=rings, device=device, inputs=[matrix, right, start],
-              outputs=[x, r, shadow, p, v, sc])
-    for _ in range(ITERATIONS):
-        wp.launch(rho_beta, dim=1, device=device, inputs=[shadow, r], outputs=[sc])
-        wp.launch(direction, dim=rings, device=device, inputs=[r, v, sc], outputs=[p])
-        wp.launch(product, dim=rings, device=device, inputs=[m, p], outputs=[y])
-        wp.launch(product, dim=rings, device=device, inputs=[matrix, y], outputs=[v])
-        wp.launch(alpha_of, dim=1, device=device, inputs=[shadow, v], outputs=[sc])
-        wp.launch(half_step, dim=rings, device=device, inputs=[r, v, sc], outputs=[s])
-        wp.launch(product, dim=rings, device=device, inputs=[m, s], outputs=[z])
-        wp.launch(product, dim=rings, device=device, inputs=[matrix, z], outputs=[t])
-        wp.launch(omega_of, dim=1, device=device, inputs=[t, s], outputs=[sc])
-        wp.launch(update, dim=rings, device=device, inputs=[y, z, s, t, sc], outputs=[x, r])
-    wp.launch(final_residual, dim=rings, device=device, inputs=[matrix, right, x], outputs=[r])
-    wp.launch(residual_norm, dim=1, device=device, inputs=[r, right], outputs=[solver.residual])
+    wp.launch(solve_block, dim=BLOCK, block_dim=BLOCK, device=device,
+              inputs=[matrix, solver.preconditioner, right, start, ITERATIONS],
+              outputs=[solver.x, solver.r, solver.shadow, solver.p, solver.v, solver.y,
+                       solver.s, solver.z, solver.t, solver.scalars, solver.residual])

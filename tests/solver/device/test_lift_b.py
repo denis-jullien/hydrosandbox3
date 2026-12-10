@@ -339,7 +339,7 @@ def test_the_graph_has_the_fixed_passes(gpu):
                                                                 graph=False))
         counts = [step_keys.count(k) for k in COUPLING_KERNELS]
         assert counts == [passes + 1, passes + 1, 1, 1, 1], counts
-        assert step_keys.count("first_residual") == passes + 1
+        assert step_keys.count("solve_block") == passes + 1
         assert [first.count(k) for k in COUPLING_KERNELS] == [0, 0, 0, 0, 0]
         assert [again.count(k) for k in COUPLING_KERNELS] == [1, 1, 0, 0, 0]
         assert [last.count(k) for k in COUPLING_KERNELS] == [1, 0, 1, 1, 1]

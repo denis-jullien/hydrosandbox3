@@ -1,10 +1,14 @@
 # tests/solver/device/test_solve.py
+# pyright: reportInvalidTypeForm=false
+# The kernels of the old solve (the oracle below) take their array types as calls.
 import functools
 
 import numpy as np
 import pytest
 import warp as wp
 
+from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
+from hydrosandbox.solver.device._solve_kernels import ALPHA, BETA, OMEGA, RHO
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RESIDUAL_BAND, band_error
 from hydrosandbox.solver.device.solve import (
     ITERATIONS,
@@ -12,9 +16,220 @@ from hydrosandbox.solver.device.solve import (
     group_inverse,
     launch_solve,
     make_solver,
+    steady_inverse,
 )
 
 from .cases import CRAFT, craft, layout_and_settings, reference_states, rest_matrix
+from .test_captive import CAPTIVE, angles_of, nu_of, steady_system
+
+OLD_BAND = 1e-4
+"""The one-kernel solve against the launches of before (kernel joining, lever A1): the band of
+19.40 item 3 for the flow, 1e-4 of the largest value."""
+
+# The oracle: the launches of the solve before kernel joining (main df1b94c,
+# `solver/device/_solve_kernels.py`), 3 + 10 ITERATIONS launches. Each sum is in the order of
+# the rows (a row in one thread; a scalar product in one thread).
+
+
+@wp.kernel
+def old_first_residual(
+    matrix: wp.array2d(dtype=wp.float32),
+    right: wp.array(dtype=wp.float32),
+    start: wp.array(dtype=wp.float32),
+    x: wp.array(dtype=wp.float32),
+    r: wp.array(dtype=wp.float32),
+    shadow: wp.array(dtype=wp.float32),
+    p: wp.array(dtype=wp.float32),
+    v: wp.array(dtype=wp.float32),
+    scalars: wp.array(dtype=wp.float32),
+):
+    """Step 1: `x = start`, `r = b - A x`, the shadow vector `r0 = r`, `p = v = 0`,
+    `rho = alpha = omega = 1`. `start` can be `x` (each thread writes the value it reads)."""
+    i = wp.tid()
+    total = wp.float32(0.0)
+    for j in range(matrix.shape[1]):
+        total = total + matrix[i, j] * start[j]
+    residual = right[i] - total
+    x[i] = start[i]
+    r[i] = residual
+    shadow[i] = residual
+    p[i] = 0.0
+    v[i] = 0.0
+    if i == 0:
+        scalars[RHO] = 1.0
+        scalars[ALPHA] = 1.0
+        scalars[OMEGA] = 1.0
+        scalars[BETA] = 0.0
+
+
+@wp.kernel
+def old_product(
+    matrix: wp.array2d(dtype=wp.float32),
+    vector: wp.array(dtype=wp.float32),
+    out: wp.array(dtype=wp.float32),
+):
+    """`out = matrix @ vector`."""
+    i = wp.tid()
+    total = wp.float32(0.0)
+    for j in range(matrix.shape[1]):
+        total = total + matrix[i, j] * vector[j]
+    out[i] = total
+
+
+@wp.kernel
+def old_rho_beta(
+    shadow: wp.array(dtype=wp.float32),
+    r: wp.array(dtype=wp.float32),
+    scalars: wp.array(dtype=wp.float32),
+):
+    """One thread. `rho_k = r0 . r`; step 2b: `beta = (rho_k / rho_k-1) (alpha / omega)`, 0
+    when `rho_k-1` or `omega` is 0. Then `scalars[RHO] = rho_k`."""
+    rho = wp.float32(0.0)
+    for j in range(r.shape[0]):
+        rho = rho + shadow[j] * r[j]
+    last = scalars[RHO]
+    omega = scalars[OMEGA]
+    beta = wp.float32(0.0)
+    if last != 0.0 and omega != 0.0:
+        beta = (rho / last) * (scalars[ALPHA] / omega)
+    scalars[BETA] = beta
+    scalars[RHO] = rho
+
+
+@wp.kernel
+def old_direction(
+    r: wp.array(dtype=wp.float32),
+    v: wp.array(dtype=wp.float32),
+    scalars: wp.array(dtype=wp.float32),
+    p: wp.array(dtype=wp.float32),
+):
+    """Step 2c: `p = r + beta (p - omega v)`."""
+    i = wp.tid()
+    p[i] = r[i] + scalars[BETA] * (p[i] - scalars[OMEGA] * v[i])
+
+
+@wp.kernel
+def old_alpha_of(
+    shadow: wp.array(dtype=wp.float32),
+    v: wp.array(dtype=wp.float32),
+    scalars: wp.array(dtype=wp.float32),
+):
+    """One thread. Step 2e: `alpha = rho / (r0 . v)`, 0 when `r0 . v` is 0."""
+    total = wp.float32(0.0)
+    for j in range(v.shape[0]):
+        total = total + shadow[j] * v[j]
+    alpha = wp.float32(0.0)
+    if total != 0.0:
+        alpha = scalars[RHO] / total
+    scalars[ALPHA] = alpha
+
+
+@wp.kernel
+def old_half_step(
+    r: wp.array(dtype=wp.float32),
+    v: wp.array(dtype=wp.float32),
+    scalars: wp.array(dtype=wp.float32),
+    s: wp.array(dtype=wp.float32),
+):
+    """Step 2f: `s = r - alpha v`."""
+    i = wp.tid()
+    s[i] = r[i] - scalars[ALPHA] * v[i]
+
+
+@wp.kernel
+def old_omega_of(
+    t: wp.array(dtype=wp.float32),
+    s: wp.array(dtype=wp.float32),
+    scalars: wp.array(dtype=wp.float32),
+):
+    """One thread. Step 2g: `omega = (t . s) / (t . t)`, 0 when `t . t` is 0. The two sums are
+    made in the same loop, each in the order of the rows."""
+    ts = wp.float32(0.0)
+    tt = wp.float32(0.0)
+    for j in range(t.shape[0]):
+        ts = ts + t[j] * s[j]
+        tt = tt + t[j] * t[j]
+    omega = wp.float32(0.0)
+    if tt != 0.0:
+        omega = ts / tt
+    scalars[OMEGA] = omega
+
+
+@wp.kernel
+def old_update(
+    y: wp.array(dtype=wp.float32),
+    z: wp.array(dtype=wp.float32),
+    s: wp.array(dtype=wp.float32),
+    t: wp.array(dtype=wp.float32),
+    scalars: wp.array(dtype=wp.float32),
+    x: wp.array(dtype=wp.float32),
+    r: wp.array(dtype=wp.float32),
+):
+    """Steps 2h and 2i with the right preconditioner: `x = x + alpha y + omega z` (`y = M p`,
+    `z = M s`), `r = s - omega t`."""
+    i = wp.tid()
+    omega = scalars[OMEGA]
+    x[i] = x[i] + scalars[ALPHA] * y[i] + omega * z[i]
+    r[i] = s[i] - omega * t[i]
+
+
+@wp.kernel
+def old_final_residual(
+    matrix: wp.array2d(dtype=wp.float32),
+    right: wp.array(dtype=wp.float32),
+    x: wp.array(dtype=wp.float32),
+    r: wp.array(dtype=wp.float32),
+):
+    """The true residual after the last iteration: `r = b - A x`."""
+    i = wp.tid()
+    total = wp.float32(0.0)
+    for j in range(matrix.shape[1]):
+        total = total + matrix[i, j] * x[j]
+    r[i] = right[i] - total
+
+
+@wp.kernel
+def old_residual_norm(
+    r: wp.array(dtype=wp.float32),
+    right: wp.array(dtype=wp.float32),
+    residual: wp.array(dtype=wp.float32),
+):
+    """One thread. `residual[0] = |r| / |b|` (2-norms), 0 when `|b|` is 0."""
+    rr = wp.float32(0.0)
+    bb = wp.float32(0.0)
+    for j in range(r.shape[0]):
+        rr = rr + r[j] * r[j]
+        bb = bb + right[j] * right[j]
+    value = wp.float32(0.0)
+    if bb != 0.0:
+        value = wp.sqrt(rr) / wp.sqrt(bb)
+    residual[0] = value
+
+
+def old_launch_solve(solver: Solver, matrix: wp.array, right: wp.array, start: wp.array,
+                     device) -> None:
+    """The `launch_solve` of before kernel joining, on the arrays of `solver`."""
+    rings = solver.rings
+    m, sc = solver.preconditioner, solver.scalars
+    r, shadow, p, v = solver.r, solver.shadow, solver.p, solver.v
+    y, s, z, t, x = solver.y, solver.s, solver.z, solver.t, solver.x
+    wp.launch(old_first_residual, dim=rings, device=device, inputs=[matrix, right, start],
+              outputs=[x, r, shadow, p, v, sc])
+    for _ in range(ITERATIONS):
+        wp.launch(old_rho_beta, dim=1, device=device, inputs=[shadow, r], outputs=[sc])
+        wp.launch(old_direction, dim=rings, device=device, inputs=[r, v, sc], outputs=[p])
+        wp.launch(old_product, dim=rings, device=device, inputs=[m, p], outputs=[y])
+        wp.launch(old_product, dim=rings, device=device, inputs=[matrix, y], outputs=[v])
+        wp.launch(old_alpha_of, dim=1, device=device, inputs=[shadow, v], outputs=[sc])
+        wp.launch(old_half_step, dim=rings, device=device, inputs=[r, v, sc], outputs=[s])
+        wp.launch(old_product, dim=rings, device=device, inputs=[m, s], outputs=[z])
+        wp.launch(old_product, dim=rings, device=device, inputs=[matrix, z], outputs=[t])
+        wp.launch(old_omega_of, dim=1, device=device, inputs=[t, s], outputs=[sc])
+        wp.launch(old_update, dim=rings, device=device, inputs=[y, z, s, t, sc], outputs=[x, r])
+    wp.launch(old_final_residual, dim=rings, device=device, inputs=[matrix, right, x],
+              outputs=[r])
+    wp.launch(old_residual_norm, dim=1, device=device, inputs=[r, right],
+              outputs=[solver.residual])
 
 
 @functools.cache
@@ -171,3 +386,79 @@ def test_the_group_inverse_of_one_group_is_the_inverse_of_the_matrix():
 
 def test_the_iteration_count_is_that_of_the_design():
     assert ITERATIONS == 5
+
+
+def both_solves(gpu, preconditioner: np.ndarray, matrix: np.ndarray, right: np.ndarray,
+                start: np.ndarray) -> tuple[Solver, Solver]:
+    """The new solve and the old solve (`old_launch_solve`) of one fp64 system, each on a new
+    solver with `preconditioner`: (new, old)."""
+    new, old = make_solver(preconditioner, gpu), make_solver(preconditioner, gpu)
+    device_matrix, device_right = device_floats(gpu, matrix), device_floats(gpu, right)
+    device_start = device_floats(gpu, start)
+    launch_solve(new, device_matrix, device_right, device_start, gpu)
+    old_launch_solve(old, device_matrix, device_right, device_start, gpu)
+    return new, old
+
+
+def assert_in_the_band_of_the_old_solve(new: Solver, old: Solver, label: str) -> None:
+    """The circulation in `OLD_BAND` of that of the old solve, and the residual in
+    `RESIDUAL_BAND` where the old residual is in it. (After convergence the residual and the
+    scalars of the last iteration are rounding values: they are not compared.)"""
+    error = band_error(new.x, old.x.numpy())
+    print(f"{label}: circulation {error:.1e} of the largest value; residual "
+          f"{residual_of(new):.1e} (old {residual_of(old):.1e})")
+    assert error <= OLD_BAND
+    if residual_of(old) <= RESIDUAL_BAND:
+        assert residual_of(new) <= RESIDUAL_BAND
+    assert np.all(np.isfinite(new.scalars.numpy()))
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+@pytest.mark.parametrize("state", ["manoeuvre", "stop"])
+def test_the_one_kernel_solve_is_in_the_band_of_the_old_solve(gpu, name, state):
+    case = reference_states(name)[state]
+    new, old = both_solves(gpu, preconditioner(name), case.matrix, case.right, case.last_gamma)
+    assert residual_of(old) <= RESIDUAL_BAND
+    assert_in_the_band_of_the_old_solve(new, old, f"{name} {state}")
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", ["boat leeway 10 deg joints 15 deg", "minipoc"])
+def test_the_captive_solve_from_zero_is_in_the_band_of_the_old_solve(gpu, name):
+    # Review focus 2: the captive solve (from zero, `steady_inverse`) uses the same kernel.
+    case = CAPTIVE[name]
+    _, _, lay, settings = craft(case.craft)
+    matrix, right = steady_system(lay, settings, nu_of(case), angles_of(case))
+    inverse = steady_inverse(lay, settings, STRAIGHT_WAKE_SPANS * largest_span_m(lay))
+    new, old = both_solves(gpu, inverse, matrix, right, np.zeros(right.shape[0]))
+    assert_in_the_band_of_the_old_solve(new, old, f"captive {name}")
+
+
+def size_system(rings: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """A system of `rings` rows with the form of a step (fp64): a matrix with a strong
+    diagonal, the inverse of its blocks of 64 rows as the preconditioner, a right side and a
+    start near the solution. (matrix, preconditioner, right, start)."""
+    rng = np.random.default_rng(rings)
+    matrix = rng.standard_normal((rings, rings)) / np.sqrt(rings) + 4.0 * np.eye(rings)
+    inverse = np.zeros_like(matrix)
+    for first in range(0, rings, 64):
+        own = slice(first, min(first + 64, rings))
+        inverse[own, own] = np.linalg.inv(matrix[own, own])
+    gamma = rng.standard_normal(rings)
+    return matrix, inverse, matrix @ gamma, gamma + 0.1 * rng.standard_normal(rings)
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("rings", [1, 33, 195, 270, 312, 1100])
+def test_a_system_of_each_size_is_in_the_band_of_the_old_solve(gpu, rings):
+    # Review focus 4: the one block works for each R. 195 is the kitefoil, 312 the POC (the
+    # largest craft of vessels/); 1100 is more rows than the threads of the block. With 1 and
+    # 270 the lanes of a warp do not all make the same count of loops before their sum.
+    matrix, inverse, right, start = size_system(rings)
+    new, old = both_solves(gpu, inverse, matrix, right, start)
+    assert_in_the_band_of_the_old_solve(new, old, f"R {rings}")
+    again = make_solver(inverse, gpu)
+    run_solve(gpu, again, matrix, right, start)
+    assert np.array_equal(again.x.numpy(), new.x.numpy())
+    assert np.array_equal(again.residual.numpy(), new.residual.numpy())
