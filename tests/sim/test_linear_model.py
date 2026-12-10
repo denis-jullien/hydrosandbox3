@@ -284,10 +284,12 @@ def test_a_trim_of_another_simulator_is_refused(boat: TrimSetup, boat_solved: So
 
 # The eigenvalues of the boat of today (no viscous record, no open-water record, the stand-in
 # thrust), measured on the GPU engine before Task 9 of the plan `2026-11-27-force-balance`
-# (2026-11-28). The model of this craft must not change.
+# (2026-11-28). Re-pinned 2026-12-10 for kernel joining (the one-kernel solve, design 19.41, the
+# ruled baseline change). The largest move is 6.0e-4 (-19.47056 became -19.47116). It is inside
+# the eigenvalue row of 19.40 item 3 (1e-3 absolute). TODAY_BAND is not changed.
 TODAY_BOAT = (
-    -20.83247, -19.47056, -8.41983, -8.18451, -3.61271,
-    complex(-0.00320, -1.08900), complex(-0.00320, 1.08900), 1.45977,
+    -20.83251, -19.47116, -8.41985, -8.18451, -3.61290,
+    complex(-0.00321, -1.08907), complex(-0.00321, 1.08907), 1.45977,
 )
 TODAY_BAND = 1e-4
 # The eigenvalues of the propelled boat (tripped tables, open-water record), measured on the GPU
