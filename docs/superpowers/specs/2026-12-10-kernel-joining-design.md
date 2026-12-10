@@ -71,11 +71,12 @@ lever that does not make the S1 median faster by more than its spread is not kep
   group; Jacobian 1e-4 relative; eigenvalues 1e-3 absolute; trim angles 1e-5 rad; settle count
   15 steps; values near zero 1e-3 absolute. A lever outside the band stops and goes to Denis; no
   row is made wider.
-- The settle count row, re-worded by Denis on 2026-12-10 ("accept, re-word the row", after task
-  1): a march that stops at another local dip of its settle measure, so that its step count
-  moves by more than 15 steps, is allowed when the Jacobian and the trim that it gives stay in
-  their band. Example: reference_boat `sim/warp/jacobian/steps` 5064 -> 5042, one march 125 ->
-  108 steps. The same text is in 19.40 item 3.
+- (settle row re-worded by Denis on 2026-12-10, "accept, re-word the row"; 19.41) A march that stops
+  at another local dip of its settle measure is allowed when the Jacobian and the trim it gives stay
+  in their band. Example: reference_boat `sim/warp/jacobian/steps` 5064 -> 5042; march 46 stops at
+  108 steps, not 125; the cause is that the trim start moved 263 -> 264 steps; its Jacobian changes
+  by 3.2e-05 and its trim by 1.8e-08 rad.
+  The same text is in 19.40 item 3.
 - The twin bands (Warp against the reference engine) and the record tests do not change.
 - `RESIDUAL_BAND` (1e-5) and the rebuild rule of D-a: the residual of the solve must stay in the
   band as today (the crossing march of `test_cut_twin.py`: worst 6e-6, rebuilds at 10 12 13 27 28

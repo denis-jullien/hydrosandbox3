@@ -8357,13 +8357,11 @@ none 2.538, image 3.937, wave 4.279, wave with coupled lift 5.367 ms (were 2.528
    - the loads and the flow of a step: 1e-4 of the largest value of its group (2026-12-07: 5.3e-5);
    - the Jacobian: 1e-4 relative (2.7e-5); the eigenvalues: 1e-3 absolute (1.3e-4);
    - the trim angles: 1e-5 rad; the settle step count: 15 steps (1 to 14);
-   - (row re-worded by Denis on 2026-12-10, "accept, re-word the row"; 19.41) the settle step
-     count: a march that stops at another local dip of its settle measure, so that its step
-     count moves by more than 15 steps, is allowed when the Jacobian and the trim that it gives
-     stay in their band. A last-bit change can move the measure across the settle threshold at
-     a local dip, and the stop then moves by the steps to the next dip. Example:
-     reference_boat `sim/warp/jacobian/steps` 5064 -> 5042, one march 125 -> 108 steps, with
-     its Jacobian at 3.2e-05 and its trim angles at 1.8e-08 rad;
+   - (settle row re-worded by Denis on 2026-12-10, "accept, re-word the row"; 19.41) A march that
+     stops at another local dip of its settle measure is allowed when the Jacobian and the trim it
+     gives stay in their band. Example: reference_boat `sim/warp/jacobian/steps` 5064 -> 5042; march
+     46 stops at 108 steps, not 125; the cause is that the trim start moved 263 -> 264 steps; its
+     Jacobian changes by 3.2e-05 and its trim by 1.8e-08 rad.
    - the values near zero (side loads of a symmetric craft, trim residual rows): 1e-3 N or
      N m absolute (3.1e-4 N).
 
