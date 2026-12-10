@@ -8,7 +8,7 @@ import pytest
 import warp as wp
 
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
-from hydrosandbox.solver.device._solve_kernels import ALPHA, BETA, OMEGA, RHO
+from hydrosandbox.solver.device._solve_kernels import ALPHA, BETA, BLOCK, OMEGA, RHO, solve_block
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RESIDUAL_BAND, band_error
 from hydrosandbox.solver.device.solve import (
     ITERATIONS,
@@ -207,15 +207,16 @@ def old_residual_norm(
 
 
 def old_launch_solve(solver: Solver, matrix: wp.array, right: wp.array, start: wp.array,
-                     device) -> None:
-    """The `launch_solve` of before kernel joining, on the arrays of `solver`."""
+                     device, iterations: int = ITERATIONS) -> None:
+    """The `launch_solve` of before kernel joining, on the arrays of `solver`, with
+    `iterations` iterations."""
     rings = solver.rings
     m, sc = solver.preconditioner, solver.scalars
     r, shadow, p, v = solver.r, solver.shadow, solver.p, solver.v
     y, s, z, t, x = solver.y, solver.s, solver.z, solver.t, solver.x
     wp.launch(old_first_residual, dim=rings, device=device, inputs=[matrix, right, start],
               outputs=[x, r, shadow, p, v, sc])
-    for _ in range(ITERATIONS):
+    for _ in range(iterations):
         wp.launch(old_rho_beta, dim=1, device=device, inputs=[shadow, r], outputs=[sc])
         wp.launch(old_direction, dim=rings, device=device, inputs=[r, v, sc], outputs=[p])
         wp.launch(old_product, dim=rings, device=device, inputs=[m, p], outputs=[y])
@@ -462,3 +463,59 @@ def test_a_system_of_each_size_is_in_the_band_of_the_old_solve(gpu, rings):
     run_solve(gpu, again, matrix, right, start)
     assert np.array_equal(again.x.numpy(), new.x.numpy())
     assert np.array_equal(again.residual.numpy(), new.residual.numpy())
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_a_start_that_is_the_circulation_of_the_solver_gives_the_bits_of_a_separate_start(
+        gpu, name):
+    # The march (`step.py`) and the captive run again (`captive.launch_captive_again`) give
+    # `solver.x` as `start`: the product `A start` ends before the first write of `x`.
+    case = reference_states(name)["manoeuvre"]
+    separate, old = both_solves(gpu, preconditioner(name), case.matrix, case.right,
+                                case.last_gamma)
+    same = make_solver(preconditioner(name), gpu)
+    same.x.assign(np.asarray(case.last_gamma, dtype=np.float32))
+    launch_solve(same, device_floats(gpu, case.matrix), device_floats(gpu, case.right), same.x,
+                 gpu)
+    assert np.array_equal(same.x.numpy(), separate.x.numpy())
+    assert np.array_equal(same.residual.numpy(), separate.residual.numpy())
+    assert_in_the_band_of_the_old_solve(same, old, f"{name} start = x")
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("name", ["boat", "minipoc"])
+def test_one_iteration_of_the_kernel_is_the_twin_of_one_old_iteration(gpu, name):
+    # After one iteration the scalars are not rounding values: rho, alpha, omega and beta, the
+    # circulation and the residual vector (on the scale of b) are each in KERNEL_BAND of the old
+    # launches. A fault
+    # in one scalar (for example beta times 1.0001) is outside it.
+    case = reference_states(name)["manoeuvre"]
+    new, old = make_solver(preconditioner(name), gpu), make_solver(preconditioner(name), gpu)
+    matrix, right = device_floats(gpu, case.matrix), device_floats(gpu, case.right)
+    start = device_floats(gpu, case.last_gamma)
+    wp.launch(solve_block, dim=BLOCK, block_dim=BLOCK, device=gpu,
+              inputs=[matrix, new.preconditioner, right, start, 1],
+              outputs=[new.x, new.r, new.shadow, new.p, new.v, new.y, new.s, new.z, new.t,
+                       new.scalars, new.residual])
+    old_launch_solve(old, matrix, right, start, gpu, iterations=1)
+    found, want = new.scalars.numpy(), old.scalars.numpy()
+    errors = {name: abs(float(found[index]) - float(want[index])) / abs(float(want[index]))
+              for name, index in (("rho", RHO), ("alpha", ALPHA), ("omega", OMEGA),
+                                  ("beta", BETA))}
+    errors["x"] = band_error(new.x, old.x.numpy())
+    # r is b - A x after the last iteration: a small difference of large terms, so its rounding
+    # is measured on the scale of b.
+    errors["r"] = float(np.abs(new.r.numpy() - old.r.numpy()).max()
+                        / np.abs(case.right).max())
+    print(f"{name} one iteration: " + ", ".join(f"{k} {v:.1e}" for k, v in errors.items()))
+    assert all(want[index] != 0.0 for index in (RHO, ALPHA, OMEGA, BETA))
+    assert max(errors.values()) <= KERNEL_BAND, errors
+
+
+def test_a_device_that_is_not_cuda_is_refused():
+    solver = make_solver(np.eye(2), "cpu")
+    values = wp.zeros(2, dtype=wp.float32, device="cpu")
+    with pytest.raises(ValueError, match="not a CUDA device"):
+        launch_solve(solver, wp.zeros((2, 2), dtype=wp.float32, device="cpu"), values, values,
+                     "cpu")

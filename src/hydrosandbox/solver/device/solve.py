@@ -228,7 +228,10 @@ def launch_solve(solver: Solver, matrix: wp.array, right: wp.array, start: wp.ar
     columns) and the right side `right` (R,) fp32. Writes `solver.x` and `solver.residual`
     (the iteration is in the module docstring). `start` can be `solver.x` (the circulation of
     the last solve). One launch of one block of `BLOCK` threads; no launch size or argument
-    reads a device value. `ValueError` on a shape that does not fit."""
+    reads a device value. `ValueError` on a shape that does not fit, and on a device that is
+    not a CUDA device (the barrier and the lane sum of the kernel are CUDA only)."""
+    if not wp.get_device(device).is_cuda:
+        raise ValueError(f"launch_solve: the device {device!r} is not a CUDA device")
     rings = solver.rings
     if matrix.shape != (rings, rings):
         raise ValueError(f"launch_solve: matrix has the shape {matrix.shape}, not "

@@ -102,8 +102,8 @@ def block_product(
     out: wp.array(dtype=wp.float32),
     tid: int,
 ):
-    """`out = matrix @ vector`, by all threads of the block. Put a barrier after it, before a
-    read of `out`."""
+    """`out = matrix @ vector`, by all threads of the block, for a square `matrix` (R, R): the
+    count of columns is `matrix.shape[0]`. Put a barrier after it, before a read of `out`."""
     rows = matrix.shape[0]
     last = rows - 1
     lane = tid % LANES
@@ -165,7 +165,7 @@ def warp_dots(a: wp.array(dtype=wp.float32), b: wp.array(dtype=wp.float32), lane
     return lane_sum(ab), lane_sum(aa)
 
 
-@wp.kernel
+@wp.kernel(launch_bounds=BLOCK)
 def solve_block(
     matrix: wp.array2d(dtype=wp.float32),
     preconditioner: wp.array2d(dtype=wp.float32),
