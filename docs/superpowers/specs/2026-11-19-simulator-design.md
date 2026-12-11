@@ -8485,7 +8485,8 @@ tolerance, and the test passes.
 
 **The free-surface record.** Its S1 part was run again on the clean commit 8b1d0e3 (src of
 373b5fe): "wave factors" 3.036 ms (19.41: 3.423), "none factors" 1.742, "image factors" 2.807,
-"wave coupled" 3.282. `S1_RULING` names fast math V1; S2 is not run again with fast math.
+"wave coupled" 3.282. `S1_RULING` names fast math V1. S2 was run again on clean d7c0171 with fast math V1: heave worst
+residual 4.66e-07 (4.30e-07 before), roll 3.41e-07 (3.35e-07), 0 steps above the band 1e-5.
 
 **The edge case.** A point 1e-20 m from an end of a segment with no core gives 0 under flush to
 zero, where IEEE gives inf or NaN. This cannot occur at fp32 positions near 1 m.

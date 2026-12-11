@@ -2530,7 +2530,7 @@
     "image factors": 3.179,
     "wave coupled": 3.672
    },
-   "note": "S1_RULING names fast math V1 (19.42); S2 not run again with fast math; page by --page (no change)"
+   "note": "S1_RULING names fast math V1 (19.42); S2 run again with fast math V1 on d7c0171 (heave 4.66e-07, roll 3.41e-07, 0 steps above 1e-5); page by --page"
   }
  }
 }

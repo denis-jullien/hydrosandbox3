@@ -624,8 +624,8 @@ The S1 part of `docs/validation/free_surface.json` was run again on the clean co
 the commit). The page by `--page` (no change to the page written by the run). Medians (one run
 each, ms): "wave factors" 3.036 (kernel joining: 3.423), "none factors" 1.742 (1.940), "image
 factors" 2.807 (3.179), "wave coupled" 3.282 (3.672). `S1_RULING` now names fast math V1
-(19.42) and says that S2 is not run again with fast math (the study ran the S2 tests: worst
-residual 4.43e-7).
+(19.42) and says that S2 is run again with fast math (the study ran the S2 tests: worst
+residual 4.43e-7). The S2 record on clean d7c0171: heave 4.66e-07, roll 3.41e-07, 0 steps above 1e-5.
 
 ### Scripts (`~/claude-scratch/2026-12-11/fast-math-v1/`)
 
