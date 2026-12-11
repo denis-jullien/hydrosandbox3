@@ -1,6 +1,7 @@
 """The sea: incident waves of the world (NED)."""
 
-from hydrosandbox.sea.records import COPERNICUS, Partition, Record, read_csv, read_puertos
+from hydrosandbox.sea.record_files import COPERNICUS, read_csv, read_puertos
+from hydrosandbox.sea.records import Partition, Record
 from hydrosandbox.sea.report import SeaReport, SystemReport
 from hydrosandbox.sea.sea import Sea
 from hydrosandbox.sea.systems import Swell, WindSea

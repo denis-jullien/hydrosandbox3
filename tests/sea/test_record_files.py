@@ -199,3 +199,44 @@ def test_csv_with_its_own_names_and_a_missing_column(tmp_path):
     assert wind.mean_period_s == 3.9 and wind.from_deg == 95.0
     with pytest.raises(hs.InvalidDefinition, match="hs_m"):
         hs.sea.read_csv(write(tmp_path, "none.csv", "time,tp_s\n2031-02-03T04:00:00Z,5\n"))
+
+
+def test_csv_times_and_values_are_checked_with_the_line(tmp_path):
+    no_zone = "time,hs_m\n2031-02-03T04:00:00Z,1.0\n2031-02-03T05:00:00,1.0\n"
+    with pytest.raises(hs.InvalidDefinition, match="line 3.*zone"):
+        hs.sea.read_csv(write(tmp_path, "zone.csv", no_zone))
+    negative = "time,hs_m\n2031-02-03T04:00:00Z,1.0\n2031-02-03T05:00:00Z,-1.0\n"
+    with pytest.raises(hs.InvalidDefinition, match=r"height.*neg\.csv line 3"):
+        hs.sea.read_csv(write(tmp_path, "neg.csv", negative))
+    (record,) = hs.sea.read_csv(
+        write(tmp_path, "offset.csv", "time,hs_m\n2031-02-03T06:00:00+02:00,1.0\n")
+    )
+    assert record.time_utc == datetime(2031, 2, 3, 4, tzinfo=UTC)
+    assert record.source == "offset.csv:2"
+
+
+def test_a_missing_file_a_bom_and_a_latin_1_file(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        hs.sea.read_csv(tmp_path / "none.csv")
+    with pytest.raises(FileNotFoundError):
+        hs.sea.read_puertos(tmp_path / "none.txt")
+    path = tmp_path / "bom.csv"
+    path.write_bytes(b"\xef\xbb\xbftime,hs_m\n2031-02-03T04:00:00Z,1.0\n")
+    (record,) = hs.sea.read_csv(path)
+    assert record.total == hs.sea.Partition(1.0)
+    latin = tmp_path / "latin.csv"
+    redext = REDEXT.encode("latin-1")  # accents in the titles
+    latin.write_bytes(redext)
+    (record,) = hs.sea.read_puertos(latin)
+    assert record.total is not None and record.total.spread_deg == 29.0
+
+
+def test_record_refuses_wrong_types():
+    part = hs.sea.Partition(1.0)
+    when = datetime(2031, 2, 3, tzinfo=UTC)
+    with pytest.raises(hs.InvalidDefinition, match="swells"):
+        hs.sea.Record(when, part, None, 5, "x:1")  # type: ignore[arg-type]
+    with pytest.raises(hs.InvalidDefinition, match="swell_numbers"):
+        hs.sea.Record(when, part, None, (part,), "x:1", swell_numbers=(0,))
+    with pytest.raises(hs.InvalidDefinition, match="swell_numbers"):
+        hs.sea.Record(when, part, None, (part,), "x:1", swell_numbers=(1, 2))
