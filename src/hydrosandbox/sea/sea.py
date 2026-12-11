@@ -45,7 +45,10 @@ def _check_seed(owner: str, seed: object, site: str) -> int:
     and a text are refused."""
     number = -1
     if isinstance(seed, SupportsIndex) and not isinstance(seed, bool | np.bool_):
-        number = operator.index(seed)
+        try:
+            number = operator.index(seed)
+        except TypeError:  # an array has `__index__` and raises for each value that is not one int
+            pass
     if number < 0:
         raise refused(owner, f"seed={seed!r} must be an int >= 0", site, field="seed")
     return number

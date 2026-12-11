@@ -158,7 +158,9 @@ def test_a_numpy_integer_seed_gives_the_same_sea():
     assert type(table.seed) is int and table.seed == 2
 
 
-@pytest.mark.parametrize("seed", [np.bool_(True), np.float64(3.0), "3"])
+@pytest.mark.parametrize(
+    "seed", [np.bool_(True), np.float64(3.0), "3", np.arange(2), np.array(1.5)]
+)
 def test_a_numpy_bool_a_float_or_a_text_seed_is_refused(seed):
     with pytest.raises(hs.InvalidDefinition, match="seed"):
         hs.Sea.of(hs.WindSea(1.5, 5.5, from_deg=0.0), seed=seed)
