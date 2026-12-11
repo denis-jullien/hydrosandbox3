@@ -522,6 +522,7 @@ and `hs.write_params`).
   - `def systems(self, *, drop_incomplete: bool = False) -> tuple[WindSea | Swell, ...]`
   - `def total_system(self) -> WindSea`
   - `def sea(self, *, seed: int, split: bool = True, drop_incomplete: bool = False, depth_m: float | None = None) -> Sea`
+- `class Resolved(kind: str, significant_height_m: float, peak_period_s: float, peak_factor: float, peak_factor_given: bool, toward_rad: float, s_max: float | None, frequencies: int, directions: int)`
 - `class Sea(amplitude_m: NDArray[np.float64], omega_rads: NDArray[np.float64], toward_rad: NDArray[np.float64], phase_rad: NDArray[np.float64], systems: tuple[Resolved, ...] = (), seed: int | None = None, factor: float = 1.0, depth_m: float | None = None, note: str = '', declared_at: str = <factory>)`
   - `classmethod regular(*, height_m: float, period_s: float, from_deg: float, phase_rad: float = 0.0, depth_m: float | None = None) -> Sea`
   - `classmethod of(*systems: WindSea | Swell, seed: int, depth_m: float | None = None, note: str = '') -> Sea`
@@ -539,8 +540,8 @@ and `hs.write_params`).
 - `class Swell(significant_height_m: float, peak_period_s: float | None = None, *, from_deg: float, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, peak_factor: float | None = None, s_max: float | None = 25.0, frequencies: int | None = None, directions: int = 9, declared_at: str = <factory>)`
   - `property toward_rad: float`
   - `def resolved(self) -> Resolved`
-- `class SystemReport(kind: str, significant_height_m: float, peak_period_s: float, from_deg: float, peak_factor: float, peak_factor_source: str, s_max: float | None, steepness: float, steepness_limit: float, period_over_root_height: float, components: int, band_rads: tuple[float, float], record_length_s: float)`
-  - `def text(self, factor: float = 1.0) -> str`
+- `class SystemReport(kind: str, significant_height_m: float, recipe_height_m: float, factor: float, peak_period_s: float, from_deg: float, peak_factor: float, peak_factor_source: str, s_max: float | None, steepness: float, steepness_limit: float, period_over_root_height: float, components: int, band_rads: tuple[float, float], record_length_s: float)`
+  - `def text(self) -> str`
 - `class WindSea(significant_height_m: float, peak_period_s: float | None = None, *, from_deg: float, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, peak_factor: float | None = None, s_max: float | None = 10.0, frequencies: int | None = None, directions: int = 9, declared_at: str = <factory>)`
   - `property toward_rad: float`
   - `def resolved(self) -> Resolved`

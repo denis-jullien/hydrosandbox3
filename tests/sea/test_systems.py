@@ -32,26 +32,26 @@ def test_a_mean_period_gives_the_peak_period():  # dnv2010 3.5.5.4 with 3.5.5.5
 
 
 @pytest.mark.parametrize(
-    "change",
+    "change, word",
     [
-        dict(significant_height_m=0.0),
-        dict(significant_height_m=float("nan")),
-        dict(peak_period_s=-5.0),
-        dict(peak_period_s="5"),
-        dict(mean_period_s=4.0),
-        dict(peak_period_s=None),
-        dict(s_max=0.0),
-        dict(frequencies=0),
-        dict(directions=2.5),
-        dict(peak_factor=0.5),
-        dict(from_deg=400.0),
+        (dict(significant_height_m=0.0), "significant_height_m="),
+        (dict(significant_height_m=float("nan")), "significant_height_m="),
+        (dict(peak_period_s=-5.0), "peak_period_s="),
+        (dict(peak_period_s="5"), "peak_period_s="),
+        (dict(mean_period_s=4.0), "exactly one period of peak_period_s, mean_period_s"),
+        (dict(peak_period_s=None), "exactly one period of peak_period_s, mean_period_s"),
+        (dict(s_max=0.0), "s_max="),
+        (dict(frequencies=0), "frequencies="),
+        (dict(directions=2.5), "directions="),
+        (dict(peak_factor=0.5), "peak_factor="),
+        (dict(from_deg=400.0), "from_deg="),
     ],
 )
-def test_a_wrong_field_is_refused_with_its_name(change):
+def test_a_wrong_field_is_refused_with_its_name(change, word):
     fields = dict(significant_height_m=1.5, peak_period_s=5.5, from_deg=60.0) | change
     with pytest.raises(hs.InvalidDefinition) as error:
         WindSea(**fields)
-    assert next(iter(change)) in str(error.value) or "period" in str(error.value)
+    assert word in str(error.value)
 
 
 def test_a_short_period_with_an_empty_band_is_refused_at_construction():

@@ -8,7 +8,8 @@ import numpy as np
 
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.sea import _text_file, report
+from hydrosandbox.sea import report
+from hydrosandbox.sea._text_file import data_rows, parse_number
 from hydrosandbox.sea.sea import Sea
 
 HEADER = "amplitude_m,omega_rads,toward_rad,phase_rad"
@@ -34,9 +35,9 @@ def read_table(path: str | Path) -> Sea:
     """
     site, owner = caller_site(), "Sea.read"
     rows: list[list[float]] = []
-    for place, fields in _text_file.data_rows(path, HEADER, 4, owner, site):
+    for place, fields in data_rows(path, HEADER, 4, owner, site):
         try:
-            rows.append([_text_file.number(x) for x in fields])
+            rows.append([parse_number(x) for x in fields])
         except ValueError as error:
             raise refused(
                 owner, f"{place}: the field '{error}' is not a finite number", site

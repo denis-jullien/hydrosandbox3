@@ -49,3 +49,39 @@ def test_the_report_of_a_table_has_no_system():
     assert report.systems == () and report.components == 2
     assert report.note == "by hand" and "by hand" in str(report)
     assert report.significant_height_m == pytest.approx(4 * np.sqrt(0.025))
+
+
+def test_a_scaled_sea_is_reported_as_the_table_is():
+    sea = hs.Sea.jonswap(significant_height_m=1.0, peak_period_s=4.0, from_deg=0.0, seed=1)
+    assert sea.describe().lines == ()
+    report = sea.scaled(3.0).describe()
+    (system,) = report.systems
+    assert system.significant_height_m == pytest.approx(3.0)
+    assert system.recipe_height_m == pytest.approx(1.0) and system.factor == 3.0
+    assert system.period_over_root_height == pytest.approx(4.0 / np.sqrt(3.0))
+    assert len(report.lines) == 2
+    assert "dnv2010 3.5.4" in report.lines[0] and "dnv2010 3.5.5.3" in report.lines[1]
+    assert "Hs 3 m (made at 1 m, factor 3)" in str(report)
+    assert "(dnv2010 3.5.5.5)" in str(report)  # the peak factor of the recipe, with its source
+
+
+def test_a_sea_scaled_to_0_has_a_report_and_no_limit_line():
+    report = hs.Sea.jonswap(
+        significant_height_m=1.0, peak_period_s=4.0, from_deg=0.0, seed=1
+    ).scaled(0.0).describe()
+    assert report.lines == () and report.systems[0].significant_height_m == 0.0
+    assert "Hs 0 m (made at 1 m, factor 0)" in str(report)
+
+
+def test_the_text_gives_the_band_and_the_depth():
+    sea = hs.Sea.jonswap(
+        significant_height_m=1.5, peak_period_s=5.0, from_deg=0.0, seed=2, depth_m=260.0
+    )
+    report = sea.describe()
+    lo, hi = report.systems[0].band_rads
+    text = str(report)
+    assert f"band {lo:.3g} to {hi:.3g} rad/s" in text
+    assert "depth 260 m" in text.splitlines()[0]
+    assert "depth" not in str(hs.Sea.jonswap(
+        significant_height_m=1.5, peak_period_s=5.0, from_deg=0.0, seed=2
+    ).describe()).splitlines()[0]

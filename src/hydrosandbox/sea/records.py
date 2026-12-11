@@ -165,8 +165,11 @@ class Record:
 
     # systems ---------------------------------------------------------------------------------
 
-    def _make_systems(self, drop_incomplete: bool) -> tuple[tuple[WindSea | Swell, ...], bool]:
-        """Give the systems and whether the wind sea took the peak period of the total."""
+    def _make_systems(
+        self, drop_incomplete: bool
+    ) -> tuple[tuple[WindSea | Swell, ...], bool, tuple[str, ...]]:
+        """Give the systems, whether the wind sea took the peak period of the total, and the
+        partitions that were left out as incomplete ("swell 1 (no period)")."""
         wind = self.wind_sea
         largest = wind is not None and all(
             wind.significant_height_m >= swell.significant_height_m for swell in self.swells
@@ -179,6 +182,7 @@ class Record:
         ]
         systems: list[WindSea | Swell] = []
         incomplete: list[str] = []
+        left_out: list[str] = []
         inherited = False
         for label, part in parts:
             if part is None or part.significant_height_m == 0.0:
@@ -192,6 +196,7 @@ class Record:
             lacks = _lacks(part, period)
             if lacks:
                 incomplete.append(f"{label}: " + ", ".join(lacks))
+                left_out.append(f"{label} ({', '.join(lacks)})")
                 continue
             kind = WindSea if label == "wind sea" else Swell
             systems.append(_system(kind, part, period, self.source))
@@ -203,7 +208,7 @@ class Record:
                 "or split=False to use the total",
                 self.source,
             )
-        return tuple(systems), inherited
+        return tuple(systems), inherited, tuple(left_out)
 
     def systems(self, *, drop_incomplete: bool = False) -> tuple[WindSea | Swell, ...]:
         """The wind sea and the swells of the record as systems, in the order of the file.
@@ -240,12 +245,13 @@ class Record:
         """The sea of the record: of the wind sea and the swells, or of the total.
 
         `split=False` gives the sea of the total. A record with no partition (a buoy) gives the
-        sea of the total with `split=True` too. The `note` gives the source of the record.
+        sea of the total with `split=True` too. The `note` gives the source of the record and the
+        partitions that `drop_incomplete=True` left out.
         """
         note = f"record {self.source}, {self.time_utc:%Y-%m-%d %H:%M} UTC"
         if not split or (self.wind_sea is None and not self.swells):
             return Sea.of(self.total_system(), seed=seed, depth_m=depth_m, note=note)
-        systems, inherited = self._make_systems(drop_incomplete)
+        systems, inherited, left_out = self._make_systems(drop_incomplete)
         if not systems:
             raise refused(
                 "Record",
@@ -254,4 +260,6 @@ class Record:
             )
         if inherited:
             note = f"{note}; {_WIND_NOTE}"
+        if left_out:
+            note = f"{note}; left out: {', '.join(left_out)}"
         return Sea.of(*systems, seed=seed, depth_m=depth_m, note=note)

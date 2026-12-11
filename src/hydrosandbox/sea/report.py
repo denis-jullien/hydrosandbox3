@@ -21,11 +21,18 @@ def _g3(value: float) -> str:
 
 @dataclass(frozen=True)
 class SystemReport:
-    """The numbers of one system. `significant_height_m` is the height as the system was made,
-    before the factor of the sea."""
+    """The numbers of one system as it is in the table.
+
+    `significant_height_m` is the height in the table: `recipe_height_m` (the height as the system
+    was made) times `factor` (the factor of the sea, see `Sea.scaled`). `steepness`,
+    `period_over_root_height` and the limit lines use the height in the table. The peak factor,
+    the band and the record length are those of the recipe: the factor does not change them.
+    """
 
     kind: str
     significant_height_m: float
+    recipe_height_m: float
+    factor: float
     peak_period_s: float
     from_deg: float
     peak_factor: float
@@ -38,20 +45,21 @@ class SystemReport:
     band_rads: tuple[float, float]
     record_length_s: float
 
-    def text(self, factor: float = 1.0) -> str:
-        """One line for the system. With `factor != 1` it says that the height is the height
-        before the factor."""
+    def text(self) -> str:
+        """One line for the system. With a factor that is not 1 it gives the height of the recipe
+        and the factor."""
         spread = "long-crested" if self.s_max is None else f"s_max {_g3(self.s_max)}"
         height = f"Hs {_g3(self.significant_height_m)} m"
-        if factor != 1.0:
-            height += " (before the factor)"
+        if self.factor != 1.0:
+            height += f" (made at {_g3(self.recipe_height_m)} m, factor {_g3(self.factor)})"
+        lo, hi = self.band_rads
         return (
             f"{self.kind}: {height}, Tp {_g3(self.peak_period_s)} s, "
             f"from {_g3(self.from_deg)} deg, gamma {_g3(self.peak_factor)} "
             f"({self.peak_factor_source}), {spread}, "
             f"Sp {_g3(self.steepness)} (limit {_g3(self.steepness_limit)}), "
             f"Tp/sqrt(Hs) {_g3(self.period_over_root_height)}, "
-            f"{self.components} components, "
+            f"{self.components} components, band {_g3(lo)} to {_g3(hi)} rad/s, "
             f"record length {_g3(self.record_length_s / 60.0)} min"
         )
 
@@ -80,21 +88,27 @@ class SeaReport:
             f"sea: Hs {_g3(self.significant_height_m)} m, {self.components} components, "
             f"digest {self.digest}, seed {self.seed}, {factor}"
         )
+        if self.depth_m is not None:
+            first += f", depth {_g3(self.depth_m)} m"
         out = [first]
         if self.note:
             out.append(f"note: {' '.join(self.note.split())}")
-        out.extend(system.text(self.factor) for system in self.systems)
+        out.extend(system.text() for system in self.systems)
         out.extend(self.lines)
         return "\n".join(out)
 
 
-def _system_report(item: Resolved) -> SystemReport:
+def _system_report(item: Resolved, factor: float) -> SystemReport:
     lo, hi = synthesis.band(item)
     components = item.frequencies * item.directions
-    height, period = item.significant_height_m, item.peak_period_s
+    period = item.peak_period_s
+    # The height in the table: the amplitudes are times `factor` (Sea.scaled), so Hs is too.
+    height = item.significant_height_m * factor
     return SystemReport(
         kind=item.kind,
         significant_height_m=height,
+        recipe_height_m=item.significant_height_m,
+        factor=factor,
         peak_period_s=period,
         # toward_rad = radians(from_deg + 180) (see systems.toward_from_deg)
         from_deg=(math.degrees(item.toward_rad) - 180.0) % 360.0,
@@ -103,7 +117,8 @@ def _system_report(item: Resolved) -> SystemReport:
         s_max=item.s_max,
         steepness=spectrum.steepness(height, period),
         steepness_limit=spectrum.steepness_limit(period),
-        period_over_root_height=period / math.sqrt(height),
+        # A height of 0 (factor 0) gives inf, and no limit line (see _system_lines).
+        period_over_root_height=period / math.sqrt(height) if height > 0.0 else math.inf,
         components=components,
         band_rads=(lo, hi),
         # dw = 2 pi / t (dnv2010 3.3.2.2) with the mean spacing (hi - lo) / components (spec 5.4)
@@ -112,7 +127,10 @@ def _system_report(item: Resolved) -> SystemReport:
 
 
 def _system_lines(report: SystemReport) -> list[str]:
-    lines = []
+    """The limit lines of a system. A system of height 0 (factor 0) is calm water: no line."""
+    lines: list[str] = []
+    if report.significant_height_m == 0.0:
+        return lines
     if report.steepness > report.steepness_limit:
         lines.append(
             f"{report.kind}: Sp {_g3(report.steepness)} is steeper than the limit of "
@@ -130,7 +148,7 @@ def _system_lines(report: SystemReport) -> list[str]:
 
 def describe(sea: Sea) -> SeaReport:
     """The report of `sea`. See `Sea.describe`."""
-    systems = tuple(_system_report(item) for item in sea.systems)
+    systems = tuple(_system_report(item, sea.factor) for item in sea.systems)
     lines: list[str] = []
     for item in systems:
         lines.extend(_system_lines(item))

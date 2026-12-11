@@ -1,4 +1,4 @@
-"""The recipe of one wave system: a wind sea or a swell.
+"""The recipe of one system of a sea: a wind sea or a swell.
 
 The records hold what the user gives. `resolved()` gives the full numbers that the synthesis
 uses. Period relations: dnv2010 3.5.5.4 and 3.5.5.5.
@@ -22,6 +22,10 @@ _FREQUENCIES_LONG_CRESTED = 100
 # (no source; faltinsen2005 3.3 gives about pi/T2 for a Pierson-Moskowitz spectrum).
 _LOW_RATIO = 0.5
 _HIGH_RATIO = 4.0
+# Bisection for the peak period from a mean period (`_peak_period_and_factor`): designer, no
+# source. The stop is an interval of 1e-13 times the mean period (about 450 fp64 steps, so fp64
+# can still halve it). The start interval [T, 2 T] gets there in about 43 halvings; 200 is a
+# guard only.
 _BISECTION_LIMIT = 200
 _BISECTION_TOLERANCE = 1e-13
 

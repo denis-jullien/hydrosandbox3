@@ -12,7 +12,7 @@ from pathlib import Path
 
 from hydrosandbox._checks import check_real, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.sea import _text_file
+from hydrosandbox.sea._text_file import data_rows, parse_number
 from hydrosandbox.sea.sea import Sea
 
 PERIOD_HEADER = "hs_low_m,hs_high_m,tp_low_s,tp_high_s,share_percent"
@@ -62,10 +62,10 @@ def _read_cells(
     site, owner = caller_site(), "Climate.read"
     cells: list[_Cell] = []
     total = 0.0
-    for place, fields in _text_file.data_rows(path, header, 5, owner, site):
+    for place, fields in data_rows(path, header, 5, owner, site):
         try:
             # `inf` is read here; the checks below allow it as a high edge only.
-            h0, h1, x0, x1, percent = (_text_file.number(f, infinity=True) for f in fields)
+            h0, h1, x0, x1, percent = (parse_number(f, infinity=True) for f in fields)
         except ValueError:
             raise refused(owner, f"{place}: a field is not a number", site) from None
         # Low edges are finite and not negative. `inf` is only a high edge.

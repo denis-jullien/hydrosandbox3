@@ -1,6 +1,7 @@
 # Make a sea
 
-A sea is a table of linear waves. Each wave has a height, a frequency, a direction and a phase.
+A sea is a table of linear waves. Each wave has an amplitude (half its height), a frequency, a
+direction and a phase.
 This guide shows how to make a sea, read its report, keep it in a file, make it from a record
 file or a climate table, and ask it for the water height and the water velocity at points.
 A test (`tests/sea/test_guide_sea.py`) runs each Python block of this page, in order, in one
@@ -30,9 +31,21 @@ print(sea.digest == hs.Sea.of(wind, seed=7).digest)
 print(sea.describe())
 ```
 
+`hs.Sea.jonswap` is a short form for a sea of one wind sea. `scaled` gives the same sea with
+each amplitude times a factor, for example for a start ramp. `depth_m` is the water depth: it
+does not change the waves, but the report uses it.
+
+```python
+same = hs.Sea.jonswap(significant_height_m=1.2, peak_period_s=5.0, from_deg=60.0, seed=7)
+print(same == sea)
+ramp = sea.scaled(0.5)
+print(ramp.significant_height_m, ramp.factor)
+```
+
 The report says when the sea is steeper than the limit of `dnv2010`, when it is outside the
 range of the JONSWAP spectrum, and, for a sea with a `depth_m`, when it is not in deep water.
-The sea is made in each case. Read the report.
+The sea is made in each case. Read the report. The report of a scaled sea gives the height in
+the table and the height at which each system was made.
 
 The spreading has a default `s_max` (`goda1978`, eq. 17): 10 for a wind sea. For a swell the
 source gives 25 when it comes from a short to medium distance and 75 when it comes from far
@@ -120,8 +133,9 @@ A climate table gives the share of the time for each class of height and peak pe
 is comma-separated. Each line is one cell: the low and high edge of the height, the low and
 high edge of the peak period (`inf` is allowed) and the share in percent. A second file can give
 the shares by direction. Its header line is
-`hs_low_m,hs_high_m,from_low_deg,from_high_deg,share_percent`. You type the tables of a site from the report of that site. They stay
-outside the repository. Data of Puertos del Estado is not passed on to other persons.
+`hs_low_m,hs_high_m,from_low_deg,from_high_deg,share_percent`. You type the tables of a site
+from the report of that site. They stay outside the repository. Data of Puertos del Estado is
+not passed on to other persons.
 
 ```python
 with open("periods.csv", "w", encoding="utf-8") as f:
@@ -136,7 +150,8 @@ print([case.share for case in climate.cases(least_share=0.1)])
 
 The points are north-east pairs in metres. `height_m` gives the water surface height, positive
 up. `velocity_ms` gives the water velocity in north-east-down axes at the given depths
-(`depth_m`, positive down).
+(`depth_m`, positive down). The depth is below the calm surface, not below the wave. A depth
+below 0 is read as 0.
 
 ```python
 import numpy as np
@@ -152,4 +167,6 @@ print(sea.velocity_ms(points, np.array([0.0, 2.0]), time_s=3.0))
   says when part of the energy is not in deep water for that depth.
 - A sea that is too steep, or outside the JONSWAP range, is made. The report says so.
 - A sea of more than one component needs a seed.
+- The spreading defaults are of `goda1978` (eq. 17): `s_max` 10 for a wind sea, 25 for a swell
+  (75 for a swell from far away). The sources have no measured spreading of the Mediterranean.
 - No engine reads a sea yet. A flight in a sea is the next step of the work.

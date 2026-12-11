@@ -38,7 +38,7 @@ def file_lines(text: str) -> list[str]:
     return [line.removesuffix("\r") for line in text.split("\n")]
 
 
-def number(text: str, *, infinity: bool = False) -> float:
+def parse_number(text: str, *, infinity: bool = False) -> float:
     """The number of a cell. ValueError when the cell is not a plain decimal number.
 
     `nan` is always refused. `inf` (or `+inf`, `-inf`, `infinity`) is refused unless

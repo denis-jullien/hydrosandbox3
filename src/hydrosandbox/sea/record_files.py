@@ -16,7 +16,7 @@ from types import MappingProxyType
 
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.sea import _text_file
+from hydrosandbox.sea._text_file import file_lines, parse_number, read_text
 from hydrosandbox.sea.records import Partition, Record
 
 # The names of the totals are those of the sample of Denis. The names of the partition periods
@@ -47,12 +47,12 @@ _NULL_DEFAULT = -9999.9
 def _number(text: str, null: float | None) -> float | None:
     """A number, or None for an empty cell, `nan` and the null value. ValueError if no number.
 
-    `inf` and texts such as `1_0` are not numbers (see `_text_file.number`).
+    `inf` and texts such as `1_0` are not numbers (see `_text_file.parse_number`).
     """
     text = text.strip()
     if not text or text.lower() == "nan":
         return None
-    value = _text_file.number(text)
+    value = parse_number(text)
     return None if null is not None and value == null else value
 
 
@@ -106,7 +106,7 @@ def read_csv(path: str | Path, columns: Mapping[str, str] | None = None) -> tupl
     if unknown:
         raise refused(owner, f"columns has no standard name {', '.join(unknown)}", site)
     # One item for each line of the file, so `reader.line_num` is the line of the file.
-    reader = csv.reader(_text_file.file_lines(_text_file.read_text(path)))
+    reader = csv.reader(file_lines(read_text(path)))
     header = [title.strip() for title in next(reader, [])]
     index = {
         key: header.index(titles.get(key, key))
@@ -190,7 +190,7 @@ def read_puertos(path: str | Path) -> tuple[Record, ...]:
     period it is, and the mean period of the total is Tm02, puertosdelestado2026 line 225).
     """
     site, owner, name = caller_site(), "read_puertos", Path(path).name
-    lines = _text_file.file_lines(_text_file.read_text(path))
+    lines = file_lines(read_text(path))
     header_at = next(
         (n for n, line in enumerate(lines) if line.startswith("Fecha") and "\t" in line), None
     )
@@ -201,7 +201,7 @@ def read_puertos(path: str | Path) -> tuple[Record, ...]:
         found = _NULL_LINE.search(line)
         if found:
             try:
-                null = _text_file.number(found.group(1))
+                null = parse_number(found.group(1))
             except ValueError:
                 raise refused(
                     owner, f"{name} line {number}: the null value is not a number", site

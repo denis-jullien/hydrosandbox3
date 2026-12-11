@@ -261,3 +261,10 @@ def test_the_csv_line_number_counts_only_the_new_line_character(tmp_path):
     text = "time,hs_m\r\n2031-02-03T04:00:00Z,1.0 \r\n2031-02-03T05:00:00Z,x\r\n"
     with pytest.raises(hs.InvalidDefinition, match="c.csv line 3"):
         hs.sea.read_csv(write(tmp_path, "c.csv", text))
+
+
+def test_the_note_says_what_drop_incomplete_left_out(tmp_path):
+    records = hs.sea.read_puertos(write(tmp_path, "simar.csv", SIMAR))
+    sea = records[2].sea(seed=1, drop_incomplete=True)
+    assert sea.note.endswith("; left out: swell 1 (no period)")
+    assert "left out" not in records[0].sea(seed=1).note

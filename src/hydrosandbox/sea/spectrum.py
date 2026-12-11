@@ -10,7 +10,9 @@ from numpy.typing import ArrayLike, NDArray
 # Same value as hydrosandbox.sim.statics.G_MS2 (this package imports only numpy).
 G_MS2: float = 9.80665
 
-# Range of the JONSWAP peak factor. Source: dnv2010 3.5.5.3.
+# The range of Tp/sqrt(Hs) in which JONSWAP is "a reasonable model": dnv2010 3.5.5.3.
+# `peak_factor` uses the same two numbers as its thresholds: that is a second clause,
+# dnv2010 3.5.5.5. The numbers are the same, the clauses are two.
 JONSWAP_RANGE: tuple[float, float] = (3.6, 5.0)
 
 
@@ -42,9 +44,10 @@ def jonswap(
     wpos = w[pos]
     # Pierson-Moskowitz part. Source: dnv2010 3.5.5.1.
     s_pm = (5.0 / 16.0) * hs2 * wp**4 * wpos**-5 * np.exp(-1.25 * (wpos / wp) ** -4)
-    # Normalisation A = 1 - 0.287 ln(gamma). Source: dnv2010 3.5.5.1.
+    # Normalisation A = 1 - 0.287 ln(gamma). Source: dnv2010 3.5.5.2.
     a = 1.0 - 0.287 * math.log(peak_factor)
-    # Spectral width: 0.07 for w <= wp, 0.09 above. Source: dnv2010 3.5.5.1.
+    # Spectral width: the split at w_p, dnv2010 3.5.5.2; the values 0.07 for w <= wp and 0.09
+    # above, dnv2010 3.5.5.3.
     sigma = np.where(wpos <= wp, 0.07, 0.09)
     out[pos] = a * s_pm * peak_factor ** np.exp(-0.5 * ((wpos - wp) / (sigma * wp)) ** 2)
     return out

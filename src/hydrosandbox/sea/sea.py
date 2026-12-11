@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import hashlib
 import math
+import operator
 import struct
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, SupportsIndex
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -40,9 +41,22 @@ _ARRAY_NAMES = ("amplitude_m", "omega_rads", "toward_rad", "phase_rad")
 
 
 def _check_seed(owner: str, seed: object, site: str) -> int:
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+    """`seed` as a plain int >= 0. A NumPy integer is taken (`operator.index`); a bool, a float
+    and a text are refused."""
+    number = -1
+    if isinstance(seed, SupportsIndex) and not isinstance(seed, bool | np.bool_):
+        number = operator.index(seed)
+    if number < 0:
         raise refused(owner, f"seed={seed!r} must be an int >= 0", site, field="seed")
-    return seed
+    return number
+
+
+def _check_factor(owner: str, factor: object, site: str) -> float:
+    """`factor` as a finite float >= 0."""
+    number = check_real(owner, "factor", factor, site)
+    if number < 0.0:
+        raise refused(owner, f"factor={number:g} must be >= 0", site, field="factor")
+    return number
 
 
 def _check_finite(owner: str, label: str, value: object, site: str) -> NDArray[np.float64]:
@@ -85,6 +99,10 @@ class Sea:
     from systems). `scaled()` keeps `systems` and `seed`: they are the recipe of the sea before
     the factor. `factor` is the product of the `scaled` factors and says that the table is
     scaled. `depth_m` is the water depth, or None. `note` is free text.
+
+    The directions `toward_rad` of the components are not reduced to [0, 2 pi): a system adds
+    the cell directions to its main direction. The values as they are go in the digest, so two
+    tables that differ by 2 pi in a direction are two seas.
     """
 
     amplitude_m: NDArray[np.float64]
@@ -119,11 +137,8 @@ class Sea:
             put(self, name, array)
         put(self, "systems", tuple(self.systems))
         if self.seed is not None:
-            _check_seed(owner, self.seed, site)
-        factor = check_real(owner, "factor", self.factor, site)
-        if factor < 0.0:
-            raise refused(owner, f"factor={factor:g} must be >= 0", site, field="factor")
-        put(self, "factor", factor)
+            put(self, "seed", _check_seed(owner, self.seed, site))
+        put(self, "factor", _check_factor(owner, self.factor, site))
         if self.depth_m is not None:
             put(self, "depth_m", check_positive(owner, "depth_m", self.depth_m, site))
         if not isinstance(self.note, str):
@@ -176,7 +191,7 @@ class Sea:
                 raise refused(
                     owner, f"{system!r} is not a WindSea or a Swell", site, field="systems"
                 )
-        _check_seed(owner, seed, site)
+        seed = _check_seed(owner, seed, site)
         rng = np.random.Generator(np.random.PCG64(seed))
         resolved = tuple(system.resolved() for system in systems)
         parts = [synthesis.components(item, rng) for item in resolved]
@@ -270,9 +285,7 @@ class Sea:
     def scaled(self, factor: float) -> Sea:
         """The same sea with the amplitudes times `factor` (>= 0). `factor` multiplies."""
         site = caller_site()
-        number = check_real("Sea.scaled", "factor", factor, site)
-        if number < 0.0:
-            raise refused("Sea.scaled", f"factor={number:g} must be >= 0", site, field="factor")
+        number = _check_factor("Sea.scaled", factor, site)
         return replace(
             self,
             amplitude_m=self.amplitude_m * number,
@@ -337,7 +350,8 @@ class Sea:
         self, points_ne: ArrayLike, depth_m: ArrayLike, time_s: float
     ) -> NDArray[np.float64]:
         """The water velocity (P, 3) in NED at the points (P, 2) and at the depths `depth_m`
-        below the calm surface (a number or (P,)). A depth below 0 is read as 0."""
+        below the calm surface (a number or (P,)). A depth below 0 is read as 0 (designer,
+        design 5.3: the decay depth is not less than 0)."""
         site, owner = caller_site(), "Sea.velocity_ms"
         points = self._points(owner, points_ne, site)
         if is_real(depth_m):
@@ -351,7 +365,7 @@ class Sea:
                     site,
                     field="depth_m",
                 )
-        depth = np.maximum(depth, 0.0)
+        depth = np.maximum(depth, 0.0)  # a depth below 0 is read as 0: designer (design 5.3)
         k = self.omega_rads**2 / G_MS2
         psi = self._phase(points, check_real(owner, "time_s", time_s, site))
         speed = self.amplitude_m[None, :] * self.omega_rads[None, :] * np.exp(

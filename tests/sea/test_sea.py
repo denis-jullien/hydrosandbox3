@@ -33,6 +33,15 @@ def test_k1_a_sum_is_the_sum_of_its_components():
     assert sea.height_m(p, t) == pytest.approx(eta, rel=1e-12, abs=1e-14)
 
 
+def test_k1_the_velocity_of_a_sum_is_the_sum_of_its_components():
+    sea = hs.Sea.of(hs.WindSea(1.5, 5.5, from_deg=60.0), hs.Swell(0.6, 8.0, from_deg=110.0), seed=1)
+    assert len(sea) == 450
+    p, h, t = np.array([[10.0, 20.0], [-5.0, 0.5], [0.0, -30.0]]), np.array([0.0, 1.5, -0.4]), 7.0
+    v = sum(hs.Sea.from_table([a], [w], [c], [e]).velocity_ms(p, h, t) for a, w, c, e in
+            zip(sea.amplitude_m, sea.omega_rads, sea.toward_rad, sea.phase_rad))
+    assert sea.velocity_ms(p, h, t) == pytest.approx(v, rel=1e-12, abs=1e-14)
+
+
 def test_k2_a_crest_moves_at_g_over_omega_and_the_surface_velocity_is_the_rate_of_the_height():
     sea = hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=180.0)  # toward north
     c = G / (2 * np.pi / 2.5)
@@ -137,3 +146,19 @@ def test_points_depth_and_time_must_be_finite():
         sea.velocity_ms([[0.0, 0.0]], float("inf"), 0.0)
     with pytest.raises(hs.InvalidDefinition, match="time_s"):
         sea.height_m([[0.0, 0.0]], float("nan"))
+
+
+def test_a_numpy_integer_seed_gives_the_same_sea():
+    wind = hs.WindSea(1.5, 5.5, from_deg=60.0)
+    sea = hs.Sea.of(wind, seed=np.int64(3))  # pyright: ignore[reportArgumentType]
+    assert sea == hs.Sea.of(wind, seed=3) and type(sea.seed) is int and sea.seed == 3
+    assert "seed 3," in str(sea.describe())
+    table = hs.Sea(np.array([0.1]), np.array([1.0]), np.array([0.0]), np.array([0.0]),
+                   seed=np.uint8(2))  # pyright: ignore[reportArgumentType]
+    assert type(table.seed) is int and table.seed == 2
+
+
+@pytest.mark.parametrize("seed", [np.bool_(True), np.float64(3.0), "3"])
+def test_a_numpy_bool_a_float_or_a_text_seed_is_refused(seed):
+    with pytest.raises(hs.InvalidDefinition, match="seed"):
+        hs.Sea.of(hs.WindSea(1.5, 5.5, from_deg=0.0), seed=seed)
