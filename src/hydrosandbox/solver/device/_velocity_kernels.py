@@ -12,9 +12,22 @@ the segment length is below 1e-12) is below the resolution of fp32. On the devic
 the line when `|r1 x r2| <= CUTOFF_SINE |r1| |r2|`: the sine of the angle between the two vectors
 from the ends of the segment to the point is below `CUTOFF_SINE` (design 19.27, decision 8; a
 numerical guard with no source). The docstring of `CUTOFF_SINE` gives the measurement.
+
+Fast math (V1, Denis 2026-12-11; study `~/claude-scratch/2026-12-10/fast-math/report.md`): this
+module compiles with the Warp option `fast_math`, which gives NVRTC `--use_fast_math`. This
+switches on flush to zero (FTZ) of fp32 denormals and the approximate fp32 division, reciprocal
+and square root (`div.approx.ftz`, `rcp.approx.ftz`, `sqrt.approx.ftz` in the PTX). It does not
+change fmad: the Warp option `fuse_fp` puts fmad on already. A `wp.func` takes the options of the
+module of the kernel that calls it. So the junction, surface and captive kernels, which inline
+`segment` and `ring`, stay IEEE. The measured gain: S1 3.441 -> 3.041 ms (-0.400 ms, 21 times the
+spread). The results stay in the band of design 19.40 item 3. One edge case changes: a point
+1e-20 m from an end of a segment with no core gives 0 under FTZ, where IEEE gives inf or NaN.
+This cannot occur at fp32 positions near 1 m.
 """
 
 import warp as wp
+
+wp.set_module_options({"fast_math": True})
 
 CHUNKS = wp.constant(128)
 """The count of chunks of the rings in `velocity.launch_induced` (one thread for each point and
