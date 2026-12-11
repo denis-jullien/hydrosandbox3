@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import KW_ONLY, dataclass, field
-from typing import ClassVar, cast
+from typing import ClassVar
 
 from hydrosandbox._checks import check_positive, check_real, refused
 from hydrosandbox._site import caller_site
@@ -18,22 +18,28 @@ from hydrosandbox.sea import spectrum
 # system (the spreading gives the other directions their own components).
 _FREQUENCIES_SPREAD = 25
 _FREQUENCIES_LONG_CRESTED = 100
-# Start value of the peak factor for the mean-period iteration: the dnv2010 3.5.5.1 mean value.
-_GAMMA_START = 3.3
-_ITERATION_LIMIT = 100
-_ITERATION_TOLERANCE_S = 1e-12
+# Band of the components in w_p. Upper limit 4 w_p: dnv2010 3.3.3.3. Lower limit 0.5 w_p: designer
+# (no source; faltinsen2005 3.3 gives about pi/T2 for a Pierson-Moskowitz spectrum).
+_LOW_RATIO = 0.5
+_HIGH_RATIO = 4.0
+_BISECTION_LIMIT = 200
+_BISECTION_TOLERANCE = 1e-13
 
 
-class _Unset:
-    """Marker: `s_max` was not given, so the class default holds (None is a real value)."""
+def band_limits(significant_height_m: float, peak_period_s: float) -> tuple[float, float]:
+    """Give (0.5 w_p, min(4 w_p, sqrt(2 g / Hs))) in rad/s.
 
-
-_UNSET = cast(float, _Unset())
+    The upper limit sqrt(2 g / Hs) is the cut-off of dnv2010 3.3.2.4 for the second-order model.
+    It is used here so that the same components stay valid for a second-order sea later.
+    """
+    w_p = 2.0 * math.pi / peak_period_s
+    high = min(_HIGH_RATIO * w_p, math.sqrt(2.0 * spectrum.G_MS2 / significant_height_m))
+    return _LOW_RATIO * w_p, high
 
 
 @dataclass(frozen=True)
 class Resolved:
-    """The full numbers of one system. All checked."""
+    """The full numbers of one system, made by `resolved()` from checked fields."""
 
     kind: str
     significant_height_m: float
@@ -54,10 +60,9 @@ def _check_count(owner: str, label: str, value: object, site: str) -> int:
 
 @dataclass(frozen=True)
 class _System:
-    """Fields and checks of `WindSea` and `Swell`. A subclass gives `kind` and `default_s_max`."""
+    """Fields and checks of `WindSea` and `Swell`. A subclass gives `kind` and `s_max`."""
 
     kind: ClassVar[str]
-    default_s_max: ClassVar[float]
 
     significant_height_m: float
     peak_period_s: float | None = None
@@ -66,7 +71,7 @@ class _System:
     mean_period_s: float | None = None  # T1
     zero_crossing_period_s: float | None = None  # Tz
     peak_factor: float | None = None
-    s_max: float | None = _UNSET
+    s_max: float | None
     frequencies: int | None = None
     directions: int = 9
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
@@ -107,13 +112,21 @@ class _System:
                     owner, f"peak_factor={gamma:g} must be in [1, 7)", site, field="peak_factor"
                 )
             put(self, "peak_factor", gamma)
-        if self.s_max is _UNSET:
-            put(self, "s_max", self.default_s_max)
-        elif self.s_max is not None:
+        if self.s_max is not None:
             put(self, "s_max", check_positive(owner, "s_max", self.s_max, site))
         if self.frequencies is not None:
             put(self, "frequencies", _check_count(owner, "frequencies", self.frequencies, site))
         put(self, "directions", _check_count(owner, "directions", self.directions, site))
+        peak_period_s, _ = self._peak_period_and_factor()
+        low, high = band_limits(self.significant_height_m, peak_period_s)
+        if not high > low:
+            raise refused(
+                owner,
+                f"peak_period_s={peak_period_s:g} is too short for significant_height_m="
+                f"{self.significant_height_m:g}: sqrt(2 g / Hs) is below 0.5 w_p",
+                site,
+                field="peak_period_s",
+            )
 
     @property
     def toward_rad(self) -> float:
@@ -155,20 +168,25 @@ class _System:
         assert mean is not None
         if self.peak_factor is not None:
             return mean / spectrum.period_ratios(self.peak_factor)[index], self.peak_factor
-        # No peak factor: gamma follows Hs and Tp (dnv2010 3.5.5.5), Tp follows gamma. Iterate.
-        gamma, tp = _GAMMA_START, math.inf
-        for _ in range(_ITERATION_LIMIT):
-            new_tp = mean / spectrum.period_ratios(gamma)[index]
-            gamma = spectrum.peak_factor(height, new_tp)
-            if abs(new_tp - tp) < _ITERATION_TOLERANCE_S:
-                return new_tp, gamma
-            tp = new_tp
-        raise refused(
-            type(self).__name__,
-            "the peak period from the mean period does not settle, give peak_factor",
-            self.declared_at,
-            field="peak_factor",
-        )
+        # No peak factor: gamma follows Hs and Tp (dnv2010 3.5.5.5), Tp follows gamma. Solve
+        # g(Tp) = Tp ratio(gamma(Hs, Tp)) - T = 0 by bisection on [T, 2 T]. Numerical method of the
+        # designer. The rule of dnv2010 3.5.5.5 jumps at Tp / sqrt(Hs) = 3.6, so g may jump over
+        # zero; there the residual is below 1e-4 T.
+        low, high = mean, 2.0 * mean
+
+        def residual(tp: float) -> float:
+            return tp * spectrum.period_ratios(spectrum.peak_factor(height, tp))[index] - mean
+
+        for _ in range(_BISECTION_LIMIT):
+            if high - low <= _BISECTION_TOLERANCE * mean:
+                break
+            middle = 0.5 * (low + high)
+            if residual(middle) < 0.0:
+                low = middle
+            else:
+                high = middle
+        tp = 0.5 * (low + high)
+        return tp, spectrum.peak_factor(height, tp)
 
 
 @dataclass(frozen=True)
@@ -176,7 +194,7 @@ class WindSea(_System):
     """A wind sea: JONSWAP with a spreading, default s_max 10 (designer)."""
 
     kind: ClassVar[str] = "wind sea"
-    default_s_max: ClassVar[float] = 10.0
+    s_max: float | None = field(default=10.0, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -184,4 +202,4 @@ class Swell(_System):
     """A swell: JONSWAP with a narrower spreading, default s_max 25 (designer)."""
 
     kind: ClassVar[str] = "swell"
-    default_s_max: ClassVar[float] = 25.0
+    s_max: float | None = field(default=25.0, kw_only=True)

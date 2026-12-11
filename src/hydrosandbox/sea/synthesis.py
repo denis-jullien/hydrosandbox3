@@ -11,24 +11,14 @@ import math
 import numpy as np
 from numpy.typing import NDArray
 
-from hydrosandbox.sea.spectrum import G_MS2, jonswap
+from hydrosandbox.sea.spectrum import jonswap
 from hydrosandbox.sea.spreading import cell_directions, cell_weights
-from hydrosandbox.sea.systems import Resolved
-
-# Band limits in w_p: designer. 4 w_p is the usual upper limit of a JONSWAP sum.
-_LOW_RATIO = 0.5
-_HIGH_RATIO = 4.0
+from hydrosandbox.sea.systems import Resolved, band_limits
 
 
 def band(resolved: Resolved) -> tuple[float, float]:
-    """Give (0.5 w_p, min(4 w_p, sqrt(2 g / Hs))) in rad/s.
-
-    The upper limit sqrt(2 g / Hs) keeps the steepness of the shortest wave below the limit
-    of breaking (designer, spec 5.4).
-    """
-    w_p = 2.0 * math.pi / resolved.peak_period_s
-    high = min(_HIGH_RATIO * w_p, math.sqrt(2.0 * G_MS2 / resolved.significant_height_m))
-    return _LOW_RATIO * w_p, high
+    """Give (0.5 w_p, min(4 w_p, sqrt(2 g / Hs))) in rad/s. Sources: see `band_limits`."""
+    return band_limits(resolved.significant_height_m, resolved.peak_period_s)
 
 
 def components(
