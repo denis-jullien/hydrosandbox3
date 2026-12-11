@@ -1,6 +1,8 @@
 # The sea (stage 6, first design)
 
-Status: DRAFT for Denis, 2026-12-11. Nothing is built. `main` is at ef9288f.
+Status: DRAFT for Denis, 2026-12-11. Nothing is built. `main` was at ef9288f. A builder check ran (a
+fresh reader); its five questions are answered in the text (5.3 the wake, 5.4 the sum, 6.1 the
+periods, 6.3 no free surface, checks P1, P2, F1, F2, decision D5).
 
 Stage 6 of the roadmap ("Waves") is two designs. This one is the sea and its effect on the craft.
 The second one is the sensors (height radar, VN300) and their faults in a sea. The split is a
@@ -230,6 +232,18 @@ short-crested JONSWAP sea, 4000 instants, headings 0, 45 and 90 degrees):
   when the foil is near the surface. Check P2 runs the two settings against the one measured
   case.
 - The largest miss of the plane at the fit points is an output of each step (metres).
+- **The wake against the plane** (question 1 of the builder check). The plane is fitted at the
+  lifting parts and used for the whole wake. MEASURED (`spike/wake_miss.py`, the same rough
+  layouts): between the front foil and the aft foil the plane misses the local sea height by 6 to
+  12 % of the submergence rms (99.9 %: 21 to 50 %); aft of the last foil, to the end of the wake,
+  by 23 to 65 % rms (99.9 %: 95 to 284 %). So wake nodes aft of the craft are often above the
+  plane. Rule (designer; no source, as rule 5.7 of the free-surface design): the rule of stage 5
+  stays as it is built, now against the wave plane: a free node that ends a step above the plane
+  is put on the plane and counted in `WAKE_ON_PLANE`; a fixed wake node is not moved; the depth of
+  the decay of a node is not less than 0. With `"calm"` the same rule runs against the calm
+  plane. COST IF WRONG: the wake aft of the last foil is pressed against a plane that swings; no
+  foil is behind it, so the effect on the forces is expected to be small (not measured). Checks
+  P3 and F1 give the count of these nodes; P3 gives the change of the forces.
 - A part above the water is flagged with the local sea height at its strips, not with the plane
   (section 5.5).
 
@@ -262,24 +276,36 @@ short-crested JONSWAP sea, 4000 instants, headings 0, 45 and 90 degrees):
 - **Two systems.** SOURCE `dnv2010` 3.5.8.3: the sum of a wind-sea spectrum and a swell spectrum,
   each with its own spreading. The Torsethaugen spectrum is not used: it is fitted to Norwegian
   waters, and the two editions print different formulas (Sources E).
-- **Amplitudes.** a_i = sqrt(2 S(w_i, theta_i) dw_i dtheta_i). SOURCE `walree1999` eq. 4.25,
-  `faltinsen2005` 3.3, `perez2005` 2.10 (Sources B). Then all amplitudes are scaled by one factor
-  so that 4 sqrt(sum a_i^2 / 2) is Hs exactly (designer; the cut of the band loses some energy).
-  `dnv2010` 3.3.2.1 takes random (Rayleigh) amplitudes; not used: Hs would change with the seed.
+- **The sum of a short-crested system** is the double sum of the sources: N_w frequency
+  intervals times N_theta direction cells, a_ij = sqrt(2 S(w_ij) G(w_ij, theta_j) dw_i dtheta_j).
+  SOURCE `martin1967` eq. 63 to 66 (Sources K.4), `perez2005` eq. 2.73 and `fossen2011` 8.2.3
+  (Sources B.5, B.6); `walree1999` eq. 4.25 and `faltinsen2005` 3.3 for a long-crested sea. The
+  direction cells have equal width over 90 degrees each side of the main direction (the range of
+  `dnv2010` 3.5.8.4; `goda1978` eq. 14 normalises G over the range that is used). The frequency
+  intervals have equal width over the band.
 - **Frequencies.** One random frequency in each interval. SOURCE `faltinsen2005` 3.3 and
-  `perez2005` 2.10 (Sources B.2, B.5): this stops the repeat of the record. Each component has
-  its own frequency and its own direction (designer): two components with one frequency and two
-  directions make a pattern that stands still in space, so Hs would change with the place. Check
-  K5.
+  `perez2005` 2.10 (Sources B.2, B.5): this stops the repeat of the record. Here the draw is made
+  for each cell (i, j), not for each interval i (designer): each component then has its own
+  frequency. Two components with one frequency and two directions make a pattern that stands
+  still in space, so Hs would change with the place. Check K5. (The spike `plane_fit.py` used one
+  random direction for each component and a constant s; that form has no source and is not the
+  form of this design.)
+- **Amplitudes.** Fixed by the spectrum, not random. Then the amplitudes of each system are
+  scaled by one factor so that 4 sqrt(sum a^2 / 2) is the Hs of that system exactly (designer;
+  the cut of the band and of the direction range loses some energy). The Hs of a sea of two
+  systems is the root of the sum of the squares. `dnv2010` 3.3.2.1 takes random (Rayleigh)
+  amplitudes; not used: Hs would change with the seed.
+- **Phases.** One random phase for each component, uniform from 0 to 2 pi (`dnv2010` 3.3.2.1).
 - **Band.** From 0.5 w_p to sqrt(2 g / Hs), not more than 4 w_p. SOURCE `dnv2010` 3.3.2.4: the
   cut-off sqrt(2g/Hs) is given for the second-order model; it is used here so that the same
   components stay valid for way 2. SOURCE `dnv2010` 3.3.3.3 for 4 w_p. The lower limit has no
   source (designer; `faltinsen2005` 3.3 gives about pi/T2 for a Pierson-Moskowitz spectrum).
-- **Number.** Default 200 components for each sea (designer). The sources differ: `fossen2011`
-  8.2.3 "50-100", `walree1999` 40 intervals, `dnv2010` 3.3.2.2 "at least 1 000" with
-  dw = 2 pi / t for a record of length t. With 200 components the mean interval gives about 80
-  peak periods (7 minutes at Tp 5.5 s) by the rule of `dnv2010`. `describe()` prints this length.
-  More components cost time (section 7).
+- **Number.** Defaults (designer): 25 intervals times 9 cells for a short-crested system (225
+  components); 100 intervals for a long-crested system. They are arguments of each system. The
+  sources differ: `fossen2011` 8.2.3 "50-100", `walree1999` 40 intervals, `dnv2010` 3.3.2.2 "at
+  least 1 000" with dw = 2 pi / t for a record of length t. With 225 own frequencies the mean
+  spacing gives about 85 peak periods (8 minutes at Tp 5.5 s) by the rule of `dnv2010`.
+  `describe()` prints this length. More components cost time (section 7).
 
 ### 5.5 Health lines (no models)
 
@@ -328,8 +354,9 @@ print(sea.describe())
 
 - `from_deg` is the compass direction that the waves come from, as the wave reports give it. The
   record holds `toward_rad`.
-- A system takes `peak_factor` (default: the rule of 5.4), `s_max` (default 10 or 25), and
-  `mean_period_s` in place of the peak period.
+- A system takes `peak_factor` (default: the rule of 5.4), `s_max` (default 10 or 25), the
+  counts of 5.4, and, in place of the peak period, `mean_period_s` (T1 = m0/m1) or
+  `zero_crossing_period_s` (Tz); exactly one of the three periods.
 - `seed` is needed for a sea with more than one component: there is no default seed, so no two
   users get the same sea by accident and no run has a hidden random value.
 - **The component table** is the one form of a sea: rows of amplitude, frequency, direction,
@@ -375,6 +402,10 @@ out.sea.height_m; out.sea.plane_miss_m
 - `Captive` (a steady solve) and the trim refuse a sea, with a message that says why (a sea
   changes with time) and what to use.
 - `hs.flight.height` stays the height of the body origin above calm water.
+- With `free_surface="none"` a flow step has no pose today. With a sea it gets the pose (the wave
+  plane or the calm plane) for the decay of 5.1 only: no cut, no image, the buoyancy of the whole
+  volume, no health line of the surface. So a prescribed march with a sea needs its start height
+  and attitude with each `free_surface` value.
 - `sea_surface` is a setting of `hs.Solve` (5.3); at its default it is not in the identity.
 
 ### 6.4 The seam for way 2
@@ -412,7 +443,7 @@ out.sea.height_m; out.sea.plane_miss_m
   rows, 0.051 ms for 200, 0.10 ms for 400, 0.25 ms for 1000; the same for 800, 2000 and 14000
   points. Host, NumPy: the rows 0.022 ms for 200; the sea height at 84 points 0.21 ms for 200
   rows, so the fit uses few points or runs on the device (left to the builder).
-- ESTIMATE of the step: 3.05 ms + 0.1 to 0.3 ms with 200 rows. The gate stays 4 ms (check S1).
+- ESTIMATE of the step: 3.05 ms + 0.1 to 0.3 ms with 225 rows. The gate stays 4 ms (check S1).
 - The appendages and the propeller are host code: they ask the sea at their points.
 - The preconditioner of the Warp solve is made at the start pose; the wave plane moves the pose
   more than a calm flight does. The present rule (the step runs again with a new preconditioner
@@ -434,17 +465,26 @@ A band is stated before the run. A band that fails is reported, not changed.
 | K6 | The same sea seen from a craft at another place and yaw: the rows give the same water velocity as the host function | 1e-5 |
 | B0 | With no sea: baseline keys changed | 0 |
 | E1 | The two engines in a prescribed march in a regular sea and in a sea of 16 components, with `"plane"` and `"calm"` | the present twin band 1e-4 |
-| P1 | A long regular head wave (length above 20 chords), deep foil, no free surface: the lift amplitude and phase against the same foil in heave with the same normal velocity at the same encounter frequency, and against `theodorsen_lift` | 2 % and 2 degrees against the heave run (ESTIMATE of the band; SOURCE of the equivalence `faltinsen2005` section 6.12: the wave velocity at the foil acts as a heave velocity when the wave is long) |
+| P1 | A regular head wave 100 chords long, deep foil of aspect ratio 20 or more, `free_surface="none"`, a small amplitude (a w / U below 1 %); the speed is chosen for reduced encounter frequencies 0.05, 0.1, 0.2 and 0.3. The lift amplitude and phase, with the wave velocity at mid-chord as the phase reference, against (a) the same foil in heave with the same normal velocity at the same frequency (the two engines) and (b) `theodorsen_lift` | 2 % and 2 degrees against (a). SOURCE of the equivalence: `faltinsen2005` section 6.12, the wave velocity at the foil acts as a heave velocity when the wave is long. ESTIMATE of the difference from the wave length: below 1 degree and 0.1 % (thin-airfoil reasoning of the designer, no source). (b) is reported with the present band of the heave check |
 | P2 | `walree1999` Fig. 5.33 (Wilson 1983, measured): foil of aspect ratio 6, NACA 64A010, submergence 0.5 chord, regular head waves of amplitude 0.22 chord, chord Froude numbers 1.22 and 3.66, reduced encounter frequency 0.14 to 0.5; lift amplitude C_ZA/(2 a/c), drag amplitude, lift phase; 10 measured points each, read from the figure of the corpus | decision D2 |
 | P3 | Moving the wake with the sea: change of the force amplitudes of a lone foil in beam waves | reported (`walree1999` Table 5.6 gives 0.03 %; its speed and chord are not stated) |
-| F1 | The MiniPOC in free flight with its controller in a real small sea (Hs 0.2 m, Tp 2.5 s, three headings): no fault; the health lines; rms of heave, pitch, roll | reported |
-| S1 | Step time of the MiniPOC, wave factors, default sea of 200 rows | 4 ms (the present gate) |
-| S2 | Steps of F1 that miss the solve band and run again | reported |
+| F1 | The MiniPOC held at its calm trim (speed, height, attitude; a prescribed march) in a real small sea (Hs 0.2 m, Tp 2.5 s, headings 0, 45, 90 and 180 degrees, 20 s): no fault; the health lines and their counts; mean and rms of the total force and moment | reported |
+| F2 | The free flight of the test craft with the test controller (`tests/flight_craft.py`, pitch and roll loops) for 2 s in a regular sea of small amplitude: `advance(..., sea=)` on the two engines | the present twin band of the free flight |
+| S1 | Step time of the MiniPOC, wave factors, default sea of 225 rows | 4 ms (the present gate) |
+| S2 | Steps of F1 that miss the solve band and run again; free wake nodes put on the plane | reported |
 
 - P2 is at a submergence of 0.5 chord with a wave amplitude of 44 % of it, so it tests the free
   surface of stage 5 and the place of the plane (5.3) with the sea. It runs with `"plane"` and
   `"calm"`, and with `free_surface` "image" and "wave". A miss cannot be given to the sea alone.
   At the chord Froude number 1.22 the steady wave part is below its stated range (stage 5).
+- P2, what is assumed: a rectangular foil at zero mean incidence with no strut (`walree1999`
+  says "plain foil" and computes it as one surface of 8 by 16 panels). The report of Wilson
+  (1983) is not in the corpus. The chord is free: the case is fixed by the ratios.
+- P1: `leishman2006` sections 8.11 to 8.13 treat a gust that moves at its own speed (a lead from
+  one search; not read). If they give the lift for a sine gust, the builder adds it as a second
+  reference at a shorter wave; if not, P1 stays as it is.
+- F1 is not a flight. The repository has no controller for the MiniPOC and no height loop
+  (decision D5).
 - New tests stay below 10 s each; the validation checks go to the validation tier.
 
 ## 9. Decisions for Denis
@@ -469,9 +509,14 @@ A band is stated before the run. A band that fails is reported, not changed.
 - **D4. What is smaller than the first proposal of 2026-12-11.** Deep water only (the depth is a
   check, not a model). No health line for breaking and none for the hull. No fade of a live sea
   in this design. The density stays in `hs.Solve`.
-- **D5. The craft.** `vessels/poc/poc.py` is the front foil only, so the POC in a 2 m sea cannot
-  fly in this stage. The stage is built and checked with the MiniPOC in real small seas (Hs 0.1
-  to 0.3 m, Tp 2 to 3 s). The POC numbers of this design are estimates.
+- **D5. The craft and the flight.** `vessels/poc/poc.py` is the front foil only, so the POC in a
+  2 m sea cannot fly in this stage. The stage is built and checked with the MiniPOC in real small
+  seas (Hs 0.1 to 0.3 m, Tp 2 to 3 s); the POC numbers of this design are estimates. The
+  repository has no controller for the MiniPOC and no height loop, so the MiniPOC is held at its
+  trim in the sea (check F1); a free flight in a sea runs only as a short test with the test
+  craft (F2). The first real flight of the MiniPOC in a sea is then stage 7 (the ROS node with
+  the real controller). The other choice: a simple height loop for the MiniPOC in this stage.
+  Proposal: wait for stage 7.
 - **D6. Records.** A reader for SIMAR, REDEXT or Copernicus files needs one sample file from
   Denis (the data cannot be passed on). Without a sample this stage builds the CSV reader, the
   climate table and `hs.Sea.of` only. The Valencia tables can be typed from the buoy report into
