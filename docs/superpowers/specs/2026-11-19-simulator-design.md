@@ -8424,10 +8424,10 @@ by 0.109, and `trim/conditioning` (7 keys, a solver diagnostic) by 1.2e-05 relat
 ruling (it failed since 8bea0fe).
 
 **The free-surface record.** Its S1 part was run again on this branch (commit dfabfb6, src of
-e66a931): "wave factors" 3.423 ms (19.40: 4.279), "none factors" 1.940, "image factors" 3.179,
-"wave coupled" 3.672. `S1_RULING` now says that S1 passes after kernel joining and that S2 was
-not run again (it keeps its status of 2026-12-09). The strict expected failure of
-`test_s1_wave_step_time_gate` is removed: the test passes.
+e66a931): "wave factors" 3.423 ms (19.40: 4.279), "none factors" 1.940, "image factors" 3.179, "wave
+coupled" 3.672. `S1_RULING` now says that S1 passes after kernel joining. S2 was run again at
+62872e6 (heave 4.30e-07, roll 3.35e-07); it was run again with fast math at 334a8c3 (see 19.42). The
+strict expected failure of `test_s1_wave_step_time_gate` is removed: the test passes.
 
 **Waits for Denis.**
 
@@ -8445,19 +8445,21 @@ not run again (it keeps its status of 2026-12-09). The strict expected failure o
 ### 19.42 Fast math V1: built (2026-12-11)
 
 *What this section is.* Item 3 of "Waits for Denis" of 19.41. A measure-only study
-(`~/claude-scratch/2026-12-10/fast-math/report.md`) measured three variants with an A/B and the
-band of 19.40 item 3. Denis chose V1 on 2026-12-11 ("v1"). It is built on the branch
-`kernel-joining` (base b6126d2) and merges with it. The detail is in
-`docs/validation/step_time.md` (section "Fast math V1") and in the design Results of
-`2026-12-10-kernel-joining-design.md` (decision 3). This is a separate entry, not a paragraph
-of 19.41, because it has its own ruling, its own baseline change and its own guard re-pin.
+(`~/claude-scratch/2026-12-10/fast-math/report.md`) measured three variants with an A/B and the band
+of 19.40 item 3. Denis chose V1 on 2026-12-11 ("v1"). It is built on the branch `kernel-joining`
+(base b6126d2) and merges with it. The detail is in `docs/validation/step_time.md` (section "Fast
+math V1") and in the design Results of `2026-12-10-kernel-joining-design.md` (decision 3). This is a
+separate entry, not a paragraph of 19.41, because it has its own ruling, its own baseline change and
+its own ruling on the rank guard (ruling A).
 
 **What changes.** One line in `_velocity_kernels.py`: `wp.set_module_options({"fast_math":
 True})`. NVRTC `--use_fast_math` switches on flush to zero and the approximate fp32 division,
 reciprocal and square root (PTX: 640 `div.approx.ftz`, 18 `rcp.approx.ftz`, 124
 `sqrt.approx.ftz`). fmad does not change (it was on already). The junction, surface and captive
 kernels inline `segment`, but a `wp.func` takes the options of the module of its calling
-kernel, so they stay IEEE (their PTX does not change). No physics changes.
+kernel, so they stay IEEE (their PTX does not change). The influence matrix
+(`velocity.launch_matrix`, also of the captive solve) is built in this module, so it is fast math.
+No physics changes.
 
 **Time.** The study A/B (8 rounds): S1 3.441 -> 3.041 ms (-0.400 ms, 21 times the spread of
 0.019), boat 0.915 -> 0.829 ms, kitefoil 0.981 -> 0.881 ms. The gate on the final tree:
@@ -8476,20 +8478,24 @@ out of band. Against b6126d2 the largest margin is 0.19 (eigenvalues). `NONE_DIG
 
 **The rank-ratio guard.** The ratio of the singular values of the two rank-deficient boat flap
 columns (fp32 noise) moved 1.5675e-6 (2026-11-27) -> 3.865e-6 (kernel joining) -> 4.719e-6 (fast
-math V1). The old guard (3 x a pinned `RANK_RATIO` below 0.1 x `RANK_TOLERANCE` = 1e-5) cannot
-pass at 4.719e-6 (1.416e-5). Ruling A of Denis (2026-12-11): the test checks the measured ratio
-itself, `ratio < 0.1 x RANK_TOLERANCE`. This is the form that 19.35 item 8 states (the deficient
-ratio more than a decade below the tolerance). The 3 times allowance and the `RANK_RATIO` constant
-are deleted; `RANK_TOLERANCE` 1e-4 is kept. With fast math the ratio is 21 times below the
-tolerance, and the test passes.
+math V1). The old guard (3 x a pinned `RANK_RATIO` below 0.1 x `RANK_TOLERANCE` = 1e-5) cannot pass
+at 4.719e-6 (1.416e-5). Ruling A of Denis (2026-12-11): the test checks the measured ratio itself,
+`ratio < 0.1 x RANK_TOLERANCE`. This is the form that 19.35 item 8 states (the deficient ratio more
+than a decade below the tolerance). The 3 times allowance and the `RANK_RATIO` constant are deleted;
+`RANK_TOLERANCE` 1e-4 is kept. With fast math the ratio is 21 times below the tolerance, and the
+test passes. The headroom to the guard (1e-5) is 2.1 times (4.719e-6); the ratio is fp32 noise that
+moved about 3 times over two changes (1.5675e-6, 3.865e-6, 4.719e-6).
 
-**The free-surface record.** Its S1 part was run again on the clean commit 8b1d0e3 (src of
-373b5fe): "wave factors" 3.036 ms (19.41: 3.423), "none factors" 1.742, "image factors" 2.807,
-"wave coupled" 3.282. `S1_RULING` names fast math V1. S2 was run again on clean d7c0171 with fast math V1: heave worst
-residual 4.66e-07 (4.30e-07 before), roll 3.41e-07 (3.35e-07), 0 steps above the band 1e-5.
+**The free-surface record.** Its S1 part was run again on the clean commit 8b1d0e3 (src of 373b5fe):
+"wave factors" 3.036 ms (19.41: 3.423), "none factors" 1.742, "image factors" 2.807, "wave coupled"
+3.282. `S1_RULING` names fast math V1. S2 was run again on clean d7c0171 with fast math V1: heave
+worst residual 4.66e-07 (4.30e-07 before), roll 3.41e-07 (3.35e-07), 0 steps above the band 1e-5.
 
-**The edge case.** A point 1e-20 m from an end of a segment with no core gives 0 under flush to
-zero, where IEEE gives inf or NaN. This cannot occur at fp32 positions near 1 m.
+**The edge case.** A point less than about 1e-19 m from a segment end, with no core (its squared
+distance is a denormal in fp32): 0 under FTZ; IEEE gives inf, NaN or a value near 1e18. This cannot
+occur at fp32 positions near 1 m (numpy fp32 emulation; the device probe checked 1e-20 m).
+Controller ruling: the case is recorded as a docstring line in `_velocity_kernels.py`, with no test,
+because it is unreachable at craft scale.
 
 **Waits for Denis.**
 

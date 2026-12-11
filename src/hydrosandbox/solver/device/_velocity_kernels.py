@@ -19,10 +19,14 @@ switches on flush to zero (FTZ) of fp32 denormals and the approximate fp32 divis
 and square root (`div.approx.ftz`, `rcp.approx.ftz`, `sqrt.approx.ftz` in the PTX). It does not
 change fmad: the Warp option `fuse_fp` puts fmad on already. A `wp.func` takes the options of the
 module of the kernel that calls it. So the junction, surface and captive kernels, which inline
-`segment` and `ring`, stay IEEE. The measured gain: S1 3.441 -> 3.041 ms (-0.400 ms, 21 times the
+`segment` and `ring`, stay IEEE. The scope is by kernel module: the influence
+matrix (`velocity.launch_matrix`, also of the captive solve) is built in this module, so it is
+fast math. The measured gain: S1 3.441 -> 3.041 ms (-0.400 ms, 21 times the
 spread). The results stay in the band of design 19.40 item 3. One edge case changes: a point
-1e-20 m from an end of a segment with no core gives 0 under FTZ, where IEEE gives inf or NaN.
-This cannot occur at fp32 positions near 1 m.
+less than about 1e-19 m from a segment end, with no core (its squared distance is a denormal in
+fp32): 0 under FTZ; IEEE gives inf, NaN or a value near 1e18. This cannot occur at fp32 positions
+near 1 m (numpy fp32 emulation; the device probe checked 1e-20 m). Controller ruling: this is
+only a docstring line, with no test, because it is unreachable at craft scale.
 """
 
 import warp as wp

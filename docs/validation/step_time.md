@@ -554,7 +554,7 @@ load average 2.1 to 4.3):
 | Boat 6 m/s | 0.911, 0.909, 0.912 | 0.828, 0.827, 0.829 | not slower: pass |
 | Kitefoil 4 m/s | 0.977, 0.978, 0.980 | 0.879, 0.880, 0.882 | not slower: pass |
 
-S1 graph 2.868 to 2.873 -> 2.475 to 2.480 ms. These agree with the study A/B.
+S1 graph 2.867 to 2.873 -> 2.475 to 2.480 ms. These agree with the study A/B.
 
 ### The band (19.40 item 3)
 
@@ -597,7 +597,9 @@ cad_slow and not reference_slow"`: 116 passed.
   rank-deficient: fp32 noise): 4.719e-6 under V1 (b6126d2: 3.865e-6; 1.5675e-6 of 2026-11-27).
   Ruling A of Denis (2026-12-11): `test_the_rank_ratios_are_far_from_the_tolerance` checks
   `ratio < 0.1 * RANK_TOLERANCE` (1e-5), the form of 19.35 item 8. The ratio is 21 times below the
-  tolerance. The 3 times allowance and the `RANK_RATIO` constant are deleted (19.42).
+  tolerance. The 3 times allowance and the `RANK_RATIO` constant are deleted (19.42). The headroom
+  to the guard (1e-5) is 2.1 times (4.719e-6); the ratio is fp32 noise that moved about 3 times
+  over two changes (1.5675e-6, 3.865e-6, 4.719e-6).
 
 ### Robustness (the study)
 
@@ -614,8 +616,10 @@ cad_slow and not reference_slow"`: 116 passed.
     against fp64: 5.3e-2); against the local scale 1/(4 pi d): 7.2e-7;
   - general pairs, 400,000: median 1.9e-7, p99 6.5e-5 (IEEE 6.2e-5);
   - exact zeros stay zero.
-- **The edge case.** A point 1e-20 m from an end of a segment, perpendicular to it, with no core:
-  IEEE gives inf or NaN, V1 (FTZ) gives 0. This cannot occur at fp32 positions near 1 m.
+- **The edge case.** A point less than about 1e-19 m from a segment end, with no core (its squared
+  distance is a denormal in fp32): 0 under FTZ; IEEE gives inf, NaN or a value near 1e18. This
+  cannot occur at fp32 positions near 1 m (numpy fp32 emulation; the device probe checked
+  1e-20 m).
 
 ### The free-surface record
 
@@ -624,8 +628,9 @@ The S1 part of `docs/validation/free_surface.json` was run again on the clean co
 the commit). The page by `--page` (no change to the page written by the run). Medians (one run
 each, ms): "wave factors" 3.036 (kernel joining: 3.423), "none factors" 1.742 (1.940), "image
 factors" 2.807 (3.179), "wave coupled" 3.282 (3.672). `S1_RULING` now names fast math V1
-(19.42) and says that S2 is run again with fast math (the study ran the S2 tests: worst
-residual 4.43e-7). The S2 record on clean d7c0171: heave 4.66e-07, roll 3.41e-07, 0 steps above 1e-5.
+(19.42) and says that S2 is run again with fast math (the study ran the S2 tests: study test
+worst residual 4.43e-7 (base 4.45e-7)). The S2 record on clean d7c0171: record script heave
+4.66e-07, roll 3.41e-07 (base 4.30e-07, 3.35e-07), 0 steps above 1e-5.
 
 ### Scripts (`~/claude-scratch/2026-12-11/fast-math-v1/`)
 

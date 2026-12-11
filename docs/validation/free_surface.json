@@ -3133,7 +3133,7 @@
    "new": [],
    "src_differs_from_commit": false
   },
-  "ruling": "Kernel joining (design 19.41, 2026-12-10) and fast math V1 in the velocity kernels (design 19.42, Denis 2026-12-11): S1 passes the 4 ms gate on 'wave + factors' (the target that the owner ruling of 2026-12-09 'Recover time, keep results' set for the work after stage 5; the wave part stays as built). S2 is run again on the one-kernel Bi-CGSTAB solve (kernel joining, A1): its band is not changed. S2 is not run again with fast math.",
+  "ruling": "Kernel joining (design 19.41, 2026-12-10) and fast math V1 in the velocity kernels (design 19.42, Denis 2026-12-11): S1 passes the 4 ms gate on 'wave + factors' (the target that the owner ruling of 2026-12-09 'Recover time, keep results' set for the work after stage 5; the wave part stays as built). S2 is run again on the one-kernel Bi-CGSTAB solve (kernel joining, A1): its band is not changed. S2 is run again with fast math V1.",
   "version": {
    "changed": [],
    "commit": "8b1d0e3",

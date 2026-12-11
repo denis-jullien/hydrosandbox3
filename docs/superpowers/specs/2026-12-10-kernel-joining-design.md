@@ -197,8 +197,8 @@ The record: `docs/validation/step_time.md` (section "Kernel joining") and `step_
    `sim/warp` change in one ruled change (2026-12-11), each row in band (against main
    df1b94c: loads and flow 0.93 of the band). Design entry 19.42; record
    `docs/validation/step_time.md`, section "Fast math V1".
-4. **The free-surface record (done on this branch, for his information).** Its S1 part was
-   run again (commit dfabfb6, src of e66a931): "wave factors" 3.423 ms (stage 5: 4.279), "none
-   factors" 1.940, "image factors" 3.179, "wave coupled" 3.672. `S1_RULING` now says that S1
-   passes after kernel joining and that S2 was not run again (it keeps its status of
-   2026-12-09); the strict expected failure of `test_s1_wave_step_time_gate` is removed.
+4. **The free-surface record (done on this branch, for his information).** Its S1 part was run again
+   (commit dfabfb6, src of e66a931): "wave factors" 3.423 ms (stage 5: 4.279), "none factors" 1.940,
+   "image factors" 3.179, "wave coupled" 3.672. `S1_RULING` now says that S1 passes after kernel
+   joining. S2 was run again at 62872e6 (heave 4.30e-07, roll 3.35e-07); it was run again with fast
+   math at 334a8c3 (19.42); the strict expected failure of `test_s1_wave_step_time_gate` is removed.

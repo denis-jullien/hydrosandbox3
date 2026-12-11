@@ -2501,7 +2501,7 @@
     "before_pin": 1.5675e-06,
     "b6126d2": 3.865e-06,
     "v1": 4.719e-06,
-        "test": "ruling A of Denis 2026-12-11: ratio < 0.1 x RANK_TOLERANCE (1e-5); the factor 3 and RANK_RATIO are deleted (19.42)"
+        "test": "ruling A of Denis 2026-12-11: ratio < 0.1 x RANK_TOLERANCE (1e-5); the factor 3 and RANK_RATIO are deleted (19.42); the headroom to the guard (1e-5) is 2.1 times (4.719e-6); the ratio is fp32 noise that moved about 3 times over two changes (1.5675e-6, 3.865e-6, 4.719e-6)"
    }
   },
   "robustness_study": {
@@ -2513,7 +2513,7 @@
    "free_flights": "1500 steps MiniPOC S1 and boat 6 m/s: 0 non-finite; largest state difference 2.2e-5 (MiniPOC), 9.7e-5 rad/s roll rate (boat)",
    "trim_linearize": "6 Warp crafts: no new non-finite value",
    "probe": "cut-off sweep 200,000 pairs: 0 flips, 5.7e-7; core sweep 200,000: 5.9e-2 on cancellation values (IEEE vs fp64 5.3e-2), 7.2e-7 of 1/(4 pi d); general 400,000: median 1.9e-7, p99 6.5e-5 (IEEE 6.2e-5); exact zeros stay zero",
-   "edge_case": "a point 1e-20 m from a segment end, no core: IEEE inf or NaN, V1 0 (FTZ); cannot occur at fp32 positions near 1 m"
+   "edge_case": "a point less than about 1e-19 m from a segment end, with no core (its squared distance is a denormal in fp32): 0 under FTZ; IEEE gives inf, NaN or a value near 1e18. This cannot occur at fp32 positions near 1 m (numpy fp32 emulation; the device probe checked 1e-20 m)."
   },
   "free_surface_s1": {
    "commit": "8b1d0e3",

@@ -25,6 +25,7 @@ from scripts.validate_free_surface import (
     PARTS,
     RECORD,
     S1_GATE_MS,
+    S1_RULING,
     W2_RECORD,
     W4_ADD,
     W5_BAND,
@@ -182,6 +183,10 @@ def test_s1_records_the_tree_and_the_load():
     for case in ("none factors", "image factors", "wave factors", "wave coupled"):
         assert _finite(s1[case]["median_ms"], s1[case]["load_average_before"][0]), case
         assert s1[case]["commit"] and isinstance(s1[case]["changed"], list), case
+
+
+def test_s1_ruling_is_the_text_of_the_script():
+    assert _record()["s1"]["ruling"] == S1_RULING
 
 
 def test_s1_wave_step_time_gate():
