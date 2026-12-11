@@ -198,6 +198,7 @@ LAYERS = {
     "handles": 0, "units": 0, "wrench": 0, "axes": 0, "placement": 0,
     "store": 0,                         # the kept results; Shape.sampled names its type
     "definition": 1,
+    "sea": 1,                           # the sea on the host; imports layer 0 only
     "rhino": 1,                         # the one module that imports rhino3dm; imports layer 0 only
     "case": 2, "mesh": 2,               # one layer, and neither imports the other
     "cad": 3,                           # the CAD session and the solid kind; may import definition and mesh

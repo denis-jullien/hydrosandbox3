@@ -1,6 +1,6 @@
 """hydrosandbox: definition side of a real-time hydrofoil-craft simulator."""
 
-from hydrosandbox import cad, export, importers, reference, store
+from hydrosandbox import cad, export, importers, reference, sea, store
 from hydrosandbox._version import __version__, code_id
 from hydrosandbox.axes import Axes, site_line
 from hydrosandbox.cad.solid_file import SolidFile
@@ -90,6 +90,7 @@ from hydrosandbox.project.params import ParamSets, read_params, write_params
 from hydrosandbox.project.project import Project
 from hydrosandbox.project.sensitivity import Sensitivity, sensitivity
 from hydrosandbox.project.status import Status, StatusLine, status
+from hydrosandbox.sea import Sea, Swell, WindSea
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import FlapLoad, JointLoad, Outputs, State, WrenchMatrix
 from hydrosandbox.sim.linear import LinearModel
@@ -173,6 +174,7 @@ __all__ = [
     "Result",
     "Samples",
     "Sampling",
+    "Sea",
     "Section",
     "SectionTable",
     "Sensitivity",
@@ -193,6 +195,7 @@ __all__ = [
     "Step",
     "Store",
     "Strut",
+    "Swell",
     "TableJob",
     "Thing",
     "Trim",
@@ -203,6 +206,7 @@ __all__ = [
     "UnitMismatch",
     "UnknownKeys",
     "Vec3",
+    "WindSea",
     "Wrench",
     "WrenchMatrix",
     "__version__",
@@ -227,6 +231,7 @@ __all__ = [
     "reference_boat",
     "reflected",
     "rows",
+    "sea",
     "section_id",
     "sensitivity",
     "site_line",

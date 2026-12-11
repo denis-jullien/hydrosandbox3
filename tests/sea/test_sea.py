@@ -1,0 +1,105 @@
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+
+G = 9.80665
+
+
+def test_public_names():
+    assert hs.Sea is hs.sea.Sea and hs.WindSea is hs.sea.WindSea and hs.Swell is hs.sea.Swell
+
+
+def test_k1_one_component_against_the_formulas_of_the_spec():
+    sea = hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=210.0, phase_rad=0.3)  # toward 30 deg
+    w, chi = 2 * np.pi / 2.5, np.radians(30.0)
+    k = w * w / G
+    p = np.array([[3.0, -2.0], [0.0, 0.0], [-7.5, 11.0]])
+    t, h = 4.2, np.array([0.0, 0.5, 2.0])
+    psi = k * (p[:, 0] * np.cos(chi) + p[:, 1] * np.sin(chi)) - w * t + 0.3
+    assert sea.height_m(p, t) == pytest.approx(0.1 * np.cos(psi), rel=1e-12, abs=1e-15)
+    decay = 0.1 * w * np.exp(-k * h)
+    expected = np.column_stack((decay * np.cos(chi) * np.cos(psi), decay * np.sin(chi) * np.cos(psi),
+                                -decay * np.sin(psi)))
+    assert sea.velocity_ms(p, h, t) == pytest.approx(expected, rel=1e-12, abs=1e-15)
+
+
+def test_k1_a_sum_is_the_sum_of_its_components():
+    sea = hs.Sea.jonswap(significant_height_m=1.5, peak_period_s=5.5, from_deg=60.0, seed=3)
+    p, t = np.array([[10.0, 20.0], [-5.0, 0.5]]), 12.0
+    eta = sum(hs.Sea.from_table([a], [w], [c], [e]).height_m(p, t) for a, w, c, e in
+              zip(sea.amplitude_m, sea.omega_rads, sea.toward_rad, sea.phase_rad))
+    assert sea.height_m(p, t) == pytest.approx(eta, rel=1e-12, abs=1e-14)
+
+
+def test_k2_a_crest_moves_at_g_over_omega_and_the_surface_velocity_is_the_rate_of_the_height():
+    sea = hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=180.0)  # toward north
+    c = G / (2 * np.pi / 2.5)
+    assert c == pytest.approx(3.9019, rel=1e-4)
+    assert sea.height_m([[0.0, 0.0]], 0.0)[0] == pytest.approx(0.1)
+    assert sea.height_m([[c * 1.7, 0.0]], 1.7)[0] == pytest.approx(0.1, rel=1e-12)
+    dt = 1e-6
+    rate = (sea.height_m([[1.0, 0.0]], 0.3 + dt) - sea.height_m([[1.0, 0.0]], 0.3 - dt)) / (2 * dt)
+    assert -sea.velocity_ms([[1.0, 0.0]], 0.0, 0.3)[0, 2] == pytest.approx(rate[0], rel=1e-6)
+    east = hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=270.0)  # toward east
+    v = east.velocity_ms([[0.0, 0.0]], 0.0, 0.0)[0]
+    assert v[0] == pytest.approx(0.0, abs=1e-15) and v[1] == pytest.approx(0.1 * 2 * np.pi / 2.5)
+
+
+def test_k4_seed_and_digest():
+    def make(seed):
+        return hs.Sea.of(hs.WindSea(1.5, 5.5, from_deg=60.0),
+                         hs.Swell(0.6, 8.0, from_deg=110.0), seed=seed)
+    a, b, c = make(1), make(1), make(2)
+    assert a.digest == b.digest != c.digest and len(a) == 450 and len(a.digest) == 16
+    assert a == b and a != c and len({a, b, c}) == 2
+    assert a.significant_height_m == pytest.approx(np.hypot(1.5, 0.6), rel=1e-12)
+    assert a.digest == "2666bfd3bdfaf126"  # changes only when the synthesis changes
+
+
+def test_scaled():
+    sea = hs.Sea.jonswap(significant_height_m=0.2, peak_period_s=2.5, from_deg=0.0, seed=1)
+    half = sea.scaled(0.5).scaled(0.5)
+    assert half.factor == 0.25 and half.significant_height_m == pytest.approx(0.05)
+    assert half.height_m([[1.0, 2.0]], 3.0) == pytest.approx(0.25 * sea.height_m([[1.0, 2.0]], 3.0))
+    assert sea.scaled(0.0).significant_height_m == 0.0
+
+
+def test_k5_the_height_of_the_sea_is_the_same_at_each_place():
+    # Band from the pre-study (8 seeds, 5 places, record of 1 h): 0.973 to 1.014. With one
+    # frequency for several directions the same test gave 0.61 to 1.31.
+    sea = hs.Sea.jonswap(significant_height_m=1.5, peak_period_s=5.5, from_deg=0.0, seed=4)
+    t = np.arange(0.0, 3600.0, 0.5)
+    for place in [(0, 0), (1000, 0), (0, 1000), (-3000, 2000), (5000, 5000)]:
+        eta = np.concatenate([sea.height_m([place], ti) for ti in t])
+        assert 4 * eta.std() == pytest.approx(1.5, rel=0.05)
+
+
+@pytest.mark.parametrize("seed", [1.0, True, -1, None])
+def test_a_wrong_seed_is_refused(seed):
+    with pytest.raises(hs.InvalidDefinition, match="seed"):
+        hs.Sea.of(hs.WindSea(1.5, 5.5, from_deg=0.0), seed=seed)
+
+
+def test_a_sea_of_no_system_and_wrong_shapes_are_refused():
+    with pytest.raises(hs.InvalidDefinition, match="system"):
+        hs.Sea.of(seed=1)
+    sea = hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=0.0)
+    assert sea.height_m([1.0, 2.0], 0.0).shape == (1,)
+    with pytest.raises(hs.InvalidDefinition, match=r"\(P, 2\)"):
+        sea.height_m(np.zeros((4, 3)), 0.0)
+    with pytest.raises(hs.InvalidDefinition, match="depth"):
+        sea.velocity_ms(np.zeros((4, 2)), np.zeros(3), 0.0)
+    with pytest.raises(hs.InvalidDefinition, match="length"):
+        hs.Sea.from_table([0.1, 0.2], [1.0], [0.0], [0.0])
+    with pytest.raises(hs.InvalidDefinition, match="omega_rads"):
+        hs.Sea.from_table([0.1], [0.0], [0.0], [0.0])  # a frequency must be > 0
+    with pytest.raises(hs.InvalidDefinition, match="amplitude_m"):
+        hs.Sea.from_table([float("nan")], [1.0], [0.0], [0.0])
+
+
+def test_a_refusal_names_the_line_of_the_user():
+    with pytest.raises(hs.InvalidDefinition, match=r"test_sea\.py:\d+"):
+        hs.Sea.from_table([0.1], [0.0], [0.0], [0.0])
+    with pytest.raises(hs.InvalidDefinition, match=r"test_sea\.py:\d+"):
+        hs.Sea.jonswap(significant_height_m=-1.0, peak_period_s=5.0, from_deg=0.0, seed=1)
