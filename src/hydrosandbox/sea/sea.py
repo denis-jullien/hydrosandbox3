@@ -24,19 +24,44 @@ from hydrosandbox._checks import check_positive, check_real, is_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.sea import synthesis
 from hydrosandbox.sea.spectrum import G_MS2
-from hydrosandbox.sea.systems import Resolved, Swell, WindSea
+from hydrosandbox.sea.systems import (
+    Resolved,
+    Swell,
+    WindSea,
+    check_from_deg,
+    toward_from_deg,
+)
 
 _ARRAY_NAMES = ("amplitude_m", "omega_rads", "toward_rad", "phase_rad")
 
 
+def _check_seed(owner: str, seed: object, site: str) -> int:
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise refused(owner, f"seed={seed!r} must be an int >= 0", site, field="seed")
+    return seed
+
+
+def _check_finite(owner: str, label: str, value: object, site: str) -> NDArray[np.float64]:
+    try:
+        array = np.asarray(value, dtype=np.float64)
+    except (TypeError, ValueError):
+        raise refused(owner, f"{label} must be real numbers", site, field=label) from None
+    if not np.all(np.isfinite(array)):
+        raise refused(owner, f"{label} must be finite", site, field=label)
+    return array
+
+
 def _table(owner: str, label: str, value: ArrayLike, site: str) -> NDArray[np.float64]:
     """`value` as a read-only fp64 array (N,). It must be 1-D, real and finite."""
-    try:
-        array = np.array(value, dtype=np.float64)
-    except (TypeError, ValueError):
+    raw = np.asarray(value)
+    if raw.dtype.kind not in "iuf":  # refuses text, bool, complex and object arrays
         raise refused(
-            owner, f"{label} must be an array of real numbers", site, field=label
-        ) from None
+            owner,
+            f"{label} must be an array of real numbers (int or float), not {raw.dtype}",
+            site,
+            field=label,
+        )
+    array = np.array(raw, dtype=np.float64)
     if array.ndim != 1:
         raise refused(
             owner, f"{label} must be 1-D, it has {array.ndim} dimension(s)", site, field=label
@@ -51,9 +76,11 @@ def _table(owner: str, label: str, value: ArrayLike, site: str) -> NDArray[np.fl
 class Sea:
     """The table of the components of a sea. `a == b` compares the digests.
 
-    `systems` holds the systems that made the table (empty for a table that is not made from
-    systems). `factor` is the product of the `scaled` factors. `depth_m` is the water depth, or
-    None. `note` is free text.
+    The digest is of the four arrays only. `depth_m`, `systems`, `seed`, `factor` and `note` are
+    not in it. `systems` holds the systems that made the table (empty for a table that is not made
+    from systems). `scaled()` keeps `systems` and `seed`: they are the recipe of the sea before
+    the factor. `factor` is the product of the `scaled` factors and says that the table is
+    scaled. `depth_m` is the water depth, or None. `note` is free text.
     """
 
     amplitude_m: NDArray[np.float64]
@@ -87,10 +114,8 @@ class Sea:
         for name, array in zip(_ARRAY_NAMES, arrays, strict=True):
             put(self, name, array)
         put(self, "systems", tuple(self.systems))
-        if self.seed is not None and (
-            isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0
-        ):
-            raise refused(owner, f"seed={self.seed!r} must be an int >= 0", site, field="seed")
+        if self.seed is not None:
+            _check_seed(owner, self.seed, site)
         factor = check_real(owner, "factor", self.factor, site)
         if factor < 0.0:
             raise refused(owner, f"factor={factor:g} must be >= 0", site, field="factor")
@@ -117,17 +142,12 @@ class Sea:
         site, owner = caller_site(), "Sea.regular"
         height = check_positive(owner, "height_m", height_m, site)
         period = check_positive(owner, "period_s", period_s, site)
-        origin = check_real(owner, "from_deg", from_deg, site)
-        if not -360.0 <= origin <= 360.0:
-            raise refused(
-                owner, f"from_deg={origin:g} must be in [-360, 360]", site, field="from_deg"
-            )
+        origin = check_from_deg(owner, from_deg, site)
         phase = check_real(owner, "phase_rad", phase_rad, site)
-        toward = math.radians(origin + 180.0) % (2.0 * math.pi)
         return cls(
             np.array([0.5 * height]),
             np.array([2.0 * math.pi / period]),
-            np.array([0.0 if toward >= 2.0 * math.pi else toward]),
+            np.array([toward_from_deg(origin)]),
             np.array([phase]),
             depth_m=depth_m,
             declared_at=site,
@@ -152,8 +172,7 @@ class Sea:
                 raise refused(
                     owner, f"{system!r} is not a WindSea or a Swell", site, field="systems"
                 )
-        if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
-            raise refused(owner, f"seed={seed!r} must be an int >= 0", site, field="seed")
+        _check_seed(owner, seed, site)
         rng = np.random.Generator(np.random.PCG64(seed))
         resolved = tuple(system.resolved() for system in systems)
         parts = [synthesis.components(item, rng) for item in resolved]
@@ -187,8 +206,7 @@ class Sea:
             declared_at=site,
             **system_fields,
         )
-        sea = cls.of(system, seed=seed, depth_m=depth_m)
-        return replace(sea, declared_at=site)
+        return cls.of(system, seed=seed, depth_m=depth_m)
 
     @classmethod
     def from_table(
@@ -241,7 +259,8 @@ class Sea:
 
     @property
     def significant_height_m(self) -> float:
-        """4 sqrt(sum(a^2) / 2): four times the standard deviation of the height."""
+        """Hm0 = 4 sqrt(m0), with m0 = sum(a^2) / 2 over the components. Source: dnv2010 3.5.3
+        (design 5.4)."""
         return float(4.0 * math.sqrt(float(np.sum(self.amplitude_m**2)) / 2.0))
 
     def scaled(self, factor: float) -> Sea:
@@ -260,7 +279,7 @@ class Sea:
     # evaluation ------------------------------------------------------------------------------
 
     def _points(self, owner: str, points_ne: ArrayLike, site: str) -> NDArray[np.float64]:
-        points = np.asarray(points_ne, dtype=np.float64)
+        points = _check_finite(owner, "points_ne", points_ne, site)
         if points.shape == (2,):
             points = points[None, :]
         if points.ndim != 2 or points.shape[1] != 2:
@@ -284,8 +303,9 @@ class Sea:
 
     def height_m(self, points_ne: ArrayLike, time_s: float) -> NDArray[np.float64]:
         """The height of the surface (P,), positive up, at the points (P, 2) (north, east)."""
-        points = self._points("Sea.height_m", points_ne, caller_site())
-        psi = self._phase(points, float(time_s))
+        site, owner = caller_site(), "Sea.height_m"
+        points = self._points(owner, points_ne, site)
+        psi = self._phase(points, float(check_real(owner, "time_s", time_s, site)))
         return np.sum(self.amplitude_m[None, :] * np.cos(psi), axis=1)
 
     def velocity_ms(
@@ -296,9 +316,9 @@ class Sea:
         site, owner = caller_site(), "Sea.velocity_ms"
         points = self._points(owner, points_ne, site)
         if is_real(depth_m):
-            depth = np.full(len(points), float(depth_m))  # type: ignore[arg-type]
+            depth = np.full(len(points), check_real(owner, "depth_m", depth_m, site))
         else:
-            depth = np.asarray(depth_m, dtype=np.float64)
+            depth = _check_finite(owner, "depth_m", depth_m, site)
             if depth.shape != (len(points),):
                 raise refused(
                     owner,
@@ -308,7 +328,7 @@ class Sea:
                 )
         depth = np.maximum(depth, 0.0)
         k = self.omega_rads**2 / G_MS2
-        psi = self._phase(points, float(time_s))
+        psi = self._phase(points, check_real(owner, "time_s", time_s, site))
         speed = self.amplitude_m[None, :] * self.omega_rads[None, :] * np.exp(
             -k[None, :] * depth[:, None]
         )

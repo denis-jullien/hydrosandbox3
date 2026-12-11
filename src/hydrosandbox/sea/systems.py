@@ -52,6 +52,23 @@ class Resolved:
     directions: int
 
 
+def check_from_deg(owner: str, value: object, site: str) -> float:
+    """`value` as a compass direction `from_deg` in [-360, 360]."""
+    from_deg = check_real(owner, "from_deg", value, site)
+    if not -360.0 <= from_deg <= 360.0:
+        raise refused(
+            owner, f"from_deg={from_deg:g} must be in [-360, 360]", site, field="from_deg"
+        )
+    return from_deg
+
+
+def toward_from_deg(from_deg: float) -> float:
+    """Where a wave goes, from north, positive to the east, in [0, 2 pi), for a wave that comes
+    from the compass direction `from_deg`."""
+    angle = math.radians(from_deg + 180.0) % (2.0 * math.pi)
+    return 0.0 if angle >= 2.0 * math.pi else angle
+
+
 def _check_count(owner: str, label: str, value: object, site: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise refused(owner, f"{label}={value!r} must be an int >= 1", site, field=label)
@@ -99,12 +116,7 @@ class _System:
                 field="period",
             )
         put(self, given[0], check_positive(owner, given[0], periods[given[0]], site))
-        from_deg = check_real(owner, "from_deg", self.from_deg, site)
-        if not -360.0 <= from_deg <= 360.0:
-            raise refused(
-                owner, f"from_deg={from_deg:g} must be in [-360, 360]", site, field="from_deg"
-            )
-        put(self, "from_deg", from_deg)
+        put(self, "from_deg", check_from_deg(owner, self.from_deg, site))
         if self.peak_factor is not None:
             gamma = check_real(owner, "peak_factor", self.peak_factor, site)
             if not 1.0 <= gamma < 7.0:
@@ -131,8 +143,7 @@ class _System:
     @property
     def toward_rad(self) -> float:
         """Where the waves go, from north, positive to the east, in [0, 2 pi)."""
-        angle = math.radians(self.from_deg + 180.0) % (2.0 * math.pi)
-        return 0.0 if angle >= 2.0 * math.pi else angle
+        return toward_from_deg(self.from_deg)
 
     def resolved(self) -> Resolved:
         """The checked fields as full numbers: the peak period, the peak factor, the counts."""

@@ -11,7 +11,8 @@ def test_public_names():
 
 
 def test_k1_one_component_against_the_formulas_of_the_spec():
-    sea = hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=210.0, phase_rad=0.3)  # toward 30 deg
+    # toward 30 deg
+    sea = hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=210.0, phase_rad=0.3)
     w, chi = 2 * np.pi / 2.5, np.radians(30.0)
     k = w * w / G
     p = np.array([[3.0, -2.0], [0.0, 0.0], [-7.5, 11.0]])
@@ -103,3 +104,36 @@ def test_a_refusal_names_the_line_of_the_user():
         hs.Sea.from_table([0.1], [0.0], [0.0], [0.0])
     with pytest.raises(hs.InvalidDefinition, match=r"test_sea\.py:\d+"):
         hs.Sea.jonswap(significant_height_m=-1.0, peak_period_s=5.0, from_deg=0.0, seed=1)
+
+
+@pytest.mark.parametrize("bad", [["0.1"], [True], [0.1 + 0.2j], [[0.1, 0.2]]])
+def test_a_table_of_text_bool_complex_or_two_dimensions_is_refused(bad):
+    with pytest.raises(hs.InvalidDefinition, match="amplitude_m"):
+        hs.Sea.from_table(bad, [1.0] * np.shape(bad)[-1], [0.0] * np.shape(bad)[-1],
+                          [0.0] * np.shape(bad)[-1])
+
+
+def test_more_refusals():
+    with pytest.raises(hs.InvalidDefinition, match="amplitude_m"):
+        hs.Sea.from_table([-0.1], [1.0], [0.0], [0.0])
+    with pytest.raises(hs.InvalidDefinition, match="depth_m"):
+        hs.Sea.from_table([0.1], [1.0], [0.0], [0.0], depth_m=0.0)
+    sea = hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=0.0)
+    with pytest.raises(hs.InvalidDefinition, match="factor"):
+        sea.scaled(-1.0)
+    with pytest.raises(hs.InvalidDefinition, match="height_m"):
+        hs.Sea.regular(height_m=0.0, period_s=2.5, from_deg=0.0)
+    with pytest.raises(hs.InvalidDefinition, match="period_s"):
+        hs.Sea.regular(height_m=0.2, period_s=0.0, from_deg=0.0)
+    with pytest.raises(hs.InvalidDefinition, match="from_deg"):
+        hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=400.0)
+
+
+def test_points_depth_and_time_must_be_finite():
+    sea = hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=0.0)
+    with pytest.raises(hs.InvalidDefinition, match="points_ne"):
+        sea.height_m([[float("nan"), 0.0]], 0.0)
+    with pytest.raises(hs.InvalidDefinition, match="depth_m"):
+        sea.velocity_ms([[0.0, 0.0]], float("inf"), 0.0)
+    with pytest.raises(hs.InvalidDefinition, match="time_s"):
+        sea.height_m([[0.0, 0.0]], float("nan"))
