@@ -7,7 +7,6 @@ puertosdelestado2026 lines 202 to 236 and puertosdelestado2024 lines 211 to 290.
 from __future__ import annotations
 
 import csv
-import math
 import re
 import unicodedata
 from collections.abc import Mapping
@@ -17,6 +16,7 @@ from types import MappingProxyType
 
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
+from hydrosandbox.sea import _text_file
 from hydrosandbox.sea.records import Partition, Record
 
 # The names of the totals are those of the sample of Denis. The names of the partition periods
@@ -44,23 +44,15 @@ _PREFIXES = ("", "wind_", "swell1_", "swell2_")
 _NULL_DEFAULT = -9999.9
 
 
-def _read_text(path: str | Path) -> str:
-    """The text of the file as UTF-8, or as latin-1 when UTF-8 fails (a Spanish text file)."""
-    data = Path(path).read_bytes()
-    try:
-        return data.decode("utf-8-sig")  # a BOM at the start is dropped
-    except UnicodeDecodeError:
-        return data.decode("latin-1")
-
-
 def _number(text: str, null: float | None) -> float | None:
-    """A number, or None for an empty cell, `nan` and the null value. ValueError if no number."""
+    """A number, or None for an empty cell, `nan` and the null value. ValueError if no number.
+
+    `inf` and texts such as `1_0` are not numbers (see `_text_file.number`).
+    """
     text = text.strip()
     if not text or text.lower() == "nan":
         return None
-    value = float(text)
-    if not math.isfinite(value):
-        raise ValueError(text)
+    value = _text_file.number(text)
     return None if null is not None and value == null else value
 
 
@@ -76,7 +68,7 @@ def _partition(values: Mapping[str, float | None], name: str, number: int) -> Pa
         mean_period_s=values.get("tm01_s"),
         zero_crossing_period_s=values.get("tm02_s"),
         spread_deg=values.get("spread_deg"),
-        declared_at=f"{name} line {number}",
+        declared_at=f"{name}:{number}",
     )
 
 
@@ -113,7 +105,8 @@ def read_csv(path: str | Path, columns: Mapping[str, str] | None = None) -> tupl
     unknown = sorted(set(titles) - standard)
     if unknown:
         raise refused(owner, f"columns has no standard name {', '.join(unknown)}", site)
-    reader = csv.reader(_read_text(path).splitlines())
+    # One item for each line of the file, so `reader.line_num` is the line of the file.
+    reader = csv.reader(_text_file.file_lines(_text_file.read_text(path)))
     header = [title.strip() for title in next(reader, [])]
     index = {
         key: header.index(titles.get(key, key))
@@ -197,7 +190,7 @@ def read_puertos(path: str | Path) -> tuple[Record, ...]:
     period it is, and the mean period of the total is Tm02, puertosdelestado2026 line 225).
     """
     site, owner, name = caller_site(), "read_puertos", Path(path).name
-    lines = [line.rstrip("\r") for line in _read_text(path).split("\n")]
+    lines = _text_file.file_lines(_text_file.read_text(path))
     header_at = next(
         (n for n, line in enumerate(lines) if line.startswith("Fecha") and "\t" in line), None
     )
@@ -208,7 +201,7 @@ def read_puertos(path: str | Path) -> tuple[Record, ...]:
         found = _NULL_LINE.search(line)
         if found:
             try:
-                null = float(found.group(1))
+                null = _text_file.number(found.group(1))
             except ValueError:
                 raise refused(
                     owner, f"{name} line {number}: the null value is not a number", site
@@ -266,7 +259,10 @@ def read_puertos(path: str | Path) -> tuple[Record, ...]:
                 site,
             )
         try:
-            year, month, day, hour = (int(part) for part in fields[0].split())
+            parts = fields[0].split()
+            if not all(part.isascii() and part.isdigit() for part in parts):
+                raise ValueError(fields[0])  # `int()` takes "0_5" and digits of other scripts
+            year, month, day, hour = (int(part) for part in parts)
             moment = datetime(year, month, day, hour, tzinfo=UTC)
         except ValueError:
             raise refused(

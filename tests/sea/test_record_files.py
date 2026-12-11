@@ -206,7 +206,7 @@ def test_csv_times_and_values_are_checked_with_the_line(tmp_path):
     with pytest.raises(hs.InvalidDefinition, match="line 3.*zone"):
         hs.sea.read_csv(write(tmp_path, "zone.csv", no_zone))
     negative = "time,hs_m\n2031-02-03T04:00:00Z,1.0\n2031-02-03T05:00:00Z,-1.0\n"
-    with pytest.raises(hs.InvalidDefinition, match=r"height.*neg\.csv line 3"):
+    with pytest.raises(hs.InvalidDefinition, match=r"height.*neg\.csv:3"):
         hs.sea.read_csv(write(tmp_path, "neg.csv", negative))
     (record,) = hs.sea.read_csv(
         write(tmp_path, "offset.csv", "time,hs_m\n2031-02-03T06:00:00+02:00,1.0\n")
@@ -240,3 +240,24 @@ def test_record_refuses_wrong_types():
         hs.sea.Record(when, part, None, (part,), "x:1", swell_numbers=(0,))
     with pytest.raises(hs.InvalidDefinition, match="swell_numbers"):
         hs.sea.Record(when, part, None, (part,), "x:1", swell_numbers=(1, 2))
+
+
+def test_a_cell_that_float_takes_by_accident_is_refused(tmp_path):
+    text = "time,hs_m\n2031-02-03T04:00:00Z,1.0\n2031-02-03T05:00:00Z,1_0\n"
+    with pytest.raises(hs.InvalidDefinition, match="u.csv line 3.*hs_m"):
+        hs.sea.read_csv(write(tmp_path, "u.csv", text))
+    simar = SIMAR.replace(T + "1.40" + T, T + "1_4" + T)
+    with pytest.raises(hs.InvalidDefinition, match="u.txt line 3.*Altura"):
+        hs.sea.read_puertos(write(tmp_path, "u.txt", simar))
+    date = SIMAR.replace("2031 02 03 05", "2031 02 03 0_5")
+    with pytest.raises(hs.InvalidDefinition, match="d.txt line 4.*date"):
+        hs.sea.read_puertos(write(tmp_path, "d.txt", date))
+    null = SIMAR.replace("Valor nulo: -9999.9", "Valor nulo: -9_999.9")
+    with pytest.raises(hs.InvalidDefinition, match="n.txt line 1.*null"):
+        hs.sea.read_puertos(write(tmp_path, "n.txt", null))
+
+
+def test_the_csv_line_number_counts_only_the_new_line_character(tmp_path):
+    text = "time,hs_m\r\n2031-02-03T04:00:00Z,1.0 \r\n2031-02-03T05:00:00Z,x\r\n"
+    with pytest.raises(hs.InvalidDefinition, match="c.csv line 3"):
+        hs.sea.read_csv(write(tmp_path, "c.csv", text))

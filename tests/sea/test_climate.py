@@ -111,3 +111,33 @@ def test_a_total_below_100_is_kept_and_a_missing_file_stays(tmp_path):
     assert hs.sea.Climate.read(tmp_path / "p.csv").total_share == pytest.approx(0.1)
     with pytest.raises(FileNotFoundError):
         hs.sea.Climate.read(tmp_path / "none.csv")
+
+
+def test_a_bom_a_latin_1_line_and_crlf_are_read(tmp_path):
+    body = PERIODS.encode("utf-8")
+    (tmp_path / "bom.csv").write_bytes(b"\xef\xbb\xbf" + body)
+    (tmp_path / "latin.csv").write_bytes("# Côte\n".encode("latin-1") + body)
+    (tmp_path / "crlf.csv").write_bytes(body.replace(b"\n", b"\r\n"))
+    for name in ("bom.csv", "latin.csv", "crlf.csv"):
+        assert hs.sea.Climate.read(tmp_path / name).total_share == pytest.approx(0.926), name
+
+
+@pytest.mark.parametrize("cell", ["1_0", "nan", "١"])
+def test_a_cell_that_float_takes_by_accident_is_refused(tmp_path, cell):
+    (tmp_path / "p.csv").write_text(PERIODS_HEADER + f"\n0.0,1.0,2.0,5.0,{cell}\n")
+    with pytest.raises(hs.InvalidDefinition, match="p.csv line 2.*number"):
+        hs.sea.Climate.read(tmp_path / "p.csv")
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda c: c.share_of(float("nan"), 4.5),
+        lambda c: c.share_of(1.2, float("nan")),
+        lambda c: c.direction_share_of(float("nan"), 10.0),
+        lambda c: c.direction_share_of(1.2, float("nan")),
+    ],
+)
+def test_a_nan_height_period_or_direction_is_refused(climate, call):
+    with pytest.raises(hs.InvalidDefinition, match="not a finite number"):
+        call(climate)

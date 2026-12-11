@@ -1,0 +1,83 @@
+"""The text of a sea file, its lines and its numbers: one rule for the three readers.
+
+The readers are `table_file` (`Sea.read`), `climate` (`Climate.read`) and `record_files`
+(`read_csv`, `read_puertos`). Each reader keeps its own rule for `nan` and `inf`.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from hydrosandbox._checks import refused
+
+# A decimal number in ASCII: a sign, digits with one point, and an exponent. `float()` also takes
+# "1_0" (10), digits of other scripts, "nan" and "inf": this pattern does not.
+_NUMBER = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", re.ASCII)
+_INFINITY = re.compile(r"[+-]?inf(?:inity)?", re.IGNORECASE)
+
+
+def read_text(path: str | Path) -> str:
+    """The text of the file as UTF-8, or as latin-1 when UTF-8 fails (a Spanish text file).
+
+    A BOM at the start is dropped.
+    """
+    data = Path(path).read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def file_lines(text: str) -> list[str]:
+    """The lines of `text`, split on "\\n" only, with a "\\r" at the end of a line dropped.
+
+    So item n - 1 is line n of the file. `str.splitlines()` also splits on other characters
+    (for example "\\x0c" and "\\u2028"), and then the line numbers are wrong.
+    """
+    return [line.removesuffix("\r") for line in text.split("\n")]
+
+
+def number(text: str, *, infinity: bool = False) -> float:
+    """The number of a cell. ValueError when the cell is not a plain decimal number.
+
+    `nan` is always refused. `inf` (or `+inf`, `-inf`, `infinity`) is refused unless
+    `infinity=True`.
+    """
+    cell = text.strip()
+    if _NUMBER.fullmatch(cell) or (infinity and _INFINITY.fullmatch(cell)):
+        return float(cell)
+    raise ValueError(text)
+
+
+def data_rows(
+    path: str | Path, header: str, count: int, owner: str, site: str
+) -> list[tuple[str, list[str]]]:
+    """The data rows of a CSV file that has one exact header line.
+
+    The lines that start with `#` and the empty lines are skipped. Each item is the place
+    (`<file> line <n>`) and the `count` fields of the row. The file must have the header line,
+    and each row must have `count` fields.
+    """
+    name = Path(path).name
+    rows: list[tuple[str, list[str]]] = []
+    header_seen = False
+    for line_number, raw in enumerate(file_lines(read_text(path)), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        place = f"{name} line {line_number}"
+        if not header_seen:
+            if line != header:
+                raise refused(
+                    owner, f"{place}: the header must be exactly '{header}', not '{line}'", site
+                )
+            header_seen = True
+            continue
+        fields = line.split(",")
+        if len(fields) != count:
+            raise refused(owner, f"{place}: expected {count} fields, found {len(fields)}", site)
+        rows.append((place, fields))
+    if not header_seen:
+        raise refused(owner, f"{name} has no header line '{header}'", site)
+    return rows

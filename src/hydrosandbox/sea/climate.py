@@ -10,8 +10,9 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-from hydrosandbox._checks import refused
+from hydrosandbox._checks import check_real, refused
 from hydrosandbox._site import caller_site
+from hydrosandbox.sea import _text_file
 from hydrosandbox.sea.sea import Sea
 
 PERIOD_HEADER = "hs_low_m,hs_high_m,tp_low_s,tp_high_s,share_percent"
@@ -55,33 +56,18 @@ def _overlap(a: _Cell, b: _Cell, *, direction: bool) -> bool:
     return a[2] < b[3] and b[2] < a[3]
 
 
-def _read_cells(path: Path, header: str, x_names: tuple[str, str], *, direction: bool):
+def _read_cells(
+    path: Path, header: str, x_names: tuple[str, str], *, direction: bool
+) -> tuple[_Cell, ...]:
     site, owner = caller_site(), "Climate.read"
-    name = path.name
     cells: list[_Cell] = []
-    header_seen = False
     total = 0.0
-    for number, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        place = f"{name} line {number}"
-        if not header_seen:
-            if line != header:
-                raise refused(
-                    owner, f"{place}: the header must be exactly '{header}', not '{line}'", site
-                )
-            header_seen = True
-            continue
-        fields = line.split(",")
-        if len(fields) != 5:
-            raise refused(owner, f"{place}: expected 5 fields, found {len(fields)}", site)
+    for place, fields in _text_file.data_rows(path, header, 5, owner, site):
         try:
-            h0, h1, x0, x1, percent = (float(f) for f in fields)
+            # `inf` is read here; the checks below allow it as a high edge only.
+            h0, h1, x0, x1, percent = (_text_file.number(f, infinity=True) for f in fields)
         except ValueError:
             raise refused(owner, f"{place}: a field is not a number", site) from None
-        if any(math.isnan(v) for v in (h0, h1, x0, x1, percent)):
-            raise refused(owner, f"{place}: a field is not a number", site)
         # Low edges are finite and not negative. `inf` is only a high edge.
         for column, low in (("hs_low_m", h0), (x_names[0], x0)):
             if math.isinf(low) or low < 0.0:
@@ -116,8 +102,6 @@ def _read_cells(path: Path, header: str, x_names: tuple[str, str], *, direction:
                 site,
             )
         cells.append(cell)
-    if not header_seen:
-        raise refused(owner, f"{name} has no header line '{header}'", site)
     return tuple(cells)
 
 
@@ -162,9 +146,15 @@ class Climate:
         return math.fsum(cell[4] for cell in self.periods)
 
     def share_of(self, significant_height_m: float, peak_period_s: float) -> float:
-        """The share of the time of the cell that holds the pair; 0 when no cell holds it."""
+        """The share of the time of the cell that holds the pair; 0 when no cell holds it.
+
+        A height or a period that is not a finite number is refused: 0 means "not seen".
+        """
+        site, owner = caller_site(), "Climate.share_of"
+        height = check_real(owner, "significant_height_m", significant_height_m, site)
+        period = check_real(owner, "peak_period_s", peak_period_s, site)
         for h0, h1, t0, t1, share in self.periods:
-            if h0 <= significant_height_m < h1 and t0 <= peak_period_s < t1:
+            if h0 <= height < h1 and t0 <= period < t1:
                 return share
         return 0.0
 
@@ -180,16 +170,21 @@ class Climate:
         return self.share_of(sea.significant_height_m, largest.peak_period_s)
 
     def direction_share_of(self, significant_height_m: float, from_deg: float) -> float:
-        """The share of the time of the height and direction cell; 0 when no cell holds them."""
+        """The share of the time of the height and direction cell; 0 when no cell holds them.
+
+        A height or a direction that is not a finite number is refused: 0 means "not seen".
+        """
+        site, owner = caller_site(), "Climate.direction_share_of"
         if not self.directions:
             raise refused(
-                "Climate.direction_share_of",
+                owner,
                 "this climate has no direction table, give directions_path to Climate.read",
-                caller_site(),
+                site,
             )
-        direction = from_deg % 360.0
+        height = check_real(owner, "significant_height_m", significant_height_m, site)
+        direction = check_real(owner, "from_deg", from_deg, site) % 360.0
         for h0, h1, d0, d1, share in self.directions:
-            if not h0 <= significant_height_m < h1:
+            if not h0 <= height < h1:
                 continue
             if any(lo <= direction < hi for lo, hi in _pieces(d0, d1)):
                 return share
