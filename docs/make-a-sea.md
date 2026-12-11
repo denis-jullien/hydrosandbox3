@@ -1,0 +1,151 @@
+# Make a sea
+
+A sea is a table of linear waves. Each wave has a height, a frequency, a direction and a phase.
+This guide shows how to make a sea, read its report, keep it in a file, make it from a record
+file or a climate table, and ask it for the water height and the water velocity at points.
+A test (`tests/sea/test_guide_sea.py`) runs each Python block of this page, in order, in one
+scope. A block that reads a file writes the file first. The numbers in the files are made up.
+
+Directions: `from_deg` is the compass direction that the waves come from (0 = north, 90 = east).
+The height is positive up. Each name has its unit at the end (`_m`, `_s`, `_deg`).
+
+## 1. A regular sea
+
+One wave, no seed.
+
+```python
+regular = hs.Sea.regular(height_m=1.0, period_s=6.0, from_deg=90.0)
+print(len(regular), regular.height_m([[0.0, 0.0]], time_s=0.0))
+```
+
+## 2. A sea of one system
+
+`hs.WindSea` and `hs.Swell` describe one system each. A sea of more than one component needs a
+`seed`. The same seed gives the same sea: the same `digest`.
+
+```python
+wind = hs.WindSea(1.2, 5.0, from_deg=60.0)
+sea = hs.Sea.of(wind, seed=7)
+print(sea.digest == hs.Sea.of(wind, seed=7).digest)
+print(sea.describe())
+```
+
+The report says when the sea is steeper than the limit of `dnv2010`, when it is outside the
+range of the JONSWAP spectrum, and, for a sea with a `depth_m`, when it is not in deep water.
+The sea is made in each case. Read the report.
+
+The spreading of a wind sea has `s_max` 10 by default. A swell has 25 (`goda1978`).
+`s_max=None` gives a long-crested system.
+
+## 3. A sea of two systems
+
+```python
+swell = hs.Swell(0.6, 9.0, from_deg=120.0)
+two = hs.Sea.of(wind, swell, seed=7, note="made-up wind sea and swell")
+print(two.significant_height_m)
+```
+
+## 4. Save and read a table
+
+The table file has one line for each component. The first lines are the report, as comments.
+The sea that you read has the same digest.
+
+```python
+two.write("two.csv")
+print(hs.Sea.read("two.csv").digest == two.digest)
+```
+
+## 5. A record file
+
+A record is one line of data of a site: a total, a wind sea and swells. `hs.sea.read_puertos`
+reads the layout that Puertos del Estado documents. The file has tab-separated fields. Its
+header line starts with "Fecha (GMT)". The null value is -9999.9. A file in another layout is
+refused.
+
+In the example of that document, a swell has no period. A real SIMAR row can have the same
+fault. The block below has such a row: a total, a wind sea and a swell with no period. A sea of
+two systems from it is refused, and no period is made up.
+
+```python
+T = "\t"
+null = "-9999.9"
+titles = [
+    "Fecha (GMT)", "Altura Signif. del Oleaje(m)", "Periodo Medio(s)", "Periodo de Pico(s)",
+    "Direcc. Media de Proced.(0=N,90=E)",
+    "Mar de viento: Altura signif. Espectral(m)",
+    "Mar de viento: Direcc. Media de Proced.(0=N,90=E)",
+    "Mar de fondo 1: Altura signif. Espectral(m)",
+    "Mar de fondo 1: Periodo Medio Espectral(s)",
+    "Mar de fondo 1: Direcc. Media de Proced.(0=N,90=E)",
+    "Mar de fondo 2: Altura signif. Espectral(m)",
+    "Mar de fondo 2: Periodo Medio Espectral(s)",
+    "Mar de fondo 2: Direcc. Media de Proced.(0=N,90=E)",
+]
+row = ["2031 02 03 06", "1.00", "3.80", "5.30", "66", "0.95", "61", "0.30", null, "115"]
+row += [null, null, null]
+with open("simar.txt", "w", encoding="utf-8") as f:
+    f.write("Valor nulo: -9999.9\n" + T.join(titles) + "\n" + T.join(row) + "\n")
+(record,) = hs.sea.read_puertos("simar.txt")
+try:
+    record.sea(seed=1)
+except hs.InvalidDefinition as error:
+    print("refused:", str(error).splitlines()[0])
+```
+
+There are two ways out. `split=False` makes the sea of the total. `drop_incomplete=True` drops
+the system with no period.
+
+```python
+print(record.sea(seed=1, split=False).significant_height_m)
+print(record.sea(seed=1, drop_incomplete=True).significant_height_m)
+```
+
+A buoy file (REDEXT) gives one system, the total. Its measured angular spread gives the
+spreading of the system. `hs.sea.read_csv` reads a comma-separated file with your own titles,
+or with the titles of Copernicus (`hs.sea.COPERNICUS`).
+
+```python
+with open("own.csv", "w", encoding="utf-8") as f:
+    f.write("time,hs_m,tp_s,from_deg\n2031-02-03T04:00:00Z,1.4,6.0,70\n")
+(own,) = hs.sea.read_csv("own.csv")
+print(own.sea(seed=2, split=False).describe().systems[0].s_max)
+```
+
+## 6. The climate table of a site
+
+A climate table gives the share of the time for each class of height and peak period. Its file
+is comma-separated. Each line is one cell: the low and high edge of the height, the low and
+high edge of the peak period (`inf` is allowed) and the share in percent. A second file can give
+the shares by direction. You type the tables of a site from the report of that site. They stay
+outside the repository. Data of Puertos del Estado is not passed on to other persons.
+
+```python
+with open("periods.csv", "w", encoding="utf-8") as f:
+    f.write("hs_low_m,hs_high_m,tp_low_s,tp_high_s,share_percent\n")
+    f.write("0.0,1.0,2.0,5.0,60.0\n1.0,2.0,4.0,8.0,30.0\n")
+climate = hs.sea.Climate.read("periods.csv", name="made up")
+print(climate.total_share, climate.share_of(1.2, 5.0))
+print([case.share for case in climate.cases(least_share=0.1)])
+```
+
+## 7. Height and velocity at points
+
+The points are north-east pairs in metres. `height_m` gives the water surface height, positive
+up. `velocity_ms` gives the water velocity in north-east-down axes at the given depths
+(`depth_m`, positive down).
+
+```python
+import numpy as np
+
+points = np.array([[0.0, 0.0], [10.0, 5.0]])
+print(sea.height_m(points, time_s=3.0))
+print(sea.velocity_ms(points, np.array([0.0, 2.0]), time_s=3.0))
+```
+
+## 8. Limits
+
+- A sea is linear and for deep water only. A `depth_m` does not change the waves. The report
+  says when part of the energy is not in deep water for that depth.
+- A sea that is too steep, or outside the JONSWAP range, is made. The report says so.
+- A sea of more than one component needs a seed.
+- No engine reads a sea yet. A flight in a sea is the next step of the work.
