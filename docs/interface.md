@@ -223,6 +223,9 @@ and `hs.write_params`).
   - `property digest: str`
   - `property significant_height_m: float`
   - `def scaled(self, factor: float) -> Sea`
+  - `def describe(self) -> SeaReport`
+  - `def write(self, path: str | Path) -> None`
+  - `classmethod read(path: str | Path) -> Sea`
   - `def height_m(self, points_ne: ArrayLike, time_s: float) -> NDArray[np.float64]`
   - `def velocity_ms(self, points_ne: ArrayLike, depth_m: ArrayLike, time_s: float) -> NDArray[np.float64]`
 - `class Section(le_m: Vec3, chord_m: float, airfoil: Airfoil, twist_rad: float = 0.0, declared_at: str = <factory>)`
@@ -513,11 +516,17 @@ and `hs.write_params`).
   - `property digest: str`
   - `property significant_height_m: float`
   - `def scaled(self, factor: float) -> Sea`
+  - `def describe(self) -> SeaReport`
+  - `def write(self, path: str | Path) -> None`
+  - `classmethod read(path: str | Path) -> Sea`
   - `def height_m(self, points_ne: ArrayLike, time_s: float) -> NDArray[np.float64]`
   - `def velocity_ms(self, points_ne: ArrayLike, depth_m: ArrayLike, time_s: float) -> NDArray[np.float64]`
+- `class SeaReport(significant_height_m: float, components: int, digest: str, seed: int | None, factor: float, depth_m: float | None, shallow_energy_share: float | None, note: str, systems: tuple[SystemReport, ...], lines: tuple[str, ...])`
 - `class Swell(significant_height_m: float, peak_period_s: float | None = None, *, from_deg: float, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, peak_factor: float | None = None, s_max: float | None = 25.0, frequencies: int | None = None, directions: int = 9, declared_at: str = <factory>)`
   - `property toward_rad: float`
   - `def resolved(self) -> Resolved`
+- `class SystemReport(kind: str, significant_height_m: float, peak_period_s: float, from_deg: float, peak_factor: float, peak_factor_source: str, s_max: float | None, steepness: float, steepness_limit: float, period_over_root_height: float, components: int, band_rads: tuple[float, float], record_length_s: float)`
+  - `def text(self, factor: float = 1.0) -> str`
 - `class WindSea(significant_height_m: float, peak_period_s: float | None = None, *, from_deg: float, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, peak_factor: float | None = None, s_max: float | None = 10.0, frequencies: int | None = None, directions: int = 9, declared_at: str = <factory>)`
   - `property toward_rad: float`
   - `def resolved(self) -> Resolved`

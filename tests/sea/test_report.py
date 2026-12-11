@@ -1,0 +1,51 @@
+import numpy as np
+import pytest
+
+import hydrosandbox as hs
+
+
+def test_report_of_a_target_sea():
+    report = hs.Sea.jonswap(
+        significant_height_m=2.0, peak_period_s=6.0, from_deg=60.0, seed=1
+    ).describe()
+    (system,) = report.systems
+    assert system.kind == "wind sea" and system.peak_factor_source == "dnv2010 3.5.5.5"
+    assert system.peak_factor == pytest.approx(2.389211, rel=1e-6)
+    assert system.steepness == pytest.approx(0.035595, rel=1e-5)
+    assert system.steepness_limit == pytest.approx(1 / 15)
+    assert system.period_over_root_height == pytest.approx(6.0 / np.sqrt(2.0))
+    assert system.components == 225 and system.from_deg == pytest.approx(60.0)
+    lo, hi = system.band_rads
+    assert system.record_length_s == pytest.approx(2 * np.pi * 225 / (hi - lo))
+    assert report.lines == () and report.shallow_energy_share is None
+    assert "2.39" in str(report) and "wind sea" in str(report)
+
+
+def test_a_very_steep_sea_is_made_and_the_report_says_so():  # Review Focus 4
+    report = hs.Sea.jonswap(
+        significant_height_m=3.0, peak_period_s=4.0, from_deg=0.0, seed=1
+    ).describe()
+    assert len(report.lines) == 2
+    assert "dnv2010 3.5.4" in report.lines[0] and "dnv2010 3.5.5.3" in report.lines[1]
+
+
+def test_a_given_peak_factor_and_a_depth():
+    sea = hs.Sea.of(hs.Swell(1.0, 8.0, from_deg=90.0, peak_factor=3.3), seed=2, depth_m=25.0)
+    report = sea.describe()
+    assert report.systems[0].peak_factor_source == "given"
+    shallow = sea.omega_rads**2 < np.pi * 9.80665 / 25.0
+    share = np.sum(sea.amplitude_m[shallow] ** 2) / np.sum(sea.amplitude_m**2)
+    assert 0.0 < share < 1.0 and report.shallow_energy_share == pytest.approx(share)
+    assert "deep water" in report.lines[-1]
+    deep = hs.Sea.jonswap(
+        significant_height_m=1.5, peak_period_s=5.0, from_deg=0.0, seed=2, depth_m=260.0
+    )
+    assert deep.describe().shallow_energy_share == 0.0 and deep.describe().lines == ()
+
+
+def test_the_report_of_a_table_has_no_system():
+    sea = hs.Sea.from_table([0.1, 0.2], [1.0, 2.0], [0.0, 0.5], [0.0, 1.0], note="by hand")
+    report = sea.describe()
+    assert report.systems == () and report.components == 2
+    assert report.note == "by hand" and "by hand" in str(report)
+    assert report.significant_height_m == pytest.approx(4 * np.sqrt(0.025))

@@ -15,7 +15,8 @@ import hashlib
 import math
 import struct
 from dataclasses import dataclass, field, replace
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -31,6 +32,9 @@ from hydrosandbox.sea.systems import (
     check_from_deg,
     toward_from_deg,
 )
+
+if TYPE_CHECKING:
+    from hydrosandbox.sea.report import SeaReport
 
 _ARRAY_NAMES = ("amplitude_m", "omega_rads", "toward_rad", "phase_rad")
 
@@ -275,6 +279,27 @@ class Sea:
             factor=self.factor * number,
             declared_at=site,
         )
+
+    # report and file -------------------------------------------------------------------------
+
+    def describe(self) -> SeaReport:
+        """The report of the sea: its numbers against the limits of its sources."""
+        from hydrosandbox.sea import report
+
+        return report.describe(self)
+
+    def write(self, path: str | Path) -> None:
+        """Write the table as a CSV file, after the report as `# ` lines."""
+        from hydrosandbox.sea import table_file
+
+        table_file.write_table(self, path)
+
+    @classmethod
+    def read(cls, path: str | Path) -> Sea:
+        """The sea of a table file. It has no systems and no seed; `note` is the file name."""
+        from hydrosandbox.sea import table_file
+
+        return table_file.read_table(path)
 
     # evaluation ------------------------------------------------------------------------------
 
