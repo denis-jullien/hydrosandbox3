@@ -1,9 +1,9 @@
 """Apply a ruled baseline change from a record file: the change of task 13 of stage 5 (2026-12-09,
-the record of `record_changed`) and the change of kernel joining (2026-12-10, the record of
-`record.py --change sim/warp --out`)."""
+the record of `record_changed`), the change of kernel joining (2026-12-10) and the change of fast
+math V1 (2026-12-11), each from the record of `record.py --change sim/warp --out`."""
 
-# Driver of the baseline change of 2026-12-09 and of the change of kernel joining of 2026-12-10
-# (tests/baseline/rulings.md). From the repository
+# Driver of the baseline change of 2026-12-09, of the change of kernel joining of 2026-12-10 and
+# of the change of fast math V1 of 2026-12-11 (tests/baseline/rulings.md). From the repository
 # root:
 #     pixi run python -m tests.baseline.changes.apply_change RECORD.json PREFIX... [--write]
 #         [--ruling TEXT]
