@@ -3045,28 +3045,28 @@
   "gate_ms": 4.0,
   "image factors": {
    "changed": [],
-   "commit": "8b1d0e3",
+   "commit": "6eb6bc4",
    "load_average_before": [
-    1.16357421875,
-    1.72021484375,
-    1.10986328125
+    0.81298828125,
+    2.70556640625,
+    3.5673828125
    ],
    "measured": {
     "cases": {
      "minipoc 6 m/s": {
       "craft": "minipoc",
       "percentiles": {
-       "mean": 2.809,
-       "p50": 2.807,
-       "p90": 2.828,
-       "p99": 2.853
+       "mean": 2.805,
+       "p50": 2.803,
+       "p90": 2.821,
+       "p99": 2.858
       },
       "speed_ms": 6.0,
       "split": {
-       "graph_ms": 2.28,
-       "inputs_ms": 0.101,
-       "other_ms": 2.052,
-       "overlap_ms": 1.624
+       "graph_ms": 2.279,
+       "inputs_ms": 0.098,
+       "other_ms": 2.022,
+       "overlap_ms": 1.594
       }
      }
     },
@@ -3074,44 +3074,44 @@
     "height_m": 0.15,
     "lift": "factors",
     "run": {
-     "commit": "8b1d0e3",
+     "commit": "6eb6bc4",
      "gpu": "NVIDIA GeForce RTX 5060 Ti",
      "load_average": [
-      1.13818359375,
-      1.69580078125,
-      1.10791015625
+      0.85498046875,
+      2.62109375,
+      3.525390625
      ],
      "warp": "1.19.0"
     }
    },
-   "median_ms": 2.807,
+   "median_ms": 2.803,
    "new": [],
    "src_differs_from_commit": false
   },
   "none factors": {
    "changed": [],
-   "commit": "8b1d0e3",
+   "commit": "6eb6bc4",
    "load_average_before": [
-    0.91650390625,
-    1.681640625,
-    1.09423828125
+    0.79638671875,
+    2.734375,
+    3.58154296875
    ],
    "measured": {
     "cases": {
      "minipoc 6 m/s": {
       "craft": "minipoc",
       "percentiles": {
-       "mean": 1.746,
-       "p50": 1.742,
-       "p90": 1.76,
-       "p99": 1.893
+       "mean": 1.744,
+       "p50": 1.743,
+       "p90": 1.756,
+       "p99": 1.772
       },
       "speed_ms": 6.0,
       "split": {
-       "graph_ms": 1.268,
-       "inputs_ms": 0.098,
-       "other_ms": 0.85,
-       "overlap_ms": 0.47
+       "graph_ms": 1.269,
+       "inputs_ms": 0.099,
+       "other_ms": 0.856,
+       "overlap_ms": 0.48
       }
      }
     },
@@ -3119,58 +3119,58 @@
     "height_m": 0.15,
     "lift": "factors",
     "run": {
-     "commit": "8b1d0e3",
+     "commit": "6eb6bc4",
      "gpu": "NVIDIA GeForce RTX 5060 Ti",
      "load_average": [
-      1.16357421875,
-      1.72021484375,
-      1.10986328125
+      0.81298828125,
+      2.70556640625,
+      3.5673828125
      ],
      "warp": "1.19.0"
     }
    },
-   "median_ms": 1.742,
+   "median_ms": 1.743,
    "new": [],
    "src_differs_from_commit": false
   },
   "ruling": "Kernel joining (design 19.41, 2026-12-10) and fast math V1 in the velocity kernels (design 19.42, Denis 2026-12-11): S1 passes the 4 ms gate on 'wave + factors' (the target that the owner ruling of 2026-12-09 'Recover time, keep results' set for the work after stage 5; the wave part stays as built). S2 is run again on the one-kernel Bi-CGSTAB solve (kernel joining, A1): its band is not changed. S2 is run again with fast math V1.",
   "version": {
    "changed": [],
-   "commit": "8b1d0e3",
-   "date": "2026-12-11 15:46",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12657 MiB",
+   "commit": "6eb6bc4",
+   "date": "2026-12-11 16:29",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12641 MiB",
    "load_average": [
-    0.91650390625,
-    1.681640625,
-    1.09423828125
+    0.79638671875,
+    2.734375,
+    3.58154296875
    ],
    "new": []
   },
-  "wall_s": 40.330668458,
+  "wall_s": 41.824513749,
   "wave coupled": {
    "changed": [],
-   "commit": "8b1d0e3",
+   "commit": "6eb6bc4",
    "load_average_before": [
-    1.11669921875,
-    1.67236328125,
-    1.10595703125
+    0.87744140625,
+    2.56689453125,
+    3.498046875
    ],
    "measured": {
     "cases": {
      "minipoc 6 m/s": {
       "craft": "minipoc",
       "percentiles": {
-       "mean": 3.284,
-       "p50": 3.282,
-       "p90": 3.302,
-       "p99": 3.374
+       "mean": 3.289,
+       "p50": 3.288,
+       "p90": 3.309,
+       "p99": 3.345
       },
       "speed_ms": 6.0,
       "split": {
-       "graph_ms": 2.706,
-       "inputs_ms": 0.099,
-       "other_ms": 2.026,
-       "overlap_ms": 1.547
+       "graph_ms": 2.713,
+       "inputs_ms": 0.101,
+       "other_ms": 2.072,
+       "overlap_ms": 1.597
       }
      }
     },
@@ -3178,12 +3178,12 @@
     "height_m": 0.15,
     "lift": "coupled",
     "run": {
-     "commit": "8b1d0e3",
+     "commit": "6eb6bc4",
      "gpu": "NVIDIA GeForce RTX 5060 Ti",
      "load_average": [
-      1.08984375,
-      1.638671875,
-      1.10302734375
+      2.5908203125,
+      2.890625,
+      3.59423828125
      ],
      "warp": "1.19.0"
     },
@@ -3192,34 +3192,34 @@
      "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610"
     }
    },
-   "median_ms": 3.282,
+   "median_ms": 3.288,
    "new": [],
    "src_differs_from_commit": false
   },
   "wave factors": {
    "changed": [],
-   "commit": "8b1d0e3",
+   "commit": "6eb6bc4",
    "load_average_before": [
-    1.13818359375,
-    1.69580078125,
-    1.10791015625
+    0.85498046875,
+    2.62109375,
+    3.525390625
    ],
    "measured": {
     "cases": {
      "minipoc 6 m/s": {
       "craft": "minipoc",
       "percentiles": {
-       "mean": 3.039,
-       "p50": 3.036,
-       "p90": 3.057,
-       "p99": 3.099
+       "mean": 3.053,
+       "p50": 3.051,
+       "p90": 3.075,
+       "p99": 3.126
       },
       "speed_ms": 6.0,
       "split": {
-       "graph_ms": 2.475,
-       "inputs_ms": 0.098,
-       "other_ms": 2.023,
-       "overlap_ms": 1.557
+       "graph_ms": 2.48,
+       "inputs_ms": 0.099,
+       "other_ms": 2.058,
+       "overlap_ms": 1.584
       }
      }
     },
@@ -3227,12 +3227,12 @@
     "height_m": 0.15,
     "lift": "factors",
     "run": {
-     "commit": "8b1d0e3",
+     "commit": "6eb6bc4",
      "gpu": "NVIDIA GeForce RTX 5060 Ti",
      "load_average": [
-      1.11669921875,
-      1.67236328125,
-      1.10595703125
+      0.87744140625,
+      2.56689453125,
+      3.498046875
      ],
      "warp": "1.19.0"
     },
@@ -3241,7 +3241,7 @@
      "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610"
     }
    },
-   "median_ms": 3.036,
+   "median_ms": 3.051,
    "new": [],
    "src_differs_from_commit": false
   }

@@ -6,14 +6,14 @@ constraints of the stage 5 plan; a band that fails stays as it is.
 
 ## S1: step time on the final tree (gate 4 ms on "wave")
 
-Run: commit 8b1d0e3, changed 0 tracked file(s), 2026-12-11 15:46, load 0.917, 40.33 s.
+Run: commit 6eb6bc4, changed 0 tracked file(s), 2026-12-11 16:29, load 0.796, 41.82 s.
 
 | case | median ms | commit | tree | load before |
 |---|---|---|---|---|
-| image factors | 2.807 | 8b1d0e3 | tracked files as the commit; src/ as the commit | 1.16 |
-| none factors | 1.742 | 8b1d0e3 | tracked files as the commit; src/ as the commit | 0.917 |
-| wave coupled | 3.282 | 8b1d0e3 | tracked files as the commit; src/ as the commit | 1.12 |
-| wave factors | 3.036 | 8b1d0e3 | tracked files as the commit; src/ as the commit | 1.14 |
+| image factors | 2.803 | 6eb6bc4 | tracked files as the commit; src/ as the commit | 0.813 |
+| none factors | 1.743 | 6eb6bc4 | tracked files as the commit; src/ as the commit | 0.796 |
+| wave coupled | 3.288 | 6eb6bc4 | tracked files as the commit; src/ as the commit | 0.877 |
+| wave factors | 3.051 | 6eb6bc4 | tracked files as the commit; src/ as the commit | 0.855 |
 
 Gate: 4.0 ms on "wave factors". Kernel joining (design 19.41, 2026-12-10) and fast math V1 in the velocity kernels (design 19.42, Denis 2026-12-11): S1 passes the 4 ms gate on 'wave + factors' (the target that the owner ruling of 2026-12-09 'Recover time, keep results' set for the work after stage 5; the wave part stays as built). S2 is run again on the one-kernel Bi-CGSTAB solve (kernel joining, A1): its band is not changed. S2 is run again with fast math V1.
 
