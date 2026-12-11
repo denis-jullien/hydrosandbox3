@@ -34,8 +34,10 @@ The report says when the sea is steeper than the limit of `dnv2010`, when it is 
 range of the JONSWAP spectrum, and, for a sea with a `depth_m`, when it is not in deep water.
 The sea is made in each case. Read the report.
 
-The spreading of a wind sea has `s_max` 10 by default. A swell has 25 (`goda1978`).
-`s_max=None` gives a long-crested system.
+The spreading has a default `s_max` (`goda1978`, eq. 17): 10 for a wind sea. For a swell the
+source gives 25 when it comes from a short to medium distance and 75 when it comes from far
+away. The default of a swell is 25. Give `s_max=75` for a swell from far away. `s_max=None`
+gives a long-crested system.
 
 ## 3. A sea of two systems
 
@@ -58,13 +60,14 @@ print(hs.Sea.read("two.csv").digest == two.digest)
 ## 5. A record file
 
 A record is one line of data of a site: a total, a wind sea and swells. `hs.sea.read_puertos`
-reads the layout that Puertos del Estado documents. The file has tab-separated fields. Its
-header line starts with "Fecha (GMT)". The null value is -9999.9. A file in another layout is
-refused.
+reads the layout that Puertos del Estado documents. The fields are tab-separated. The reader
+looks for the header line: its first field starts with "Fecha" (for example "Fecha (GMT)"). The
+null value is -9999.9. A file in another layout is refused.
 
 In the example of that document, a swell has no period. A real SIMAR row can have the same
 fault. The block below has such a row: a total, a wind sea and a swell with no period. A sea of
-two systems from it is refused, and no period is made up.
+two systems from it is refused, and no period is made up for a swell. A wind sea with no period
+takes the peak period of the total when it is the largest system. The report of the sea says so.
 
 ```python
 T = "\t"
@@ -116,7 +119,8 @@ print(own.sea(seed=2, split=False).describe().systems[0].s_max)
 A climate table gives the share of the time for each class of height and peak period. Its file
 is comma-separated. Each line is one cell: the low and high edge of the height, the low and
 high edge of the peak period (`inf` is allowed) and the share in percent. A second file can give
-the shares by direction. You type the tables of a site from the report of that site. They stay
+the shares by direction. Its header line is
+`hs_low_m,hs_high_m,from_low_deg,from_high_deg,share_percent`. You type the tables of a site from the report of that site. They stay
 outside the repository. Data of Puertos del Estado is not passed on to other persons.
 
 ```python

@@ -202,7 +202,7 @@ class _System:
 
 @dataclass(frozen=True)
 class WindSea(_System):
-    """A wind sea: JONSWAP with a spreading, default s_max 10 (designer)."""
+    """A wind sea: JONSWAP with a spreading, default s_max 10 (goda1978 eq. 17, wind waves)."""
 
     kind: ClassVar[str] = "wind sea"
     s_max: float | None = field(default=10.0, kw_only=True)
@@ -210,7 +210,9 @@ class WindSea(_System):
 
 @dataclass(frozen=True)
 class Swell(_System):
-    """A swell: JONSWAP with a narrower spreading, default s_max 25 (designer)."""
+    """A swell: JONSWAP with a narrower spreading, default s_max 25 (goda1978 eq. 17,
+    swell with short to medium decay distance; 75 for a long decay distance; the default is the
+    designer's choice)."""
 
     kind: ClassVar[str] = "swell"
     s_max: float | None = field(default=25.0, kw_only=True)
