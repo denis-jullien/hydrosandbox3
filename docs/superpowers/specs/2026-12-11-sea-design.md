@@ -1,8 +1,11 @@
 # The sea (stage 6, first design)
 
-Status: DRAFT for Denis, 2026-12-11. Nothing is built. `main` was at ef9288f. A builder check ran (a
-fresh reader); its five questions are answered in the text (5.3 the wake, 5.4 the sum, 6.1 the
-periods, 6.3 no free surface, checks P1, P2, F1, F2, decision D5).
+Status: Denis answered "continue" on 2026-12-11, with three sample record files. The designer
+reads this as: the proposals D1 to D5 stand as written, and D6 is answered by section 6.2 as
+changed that day. He did not write "approved"; a correction of a decision changes this text.
+Nothing is built. `main` was at ef9288f. A builder check ran (a fresh reader); its five questions
+are answered in the text (5.3 the wake, 5.4 the sum, 6.1 the periods, 6.3 no free surface, checks
+P1, P2, F1, F2, decision D5).
 
 Stage 6 of the roadmap ("Waves") is two designs. This one is the sea and its effect on the craft.
 The second one is the sensors (height radar, VN300) and their faults in a sea. The split is a
@@ -375,11 +378,39 @@ print(sea.describe())
 
 - `hs.Sea.of(...)` takes the numbers of any report: a bulletin, a hindcast partition (wind sea,
   first and second swell), a buoy.
-- A reader of a CSV file with named columns (time; height, period and direction of each system)
-  gives the rows of a record; the user takes the row of one time and makes a sea. A reader for a
-  format of a site (SIMAR and REDEXT of Puertos del Estado, the Copernicus Mediterranean
-  products) is built only when a sample file is there: the formats are not verified (decision
-  D6).
+- **Record files** (changed 2026-12-11 after the samples of Denis). Three readers, each gives
+  the rows of a record by time; the user takes the row of one time and makes a sea:
+  - A CSV file with named columns and a column map (time; height, a period and a direction of
+    each system). This reads a table exported from a Copernicus Mediterranean product, with the
+    variable names of the product as column names (`VHM0`, `VTPK`, `VMDR`, `VHM0_WW`, ...).
+  - A SIMAR file as Puertos del Estado documents it (`puertosdelestado2026`, corpus lines 202 to
+    236 and its Figure 5): text, columns separated by a tab, a first line "Valor nulo: -9999.9",
+    a header of column titles, the date as `AAAA MM DD HH` (UTC), then Hm0, Tm02, Tp, the mean
+    direction (from, 0 = N, 90 = E), the wind sea (height, direction), the first swell (height,
+    mean period, direction) and the second swell (the same three).
+  - A REDEXT buoy file as documented (`puertosdelestado2024`, corpus lines 211 to 290 and its
+    Figure 5): the same form; the number of columns depends on the buoy; the wave columns are
+    Hm0, Tm02, Tp, the largest wave, the mean direction, the peak direction and the directional
+    spread at the spectral peak (degrees). A buoy gives no partition, so it gives a sea of one
+    system. Its measured spread gives `s_max` by s = 2 / sigma^2 - 1 (sigma in rad; the
+    definition of the spread of `innocenti2021` eq. A4 with the first circular moment s/(s+1) of
+    cos^2s(theta/2); algebra of the designer). This is a measured spreading of the site, which
+    5.4 lacks.
+  - The readers find a column by its title, not by its position, and say which title is missing.
+    The null value gives "no data", not a number. A system with no period or no direction of its
+    own cannot make a system of a sea: the reader says so and offers the sea of one system from
+    the totals. (`puertosdelestado2026` lists a mean period for the swells only; the wind sea
+    then takes its period from the peak period of the total when the wind sea is the larger
+    system. Designer; stated in the report of the sea.)
+  - **The three samples of Denis are not real downloads** (`~/claude-scratch/2026-12-11/
+    waves-design/samples/`). MEASURED: the wind-sea height is 0.70 of the total in each row of
+    the Copernicus sample and 0.71 to 0.72 in the SIMAR sample, and Tp/Tm02 is 1.31 to 1.34 in
+    each row; real records do not hold such ratios. The SIMAR and REDEXT samples do not have the
+    documented layout (they have `#` lines, short titles, one swell with no period). So the
+    readers follow the documented layout, not the samples, and the test files are typed in the
+    documented layout with made-up numbers. The Copernicus sample has the real variable names for
+    the totals but no period and no direction for its partitions.
+  - No record data of Puertos del Estado goes in the repository.
 - A climate table: the joint table of height and peak period of a site, and its table of height
   and direction, read from a file that the user keeps outside the repository.
   `climate.share(sea)` gives the share of the time of the cell of this sea: 0 means "not seen in
@@ -531,10 +562,12 @@ A band is stated before the run. A band that fails is reported, not changed.
   craft (F2). The first real flight of the MiniPOC in a sea is then stage 7 (the ROS node with
   the real controller). The other choice: a simple height loop for the MiniPOC in this stage.
   Proposal: wait for stage 7.
-- **D6. Records.** A reader for SIMAR, REDEXT or Copernicus files needs one sample file from
-  Denis (the data cannot be passed on). Without a sample this stage builds the CSV reader, the
-  climate table and `hs.Sea.of` only. The Valencia tables can be typed from the buoy report into
-  a file outside the repository.
+- **D6. Records.** ANSWERED 2026-12-11 by three sample files. They are not real downloads (6.2),
+  so they do not show the real formats. The documents of Puertos del Estado in the corpus give
+  the SIMAR and REDEXT layouts with an example, so the two readers are built from those; the
+  Copernicus table goes through the CSV reader with a column map. Open: one real downloaded file
+  of each kind, to run the readers on it once (not kept in the repository). The Valencia tables
+  can be typed from the buoy report into a file outside the repository.
 
 ## 10. What changes in the main design (at the end of the build)
 
@@ -552,6 +585,9 @@ A band is stated before the run. A band that fails is reported, not changed.
   with the strip area as weight), with the miss as an output, inside the time gate.
 - The layout of a row and of the pinned inputs; the names of the new health lines and outputs.
 - Where the local sea height at the strips is made (host or device) for the health line.
+- Two plans (designer, 2026-12-11). Plan A is the sea on the host: steps (1) and (5) below. It
+  gives working parts with no change of an engine. Plan B is the sea in the engines: steps (2),
+  (3), (4) and (6); it is written when plan A is built, from its real interface.
 - The order of the build. A proposal: (1) the sea package on the host, K1 to K5; (2) the rows
   and the water velocity in the two engines, prescribed march, E1, K6, P1; (3) the wave plane,
   the health lines, P2; (4) the free flight, the appendages, the propeller, the outputs, F1, S1,
