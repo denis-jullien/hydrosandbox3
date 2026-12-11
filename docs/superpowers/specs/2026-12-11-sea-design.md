@@ -565,7 +565,9 @@ A band is stated before the run. A band that fails is reported, not changed.
   craft (F2). The first real flight of the MiniPOC in a sea is then stage 7 (the ROS node with
   the real controller). The other choice: a simple height loop for the MiniPOC in this stage.
   Proposal: wait for stage 7.
-- **D6. Records.** ANSWERED 2026-12-11 by three sample files. They are not real downloads (6.2),
+- **D6. Records.** Denis, 2026-12-11: the three sample files were generated; ignore them. He
+  approved plan A (the sea on the host) and the subagent-driven build the same day.
+  The samples are not real downloads (6.2),
   so they do not show the real formats. The documents of Puertos del Estado in the corpus give
   the SIMAR and REDEXT layouts with an example, so the two readers are built from those; the
   Copernicus table goes through the CSV reader with a column map. Open: one real downloaded file
