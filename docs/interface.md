@@ -508,6 +508,12 @@ and `hs.write_params`).
 
 ## `hydrosandbox.sea`
 
+- `COPERNICUS`: mappingproxy, `mappingproxy({'hs_m': 'VHM0', 'tp_s': 'VTPK', 'tm02_s': 'VTM02', 'from_deg': ...`
+- `class Partition(significant_height_m: float, *, from_deg: float | None = None, peak_period_s: float | None = None, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, spread_deg: float | None = None, declared_at: str = <factory>)`
+- `class Record(time_utc: datetime, total: Partition | None, wind_sea: Partition | None, swells: tuple[Partition, ...], source: str, *, swell_numbers: tuple[int, ...] = ())`
+  - `def systems(self, *, drop_incomplete: bool = False) -> tuple[WindSea | Swell, ...]`
+  - `def total_system(self) -> WindSea`
+  - `def sea(self, *, seed: int, split: bool = True, drop_incomplete: bool = False, depth_m: float | None = None) -> Sea`
 - `class Sea(amplitude_m: NDArray[np.float64], omega_rads: NDArray[np.float64], toward_rad: NDArray[np.float64], phase_rad: NDArray[np.float64], systems: tuple[Resolved, ...] = (), seed: int | None = None, factor: float = 1.0, depth_m: float | None = None, note: str = '', declared_at: str = <factory>)`
   - `classmethod regular(*, height_m: float, period_s: float, from_deg: float, phase_rad: float = 0.0, depth_m: float | None = None) -> Sea`
   - `classmethod of(*systems: WindSea | Swell, seed: int, depth_m: float | None = None, note: str = '') -> Sea`
@@ -530,3 +536,5 @@ and `hs.write_params`).
 - `class WindSea(significant_height_m: float, peak_period_s: float | None = None, *, from_deg: float, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, peak_factor: float | None = None, s_max: float | None = 10.0, frequencies: int | None = None, directions: int = 9, declared_at: str = <factory>)`
   - `property toward_rad: float`
   - `def resolved(self) -> Resolved`
+- `def read_csv(path: str | Path, columns: Mapping[str, str] | None = None) -> tuple[Record, ...]`
+- `def read_puertos(path: str | Path) -> tuple[Record, ...]`
