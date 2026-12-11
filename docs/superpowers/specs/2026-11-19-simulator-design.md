@@ -8438,6 +8438,59 @@ not run again (it keeps its status of 2026-12-09). The strict expected failure o
    `~/claude-scratch/2026-12-10/kernel-joining/task4/report.md`).
 3. Fast math in the wake sum: -0.40 ms on S1 (one nsys run each, no A/B, no spread; a
    reciprocal form was not measured), but not the same bits (1152 of 2026 key arrays differ):
-   it needs an A/B and a band check against item 3 first.
+   it needs an A/B and a band check against item 3 first. (Taken, V1, Denis 2026-12-11: 19.42.)
 
 **Next.** On his word: merge, then the design of item 1, or stage 4 (beams).
+
+### 19.42 Fast math V1: built (2026-12-11)
+
+*What this section is.* Item 3 of "Waits for Denis" of 19.41. A measure-only study
+(`~/claude-scratch/2026-12-10/fast-math/report.md`) measured three variants with an A/B and the
+band of 19.40 item 3. Denis chose V1 on 2026-12-11 ("v1"). It is built on the branch
+`kernel-joining` (base b6126d2) and merges with it. The detail is in
+`docs/validation/step_time.md` (section "Fast math V1") and in the design Results of
+`2026-12-10-kernel-joining-design.md` (decision 3). This is a separate entry, not a paragraph
+of 19.41, because it has its own ruling, its own baseline change and its own guard re-pin.
+
+**What changes.** One line in `_velocity_kernels.py`: `wp.set_module_options({"fast_math":
+True})`. NVRTC `--use_fast_math` switches on flush to zero and the approximate fp32 division,
+reciprocal and square root (PTX: 640 `div.approx.ftz`, 18 `rcp.approx.ftz`, 124
+`sqrt.approx.ftz`). fmad does not change (it was on already). The junction, surface and captive
+kernels inline `segment`, but a `wp.func` takes the options of the module of its calling
+kernel, so they stay IEEE (their PTX does not change). No physics changes.
+
+**Time.** The study A/B (8 rounds): S1 3.441 -> 3.041 ms (-0.400 ms, 21 times the spread of
+0.019), boat 0.915 -> 0.829 ms, kitefoil 0.981 -> 0.881 ms. The gate on the final tree:
+S1 3.047, 3.041 and 3.048 ms in three runs, interleaved with b6126d2 (3.430, 3.446 and
+3.438 ms). Gate 4 ms. Boat 0.909 to 0.912 -> 0.827 to 0.829 ms, kitefoil 0.977 to 0.980 ->
+0.879 to 0.882 ms (not slower: pass).
+
+**The baseline change.** One ruled change (route (a); `tests/baseline/rulings.md`, section of
+2026-12-11, a digest per craft, the 5 prefixes of the change of stage 5): 1152 keys below
+`sim/warp` of 6 crafts, 0 outside it. The key arrays are byte-equal to those of the study V1.
+Against main df1b94c (kernel joining and fast math together), the largest change of each row of
+19.40 item 3 (margin): loads and flow 9.33e-05 (0.93); Jacobian 6.33e-05 (0.63); eigenvalues
+7.71e-04 1/s (0.77); trim angles 6.6e-08 rad (0.01); values near zero 4.01e-04 N (0.40); 0 keys
+out of band. Against b6126d2 the largest margin is 0.19 (eigenvalues). `NONE_DIGESTS` of
+`test_image_twin.py` is written again with the same ruling.
+
+**The rank-ratio guard.** The ratio of the singular values of the two rank-deficient boat flap
+columns (fp32 noise) moved 3.865e-6 -> 4.719e-6 with fast math. `RANK_RATIO` of
+`tests/sim/test_trim.py` is re-pinned to 4.7190e-6 (factor 3 and `RANK_TOLERANCE` 1e-4 kept).
+With the factor 3 the guard is 1.416e-5, above the second clause of the test (`3 x
+RANK_RATIO < 0.1 x RANK_TOLERANCE` = 1e-5). So `test_the_rank_ratios_are_far_from_the_tolerance`
+still fails, on that clause: no pin at the measured value passes both clauses with the factor
+3. The measured ratio (4.719e-6) is 21 times below the tolerance. Two ways out (Denis decides):
+a decade clause on the ratio itself (`ratio < 0.1 x RANK_TOLERANCE`, which holds), or V2 or V3
+of the study, which pass the test with the old pin 1.5675e-6 (ratio 3.739e-6 or 2.733e-6).
+
+**The edge case.** A point 1e-20 m from an end of a segment with no core gives 0 under flush to
+zero, where IEEE gives inf or NaN. This cannot occur at fp32 positions near 1 m.
+
+**Waits for Denis.**
+
+1. The rank-ratio guard (above).
+2. The band budget: against main, loads and flow uses 0.93 of its row (kernel joining alone:
+   0.78).
+
+**Next.** As 19.41: on his word, merge, then the next step-time design or stage 4 (beams).

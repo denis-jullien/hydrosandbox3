@@ -494,3 +494,136 @@ passes.
 `keys/settles.py`, `keys/settle_probe.py` (the keys and the settle marches), `t5/band.py` (the
 rows), `t5/cold.sh` and `t5/cold_probe.py` (the cold build). Task 2: `t2/`; task 3: `t3/`; task
 4: `task4/`.
+
+## Fast math V1 (2026-12-11)
+
+Denis chose V1 on 2026-12-11 ("v1"), after a measure-only study
+(`~/claude-scratch/2026-12-10/fast-math/report.md`). Branch `kernel-joining`, base b6126d2.
+Design entry: 19.42 of the simulator design. The numbers are in the key `fast_math_v1` of
+`step_time.json`. The files are in `~/claude-scratch/2026-12-11/fast-math-v1/`.
+
+### What changes
+
+- One line: `wp.set_module_options({"fast_math": True})` in
+  `src/hydrosandbox/solver/device/_velocity_kernels.py`. The module docstring tells what it does.
+- The Warp option `fast_math` gives NVRTC `--use_fast_math`. This switches on flush to zero (FTZ)
+  of fp32 denormals and the approximate fp32 division, reciprocal and square root. It does not
+  change fmad: the Warp option `fuse_fp` (default on) puts `--fmad=true` already. It does not
+  change f64.
+- A `wp.func` takes the options of the module of the kernel that calls it. So the junction,
+  surface and captive kernels, which inline `segment` and `ring`, stay IEEE.
+- **PTX** (`ptx_dump.py` of the study, Warp 1.19.0, sm120; `ptx/counts.txt`). The counts are
+  equal to those of the study V1:
+
+| Module | IEEE (b6126d2) | V1 |
+|---|---|---|
+| `_velocity_kernels` | 640 `div.rn`, 18 `rcp.rn`, 124 `sqrt.rn` (f32); 0 lines with `.ftz` | 640 `div.approx.ftz`, 18 `rcp.approx.ftz`, 124 `sqrt.approx.ftz`; 4505 lines with `.ftz` |
+| `_junction_kernels` | 609 `div.rn`, 25 `rcp.rn`, 118 `sqrt.rn`; 0 `.ftz` | the same |
+| `_surface_kernels` | 593 `div.rn`, 19 `rcp.rn`, 106 `sqrt.rn` (f32), f64 forms; 0 `.ftz` | the same |
+| `_captive_kernels` | 296 `div.rn`, 12 `rcp.rn`, 56 `sqrt.rn`; 0 `.ftz` | the same |
+| the 8 other modules | IEEE, 0 `.ftz` | the same |
+
+### Same bits as the study
+
+The 2026 warp key arrays of the six Warp crafts (`keys/warp_keys.py` of kernel joining) are
+equal byte for byte to those of the study V1 (`fast-math/keys/v11`), and `stored.json` is
+byte-equal. Two runs of the study gave the same bits.
+
+### Time (the study A/B)
+
+4 arms, 1 warm round, then 8 rounds with the start arm rotated and reversed
+(`fast-math/ab.sh`, `ab_sum.py`). Median p50 in ms; the spread is the larger range of the two arms.
+
+| Case | b6126d2 | V1 | Gain | Spread | Gain / spread |
+|---|---|---|---|---|---|
+| S1 (MiniPOC, 6 m/s, wave, factors, 0.15 m) | 3.441 | 3.041 | -0.400 (-11.6 %); paired +0.387 to +0.413 | 0.019 | 21.1 |
+| Boat 6 m/s | 0.915 | 0.829 | -0.086 (-9.3 %) | 0.010 | 8.6 |
+| Kitefoil 4 m/s | 0.981 | 0.881 | -0.100 (-10.2 %) | 0.011 | 9.1 |
+
+The S1 graph time goes 2.878 -> 2.486 ms; the host part does not change.
+
+### The gate (final tree)
+
+Three interleaved pairs of `scripts/measure_step.py` runs (p50, ms), b6126d2 (a detached
+worktree) in turn with the final src tree 373b5fe (`ab_gate.sh`, `run_one.sh`, `ab/gate.log`;
+load average 2.1 to 4.3):
+
+| Case | b6126d2 | Final tree (V1) | Rule |
+|---|---|---|---|
+| S1 | 3.430, 3.446, 3.438 | 3.047, 3.041, 3.048 | under 4 ms: pass |
+| Boat 6 m/s | 0.911, 0.909, 0.912 | 0.828, 0.827, 0.829 | not slower: pass |
+| Kitefoil 4 m/s | 0.977, 0.978, 0.980 | 0.879, 0.880, 0.882 | not slower: pass |
+
+S1 graph 2.868 to 2.873 -> 2.475 to 2.480 ms. These agree with the study A/B.
+
+### The band (19.40 item 3)
+
+`band.py` (a copy of the study `band.py`) on the keys of the final src tree against main df1b94c
+(`kernel-joining/keys/base`) and against b6126d2 (`kernel-joining/keys/t5`). The output is equal
+to the study files `band-v1-vs-base.txt` and `band-v1-vs-t5.txt`. Largest value of each row
+(margin = value / band):
+
+| Row of 19.40 item 3 | Band | Against main df1b94c | Against b6126d2 |
+|---|---|---|---|
+| Loads and flow (of the largest value of the group) | 1e-4 | 9.33e-05 (0.93), user_boat `sim/warp/advance/step5/joint_load/pitch/total_nm`; 1045 keys | 1.52e-05 (0.15), mass_on_joint `sim/warp/advance/step1/angle/rake`; 1044 keys |
+| Jacobian and linear model (relative to the largest entry) | 1e-4 | 6.33e-05 (0.63), reference_boat `sim/warp/linear/a` | 1.84e-05 (0.18), reference_boat `sim/warp/linear/a` |
+| Eigenvalues (sorted, abs) | 1e-3 1/s | 7.71e-04 (0.77), saved_minipoc | 1.93e-04 (0.19), user_boat |
+| Trim angles (abs) | 1e-5 rad | 6.6e-08 (0.01), mass_on_joint `trim/command/rake` | 6.1e-08 (0.01) |
+| Values near zero (trim residual rows, abs) | 1e-3 | 4.01e-04 N (0.40), user_boat `trim/row/force_z` | 1.39e-04 (0.14), mass_on_joint `trim/row/moment_y` |
+| Settle count, trims | 15 steps | -1 to +1 steps | -2 to +1 steps |
+| Settle count, Jacobians | re-worded row | -8 to +2 steps in total (reference_boat 5064 -> 5056) | reference_boat 5042 -> 5056: its one march goes back from 108 to 125 steps (the main value); mass_on_joint 5043 -> 5041 |
+| No row: Jacobian spread | - | 0.80 of its largest value (saved_minipoc, 0.112) | 0.25 |
+| Keys out of band | | 0 | 0 |
+| Keys changed | | 1158 | 1152 |
+
+Against main the row "loads and flow" uses 93 % of its band (kernel joining alone: 78 %). No
+health-line key changes. The same 3 keys are not finite on all sides (`trim/thrust_needed_n` of
+the MiniPOC crafts; NaN on IEEE too).
+
+### The baseline (`tests/baseline/typed_crafts.json`)
+
+One ruled change (route (a)), as for kernel joining: one `record.py --change sim/warp --dry-run
+--out REC.json` run on c50561e (sim/warp: 1152 changed, 0 new, 0 gone; outside it 0, 0, 0), then
+`tests/baseline/changes/apply_change.py` with the 5 prefixes of the change of stage 5 (`captive`,
+`sim/result`, `sim/trim`, `sim/advance`, `sim/warp`), so that the digests cover the earlier
+sections. Keys changed: saved_minipoc 579, mass_on_joint 191, user_boat 174, saved_kitefoil 154,
+file_minipoc_gomboc 28, reference_boat 26 (1152). The section of 2026-12-11 in
+`tests/baseline/rulings.md` holds a digest of each craft. Guard: `pytest tests/baseline -m "not
+cad_slow and not reference_slow"`: 116 passed.
+
+- `NONE_DIGESTS` of `tests/solver/device/test_image_twin.py` is written again with the same
+  ruling: 12b36c0cc0b9ff7d (None) and 6aac5af6f002424d (0.0).
+- `RANK_RATIO` of `tests/sim/test_trim.py` (the ratio of the singular values of the two boat flap
+  columns, which are rank-deficient: fp32 noise) is re-pinned to the value measured under V1,
+  4.7190e-6 (b6126d2: 3.865e-6; pinned value before: 1.5675e-6 of 2026-11-27). The factor 3 and
+  `RANK_TOLERANCE` 1e-4 are kept. With the factor 3, the guard is 3 x 4.719e-6 = 1.416e-5. This is above the second clause
+  of the test, `3.0 * RANK_RATIO < 0.1 * RANK_TOLERANCE` (1e-5). So
+  `test_the_rank_ratios_are_far_from_the_tolerance` still fails, on that clause. No pin at the
+  measured value can pass both clauses with the factor 3. The measured ratio itself (4.719e-6) is
+  below 1e-5, 21 times below the tolerance. This waits for a ruling (19.42). `RANK_RATIO` has
+  no other use.
+
+### Robustness (the study)
+
+- **Crossing marches, S2 and the moving-pose twin.** All tests pass. Worst S2 residual: b6126d2
+  4.45e-7, V1 4.43e-7. The crossing residuals (3.4e-6 and 6.0e-6), the rebuild steps and the
+  health lines do not change.
+- **Free flights.** 1500 steps of MiniPOC S1 and of the boat at 6 m/s: 0 values that are not
+  finite, the same health lines. Largest state difference: 2.2e-5 (MiniPOC); 9.7e-5 rad/s roll
+  rate (boat).
+- **Trim and linearize** on the 6 Warp crafts: no new value that is not finite.
+- **Near-segment probe** (`fast-math/probe.json`, `probe.txt`):
+  - cut-off sweep, 200,000 pairs: 0 cut or keep flips, largest relative change 5.7e-7;
+  - core sweep, 200,000 pairs: largest relative change 5.9e-2, on values with cancellation (IEEE
+    against fp64: 5.3e-2); against the local scale 1/(4 pi d): 7.2e-7;
+  - general pairs, 400,000: median 1.9e-7, p99 6.5e-5 (IEEE 6.2e-5);
+  - exact zeros stay zero.
+- **The edge case.** A point 1e-20 m from an end of a segment, perpendicular to it, with no core:
+  IEEE gives inf or NaN, V1 (FTZ) gives 0. This cannot occur at fp32 positions near 1 m.
+
+### Scripts (`~/claude-scratch/2026-12-11/fast-math-v1/`)
+
+`ptx_dump.py` (copy of the study; counts in `ptx/counts.txt`), `band.py` (copy of the study),
+`band-v1-vs-base.txt`, `band-v1-vs-t5.txt`, `keys/v1`, `rec.json` and `rec.log` (the baseline
+record), `run_one.sh` and `ab_gate.sh` (the gate, `ab/`). The study tools are in
+`~/claude-scratch/2026-12-10/fast-math/`.

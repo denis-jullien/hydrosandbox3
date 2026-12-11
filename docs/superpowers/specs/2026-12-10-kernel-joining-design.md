@@ -188,9 +188,15 @@ The record: `docs/validation/step_time.md` (section "Kernel joining") and `step_
 2. **`ncu` as root.** The counters of `wake_chunks` and `wave_pairs` need root on this machine
    (`RmProfilingAdminOnly 1`). The command is in `~/claude-scratch/2026-12-10/kernel-joining/
    task4/report.md`. It replaces the bound by hand of B1 with measured counters.
-3. **Fast math in the wake sum (L6).** -0.40 ms on S1 (one nsys run each, no A/B, no spread;
-   a reciprocal form was not measured), but NOT the same bits: 1152 of 2026 key arrays differ.
-   It needs an A/B and a band check (19.40 item 3) before it can be kept.
+3. **Fast math in the wake sum (L6). Taken, V1, Denis 2026-12-11.** -0.40 ms on S1 (one nsys
+   run each, no A/B, no spread; a reciprocal form was not measured), but NOT the same bits: 1152
+   of 2026 key arrays differ. It needs an A/B and a band check (19.40 item 3) before it can be
+   kept. Outcome: a measure-only study (`~/claude-scratch/2026-12-10/fast-math/report.md`) did
+   the A/B and the band check of three variants; Denis chose V1 ("v1"): `fast_math` on
+   `_velocity_kernels` only. S1 3.441 -> 3.041 ms (21 times the spread); 1152 keys below
+   `sim/warp` change in one ruled change (2026-12-11), each row in band (against main
+   df1b94c: loads and flow 0.93 of the band). Design entry 19.42; record
+   `docs/validation/step_time.md`, section "Fast math V1".
 4. **The free-surface record (done on this branch, for his information).** Its S1 part was
    run again (commit dfabfb6, src of e66a931): "wave factors" 3.423 ms (stage 5: 4.279), "none
    factors" 1.940, "image factors" 3.179, "wave coupled" 3.672. `S1_RULING` now says that S1
