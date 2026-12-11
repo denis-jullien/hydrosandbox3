@@ -1,0 +1,527 @@
+# The sea (stage 6, first design)
+
+Status: DRAFT for Denis, 2026-12-11. Nothing is built. `main` is at ef9288f.
+
+Stage 6 of the roadmap ("Waves") is two designs. This one is the sea and its effect on the craft.
+The second one is the sensors (height radar, VN300) and their faults in a sea. The split is a
+proposal of the designer; Denis did not reject it.
+
+Words: in this design and in the code, **sea** is the incident waves. **Wave part** stays the name
+of the waves that the foil makes (`free_surface="wave"`, `solver/reference/waves.py`). New code
+does not use "wave" or "waves" for the sea.
+
+Records of the study (not in the repository):
+
+- `~/claude-scratch/2026-12-11/waves-design/sources.md`: the equations and sentences of the
+  corpus that this design cites, copied with their line ranges (items A to O). "Sources X.n"
+  below points to it.
+- `~/claude-scratch/2026-12-11/waves-design/code-recon.md`: where a sea connects to the code.
+- `~/claude-scratch/2026-12-11/waves-design/spike/`: two throwaway calculations of this design
+  (`plane_fit.py`, `row_cost.py`, with their results).
+- `~/claude-scratch/2026-12-11/waves-recon/`: the study of the old wave code, the web study, the
+  report of Denis on Mediterranean seas, and the throwaway calculation of second-order waves.
+
+## 1. Intent
+
+Denis wants to do manoeuvre studies, controller work and, later, hydraulic studies in a sea that
+is like the real one. The first test site is near Valencia; the craft are the MiniPOC and the POC
+(14 m, struts of about 2.5 m, a sea of about 2 m, short-crested).
+
+His points, in his words or decisions (2026-12-11):
+
+- The sea must be realistic, and he is not sure that the old simulator made realistic seas. He
+  wants helpers that make a realistic sea, possibly from records, not a list of components typed
+  by hand.
+- No wave fronts that arrive. The fronts of the old node were not usable.
+- Way 1 of three: a linear sea, made so that a second-order model can replace it later.
+
+## 2. Goals, non-goals, anti-goals
+
+Goals:
+
+- G1. One record `hs.Sea`. Each way to make a sea (helpers, records, a file) gives the same
+  thing: a table of harmonic components fixed in the world.
+- G2. Helpers for realistic seas: one or two systems (wind sea, swell or decayed sea), each with
+  a spectrum, a spreading and a direction; a seed; a report that says where the sea is against
+  the limits of its sources.
+- G3. The sea acts on the craft in the two engines: the water velocity of the sea at each point
+  where the code uses a water velocity, and the free surface of each step at the local sea level.
+- G4. The same seed gives the same sea. The sea is there at each place from the first step.
+- G5. The interface between the craft and the sea is a query at points (a height, a water
+  velocity). A second-order model can replace the linear one behind it.
+- G6. Health lines, not models, for a part above the water and for a sea outside the range of
+  its sources.
+- G7. With no sea, each result of today is the same: 0 baseline keys change.
+
+Non-goals (each with its reason):
+
+- The sensors and their faults: the second design.
+- Breaking waves, whitecaps, air in the water: no source gives a breaking rule for a linear sea
+  (Sources I). They matter mostly for the height estimate (Denis), so they go to the sensors
+  design and to stage 8.
+- A hull in the water, slamming, "the sea reaches the hull": the craft has no hull part today.
+- Ventilation and cavitation: stage 8. This design only says when a part is near or above the
+  water.
+- The pressure force of the sea on the parts (section 5.6).
+- Finite depth: the model is for deep water. A depth input only checks the sea (section 5.1).
+- Current and wind.
+- A second-order sea (way 2) and a sea computed off-line (way 3).
+- The change of a sea during a run with a fade (the ROS node needs it; section 6.4 keeps it
+  possible).
+- `density_kgm3` stays in `hs.Solve`. A move to the sea record changes the flow id of each
+  solve; it is not needed for this stage.
+- `hs.SineGust` stays as it is: it is a frozen gust with no decay, it does not move the wake,
+  and the baseline keys of the gust cases depend on its path.
+
+Anti-goals (a failure even if the code works):
+
+- A sea that looks right and has no source: each number of a helper comes from the corpus or
+  from a record, or the helper does not have it.
+- A result that changes with the machine or the run for the same seed.
+- A wave front, a start time or a place where the sea "is not there yet".
+- Record data of Puertos del Estado in the repository (their use clause: no transfer to third
+  parties).
+
+## 3. What exists today (`main` ef9288f; `code-recon.md`)
+
+- `hs.SineGust` is the only inflow. It goes in through `Prescribed(gust=)` only. It is read at the
+  collocation points, the strip points and the segment middles. It is not read at the wake nodes,
+  the pods, the junctions, the strut waterline drag or the propeller.
+- The free surface is one plane, the calm plane NED z = 0, given to a step as `Pose(z0_m, down)`
+  (`solver/surface.py`). About 15 files use it: the cut of the struts, the mirror image, the wave
+  part, the lift factors, the buoyancy clip, the drag of the appendages, the health lines
+  `FOIL_CUTS_SURFACE`, `STRUT_CUTS_SURFACE`, `SHALLOW_PART`, `WAKE_ON_PLANE`.
+- The gravity direction of the weight and the buoyancy force is not this pose: it comes from the
+  attitude of the state (`sim/advance.py:830-836`).
+- A step does not know the x and y position, the yaw or the time. The state of a free flight has
+  them (`sim/advance.py:478-492`).
+- `hs.HeightRadar` is a part with no reading. There is no hull part. Pods have drag and buoyancy,
+  no added mass.
+- The MiniPOC step takes 3.05 ms against the gate of 4 ms (`docs/validation/free_surface.md`).
+- `vessels/poc/poc.py` is the front foil only. It is not a flight craft.
+
+## 4. Approaches
+
+Three ways were shown to Denis on 2026-12-11.
+
+1. **A linear sea with realistic inputs, replaceable.** A sum of linear components. Cheap, the
+   same as the corpus sources for hydrofoil craft (`walree1999`, `martin1967`, `faltinsen2005`).
+   Its error is known: the throwaway calculation gave a second-order part of the water velocity
+   of 9 to 13 % rms at 1 to 2 m depth in the target wind seas (section 12).
+2. **A second-order sea.** Adds the pair terms (`faltinsen2005` eq. 3.86, 3.87; `dnv2010`
+   3.3.2.3). Better crests and troughs. The cost is N squared pair terms for each point; not
+   measured. The corpus has the pair terms for long-crested deep water only (Sources H).
+3. **A non-linear sea computed off-line and played back** (HOS-Ocean). The best water, but a
+   stored field, a GPL tool, and a breaking model that is validated for long-crested seas only.
+
+**Denis chose way 1** ("start designing approach 1 of the waves").
+
+## 5. The physics, with sources
+
+Axes: NED for the world (x north, y east, z down), body FSD for the craft. The height of the sea
+`eta` is positive up; the surface is at NED z = -eta. A direction `toward` is the direction that
+a component goes to, from north, positive to the east (the sign of the yaw).
+
+### 5.1 One component, and the sum
+
+For component i with amplitude a_i, frequency w_i, direction chi_i and phase eps_i:
+
+    k_i   = w_i^2 / g                                          (deep water)
+    psi_i = k_i (x cos chi_i + y sin chi_i) - w_i t + eps_i
+    eta   = sum  a_i cos psi_i
+    u_N   = sum  a_i w_i exp(-k_i h) cos chi_i cos psi_i
+    u_E   = sum  a_i w_i exp(-k_i h) sin chi_i cos psi_i
+    u_D   = - sum  a_i w_i exp(-k_i h) sin psi_i
+
+h is the depth of the point (section 5.3).
+
+- SOURCE `walree1999` eq. 4.23 to 4.25 (Sources A.3): the same sum, with z up; deep water.
+  SOURCE `dnv2010` 3.2.2 Table 3-1 and `faltinsen2005` Table 3.1 (Sources A.1, A.2) for one
+  component. SOURCE `dnv2010` 3.3.2.1 (Sources B.1): a real sea state "can be modelled as a
+  summation of sinusoidal wave components"; random phases, uniform between 0 and 2 pi.
+- SOURCE `walree1999` section 4.3 (Sources K.2.1): linear wave theory for the excitation is
+  adequate for fully submerged foils "up to wave elevations where ventilation occurs".
+- Deep water only. A component is in deep water when the depth is more than half its length
+  (`dnv2010` 3.2.2.6, Sources A.1). `hs.Sea` takes an optional `depth_m`; `describe()` then gives
+  the share of the energy in components that are not in deep water. The model does not change.
+  Off Valencia the depth is about 25 m at 2.5 nautical miles (web study, not checked on a chart):
+  a sea of Tp 5 to 6 s (length 39 to 56 m) is deep there; a swell of 8 s is not.
+- No fluid acceleration and no pressure are computed (section 5.6).
+
+### 5.2 Where the water velocity of the sea goes
+
+Rule: at each place where the code makes the velocity of the water relative to a part, the
+velocity of the sea at that place is added to the velocity of the water.
+
+- The lattice: collocation points, segment middles, strip points (section drag, lift factors).
+  SOURCE `walree1999` section 4.3: "The effects of incident waves on foil forces are accounted
+  for by means of the orbital velocity components". SOURCE `martin1967` eq. 15, 17a, 52 (Sources
+  K.4): the orbital velocity in the relative velocity of each foil segment and strut.
+- The wake nodes, fixed wake and free wake: the node moves with the water. SOURCE `walree1999`
+  section 5.2, "Wake roll-up effect" (corpus line 4064): "The wake shape for a lifting surface advancing in waves can be
+  determined by adding the wave orbital velocity components to the velocity components induced at
+  the wake element corner points." His Table 5.6 gives 0.03 % on the force amplitudes of the
+  foil itself (beam waves, amplitude 0.5 chord). It is kept for the foil behind (the wake of the
+  front foil at the aft foil); no source gives the size of that effect.
+- The appendages (pods, junctions, strut drag at the waterline) and the propeller: the same rule.
+  No source for a pod or a propeller in a sea; the rule is the definition of a relative velocity.
+  Today these places do not read the gust.
+- The water velocity of the sea is the velocity at the point, not a mean over the chord. SOURCE
+  `faltinsen2005` section 6.12 (Sources K.1): the velocity at the foil centre is good when the
+  wave is long against the chord; a length of 5 chords gives a factor 0.94. The lattice has
+  several points along the chord, so it does not use this approximation.
+- The foil's own free-surface effect (image, wave part) and the sea are added: SOURCE
+  `walree1999` section 4.3: "When linear wave theory is used, it is consistent to use linearized
+  free surface conditions as well".
+
+### 5.3 The depth of a point, and the place of the free surface
+
+This is the main choice of the design. The sources do not agree, and the data are thin.
+
+- `walree1999` section 4.5 (Sources K.2.2 to K.2.4): the base method keeps the free surface at
+  the calm plane; the depth of the decay is the depth below the calm plane (eq. 4.24, 4.29). His
+  tests in waves agree with it for a wave amplitude of about 30 % of the submergence (corpus line
+  4475). The main design (section 9.5) cites this section for "the foil is placed relative to the
+  local wave surface". That is not what the section says in general: he gives it as "an
+  engineering approach" for the non-linear method in high following seas, with a wave slope
+  below 1 %, for the forces only.
+- `martin1967` eq. 19 and 52 (Sources K.4): the submergence of each foil panel is its depth
+  "below the instantaneous water surface", and the orbital velocity decays with that depth.
+- `dnv2010` 3.3.3.1 (Sources G.1), Wheeler stretching: the linear velocity is read at
+  z = (z_s - eta) / (1 + eta/d). For d to infinity this is z = z_s - eta: the depth below the
+  local surface (one line of algebra by the designer). So the rule of `martin1967` is Wheeler
+  stretching in deep water. `dnv2010` 3.3.3.4 says that Wheeler stretching with a linear record
+  "underpredicts also at the free surface".
+
+Choice of this design (**the wave plane**; decision D1 for Denis):
+
+- At each step the host fits one plane to the height of the sea above the lifting parts (least
+  squares at the fit points, in fp64). This plane takes the place of the calm plane in the pose
+  of the flow step. So the cut of the struts, the mirror image, the wave part, the lift factors,
+  the shallow limits and the buoyancy clip all see the local sea level. The gravity direction
+  does not change.
+- The depth h of section 5.1 is the depth below the wave plane, not less than 0.
+- A setting keeps the other rule: `sea_surface="plane"` (default) or `"calm"` (the base method
+  of `walree1999`: the calm plane for the free surface and for the decay).
+
+Why one plane (MEASURED, `spike/plane_fit.py`; the craft layouts are typed by hand, rough; a
+short-crested JONSWAP sea, 4000 instants, headings 0, 45 and 90 degrees):
+
+| Place of the plane | Miss of the local sea height at the lifting points, rms (share of the submergence) | 99.9 % value |
+|---|---|---|
+| Calm plane | 19 to 42 % | 60 to 142 % (the foil is out of the water and the model does not see it) |
+| One level plane at the mean sea height | 5 to 18 % | 19 to 80 % |
+| One level plane for each foil | 1 to 13 % | 6 to 60 % |
+| One fitted plane (this design) | 0 to 6 % | 2 to 25 % |
+
+(POC layout at a submergence of 1.2 m in Hs 1 to 2 m; MiniPOC layout at 0.2 m in Hs 0.15 to
+0.3 m. The slope of the fitted plane: rms 0.03 to 0.09 rad, 99.9 % value 0.08 to 0.28 rad.)
+
+- One plane for each foil is worse than one fitted plane because a wide foil sees the slope of
+  the sea along its span.
+- One plane keeps the image an exact mirror (stage 5, design 5.2) and needs no change in the
+  kernels of the free surface: the pose is already an input of each step.
+- Limits, stated: (1) the plane has the mean slope over the craft, not the local slope at each
+  foil; (2) the slopes are far above the 1 % of `walree1999`; (3) the free-surface condition on a
+  plane that moves with the sea has no source at a high encounter frequency (head seas);
+  (4) no measured case has a wave amplitude near the submergence, which is the case of the POC in
+  2 m. COST IF WRONG: the image and the wave part are a correction of a few percent of the lift
+  at a submergence above 1 chord and grow below it (stage 5), so the error is in the troughs,
+  when the foil is near the surface. Check P2 runs the two settings against the one measured
+  case.
+- The largest miss of the plane at the fit points is an output of each step (metres).
+- A part above the water is flagged with the local sea height at its strips, not with the plane
+  (section 5.5).
+
+### 5.4 The spectrum, the spreading and the components
+
+- **Spectrum.** JONSWAP, SOURCE `dnv2010` 3.5.5.1 to 3.5.5.3 (Sources C.1):
+  S_J = A_gamma S_PM gamma^exp(-0.5 ((w - w_p)/(sigma w_p))^2), A_gamma = 1 - 0.287 ln(gamma),
+  S_PM = (5/16) Hs^2 w_p^4 w^-5 exp(-(5/4)(w/w_p)^-4), sigma = 0.07 below the peak and 0.09
+  above it. (The 2010 text prints "w^5" in 3.5.5.7; `dnvgl2017` prints w^-5.)
+- **Peak factor.** If it is not given: SOURCE `dnv2010` 3.5.5.5: gamma = 5 for Tp/sqrt(Hs) <= 3.6;
+  exp(5.75 - 1.15 Tp/sqrt(Hs)) up to 5; 1 above. For the target seas this gives 1.8 (Hs 1 m,
+  Tp 4.5 s) to 2.9 (Hs 1.5 m, Tp 5 s). The report of Denis gives 2.4 for Italian wind seas
+  (Piscopia 2003): a lead, the paper is not in the corpus.
+- **Range.** SOURCE `dnv2010` 3.5.5.3: JONSWAP is "a reasonable model for 3.6 < Tp/sqrt(Hs) < 5".
+  Outside: a line in `describe()`.
+- **Periods.** A record that gives a mean period and not the peak period: SOURCE `dnv2010`
+  3.5.5.4, Tz/Tp and T1/Tp as functions of gamma.
+- **Steepness.** SOURCE `dnv2010` 3.5.4 (Sources F.1): Sp = (2 pi/g) Hs/Tp^2, limit 1/15 for
+  Tp <= 8 s, 1/25 for Tp >= 15 s, linear between. A sea above the limit is not refused: a line in
+  `describe()` and a health line. (The limits come from the Norwegian shelf, "expected to be of
+  more general validity".)
+- **Spreading.** SOURCE `goda1978` eq. 13 to 17 (Sources D.3), the form of Mitsuyasu:
+  G(f, theta) = G0 cos^2S(theta/2), S = S_max (f/f_p)^5 below the peak and S_max (f/f_p)^-2.5
+  above it; S_max = 10 for wind waves, 25 for swell with a short to medium decay distance, 75 for
+  swell with a long decay distance. Defaults: 10 for a wind sea, 25 for a swell (the long peak of
+  a Mediterranean sea is a decayed local sea in the report of Denis; a lead). `s_max=None` gives a
+  long-crested system. Cross-check: `dnv2010` 3.5.8.7 gives a constant s of 4 to 9 for a wind sea
+  and above 13 for swell (`dnvgl2017`: 5 to 15, above 15). GAP: no measured spreading of the
+  Mediterranean is in the corpus.
+- **Two systems.** SOURCE `dnv2010` 3.5.8.3: the sum of a wind-sea spectrum and a swell spectrum,
+  each with its own spreading. The Torsethaugen spectrum is not used: it is fitted to Norwegian
+  waters, and the two editions print different formulas (Sources E).
+- **Amplitudes.** a_i = sqrt(2 S(w_i, theta_i) dw_i dtheta_i). SOURCE `walree1999` eq. 4.25,
+  `faltinsen2005` 3.3, `perez2005` 2.10 (Sources B). Then all amplitudes are scaled by one factor
+  so that 4 sqrt(sum a_i^2 / 2) is Hs exactly (designer; the cut of the band loses some energy).
+  `dnv2010` 3.3.2.1 takes random (Rayleigh) amplitudes; not used: Hs would change with the seed.
+- **Frequencies.** One random frequency in each interval. SOURCE `faltinsen2005` 3.3 and
+  `perez2005` 2.10 (Sources B.2, B.5): this stops the repeat of the record. Each component has
+  its own frequency and its own direction (designer): two components with one frequency and two
+  directions make a pattern that stands still in space, so Hs would change with the place. Check
+  K5.
+- **Band.** From 0.5 w_p to sqrt(2 g / Hs), not more than 4 w_p. SOURCE `dnv2010` 3.3.2.4: the
+  cut-off sqrt(2g/Hs) is given for the second-order model; it is used here so that the same
+  components stay valid for way 2. SOURCE `dnv2010` 3.3.3.3 for 4 w_p. The lower limit has no
+  source (designer; `faltinsen2005` 3.3 gives about pi/T2 for a Pierson-Moskowitz spectrum).
+- **Number.** Default 200 components for each sea (designer). The sources differ: `fossen2011`
+  8.2.3 "50-100", `walree1999` 40 intervals, `dnv2010` 3.3.2.2 "at least 1 000" with
+  dw = 2 pi / t for a record of length t. With 200 components the mean interval gives about 80
+  peak periods (7 minutes at Tp 5.5 s) by the rule of `dnv2010`. `describe()` prints this length.
+  More components cost time (section 7).
+
+### 5.5 Health lines (no models)
+
+- A strip of a lifting part above the local sea height, or shallower than the present shallow
+  limit: the present lines `FOIL_CUTS_SURFACE`, `STRUT_CUTS_SURFACE`, `SHALLOW_PART`, now with the
+  sea, plus one new line when the local sea height at a strip puts it out of the water while the
+  plane does not. SOURCE `walree1999` section 4.3: ventilation in head waves "occurs when the
+  wave amplitude equals or exceeds the foil submergence"; up to that instant the linear theory
+  gives good lift variations. After the line the forces are outside the model (stage 8).
+- The sea is steeper than the limit of 5.4, or outside the JONSWAP range, or has energy in
+  components that are not in deep water: one line at the first step, not at each step.
+- Not here: a line for breaking (Sources I: the criterion B of `barthelemy2018` needs a
+  non-linear crest) and a line for the hull (no hull part).
+
+### 5.6 The pressure force of the sea: neglected (decision D3)
+
+- Foils: SOURCE `faltinsen2005` section 6.12, eq. 6.202 (Sources K.1): the Froude-Kriloff force
+  is the displaced volume times the vertical pressure gradient; "we will neglect it. The reason
+  is that this term is small relative to other terms".
+- Pods: the main design keeps it for pods with `brennen1982` eq. 24:
+  F_i = -M_ij dU_j/dt + (M_ij + rho V delta_ij) dW_j/dt. This needs the acceleration of the water
+  and the added mass M_ij of the pod. The simulator has no added mass of a pod, in any motion.
+  ESTIMATE of the size, rho V a w^2 times 2: about 1 N for a MiniPOC pod (volume guessed at 0.6
+  litre; Hs 0.2 m, Tp 2.5 s) against a weight of 545 N. Proposal: neglect it in this stage, give the bound from
+  the loft volumes in the validation record, and change the sentence of the main design.
+- Buoyancy: the volume below the wave plane (the same pose), along gravity. This is the
+  long-wave part of the pressure force on a part that cuts the surface. ESTIMATE (strut sections
+  guessed): 200 N for a POC strut in a 1 m crest, 0.6 N for a MiniPOC strut; below 0.5 % of the
+  weight.
+
+## 6. The interface
+
+Names are proposals; the plan may change them, not the behaviour.
+
+### 6.1 Making a sea
+
+```python
+sea = hs.Sea.regular(height_m=0.10, period_s=2.5, from_deg=0.0)           # one component
+sea = hs.Sea.jonswap(significant_height_m=0.2, peak_period_s=2.5, from_deg=60.0, seed=1)
+sea = hs.Sea.of(hs.WindSea(significant_height_m=1.5, peak_period_s=5.5, from_deg=60.0),
+                hs.Swell(significant_height_m=0.6, peak_period_s=8.0, from_deg=110.0), seed=1)
+sea = hs.Sea.read("valencia_2026-06-12.sea.csv")                           # a component table
+sea.write("case.sea.csv")
+print(sea.describe())
+```
+
+- `from_deg` is the compass direction that the waves come from, as the wave reports give it. The
+  record holds `toward_rad`.
+- A system takes `peak_factor` (default: the rule of 5.4), `s_max` (default 10 or 25), and
+  `mean_period_s` in place of the peak period.
+- `seed` is needed for a sea with more than one component: there is no default seed, so no two
+  users get the same sea by accident and no run has a hidden random value.
+- **The component table** is the one form of a sea: rows of amplitude, frequency, direction,
+  phase. A sea made by a helper keeps its recipe (systems, seed) for the report. The identity of
+  a sea is the digest of its table. A test holds the digest of one default sea, so a change of
+  the synthesis is seen.
+- `describe()` gives: Hs, Tp and direction of each system; the peak factor and where it comes
+  from; Sp against its limit; Tp/sqrt(Hs) against the JONSWAP range; the number of components,
+  the band and the record length of 5.4; with `depth_m`, the share of the energy not in deep
+  water.
+
+### 6.2 Records and the climate of a site
+
+- `hs.Sea.of(...)` takes the numbers of any report: a bulletin, a hindcast partition (wind sea,
+  first and second swell), a buoy.
+- A reader of a CSV file with named columns (time; height, period and direction of each system)
+  gives the rows of a record; the user takes the row of one time and makes a sea. A reader for a
+  format of a site (SIMAR and REDEXT of Puertos del Estado, the Copernicus Mediterranean
+  products) is built only when a sample file is there: the formats are not verified (decision
+  D6).
+- A climate table: the joint table of height and peak period of a site, and its table of height
+  and direction, read from a file that the user keeps outside the repository.
+  `climate.share(sea)` gives the share of the time of the cell of this sea: 0 means "not seen in
+  the record". `climate.cases(least_share=...)` gives the cells to sweep, each with its share.
+  For Valencia the tables are printed in the buoy report (`puertosdelestado2026a`, buoy 2630,
+  Sources N); for example, with Hs of 1.5 to 2 m the most frequent Tp is 5 to 6 s. One height
+  does not give one period: this table is the realistic range that Denis asked for.
+
+### 6.3 Using a sea
+
+```python
+out = sim.advance(state, command, sea=sea)              # free flight
+case = hs.Prescribed({hs.flight.surge: 6.0}, duration_s=10.0, sea=sea, heading_deg=0.0)
+sea.height_m(points_ne, time_s)                         # (P,)  host, fp64
+sea.velocity_ms(points_ned, depth_m, time_s)            # (P, 3) host, fp64
+out.sea.height_m; out.sea.plane_miss_m
+```
+
+- A sea is an argument, as the main design says (rule 12). `sea=None` is calm water: nothing of
+  today changes, and the identity of a case with no sea is the same.
+- A prescribed march starts at the world origin with the given heading; its path comes from its
+  velocity laws. A regular head sea with a constant speed is the towing-tank case.
+- `Captive` (a steady solve) and the trim refuse a sea, with a message that says why (a sea
+  changes with time) and what to use.
+- `hs.flight.height` stays the height of the body origin above calm water.
+- `sea_surface` is a setting of `hs.Solve` (5.3); at its default it is not in the identity.
+
+### 6.4 The seam for way 2
+
+- Host: the sea answers two questions at points and a time: the height, and the water velocity.
+  The reference engine asks these. A second-order sea answers the same questions.
+- Device: a table of **harmonic rows**. A row has its own wave vector, frequency, phase, decay
+  rate, and two velocity amplitude vectors (for the cosine and the sine) and a height amplitude.
+  Nothing in a row assumes the linear relation between them. The pair terms of a second-order sea
+  are rows of this kind (wave vector k_i - k_j, frequency w_i - w_j, decay |k_i - k_j|;
+  `faltinsen2005` eq. 3.87). What a second-order sea changes in the device is the rule above the
+  mean level (`dnv2010` 3.3.3.2 is a branch on z, not a row) and the number of rows (N squared;
+  cost not measured). So way 2 replaces the row maker and one kernel function, not the engines.
+- The table has a fixed capacity, set at the build (default 512 rows, designer); the live count
+  is an input of each step. A fade between two seas (the ROS node) is then a table with the rows
+  of both and scaled amplitudes; not built here.
+- A start ramp: `sea.scaled(factor)` gives the same sea with all amplitudes times a factor, at
+  no cost in the step. A flight that starts from a calm trim can raise the factor from 0 to 1.
+  This is an input schedule, not physics; there is no default ramp.
+
+## 7. The engines
+
+- **Host, each step** (fp64): the plane of 5.3 from the sea height at the fit points; the rows in
+  body axes (the phase k . r_origin - w t + eps reduced modulo 2 pi, as the gust does today; the
+  wave vector and the two amplitude vectors turned by the attitude, yaw included). The state
+  gives the position, the attitude and the time; a prescribed march makes them for all its steps
+  at the start.
+- **Reference engine** (fp64, the oracle): takes the pose of the wave plane in place of the calm
+  pose, and a function for the water velocity of the sea at body points with their depth. Its
+  stored inverse misses at each step in a sea, as in a free flight; the tests with it are short.
+- **Warp engine** (fp32, one graph a step): the rows and the wave-plane pose are pinned inputs.
+  One launch sums the rows at all points (collocation points, middles, strip points, all wake
+  nodes) into one buffer; the kernels that read the gust today, and the wake kernels, add this
+  buffer. MEASURED (`spike/row_cost.py`, this GPU, one launch inside a graph): 0.026 ms for 100
+  rows, 0.051 ms for 200, 0.10 ms for 400, 0.25 ms for 1000; the same for 800, 2000 and 14000
+  points. Host, NumPy: the rows 0.022 ms for 200; the sea height at 84 points 0.21 ms for 200
+  rows, so the fit uses few points or runs on the device (left to the builder).
+- ESTIMATE of the step: 3.05 ms + 0.1 to 0.3 ms with 200 rows. The gate stays 4 ms (check S1).
+- The appendages and the propeller are host code: they ask the sea at their points.
+- The preconditioner of the Warp solve is made at the start pose; the wave plane moves the pose
+  more than a calm flight does. The present rule (the step runs again with a new preconditioner
+  when the band is missed) stays; check S2 counts these steps.
+- The pose of the wave plane is the same fp64 value for the two engines, so the twin band does
+  not depend on the fit.
+
+## 8. Checks
+
+A band is stated before the run. A band that fails is reported, not changed.
+
+| Check | What | Band |
+|---|---|---|
+| K1 | Height and velocity of one component and of a sum against the formulas of 5.1 (host; device) | 1e-12 relative (fp64); 1e-5 (fp32) |
+| K2 | A crest of one component moves at g/w; the velocity turns with the direction | exact to round-off |
+| K3 | A helper sea: Hs exact; the moments m1, m2 of the components against a numerical integral of the spectrum over the band; the mean direction and the first circular moment against the spreading | Hs 1e-12; others: the builder states the band from the number of components before the run |
+| K4 | Same seed, same digest; another seed, another table; write and read give the same table | exact |
+| K5 | The variance of the height over a long record at 5 places far apart | the builder states the band from the record length before the run |
+| K6 | The same sea seen from a craft at another place and yaw: the rows give the same water velocity as the host function | 1e-5 |
+| B0 | With no sea: baseline keys changed | 0 |
+| E1 | The two engines in a prescribed march in a regular sea and in a sea of 16 components, with `"plane"` and `"calm"` | the present twin band 1e-4 |
+| P1 | A long regular head wave (length above 20 chords), deep foil, no free surface: the lift amplitude and phase against the same foil in heave with the same normal velocity at the same encounter frequency, and against `theodorsen_lift` | 2 % and 2 degrees against the heave run (ESTIMATE of the band; SOURCE of the equivalence `faltinsen2005` section 6.12: the wave velocity at the foil acts as a heave velocity when the wave is long) |
+| P2 | `walree1999` Fig. 5.33 (Wilson 1983, measured): foil of aspect ratio 6, NACA 64A010, submergence 0.5 chord, regular head waves of amplitude 0.22 chord, chord Froude numbers 1.22 and 3.66, reduced encounter frequency 0.14 to 0.5; lift amplitude C_ZA/(2 a/c), drag amplitude, lift phase; 10 measured points each, read from the figure of the corpus | decision D2 |
+| P3 | Moving the wake with the sea: change of the force amplitudes of a lone foil in beam waves | reported (`walree1999` Table 5.6 gives 0.03 %; its speed and chord are not stated) |
+| F1 | The MiniPOC in free flight with its controller in a real small sea (Hs 0.2 m, Tp 2.5 s, three headings): no fault; the health lines; rms of heave, pitch, roll | reported |
+| S1 | Step time of the MiniPOC, wave factors, default sea of 200 rows | 4 ms (the present gate) |
+| S2 | Steps of F1 that miss the solve band and run again | reported |
+
+- P2 is at a submergence of 0.5 chord with a wave amplitude of 44 % of it, so it tests the free
+  surface of stage 5 and the place of the plane (5.3) with the sea. It runs with `"plane"` and
+  `"calm"`, and with `free_surface` "image" and "wave". A miss cannot be given to the sea alone.
+  At the chord Froude number 1.22 the steady wave part is below its stated range (stage 5).
+- New tests stay below 10 s each; the validation checks go to the validation tier.
+
+## 9. Decisions for Denis
+
+- **D1. The place of the free surface in a sea.** Proposal: the wave plane of 5.3, with the calm
+  plane as a setting. The sources support the wave plane only as an engineering approach; the
+  calm plane is the only method compared with tests, at a wave amplitude of 30 % of the
+  submergence. Measured: in a 2 m sea the calm plane misses the local sea height by 41 % of the
+  submergence rms, the fitted plane by 2 to 6 %.
+- **D2. The exit check of stage 6.** The roadmap says "wave cases of `walree1999`". What that
+  thesis has (Sources K.3): one measured case of a lone foil in waves, plotted only (Fig. 5.33,
+  check P2); a tandem foil system in head and beam waves, plotted only, geometry in a figure;
+  full-scale trials of surface-piercing craft and of the Jetfoil, with no geometry. Tables 5.3 to
+  5.6 are computed, and Table 5.3 has no sea. Proposal: the exit is P1 and P2, with the bands:
+  lift amplitude of P2 within 10 % at the chord Froude number 3.66 (the computation of
+  `walree1999` itself differs from the tests by about 6 % at some points); the lower Froude
+  number, the drag (Wilson took an assumed viscous drag away) and the phase are reported. GAP,
+  stated: no measured data for a foil in an irregular sea, and none with a wave amplitude near
+  the submergence.
+- **D3. The pressure force on pods is neglected** (5.6). This changes a sentence of the approved
+  main design (section 9.5).
+- **D4. What is smaller than the first proposal of 2026-12-11.** Deep water only (the depth is a
+  check, not a model). No health line for breaking and none for the hull. No fade of a live sea
+  in this design. The density stays in `hs.Solve`.
+- **D5. The craft.** `vessels/poc/poc.py` is the front foil only, so the POC in a 2 m sea cannot
+  fly in this stage. The stage is built and checked with the MiniPOC in real small seas (Hs 0.1
+  to 0.3 m, Tp 2 to 3 s). The POC numbers of this design are estimates.
+- **D6. Records.** A reader for SIMAR, REDEXT or Copernicus files needs one sample file from
+  Denis (the data cannot be passed on). Without a sample this stage builds the CSV reader, the
+  climate table and `hs.Sea.of` only. The Valencia tables can be typed from the buoy report into
+  a file outside the repository.
+
+## 10. What changes in the main design (at the end of the build)
+
+- Section 9.5 "Waves (stage 6)": the sentence on the local wave surface gets the sources and the
+  limits of 5.3; "kept for pods" goes (D3).
+- Section 6: the sketch (`hs.Sea.jonswap(..., toward_rad=)`, `sim.advance(state, cmd, sea)`)
+  takes the names of 6.1 and 6.3.
+- Section 14, row 6: the exit check of D2. The limit "the gust input holds one sine component" of
+  the Warp engine text (line 4623): the rows.
+- A results block (19.x) with the checks, the rulings and what waits for Denis.
+
+## 11. Left to the builder
+
+- The fit points of the plane and their weights (start: the strip points of the lifting parts
+  with the strip area as weight), with the miss as an output, inside the time gate.
+- The layout of a row and of the pinned inputs; the names of the new health lines and outputs.
+- Where the local sea height at the strips is made (host or device) for the health line.
+- The order of the build. A proposal: (1) the sea package on the host, K1 to K5; (2) the rows
+  and the water velocity in the two engines, prescribed march, E1, K6, P1; (3) the wave plane,
+  the health lines, P2; (4) the free flight, the appendages, the propeller, the outputs, F1, S1,
+  S2; (5) the readers and the climate table; (6) the record `docs/validation/sea.md`, the guide,
+  the changes of section 10.
+
+## 12. Gaps and stated limits
+
+- **Linear sea.** MEASURED in the throwaway calculation (long-crested, deep water, one fixed
+  point): in wind seas of Hs 1.5 to 2 m the second-order part of the water velocity is 9 to 13 %
+  rms of the linear velocity at 1 to 2 m depth (6 to 8 % in an 8 s sea); the rms of the total
+  changes by about 1 %; the highest crests are 9 % higher and the troughs 7 to 8 % less deep.
+  A linear sea counts too many "foil out of the water" events and too few "sea at the hull"
+  events. The rule of 5.3 and the plain decay from the mean level miss the second-order velocity
+  by the same 6 to 14 % rms, so no linear rule is better there.
+- **Near the surface.** `walree1999` section 4.3: the orbital velocities of linear theory "are
+  not well defined for positions close to the watersurface".
+- **The place of the free surface** (5.3): an engineering approach; four stated limits.
+- **Spreading**: defaults from `goda1978` and `dnv2010`; no Mediterranean data in the corpus.
+  Piscopia 2003, Goda 2010 and Cavaleri 2012 (the report of Denis) are not in the corpus; their
+  numbers are leads, not sources.
+- **Validation**: one measured case of a lone foil in regular waves (P2). Nothing in an irregular
+  sea, nothing near amplitude = submergence, nothing for the wake of one foil at the next in a
+  sea.
+- **No pressure force of the sea**, no added mass of a pod (5.6).
+- **Steady wave part in a sea**: the foil's own wave part is the steady one of stage 5, with the
+  depth of the wave plane. `walree1999` Table 5.4 (computed, sea parameters not stated): the
+  whole wave part, against the image only, changes the drag amplitude by up to 18 % and the lift
+  amplitude by about 1 % in a sea at a submergence of 1 chord. The error of a steady wave part
+  there has no source.
+- **Breaking, whitecaps, air, the radar over foam**: not in this design.
+- **Shallow water**: the model is deep water; the check of 5.1 says when the sea is not.
