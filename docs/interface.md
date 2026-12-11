@@ -509,6 +509,14 @@ and `hs.write_params`).
 ## `hydrosandbox.sea`
 
 - `COPERNICUS`: mappingproxy, `mappingproxy({'hs_m': 'VHM0', 'tp_s': 'VTPK', 'tm02_s': 'VTM02', 'from_deg': ...`
+- `class Case(significant_height_m: float, peak_period_s: float, share: float)`
+- `class Climate(periods: tuple[_Cell, ...], directions: tuple[_Cell, ...] = (), name: str = '')`
+  - `classmethod read(periods_path: str | Path, directions_path: str | Path | None = None, *, name: str = '') -> Climate`
+  - `property total_share: float`
+  - `def share_of(self, significant_height_m: float, peak_period_s: float) -> float`
+  - `def share(self, sea: Sea) -> float`
+  - `def direction_share_of(self, significant_height_m: float, from_deg: float) -> float`
+  - `def cases(self, least_share: float = 0.0) -> tuple[Case, ...]`
 - `class Partition(significant_height_m: float, *, from_deg: float | None = None, peak_period_s: float | None = None, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, spread_deg: float | None = None, declared_at: str = <factory>)`
 - `class Record(time_utc: datetime, total: Partition | None, wind_sea: Partition | None, swells: tuple[Partition, ...], source: str, *, swell_numbers: tuple[int, ...] = ())`
   - `def systems(self, *, drop_incomplete: bool = False) -> tuple[WindSea | Swell, ...]`
