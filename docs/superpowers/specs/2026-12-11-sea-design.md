@@ -232,6 +232,9 @@ short-crested JONSWAP sea, 4000 instants, headings 0, 45 and 90 degrees):
   when the foil is near the surface. Check P2 runs the two settings against the one measured
   case.
 - The largest miss of the plane at the fit points is an output of each step (metres).
+- When the fit points do not fix a slope (a lone foil: all points on one line along the span),
+  the plane is level in that direction: the least-squares answer of the smallest slope. A lone
+  point gives a level plane. The checks P1 to P3 use a lone foil, so this rule is in them.
 - **The wake against the plane** (question 1 of the builder check). The plane is fitted at the
   lifting parts and used for the whole wake. MEASURED (`spike/wake_miss.py`, the same rough
   layouts): between the front foil and the aft foil the plane misses the local sea height by 6 to
@@ -450,6 +453,9 @@ out.sea.height_m; out.sea.plane_miss_m
   when the band is missed) stays; check S2 counts these steps.
 - The pose of the wave plane is the same fp64 value for the two engines, so the twin band does
   not depend on the fit.
+- The calm pose stays beside the pose of the wave plane: the march of a prescribed case
+  integrates its height with the calm pose (`sim/simulator.py:275`), `hs.flight.height` reads
+  it, and the rule of way 2 above the mean level (6.4) needs the depth below the calm plane.
 
 ## 8. Checks
 
@@ -490,17 +496,25 @@ A band is stated before the run. A band that fails is reported, not changed.
 ## 9. Decisions for Denis
 
 - **D1. The place of the free surface in a sea.** Proposal: the wave plane of 5.3, with the calm
-  plane as a setting. The sources support the wave plane only as an engineering approach; the
-  calm plane is the only method compared with tests, at a wave amplitude of 30 % of the
-  submergence. Measured: in a 2 m sea the calm plane misses the local sea height by 41 % of the
-  submergence rms, the fitted plane by 2 to 6 %.
+  plane as a setting.
+  - For the wave plane: in a 2 m sea the calm plane misses the local sea height at the foils by
+    41 % of the submergence rms, and in the largest troughs the foil is out of the water and the
+    model does not see it. The fitted plane misses by 2 to 6 %.
+  - Against it: the sources support it only as an engineering approach (following seas, small
+    slope). The calm plane is the only method compared with tests, at a wave amplitude of 30 % of
+    the submergence. Aft of the last foil the plane misses by 23 to 65 % rms, so the rule of stage
+    5 moves wake nodes there in most steps; the calm plane does not have this effect.
+  - How good the numbers are: the craft layouts are typed by hand and the submergence is assumed
+    (1.2 m POC, 0.2 m MiniPOC). The sea of the spike has one random direction for each component
+    and a constant s; it is not the sum of 5.4. The numbers show the size, not the last digit.
 - **D2. The exit check of stage 6.** The roadmap says "wave cases of `walree1999`". What that
   thesis has (Sources K.3): one measured case of a lone foil in waves, plotted only (Fig. 5.33,
   check P2); a tandem foil system in head and beam waves, plotted only, geometry in a figure;
   full-scale trials of surface-piercing craft and of the Jetfoil, with no geometry. Tables 5.3 to
   5.6 are computed, and Table 5.3 has no sea. Proposal: the exit is P1 and P2, with the bands:
-  lift amplitude of P2 within 10 % at the chord Froude number 3.66 (the computation of
-  `walree1999` itself differs from the tests by about 6 % at some points); the lower Froude
+  lift amplitude of P2 within 10 % at the chord Froude number 3.66, for the run with the
+  defaults (`sea_surface="plane"`, `free_surface="wave"`); the three other runs are reported (the
+  computation of `walree1999` itself differs from the tests by about 6 % at some points); the lower Froude
   number, the drag (Wilson took an assumed viscous drag away) and the phase are reported. GAP,
   stated: no measured data for a foil in an irregular sea, and none with a wave amplitude near
   the submergence.
