@@ -642,7 +642,7 @@ briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
 | K3 | Hs exact (1e-12); bands set before the build from a pre-study of 200 seeds: m1/m0 3 % (largest miss 2.1 %), m2/m0 6 % (4.2 %), first circular moment 2 % (1.1 %), mean direction 2 degrees (1.5); passed with no change |
 | K4 | same seed, same digest; the digest of the default sea of two systems is pinned (`2666bfd3bdfaf126`); write and read give the same digest |
 | K5 | 4 std of the height over 1 h at 5 places far apart: within 5 % of Hs (pre-study, 8 seeds: 0.973 to 1.014; with one frequency for several directions: 0.61 to 1.31) |
-| Tests | `tests/sea`: 143 tests, about 2 s. `pixi run test-all` on f42a32e: 3824 passed, 1 failed (a module-level dict of the new reader against the rule "no module holds an object that can change"), fixed in d241378 and checked alone; the whole pass was not run again. Lint and typecheck clean. |
+| Tests | `tests/sea`: 142 tests, about 2 s. `pixi run test-all` on f42a32e: 3824 passed, 1 failed (a module-level dict of the new reader against the rule "no module holds an object that can change"), fixed in d241378 and checked alone; the whole pass was not run again. Lint and typecheck clean. |
 | Documented examples | the SIMAR example of `puertosdelestado2026` Fig. 5 and the REDEXT example of `puertosdelestado2024` Fig. 5, typed back from the corpus outside the repository: 8 and 29 rows read |
 
 **What a user must know.**
