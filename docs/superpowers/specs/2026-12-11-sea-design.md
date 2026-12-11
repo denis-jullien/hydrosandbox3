@@ -399,7 +399,10 @@ print(sea.describe())
   - The readers find a column by its title, not by its position, and say which title is missing.
     The null value gives "no data", not a number. A system with no period or no direction of its
     own cannot make a system of a sea: the reader says so and offers the sea of one system from
-    the totals. (`puertosdelestado2026` lists a mean period for the swells only; the wind sea
+    the totals. (The header of the example of `puertosdelestado2026` has a mean period for the swells only, and
+    that period is the null value in all 8 rows of the example; its list of columns names no
+    period of a swell. So a real SIMAR file probably gives no sea of two systems: the reader then
+    refuses and offers the total, or the wind sea alone. No period is filled: no source. The wind sea
     then takes its period from the peak period of the total when the wind sea is the larger
     system. Designer; stated in the report of the sea.)
   - **The three samples of Denis are not real downloads** (`~/claude-scratch/2026-12-11/
