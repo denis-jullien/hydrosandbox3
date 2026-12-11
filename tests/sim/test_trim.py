@@ -461,7 +461,13 @@ def test_a_singular_fall_back_jacobian_fails_the_trim(
     assert {"values", "rows", "history"} <= set(error.value.data)
 
 
-RANK_RATIO = 1.5675e-6  # singular values, smallest over largest (review probe 3, 2026-11-27)
+RANK_RATIO = 4.7190e-6
+"""The singular values of the two flap columns of `test_the_rank_ratios_are_far_from_the_tolerance`,
+smallest over largest. The two columns are rank-deficient, so this value is fp32 noise. Re-pinned
+on 2026-12-11 to the value measured with fast math V1 (design 19.42; ruling of the controller:
+keep the factor 3 and `RANK_TOLERANCE` 1e-4): it moved 3.865e-6 -> 4.719e-6 with fast math.
+Before: 1.5675e-6 (review probe 3, 2026-11-27); b6126d2 (kernel joining, before fast math)
+gave 3.865e-6 with no re-pin."""
 
 
 def _flaps_free_problem(boat: TrimSetup) -> tuple[TrimProblem, dict[hs.Handle, float]]:
