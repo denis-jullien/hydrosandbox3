@@ -166,13 +166,15 @@ def _normal(title: str) -> str:
 # The parts of a title for each value, as in the table of the layout of Puertos del Estado
 # (puertosdelestado2026 lines 202 to 236). Each entry: the parts that the title holds, and the
 # parts that it must not hold.
-_TOTAL_PARTS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    "hs_m": (("altura signif. del oleaje",), ()),
-    "tm02_s": (("periodo medio",), ("mar de",)),
-    "tp_s": (("periodo de pico",), ()),
-    "from_deg": (("direcc. media de proced",), ("mar de",)),
-    "spread_deg": (("dispersion angular",), ()),
-}
+_TOTAL_PARTS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = MappingProxyType(
+    {
+        "hs_m": (("altura signif. del oleaje",), ()),
+        "tm02_s": (("periodo medio",), ("mar de",)),
+        "tp_s": (("periodo de pico",), ()),
+        "from_deg": (("direcc. media de proced",), ("mar de",)),
+        "spread_deg": (("dispersion angular",), ()),
+    }
+)
 _NULL_LINE = re.compile(r"valor nulo:\s*([^\t]*)", re.IGNORECASE)
 _NOT_PUERTOS = (
     "not the layout of a Puertos del Estado download (tab-separated, a header line that "
