@@ -2515,6 +2515,23 @@
    "trim_linearize": "6 Warp crafts: no new non-finite value",
    "probe": "cut-off sweep 200,000 pairs: 0 flips, 5.7e-7; core sweep 200,000: 5.9e-2 on cancellation values (IEEE vs fp64 5.3e-2), 7.2e-7 of 1/(4 pi d); general 400,000: median 1.9e-7, p99 6.5e-5 (IEEE 6.2e-5); exact zeros stay zero",
    "edge_case": "a point 1e-20 m from a segment end, no core: IEEE inf or NaN, V1 0 (FTZ); cannot occur at fp32 positions near 1 m"
+  },
+  "free_surface_s1": {
+   "commit": "8b1d0e3",
+   "src": "373b5fe",
+   "median_ms": {
+    "wave factors": 3.036,
+    "none factors": 1.742,
+    "image factors": 2.807,
+    "wave coupled": 3.282
+   },
+   "before_ms": {
+    "wave factors": 3.423,
+    "none factors": 1.94,
+    "image factors": 3.179,
+    "wave coupled": 3.672
+   },
+   "note": "S1_RULING names fast math V1 (19.42); S2 not run again with fast math; page by --page (no change)"
   }
  }
 }

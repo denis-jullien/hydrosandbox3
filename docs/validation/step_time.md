@@ -621,6 +621,16 @@ cad_slow and not reference_slow"`: 116 passed.
 - **The edge case.** A point 1e-20 m from an end of a segment, perpendicular to it, with no core:
   IEEE gives inf or NaN, V1 (FTZ) gives 0. This cannot occur at fp32 positions near 1 m.
 
+### The free-surface record
+
+The S1 part of `docs/validation/free_surface.json` was run again on the clean commit 8b1d0e3
+(src of 373b5fe; `validate_free_surface.py --parts s1 --store ...`, the full table; `src/` as
+the commit). The page by `--page` (no change to the page written by the run). Medians (one run
+each, ms): "wave factors" 3.036 (kernel joining: 3.423), "none factors" 1.742 (1.940), "image
+factors" 2.807 (3.179), "wave coupled" 3.282 (3.672). `S1_RULING` now names fast math V1
+(19.42) and says that S2 is not run again with fast math (the study ran the S2 tests: worst
+residual 4.43e-7).
+
 ### Scripts (`~/claude-scratch/2026-12-11/fast-math-v1/`)
 
 `ptx_dump.py` (copy of the study; counts in `ptx/counts.txt`), `band.py` (copy of the study),

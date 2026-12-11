@@ -6,16 +6,16 @@ constraints of the stage 5 plan; a band that fails stays as it is.
 
 ## S1: step time on the final tree (gate 4 ms on "wave")
 
-Run: commit dfabfb6, changed 0 tracked file(s), 2026-12-10 21:49, load 0.206, 43.58 s.
+Run: commit 8b1d0e3, changed 0 tracked file(s), 2026-12-11 15:46, load 0.917, 40.33 s.
 
 | case | median ms | commit | tree | load before |
 |---|---|---|---|---|
-| image factors | 3.179 | dfabfb6 | tracked files as the commit; src/ as the commit | 0.27 |
-| none factors | 1.94 | dfabfb6 | tracked files as the commit; src/ as the commit | 0.206 |
-| wave coupled | 3.672 | dfabfb6 | tracked files as the commit; src/ as the commit | 0.921 |
-| wave factors | 3.423 | dfabfb6 | tracked files as the commit; src/ as the commit | 0.906 |
+| image factors | 2.807 | 8b1d0e3 | tracked files as the commit; src/ as the commit | 1.16 |
+| none factors | 1.742 | 8b1d0e3 | tracked files as the commit; src/ as the commit | 0.917 |
+| wave coupled | 3.282 | 8b1d0e3 | tracked files as the commit; src/ as the commit | 1.12 |
+| wave factors | 3.036 | 8b1d0e3 | tracked files as the commit; src/ as the commit | 1.14 |
 
-Gate: 4.0 ms on "wave factors". Kernel joining (design 19.41, 2026-12-10): S1 passes the 4 ms gate on 'wave + factors' (the target that the owner ruling of 2026-12-09 'Recover time, keep results' set for the work after stage 5; the wave part stays as built). S2 is run again on the one-kernel Bi-CGSTAB solve (kernel joining, A1): its band is not changed.
+Gate: 4.0 ms on "wave factors". Kernel joining (design 19.41, 2026-12-10) and fast math V1 in the velocity kernels (design 19.42, Denis 2026-12-11): S1 passes the 4 ms gate on 'wave + factors' (the target that the owner ruling of 2026-12-09 'Recover time, keep results' set for the work after stage 5; the wave part stays as built). S2 is run again on the one-kernel Bi-CGSTAB solve (kernel joining, A1): its band is not changed. S2 is not run again with fast math.
 
 ## W2: the wave table against the direct kernel (table check, no run here)
 

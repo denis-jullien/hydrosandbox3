@@ -8484,6 +8484,10 @@ still fails, on that clause: no pin at the measured value passes both clauses wi
 a decade clause on the ratio itself (`ratio < 0.1 x RANK_TOLERANCE`, which holds), or V2 or V3
 of the study, which pass the test with the old pin 1.5675e-6 (ratio 3.739e-6 or 2.733e-6).
 
+**The free-surface record.** Its S1 part was run again on the clean commit 8b1d0e3 (src of
+373b5fe): "wave factors" 3.036 ms (19.41: 3.423), "none factors" 1.742, "image factors" 2.807,
+"wave coupled" 3.282. `S1_RULING` names fast math V1; S2 is not run again with fast math.
+
 **The edge case.** A point 1e-20 m from an end of a segment with no core gives 0 under flush to
 zero, where IEEE gives inf or NaN. This cannot occur at fp32 positions near 1 m.
 
