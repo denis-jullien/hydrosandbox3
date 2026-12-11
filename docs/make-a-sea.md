@@ -167,6 +167,9 @@ print(sea.velocity_ms(points, np.array([0.0, 2.0]), time_s=3.0))
   says when part of the energy is not in deep water for that depth.
 - A sea that is too steep, or outside the JONSWAP range, is made. The report says so.
 - A sea of more than one component needs a seed.
+- The same seed gives the same sea on one installation. On another machine or another NumPy
+  build the last bit of a number can differ, and then the digest differs. A saved table
+  (`sea.write`) is the same everywhere.
 - The spreading defaults are of `goda1978` (eq. 17): `s_max` 10 for a wind sea, 25 for a swell
   (75 for a swell from far away). The sources have no measured spreading of the Mediterranean.
 - No engine reads a sea yet. A flight in a sea is the next step of the work.

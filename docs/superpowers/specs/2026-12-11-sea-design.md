@@ -628,7 +628,7 @@ A band is stated before the run. A band that fails is reported, not changed.
 
 ## 13. Results of plan A (the sea on the host), 2026-12-11
 
-Built on the branch `sea-host` (16 commits on `main` 0358847, head d241378), by the plan
+Built on the branch `sea-host` (from `main` 0358847; code head d241378, then text commits), by the plan
 `docs/superpowers/plans/2026-12-11-sea-host.md`: the package `hydrosandbox.sea` and the guide
 `docs/make-a-sea.md`. No engine reads a sea; with no sea nothing changes. Run records (ledger,
 briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
@@ -642,6 +642,7 @@ briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
 | K3 | Hs exact (1e-12); bands set before the build from a pre-study of 200 seeds: m1/m0 3 % (largest miss 2.1 %), m2/m0 6 % (4.2 %), first circular moment 2 % (1.1 %), mean direction 2 degrees (1.5); passed with no change |
 | K4 | same seed, same digest; the digest of the default sea of two systems is pinned (`2666bfd3bdfaf126`); write and read give the same digest |
 | K5 | 4 std of the height over 1 h at 5 places far apart: within 5 % of Hs (pre-study, 8 seeds: 0.973 to 1.014; with one frequency for several directions: 0.61 to 1.31) |
+| B0 | with no sea, 0 baseline keys changed: outside `src/hydrosandbox/sea/` the only source change is 7 lines of `src/hydrosandbox/__init__.py` (the exports); the stored-oracle pass (`test-all`) is green |
 | Tests | `tests/sea`: 142 tests, about 2 s. `pixi run test-all` on f42a32e: 3824 passed, 1 failed (a module-level dict of the new reader against the rule "no module holds an object that can change"), fixed in d241378 and checked alone; the whole pass was not run again. Lint and typecheck clean. |
 | Documented examples | the SIMAR example of `puertosdelestado2026` Fig. 5 and the REDEXT example of `puertosdelestado2024` Fig. 5, typed back from the corpus outside the repository: 8 and 29 rows read |
 
@@ -655,24 +656,35 @@ briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
 - The header of a real SIMAR or REDEXT file is read as ONE line; the figure of the document
   shows it on three lines. A real file is needed to confirm (D6).
 
-**Rulings of the build** (each can be changed by Denis; the cost if wrong is in the ledger).
+**Rulings of the build** (R1 to R14, in the order they were made; each can be changed by Denis).
 
-- R1 `Resolved` has a field `kind`. R6 the `s_max` defaults are field defaults (no sentinel).
-- R5 the step from a mean period to the peak period is a bisection, not the iteration of the
-  plan: the peak factor rule of `dnv2010` 3.5.5.5 jumps from 5 to 5.003 at Tp/sqrt(Hs) = 3.6 and
-  the iteration did not settle there (0 of 3 986 systems above a residual of 1e-4 T after).
-- R8 the readers are in `record_files.py`, the record model in `records.py`. R9 `Record` has
-  `swell_numbers`. R13 one text reader for the three file kinds (utf-8-sig then latin-1, lines
-  split on "\n", a strict number).
-- R11 the source of the `s_max` defaults is `goda1978` eq. 17 (10, 25, 75); only the choice of
-  25 and not 75 for a swell is of the designer.
-- R12 the report of a scaled sea describes the table as it is (height, steepness and
-  Tp/sqrt(Hs) after the factor; "made at X m, factor f"). `scaled()` keeps the recipe.
-- R14 the directions of the components are not reduced to [0, 2 pi) and go in the digest as
-  they are. A change later changes each digest.
-- Plan rulings that stand: the mean period of a SIMAR swell, when a file has one, is read as
-  Tm02; the spread of a buoy is read as the spread of `innocenti2021` eq. A4 at the peak;
-  `points_ne` (P, 2) with the depth as its own argument; `total_system()` gives a `WindSea`.
+| | Ruling | Cost if wrong |
+|---|---|---|
+| R1 | `Resolved` has a first field `kind` ("wind sea" or "swell"); the report needs it | one field more |
+| R2 | an implementer may wrap the test lines of the plan to 100 columns and add imports; no assertion and no value changes | none |
+| R3 | the whole tier runs one time at the end; `tests/baseline` is not run apart | none |
+| R4 | each implementer runs lint and typecheck on its own files only; the whole checks run at the end | a finding is seen late (one was: the module-level dict) |
+| R5 | the step from a mean period to the peak period is a bisection on Tp over [T, 2T], not the iteration of the plan: the peak factor rule of `dnv2010` 3.5.5.5 jumps from 5 to 5.003 at Tp/sqrt(Hs) = 3.6 and the iteration did not settle there | Tp off by 4e-5 relative inside that window (0 of 3 986 systems above a residual of 1e-4 T) |
+| R6 | the `s_max` defaults (10, 25) are field defaults, no sentinel | none |
+| R7 | `scaled()` keeps the recipe (systems, seed); `factor` says that the table is scaled | a reader takes the recipe for the sea (R12 answers this in the report) |
+| R8 | the readers are in `record_files.py`, the record model in `records.py` (the plan had one file) | none |
+| R9 | `Record` has `swell_numbers`, so a message names the column group of the file ("swell 2") | one public field more |
+| R10 | the whole checks are run by the controller on the final tree, not by the last task | none |
+| R11 | the source of the `s_max` defaults is `goda1978` eq. 17 (10, 25, 75); only the choice of 25 and not 75 for a swell is of the designer | none (text) |
+| R12 | the report of a scaled sea describes the table as it is: height, steepness and Tp/sqrt(Hs) after the factor; "made at X m, factor f" | during a start ramp (factor below 1) the report can say "outside the JONSWAP range" for a sea made inside it (measured at factor 0.25) |
+| R13 | one text reader for the three file kinds: utf-8-sig then latin-1, lines split on "\n" only, a strict number ("1_0" refused); `inf` stays a high edge of a climate cell, `nan` stays "no data" in `read_csv`, both are refused in a sea table | a file with "\r" alone as its line end is refused |
+| R14 | the directions of the components are not reduced to [0, 2 pi) and go in the digest as they are | a change later changes each digest |
+
+Rulings of the plan that stand: the mean period of a SIMAR swell, when a file has one, is read
+as Tm02 (cost: its peak period off by about 7 %); the spread of a buoy is read as the spread of
+`innocenti2021` eq. A4 at the spectral peak (cost: the width of the spreading of a sea from a
+buoy record); `points_ne` (P, 2) with the depth as its own argument; `total_system()` gives a
+`WindSea`; the wind sea takes the peak period of the total when it is the largest system.
+
+**A limit of the digest.** The pinned digest is bit-exact for one machine and one NumPy build:
+`exp`, the power and the cosine go into the amplitudes, and their last bit can differ on
+another build. "Same seed, same sea" holds on one installation; a saved table (`sea.write`) is
+the form that is the same everywhere.
 
 **Decisions for Denis.**
 
