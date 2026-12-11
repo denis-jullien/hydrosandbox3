@@ -8475,14 +8475,13 @@ out of band. Against b6126d2 the largest margin is 0.19 (eigenvalues). `NONE_DIG
 `test_image_twin.py` is written again with the same ruling.
 
 **The rank-ratio guard.** The ratio of the singular values of the two rank-deficient boat flap
-columns (fp32 noise) moved 3.865e-6 -> 4.719e-6 with fast math. `RANK_RATIO` of
-`tests/sim/test_trim.py` is re-pinned to 4.7190e-6 (factor 3 and `RANK_TOLERANCE` 1e-4 kept).
-With the factor 3 the guard is 1.416e-5, above the second clause of the test (`3 x
-RANK_RATIO < 0.1 x RANK_TOLERANCE` = 1e-5). So `test_the_rank_ratios_are_far_from_the_tolerance`
-still fails, on that clause: no pin at the measured value passes both clauses with the factor
-3. The measured ratio (4.719e-6) is 21 times below the tolerance. Two ways out (Denis decides):
-a decade clause on the ratio itself (`ratio < 0.1 x RANK_TOLERANCE`, which holds), or V2 or V3
-of the study, which pass the test with the old pin 1.5675e-6 (ratio 3.739e-6 or 2.733e-6).
+columns (fp32 noise) moved 1.5675e-6 (2026-11-27) -> 3.865e-6 (kernel joining) -> 4.719e-6 (fast
+math V1). The old guard (3 x a pinned `RANK_RATIO` below 0.1 x `RANK_TOLERANCE` = 1e-5) cannot
+pass at 4.719e-6 (1.416e-5). Ruling A of Denis (2026-12-11): the test checks the measured ratio
+itself, `ratio < 0.1 x RANK_TOLERANCE`. This is the form that 19.35 item 8 states (the deficient
+ratio more than a decade below the tolerance). The 3 times allowance and the `RANK_RATIO` constant
+are deleted; `RANK_TOLERANCE` 1e-4 is kept. With fast math the ratio is 21 times below the
+tolerance, and the test passes.
 
 **The free-surface record.** Its S1 part was run again on the clean commit 8b1d0e3 (src of
 373b5fe): "wave factors" 3.036 ms (19.41: 3.423), "none factors" 1.742, "image factors" 2.807,
@@ -8493,8 +8492,7 @@ zero, where IEEE gives inf or NaN. This cannot occur at fp32 positions near 1 m.
 
 **Waits for Denis.**
 
-1. The rank-ratio guard (above).
-2. The band budget: against main, loads and flow uses 0.93 of its row (kernel joining alone:
+1. The band budget: against main, loads and flow uses 0.93 of its row (kernel joining alone:
    0.78).
 
 **Next.** As 19.41: on his word, merge, then the next step-time design or stage 4 (beams).

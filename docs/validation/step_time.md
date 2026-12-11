@@ -593,15 +593,11 @@ cad_slow and not reference_slow"`: 116 passed.
 
 - `NONE_DIGESTS` of `tests/solver/device/test_image_twin.py` is written again with the same
   ruling: 12b36c0cc0b9ff7d (None) and 6aac5af6f002424d (0.0).
-- `RANK_RATIO` of `tests/sim/test_trim.py` (the ratio of the singular values of the two boat flap
-  columns, which are rank-deficient: fp32 noise) is re-pinned to the value measured under V1,
-  4.7190e-6 (b6126d2: 3.865e-6; pinned value before: 1.5675e-6 of 2026-11-27). The factor 3 and
-  `RANK_TOLERANCE` 1e-4 are kept. With the factor 3, the guard is 3 x 4.719e-6 = 1.416e-5. This is above the second clause
-  of the test, `3.0 * RANK_RATIO < 0.1 * RANK_TOLERANCE` (1e-5). So
-  `test_the_rank_ratios_are_far_from_the_tolerance` still fails, on that clause. No pin at the
-  measured value can pass both clauses with the factor 3. The measured ratio itself (4.719e-6) is
-  below 1e-5, 21 times below the tolerance. This waits for a ruling (19.42). `RANK_RATIO` has
-  no other use.
+- The rank-ratio guard (the ratio of the singular values of the two boat flap columns, which are
+  rank-deficient: fp32 noise): 4.719e-6 under V1 (b6126d2: 3.865e-6; 1.5675e-6 of 2026-11-27).
+  Ruling A of Denis (2026-12-11): `test_the_rank_ratios_are_far_from_the_tolerance` checks
+  `ratio < 0.1 * RANK_TOLERANCE` (1e-5), the form of 19.35 item 8. The ratio is 21 times below the
+  tolerance. The 3 times allowance and the `RANK_RATIO` constant are deleted (19.42).
 
 ### Robustness (the study)
 

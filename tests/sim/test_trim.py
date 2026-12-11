@@ -461,15 +461,6 @@ def test_a_singular_fall_back_jacobian_fails_the_trim(
     assert {"values", "rows", "history"} <= set(error.value.data)
 
 
-RANK_RATIO = 4.7190e-6
-"""The singular values of the two flap columns of `test_the_rank_ratios_are_far_from_the_tolerance`,
-smallest over largest. The two columns are rank-deficient, so this value is fp32 noise. Re-pinned
-on 2026-12-11 to the value measured with fast math V1 (design 19.42; ruling of the controller:
-keep the factor 3 and `RANK_TOLERANCE` 1e-4): it moved 3.865e-6 -> 4.719e-6 with fast math.
-Before: 1.5675e-6 (review probe 3, 2026-11-27); b6126d2 (kernel joining, before fast math)
-gave 3.865e-6 with no re-pin."""
-
-
 def _flaps_free_problem(boat: TrimSetup) -> tuple[TrimProblem, dict[hs.Handle, float]]:
     problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
     pins = {
@@ -495,10 +486,12 @@ def test_two_flaps_free_are_rank_deficient_on_the_fp32_engine(boat: TrimSetup) -
 
 
 def test_the_rank_ratios_are_far_from_the_tolerance(boat: TrimSetup, boat_solved: Solved) -> None:
-    """The margins of the rank tolerance on the fp32 engine (design 19.35, probe 2): the ratio of
-    the singular values of the two flap columns is at or below 3 times its measured value and
-    more than a decade below the tolerance; the ratio of the sound trim of the boat (measured
-    0.213) is more than two decades above it."""
+    """The margins of the rank tolerance on the fp32 engine (design 19.35 item 8, probe 2): the
+    ratio of the singular values of the two flap columns (rank-deficient: fp32 noise) is more than
+    a decade below the tolerance. The 3 times allowance for noise is dropped (Denis, ruling A of
+    2026-12-11). Measured: 4.719e-6 with fast math V1 (21 times below the tolerance), 3.865e-6
+    before it, 1.5675e-6 on 2026-11-27. The ratio of the sound trim of the boat (measured 0.213)
+    is more than two decades above the tolerance."""
     problem, pins = _flaps_free_problem(boat)
     free = (boat.craft.thing("flap_port", hs.Flap).command, boat.craft.thing("flap_stbd", hs.Flap).command)
     at = {**pins, free[0]: 0.0, free[1]: 0.0}
@@ -507,6 +500,6 @@ def test_the_rank_ratios_are_far_from_the_tolerance(boat: TrimSetup, boat_solved
     sigma = np.linalg.svd(scaled, compute_uv=False)
     ratio = float(sigma[-1] / sigma[0])
     print(f"singular values {sigma.tolist()}, ratio {ratio:.4e}")
-    assert ratio <= 3.0 * RANK_RATIO < 0.1 * trim_module.RANK_TOLERANCE
+    assert ratio < 0.1 * trim_module.RANK_TOLERANCE
     print(f"conditioning of the sound trim {boat_solved.trim.conditioning:.4f}")
     assert boat_solved.trim.conditioning > 100.0 * trim_module.RANK_TOLERANCE
