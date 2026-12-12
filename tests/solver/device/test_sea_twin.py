@@ -499,17 +499,25 @@ def _wave_settings() -> FlowSettings:
     return dataclasses.replace(settings, free_surface="wave", wave=setup, free_wake_m=None)
 
 
+WAVE_PART_STEPS = 12
+"""The steps of the march with the wave part (not `STEPS`): with 20 steps the test took 10.4 s
+with a cold store, above the 10 s line of the default tier (designer: the cost; the band does
+not change)."""
+
+
 def _wave_seas() -> tuple[SeaStep, ...]:
     """The sea steps of the march with the wave part: `SIXTEEN` and the wave plane, the frame
     of step n at `(SPEED_MS * n * dt_s, 0, -height of the ride pose)`."""
-    return sea_steps(SIXTEEN, _frames(_height_m(ABOVE_M)), *fit_points(_lay()), "plane")
+    return sea_steps(SIXTEEN, _frames(_height_m(ABOVE_M), WAVE_PART_STEPS),
+                     *fit_points(_lay()), "plane")
 
 
 @stored
 def _reference_wave_march() -> MarchOutput:
-    """The reference march with the wave part in the sea `SIXTEEN`, `STEPS` steps."""
+    """The reference march with the wave part in the sea `SIXTEEN`, `WAVE_PART_STEPS` steps."""
     seas = _wave_seas()
-    return march(_lay(), MarchInput(np.tile(_nu(), (STEPS, 1)), tuple({} for _ in range(STEPS)),
+    steps = WAVE_PART_STEPS
+    return march(_lay(), MarchInput(np.tile(_nu(), (steps, 1)), tuple({} for _ in range(steps)),
                                     None, poses=tuple(_planes(seas)), seas=seas),
                  _wave_settings())
 
@@ -528,8 +536,8 @@ def test_a_march_in_a_sea_with_the_wave_part_is_in_the_run_band(gpu):
     engine = DeviceEngine(lay, _wave_settings(), mesh.solve.speed_range_ms[0],
                           mesh.solve.reference_speed_ms, runtime.start(None),
                           straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
-    device = _march_on(engine, _planes(seas), seas)
-    assert len(device.time_s) == STEPS == len(reference.time_s)
+    device = _march_on(engine, _planes(seas), seas, WAVE_PART_STEPS)
+    assert len(device.time_s) == WAVE_PART_STEPS == len(reference.time_s)
     force, moment = _errors(device.part_wrench, reference.part_wrench)
     print(f"sea twin wave part: force {force:.2e}, moment {moment:.2e}")
     assert force <= RUN_BAND and moment <= RUN_BAND
