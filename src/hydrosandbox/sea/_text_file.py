@@ -28,6 +28,8 @@ def located(
     `hs.FoilFile` and `hs.Reference` (`_site.absolute_path`); decision of Denis 2026-12-12.
 
     With `must_exist`, a path with no file is refused with the path as given and as resolved.
+    The result is resolved (a link gives its target): take the name for a message or a note
+    from the path as the user wrote it.
     """
     if not isinstance(path, str | os.PathLike) or not os.fspath(path):
         raise refused(owner, f"path={path!r} is not a path", site, field="path")
@@ -75,15 +77,15 @@ def parse_number(text: str, *, infinity: bool = False) -> float:
 
 
 def data_rows(
-    path: str | Path, header: str, count: int, owner: str, site: str
+    path: str | Path, header: str, count: int, owner: str, site: str, *, name: str
 ) -> list[tuple[str, list[str]]]:
     """The data rows of a CSV file that has one exact header line.
 
     The lines that start with `#` and the empty lines are skipped. Each item is the place
-    (`<file> line <n>`) and the `count` fields of the row. The file must have the header line,
-    and each row must have `count` fields.
+    (`<name> line <n>`) and the `count` fields of the row. The file must have the header line,
+    and each row must have `count` fields. `name` is the file name as the user wrote it (not
+    the name of a link target), for the messages.
     """
-    name = Path(path).name
     rows: list[tuple[str, list[str]]] = []
     header_seen = False
     for line_number, raw in enumerate(file_lines(read_text(path)), start=1):

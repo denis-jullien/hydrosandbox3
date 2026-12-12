@@ -117,7 +117,8 @@ class Sea:
 
     The directions `toward_rad` of the components are reduced to [0, 2 pi) when the sea is made
     (each maker, `from_table` and `read`). So two tables that differ by 2 pi in a direction are
-    one sea, with one digest. The phases are not reduced.
+    one sea, with one digest. A shift that you compute in fp64 (`t + 2 pi`) can differ from it by
+    one fp64 step, and then the digest differs. The phases are not reduced.
     """
 
     amplitude_m: NDArray[np.float64]

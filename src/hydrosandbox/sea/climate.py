@@ -62,7 +62,9 @@ def _read_cells(
     site, owner = caller_site(), "Climate.read"
     cells: list[_Cell] = []
     total = 0.0
-    for place, fields in data_rows(located(path, owner, site), header, 5, owner, site):
+    found = located(path, owner, site)
+    # The name as the user wrote it, not the name of a link target.
+    for place, fields in data_rows(found, header, 5, owner, site, name=Path(path).name):
         try:
             # `inf` is read here; the checks below allow it as a high edge only.
             h0, h1, x0, x1, percent = (parse_number(f, infinity=True) for f in fields)

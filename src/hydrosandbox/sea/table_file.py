@@ -39,8 +39,9 @@ def read_table(path: str | Path) -> Sea:
     """
     site, owner = caller_site(), "Sea.read"
     found = located(path, owner, site)
+    name = Path(path).name  # as the user wrote it, not the name of a link target
     rows: list[list[float]] = []
-    for place, fields in data_rows(found, HEADER, 4, owner, site):
+    for place, fields in data_rows(found, HEADER, 4, owner, site, name=name):
         try:
             rows.append([parse_number(x) for x in fields])
         except ValueError as error:
@@ -48,8 +49,8 @@ def read_table(path: str | Path) -> Sea:
                 owner, f"{place}: the field '{error}' is not a finite number", site
             ) from None
     if not rows:
-        raise refused(owner, f"{found.name} has no component row", site)
+        raise refused(owner, f"{name} has no component row", site)
     table = np.array(rows, dtype=np.float64)
     return Sea.from_table(
-        table[:, 0], table[:, 1], table[:, 2], table[:, 3], note=found.name
+        table[:, 0], table[:, 1], table[:, 2], table[:, 3], note=name
     )

@@ -11,6 +11,17 @@ Directions: `from_deg` is the compass direction that the waves come from (0 = no
 The height is positive up. Each name has its unit at the end (`_m`, `_s`, `_deg`). In the
 table, `toward_rad` (where each wave goes) is reduced to [0, 2 pi).
 
+The sample files of sections 5 and 6 go in a temporary folder:
+
+```python
+import tempfile
+from pathlib import Path
+
+import hydrosandbox as hs
+
+folder = Path(tempfile.mkdtemp())
+```
+
 ## 1. A regular sea
 
 One wave, no seed.
@@ -65,8 +76,12 @@ print(two.significant_height_m)
 
 The table file has one line for each component. The first lines are the report, as comments.
 The sea that you read has the same digest. A relative path is read from the folder of the Python
-file that makes the call (from the current folder in an interactive line). Each reader of this
-page uses this rule. A path with no file is refused with the full path.
+file that makes the call (from the current folder in an interactive line). `write` and each
+reader of this page use this rule. A path with no file is refused with the full path. A call
+from a helper module of yours in another folder uses the folder of that helper. A call that you
+pass to a library (for example `pool.submit(hs.Sea.read, "x.csv")`) uses the folder of the
+library: give an absolute path there. The plain `open()` of Python uses the current folder, so
+the blocks below give one absolute path (`folder / ...`) to `open()` and to the reader.
 
 ```python
 two.write("two.csv")
@@ -102,9 +117,9 @@ titles = [
 ]
 row = ["2031 02 03 06", "1.00", "3.80", "5.30", "66", "0.95", "61", "0.30", null, "115"]
 row += [null, null, null]
-with open("simar.txt", "w", encoding="utf-8") as f:
+with open(folder / "simar.txt", "w", encoding="utf-8") as f:
     f.write("Valor nulo: -9999.9\n" + T.join(titles) + "\n" + T.join(row) + "\n")
-(record,) = hs.sea.read_puertos("simar.txt")
+(record,) = hs.sea.read_puertos(folder / "simar.txt")
 try:
     record.sea(seed=1)
 except hs.InvalidDefinition as error:
@@ -124,9 +139,9 @@ spreading of the system. `hs.sea.read_csv` reads a comma-separated file with you
 or with the titles of Copernicus (`hs.sea.COPERNICUS`).
 
 ```python
-with open("own.csv", "w", encoding="utf-8") as f:
+with open(folder / "own.csv", "w", encoding="utf-8") as f:
     f.write("time,hs_m,tp_s,from_deg\n2031-02-03T04:00:00Z,1.4,6.0,70\n")
-(own,) = hs.sea.read_csv("own.csv")
+(own,) = hs.sea.read_csv(folder / "own.csv")
 print(own.sea(seed=2, split=False).describe().systems[0].s_max)
 ```
 
@@ -141,10 +156,10 @@ from the report of that site. They stay outside the repository. Data of Puertos 
 not passed on to other persons.
 
 ```python
-with open("periods.csv", "w", encoding="utf-8") as f:
+with open(folder / "periods.csv", "w", encoding="utf-8") as f:
     f.write("hs_low_m,hs_high_m,tp_low_s,tp_high_s,share_percent\n")
     f.write("0.0,1.0,2.0,5.0,60.0\n1.0,2.0,4.0,8.0,30.0\n")
-climate = hs.sea.Climate.read("periods.csv", name="made up")
+climate = hs.sea.Climate.read(folder / "periods.csv", name="made up")
 print(climate.total_share, climate.share_of(1.2, 5.0))
 print([case.share for case in climate.cases(least_share=0.1)])
 ```

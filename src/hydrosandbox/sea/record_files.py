@@ -103,7 +103,7 @@ def read_csv(path: str | Path, columns: Mapping[str, str] | None = None) -> tupl
     """
     site, owner = caller_site(), "read_csv"
     found = located(path, owner, site)
-    name = found.name
+    name = Path(path).name  # as the user wrote it, not the name of a link target
     standard = {"time", *(prefix + value for prefix in _PREFIXES for value in _VALUES)}
     titles = dict(columns or {})
     unknown = sorted(set(titles) - standard)
@@ -199,7 +199,7 @@ def read_puertos(path: str | Path) -> tuple[Record, ...]:
     """
     site, owner = caller_site(), "read_puertos"
     found = located(path, owner, site)
-    name = found.name
+    name = Path(path).name  # as the user wrote it, not the name of a link target
     lines = file_lines(read_text(found))
     header_at = next(
         (n for n, line in enumerate(lines) if line.startswith("Fecha") and "\t" in line), None
@@ -208,10 +208,10 @@ def read_puertos(path: str | Path) -> tuple[Record, ...]:
         raise refused(owner, f"{name}: {_NOT_PUERTOS}", site)
     null = _NULL_DEFAULT
     for number, line in enumerate(lines[:header_at], start=1):
-        found = _NULL_LINE.search(line)
-        if found:
+        null_match = _NULL_LINE.search(line)
+        if null_match:
             try:
-                null = parse_number(found.group(1))
+                null = parse_number(null_match.group(1))
             except ValueError:
                 raise refused(
                     owner, f"{name} line {number}: the null value is not a number", site

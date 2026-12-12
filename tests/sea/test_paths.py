@@ -98,3 +98,26 @@ def test_a_missing_file_is_refused_with_the_resolved_path(folders, call):
     with pytest.raises(hs.InvalidDefinition) as error:
         run(a, call + "\n")
     assert f"'none.csv' ({(a / 'none.csv').resolve()})" in str(error.value)
+
+
+def test_the_name_in_a_note_a_message_and_a_place_is_the_name_as_written(tmp_path):
+    hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=0.0).write(tmp_path / "x.sea.csv")
+    (tmp_path / "alias.sea.csv").symlink_to(tmp_path / "x.sea.csv")
+    assert hs.Sea.read(tmp_path / "alias.sea.csv").note == "alias.sea.csv"
+    (tmp_path / "r.csv").write_text(CSV)
+    (tmp_path / "alias.csv").symlink_to(tmp_path / "r.csv")
+    (record,) = hs.sea.read_csv(tmp_path / "alias.csv")
+    assert record.source == "alias.csv:2"
+    (tmp_path / "bad.csv").write_text(PERIODS + "0.0,1.0,x,6.0,1.0\n")
+    (tmp_path / "aliasbad.csv").symlink_to(tmp_path / "bad.csv")
+    with pytest.raises(hs.InvalidDefinition, match="aliasbad.csv line 3"):
+        hs.sea.Climate.read(tmp_path / "aliasbad.csv")
+
+
+def test_write_with_no_calling_file_uses_the_current_folder(folders):
+    a, b = folders
+    scope = {"hs": hs}
+    exec(  # noqa: S102 - a caller with no file
+        "hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=0.0).write('w.sea.csv')", scope
+    )
+    assert (b / "w.sea.csv").is_file() and not (a / "w.sea.csv").exists()
