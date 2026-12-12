@@ -1,4 +1,8 @@
-"""The guide page `docs/make-a-sea.md`: each Python block runs, in order, in one scope."""
+"""The guide page `docs/make-a-sea.md`: each Python block runs, in order, in one scope.
+
+The block of the march in a sea uses the reference engine (`engine="reference"`) and a march of
+4 steps: the default tier needs no GPU, and the test stays near 1 s. The page shows the Warp
+engine (the default) only in the text, not in a block that runs."""
 
 import re
 import runpy
@@ -6,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 import hydrosandbox as hs
+from hydrosandbox.sim.simulator import SEA_HOST_LOADS
 
 PAGE = Path(__file__).resolve().parents[2] / "docs" / "make-a-sea.md"
 ROOT = PAGE.parents[1]
@@ -35,6 +40,10 @@ def test_each_python_block_of_the_page_runs(tmp_path, monkeypatch, capsys):
     printed = capsys.readouterr().out
     # the block of the refusal prints the refusal: a record with a swell with no period
     assert re.search(r"refused:.*swell 1.*period", printed)
+    # the block of the march in a sea prints the health of the result
+    assert SEA_HOST_LOADS in printed
+    # the block of the captive case prints the refusal of a sea
+    assert re.search(r"refused:.*a sea changes with time", printed)
 
 
 def test_the_page_as_one_script_file_runs_from_another_folder(tmp_path, monkeypatch, capsys):
@@ -63,5 +72,14 @@ def test_the_page_names_its_limits_and_sources():
         "seed",
         "Puertos del Estado",
         "outside the repository",
+        "A march in a sea",
+        "heading_deg",
+        "sea_surface",
+        "plane_miss_m",
+        "walree1999",
+        "calm water",
+        "1024",
+        "free flight",
+        "docs/validation/sea.md",
     ):
         assert word in text

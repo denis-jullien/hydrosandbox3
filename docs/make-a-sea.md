@@ -3,7 +3,8 @@
 A sea is a table of linear waves. Each wave has an amplitude (half its height), a frequency, a
 direction and a phase.
 This guide shows how to make a sea, read its report, keep it in a file, make it from a record
-file or a climate table, and ask it for the water height and the water velocity at points.
+file or a climate table, ask it for the water height and the water velocity at points, and run
+a prescribed march of a craft in it.
 A test (`tests/sea/test_guide_sea.py`) runs each Python block of this page, in order, in one
 scope. A block that reads a file writes the file first. The numbers in the files are made up.
 
@@ -179,7 +180,110 @@ print(sea.height_m(points, time_s=3.0))
 print(sea.velocity_ms(points, np.array([0.0, 2.0]), time_s=3.0))
 ```
 
-## 8. Limits
+## 8. A march in a sea
+
+`hs.Prescribed` takes a sea (`sea=`) and a heading (`heading_deg=`) (design 6.3). The march
+starts at the world origin. Its path comes from its velocity laws. `heading_deg` is the compass
+direction of the bow (the body x axis) at the start: 0 is north, 90 is east. `heading_deg` and
+`from_deg` turn the same way. At heading 0 the bow points north, so a sea from 0 degrees comes
+from ahead: a head sea. At heading 90 the bow points east, and a sea from 0 degrees is a beam
+sea.
+
+A case with a sea needs the start height of the body origin: `hs.flight.height` in `pose`
+(positive up, from calm water). The water velocity of the sea decays with the depth
+(`walree1999` eq. 4.23 to 4.25; design 5.1). So the simulator refuses a case with a sea and no
+height. This is true for each `free_surface` value (design 6.3). With `free_surface="none"` the
+height sets the place of the craft in the sea. So the result has no line that says that the
+pose has no effect.
+
+At each step the engine adds the water velocity of the sea to the velocity of the water at the
+points of the lattice (`walree1999` section 4.3; design 5.2). The wake moves with the water
+(`walree1999` section 5.2; design 5.2; plan ruling B3).
+
+The block below uses the reference boat, the reference engine (`engine="reference"`) and
+unbounded water (`free_surface="none"`), so that it runs in a short time and with no GPU. Leave
+out `engine` to use the Warp engine (the default).
+
+```python
+craft = hs.reference_boat()
+solve = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                 free_surface="none", engine="reference")
+sim = hs.build(craft, hs.mesh(craft, solve), solve)
+small = hs.Sea.of(hs.WindSea(0.3, 2.5, from_deg=0.0), seed=3)
+case = hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.015, sea=small, heading_deg=0.0,
+                     pose={hs.flight.height: -0.3})  # the body origin 0.3 m below calm water
+run = sim.prescribed(case)  # 4 steps of 5 ms
+print(run.sea.height_m, run.sea.plane_miss_m)
+print(run.health)
+```
+
+### The plane of the free surface
+
+`hs.Solve(sea_surface=...)` sets the plane that the sea acts on (design 5.3):
+
+- `"plane"` (the default): at each step the host fits one plane to the sea height at the fit
+  points of the lifting parts (least squares). With a free surface (`"image"` or `"wave"`) the
+  engine uses this wave plane in place of the calm plane. The water velocity of the sea decays
+  with the depth below the wave plane. This rule is a choice of the designer (design 5.3,
+  decision D1). When the fit points do not fix a slope (a lone foil), the plane is level in
+  that direction.
+- `"calm"`: the free surface and the decay stay at the calm plane. This is the base method of
+  `walree1999` section 4.5.
+
+`sea_surface` is a flow setting. So a solve with `"calm"` has another flow id, and its kept
+results are made again (plan ruling B13). At the default it is not in the document of the
+solve.
+
+The wave plane has four limits (design 5.3). The plane has the mean slope over the craft, not
+the local slope at each foil. Its slopes are far above the slope of less than 1 % that
+`walree1999` gives for this approach. No source gives the free-surface condition on a plane that
+moves with the sea at a high encounter frequency (head seas). No measured case has a sea
+amplitude near the submergence of the foil.
+
+### The record of the sea
+
+`run.sea` is the record of the sea. It is `None` for a case with no sea. It has one value for
+each step:
+
+- `height_m`: the sea height at the horizontal place of the body origin, positive up.
+- `plane_miss_m`: the largest difference between the sea height and the plane at the fit
+  points (design 5.3). With `"calm"` it is the miss of the calm plane.
+
+The fit points are the strip points of the lifting parts, at most 48 (plan ruling B5). So the
+miss between two fit points is not in `plane_miss_m`. A kept result (`hs.Store`) keeps the
+record.
+
+### The health lines
+
+The health of a result with a sea has these lines:
+
+- Each line of the report of the sea (`sea.describe()`), with the prefix "sea: ". It comes one
+  time, not at each step (design 5.5).
+- One line that says that the strut drag at the waterline, the pods, the junctions and the
+  propellers are those of calm water (plan ruling B1).
+- One line for each run of steps where fit points are above the local sea height and below the
+  plane. The plane keeps these points in the water. In head seas, ventilation "occurs when the
+  wave amplitude equals or exceeds the foil submergence" (`walree1999` section 4.3; design 5.5).
+  The model has no ventilation (stage 8), so after this line the loads are outside the model.
+  The line counts the fit points only (plan ruling B9).
+
+### What a case with a sea refuses
+
+- A case takes a gust or a sea, not both. A `heading_deg` that is not 0 with no sea is refused
+  (plan ruling B7).
+- `hs.Captive` and `sim.trim_problem` refuse a sea: a sea changes with time, and a captive case
+  (a trim) is a steady solve (design 6.3). Use `hs.Prescribed`.
+
+```python
+try:
+    hs.Captive({hs.flight.surge: 6.0}, sea=small)
+except hs.InvalidDefinition as error:
+    print("refused:", str(error).splitlines()[0])
+```
+
+The checks of a march in a sea are on the page `docs/validation/sea.md` (P1 to P3).
+
+## 9. Limits
 
 - A sea is linear and for deep water only. A `depth_m` does not change the waves. The report
   says when part of the energy is not in deep water for that depth.
@@ -190,4 +294,12 @@ print(sea.velocity_ms(points, np.array([0.0, 2.0]), time_s=3.0))
   (`sea.write`) is the same everywhere.
 - The spreading defaults are of `goda1978` (eq. 17): `s_max` 10 for a wind sea, 25 for a swell
   (75 for a swell from far away). The sources have no measured spreading of the Mediterranean.
-- No engine reads a sea yet. A flight in a sea is the next step of the work.
+- The two engines read a sea in a prescribed march only. `sim.advance` takes no sea: a
+  free flight in a sea is the next step of the work.
+- In a march in a sea, the loads of the host (the strut drag at the waterline, the pods, the
+  junctions and the propellers) are those of calm water. A health line says so (plan ruling B1).
+- The Warp engine takes at most 1024 components of a sea (plan ruling B12). The simulator
+  refuses a larger sea before the first step. The reference engine has no limit.
+- On the Warp engine the first step with a sea compiles and captures a second graph. This is a
+  pause of some seconds, one time (plan ruling B2).
+- The wave plane has the four limits of section 8 (design 5.3).

@@ -15,7 +15,7 @@ mesh. The mesh goes to ParaView files.
 
 To write a craft file, read [`docs/write-a-craft.md`](docs/write-a-craft.md).
 
-To make a sea of waves, read [`docs/make-a-sea.md`](docs/make-a-sea.md).
+To make a sea and run a prescribed march in it, read [`docs/make-a-sea.md`](docs/make-a-sea.md).
 
 A foil or a strut is a list of sections along the span. The section plane holds the body x axis
 and follows the local span direction. Where a part bends, the two sides meet in a mitre. Between
