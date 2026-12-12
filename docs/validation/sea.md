@@ -189,9 +189,9 @@ Run: commit 885df2f, 2026-12-12 14:18, 1352 steps for each run, 259 ms a step, 7
 - The report of Wilson (1983) is not in the corpus. The points are read from the
   figures of `walree1999`; the mean incidence, the chord and the speed of the tests
   are not stated there. The phase reference of the figure (the point of the foil
-  where the sea height is taken, the sense of a positive Z) is not stated: the phase here is
-  against the sea height at the body origin, the lift positive up, with no band and no
-  claim of agreement.
+  where the sea height is taken, the sense of a positive Z) is not stated: the phase
+  here is against the sea height at the body origin, the lift positive up, with no
+  band and no claim of agreement.
 - A miss cannot be given to the sea alone: the march, the image, the steady wave part
   in a march (a stated limit of stage 5), the mesh and the measurement are in each
   value.
