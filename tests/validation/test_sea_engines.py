@@ -83,6 +83,7 @@ def _errors(reference: hs.Result, device: hs.Result) -> tuple[float, float]:
 
 
 def _check(reference: hs.Result, device: hs.Result, label: str) -> None:
+    assert reference.sea is not None and device.sea is not None
     force, moment = _errors(reference, device)
     miss = float(np.max(np.abs(device.sea.plane_miss_m)))
     print(f"E1 {label}: force {force:.3e} moment {moment:.3e} plane_miss_m {miss:.3e}")
