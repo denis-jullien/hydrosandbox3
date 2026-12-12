@@ -149,11 +149,14 @@ def launch_drag(dl: DeviceLayout, inputs: StepInputs, gamma: wp.array, density_k
         raise ValueError(f"{site}: out has {out.shape[0]} values, the drag needs "
                          f"{drag_values(dl)} from {offset}")
     tables = drag.tables
+    # `strip_drag` does not read its sea array (`_drag_kernels._make_strip_drag`): it gets an
+    # array of the right type.
     wp.launch(
         strip_drag, dim=dl.strips, device=device,
-        inputs=[dl.strip_point, dl.te_ring, dl.ring_group, dl.strip_flap, dl.strip_chord_m,
-                dl.strip_width_m, inputs.rotation, inputs.position, inputs.rotation_rate,
-                inputs.position_rate, inputs.nu, inputs.gust, inputs.flap, gamma,
+        inputs=[dl.strip_point, dl.strip_point, dl.te_ring, dl.ring_group, dl.strip_flap,
+                dl.strip_chord_m, dl.strip_width_m, inputs.rotation, inputs.position,
+                inputs.rotation_rate, inputs.position_rate, inputs.nu, inputs.gust, inputs.flap,
+                gamma,
                 tables.strip_table, tables.strip_mix, tables.log_re0, tables.dlog_re,
                 tables.flap0, tables.dflap, tables.n_re, tables.n_flap, tables.cl_low,
                 tables.cl_high, tables.cd, tables.flaps, tables.res, tables.viscosity_m2s,

@@ -239,11 +239,13 @@ def launch_lift_factors(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeom
         raise ValueError(f"{site}: out is not made for this layout (ring_lift_arrays)")
     if lift_dev.strip_mix.shape[0] != dl.strips:
         raise ValueError(f"{site}: the tables are not made for this layout (lift_tables)")
+    # `strip_factors` and `ring_lift` do not read their sea array
+    # (`_lift_kernels._make_strip_factors`): each gets an array of the right type.
     wp.launch(
         strip_factors, dim=dl.strips, device=device,
-        inputs=[dl.strip_point, dl.te_ring, dl.ring_group, dl.strip_chord_m, inputs.rotation,
-                inputs.position, inputs.rotation_rate, inputs.position_rate, inputs.nu,
-                inputs.gust, lift_dev.strip_table, lift_dev.strip_mix, lift_dev.log_re0,
+        inputs=[dl.strip_point, dl.strip_point, dl.te_ring, dl.ring_group, dl.strip_chord_m,
+                inputs.rotation, inputs.position, inputs.rotation_rate, inputs.position_rate,
+                inputs.nu, inputs.gust, lift_dev.strip_table, lift_dev.strip_mix, lift_dev.log_re0,
                 lift_dev.dlog_re, lift_dev.n_re, lift_dev.a_v, lift_dev.alpha_0v, lift_dev.tau_v,
                 lift_dev.table_flap, lift_dev.alpha_0p, lift_dev.tau_p, lift_dev.strip_flapped,
                 lift_dev.res, lift_dev.viscosity_m2s],
@@ -252,11 +254,11 @@ def launch_lift_factors(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeom
     )
     wp.launch(
         ring_lift, dim=dl.rings, device=device,
-        inputs=[dl.ring_strip, dl.ring_group, dl.ring_flap, dl.hinge_axis, inputs.rotation,
-                inputs.flap, inputs.flap_rate, inputs.nu, inputs.gust, geometry.collocation,
-                geometry.normals, geometry.normals_kinematic, geometry.flap_arm_m,
-                geometry.point_velocity, out.strip_scale, out.strip_flap_factor,
-                out.strip_incidence_rad, out.strip_speed_ms],
+        inputs=[geometry.collocation, dl.ring_strip, dl.ring_group, dl.ring_flap, dl.hinge_axis,
+                inputs.rotation, inputs.flap, inputs.flap_rate, inputs.nu, inputs.gust,
+                geometry.collocation, geometry.normals, geometry.normals_kinematic,
+                geometry.flap_arm_m, geometry.point_velocity, out.strip_scale,
+                out.strip_flap_factor, out.strip_incidence_rad, out.strip_speed_ms],
         outputs=[out.normals_kinematic, out.scale, out.incidence_rad, out.speed_ms,
                  geometry.onset],
     )

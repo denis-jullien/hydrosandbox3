@@ -97,84 +97,105 @@ def table_drag(
     return value
 
 
-@wp.kernel
-def strip_drag(
-    strip_point: wp.array(dtype=wp.vec3),
-    te_ring: wp.array(dtype=wp.int32),
-    ring_group: wp.array(dtype=wp.int32),
-    strip_flap: wp.array(dtype=wp.int32),
-    strip_chord_m: wp.array(dtype=wp.float32),
-    strip_width_m: wp.array(dtype=wp.float32),
-    rotation: wp.array(dtype=wp.mat33),
-    position: wp.array(dtype=wp.vec3),
-    rotation_rate: wp.array(dtype=wp.mat33),
-    position_rate: wp.array(dtype=wp.vec3),
-    nu: wp.array(dtype=wp.float32),
-    gust: wp.array(dtype=wp.float32),
-    flap: wp.array(dtype=wp.float32),
-    gamma: wp.array(dtype=wp.float32),
-    strip_table: wp.array2d(dtype=wp.int32),
-    strip_mix: wp.array(dtype=wp.float32),
-    log_re0: wp.array(dtype=wp.float32),
-    dlog_re: wp.array(dtype=wp.float32),
-    flap0: wp.array(dtype=wp.float32),
-    dflap: wp.array(dtype=wp.float32),
-    n_re: wp.array(dtype=wp.int32),
-    n_flap: wp.array(dtype=wp.int32),
-    cl_low: wp.array(dtype=wp.float32),
-    cl_high: wp.array(dtype=wp.float32),
-    cd: wp.array(dtype=wp.float32),
-    flaps: int,
-    res: int,
-    viscosity_m2s: float,
-    density_kgm3: float,
-    drag: wp.array(dtype=wp.vec3),
-    moment: wp.array(dtype=wp.vec3),
-    strip_cl: wp.array(dtype=wp.float32),
-    strip_speed: wp.array(dtype=wp.float32),
-):
-    """One thread for each strip: `reference.drag.section_drag` with the strip onset of
-    `step.step`.
+def _make_strip_drag(SEA: bool):
+    """`strip_drag` (`SEA` False) or `strip_drag_sea` (True): one source, two kernels, each in a
+    module of its own (`module="unique"`). The sea term is under `wp.static(SEA)`, so the kernel
+    with no sea has the code of the kernel before the sea and keeps its bits (measured,
+    `spike/kernel_bits_results.txt` of plan 2026-12-12-sea-engines: a run-time `if` around the
+    term changed stored results). The two kernels have the same arguments (one signature for
+    the source); `name` keeps the key of the kernel with no sea."""
 
-    The strip point `p` is `Layout.strip_point` moved by the group of the trailing-edge ring of
-    the strip (`Layout.geometry`); its velocity from the joints is `rotation_rate x0 +
-    position_rate` (`geometry` module docstring; 0 at a first step and in a captive case).
-    `V = body_onset(p) + gust(p) - velocity` (the gust is off in a captive case), `|V|`,
-    `Gamma = gamma[te_ring]`, `c_l = 2 Gamma / (|V| c)` (0 when `|V|` is 0), `c_d` of the two
-    tables of the strip mixed by `strip_mix` (`read_strip_drag`, `log_re = log10(|V| c /
-    viscosity)`), `dF = (1/2 rho |V| c w c_d) V` and `p x dF`."""
-    s = wp.tid()
-    ring = te_ring[s]
-    g = ring_group[ring]
-    base = strip_point[s]
-    point = wp.mul(rotation[g], base) + position[g]
-    velocity = wp.mul(rotation_rate[g], base) + position_rate[g]
-    onset = body_onset(nu, point) + gust_velocity(gust, point) - velocity
-    speed = wp.length(onset)
-    chord = strip_chord_m[s]
-    cl = wp.float32(0.0)
-    if speed > 0.0:
-        cl = 2.0 * gamma[ring] / (speed * chord)
-    f = strip_flap[s]
-    row = f
-    if f < 0:
-        row = flap.shape[0] - 1
-    angle = flap[row]
-    # A floor on the Reynolds number keeps log10 finite at |V| = 0 (the read clips it to the
-    # axis, and the force is 0 there).
-    log_re = wp.float32(wp.log10(wp.max(speed * chord / viscosity_m2s, 1.0e-30)))
-    cd_0 = table_drag(strip_table[s, 0], cl, log_re, angle, log_re0, dlog_re, flap0, dflap, n_re,
-                      n_flap, cl_low, cl_high, cd, flaps, res)
-    cd_1 = table_drag(strip_table[s, 1], cl, log_re, angle, log_re0, dlog_re, flap0, dflap, n_re,
-                      n_flap, cl_low, cl_high, cd, flaps, res)
-    mix = strip_mix[s]
-    coefficient = (1.0 - mix) * cd_0 + mix * cd_1
-    force = (0.5 * density_kgm3 * speed * chord * strip_width_m[s] * coefficient) * onset
-    drag[s] = force
-    # The stubs of Warp 1.19 do not give `vec3` as a `Vector` of `cross`; the kernel compiles.
-    moment[s] = wp.cross(point, force)  # pyright: ignore[reportArgumentType]
-    strip_cl[s] = cl
-    strip_speed[s] = speed
+    @wp.kernel(module="unique", name="strip_drag_sea" if SEA else "strip_drag")
+    def strip_drag(
+        strip_point: wp.array(dtype=wp.vec3),
+        sea_strip: wp.array(dtype=wp.vec3),
+        te_ring: wp.array(dtype=wp.int32),
+        ring_group: wp.array(dtype=wp.int32),
+        strip_flap: wp.array(dtype=wp.int32),
+        strip_chord_m: wp.array(dtype=wp.float32),
+        strip_width_m: wp.array(dtype=wp.float32),
+        rotation: wp.array(dtype=wp.mat33),
+        position: wp.array(dtype=wp.vec3),
+        rotation_rate: wp.array(dtype=wp.mat33),
+        position_rate: wp.array(dtype=wp.vec3),
+        nu: wp.array(dtype=wp.float32),
+        gust: wp.array(dtype=wp.float32),
+        flap: wp.array(dtype=wp.float32),
+        gamma: wp.array(dtype=wp.float32),
+        strip_table: wp.array2d(dtype=wp.int32),
+        strip_mix: wp.array(dtype=wp.float32),
+        log_re0: wp.array(dtype=wp.float32),
+        dlog_re: wp.array(dtype=wp.float32),
+        flap0: wp.array(dtype=wp.float32),
+        dflap: wp.array(dtype=wp.float32),
+        n_re: wp.array(dtype=wp.int32),
+        n_flap: wp.array(dtype=wp.int32),
+        cl_low: wp.array(dtype=wp.float32),
+        cl_high: wp.array(dtype=wp.float32),
+        cd: wp.array(dtype=wp.float32),
+        flaps: int,
+        res: int,
+        viscosity_m2s: float,
+        density_kgm3: float,
+        drag: wp.array(dtype=wp.vec3),
+        moment: wp.array(dtype=wp.vec3),
+        strip_cl: wp.array(dtype=wp.float32),
+        strip_speed: wp.array(dtype=wp.float32),
+    ):
+        """One thread for each strip: `reference.drag.section_drag` with the strip onset of
+        `step.step`.
+
+        The strip point `p` is `Layout.strip_point` moved by the group of the trailing-edge ring of
+        the strip (`Layout.geometry`); its velocity from the joints is `rotation_rate x0 +
+        position_rate` (`geometry` module docstring; 0 at a first step and in a captive case).
+        `V = body_onset(p) + gust(p) - velocity` (the gust is off in a captive case), `|V|`,
+        `Gamma = gamma[te_ring]`, `c_l = 2 Gamma / (|V| c)` (0 when `|V|` is 0), `c_d` of the two
+        tables of the strip mixed by `strip_mix` (`read_strip_drag`, `log_re = log10(|V| c /
+        viscosity)`), `dF = (1/2 rho |V| c w c_d) V` and `p x dF`.
+
+        `strip_drag_sea` only: `V` also has the water velocity of the sea at the strip point,
+        `sea_strip[s]` (`sea.launch_sea_strips`; `reference.step._onset_at`, `walree1999` section
+        4.3). `strip_drag` does not read `sea_strip`."""
+        s = wp.tid()
+        ring = te_ring[s]
+        g = ring_group[ring]
+        base = strip_point[s]
+        point = wp.mul(rotation[g], base) + position[g]
+        velocity = wp.mul(rotation_rate[g], base) + position_rate[g]
+        onset = body_onset(nu, point) + gust_velocity(gust, point) - velocity
+        if wp.static(SEA):
+            onset = onset + sea_strip[s]
+        speed = wp.length(onset)
+        chord = strip_chord_m[s]
+        cl = wp.float32(0.0)
+        if speed > 0.0:
+            cl = 2.0 * gamma[ring] / (speed * chord)
+        f = strip_flap[s]
+        row = f
+        if f < 0:
+            row = flap.shape[0] - 1
+        angle = flap[row]
+        # A floor on the Reynolds number keeps log10 finite at |V| = 0 (the read clips it to the
+        # axis, and the force is 0 there).
+        log_re = wp.float32(wp.log10(wp.max(speed * chord / viscosity_m2s, 1.0e-30)))
+        cd_0 = table_drag(strip_table[s, 0], cl, log_re, angle, log_re0, dlog_re, flap0, dflap,
+                          n_re, n_flap, cl_low, cl_high, cd, flaps, res)
+        cd_1 = table_drag(strip_table[s, 1], cl, log_re, angle, log_re0, dlog_re, flap0, dflap,
+                          n_re, n_flap, cl_low, cl_high, cd, flaps, res)
+        mix = strip_mix[s]
+        coefficient = (1.0 - mix) * cd_0 + mix * cd_1
+        force = (0.5 * density_kgm3 * speed * chord * strip_width_m[s] * coefficient) * onset
+        drag[s] = force
+        # The stubs of Warp 1.19 do not give `vec3` as a `Vector` of `cross`; the kernel compiles.
+        moment[s] = wp.cross(point, force)  # pyright: ignore[reportArgumentType]
+        strip_cl[s] = cl
+        strip_speed[s] = speed
+
+    return strip_drag
+
+
+strip_drag = _make_strip_drag(False)
+strip_drag_sea = _make_strip_drag(True)
 
 
 @wp.kernel

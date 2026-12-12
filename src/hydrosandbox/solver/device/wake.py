@@ -176,9 +176,12 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
     if last_gamma.shape[0] != dl.rings:
         raise ValueError(f"{site}: last_gamma has {last_gamma.shape[0]} values, not {dl.rings}")
     rows, strips = out.capacity, dl.strips
+    # `wake_shift` does not read its two sea arrays (`_wake_kernels._make_wake_shift`): they
+    # get arrays of the right type.
     wp.launch(wake_shift, dim=(rows, strips), device=device,
-              inputs=[state_wake.corners, state_wake.gamma, state_wake.live, lead, last_lead,
-                      last_gamma, dl.te_ring, inputs.nu, inputs.scalars],
+              inputs=[state_wake.corners, last_lead, state_wake.corners, state_wake.gamma,
+                      state_wake.live, lead, last_lead, last_gamma, dl.te_ring, inputs.nu,
+                      inputs.scalars],
               outputs=[out.corners, out.gamma, out.live, out.flags])
     wp.launch(row_distance, dim=rows, device=device,
               inputs=[out.corners, geometry.te_nodes, out.live], outputs=[scratch.distance])

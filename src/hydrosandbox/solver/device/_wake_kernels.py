@@ -28,73 +28,105 @@ def advance(point: wp.vec3, nu: wp.array(dtype=wp.float32), dt_s: float) -> wp.v
     return point + dt_s * body_onset(nu, point)
 
 
-@wp.kernel
-def wake_shift(
-    state_corners: wp.array2d(dtype=wp.vec3),
-    state_gamma: wp.array(dtype=wp.float32),
-    state_live: wp.array(dtype=wp.int32),
-    lead: wp.array2d(dtype=wp.vec3),
-    last_lead: wp.array2d(dtype=wp.vec3),
-    last_gamma: wp.array(dtype=wp.float32),
-    te_ring: wp.array(dtype=wp.int32),
-    nu: wp.array(dtype=wp.float32),
-    scalars: wp.array(dtype=wp.float32),
-    corners: wp.array2d(dtype=wp.vec3),
-    gamma: wp.array(dtype=wp.float32),
-    live: wp.array(dtype=wp.int32),
-    flags: wp.array(dtype=wp.int32),
-):
-    """One thread for each ring (row k, strip s) of the output buffer: the live rows of the
-    state moved by one step (`wake_advance`), one row aft when the step sheds a row, and the new
-    row 0 (`march_wake`): corners `lead[s, 0]`, `lead[s, 1]`, then `last_lead[s, 1]` and
-    `last_lead[s, 0]` moved, circulation `last_gamma[te_ring[s]]`. The step sheds a row when
-    `nu[0] > 0` and it is not the first step. A ring with no source row gets zeros.
+def _make_wake_shift(SEA: bool):
+    """`wake_shift` (`SEA` False) or `wake_shift_sea` (True): one source, two kernels, each in a
+    module of its own (`module="unique"`). The sea term is under `wp.static(SEA)`, so the kernel
+    with no sea has the code of the kernel before the sea and keeps its bits (measured,
+    `spike/kernel_bits_results.txt` of plan 2026-12-12-sea-engines: a run-time `if` around the
+    term changed stored results).
+    The two kernels have the same arguments (one signature for the source); `name` keeps the
+    key of the kernel with no sea."""
 
-    Thread (0, 0) writes the count of rows before the cut into `live[0]` (at most K) and
-    `flags[0]`: 1 when the state had K live rows and the step shed a row (the oldest row went).
-    """
-    k, s = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
-    strips = lead.shape[0]
-    rows = corners.shape[0] // strips
-    dt_s = scalars[0]
-    held = state_live[0]
-    shed = 0
-    if nu[0] > 0.0 and scalars[3] == 0.0:
-        shed = 1
-    c0 = wp.vec3(0.0)
-    c1 = wp.vec3(0.0)
-    c2 = wp.vec3(0.0)
-    c3 = wp.vec3(0.0)
-    value = 0.0
-    if shed == 1 and k == 0:
-        c0 = lead[s, 0]
-        c1 = lead[s, 1]
-        c2 = advance(last_lead[s, 1], nu, dt_s)
-        c3 = advance(last_lead[s, 0], nu, dt_s)
-        value = last_gamma[te_ring[s]]
-    else:
-        source = k - shed
-        if source < held:
-            old = source * strips + s
-            c0 = advance(state_corners[old, 0], nu, dt_s)
-            c1 = advance(state_corners[old, 1], nu, dt_s)
-            c2 = advance(state_corners[old, 2], nu, dt_s)
-            c3 = advance(state_corners[old, 3], nu, dt_s)
-            value = state_gamma[old]
-    ring = k * strips + s
-    corners[ring, 0] = c0
-    corners[ring, 1] = c1
-    corners[ring, 2] = c2
-    corners[ring, 3] = c3
-    gamma[ring] = value
-    if k == 0 and s == 0:
-        count = held + shed
-        full = 0
-        if count > rows:
-            count = rows
-            full = 1
-        live[0] = count
-        flags[0] = full
+    @wp.kernel(module="unique", name="wake_shift_sea" if SEA else "wake_shift")
+    def wake_shift(
+        sea_corner: wp.array2d(dtype=wp.vec3),
+        sea_lead: wp.array2d(dtype=wp.vec3),
+        state_corners: wp.array2d(dtype=wp.vec3),
+        state_gamma: wp.array(dtype=wp.float32),
+        state_live: wp.array(dtype=wp.int32),
+        lead: wp.array2d(dtype=wp.vec3),
+        last_lead: wp.array2d(dtype=wp.vec3),
+        last_gamma: wp.array(dtype=wp.float32),
+        te_ring: wp.array(dtype=wp.int32),
+        nu: wp.array(dtype=wp.float32),
+        scalars: wp.array(dtype=wp.float32),
+        corners: wp.array2d(dtype=wp.vec3),
+        gamma: wp.array(dtype=wp.float32),
+        live: wp.array(dtype=wp.int32),
+        flags: wp.array(dtype=wp.int32),
+    ):
+        """One thread for each ring (row k, strip s) of the output buffer: the live rows of the
+        state moved by one step (`wake_advance`), one row aft when the step sheds a row, and the new
+        row 0 (`march_wake`): corners `lead[s, 0]`, `lead[s, 1]`, then `last_lead[s, 1]` and
+        `last_lead[s, 0]` moved, circulation `last_gamma[te_ring[s]]`. The step sheds a row when
+        `nu[0] > 0` and it is not the first step. A ring with no source row gets zeros.
+
+        `wake_shift_sea` only: each corner that `advance` moves also moves by `dt_s` times the
+        water velocity of the sea at its place before the move (`walree1999` section 5.2, "Wake
+        roll-up effect"; `reference.step.wake_advance` with a sea): `sea_corner` (K * S, 4) at
+        the corners of the state (`state_corners`) and `sea_lead` (S, 2) at the start corners of
+        the last step (`last_lead`), from `sea.launch_sea_points`. `wake_shift` does not read
+        these two arrays.
+
+        Thread (0, 0) writes the count of rows before the cut into `live[0]` (at most K) and
+        `flags[0]`: 1 when the state had K live rows and the step shed a row (the oldest row went).
+        """
+        k, s = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
+        strips = lead.shape[0]
+        rows = corners.shape[0] // strips
+        dt_s = scalars[0]
+        held = state_live[0]
+        shed = 0
+        if nu[0] > 0.0 and scalars[3] == 0.0:
+            shed = 1
+        c0 = wp.vec3(0.0)
+        c1 = wp.vec3(0.0)
+        c2 = wp.vec3(0.0)
+        c3 = wp.vec3(0.0)
+        value = 0.0
+        if shed == 1 and k == 0:
+            c0 = lead[s, 0]
+            c1 = lead[s, 1]
+            c2 = advance(last_lead[s, 1], nu, dt_s)
+            c3 = advance(last_lead[s, 0], nu, dt_s)
+            if wp.static(SEA):
+                c2 = c2 + dt_s * sea_lead[s, 1]
+                c3 = c3 + dt_s * sea_lead[s, 0]
+            value = last_gamma[te_ring[s]]
+        else:
+            source = k - shed
+            if source < held:
+                old = source * strips + s
+                c0 = advance(state_corners[old, 0], nu, dt_s)
+                c1 = advance(state_corners[old, 1], nu, dt_s)
+                c2 = advance(state_corners[old, 2], nu, dt_s)
+                c3 = advance(state_corners[old, 3], nu, dt_s)
+                if wp.static(SEA):
+                    c0 = c0 + dt_s * sea_corner[old, 0]
+                    c1 = c1 + dt_s * sea_corner[old, 1]
+                    c2 = c2 + dt_s * sea_corner[old, 2]
+                    c3 = c3 + dt_s * sea_corner[old, 3]
+                value = state_gamma[old]
+        ring = k * strips + s
+        corners[ring, 0] = c0
+        corners[ring, 1] = c1
+        corners[ring, 2] = c2
+        corners[ring, 3] = c3
+        gamma[ring] = value
+        if k == 0 and s == 0:
+            count = held + shed
+            full = 0
+            if count > rows:
+                count = rows
+                full = 1
+            live[0] = count
+            flags[0] = full
+
+    return wake_shift
+
+
+wake_shift = _make_wake_shift(False)
+wake_shift_sea = _make_wake_shift(True)
 
 
 @wp.kernel
