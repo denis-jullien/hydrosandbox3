@@ -42,7 +42,8 @@ class SeaStep:
 def water_velocity(step: SeaStep, points_body: NDArray[np.float64]) -> NDArray[np.float64]:
     """The water velocity of the sea at body points (..., 3), in body axes, the same shape:
     `velocity_body` with the depth `max(0, depth(step.plane, points))`. The time is
-    `step.frame.time_s`."""
+    `step.frame.time_s`. The decay depth is the depth below the plane, not less than 0 (sea
+    design 5.3; at a point above the plane: designer, no source)."""
     points = np.asarray(points_body, dtype=np.float64)
     flat = points.reshape(-1, 3)
     depth_m = np.maximum(depth(step.plane, flat), 0.0)

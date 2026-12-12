@@ -298,8 +298,8 @@ class FlowSettings:
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
     outside 0.2 to 0.3, `wake_core` that is not a finite number of 0 or more, `free_wake_m` that
     is not None, 0 or a length in m, or `math.inf`, `free_surface` that is not one of
-    `surface.FREE_SURFACES`, `free_surface="wave"` with no `wave`. The values are stored as
-    floats.
+    `surface.FREE_SURFACES`, `free_surface="wave"` with no `wave`, `sea_moves_wake` that is not
+    a bool. The numbers are stored as floats.
     """
 
     dt_s: float
@@ -341,6 +341,14 @@ class FlowSettings:
                 site,
                 field="free_surface",
                 value=self.free_surface,
+            )
+        if not isinstance(self.sea_moves_wake, bool):
+            raise refused(
+                owner,
+                f"sea_moves_wake={self.sea_moves_wake!r} is not a bool; give True or False",
+                site,
+                field="sea_moves_wake",
+                value=repr(self.sea_moves_wake),
             )
         if self.free_surface == "wave" and not isinstance(self.wave, WaveSetup):
             raise refused(

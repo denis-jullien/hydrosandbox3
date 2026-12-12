@@ -6,10 +6,14 @@ import importlib
 
 import numpy as np
 import pytest
-from helpers import small_reference_boat
+from helpers import AF, BODY_PART, small_reference_boat
+from table_fixture import make_table
 
 import hydrosandbox as hs
 from hydrosandbox.sea.frame import SeaFrame, calm_plane, fit_plane, velocity_body
+from hydrosandbox.solver.drag_tables import StripDrag, strip_tables
+from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.lift_tables import strip_lift
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import (
     FlowSettings,
@@ -215,3 +219,64 @@ def test_a_march_with_one_sea_step_less_than_its_steps_is_refused():
               _settings(lay))
     assert caught.value.data["owner"] == "march" and caught.value.data["field"] == "seas"
     assert "test_sea_step.py" in caught.value.message
+
+
+def _plate_with_tables():
+    """The flat plate of tests/solver/test_section_drag.py (NACA 0012, span 1 m, chord 0.1 m,
+    4 x 10 rings) with the formula table of `table_fixture`: `(layout, tables, lift)` (lift
+    "factors", part A)."""
+    chord_m = 0.1
+    foil = hs.Foil("plate", sections=(hs.Section((0.25 * chord_m, -0.5, 0.0), chord_m, AF),
+                                      hs.Section((0.25 * chord_m, 0.5, 0.0), chord_m, AF)))
+    vessel = hs.Craft("plate", [foil], body=BODY_PART)
+    aspect = (1.0 / 10) / (chord_m / 4) * (1.0 + 1e-9)
+    part_plan = hs.PartMesh(chordwise=4, max_ring_aspect=aspect, tip_inset=0.0, least_strips=1)
+    solve = hs.Solve(dt_s=DT, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                     parts={"plate": part_plan}, tables=(make_table(hinge=None),),
+                     free_surface="none")
+    lay = layout(vessel, hs.mesh_unchecked(vessel, solve))
+    tables, _ = strip_tables(vessel, lay, solve)
+    lift, _ = strip_lift(vessel, lay, solve, tables)
+    assert lift is not None
+    return lay, tables, lift
+
+
+def test_with_tables_the_sea_in_the_strip_onset_is_a_gust_of_the_water_velocity():
+    # The onset of the strips (step.py, `strip_onset`) is read only with tables: the section
+    # drag and the factors of part A. The same bands as the case with no tables.
+    lay, tables, lift = _plate_with_tables()
+    settings = _settings(lay, sea_moves_wake=False, tables=tables, lift=lift)
+    one, two = FlowState.start(lay), FlowState.start(lay)
+    for n in range(4):
+        sea = _sea_step(n)
+        with_sea = step(lay, settings, one, StepInput(NU, {}, None, None, sea))
+        with_gust = step(lay, settings, two, StepInput(
+            NU, {}, lambda points, time_s, sea=sea: water_velocity(sea, points)))
+        assert isinstance(with_sea, StepOutput) and isinstance(with_gust, StepOutput)
+        assert isinstance(with_sea.drag, StripDrag) and isinstance(with_gust.drag, StripDrag)
+        assert np.allclose(with_sea.loads.part_wrench, with_gust.loads.part_wrench,
+                           rtol=1e-12, atol=1e-12)
+        assert np.allclose(with_sea.drag.part_wrench, with_gust.drag.part_wrench,
+                           rtol=1e-12, atol=1e-12)
+        assert np.allclose(with_sea.gamma, with_gust.gamma, rtol=1e-12, atol=1e-14)
+        assert np.array_equal(one.wake_rows, two.wake_rows)
+    no_sea = step(lay, settings, FlowState.start(lay), StepInput(NU, {}, None))
+    first = step(lay, settings, FlowState.start(lay), StepInput(NU, {}, None, None, _sea_step(0)))
+    assert isinstance(no_sea, StepOutput) and isinstance(first, StepOutput)
+    assert isinstance(no_sea.drag, StripDrag) and isinstance(first.drag, StripDrag)
+    assert not np.allclose(first.drag.part_wrench, no_sea.drag.part_wrench, rtol=1e-6)
+
+
+def test_sea_steps_with_a_surface_that_is_not_plane_or_calm_is_a_fault_of_the_code():
+    points, weights = fit_points(_lay())
+    with pytest.raises(ValueError, match="sea_surface='wave'"):
+        sea_steps(SEA, [_sea_step(0).frame], points, weights, "wave")
+
+
+@pytest.mark.parametrize("bad", [1, 0.0, "yes", None, np.bool_(True)])
+def test_a_sea_moves_wake_that_is_not_a_bool_is_refused(bad):
+    lay = _lay()
+    with pytest.raises(hs.InvalidDefinition, match="sea_moves_wake") as caught:
+        _settings(lay, sea_moves_wake=bad)
+    assert caught.value.data["owner"] == "FlowSettings"
+    assert caught.value.data["field"] == "sea_moves_wake"
