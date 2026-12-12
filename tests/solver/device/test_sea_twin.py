@@ -51,7 +51,7 @@ from hydrosandbox.solver.lift_tables import strip_lift
 from hydrosandbox.solver.reference import waves
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import FlowSettings, FlowState, StepInput, StepOutput, step
-from hydrosandbox.solver.sea_step import SeaStep, fit_points, sea_steps
+from hydrosandbox.solver.sea_step import SeaStep, fit_points, sea_steps, water_velocity
 from hydrosandbox.solver.surface import PRECONDITIONER_LINE, Pose, depth, pose_of
 
 from .cases import craft, rows_of
@@ -463,6 +463,27 @@ def test_a_march_in_a_sea_with_angles_that_change_is_in_the_run_band(gpu):
     apart, _ = _errors(rest, reference.part_wrench)
     print(f"the same march with each angle 0: force {apart:.2e}")
     assert apart > 1e-2
+
+
+@pytest.mark.gpu
+def test_the_sea_velocity_of_the_strips_is_at_the_strip_points_of_the_step(gpu):
+    # The march with the angles is in the band also when the strip points of the sea stay at
+    # the rest pose (measured: that part of the strip onset is small in the loads). So the
+    # array itself: after one step with the angles of step 2 (the joints near 3.8 degrees),
+    # `SeaArrays.strip` against the host water velocity at the strip points that the joints
+    # moved (`Geometry.strip_point`), within KERNEL_BAND of the largest velocity. The guard: the
+    # velocity at the rest points is outside that band.
+    lay, seas = _lay(), _seas("sixteen")
+    engine, angles = _engine("sixteen"), _angles(2)
+    out = engine.step(engine.new_state(), _nu(), angles, pose=seas[0].plane, sea=seas[0])
+    assert isinstance(out, DeviceStepOutput)
+    found = engine._sea.strip.numpy()  # pyright: ignore[reportPrivateUsage]
+    expected = water_velocity(seas[0], lay.geometry(angles).strip_point)
+    error = band_error(found, expected)
+    rest = band_error(water_velocity(seas[0], lay.strip_point), expected)
+    print(f"sea velocity at the strip points: largest difference {error:.2e} of the largest "
+          f"velocity; at the rest points {rest:.2e}")
+    assert error <= KERNEL_BAND < rest
 
 
 # 5. The wave part of the free surface (the model: `test_wave_twin`, "march_20_steps").
