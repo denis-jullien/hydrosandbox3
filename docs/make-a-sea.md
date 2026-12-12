@@ -286,8 +286,9 @@ The other lines of the free surface do not read the local sea height:
 
 - The three lines of the cut at the plane (a lifting foil cuts the surface; a strut cuts the
   surface with no single end in the water; a foil is shallower than 0.25 chord) read the plane
-  of the step: the wave plane with `"plane"`, the calm plane with `"calm"`. So with `"calm"` "no line" means "below the calm
-  plane", not "in the water". With `"none"` there is no cut, and these lines are not made.
+  of the step: the wave plane with `"plane"`, the calm plane with `"calm"`. So with `"calm"`
+  "no line" means "below the calm plane", not "in the water". With `"none"` there is no cut,
+  and these lines are not made.
 - The lines of the strut drag at the waterline (`strut <name>: ...`, with a free surface and
   section tables) are lines of the host. They read the pose against calm water, not the sea.
 - The line of the free wake nodes says "the calm-water plane". In a sea it means the plane of

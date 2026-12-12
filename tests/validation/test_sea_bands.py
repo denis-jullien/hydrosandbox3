@@ -14,7 +14,7 @@ For each reduced encounter frequency `k_e` the speed is `U = w c / (2 k_e - k_w 
 foil `a w exp(-k_w 10 c)` equal to `0.005 U`. The step is `dt_s = c / (8 U)` (the solve of
 `rectangular` at this `U`); density 1025 kg/m^3, `te_fraction` 0.2, wake 75 chords, as
 `test_unsteady_bands._run`. Each run lasts 3 encounter periods; `harmonic` fits the last one
-(as `test_unsteady_bands.py`; `walree1999` section 5.2: the start-up effects decay after one
+(as `test_unsteady_bands.py`; `walree1999` Fig. 5.9a: the start-up effects decay after one
 oscillation).
 
 Each helper gives the transfer of the lift for each metre of span (positive up, `-Fz` of the
@@ -37,6 +37,7 @@ at the encounter frequency does not see it. The band is not corrected for it.
 
 import cmath
 import dataclasses
+import functools
 import math
 import time
 
@@ -51,6 +52,7 @@ from hydrosandbox.sim.simulator import POSE_NO_EFFECT, SEA_HOST_LOADS, march_fra
 from hydrosandbox.validation.analytic import theodorsen_lift
 from hydrosandbox.validation.measure import harmonic
 from hydrosandbox.validation.wings import rectangular
+from scripts.validate_sea import P1_ROWS
 from scripts.validate_stage2a import CHORD_M, DENSITY_KGM3
 
 pytestmark = pytest.mark.validation_slow
@@ -83,9 +85,10 @@ def _encounter(k_e: float) -> tuple[float, float]:
     return omega, omega / (2.0 * math.pi)
 
 
+@functools.cache
 def _stand_in(k_e: float) -> tuple[hs.Craft, hs.Solve]:
     """The 2-D stand-in of `test_unsteady_bands.py` and its solve at the U of `k_e`
-    (`dt_s = c / (8 U)`)."""
+    (`dt_s = c / (8 U)`), made one time for each `k_e`."""
     return rectangular(aspect_ratio=2000.0, chord_m=CHORD_M, chordwise=8, spanwise=1,
                        speed_ms=_speed(k_e), tip_inset=0.0)
 
@@ -145,6 +148,12 @@ def _sea_lift(k_e: float, engine: str) -> complex:
     assert frames[0].position_ned[2] == pytest.approx(DEPTH_M, rel=1e-12)
     velocity = harmonic(time_s, -water_z, frequency)
     assert abs(velocity) == pytest.approx(ORBITAL * speed, rel=1e-6)
+    # The same harmonic in closed form, from design 5.1 and not from `march_frames`: the sea
+    # goes to the south (chi = pi, eps = 0) and the midchord is at x_N = U t - c/4, so
+    # psi = -(w + k_w U) t + k_w c/4 and -v_z = a w exp(-k_w h) sin(psi)
+    # = Re(i exp(-i k_w c/4) a w exp(-k_w h) e^{i w_e t}), with a w exp(-k_w h) = 0.005 U.
+    closed = ORBITAL * speed * 1j * cmath.exp(-0.25j * WAVE_NUMBER * CHORD_M)
+    assert abs(velocity - closed) <= 1e-6 * abs(closed)          # the guard above, rel 1e-6
     return harmonic(time_s, -result.total_wrench_body[:, 2] / SPAN_M, frequency) / velocity
 
 
@@ -183,7 +192,13 @@ def test_p1_a_long_head_sea_is_a_heave(k_e, engine, request):
           f" m, period {2.0 * math.pi / OMEGA_RADS:.6f} s, {_steps(k_e)} steps; (b) heave over "
           f"Theodorsen: amplitude {abs(heave) / abs(theodorsen) - 1.0:+.3%}, phase "
           f"{math.degrees(cmath.phase(heave / theodorsen)):+.3f} deg (band 2 %, 2 deg)")
-    print(k_e, engine, abs(sea_lift) / abs(heave), np.degrees(np.angle(sea_lift / heave)),
-          "theodorsen:", abs(heave) / abs(theodorsen))
-    assert abs(abs(sea_lift) / abs(heave) - 1.0) <= AMPLITUDE_BAND
-    assert abs(np.degrees(np.angle(sea_lift / heave))) <= PHASE_BAND_DEG
+    ratio = abs(sea_lift) / abs(heave)
+    phase_deg = float(np.degrees(np.angle(sea_lift / heave)))
+    print(k_e, engine, ratio, phase_deg, "theodorsen:", abs(heave) / abs(theodorsen))
+    assert abs(ratio - 1.0) <= AMPLITUDE_BAND
+    assert abs(phase_deg) <= PHASE_BAND_DEG
+    # The P1 table of the page (`scripts/validate_sea.py`, typed) has these values to the
+    # digits that it prints.
+    (row,) = [one for one in P1_ROWS if one[0] == f"{k_e:.2f}"]
+    assert row == (f"{k_e:.2f}", str(_steps(k_e)),
+                   f"{ratio:.6f} ({100.0 * (ratio - 1.0):+.3f} %)", f"{phase_deg:.3f}")

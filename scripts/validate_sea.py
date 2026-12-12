@@ -416,11 +416,16 @@ def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
             *("| " + " | ".join(row) + " |" for row in rows), ""]
 
 
+P1_ROWS = (("0.05", "1508", "0.999458 (-0.054 %)", "-0.903"),
+           ("0.10", "754", "0.998965 (-0.103 %)", "-0.907"),
+           ("0.20", "377", "0.997788 (-0.221 %)", "-0.911"),
+           ("0.30", "252", "0.996449 (-0.355 %)", "-0.900"))
+"""The P1 table of the page: k_e, steps, the sea over the heave amplitude, the phase (degrees).
+Typed from the run of task 9; `tests/validation/test_sea_bands.py` checks it against each run
+of P1 to these digits."""
+
+
 def _p1_section() -> list[str]:
-    rows = [["0.05", "1508", "0.999458 (-0.054 %)", "-0.903"],
-            ["0.10", "754", "0.998965 (-0.103 %)", "-0.907"],
-            ["0.20", "377", "0.997788 (-0.221 %)", "-0.911"],
-            ["0.30", "252", "0.996449 (-0.355 %)", "-0.900"]]
     return [
         "## P1: a long head sea against a heave", "",
         "The case (spec 8; SOURCE of the equivalence `faltinsen2005` section 6.12): the 2-D",
@@ -433,7 +438,7 @@ def _p1_section() -> list[str]:
         "`sea.json`. The two engines agree to 1e-5 degrees and 1e-7 in the ratio.", "",
         ("Command: `pixi run pytest tests/validation/test_sea_bands.py -q -s -m "
         "validation_slow`"), "",
-        *_table(["k_e", "steps", "sea / heave amplitude", "phase (deg)"], rows),
+        *_table(["k_e", "steps", "sea / heave amplitude", "phase (deg)"], P1_ROWS),
         "Stated limit: the phase difference is -0.90 to -0.91 degrees at each k_e. It is equal",
         "to `k_w c / 4` for this sea of 100 chords: the sea moves over the chord, a heave does",
         "not. With the phase reference at the 3/4 chord the difference is at most 0.011",

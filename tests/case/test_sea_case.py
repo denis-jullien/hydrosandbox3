@@ -1,6 +1,8 @@
 """The sea in a case: `Prescribed(sea=, heading_deg=)`, `Solve.sea_surface`, the document of a
 `Sea` (plan B, task 2)."""
 
+import json
+
 import numpy as np
 import pytest
 
@@ -76,3 +78,16 @@ def test_sea_surface_is_a_flow_setting_with_no_trace_at_its_default():
     with pytest.raises(hs.InvalidDefinition, match="sea_surface"):
         hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
                  sea_surface="wave")  # type: ignore[arg-type]
+
+
+def test_sea_surface_calm_goes_through_a_whole_project_folder(tmp_path):
+    # The round trip of `tests/project/test_project.py`: save, then load. The solve keeps
+    # "calm", so the flow id and the project id stay the same.
+    calm = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0),
+                    sea_surface="calm")
+    project = hs.Project(hs.reference_boat(), calm)
+    project.save(tmp_path)
+    assert json.loads((tmp_path / "solve.json").read_text())["sea_surface"] == "calm"
+    back = hs.Project.load(tmp_path)
+    assert back.solve.sea_surface == "calm" and back.solve == calm
+    assert back.solve.flow_id == calm.flow_id and back.id == project.id

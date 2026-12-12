@@ -6,6 +6,7 @@ not skip (decision 13)."""
 
 import copy
 import dataclasses
+import re
 import subprocess
 import sys
 from functools import cache
@@ -190,13 +191,25 @@ def test_a_case_with_no_sea_has_no_record():
     assert calm.sea is None
 
 
+STEEP = hs.Sea.jonswap(significant_height_m=1.0, peak_period_s=3.0, from_deg=0.0, seed=1,
+                       frequencies=4, directions=4)
+"""A sea with limit lines (`Sea.describe`): too steep for its spectrum."""
+
+
+def _in_order(health: tuple[str, ...], want: list[str]) -> bool:
+    """True when the lines `want` are one block of `health`, in this order."""
+    start = health.index(want[0])
+    return list(health[start:start + len(want)]) == want
+
+
 def test_the_limit_lines_of_the_sea_are_in_the_health_one_time():
-    steep = hs.Sea.jonswap(significant_height_m=1.0, peak_period_s=3.0, from_deg=0.0, seed=1,
-                           frequencies=4, directions=4)
-    assert steep.describe().lines                     # the test needs one line or more
-    health = _sim("reference").prescribed(_case(sea=steep)).health
-    for want in steep.describe().lines:
+    assert STEEP.describe().lines                     # the test needs one line or more
+    health = _sim("reference").prescribed(_case(sea=STEEP)).health
+    for want in STEEP.describe().lines:
         assert health.count("sea: " + want) == 1
+    # With "none": the limit lines, then `SEA_HOST_LOADS` (no line `POINT_ABOVE_SEA`).
+    assert _in_order(health, [*("sea: " + line for line in STEEP.describe().lines),
+                              SEA_HOST_LOADS])
 
 
 ABOVE_WORD = "fit points are above the local sea height"
@@ -241,6 +254,24 @@ def test_a_point_above_the_local_sea_and_below_the_plane_gives_the_line(gpu):
     lines = [line for line in high.health if ABOVE_WORD in line]
     assert len(lines) >= 1 and lines[0].startswith("step")
     assert not [line for line in low.health if ABOVE_WORD in line]
+
+
+@pytest.mark.gpu
+def test_the_three_kinds_of_sea_line_are_in_their_order(gpu):
+    # One result with each kind (`Simulator.prescribed`): the limit lines of the sea with the
+    # prefix "sea: ", then `SEA_HOST_LOADS`, then the lines `POINT_ABOVE_SEA` in the order of
+    # their steps, as one block. The steep sea, the image and `sea_surface` "calm", the highest
+    # foil point 0.05 m below calm water, 200 steps on the Warp engine (as `_shallow_marches`).
+    shallow = {FL.height: _top_m(foil=True) - 0.05}
+    result = _sim("warp", "image", "calm").prescribed(_case(steps=200, sea=STEEP, pose=shallow))
+    assert result.time_s is not None and len(result.time_s) == 200
+    limits = ["sea: " + line for line in STEEP.describe().lines]
+    above = [line for line in result.health if ABOVE_WORD in line]
+    assert limits and above                           # the test needs each kind
+    assert _in_order(result.health, [*limits, SEA_HOST_LOADS, *above])
+    firsts = [int(found.group(1)) for line in above
+              if (found := re.match(r"steps? (\d+)", line)) is not None]
+    assert len(firsts) == len(above) and firsts == sorted(set(firsts))
 
 
 @pytest.mark.gpu

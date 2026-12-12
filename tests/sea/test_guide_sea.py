@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 import hydrosandbox as hs
+from hydrosandbox.sim.engines import WarpEngine
 from hydrosandbox.sim.simulator import SEA_HOST_LOADS
 
 PAGE = Path(__file__).resolve().parents[2] / "docs" / "make-a-sea.md"
@@ -40,8 +41,12 @@ def test_each_python_block_of_the_page_runs(tmp_path, monkeypatch, capsys):
     printed = capsys.readouterr().out
     # the block of the refusal prints the refusal: a record with a swell with no period
     assert re.search(r"refused:.*swell 1.*period", printed)
-    # the block of the march in a sea prints the health of the result
+    # the block of the march in a sea prints the health of the result; its record of the sea
+    # has one value for each of the 4 steps
     assert SEA_HOST_LOADS in printed
+    record = scope["run"].sea
+    assert record is not None
+    assert record.height_m.shape == record.plane_miss_m.shape == (4,)
     # the block of the captive case prints the refusal of a sea
     assert re.search(r"refused:.*a sea changes with time", printed)
 
@@ -78,7 +83,8 @@ def test_the_page_names_its_limits_and_sources():
         "plane_miss_m",
         "walree1999",
         "calm water",
-        "1024",
+        # the row limit of the Warp engine (a class value: no Warp import)
+        f"at most {WarpEngine.SEA_ROW_LIMIT} components",
         "free flight",
         "docs/validation/sea.md",
     ):

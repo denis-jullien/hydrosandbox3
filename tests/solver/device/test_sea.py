@@ -7,6 +7,7 @@ those of the sum at each of its five point sets."""
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import Any
 
@@ -129,6 +130,42 @@ def test_two_runs_give_the_same_bits(gpu, arrays):
 def test_more_rows_than_the_capacity_is_a_fault_of_the_code(gpu, arrays):
     with pytest.raises(ValueError, match="1024"):
         write_rows(arrays, np.zeros((SEA_ROWS + 1, ROW_VALUES)))
+
+
+@pytest.mark.gpu
+def test_rows_with_another_column_count_are_a_fault_of_the_code(gpu, arrays):
+    with pytest.raises(ValueError,
+                       match=rf"shape \(3, {ROW_VALUES + 1}\), not \(3, {ROW_VALUES}\)"):
+        write_rows(arrays, np.zeros((3, ROW_VALUES + 1)))
+
+
+@pytest.mark.parametrize("fault, word", [
+    ("surface", "surface has the shape"),
+    ("packed", "packed has the shape"),
+    ("dtype", "arrays of vec3"),
+    ("out", "out has the shape"),
+    ("axes", "points has 3 axes"),
+])
+@pytest.mark.gpu
+def test_the_checks_of_the_point_sum_launch(gpu, arrays, fault, word):
+    # The five `ValueError` checks of `launch_sea_points` (`sea_points.py`), one fault each.
+    surface = _surface(PLANE, gpu)
+    points = wp.zeros(4, dtype=wp.vec3, device=gpu)
+    out = wp.zeros(4, dtype=wp.vec3, device=gpu)
+    sea = arrays
+    if fault == "surface":
+        surface = floats([0.0, 0.0, 1.0], gpu)
+    elif fault == "packed":
+        sea = dataclasses.replace(arrays, packed=wp.zeros(5, dtype=wp.float32, device=gpu))
+    elif fault == "dtype":
+        points = wp.zeros(4, dtype=wp.float32, device=gpu)
+    elif fault == "out":
+        out = wp.zeros(5, dtype=wp.vec3, device=gpu)
+    else:
+        points = wp.zeros((2, 2, 1), dtype=wp.vec3, device=gpu)
+        out = wp.zeros((2, 2, 1), dtype=wp.vec3, device=gpu)
+    with pytest.raises(ValueError, match=word):
+        launch_sea_points(sea, surface, points, out, gpu)
 
 
 @pytest.mark.gpu
