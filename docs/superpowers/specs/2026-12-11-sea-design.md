@@ -740,7 +740,7 @@ flight in a sea, the host loads in a sea and the checks F1, F2, S1, S2 are plan 
 | K1 (device) | the kernel of the sum against the host function, frame 4 km and 1000 s away: 1.06e-6 (band 1e-5) |
 | K6 | the rows against the host function, other place and yaw: 2.76e-13 on the host (the test holds 1e-9; the design band is 1e-5) |
 | B0 | with no sea, 0 baseline keys changed: the baseline tests (`tests/baseline`, no file of them changed) pass in the whole pass on b609b07; the two no-sea guards (`none_graph` 2, `warp_flight` 6) pass on b609b07; by reading (whole-branch review), no new operation on a value on the path with no sea; the generated code of the four kernels with no sea differs from `main` in comment lines and unused parameters only (compared in tasks 5 and 5b) |
-| E1 (engine) | twin marches of `tests/solver/device/test_sea_twin.py`, Warp against the reference step: largest force error 8.33e-07, moment 2.21e-06 of the scale (band 1e-4); wake rows 1.18e-07 (band 2e-5); with section tables and moving joint and flap angles: force 3.42e-07, moment 6.82e-07. The twin with the wave part has 12 steps (R35): force 6.32e-07, moment 9.68e-07 |
+| E1 (engine) | twin marches of `tests/solver/device/test_sea_twin.py`, Warp against the reference step: largest force error 6.32e-07 (the wave part, 12 steps, R35; 8.33e-07 with the 20 steps of before), moment 2.21e-06 of the scale (band 1e-4); wake rows 1.18e-07 (band 2e-5); with section tables and moving joint and flap angles: force 3.42e-07, moment 6.82e-07. |
 | E1 (simulator) | `tests/validation/test_sea_engines.py` (slow tier), 200 steps with the image, force / moment error of the scale: regular sea, plane 1.91e-6 / 6.99e-6; 16 components, plane 2.50e-6 / 1.24e-5; regular, calm 3.06e-6 / 1.03e-5; 16 components, calm 2.56e-6 / 1.16e-5; 16 components, plane, wave part (40 steps) 2.58e-6 / 1.24e-5 (band 1e-4). The health lines are the same on the two engines |
 | P1 | `tests/validation/test_sea_bands.py` (slow tier), k_e 0.05, 0.1, 0.2, 0.3, the two engines: amplitude of the sea against the heave -0.05, -0.10, -0.22, -0.36 % (band 2 %); phase -0.903, -0.907, -0.911, -0.900 degrees (band 2 degrees); the two engines agree to 1e-5 degrees. Heave against `theodorsen_lift`: +0.04, +0.05, +0.55, +1.65 % (reported) |
 | P2 | `docs/validation/sea.md`. Lift amplitude against the measured points at the chord Froude number 3.66, the run with the defaults (`"plane"`, `"wave"`): -3.5, -7.7, -6.1, -7.3, -3.1 %. **Exit band of D2 (10 %): PASS.** `"plane"` with the image: +1.6, -3.1, -1.5, -3.0, +1.2 %. At the Froude number 1.22 (a record): defaults -9.3 to -17.1 %, image +2.1 to +8.3 % |
@@ -752,8 +752,8 @@ of the steps that do not run again, one run of 1000 steps for each case:
 
 | Sea | Step (ms) | Device cost of the sea (ms) |
 |---|---|---|
-| no sea | 2.66 | |
-| 16 rows | 2.78 | 0.08 |
+| no sea | 2.65 | |
+| 16 rows | 2.76 | 0.06 |
 | 450 rows | 2.98 | 0.23 |
 | 675 rows | 3.10 | 0.35 |
 
@@ -769,15 +769,16 @@ of the steps that do not run again, one run of 1000 steps for each case:
 - **The preconditioner is made again in a sea** (S2, plan C). With the body held and the wave
   plane of a sea of 450 or 675 components (the plane moves through 0.31 m in 5 s), 31 or 54 of
   1000 steps run again with a new preconditioner (77 to 102 ms each): the MEAN step is 5.8 or
-  7.6 ms. The same count comes with no sea at the same poses. So the cause is the rule of stage
-  5 "rebuild on a missed band" with a pose that moves, not the sea graph.
+  7.6 ms. About the same count comes with no sea at the same poses (33 and 51). So the cause
+  is the rule of stage 5 "rebuild on a missed band" with a pose that moves, not the sea graph.
 - **The first step with a sea on the Warp engine compiles and captures the second graph** inside
   the step (a pause, one time, not measured). A real-time caller of plan C must make it before.
 - **P1, the phase.** The difference is -0.90 to -0.91 degrees at each k_e. It is `k_w c / 4` for
   this sea of 100 chords: the sea moves over the chord, a heave does not. With the reference at
   the 3/4 chord the difference is at most 0.011 degrees (a probe on the same runs; measured, no
-  source). The check keeps the mid-chord reference of section 8. The estimate of section 8
-  ("below 1 degree") holds.
+  source). The check keeps the mid-chord reference of section 8. Of the estimate of section 8
+  ("below 1 degree and 0.1 %"), the phase part holds and the amplitude part does not (-0.10
+  to -0.36 % at k_e 0.1 to 0.3). The bands hold.
 - **P2, the phase and the drag** (no band, D2). The lift phase at the Froude number 3.66 is 85
   to 86 degrees against the sea height at the body origin; the measured points are 44 to 48
   degrees. The figure does not state its reference point. `walree1999` section 5.3 says of its
@@ -823,7 +824,7 @@ of the steps that do not run again, one run of 1000 steps for each case:
 - `POINT_ABOVE_SEA` reads the local sea at the fit points of the foils only (R37), and only
   for a point below the plane.
 
-**Rulings of the build** (R18 to R36; each can be changed by Denis). The rulings of the plan are
+**Rulings of the build** (R18 to R38; each can be changed by Denis). The rulings of the plan are
 B1 to B15, at the end of the plan.
 
 - R18. A test with the `gpu` fixture has the mark `gpu` (the plan left it off on two tests). Cost:
@@ -873,6 +874,15 @@ B1 to B15, at the end of the plan.
   (host, MiniPOC in level flight at 6 m/s, 10 s, Hs 0.1 and 0.2 m): 57 to 87 lines with `"plane"`,
   18 to 23 with `"calm"`, 91 to 100 % of the counted points on struts and rudders. Cost if wrong: a
   strut strip between the sea and the plane gives no line (`plane_miss_m` still holds the miss).
+- R38. The whole pass found one failure: the guard list of the fields of `hs.Solve`
+  (`tests/sim/test_trim_case.py`) had no entry for `sea_surface`. One line of the test was
+  added (6dfdfca); only that file ran again, not the whole pass. Cost if wrong: there is no
+  whole pass with 0 failures on the last head; a merge runs the suite on its result.
+- With no R number: `SeaRecord` is not exported at the top level of `hs` (as `Fields` and
+  `PodLoads`); the record of P2 holds the signed worst error, set from the stored points by
+  the mode `--verdict` of the script (no march again); the E1 filter takes the step number
+  off a line before it compares; one assertion of a test of task 6 has another text for the
+  type check (the same value).
 
 **Not tested, stated.**
 
@@ -903,6 +913,10 @@ B1 to B15, at the end of the plan.
 7. Heave against `theodorsen_lift`: +1.65 % at k_e 0.3 (printed, not asserted).
 8. The subject of commit 77002e3 has two wrong numbers for the twin of 20 steps; the right ones
    (8.33e-07, 1.16e-06) are in the subject of 5f1412b.
-9. The 30 small findings that the whole-branch review left:
+9. The cite "`walree1999` section 5.2" for "the start-up effects decay after one oscillation"
+   (`tests/validation/test_sea_bands.py`): the words are at Fig. 5.9a of the thesis
+   (corpus lines 4075 to 4100); the section number is that of `test_unsteady_bands.py` and was
+   not confirmed.
+10. The 30 small findings that the whole-branch review left:
    `~/claude-scratch/2026-12-12/sea-engines-sdd/final-review.md`, section F.
-10. One real downloaded file of each kind (SIMAR, REDEXT, Copernicus): still open from section 13.
+11. One real downloaded file of each kind (SIMAR, REDEXT, Copernicus): still open from section 13.
