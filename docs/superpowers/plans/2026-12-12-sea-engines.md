@@ -947,6 +947,17 @@ def test_a_march_in_a_sea_with_the_tables_is_in_the_run_band(gpu):
     # the part wrenches of the drag (`out.drag.part_wrench`), as that test.
 
 
+@pytest.mark.gpu
+def test_a_march_in_a_sea_with_the_wave_part_is_in_the_run_band(gpu):
+    # the default free surface. The model: the march "march_20_steps" of
+    # tests/solver/device/test_wave_twin.py (`_settings`, `_setup`, `_pose`, `_nu`, `_engine`,
+    # `_reference_march`; the coarse wave table of the tests): copy its helpers. The same march
+    # with SIXTEEN and "plane": the frame of step n at the place (SPEED_MS * n * dt_s, 0,
+    # -height of its `_pose`) with the rotation of its ROLL and PITCH; `seas` from `sea_steps`
+    # and `fit_points`; the poses are the planes of the sea steps. RUN_BAND on the part
+    # wrenches; the reference march is a `@stored` function.
+
+
 def test_the_device_engine_refuses_the_seam_of_p3(gpu):
     _, mesh, lay, settings = craft("minipoc")
     with pytest.raises(ValueError, match="sea_moves_wake"):
@@ -1015,8 +1026,9 @@ the stored values, give it the mark `validation_slow` and report it.
       None for the reference engine): `sim/simulator.py` does not import `solver.device`.
     - The engine poses: with a free surface, the planes of the sea steps (not the poses of
       `march_poses`). With `"none"`: `poses=None`, as today.
-    - The viscous loads of the host (`_viscous_loads`: the strut drag at the waterline) keep the
-      calm poses of `march_poses` and read no sea. A result of a case with a sea has the health
+    - The viscous loads of the host (`_viscous_loads`: the strut drag at the waterline) get what
+      they get today for the same case with no sea: with a free surface the calm poses of
+      `march_poses`, with `"none"` no pose. They read no sea. A result of a case with a sea has the health
       line `SEA_HOST_LOADS = "sea: the strut drag at the waterline, the pods, the junctions and
       the propellers are those of calm water (the next plan)"`.
   - A case with no sea runs the code path of today (no frame is made, `seas=None`).
@@ -1037,9 +1049,9 @@ def _sim(engine: str, free_surface: str = "none", sea_surface: str = "plane") ->
     # engine: `engine="reference"`, or the default engine for "warp".
 
 
-def _case(steps=10, heading_deg=0.0, sea=SEA, **pose):
+def _case(steps=10, heading_deg=0.0, sea=SEA, pose=None):
     return hs.Prescribed({FL.surge: 6.0}, duration_s=(steps - 1) * DT, sea=sea,
-                         heading_deg=heading_deg, pose={FL.height: HEIGHT, **pose})
+                         heading_deg=heading_deg, pose={FL.height: HEIGHT, **(pose or {})})
 
 
 def test_the_frames_of_a_march():
@@ -1204,10 +1216,10 @@ def test_a_point_above_the_local_sea_and_below_the_plane_gives_the_line(gpu):
     low = hs.Sea.regular(height_m=0.02, period_s=2.5, from_deg=0.0)
     sim = _sim("warp", "none", "calm")
     word = "fit points are above the local sea height"
-    lines = [line for line in sim.prescribed(_case(steps=200, sea=high, **shallow)).health
+    lines = [line for line in sim.prescribed(_case(steps=200, sea=high, pose=shallow)).health
              if word in line]
     assert len(lines) >= 1 and lines[0].startswith("step")
-    assert not [line for line in sim.prescribed(_case(steps=200, sea=low, **shallow)).health
+    assert not [line for line in sim.prescribed(_case(steps=200, sea=low, pose=shallow)).health
                 if word in line]
 
 
@@ -1238,7 +1250,8 @@ def test_the_kept_form_holds_the_record():
 
 **Interfaces:** Consumes Tasks 2, 6, 7. Produces no code of the package.
 
-The four marches of E1 (spec 8), each on the reference engine (stored) and on the Warp engine:
+The marches of E1 (spec 8), each on the reference engine (stored) and on the Warp engine. Four
+with the image:
 a regular sea (`hs.Sea.regular(height_m=0.1, period_s=2.5, from_deg=0.0)`) and a sea of 16
 components (`hs.Sea.of(hs.WindSea(0.2, 2.5, from_deg=30.0, frequencies=4, directions=4),
 seed=2)`), each with `sea_surface` `"plane"` and `"calm"`. The craft: the reference boat as
@@ -1246,6 +1259,11 @@ seed=2)`), each with `sea_surface` `"plane"` and `"calm"`. The craft: the refere
 `hs.Prescribed({FL.surge: 6.0, FL.sway: 0.3}, duration_s=199 * 0.005, sea=..., heading_deg=0.0,
 pose={FL.height: -0.3})` (200 steps; the body origin 0.3 m below calm water). The reference
 results are `@stored` functions with `_stored` of `tests/sim/test_engine.py` (copy it).
+
+A fifth march has the default free surface, `free_surface="wave"` (the coarse wave table of the
+tests, `tests/wave_fixture.py`): the sea of 16 components with `"plane"`, 40 steps
+(`duration_s=39 * 0.005`), the same band. Add it as a second test function
+`test_e1_the_two_engines_with_the_wave_part`.
 
 - [ ] **Step 1: Write the test**
 
@@ -1270,9 +1288,9 @@ def test_e1_the_two_engines_in_a_march_in_a_sea(gpu, sea, surface):
 
 - [ ] **Step 2: Run** `systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pixi run
   pytest tests/validation/test_sea_engines.py -q -m validation_slow` (the first run makes the
-  four stored reference marches; state the wall time of each in the report). Expected: PASS. A band that fails is reported with the four values; it is not
+  five stored reference marches; state the wall time of each in the report). Expected: PASS. A band that fails is reported with the four values; it is not
   changed.
-- [ ] **Step 3: Commit** (one line, with the four largest band values).
+- [ ] **Step 3: Commit** (one line, with the five largest band values).
 
 ---
 
@@ -1300,6 +1318,13 @@ water velocity of the sea at mid-chord as the phase reference, against:
   (spec 8; SOURCE of the equivalence `faltinsen2005` section 6.12).
 - (b) `theodorsen_lift` for that heave: reported in the test output with the present band of
   the heave check (`_check`), not asserted here.
+
+`_stand_in` of `test_unsteady_bands.py` is built for one speed (`SPEED_MS`, `dt_s = c / (8 U)`).
+P1 has one speed for each `k_e`: the helpers of this file call
+`rectangular(aspect_ratio=2000.0, chord_m=CHORD_M, chordwise=8, spanwise=1, speed_ms=U,
+tip_inset=0.0)` with the `U` of the case and use the solve that it gives (its `dt_s` and its
+speed range), then `_run` in the form of that file with this craft and solve. The sea run and
+the heave run of one `k_e` use the same craft, solve and step count.
 
 The stand-in is a flat plate (`camber_ratio` 0) at zero pitch: the mean lift is zero. So the
 horizontal water velocity of the sea (the same amplitude as the vertical one) changes the lift
@@ -1455,8 +1480,10 @@ rows up to 14 000 points); the host time of the fit and the rows with 48 fit poi
 - B9. The line of the points above the local sea counts fit points, on the host, the same for
   the two engines. Cost: with 48 fit points a strip between two of them is not counted.
 - B10. P3 runs on the reference engine only, through a private setting.
-- B11. E1 uses the image, not the wave part (the wave table of the boat is not in the test
-  data); P2 runs the wave part.
+- B11. E1 runs its four marches with the image and one more march with the wave part (the
+  default free surface). The spec asks for four marches and does not name the free surface.
+  Cost: the wave part with a sea has one twin of 20 steps at the engine (Task 5) and one of 40
+  steps through the simulator; P2, the exit check, runs on the Warp engine only.
 - B12. The device table has 1024 rows, not the 512 of spec 6.4 (a designer number there too).
   Reason: a wind sea and two swells with the default counts have 675 components, so the
   default sea of three systems was refused on the Warp engine. Cost: the time of the sum grows
