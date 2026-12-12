@@ -330,7 +330,9 @@ The checks of a march in a sea are on the page `docs/validation/sea.md` (P1 to P
 - The Warp engine takes at most 1024 components of a sea (designer: the default sea of three
   systems has 675 components). The simulator refuses a larger sea before the first step. The
   reference engine has no limit.
-- On the Warp engine the first step with a sea compiles and captures a second graph. This is a
-  pause one time. Its duration is not measured.
+- On the Warp engine the first step with a sea captures a second graph. This is a pause one
+  time. MEASURED on one machine (RTX 5060 Ti, MiniPOC, 450 components, one run each): 13 ms
+  with the kernel cache of Warp, 0.5 s with an empty kernel cache. A later step with a sea
+  takes 3 ms.
 - A captive case and a trim take no sea (design 6.3).
 - The wave plane has the four limits of section 8 (design 5.3).
