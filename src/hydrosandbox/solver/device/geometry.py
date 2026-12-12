@@ -62,7 +62,9 @@ GUST_VALUES = 8
 SURFACE_VALUES = 4
 """`StepInputs.surface`: the pose of the step against calm water (free-surface design 5.1 and 7),
 `z0_m` (m) and the down unit vector `down` (3,) in body axes; zeros in unbounded water
-(`surface.surface_values`)."""
+(`surface.surface_values`). In a step with a sea it holds the plane of the decay depth of the
+sea (`sea_step.SeaStep.plane`, sea design 5.3), also in unbounded water (`step` module
+docstring)."""
 SCALARS = 5
 """`StepInputs.scalars`: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the aft
 corners of the layout (1.0, a captive case) or of rule D (0.0, a march step)."""
@@ -99,7 +101,8 @@ class StepInputs:
       their rate (rad/s), 0 at the first step, the last value 0.
     - `gust` (`GUST_VALUES`,) fp32: the gust of the step (`gust_values`).
     - `surface` (`SURFACE_VALUES`,) fp32: the pose of the step against calm water, `z0_m` and
-      `down` (`surface.surface_values`; zeros with no pose).
+      `down` (`surface.surface_values`; zeros with no pose); in a step with a sea, the plane of
+      the sea step.
     - `scalars` (5,) fp32: `dt_s`, `te_fraction`, `time_s`, first step (1.0) or not (0.0), the
       aft corners of the layout (1.0) or of rule D (0.0).
 

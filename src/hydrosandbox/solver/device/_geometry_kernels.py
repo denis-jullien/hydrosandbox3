@@ -18,7 +18,9 @@ value, with no difference of two fp32 positions.
 
 The onset at the collocation points and at the segment middles holds the gust (`gust_velocity`,
 `geometry.GUST_VALUES`), as `step.step` adds it there (`_onset_at`). The wake moves with the
-onset of the body only (`advance`).
+onset of the body only (`advance`); in the sea graph of a step with a sea it also moves with
+the water velocity of the sea (`_wake_kernels.wake_shift_sea`), and the onsets get the sea
+velocity after these kernels (`sea.launch_sea_onset`).
 """
 
 import warp as wp

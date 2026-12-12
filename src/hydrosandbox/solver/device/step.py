@@ -123,6 +123,38 @@ captive case has the wave columns in its steady matrix (no lag), so the precondi
 holds them. The table is on the device one time for each table key while an engine holds it
 (`surface.device_table`, a weak cache).
 
+A step with a sea (sea design 6.4 and 7; plan 2026-12-12-sea-engines, task 5; the twin of
+`reference.step.step` with `StepInput.sea`): `start`, `step` and `march` take the sea of the
+step (`solver.sea_step.SeaStep`). A step with no sea runs the graph above (the same launches,
+the same kernels, the same bits). A step with a sea runs a second graph (`_sea_graph`), captured
+at the first such step from the same launch function with these changes, in the order of the
+step:
+
+- after 1, `sea.launch_sea_onset`: the copy of the pinned rows of the sea to the device, the
+  sum of the sea velocity at the collocation points, at the segment middles and at the strip
+  points, and the sea velocity added to the two onsets of the geometry;
+- in 3, before the wake moves: the sum at the wake corners of the state and at the start
+  corners of the last step; the kernel `wake_shift_sea` moves these corners with the onset of
+  the body and the sea velocity (`walree1999` section 5.2, "Wake roll-up effect"). The free
+  wake of 10 does not change;
+- in 4a and 9a: the kernels `strip_factors_sea`, `ring_lift_sea` and `strip_drag_sea` add the
+  sea velocity to the onset of the strips and to the onset of the rings that part A writes
+  again.
+
+Each of these four kernels and its kernel with no sea come from one source
+(`_wake_kernels._make_wake_shift`): the graph with no sea keeps its kernels and its bits. The
+arrays of the sea (`sea.sea_arrays`) are made at build. On the host, `start` writes the rows of
+the sea in the frame of the step (`sea.frame.rows`, fp64, `sea.write_rows`) and puts the plane
+of the decay depth `SeaStep.plane` into the pose slot `StepInputs.surface`, for each
+`free_surface` value (with `"none"` no kernel of the graph with no sea reads that slot). With a
+free surface the caller gives `pose` as with no sea, and `pose` and `SeaStep.plane` as the same
+plane (not checked, as the reference step): the cut, the preconditioner, the gate and the wave
+frame read `pose`; the kernels of the image and of the sea read the slot. The preconditioner, the
+gate and the rule "the step runs again" do not change (a step that the sea graph held runs the
+sea graph again). A gust and a sea in one step: `ValueError`, as the reference step. The
+captive graphs have no sea. `FlowSettings.sea_moves_wake` False is refused at build
+(`ValueError`): that seam is of the reference engine only.
+
 The fault flag: 1 `gamma`, 2 the loads, 3 the wake (`FAULTS`). An earlier fault stays.
 
 A step has two halves (lever H1 of design 2026-12-07-step-time). `DeviceEngine.start` writes
@@ -182,6 +214,7 @@ from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.errors import MissingKeys
 from hydrosandbox.handles import Signal
+from hydrosandbox.sea import rows
 from hydrosandbox.solver.device._step_kernels import (
     FAULT,
     HOLD,
@@ -245,6 +278,7 @@ from hydrosandbox.solver.device.lift import (
     ring_lift_arrays,
 )
 from hydrosandbox.solver.device.loads import launch_flap_moments, launch_loads, step_loads
+from hydrosandbox.solver.device.sea import launch_sea_onset, sea_arrays, write_rows
 from hydrosandbox.solver.device.segments import wake_segments
 from hydrosandbox.solver.device.solve import (
     finite_inverse,
@@ -290,6 +324,7 @@ from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripStall, coupling_line
 from hydrosandbox.solver.reference.march import health_lines
 from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION, FlowSettings
+from hydrosandbox.solver.sea_step import SeaStep
 from hydrosandbox.solver.surface import PRECONDITIONER_LINE, WAKE_ON_PLANE, Pose
 
 RESIDUAL_LINE = "solve residual {value:.1e} above 1e-05"
@@ -496,7 +531,7 @@ class DevicePending:
     (`DeviceEngine._precondition`; `finish` gives it to the state after a step with no fault)
     or None, and its `preconditioned_at` (`_preconditioned_at`) or None; `pose`: the pose of
     the step with the image (`finish` makes the preconditioner there when the step runs again),
-    else None."""
+    else None; `sea`: True for a step with a sea (a step that runs again runs the sea graph)."""
 
     state: DeviceState
     time_s: float
@@ -508,6 +543,7 @@ class DevicePending:
     preconditioner: NDArray[np.float32] | None = None
     preconditioned_at: _PreconditionedAt | None = None
     pose: Pose | None = None
+    sea: bool = False
 
 
 @dataclass(frozen=True)
@@ -670,16 +706,27 @@ class DeviceEngine:
     `lift.coupling_arrays` in `_coupling`, else None; with `settings.free_surface` not
     `"none"`, the arrays of the image `surface.surface_arrays` in `_surface`, else None; with
     `"wave"`, the arrays of the wave part `surface.wave_arrays` in `_wave`, else None),
-    and the graph of one step; for a captive case, the arrays of `captive.captive_arrays` (the
+    the arrays of the sea `sea.sea_arrays` in `_sea` (each engine has them: a step with a sea
+    needs no array made after the build),
+    and the graph of one step (the sea graph of a step with a sea is captured at the first such
+    step, module docstring); for a captive case, the arrays of `captive.captive_arrays` (the
     solver with the steady inverse of a straight wake of `straight_wake_m`:
     `STRAIGHT_WAKE_SPANS` times `largest_span_m` in `Simulator.captive`) and three more graphs.
     `graph` False runs the same launches one by one with no graph (for the test of the
     capture).
+
+    `settings.sea_moves_wake` False: `ValueError` (the seam of check P3 of sea plan B is of the
+    reference engine only: the device moves the wake with the sea in each step with a sea).
     """
 
     def __init__(self, layout: Layout, settings: FlowSettings, speed_low_ms: float,
                  reference_speed_ms: float, device: Any, *, straight_wake_m: float,
                  graph: bool = True) -> None:
+        if not settings.sea_moves_wake:
+            raise ValueError(
+                "DeviceEngine: sea_moves_wake=False is of the reference engine only (the seam "
+                "of check P3); the device moves the wake with the sea (a fault of the code, "
+                "not of the input)")
         self._layout = layout
         self._settings = settings
         self._device = device
@@ -731,6 +778,9 @@ class DeviceEngine:
         self._wave: WaveArrays | None = None
         if settings.free_surface == "wave" and settings.wave is not None:
             self._wave = wave_arrays(layout, settings.wave, device)
+        # The arrays of the sea (sea design 6.4): made here, outside a capture, for each engine.
+        # Only the sea graph reads them.
+        self._sea = sea_arrays(dl, self.capacity, device)
         # The arrays of the section drag (design 19.36): none with `tables` None.
         self._drag: StepDrag | None = None
         self._wrench_values = dl.parts * 6
@@ -791,6 +841,9 @@ class DeviceEngine:
         self._captive = captive_arrays(layout, settings, straight_wake_m, dl, device,
                                        cut=self._cut is not None, wave=self._wave is not None)
         self._graph = None
+        # The graph of a step with a sea: captured at the first such step (`_run_graph`). None
+        # before it, and always None with `graph` False.
+        self._sea_graph: Any = None
         self._captive_graphs: tuple[Any, Any, Any, Any] | None = None
         if graph:
             with wp.ScopedCapture(device=device) as capture:
@@ -962,21 +1015,25 @@ class DeviceEngine:
 
     # The step.
 
-    def _launch(self) -> None:
+    def _launch(self, sea: bool = False) -> None:
         """The launches of one march step (module docstring), with the state arrays of the
-        graph."""
+        graph. `sea` True: the launches of a step with a sea (the sea graph); False: the
+        launches of today."""
         dl, form, device, settings = self._step_dl, self._form, self._device, self._settings
         inputs, geometry, patch, wake = self._inputs, self._geometry, self._patch, self._wake
         state, solver, loads = self._resident_arrays, self._solver, self._loads
         image, cut, wave = self._surface, self._cut, self._wave
+        water = self._sea if sea else None
         if cut is not None and self._cut_offset is not None:
             launch_cut(cut, self._out, self._cut_offset, device)
         launch_geometry(dl, inputs, geometry, device)
+        if water is not None:
+            launch_sea_onset(water, dl, inputs, geometry, device)
         if image is not None:
             launch_mirror(dl, geometry, image, device)
         launch_patch(dl, form, geometry, settings.wake_core, patch, device)
         launch_wake(dl, inputs, geometry, patch.lead, state.lead, state.gamma, state.wake, wake,
-                    settings.wake_length_m, settings.wake_core, self._scratch, device)
+                    settings.wake_length_m, settings.wake_core, self._scratch, device, sea=water)
         launch_matrix(dl, geometry, self._matrix, device)
         launch_patch_columns(dl, form, geometry, patch, self._matrix, device)
         if image is not None:
@@ -985,7 +1042,8 @@ class DeviceEngine:
         if cut is not None:
             launch_dry_matrix(cut, self._matrix, device)
         if self._lift is not None:
-            launch_lift_factors(dl, inputs, geometry, self._lift, self._ring_lift, device)
+            launch_lift_factors(dl, inputs, geometry, self._lift, self._ring_lift, device,
+                                sea=water)
         segs = self._segments
         launch_right_side(dl, geometry, self._ring_lift, wake, segs, self._right, self._scratch,
                           device, image=image)
@@ -1016,7 +1074,7 @@ class DeviceEngine:
         if self._drag is not None:
             launch_drag(dl, inputs, solver.x, settings.density_kgm3, loads.tables, self._drag,
                         self._fault, self._out, self._wrench_values + 2 * self._strip_values,
-                        device)
+                        device, sea=water)
         lead = patch.lead
         free = self._free
         if free is not None and settings.free_wake_m is not None:
@@ -1074,7 +1132,7 @@ class DeviceEngine:
 
     def start(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
               gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None, *,
-              pose: Pose | None = None) -> DevicePending:
+              pose: Pose | None = None, sea: SeaStep | None = None) -> DevicePending:
         """The first half of a march step of `state` at the time `state.steps_done * dt_s`:
         `nu` (6,), the joint and flap angles `angles` (a missing angle is 0), the gust `gust`
         with the body origin at `shift_m` (3,) in the water axes (None: at the origin). It writes
@@ -1090,9 +1148,23 @@ class DeviceEngine:
         state with no preconditioner makes it at this pose (plan ruling P8); the state keeps it
         when `finish` gives a step with no fault. With the image the graph holds a step whose
         solve misses the band, except when the preconditioner was made at this pose and these
-        angles (module docstring)."""
+        angles (module docstring).
+
+        `sea`: the sea of the step (module docstring), or None. Its rows in the frame
+        `sea.frame` go into the pinned table of the sea, its plane `sea.plane` into the pose slot
+        of the inputs (for each `free_surface` value), and the step runs the sea graph. The time
+        of the sea is `sea.frame.time_s`. A gust and a sea in one step: `ValueError` (a fault
+        of the code, as `reference.step.step`)."""
         self._no_pending("start")
+        if gust is not None and sea is not None:
+            raise ValueError(
+                "DeviceEngine.start: the step has a gust and a sea; the case refuses them in "
+                "one run (a fault of the code, not of the input)")
         surface = self._surface_values(pose, "DeviceEngine.start")
+        if sea is not None:
+            # The plane of the decay depth of the sea (sea design 5.3), also with "none", where
+            # the slot is zeros with no sea and no kernel of that graph reads it.
+            surface = surface_values(sea.plane)
         time_s = state.steps_done * self._settings.dt_s
         values = np.asarray(nu, dtype=np.float64)
         fault = None
@@ -1116,11 +1188,13 @@ class DeviceEngine:
                                 or _same_place(state.preconditioned_at, pose, angles))
                 if self._wave is not None:
                     wave_low = write_wave_frame(self._wave, pose, values)
+            if sea is not None:
+                write_rows(self._sea, rows(sea.sea, sea.frame))
             self._load(state)
-            self._run_graph()
+            self._run_graph(sea is not None)
             pending = DevicePending(state, time_s, bool(values.reshape(6)[0] > 0.0),
                                     dict(angles), poses, None, wave_low, made, preconditioned_at,
-                                    None if self._cut is None else pose)
+                                    None if self._cut is None else pose, sea is not None)
         self._pending = pending
         return pending
 
@@ -1225,12 +1299,20 @@ class DeviceEngine:
             self._gate.assign(np.array([0 if open_ else 1], dtype=np.int32))
             self._gate_open = open_
 
-    def _run_graph(self) -> None:
-        """Launch the graph of the step (or the same launches one by one with no graph)."""
+    def _run_graph(self, sea: bool = False) -> None:
+        """Launch the graph of the step (or the same launches one by one with no graph). `sea`
+        True: the sea graph, captured here at the first step with a sea (the arrays of the sea
+        are made at build, so the capture makes no array)."""
         if self._graph is None:
-            self._launch()
-        else:
+            self._launch(sea=sea)
+        elif not sea:
             wp.capture_launch(self._graph)
+        else:
+            if self._sea_graph is None:
+                with wp.ScopedCapture(device=self._device) as capture:
+                    self._launch(sea=True)
+                self._sea_graph = capture.graph
+            wp.capture_launch(self._sea_graph)
 
     def _run_again(self, pending: DevicePending) -> tuple[NDArray[np.float32], _PreconditionedAt]:
         """The step `pending` that the graph held (module docstring): make
@@ -1248,7 +1330,7 @@ class DeviceEngine:
         self._solver.preconditioner.assign(made)
         self._preconditioner = made
         self._open_gate(True)
-        self._run_graph()
+        self._run_graph(pending.sea)
         wp.synchronize_device(self._device)
         return made, _preconditioned_at(pose, pending.angles)
 
@@ -1274,9 +1356,11 @@ class DeviceEngine:
 
     def step(self, state: DeviceState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
              gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None, *,
-             pose: Pose | None = None) -> DeviceStepOutput | DeviceStepFault:
-        """One march step: `finish(start(state, nu, angles, gust, shift_m, pose=pose))`."""
-        return self.finish(self.start(state, nu, angles, gust, shift_m, pose=pose))
+             pose: Pose | None = None, sea: SeaStep | None = None
+             ) -> DeviceStepOutput | DeviceStepFault:
+        """One march step:
+        `finish(start(state, nu, angles, gust, shift_m, pose=pose, sea=sea))`."""
+        return self.finish(self.start(state, nu, angles, gust, shift_m, pose=pose, sea=sea))
 
     def _unpack_drag(self, out: NDArray[np.float64]
                      ) -> tuple[StripDrag | None, NDArray[np.float64] | None]:
@@ -1461,8 +1545,8 @@ class DeviceEngine:
 
     def march(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
               gust: Gust | None = None, shift_m: NDArray[np.float64] | None = None, *,
-              state: DeviceState | None = None, poses: Sequence[Pose] | None = None
-              ) -> DeviceMarchOutput:
+              state: DeviceState | None = None, poses: Sequence[Pose] | None = None,
+              seas: Sequence[SeaStep] | None = None) -> DeviceMarchOutput:
         """March the N steps of `nu` (N, 6) and `angles` (N mappings) from `state` (None:
         `new_state()`), with the gust `gust` and the body origin `shift_m` (N, 3) in the water
         axes at each step (None: at the origin). The twin of `reference.march.march`: the health
@@ -1471,11 +1555,12 @@ class DeviceEngine:
         last step done).
 
         `poses`: the pose of each step against calm water (`start`), or None (needed with the
-        image).
+        image). `seas`: the sea of each step (`start`), or None (no sea); the twin of
+        `MarchInput.seas`.
 
         Refused (`InvalidDefinition`, owner `DeviceEngine.march`): `nu` that is not (N, 6),
-        `angles` with a length other than N, `shift_m` that is not (N, 3), `poses` with a length
-        other than N."""
+        `angles` with a length other than N, `shift_m` that is not (N, 3), `poses` or `seas`
+        with a length other than N."""
         site, owner = caller_site(), "DeviceEngine.march"
         values = np.asarray(nu, dtype=np.float64)
         if values.ndim != 2 or values.shape[1] != 6:
@@ -1494,6 +1579,10 @@ class DeviceEngine:
             raise refused(owner, f"poses has {len(poses)} steps and nu has {steps}: give one "
                           "pose for each step", site, field="poses", value=len(poses),
                           steps=steps)
+        if seas is not None and len(seas) != steps:
+            raise refused(owner, f"seas has {len(seas)} steps and nu has {steps}: give one sea "
+                          "step for each step", site, field="seas", value=len(seas),
+                          steps=steps)
         if state is None:
             state = self.new_state()
         times: list[float] = []
@@ -1511,7 +1600,8 @@ class DeviceEngine:
             number = state.steps_done
             out = self.step(state, values[n], angles[n], gust,
                             None if shift is None else shift[n],
-                            pose=None if poses is None else poses[n])
+                            pose=None if poses is None else poses[n],
+                            sea=None if seas is None else seas[n])
             health.extend((number, text) for text in out.health)
             if isinstance(out, DeviceStepFault):
                 break

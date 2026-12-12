@@ -12,6 +12,18 @@ the order of the threads.
 `SeaArrays` also holds the output buffers of the sea velocity at the points of a step (made at
 build): the collocation points, the segment middles, the strip points, the wake corners of the
 state and the start corners of the last step.
+
+The pinned array `host` has the rule of the pinned inputs of a step (`geometry.StepInputs`,
+`step` module docstring): the copy to the device does not wait for the host, so the host must
+not call `write_rows` again before the device has read `host`. One step at a time is pending
+on `DeviceEngine`: `start` writes the rows and launches, `finish` waits for the device, so the
+next `write_rows` comes after the copy.
+
+A step with a sea (`DeviceEngine`, the sea graph) has five sums. `launch_sea_onset`, after
+`geometry.launch_geometry`: the copy of the rows, the sums at the collocation points, at the
+segment middles and at the strip points, and the two adds into the onsets of the geometry.
+`wake.launch_wake` with `sea`: the sums at the wake corners of the state and at the start
+corners of the last step, before the wake moves. A captive case has no sea.
 """
 
 from __future__ import annotations
@@ -24,9 +36,14 @@ import warp as wp
 from numpy.typing import NDArray
 
 from hydrosandbox.sea.frame import ROW_VALUES
-from hydrosandbox.solver.device._sea_kernels import sea_points, sea_points_2d
+from hydrosandbox.solver.device._sea_kernels import (
+    add_sea,
+    sea_points,
+    sea_points_2d,
+    sea_strips,
+)
 from hydrosandbox.solver.device.arrays import DeviceLayout
-from hydrosandbox.solver.device.geometry import SURFACE_VALUES
+from hydrosandbox.solver.device.geometry import SURFACE_VALUES, StepGeometry, StepInputs
 
 SEA_ROWS = 1024
 """The capacity of the table of rows, set at the build (designer; sea design 6.4 says 512: plan
@@ -120,3 +137,37 @@ def launch_sea_points(sea: SeaArrays, surface: wp.array, points: wp.array, out: 
     kernel = sea_points if points.ndim == 1 else sea_points_2d
     wp.launch(kernel, dim=points.shape, device=device, inputs=[sea.packed, surface, points],
               outputs=[out])
+
+
+def launch_sea_onset(sea: SeaArrays, dl: DeviceLayout, inputs: StepInputs,
+                     geometry: StepGeometry, device: Any) -> None:
+    """The sea in the onsets of one step, after `geometry.launch_geometry` (which copies the
+    inputs, so `inputs.surface` holds the plane of the decay depth of the step). `dl`: the
+    layout view of the step (with the cut at the plane, the view with the laid-out strip
+    points).
+
+    1. The copy of the pinned rows `sea.host` to `sea.packed` (the rows of `write_rows`).
+    2. The sum at `geometry.collocation` into `sea.ring` and at `geometry.seg_middle` into
+       `sea.middle`.
+    3. `sea.ring` added to `geometry.onset` and `sea.middle` to `geometry.middle_onset`: the
+       onsets of `reference.step._onset_at` with a sea (`walree1999` section 4.3). Part A of
+       the lift corrections writes `geometry.onset` again: `_lift_kernels.ring_lift_sea` adds
+       `sea.ring` again.
+    4. The sum at the strip points into `sea.strip` (`_sea_kernels.sea_strips`), for the onset
+       of the strips in `_lift_kernels.strip_factors_sea` and `_drag_kernels.strip_drag_sea`.
+
+    Five launches and one copy; no launch size or argument reads a device value."""
+    site = "launch_sea_onset"
+    if sea.ring.shape != geometry.collocation.shape or sea.strip.shape[0] != dl.strips:
+        raise ValueError(f"{site}: sea is not made for this layout (sea_arrays)")
+    wp.copy(sea.packed, sea.host)
+    launch_sea_points(sea, inputs.surface, geometry.collocation, sea.ring, device)
+    launch_sea_points(sea, inputs.surface, geometry.seg_middle, sea.middle, device)
+    wp.launch(add_sea, dim=dl.rings, device=device, inputs=[sea.ring],
+              outputs=[geometry.onset])
+    wp.launch(add_sea, dim=dl.segments, device=device, inputs=[sea.middle],
+              outputs=[geometry.middle_onset])
+    wp.launch(sea_strips, dim=dl.strips, device=device,
+              inputs=[sea.packed, inputs.surface, dl.strip_point, dl.te_ring, dl.ring_group,
+                      inputs.rotation, inputs.position],
+              outputs=[sea.strip])

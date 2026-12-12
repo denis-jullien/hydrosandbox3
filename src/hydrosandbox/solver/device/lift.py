@@ -18,6 +18,10 @@ incidence 0, speed 0: the right side of today, bit for bit) and no launch of thi
    hinge, the values of the strip, and the onset of the ring written again with the flap rate
    times `f_d` along the turned normal (`StepGeometry.onset`: only the right side reads it).
 
+In a step with a sea (`launch_lift_factors` with `sea`) the two launches are the kernels
+`strip_factors_sea` and `ring_lift_sea` of the same source: the onset of the strips and the onset
+of the rings that is written again have the water velocity of the sea (`sea` module).
+
 `RingLiftArrays.clamped` holds the clamp flag of each strip (the Reynolds number outside the axis
 of a table). No step reads it: the health line of the clamp comes from `sim.validity.DragCheck`
 (ruling R1 of the plan: no new line). Each launch size is a count of the build; the launches
@@ -63,10 +67,13 @@ from hydrosandbox.solver.device._lift_kernels import (
     coupling_right,
     coupling_stall,
     ring_lift,
+    ring_lift_sea,
     strip_factors,
+    strip_factors_sea,
 )
 from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
+from hydrosandbox.solver.device.sea import SeaArrays
 from hydrosandbox.solver.lift_tables import COUPLING_RELAXATION, StripLift
 
 
@@ -230,10 +237,15 @@ def no_lift(dl: DeviceLayout, geometry: StepGeometry, device: Any) -> RingLiftAr
 
 
 def launch_lift_factors(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry,
-                        lift_dev: LiftTables, out: RingLiftArrays, device: Any) -> None:
+                        lift_dev: LiftTables, out: RingLiftArrays, device: Any, *,
+                        sea: SeaArrays | None = None) -> None:
     """Part A of one step or captive case (module docstring), from the inputs `inputs` and the
     geometry `geometry` of `geometry.launch_geometry`, with the tables `lift_dev`, into `out`;
-    it writes `geometry.onset` again. Two launches. `ValueError` on a shape that does not fit."""
+    it writes `geometry.onset` again. Two launches. `ValueError` on a shape that does not fit.
+
+    `sea` (a step with a sea, after `sea.launch_sea_onset`): the kernels `strip_factors_sea` and
+    `ring_lift_sea`, which add the sea velocity `sea.strip` to the onset of the strips and
+    `sea.ring` to the onset of the rings that is written again."""
     site = "launch_lift_factors"
     if out.scale.shape[0] != dl.rings or out.strip_scale.shape[0] != dl.strips:
         raise ValueError(f"{site}: out is not made for this layout (ring_lift_arrays)")
@@ -241,9 +253,14 @@ def launch_lift_factors(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeom
         raise ValueError(f"{site}: the tables are not made for this layout (lift_tables)")
     # `strip_factors` and `ring_lift` do not read their sea array
     # (`_lift_kernels._make_strip_factors`): each gets an array of the right type.
+    strips, sea_strip = strip_factors, dl.strip_point
+    rings, sea_ring = ring_lift, geometry.collocation
+    if sea is not None:
+        strips, sea_strip = strip_factors_sea, sea.strip
+        rings, sea_ring = ring_lift_sea, sea.ring
     wp.launch(
-        strip_factors, dim=dl.strips, device=device,
-        inputs=[dl.strip_point, dl.strip_point, dl.te_ring, dl.ring_group, dl.strip_chord_m,
+        strips, dim=dl.strips, device=device,
+        inputs=[dl.strip_point, sea_strip, dl.te_ring, dl.ring_group, dl.strip_chord_m,
                 inputs.rotation, inputs.position, inputs.rotation_rate, inputs.position_rate,
                 inputs.nu, inputs.gust, lift_dev.strip_table, lift_dev.strip_mix, lift_dev.log_re0,
                 lift_dev.dlog_re, lift_dev.n_re, lift_dev.a_v, lift_dev.alpha_0v, lift_dev.tau_v,
@@ -253,8 +270,8 @@ def launch_lift_factors(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeom
                  out.strip_speed_ms, out.clamped],
     )
     wp.launch(
-        ring_lift, dim=dl.rings, device=device,
-        inputs=[geometry.collocation, dl.ring_strip, dl.ring_group, dl.ring_flap, dl.hinge_axis,
+        rings, dim=dl.rings, device=device,
+        inputs=[sea_ring, dl.ring_strip, dl.ring_group, dl.ring_flap, dl.hinge_axis,
                 inputs.rotation, inputs.flap, inputs.flap_rate, inputs.nu, inputs.gust,
                 geometry.collocation, geometry.normals, geometry.normals_kinematic,
                 geometry.flap_arm_m, geometry.point_velocity, out.strip_scale,

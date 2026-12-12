@@ -3,7 +3,8 @@
 # does not accept in an annotation. This rule is off in the kernel files of the device package
 # only; `sea.py` holds the typed launch functions.
 """The Warp kernels of the sea velocity at points (sea design 6.4 and 7): the twin of
-`sea.frame.row_velocity`. fp32.
+`sea.frame.row_velocity`, and the kernels that put it into the onsets of a step with a sea
+(`sea.launch_sea_onset`). fp32.
 
 `packed` (SEA_ROWS * ROW_VALUES + 1,) fp32 holds the harmonic rows of the step in the layout of
 `sea.frame.ROW_VALUES`, then the count of the live rows as its last value (`sea.write_rows`).
@@ -68,3 +69,36 @@ def sea_points_2d(
     `points[i, j]`."""
     i, j = wp.tid()  # pyright: ignore[reportAssignmentType, reportGeneralTypeIssues]
     out[i, j] = sea_velocity(packed, surface, points[i, j])
+
+
+@wp.kernel
+def sea_strips(
+    packed: wp.array(dtype=wp.float32),
+    surface: wp.array(dtype=wp.float32),
+    strip_point: wp.array(dtype=wp.vec3),
+    te_ring: wp.array(dtype=wp.int32),
+    ring_group: wp.array(dtype=wp.int32),
+    rotation: wp.array(dtype=wp.mat33),
+    position: wp.array(dtype=wp.vec3),
+    out: wp.array(dtype=wp.vec3),
+):
+    """One thread for each strip: `out[s]` is the sea velocity at the strip point of the step.
+    The strip point is not in a buffer: it is made here as `_lift_kernels.strip_factors` and
+    `_drag_kernels.strip_drag` make it, `rotation[g] * strip_point[s] + position[g]` with `g`
+    the rigid group of the trailing-edge ring of the strip."""
+    s = wp.tid()
+    g = ring_group[te_ring[s]]
+    point = wp.mul(rotation[g], strip_point[s]) + position[g]
+    out[s] = sea_velocity(packed, surface, point)
+
+
+@wp.kernel
+def add_sea(
+    sea: wp.array(dtype=wp.vec3),
+    onset: wp.array(dtype=wp.vec3),
+):
+    """One thread for each point: `onset[i] + sea[i]` into `onset[i]`, the water velocity of
+    the sea added to an onset where the gust is added (`reference.step._onset_at`: `walree1999`
+    section 4.3; `martin1967` eq. 15, 17a, 52)."""
+    i = wp.tid()
+    onset[i] = onset[i] + sea[i]

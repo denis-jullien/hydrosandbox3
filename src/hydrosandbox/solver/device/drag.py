@@ -18,6 +18,9 @@ and the packed outputs are those with no section drag.
    wrench that is not finite sets the fault flag of the loads (2) when the flag is 0. The
    moments of the strips come last (stage 3, Task 5: the loads of an element read them).
 
+In a step with a sea (`launch_drag` with `sea`) launch 1 is the kernel `strip_drag_sea` of the
+same source: the onset of the strips has the water velocity of the sea (`sea` module).
+
 The fault rule needs the flag of `_step_kernels.find_fault` first: in the step graph
 `launch_drag` comes after `find_fault` (which is after `loads.launch_loads`) and before the
 free wake. In a captive case the flag is the work array of the march step, which a march step
@@ -37,10 +40,11 @@ import numpy as np
 import warp as wp
 from numpy.typing import NDArray
 
-from hydrosandbox.solver.device._drag_kernels import drag_out, strip_drag
+from hydrosandbox.solver.device._drag_kernels import drag_out, strip_drag, strip_drag_sea
 from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
 from hydrosandbox.solver.device.geometry import StepInputs
 from hydrosandbox.solver.device.loads import LoadTables
+from hydrosandbox.solver.device.sea import SeaArrays
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import read_only
 
@@ -134,12 +138,15 @@ def step_drag(dl: DeviceLayout, tables: StripTables, device: Any) -> StepDrag:
 
 def launch_drag(dl: DeviceLayout, inputs: StepInputs, gamma: wp.array, density_kgm3: float,
                 lists: LoadTables, drag: StepDrag, fault: wp.array, out: wp.array, offset: int,
-                device: Any) -> None:
+                device: Any, *, sea: SeaArrays | None = None) -> None:
     """The section drag (module docstring) from the inputs of the step `inputs` and the
     circulation `gamma` (R,), with the density `density_kgm3`, into `drag` and into
     `out[offset: offset + drag_values(dl)]`; the part sums in the order of
     `lists.part_strip`. `fault` (1,): the fault flag (module docstring). Two launches.
-    `ValueError` on a shape that does not fit."""
+    `ValueError` on a shape that does not fit.
+
+    `sea` (a step with a sea, after `sea.launch_sea_onset`): the kernel `strip_drag_sea`, which
+    adds the sea velocity `sea.strip` to the onset of the strips."""
     site = "launch_drag"
     if gamma.shape != (dl.rings,):
         raise ValueError(f"{site}: gamma has the shape {gamma.shape}, not {(dl.rings,)}")
@@ -151,9 +158,12 @@ def launch_drag(dl: DeviceLayout, inputs: StepInputs, gamma: wp.array, density_k
     tables = drag.tables
     # `strip_drag` does not read its sea array (`_drag_kernels._make_strip_drag`): it gets an
     # array of the right type.
+    strips, sea_strip = strip_drag, dl.strip_point
+    if sea is not None:
+        strips, sea_strip = strip_drag_sea, sea.strip
     wp.launch(
-        strip_drag, dim=dl.strips, device=device,
-        inputs=[dl.strip_point, dl.strip_point, dl.te_ring, dl.ring_group, dl.strip_flap,
+        strips, dim=dl.strips, device=device,
+        inputs=[dl.strip_point, sea_strip, dl.te_ring, dl.ring_group, dl.strip_flap,
                 dl.strip_chord_m, dl.strip_width_m, inputs.rotation, inputs.position,
                 inputs.rotation_rate, inputs.position_rate, inputs.nu, inputs.gust, inputs.flap,
                 gamma,
