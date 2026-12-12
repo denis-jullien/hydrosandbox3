@@ -248,7 +248,9 @@ def test_two_marches_in_a_sea_give_the_same_bits(gpu):
 @pytest.mark.gpu
 def test_a_march_with_no_sea_after_a_march_in_a_sea_has_its_bits(gpu):
     # one engine: a march of 5 steps with no sea; a march of 5 steps of "sixteen"; the first
-    # march again: the first and the third are np.array_equal.
+    # march again: the first and the third are np.array_equal. Then the march in the sea again
+    # on the same engine: the state of the first march in the sea does not go into the second,
+    # so the two are np.array_equal.
     engine, seas = _engine("sixteen"), _seas("sixteen")
     calm = [_calm_pose()] * WAKE_STEPS
     first = _march_on(engine, calm, None, WAKE_STEPS)
@@ -256,6 +258,8 @@ def test_a_march_with_no_sea_after_a_march_in_a_sea_has_its_bits(gpu):
     third = _march_on(engine, calm, None, WAKE_STEPS)
     assert len(first.time_s) == WAKE_STEPS == len(sea.time_s)
     assert np.array_equal(first.part_wrench, third.part_wrench)
+    again = _march_on(engine, _planes(seas), seas, WAKE_STEPS)
+    assert np.array_equal(again.part_wrench, sea.part_wrench)
 
 
 # 3. The wake moves with the water.
@@ -391,6 +395,56 @@ def test_a_march_in_a_sea_with_the_tables_is_in_the_run_band(gpu):
     drag_force, drag_moment = _errors(drag, reference.drag.part_wrench)
     print(f"sea twin tables, moving pose: force {force:.2e}, moment {moment:.2e}; drag "
           f"{drag_force:.2e}, {drag_moment:.2e}")
+    for name, value in (("force", force), ("moment", moment), ("drag force", drag_force),
+                        ("drag moment", drag_moment)):
+        assert value <= RUN_BAND, (name, value)
+
+
+# 4a. Part B of the lift corrections (the mode "coupled"), with the tables (the model: the
+# settings of `test_wave_twin._settings(lift="coupled")`).
+
+COUPLED_STEPS = 10
+"""The steps of the march with part B (designer: few steps, so that the test stays below 10 s
+with a cold store)."""
+
+
+def _coupled_settings() -> FlowSettings:
+    """`_tables_settings()` with the lift record of the mode `"coupled"`, 2 passes (the default
+    of `Solve.lift_passes`), as `test_wave_twin._settings(lift="coupled")`."""
+    settings = _tables_settings()
+    assert settings.lift is not None
+    return dataclasses.replace(settings,
+                               lift=dataclasses.replace(settings.lift, mode="coupled", passes=2))
+
+
+@stored
+def _reference_coupled_march() -> MarchOutput:
+    """The reference march of "sixteen" (the wave planes as the poses) with part B,
+    `COUPLED_STEPS` steps."""
+    seas = _seas("sixteen")[:COUPLED_STEPS]
+    return march(_lay(), MarchInput(np.tile(_nu(), (COUPLED_STEPS, 1)),
+                                    ({},) * COUPLED_STEPS, None, poses=tuple(_planes(seas)),
+                                    seas=seas), _coupled_settings())
+
+
+@pytest.mark.gpu
+def test_a_march_in_a_sea_with_part_b_is_in_the_run_band(gpu):
+    # The march "sixteen" with the section tables and the lift record "coupled" on the device
+    # against the reference: RUN_BAND on the part wrenches and on the part wrenches of the
+    # drag, as the march with the tables.
+    _, mesh, lay, _ = craft("minipoc")
+    seas = _seas("sixteen")
+    reference = _reference_coupled_march()
+    engine = DeviceEngine(lay, _coupled_settings(), mesh.solve.speed_range_ms[0],
+                          mesh.solve.reference_speed_ms, runtime.start(None),
+                          straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
+    device = _march_on(engine, _planes(seas), seas, COUPLED_STEPS)
+    assert len(device.time_s) == COUPLED_STEPS == len(reference.time_s)
+    assert device.drag is not None and reference.drag is not None
+    force, moment = _errors(device.part_wrench, reference.part_wrench)
+    drag_force, drag_moment = _errors(device.drag.part_wrench, reference.drag.part_wrench)
+    print(f"sea twin part B: force {force:.2e}, moment {moment:.2e}; drag {drag_force:.2e}, "
+          f"{drag_moment:.2e}")
     for name, value in (("force", force), ("moment", moment), ("drag force", drag_force),
                         ("drag moment", drag_moment)):
         assert value <= RUN_BAND, (name, value)
