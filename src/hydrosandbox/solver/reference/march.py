@@ -43,9 +43,11 @@ class MarchInput:
     - `angles` (N,): the joint and flap angles (rad) at each step; a missing angle is 0.
     - `gust`: `gust(points_body (P, 3), time_s) -> (P, 3)`, the velocity of the water in body
       axes, or None.
-    - `poses` (N,): the pose against calm water at the start of each step
-      (`solver.surface.Pose`, `step.StepInput.pose`), or None. Needed when
-      `FlowSettings.free_surface` is not `"none"`; not read with `"none"`.
+    - `poses` (N,): the pose of the plane at the start of each step (`solver.surface.Pose`,
+      `step.StepInput.pose`), or None. Needed when `FlowSettings.free_surface` is not
+      `"none"`. With no sea it is the pose against calm water, and with `"none"` it is not
+      read. With a sea a pose that is given must be the plane of the sea step of its step, for
+      each `free_surface` value (also `"none"`; else `step.step` raises `ValueError`).
     - `seas` (N,): the sea of each step (`sea_step.SeaStep`, `step.StepInput.sea`), or None.
       Not with a gust.
     """

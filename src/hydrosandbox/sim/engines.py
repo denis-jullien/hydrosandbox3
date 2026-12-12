@@ -333,10 +333,11 @@ class ReferenceEngine:
                    seas: Sequence[SeaStep] | None = None) -> EngineRun:
         """The march of the steps of `nu` (N, 6) and `angles` (N mappings), with the gust `gust`
         and the body origin `shift` (N, 3) in the water axes at each step (None with no gust),
-        and the pose against calm water at the start of each step `poses` (N; needed with
-        `free_surface` not `"none"`, not read with `"none"`), and the sea of each step `seas`
-        (N, `MarchInput.seas`; None: no sea). With a sea and a free surface each pose is the
-        plane of its sea step (`SeaStep.plane`).
+        and the pose of the plane at the start of each step `poses` (N; needed with
+        `free_surface` not `"none"`), and the sea of each step `seas` (N, `MarchInput.seas`;
+        None: no sea). With no sea a pose is the pose against calm water, and with `"none"` it
+        is not read. With a sea a pose that is given must be the plane of its sea step
+        (`SeaStep.plane`), for each `free_surface` value (also `"none"`; else `ValueError`).
 
         Plan ruling P7: with `"wave"` the march starts from a flow state whose circulation is
         that of the steady solve (`captive`) at the first body velocities, angles and pose (the
@@ -528,10 +529,13 @@ class WarpEngine:
                    gust: SineGust | None, shift: NDArray[np.float64] | None, *,
                    poses: Sequence[Pose] | None = None,
                    seas: Sequence[SeaStep] | None = None) -> EngineRun:
-        """The march on the device from a new state (`DeviceEngine.march`), with the pose
-        against calm water at the start of each step `poses` (N; needed with a free surface,
-        not read with `"none"`) and the sea of each step `seas` (N; None: no sea; at most
-        `SEA_ROW_LIMIT` components, `DeviceEngine.start` gives `ValueError` above it). Each step
+        """The march on the device from a new state (`DeviceEngine.march`), with the pose of
+        the plane at the start of each step `poses` (N; needed with a free surface) and the sea
+        of each step `seas` (N; None: no sea; at most `SEA_ROW_LIMIT` components,
+        `DeviceEngine.start` gives `ValueError` above it). With no sea a pose is the pose
+        against calm water, and with `"none"` it is not read. With a sea a pose that is given
+        must be the plane of its sea step (`SeaStep.plane`), for each `free_surface` value
+        (also `"none"`; else `ValueError`). Each step
         reads its output, a device synchronisation, so the mean time of a step is the time of
         the march over its steps.
 
