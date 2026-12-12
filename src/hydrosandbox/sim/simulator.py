@@ -164,7 +164,7 @@ from hydrosandbox.solver.reference.waves import (
     wave_sources,
     wave_velocity,
 )
-from hydrosandbox.solver.sea_step import SeaStep, fit_points, sea_steps
+from hydrosandbox.solver.sea_step import SeaStep, fit_points, fit_strips, sea_steps
 from hydrosandbox.solver.surface import Pose, depth, pose_from, pose_of
 from hydrosandbox.solver.table_jobs import kept_solve
 from hydrosandbox.store import Store
@@ -227,7 +227,12 @@ outside the model (stage 8). The line counts fit points on the host, the same fo
 engines (ruling B9, designer: the cost of the host check); with 48 fit points a strip between
 two of them is not counted. Only with a free surface (`free_surface` not `"none"`; sea design
 6.3: no health line of the surface with `"none"`): with `"none"` no plane keeps a point in the
-water, so the march has no such line."""
+water, so the march has no such line. Only the fit points of the lifting parts that are not a
+strut count (designer, as ruling B9; the rule of `reference.cut` for `FOIL_CUTS_SURFACE` and
+`SHALLOW_PART`, `Layout.strut_parts`): a strut that cuts the surface always has a strip near
+the waterline between the local sea and the plane, which is not the foil submergence of the
+source. Cost if wrong: a strut strip between the sea and the plane gives no line (the miss of
+the plane at the fit points is still in `SeaRecord.plane_miss_m`)."""
 
 VERTICAL_BAND = 1e-9
 """The largest vertical velocity in the earth frame `|w_e|` of a public captive case with a free
@@ -326,12 +331,15 @@ def sea_record(seas: Sequence[SeaStep]) -> SeaRecord:
     )
 
 
-def points_above_sea(seas: Sequence[SeaStep], points_body: NDArray[np.float64]
-                     ) -> tuple[str, ...]:
+def points_above_sea(seas: Sequence[SeaStep], points_body: NDArray[np.float64],
+                     foil: NDArray[np.bool_]) -> tuple[str, ...]:
     """The lines `POINT_ABOVE_SEA` of a march in a sea from the sea step of each step that the
-    march made and the fit points (P, 3) in body axes.
+    march made, the fit points (P, 3) in body axes and `foil` (P,): True for a fit point of a
+    lifting part that is not a strut (`foil_fit_points`).
 
-    A fit point of a step counts when it is above the local sea height (`z_ned +
+    Only a fit point with `foil` True counts (designer, `POINT_ABOVE_SEA`: a strut strip near
+    the waterline is not the foil submergence of the source). It counts when it is above the
+    local sea height (`z_ned +
     fit.height_m < 0`, with `z_ned` the NED z of the point at the frame of the step and
     `fit.height_m` the sea height at the fit points, positive up) and below the plane of the
     step (`depth(plane, point) > 0`). The steps with a count above 0 give one line for each run
@@ -343,7 +351,7 @@ def points_above_sea(seas: Sequence[SeaStep], points_body: NDArray[np.float64]
         z_ned = step.frame.position_ned[2] + points_body @ step.frame.rotation[2]
         above = z_ned + _fit_of(step).height_m < 0.0
         below = depth(step.plane, points_body) > 0.0
-        counts.append(int(np.count_nonzero(above & below)))
+        counts.append(int(np.count_nonzero(above & below & foil)))
     lines: list[str] = []
     first, largest = -1, 0
     for number, count in enumerate([*counts, 0]):
@@ -357,6 +365,13 @@ def points_above_sea(seas: Sequence[SeaStep], points_body: NDArray[np.float64]
             lines.append(POINT_ABOVE_SEA.format(steps=said, count=largest))
             first = -1
     return tuple(lines)
+
+
+def foil_fit_points(lay: Layout) -> NDArray[np.bool_]:
+    """True for each fit point (`sea_step.fit_points`, in its order) of a lifting part that is
+    not a strut (`Layout.strut_parts`, the rule of `reference.cut` for its two foil lines)."""
+    struts = np.asarray(lay.strut_parts, dtype=bool)
+    return ~struts[lay.strip_part[fit_strips(lay)]]
 
 
 def case_pose(solve: Solve, case: Captive, nu: NDArray[np.float64]
@@ -1007,6 +1022,8 @@ class Simulator:
         self._chord_check = ChordCheck(lay)
         # The fit points of the plane of a sea and their weights (`sea_step.fit_points`).
         self._fit_points = fit_points(lay)
+        # The fit points that `POINT_ABOVE_SEA` counts: those of the parts that are not a strut.
+        self._foil_fit = foil_fit_points(lay)
         # The travel of each joint and flap bounds its angle (the command map holds the travel).
         travels = {
             thing.angle: travel
@@ -1555,7 +1572,7 @@ class Simulator:
             # `POINT_ABOVE_SEA` only with a free surface (sea design 6.3: with "none" no
             # health line of the surface; no plane keeps a point in the water).
             above = (() if self._solve.free_surface == "none"
-                     else points_above_sea(seas[:done], self._fit_points[0]))
+                     else points_above_sea(seas[:done], self._fit_points[0], self._foil_fit))
             sea_lines = (tuple("sea: " + line for line in case.sea.describe().lines)
                          + (SEA_HOST_LOADS,) + above)
             record = sea_record(seas[:done])

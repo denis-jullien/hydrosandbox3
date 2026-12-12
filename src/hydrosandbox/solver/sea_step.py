@@ -56,14 +56,24 @@ def fit_points(layout: Layout) -> tuple[NDArray[np.float64], NDArray[np.float64]
     The rule is of the designer (spec 11, "left to the builder"): the strip points of the
     lifting parts at the rest geometry (`layout.strip_point`: all joint and flap angles 0),
     each with the strip area `strip_chord_m * strip_width_m` as its weight. With more than
-    `FIT_POINTS` strips, the strips `round(linspace(0, S - 1, FIT_POINTS))`, each one time."""
+    `FIT_POINTS` strips, the strips `round(linspace(0, S - 1, FIT_POINTS))`, each one time
+    (`fit_strips`)."""
     points = layout.strip_point
     weights = layout.strip_chord_m * layout.strip_width_m
-    count = len(points)
-    if count <= FIT_POINTS:
+    if len(points) <= FIT_POINTS:
         return points, weights
-    keep = np.unique(np.round(np.linspace(0, count - 1, FIT_POINTS)).astype(int))
+    keep = fit_strips(layout)
     return points[keep], weights[keep]
+
+
+def fit_strips(layout: Layout) -> NDArray[np.int64]:
+    """The strip index of each fit point of `fit_points` (P,), in the same order: each strip
+    with `FIT_POINTS` strips or fewer, else the strips `round(linspace(0, S - 1, FIT_POINTS))`,
+    each one time."""
+    count = len(layout.strip_point)
+    if count <= FIT_POINTS:
+        return np.arange(count, dtype=np.int64)
+    return np.unique(np.round(np.linspace(0, count - 1, FIT_POINTS)).astype(np.int64))
 
 
 def sea_steps(

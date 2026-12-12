@@ -15,7 +15,13 @@ from oracle import stored
 
 import hydrosandbox as hs
 from hydrosandbox.case.result import result_arrays, result_from
-from hydrosandbox.sim.simulator import POSE_NO_EFFECT, SEA_HOST_LOADS, march_frames, march_poses
+from hydrosandbox.sim.simulator import (
+    POSE_NO_EFFECT,
+    SEA_HOST_LOADS,
+    foil_fit_points,
+    march_frames,
+    march_poses,
+)
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.sea_step import fit_points
 
@@ -177,17 +183,27 @@ ABOVE_WORD = "fit points are above the local sea height"
 """A word of the line `POINT_ABOVE_SEA`."""
 
 
-def _shallow_marches(free_surface: str) -> tuple[hs.Result, hs.Result]:
+def _top_m(foil: bool) -> float:
+    """The body z of the highest fit point of the reference boat: of a lifting part that is not
+    a strut (`foil` True), or of any lifting part."""
+    vessel, mesh, _ = _boat()          # the craft and the mesh that `_sim` builds
+    lay = layout(vessel, mesh)
+    points = fit_points(lay)[0]
+    if foil:
+        points = points[foil_fit_points(lay)]
+    return float(np.min(points[:, 2]))
+
+
+def _shallow_marches(free_surface: str, foil: bool = True) -> tuple[hs.Result, hs.Result]:
     """Two marches of 200 steps on the Warp engine with `sea_surface` "calm" and the highest fit
-    point 0.05 m below calm water: in a high regular head sea and in a low one."""
+    point (`_top_m(foil)`) 0.05 m below calm water: in a high regular head sea and in a low
+    one."""
     # sea_surface "calm": the plane stays at calm water, so in a trough a point just below calm
     # water is above the local sea. 200 steps are 1 s: one encounter period of this head sea at
     # 6 m/s is 0.985 s, so the craft goes through a trough (0.3 m below calm water). The Warp
     # engine: the line is made on the host, and 200 reference steps are too slow for the
     # default tier.
-    vessel, mesh, _ = _boat()          # the craft and the mesh that `_sim` builds
-    top = float(np.min(fit_points(layout(vessel, mesh))[0][:, 2]))
-    shallow = {FL.height: top - 0.05}
+    shallow = {FL.height: _top_m(foil) - 0.05}
     high = hs.Sea.regular(height_m=0.6, period_s=2.5, from_deg=0.0)
     low = hs.Sea.regular(height_m=0.02, period_s=2.5, from_deg=0.0)
     sim = _sim("warp", free_surface, "calm")
@@ -197,13 +213,26 @@ def _shallow_marches(free_surface: str) -> tuple[hs.Result, hs.Result]:
 
 @pytest.mark.gpu
 def test_a_point_above_the_local_sea_and_below_the_plane_gives_the_line(gpu):
-    # With a free surface (the image): the plane keeps the point in the water (R34).
+    # With a free surface (the image): the plane keeps the point in the water (R34). The point
+    # is a foil point (R37: the line counts no strut point).
     high, low = _shallow_marches("image")
     for result in (high, low):
         assert result.time_s is not None and len(result.time_s) == 200
     lines = [line for line in high.health if ABOVE_WORD in line]
     assert len(lines) >= 1 and lines[0].startswith("step")
     assert not [line for line in low.health if ABOVE_WORD in line]
+
+
+@pytest.mark.gpu
+def test_a_strut_point_above_the_local_sea_gives_no_line(gpu):
+    # R37: the highest fit point is a strut strip (the top of the front strut). It is 0.05 m
+    # below calm water; the highest foil point is then more than 0.35 m below calm water, below
+    # the trough of the high sea (0.3 m), so only strut strips are between the sea and the
+    # plane: no line.
+    assert _top_m(foil=True) - _top_m(foil=False) > 0.3
+    high, _ = _shallow_marches("image", foil=False)
+    assert high.time_s is not None and len(high.time_s) == 200
+    assert not [line for line in high.health if ABOVE_WORD in line]
 
 
 @pytest.mark.gpu
