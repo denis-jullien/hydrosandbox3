@@ -153,6 +153,7 @@ def test_each_field_of_the_solve_moves_an_id_of_the_solve() -> None:
         "free_surface": base.with_(free_surface="image"),
         "wave_table": base.with_(wave_table="wave-table.npz"),
         "wave_min_speed_ms": base.with_(wave_min_speed_ms=3.0),
+        "sea_surface": base.with_(sea_surface="calm"),
         "tables": base.with_(tables=None),
         "transition": base.with_(transition="free"),
         "viscosity_m2s": base.with_(viscosity_m2s=1.0e-6),
