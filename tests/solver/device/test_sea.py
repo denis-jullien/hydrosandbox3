@@ -27,7 +27,6 @@ from hydrosandbox.solver.device.geometry import (
 from hydrosandbox.solver.device.sea import (
     SEA_ROWS,
     SeaArrays,
-    launch_sea_points,
     launch_sea_step,
     sea_arrays,
     write_rows,
@@ -36,6 +35,7 @@ from hydrosandbox.solver.device.wake import wake_buffer
 from hydrosandbox.solver.surface import Pose
 
 from .cases import craft
+from .sea_points import launch_sea_points
 
 SEA = hs.Sea.of(hs.WindSea(0.2, 2.5, from_deg=60.0), hs.Swell(0.1, 4.0, from_deg=110.0), seed=1)
 FAR = SeaFrame(np.array([3912.37, -55.1, 0.25]), rotation(quaternion(0.1, -0.05, 2.0)), 1000.0)

@@ -23,8 +23,7 @@ A step with a sea (`DeviceEngine`, the sea graph) has the sum at five point sets
 `launch_sea_step`, after `geometry.launch_geometry`: the copy of the rows; the sums at the
 collocation points, at the segment middles, at the strip points, at the wake corners of the
 state and at the start corners of the last step (the wake is not yet moved there); and the two
-adds into the onsets of the geometry. A captive case has no sea. `launch_sea_points` is the sum
-at one array of points (the kernel tests of the sum use it; no step launches it).
+adds into the onsets of the geometry. A captive case has no sea.
 """
 
 from __future__ import annotations
@@ -37,7 +36,7 @@ import warp as wp
 from numpy.typing import NDArray
 
 from hydrosandbox.sea.frame import ROW_VALUES
-from hydrosandbox.solver.device._sea_kernels import sea_points, sea_points_2d, sea_step
+from hydrosandbox.solver.device._sea_kernels import sea_step
 from hydrosandbox.solver.device.arrays import DeviceLayout
 from hydrosandbox.solver.device.geometry import SURFACE_VALUES, StepGeometry, StepInputs
 from hydrosandbox.solver.sea_step import SEA_ROWS
@@ -113,29 +112,6 @@ def write_rows(sea: SeaArrays, table: NDArray[np.float64] | None) -> None:
     sea.values[-1] = count
 
 
-def launch_sea_points(sea: SeaArrays, surface: wp.array, points: wp.array, out: wp.array,
-                      device: Any) -> None:
-    """One launch: `out[i]` is the sea velocity at `points[i]` in body axes, from the rows of
-    `sea.packed` and the pose `surface` (4,) fp32. `points` and `out` are 1-D or 2-D arrays of
-    vec3 with the same shape."""
-    if surface.shape != (SURFACE_VALUES,):
-        raise ValueError(f"launch_sea_points: surface has the shape {surface.shape}, not "
-                         f"({SURFACE_VALUES},)")
-    if sea.packed.shape != (_PACKED,):
-        raise ValueError(f"launch_sea_points: packed has the shape {sea.packed.shape}, not "
-                         f"({_PACKED},)")
-    if points.dtype != wp.vec3 or out.dtype != wp.vec3:
-        raise ValueError("launch_sea_points: points and out must be arrays of vec3")
-    if out.shape != points.shape:
-        raise ValueError(f"launch_sea_points: out has the shape {out.shape}, not "
-                         f"{points.shape}")
-    if points.ndim not in (1, 2):
-        raise ValueError(f"launch_sea_points: points has {points.ndim} axes, not 1 or 2")
-    kernel = sea_points if points.ndim == 1 else sea_points_2d
-    wp.launch(kernel, dim=points.shape, device=device, inputs=[sea.packed, surface, points],
-              outputs=[out])
-
-
 def launch_sea_step(sea: SeaArrays, dl: DeviceLayout, inputs: StepInputs,
                     geometry: StepGeometry, state_wake: WakeBuffer, last_lead: wp.array,
                     device: Any) -> None:
@@ -166,7 +142,14 @@ def launch_sea_step(sea: SeaArrays, dl: DeviceLayout, inputs: StepInputs,
     takes 0.23 ms.
 
     The launch size comes from the shapes of the arrays (set at build); no launch argument
-    reads a device value. The kernel reads the count of the rows and of the live wake rows."""
+    reads a device value. The kernel reads the count of the rows and of the live wake rows.
+
+    The shapes that are not checked below come from one source at the build
+    (`step.DeviceEngine`): `dl.te_ring` (S,) and `dl.ring_group` (R,) are arrays of one
+    `Layout` (`arrays.device_layout`, with S `len(layout.te_ring)`); `inputs.rotation` and
+    `inputs.position` (G,) are made by `geometry.step_inputs` with `dl.groups`; the corner rows
+    of `state_wake` and of `sea.corner` are `capacity * S` (`wake.wake_buffer`, `sea_arrays`),
+    and the check below makes the two the same. `wake.launch_wake` runs after this launch."""
     site = "launch_sea_step"
     if inputs.surface.shape != (SURFACE_VALUES,):
         raise ValueError(f"{site}: surface has the shape {inputs.surface.shape}, not "
