@@ -163,8 +163,8 @@ The texts of the health lines of the P2 runs (each one time):
 
 The same foil with `free_surface="none"`, the body origin 2 chords below calm
 water, a regular beam sea (heading 90 degrees) of amplitude 0.5
-chord, Fn_c 3.66, on the reference engine. The period: the wave of
-k_e 0.1392 at Fn_c 3.66 of the data file (omega 2.8599 rad/s), the longest wave of that Froude number. Two runs:
+chord, Fn_c 3.66, on the reference engine. The period: the sea of
+k_e 0.1392 at Fn_c 3.66 of the data file (omega 2.8599 rad/s), the longest sea of that Froude number. Two runs:
 the sea moves the wake (`FlowSettings.sea_moves_wake` True, the default) or not
 (False; the setting goes to the engine through a private seam of the script). A beam
 sea has no change of frequency: the fit is at omega, on the last of 3 periods.
@@ -189,7 +189,7 @@ Run: commit 885df2f, 2026-12-12 14:18, 1352 steps for each run, 259 ms a step, 7
 - The report of Wilson (1983) is not in the corpus. The points are read from the
   figures of `walree1999`; the mean incidence, the chord and the speed of the tests
   are not stated there. The phase reference of the figure (the point of the foil
-  where the wave is taken, the sense of a positive Z) is not stated: the phase here is
+  where the sea height is taken, the sense of a positive Z) is not stated: the phase here is
   against the sea height at the body origin, the lift positive up, with no band and no
   claim of agreement.
 - A miss cannot be given to the sea alone: the march, the image, the steady wave part

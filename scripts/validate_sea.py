@@ -103,9 +103,9 @@ P3_DEPTH_C = 2.0
 P3_AMPLITUDE_C = 0.5
 P3_HEADING_DEG = 90.0
 P3_K_E_INDEX = 0
-"""The period of P3: the wave of the first k_e of Fn_c 3.66 in the data file, the longest wave
+"""The period of P3: the sea of the first k_e of Fn_c 3.66 in the data file, the longest sea
 of that Froude number (designer: the brief says one period of the data file; the longest is
-nearest to the long wave of `walree1999` Table 5.6)."""
+nearest to the long sea of `walree1999` Table 5.6)."""
 P3_SOURCE_CHANGE = 0.0003
 """`walree1999` Table 5.6: 0.03 %."""
 SEAM_STEPS = 40
@@ -127,10 +127,10 @@ def _speed(froude: float) -> float:
     return froude * math.sqrt(G_MS2 * CHORD_M)
 
 
-def _wave_frequency(k_e: float, speed: float) -> tuple[float, float]:
-    """The encounter frequency `omega_e = 2 k_e U / c` and the wave frequency `omega` (rad/s) of
-    a head sea: the positive root of `omega (1 + omega U / g) = omega_e` (`walree1999`
-    eq. 5.10)."""
+def _sea_frequency(k_e: float, speed: float) -> tuple[float, float]:
+    """The encounter frequency `omega_e = 2 k_e U / c` and the frequency of the sea `omega`
+    (rad/s) of a head sea: the positive root of `omega (1 + omega U / g) = omega_e`
+    (`walree1999` eq. 5.10)."""
     omega_e = 2.0 * k_e * speed / CHORD_M
     a = speed / G_MS2
     omega = (-1.0 + math.sqrt(1.0 + 4.0 * a * omega_e)) / (2.0 * a)
@@ -194,7 +194,7 @@ def _check_phase_sign() -> None:
     height = np.cos(2.0 * math.pi * t)
     force = np.cos(2.0 * math.pi * t + math.radians(30.0))
     found = _phase_deg(harmonic(t, force, 1.0), harmonic(t, height, 1.0))
-    if abs(found - 30.0) > 1e-9:
+    if abs(found - 30.0) > 1e-9:  # designer: a guard of the round-off of the fit, not a band
         raise ValueError(f"phase sign check: {found} deg, not +30")
 
 
@@ -221,6 +221,8 @@ def _amplitudes(result: Any, frequency_hz: float, amplitude_m: float) -> dict[st
     time_s = result.time_s
     wrench = result.total_wrench_body
     height = harmonic(time_s, result.sea.height_m, frequency_hz)
+    # designer: a guard of the round-off of the fit (a wrong frequency or heading is far above
+    # 1e-6), not a band.
     if abs(abs(height) / amplitude_m - 1.0) > 1e-6:
         raise ValueError(f"the sea height at the body origin has the amplitude {abs(height)} m "
                          f"at {frequency_hz} Hz, not {amplitude_m} m")
@@ -238,7 +240,7 @@ def _p2_point(sim: Any, froude: float, k_e: float) -> dict[str, Any]:
     Fig. 5.33 (`C_A / (2 zeta_a / c)`, `C = F / (0.5 rho U^2 S)`), the lift phase against the
     sea height at the body origin, the health."""
     speed = _speed(froude)
-    omega_e, omega = _wave_frequency(k_e, speed)
+    omega_e, omega = _sea_frequency(k_e, speed)
     data = _data()
     amplitude_m = data["wave_amplitude_over_chord"] * CHORD_M
     sea = hs.Sea.regular(height_m=2.0 * amplitude_m, period_s=2.0 * math.pi / omega,
@@ -272,8 +274,8 @@ def p2_walree(store: Path, probe: tuple[float, int] | None = None) -> dict[str, 
         k_es = data["k_e"][key]
         indexes = [probe[1]] if probe else list(range(len(k_es)))
         rows = [{"chord_froude": froude, "k_e": k_es[i], "speed_ms": _speed(froude),
-                 "omega_e_rads": _wave_frequency(k_es[i], _speed(froude))[0],
-                 "omega_rads": _wave_frequency(k_es[i], _speed(froude))[1],
+                 "omega_e_rads": _sea_frequency(k_es[i], _speed(froude))[0],
+                 "omega_rads": _sea_frequency(k_es[i], _speed(froude))[1],
                  "measured_lift": data["lift_amplitude"][key][i],
                  "measured_drag": data["drag_amplitude"][key][i],
                  "measured_phase_deg": data["lift_phase_deg"][key][i], "runs": {}}
@@ -335,7 +337,7 @@ def _p3_case() -> tuple[float, Any, float, float]:
     """The speed, the beam sea, its frequency (Hz) and its amplitude (m) of P3."""
     speed = _speed(P3_FROUDE)
     k_e = _data()["k_e"][f"{P3_FROUDE:g}"][P3_K_E_INDEX]
-    _, omega = _wave_frequency(k_e, speed)
+    _, omega = _sea_frequency(k_e, speed)
     amplitude_m = P3_AMPLITUDE_C * CHORD_M
     sea = hs.Sea.regular(height_m=2.0 * amplitude_m, period_s=2.0 * math.pi / omega,
                          from_deg=0.0)
@@ -364,7 +366,8 @@ def _check_seam(store: Path) -> dict[str, Any]:
 
 def p3_wake(store: Path) -> dict[str, Any]:
     """P3: two runs on the reference engine, the sea moves the wake or not; the relative change
-    of the lift and drag amplitudes at the wave frequency (a beam sea: no change of frequency)."""
+    of the lift and drag amplitudes at the frequency of the sea (a beam sea: no change of
+    frequency)."""
     seam = _check_seam(store)
     speed, sea, frequency, amplitude_m = _p3_case()
     runs: dict[str, Any] = {}
@@ -519,9 +522,9 @@ def _p3_section(p3: dict[str, Any]) -> list[str]:
         "## P3: the sea moves the wake or not", "",
         "The same foil with `free_surface=\"none\"`, the body origin 2 chords below calm",
         f"water, a regular beam sea (heading {p3['heading_deg']:g} degrees) of amplitude 0.5",
-        f"chord, Fn_c {p3['chord_froude']:g}, on the reference engine. The period: the wave of",
+        f"chord, Fn_c {p3['chord_froude']:g}, on the reference engine. The period: the sea of",
         (f"k_e {p3['k_e_of_the_period']:g} at Fn_c 3.66 of the data file (omega "
-        f"{p3['omega_rads']:.4f} rad/s), the longest wave of that Froude number. Two runs:"),
+        f"{p3['omega_rads']:.4f} rad/s), the longest sea of that Froude number. Two runs:"),
         "the sea moves the wake (`FlowSettings.sea_moves_wake` True, the default) or not",
         "(False; the setting goes to the engine through a private seam of the script). A beam",
         "sea has no change of frequency: the fit is at omega, on the last of 3 periods.",
@@ -546,7 +549,7 @@ def _limits(record: dict[str, Any]) -> list[str]:
         "- The report of Wilson (1983) is not in the corpus. The points are read from the",
         "  figures of `walree1999`; the mean incidence, the chord and the speed of the tests",
         "  are not stated there. The phase reference of the figure (the point of the foil",
-        "  where the wave is taken, the sense of a positive Z) is not stated: the phase here is",
+        "  where the sea height is taken, the sense of a positive Z) is not stated: the phase here is",
         "  against the sea height at the body origin, the lift positive up, with no band and no",
         "  claim of agreement.",
         "- A miss cannot be given to the sea alone: the march, the image, the steady wave part",

@@ -12,7 +12,10 @@ at the chord Froude number 3.66, for the run with the default surfaces (`sea_sur
 import json
 import math
 
+import pytest
+
 from scripts.validate_sea import (
+    DATA_FILE,
     P2_BAND,
     P2_BANDED_FROUDE,
     P2_DEFAULT_RUN,
@@ -63,6 +66,28 @@ def test_p2_has_the_four_runs_at_each_measured_point():
             assert set(row["runs"]) == set(P2_RUNS)
             for run in row["runs"].values():
                 assert _finite(run["lift"], run["drag"], run["phase_deg"], run["lift_error"])
+
+
+def test_p2_record_agrees_with_the_data_file_and_the_constants():
+    # The derived values of the record, computed again from the record: the measured values are
+    # those of the data file, `lift_error` and `drag_error` are `value / measured - 1` (the
+    # record keeps 12 digits: abs 1e-9, designer), and the banded Froude number and run are the
+    # constants of the script.
+    p2 = _record()["p2"]
+    assert p2["banded_froude"] == P2_BANDED_FROUDE
+    assert p2["banded_run"] == P2_DEFAULT_RUN
+    data = json.loads(DATA_FILE.read_text())
+    for row in p2["points"]:
+        key = f"{row['chord_froude']:g}"
+        i = data["k_e"][key].index(row["k_e"])
+        assert row["measured_lift"] == data["lift_amplitude"][key][i]
+        assert row["measured_drag"] == data["drag_amplitude"][key][i]
+        assert row["measured_phase_deg"] == data["lift_phase_deg"][key][i]
+        for run in row["runs"].values():
+            assert run["lift_error"] == pytest.approx(
+                run["lift"] / row["measured_lift"] - 1.0, abs=1e-9)
+            assert run["drag_error"] == pytest.approx(
+                run["drag"] / row["measured_drag"] - 1.0, abs=1e-9)
 
 
 def test_p2_exit_band():
