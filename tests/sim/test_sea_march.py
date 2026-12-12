@@ -262,12 +262,14 @@ def test_the_three_kinds_of_sea_line_are_in_their_order(gpu):
     # prefix "sea: ", then `SEA_HOST_LOADS`, then the lines `POINT_ABOVE_SEA` in the order of
     # their steps, as one block. The steep sea, the image and `sea_surface` "calm", the highest
     # foil point 0.05 m below calm water, 200 steps on the Warp engine (as `_shallow_marches`).
+    # Measured: two runs of steps above the sea (steps 0 to 40 and 164 to 199), so the order of
+    # the steps is tested.
     shallow = {FL.height: _top_m(foil=True) - 0.05}
     result = _sim("warp", "image", "calm").prescribed(_case(steps=200, sea=STEEP, pose=shallow))
     assert result.time_s is not None and len(result.time_s) == 200
     limits = ["sea: " + line for line in STEEP.describe().lines]
     above = [line for line in result.health if ABOVE_WORD in line]
-    assert limits and above                           # the test needs each kind
+    assert limits and len(above) >= 2                 # each kind; two lines for the order
     assert _in_order(result.health, [*limits, SEA_HOST_LOADS, *above])
     firsts = [int(found.group(1)) for line in above
               if (found := re.match(r"steps? (\d+)", line)) is not None]

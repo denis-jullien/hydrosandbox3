@@ -39,6 +39,7 @@ import cmath
 import dataclasses
 import functools
 import math
+import re
 import time
 
 import numpy as np
@@ -198,7 +199,14 @@ def test_p1_a_long_head_sea_is_a_heave(k_e, engine, request):
     assert abs(ratio - 1.0) <= AMPLITUDE_BAND
     assert abs(phase_deg) <= PHASE_BAND_DEG
     # The P1 table of the page (`scripts/validate_sea.py`, typed) has these values to the
-    # digits that it prints.
+    # digits that it prints: each value is within half of its last printed digit, plus a margin
+    # (designer: 2e-7 in the ratio, 2e-5 in the percent, 1e-4 degrees). The margin is about 2.5
+    # times the measured difference of the two engines (up to 8e-8 in the ratio and 1e-5
+    # degrees): two values are 3e-8 from a rounding edge (the ratio at k_e 0.05, the percent at
+    # k_e 0.10), so a compare of the texts can fail on fp32 noise of the Warp engine.
     (row,) = [one for one in P1_ROWS if one[0] == f"{k_e:.2f}"]
-    assert row == (f"{k_e:.2f}", str(_steps(k_e)),
-                   f"{ratio:.6f} ({100.0 * (ratio - 1.0):+.3f} %)", f"{phase_deg:.3f}")
+    typed = re.fullmatch(r"(\S+) \((\S+) %\)", row[2])
+    assert typed is not None and row[1] == str(_steps(k_e))
+    assert abs(ratio - float(typed[1])) <= 0.5e-6 + 2e-7
+    assert abs(100.0 * (ratio - 1.0) - float(typed[2])) <= 0.5e-3 + 2e-5
+    assert abs(phase_deg - float(row[3])) <= 0.5e-3 + 1e-4

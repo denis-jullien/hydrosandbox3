@@ -431,7 +431,10 @@ def _reference_coupled_march() -> MarchOutput:
 def test_a_march_in_a_sea_with_part_b_is_in_the_run_band(gpu):
     # The march "sixteen" with the section tables and the lift record "coupled" on the device
     # against the reference: RUN_BAND on the part wrenches and on the part wrenches of the
-    # drag, as the march with the tables.
+    # drag, as the march with the tables. Part B acts in this case: measured (a probe of fix
+    # wave 2), the device march with "factors" differs from it by 6.2e-3 in the force and
+    # 8.4e-3 in the moment (`_errors`), far above RUN_BAND but below 100 RUN_BAND, so no
+    # assertion with that guard.
     _, mesh, lay, _ = craft("minipoc")
     seas = _seas("sixteen")
     reference = _reference_coupled_march()
