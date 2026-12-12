@@ -740,7 +740,7 @@ and the checks F1, F2, S1, S2 are plan C. Run records (ledger, briefs, reports, 
 |---|---|
 | K1 (device) | the kernel of the sum against the host function, frame 4 km and 1000 s away: 1.06e-6 (band 1e-5) |
 | K6 | the rows against the host function, other place and yaw: 2.76e-13 on the host (the test holds 1e-9; the design band is 1e-5) |
-| B0 | with no sea, 0 baseline keys changed: the baseline tests (`tests/baseline`, no file of them changed) pass in the whole pass on b609b07; the two no-sea guards (`none_graph` 2, `warp_flight` 6) pass on b609b07; by reading (whole-branch review), no new operation on a value on the path with no sea; the generated code of the four kernels with no sea differs from `main` in comment lines and unused parameters only (compared in tasks 5 and 5b) |
+| B0 | with no sea, 0 baseline keys changed: the baseline tests (`tests/baseline`, no file of them changed) pass in the whole pass on d235a51 (116 passed on each `src` commit of the second wave too); the two no-sea guards (`none_graph` 2, `warp_flight` 6) pass after the last `src` commit (on 6283ee7); by reading (whole-branch review), no new operation on a value on the path with no sea; the generated code of the four kernels with no sea differs from `main` in comment lines and unused parameters only (compared in tasks 5 and 5b) |
 | E1 (engine) | twin marches of `tests/solver/device/test_sea_twin.py`, Warp against the reference step: largest force error 6.32e-07 (the wave part, 12 steps, R35; 8.33e-07 with the 20 steps of before), moment 2.21e-06 of the scale (band 1e-4); wake rows 1.18e-07 (band 2e-5); with section tables and moving joint and flap angles: force 3.42e-07, moment 6.82e-07. The twin with part B (lift mode "coupled", 2 passes; second wave), sea of 16 components, 10 steps: force 5.31e-07, moment 1.79e-06; "coupled" against "factors" in this case: 6.2e-3 (so part B acts) |
 | E1 (simulator) | `tests/validation/test_sea_engines.py` (slow tier), 200 steps with the image, force / moment error of the scale: regular sea, plane 1.91e-6 / 6.99e-6; 16 components, plane 2.50e-6 / 1.24e-5; regular, calm 3.06e-6 / 1.03e-5; 16 components, calm 2.56e-6 / 1.16e-5; 16 components, plane, wave part (40 steps) 2.58e-6 / 1.24e-5 (band 1e-4). The health lines are the same on the two engines |
 | P1 | `tests/validation/test_sea_bands.py` (slow tier), k_e 0.05, 0.1, 0.2, 0.3, the two engines: amplitude of the sea against the heave -0.05, -0.10, -0.22, -0.36 % (band 2 %); phase -0.903, -0.907, -0.911, -0.900 degrees (band 2 degrees); the two engines agree to 1e-5 degrees. Heave against `theodorsen_lift`: +0.04, +0.05, +0.55, +1.65 % (reported) |
@@ -774,7 +774,7 @@ of the steps that do not run again, three runs of 1000 steps for each case on th
 
 - **The preconditioner is made again in a sea** (S2, plan C). With the body held and the wave plane
   of a sea of 450 or 675 components (the plane moves through 0.31 m in 5 s), 31 or 54 of 1000 steps
-  run again with a new preconditioner (77 to 102 ms each; the same 31 and 54 in each of three runs):
+  run again with a new preconditioner (about 0.1 s each; the same 31 and 54 in each of three runs):
   the MEAN step is 5.5 to 5.9 ms or 7.3 to 8.1 ms. About the same count comes with no sea at the
   same poses (33 and 51). So the cause is the rule of stage 5 "rebuild on a missed band" with a pose
   that moves, not the sea graph.
@@ -832,7 +832,7 @@ of the steps that do not run again, three runs of 1000 steps for each case on th
 - `POINT_ABOVE_SEA` reads the local sea at the fit points of the foils only (R37), and only
   for a point below the plane.
 
-**Rulings of the build** (R18 to R38; each can be changed by Denis). The rulings of the plan are
+**Rulings of the build** (R18 to R40; each can be changed by Denis). The rulings of the plan are
 B1 to B15, at the end of the plan.
 
 - R18. A test with the `gpu` fixture has the mark `gpu` (the plan left it off on two tests). Cost:
@@ -883,9 +883,9 @@ B1 to B15, at the end of the plan.
   18 to 23 with `"calm"`, 91 to 100 % of the counted points on struts and rudders. Cost if wrong: a
   strut strip between the sea and the plane gives no line (`plane_miss_m` still holds the miss).
 - R38. The whole pass found one failure: the guard list of the fields of `hs.Solve`
-  (`tests/sim/test_trim_case.py`) had no entry for `sea_surface`. One line of the test was
-  added (6dfdfca); only that file ran again, not the whole pass. Cost if wrong: there is no
-  whole pass with 0 failures on the last head; a merge runs the suite on its result.
+  (`tests/sim/test_trim_case.py`) had no entry for `sea_surface`. One line of the test was added
+  (6dfdfca); only that file ran again, not the whole pass. Closed by the second wave: the whole pass
+  on d235a51 has 0 failures.
 - R39. Denis, after the first report: "maybe fix all small point?". A second fix wave did the small
   findings that the first wave left and the small open points, in two parts: the changes of `src`
   first (reviewed: 0 Critical, 0 Important), then the tests, the script and the pages (reviewed: 1
