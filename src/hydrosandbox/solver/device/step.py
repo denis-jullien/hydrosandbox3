@@ -1153,13 +1153,14 @@ class DeviceEngine:
         the result holds the fault, and `finish` gives it. A step that is pending (a `start`
         with no `finish`) gives `RuntimeError`: the graph can still read the pinned inputs.
 
-        `pose`: the pose of the step against calm water (module docstring); needed with the
-        image (else `ValueError`), not read with `"none"`; with a sea it must be the plane of
-        the sea step. With the image, the first step of a
-        state with no preconditioner makes it at this pose (plan ruling P8); the state keeps it
-        when `finish` gives a step with no fault. With the image the graph holds a step whose
-        solve misses the band, except when the preconditioner was made at this pose and these
-        angles (module docstring).
+        `pose`: the pose of the plane of the step (module docstring); needed with the image
+        (else `ValueError`). With no sea it is the pose against calm water, and with `"none"`
+        it is not read. With a sea it must be the plane of the sea step `sea.plane`, for each
+        `free_surface` value (also `"none"`; see `sea` below). With the image, the first step
+        of a state with no preconditioner makes it at this pose (plan ruling P8); the state
+        keeps it when `finish` gives a step with no fault. With the image the graph holds a
+        step whose solve misses the band, except when the preconditioner was made at this pose
+        and these angles (module docstring).
 
         `sea`: the sea of the step (module docstring), or None. Its rows in the frame
         `sea.frame` go into the pinned table of the sea, its plane `sea.plane` into the pose slot

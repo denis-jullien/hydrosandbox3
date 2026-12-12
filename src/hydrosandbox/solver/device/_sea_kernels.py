@@ -113,7 +113,13 @@ def sea_step(
     - 2 S start corners of the last step `last_lead[s, c]`: into `lead[s, c]`.
 
     Each thread makes one sum `sea_velocity` over the rows in their order and writes only its
-    own values (no atomic add), so the bits do not depend on the order of the threads."""
+    own values (no atomic add), so the bits do not depend on the order of the threads.
+
+    The wake corners and the start corners are the points before the move of the wake, but the
+    rows have the frame and the time of this step (designer, first order in `dt`): the read is
+    about `U dt` ahead of the corner at the end time of the move, a phase lead of `w_e dt` in
+    the axes of the body (`w_e` the encounter frequency). The host does the same
+    (`reference.step.wake_advance`, where the size and the cost are given)."""
     i = wp.tid()
     rings = collocation.shape[0]
     middles = seg_middle.shape[0]
@@ -123,6 +129,9 @@ def sea_step(
     at_strip = at_middle - middles
     at_corner = at_strip - strips
     at_lead = at_corner - corners
+    # The index to point set dispatch is written two times (read the point here, write the
+    # value below) so that `sea_velocity` has one call site: one inlined sum in the kernel. Do
+    # not put a sum into each branch.
     point = wp.vec3(0.0, 0.0, 0.0)
     live = 1
     if at_middle < 0:

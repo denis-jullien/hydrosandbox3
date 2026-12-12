@@ -16,7 +16,6 @@ from numpy.typing import NDArray
 
 import hydrosandbox as hs
 from hydrosandbox.sea import ROW_VALUES, SeaFrame, rows, velocity_body
-from hydrosandbox.sea.spectrum import G_MS2
 from hydrosandbox.sim.body import quaternion, rotation
 from hydrosandbox.solver.device.arrays import device_layout, floats, ints, vec3s
 from hydrosandbox.solver.device.geometry import (
@@ -80,15 +79,15 @@ def test_one_component_against_the_formula(gpu, arrays):
     # hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=0.0), frame at the origin, time 0.3 s,
     # level plane 0.5 m above the origin: the kernel against a w exp(-k h) (cos psi, 0, -sin psi)
     # typed in the test (walree1999 eq. 4.23 to 4.25), band 1e-5.
-    # The wave comes from the north, so it goes to the south: the heading of the frame is 180
-    # degrees, and the body x axis points where the wave goes (psi = k x - w t in body axes).
+    # The sea comes from the north, so it goes to the south: the heading of the frame is 180
+    # degrees, and the body x axis points where the sea goes (psi = k x - w t in body axes).
     sea = hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=0.0)
     frame = SeaFrame(np.zeros(3), rotation(quaternion(0.0, 0.0, math.pi)), 0.3)
     level = Pose(0.5, np.array([0.0, 0.0, 1.0]))
     points = np.random.Generator(np.random.PCG64(7)).uniform(-1.0, 1.0, (50, 3))
     found = _sum(arrays, rows(sea, frame), level, points, gpu).astype(np.float64)
     a, w = 0.1, 2.0 * math.pi / 2.5
-    k = w * w / G_MS2
+    k = w * w / 9.80665              # deep water, g typed (not the G_MS2 of the code)
     h = np.maximum(level.z0_m + points[:, 2], 0.0)
     psi = k * points[:, 0] - w * frame.time_s
     want = (a * w * np.exp(-k * h))[:, None] * np.column_stack(
@@ -146,7 +145,10 @@ def test_a_2d_array_of_points(gpu, arrays):
 @pytest.mark.gpu
 def test_the_one_launch_of_a_step_has_the_bits_of_the_sum_at_each_point_set(gpu):
     # Task 5b: `launch_sea_step` on the small boat (each angle 0, so the strip points of the
-    # step are those of the layout), 3 wake rows with random corners. Each of the five arrays is
+    # step are those of the layout; the path `rotation[g] * p + position[g]` with joint angles
+    # is tested in test_sea_twin.py,
+    # `test_the_sea_velocity_of_the_strips_is_at_the_strip_points_of_the_step`), 3 wake rows
+    # with random corners. Each of the five arrays is
     # `np.array_equal` to the array of `launch_sea_points` at the same points, and each of the
     # two onsets is `onset + sea` bit for bit. Then with 2 live rows: the corners of the row
     # that is not live get 0 (`wake_shift_sea` does not read them) and the live rows keep their

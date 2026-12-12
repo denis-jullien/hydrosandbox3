@@ -67,8 +67,8 @@ def test_sea_surface_is_a_flow_setting_with_no_trace_at_its_default():
     base = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
     assert base.sea_surface == "plane"
     assert "sea_surface" not in to_document(base)
-    assert base.flow_id == "ae8db7c1484065f1"
     # the value on main df3096f with the coarse wave table of the tests (tests/conftest.py)
+    assert base.flow_id == "ae8db7c1484065f1"
     calm = base.with_(sea_surface="calm")
     assert calm.flow_id != base.flow_id
     assert calm.mesh_id == base.mesh_id and calm.viscous_id == base.viscous_id
