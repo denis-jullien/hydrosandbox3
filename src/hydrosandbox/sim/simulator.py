@@ -93,7 +93,7 @@ from numpy.typing import NDArray
 from hydrosandbox._checks import check_type, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox._version import code_id
-from hydrosandbox.case.cases import BODY_VELOCITIES, Captive, Prescribed
+from hydrosandbox.case.cases import BODY_VELOCITIES, SEA_REFUSAL, Captive, Prescribed
 from hydrosandbox.case.laws import law_values
 from hydrosandbox.case.result import (
     ElementStrips,
@@ -1064,7 +1064,7 @@ class Simulator:
         return self._result(case, run, lines, viscous, angles)
 
     def trim_problem(
-        self, *, motion: Motion, ties: Mapping[Control, Control] | None = None
+        self, *, motion: Motion, ties: Mapping[Control, Control] | None = None, sea: None = None
     ) -> TrimProblem:
         """The trim problem of this simulator for `motion` (`hs.STRAIGHT`) with `ties` (a mapping
         `{a: b}` of commands of angles, or of the commands of speeds that drive a propeller with an
@@ -1077,6 +1077,8 @@ class Simulator:
         back with no solve (`hydrosandbox.sim.kept`). With no store it keeps nothing."""
         from hydrosandbox.sim.trim import TrimContext, TrimProblem
 
+        if sea is not None:
+            raise refused("Simulator", SEA_REFUSAL, caller_site(), field="sea")
         context = TrimContext(
             craft=self._craft,
             mesh=self._mesh,

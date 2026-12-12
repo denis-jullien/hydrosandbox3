@@ -41,7 +41,7 @@ and `hs.write_params`).
   - `property down: str`
 - `class Body(mass_kg: float, cg_m: Vec3, gyradius_m: Vec3 | None = None, inertia_cg_kgm2: Mat3 | None = None, *, declared_at: str | None = None)`
 - `class Break(eta: float, before: str, after: str)`
-- `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, pose: Mapping[Quantity, float] | None = None, declared_at: str | None = None)`
+- `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, pose: Mapping[Quantity, float] | None = None, sea: None = None, declared_at: str | None = None)`
 - `class Command(values: Mapping[Control, float], made_by: Mapping[str, str])`
   - `def with_(self, control: Control, value: float) -> Command`
 - `class Control(name: str, unit: str | None = None)`
@@ -190,7 +190,7 @@ and `hs.write_params`).
   - `def turned(self, axes: Axes) -> Placement`
 - `class Pod(name: str, nose_m: Vec3, stations: tuple[tuple[float, float], ...], on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class PointMass(name: str, mass_kg: float, position_m: Vec3, on: Joint | Mount | None = None, declared_at: str = <factory>)`
-- `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, pose: Mapping[Quantity, float] | None = None, declared_at: str | None = None)`
+- `class Prescribed(motion: Mapping[Quantity, Law | float], angles: Mapping[Signal, Law | float] | None = None, *, duration_s: float, gust: SineGust | None = None, sea: Sea | None = None, heading_deg: float = 0.0, pose: Mapping[Quantity, float] | None = None, declared_at: str | None = None)`
 - `class Project(craft: Craft, solve: Solve)`
   - `classmethod load(folder: str | Path, *, files_from: str | Path | None = None) -> Project`
   - `def save(self, folder: str | Path) -> None`
@@ -276,7 +276,7 @@ and `hs.write_params`).
   - `property fp32_difference: float | None`
   - `def document(self) -> dict[str, Any]`
   - `def captive(self, case: Captive | Mapping[Quantity, float]) -> Result`
-  - `def trim_problem(self, *, motion: Motion, ties: Mapping[Control, Control] | None = None) -> TrimProblem`
+  - `def trim_problem(self, *, motion: Motion, ties: Mapping[Control, Control] | None = None, sea: None = None) -> TrimProblem`
   - `def linearize(self, trim: Trim) -> Jacobian`
   - `def linear_model(self, trim: Trim) -> LinearModel`
   - `def command(self, trim: Trim) -> Command`
@@ -294,7 +294,7 @@ and `hs.write_params`).
   - `property sha256: str`
   - `def foil(self, name: str, solid: str, *, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, inset_m: tuple[float, float] | None = None) -> Foil`
   - `def strut(self, name: str, solid: str, *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, inset_m: tuple[float, float] | None = None) -> Strut`
-- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, free_surface: Literal['none', 'image', 'wave'] = 'wave', wave_table: str | None = None, wave_min_speed_ms: float | None = None, tables: tuple[SectionTable, ...] | Literal['kept'] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, lift: Literal['lattice', 'factors', 'coupled'] = 'factors', lift_passes: int = 2, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cuts: Literal['tolerance', 'lattice'] = 'tolerance', solid_tolerance: float = 0.01, declared_at: str = <factory>)`
+- `class Solve(dt_s: float, reference_speed_ms: float, speed_range_ms: tuple[float, float], *, parts: Mapping[str, PartMesh] | None = None, step_ratio_limits: tuple[float, float] = (0.5, 2.0), te_fraction: float = 0.2, wake_length_m: float | None = None, wake_core: float = 1.0, free_wake_m: float | None = 0.0, density_kgm3: float = 1025.0, free_surface: Literal['none', 'image', 'wave'] = 'wave', wave_table: str | None = None, wave_min_speed_ms: float | None = None, tables: tuple[SectionTable, ...] | Literal['kept'] | None = None, transition: Literal['tripped', 'free'] = 'tripped', viscosity_m2s: float = 1.189e-06, lift: Literal['lattice', 'factors', 'coupled'] = 'factors', lift_passes: int = 2, engine: Literal['warp', 'reference'] = 'warp', loft_tolerance: float = 0.001, solid_cuts: Literal['tolerance', 'lattice'] = 'tolerance', solid_tolerance: float = 0.01, sea_surface: Literal['plane', 'calm'] = 'plane', declared_at: str = <factory>)`
   - `property sampling: Sampling`
   - `def with_(self, **fields: Any) -> Solve`
   - `property mesh_id: str`

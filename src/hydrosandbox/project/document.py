@@ -122,6 +122,7 @@ from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.solve import (
     LIFT_FIELDS,
     SAMPLING_FIELDS,
+    SEA_FIELDS,
     SURFACE_FIELDS,
     PartChange,
     PartMesh,
@@ -129,6 +130,7 @@ from hydrosandbox.mesh.solve import (
     given_parts,
 )
 from hydrosandbox.placement import Placement
+from hydrosandbox.sea.sea import Sea
 
 FORMAT_VERSION = 1
 """The format of a craft document, a solve document and a case document that this version
@@ -171,9 +173,9 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
     Foil: frozenset({"sections", "source"}),
     Strut: frozenset({"sections", "source"}),
     Flap: frozenset({"span_m"}),
-    Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS)),
+    Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS)),
+    Prescribed: frozenset({"pose", "sea", "heading_deg"}),
     Captive: frozenset({"pose"}),
-    Prescribed: frozenset({"pose"}),
 })
 """The fields that `to_document` leaves out at their default value (for a field of `_ABSENT`: at
 the value of that table; the document rule): a
@@ -222,7 +224,9 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
 })
 """The records that convert field by field: type name to class. Read-only."""
 
-_TYPES: tuple[str, ...] = (*_RECORDS, "Craft", "FirstOrder")
+_TYPES: tuple[str, ...] = (*_RECORDS, "Craft", "FirstOrder", "Sea")
+_SEA_ARRAYS = ("amplitude_m", "omega_rads", "toward_rad", "phase_rad")
+"""The four arrays of the document of a `Sea`, in the order of the document."""
 
 _BEFORE_CRAFT = "before hs.Craft (a NamedTuple of parts with the body in it)"
 _BEFORE_JOINTS = (
@@ -258,8 +262,8 @@ def _has_default(item: dataclasses.Field[Any]) -> bool:
 def to_document(obj: object) -> dict[str, Any]:
     """The document of a definition object: a part, a `Body`, a `Section`, a `Flap`, a
     `Joint`, a `Mount`, a `FirstOrder`, an `Airfoil`, a handle, a `Craft`, a `Solve`, a
-    `PartMesh`, a `Placement`, a `Reference`, a case (`Captive`, `Prescribed`), a `SineGust` or
-    a law (`Hold`, `Sine`, `Step`, `Samples`).
+    `PartMesh`, a `Placement`, a `Reference`, a case (`Captive`, `Prescribed`), a `SineGust`, a
+    `Sea` or a law (`Hold`, `Sine`, `Step`, `Samples`).
 
     A `SectionTable` also has a document, with its `digest` and no array, and so has a `Solve`
     with tables. `from_document` does not read them back. A `Propeller` with no open-water
@@ -287,6 +291,8 @@ def to_document(obj: object) -> dict[str, Any]:
             "limits": _value(obj.limits),
             _SITE: obj.declared_at,
         }
+    if isinstance(obj, Sea):
+        return _sea_document(obj)
     if isinstance(obj, SectionTable):
         return _table_document(obj)
     kind = type(obj)
@@ -327,6 +333,24 @@ def to_document(obj: object) -> dict[str, Any]:
     if kind is Solve and doc["free_wake_m"] == math.inf:
         doc["free_wake_m"] = _INF  # JSON has no infinity
     return doc
+
+
+def _sea_document(sea: Sea) -> dict[str, Any]:
+    """The document of a sea: the four arrays of its components (each number at full fp64
+    precision) and the depth. The recipe (`systems`, `seed`, `factor`, `note`) is not in it:
+    the arrays are the sea, and its `digest` says so."""
+    doc: dict[str, Any] = {"type": "Sea"}
+    for name in _SEA_ARRAYS:
+        doc[name] = [float(x) for x in getattr(sea, name)]
+    doc["depth_m"] = None if sea.depth_m is None else float(sea.depth_m)
+    return doc
+
+
+def _sea(record: Mapping[str, Any], path: str) -> Sea:
+    _keys(record, path, [*_SEA_ARRAYS, "depth_m"], [])
+    arrays = [_plain(record[name], _child(path, name)) for name in _SEA_ARRAYS]
+    depth = record["depth_m"]
+    return _built(path, lambda: Sea.from_table(*arrays, depth_m=depth))
 
 
 def _table_document(table: SectionTable) -> dict[str, Any]:
@@ -386,6 +410,8 @@ def _decode(doc: object, path: str, files_from: str | None = None) -> Any:
     kind = _type_of(record, path)
     if kind == "Craft":
         return _craft(record, path, files_from)
+    if kind == "Sea":
+        return _sea(record, path)
     if kind == "FirstOrder":
         raise InvalidDefinition(
             f"{_where(path)}: a FirstOrder document is read only in the actuators of a Craft",

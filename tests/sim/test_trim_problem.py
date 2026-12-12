@@ -400,3 +400,13 @@ def test_a_newton_step_that_looks_like_degrees_fails_the_trim(boat: Any) -> None
     assert reason.startswith("the trim diverged: the iterate has ")
     assert "looks like degrees" not in reason and "give radians" not in reason
     assert re.search(r"=-?\d[\d.e+-]* rad", reason), reason
+
+
+def test_a_trim_problem_refuses_a_sea(boat: Any) -> None:
+    sim, _ = boat
+    sea = hs.Sea.regular(height_m=0.1, period_s=2.5, from_deg=0.0)
+    with pytest.raises(hs.InvalidDefinition, match="steady solve"):
+        sim.trim_problem(motion=hs.STRAIGHT, sea=sea)
+    plain = sim.trim_problem(motion=hs.STRAIGHT)
+    none = sim.trim_problem(motion=hs.STRAIGHT, sea=None)
+    assert np.array_equal(none.tolerance, plain.tolerance)

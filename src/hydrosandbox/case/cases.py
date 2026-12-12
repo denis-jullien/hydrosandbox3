@@ -46,6 +46,7 @@ from hydrosandbox.definition.parts import Vec3
 from hydrosandbox.errors import InvalidDefinition, nearest
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Quantity, Signal
+from hydrosandbox.sea.sea import Sea
 
 BODY_VELOCITIES: tuple[Quantity, ...] = (
     flight.surge,
@@ -215,6 +216,13 @@ def _angles(owner: str, given: object, laws: bool, site: str) -> tuple[tuple[Sig
     return tuple((key, value(key)) for key in sorted(items, key=str))
 
 
+SEA_REFUSAL = (
+    "a sea changes with time, and a captive case (a trim) is a steady solve; use "
+    "hs.Prescribed(..., sea=...)"
+)
+"""The refusal of a sea in a steady case (sea design 6.3)."""
+
+
 @dataclass(frozen=True, init=False)
 class Captive:
     """Body velocities and joint angles that are held. `motion` maps flight quantities
@@ -227,6 +235,9 @@ class Captive:
     `"none"`, `Simulator.captive` needs the height, and it refuses a vertical velocity in the
     earth frame (decision D3: give the incidence with the pitch). With `"none"` the pose has no
     effect.
+
+    `sea` is a keyword only to refuse a value that is not None: a sea changes with time, and a
+    captive case is a steady solve (use `Prescribed`).
 
     A captive case needs a forward speed (`surge > 0`): the straight wake goes along the onset
     flow. The constructor also takes the stored form (module docstring).
@@ -243,10 +254,13 @@ class Captive:
         angles: Mapping[Signal, float] | None = None,
         *,
         pose: Mapping[Quantity, float] | None = None,
+        sea: None = None,
         declared_at: str | None = None,
     ) -> None:
         site = caller_site() if declared_at is None else declared_at
         owner = "Captive"
+        if sea is not None:
+            raise refused(owner, SEA_REFUSAL, site, field="sea")
         pairs = _motion(owner, motion, False, site)
         surge = float(dict(pairs).get(flight.surge, 0.0))
         if not surge > 0.0:
@@ -273,6 +287,12 @@ class Prescribed:
     `gust`: a frozen sinusoidal gust, or None; it needs a motion with no rotation (each rate 0
     at all times), because its water axes are the body axes at t = 0 moved by the body velocity.
 
+    `sea`: a `hs.Sea` (incident waves), or None. A case takes a gust or a sea, not both. A rate
+    is allowed with a sea: the sea rows are made at each step. `heading_deg`: the compass
+    direction of the body x axis at the start of the march (the yaw from north, positive to the
+    east, in [-360, 360]); it has an effect only with a sea. Both are left out of the document
+    at their defaults.
+
     `pose` maps `flight.height` (m, positive up), `flight.roll` and `flight.pitch` (rad) to
     numbers, as for `Captive` (plan ruling P5; free-surface design 6): the pose at the start of
     the march. The simulator moves it at each step with the velocity laws (`body.pose_step`).
@@ -286,6 +306,8 @@ class Prescribed:
     angles: tuple[tuple[Signal, Law | float], ...] = ()
     gust: SineGust | None = None
     pose: tuple[tuple[Quantity, float], ...] = ()
+    sea: Sea | None = None
+    heading_deg: float = 0.0
     declared_at: str = field(default="", compare=False, repr=False)
 
     def __init__(
@@ -295,6 +317,8 @@ class Prescribed:
         *,
         duration_s: float,
         gust: SineGust | None = None,
+        sea: Sea | None = None,
+        heading_deg: float = 0.0,
         pose: Mapping[Quantity, float] | None = None,
         declared_at: str | None = None,
     ) -> None:
@@ -313,9 +337,32 @@ class Prescribed:
                     site,
                     keys=turning,
                 )
+        if sea is not None:
+            check_type(owner, "sea", sea, Sea, site)
+            if gust is not None:
+                raise refused(owner, "a case takes a gust or a sea, not both", site, field="sea")
+        heading = check_real(owner, "heading_deg", heading_deg, site)
+        if not -360.0 <= heading <= 360.0:
+            raise refused(
+                owner,
+                f"heading_deg={heading:g} is outside [-360, 360]",
+                site,
+                field="heading_deg",
+                value=heading,
+            )
+        if sea is None and heading != 0.0:
+            raise refused(
+                owner,
+                f"heading_deg={heading:g} with no sea; heading_deg has an effect only with a sea",
+                site,
+                field="heading_deg",
+                value=heading,
+            )
         object.__setattr__(self, "motion", pairs)
         object.__setattr__(self, "duration_s", duration)
         object.__setattr__(self, "angles", _angles(owner, angles, True, site))
         object.__setattr__(self, "gust", gust)
+        object.__setattr__(self, "sea", sea)
+        object.__setattr__(self, "heading_deg", heading)
         object.__setattr__(self, "pose", _pose(owner, pose, site))
         object.__setattr__(self, "declared_at", site)

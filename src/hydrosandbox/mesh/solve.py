@@ -168,6 +168,15 @@ The document of a solve leaves out `wave_table` and `wave_min_speed_ms` at their
 solve of before stays byte-equal and keeps its flow id, and the flow id does not hold one of
 these values."""
 
+SEA_SURFACES = ("plane", "calm")
+"""The values of `Solve.sea_surface` (sea design 6.3): `"plane"`, the wave plane of the sea in
+the wave part; `"calm"`, the calm plane (the sea acts on the flow with no plane)."""
+
+SEA_FIELDS = ("sea_surface",)
+"""The sea settings of a `Solve`. The document leaves out `sea_surface` at its default, and
+`flow_id` holds it only when it is not the default, so a solve of before keeps its flow id
+(the pattern of `solid_cuts`)."""
+
 _MESH_FIELDS = (
     "dt_s", "reference_speed_ms", "speed_range_ms", "parts", "step_ratio_limits", *SAMPLING_FIELDS
 )
@@ -182,6 +191,7 @@ _FLOW_FIELDS = (
     "density_kgm3",
     "engine",
     *SURFACE_FIELDS,
+    *SEA_FIELDS,
 )
 LIFT_FIELDS = ("lift", "lift_passes")
 """The lift settings of a `Solve` (lift-corrections design 6.5). The document leaves out each one
@@ -451,6 +461,8 @@ class Solve:
     - `loft_tolerance`: the tolerance of the loft stations that the mesh adds on a shape that is
       not typed, a fraction of the mean chord of the part (`LOFT_TOLERANCE`, 1e-3). A typed part
       adds no station by it.
+    - `sea_surface`: the plane that a sea acts on in the wave part: `"plane"` (the default) or
+      `"calm"` (sea design 6.3). It is a flow setting. At the default it is not in the document.
     - `solid_cuts`: the rule that chooses the cuts of a solid shape
       (`hydrosandbox.cad.solid_file`). `"lattice"`: the mesh reads the exact shape, which cuts
       the solid at each place that a reader asks: the lattice lines, and also the places of the
@@ -523,6 +535,7 @@ class Solve:
     loft_tolerance: float = LOFT_TOLERANCE
     solid_cuts: Literal["tolerance", "lattice"] = "tolerance"
     solid_tolerance: float = SOLID_TOLERANCE
+    sea_surface: Literal["plane", "calm"] = "plane"
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
     _changes: Mapping[str, PartChange] | None = field(default=None, repr=False)
     """The counts of `with_part` for the parts that `parts` gives no `PartMesh` for, by part
@@ -634,6 +647,15 @@ class Solve:
         for label in ("loft_tolerance", "solid_tolerance"):
             value = check_positive(owner, label, getattr(self, label), site)
             object.__setattr__(self, label, value)
+        if not isinstance(self.sea_surface, str) or self.sea_surface not in SEA_SURFACES:
+            raise refused(
+                owner,
+                f"sea_surface={self.sea_surface!r} is not a setting; give \"plane\" (the wave "
+                "plane of the sea, the default) or \"calm\" (the calm plane)",
+                site,
+                field="sea_surface",
+                value=self.sea_surface,
+            )
         if not isinstance(self.solid_cuts, str) or self.solid_cuts not in SOLID_CUTS:
             raise refused(
                 owner,
@@ -768,7 +790,7 @@ class Solve:
         # before this setting) would have the id of the default `"factors"`. So the id holds the
         # pair under the key `lift_setting`, which is not a field.
         wanted = [n for n in names if n not in LIFT_FIELDS]
-        optional = (*SAMPLING_FIELDS, *SURFACE_FIELDS)
+        optional = (*SAMPLING_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS)
         given = {name: doc[name] for name in wanted if name in doc or name not in optional}
         if layer == "flow" and self.free_surface == "wave":
             given["wave_table"] = self.wave_table_key
