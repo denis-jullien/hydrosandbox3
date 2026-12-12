@@ -509,6 +509,7 @@ and `hs.write_params`).
 ## `hydrosandbox.sea`
 
 - `COPERNICUS`: mappingproxy, `mappingproxy({'hs_m': 'VHM0', 'tp_s': 'VTPK', 'tm02_s': 'VTM02', 'from_deg': ...`
+- `ROW_VALUES`: int, `12`
 - `class Case(significant_height_m: float, peak_period_s: float, share: float)`
 - `class Climate(periods: tuple[_Cell, ...], directions: tuple[_Cell, ...] = (), name: str = '')`
   - `classmethod read(periods_path: str | Path, directions_path: str | Path | None = None, *, name: str = '') -> Climate`
@@ -518,6 +519,7 @@ and `hs.write_params`).
   - `def direction_share_of(self, significant_height_m: float, from_deg: float) -> float`
   - `def cases(self, least_share: float = 0.0) -> tuple[Case, ...]`
 - `class Partition(significant_height_m: float, *, from_deg: float | None = None, peak_period_s: float | None = None, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, spread_deg: float | None = None, declared_at: str = <factory>)`
+- `class Plane(z0_m: float, down: NDArray[np.float64], miss_m: float, height_m: NDArray[np.float64])`
 - `class Record(time_utc: datetime, total: Partition | None, wind_sea: Partition | None, swells: tuple[Partition, ...], source: str, *, swell_numbers: tuple[int, ...] = ())`
   - `def systems(self, *, drop_incomplete: bool = False) -> tuple[WindSea | Swell, ...]`
   - `def total_system(self) -> WindSea`
@@ -536,6 +538,7 @@ and `hs.write_params`).
   - `classmethod read(path: str | Path) -> Sea`
   - `def height_m(self, points_ne: ArrayLike, time_s: float) -> NDArray[np.float64]`
   - `def velocity_ms(self, points_ne: ArrayLike, depth_m: ArrayLike, time_s: float) -> NDArray[np.float64]`
+- `class SeaFrame(position_ned: NDArray[np.float64], rotation: NDArray[np.float64], time_s: float)`
 - `class SeaReport(significant_height_m: float, components: int, digest: str, seed: int | None, factor: float, depth_m: float | None, shallow_energy_share: float | None, note: str, systems: tuple[SystemReport, ...], lines: tuple[str, ...])`
 - `class Swell(significant_height_m: float, peak_period_s: float | None = None, *, from_deg: float, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, peak_factor: float | None = None, s_max: float | None = 25.0, frequencies: int | None = None, directions: int = 9, declared_at: str = <factory>)`
   - `property toward_rad: float`
@@ -545,5 +548,12 @@ and `hs.write_params`).
 - `class WindSea(significant_height_m: float, peak_period_s: float | None = None, *, from_deg: float, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, peak_factor: float | None = None, s_max: float | None = 10.0, frequencies: int | None = None, directions: int = 9, declared_at: str = <factory>)`
   - `property toward_rad: float`
   - `def resolved(self) -> Resolved`
+- `def calm_plane(sea: Sea, frame: SeaFrame, points_body: ArrayLike) -> Plane`
+- `def fit_plane(sea: Sea, frame: SeaFrame, points_body: ArrayLike, weights: ArrayLike) -> Plane`
+- `def height_at(sea: Sea, frame: SeaFrame, points_body: ArrayLike) -> NDArray[np.float64]`
 - `def read_csv(path: str | Path, columns: Mapping[str, str] | None = None) -> tuple[Record, ...]`
 - `def read_puertos(path: str | Path) -> tuple[Record, ...]`
+- `def row_height(table: NDArray[np.float64], points_body: ArrayLike) -> NDArray[np.float64]`
+- `def row_velocity(table: NDArray[np.float64], points_body: ArrayLike, depth_m: ArrayLike) -> NDArray[np.float64]`
+- `def rows(sea: Sea, frame: SeaFrame) -> NDArray[np.float64]`
+- `def velocity_body(sea: Sea, frame: SeaFrame, points_body: ArrayLike, depth_m: ArrayLike) -> NDArray[np.float64]`

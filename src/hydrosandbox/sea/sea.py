@@ -37,6 +37,7 @@ from hydrosandbox.sea.systems import (
 if TYPE_CHECKING:
     from hydrosandbox.sea.report import SeaReport
 
+_BLOCK = 4096  # most points in one block of the private evaluators
 _ARRAY_NAMES = ("amplitude_m", "omega_rads", "toward_rad", "phase_rad")
 
 
@@ -364,12 +365,41 @@ class Sea:
         )
         return k[None, :] * along - self.omega_rads[None, :] * time_s + self.phase_rad[None, :]
 
+    def _height(self, points: NDArray[np.float64], time_s: float) -> NDArray[np.float64]:
+        """The height (P,) at the points (P, 2), with no check. Blocks of at most `_BLOCK` points
+        bound the (P, N) arrays; each sum is per row, so a value does not depend on the block."""
+        out = np.empty(len(points))
+        for start in range(0, len(points), _BLOCK):
+            psi = self._phase(points[start : start + _BLOCK], time_s)
+            out[start : start + _BLOCK] = np.sum(self.amplitude_m[None, :] * np.cos(psi), axis=1)
+        return out
+
+    def _velocity(
+        self, points: NDArray[np.float64], depth_m: ArrayLike, time_s: float
+    ) -> NDArray[np.float64]:
+        """The NED water velocity (P, 3), with no check. `depth_m` is a number or (P,); a depth
+        below 0 is read as 0 (designer, design 5.3: the decay depth is not less than 0)."""
+        depth = np.asarray(depth_m, dtype=np.float64)
+        depth = np.maximum(np.broadcast_to(depth, (len(points),)), 0.0)
+        k = self.omega_rads**2 / G_MS2
+        out = np.empty((len(points), 3))
+        for start in range(0, len(points), _BLOCK):
+            block = slice(start, start + _BLOCK)
+            psi = self._phase(points[block], time_s)
+            speed = self.amplitude_m[None, :] * self.omega_rads[None, :] * np.exp(
+                -k[None, :] * depth[block, None]
+            )
+            horizontal = speed * np.cos(psi)
+            out[block, 0] = np.sum(horizontal * np.cos(self.toward_rad)[None, :], axis=1)
+            out[block, 1] = np.sum(horizontal * np.sin(self.toward_rad)[None, :], axis=1)
+            out[block, 2] = -np.sum(speed * np.sin(psi), axis=1)
+        return out
+
     def height_m(self, points_ne: ArrayLike, time_s: float) -> NDArray[np.float64]:
         """The height of the surface (P,), positive up, at the points (P, 2) (north, east)."""
         site, owner = caller_site(), "Sea.height_m"
         points = self._points(owner, points_ne, site)
-        psi = self._phase(points, float(check_real(owner, "time_s", time_s, site)))
-        return np.sum(self.amplitude_m[None, :] * np.cos(psi), axis=1)
+        return self._height(points, float(check_real(owner, "time_s", time_s, site)))
 
     def velocity_ms(
         self, points_ne: ArrayLike, depth_m: ArrayLike, time_s: float
@@ -390,17 +420,4 @@ class Sea:
                     site,
                     field="depth_m",
                 )
-        depth = np.maximum(depth, 0.0)  # a depth below 0 is read as 0: designer (design 5.3)
-        k = self.omega_rads**2 / G_MS2
-        psi = self._phase(points, check_real(owner, "time_s", time_s, site))
-        speed = self.amplitude_m[None, :] * self.omega_rads[None, :] * np.exp(
-            -k[None, :] * depth[:, None]
-        )
-        horizontal = speed * np.cos(psi)
-        return np.column_stack(
-            (
-                np.sum(horizontal * np.cos(self.toward_rad)[None, :], axis=1),
-                np.sum(horizontal * np.sin(self.toward_rad)[None, :], axis=1),
-                -np.sum(speed * np.sin(psi), axis=1),
-            )
-        )
+        return self._velocity(points, depth, check_real(owner, "time_s", time_s, site))
