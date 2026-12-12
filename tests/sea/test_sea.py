@@ -64,7 +64,7 @@ def test_k4_seed_and_digest():
     assert a.digest == b.digest != c.digest and len(a) == 450 and len(a.digest) == 16
     assert a == b and a != c and len({a, b, c}) == 2
     assert a.significant_height_m == pytest.approx(np.hypot(1.5, 0.6), rel=1e-12)
-    assert a.digest == "2666bfd3bdfaf126"  # changes only when the synthesis changes
+    assert a.digest == "ddee1c389f2e01ca"  # changes only when the synthesis changes
 
 
 def test_scaled():
@@ -164,3 +164,71 @@ def test_a_numpy_integer_seed_gives_the_same_sea():
 def test_a_numpy_bool_a_float_or_a_text_seed_is_refused(seed):
     with pytest.raises(hs.InvalidDefinition, match="seed"):
         hs.Sea.of(hs.WindSea(1.5, 5.5, from_deg=0.0), seed=seed)
+
+
+TWO_PI = 2.0 * np.pi
+
+
+def _in_range(sea):
+    return bool(np.all((sea.toward_rad >= 0.0) & (sea.toward_rad < TWO_PI)))
+
+
+def test_each_maker_gives_directions_in_0_to_2_pi(tmp_path):
+    of = hs.Sea.of(hs.WindSea(1.5, 5.5, from_deg=60.0), hs.Swell(0.6, 8.0, from_deg=110.0), seed=1)
+    jonswap = hs.Sea.jonswap(significant_height_m=1.5, peak_period_s=5.5, from_deg=180.0, seed=1)
+    table = hs.Sea.from_table([0.1, 0.1], [1.0, 1.1], [-1.0, 7.0], [0.0, 0.0])
+    of.write(tmp_path / "of.sea.csv")
+    makers = {
+        "regular": hs.Sea.regular(height_m=0.2, period_s=2.5, from_deg=-170.0),
+        "of": of,
+        "jonswap": jonswap,
+        "from_table": table,
+        "read": hs.Sea.read(tmp_path / "of.sea.csv"),
+        "scaled": jonswap.scaled(0.5),
+    }
+    for name, sea in makers.items():
+        assert _in_range(sea), name
+    assert np.any(np.diff(jonswap.toward_rad) < 0.0)  # cells across north are reduced
+    assert hs.Sea.read(tmp_path / "of.sea.csv").digest == of.digest
+
+
+def test_directions_that_differ_by_2_pi_give_one_sea():
+    t = np.array([0.25, 2.0, 5.9])
+    up, down = t + TWO_PI, t - TWO_PI
+    # These sums are exact in fp64, so the tables differ by 2 pi exactly.
+    assert np.array_equal(up - TWO_PI, t) and np.array_equal(down + TWO_PI, t)
+    seas = [hs.Sea.from_table([0.1] * 3, [1.0, 1.2, 1.4], x, [0.0, 1.0, 2.0])
+            for x in (t, up, down)]
+    assert len({sea.digest for sea in seas}) == 1
+    # A sum that is not exact (0.3 + 2 pi drops the low bits of 0.3) gives a direction within
+    # one step of fp64 at 2 pi: the input differs from 0.3 + 2 pi, not the reduction.
+    near = hs.Sea.from_table([0.1], [1.0], [0.3 + TWO_PI], [0.0]).toward_rad[0]
+    assert abs(near - 0.3) <= np.spacing(TWO_PI)
+
+
+def test_the_edges_of_the_reduction():
+    sea = hs.Sea.from_table([0.1] * 3, [1.0, 1.2, 1.4], [-1e-18, -0.0, TWO_PI], [0.0] * 3)
+    assert sea.toward_rad.tolist() == [0.0, 0.0, 0.0]
+    assert not np.any(np.signbit(sea.toward_rad))
+    again = hs.Sea.from_table(sea.amplitude_m, sea.omega_rads, sea.toward_rad, sea.phase_rad)
+    assert again.toward_rad.tobytes() == sea.toward_rad.tobytes()
+
+
+def test_height_and_velocity_do_not_change_with_a_shift_of_2_pi():
+    sea = hs.Sea.jonswap(significant_height_m=1.5, peak_period_s=5.5, from_deg=60.0, seed=3)
+    shifted = {
+        "amplitude_m": sea.amplitude_m, "omega_rads": sea.omega_rads,
+        "toward_rad": sea.toward_rad + TWO_PI, "phase_rad": sea.phase_rad,
+    }
+    # The same table with the shift kept: compute with the arrays, not through a new Sea.
+    p, h, t = np.array([[10.0, 20.0], [-5.0, 0.5]]), np.array([0.0, 1.0]), 4.0
+    k = shifted["omega_rads"] ** 2 / G
+    psi = (k * (p[:, 0:1] * np.cos(shifted["toward_rad"]) + p[:, 1:2] * np.sin(shifted["toward_rad"]))
+           - shifted["omega_rads"] * t + shifted["phase_rad"])
+    eta = np.sum(shifted["amplitude_m"] * np.cos(psi), axis=1)
+    assert sea.height_m(p, t) == pytest.approx(eta, rel=1e-12)
+    other = hs.Sea.from_table(sea.amplitude_m, sea.omega_rads, sea.toward_rad - TWO_PI,
+                              sea.phase_rad)
+    assert other.height_m(p, t) == pytest.approx(sea.height_m(p, t), rel=1e-12)
+    assert other.velocity_ms(p, h, t) == pytest.approx(sea.velocity_ms(p, h, t), rel=1e-12,
+                                                       abs=1e-15)

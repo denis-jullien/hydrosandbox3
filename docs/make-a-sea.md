@@ -8,7 +8,8 @@ A test (`tests/sea/test_guide_sea.py`) runs each Python block of this page, in o
 scope. A block that reads a file writes the file first. The numbers in the files are made up.
 
 Directions: `from_deg` is the compass direction that the waves come from (0 = north, 90 = east).
-The height is positive up. Each name has its unit at the end (`_m`, `_s`, `_deg`).
+The height is positive up. Each name has its unit at the end (`_m`, `_s`, `_deg`). In the
+table, `toward_rad` (where each wave goes) is reduced to [0, 2 pi).
 
 ## 1. A regular sea
 

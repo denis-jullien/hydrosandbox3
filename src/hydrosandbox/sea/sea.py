@@ -93,6 +93,18 @@ def _table(owner: str, label: str, value: ArrayLike, site: str) -> NDArray[np.fl
     return array
 
 
+def _reduced(toward: NDArray[np.float64]) -> NDArray[np.float64]:
+    """`toward` reduced to [0, 2 pi), read-only. A value already in the range does not change
+    (`np.mod` is exact), so a second reduction changes no bit. A very small negative value gives
+    2 pi after `np.mod`: it becomes 0. `-0.0` becomes `0.0`. Decision of Denis 2026-12-12."""
+    two_pi = 2.0 * math.pi
+    out = np.mod(toward, two_pi)
+    out[out >= two_pi] = 0.0
+    out += 0.0  # -0.0 + 0.0 is 0.0
+    out.flags.writeable = False
+    return out
+
+
 @dataclass(frozen=True, eq=False)
 class Sea:
     """The table of the components of a sea. `a == b` compares the digests.
@@ -103,9 +115,9 @@ class Sea:
     the factor. `factor` is the product of the `scaled` factors and says that the table is
     scaled. `depth_m` is the water depth, or None. `note` is free text.
 
-    The directions `toward_rad` of the components are not reduced to [0, 2 pi): a system adds
-    the cell directions to its main direction. The values as they are go in the digest, so two
-    tables that differ by 2 pi in a direction are two seas.
+    The directions `toward_rad` of the components are reduced to [0, 2 pi) when the sea is made
+    (each maker, `from_table` and `read`). So two tables that differ by 2 pi in a direction are
+    one sea, with one digest. The phases are not reduced.
     """
 
     amplitude_m: NDArray[np.float64]
@@ -136,6 +148,7 @@ class Sea:
             raise refused(owner, "amplitude_m must be >= 0", site, field="amplitude_m")
         if np.any(omega <= 0.0):
             raise refused(owner, "omega_rads must be > 0", site, field="omega_rads")
+        arrays[2] = _reduced(arrays[2])
         for name, array in zip(_ARRAY_NAMES, arrays, strict=True):
             put(self, name, array)
         put(self, "systems", tuple(self.systems))
