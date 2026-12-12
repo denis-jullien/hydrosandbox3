@@ -252,7 +252,8 @@ short-crested JONSWAP sea, 4000 instants, headings 0, 45 and 90 degrees):
   foil is behind it, so the effect on the forces is expected to be small (not measured). Checks
   P3 and F1 give the count of these nodes; P3 gives the change of the forces.
 - A part above the water is flagged with the local sea height at its strips, not with the plane
-  (section 5.5).
+  (section 5.5). Built in plan B at the fit points of the foils, for a point below the plane
+  (section 14).
 
 ### 5.4 The spectrum, the spreading and the components
 
@@ -322,6 +323,8 @@ short-crested JONSWAP sea, 4000 instants, headings 0, 45 and 90 degrees):
   plane does not. SOURCE `walree1999` section 4.3: ventilation in head waves "occurs when the
   wave amplitude equals or exceeds the foil submergence"; up to that instant the linear theory
   gives good lift variations. After the line the forces are outside the model (stage 8).
+  Built in plan B: the three present lines read the plane of the step, and the new line
+  `POINT_ABOVE_SEA` reads the local sea at the fit points of the foils (section 14).
 - The sea is steeper than the limit of 5.4, or outside the JONSWAP range, or has energy in
   components that are not in deep water: one line at the first step, not at each step.
 - Not here: a line for breaking (Sources I: the criterion B of `barthelemy2018` needs a
@@ -461,7 +464,8 @@ out.sea.height_m; out.sea.plane_miss_m
   `faltinsen2005` eq. 3.87). What a second-order sea changes in the device is the rule above the
   mean level (`dnv2010` 3.3.3.2 is a branch on z, not a row) and the number of rows (N squared;
   cost not measured). So way 2 replaces the row maker and one kernel function, not the engines.
-- The table has a fixed capacity, set at the build (default 512 rows, designer); the live count
+- The table has a fixed capacity, set at the build (1024 rows, designer; this text said 512
+  before plan B, section 14); the live count
   is an input of each step. A fade between two seas (the ROS node) is then a table with the rows
   of both and scaled amplitudes; not built here.
 - A start ramp: `sea.scaled(factor)` gives the same sea with all amplitudes times a factor, at
@@ -486,6 +490,8 @@ out.sea.height_m; out.sea.plane_miss_m
   points. Host, NumPy: the rows 0.022 ms for 200; the sea height at 84 points 0.21 ms for 200
   rows, so the fit uses few points or runs on the device (left to the builder).
 - ESTIMATE of the step: 3.05 ms + 0.1 to 0.3 ms with 225 rows. The gate stays 4 ms (check S1).
+  MEASURED in plan B: section 14 (a second graph and one launch; 450 rows for two default
+  systems).
 - The appendages and the propeller are host code: they ask the sea at their points.
 - The preconditioner of the Warp solve is made at the start pose; the wave plane moves the pose
   more than a calm flight does. The present rule (the step runs again with a new preconditioner
@@ -717,3 +723,186 @@ the same line (R12); the points of `height_m` accept text and bool; a typing err
 `columns` gives None with no message; K3 has no long-crested case and K5 one seed; `Climate(...)`
 made directly is not checked; one commit of the fix wave (f34d25b) alone fails the import boundary
 test (the head passes).
+
+## 14. Results of plan B (a march in a sea on the two engines), 2026-12-12
+
+Built on the branch `sea-engines` (from `main` df3096f), by the plan
+`docs/superpowers/plans/2026-12-12-sea-engines.md`: 11 tasks, one added task (5b), one fix wave
+after the whole-branch review. `hs.Simulator.prescribed(hs.Prescribed(..., sea=, heading_deg=))`
+runs on the reference engine and on the Warp engine. With no sea nothing changes. The free
+flight in a sea, the host loads in a sea and the checks F1, F2, S1, S2 are plan C. Run records
+(ledger, briefs, reports, reviews): `~/claude-scratch/2026-12-12/sea-engines-sdd/`.
+
+**Checks.** MEASURED on this machine (RTX 5060 Ti), each band stated before the run.
+
+| Check | Result |
+|---|---|
+| K1 (device) | the kernel of the sum against the host function, frame 4 km and 1000 s away: 1.06e-6 (band 1e-5) |
+| K6 | the rows against the host function, other place and yaw: 2.76e-13 on the host (the test holds 1e-9; the design band is 1e-5) |
+| B0 | with no sea, 0 baseline keys changed: the baseline tests (`tests/baseline`, no file of them changed) pass in the whole pass on b609b07; the two no-sea guards (`none_graph` 2, `warp_flight` 6) pass on b609b07; by reading (whole-branch review), no new operation on a value on the path with no sea; the generated code of the four kernels with no sea differs from `main` in comment lines and unused parameters only (compared in tasks 5 and 5b) |
+| E1 (engine) | twin marches of `tests/solver/device/test_sea_twin.py`, Warp against the reference step: largest force error 8.33e-07, moment 2.21e-06 of the scale (band 1e-4); wake rows 1.18e-07 (band 2e-5); with section tables and moving joint and flap angles: force 3.42e-07, moment 6.82e-07. The twin with the wave part has 12 steps (R35): force 6.32e-07, moment 9.68e-07 |
+| E1 (simulator) | `tests/validation/test_sea_engines.py` (slow tier), 200 steps with the image, force / moment error of the scale: regular sea, plane 1.91e-6 / 6.99e-6; 16 components, plane 2.50e-6 / 1.24e-5; regular, calm 3.06e-6 / 1.03e-5; 16 components, calm 2.56e-6 / 1.16e-5; 16 components, plane, wave part (40 steps) 2.58e-6 / 1.24e-5 (band 1e-4). The health lines are the same on the two engines |
+| P1 | `tests/validation/test_sea_bands.py` (slow tier), k_e 0.05, 0.1, 0.2, 0.3, the two engines: amplitude of the sea against the heave -0.05, -0.10, -0.22, -0.36 % (band 2 %); phase -0.903, -0.907, -0.911, -0.900 degrees (band 2 degrees); the two engines agree to 1e-5 degrees. Heave against `theodorsen_lift`: +0.04, +0.05, +0.55, +1.65 % (reported) |
+| P2 | `docs/validation/sea.md`. Lift amplitude against the measured points at the chord Froude number 3.66, the run with the defaults (`"plane"`, `"wave"`): -3.5, -7.7, -6.1, -7.3, -3.1 %. **Exit band of D2 (10 %): PASS.** `"plane"` with the image: +1.6, -3.1, -1.5, -3.0, +1.2 %. At the Froude number 1.22 (a record): defaults -9.3 to -17.1 %, image +2.1 to +8.3 % |
+| P3 | the wake not moved by the sea, beam sea, reference engine: lift amplitude -0.021 % (`walree1999` Table 5.6: 0.03 %); drag amplitude at the sea frequency -0.94 % (a first harmonic of 0.6 N beside 7.3 N at two times the frequency) |
+| Tests | `pixi run test-all` on b609b07 (the last code head): 3960 passed, 1 failed, 1 skipped, 24 xfailed, 560 s (`main` before: 3841 passed). The failure: the guard list of the fields of `hs.Solve` in `tests/sim/test_trim_case.py` had no entry for `sea_surface`; fixed in 6dfdfca (one line of the test; that file then: 14 passed; no new whole pass). Lint and typecheck clean on b609b07. The slow files of this plan in that pass: E1 5 passed, P1 8 passed |
+
+**Step time.** MEASURED, MiniPOC, case S1 (wave part, lift factors, height 0.15 m), `engine.step`
+of the steps that do not run again, one run of 1000 steps for each case:
+
+| Sea | Step (ms) | Device cost of the sea (ms) |
+|---|---|---|
+| no sea | 2.66 | |
+| 16 rows | 2.78 | 0.08 |
+| 450 rows | 2.98 | 0.23 |
+| 675 rows | 3.10 | 0.35 |
+
+- Before task 5b (five sum launches and two add launches) the device cost was 0.65 ms (450 rows)
+  and 0.90 ms (675 rows). Task 5b made them one launch with no change of a bit (23 of 23 arrays).
+- Host, each step, 450 rows: the plane fit 0.33 ms (48 fit points) and the rows 0.06 ms.
+- ESTIMATE on the basis of the gate (`sim.advance` adds about 0.38 ms): 3.48 ms with 675 rows,
+  3.94 ms with the host fit in series. The gate is 4 ms. S1 is a check of plan C: measure it
+  there with three runs for each case.
+
+**What the build found.**
+
+- **The preconditioner is made again in a sea** (S2, plan C). With the body held and the wave
+  plane of a sea of 450 or 675 components (the plane moves through 0.31 m in 5 s), 31 or 54 of
+  1000 steps run again with a new preconditioner (77 to 102 ms each): the MEAN step is 5.8 or
+  7.6 ms. The same count comes with no sea at the same poses. So the cause is the rule of stage
+  5 "rebuild on a missed band" with a pose that moves, not the sea graph.
+- **The first step with a sea on the Warp engine compiles and captures the second graph** inside
+  the step (a pause, one time, not measured). A real-time caller of plan C must make it before.
+- **P1, the phase.** The difference is -0.90 to -0.91 degrees at each k_e. It is `k_w c / 4` for
+  this sea of 100 chords: the sea moves over the chord, a heave does not. With the reference at
+  the 3/4 chord the difference is at most 0.011 degrees (a probe on the same runs; measured, no
+  source). The check keeps the mid-chord reference of section 8. The estimate of section 8
+  ("below 1 degree") holds.
+- **P2, the phase and the drag** (no band, D2). The lift phase at the Froude number 3.66 is 85
+  to 86 degrees against the sea height at the body origin; the measured points are 44 to 48
+  degrees. The figure does not state its reference point. `walree1999` section 5.3 says of its
+  own computation: "No explanation is found for the large deviation of the phase angle of the
+  lift force for the higher Froude number case". The measured drag has the size of the fit at
+  two times the encounter frequency (0.0011 to 0.0017 against 0.0010 to 0.0018), not of the fit
+  at the encounter frequency. The source does not state which one its axis is.
+- **P2, the wave part.** At the Froude number 3.66 the run with the image only is nearer to the
+  measured lift than the run with the defaults (the image and the wave part).
+
+**Text of sections 5 to 8 that the build changed.**
+
+- 6.4 "default 512 rows": 1024 (plan ruling B12: a wind sea and two swells with the default
+  counts have 675 components).
+- 5.3, last bullet, and 5.5, first bullet: the lines `FOIL_CUTS_SURFACE`, `STRUT_CUTS_SURFACE`
+  and `SHALLOW_PART` read the plane of the step: the wave plane with `"plane"`, the calm plane
+  with `"calm"`. They do not read the local sea height at a strip. The one line that reads the
+  local sea is `POINT_ABOVE_SEA`, at the fit points (at most 48, at the rest geometry; plan
+  rulings B5 and B9; not on a strut, R37), for a point below the plane, and not with
+  `free_surface="none"` (R34, as 6.3 says). No line reads "shallower than the shallow
+  limit" against the local sea.
+- 5.3 "The gravity direction does not change": the engines have one `down`, the normal of the
+  plane. The depth of the decay is along it, and the wave part takes it as its vertical. The
+  difference is `1 - cos(slope)` of the depth (designer). Plan C needs the gravity direction
+  apart from it for the buoyancy.
+- 7, the Warp engine: a second captured graph for a step with a sea, with second forms of four
+  kernels from one source (plan ruling B2); one launch sums the rows at all points and adds
+  into the two onsets (R30).
+- 7, the estimate "3.05 ms + 0.1 to 0.3 ms with 225 rows", and S1 "default sea of 225 rows": a
+  sea of two default systems has 450 rows; the measured values are above.
+- 7 "The pose of the wave plane is the same fp64 value for the two engines": the engines now
+  refuse a pose that is not the plane of the sea step (R29).
+
+**What a user must know.** The guide `docs/make-a-sea.md`, sections 8 and 9.
+
+- The host loads (the strut drag at the waterline, the pods, the junctions, the propellers) are
+  those of calm water, and their health lines read the calm pose. The line `SEA_HOST_LOADS`
+  says so in each result.
+- `sim.advance` takes no sea. A captive case and a trim take no sea.
+- The Warp engine takes at most 1024 components. The simulator refuses a larger sea.
+- With `sea_surface="calm"`, "no line of the cut" means "below the calm plane".
+- With `free_surface="none"` no line says that a foil is above the sea (R34).
+- `POINT_ABOVE_SEA` reads the local sea at the fit points of the foils only (R37), and only
+  for a point below the plane.
+
+**Rulings of the build** (R18 to R36; each can be changed by Denis). The rulings of the plan are
+B1 to B15, at the end of the plan.
+
+- R18. A test with the `gpu` fixture has the mark `gpu` (the plan left it off on two tests). Cost:
+  none.
+- R19. `SEA_HOST_LOADS` and `POINT_ABOVE_SEA` are texts of `sim/simulator.py`. Cost if wrong: one
+  move of two constants.
+- R20, R21, R23. Test helpers of `tests/sim/test_sea_march.py`; `docs/interface.md` made again by
+  each task with a public name; lint and type check on the own files of a task, the whole checks one
+  time at the end. Cost: none.
+- R22. E1 compares the health lines of the two engines but the lines of the preconditioner and of
+  the solve residual. After the fix wave the filter takes only these two (it took each line with
+  "residual" before). Cost: none known.
+- R24. The foil of P2 and P3 is the flat `rectangular(aspect_ratio=6, chord_m=0.2, chordwise=8,
+  spanwise=16)`: the library has no NACA 64A010, and in the lattice a symmetric section is its flat
+  camber line. Cost: the thickness and the viscous drag of the section are not in P2.
+- R25. The pin of the test "`sea_surface` at its default does not change a flow id" is
+  `ae8db7c1484065f1` (the flow id on `main` df3096f with the coarse wave table of the tests). The
+  plan had the id of the full table of this machine. Cost: none.
+- R26. The one-component test of the device kernel has a frame with the heading 180 degrees, so that
+  the vector of the plan holds as written (a sea from 0 degrees goes south). Cost: none.
+- R27, R30. The step time was measured after the first build of the device graph; then the added
+  task 5b made the five sum launches and the two add launches one launch, with each bit of a march
+  in a sea kept. Cost: one task and one review.
+- R28. Five defaults of task 5 that the plan left open: a gust and a sea in one device step is a
+  `ValueError`; the four factory kernels keep their kernel keys through `name=`; the step time is
+  measured for the case S1. Cost: none known.
+- R29. The two engines refuse a step whose `pose` is not the plane of its sea step (`ValueError`),
+  for each `free_surface` value. The plan said "the step does not check it"; the device then mixed
+  two planes with no line. Cost: 4 compares for each step; a caller that wants two planes on purpose
+  must change the rule.
+- R31. The "steep sea" of the test of the limit lines has Tp 3.0 s (Hs 1.0 m): the sea of the plan
+  (Tp 4.0 s) has no report line. Cost: none.
+- R32. The validation page `docs/validation/sea.md` holds P1 too, with the phase finding as a stated
+  limit. Cost: text only.
+- R33. The drag of Fig. 5.33a is a reported value with the two fits and no claim: the source does
+  not state which harmonic its axis is. Cost: none (no band on the drag).
+- R34. No line `POINT_ABOVE_SEA` with `free_surface="none"` (6.3: "no health line of the surface").
+  Cost if wrong: with `"none"` no line says that a foil is above the sea; the guide says so.
+- R35. The twin of the wave part at the engine marches 12 steps, not the 20 of plan ruling B11: 20
+  steps took 10.1 to 10.4 s with a cold store, above the 10 s line of the default tier. MEASURED
+  with 12 steps: 5.7 s; force 6.32e-07, moment 9.68e-07. Cost: a shorter twin (E1 has 40 steps
+  through the simulator).
+- R36. The fix wave did each finding of the classes "before merge" and "cheap" of the whole-branch
+  review (7 and 16); 30 stay (below).
+- R37. `POINT_ABOVE_SEA` counts only the fit points of the lifting parts that are not a strut, by
+  the rule of `solver/reference/cut.py` for its two foil lines. Designer. MEASURED before the rule
+  (host, MiniPOC in level flight at 6 m/s, 10 s, Hs 0.1 and 0.2 m): 57 to 87 lines with `"plane"`,
+  18 to 23 with `"calm"`, 91 to 100 % of the counted points on struts and rudders. Cost if wrong: a
+  strut strip between the sea and the plane gives no line (`plane_miss_m` still holds the miss).
+
+**Not tested, stated.**
+
+- A twin with the lift tables of part B in a sea (the default lift mode is "factors"; by reading, no
+  coupling kernel makes an onset).
+- Which parts the strut mask of R37 takes out on a craft whose fit points are a subset of its
+  strips, in a committed test (a probe on the MiniPOC: 18 fit points out, 30 in).
+- The order of the sea lines in the health (the counts are tested).
+- A sea with section tables through the simulator has one GPU test of 5 steps (added in the fix
+  wave); the wave part through the simulator has E1 only.
+- The step times are one run of 1000 steps for each case.
+- `launch_sea_points`, `sea_points`, `sea_points_2d`, `row_velocity` and `row_height` have no caller
+  outside the tests: they are the instrument of K1 and of the bit test of the one launch.
+
+**Open, for Denis.**
+
+1. The preconditioner made again in a sea (mean step 5.8 to 7.6 ms with a moving plane): the gate of
+   S1 and the rule of stage 5. A decision of plan C.
+2. The step time with 675 components against the gate of 4 ms (ESTIMATE 3.94 ms with the host fit in
+   series).
+3. The phase reference of P1: mid-chord (built, -0.9 degrees) or the 3/4 chord (0.011 degrees; no
+   source).
+4. P2: the lift phase and the drag harmonic do not agree with the figure as read (no band). The
+   image alone is nearer to the measured lift than the image with the wave part.
+5. The health list of a long march: `POINT_ABOVE_SEA` gives one line for each run of steps. Plan C,
+   with F1.
+6. The first step with a sea captures the second graph inside the step.
+7. Heave against `theodorsen_lift`: +1.65 % at k_e 0.3 (printed, not asserted).
+8. The subject of commit 77002e3 has two wrong numbers for the twin of 20 steps; the right ones
+   (8.33e-07, 1.16e-06) are in the subject of 5f1412b.
+9. The 30 small findings that the whole-branch review left:
+   `~/claude-scratch/2026-12-12/sea-engines-sdd/final-review.md`, section F.
+10. One real downloaded file of each kind (SIMAR, REDEXT, Copernicus): still open from section 13.
