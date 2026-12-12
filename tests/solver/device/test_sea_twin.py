@@ -248,13 +248,15 @@ def test_two_marches_in_a_sea_give_the_same_bits(gpu):
 @pytest.mark.gpu
 def test_a_march_with_no_sea_after_a_march_in_a_sea_has_its_bits(gpu):
     # one engine: a march of 5 steps with no sea; a march of 5 steps of "sixteen"; the first
-    # march again: the first and the third are np.array_equal. Then the march in the sea again
-    # on the same engine: the state of the first march in the sea does not go into the second,
-    # so the two are np.array_equal.
+    # march again: the first and the third are np.array_equal. The march in the sea again on
+    # the same engine, directly after the first one and after the march with no sea: the state
+    # of the first march in the sea does not go into the next, so each is np.array_equal to it.
     engine, seas = _engine("sixteen"), _seas("sixteen")
     calm = [_calm_pose()] * WAKE_STEPS
     first = _march_on(engine, calm, None, WAKE_STEPS)
     sea = _march_on(engine, _planes(seas), seas, WAKE_STEPS)
+    direct = _march_on(engine, _planes(seas), seas, WAKE_STEPS)
+    assert np.array_equal(direct.part_wrench, sea.part_wrench)
     third = _march_on(engine, calm, None, WAKE_STEPS)
     assert len(first.time_s) == WAKE_STEPS == len(sea.time_s)
     assert np.array_equal(first.part_wrench, third.part_wrench)

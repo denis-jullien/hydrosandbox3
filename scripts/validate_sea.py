@@ -45,9 +45,9 @@ gives it to the engine of the build (`_set_sea_moves_wake`, a private seam of th
 
 The script reads two private attributes of `hs.Simulator`: `sim._engine._settings` (the seam
 of P3, `_set_sea_moves_wake`) and `sim._build_health` (the build lines, which `_new_lines` takes
-out of the health of a run). A change of either breaks this script, not the simulator. The
-check of the seam (`_check_seam`) fails for `_engine._settings`; a rename of `_build_health`
-stops the script in `_new_lines`.
+out of the health of a run). The check of the seam (`_check_seam`) fails for a change of
+`_engine._settings`. A rename of `_build_health` stops the script in `_new_lines` with an
+`AttributeError`. A change of its meaning (other lines kept there) is not seen by a check.
 """
 
 from __future__ import annotations
