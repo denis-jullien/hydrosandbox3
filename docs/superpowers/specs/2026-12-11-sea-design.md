@@ -1,11 +1,12 @@
 # The sea (stage 6, first design)
 
-Status: Denis answered "continue" on 2026-12-11, with three sample record files. The designer
-reads this as: the proposals D1 to D5 stand as written, and D6 is answered by section 6.2 as
-changed that day. He did not write "approved"; a correction of a decision changes this text.
-Nothing is built. `main` was at ef9288f. A builder check ran (a fresh reader); its five questions
-are answered in the text (5.3 the wake, 5.4 the sum, 6.1 the periods, 6.3 no free surface, checks
-P1, P2, F1, F2, decision D5).
+Status: APPROVED by Denis in two steps. 2026-12-11: "continue" (read as: D1 to D5 stand), then
+plan A approved ("ok subagent"). 2026-12-12, after plan A was built: "2 approv" to the question
+"do you approve D1, D2, D3 and D5 as proposed": the wave plane (D1), the exit check (D2), no pod
+pressure force (D3), the MiniPOC held at trim (D5). Plan A (the sea on the host) is built and
+merged (section 13). Plan B (the sea in the engines) is not built. A builder check ran (a fresh
+reader); its five questions are answered in the text (5.3 the wake, 5.4 the sum, 6.1 the
+periods, 6.3 no free surface, checks P1, P2, F1, F2, decision D5).
 
 Stage 6 of the roadmap ("Waves") is two designs. This one is the sea and its effect on the craft.
 The second one is the sensors (height radar, VN300) and their faults in a sea. The split is a
@@ -359,7 +360,11 @@ print(sea.describe())
 ```
 
 - `from_deg` is the compass direction that the waves come from, as the wave reports give it. The
-  record holds `toward_rad`.
+  record holds `toward_rad`, reduced to [0, 2 pi) (Denis, 2026-12-12): two tables that differ by
+  a whole turn in a direction are one sea.
+- A relative path of a file (`read`, `write`, the readers of 6.2, the climate files) is read
+  from the folder of the Python file that makes the call, as an outside file of a craft file
+  is; from the current folder when the caller has no file (Denis, 2026-12-12).
 - A system takes `peak_factor` (default: the rule of 5.4), `s_max` (default 10 or 25), the
   counts of 5.4, and, in place of the peak period, `mean_period_s` (T1 = m0/m1) or
   `zero_crossing_period_s` (Tz); exactly one of the three periods.
@@ -628,7 +633,7 @@ A band is stated before the run. A band that fails is reported, not changed.
 
 ## 13. Results of plan A (the sea on the host), 2026-12-11
 
-Built on the branch `sea-host` (from `main` 0358847; code head d241378, then text commits), by the plan
+Built on the branch `sea-host` (from `main` 0358847) and merged to `main` on 2026-12-12, by the plan
 `docs/superpowers/plans/2026-12-11-sea-host.md`: the package `hydrosandbox.sea` and the guide
 `docs/make-a-sea.md`. No engine reads a sea; with no sea nothing changes. Run records (ledger,
 briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
@@ -640,7 +645,7 @@ briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
 | K1 (host) | one component and a sum against the formulas of 5.1: 1e-12 relative; the velocity of a sum of 450 components: 8e-16 (final review) |
 | K2 | a crest moves at g/w; the surface velocity is the rate of the height (1e-6, finite difference) |
 | K3 | Hs exact (1e-12); bands set before the build from a pre-study of 200 seeds: m1/m0 3 % (largest miss 2.1 %), m2/m0 6 % (4.2 %), first circular moment 2 % (1.1 %), mean direction 2 degrees (1.5); passed with no change |
-| K4 | same seed, same digest; the digest of the default sea of two systems is pinned (`2666bfd3bdfaf126`); write and read give the same digest |
+| K4 | same seed, same digest; the digest of the default sea of two systems is pinned (`ddee1c389f2e01ca`; it was `2666bfd3bdfaf126` before the directions were reduced: amplitude, frequency and phase bit-equal, 25 of 450 directions moved by exactly 2 pi); write and read give the same digest |
 | K5 | 4 std of the height over 1 h at 5 places far apart: within 5 % of Hs (pre-study, 8 seeds: 0.973 to 1.014; with one frequency for several directions: 0.61 to 1.31) |
 | B0 | with no sea, 0 baseline keys changed: outside `src/hydrosandbox/sea/` the only source change is 7 lines of `src/hydrosandbox/__init__.py` (the exports); the stored-oracle pass (`test-all`) is green |
 | Tests | `tests/sea`: 142 tests, about 2 s. `pixi run test-all` on f42a32e: 3824 passed, 1 failed (a module-level dict of the new reader against the rule "no module holds an object that can change"), fixed in d241378 and checked alone; the whole pass was not run again. Lint and typecheck clean. |
@@ -656,7 +661,7 @@ briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
 - The header of a real SIMAR or REDEXT file is read as ONE line; the figure of the document
   shows it on three lines. A real file is needed to confirm (D6).
 
-**Rulings of the build** (R1 to R14, in the order they were made; each can be changed by Denis).
+**Rulings of the build** (R1 to R16, in the order they were made; each can be changed by Denis).
 
 | | Ruling | Cost if wrong |
 |---|---|---|
@@ -673,7 +678,9 @@ briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
 | R11 | the source of the `s_max` defaults is `goda1978` eq. 17 (10, 25, 75); only the choice of 25 and not 75 for a swell is of the designer | none (text) |
 | R12 | the report of a scaled sea describes the table as it is: height, steepness and Tp/sqrt(Hs) after the factor; "made at X m, factor f" | during a start ramp (factor below 1) the report can say "outside the JONSWAP range" for a sea made inside it (measured at factor 0.25) |
 | R13 | one text reader for the three file kinds: utf-8-sig then latin-1, lines split on "\n" only, a strict number ("1_0" refused); `inf` stays a high edge of a climate cell, `nan` stays "no data" in `read_csv`, both are refused in a sea table | a file with "\r" alone as its line end is refused |
-| R14 | the directions of the components are not reduced to [0, 2 pi) and go in the digest as they are | a change later changes each digest |
+| R14 | the directions of the components are not reduced to [0, 2 pi) and go in the digest as they are. REVERSED by Denis on 2026-12-12 ("reduce") | (done: the pin changed one time) |
+| R15 | the reduction is made in the constructor of `Sea`, so each maker and `read` give 0 <= toward < 2 pi; the phase of a table is not reduced (a system makes its phases in [0, 2 pi) already) | two hand-made tables that differ by 2 pi in a phase are two seas. `t` and `t + 2 pi` give one digest only when the fp64 sum is exact; if not, the two differ by one fp64 step |
+| R16 | `Sea.write` follows the folder rule of `Sea.read`, so write then read with one relative name in one script is one file | differs from `hs.export`, which writes from the current folder |
 
 Rulings of the plan that stand: the mean period of a SIMAR swell, when a file has one, is read
 as Tm02 (cost: its peak period off by about 7 %); the spread of a buoy is read as the spread of
@@ -686,20 +693,22 @@ buoy record); `points_ne` (P, 2) with the depth as its own argument; `total_syst
 another build. "Same seed, same sea" holds on one installation; a saved table (`sea.write`) is
 the form that is the same everywhere.
 
-**Decisions for Denis.**
+**Decisions of Denis, 2026-12-12** (his words: "1 1, 2 approv,3 reduce ,4 from own folder, 5 ok").
 
-1. Merge `sea-host` to `main`.
-2. Directions not reduced (R14): keep, or reduce now (the pinned digest then changes one time).
-3. A relative path (`hs.Sea.read("x.sea.csv")`, the readers, `Climate.read`) is read from the
-   current folder. An outside file of a craft file is read from the folder of the calling file.
-   Decide before plan B puts a sea file in a case file.
-4. The wind sea takes the peak period of the total when it is the largest system by height
-   (6.2, designer, no source). Measured case: wind sea 0.6 m, swell 0.5 m with 8 s, total Tp
-   9.5 s: the wind sea gets 9.5 s. The note and the report say it.
-5. One real downloaded file of each kind (SIMAR, REDEXT, Copernicus export), to run the readers
-   on it once outside the repository.
+1. The branch is merged to `main` locally.
+2. D1, D2, D3 and D5 are approved as proposed. Plan B rests on them.
+3. The directions are reduced to [0, 2 pi) (built: 0632df1).
+4. A relative path is read from the folder of the calling file (built: 2b84dfa; a file that is
+   not there is refused with the resolved path).
+5. The wind sea takes the peak period of the total when it is the largest system by height:
+   the rule stays.
 
-**Left open (minor, in the ledger):** the points of `height_m` accept text and bool; a typing
+**Still open for Denis.** One real downloaded file of each kind (SIMAR, REDEXT, Copernicus
+export), to run the readers on it once outside the repository: the header on one line or three,
+the null value in an integer column and the Copernicus names of the partition columns are not
+confirmed without it.
+
+**Left open (minor, in the ledger):** `Sea.write` into a folder that is not there gives the raw Python error; the points of `height_m` accept text and bool; a typing
 error in a title of `columns` gives None with no message; K3 has no long-crested case and K5
 one seed; `Climate(...)` made directly is not checked; one commit of the fix wave (f34d25b)
 alone fails the import boundary test (the head passes).
