@@ -23,6 +23,15 @@ Options:
 - `--verdict`: compute the verdict of P2 (`p2_verdict`) again from the points of the record
   file, write it in the file and make the page (no case runs; fix round 1 of task 10: the
   worst difference became signed).
+- `--remake`: make the record file and the page again from the points of the record file, with
+  no case run (`remake`): the health texts of today (`RETEXTED`), the wave table of P2 (its key
+  read from `--store`) and the field `remade` of each part. The values and the field `version`
+  (the run that made them) do not change.
+
+Each part of the record has `version` (the commit and the machine of its run) and
+`wave_table`: for P2 the file name and the key of the wave table that its `"wave"` runs read
+(`key_read_at`: "march", or "remake" when `--remake` read it from the store after the run);
+for P3 None (no run reads a table).
 
 P2 (`walree1999` section 5.3, Fig. 5.33, measured by Wilson 1983; the points are in
 `tests/validation/data/walree1999_fig533.json`): the rectangular foil of aspect ratio 6,
@@ -38,6 +47,11 @@ surface, 2 chords below calm water, in a regular beam sea (heading 90 degrees) o
 0.5 chord at the Froude number 3.66, on the reference engine. Two runs: the sea moves the wake
 (`FlowSettings.sea_moves_wake` True) or not (False). `hs.Solve` has no such setting: the script
 gives it to the engine of the build (`_set_sea_moves_wake`, a private seam of this script).
+
+The script reads two private attributes of `hs.Simulator`: `sim._engine._settings` (the seam
+of P3, `_set_sea_moves_wake`) and `sim._build_health` (the build lines, which `_new_lines` takes
+out of the health of a run). A change of either breaks this script, not the simulator; the
+check of the seam (`_check_seam`) then fails.
 """
 
 from __future__ import annotations
@@ -45,11 +59,14 @@ from __future__ import annotations
 import argparse
 import cmath
 import dataclasses
+import functools
 import importlib.metadata
 import json
 import math
 import re
+import subprocess
 import sys
+import textwrap
 import time
 import traceback
 from collections.abc import Callable, Sequence
@@ -64,6 +81,7 @@ if str(ROOT) not in sys.path:
 
 import hydrosandbox as hs
 from hydrosandbox.sea.spectrum import G_MS2
+from hydrosandbox.sim.simulator import SEA_HOST_LOADS
 from hydrosandbox.solver import wave_table
 from hydrosandbox.solver.surface import PRECONDITIONER_LINE
 from hydrosandbox.validation.measure import harmonic
@@ -112,13 +130,25 @@ SEAM_STEPS = 40
 """The steps of the check of the seam of P3 (designer: enough for wake rows that the sea
 moves)."""
 
+RETEXTED = {
+    ("sea: the strut drag at the waterline, the pods, the junctions and the propellers are "
+     "those of calm water (the next plan)"): SEA_HOST_LOADS,
+}
+"""The health texts that the code changed after the run of the record, with no change of a
+value, and the text of today (fix wave 2 of plan B, item S9: the end of `SEA_HOST_LOADS`).
+`--remake` writes the text of today in the record."""
+PAGE_WIDTH = 100
+"""The longest line of text of the page; a table row and a quoted health line are longer."""
+
 _STEP_RANGE = re.compile(r"^steps? (\d+)(?: to (\d+))?:")
 
 
 # Common
 
 
+@functools.cache
 def _data() -> dict[str, Any]:
+    """The data file of P2, read one time."""
     return json.loads(DATA_FILE.read_text())
 
 
@@ -160,6 +190,8 @@ def _build(froude: float, sea_surface: str, free_surface: str, engine: str,
 
 
 def _new_lines(sim: Any, result: Any) -> list[str]:
+    """The health lines of `result` that are not build lines of `sim` (it reads the private
+    attribute `sim._build_health`)."""
     notes = set(sim._build_health)
     return [line for line in result.health if line not in notes]
 
@@ -328,7 +360,8 @@ def _settings() -> dict[str, Any]:
 
 def _set_sea_moves_wake(sim: Any, moves: bool) -> None:
     """The private seam of P3: the flow settings of the reference engine of `sim` with
-    `sea_moves_wake` = `moves` (`hs.Solve` has no such setting)."""
+    `sea_moves_wake` = `moves` (`hs.Solve` has no such setting). It reads and writes the private
+    attribute `sim._engine._settings`."""
     engine = sim._engine
     engine._settings = dataclasses.replace(engine._settings, sea_moves_wake=moves)
 
@@ -402,9 +435,11 @@ def p3_wake(store: Path) -> dict[str, Any]:
 
 
 def _f(value: Any, digits: int = 4) -> str:
+    """`value` with `digits` significant digits, the zeros at the end kept (so each value of a
+    column has the same count of digits); None gives "-"."""
     if value is None:
         return "-"
-    return f"{value:.{digits}g}"
+    return f"{value:#.{digits}g}"
 
 
 def _pct(value: float) -> str:
@@ -414,6 +449,38 @@ def _pct(value: float) -> str:
 def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
     return ["| " + " | ".join(header) + " |", "|" + "---|" * len(header),
             *("| " + " | ".join(row) + " |" for row in rows), ""]
+
+
+def _wrap(text: str) -> list[str]:
+    """One paragraph of the page in lines of at most `PAGE_WIDTH` characters."""
+    return textwrap.wrap(text, PAGE_WIDTH, break_long_words=False, break_on_hyphens=False)
+
+
+def _item(text: str) -> list[str]:
+    """One item of a list of the page, its lines after the first indented by two spaces."""
+    return textwrap.wrap(text, PAGE_WIDTH, initial_indent="- ", subsequent_indent="  ",
+                         break_long_words=False, break_on_hyphens=False)
+
+
+def _wave_table_lines(table: dict[str, Any] | None) -> list[str]:
+    """The sentence of the field `wave_table` of P2 (no line when the record has no such
+    field)."""
+    if not table:
+        return []
+    at = {"march": "at the run", "remake": "from the store by `--remake`, after the run"}
+    return [*_wrap(f"Wave table of the `\"wave\"` runs: `{table['file']}`, key "
+                   f"`{table['key']}` (read {at[table['key_read_at']]})."), ""]
+
+
+def _remade(part: dict[str, Any]) -> list[str]:
+    """The sentence of the field `remade` of a part (no line when the part has no such field)."""
+    remade = part.get("remade")
+    if not remade:
+        return []
+    tree = (f" with changes in {', '.join(remade['changed'] + remade['new'])}"
+            if remade["changed"] or remade["new"] else "")
+    return [*_wrap(f"Record made again with no run (`--remake`): commit {remade['commit']}"
+                   f"{tree}, {remade['date']}. {remade['what']}"), ""]
 
 
 P1_ROWS = (("0.05", "1508", "0.999458 (-0.054 %)", "-0.903"),
@@ -469,16 +536,16 @@ def _p2_tables(p2: dict[str, Any]) -> list[str]:
         header = ["k_e", "measured", *P2_RUNS]
         banded = " (the band is on the run plane/wave)" if froude == p2["banded_froude"] else ""
         out += [f"### Fn_c {froude:g}", "",
-                (f"Lift amplitude `C_ZA / (2 zeta_a / c)` and its difference to the measured "
-                f"point{banded}:"), "", *_table(header, lift),
-                ("Drag amplitude `C_XA / (2 zeta_a / c)` at the encounter frequency (in "
-                "brackets: at two times the encounter frequency, a diagnostic):"), "",
+                *_wrap(f"Lift amplitude `C_ZA / (2 zeta_a / c)` and its difference to the "
+                       f"measured point{banded}:"), "", *_table(header, lift),
+                *_wrap("Drag amplitude `C_XA / (2 zeta_a / c)` at the encounter frequency (in "
+                       "brackets: at two times the encounter frequency, a diagnostic):"), "",
                 *_table(header, drag),
-                ("Lift phase (degrees; positive: the lift maximum comes before the maximum of "
-                "the sea height at the body origin, the lift positive up):"), "",
-                *_table(header, phase),
-                ("Health: lines of the preconditioner / steps that ran again / all lines of "
-                "the march:"), "",
+                *_wrap("Lift phase (degrees; positive: the lift maximum comes before the "
+                       "maximum of the sea height at the body origin, the lift positive up):"),
+                "", *_table(header, phase),
+                *_wrap("Health: lines of the preconditioner / steps that ran again / all lines "
+                       "of the march:"), "",
                 *_table(["k_e", "steps", *P2_RUNS], health)]
     return out
 
@@ -503,12 +570,15 @@ def _p2_section(p2: dict[str, Any]) -> list[str]:
         "are read by a least-squares fit at the encounter frequency on the LAST encounter",
         "period (`validation/measure.py` `harmonic`, as P1 and `test_unsteady_bands.py`), not",
         "from the largest value. Wake 75 chords, `te_fraction` 0.2, density 1025 kg/m^3.", "",
-        (f"Exit band (D2): the lift amplitude of the run plane/wave within "
-        f"{100 * p2['band']:g} % of each measured point at Fn_c {p2['banded_froude']:g}. "
-        f"Largest difference: {_pct(p2['worst_lift_error'])} at k_e {p2['worst_k_e']:g} "
-        f"(its magnitude is compared with the band). Verdict: **{verdict}**."), "",
-        (f"Run: commit {version['commit']}, {version['date']}, GPU {version['gpu']}, Warp "
-        f"{version['warp']}, {p2['wall_s']:.0f} s."), "",
+        *_wrap(f"Exit band (D2): the lift amplitude of the run plane/wave within "
+               f"{100 * p2['band']:g} % of each measured point at Fn_c {p2['banded_froude']:g}. "
+               f"Largest difference: {_pct(p2['worst_lift_error'])} at k_e "
+               f"{p2['worst_k_e']:g} (its magnitude is compared with the band). Verdict: "
+               f"**{verdict}**."), "",
+        *_wrap(f"Run: commit {version['commit']}, {version['date']}, GPU {version['gpu']}, "
+               f"Warp {version['warp']}, {p2['wall_s']:.0f} s."), "",
+        *_wave_table_lines(p2.get("wave_table")),
+        *_remade(p2),
         *_p2_tables(p2),
         "The texts of the health lines of the P2 runs (each one time):", "",
         *(f"- `{line}`" for line in lines), ""]
@@ -525,27 +595,47 @@ def _p3_section(p3: dict[str, Any]) -> list[str]:
     version = p3["version"]
     return [
         "## P3: the sea moves the wake or not", "",
-        "The same foil with `free_surface=\"none\"`, the body origin 2 chords below calm",
-        f"water, a regular beam sea (heading {p3['heading_deg']:g} degrees) of amplitude 0.5",
-        f"chord, Fn_c {p3['chord_froude']:g}, on the reference engine. The period: the sea of",
-        (f"k_e {p3['k_e_of_the_period']:g} at Fn_c 3.66 of the data file (omega "
-        f"{p3['omega_rads']:.4f} rad/s), the longest sea of that Froude number. Two runs:"),
-        "the sea moves the wake (`FlowSettings.sea_moves_wake` True, the default) or not",
-        "(False; the setting goes to the engine through a private seam of the script). A beam",
-        "sea has no change of frequency: the fit is at omega, on the last of 3 periods.",
-        f"`walree1999` Table 5.6 gives {100 * p3['source_change']:g} % (a record, no band).", "",
-        f"The seam: {p3['seam']['steps']} steps through the seam with True are bit-equal to a",
-        ("build with no change; with False the largest difference of the wrench is "
-        f"{p3['seam']['false_largest_difference_n']:.3g} N."), "",
+        *_wrap("The same foil with `free_surface=\"none\"`, the body origin 2 chords below calm "
+               f"water, a regular beam sea (heading {p3['heading_deg']:g} degrees) of "
+               f"amplitude 0.5 chord, Fn_c {p3['chord_froude']:g}, on the reference engine. The "
+               f"period: the sea of k_e {p3['k_e_of_the_period']:g} at Fn_c 3.66 of the data "
+               f"file (omega {p3['omega_rads']:.4f} rad/s), the longest sea of that Froude "
+               "number. Two runs: the sea moves the wake (`FlowSettings.sea_moves_wake` True, "
+               "the default) or not (False; the setting goes to the engine through a private "
+               "seam of the script). A beam sea has no change of frequency: the fit is at "
+               "omega, on the last of 3 periods. `walree1999` Table 5.6 gives "
+               f"{100 * p3['source_change']:g} % (a record, no band)."), "",
+        *_wrap(f"The seam: {p3['seam']['steps']} steps through the seam with True are bit-equal "
+               "to a build with no change; with False the largest difference of the wrench is "
+               f"{p3['seam']['false_largest_difference_n']:.3g} N."), "",
         *_table(["amplitude", "sea moves the wake", "wake not moved", "change"], rows),
-        (f"Run: commit {version['commit']}, {version['date']}, {moved['steps']} steps for each "
-        f"run, {moved['step_ms']:.0f} ms a step, {p3['wall_s']:.0f} s in all."), ""]
+        *_wrap(f"Run: commit {version['commit']}, {version['date']}, {moved['steps']} steps for "
+               f"each run, {moved['step_ms']:.0f} ms a step, {p3['wall_s']:.0f} s in all. No "
+               "run of P3 reads a wave table."), "",
+        *_remade(p3)]
+
+
+def _drag_ratios(record: dict[str, Any]) -> str:
+    """The text of the ratio of the drag fit at 2 omega_e to the fit at omega_e over the runs of
+    P2: its two ends and the runs that give them. A run with a drag fit of 0 has no ratio (no
+    division): the text counts it."""
+    runs = [(run["drag_2"] / run["drag"], r["chord_froude"], r["k_e"], name)
+            for r in record.get("p2", {}).get("points", []) for name, run in r["runs"].items()
+            if run["drag"] != 0.0]
+    zero = sum(run["drag"] == 0.0 for r in record.get("p2", {}).get("points", [])
+               for run in r["runs"].values())
+    with_zero = f"; {zero} runs have a drag fit of 0 at omega_e: no value" if zero else ""
+    if not runs:
+        return f"no value{with_zero}"
+    low, high = min(runs), max(runs)
+    above = sum(ratio > 1.0 for ratio, *_ in runs)
+    return (f"the fit at 2 omega_e is {low[0]:.0f} (Fn_c {low[1]:g}, k_e {low[2]:g}, run "
+            f"{low[3]}) to {high[0]:.0f} (Fn_c {high[1]:g}, k_e {high[2]:g}, run {high[3]}) "
+            f"times the fit at omega_e; it is the larger fit in {above} of the {len(runs)} "
+            f"runs of P2{with_zero}")
 
 
 def _limits(record: dict[str, Any]) -> list[str]:
-    ratios = [run["drag_2"] / run["drag"] for r in record.get("p2", {}).get("points", [])
-              for run in r["runs"].values()]
-    low, high = (min(ratios), max(ratios)) if ratios else (math.nan, math.nan)
     return [
         "## Stated limits", "",
         "- At Fn_c 1.22 the steady wave part is below its stated range (the wave table and",
@@ -569,10 +659,10 @@ def _limits(record: dict[str, Any]) -> list[str]:
         "  information for the drag could be obtained from the experiments\"). The record",
         "  gives the two fits (at the encounter frequency and at two times it) with no claim.",
         "  The lattice has no viscous drag (no section tables).",
-        "- At zero mean incidence the X force of the lattice is mostly of the second order in",
-        f"  the sea: measured in this record (the fit at 2 omega_e is {low:.0f} to {high:.0f}",
-        "  times the fit at omega_e over the 40 runs of P2), no source. The `drag_error` of the",
-        "  record is against the fit at omega_e: a reported value, not a miss.",
+        *_item("At zero mean incidence the X force of the lattice is mostly of the second order "
+               f"in the sea: measured in this record ({_drag_ratios(record)}), no source. The "
+               "`drag_error` of the record is against the fit at omega_e: a reported value, not "
+               "a miss."),
         "- The phase: the thesis says of Fig. 5.33c \"No explanation is found for the large",
         "  deviation of the phase angle of the lift force for the higher Froude number case\"",
         "  (`walree1999` section 5.3): its own computation differs from the measured phase",
@@ -599,6 +689,71 @@ def page(record: dict[str, Any]) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
+def _wave_table(store: Path, at: str) -> dict[str, Any]:
+    """The wave table that the `"wave"` runs of P2 read: the file name in `store` and the key
+    that the file holds (`wave_table.stored_key`; None with no file). `at`: "march" or "remake",
+    when the key was read."""
+    path = store / wave_table.DEFAULT_FILE.name
+    return {"file": path.name, "key": wave_table.stored_key(path), "key_read_at": at}
+
+
+def _retext(value: Any) -> tuple[Any, int]:
+    """`value` with each string of `RETEXTED` replaced by the text of today, and the count of
+    the strings replaced."""
+    if isinstance(value, dict):
+        pairs = {k: _retext(v) for k, v in value.items()}
+        return {k: v for k, (v, _) in pairs.items()}, sum(n for _, n in pairs.values())
+    if isinstance(value, list):
+        pairs = [_retext(v) for v in value]
+        return [v for v, _ in pairs], sum(n for _, n in pairs)
+    if isinstance(value, str) and value in RETEXTED:
+        return RETEXTED[value], 1
+    return value, 0
+
+
+KEY_SOURCES = ("src/hydrosandbox/solver/wave_kernel.py", "src/hydrosandbox/solver/wave_table.py")
+"""The files of the key of a wave table (`wave_table.key_of`: the kernel source and the grid)."""
+
+
+def _check_key_source(commit: str) -> None:
+    """`--remake` reads the key of the wave table after the run: the files of the key must be
+    those of the commit of the run (`git diff` of the tree of today against it), else the key
+    of today is not that of the run."""
+    found = subprocess.run(["git", "diff", "--quiet", commit, "--", *KEY_SOURCES], cwd=ROOT,
+                           check=False)
+    if found.returncode != 0:
+        raise ValueError(f"the files of the wave table key changed since {commit}: the key of "
+                         "the run is not known; run P2 again")
+
+
+def remake(record: dict[str, Any], store: Path) -> dict[str, Any]:
+    """The record made again from its points with no case run (`--remake`): each health text of
+    `RETEXTED` gets the text of today, P2 gets `wave_table` (the key read now from `store`,
+    `key_read_at` "remake"), P3 gets `wave_table` None, and each part gets `remade`: the
+    commit, the date and the tree of this run (`changed`, `new`), the count of the texts
+    replaced, and what was done. The values and `version` (the run that made them) do not
+    change."""
+    run = _version()
+    if "p2" in record:
+        _check_key_source(record["p2"]["version"]["commit"])
+    out: dict[str, Any] = {}
+    for part, data in record.items():
+        data, count = _retext(data)
+        data["wave_table"] = _wave_table(store, "remake") if part == "p2" else None
+        data["remade"] = {
+            "commit": run["commit"], "date": run["date"], "changed": run["changed"],
+            "new": run["new"], "texts_replaced": count,
+            "what": (f"No case ran. The values and `version` are those of the run of commit "
+                     f"{data['version']['commit']}. {count} health lines got the text of today "
+                     "(`RETEXTED`: no value changed)."
+                     + (" The key of the wave table was read from the store after the run "
+                        "(the files of the key did not change since the run: "
+                        "`_check_key_source`)." if part == "p2" else "")),
+        }
+        out[part] = data
+    return out
+
+
 def _plain(value: Any) -> Any:
     """`value` with the numpy scalars and arrays as Python numbers and lists (for JSON)."""
     if isinstance(value, dict):
@@ -620,7 +775,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--probe", nargs=2, default=None, metavar=("FROUDE", "INDEX"))
     parser.add_argument("--page", action="store_true")
     parser.add_argument("--verdict", action="store_true")
+    parser.add_argument("--remake", action="store_true")
     args = parser.parse_args(argv)
+    if args.remake:
+        _write(RECORD, remake(json.loads(RECORD.read_text()), args.store))
+        PAGE.write_text(page(json.loads(RECORD.read_text())))
+        return 0
     if args.verdict:
         record = json.loads(RECORD.read_text())
         record["p2"].update(p2_verdict(record["p2"]["points"]))
@@ -655,6 +815,8 @@ def main(argv: list[str] | None = None) -> int:
             record[part]["wall_s"] = time.perf_counter() - start
             record[part]["version"] = run
             record[part]["probe"] = probe is not None
+            record[part]["wave_table"] = (_wave_table(args.store, "march") if part == "p2"
+                                          else None)
         except Exception:  # noqa: BLE001 - each failed part is named at the end
             traceback.print_exc()
             failed.append(part)

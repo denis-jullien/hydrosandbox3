@@ -21,7 +21,7 @@
       "drag_error": -0.970209753467,
       "drag_n": 0.0235703774907,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.372937185874,
       "lift_error": 0.0753667412742,
@@ -45,7 +45,7 @@
        "steps 0 to 421: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "steps 0 to 421: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.296338128567,
       "lift_error": -0.145507126393,
@@ -64,7 +64,7 @@
       "drag_error": -0.945973069549,
       "drag_n": 0.0427467138945,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.371282746048,
       "lift_error": 0.0705961535422,
@@ -88,7 +88,7 @@
        "steps 0 to 421: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "steps 0 to 421: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.29530766155,
       "lift_error": -0.148478484573,
@@ -119,7 +119,7 @@
       "drag_error": -0.961746689349,
       "drag_n": 0.0487538823299,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.446057773985,
       "lift_error": 0.0318245986238,
@@ -143,7 +143,7 @@
        "steps 0 to 304: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "steps 0 to 304: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.359826078937,
       "lift_error": -0.167647284439,
@@ -162,7 +162,7 @@
       "drag_error": -0.938785323942,
       "drag_n": 0.0780181652934,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.443978518883,
       "lift_error": 0.0270148482151,
@@ -186,7 +186,7 @@
        "steps 0 to 304: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "steps 0 to 304: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.358413387419,
       "lift_error": -0.170915134354,
@@ -217,7 +217,7 @@
       "drag_error": -0.94751773292,
       "drag_n": 0.082244828209,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.503215681098,
       "lift_error": 0.0261331180627,
@@ -241,7 +241,7 @@
        "steps 0 to 238: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "steps 0 to 238: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.411209822202,
       "lift_error": -0.1614807867,
@@ -260,7 +260,7 @@
       "drag_error": -0.921225027276,
       "drag_n": 0.123448060828,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.500646947154,
       "lift_error": 0.0208950798411,
@@ -284,7 +284,7 @@
        "steps 0 to 238: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "steps 0 to 238: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.409289548114,
       "lift_error": -0.165396516895,
@@ -315,7 +315,7 @@
       "drag_error": -0.939551673873,
       "drag_n": 0.119769039772,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.54288848404,
       "lift_error": 0.0311272251475,
@@ -339,7 +339,7 @@
        "steps 0 to 201: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "steps 0 to 201: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.447770817665,
       "lift_error": -0.149533109848,
@@ -358,7 +358,7 @@
       "drag_error": -0.911074721861,
       "drag_n": 0.176191730303,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.539887524874,
       "lift_error": 0.0254273976717,
@@ -382,7 +382,7 @@
        "steps 0 to 201: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "steps 0 to 201: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.445356001918,
       "lift_error": -0.154119654478,
@@ -413,7 +413,7 @@
       "drag_error": -0.923445009991,
       "drag_n": 0.169715379927,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.61063369041,
       "lift_error": 0.0894445859229,
@@ -437,7 +437,7 @@
        "steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "steps 0 to 150: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.511929670958,
       "lift_error": -0.0866553595748,
@@ -456,7 +456,7 @@
       "drag_error": -0.881157754761,
       "drag_n": 0.263462339945,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.606787760156,
       "lift_error": 0.0825829797602,
@@ -480,7 +480,7 @@
        "steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "steps 0 to 150: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.508397925328,
       "lift_error": -0.0929564222514,
@@ -511,7 +511,7 @@
       "drag_error": -0.992989484474,
       "drag_n": 0.0169959313696,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.159154115332,
       "lift_error": 0.0215283397455,
@@ -531,7 +531,7 @@
       "drag_n": 0.0146776780621,
       "health": [
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.151141210441,
       "lift_error": -0.0299023720088,
@@ -550,7 +550,7 @@
       "drag_error": -0.981119365194,
       "drag_n": 0.0457732348216,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.158260022332,
       "lift_error": 0.015789617024,
@@ -570,7 +570,7 @@
       "drag_n": 0.0362991192999,
       "health": [
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.150298065929,
       "lift_error": -0.0353140826132,
@@ -601,7 +601,7 @@
       "drag_error": -0.988700257629,
       "drag_n": 0.0283424737214,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.177642196086,
       "lift_error": -0.0250153892095,
@@ -621,7 +621,7 @@
       "drag_n": 0.0243760899914,
       "health": [
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.169153132455,
       "lift_error": -0.0716073959652,
@@ -640,7 +640,7 @@
       "drag_error": -0.967853791612,
       "drag_n": 0.0806304282486,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.17661327905,
       "lift_error": -0.0306625738213,
@@ -660,7 +660,7 @@
       "drag_n": 0.0629857920079,
       "health": [
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.168178190638,
       "lift_error": -0.0769583389801,
@@ -691,7 +691,7 @@
       "drag_error": -0.97886836248,
       "drag_n": 0.050569411361,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.186165498167,
       "lift_error": -0.00923098367762,
@@ -711,7 +711,7 @@
       "drag_n": 0.0450177127073,
       "health": [
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.177545623271,
       "lift_error": -0.0551057835485,
@@ -730,7 +730,7 @@
       "drag_error": -0.947802426615,
       "drag_n": 0.124912258125,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.18506209075,
       "lift_error": -0.0151032956349,
@@ -750,7 +750,7 @@
       "drag_n": 0.101911842248,
       "health": [
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.176497553151,
       "lift_error": -0.0606835915329,
@@ -781,7 +781,7 @@
       "drag_error": -0.978142784548,
       "drag_n": 0.0482344332651,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.195815898799,
       "lift_error": -0.0238489591294,
@@ -801,7 +801,7 @@
       "drag_n": 0.0417259786119,
       "health": [
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.187146672997,
       "lift_error": -0.0670654387012,
@@ -820,7 +820,7 @@
       "drag_error": -0.933671334487,
       "drag_n": 0.146373887255,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.19461445197,
       "lift_error": -0.0298382254723,
@@ -840,7 +840,7 @@
       "drag_n": 0.119621653814,
       "health": [
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.186001257964,
       "lift_error": -0.0727753840255,
@@ -871,7 +871,7 @@
       "drag_error": -0.950259731629,
       "drag_n": 0.0710795739296,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.204244868735,
       "lift_error": 0.0181698341701,
@@ -891,7 +891,7 @@
       "drag_n": 0.062369348764,
       "health": [
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.195658709971,
       "lift_error": -0.024632552487,
@@ -910,7 +910,7 @@
       "drag_error": -0.846213690995,
       "drag_n": 0.219762893896,
       "health": [
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.202945611689,
       "lift_error": 0.0116929795078,
@@ -930,7 +930,7 @@
       "drag_n": 0.187776927183,
       "health": [
        "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
       ],
       "lift": 0.194415510779,
       "lift_error": -0.0308299562358,
@@ -947,6 +947,17 @@
    }
   ],
   "probe": false,
+  "remade": {
+   "changed": [
+    "scripts/validate_sea.py",
+    "tests/validation/test_sea_record.py"
+   ],
+   "commit": "1dc27cc",
+   "date": "2026-12-12 19:19",
+   "new": [],
+   "texts_replaced": 40,
+   "what": "No case ran. The values and `version` are those of the run of commit 885df2f. 40 health lines got the text of today (`RETEXTED`: no value changed). The key of the wave table was read from the store after the run (the files of the key did not change since the run: `_check_key_source`)."
+  },
   "settings": {
    "area_m2": 0.24,
    "aspect_ratio": 6.0,
@@ -994,6 +1005,11 @@
    "warp": "1.19.0"
   },
   "wall_s": 18.207813961,
+  "wave_table": {
+   "file": "wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz",
+   "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610",
+   "key_read_at": "remake"
+  },
   "worst_k_e": 0.1865,
   "worst_lift_error": -0.0769583389801
  },
@@ -1008,12 +1024,23 @@
   "lift_change": -0.000206005669345,
   "omega_rads": 2.85992871684,
   "probe": false,
+  "remade": {
+   "changed": [
+    "scripts/validate_sea.py",
+    "tests/validation/test_sea_record.py"
+   ],
+   "commit": "1dc27cc",
+   "date": "2026-12-12 19:19",
+   "new": [],
+   "texts_replaced": 2,
+   "what": "No case ran. The values and `version` are those of the run of commit 885df2f. 2 health lines got the text of today (`RETEXTED`: no value changed)."
+  },
   "runs": {
    "sea_moves_wake": {
     "drag_2_n": 7.27841329206,
     "drag_n": 0.628432496105,
     "health": [
-     "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+     "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
     ],
     "lift_n": 516.410166582,
     "lift_phase_deg": 88.538458603,
@@ -1025,7 +1052,7 @@
     "drag_2_n": 7.30328180707,
     "drag_n": 0.622536883432,
     "health": [
-     "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+     "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)"
     ],
     "lift_n": 516.30378316,
     "lift_phase_deg": 88.5542511296,
@@ -1070,6 +1097,7 @@
    ],
    "warp": "1.19.0"
   },
-  "wall_s": 701.949333359
+  "wall_s": 701.949333359,
+  "wave_table": null
  }
 }

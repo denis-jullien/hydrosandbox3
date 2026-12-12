@@ -54,9 +54,22 @@ are read by a least-squares fit at the encounter frequency on the LAST encounter
 period (`validation/measure.py` `harmonic`, as P1 and `test_unsteady_bands.py`), not
 from the largest value. Wake 75 chords, `te_fraction` 0.2, density 1025 kg/m^3.
 
-Exit band (D2): the lift amplitude of the run plane/wave within 10 % of each measured point at Fn_c 3.66. Largest difference: -7.7 % at k_e 0.1865 (its magnitude is compared with the band). Verdict: **PASS**.
+Exit band (D2): the lift amplitude of the run plane/wave within 10 % of each measured point at Fn_c
+3.66. Largest difference: -7.7 % at k_e 0.1865 (its magnitude is compared with the band). Verdict:
+**PASS**.
 
 Run: commit 885df2f, 2026-12-12 14:18, GPU NVIDIA GeForce RTX 5060 Ti, 12358 MiB, Warp 1.19.0, 18 s.
+
+Wave table of the `"wave"` runs:
+`wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz`, key
+`df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610` (read from the store by
+`--remake`, after the run).
+
+Record made again with no run (`--remake`): commit 1dc27cc with changes in scripts/validate_sea.py,
+tests/validation/test_sea_record.py, 2026-12-12 19:19. No case ran. The values and `version` are
+those of the run of commit 885df2f. 40 health lines got the text of today (`RETEXTED`: no value
+changed). The key of the wave table was read from the store after the run (the files of the key did
+not change since the run: `_check_key_source`).
 
 ### Fn_c 1.22
 
@@ -64,65 +77,70 @@ Lift amplitude `C_ZA / (2 zeta_a / c)` and its difference to the measured point:
 
 | k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
-| 0.179 | 0.3468 | 0.3713 (+7.1 %) | 0.2953 (-14.8 %) | 0.3729 (+7.5 %) | 0.2963 (-14.6 %) |
-| 0.2473 | 0.4323 | 0.444 (+2.7 %) | 0.3584 (-17.1 %) | 0.4461 (+3.2 %) | 0.3598 (-16.8 %) |
+| 0.1790 | 0.3468 | 0.3713 (+7.1 %) | 0.2953 (-14.8 %) | 0.3729 (+7.5 %) | 0.2963 (-14.6 %) |
+| 0.2473 | 0.4323 | 0.4440 (+2.7 %) | 0.3584 (-17.1 %) | 0.4461 (+3.2 %) | 0.3598 (-16.8 %) |
 | 0.3165 | 0.4904 | 0.5006 (+2.1 %) | 0.4093 (-16.5 %) | 0.5032 (+2.6 %) | 0.4112 (-16.1 %) |
-| 0.375 | 0.5265 | 0.5399 (+2.5 %) | 0.4454 (-15.4 %) | 0.5429 (+3.1 %) | 0.4478 (-15.0 %) |
-| 0.5 | 0.5605 | 0.6068 (+8.3 %) | 0.5084 (-9.3 %) | 0.6106 (+8.9 %) | 0.5119 (-8.7 %) |
+| 0.3750 | 0.5265 | 0.5399 (+2.5 %) | 0.4454 (-15.4 %) | 0.5429 (+3.1 %) | 0.4478 (-15.0 %) |
+| 0.5000 | 0.5605 | 0.6068 (+8.3 %) | 0.5084 (-9.3 %) | 0.6106 (+8.9 %) | 0.5119 (-8.7 %) |
 
-Drag amplitude `C_XA / (2 zeta_a / c)` at the encounter frequency (in brackets: at two times the encounter frequency, a diagnostic):
-
-| k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
-|---|---|---|---|---|---|
-| 0.179 | 0.005008 | 0.000271 (0.00643) | 0.00023 (0.00429) | 0.000149 (0.00646) | 7.17e-05 (0.00427) |
-| 0.2473 | 0.008067 | 0.000494 (0.00898) | 0.000263 (0.00618) | 0.000309 (0.00903) | 0.00015 (0.00616) |
-| 0.3165 | 0.009919 | 0.000781 (0.011) | 0.000217 (0.0078) | 0.000521 (0.0111) | 0.000266 (0.00779) |
-| 0.375 | 0.01254 | 0.00112 (0.0124) | 0.000287 (0.00893) | 0.000758 (0.0125) | 0.000418 (0.00892) |
-| 0.5 | 0.01403 | 0.00167 (0.0141) | 0.000627 (0.0106) | 0.00107 (0.0144) | 0.000602 (0.0107) |
-
-Lift phase (degrees; positive: the lift maximum comes before the maximum of the sea height at the body origin, the lift positive up):
+Drag amplitude `C_XA / (2 zeta_a / c)` at the encounter frequency (in brackets: at two times the
+encounter frequency, a diagnostic):
 
 | k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
-| 0.179 | 69.62 | 88.4 | 92.1 | 88.5 | 92.2 |
+| 0.1790 | 0.005008 | 0.000271 (0.00643) | 0.000230 (0.00429) | 0.000149 (0.00646) | 7.17e-05 (0.00427) |
+| 0.2473 | 0.008067 | 0.000494 (0.00898) | 0.000263 (0.00618) | 0.000309 (0.00903) | 0.000150 (0.00616) |
+| 0.3165 | 0.009919 | 0.000781 (0.0110) | 0.000217 (0.00780) | 0.000521 (0.0111) | 0.000266 (0.00779) |
+| 0.3750 | 0.01254 | 0.00112 (0.0124) | 0.000287 (0.00893) | 0.000758 (0.0125) | 0.000418 (0.00892) |
+| 0.5000 | 0.01403 | 0.00167 (0.0141) | 0.000627 (0.0106) | 0.00107 (0.0144) | 0.000602 (0.0107) |
+
+Lift phase (degrees; positive: the lift maximum comes before the maximum of the sea height at the
+body origin, the lift positive up):
+
+| k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
+|---|---|---|---|---|---|
+| 0.1790 | 69.62 | 88.4 | 92.1 | 88.5 | 92.2 |
 | 0.2473 | 74.68 | 89.8 | 94.0 | 89.9 | 94.2 |
 | 0.3165 | 77.92 | 91.5 | 96.1 | 91.6 | 96.3 |
-| 0.375 | 80.55 | 93.0 | 98.0 | 93.2 | 98.2 |
-| 0.5 | 85.58 | 96.3 | 101.7 | 96.4 | 101.8 |
+| 0.3750 | 80.55 | 93.0 | 98.0 | 93.2 | 98.2 |
+| 0.5000 | 85.58 | 96.3 | 101.7 | 96.4 | 101.8 |
 
 Health: lines of the preconditioner / steps that ran again / all lines of the march:
 
 | k_e | steps | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
-| 0.179 | 422 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
+| 0.1790 | 422 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
 | 0.2473 | 305 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
 | 0.3165 | 239 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
-| 0.375 | 202 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
-| 0.5 | 151 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
+| 0.3750 | 202 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
+| 0.5000 | 151 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
 
 ### Fn_c 3.66
 
-Lift amplitude `C_ZA / (2 zeta_a / c)` and its difference to the measured point (the band is on the run plane/wave):
+Lift amplitude `C_ZA / (2 zeta_a / c)` and its difference to the measured point (the band is on the
+run plane/wave):
 
 | k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
 | 0.1392 | 0.1558 | 0.1583 (+1.6 %) | 0.1503 (-3.5 %) | 0.1592 (+2.2 %) | 0.1511 (-3.0 %) |
 | 0.1865 | 0.1822 | 0.1766 (-3.1 %) | 0.1682 (-7.7 %) | 0.1776 (-2.5 %) | 0.1692 (-7.2 %) |
 | 0.2165 | 0.1879 | 0.1851 (-1.5 %) | 0.1765 (-6.1 %) | 0.1862 (-0.9 %) | 0.1775 (-5.5 %) |
-| 0.2618 | 0.2006 | 0.1946 (-3.0 %) | 0.186 (-7.3 %) | 0.1958 (-2.4 %) | 0.1871 (-6.7 %) |
+| 0.2618 | 0.2006 | 0.1946 (-3.0 %) | 0.1860 (-7.3 %) | 0.1958 (-2.4 %) | 0.1871 (-6.7 %) |
 | 0.3196 | 0.2006 | 0.2029 (+1.2 %) | 0.1944 (-3.1 %) | 0.2042 (+1.8 %) | 0.1957 (-2.5 %) |
 
-Drag amplitude `C_XA / (2 zeta_a / c)` at the encounter frequency (in brackets: at two times the encounter frequency, a diagnostic):
+Drag amplitude `C_XA / (2 zeta_a / c)` at the encounter frequency (in brackets: at two times the
+encounter frequency, a diagnostic):
 
 | k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
-| 0.1392 | 0.001705 | 3.22e-05 (0.00118) | 2.55e-05 (0.00108) | 1.2e-05 (0.00118) | 1.03e-05 (0.00109) |
+| 0.1392 | 0.001705 | 3.22e-05 (0.00118) | 2.55e-05 (0.00108) | 1.20e-05 (0.00118) | 1.03e-05 (0.00109) |
 | 0.1865 | 0.001764 | 5.67e-05 (0.00145) | 4.43e-05 (0.00134) | 1.99e-05 (0.00146) | 1.71e-05 (0.00135) |
 | 0.2165 | 0.001683 | 8.78e-05 (0.00157) | 7.17e-05 (0.00146) | 3.56e-05 (0.00159) | 3.17e-05 (0.00147) |
 | 0.2618 | 0.001552 | 0.000103 (0.00171) | 8.41e-05 (0.00159) | 3.39e-05 (0.00173) | 2.93e-05 (0.00161) |
-| 0.3196 | 0.001005 | 0.000155 (0.0018) | 0.000132 (0.00169) | 5e-05 (0.00184) | 4.39e-05 (0.00172) |
+| 0.3196 | 0.001005 | 0.000155 (0.00180) | 0.000132 (0.00169) | 5.00e-05 (0.00184) | 4.39e-05 (0.00172) |
 
-Lift phase (degrees; positive: the lift maximum comes before the maximum of the sea height at the body origin, the lift positive up):
+Lift phase (degrees; positive: the lift maximum comes before the maximum of the sea height at the
+body origin, the lift positive up):
 
 | k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
@@ -144,7 +162,7 @@ Health: lines of the preconditioner / steps that ran again / all lines of the ma
 
 The texts of the health lines of the P2 runs (each one time):
 
-- `sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)`
+- `sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)`
 - `start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
 - `start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
 - `steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
@@ -161,25 +179,30 @@ The texts of the health lines of the P2 runs (each one time):
 
 ## P3: the sea moves the wake or not
 
-The same foil with `free_surface="none"`, the body origin 2 chords below calm
-water, a regular beam sea (heading 90 degrees) of amplitude 0.5
-chord, Fn_c 3.66, on the reference engine. The period: the sea of
-k_e 0.1392 at Fn_c 3.66 of the data file (omega 2.8599 rad/s), the longest sea of that Froude number. Two runs:
-the sea moves the wake (`FlowSettings.sea_moves_wake` True, the default) or not
-(False; the setting goes to the engine through a private seam of the script). A beam
-sea has no change of frequency: the fit is at omega, on the last of 3 periods.
-`walree1999` Table 5.6 gives 0.03 % (a record, no band).
+The same foil with `free_surface="none"`, the body origin 2 chords below calm water, a regular beam
+sea (heading 90 degrees) of amplitude 0.5 chord, Fn_c 3.66, on the reference engine. The period: the
+sea of k_e 0.1392 at Fn_c 3.66 of the data file (omega 2.8599 rad/s), the longest sea of that Froude
+number. Two runs: the sea moves the wake (`FlowSettings.sea_moves_wake` True, the default) or not
+(False; the setting goes to the engine through a private seam of the script). A beam sea has no
+change of frequency: the fit is at omega, on the last of 3 periods. `walree1999` Table 5.6 gives
+0.03 % (a record, no band).
 
-The seam: 40 steps through the seam with True are bit-equal to a
-build with no change; with False the largest difference of the wrench is 0.645 N.
+The seam: 40 steps through the seam with True are bit-equal to a build with no change; with False
+the largest difference of the wrench is 0.645 N.
 
 | amplitude | sea moves the wake | wake not moved | change |
 |---|---|---|---|
-| lift (N) | 516.41 | 516.304 | -0.0206 % |
+| lift (N) | 516.410 | 516.304 | -0.0206 % |
 | drag (N), omega | 0.628432 | 0.622537 | -0.9381 % |
 | drag (N), 2 omega | 7.27841 | 7.30328 | +0.3417 % |
 
-Run: commit 885df2f, 2026-12-12 14:18, 1352 steps for each run, 259 ms a step, 702 s in all.
+Run: commit 885df2f, 2026-12-12 14:18, 1352 steps for each run, 259 ms a step, 702 s in all. No run
+of P3 reads a wave table.
+
+Record made again with no run (`--remake`): commit 1dc27cc with changes in scripts/validate_sea.py,
+tests/validation/test_sea_record.py, 2026-12-12 19:19. No case ran. The values and `version` are
+those of the run of commit 885df2f. 2 health lines got the text of today (`RETEXTED`: no value
+changed).
 
 ## Stated limits
 
@@ -204,10 +227,11 @@ Run: commit 885df2f, 2026-12-12 14:18, 1352 steps for each run, 259 ms a step, 7
   information for the drag could be obtained from the experiments"). The record
   gives the two fits (at the encounter frequency and at two times it) with no claim.
   The lattice has no viscous drag (no section tables).
-- At zero mean incidence the X force of the lattice is mostly of the second order in
-  the sea: measured in this record (the fit at 2 omega_e is 8 to 105
-  times the fit at omega_e over the 40 runs of P2), no source. The `drag_error` of the
-  record is against the fit at omega_e: a reported value, not a miss.
+- At zero mean incidence the X force of the lattice is mostly of the second order in the sea:
+  measured in this record (the fit at 2 omega_e is 8 (Fn_c 1.22, k_e 0.5, run plane/image) to 105
+  (Fn_c 3.66, k_e 0.1392, run calm/wave) times the fit at omega_e; it is the larger fit in 40 of the
+  40 runs of P2), no source. The `drag_error` of the record is against the fit at omega_e: a
+  reported value, not a miss.
 - The phase: the thesis says of Fig. 5.33c "No explanation is found for the large
   deviation of the phase angle of the lift force for the higher Froude number case"
   (`walree1999` section 5.3): its own computation differs from the measured phase

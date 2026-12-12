@@ -14,6 +14,8 @@ import math
 
 import pytest
 
+from hydrosandbox.sim.simulator import SEA_HOST_LOADS
+from hydrosandbox.solver import wave_table
 from scripts.validate_sea import (
     DATA_FILE,
     P2_BAND,
@@ -23,6 +25,7 @@ from scripts.validate_sea import (
     PAGE,
     PARTS,
     RECORD,
+    RETEXTED,
     page,
 )
 
@@ -119,3 +122,31 @@ def test_p3_has_the_two_runs_and_the_relative_changes():
         assert _finite(run["lift_n"], run["drag_n"])
     assert _finite(p3["lift_change"], p3["drag_change"])
     assert p3["source_change"] == 0.0003
+
+
+def test_the_record_names_the_wave_table_of_p2_and_none_for_p3():
+    # P2: the full table that a run of the script today reads (its file name holds the key of
+    # `wave_table.FULL_GRID`; the tests use the coarse table as `DEFAULT_FILE`), and the key
+    # that the file holds. P3 reads no table.
+    record = _record()
+    table = record["p2"]["wave_table"]
+    key = wave_table.key_of(wave_table.FULL_GRID)
+    assert table["key"] == key and table["file"] == f"wave-{key}.npz"
+    assert table["key_read_at"] in ("march", "remake")
+    assert record["p3"]["wave_table"] is None
+
+
+def test_the_record_has_the_health_texts_of_today():
+    # No text of `RETEXTED` is in the record or the page; each run of P2 has `SEA_HOST_LOADS`.
+    text = RECORD.read_text() + PAGE.read_text()
+    assert not [old for old in RETEXTED if old in text]
+    for row in _record()["p2"]["points"]:
+        for run in row["runs"].values():
+            assert SEA_HOST_LOADS in run["health"]
+
+
+def test_a_remade_part_names_the_commit_and_the_date_of_the_remake():
+    for part in PARTS:
+        remade = _record()[part].get("remade")
+        if remade is not None:
+            assert remade["commit"] and remade["date"] and remade["what"], part
