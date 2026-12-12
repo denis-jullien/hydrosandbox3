@@ -158,8 +158,8 @@ those of `SeaStep.plane`: `ValueError`, as the reference step (the image at one 
 cut at another is a wrong step with no line). The preconditioner, the gate and the rule "the
 step runs again" do not change (a step that the sea graph held runs the sea graph again). A
 gust and a sea in one step: `ValueError`, as the reference step. A sea with more rows than
-`sea.SEA_ROWS`: `ValueError` (`sea.write_rows`). `start` raises each of these before it writes
-an array of the engine. The
+`sea_step.SEA_ROWS`: `ValueError` (`sea.write_rows`). `start` raises each of these before it
+writes an array of the engine. The
 captive graphs have no sea. `FlowSettings.sea_moves_wake` False is refused at build
 (`ValueError`): that seam is of the reference engine only.
 
@@ -1169,7 +1169,7 @@ class DeviceEngine:
         array of the engine is written; the state and the pending step do not change): a gust
         and a sea in one step (as `reference.step.step`); a `pose` that is given with a sea and
         is not the plane `sea.plane` (the four values of the pose slot differ; as
-        `reference.step.step`); a sea with more rows than `sea.SEA_ROWS`."""
+        `reference.step.step`); a sea with more rows than `sea_step.SEA_ROWS`."""
         self._no_pending("start")
         if gust is not None and sea is not None:
             raise ValueError(
