@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from sea_rows import row_height, row_velocity
 
 import hydrosandbox as hs
 from hydrosandbox.sea import (
@@ -10,8 +11,6 @@ from hydrosandbox.sea import (
     calm_plane,
     fit_plane,
     height_at,
-    row_height,
-    row_velocity,
     rows,
     velocity_body,
 )

@@ -197,7 +197,7 @@ class _Run:
             text = f"{_PLANE_HEAD}{'' if steps == 1 else 'up to '}{self.count}{self.kind}"
         else:
             text = self.kind
-        return f"{_steps(self.first, self.last)}: {text}"
+        return f"{steps_text(self.first, self.last)}: {text}"
 
 
 def health_lines(health: Sequence[tuple[int, str]]) -> tuple[str, ...]:
@@ -220,7 +220,7 @@ def health_lines(health: Sequence[tuple[int, str]]) -> tuple[str, ...]:
 
     def close() -> None:
         if run:
-            lines.append(f"{_steps(run[0], run[-1])}: {NO_FORWARD_MOTION}")
+            lines.append(f"{steps_text(run[0], run[-1])}: {NO_FORWARD_MOTION}")
             run.clear()
 
     for number, text in health:
@@ -250,7 +250,23 @@ def health_lines(health: Sequence[tuple[int, str]]) -> tuple[str, ...]:
     return tuple(item.line() if isinstance(item, _Run) else item for item in lines)
 
 
-def _steps(first: int, last: int) -> str:
+def step_runs(keys: Sequence[object]) -> tuple[tuple[int, int], ...]:
+    """The runs of consecutive steps with equal keys (`keys[n]` of the step `n`), in step order:
+    `(first, last)` for each run, the step number from 0. A health line names a run with
+    `steps_text` (`validity.march_lines`, `simulator.points_above_sea`)."""
+    runs: list[tuple[int, int]] = []
+    first = 0
+    for number in range(1, len(keys) + 1):
+        if number < len(keys) and keys[number] == keys[first]:
+            continue
+        runs.append((first, number - 1))
+        first = number
+    return tuple(runs)
+
+
+def steps_text(first: int, last: int) -> str:
+    """The steps of a run in a health line: `"step <first>"` for one step, else `"steps <first>
+    to <last>"` (`health_lines`, `validity.march_lines`, `simulator.points_above_sea`)."""
     return f"step {first}" if first == last else f"steps {first} to {last}"
 
 

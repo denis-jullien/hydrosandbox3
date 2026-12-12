@@ -8,8 +8,6 @@ from hydrosandbox.sea.frame import (
     calm_plane,
     fit_plane,
     height_at,
-    row_height,
-    row_velocity,
     rows,
     velocity_body,
 )
@@ -39,8 +37,6 @@ __all__ = [
     "height_at",
     "read_csv",
     "read_puertos",
-    "row_height",
-    "row_velocity",
     "rows",
     "velocity_body",
 ]

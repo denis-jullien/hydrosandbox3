@@ -81,7 +81,7 @@ from hydrosandbox.solver.reference.step import (
     step,
 )
 from hydrosandbox.solver.reference.waves import WaveSetup
-from hydrosandbox.solver.sea_step import SeaStep
+from hydrosandbox.solver.sea_step import SEA_ROWS, SeaStep
 from hydrosandbox.solver.surface import Pose, pose_of
 
 
@@ -469,18 +469,17 @@ class WarpEngine:
     solves the test case of `fp32_test` on the two engines: `fp32_difference`, and above
     `KERNEL_BAND` the line `FP32_LINE` in `health`, which each result gets last."""
 
+    SEA_ROW_LIMIT: int | None = SEA_ROWS
+    """The most components of a sea in a march: the capacity of the sea table of the device
+    (`solver.sea_step.SEA_ROWS`, which `solver.device.sea` uses)."""
+
     def __init__(self, lay: Layout, solve: Solve, settings: FlowSettings, span_m: float,
                  device: str | None) -> None:
         from hydrosandbox.solver.device import runtime
         from hydrosandbox.solver.device.compare import KERNEL_BAND
-        from hydrosandbox.solver.device.sea import SEA_ROWS
         from hydrosandbox.solver.device.step import DeviceEngine
 
         cuda = runtime.start(device)
-        self.SEA_ROW_LIMIT: int | None = SEA_ROWS
-        """The most components of a sea in a march: the capacity of the sea table of the
-        device (`solver.device.sea.SEA_ROWS`). The simulator reads it, so that it does not
-        import the device package."""
         self.platform: str = platform_of("warp", device)
         """The platform (`platform_of`): the GPU, the driver and the Warp version."""
         self._engine = DeviceEngine(

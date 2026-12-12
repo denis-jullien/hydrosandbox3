@@ -113,7 +113,7 @@ from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
-from hydrosandbox.sea import Plane, SeaFrame, height_at
+from hydrosandbox.sea import Plane, Sea, SeaFrame, height_at
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import (
     Appendages,
@@ -147,6 +147,7 @@ from hydrosandbox.solver.reference.kernels import (
     steady_matrix,
 )
 from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads, segment_middles
+from hydrosandbox.solver.reference.march import step_runs, steps_text
 from hydrosandbox.solver.reference.step import (
     CAPTIVE_SOLVES,
     FlowSettings,
@@ -209,7 +210,7 @@ sea."""
 
 SEA_HOST_LOADS = (
     "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those "
-    "of calm water (the next plan)"
+    "of calm water (these loads do not read the sea)"
 )
 """The health line of each result of a case with a sea (plan B of stage 6, task 6): the
 viscous loads of the host (`Simulator._viscous_loads`) read no sea; they are those of the same
@@ -352,19 +353,12 @@ def points_above_sea(seas: Sequence[SeaStep], points_body: NDArray[np.float64],
         above = z_ned + _fit_of(step).height_m < 0.0
         below = depth(step.plane, points_body) > 0.0
         counts.append(int(np.count_nonzero(above & below & foil)))
-    lines: list[str] = []
-    first, largest = -1, 0
-    for number, count in enumerate([*counts, 0]):
-        if count > 0:
-            if first < 0:
-                first, largest = number, 0
-            largest = max(largest, count)
-        elif first >= 0:
-            last = number - 1
-            said = f"step {first}" if last == first else f"steps {first} to {last}"
-            lines.append(POINT_ABOVE_SEA.format(steps=said, count=largest))
-            first = -1
-    return tuple(lines)
+    return tuple(
+        POINT_ABOVE_SEA.format(steps=steps_text(first, last),
+                               count=max(counts[first: last + 1]))
+        for first, last in step_runs([count > 0 for count in counts])
+        if counts[first] > 0
+    )
 
 
 def foil_fit_points(lay: Layout) -> NDArray[np.bool_]:
@@ -1193,7 +1187,8 @@ class Simulator:
         return self._result(case, run, lines, viscous, angles)
 
     def trim_problem(
-        self, *, motion: Motion, ties: Mapping[Control, Control] | None = None, sea: object = None
+        self, *, motion: Motion, ties: Mapping[Control, Control] | None = None,
+        sea: Sea | None = None,
     ) -> TrimProblem:
         """The trim problem of this simulator for `motion` (`hs.STRAIGHT`) with `ties` (a mapping
         `{a: b}` of commands of angles, or of the commands of speeds that drive a propeller with an
@@ -1508,20 +1503,23 @@ class Simulator:
         steps that the march made) and, after the lines of the march, each line of
         `case.sea.describe().lines` one time with the prefix `"sea: "`, the line
         `SEA_HOST_LOADS` and, with a free surface only, the lines `POINT_ABOVE_SEA`
-        (`points_above_sea`; with `"none"` no such line, sea design 6.3). The Warp engine
-        takes at most `SEA_ROW_LIMIT` components of a sea (`engines.WarpEngine`): a sea with
-        more is refused (`InvalidDefinition`, field `sea`) before a step."""
+        (`points_above_sea`; with `"none"` no such line, sea design 6.3). An engine with a
+        `SEA_ROW_LIMIT` (the Warp engine, `engines.WarpEngine`) takes at most that count of
+        components of a sea: a sea with more is refused (`InvalidDefinition`, field `sea`; the
+        text names `Solve.engine`) before a step."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
         start, pose_lines = start_pose(self._solve, case, "prescribed")
         limit = self._engine.SEA_ROW_LIMIT
         if case.sea is not None and limit is not None and len(case.sea) > limit:
             raise refused(
                 "prescribed",
-                f"the sea has {len(case.sea)} components; the Warp engine takes {limit}",
+                f"the sea has {len(case.sea)} components; the engine {self._solve.engine!r} "
+                f"takes {limit}",
                 case.declared_at,
                 field="sea",
                 components=len(case.sea),
                 limit=limit,
+                engine=self._solve.engine,
             )
         if self._store is not None:
             from hydrosandbox.sim import kept

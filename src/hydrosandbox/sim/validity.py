@@ -44,6 +44,7 @@ from hydrosandbox.solver.lift_tables import (
     read_factors,
     strip_attached_incidence,
 )
+from hydrosandbox.solver.reference.march import step_runs, steps_text
 
 FLOW_FROM_TRAILING_EDGE = "flow from the trailing edge of {parts}: outside the lattice model"
 
@@ -119,18 +120,12 @@ def march_lines(steps: Sequence[Sequence[str]]) -> tuple[str, ...]:
     """The health lines of a march from the parts of each step (`ChordCheck.steps`): one line
     `"steps <first> to <last>: ..."` (or `"step <n>: ..."`) for each run of consecutive steps
     with the same parts, as the lines of the march say a run of steps."""
-    lines: list[str] = []
-    start = 0
-    for number in range(1, len(steps) + 1):
-        if number < len(steps) and tuple(steps[number]) == tuple(steps[start]):
-            continue
-        if steps[start]:
-            last = number - 1
-            said = f"step {start}" if last == start else f"steps {start} to {last}"
-            lines.append(f"{said}: " + FLOW_FROM_TRAILING_EDGE.format(
-                parts=", ".join(steps[start])))
-        start = number
-    return tuple(lines)
+    return tuple(
+        f"{steps_text(first, last)}: "
+        + FLOW_FROM_TRAILING_EDGE.format(parts=", ".join(steps[first]))
+        for first, last in step_runs([tuple(parts) for parts in steps])
+        if steps[first]
+    )
 
 
 class DragEvent(NamedTuple):

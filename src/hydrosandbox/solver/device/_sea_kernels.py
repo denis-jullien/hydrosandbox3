@@ -2,9 +2,9 @@
 # A Warp kernel takes its array types as calls (`wp.array(dtype=wp.vec3)`), which the type check
 # does not accept in an annotation. This rule is off in the kernel files of the device package
 # only; `sea.py` holds the typed launch functions.
-"""The Warp kernels of the sea velocity at points (sea design 6.4 and 7): the twin of
-`sea.frame.row_velocity`, and the kernel of the one launch of a step with a sea
-(`sea.launch_sea_step`). fp32.
+"""The Warp kernels of the sea velocity at points (sea design 6.4 and 7): the twin of the host
+sum of the rows (`row_velocity` of the tests, `tests/sea_rows.py`), and the kernel of the one
+launch of a step with a sea (`sea.launch_sea_step`). fp32.
 
 `packed` (SEA_ROWS * ROW_VALUES + 1,) fp32 holds the harmonic rows of the step in the layout of
 `sea.frame.ROW_VALUES`, then the count of the live rows as its last value (`sea.write_rows`).

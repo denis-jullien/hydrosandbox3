@@ -1,6 +1,6 @@
 """The sea on the device (sea design 6.4 and 7): the table of the harmonic rows and the sum of
-the sea velocity at points, the twin of `sea.frame.row_velocity`. The kernels are in
-`_sea_kernels`.
+the sea velocity at points, the twin of the host sum of the rows (`row_velocity` of the tests,
+`tests/sea_rows.py`). The kernels are in `_sea_kernels`.
 
 The host writes the rows of the step (`sea.frame.rows`, fp64) into a pinned host array, cast to
 fp32, with the count of the live rows as the last value (`write_rows`). One `wp.copy(sea.packed,
@@ -40,14 +40,11 @@ from hydrosandbox.sea.frame import ROW_VALUES
 from hydrosandbox.solver.device._sea_kernels import sea_points, sea_points_2d, sea_step
 from hydrosandbox.solver.device.arrays import DeviceLayout
 from hydrosandbox.solver.device.geometry import SURFACE_VALUES, StepGeometry, StepInputs
+from hydrosandbox.solver.sea_step import SEA_ROWS
 
 if TYPE_CHECKING:
     # `wake` imports this module (`SeaArrays`).
     from hydrosandbox.solver.device.wake import WakeBuffer
-
-SEA_ROWS = 1024
-"""The capacity of the table of rows, set at the build (designer; sea design 6.4 says 512: plan
-ruling B12, the default sea of three systems has 675 components)."""
 
 _PACKED = SEA_ROWS * ROW_VALUES + 1
 """The values of the table: the rows, then the count of the live rows."""

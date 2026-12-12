@@ -290,6 +290,16 @@ def test_sea_steps_with_a_surface_that_is_not_plane_or_calm_is_a_fault_of_the_co
         sea_steps(SEA, [_sea_step(0).frame], points, weights, "wave")
 
 
+@pytest.mark.parametrize("scale", [0.0, np.nan])
+def test_sea_steps_with_weights_that_sum_to_no_value_above_zero_is_a_fault_of_the_code(scale):
+    # `fit_plane` divides by the sum of the weights: a sum of 0 gives a NaN plane.
+    points, weights = fit_points(_lay())
+    with pytest.raises(ValueError, match="sum of the weights of the fit"):
+        sea_steps(SEA, [_sea_step(0).frame], points, weights * scale, "plane")
+    # "calm" does not read the weights
+    assert len(sea_steps(SEA, [_sea_step(0).frame], points, weights * scale, "calm")) == 1
+
+
 @pytest.mark.parametrize("bad", [1, 0.0, "yes", None, np.bool_(True)])
 def test_a_sea_moves_wake_that_is_not_a_bool_is_refused(bad):
     lay = _lay()

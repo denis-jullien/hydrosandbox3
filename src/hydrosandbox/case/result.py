@@ -678,9 +678,6 @@ def result_arrays(result: Result) -> tuple[dict[str, NDArray[Any]], dict[str, An
         parts.append(part)
     for name, pod in result._pod_loads.items():
         arrays[f"pods/{name}/wrench_body"] = pod.wrench_body
-    if result.sea is not None:
-        arrays["sea/height_m"] = result.sea.height_m
-        arrays["sea/plane_miss_m"] = result.sea.plane_miss_m
     record: dict[str, Any] = {
         "parts": parts,
         "pods": list(result._pod_loads),
@@ -692,6 +689,8 @@ def result_arrays(result: Result) -> tuple[dict[str, NDArray[Any]], dict[str, An
         "made_by": [[name, value] for name, value in result.made_by.items()],
     }
     if result.sea is not None:
+        arrays["sea/height_m"] = result.sea.height_m
+        arrays["sea/plane_miss_m"] = result.sea.plane_miss_m
         record["sea"] = True
     return arrays, record
 

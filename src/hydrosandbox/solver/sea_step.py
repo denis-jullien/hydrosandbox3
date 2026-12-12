@@ -21,6 +21,12 @@ from hydrosandbox.sea import Plane, Sea, SeaFrame, calm_plane, fit_plane, veloci
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.surface import Pose, depth
 
+SEA_ROWS = 1024
+"""The capacity of the table of rows of the Warp engine (`solver.device.sea`), set at the build
+(designer; sea design 6.4 says 512: plan ruling B12, the default sea of three systems has 675
+components). It is in this module, which does not import Warp, so that the simulator
+(`engines.WarpEngine.SEA_ROW_LIMIT`) and a host test can read it."""
+
 FIT_POINTS = 48
 """The most fit points of the plane (designer; the cost of the host fit). Measured
 (`spike/plane_holds_results.txt` of plan B): a fit at the 224 strips of the MiniPOC with the
@@ -86,8 +92,16 @@ def sea_steps(
     """One `SeaStep` for each frame: `fit_plane` for `"plane"`, `calm_plane` for `"calm"`
     (spec 5.3), with `plane = Pose(fit.z0_m, fit.down)` and `fit` the `Plane`.
 
-    Another `sea_surface`: `ValueError` (a fault of the code: `hs.Solve` refuses it before)."""
+    Another `sea_surface`: `ValueError` (a fault of the code: `hs.Solve` refuses it before).
+    With `"plane"`, a sum of `weights` that is not above 0 is also `ValueError`: `fit_plane`
+    divides by it (the weights of `fit_points` are strip areas, so it is a fault of the code)."""
     if sea_surface == "plane":
+        total = float(np.sum(weights))
+        if not total > 0.0:
+            raise ValueError(
+                f"sea_steps: the sum of the weights of the fit is {total!r}, not above 0; "
+                "fit_plane divides by it (a fault of the code, not of the input)"
+            )
         fits = [fit_plane(sea, frame, points, weights) for frame in frames]
     elif sea_surface == "calm":
         fits = [calm_plane(sea, frame, points) for frame in frames]

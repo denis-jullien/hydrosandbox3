@@ -355,10 +355,15 @@ class Sea:
             )
         return points
 
+    def _wavenumber(self) -> NDArray[np.float64]:
+        """The wavenumber of each component (N,), rad/m: k = w^2 / g (deep water; walree1999
+        eq. 4.23 to 4.25). `_phase`, `_velocity` and `frame.rows` use it."""
+        return self.omega_rads**2 / G_MS2
+
     def _phase(self, points: NDArray[np.float64], time_s: float) -> NDArray[np.float64]:
         """psi = k (x cos chi + y sin chi) - w t + phase, shape (P, N). walree1999 eq. 4.23 to
-        4.25; k = w^2 / g (deep water)."""
-        k = self.omega_rads**2 / G_MS2
+        4.25; k = w^2 / g (deep water, `_wavenumber`)."""
+        k = self._wavenumber()
         along = (
             points[:, 0:1] * np.cos(self.toward_rad)[None, :]
             + points[:, 1:2] * np.sin(self.toward_rad)[None, :]
@@ -381,7 +386,7 @@ class Sea:
         below 0 is read as 0 (designer, design 5.3: the decay depth is not less than 0)."""
         depth = np.asarray(depth_m, dtype=np.float64)
         depth = np.maximum(np.broadcast_to(depth, (len(points),)), 0.0)
-        k = self.omega_rads**2 / G_MS2
+        k = self._wavenumber()
         out = np.empty((len(points), 3))
         for start in range(0, len(points), _BLOCK):
             block = slice(start, start + _BLOCK)

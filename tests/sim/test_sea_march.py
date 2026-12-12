@@ -15,6 +15,7 @@ from oracle import stored
 
 import hydrosandbox as hs
 from hydrosandbox.case.result import result_arrays, result_from
+from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine
 from hydrosandbox.sim.simulator import (
     POSE_NO_EFFECT,
     SEA_HOST_LOADS,
@@ -121,8 +122,20 @@ def test_with_no_free_surface_a_case_with_a_sea_has_no_pose_line():
 @pytest.mark.gpu
 def test_the_warp_engine_refuses_a_sea_above_its_capacity(gpu):
     big = hs.Sea.of(hs.WindSea(0.2, 2.5, from_deg=0.0, frequencies=60, directions=18), seed=1)
-    with pytest.raises(hs.InvalidDefinition, match="1080 components.*1024"):
+    with pytest.raises(hs.InvalidDefinition, match="1080 components; the engine 'warp' takes 1024"):
         _sim("warp").prescribed(_case(sea=big))
+
+
+def test_the_row_limit_is_a_class_value_of_each_engine_and_the_refusal_names_the_engine(
+        monkeypatch):
+    # No Warp import: the limit of the Warp engine is a class value (`solver.sea_step.SEA_ROWS`).
+    assert (ReferenceEngine.SEA_ROW_LIMIT, WarpEngine.SEA_ROW_LIMIT) == (None, 1024)
+    sim = _sim("reference")
+    monkeypatch.setattr(sim._engine, "SEA_ROW_LIMIT", 15)  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(hs.InvalidDefinition,
+                       match="16 components; the engine 'reference' takes 15") as caught:
+        sim.prescribed(_case())
+    assert caught.value.data["engine"] == "reference"
 
 
 @pytest.mark.gpu

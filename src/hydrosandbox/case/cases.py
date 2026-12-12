@@ -254,11 +254,13 @@ class Captive:
         angles: Mapping[Signal, float] | None = None,
         *,
         pose: Mapping[Quantity, float] | None = None,
-        sea: object = None,
+        sea: Sea | None = None,
         declared_at: str | None = None,
     ) -> None:
         site = caller_site() if declared_at is None else declared_at
         owner = "Captive"
+        # The sea is refused first: a captive case takes no sea with any motion, so the fix is
+        # another case (`Prescribed`), not a change of the motion that the surge check reads.
         if sea is not None:
             raise refused(owner, SEA_REFUSAL, site, field="sea")
         pairs = _motion(owner, motion, False, site)

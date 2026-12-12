@@ -1,7 +1,7 @@
 # tests/solver/device/test_sea.py
 """The rows of the sea on the device and the sum of the sea velocity at points (task 4 of plan
-2026-12-12-sea-engines; sea design 6.4 and 7). The host twin is `sea.frame.row_velocity`; the
-oracle of K1 is the host function of the sea (`sea.frame.velocity_body`). Also the one launch
+2026-12-12-sea-engines; sea design 6.4 and 7). The host twin is `row_velocity` of
+`tests/sea_rows.py`; the oracle of K1 is the host function of the sea (`sea.frame.velocity_body`). Also the one launch
 of a step with a sea (task 5b): its bits are those of the sum at each of its five point sets."""
 
 from __future__ import annotations

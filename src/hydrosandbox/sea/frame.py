@@ -17,7 +17,6 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.sea.sea import Sea
-from hydrosandbox.sea.spectrum import G_MS2
 
 ROW_VALUES = 12
 # One row: the wave vector in body axes (3, rad/m); the phase at the body origin (1, rad, in
@@ -61,7 +60,7 @@ def rows(sea: Sea, frame: SeaFrame) -> NDArray[np.float64]:
     """The table of rows (N, ROW_VALUES) of `sea` seen from `frame` (spec 5.1, 7)."""
     turn = frame.rotation.T
     omega, chi = sea.omega_rads, sea.toward_rad
-    k = omega**2 / G_MS2  # deep water
+    k = sea._wavenumber()  # deep water
     cos_chi, sin_chi = np.cos(chi), np.sin(chi)
     x0, y0 = float(frame.position_ned[0]), float(frame.position_ned[1])
     # reduced modulo 2 pi in fp64, as the gust does today (spec 7)
@@ -80,28 +79,6 @@ def rows(sea: Sea, frame: SeaFrame) -> NDArray[np.float64]:
     out[:, _SINE] = speed[:, None] * (turn @ np.array([0.0, 0.0, -1.0]))[None, :]
     out[:, _HEIGHT] = sea.amplitude_m
     return out
-
-
-def _psi(table: NDArray[np.float64], points_body: NDArray[np.float64]) -> NDArray[np.float64]:
-    return points_body @ table[:, _WAVE].T + table[:, _PHASE][None, :]
-
-
-def row_velocity(
-    table: NDArray[np.float64], points_body: ArrayLike, depth_m: ArrayLike
-) -> NDArray[np.float64]:
-    """The water velocity (P, 3) in body axes at the body points (P, 3) from the rows. A depth
-    below 0 is read as 0."""
-    points = np.asarray(points_body, dtype=np.float64)
-    depth = np.maximum(np.broadcast_to(np.asarray(depth_m, dtype=np.float64), (len(points),)), 0.0)
-    psi = _psi(table, points)
-    decay = np.exp(-table[None, :, _DECAY] * depth[:, None])
-    return (decay * np.cos(psi)) @ table[:, _COSINE] + (decay * np.sin(psi)) @ table[:, _SINE]
-
-
-def row_height(table: NDArray[np.float64], points_body: ArrayLike) -> NDArray[np.float64]:
-    """The sea height (P,) at the body points (P, 3) from the rows."""
-    psi = _psi(table, np.asarray(points_body, dtype=np.float64))
-    return np.cos(psi) @ table[:, _HEIGHT]
 
 
 def _ned(frame: SeaFrame, points_body: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -132,7 +109,8 @@ def fit_plane(sea: Sea, frame: SeaFrame, points_body: ArrayLike, weights: ArrayL
     """The plane that fits the sea height at the fit points (spec 5.3; the fit is of the
     designer): the weighted least-squares solution of `level + s . (X_h - c) = eta`, with `c` the
     weighted mean of the horizontal places. `lstsq` gives the smallest slope when the points do
-    not fix a slope."""
+    not fix a slope. The sum of the weights must be above 0 (no check here: a sum of 0 gives
+    NaN; `solver.sea_step.sea_steps` checks it)."""
     points = np.asarray(points_body, dtype=np.float64)
     weight = np.asarray(weights, dtype=np.float64)
     eta = height_at(sea, frame, points)
