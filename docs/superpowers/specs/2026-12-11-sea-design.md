@@ -965,3 +965,16 @@ B1 to B15, at the end of the plan.
    decay; the words are at Fig. 5.9a) and in the guide (for "the wake moves with the water", at
    Table 5.6).
 9. One real downloaded file of each kind (SIMAR, REDEXT, Copernicus): still open from section 13.
+
+**Decisions of Denis on the open points (2026-12-12, after the merge at cbdf8c6).**
+
+- Point 1 (the preconditioner made again in a sea): "the goal is real-time, with wave". So a
+  march in a sea must hold the gate with no step of 0.1 s; it is not enough to state the
+  limit. The way (keep the preconditioner longer, make it again off the step, or another) is
+  open: it is measured first (a study before plan C).
+- Point 2 (the gate case S1): the sea of 450 components (a wind sea and one swell with the
+  default counts). The sea of 675 components is reported, not gated.
+- Point 5 (the health list of a long march): `POINT_ABOVE_SEA` gives ONE line for a march (the
+  count of the runs of steps, the largest count of points, the first and the last step), not
+  one line for each run. Built in plan C.
+- Points 3, 4, 8 and 9 and decision D4 (section 12): no answer yet.
