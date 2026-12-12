@@ -36,7 +36,7 @@ from hydrosandbox.solver.device._wake_kernels import (
 from hydrosandbox.solver.device.arrays import DeviceLayout, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.lift import RingLiftArrays
-from hydrosandbox.solver.device.sea import SeaArrays, launch_sea_points
+from hydrosandbox.solver.device.sea import SeaArrays
 from hydrosandbox.solver.device.segments import WakeSegments
 from hydrosandbox.solver.device.surface import SurfaceArrays
 from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_wake_induced, partial_sums
@@ -154,12 +154,11 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
        circulation is `last_gamma[te_ring]` (`last_gamma` (R,) fp32: the circulation of the
        last step). The other rows go one row aft. With K rows live, the oldest row goes and
        `out.flags[0]` is 1.
-       With `sea` (a step with a sea), two more launches first: the sum of the sea velocity at
-       the corners of `state_wake` into `sea.corner` and at `last_lead` into `sea.lead` (the
-       rows of `sea.packed` and the plane `inputs.surface` of the step). Then the kernel
-       `wake_shift_sea` moves each corner that is moved by `dt_s` times the sea velocity at
-       its place before the move too (`reference.step.wake_advance` with a sea: `walree1999`
-       section 5.2, "Wake roll-up effect").
+       With `sea` (a step with a sea, after `sea.launch_sea_step`, which made the sea velocity
+       at the corners of `state_wake` in `sea.corner` and at `last_lead` in `sea.lead`): the
+       kernel `wake_shift_sea` moves each corner that is moved by `dt_s` times the sea velocity
+       at its place before the move too (`reference.step.wake_advance` with a sea:
+       `walree1999` section 5.2, "Wake roll-up effect").
     2. The cut: the first row whose leading corners are all farther than `wake_length_m` from
        their trailing-edge nodes (`geometry.te_nodes`) and the rows behind it are not live;
        `out.flags[1]` is 1 when the cut leaves no row.
@@ -170,7 +169,7 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
        gives no core); zeros in the rows that are not live.
 
     `out` must not be `state_wake`. `scratch.distance` holds the distance of each row (step 2).
-    Six launches (eight with `sea`); no launch size or argument reads a device value."""
+    Six launches; no launch size or argument reads a device value."""
     site = "launch_wake"
     if out is state_wake:
         raise ValueError(f"{site}: out is state_wake; give two buffers")
@@ -188,8 +187,6 @@ def launch_wake(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeometry, le
     # get arrays of the right type.
     shift, sea_corner, sea_lead = wake_shift, state_wake.corners, last_lead
     if sea is not None:
-        launch_sea_points(sea, inputs.surface, state_wake.corners, sea.corner, device)
-        launch_sea_points(sea, inputs.surface, last_lead, sea.lead, device)
         shift, sea_corner, sea_lead = wake_shift_sea, sea.corner, sea.lead
     wp.launch(shift, dim=(rows, strips), device=device,
               inputs=[sea_corner, sea_lead, state_wake.corners, state_wake.gamma,

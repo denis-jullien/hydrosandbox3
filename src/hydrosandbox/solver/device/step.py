@@ -130,13 +130,17 @@ the same kernels, the same bits). A step with a sea runs a second graph (`_sea_g
 at the first such step from the same launch function with these changes, in the order of the
 step:
 
-- after 1, `sea.launch_sea_onset`: the copy of the pinned rows of the sea to the device, the
-  sum of the sea velocity at the collocation points, at the segment middles and at the strip
-  points, and the sea velocity added to the two onsets of the geometry;
-- in 3, before the wake moves: the sum at the wake corners of the state and at the start
-  corners of the last step; the kernel `wake_shift_sea` moves these corners with the onset of
-  the body and the sea velocity (`walree1999` section 5.2, "Wake roll-up effect"). The free
-  wake of 10 does not change;
+- after 1, `sea.launch_sea_step`: the copy of the pinned rows of the sea to the device, then
+  ONE launch for the sum of the sea velocity at the collocation points, at the segment middles,
+  at the strip points, at the wake corners of the state and at the start corners of the last
+  step, with the sea velocity added to the two onsets of the geometry. At this place each
+  point set has its value of the step: 1 made the points of the geometry and copied the
+  inputs (the poses of the groups, the plane); the cut, before 1, made the strip points of the
+  step; the wake rows and the start corners of the state are written only by the load of the
+  state before the graph and by the commit of 11, and 3 reads them not yet moved;
+- in 3: the kernel `wake_shift_sea` moves the wake corners and the start corners of the last
+  step with the onset of the body and the sea velocity (`walree1999` section 5.2, "Wake
+  roll-up effect"). The free wake of 10 does not change;
 - in 4a and 9a: the kernels `strip_factors_sea`, `ring_lift_sea` and `strip_drag_sea` add the
   sea velocity to the onset of the strips and to the onset of the rings that part A writes
   again.
@@ -282,7 +286,7 @@ from hydrosandbox.solver.device.lift import (
     ring_lift_arrays,
 )
 from hydrosandbox.solver.device.loads import launch_flap_moments, launch_loads, step_loads
-from hydrosandbox.solver.device.sea import launch_sea_onset, sea_arrays, write_rows
+from hydrosandbox.solver.device.sea import launch_sea_step, sea_arrays, write_rows
 from hydrosandbox.solver.device.segments import wake_segments
 from hydrosandbox.solver.device.solve import (
     finite_inverse,
@@ -1032,7 +1036,9 @@ class DeviceEngine:
             launch_cut(cut, self._out, self._cut_offset, device)
         launch_geometry(dl, inputs, geometry, device)
         if water is not None:
-            launch_sea_onset(water, dl, inputs, geometry, device)
+            # Before each launch that reads an onset, and before `launch_wake` moves the wake
+            # of the state (module docstring).
+            launch_sea_step(water, dl, inputs, geometry, state.wake, state.lead, device)
         if image is not None:
             launch_mirror(dl, geometry, image, device)
         launch_patch(dl, form, geometry, settings.wake_core, patch, device)
@@ -1148,7 +1154,8 @@ class DeviceEngine:
         with no `finish`) gives `RuntimeError`: the graph can still read the pinned inputs.
 
         `pose`: the pose of the step against calm water (module docstring); needed with the
-        image (else `ValueError`), not read with `"none"`. With the image, the first step of a
+        image (else `ValueError`), not read with `"none"`; with a sea it must be the plane of
+        the sea step. With the image, the first step of a
         state with no preconditioner makes it at this pose (plan ruling P8); the state keeps it
         when `finish` gives a step with no fault. With the image the graph holds a step whose
         solve misses the band, except when the preconditioner was made at this pose and these

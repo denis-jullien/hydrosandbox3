@@ -19,31 +19,31 @@ not call `write_rows` again before the device has read `host`. One step at a tim
 on `DeviceEngine`: `start` writes the rows and launches, `finish` waits for the device, so the
 next `write_rows` comes after the copy.
 
-A step with a sea (`DeviceEngine`, the sea graph) has five sums. `launch_sea_onset`, after
-`geometry.launch_geometry`: the copy of the rows, the sums at the collocation points, at the
-segment middles and at the strip points, and the two adds into the onsets of the geometry.
-`wake.launch_wake` with `sea`: the sums at the wake corners of the state and at the start
-corners of the last step, before the wake moves. A captive case has no sea.
+A step with a sea (`DeviceEngine`, the sea graph) has the sum at five point sets in one launch,
+`launch_sea_step`, after `geometry.launch_geometry`: the copy of the rows; the sums at the
+collocation points, at the segment middles, at the strip points, at the wake corners of the
+state and at the start corners of the last step (the wake is not yet moved there); and the two
+adds into the onsets of the geometry. A captive case has no sea. `launch_sea_points` is the sum
+at one array of points (the kernel tests of the sum use it; no step launches it).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import warp as wp
 from numpy.typing import NDArray
 
 from hydrosandbox.sea.frame import ROW_VALUES
-from hydrosandbox.solver.device._sea_kernels import (
-    add_sea,
-    sea_points,
-    sea_points_2d,
-    sea_strips,
-)
+from hydrosandbox.solver.device._sea_kernels import sea_points, sea_points_2d, sea_step
 from hydrosandbox.solver.device.arrays import DeviceLayout
 from hydrosandbox.solver.device.geometry import SURFACE_VALUES, StepGeometry, StepInputs
+
+if TYPE_CHECKING:
+    # `wake` imports this module (`SeaArrays`).
+    from hydrosandbox.solver.device.wake import WakeBuffer
 
 SEA_ROWS = 1024
 """The capacity of the table of rows, set at the build (designer; sea design 6.4 says 512: plan
@@ -139,37 +139,53 @@ def launch_sea_points(sea: SeaArrays, surface: wp.array, points: wp.array, out: 
               outputs=[out])
 
 
-def launch_sea_onset(sea: SeaArrays, dl: DeviceLayout, inputs: StepInputs,
-                     geometry: StepGeometry, device: Any) -> None:
-    """The sea in the onsets of one step, after `geometry.launch_geometry` (which copies the
-    inputs, so `inputs.surface` holds the plane of the decay depth of the step). `dl`: the
-    layout view of the step (with the cut at the plane, the view with the laid-out strip
-    points).
+def launch_sea_step(sea: SeaArrays, dl: DeviceLayout, inputs: StepInputs,
+                    geometry: StepGeometry, state_wake: WakeBuffer, last_lead: wp.array,
+                    device: Any) -> None:
+    """The sea of one step in one launch (`_sea_kernels.sea_step`), after
+    `geometry.launch_geometry` and before each launch that reads an onset or moves the wake.
+    `dl`: the layout view of the step (with the cut at the plane, the view with the laid-out
+    strip points). `state_wake` and `last_lead` (S, 2) vec3: the wake rows of the state and the
+    start corners of the last step, those that `wake.launch_wake` gets (not yet moved).
 
     1. The copy of the pinned rows `sea.host` to `sea.packed` (the rows of `write_rows`).
-    2. The sum at `geometry.collocation` into `sea.ring` and at `geometry.seg_middle` into
-       `sea.middle`.
-    3. `sea.ring` added to `geometry.onset` and `sea.middle` to `geometry.middle_onset`: the
-       onsets of `reference.step._onset_at` with a sea (`walree1999` section 4.3). Part A of
-       the lift corrections writes `geometry.onset` again: `_lift_kernels.ring_lift_sea` adds
-       `sea.ring` again.
-    4. The sum at the strip points into `sea.strip` (`_sea_kernels.sea_strips`), for the onset
-       of the strips in `_lift_kernels.strip_factors_sea` and `_drag_kernels.strip_drag_sea`.
+    2. One launch of `R + M + S + 4 K S + 2 S` threads: the sea velocity at
+       `geometry.collocation` into `sea.ring`, at `geometry.seg_middle` into `sea.middle`, at
+       the strip points of the step into `sea.strip`, at the corners of the live rows of
+       `state_wake` into `sea.corner` (0 in a row that is not live) and at `last_lead` into
+       `sea.lead`. The same threads add `sea.ring` to `geometry.onset` and `sea.middle` to
+       `geometry.middle_onset`: the onsets of `reference.step._onset_at` with a sea
+       (`walree1999` section 4.3).
 
-    Five launches and one copy; no launch size or argument reads a device value."""
-    site = "launch_sea_onset"
+    The readers: part A of the lift corrections writes `geometry.onset` again, and
+    `_lift_kernels.ring_lift_sea` adds `sea.ring` again; `_lift_kernels.strip_factors_sea` and
+    `_drag_kernels.strip_drag_sea` read `sea.strip`; `_wake_kernels.wake_shift_sea` reads
+    `sea.corner` and `sea.lead`.
+
+    Why one launch (measured, `docs/validation/step_time.md` and the records of plan
+    2026-12-12-sea-engines): below some thousand points the time of a sum launch follows the
+    count of the rows, not of the points, so five launches cost about five times one.
+
+    The launch size comes from the shapes of the arrays (set at build); no launch argument
+    reads a device value. The kernel reads the count of the rows and of the live wake rows."""
+    site = "launch_sea_step"
+    if inputs.surface.shape != (SURFACE_VALUES,):
+        raise ValueError(f"{site}: surface has the shape {inputs.surface.shape}, not "
+                         f"({SURFACE_VALUES},)")
     if (sea.ring.shape != geometry.collocation.shape
+            or sea.ring.shape != geometry.onset.shape
             or sea.middle.shape != geometry.seg_middle.shape
-            or sea.strip.shape[0] != dl.strips):
-        raise ValueError(f"{site}: sea is not made for this layout (sea_arrays)")
+            or sea.middle.shape != geometry.middle_onset.shape
+            or sea.strip.shape != dl.strip_point.shape
+            or sea.corner.shape != state_wake.corners.shape
+            or sea.lead.shape != last_lead.shape):
+        raise ValueError(f"{site}: sea is not made for this layout and this wake (sea_arrays)")
     wp.copy(sea.packed, sea.host)
-    launch_sea_points(sea, inputs.surface, geometry.collocation, sea.ring, device)
-    launch_sea_points(sea, inputs.surface, geometry.seg_middle, sea.middle, device)
-    wp.launch(add_sea, dim=dl.rings, device=device, inputs=[sea.ring],
-              outputs=[geometry.onset])
-    wp.launch(add_sea, dim=dl.segments, device=device, inputs=[sea.middle],
-              outputs=[geometry.middle_onset])
-    wp.launch(sea_strips, dim=dl.strips, device=device,
-              inputs=[sea.packed, inputs.surface, dl.strip_point, dl.te_ring, dl.ring_group,
-                      inputs.rotation, inputs.position],
-              outputs=[sea.strip])
+    size = (sea.ring.shape[0] + sea.middle.shape[0] + sea.strip.shape[0]
+            + 4 * sea.corner.shape[0] + 2 * sea.lead.shape[0])
+    wp.launch(sea_step, dim=size, device=device,
+              inputs=[sea.packed, inputs.surface, geometry.collocation, geometry.seg_middle,
+                      dl.strip_point, dl.te_ring, dl.ring_group, inputs.rotation,
+                      inputs.position, state_wake.corners, state_wake.live, last_lead],
+              outputs=[geometry.onset, geometry.middle_onset, sea.ring, sea.middle, sea.strip,
+                       sea.corner, sea.lead])

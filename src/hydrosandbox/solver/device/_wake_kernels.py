@@ -65,7 +65,7 @@ def _make_wake_shift(SEA: bool):
         water velocity of the sea at its place before the move (`walree1999` section 5.2, "Wake
         roll-up effect"; `reference.step.wake_advance` with a sea): `sea_corner` (K * S, 4) at
         the corners of the state (`state_corners`) and `sea_lead` (S, 2) at the start corners of
-        the last step (`last_lead`), from `sea.launch_sea_points`. `wake_shift` does not read
+        the last step (`last_lead`), from `sea.launch_sea_step`. `wake_shift` does not read
         these two arrays.
 
         Thread (0, 0) writes the count of rows before the cut into `live[0]` (at most K) and

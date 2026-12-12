@@ -29,7 +29,8 @@ does not start Warp (`tests/test_import_boundary.py`). Import the modules by the
   mirror points, the image in each sum, the wake-node rule of design 5.7; only with
   `FlowSettings.free_surface` not `"none"`.
 - `sea`: the sea (sea design 6.4 and 7): `SeaArrays`, the table of the harmonic rows on the
-  device (`write_rows`) and the sum of the sea velocity at points (`launch_sea_points`).
+  device (`write_rows`), the sum of the sea velocity at points (`launch_sea_points`) and the
+  one launch of a step with a sea (`launch_sea_step`).
 
 Each phase has its kernels in a module of its own (`_geometry_kernels`): a Warp kernel has
 annotations that are calls, and the type check turns off one rule in these files only.

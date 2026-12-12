@@ -145,7 +145,7 @@ def launch_drag(dl: DeviceLayout, inputs: StepInputs, gamma: wp.array, density_k
     `lists.part_strip`. `fault` (1,): the fault flag (module docstring). Two launches.
     `ValueError` on a shape that does not fit.
 
-    `sea` (a step with a sea, after `sea.launch_sea_onset`): the kernel `strip_drag_sea`, which
+    `sea` (a step with a sea, after `sea.launch_sea_step`): the kernel `strip_drag_sea`, which
     adds the sea velocity `sea.strip` to the onset of the strips."""
     site = "launch_drag"
     if gamma.shape != (dl.rings,):

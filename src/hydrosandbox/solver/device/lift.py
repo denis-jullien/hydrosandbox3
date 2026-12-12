@@ -243,7 +243,7 @@ def launch_lift_factors(dl: DeviceLayout, inputs: StepInputs, geometry: StepGeom
     geometry `geometry` of `geometry.launch_geometry`, with the tables `lift_dev`, into `out`;
     it writes `geometry.onset` again. Two launches. `ValueError` on a shape that does not fit.
 
-    `sea` (a step with a sea, after `sea.launch_sea_onset`): the kernels `strip_factors_sea` and
+    `sea` (a step with a sea, after `sea.launch_sea_step`): the kernels `strip_factors_sea` and
     `ring_lift_sea`, which add the sea velocity `sea.strip` to the onset of the strips and
     `sea.ring` to the onset of the rings that is written again."""
     site = "launch_lift_factors"

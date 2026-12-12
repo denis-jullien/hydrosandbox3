@@ -1,7 +1,8 @@
 # tests/solver/device/test_sea.py
 """The rows of the sea on the device and the sum of the sea velocity at points (task 4 of plan
 2026-12-12-sea-engines; sea design 6.4 and 7). The host twin is `sea.frame.row_velocity`; the
-oracle of K1 is the host function of the sea (`sea.frame.velocity_body`)."""
+oracle of K1 is the host function of the sea (`sea.frame.velocity_body`). Also the one launch
+of a step with a sea (task 5b): its bits are those of the sum at each of its five point sets."""
 
 from __future__ import annotations
 
@@ -17,14 +18,22 @@ import hydrosandbox as hs
 from hydrosandbox.sea import ROW_VALUES, SeaFrame, rows, velocity_body
 from hydrosandbox.sea.spectrum import G_MS2
 from hydrosandbox.sim.body import quaternion, rotation
-from hydrosandbox.solver.device.arrays import device_layout, floats, vec3s
+from hydrosandbox.solver.device.arrays import device_layout, floats, ints, vec3s
+from hydrosandbox.solver.device.geometry import (
+    launch_geometry,
+    step_geometry,
+    step_inputs,
+    write_inputs,
+)
 from hydrosandbox.solver.device.sea import (
     SEA_ROWS,
     SeaArrays,
     launch_sea_points,
+    launch_sea_step,
     sea_arrays,
     write_rows,
 )
+from hydrosandbox.solver.device.wake import wake_buffer
 from hydrosandbox.solver.surface import Pose
 
 from .cases import craft
@@ -132,3 +141,48 @@ def test_a_2d_array_of_points(gpu, arrays):
     line = _sum(arrays, table, PLANE, points.reshape(28, 3), gpu)
     assert grid.shape == (7, 4, 3)
     assert np.array_equal(grid.reshape(28, 3), line)
+
+
+@pytest.mark.gpu
+def test_the_one_launch_of_a_step_has_the_bits_of_the_sum_at_each_point_set(gpu):
+    # Task 5b: `launch_sea_step` on the small boat (each angle 0, so the strip points of the
+    # step are those of the layout), 3 wake rows with random corners. Each of the five arrays is
+    # `np.array_equal` to the array of `launch_sea_points` at the same points, and each of the
+    # two onsets is `onset + sea` bit for bit. Then with 2 live rows: the corners of the row
+    # that is not live get 0 (`wake_shift_sea` does not read them) and the live rows keep their
+    # bits.
+    _, _, lay, settings = craft("boat")
+    dl = device_layout(lay, gpu)
+    inputs, geometry = step_inputs(dl, gpu), step_geometry(dl, gpu)
+    nu = np.array([6.0, 0.2, 0.3, 0.0, 0.1, 0.0])
+    write_inputs(inputs, lay, nu, {}, {}, settings, 0.0, True,
+                 surface=[PLANE.z0_m, *PLANE.down])
+    capacity, strips = 3, dl.strips
+    random = np.random.Generator(np.random.PCG64(11))
+    wake = wake_buffer(dl, capacity, gpu)
+    wp.copy(wake.corners, vec3s(random.uniform(-1.5, 1.5, (capacity * strips, 4, 3)), gpu))
+    last_lead = vec3s(random.uniform(-1.5, 1.5, (strips, 2, 3)), gpu)
+    sea = sea_arrays(dl, capacity, gpu)
+    write_rows(sea, rows(SEA, FAR))
+
+    def want(points: wp.array) -> NDArray[np.float32]:
+        out = wp.zeros(points.shape, dtype=wp.vec3, device=gpu)
+        launch_sea_points(sea, inputs.surface, points, out, gpu)
+        return np.asarray(out.numpy(), dtype=np.float32)
+
+    for live in (capacity, 2):
+        wp.copy(wake.live, ints([live], gpu))
+        launch_geometry(dl, inputs, geometry, gpu)
+        onset, middle_onset = geometry.onset.numpy().copy(), geometry.middle_onset.numpy().copy()
+        launch_sea_step(sea, dl, inputs, geometry, wake, last_lead, gpu)
+        ring, middle = want(geometry.collocation), want(geometry.seg_middle)
+        corner = want(wake.corners)
+        assert ring.any() and middle.any() and corner[live * strips - 1].any()
+        corner[live * strips:] = 0.0
+        assert np.array_equal(sea.ring.numpy(), ring)
+        assert np.array_equal(sea.middle.numpy(), middle)
+        assert np.array_equal(sea.strip.numpy(), want(dl.strip_point))
+        assert np.array_equal(sea.corner.numpy(), corner)
+        assert np.array_equal(sea.lead.numpy(), want(last_lead))
+        assert np.array_equal(geometry.onset.numpy(), onset + ring)
+        assert np.array_equal(geometry.middle_onset.numpy(), middle_onset + middle)

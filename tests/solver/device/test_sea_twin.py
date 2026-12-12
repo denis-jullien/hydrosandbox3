@@ -407,7 +407,7 @@ ANGLE_STEPS = 10
 def _angles(n: int) -> dict[Signal, float]:
     """`_angles` of `test_cut_twin`: the joint angles (4 degrees) and the flap angles (6
     degrees) of step `n`. They change at each step, so the strip points move with their rigid
-    group (`_sea_kernels.sea_strips`) and the flap rate is not zero where the sea is in the
+    group (`_sea_kernels.sea_step`) and the flap rate is not zero where the sea is in the
     onset (`ring_lift_sea`)."""
     lay = _lay()
     phase = 2.0 * math.pi * n / ANGLE_STEPS
