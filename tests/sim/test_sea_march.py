@@ -164,7 +164,7 @@ def test_a_case_with_no_sea_has_no_record():
 
 
 def test_the_limit_lines_of_the_sea_are_in_the_health_one_time():
-    steep = hs.Sea.jonswap(significant_height_m=1.0, peak_period_s=4.0, from_deg=0.0, seed=1,
+    steep = hs.Sea.jonswap(significant_height_m=1.0, peak_period_s=3.0, from_deg=0.0, seed=1,
                            frequencies=4, directions=4)
     assert steep.describe().lines                     # the test needs one line or more
     health = _sim("reference").prescribed(_case(sea=steep)).health
