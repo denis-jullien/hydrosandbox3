@@ -136,11 +136,13 @@ def test_the_launch_refuses_a_wrong_shape_and_a_cpu_device():
   of the same names. Changes against the prototype: no `trigger` argument and no environment
   variable (the rule above only); the names of the Interfaces block; the shape and device
   checks; no module value that can be written (`tests/definition/test_station_rule.py`).
-  Docstrings state the method and its sources: Gauss-Jordan on the block with the identity
-  beside it (`norton1999` eq. 5.18 shows the method with the right side beside the matrix),
-  the row pivot (`ascher1998` section 3.4: "partial pivoting must be applied"), the identity
-  rule (`solve.finite_inverse`, no source), 1024 threads for a block (measured in the study:
-  512 threads take 1.6 times the time, 256 threads 2.9 times).
+  Docstrings state the method and its sources as spec section 3 gives them (the controller
+  read both passages; do not cite more than they say): `norton1999` section 5.5 names the
+  method and gives no steps; `ascher1998` section 3.4 gives the row pivot for the LU
+  decomposition; the steps of the kernel are a designer choice, checked against
+  `numpy.linalg.inv`; the identity rule is that of `solve.finite_inverse` (no source); 1024
+  threads for a block (measured in the study: 512 threads take 1.6 times the time, 256
+  threads 2.9 times).
 - [ ] **Step 4: Run** `pixi run pytest tests/solver/device/test_precond.py tests/definition/test_station_rule.py -q`.
   Expected: all pass. Then `pixi run lint` and `pixi run typecheck` clean for the new files.
 - [ ] **Step 5: Commit** the three files:
@@ -186,6 +188,9 @@ The rules (spec section 3; the prototype diff of `step.py` shows one way that wo
 5. A host form with a preconditioner and `preconditioned_at` and no dry set: the dry set of
    the host cut at that place.
 6. The gate rule (`_same_place`) does not change.
+7. A captive case is not changed: it has its own solver and its own launches
+   (`_captive_launches`), with the fp64 inverse of its whole steady matrix. It gets no
+   `launch_block_inverse`.
 
 - [ ] **Step 1: Change the tests of the old rule and add the new ones** (all `gpu`):
 
@@ -195,8 +200,14 @@ In `test_cut_twin.py`:
   `CROSS_MADE` and `CROSS_BACK_MADE`: the steps with `blocks_made > 0` and no second run,
   measured in this task, asserted in the two crossing tests. The assertions on the health
   lines of `test_a_crossing_march_makes_the_preconditioner_again` follow the new list (one
-  line `step 10: ...`). `test_a_crossing_march_up_and_down_stays_in_the_band` keeps its band
-  assertion on each step.
+  line `step 10: ...`). Its last assertion (`state.preconditioned_at[0] == poses[CROSS_REBUILDS[-1]].z0_m`,
+  line 647 today) becomes: the place is that of the LAST step of `CROSS_REBUILDS` and
+  `CROSS_MADE` together (the prototype run stopped before this line, so nothing tested it).
+  `test_a_crossing_march_up_and_down_stays_in_the_band` keeps its band assertion on each
+  step.
+- Extend `test_a_captive_case_does_not_depend_on_the_cases_before_it`: a captive case after
+  the crossing march (blocks made, one step that ran again) gives the bytes of the same case
+  on a new engine.
 - Replace `test_a_step_that_ran_again_leaves_no_trace` by
   `test_a_step_that_ran_again_gives_the_bits_of_one_run_with_its_preconditioner`:
 
@@ -241,10 +252,10 @@ In `test_cut_twin.py`:
   state B on the crossing march 5 steps behind, stepped in turn on one engine; each output of
   A has the bytes of the same march of A alone on a new engine (`part_wrench`, `residual`,
   `blocks_made`).
-- New `test_a_fault_after_a_block_was_made_changes_nothing`: at a step of `CROSS_MADE`, make
-  the step fault after the graph ran (the pattern of the test near line 1140, which patches
-  `step.wp.synchronize_device`, or a not-finite gust if that reaches the graph; say which in
-  the report). The step gives `DeviceStepFault`; `state.preconditioner`,
+- New `test_a_fault_after_a_block_was_made_changes_nothing`: at a step of `CROSS_MADE`, give
+  the step the gust `HUGE` of `tests/solver/device/test_step.py` (it reaches the graph and
+  gives "fault, not a number in gamma"; `nu` and angles that are not finite stop before the
+  graph and do not test this). The step gives `DeviceStepFault`; `state.preconditioner`,
   `state.preconditioner_dry` and `state.preconditioned_at` are the objects of before; the same
   step again with no fault gives the bytes of that step on a state that never had the fault.
 - New `test_an_old_host_form_gets_the_dry_set_of_its_place`: the host form of a state after
@@ -264,6 +275,12 @@ In `test_cut_twin.py`:
 - [ ] **Step 4: Run** `pixi run pytest tests/solver/device/test_cut_twin.py tests/solver/device/test_sea_twin.py tests/solver/device/test_wave_twin.py tests/solver/device/test_precond.py -q`,
   then the guard set, then `pixi run lint` and `pixi run typecheck`. Expected: all pass, guard
   2 passed and 6 passed.
+- [ ] **Step 4a: Measure the size of the change** (a scratch script, numbers in the report and
+  in spec section 8): on the crossing march, run the same steps on `main` (a detached worktree
+  of `main`, deleted after) and on this branch; for each step of `CROSS_MADE` and of the lists
+  of steps that ran again (old and new), the largest relative difference of `part_wrench`
+  (force and moment apart, against the largest force and moment of the march). Also the
+  largest error of each march against the reference march of the test, against `RUN_BAND`.
 - [ ] **Step 5: Commit** by path:
   `git commit -m "device step: blocks of the preconditioner made again in the graph on a dry-set change, repair of a missed band by the same kernel (no host group_inverse); state keeps the dry set; crossing march runs again at [..] (before [10, 12, 13])"`
 
@@ -326,12 +343,16 @@ In `test_cut_twin.py`:
   that goes dry or wet, not the moving plane, and give the numbers of the build with the
   pointer to the spec. Do not delete the old measured numbers: mark them "before 19.41".
 - [ ] **Step 3: Check the readers of the old rule.**
-  `command grep -rn "70 ms\|group_inverse\|made again" docs src scripts tests --include="*.md" --include="*.py"`
-  and correct each text that states the old repair. `scripts/validate_sea.py` counts
-  `PRECONDITIONER_LINE` lines: run `pixi run pytest tests/validation/test_sea_record.py -q`;
-  if it fails because a count of the record moved, run
-  `pixi run python scripts/validate_sea.py --parts p2 p3 --record --page` (about 12 minutes)
-  and commit the record; if it passes, do not run the script.
+  `command grep -rn "70 ms\|group_inverse\|made again\|rebuil" docs src scripts tests --include="*.md" --include="*.py"`
+  and correct each text that states the old repair (`docs/validation/step_time.md` lines 475
+  and 607 speak of "rebuild steps": add a note "before 19.41", do not change measured
+  numbers of the past). The sea record: its part P2 is a Warp run and
+  `tests/validation/test_sea_record.py` reads the stored file, so that test cannot see a
+  change. Run P2 again for real (`pixi run python scripts/validate_sea.py --parts p2` with the
+  mode of the script that compares with the stored record; read its `--help`; about 17 s) and
+  report the count of value differences. 0 differences: leave the record. More: report each
+  size, then make the record again for P2 (`--record --page`) and commit it. P3 is a run of
+  the reference engine: do not run it.
 - [ ] **Step 4: The whole pass, ONE time:** `pixi run test-all` (about 12 minutes, memory
   cap, log to `~/claude-scratch/2026-12-12/precond-sdd/test-all-<head>.log`), then
   `pixi run lint` and `pixi run typecheck`. Expected: 0 failed. A failure is fixed in the file

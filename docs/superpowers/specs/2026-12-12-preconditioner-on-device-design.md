@@ -65,16 +65,27 @@ keeps each bit.
    made again in the step (trigger 1) gives no line: it is the usual work of a step near the
    surface. The step output holds the count of blocks made again.
 
-Sources. The block Jacobi form is 19.27 decision 5 (not changed). Gauss-Jordan on the matrix
-with the identity beside it: `norton1999` (eq. 5.18, the plan reads it again before the code
-cites it). The row pivot for stability: `ascher1998` section 3.4. The trigger "the dry set
-changed" and the count of one repair run have no source: designer choices, with the measured
-numbers of section 4. Cost if wrong: a step keeps `RESIDUAL_LINE`, as today.
+Sources (read in the corpus, 2026-12-12). The block Jacobi form is 19.27 decision 5 (not
+changed). `norton1999` section 5.5 names the method ("The Gauss-Jordan algorithm which finds
+the inverse") and shows the matrix with a right side beside it (eq. 5.18); it does not give the
+steps. `ascher1998` section 3.4 gives the row pivot for the LU decomposition ("partial pivoting
+must be applied", "permuting rows of A to enhance stability"); the same pivot is used here. So
+the steps of the kernel are a designer choice with no source in the corpus; they are checked
+against the fp64 inverse of `numpy.linalg.inv` (section 4). The trigger "the dry set changed"
+and the count of one repair run have no source: designer choices, with the measured numbers of
+section 4. Cost if wrong: a step keeps `RESIDUAL_LINE`, as today.
 
 ## 4. Measured with the prototype
 
 MiniPOC, 6 m/s, body held at 0.15 m, wave planes, 1000 steps of 5 ms, 3 runs. This case is
 harsh: the plane moves from -0.01 to 0.30 m, so the foils leave the water.
+
+The basis of each time here is `engine.step` (the device step alone). The gate of 4 ms (check
+S1) is on the basis of `sim.advance` with the host work of the sea in series: add about 0.38 ms
+and about 0.40 ms (estimate, from the numbers of sea design section 14). On that basis the
+median step with the sea of 450 components is about 3.8 ms, a step that runs again is about
+8.3 ms, and a step where the block of 128 rings is made again is about 5.0 to 5.3 ms (all
+estimates). The march then wins back about 1.2 ms in each usual step, not 2 ms.
 
 | case | steps that ran again | worst step (ms) | largest lag behind real time |
 |---|---|---|---|
@@ -109,16 +120,22 @@ harsh: the plane moves from -0.01 to 0.30 m, so the foils leave the water.
 
 One whole `pixi run test-all` on the prototype: 3967 passed, 8 failed.
 
-- **No stored value moved.** The six Warp flights of the typed-craft baseline pass digest for
-  digest; the reference store is not touched.
+- **No stored value that this pass reads moved.** The six Warp flights of the typed-craft
+  baseline pass digest for digest; the reference store is not touched.
+- Not run on the prototype: the tier `test-reference` (by hand, it compares the device runs
+  with a live reference) and the sea record (`docs/validation/sea.json`: its part P2 is a Warp
+  run; each of its 40 entries has 0 steps that ran again, so only a dry-set change can move
+  it). The plan runs P2 again (17 s) and compares.
 - 7 failures are tests of the old rule (the lists of steps that run again, the tests "a step
   that ran again leaves no trace", the test of a repair that cannot fix a miss). The plan
   writes the new rule for each one; it does not only delete them.
 - 1 failure was a fault of the prototype (a writable module value), fixed there.
 
 What does change: a Warp march where a ring goes dry or wet, or where a step runs again. Its
-results move inside the accuracy of the solve (the residual stays in `RESIDUAL_BAND`). A march
-with each foil deep keeps its bits.
+residual stays in `RESIDUAL_BAND` (measured). The size of the change of its loads is not
+measured for the device kernel; part 1 of the study measured at most 9e-6 (relative, on the
+circulation) for the host form of the same inverse, so this is an estimate. The plan measures
+it. A march with each foil deep keeps its bits.
 
 ## 6. Stated limits
 
@@ -140,10 +157,13 @@ My proposal, for the gate case (MiniPOC, the sea of 450 components, step of 5 ms
 
 - the median step is under the gate of 4 ms (as today);
 - no step is above 2 steps of time (10 ms);
-- the march is never more than one step (5 ms) behind real time.
+- the march is never more than 2 steps (10 ms) behind real time.
 
-Measured against it with the prototype: 2.98 ms, 7.5 ms, 2.5 ms. The other choice, "each step
-under 4 ms", is not reached by any measured way.
+Against it: 2.98 ms, 7.5 ms and 2.5 ms measured with the prototype on the basis of
+`engine.step`, body held. On the basis of the gate (`sim.advance`, host sea work in series):
+about 3.8 ms, 8.3 ms and 3.3 ms for one step that runs again, more when two come close
+(estimates). The verdict comes from the check S2 of plan C (a free flight in a sea), not from
+this design. The other choice, "each step under 4 ms", is not reached by any measured way.
 
 **D2. The rule on the path with no sea.** This design puts the rule on each march with the
 cut, with or without a sea (a take-off and a touch-down pass the surface in calm water too:
