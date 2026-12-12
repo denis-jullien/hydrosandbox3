@@ -112,6 +112,7 @@ from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
+from hydrosandbox.sea import SeaFrame
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import (
     Appendages,
@@ -121,7 +122,7 @@ from hydrosandbox.sim.appendages import (
     strut_loads,
     waterline_items,
 )
-from hydrosandbox.sim.body import cg_of, mass_matrix, pose_step, quaternion
+from hydrosandbox.sim.body import cg_of, mass_matrix, pose_step, quaternion, rotation
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive_line, march_lines
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
@@ -162,6 +163,7 @@ from hydrosandbox.solver.reference.waves import (
     wave_sources,
     wave_velocity,
 )
+from hydrosandbox.solver.sea_step import fit_points, sea_steps
 from hydrosandbox.solver.surface import Pose, pose_from, pose_of
 from hydrosandbox.solver.table_jobs import kept_solve
 from hydrosandbox.store import Store
@@ -200,7 +202,17 @@ steady turn."""
 
 POSE_NO_EFFECT = "height and attitude have no effect with free_surface='none'"
 """The health line of a captive or a prescribed case with a pose on a simulator with
-`free_surface="none"` (plan ruling P5): in unbounded water the pose does not change a load."""
+`free_surface="none"` (plan ruling P5): in unbounded water the pose does not change a load. A
+case with a sea does not get it: its start height sets the depth of the water velocity of the
+sea."""
+
+SEA_HOST_LOADS = (
+    "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those "
+    "of calm water (the next plan)"
+)
+"""The health line of each result of a case with a sea (plan B of stage 6, task 6): the
+viscous loads of the host (`Simulator._viscous_loads`) read no sea; they are those of the same
+case with no sea."""
 
 VERTICAL_BAND = 1e-9
 """The largest vertical velocity in the earth frame `|w_e|` of a public captive case with a free
@@ -214,12 +226,24 @@ def start_pose(solve: Solve, case: Captive | Prescribed, owner: str
     solve `solve`, and its health lines. `owner`: `"captive"` or `"prescribed"`, the owner of
     the refusal.
 
-    - `solve.free_surface` `"none"`: no pose (None). A case with a pose gets `POSE_NO_EFFECT`.
+    - A prescribed case with a sea needs `flight.height` in its pose for each `free_surface`
+      value (sea design 6.3; else `InvalidDefinition` with the field `pose`).
+    - `solve.free_surface` `"none"`: no pose (None). A case with a pose and no sea gets
+      `POSE_NO_EFFECT`.
     - Else the case needs `flight.height` in its pose (else `InvalidDefinition` with the field
       `pose`). The pose is `pose_of(height, roll, pitch)`; a roll or a pitch not given is 0."""
     pose_values = dict(case.pose)
+    sea = case.sea if isinstance(case, Prescribed) else None
+    if sea is not None and flight.height not in pose_values:
+        raise refused(
+            owner,
+            "a sea needs the start height: the water velocity of the sea decays with the depth",
+            case.declared_at,
+            field="pose",
+            keys=[str(flight.height)],
+        )
     if solve.free_surface == "none":
-        return None, ((POSE_NO_EFFECT,) if pose_values else ())
+        return None, ((POSE_NO_EFFECT,) if pose_values and sea is None else ())
     if flight.height not in pose_values:
         raise refused(
             owner,
@@ -247,6 +271,25 @@ def march_poses(case: Prescribed, nu: NDArray[np.float64], dt_s: float) -> tuple
         attitude, position = pose_step(attitude, position, nu[n], dt_s)
         poses.append(pose_from(position, attitude))
     return tuple(poses)
+
+
+def march_frames(case: Prescribed, nu: NDArray[np.float64], dt_s: float
+                 ) -> tuple[SeaFrame, ...]:
+    """The frame of the body at the start of each step of the march of `case` in a sea, at the
+    body velocities `nu` (N, 6): the loop of `march_poses` with the heading of the case. The
+    start attitude is `quaternion(roll, pitch, radians(case.heading_deg))` and the body origin
+    starts at NED (0, 0, -height). Each frame holds the NED place of the body origin, the
+    rotation body to NED (`body.rotation` of the attitude) and the time `n * dt_s` of step n.
+    The case needs `flight.height` in its pose (`start_pose`)."""
+    values = dict(case.pose)
+    attitude = quaternion(values.get(flight.roll, 0.0), values.get(flight.pitch, 0.0),
+                          math.radians(case.heading_deg))
+    position = np.array([0.0, 0.0, -values[flight.height]])
+    frames = [SeaFrame(position, rotation(attitude), 0.0)]
+    for n in range(1, len(nu)):
+        attitude, position = pose_step(attitude, position, nu[n], dt_s)
+        frames.append(SeaFrame(position, rotation(attitude), n * dt_s))
+    return tuple(frames)
 
 
 def case_pose(solve: Solve, case: Captive, nu: NDArray[np.float64]
@@ -895,6 +938,8 @@ class Simulator:
                 self._build_health += hinge_notes(craft, lay, solve)
                 self._hinge_check = HingeCheck(lay)
         self._chord_check = ChordCheck(lay)
+        # The fit points of the plane of a sea and their weights (`sea_step.fit_points`).
+        self._fit_points = fit_points(lay)
         # The travel of each joint and flap bounds its angle (the command map holds the travel).
         travels = {
             thing.angle: travel
@@ -1365,9 +1410,31 @@ class Simulator:
         the lines of the march. The march starts from rest with `"image"`; with `"wave"` it
         starts from the circulation of the steady solve at the first step (plan ruling P7,
         `engines.ReferenceEngine.prescribed`), and the result gets the line
-        `waves.WAVE_UNSTEADY` (the steady wave part in a march is a stated limit)."""
+        `waves.WAVE_UNSTEADY` (the steady wave part in a march is a stated limit).
+
+        A case with a sea (`Prescribed.sea`, plan B of stage 6) needs `flight.height` for each
+        `free_surface` value (`start_pose`). The frame of the body at each step
+        (`march_frames`: the start pose with the heading `Prescribed.heading_deg`) and the
+        plane of `Solve.sea_surface` at the fit points of the build give the sea of each step
+        (`sea_step.sea_steps`), which the engine adds to the onset. With a free surface the
+        engine poses are the planes of the sea steps; with `"none"` the engine gets no pose and
+        the case gets no `POSE_NO_EFFECT`. The viscous loads of the host read no sea: they are
+        those of the same case with no sea (with a free surface at the calm poses of
+        `march_poses`), and the result gets the line `SEA_HOST_LOADS`. The Warp engine takes
+        at most `SEA_ROW_LIMIT` components of a sea (`engines.WarpEngine`): a sea with more is
+        refused (`InvalidDefinition`, field `sea`) before a step."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
         start, pose_lines = start_pose(self._solve, case, "prescribed")
+        limit = self._engine.SEA_ROW_LIMIT
+        if case.sea is not None and limit is not None and len(case.sea) > limit:
+            raise refused(
+                "prescribed",
+                f"the sea has {len(case.sea)} components; the Warp engine takes {limit}",
+                case.declared_at,
+                field="sea",
+                components=len(case.sea),
+                limit=limit,
+            )
         if self._store is not None:
             from hydrosandbox.sim import kept
 
@@ -1397,14 +1464,22 @@ class Simulator:
                 (np.zeros((1, 3)), np.cumsum(0.5 * dt_s * (nu[1:, :3] + nu[:-1, :3]), axis=0))
             )
         poses = None if start is None else march_poses(case, nu, dt_s)
-        if poses is None:
+        sea_lines: tuple[str, ...] = ()
+        if case.sea is not None:
+            # A sea is refused with a gust (`Prescribed`): no gust and no shift here.
+            seas = sea_steps(case.sea, march_frames(case, nu, dt_s), *self._fit_points,
+                             self._solve.sea_surface)
+            planes = None if poses is None else tuple(step.plane for step in seas)
+            run = self._engine.prescribed(nu, angles, None, None, poses=planes, seas=seas)
+            sea_lines = (SEA_HOST_LOADS,)
+        elif poses is None:
             run = self._engine.prescribed(nu, angles, case.gust, shift)
         else:
             run = self._engine.prescribed(nu, angles, case.gust, shift, poses=poses)
         # The steps that the march made: a march that stops on a fault has fewer.
         done = len(run.time_s) if run.time_s is not None else steps
         lines = (march_lines(self._chord_check.steps(nu[:done], angles[:done])) + pose_lines
-                 + self._march_lines)
+                 + self._march_lines + sea_lines)
         viscous = self._viscous_loads(run, nu[:done], angles[:done],
                                       None if poses is None else poses[:done])
         result = self._result(

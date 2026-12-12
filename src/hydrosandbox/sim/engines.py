@@ -81,6 +81,7 @@ from hydrosandbox.solver.reference.step import (
     step,
 )
 from hydrosandbox.solver.reference.waves import WaveSetup
+from hydrosandbox.solver.sea_step import SeaStep
 from hydrosandbox.solver.surface import Pose, pose_of
 
 
@@ -264,6 +265,8 @@ class ReferenceEngine:
     """No test solve: the reference is the oracle."""
     health: tuple[str, ...] = ()
     """The lines that each result of this engine gets last: none."""
+    SEA_ROW_LIMIT: int | None = None
+    """The most components of a sea in a march: no limit on the host."""
 
     def __init__(self, lay: Layout, solve: Solve, settings: FlowSettings, span_m: float
                  ) -> None:
@@ -326,20 +329,25 @@ class ReferenceEngine:
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
                    gust: SineGust | None, shift: NDArray[np.float64] | None, *,
-                   poses: Sequence[Pose] | None = None) -> EngineRun:
+                   poses: Sequence[Pose] | None = None,
+                   seas: Sequence[SeaStep] | None = None) -> EngineRun:
         """The march of the steps of `nu` (N, 6) and `angles` (N mappings), with the gust `gust`
         and the body origin `shift` (N, 3) in the water axes at each step (None with no gust),
         and the pose against calm water at the start of each step `poses` (N; needed with
-        `free_surface` not `"none"`, not read with `"none"`).
+        `free_surface` not `"none"`, not read with `"none"`), and the sea of each step `seas`
+        (N, `MarchInput.seas`; None: no sea). With a sea and a free surface each pose is the
+        plane of its sea step (`SeaStep.plane`).
 
         Plan ruling P7: with `"wave"` the march starts from a flow state whose circulation is
         that of the steady solve (`captive`) at the first body velocities, angles and pose (the
         wave part of step 1 reads the circulation of the step before, design 5.5); the wake
-        starts from rest. With `"none"` and `"image"` it starts from rest. The lines of that
-        steady solve come first in `health`, each after `SEED_LINE` (a `CAPTIVE_FAULT` there
-        is not silent), and its time is not in `step_time_s` (the mean time of the march
-        steps). A first step with no finite nonzero onset speed (`seeds`) has no steady solve:
-        the march starts from rest and `SEED_SKIPPED` comes first in `health`."""
+        starts from rest. With a sea that pose is the plane of the first sea step, and the
+        steady solve has no water velocity of the sea. With `"none"` and `"image"` it starts
+        from rest. The lines of that steady solve come first in `health`, each after
+        `SEED_LINE` (a `CAPTIVE_FAULT` there is not silent), and its time is not in
+        `step_time_s` (the mean time of the march steps). A first step with no finite nonzero
+        onset speed (`seeds`) has no steady solve: the march starts from rest and
+        `SEED_SKIPPED` comes first in `health`."""
         lay, settings = self._layout, self._settings
         water = None
         if gust is not None and shift is not None:
@@ -357,7 +365,8 @@ class ReferenceEngine:
                 seed_lines = tuple(SEED_LINE.format(line=line) for line in seed.health)
         start = time.perf_counter()
         out = march(lay, MarchInput(nu, tuple(angles), water,
-                                    None if poses is None else tuple(poses)), settings,
+                                    None if poses is None else tuple(poses),
+                                    None if seas is None else tuple(seas)), settings,
                     state=state)
         done = len(out.time_s)
         elapsed = (time.perf_counter() - start) / max(done, 1)
@@ -463,9 +472,14 @@ class WarpEngine:
                  device: str | None) -> None:
         from hydrosandbox.solver.device import runtime
         from hydrosandbox.solver.device.compare import KERNEL_BAND
+        from hydrosandbox.solver.device.sea import SEA_ROWS
         from hydrosandbox.solver.device.step import DeviceEngine
 
         cuda = runtime.start(device)
+        self.SEA_ROW_LIMIT: int | None = SEA_ROWS
+        """The most components of a sea in a march: the capacity of the sea table of the
+        device (`solver.device.sea.SEA_ROWS`). The simulator reads it, so that it does not
+        import the device package."""
         self.platform: str = platform_of("warp", device)
         """The platform (`platform_of`): the GPU, the driver and the Warp version."""
         self._engine = DeviceEngine(
@@ -512,15 +526,19 @@ class WarpEngine:
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
                    gust: SineGust | None, shift: NDArray[np.float64] | None, *,
-                   poses: Sequence[Pose] | None = None) -> EngineRun:
+                   poses: Sequence[Pose] | None = None,
+                   seas: Sequence[SeaStep] | None = None) -> EngineRun:
         """The march on the device from a new state (`DeviceEngine.march`), with the pose
         against calm water at the start of each step `poses` (N; needed with a free surface,
-        not read with `"none"`). Each step reads its output, a device synchronisation, so the
-        mean time of a step is the time of the march over its steps.
+        not read with `"none"`) and the sea of each step `seas` (N; None: no sea; at most
+        `SEA_ROW_LIMIT` components, `DeviceEngine.start` gives `ValueError` above it). Each step
+        reads its output, a device synchronisation, so the mean time of a step is the time of
+        the march over its steps.
 
         Plan ruling P7, as `ReferenceEngine.prescribed`: with `"wave"` the march starts from a
         new state whose circulation is that of the steady solve (`captive`) at the first body
-        velocities, angles and pose; the wake starts from rest. The lines of that steady solve
+        velocities, angles and pose (with a sea: the plane of the first sea step, and no water
+        velocity of the sea); the wake starts from rest. The lines of that steady solve
         come first in `health`, each after `SEED_LINE`, and its time is not in `step_time_s`.
         With no finite nonzero onset speed at the first step (`seeds`): from rest, with
         `SEED_SKIPPED` first."""
@@ -533,7 +551,8 @@ class WarpEngine:
                 state = self._engine.new_state(gamma=seed.gamma)
                 seed_lines = tuple(SEED_LINE.format(line=line) for line in seed.health)
         start = time.perf_counter()
-        out = self._engine.march(nu, angles, gust, shift, state=state, poses=poses)
+        out = self._engine.march(nu, angles, gust, shift, state=state, poses=poses,
+                                 seas=seas)
         done = len(out.time_s)
         elapsed = (time.perf_counter() - start) / max(done, 1)
         fields = out.fields
