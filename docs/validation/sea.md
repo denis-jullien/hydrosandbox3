@@ -58,18 +58,11 @@ Exit band (D2): the lift amplitude of the run plane/wave within 10 % of each mea
 3.66. Largest difference: -7.7 % at k_e 0.1865 (its magnitude is compared with the band). Verdict:
 **PASS**.
 
-Run: commit 885df2f, 2026-12-12 14:18, GPU NVIDIA GeForce RTX 5060 Ti, 12358 MiB, Warp 1.19.0, 18 s.
+Run: commit 2ae5e87, 2026-12-12 19:32, GPU NVIDIA GeForce RTX 5060 Ti, 12494 MiB, Warp 1.19.0, 17 s.
 
 Wave table of the `"wave"` runs:
 `wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz`, key
-`df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610` (read from the store by
-`--remake`, after the run).
-
-Record made again with no run (`--remake`): commit 1dc27cc with changes in scripts/validate_sea.py,
-tests/validation/test_sea_record.py, 2026-12-12 19:19. No case ran. The values and `version` are
-those of the run of commit 885df2f. 40 health lines got the text of today (`RETEXTED`: no value
-changed). The key of the wave table was read from the store after the run (the files of the key did
-not change since the run: `_check_key_source`).
+`df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610` (read at the run).
 
 ### Fn_c 1.22
 
@@ -196,13 +189,8 @@ the largest difference of the wrench is 0.645 N.
 | drag (N), omega | 0.628432 | 0.622537 | -0.9381 % |
 | drag (N), 2 omega | 7.27841 | 7.30328 | +0.3417 % |
 
-Run: commit 885df2f, 2026-12-12 14:18, 1352 steps for each run, 259 ms a step, 702 s in all. No run
+Run: commit 2ae5e87, 2026-12-12 19:32, 1352 steps for each run, 261 ms a step, 708 s in all. No run
 of P3 reads a wave table.
-
-Record made again with no run (`--remake`): commit 1dc27cc with changes in scripts/validate_sea.py,
-tests/validation/test_sea_record.py, 2026-12-12 19:19. No case ran. The values and `version` are
-those of the run of commit 885df2f. 2 health lines got the text of today (`RETEXTED`: no value
-changed).
 
 ## Stated limits
 
