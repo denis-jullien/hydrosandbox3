@@ -1,0 +1,347 @@
+{
+ "source": {
+  "cite_key": "walree1999",
+  "title": "Computational Methods for Hydrofoil Craft in Steady and Unsteady Flow (PhD thesis, TU Delft, 1999)",
+  "where": "Section 5.3, 'Wave induced forces on a plain hydrofoil', Fig. 5.33 a, b, c; corpus markdown corpus/hydrodynamics/free-surface/walree1999/walree1999.md lines 4334 to 4358 (marine-alexandria). The figure images of the corpus: _page_286_Figure_2.jpeg (a, drag), _page_286_Figure_4.jpeg (b, lift), _page_287_Figure_2.jpeg (c, phase).",
+  "what": "MEASURED by Wilson (1983), as plotted by van Walree (the markers 'Experiment'). The report of Wilson is not in the corpus. A plain foil of aspect ratio 6, section NACA 64A010 (symmetric), submergence 0.5 chord, in regular head waves of amplitude 'approximately 0.22 foil chords'; chord Reynolds number above 1e6. The mean incidence, the chord and the speed are not stated. The computation of the thesis (Unvlm-ln) has N = 8 chordwise and M = 16 spanwise elements (the title of each figure).",
+  "definitions": {
+   "k_e": "eq. (5.10), lines 4338 to 4343: omega_e = omega (1 + omega U / g) in head waves; k_e = omega_e c / (2 U).",
+   "coefficients": "eq. (5.1), lines 3797 to 3803: C_X = X / (0.5 rho U^2 S), in axes fixed to the lifting surface; S is the planform area projected on the horizontal plane; 'lift' is the Z force and 'drag' the X force. The index A is the amplitude.",
+   "lift": "The axis of Fig. 5.33b: C_ZA / (2 zeta_a / c), zeta_a the wave amplitude, c the chord. The text (line 4356; the OCR is damaged) says 'the normalized amplitude for the lift force C_ZA / r, r = 2 zeta_a / c'.",
+   "drag": "The axis of Fig. 5.33a: C_XA / (2 zeta_a / c). Line 4356: Wilson took an assumed viscous drag away from the measured total resistance; no phase of the drag.",
+   "phase": "The axis of Fig. 5.33c: epsilon_z in degrees. Fig. 5.2 (_page_238_Figure_2.jpeg): a positive phase is a force maximum that comes before the maximum of the wave. The point of the foil where the wave is taken, and the sense of a positive Z in this figure, are not stated in the text that was read: the phase is reported only.",
+   "froude": "The legend: F_nc = 1.22 and 3.66, the chord Froude number U / sqrt(g c)."
+  },
+  "method": "Read from the figure images of the corpus on 2026-12-12 (the corpus has no PDF page of this thesis). The axes are fitted to the tick marks of each image (a straight line, least squares; the largest tick residual is in 'calibration'). A marker is hollow; its place is the centroid of the triangle, read on a crop enlarged 4 to 8 times with a 10 px grid (the lines between the markers end at the centroid; three markers were also found by a search for enclosed white regions and agree within 0.7 px). k_e is the mean of the three figures.",
+  "uncertainty": "A marker place is read to about 1.5 px (2 px in the phase figure at Fn 1.22): 0.0014 in the lift value (0.7 percent at Fn 3.66), 0.00006 in the drag value (4 percent at Fn 3.66), 0.3 degrees, 0.0015 in k_e. The first marker of Fn 1.22 is partly behind a marker of the computation in the lift and drag figures: 2 px. The JPEG is small (970 px wide). The largest difference of k_e between the three figures: 0.0010.",
+  "computed_in_the_thesis": "The lift values of Unvlm-ln (squares, circles) are in 'computed_lift' for context only; the first circle of Fn 3.66 (k_e about 0.095) was not read. At Fn 1.22 the computation of the thesis is up to 6 percent above the measured points."
+ },
+ "aspect_ratio": 6.0,
+ "section": "NACA 64A010",
+ "submergence_over_chord": 0.5,
+ "wave_amplitude_over_chord": 0.22,
+ "elements": {
+  "chordwise": 8,
+  "spanwise": 16
+ },
+ "chord_froude": [
+  1.22,
+  3.66
+ ],
+ "k_e": {
+  "1.22": [
+   0.179,
+   0.2473,
+   0.3165,
+   0.375,
+   0.5
+  ],
+  "3.66": [
+   0.1392,
+   0.1865,
+   0.2165,
+   0.2618,
+   0.3196
+  ]
+ },
+ "lift_amplitude": {
+  "1.22": [
+   0.3468,
+   0.4323,
+   0.4904,
+   0.5265,
+   0.5605
+  ],
+  "3.66": [
+   0.1558,
+   0.1822,
+   0.1879,
+   0.2006,
+   0.2006
+  ]
+ },
+ "drag_amplitude": {
+  "1.22": [
+   0.005008,
+   0.008067,
+   0.009919,
+   0.012541,
+   0.014032
+  ],
+  "3.66": [
+   0.001705,
+   0.001764,
+   0.001683,
+   0.001552,
+   0.001005
+  ]
+ },
+ "lift_phase_deg": {
+  "1.22": [
+   69.62,
+   74.68,
+   77.92,
+   80.55,
+   85.58
+  ],
+  "3.66": [
+   44.46,
+   47.58,
+   47.68,
+   47.22,
+   47.35
+  ]
+ },
+ "computed_lift": {
+  "1.22": {
+   "k_e": [
+    0.1775,
+    0.2366,
+    0.3025,
+    0.3751,
+    0.5399
+   ],
+   "value": [
+    0.3379,
+    0.437,
+    0.5152,
+    0.5462,
+    0.5808
+   ]
+  },
+  "3.66": {
+   "k_e": [
+    0.1617,
+    0.2446,
+    0.3434
+   ],
+   "value": [
+    0.1628,
+    0.1967,
+    0.2127
+   ]
+  }
+ },
+ "calibration": {
+  "lift": {
+   "k_e_per_px": 0.00087848000831285,
+   "value_per_px": 0.0009115309529675531,
+   "largest_tick_residual_k_e": 0.0004283660220749663,
+   "largest_tick_residual_value": 0.000248114978165237,
+   "ticks_used": [
+    10,
+    6
+   ]
+  },
+  "drag": {
+   "k_e_per_px": 0.0008794114927638298,
+   "value_per_px": 3.6458164970592405e-05,
+   "largest_tick_residual_k_e": 0.000415130751631021,
+   "largest_tick_residual_value": 1.2819563551549895e-05,
+   "ticks_used": [
+    7,
+    13
+   ]
+  },
+  "phase": {
+   "k_e_per_px": 0.0008851146684494967,
+   "value_per_px": 0.1644154781574287,
+   "largest_tick_residual_k_e": 0.0004310677670524843,
+   "largest_tick_residual_value": 0.04541668785816455,
+   "ticks_used": [
+    9,
+    7
+   ]
+  }
+ },
+ "pixels": {
+  "lift": {
+   "1.22": [
+    [
+     340.75,
+     389.7
+    ],
+    [
+     417.6,
+     295.9
+    ],
+    [
+     496.2,
+     232.2
+    ],
+    [
+     562.7,
+     192.6
+    ],
+    [
+     705.7,
+     155.3
+    ]
+   ],
+   "3.66": [
+    [
+     294.5,
+     599.3
+    ],
+    [
+     349.0,
+     570.3
+    ],
+    [
+     383.3,
+     564.0
+    ],
+    [
+     434.2,
+     550.1
+    ],
+    [
+     499.7,
+     550.1
+    ]
+   ]
+  },
+  "drag": {
+   "1.22": [
+    [
+     340.0,
+     536.5
+    ],
+    [
+     417.9,
+     452.6
+    ],
+    [
+     496.4,
+     401.8
+    ],
+    [
+     562.9,
+     329.9
+    ],
+    [
+     705.6,
+     289.0
+    ]
+   ],
+   "3.66": [
+    [
+     295.0,
+     627.1
+    ],
+    [
+     348.8,
+     625.5
+    ],
+    [
+     382.6,
+     627.7
+    ],
+    [
+     434.4,
+     631.3
+    ],
+    [
+     499.4,
+     646.3
+    ]
+   ]
+  },
+  "phase": {
+   "1.22": [
+    [
+     338.5,
+     250.3
+    ],
+    [
+     416.2,
+     219.5
+    ],
+    [
+     494.7,
+     199.8
+    ],
+    [
+     561.0,
+     183.8
+    ],
+    [
+     701.0,
+     153.2
+    ]
+   ],
+   "3.66": [
+    [
+     293.9,
+     403.3
+    ],
+    [
+     346.9,
+     384.3
+    ],
+    [
+     380.9,
+     383.7
+    ],
+    [
+     432.4,
+     386.5
+    ],
+    [
+     498.6,
+     385.7
+    ]
+   ]
+  }
+ },
+ "k_e_of_each_figure": {
+  "lift": {
+   "1.22": [
+    0.1799,
+    0.2474,
+    0.3165,
+    0.3749,
+    0.5005
+   ],
+   "3.66": [
+    0.1393,
+    0.1872,
+    0.2173,
+    0.262,
+    0.3196
+   ]
+  },
+  "drag": {
+   "1.22": [
+    0.1791,
+    0.2476,
+    0.3166,
+    0.3751,
+    0.5006
+   ],
+   "3.66": [
+    0.1395,
+    0.1868,
+    0.2165,
+    0.2621,
+    0.3193
+   ]
+  },
+  "phase": {
+   "1.22": [
+    0.1781,
+    0.2469,
+    0.3164,
+    0.3751,
+    0.499
+   ],
+   "3.66": [
+    0.1387,
+    0.1856,
+    0.2157,
+    0.2613,
+    0.3199
+   ]
+  }
+ }
+}
