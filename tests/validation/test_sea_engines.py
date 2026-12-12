@@ -34,7 +34,10 @@ SEAS = {
 LOOSE = (PRECONDITIONER_LINE.partition("{")[0], RESIDUAL_LINE.partition("{")[0])
 """The lines that R22 leaves out of the comparison: a line whose text after the step number
 starts with the text of `PRECONDITIONER_LINE` or of `RESIDUAL_LINE` up to its first format
-field. Another line with the word "residual" (the line of the lift coupling) is compared."""
+field. Another line with the word "residual" (the line of the lift coupling) is compared. The
+Warp-only line `simulator.FP32_LINE` (the test solve of the build is above its band) is not in
+`LOOSE` on purpose: the reference engine has no such line, so a Warp march that gives it fails
+the comparison."""
 STEP_NUMBER = re.compile(r"^steps? \d+(?: to \d+)?: ")
 """The step number at the start of a line of the march (`"step n: "` or `"steps a to b: "`)."""
 
