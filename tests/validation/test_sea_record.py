@@ -76,6 +76,17 @@ def test_p2_exit_band():
     assert p2["pass"], f"band {100 * P2_BAND:g} %: {misses}"
 
 
+def test_p2_worst_is_the_signed_error_of_largest_magnitude():
+    # Computed again from the points of the record: the banded run at the banded Froude number.
+    p2 = _record()["p2"]
+    banded = [(r["runs"][P2_DEFAULT_RUN]["lift_error"], r["k_e"]) for r in p2["points"]
+              if r["chord_froude"] == P2_BANDED_FROUDE]
+    worst, k_e = max(banded, key=lambda pair: abs(pair[0]))
+    assert p2["worst_lift_error"] == worst
+    assert p2["worst_k_e"] == k_e
+    assert p2["pass"] is (abs(worst) <= P2_BAND)
+
+
 def test_p3_has_the_two_runs_and_the_relative_changes():
     p3 = _record()["p3"]
     assert set(p3["runs"]) == {"sea_moves_wake", "wake_not_moved"}

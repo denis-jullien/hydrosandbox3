@@ -994,7 +994,8 @@
    "warp": "1.19.0"
   },
   "wall_s": 18.207813961,
-  "worst_lift_error": 0.0769583389801
+  "worst_k_e": 0.1865,
+  "worst_lift_error": -0.0769583389801
  },
  "p3": {
   "amplitude_m": 0.1,

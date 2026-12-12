@@ -20,6 +20,9 @@ Options:
   k_e in the data file), the default surfaces only. Use it with `--record`; never for the
   record.
 - `--page`: make the page from the record file again (no case runs).
+- `--verdict`: compute the verdict of P2 (`p2_verdict`) again from the points of the record
+  file, write it in the file and make the page (no case runs; fix round 1 of task 10: the
+  worst difference became signed).
 
 P2 (`walree1999` section 5.3, Fig. 5.33, measured by Wilson 1983; the points are in
 `tests/validation/data/walree1999_fig533.json`): the rectangular foil of aspect ratio 6,
@@ -294,13 +297,21 @@ def p2_walree(store: Path, probe: tuple[float, int] | None = None) -> dict[str, 
                       f"{found['preconditioner_lines']} ({found['preconditioner_steps']} "
                       f"steps)", flush=True)
         points += rows
-    banded = [abs(r["runs"][P2_DEFAULT_RUN]["lift_error"]) for r in points
-              if r["chord_froude"] == P2_BANDED_FROUDE and P2_DEFAULT_RUN in r["runs"]]
-    worst = max(banded) if banded else None
     return {"points": points, "band": P2_BAND, "banded_froude": P2_BANDED_FROUDE,
-            "banded_run": P2_DEFAULT_RUN, "worst_lift_error": worst,
-            "pass": worst is not None and worst <= P2_BAND,
+            "banded_run": P2_DEFAULT_RUN, **p2_verdict(points),
             "settings": _settings(), "source": data["source"]}
+
+
+def p2_verdict(points: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """The verdict of the exit band from the points of P2: `worst_lift_error`, the signed
+    `lift_error` of the run `P2_DEFAULT_RUN` at `P2_BANDED_FROUDE` with the largest magnitude
+    (None with no such point), its `worst_k_e`, and `pass`: its magnitude is in `P2_BAND`."""
+    banded = [(r["runs"][P2_DEFAULT_RUN]["lift_error"], r["k_e"]) for r in points
+              if r["chord_froude"] == P2_BANDED_FROUDE and P2_DEFAULT_RUN in r["runs"]]
+    if not banded:
+        return {"worst_lift_error": None, "worst_k_e": None, "pass": False}
+    worst, k_e = max(banded, key=lambda pair: abs(pair[0]))
+    return {"worst_lift_error": worst, "worst_k_e": k_e, "pass": abs(worst) <= P2_BAND}
 
 
 def _settings() -> dict[str, Any]:
@@ -486,7 +497,8 @@ def _p2_section(p2: dict[str, Any]) -> list[str]:
         "from the largest value. Wake 75 chords, `te_fraction` 0.2, density 1025 kg/m^3.", "",
         (f"Exit band (D2): the lift amplitude of the run plane/wave within "
         f"{100 * p2['band']:g} % of each measured point at Fn_c {p2['banded_froude']:g}. "
-        f"Largest difference: {_pct(p2['worst_lift_error'])}. Verdict: **{verdict}**."), "",
+        f"Largest difference: {_pct(p2['worst_lift_error'])} at k_e {p2['worst_k_e']:g} "
+        f"(its magnitude is compared with the band). Verdict: **{verdict}**."), "",
         (f"Run: commit {version['commit']}, {version['date']}, GPU {version['gpu']}, Warp "
         f"{version['warp']}, {p2['wall_s']:.0f} s."), "",
         *_p2_tables(p2),
@@ -522,7 +534,10 @@ def _p3_section(p3: dict[str, Any]) -> list[str]:
         f"run, {moved['step_ms']:.0f} ms a step, {p3['wall_s']:.0f} s in all."), ""]
 
 
-def _limits() -> list[str]:
+def _limits(record: dict[str, Any]) -> list[str]:
+    ratios = [run["drag_2"] / run["drag"] for r in record.get("p2", {}).get("points", [])
+              for run in r["runs"].values()]
+    low, high = (min(ratios), max(ratios)) if ratios else (math.nan, math.nan)
     return [
         "## Stated limits", "",
         "- At Fn_c 1.22 the steady wave part is below its stated range (the wave table and",
@@ -540,11 +555,20 @@ def _limits() -> list[str]:
         "- In the lattice a symmetric section is its flat camber line: the thickness of",
         "  NACA 64A010 is not modelled (the computation of `walree1999` is a lattice on the",
         "  camber surface too).",
-        "- Wilson took an assumed viscous drag away from the measured resistance; the lattice",
-        "  has no viscous drag (no section tables). At zero mean incidence the X force of the",
-        "  lattice is mostly of the second order in the sea (at two times the encounter",
-        "  frequency); the record gives the fit at the encounter frequency and, as a",
-        "  diagnostic, at two times that frequency.", ""]
+        "- The drag: the source does not state which harmonic the axis `C_XA` of Fig. 5.33a",
+        "  is (`walree1999` section 5.3: the drag was got \"by subtracting an assumed viscous",
+        "  drag from the total measured resistance\", and \"No reliable phase angle",
+        "  information for the drag could be obtained from the experiments\"). The record",
+        "  gives the two fits (at the encounter frequency and at two times it) with no claim.",
+        "  The lattice has no viscous drag (no section tables).",
+        "- At zero mean incidence the X force of the lattice is mostly of the second order in",
+        f"  the sea: measured in this record (the fit at 2 omega_e is {low:.0f} to {high:.0f}",
+        "  times the fit at omega_e over the 40 runs of P2), no source. The `drag_error` of the",
+        "  record is against the fit at omega_e: a reported value, not a miss.",
+        "- The phase: the thesis says of Fig. 5.33c \"No explanation is found for the large",
+        "  deviation of the phase angle of the lift force for the higher Froude number case\"",
+        "  (`walree1999` section 5.3): its own computation differs from the measured phase",
+        "  there. No claim of agreement with either.", ""]
 
 
 def page(record: dict[str, Any]) -> str:
@@ -563,7 +587,7 @@ def page(record: dict[str, Any]) -> str:
         out += _p2_section(record["p2"])
     if "p3" in record:
         out += _p3_section(record["p3"])
-    out += _limits()
+    out += _limits(record)
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -587,7 +611,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--record", type=Path, default=None)
     parser.add_argument("--probe", nargs=2, default=None, metavar=("FROUDE", "INDEX"))
     parser.add_argument("--page", action="store_true")
+    parser.add_argument("--verdict", action="store_true")
     args = parser.parse_args(argv)
+    if args.verdict:
+        record = json.loads(RECORD.read_text())
+        record["p2"].update(p2_verdict(record["p2"]["points"]))
+        _write(RECORD, record)
+        PAGE.write_text(page(json.loads(RECORD.read_text())))
+        return 0
     if args.page:
         PAGE.write_text(page(json.loads(RECORD.read_text())))
         return 0

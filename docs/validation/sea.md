@@ -54,7 +54,7 @@ are read by a least-squares fit at the encounter frequency on the LAST encounter
 period (`validation/measure.py` `harmonic`, as P1 and `test_unsteady_bands.py`), not
 from the largest value. Wake 75 chords, `te_fraction` 0.2, density 1025 kg/m^3.
 
-Exit band (D2): the lift amplitude of the run plane/wave within 10 % of each measured point at Fn_c 3.66. Largest difference: +7.7 %. Verdict: **PASS**.
+Exit band (D2): the lift amplitude of the run plane/wave within 10 % of each measured point at Fn_c 3.66. Largest difference: -7.7 % at k_e 0.1865 (its magnitude is compared with the band). Verdict: **PASS**.
 
 Run: commit 885df2f, 2026-12-12 14:18, GPU NVIDIA GeForce RTX 5060 Ti, 12358 MiB, Warp 1.19.0, 18 s.
 
@@ -198,8 +198,17 @@ Run: commit 885df2f, 2026-12-12 14:18, 1352 steps for each run, 259 ms a step, 7
 - In the lattice a symmetric section is its flat camber line: the thickness of
   NACA 64A010 is not modelled (the computation of `walree1999` is a lattice on the
   camber surface too).
-- Wilson took an assumed viscous drag away from the measured resistance; the lattice
-  has no viscous drag (no section tables). At zero mean incidence the X force of the
-  lattice is mostly of the second order in the sea (at two times the encounter
-  frequency); the record gives the fit at the encounter frequency and, as a
-  diagnostic, at two times that frequency.
+- The drag: the source does not state which harmonic the axis `C_XA` of Fig. 5.33a
+  is (`walree1999` section 5.3: the drag was got "by subtracting an assumed viscous
+  drag from the total measured resistance", and "No reliable phase angle
+  information for the drag could be obtained from the experiments"). The record
+  gives the two fits (at the encounter frequency and at two times it) with no claim.
+  The lattice has no viscous drag (no section tables).
+- At zero mean incidence the X force of the lattice is mostly of the second order in
+  the sea: measured in this record (the fit at 2 omega_e is 8 to 105
+  times the fit at omega_e over the 40 runs of P2), no source. The `drag_error` of the
+  record is against the fit at omega_e: a reported value, not a miss.
+- The phase: the thesis says of Fig. 5.33c "No explanation is found for the large
+  deviation of the phase angle of the lift force for the higher Froude number case"
+  (`walree1999` section 5.3): its own computation differs from the measured phase
+  there. No claim of agreement with either.
