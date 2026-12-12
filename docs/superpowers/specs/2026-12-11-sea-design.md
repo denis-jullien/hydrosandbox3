@@ -648,7 +648,7 @@ briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
 | K4 | same seed, same digest; the digest of the default sea of two systems is pinned (`ddee1c389f2e01ca`; it was `2666bfd3bdfaf126` before the directions were reduced: amplitude, frequency and phase bit-equal, 25 of 450 directions moved by exactly 2 pi); write and read give the same digest |
 | K5 | 4 std of the height over 1 h at 5 places far apart: within 5 % of Hs (pre-study, 8 seeds: 0.973 to 1.014; with one frequency for several directions: 0.61 to 1.31) |
 | B0 | with no sea, 0 baseline keys changed: outside `src/hydrosandbox/sea/` the only source change is 7 lines of `src/hydrosandbox/__init__.py` (the exports); the stored-oracle pass (`test-all`) is green |
-| Tests | `tests/sea`: 142 tests, about 2 s. `pixi run test-all` on f42a32e: 3824 passed, 1 failed (a module-level dict of the new reader against the rule "no module holds an object that can change"), fixed in d241378 and checked alone; the whole pass was not run again. Lint and typecheck clean. |
+| Tests | `tests/sea`: 158 tests, about 2 s. `pixi run test-all` on a60333c (the last code head, after the decisions of 2026-12-12): 3841 passed, 1 skipped, 24 xfailed, 0 failed, 560 s. Lint and typecheck clean on the same head. An earlier pass on f42a32e had 1 failure (a module-level dict of the new reader against the rule "no module holds an object that can change"), fixed in d241378. |
 | Documented examples | the SIMAR example of `puertosdelestado2026` Fig. 5 and the REDEXT example of `puertosdelestado2024` Fig. 5, typed back from the corpus outside the repository: 8 and 29 rows read |
 
 **What a user must know.**
@@ -661,7 +661,7 @@ briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
 - The header of a real SIMAR or REDEXT file is read as ONE line; the figure of the document
   shows it on three lines. A real file is needed to confirm (D6).
 
-**Rulings of the build** (R1 to R16, in the order they were made; each can be changed by Denis).
+**Rulings of the build** (R1 to R17, in the order they were made; each can be changed by Denis).
 
 | | Ruling | Cost if wrong |
 |---|---|---|
@@ -681,6 +681,7 @@ briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
 | R14 | the directions of the components are not reduced to [0, 2 pi) and go in the digest as they are. REVERSED by Denis on 2026-12-12 ("reduce") | (done: the pin changed one time) |
 | R15 | the reduction is made in the constructor of `Sea`, so each maker and `read` give 0 <= toward < 2 pi; the phase of a table is not reduced (a system makes its phases in [0, 2 pi) already) | two hand-made tables that differ by 2 pi in a phase are two seas. `t` and `t + 2 pi` give one digest only when the fp64 sum is exact; if not, the two differ by one fp64 step |
 | R16 | `Sea.write` follows the folder rule of `Sea.read`, so write then read with one relative name in one script is one file | differs from `hs.export`, which writes from the current folder |
+| R17 | Three points found by the review of the path rule are parked, not built: `Sea.write` gives the raw Python error for a folder that is not there or for a path that is a folder; the test of the 2 pi reduction is weak on the velocity; a caller whose code name is a path with no file (perhaps a notebook cell) was not run with a real kernel | a user of a notebook can get a relative path read from a folder that is not the folder of the notebook; the current folder is used when the caller has no file |
 
 Rulings of the plan that stand: the mean period of a SIMAR swell, when a file has one, is read
 as Tm02 (cost: its peak period off by about 7 %); the spread of a buoy is read as the spread of
@@ -708,7 +709,11 @@ export), to run the readers on it once outside the repository: the header on one
 the null value in an integer column and the Copernicus names of the partition columns are not
 confirmed without it.
 
-**Left open (minor, in the ledger):** `Sea.write` into a folder that is not there gives the raw Python error; the points of `height_m` accept text and bool; a typing
-error in a title of `columns` gives None with no message; K3 has no long-crested case and K5
-one seed; `Climate(...)` made directly is not checked; one commit of the fix wave (f34d25b)
-alone fails the import boundary test (the head passes).
+**Left open (minor, in the ledger):** the three points of R17; a call of a reader from a helper
+module reads from the folder of the helper, and a call that a library makes (as
+`pool.submit(hs.Sea.read, "x")`) reads from the folder of the library (the guide says so); each
+default swell gets the line "outside the JONSWAP range" (N1); a start ramp below factor 1 can get
+the same line (R12); the points of `height_m` accept text and bool; a typing error in a title of
+`columns` gives None with no message; K3 has no long-crested case and K5 one seed; `Climate(...)`
+made directly is not checked; one commit of the fix wave (f34d25b) alone fails the import boundary
+test (the head passes).
