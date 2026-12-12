@@ -23,6 +23,8 @@ ROW_VALUES = 12
 # One row: the wave vector in body axes (3, rad/m); the phase at the body origin (1, rad, in
 # [0, 2 pi)); the decay rate (1, 1/m); the velocity amplitude of the cosine in body axes
 # (3, m/s); the velocity amplitude of the sine in body axes (3, m/s); the height amplitude (1, m).
+# The sine amplitude is vertical and up: `R^T (0, 0, -1)` times `a w`, as NED z is down (the NED
+# vertical velocity is `-a w exp(-k h) sin(psi)`, walree1999 eq. 4.23 to 4.25).
 _WAVE, _PHASE, _DECAY, _COSINE, _SINE, _HEIGHT = (
     slice(0, 3),
     3,
@@ -42,7 +44,12 @@ class SeaFrame(NamedTuple):
 
 
 class Plane(NamedTuple):
-    """The wave plane: the local sea surface as a plane, in body axes."""
+    """The wave plane: the local sea surface as a plane, in body axes.
+
+    The depth below the plane is along its normal `down`, not along gravity (designer): at the
+    slope angle `s` of the plane the two depths differ by `(1 - cos(s))` of the depth (0.4 % at
+    0.09 rad). The decay depth of the sea is this depth, and the wave part of the free surface
+    takes the normal as its vertical."""
 
     z0_m: float  # the depth of the body origin below the plane, m
     down: NDArray[np.float64]  # (3,) the unit normal in body axes, into the water

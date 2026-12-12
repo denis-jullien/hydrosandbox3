@@ -10,11 +10,12 @@ from functools import cache
 
 import numpy as np
 import pytest
+from built_crafts import typed_minipoc, typed_tables
 from oracle import stored
 
 import hydrosandbox as hs
 from hydrosandbox.case.result import result_arrays, result_from
-from hydrosandbox.sim.simulator import POSE_NO_EFFECT, SEA_HOST_LOADS, march_frames
+from hydrosandbox.sim.simulator import POSE_NO_EFFECT, SEA_HOST_LOADS, march_frames, march_poses
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.sea_step import fit_points
 
@@ -172,25 +173,83 @@ def test_the_limit_lines_of_the_sea_are_in_the_health_one_time():
         assert health.count("sea: " + want) == 1
 
 
-@pytest.mark.gpu
-def test_a_point_above_the_local_sea_and_below_the_plane_gives_the_line(gpu):
+ABOVE_WORD = "fit points are above the local sea height"
+"""A word of the line `POINT_ABOVE_SEA`."""
+
+
+def _shallow_marches(free_surface: str) -> tuple[hs.Result, hs.Result]:
+    """Two marches of 200 steps on the Warp engine with `sea_surface` "calm" and the highest fit
+    point 0.05 m below calm water: in a high regular head sea and in a low one."""
     # sea_surface "calm": the plane stays at calm water, so in a trough a point just below calm
-    # water is above the local sea. The highest fit point is put 0.05 m below calm water. 200
-    # steps are 1 s: one encounter period of this head sea at 6 m/s is 0.985 s, so the craft
-    # goes through a trough (0.3 m below calm water). The Warp engine: the line is made on the
-    # host, and 200 reference steps are too slow for the default tier.
+    # water is above the local sea. 200 steps are 1 s: one encounter period of this head sea at
+    # 6 m/s is 0.985 s, so the craft goes through a trough (0.3 m below calm water). The Warp
+    # engine: the line is made on the host, and 200 reference steps are too slow for the
+    # default tier.
     vessel, mesh, _ = _boat()          # the craft and the mesh that `_sim` builds
     top = float(np.min(fit_points(layout(vessel, mesh))[0][:, 2]))
     shallow = {FL.height: top - 0.05}
     high = hs.Sea.regular(height_m=0.6, period_s=2.5, from_deg=0.0)
     low = hs.Sea.regular(height_m=0.02, period_s=2.5, from_deg=0.0)
-    sim = _sim("warp", "none", "calm")
-    word = "fit points are above the local sea height"
-    lines = [line for line in sim.prescribed(_case(steps=200, sea=high, pose=shallow)).health
-             if word in line]
+    sim = _sim("warp", free_surface, "calm")
+    return (sim.prescribed(_case(steps=200, sea=high, pose=shallow)),
+            sim.prescribed(_case(steps=200, sea=low, pose=shallow)))
+
+
+@pytest.mark.gpu
+def test_a_point_above_the_local_sea_and_below_the_plane_gives_the_line(gpu):
+    # With a free surface (the image): the plane keeps the point in the water (R34).
+    high, low = _shallow_marches("image")
+    for result in (high, low):
+        assert result.time_s is not None and len(result.time_s) == 200
+    lines = [line for line in high.health if ABOVE_WORD in line]
     assert len(lines) >= 1 and lines[0].startswith("step")
-    assert not [line for line in sim.prescribed(_case(steps=200, sea=low, pose=shallow)).health
-                if word in line]
+    assert not [line for line in low.health if ABOVE_WORD in line]
+
+
+@pytest.mark.gpu
+def test_with_no_free_surface_a_point_above_the_local_sea_gives_no_line(gpu):
+    # With "none" no plane keeps a point in the water: no health line of the surface (sea design
+    # 6.3, R34).
+    high, _ = _shallow_marches("none")
+    assert high.time_s is not None and len(high.time_s) == 200
+    assert not [line for line in high.health if ABOVE_WORD in line]
+
+
+@pytest.mark.gpu
+def test_a_march_in_a_sea_with_section_tables_runs_through_the_simulator(gpu):
+    # The frozen typed MiniPOC with its section tables, the image, 5 steps: the loads are
+    # finite, the viscous loads are there, and the sea changes the loads.
+    vessel, plan = typed_minipoc()
+    solve = dataclasses.replace(plan, tables=typed_tables("minipoc"), free_surface="image")
+    sim = hs.build(vessel, hs.mesh(vessel, solve), solve)
+    motion = {FL.surge: 6.0}
+    pose = {FL.height: 0.15, FL.pitch: 0.02}
+    duration = 4 * solve.dt_s
+    run = sim.prescribed(hs.Prescribed(motion, duration_s=duration, sea=SEA, pose=pose))
+    calm = sim.prescribed(hs.Prescribed(motion, duration_s=duration, pose=pose))
+    assert run.time_s is not None and len(run.time_s) == 5
+    assert np.all(np.isfinite(run.total_wrench_body))
+    parts = [vessel.part(name) for name in vessel.part_names()]
+    viscous = [run.loads.of(part).viscous_wrench_body for part in parts
+               if isinstance(part, hs.Foil | hs.Strut)]
+    assert viscous and any(np.any(value != 0.0) for value in viscous)
+    assert SEA_HOST_LOADS in run.health
+    assert not np.allclose(run.total_wrench_body, calm.total_wrench_body, rtol=1e-3)
+
+
+def test_the_frames_of_a_march_give_the_poses_of_the_march():
+    # The frame of the engines (`march_frames`, with the heading) and the calm pose of the host
+    # loads (`march_poses`, no heading) come from two loops: they must give one pose.
+    steps = 50
+    case = _case(steps=steps, heading_deg=30.0, pose={FL.roll: 0.05, FL.pitch: 0.03})
+    nu = np.tile([6.0, 0.2, -0.1, 0.3, -0.2, 0.4], (steps, 1))
+    frames, poses = march_frames(case, nu, DT), march_poses(case, nu, DT)
+    assert len(frames) == len(poses) == steps
+    e_z = np.array([0.0, 0.0, 1.0])
+    for n, (frame, pose) in enumerate(zip(frames, poses, strict=True)):
+        assert frame.position_ned[2] == pytest.approx(pose.z0_m, abs=1e-12)
+        assert frame.rotation.T @ e_z == pytest.approx(pose.down, abs=1e-12)
+        assert frame.time_s == n * DT
 
 
 def test_the_kept_form_holds_the_record():
@@ -208,3 +267,7 @@ def test_the_kept_form_holds_the_record():
     before = {key: value for key, value in record.items() if key != "sea"}
     plain = {key: value for key, value in arrays.items() if not key.startswith("sea/")}
     assert result_from(plain, before, craft).sea is None
+    # A case with no sea has no "sea" key and no "sea/..." array in its kept form.
+    calm_arrays, calm_record = result_arrays(_reference_march("no sea"))
+    assert "sea" not in calm_record
+    assert not [key for key in calm_arrays if key.startswith("sea/")]

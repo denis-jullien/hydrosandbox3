@@ -225,7 +225,9 @@ task 7). SOURCE `walree1999` section 4.3 (sea design 5.5): ventilation in head w
 when the wave amplitude equals or exceeds the foil submergence"; after the line the loads are
 outside the model (stage 8). The line counts fit points on the host, the same for the two
 engines (ruling B9, designer: the cost of the host check); with 48 fit points a strip between
-two of them is not counted."""
+two of them is not counted. Only with a free surface (`free_surface` not `"none"`; sea design
+6.3: no health line of the surface with `"none"`): with `"none"` no plane keeps a point in the
+water, so the march has no such line."""
 
 VERTICAL_BAND = 1e-9
 """The largest vertical velocity in the earth frame `|w_e|` of a public captive case with a free
@@ -334,7 +336,8 @@ def points_above_sea(seas: Sequence[SeaStep], points_body: NDArray[np.float64]
     `fit.height_m` the sea height at the fit points, positive up) and below the plane of the
     step (`depth(plane, point) > 0`). The steps with a count above 0 give one line for each run
     of consecutive steps (`"step a"` or `"steps a to b"`, the step number from 0, as the lines
-    of the march), with the largest count of one step of the run."""
+    of the march), with the largest count of one step of the run. The simulator calls it only
+    with a free surface (`POINT_ABOVE_SEA`)."""
     counts: list[int] = []
     for step in seas:
         z_ned = step.frame.position_ned[2] + points_body @ step.frame.rotation[2]
@@ -1487,7 +1490,8 @@ class Simulator:
         `march_poses`). The result has the record of the sea (`Result.sea`: `sea_record` of the
         steps that the march made) and, after the lines of the march, each line of
         `case.sea.describe().lines` one time with the prefix `"sea: "`, the line
-        `SEA_HOST_LOADS` and the lines `POINT_ABOVE_SEA` (`points_above_sea`). The Warp engine
+        `SEA_HOST_LOADS` and, with a free surface only, the lines `POINT_ABOVE_SEA`
+        (`points_above_sea`; with `"none"` no such line, sea design 6.3). The Warp engine
         takes at most `SEA_ROW_LIMIT` components of a sea (`engines.WarpEngine`): a sea with
         more is refused (`InvalidDefinition`, field `sea`) before a step."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
@@ -1548,9 +1552,12 @@ class Simulator:
         record = None
         if case.sea is not None:
             # The limit lines of the sea one time, not at each step (sea design 5.5).
+            # `POINT_ABOVE_SEA` only with a free surface (sea design 6.3: with "none" no
+            # health line of the surface; no plane keeps a point in the water).
+            above = (() if self._solve.free_surface == "none"
+                     else points_above_sea(seas[:done], self._fit_points[0]))
             sea_lines = (tuple("sea: " + line for line in case.sea.describe().lines)
-                         + (SEA_HOST_LOADS,)
-                         + points_above_sea(seas[:done], self._fit_points[0]))
+                         + (SEA_HOST_LOADS,) + above)
             record = sea_record(seas[:done])
         lines = (march_lines(self._chord_check.steps(nu[:done], angles[:done])) + pose_lines
                  + self._march_lines + sea_lines)

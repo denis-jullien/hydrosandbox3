@@ -13,12 +13,11 @@ One step has seven phases, in this order (the phase table of `reference/__init__
    strip onset (below), read once (`lift_tables.read_factors`), and their `RingLift`
    (`kernels.ring_lift`). `collocation_onset` and `right_side` take it.
 2. `wake_advance` (`march_wake`): the wake rings move with the onset of the body motion (and the
-   water velocity of the sea, below); the aft
-   corners of the trailing-edge rings go on their node lines (`aft_corners`, design 19.23 rule
-   D); the wake geometry at the junctions comes from them (`junction.junction_wake`, design
-   19.23 rule E); a new wake row is made from the start corners `JunctionWake.lead` (`katz1991`
-   Eq. 13.142); rows that are too far are dropped, and the last live row is cut at
-   `wake_length_m` (`cut_last_row`, design 19.33).
+   water velocity of the sea, below); the aft corners of the trailing-edge rings go on their
+   node lines (`aft_corners`, design 19.23 rule D); the wake geometry at the junctions comes
+   from them (`junction.junction_wake`, design 19.23 rule E); a new wake row is made from the
+   start corners `JunctionWake.lead` (`katz1991` Eq. 13.142); rows that are too far are
+   dropped, and the last live row is cut at `wake_length_m` (`cut_last_row`, design 19.33).
 3. `assemble`: the influence matrix of the bound rings with the new aft corners (`katz1991` Eq.
    13.143a), with the patch triangles of the junctions (`kernels.add_patch`), and its inverse.
    Used again while the joint angles, the aft corners and `wake_core` do not change (the core
@@ -55,7 +54,9 @@ source: the matrix (`image.image_matrix` for the bound rings, `kernels.add_patch
 `kernels.image_targets` for the patch triangles), the right side (the wake rings), the loads
 (the bound rings, the wake rings and the patch triangles) and the free-wake convection, with the
 wake-node rule of design 5.7 (`surface.WAKE_ON_PLANE`, no source). The pose is in the key of the
-stored inverse. With `"none"` the pose is not read and no code of the image or of the cut runs.
+stored inverse. With `"none"` no code of the image or of the cut runs, and with no sea the pose
+is not read (with a sea a pose that is given is checked against the plane of the sea step,
+`StepInput`).
 
 The wave part (free-surface design 5.5, `reference.waves`), with `"wave"` (`FlowSettings.wave`):
 phase `right_side` gets the wave velocity at the collocation points from the circulation of the
@@ -369,13 +370,16 @@ class StepInput:
     - `angles`: the joint and flap angles (rad); a missing angle is 0.
     - `gust`: `gust(points_body (P, 3), time_s) -> (P, 3)`, the velocity of the water in body
       axes, or None.
-    - `pose`: the pose against calm water at the start of the step (`solver.surface.Pose`), or
-      None. Needed when `FlowSettings.free_surface` is not `"none"`; not read with `"none"`.
+    - `pose`: the pose of the plane of the step (`solver.surface.Pose`), or None. Needed when
+      `FlowSettings.free_surface` is not `"none"`. With no sea it is the pose against calm water
+      at the start of the step, and with `"none"` it is not read. With a sea it must be the
+      plane of the sea step, `sea.plane`, for each `free_surface` value (below).
     - `sea`: the sea of the step (`sea_step.SeaStep`), or None. Its water velocity is in the
       onset (module docstring). Not with a gust. A `pose` that is given with a sea is the
       plane of the sea, `sea.plane`: the same `z0_m` and the same `down` values, else `step`
       raises `ValueError` (the image at one plane and the decay depth of the sea from another
-      is a wrong step with no line).
+      is a wrong step with no line). This check is for each `free_surface` value, also
+      `"none"`.
     """
 
     nu: NDArray[np.float64]
@@ -687,7 +691,16 @@ def wake_advance(
     motion at that point. With a sea, the water velocity of the sea at the point is added to
     the onset (`walree1999` section 5.2, "Wake roll-up effect": "adding the wave orbital
     velocity components to the velocity components induced at the wake element corner
-    points")."""
+    points").
+
+    The place and the time of the read of the sea (designer, first order in `dt_s`): the
+    points are the corners before the move, in the body axes of the step before, but `sea`
+    has the frame and the time of this step (the end of the move). So the read is at a place
+    about `U dt_s` ahead of the corner, at the end time of the move: in the axes of the body,
+    a phase lead of `w_e dt_s` (`w_e` the encounter frequency; 0.03 rad at an encounter
+    period of 1 s and 5 ms). The Warp kernel `_sea_kernels.sea_step` reads at the same place
+    and time. Cost if wrong: the move of the wake only (P3: the sea moves the wake and the
+    lift changes by 0.02 %)."""
     if sea is None:
         return wake_corners + dt_s * onset_of_body(nu, wake_corners)
     return wake_corners + dt_s * (
