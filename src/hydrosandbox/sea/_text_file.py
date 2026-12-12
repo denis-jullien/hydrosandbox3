@@ -6,15 +6,39 @@ The readers are `table_file` (`Sea.read`), `climate` (`Climate.read`) and `recor
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
 from hydrosandbox._checks import refused
+from hydrosandbox._site import absolute_path, caller_folder
 
 # A decimal number in ASCII: a sign, digits with one point, and an exponent. `float()` also takes
 # "1_0" (10), digits of other scripts, "nan" and "inf": this pattern does not.
 _NUMBER = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", re.ASCII)
 _INFINITY = re.compile(r"[+-]?inf(?:inity)?", re.IGNORECASE)
+
+
+def located(
+    path: str | os.PathLike[str], owner: str, site: str, *, must_exist: bool = True
+) -> Path:
+    """The absolute path of a sea file. A relative path is read from the folder of the calling
+    file (the first frame outside the package, `_site.caller_folder`), or from the current folder
+    when the caller has no file (an interactive line, `exec` of a text). This is the rule of
+    `hs.FoilFile` and `hs.Reference` (`_site.absolute_path`); decision of Denis 2026-12-12.
+
+    With `must_exist`, a path with no file is refused with the path as given and as resolved.
+    """
+    if not isinstance(path, str | os.PathLike) or not os.fspath(path):
+        raise refused(owner, f"path={path!r} is not a path", site, field="path")
+    written = os.fspath(path)
+    found = Path(absolute_path(written, caller_folder()))
+    if must_exist and not found.is_file():
+        raise refused(
+            owner, f"there is no file at {written!r} ({found})", site, path=written,
+            located=str(found),
+        )
+    return found
 
 
 def read_text(path: str | Path) -> str:

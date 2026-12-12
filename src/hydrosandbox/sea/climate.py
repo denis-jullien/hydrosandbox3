@@ -12,7 +12,7 @@ from pathlib import Path
 
 from hydrosandbox._checks import check_real, refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.sea._text_file import data_rows, parse_number
+from hydrosandbox.sea._text_file import data_rows, located, parse_number
 from hydrosandbox.sea.sea import Sea
 
 PERIOD_HEADER = "hs_low_m,hs_high_m,tp_low_s,tp_high_s,share_percent"
@@ -57,12 +57,12 @@ def _overlap(a: _Cell, b: _Cell, *, direction: bool) -> bool:
 
 
 def _read_cells(
-    path: Path, header: str, x_names: tuple[str, str], *, direction: bool
+    path: str | Path, header: str, x_names: tuple[str, str], *, direction: bool
 ) -> tuple[_Cell, ...]:
     site, owner = caller_site(), "Climate.read"
     cells: list[_Cell] = []
     total = 0.0
-    for place, fields in data_rows(path, header, 5, owner, site):
+    for place, fields in data_rows(located(path, owner, site), header, 5, owner, site):
         try:
             # `inf` is read here; the checks below allow it as a high edge only.
             h0, h1, x0, x1, percent = (parse_number(f, infinity=True) for f in fields)
@@ -126,14 +126,18 @@ class Climate:
         *,
         name: str = "",
     ) -> Climate:
-        """Read the period table and, if given, the direction table (CSV, percent)."""
+        """Read the period table and, if given, the direction table (CSV, percent).
+
+        A relative path is from the folder of the calling file (the current folder when the
+        caller has no file).
+        """
         periods = _read_cells(
-            Path(periods_path), PERIOD_HEADER, ("tp_low_s", "tp_high_s"), direction=False
+            periods_path, PERIOD_HEADER, ("tp_low_s", "tp_high_s"), direction=False
         )
         directions = ()
         if directions_path is not None:
             directions = _read_cells(
-                Path(directions_path),
+                directions_path,
                 DIRECTION_HEADER,
                 ("from_low_deg", "from_high_deg"),
                 direction=True,

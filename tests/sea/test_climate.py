@@ -109,7 +109,7 @@ def test_direction_edges_and_reduction(climate):
 def test_a_total_below_100_is_kept_and_a_missing_file_stays(tmp_path):
     (tmp_path / "p.csv").write_text(PERIODS_HEADER + "\n0.0,1.0,2.0,5.0,10.0\n")
     assert hs.sea.Climate.read(tmp_path / "p.csv").total_share == pytest.approx(0.1)
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(hs.InvalidDefinition, match="no file at"):
         hs.sea.Climate.read(tmp_path / "none.csv")
 
 

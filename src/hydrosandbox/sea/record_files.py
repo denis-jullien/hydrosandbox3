@@ -16,7 +16,7 @@ from types import MappingProxyType
 
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
-from hydrosandbox.sea._text_file import file_lines, parse_number, read_text
+from hydrosandbox.sea._text_file import file_lines, located, parse_number, read_text
 from hydrosandbox.sea.records import Partition, Record
 
 # The names of the totals are those of the sample of Denis. The names of the partition periods
@@ -98,15 +98,19 @@ def read_csv(path: str | Path, columns: Mapping[str, str] | None = None) -> tupl
     and `swell2_`. `columns` maps a standard name to the title in the file. A standard name that
     is not in the map is looked for under its own name. A title that is not in the file gives
     None for the value. The file needs `time` and `hs_m`. An empty cell or `nan` is None.
+    A relative path is from the folder of the calling file (the current folder when the caller
+    has no file).
     """
-    site, owner, name = caller_site(), "read_csv", Path(path).name
+    site, owner = caller_site(), "read_csv"
+    found = located(path, owner, site)
+    name = found.name
     standard = {"time", *(prefix + value for prefix in _PREFIXES for value in _VALUES)}
     titles = dict(columns or {})
     unknown = sorted(set(titles) - standard)
     if unknown:
         raise refused(owner, f"columns has no standard name {', '.join(unknown)}", site)
     # One item for each line of the file, so `reader.line_num` is the line of the file.
-    reader = csv.reader(file_lines(read_text(path)))
+    reader = csv.reader(file_lines(read_text(found)))
     header = [title.strip() for title in next(reader, [])]
     index = {
         key: header.index(titles.get(key, key))
@@ -190,9 +194,13 @@ def read_puertos(path: str | Path) -> tuple[Record, ...]:
     by its title, with case, accents and the spaces around it ignored. The mean period of a swell,
     when a file has one, is read as Tm02 (ruling of the plan: the document does not say which mean
     period it is, and the mean period of the total is Tm02, puertosdelestado2026 line 225).
+    A relative path is from the folder of the calling file (the current folder when the caller
+    has no file).
     """
-    site, owner, name = caller_site(), "read_puertos", Path(path).name
-    lines = file_lines(read_text(path))
+    site, owner = caller_site(), "read_puertos"
+    found = located(path, owner, site)
+    name = found.name
+    lines = file_lines(read_text(found))
     header_at = next(
         (n for n, line in enumerate(lines) if line.startswith("Fecha") and "\t" in line), None
     )

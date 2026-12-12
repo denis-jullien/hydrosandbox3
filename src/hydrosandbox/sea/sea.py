@@ -318,14 +318,22 @@ class Sea:
         return report.describe(self)
 
     def write(self, path: str | Path) -> None:
-        """Write the table as a CSV file, after the report as `# ` lines."""
+        """Write the table as a CSV file, after the report as `# ` lines.
+
+        A relative path is from the folder of the calling file (the current folder when the
+        caller has no file).
+        """
         from hydrosandbox.sea import table_file
 
         table_file.write_table(self, path)
 
     @classmethod
     def read(cls, path: str | Path) -> Sea:
-        """The sea of a table file. It has no systems and no seed; `note` is the file name."""
+        """The sea of a table file. It has no systems and no seed; `note` is the file name.
+
+        A relative path is from the folder of the calling file (the current folder when the
+        caller has no file). A path with no file is refused with the resolved path.
+        """
         from hydrosandbox.sea import table_file
 
         return table_file.read_table(path)

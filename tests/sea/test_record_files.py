@@ -216,9 +216,9 @@ def test_csv_times_and_values_are_checked_with_the_line(tmp_path):
 
 
 def test_a_missing_file_a_bom_and_a_latin_1_file(tmp_path):
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(hs.InvalidDefinition, match="no file at"):
         hs.sea.read_csv(tmp_path / "none.csv")
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(hs.InvalidDefinition, match="no file at"):
         hs.sea.read_puertos(tmp_path / "none.txt")
     path = tmp_path / "bom.csv"
     path.write_bytes(b"\xef\xbb\xbftime,hs_m\n2031-02-03T04:00:00Z,1.0\n")

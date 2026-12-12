@@ -64,7 +64,9 @@ print(two.significant_height_m)
 ## 4. Save and read a table
 
 The table file has one line for each component. The first lines are the report, as comments.
-The sea that you read has the same digest.
+The sea that you read has the same digest. A relative path is read from the folder of the Python
+file that makes the call (from the current folder in an interactive line). Each reader of this
+page uses this rule. A path with no file is refused with the full path.
 
 ```python
 two.write("two.csv")
