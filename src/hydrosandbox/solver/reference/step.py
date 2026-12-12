@@ -12,7 +12,8 @@ One step has seven phases, in this order (the phase table of `reference/__init__
    corrections (lift-corrections design 6.2): the factors of each strip at the speed of the
    strip onset (below), read once (`lift_tables.read_factors`), and their `RingLift`
    (`kernels.ring_lift`). `collocation_onset` and `right_side` take it.
-2. `wake_advance` (`march_wake`): the wake rings move with the onset of the body motion; the aft
+2. `wake_advance` (`march_wake`): the wake rings move with the onset of the body motion (and the
+   water velocity of the sea, below); the aft
    corners of the trailing-edge rings go on their node lines (`aft_corners`, design 19.23 rule
    D); the wake geometry at the junctions comes from them (`junction.junction_wake`, design
    19.23 rule E); a new wake row is made from the start corners `JunctionWake.lead` (`katz1991`
@@ -83,25 +84,42 @@ gives `cut.SHALLOW_PART` (`walree1999`).
 Onset: the velocity of a point `r` of the body relative to the water is
 `nu[:3] + nu[3:] x r`; the onset at `r` is its negative, plus the gust. Body axes.
 
+The sea (`StepInput.sea`, a `sea_step.SeaStep`; spec 5.2, 5.3 of the sea design): at each place
+where the step reads the onset (the strip points, the collocation points, the segment middles)
+the onset is `body + water_velocity(sea, points)`, in this order, where a gust would be
+(`walree1999` section 4.3; `martin1967` eq. 15, 17a, 52). The decay depth comes from
+`sea.plane` (the wave plane or the calm plane), also with `free_surface="none"`; the time of
+the sea is `sea.frame.time_s`, not `steps_done * dt_s`. A gust and a sea in one step is a
+fault of the code (`ValueError`; the case refuses it before).
+
 The onset of the strips (`strip_onset` (S, 3), the input `V` of `drag.section_drag`, design
 19.36 item 1): with `p = moved.strip_point` (`Geometry.strip_point` at the angles of the step)
 and `p_last = state.moved.strip_point` (the step before),
 `strip_onset = onset_of_body(nu, p) + gust(p, time_s) - (p - p_last) / dt_s`: the body onset,
-the gust, and minus the velocity of the point from the motion of its joint, as the velocity of
-the segment middles (`middle_velocity`). The last term is zero at the first step of a state
-(`state.moved` None). The flap rate is not in it (no source for the drag of a flap in an
-unsteady motion). Part A of the lift corrections reads its factors at the Reynolds number of
-`|strip_onset|` (lift-corrections design 6.2: the speed of the drag read).
+the gust (or the water velocity of the sea), and minus the velocity of the point from the
+motion of its joint, as the velocity of the segment middles (`middle_velocity`). The last term
+is zero at the first step of a state (`state.moved` None). The flap rate is not in it (no
+source for the drag of a flap in an unsteady motion). Part A of the lift corrections reads its
+factors at the Reynolds number of `|strip_onset|` (lift-corrections design 6.2: the speed of
+the drag read).
 
-In phase `wake_advance` the wake moves with the onset of the body motion only: no gust and no
+In phase `wake_advance` the wake moves with the onset of the body motion: no gust and no
 induced part. With `free_wake_m` None this is the full move of the wake (the linear wake of
 `walree1999`); with a value, phase `wake_free` adds the induced part at the free nodes (design
-19.31). The gust does not move the wake. The aft corners of the trailing-edge rings use the
-part of the same onset along the side of the last panel (from the front corner of the ring to
-the trailing-edge node, unit vector `t`): `te_node + te_fraction * max(0, dt_s *
-(onset_of_body(te_node) - node_velocity) . t) * t` (`aft_corners`; `node_velocity` is the
-velocity of the node from its joint, design 19.34). On the node line: design 19.23 rule D, no
-source; the size `te_fraction` of the path is of `katz1991` §13.12.
+19.31). The gust does not move the wake. The sea does: with a sea and
+`FlowSettings.sea_moves_wake` True, the rows of the state and the start corners of the last
+step move with the onset plus the water velocity of the sea (`walree1999` section 5.2, "Wake
+roll-up effect": "adding the wave orbital velocity components to the velocity components
+induced at the wake element corner points"). This is one place for the fixed and the free
+wake: phase `wake_free` does not change. The aft corners of the trailing-edge rings and the
+patch do not get the sea, as they do not get the gust (a stated limit of the designer).
+
+The aft corners of the trailing-edge rings use the part of the body onset along the side of
+the last panel (from the front corner of the ring to the trailing-edge node, unit vector `t`):
+`te_node + te_fraction * max(0, dt_s * (onset_of_body(te_node) - node_velocity) . t) * t`
+(`aft_corners`; `node_velocity` is the velocity of the node from its joint, design 19.34). On
+the node line: design 19.23 rule D, no source; the size `te_fraction` of the path is of
+`katz1991` §13.12.
 
 The wake core (design 19.15, `walree1999` §5.2): the wake segments have a solid-body core at
 the points of the other lifting parts (the collocation points of the right side and the segment
@@ -202,6 +220,7 @@ from hydrosandbox.solver.reference.waves import (
     wave_sources,
     wave_velocity,
 )
+from hydrosandbox.solver.sea_step import SeaStep, water_velocity
 from hydrosandbox.solver.surface import FREE_SURFACES, WAKE_ON_PLANE, Pose
 
 NO_FORWARD_MOTION = "no forward motion, no wake shed"
@@ -270,6 +289,10 @@ class FlowSettings:
       a pose (`StepInput.pose`).
     - `wave`: the wave table and the lowest speed of k0 (`waves.WaveSetup`), needed with
       `"wave"` and not read with another value.
+    - `sea_moves_wake`: with a sea (`StepInput.sea`), True (the default) moves the wake with the
+      water velocity of the sea too (`walree1999` section 5.2, "Wake roll-up effect"); False
+      moves it with the onset of the body motion only, as a gust (the seam of check P3 of sea
+      plan B; the reference engine only). Not read with no sea.
 
     Refused (`InvalidDefinition`, owner `FlowSettings`, with the field and `declared_at`):
     `dt_s`, `wake_length_m` or `density_kgm3` that is not a finite number > 0, `te_fraction`
@@ -289,6 +312,7 @@ class FlowSettings:
     lift: StripLift | None = None
     free_surface: Literal["none", "image", "wave"] = "none"
     wave: WaveSetup | None = None
+    sea_moves_wake: bool = True
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -339,12 +363,16 @@ class StepInput:
       axes, or None.
     - `pose`: the pose against calm water at the start of the step (`solver.surface.Pose`), or
       None. Needed when `FlowSettings.free_surface` is not `"none"`; not read with `"none"`.
+    - `sea`: the sea of the step (`sea_step.SeaStep`), or None. Its water velocity is in the
+      onset (module docstring). Not with a gust. With a free surface, the caller gives `pose`
+      and `sea.plane` as the same plane; the step does not check it.
     """
 
     nu: NDArray[np.float64]
     angles: Mapping[Signal, float]
     gust: Callable[[NDArray[np.float64], float], NDArray[np.float64]] | None = None
     pose: Pose | None = None
+    sea: SeaStep | None = None
 
 
 type InverseKey = (
@@ -640,11 +668,21 @@ def collocation_onset(
 
 
 def wake_advance(
-    wake_corners: NDArray[np.float64], nu: NDArray[np.float64], dt_s: float
+    wake_corners: NDArray[np.float64],
+    nu: NDArray[np.float64],
+    dt_s: float,
+    sea: SeaStep | None = None,
 ) -> NDArray[np.float64]:
     """Phase `wake_advance`: each wake point (..., 3) moved by `dt_s` times the onset of the body
-    motion at that point."""
-    return wake_corners + dt_s * onset_of_body(nu, wake_corners)
+    motion at that point. With a sea, the water velocity of the sea at the point is added to
+    the onset (`walree1999` section 5.2, "Wake roll-up effect": "adding the wave orbital
+    velocity components to the velocity components induced at the wake element corner
+    points")."""
+    if sea is None:
+        return wake_corners + dt_s * onset_of_body(nu, wake_corners)
+    return wake_corners + dt_s * (
+        onset_of_body(nu, wake_corners) + water_velocity(sea, wake_corners)
+    )
 
 
 def right_side(
@@ -796,11 +834,13 @@ def march_wake(
     nu: NDArray[np.float64],
     *,
     node_velocity: NDArray[np.float64] | None = None,
+    sea: SeaStep | None = None,
 ) -> WakePhase:
     """Phase `wake_advance` of a march step (module docstring): the wake of `state` moved by one
-    step of `nu`, the aft corners of `moved` and the junction wake, a new row when the step
-    sheds one, the cut at `settings.wake_length_m` (the rows, then the last live row), the core
-    radii and the `StepWake`. Makes new arrays; `state` does not change.
+    step of `nu` (and of the sea `sea` when `settings.sea_moves_wake` is True), the aft corners
+    of `moved` and the junction wake, a new row when the step sheds one, the cut at
+    `settings.wake_length_m` (the rows, then the last live row), the core radii and the
+    `StepWake`. Makes new arrays; `state` does not change.
 
     A step with `nu[0] <= 0`: the aft corners stay at the trailing-edge nodes, no wake row is
     made, and `junction.junction_wake` is made with these aft corners, so at a junction the patch
@@ -813,14 +853,20 @@ def march_wake(
     `node_velocity` (S, 2, 3) or None: the velocity of the trailing-edge nodes from the motion of
     their joints; None gives `te_node_velocity(moved, state.moved, dt_s)`. With the cut at the
     plane (free-surface design 5.3) `moved` is the wet geometry of the step and the caller gives
-    the velocity of the same lattice points on the uncut geometries (`cut.wet_geometry`)."""
+    the velocity of the same lattice points on the uncut geometries (`cut.wet_geometry`).
+
+    `sea`: the sea of the step or None. The two moves of the wake (the rows of the state and the
+    start corners of the last step) get it when `settings.sea_moves_wake` is True, else None.
+    The aft corners (`aft_corners`) and the patch do not get it (as the gust; a stated limit of
+    the designer)."""
     dt_s, te_ring = settings.dt_s, layout.te_ring
     if node_velocity is None:
         node_velocity = te_node_velocity(moved, state.moved, dt_s)
     health: list[str] = []
     no_wake_said = state.no_wake_said
     forward = bool(nu[0] > 0.0)
-    wake_rows = wake_advance(state.wake_rows, nu, dt_s)
+    wake_sea = sea if settings.sea_moves_wake else None
+    wake_rows = wake_advance(state.wake_rows, nu, dt_s, wake_sea)
     wake_row_gamma = state.wake_row_gamma
     if forward:
         aft = aft_corners(moved, te_ring, nu, dt_s, settings.te_fraction, node_velocity)
@@ -835,7 +881,7 @@ def march_wake(
     junction = junction_wake(layout, step_geometry)
     lead = junction.lead
     if forward and state.lead is not None:
-        behind = wake_advance(state.lead, nu, dt_s)
+        behind = wake_advance(state.lead, nu, dt_s, wake_sea)
         newest = np.stack((lead[:, 0], lead[:, 1], behind[:, 1], behind[:, 0]), axis=1)
         wake_rows = np.concatenate((newest[None], wake_rows))
         wake_row_gamma = np.concatenate((state.gamma[te_ring][None], wake_row_gamma))
@@ -904,9 +950,15 @@ def _onset_at(
     nu: NDArray[np.float64],
     gust: Callable[[NDArray[np.float64], float], NDArray[np.float64]] | None,
     time_s: float,
+    sea: SeaStep | None = None,
 ) -> NDArray[np.float64]:
-    """The onset of the body motion plus the gust at `points` (P, 3)."""
+    """The onset of the body motion plus the gust, or plus the water velocity of the sea, at
+    `points` (P, 3) (`walree1999` section 4.3; `martin1967` eq. 15, 17a, 52). The sea has its
+    own time (`sea.frame.time_s`); `time_s` is the time of the gust. The caller does not give a
+    gust and a sea."""
     body = onset_of_body(nu, points)
+    if sea is not None:
+        return body + water_velocity(sea, points)
     if gust is None:
         return body
     return body + np.asarray(gust(points, time_s), dtype=np.float64).reshape(points.shape)
@@ -930,9 +982,11 @@ def step(
     The stored inverse is used again when the joint angles, the aft-corner offsets and
     `settings.wake_core` are those of its key (`FlowState`), and with the image the pose too.
     With `settings.free_surface` not `"none"` and no `inputs.pose`, `ValueError` (a fault of the
-    code, not of the input; the state does not change). `state` must come from `layout`
-    (not checked), and the time is `steps_done * settings.dt_s`: a step with another `dt_s`
-    than the steps before it gives a time that is not the time that went by.
+    code, not of the input; the state does not change). A gust and a sea in `inputs`: also
+    `ValueError`. `state` must come from `layout` (not checked), and the time is
+    `steps_done * settings.dt_s`: a step with another `dt_s` than the steps before it gives a
+    time that is not the time that went by. The time of the sea is `inputs.sea.frame.time_s`
+    (module docstring).
 
     A fault writes nothing in `state` and returns `StepFault`, with the health texts of the step
     and the fault text last: `"fault, not a number in <what>"` for a value that is not finite in
@@ -943,6 +997,11 @@ def step(
     """
     dt_s, te_ring = settings.dt_s, layout.te_ring
     time_s = state.steps_done * dt_s
+    if inputs.gust is not None and inputs.sea is not None:
+        raise ValueError(
+            "step: the inputs have a gust and a sea (StepInput.gust and StepInput.sea); the case "
+            "refuses them in one run (a fault of the code, not of the input)"
+        )
     # The pose (free-surface design 5.1): read only with the image; with "none", no new code runs.
     pose = None
     if settings.free_surface != "none":
@@ -958,7 +1017,7 @@ def step(
         return StepFault(time_s, ("fault, not a number in nu",))
     if _not_finite(np.array([float(v) for v in angles.values()], dtype=np.float64)):
         return StepFault(time_s, ("fault, not a number in angles",))
-    onset_at = partial(_onset_at, nu=nu, gust=inputs.gust, time_s=time_s)
+    onset_at = partial(_onset_at, nu=nu, gust=inputs.gust, time_s=time_s, sea=inputs.sea)
 
     # 1. geometry; with a pose, the cut at the plane (design 5.3). `moved` stays uncut; `wet`
     # and `last` are the same lattice points at this step and at the last step.
@@ -1018,7 +1077,7 @@ def step(
 
     # 2. wake_advance (new arrays: the state changes only when the step is done)
     phase = march_wake(layout, settings, state, wet, nu,
-                       node_velocity=te_node_velocity(wet, last, dt_s))
+                       node_velocity=te_node_velocity(wet, last, dt_s), sea=inputs.sea)
     health = [*health_cut, *phase.health]
     step_geometry, wake = phase.geometry, phase.wake
     wake_gamma = phase.row_gamma.reshape(-1)

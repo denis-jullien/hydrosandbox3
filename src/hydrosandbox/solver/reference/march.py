@@ -31,6 +31,7 @@ from hydrosandbox.solver.reference.step import (
     step,
 )
 from hydrosandbox.solver.reference.waves import line_kind, run_line
+from hydrosandbox.solver.sea_step import SeaStep
 from hydrosandbox.solver.surface import PRECONDITIONER_LINE, WAKE_ON_PLANE, Pose
 
 
@@ -45,12 +46,15 @@ class MarchInput:
     - `poses` (N,): the pose against calm water at the start of each step
       (`solver.surface.Pose`, `step.StepInput.pose`), or None. Needed when
       `FlowSettings.free_surface` is not `"none"`; not read with `"none"`.
+    - `seas` (N,): the sea of each step (`sea_step.SeaStep`, `step.StepInput.sea`), or None.
+      Not with a gust.
     """
 
     nu: NDArray[np.float64]
     angles: tuple[Mapping[Signal, float], ...]
     gust: Callable[[NDArray[np.float64], float], NDArray[np.float64]] | None
     poses: tuple[Pose, ...] | None = None
+    seas: tuple[SeaStep, ...] | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -128,6 +132,16 @@ def _checked(inputs: MarchInput, site: str) -> NDArray[np.float64]:
             site,
             field="poses",
             value=len(inputs.poses),
+            steps=len(nu),
+        )
+    if inputs.seas is not None and len(inputs.seas) != len(nu):
+        raise refused(
+            owner,
+            f"seas has {len(inputs.seas)} steps and nu has {len(nu)}: give one sea step for each "
+            "step, or None",
+            site,
+            field="seas",
+            value=len(inputs.seas),
             steps=len(nu),
         )
     return nu
@@ -263,8 +277,10 @@ def march(
     makes the stored inverse again; a change of `te_fraction` or `dt_s` does so through the
     aft-corner offsets (`FlowState`).
 
-    Refused (`InvalidDefinition`, owner `march`): `nu` that is not (N, 6), `angles` or `poses`
-    with a length other than N. The settings are checked by `FlowSettings`.
+    Step n gets the sea `inputs.seas[n]` when `seas` is not None.
+
+    Refused (`InvalidDefinition`, owner `march`): `nu` that is not (N, 6), `angles`, `poses` or
+    `seas` with a length other than N. The settings are checked by `FlowSettings`.
     """
     nu_all = _checked(inputs, caller_site())
     if state is None:
@@ -286,7 +302,8 @@ def march(
     for n, angles in enumerate(inputs.angles):
         number = state.steps_done
         pose = None if inputs.poses is None else inputs.poses[n]
-        out = step(layout, settings, state, StepInput(nu_all[n], angles, inputs.gust, pose))
+        sea = None if inputs.seas is None else inputs.seas[n]
+        out = step(layout, settings, state, StepInput(nu_all[n], angles, inputs.gust, pose, sea))
         health.extend((number, text) for text in out.health)
         if isinstance(out, StepFault):
             break
