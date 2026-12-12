@@ -102,6 +102,7 @@ from hydrosandbox.case.result import (
     PartStrips,
     PodLoads,
     Result,
+    SeaRecord,
     element_strips,
 )
 from hydrosandbox.definition.craft import Craft, command_map_of, frame_tree_of
@@ -112,7 +113,7 @@ from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
-from hydrosandbox.sea import SeaFrame
+from hydrosandbox.sea import Plane, SeaFrame, height_at
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import (
     Appendages,
@@ -163,8 +164,8 @@ from hydrosandbox.solver.reference.waves import (
     wave_sources,
     wave_velocity,
 )
-from hydrosandbox.solver.sea_step import fit_points, sea_steps
-from hydrosandbox.solver.surface import Pose, pose_from, pose_of
+from hydrosandbox.solver.sea_step import SeaStep, fit_points, sea_steps
+from hydrosandbox.solver.surface import Pose, depth, pose_from, pose_of
 from hydrosandbox.solver.table_jobs import kept_solve
 from hydrosandbox.store import Store
 from hydrosandbox.units import angle_rad
@@ -213,6 +214,18 @@ SEA_HOST_LOADS = (
 """The health line of each result of a case with a sea (plan B of stage 6, task 6): the
 viscous loads of the host (`Simulator._viscous_loads`) read no sea; they are those of the same
 case with no sea."""
+
+POINT_ABOVE_SEA = (
+    "{steps}: up to {count} fit points are above the local sea height and below the plane of "
+    "the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)"
+)
+"""The health line of each run of steps of a march in a sea with one or more fit points above
+the local sea height and below the plane of the step (`points_above_sea`; plan B of stage 6,
+task 7). SOURCE `walree1999` section 4.3 (sea design 5.5): ventilation in head waves "occurs
+when the wave amplitude equals or exceeds the foil submergence"; after the line the loads are
+outside the model (stage 8). The line counts fit points on the host, the same for the two
+engines (ruling B9, designer: the cost of the host check); with 48 fit points a strip between
+two of them is not counted."""
 
 VERTICAL_BAND = 1e-9
 """The largest vertical velocity in the earth frame `|w_e|` of a public captive case with a free
@@ -290,6 +303,57 @@ def march_frames(case: Prescribed, nu: NDArray[np.float64], dt_s: float
         attitude, position = pose_step(attitude, position, nu[n], dt_s)
         frames.append(SeaFrame(position, rotation(attitude), n * dt_s))
     return tuple(frames)
+
+
+def _fit_of(step: SeaStep) -> Plane:
+    """The fit of the plane of `step`. `sea_steps` always gives one: None is a fault of the
+    code, not of the input (`ValueError`)."""
+    if step.fit is None:
+        raise ValueError("a sea step of a march has no fit of its plane (a fault of the code)")
+    return step.fit
+
+
+def sea_record(seas: Sequence[SeaStep]) -> SeaRecord:
+    """The record of the sea of a march (`Result.sea`) from the sea step of each step that the
+    march made: the sea height at the horizontal place of the body origin (`height_at` of the
+    body origin at the frame of the step) and `miss_m` of the fit of the plane of the step."""
+    origin = np.zeros((1, 3))
+    return SeaRecord(
+        np.array([float(height_at(step.sea, step.frame, origin)[0]) for step in seas]),
+        np.array([_fit_of(step).miss_m for step in seas]),
+    )
+
+
+def points_above_sea(seas: Sequence[SeaStep], points_body: NDArray[np.float64]
+                     ) -> tuple[str, ...]:
+    """The lines `POINT_ABOVE_SEA` of a march in a sea from the sea step of each step that the
+    march made and the fit points (P, 3) in body axes.
+
+    A fit point of a step counts when it is above the local sea height (`z_ned +
+    fit.height_m < 0`, with `z_ned` the NED z of the point at the frame of the step and
+    `fit.height_m` the sea height at the fit points, positive up) and below the plane of the
+    step (`depth(plane, point) > 0`). The steps with a count above 0 give one line for each run
+    of consecutive steps (`"step a"` or `"steps a to b"`, the step number from 0, as the lines
+    of the march), with the largest count of one step of the run."""
+    counts: list[int] = []
+    for step in seas:
+        z_ned = step.frame.position_ned[2] + points_body @ step.frame.rotation[2]
+        above = z_ned + _fit_of(step).height_m < 0.0
+        below = depth(step.plane, points_body) > 0.0
+        counts.append(int(np.count_nonzero(above & below)))
+    lines: list[str] = []
+    first, largest = -1, 0
+    for number, count in enumerate([*counts, 0]):
+        if count > 0:
+            if first < 0:
+                first, largest = number, 0
+            largest = max(largest, count)
+        elif first >= 0:
+            last = number - 1
+            said = f"step {first}" if last == first else f"steps {first} to {last}"
+            lines.append(POINT_ABOVE_SEA.format(steps=said, count=largest))
+            first = -1
+    return tuple(lines)
 
 
 def case_pose(solve: Solve, case: Captive, nu: NDArray[np.float64]
@@ -1420,9 +1484,12 @@ class Simulator:
         engine poses are the planes of the sea steps; with `"none"` the engine gets no pose and
         the case gets no `POSE_NO_EFFECT`. The viscous loads of the host read no sea: they are
         those of the same case with no sea (with a free surface at the calm poses of
-        `march_poses`), and the result gets the line `SEA_HOST_LOADS`. The Warp engine takes
-        at most `SEA_ROW_LIMIT` components of a sea (`engines.WarpEngine`): a sea with more is
-        refused (`InvalidDefinition`, field `sea`) before a step."""
+        `march_poses`). The result has the record of the sea (`Result.sea`: `sea_record` of the
+        steps that the march made) and, after the lines of the march, each line of
+        `case.sea.describe().lines` one time with the prefix `"sea: "`, the line
+        `SEA_HOST_LOADS` and the lines `POINT_ABOVE_SEA` (`points_above_sea`). The Warp engine
+        takes at most `SEA_ROW_LIMIT` components of a sea (`engines.WarpEngine`): a sea with
+        more is refused (`InvalidDefinition`, field `sea`) before a step."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
         start, pose_lines = start_pose(self._solve, case, "prescribed")
         limit = self._engine.SEA_ROW_LIMIT
@@ -1464,26 +1531,34 @@ class Simulator:
                 (np.zeros((1, 3)), np.cumsum(0.5 * dt_s * (nu[1:, :3] + nu[:-1, :3]), axis=0))
             )
         poses = None if start is None else march_poses(case, nu, dt_s)
-        sea_lines: tuple[str, ...] = ()
+        seas: tuple[SeaStep, ...] = ()
         if case.sea is not None:
             # A sea is refused with a gust (`Prescribed`): no gust and no shift here.
             seas = sea_steps(case.sea, march_frames(case, nu, dt_s), *self._fit_points,
                              self._solve.sea_surface)
             planes = None if poses is None else tuple(step.plane for step in seas)
             run = self._engine.prescribed(nu, angles, None, None, poses=planes, seas=seas)
-            sea_lines = (SEA_HOST_LOADS,)
         elif poses is None:
             run = self._engine.prescribed(nu, angles, case.gust, shift)
         else:
             run = self._engine.prescribed(nu, angles, case.gust, shift, poses=poses)
         # The steps that the march made: a march that stops on a fault has fewer.
         done = len(run.time_s) if run.time_s is not None else steps
+        sea_lines: tuple[str, ...] = ()
+        record = None
+        if case.sea is not None:
+            # The limit lines of the sea one time, not at each step (sea design 5.5).
+            sea_lines = (tuple("sea: " + line for line in case.sea.describe().lines)
+                         + (SEA_HOST_LOADS,)
+                         + points_above_sea(seas[:done], self._fit_points[0]))
+            record = sea_record(seas[:done])
         lines = (march_lines(self._chord_check.steps(nu[:done], angles[:done])) + pose_lines
                  + self._march_lines + sea_lines)
         viscous = self._viscous_loads(run, nu[:done], angles[:done],
                                       None if poses is None else poses[:done])
         result = self._result(
-            case, run, lines + (viscous.lines if viscous else ()), viscous, angles[:done]
+            case, run, lines + (viscous.lines if viscous else ()), viscous, angles[:done],
+            sea=record,
         )
         if self._store is not None:
             from hydrosandbox.sim import kept
@@ -1563,10 +1638,12 @@ class Simulator:
 
     def _result(self, case: Captive | Prescribed, run: EngineRun, lines: tuple[str, ...],
                 viscous: _ViscousLoads | None,
-                angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]]) -> Result:
+                angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]],
+                sea: SeaRecord | None = None) -> Result:
         """The `Result` of `case` from the values `run` of the engine and its viscous loads
         (None with no section tables), at `angles` (one mapping for a settled run, one for
-        each step that was done for a run in time). The health: the lines of the engine,
+        each step that was done for a run in time), with the record of the sea `sea` (None
+        with no sea). The health: the lines of the engine,
         `lines` of the case, the build lines (`junction_without_core`, the notes of the
         propellers on a joint frame, `viscous_line`, the viscous notes), and the line of the
         test solve of the build (`FP32_LINE`) last."""
@@ -1586,6 +1663,7 @@ class Simulator:
             step_time_s=run.step_time_s,
             made_by=self._made_by(case),
             fields=self._fields(run),
+            sea=sea,
             _pod_loads={pod.name: PodLoads(pod, wrench[..., row, :])
                         for row, pod in enumerate(pods)},
             _viscous=viscous is not None,

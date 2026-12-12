@@ -409,6 +409,27 @@ class LoadsView:
 
 
 @dataclass(frozen=True, eq=False)
+class SeaRecord:
+    """The record of the sea of a march in a sea (plan B of stage 6, task 7), one value for each
+    step that the march made (K,), read-only:
+
+    - `height_m`: the sea height (positive up) at the horizontal place of the body origin, at
+      the frame of the step (`sea.height_at` of the body origin);
+    - `plane_miss_m`: the largest |sea height - plane| at the fit points of the step
+      (`sea.Plane.miss_m` of the fit of the step: the wave plane or the calm plane)."""
+
+    height_m: NDArray[np.float64]
+    plane_miss_m: NDArray[np.float64]
+
+    def __post_init__(self) -> None:
+        for name in ("height_m", "plane_miss_m"):
+            object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        _restore(self, state)
+
+
+@dataclass(frozen=True, eq=False)
 class Result:
     """The result of a case.
 
@@ -431,6 +452,8 @@ class Result:
       or the GPU, the driver and the Warp version: `sim.engines.platform_of`) and the code id
       (`hs.code_id`): `sim.simulator.RESULT_IDS`.
     - `fields`: the lattice and the wake of the last step.
+    - `sea`: the `SeaRecord` of a march in a sea (`Prescribed.sea`), or None for a case with no
+      sea.
     - `_cg_m` (3,) or (K, 3): the centre of gravity of all the masses at the joint angles of the
       case (one row for each step in time), or None. Private: read it with `cg_m`.
     - `_craft`: the craft of the simulator, or None. `loads.of` and `wrench` give it to the
@@ -454,6 +477,7 @@ class Result:
     step_time_s: float
     made_by: Mapping[str, str]
     fields: Fields
+    sea: SeaRecord | None = None
     _pod_loads: Mapping[str, PodLoads] = field(default_factory=dict, repr=False)
     _viscous: bool = False
     _cg_m: NDArray[np.float64] | None = field(default=None, repr=False)
@@ -605,6 +629,10 @@ def result_arrays(result: Result) -> tuple[dict[str, NDArray[Any]], dict[str, An
       (a list of pairs: a JSON object does not keep its order in a store), `viscous`, and a
       flag for each value that can be None. No field of the record changes from
       run to run. `step_time_s` (a wall time) is in the arrays.
+    - The record of the sea (`Result.sea`): the arrays `sea/height_m` and `sea/plane_miss_m`
+      and the flag `sea` (true), only for a result with a sea. A result with no sea has no
+      `sea` key and no `sea/...` array, so its kept form is that of a result of before the sea
+      (plan B of stage 6, task 7), and a kept record with no `sea` key reads as `sea=None`.
 
     `cg_m` is made here if it was not read (as `pickle` does): the centre of gravity is kept, not
     the function that makes it."""
@@ -650,6 +678,9 @@ def result_arrays(result: Result) -> tuple[dict[str, NDArray[Any]], dict[str, An
         parts.append(part)
     for name, pod in result._pod_loads.items():
         arrays[f"pods/{name}/wrench_body"] = pod.wrench_body
+    if result.sea is not None:
+        arrays["sea/height_m"] = result.sea.height_m
+        arrays["sea/plane_miss_m"] = result.sea.plane_miss_m
     record: dict[str, Any] = {
         "parts": parts,
         "pods": list(result._pod_loads),
@@ -660,6 +691,8 @@ def result_arrays(result: Result) -> tuple[dict[str, NDArray[Any]], dict[str, An
         "health": list(result.health),
         "made_by": [[name, value] for name, value in result.made_by.items()],
     }
+    if result.sea is not None:
+        record["sea"] = True
     return arrays, record
 
 
@@ -669,7 +702,8 @@ def result_from(arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
     the simulator that asks. Each part of the loads is the part of `craft` with its name, and
     `craft` is the craft of the result (`loads.of` takes the object of the craft file too,
     `Craft.own`). The parts of a run share one array of strip moments again. `step_time_s` is
-    the wall time of the run that made the result. `cg_m` is the kept value."""
+    the wall time of the run that made the result. `cg_m` is the kept value. A record with no
+    `sea` key (a result with no sea, or a result kept before the sea) gives `sea=None`."""
     lifting = {part.name: part for part in craft.lifting_parts()}
     pods_of = {part.name: part for part in craft.parts if isinstance(part, Pod)}
     pool: dict[int, NDArray[np.float64]] = {}
@@ -710,6 +744,8 @@ def result_from(arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
             ring_part=arrays["fields/ring_part"],
             part_names=tuple(str(name) for name in record["field_parts"]),
             wake_corners=arrays["fields/wake_corners"], wake_gamma=arrays["fields/wake_gamma"]),
+        sea=SeaRecord(arrays["sea/height_m"], arrays["sea/plane_miss_m"])
+        if record.get("sea", False) else None,
         _pod_loads={str(name): PodLoads(pods_of[str(name)], arrays[f"pods/{name}/wrench_body"])
                     for name in record["pods"]},
         _viscous=bool(record["viscous"]),

@@ -208,7 +208,7 @@ and `hs.write_params`).
   - `property unit: str`
   - `def groups_of(self, part: str) -> tuple[str, ...] | None`
   - `def turned(self, axes: Axes, site: str) -> Reference`
-- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields)`
+- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields, sea: SeaRecord | None = None)`
   - `property loads: LoadsView`
   - `property cg_m: NDArray[np.float64]`
   - `def wrench(self, part: LiftingPart | Pod | None = None, *, about: Literal['origin', 'cg'] = 'origin') -> Wrench`

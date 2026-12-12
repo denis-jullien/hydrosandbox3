@@ -1,4 +1,4 @@
-"""The march of the simulator in a sea (plan B of stage 6, task 6): `hs.Simulator.prescribed`
+"""The march of the simulator in a sea (plan B of stage 6, tasks 6 and 7): `hs.Simulator.prescribed`
 with `hs.Prescribed(..., sea=, heading_deg=)` on the reference engine and on the Warp engine.
 
 The tests that run the GPU engine have the marker `gpu`: with no CUDA device they fail, they do
@@ -13,7 +13,10 @@ import pytest
 from oracle import stored
 
 import hydrosandbox as hs
+from hydrosandbox.case.result import result_arrays, result_from
 from hydrosandbox.sim.simulator import POSE_NO_EFFECT, SEA_HOST_LOADS, march_frames
+from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.sea_step import fit_points
 
 FL = hs.flight
 SEA = hs.Sea.of(hs.WindSea(0.2, 2.5, from_deg=0.0, frequencies=4, directions=4), seed=2)
@@ -143,3 +146,65 @@ def test_the_two_engines_in_a_march_in_a_sea_through_the_simulator(gpu):
     scale = np.max(np.abs(reference.total_wrench_body[:, :3]))
     assert np.max(np.abs(device.total_wrench_body[:, :3]
                          - reference.total_wrench_body[:, :3])) <= 1e-4 * scale
+
+
+def test_the_result_has_the_record_of_the_sea():
+    result = _sim("reference").prescribed(_case())
+    assert result.sea is not None and result.time_s is not None   # the types for the checker
+    assert result.sea.height_m.shape == result.time_s.shape == result.sea.plane_miss_m.shape
+    want = [float(SEA.height_m([[6.0 * n * DT, 0.0]], n * DT)[0]) for n in range(10)]
+    assert result.sea.height_m == pytest.approx(want, abs=1e-12)
+    assert np.all(result.sea.plane_miss_m >= 0.0) and np.any(result.sea.plane_miss_m > 0.0)
+    assert not result.sea.height_m.flags.writeable
+
+
+def test_a_case_with_no_sea_has_no_record():
+    calm = _sim("reference").prescribed(hs.Prescribed({FL.surge: 6.0}, duration_s=9 * DT))
+    assert calm.sea is None
+
+
+def test_the_limit_lines_of_the_sea_are_in_the_health_one_time():
+    steep = hs.Sea.jonswap(significant_height_m=1.0, peak_period_s=4.0, from_deg=0.0, seed=1,
+                           frequencies=4, directions=4)
+    assert steep.describe().lines                     # the test needs one line or more
+    health = _sim("reference").prescribed(_case(sea=steep)).health
+    for want in steep.describe().lines:
+        assert health.count("sea: " + want) == 1
+
+
+@pytest.mark.gpu
+def test_a_point_above_the_local_sea_and_below_the_plane_gives_the_line(gpu):
+    # sea_surface "calm": the plane stays at calm water, so in a trough a point just below calm
+    # water is above the local sea. The highest fit point is put 0.05 m below calm water. 200
+    # steps are 1 s: one encounter period of this head sea at 6 m/s is 0.985 s, so the craft
+    # goes through a trough (0.3 m below calm water). The Warp engine: the line is made on the
+    # host, and 200 reference steps are too slow for the default tier.
+    vessel, mesh, _ = _boat()          # the craft and the mesh that `_sim` builds
+    top = float(np.min(fit_points(layout(vessel, mesh))[0][:, 2]))
+    shallow = {FL.height: top - 0.05}
+    high = hs.Sea.regular(height_m=0.6, period_s=2.5, from_deg=0.0)
+    low = hs.Sea.regular(height_m=0.02, period_s=2.5, from_deg=0.0)
+    sim = _sim("warp", "none", "calm")
+    word = "fit points are above the local sea height"
+    lines = [line for line in sim.prescribed(_case(steps=200, sea=high, pose=shallow)).health
+             if word in line]
+    assert len(lines) >= 1 and lines[0].startswith("step")
+    assert not [line for line in sim.prescribed(_case(steps=200, sea=low, pose=shallow)).health
+                if word in line]
+
+
+def test_the_kept_form_holds_the_record():
+    result = _sim("reference").prescribed(_case())
+    arrays, record = result_arrays(result)
+    assert record["sea"] is True and "sea/height_m" in arrays and "sea/plane_miss_m" in arrays
+    # `result_from` of these values (its other arguments as the present tests of the kept
+    # results give them) has np.array_equal arrays in `.sea`; the same record with no "sea"
+    # key and no "sea/..." arrays gives `.sea is None`.
+    craft = _boat()[0]
+    back = result_from(arrays, record, craft)
+    assert result.sea is not None and back.sea is not None       # the types for the checker
+    assert np.array_equal(back.sea.height_m, result.sea.height_m)
+    assert np.array_equal(back.sea.plane_miss_m, result.sea.plane_miss_m)
+    before = {key: value for key, value in record.items() if key != "sea"}
+    plain = {key: value for key, value in arrays.items() if not key.startswith("sea/")}
+    assert result_from(plain, before, craft).sea is None

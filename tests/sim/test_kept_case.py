@@ -30,7 +30,14 @@ from foil_files import minipoc_craft, minipoc_parts
 from k0 import CountingStore, small_craft, small_solve
 
 import hydrosandbox as hs
-from hydrosandbox.case.result import ElementStrips, Fields, PartLoads, PartStrips, PodLoads
+from hydrosandbox.case.result import (
+    ElementStrips,
+    Fields,
+    PartLoads,
+    PartStrips,
+    PodLoads,
+    SeaRecord,
+)
 from hydrosandbox.project.document import to_document
 from hydrosandbox.sim.kept import CASE_KIND, case_key
 from hydrosandbox.store import Store
@@ -87,13 +94,14 @@ def _case(subject: Subject, surge: float = 6.0) -> hs.Prescribed:
 
 KEPT: dict[type, set[str]] = {
     hs.Result: {"time_s", "total_wrench_body", "_part_loads", "health", "step_time_s",
-                "made_by", "fields", "_pod_loads", "_viscous", "_cg_m"},
+                "made_by", "fields", "sea", "_pod_loads", "_viscous", "_cg_m"},
     PartLoads: {"wrench_body", "strip_force_n", "viscous_wrench_body", "strip_drag_n",
                 "_strips"},
     PodLoads: {"wrench_body"},
     Fields: {"corners", "gamma", "ring_part", "part_names", "wake_corners", "wake_gamma"},
     PartStrips: {"moment_nm", "drag_moment_nm", "rows", "elements"},
     ElementStrips: {"name", "eta_from", "eta_to", "strips"},
+    SeaRecord: {"height_m", "plane_miss_m"},
 }
 """The items of each class of a result that `result_arrays` keeps."""
 
