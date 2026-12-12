@@ -182,6 +182,9 @@ print(sea.velocity_ms(points, np.array([0.0, 2.0]), time_s=3.0))
 
 ## 8. A march in a sea
 
+In this section and the next, "design" is the sea design
+(`docs/superpowers/specs/2026-12-11-sea-design.md`).
+
 `hs.Prescribed` takes a sea (`sea=`) and a heading (`heading_deg=`) (design 6.3). The march
 starts at the world origin. Its path comes from its velocity laws. `heading_deg` is the compass
 direction of the bow (the body x axis) at the start: 0 is north, 90 is east. `heading_deg` and
@@ -198,7 +201,7 @@ pose has no effect.
 
 At each step the engine adds the water velocity of the sea to the velocity of the water at the
 points of the lattice (`walree1999` section 4.3; design 5.2). The wake moves with the water
-(`walree1999` section 5.2; design 5.2; plan ruling B3).
+(`walree1999` section 5.2; design 5.2).
 
 The block below uses the reference boat, the reference engine (`engine="reference"`) and
 unbounded water (`free_surface="none"`), so that it runs in a short time and with no GPU. Leave
@@ -231,7 +234,7 @@ print(run.health)
   `walree1999` section 4.5.
 
 `sea_surface` is a flow setting. So a solve with `"calm"` has another flow id, and its kept
-results are made again (plan ruling B13). At the default it is not in the document of the
+results are made again. At the default it is not in the document of the
 solve.
 
 The wave plane has four limits (design 5.3). The plane has the mean slope over the craft, not
@@ -249,9 +252,9 @@ each step:
 - `plane_miss_m`: the largest difference between the sea height and the plane at the fit
   points (design 5.3). With `"calm"` it is the miss of the calm plane.
 
-The fit points are the strip points of the lifting parts, at most 48 (plan ruling B5). So the
-miss between two fit points is not in `plane_miss_m`. A kept result (`hs.Store`) keeps the
-record.
+The fit points are the strip points of the lifting parts, at most 48 (designer: the cost of
+the fit on the host). So the miss between two fit points is not in `plane_miss_m`. A kept
+result (`hs.Store`) keeps the record.
 
 ### The health lines
 
@@ -260,17 +263,17 @@ The health of a result with a sea has these lines:
 - Each line of the report of the sea (`sea.describe()`), with the prefix "sea: ". It comes one
   time, not at each step (design 5.5).
 - One line that says that the strut drag at the waterline, the pods, the junctions and the
-  propellers are those of calm water (plan ruling B1).
+  propellers are those of calm water (see section 9).
 - One line for each run of steps where fit points are above the local sea height and below the
   plane. The plane keeps these points in the water. In head seas, ventilation "occurs when the
   wave amplitude equals or exceeds the foil submergence" (`walree1999` section 4.3; design 5.5).
   The model has no ventilation (stage 8), so after this line the loads are outside the model.
-  The line counts the fit points only (plan ruling B9).
+  The line counts the fit points only (designer: the cost of the check on the host).
 
 ### What a case with a sea refuses
 
-- A case takes a gust or a sea, not both. A `heading_deg` that is not 0 with no sea is refused
-  (plan ruling B7).
+- A case takes a gust or a sea, not both. A `heading_deg` that is not 0 with no sea is
+  refused.
 - `hs.Captive` and `sim.trim_problem` refuse a sea: a sea changes with time, and a captive case
   (a trim) is a steady solve (design 6.3). Use `hs.Prescribed`.
 
@@ -297,9 +300,12 @@ The checks of a march in a sea are on the page `docs/validation/sea.md` (P1 to P
 - The two engines read a sea in a prescribed march only. `sim.advance` takes no sea: a
   free flight in a sea is the next step of the work.
 - In a march in a sea, the loads of the host (the strut drag at the waterline, the pods, the
-  junctions and the propellers) are those of calm water. A health line says so (plan ruling B1).
-- The Warp engine takes at most 1024 components of a sea (plan ruling B12). The simulator
-  refuses a larger sea before the first step. The reference engine has no limit.
+  junctions and the propellers) are those of calm water. A health line says so. The plan
+  `docs/superpowers/plans/2026-12-12-sea-engines.md` gives the limits of this step of the work.
+- The Warp engine takes at most 1024 components of a sea (designer: the default sea of three
+  systems has 675 components). The simulator refuses a larger sea before the first step. The
+  reference engine has no limit.
 - On the Warp engine the first step with a sea compiles and captures a second graph. This is a
-  pause of some seconds, one time (plan ruling B2).
+  pause of some seconds, one time.
+- A captive case and a trim take no sea (design 6.3).
 - The wave plane has the four limits of section 8 (design 5.3).

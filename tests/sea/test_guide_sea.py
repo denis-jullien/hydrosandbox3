@@ -1,8 +1,8 @@
 """The guide page `docs/make-a-sea.md`: each Python block runs, in order, in one scope.
 
 The block of the march in a sea uses the reference engine (`engine="reference"`) and a march of
-4 steps: the default tier needs no GPU, and the test stays near 1 s. The page shows the Warp
-engine (the default) only in the text, not in a block that runs."""
+4 steps: the default tier needs no GPU, and each test of the blocks stays below 0.5 s. The page
+shows the Warp engine (the default) only in the text, not in a block that runs."""
 
 import re
 import runpy
