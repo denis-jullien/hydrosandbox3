@@ -25,7 +25,6 @@ from scripts.validate_sea import (
     PAGE,
     PARTS,
     RECORD,
-    RETEXTED,
     page,
 )
 
@@ -132,21 +131,18 @@ def test_the_record_names_the_wave_table_of_p2_and_none_for_p3():
     table = record["p2"]["wave_table"]
     key = wave_table.key_of(wave_table.FULL_GRID)
     assert table["key"] == key and table["file"] == f"wave-{key}.npz"
-    assert table["key_read_at"] in ("march", "remake")
+    assert table["key_read_at"] == "march"
     assert record["p3"]["wave_table"] is None
 
 
 def test_the_record_has_the_health_texts_of_today():
-    # No text of `RETEXTED` is in the record or the page; each run of P2 has `SEA_HOST_LOADS`.
+    # No old text of the line of the host loads (its text up to the bracket, then another end)
+    # is in the record or the page; each run of P2 and P3 has `SEA_HOST_LOADS`.
+    stem = SEA_HOST_LOADS.partition("(")[0]
     text = RECORD.read_text() + PAGE.read_text()
-    assert not [old for old in RETEXTED if old in text]
-    for row in _record()["p2"]["points"]:
-        for run in row["runs"].values():
-            assert SEA_HOST_LOADS in run["health"]
-
-
-def test_a_remade_part_names_the_commit_and_the_date_of_the_remake():
-    for part in PARTS:
-        remade = _record()[part].get("remade")
-        if remade is not None:
-            assert remade["commit"] and remade["date"] and remade["what"], part
+    assert text.count(stem) == text.count(SEA_HOST_LOADS) > 0
+    record = _record()
+    runs = [*(run for row in record["p2"]["points"] for run in row["runs"].values()),
+            *record["p3"]["runs"].values()]
+    for run in runs:
+        assert SEA_HOST_LOADS in run["health"]

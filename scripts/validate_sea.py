@@ -23,15 +23,10 @@ Options:
 - `--verdict`: compute the verdict of P2 (`p2_verdict`) again from the points of the record
   file, write it in the file and make the page (no case runs; fix round 1 of task 10: the
   worst difference became signed).
-- `--remake`: make the record file and the page again from the points of the record file, with
-  no case run (`remake`): the health texts of today (`RETEXTED`), the wave table of P2 (its key
-  read from `--store`) and the field `remade` of each part. The values and the field `version`
-  (the run that made them) do not change.
 
 Each part of the record has `version` (the commit and the machine of its run) and
 `wave_table`: for P2 the file name and the key of the wave table that its `"wave"` runs read
-(`key_read_at`: "march", or "remake" when `--remake` read it from the store after the run);
-for P3 None (no run reads a table).
+(`key_read_at` "march": the key is read at the run); for P3 None (no run reads a table).
 
 P2 (`walree1999` section 5.3, Fig. 5.33, measured by Wilson 1983; the points are in
 `tests/validation/data/walree1999_fig533.json`): the rectangular foil of aspect ratio 6,
@@ -64,7 +59,6 @@ import importlib.metadata
 import json
 import math
 import re
-import subprocess
 import sys
 import textwrap
 import time
@@ -81,7 +75,6 @@ if str(ROOT) not in sys.path:
 
 import hydrosandbox as hs
 from hydrosandbox.sea.spectrum import G_MS2
-from hydrosandbox.sim.simulator import SEA_HOST_LOADS
 from hydrosandbox.solver import wave_table
 from hydrosandbox.solver.surface import PRECONDITIONER_LINE
 from hydrosandbox.validation.measure import harmonic
@@ -130,13 +123,6 @@ SEAM_STEPS = 40
 """The steps of the check of the seam of P3 (designer: enough for wake rows that the sea
 moves)."""
 
-RETEXTED = {
-    ("sea: the strut drag at the waterline, the pods, the junctions and the propellers are "
-     "those of calm water (the next plan)"): SEA_HOST_LOADS,
-}
-"""The health texts that the code changed after the run of the record, with no change of a
-value, and the text of today (fix wave 2 of plan B, item S9: the end of `SEA_HOST_LOADS`).
-`--remake` writes the text of today in the record."""
 PAGE_WIDTH = 100
 """The longest line of text of the page; a table row and a quoted health line are longer."""
 
@@ -467,20 +453,8 @@ def _wave_table_lines(table: dict[str, Any] | None) -> list[str]:
     field)."""
     if not table:
         return []
-    at = {"march": "at the run", "remake": "from the store by `--remake`, after the run"}
     return [*_wrap(f"Wave table of the `\"wave\"` runs: `{table['file']}`, key "
-                   f"`{table['key']}` (read {at[table['key_read_at']]})."), ""]
-
-
-def _remade(part: dict[str, Any]) -> list[str]:
-    """The sentence of the field `remade` of a part (no line when the part has no such field)."""
-    remade = part.get("remade")
-    if not remade:
-        return []
-    tree = (f" with changes in {', '.join(remade['changed'] + remade['new'])}"
-            if remade["changed"] or remade["new"] else "")
-    return [*_wrap(f"Record made again with no run (`--remake`): commit {remade['commit']}"
-                   f"{tree}, {remade['date']}. {remade['what']}"), ""]
+                   f"`{table['key']}` (read at the run)."), ""]
 
 
 P1_ROWS = (("0.05", "1508", "0.999458 (-0.054 %)", "-0.903"),
@@ -578,7 +552,6 @@ def _p2_section(p2: dict[str, Any]) -> list[str]:
         *_wrap(f"Run: commit {version['commit']}, {version['date']}, GPU {version['gpu']}, "
                f"Warp {version['warp']}, {p2['wall_s']:.0f} s."), "",
         *_wave_table_lines(p2.get("wave_table")),
-        *_remade(p2),
         *_p2_tables(p2),
         "The texts of the health lines of the P2 runs (each one time):", "",
         *(f"- `{line}`" for line in lines), ""]
@@ -611,8 +584,7 @@ def _p3_section(p3: dict[str, Any]) -> list[str]:
         *_table(["amplitude", "sea moves the wake", "wake not moved", "change"], rows),
         *_wrap(f"Run: commit {version['commit']}, {version['date']}, {moved['steps']} steps for "
                f"each run, {moved['step_ms']:.0f} ms a step, {p3['wall_s']:.0f} s in all. No "
-               "run of P3 reads a wave table."), "",
-        *_remade(p3)]
+               "run of P3 reads a wave table."), ""]
 
 
 def _drag_ratios(record: dict[str, Any]) -> str:
@@ -689,69 +661,11 @@ def page(record: dict[str, Any]) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def _wave_table(store: Path, at: str) -> dict[str, Any]:
+def _wave_table(store: Path) -> dict[str, Any]:
     """The wave table that the `"wave"` runs of P2 read: the file name in `store` and the key
-    that the file holds (`wave_table.stored_key`; None with no file). `at`: "march" or "remake",
-    when the key was read."""
+    that the file holds (`wave_table.stored_key`; None with no file), read at the run."""
     path = store / wave_table.DEFAULT_FILE.name
-    return {"file": path.name, "key": wave_table.stored_key(path), "key_read_at": at}
-
-
-def _retext(value: Any) -> tuple[Any, int]:
-    """`value` with each string of `RETEXTED` replaced by the text of today, and the count of
-    the strings replaced."""
-    if isinstance(value, dict):
-        pairs = {k: _retext(v) for k, v in value.items()}
-        return {k: v for k, (v, _) in pairs.items()}, sum(n for _, n in pairs.values())
-    if isinstance(value, list):
-        pairs = [_retext(v) for v in value]
-        return [v for v, _ in pairs], sum(n for _, n in pairs)
-    if isinstance(value, str) and value in RETEXTED:
-        return RETEXTED[value], 1
-    return value, 0
-
-
-KEY_SOURCES = ("src/hydrosandbox/solver/wave_kernel.py", "src/hydrosandbox/solver/wave_table.py")
-"""The files of the key of a wave table (`wave_table.key_of`: the kernel source and the grid)."""
-
-
-def _check_key_source(commit: str) -> None:
-    """`--remake` reads the key of the wave table after the run: the files of the key must be
-    those of the commit of the run (`git diff` of the tree of today against it), else the key
-    of today is not that of the run."""
-    found = subprocess.run(["git", "diff", "--quiet", commit, "--", *KEY_SOURCES], cwd=ROOT,
-                           check=False)
-    if found.returncode != 0:
-        raise ValueError(f"the files of the wave table key changed since {commit}: the key of "
-                         "the run is not known; run P2 again")
-
-
-def remake(record: dict[str, Any], store: Path) -> dict[str, Any]:
-    """The record made again from its points with no case run (`--remake`): each health text of
-    `RETEXTED` gets the text of today, P2 gets `wave_table` (the key read now from `store`,
-    `key_read_at` "remake"), P3 gets `wave_table` None, and each part gets `remade`: the
-    commit, the date and the tree of this run (`changed`, `new`), the count of the texts
-    replaced, and what was done. The values and `version` (the run that made them) do not
-    change."""
-    run = _version()
-    if "p2" in record:
-        _check_key_source(record["p2"]["version"]["commit"])
-    out: dict[str, Any] = {}
-    for part, data in record.items():
-        data, count = _retext(data)
-        data["wave_table"] = _wave_table(store, "remake") if part == "p2" else None
-        data["remade"] = {
-            "commit": run["commit"], "date": run["date"], "changed": run["changed"],
-            "new": run["new"], "texts_replaced": count,
-            "what": (f"No case ran. The values and `version` are those of the run of commit "
-                     f"{data['version']['commit']}. {count} health lines got the text of today "
-                     "(`RETEXTED`: no value changed)."
-                     + (" The key of the wave table was read from the store after the run "
-                        "(the files of the key did not change since the run: "
-                        "`_check_key_source`)." if part == "p2" else "")),
-        }
-        out[part] = data
-    return out
+    return {"file": path.name, "key": wave_table.stored_key(path), "key_read_at": "march"}
 
 
 def _plain(value: Any) -> Any:
@@ -775,12 +689,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--probe", nargs=2, default=None, metavar=("FROUDE", "INDEX"))
     parser.add_argument("--page", action="store_true")
     parser.add_argument("--verdict", action="store_true")
-    parser.add_argument("--remake", action="store_true")
     args = parser.parse_args(argv)
-    if args.remake:
-        _write(RECORD, remake(json.loads(RECORD.read_text()), args.store))
-        PAGE.write_text(page(json.loads(RECORD.read_text())))
-        return 0
     if args.verdict:
         record = json.loads(RECORD.read_text())
         record["p2"].update(p2_verdict(record["p2"]["points"]))
@@ -815,7 +724,7 @@ def main(argv: list[str] | None = None) -> int:
             record[part]["wall_s"] = time.perf_counter() - start
             record[part]["version"] = run
             record[part]["probe"] = probe is not None
-            record[part]["wave_table"] = (_wave_table(args.store, "march") if part == "p2"
+            record[part]["wave_table"] = (_wave_table(args.store) if part == "p2"
                                           else None)
         except Exception:  # noqa: BLE001 - each failed part is named at the end
             traceback.print_exc()
