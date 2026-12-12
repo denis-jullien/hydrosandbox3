@@ -1,0 +1,205 @@
+# The sea: validation record (stage 6, plan B)
+
+Made by `scripts/validate_sea.py` from `docs/validation/sea.json`. Do not edit: run
+the script with `--page`. A band that fails stays as it is.
+
+Commands:
+
+```
+nvidia-smi --query-gpu=memory.free --format=csv
+systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+    pixi run python scripts/validate_sea.py
+pixi run pytest tests/validation/test_sea_record.py -q
+```
+
+## P1: a long head sea against a heave
+
+The case (spec 8; SOURCE of the equivalence `faltinsen2005` section 6.12): the 2-D
+stand-in of `test_unsteady_bands.py` (aspect ratio 2000, chord 0.1 m, 8 x 1 rings),
+`free_surface="none"`, `sea_surface="calm"`, 10 chords below calm water, in a
+regular head sea 100 chords long. The orbital speed at the foil is 0.005 U. The lift
+in the sea is compared with the lift of the same foil in a heave of the same encounter
+frequency and the same normal velocity amplitude. Bands: 2 % in amplitude, 2 degrees
+in phase. The values are those of the run of task 9 (commit 885df2f); P1 is not in
+`sea.json`. The two engines agree to 1e-5 degrees and 1e-7 in the ratio.
+
+Command: `pixi run pytest tests/validation/test_sea_bands.py -q -s -m validation_slow`
+
+| k_e | steps | sea / heave amplitude | phase (deg) |
+|---|---|---|---|
+| 0.05 | 1508 | 0.999458 (-0.054 %) | -0.903 |
+| 0.10 | 754 | 0.998965 (-0.103 %) | -0.907 |
+| 0.20 | 377 | 0.997788 (-0.221 %) | -0.911 |
+| 0.30 | 252 | 0.996449 (-0.355 %) | -0.900 |
+
+Stated limit: the phase difference is -0.90 to -0.91 degrees at each k_e. It is equal
+to `k_w c / 4` for this sea of 100 chords: the sea moves over the chord, a heave does
+not. With the phase reference at the 3/4 chord the difference is at most 0.011
+degrees (a probe on the same runs; measured, no source). The check keeps the
+mid-chord reference of the design and no correction.
+
+## P2: a shallow foil in a regular head sea (walree1999 Fig. 5.33)
+
+SOURCE: `walree1999` section 5.3, Fig. 5.33 a, b, c: the points measured by Wilson
+(1983), read from the figure images of the corpus
+(`tests/validation/data/walree1999_fig533.json`, with the definitions and the
+reading uncertainty in its `source` block). The case: a rectangular foil of aspect
+ratio 6, 8 x 16 rings, zero mean incidence, no strut, the body origin (the quarter
+chord) 0.5 chord below calm water, a regular head sea of amplitude 0.22 chord, chord
+0.2 m (the case is fixed by the ratios), on the Warp engine. `k_e = omega_e c
+/ (2 U)` with `omega_e = omega (1 + omega U / g)` (eq. 5.10). `C = F / (0.5 rho U^2
+S)` with S the planform area (eq. 5.1); lift is `-Fz` and drag `-Fx` of the body. Each
+run lasts 3 encounter periods. The lift amplitude, the drag amplitude and the phase
+are read by a least-squares fit at the encounter frequency on the LAST encounter
+period (`validation/measure.py` `harmonic`, as P1 and `test_unsteady_bands.py`), not
+from the largest value. Wake 75 chords, `te_fraction` 0.2, density 1025 kg/m^3.
+
+Exit band (D2): the lift amplitude of the run plane/wave within 10 % of each measured point at Fn_c 3.66. Largest difference: +7.7 %. Verdict: **PASS**.
+
+Run: commit 885df2f, 2026-12-12 14:18, GPU NVIDIA GeForce RTX 5060 Ti, 12358 MiB, Warp 1.19.0, 18 s.
+
+### Fn_c 1.22
+
+Lift amplitude `C_ZA / (2 zeta_a / c)` and its difference to the measured point:
+
+| k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
+|---|---|---|---|---|---|
+| 0.179 | 0.3468 | 0.3713 (+7.1 %) | 0.2953 (-14.8 %) | 0.3729 (+7.5 %) | 0.2963 (-14.6 %) |
+| 0.2473 | 0.4323 | 0.444 (+2.7 %) | 0.3584 (-17.1 %) | 0.4461 (+3.2 %) | 0.3598 (-16.8 %) |
+| 0.3165 | 0.4904 | 0.5006 (+2.1 %) | 0.4093 (-16.5 %) | 0.5032 (+2.6 %) | 0.4112 (-16.1 %) |
+| 0.375 | 0.5265 | 0.5399 (+2.5 %) | 0.4454 (-15.4 %) | 0.5429 (+3.1 %) | 0.4478 (-15.0 %) |
+| 0.5 | 0.5605 | 0.6068 (+8.3 %) | 0.5084 (-9.3 %) | 0.6106 (+8.9 %) | 0.5119 (-8.7 %) |
+
+Drag amplitude `C_XA / (2 zeta_a / c)` at the encounter frequency (in brackets: at two times the encounter frequency, a diagnostic):
+
+| k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
+|---|---|---|---|---|---|
+| 0.179 | 0.005008 | 0.000271 (0.00643) | 0.00023 (0.00429) | 0.000149 (0.00646) | 7.17e-05 (0.00427) |
+| 0.2473 | 0.008067 | 0.000494 (0.00898) | 0.000263 (0.00618) | 0.000309 (0.00903) | 0.00015 (0.00616) |
+| 0.3165 | 0.009919 | 0.000781 (0.011) | 0.000217 (0.0078) | 0.000521 (0.0111) | 0.000266 (0.00779) |
+| 0.375 | 0.01254 | 0.00112 (0.0124) | 0.000287 (0.00893) | 0.000758 (0.0125) | 0.000418 (0.00892) |
+| 0.5 | 0.01403 | 0.00167 (0.0141) | 0.000627 (0.0106) | 0.00107 (0.0144) | 0.000602 (0.0107) |
+
+Lift phase (degrees; positive: the lift maximum comes before the maximum of the sea height at the body origin, the lift positive up):
+
+| k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
+|---|---|---|---|---|---|
+| 0.179 | 69.62 | 88.4 | 92.1 | 88.5 | 92.2 |
+| 0.2473 | 74.68 | 89.8 | 94.0 | 89.9 | 94.2 |
+| 0.3165 | 77.92 | 91.5 | 96.1 | 91.6 | 96.3 |
+| 0.375 | 80.55 | 93.0 | 98.0 | 93.2 | 98.2 |
+| 0.5 | 85.58 | 96.3 | 101.7 | 96.4 | 101.8 |
+
+Health: lines of the preconditioner / steps that ran again / all lines of the march:
+
+| k_e | steps | plane/image | plane/wave | calm/image | calm/wave |
+|---|---|---|---|---|---|
+| 0.179 | 422 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
+| 0.2473 | 305 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
+| 0.3165 | 239 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
+| 0.375 | 202 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
+| 0.5 | 151 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
+
+### Fn_c 3.66
+
+Lift amplitude `C_ZA / (2 zeta_a / c)` and its difference to the measured point (the band is on the run plane/wave):
+
+| k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
+|---|---|---|---|---|---|
+| 0.1392 | 0.1558 | 0.1583 (+1.6 %) | 0.1503 (-3.5 %) | 0.1592 (+2.2 %) | 0.1511 (-3.0 %) |
+| 0.1865 | 0.1822 | 0.1766 (-3.1 %) | 0.1682 (-7.7 %) | 0.1776 (-2.5 %) | 0.1692 (-7.2 %) |
+| 0.2165 | 0.1879 | 0.1851 (-1.5 %) | 0.1765 (-6.1 %) | 0.1862 (-0.9 %) | 0.1775 (-5.5 %) |
+| 0.2618 | 0.2006 | 0.1946 (-3.0 %) | 0.186 (-7.3 %) | 0.1958 (-2.4 %) | 0.1871 (-6.7 %) |
+| 0.3196 | 0.2006 | 0.2029 (+1.2 %) | 0.1944 (-3.1 %) | 0.2042 (+1.8 %) | 0.1957 (-2.5 %) |
+
+Drag amplitude `C_XA / (2 zeta_a / c)` at the encounter frequency (in brackets: at two times the encounter frequency, a diagnostic):
+
+| k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
+|---|---|---|---|---|---|
+| 0.1392 | 0.001705 | 3.22e-05 (0.00118) | 2.55e-05 (0.00108) | 1.2e-05 (0.00118) | 1.03e-05 (0.00109) |
+| 0.1865 | 0.001764 | 5.67e-05 (0.00145) | 4.43e-05 (0.00134) | 1.99e-05 (0.00146) | 1.71e-05 (0.00135) |
+| 0.2165 | 0.001683 | 8.78e-05 (0.00157) | 7.17e-05 (0.00146) | 3.56e-05 (0.00159) | 3.17e-05 (0.00147) |
+| 0.2618 | 0.001552 | 0.000103 (0.00171) | 8.41e-05 (0.00159) | 3.39e-05 (0.00173) | 2.93e-05 (0.00161) |
+| 0.3196 | 0.001005 | 0.000155 (0.0018) | 0.000132 (0.00169) | 5e-05 (0.00184) | 4.39e-05 (0.00172) |
+
+Lift phase (degrees; positive: the lift maximum comes before the maximum of the sea height at the body origin, the lift positive up):
+
+| k_e | measured | plane/image | plane/wave | calm/image | calm/wave |
+|---|---|---|---|---|---|
+| 0.1392 | 44.46 | 85.0 | 85.8 | 85.0 | 85.8 |
+| 0.1865 | 47.58 | 84.6 | 85.5 | 84.6 | 85.5 |
+| 0.2165 | 47.68 | 84.6 | 85.5 | 84.6 | 85.5 |
+| 0.2618 | 47.22 | 84.8 | 85.8 | 84.8 | 85.8 |
+| 0.3196 | 47.35 | 85.3 | 86.4 | 85.3 | 86.3 |
+
+Health: lines of the preconditioner / steps that ran again / all lines of the march:
+
+| k_e | steps | plane/image | plane/wave | calm/image | calm/wave |
+|---|---|---|---|---|---|
+| 0.1392 | 542 | 0 / 0 / 1 | 0 / 0 / 2 | 0 / 0 / 1 | 0 / 0 / 2 |
+| 0.1865 | 405 | 0 / 0 / 1 | 0 / 0 / 2 | 0 / 0 / 1 | 0 / 0 / 2 |
+| 0.2165 | 349 | 0 / 0 / 1 | 0 / 0 / 2 | 0 / 0 / 1 | 0 / 0 / 2 |
+| 0.2618 | 288 | 0 / 0 / 1 | 0 / 0 / 2 | 0 / 0 / 1 | 0 / 0 / 2 |
+| 0.3196 | 236 | 0 / 0 / 1 | 0 / 0 / 2 | 0 / 0 / 1 | 0 / 0 / 2 |
+
+The texts of the health lines of the P2 runs (each one time):
+
+- `sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)`
+- `start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
+- `start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
+- `steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
+- `steps 0 to 150: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
+- `steps 0 to 201: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
+- `steps 0 to 201: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
+- `steps 0 to 238: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
+- `steps 0 to 238: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
+- `steps 0 to 304: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
+- `steps 0 to 304: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
+- `steps 0 to 421: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
+- `steps 0 to 421: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
+- `the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before`
+
+## P3: the sea moves the wake or not
+
+The same foil with `free_surface="none"`, the body origin 2 chords below calm
+water, a regular beam sea (heading 90 degrees) of amplitude 0.5
+chord, Fn_c 3.66, on the reference engine. The period: the wave of
+k_e 0.1392 at Fn_c 3.66 of the data file (omega 2.8599 rad/s), the longest wave of that Froude number. Two runs:
+the sea moves the wake (`FlowSettings.sea_moves_wake` True, the default) or not
+(False; the setting goes to the engine through a private seam of the script). A beam
+sea has no change of frequency: the fit is at omega, on the last of 3 periods.
+`walree1999` Table 5.6 gives 0.03 % (a record, no band).
+
+The seam: 40 steps through the seam with True are bit-equal to a
+build with no change; with False the largest difference of the wrench is 0.645 N.
+
+| amplitude | sea moves the wake | wake not moved | change |
+|---|---|---|---|
+| lift (N) | 516.41 | 516.304 | -0.0206 % |
+| drag (N), omega | 0.628432 | 0.622537 | -0.9381 % |
+| drag (N), 2 omega | 7.27841 | 7.30328 | +0.3417 % |
+
+Run: commit 885df2f, 2026-12-12 14:18, 1352 steps for each run, 259 ms a step, 702 s in all.
+
+## Stated limits
+
+- At Fn_c 1.22 the steady wave part is below its stated range (the wave table and
+  the low speed of k0, free-surface design 12): the health lines name each clamped
+  read. The values at Fn_c 1.22 are a record.
+- The report of Wilson (1983) is not in the corpus. The points are read from the
+  figures of `walree1999`; the mean incidence, the chord and the speed of the tests
+  are not stated there. The phase reference of the figure (the point of the foil
+  where the wave is taken, the sense of a positive Z) is not stated: the phase here is
+  against the sea height at the body origin, the lift positive up, with no band and no
+  claim of agreement.
+- A miss cannot be given to the sea alone: the march, the image, the steady wave part
+  in a march (a stated limit of stage 5), the mesh and the measurement are in each
+  value.
+- In the lattice a symmetric section is its flat camber line: the thickness of
+  NACA 64A010 is not modelled (the computation of `walree1999` is a lattice on the
+  camber surface too).
+- Wilson took an assumed viscous drag away from the measured resistance; the lattice
+  has no viscous drag (no section tables). At zero mean incidence the X force of the
+  lattice is mostly of the second order in the sea (at two times the encounter
+  frequency); the record gives the fit at the encounter frequency and, as a
+  diagnostic, at two times that frequency.

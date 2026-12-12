@@ -1,0 +1,1074 @@
+{
+ "p2": {
+  "band": 0.1,
+  "banded_froude": 3.66,
+  "banded_run": "plane/wave",
+  "pass": true,
+  "points": [
+   {
+    "chord_froude": 1.22,
+    "k_e": 0.179,
+    "measured_drag": 0.005008,
+    "measured_lift": 0.3468,
+    "measured_phase_deg": 69.62,
+    "omega_e_rads": 3.05835712909,
+    "omega_rads": 2.20854049878,
+    "runs": {
+     "calm/image": {
+      "build_s": 0.0609351139865,
+      "drag": 0.000149189554638,
+      "drag_2": 0.00645684321589,
+      "drag_error": -0.970209753467,
+      "drag_n": 0.0235703774907,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.372937185874,
+      "lift_error": 0.0753667412742,
+      "lift_n": 58.9201453995,
+      "phase_deg": 88.5159424258,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 422,
+      "wall_s": 0.410923993972
+     },
+     "calm/wave": {
+      "build_s": 0.311689042952,
+      "drag": 7.16590757453e-05,
+      "drag_2": 0.00427470468501,
+      "drag_error": -0.985691079124,
+      "drag_n": 0.0113213788328,
+      "health": [
+       "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "steps 0 to 421: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "steps 0 to 421: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.296338128567,
+      "lift_error": -0.145507126393,
+      "lift_n": 46.818301537,
+      "phase_deg": 92.2247067473,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 422,
+      "wall_s": 0.525427235989
+     },
+     "plane/image": {
+      "build_s": 0.641490987968,
+      "drag": 0.0002705668677,
+      "drag_2": 0.00642950725735,
+      "drag_error": -0.945973069549,
+      "drag_n": 0.0427467138945,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.371282746048,
+      "lift_error": 0.0705961535422,
+      "lift_n": 58.6587613414,
+      "phase_deg": 88.4300903512,
+      "plane_miss_m": 4.16333634234e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 422,
+      "wall_s": 0.463703365007
+     },
+     "plane/wave": {
+      "build_s": 1.188899934,
+      "drag": 0.000230215952298,
+      "drag_2": 0.00428915461627,
+      "drag_error": -0.954030360963,
+      "drag_n": 0.0363716944743,
+      "health": [
+       "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "steps 0 to 421: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "steps 0 to 421: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.29530766155,
+      "lift_error": -0.148478484573,
+      "lift_n": 46.6554986072,
+      "phase_deg": 92.0986606252,
+      "plane_miss_m": 4.16333634234e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 422,
+      "wall_s": 0.627370627946
+     }
+    },
+    "speed_ms": 1.70857940173
+   },
+   {
+    "chord_froude": 1.22,
+    "k_e": 0.2473,
+    "measured_drag": 0.008067,
+    "measured_lift": 0.4323,
+    "measured_phase_deg": 74.68,
+    "omega_e_rads": 4.22531686047,
+    "omega_rads": 2.82997651195,
+    "runs": {
+     "calm/image": {
+      "build_s": 0.0609351139865,
+      "drag": 0.000308589457023,
+      "drag_2": 0.00903033044616,
+      "drag_error": -0.961746689349,
+      "drag_n": 0.0487538823299,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.446057773985,
+      "lift_error": 0.0318245986238,
+      "lift_n": 70.4724277848,
+      "phase_deg": 89.8863399874,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 305,
+      "wall_s": 0.283553735004
+     },
+     "calm/wave": {
+      "build_s": 0.311689042952,
+      "drag": 0.000149740111505,
+      "drag_2": 0.00615975476959,
+      "drag_error": -0.981437943287,
+      "drag_n": 0.023657359674,
+      "health": [
+       "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "steps 0 to 304: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "steps 0 to 304: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.359826078937,
+      "lift_error": -0.167647284439,
+      "lift_n": 56.8487286668,
+      "phase_deg": 94.1835550761,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 305,
+      "wall_s": 0.605574388988
+     },
+     "plane/image": {
+      "build_s": 0.641490987968,
+      "drag": 0.000493818791761,
+      "drag_2": 0.00897600581403,
+      "drag_error": -0.938785323942,
+      "drag_n": 0.0780181652934,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.443978518883,
+      "lift_error": 0.0270148482151,
+      "lift_n": 70.1439273897,
+      "phase_deg": 89.7552560019,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 305,
+      "wall_s": 0.317624318996
+     },
+     "plane/wave": {
+      "build_s": 1.188899934,
+      "drag": 0.000262525732828,
+      "drag_2": 0.00617773688424,
+      "drag_error": -0.967456832425,
+      "drag_n": 0.0414762993213,
+      "health": [
+       "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "steps 0 to 304: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "steps 0 to 304: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.358413387419,
+      "lift_error": -0.170915134354,
+      "lift_n": 56.6255382937,
+      "phase_deg": 93.9999840691,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 305,
+      "wall_s": 0.431717117026
+     }
+    },
+    "speed_ms": 1.70857940173
+   },
+   {
+    "chord_froude": 1.22,
+    "k_e": 0.3165,
+    "measured_drag": 0.009919,
+    "measured_lift": 0.4904,
+    "measured_phase_deg": 77.92,
+    "omega_e_rads": 5.40765380646,
+    "omega_rads": 3.39706723883,
+    "runs": {
+     "calm/image": {
+      "build_s": 0.0609351139865,
+      "drag": 0.000520571607164,
+      "drag_2": 0.0111228919247,
+      "drag_error": -0.94751773292,
+      "drag_n": 0.082244828209,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.503215681098,
+      "lift_error": 0.0261331180627,
+      "lift_n": 79.5027747853,
+      "phase_deg": 91.6345475165,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 239,
+      "wall_s": 0.223832789983
+     },
+     "calm/wave": {
+      "build_s": 0.311689042952,
+      "drag": 0.000266266009354,
+      "drag_2": 0.00778663585173,
+      "drag_error": -0.97315596236,
+      "drag_n": 0.0420672235978,
+      "health": [
+       "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "steps 0 to 238: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "steps 0 to 238: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.411209822202,
+      "lift_error": -0.1614807867,
+      "lift_n": 64.9668186268,
+      "phase_deg": 96.3494088019,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 239,
+      "wall_s": 0.488353025983
+     },
+     "plane/image": {
+      "build_s": 0.641490987968,
+      "drag": 0.000781368954451,
+      "drag_2": 0.0110331786034,
+      "drag_error": -0.921225027276,
+      "drag_n": 0.123448060828,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.500646947154,
+      "lift_error": 0.0208950798411,
+      "lift_n": 79.0969418912,
+      "phase_deg": 91.4830846221,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 239,
+      "wall_s": 0.258317878994
+     },
+     "plane/wave": {
+      "build_s": 1.188899934,
+      "drag": 0.000217000392391,
+      "drag_2": 0.00780001844039,
+      "drag_error": -0.978122755077,
+      "drag_n": 0.0342837752729,
+      "health": [
+       "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "steps 0 to 238: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "steps 0 to 238: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.409289548114,
+      "lift_error": -0.165396516895,
+      "lift_n": 64.6634355566,
+      "phase_deg": 96.1326969685,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 239,
+      "wall_s": 0.38013014599
+     }
+    },
+    "speed_ms": 1.70857940173
+   },
+   {
+    "chord_froude": 1.22,
+    "k_e": 0.375,
+    "measured_drag": 0.012541,
+    "measured_lift": 0.5265,
+    "measured_phase_deg": 80.55,
+    "omega_e_rads": 6.40717275647,
+    "omega_rads": 3.83918595575,
+    "runs": {
+     "calm/image": {
+      "build_s": 0.0609351139865,
+      "drag": 0.000758082457955,
+      "drag_2": 0.0125025293177,
+      "drag_error": -0.939551673873,
+      "drag_n": 0.119769039772,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.54288848404,
+      "lift_error": 0.0311272251475,
+      "lift_n": 85.7706595828,
+      "phase_deg": 93.1879548898,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 202,
+      "wall_s": 0.269052552001
+     },
+     "calm/wave": {
+      "build_s": 0.311689042952,
+      "drag": 0.000418400049711,
+      "drag_2": 0.00892340334965,
+      "drag_error": -0.966637425268,
+      "drag_n": 0.0661027988035,
+      "health": [
+       "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "steps 0 to 201: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "steps 0 to 201: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.447770817665,
+      "lift_error": -0.149533109848,
+      "lift_n": 70.7430706344,
+      "phase_deg": 98.1815892194,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 202,
+      "wall_s": 0.284316080972
+     },
+     "plane/image": {
+      "build_s": 0.641490987968,
+      "drag": 0.00111521191314,
+      "drag_2": 0.01237066611,
+      "drag_error": -0.911074721861,
+      "drag_n": 0.176191730303,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.539887524874,
+      "lift_error": 0.0254273976717,
+      "lift_n": 85.2965396584,
+      "phase_deg": 93.0392436304,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 202,
+      "wall_s": 0.22041825403
+     },
+     "plane/wave": {
+      "build_s": 1.188899934,
+      "drag": 0.000286637997256,
+      "drag_2": 0.00892564467471,
+      "drag_error": -0.977143928135,
+      "drag_n": 0.0452857830087,
+      "health": [
+       "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "steps 0 to 201: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "steps 0 to 201: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.445356001918,
+      "lift_error": -0.154119654478,
+      "lift_n": 70.3615551934,
+      "phase_deg": 97.9563731889,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 202,
+      "wall_s": 0.259634029004
+     }
+    },
+    "speed_ms": 1.70857940173
+   },
+   {
+    "chord_froude": 1.22,
+    "k_e": 0.5,
+    "measured_drag": 0.014032,
+    "measured_lift": 0.5605,
+    "measured_phase_deg": 85.58,
+    "omega_e_rads": 8.54289700863,
+    "omega_rads": 4.69781263537,
+    "runs": {
+     "calm/image": {
+      "build_s": 0.0609351139865,
+      "drag": 0.0010742196198,
+      "drag_2": 0.014402863864,
+      "drag_error": -0.923445009991,
+      "drag_n": 0.169715379927,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.61063369041,
+      "lift_error": 0.0894445859229,
+      "lift_n": 96.4736882981,
+      "phase_deg": 96.3587557444,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 151,
+      "wall_s": 0.159655671974
+     },
+     "calm/wave": {
+      "build_s": 0.311689042952,
+      "drag": 0.000602236217646,
+      "drag_2": 0.0106674902255,
+      "drag_error": -0.957081227363,
+      "drag_n": 0.0951469760931,
+      "health": [
+       "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "steps 0 to 150: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.511929670958,
+      "lift_error": -0.0866553595748,
+      "lift_n": 80.8794933563,
+      "phase_deg": 101.83901504,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 151,
+      "wall_s": 0.203606672992
+     },
+     "plane/image": {
+      "build_s": 0.641490987968,
+      "drag": 0.00166759438519,
+      "drag_2": 0.0141296104042,
+      "drag_error": -0.881157754761,
+      "drag_n": 0.263462339945,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.606787760156,
+      "lift_error": 0.0825829797602,
+      "lift_n": 95.8660718459,
+      "phase_deg": 96.2799709864,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 151,
+      "wall_s": 0.194524182007
+     },
+     "plane/wave": {
+      "build_s": 1.188899934,
+      "drag": 0.000626759230672,
+      "drag_2": 0.0106201968733,
+      "drag_error": -0.955333578202,
+      "drag_n": 0.0990213537304,
+      "health": [
+       "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
+       "steps 0 to 150: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.508397925328,
+      "lift_error": -0.0929564222514,
+      "lift_n": 80.3215147638,
+      "phase_deg": 101.650614084,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 151,
+      "wall_s": 0.199211328989
+     }
+    },
+    "speed_ms": 1.70857940173
+   },
+   {
+    "chord_froude": 3.66,
+    "k_e": 0.1392,
+    "measured_drag": 0.001705,
+    "measured_lift": 0.1558,
+    "measured_phase_deg": 44.46,
+    "omega_e_rads": 7.1350275816,
+    "omega_rads": 2.85992871684,
+    "runs": {
+     "calm/image": {
+      "build_s": 0.0607999319909,
+      "drag": 1.1952928971e-05,
+      "drag_2": 0.00118324400755,
+      "drag_error": -0.992989484474,
+      "drag_n": 0.0169959313696,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.159154115332,
+      "lift_error": 0.0215283397455,
+      "lift_n": 226.302057675,
+      "phase_deg": 85.0098591671,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 542,
+      "wall_s": 0.534870058997
+     },
+     "calm/wave": {
+      "build_s": 0.302632632956,
+      "drag": 1.03225436441e-05,
+      "drag_2": 0.00108542810783,
+      "drag_error": -0.993945722203,
+      "drag_n": 0.0146776780621,
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.151141210441,
+      "lift_error": -0.0299023720088,
+      "lift_n": 214.908466871,
+      "phase_deg": 85.7564129231,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 542,
+      "wall_s": 0.672849951021
+     },
+     "plane/image": {
+      "build_s": 0.126036210044,
+      "drag": 3.21914823434e-05,
+      "drag_2": 0.00117507671289,
+      "drag_error": -0.981119365194,
+      "drag_n": 0.0457732348216,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.158260022332,
+      "lift_error": 0.015789617024,
+      "lift_n": 225.030742226,
+      "phase_deg": 85.0210945582,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 542,
+      "wall_s": 0.562492043013
+     },
+     "plane/wave": {
+      "build_s": 0.357798152021,
+      "drag": 2.55285094571e-05,
+      "drag_2": 0.00107890656551,
+      "drag_error": -0.985027267181,
+      "drag_n": 0.0362991192999,
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.150298065929,
+      "lift_error": -0.0353140826132,
+      "lift_n": 213.709595339,
+      "phase_deg": 85.7703209142,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 542,
+      "wall_s": 0.793078725983
+     }
+    },
+    "speed_ms": 5.12573820518
+   },
+   {
+    "chord_froude": 3.66,
+    "k_e": 0.1865,
+    "measured_drag": 0.001764,
+    "measured_lift": 0.1822,
+    "measured_phase_deg": 47.58,
+    "omega_e_rads": 9.55950175265,
+    "omega_rads": 3.42568561601,
+    "runs": {
+     "calm/image": {
+      "build_s": 0.0607999319909,
+      "drag": 1.99327455429e-05,
+      "drag_2": 0.00146024196853,
+      "drag_error": -0.988700257629,
+      "drag_n": 0.0283424737214,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.177642196086,
+      "lift_error": -0.0250153892095,
+      "lift_n": 252.59035508,
+      "phase_deg": 84.6105969906,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 405,
+      "wall_s": 0.376366715995
+     },
+     "calm/wave": {
+      "build_s": 0.302632632956,
+      "drag": 1.71432601086e-05,
+      "drag_2": 0.00134706145725,
+      "drag_error": -0.990281598578,
+      "drag_n": 0.0243760899914,
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.169153132455,
+      "lift_error": -0.0716073959652,
+      "lift_n": 240.519711707,
+      "phase_deg": 85.4783067195,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 405,
+      "wall_s": 0.506502248987
+     },
+     "plane/image": {
+      "build_s": 0.126036210044,
+      "drag": 5.67059115971e-05,
+      "drag_2": 0.00144600197507,
+      "drag_error": -0.967853791612,
+      "drag_n": 0.0806304282486,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.17661327905,
+      "lift_error": -0.0306625738213,
+      "lift_n": 251.127332638,
+      "phase_deg": 84.6134421344,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 405,
+      "wall_s": 0.408909118967
+     },
+     "plane/wave": {
+      "build_s": 0.357798152021,
+      "drag": 4.42967603057e-05,
+      "drag_2": 0.00133582983939,
+      "drag_error": -0.974888457877,
+      "drag_n": 0.0629857920079,
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.168178190638,
+      "lift_error": -0.0769583389801,
+      "lift_n": 239.133436908,
+      "phase_deg": 85.4857203803,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 405,
+      "wall_s": 0.591738940973
+     }
+    },
+    "speed_ms": 5.12573820518
+   },
+   {
+    "chord_froude": 3.66,
+    "k_e": 0.2165,
+    "measured_drag": 0.001683,
+    "measured_lift": 0.1879,
+    "measured_phase_deg": 47.68,
+    "omega_e_rads": 11.0972232142,
+    "omega_rads": 3.7493979477,
+    "runs": {
+     "calm/image": {
+      "build_s": 0.0607999319909,
+      "drag": 3.55645459468e-05,
+      "drag_2": 0.00159105328674,
+      "drag_error": -0.97886836248,
+      "drag_n": 0.050569411361,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.186165498167,
+      "lift_error": -0.00923098367762,
+      "lift_n": 264.709682281,
+      "phase_deg": 84.5773719333,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 349,
+      "wall_s": 0.321879742958
+     },
+     "calm/wave": {
+      "build_s": 0.302632632956,
+      "drag": 3.16601374014e-05,
+      "drag_2": 0.00147262379405,
+      "drag_error": -0.981188272489,
+      "drag_n": 0.0450177127073,
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.177545623271,
+      "lift_error": -0.0551057835485,
+      "lift_n": 252.453037696,
+      "phase_deg": 85.5035875637,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 349,
+      "wall_s": 0.427023200027
+     },
+     "plane/image": {
+      "build_s": 0.126036210044,
+      "drag": 8.78485160066e-05,
+      "drag_2": 0.00157148634583,
+      "drag_error": -0.947802426615,
+      "drag_n": 0.124912258125,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.18506209075,
+      "lift_error": -0.0151032956349,
+      "lift_n": 263.140741582,
+      "phase_deg": 84.5770716579,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 349,
+      "wall_s": 0.35248317098
+     },
+     "plane/wave": {
+      "build_s": 0.357798152021,
+      "drag": 7.16727424466e-05,
+      "drag_2": 0.0014572378915,
+      "drag_error": -0.957413700269,
+      "drag_n": 0.101911842248,
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.176497553151,
+      "lift_error": -0.0606835915329,
+      "lift_n": 250.962781385,
+      "phase_deg": 85.5081373446,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 349,
+      "wall_s": 0.437303100014
+     }
+    },
+    "speed_ms": 5.12573820518
+   },
+   {
+    "chord_froude": 3.66,
+    "k_e": 0.2618,
+    "measured_drag": 0.001552,
+    "measured_lift": 0.2006,
+    "measured_phase_deg": 47.22,
+    "omega_e_rads": 13.4191826212,
+    "omega_rads": 4.19983495352,
+    "runs": {
+     "calm/image": {
+      "build_s": 0.0607999319909,
+      "drag": 3.39223983809e-05,
+      "drag_2": 0.00173487449151,
+      "drag_error": -0.978142784548,
+      "drag_n": 0.0482344332651,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.195815898799,
+      "lift_error": -0.0238489591294,
+      "lift_n": 278.431636726,
+      "phase_deg": 84.7744103348,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 288,
+      "wall_s": 0.266247619991
+     },
+     "calm/wave": {
+      "build_s": 0.302632632956,
+      "drag": 2.93451207672e-05,
+      "drag_2": 0.00161321866755,
+      "drag_error": -0.981092061361,
+      "drag_n": 0.0417259786119,
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.187146672997,
+      "lift_error": -0.0670654387012,
+      "lift_n": 266.104819833,
+      "phase_deg": 85.7707528144,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 288,
+      "wall_s": 0.34380438301
+     },
+     "plane/image": {
+      "build_s": 0.126036210044,
+      "drag": 0.000102942088876,
+      "drag_2": 0.00170793565384,
+      "drag_error": -0.933671334487,
+      "drag_n": 0.146373887255,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.19461445197,
+      "lift_error": -0.0298382254723,
+      "lift_n": 276.723293282,
+      "phase_deg": 84.7756221456,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 288,
+      "wall_s": 0.29469694203
+     },
+     "plane/wave": {
+      "build_s": 0.357798152021,
+      "drag": 8.41277303571e-05,
+      "drag_2": 0.00159195436971,
+      "drag_error": -0.945793988172,
+      "drag_n": 0.119621653814,
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.186001257964,
+      "lift_error": -0.0727753840255,
+      "lift_n": 264.476148289,
+      "phase_deg": 85.7785030164,
+      "plane_miss_m": 4.85722573274e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 288,
+      "wall_s": 0.35990667803
+     }
+    },
+    "speed_ms": 5.12573820518
+   },
+   {
+    "chord_froude": 3.66,
+    "k_e": 0.3196,
+    "measured_drag": 0.001005,
+    "measured_lift": 0.2006,
+    "measured_phase_deg": 47.35,
+    "omega_e_rads": 16.3818593037,
+    "omega_rads": 4.72292957413,
+    "runs": {
+     "calm/image": {
+      "build_s": 0.0607999319909,
+      "drag": 4.99889697124e-05,
+      "drag_2": 0.00184397900013,
+      "drag_error": -0.950259731629,
+      "drag_n": 0.0710795739296,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.204244868735,
+      "lift_error": 0.0181698341701,
+      "lift_n": 290.416832563,
+      "phase_deg": 85.2764121254,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 236,
+      "wall_s": 0.251621045987
+     },
+     "calm/wave": {
+      "build_s": 0.302632632956,
+      "drag": 4.38632270001e-05,
+      "drag_2": 0.00172388951525,
+      "drag_error": -0.95635499801,
+      "drag_n": 0.062369348764,
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.195658709971,
+      "lift_error": -0.024632552487,
+      "lift_n": 278.208129121,
+      "phase_deg": 86.3421211219,
+      "plane_miss_m": 0.044,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 236,
+      "wall_s": 0.298951064004
+     },
+     "plane/image": {
+      "build_s": 0.126036210044,
+      "drag": 0.00015455524055,
+      "drag_2": 0.00180331494279,
+      "drag_error": -0.846213690995,
+      "drag_n": 0.219762893896,
+      "health": [
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.202945611689,
+      "lift_error": 0.0116929795078,
+      "lift_n": 288.569412267,
+      "phase_deg": 85.2908638021,
+      "plane_miss_m": 4.16333634234e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 236,
+      "wall_s": 0.231489810045
+     },
+     "plane/wave": {
+      "build_s": 0.357798152021,
+      "drag": 0.000132060092748,
+      "drag_2": 0.00169158757805,
+      "drag_error": -0.868596922638,
+      "drag_n": 0.187776927183,
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
+       "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+      ],
+      "lift": 0.194415510779,
+      "lift_error": -0.0308299562358,
+      "lift_n": 276.440417776,
+      "phase_deg": 86.3630314843,
+      "plane_miss_m": 4.16333634234e-17,
+      "preconditioner_lines": 0,
+      "preconditioner_steps": 0,
+      "steps": 236,
+      "wall_s": 0.298866803991
+     }
+    },
+    "speed_ms": 5.12573820518
+   }
+  ],
+  "probe": false,
+  "settings": {
+   "area_m2": 0.24,
+   "aspect_ratio": 6.0,
+   "chord_m": 0.2,
+   "chordwise": 8,
+   "density_kgm3": 1025.0,
+   "dt": "c / (8 U)",
+   "g_ms2": 9.80665,
+   "periods": 3,
+   "spanwise": 16,
+   "te_fraction": 0.2,
+   "wake_chords": 75.0
+  },
+  "source": {
+   "cite_key": "walree1999",
+   "computed_in_the_thesis": "The lift values of Unvlm-ln (squares, circles) are in 'computed_lift' for context only; the first circle of Fn 3.66 (k_e about 0.095) was not read. At Fn 1.22 the computation of the thesis is up to 6 percent above the measured points.",
+   "definitions": {
+    "coefficients": "eq. (5.1), lines 3797 to 3803: C_X = X / (0.5 rho U^2 S), in axes fixed to the lifting surface; S is the planform area projected on the horizontal plane; 'lift' is the Z force and 'drag' the X force. The index A is the amplitude.",
+    "drag": "The axis of Fig. 5.33a: C_XA / (2 zeta_a / c). Line 4356: Wilson took an assumed viscous drag away from the measured total resistance; no phase of the drag.",
+    "froude": "The legend: F_nc = 1.22 and 3.66, the chord Froude number U / sqrt(g c).",
+    "k_e": "eq. (5.10), lines 4338 to 4343: omega_e = omega (1 + omega U / g) in head waves; k_e = omega_e c / (2 U).",
+    "lift": "The axis of Fig. 5.33b: C_ZA / (2 zeta_a / c), zeta_a the wave amplitude, c the chord. The text (line 4356; the OCR is damaged) says 'the normalized amplitude for the lift force C_ZA / r, r = 2 zeta_a / c'.",
+    "phase": "The axis of Fig. 5.33c: epsilon_z in degrees. Fig. 5.2 (_page_238_Figure_2.jpeg): a positive phase is a force maximum that comes before the maximum of the wave. The point of the foil where the wave is taken, and the sense of a positive Z in this figure, are not stated in the text that was read: the phase is reported only."
+   },
+   "method": "Read from the figure images of the corpus on 2026-12-12 (the corpus has no PDF page of this thesis). The axes are fitted to the tick marks of each image (a straight line, least squares; the largest tick residual is in 'calibration'). A marker is hollow; its place is the centroid of the triangle, read on a crop enlarged 4 to 8 times with a 10 px grid (the lines between the markers end at the centroid; three markers were also found by a search for enclosed white regions and agree within 0.7 px). k_e is the mean of the three figures.",
+   "title": "Computational Methods for Hydrofoil Craft in Steady and Unsteady Flow (PhD thesis, TU Delft, 1999)",
+   "uncertainty": "A marker place is read to about 1.5 px (2 px in the phase figure at Fn 1.22): 0.0014 in the lift value (0.7 percent at Fn 3.66), 0.00006 in the drag value (4 percent at Fn 3.66), 0.3 degrees, 0.0015 in k_e. The first marker of Fn 1.22 is partly behind a marker of the computation in the lift and drag figures: 2 px. The JPEG is small (970 px wide). The largest difference of k_e between the three figures: 0.0010.",
+   "what": "MEASURED by Wilson (1983), as plotted by van Walree (the markers 'Experiment'). The report of Wilson is not in the corpus. A plain foil of aspect ratio 6, section NACA 64A010 (symmetric), submergence 0.5 chord, in regular head waves of amplitude 'approximately 0.22 foil chords'; chord Reynolds number above 1e6. The mean incidence, the chord and the speed are not stated. The computation of the thesis (Unvlm-ln) has N = 8 chordwise and M = 16 spanwise elements (the title of each figure).",
+   "where": "Section 5.3, 'Wave induced forces on a plain hydrofoil', Fig. 5.33 a, b, c; corpus markdown corpus/hydrodynamics/free-surface/walree1999/walree1999.md lines 4334 to 4358 (marine-alexandria). The figure images of the corpus: _page_286_Figure_2.jpeg (a, drag), _page_286_Figure_4.jpeg (b, lift), _page_287_Figure_2.jpeg (c, phase)."
+  },
+  "version": {
+   "changed": [],
+   "commit": "885df2f",
+   "date": "2026-12-12 14:18",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12358 MiB",
+   "load_average": [
+    0.470703125,
+    0.33056640625,
+    0.4453125
+   ],
+   "new": [
+    "scripts/validate_sea.py",
+    "tests/validation/test_sea_record.py"
+   ],
+   "warp": "1.19.0"
+  },
+  "wall_s": 18.207813961,
+  "worst_lift_error": 0.0769583389801
+ },
+ "p3": {
+  "amplitude_m": 0.1,
+  "chord_froude": 3.66,
+  "depth_m": 0.4,
+  "drag_2_change": 0.00341674950423,
+  "drag_change": -0.00938145737208,
+  "heading_deg": 90.0,
+  "k_e_of_the_period": 0.1392,
+  "lift_change": -0.000206005669345,
+  "omega_rads": 2.85992871684,
+  "probe": false,
+  "runs": {
+   "sea_moves_wake": {
+    "drag_2_n": 7.27841329206,
+    "drag_n": 0.628432496105,
+    "health": [
+     "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+    ],
+    "lift_n": 516.410166582,
+    "lift_phase_deg": 88.538458603,
+    "step_ms": 259.496604282,
+    "steps": 1352,
+    "wall_s": 350.839408989
+   },
+   "wake_not_moved": {
+    "drag_2_n": 7.30328180707,
+    "drag_n": 0.622536883432,
+    "health": [
+     "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (the next plan)"
+    ],
+    "lift_n": 516.30378316,
+    "lift_phase_deg": 88.5542511296,
+    "step_ms": 258.188143152,
+    "steps": 1352,
+    "wall_s": 349.070369541
+   }
+  },
+  "seam": {
+   "false_largest_difference_n": 0.644772874849,
+   "steps": 40,
+   "true_bit_equal": true
+  },
+  "settings": {
+   "area_m2": 0.24,
+   "aspect_ratio": 6.0,
+   "chord_m": 0.2,
+   "chordwise": 8,
+   "density_kgm3": 1025.0,
+   "dt": "c / (8 U)",
+   "g_ms2": 9.80665,
+   "periods": 3,
+   "spanwise": 16,
+   "te_fraction": 0.2,
+   "wake_chords": 75.0
+  },
+  "source_change": 0.0003,
+  "speed_ms": 5.12573820518,
+  "version": {
+   "changed": [],
+   "commit": "885df2f",
+   "date": "2026-12-12 14:18",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12358 MiB",
+   "load_average": [
+    0.470703125,
+    0.33056640625,
+    0.4453125
+   ],
+   "new": [
+    "scripts/validate_sea.py",
+    "tests/validation/test_sea_record.py"
+   ],
+   "warp": "1.19.0"
+  },
+  "wall_s": 701.949333359
+ }
+}
