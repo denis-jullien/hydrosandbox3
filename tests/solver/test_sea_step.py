@@ -163,6 +163,23 @@ def test_a_gust_and_a_sea_in_one_step_is_a_fault_of_the_code():
              StepInput(NU, {}, lambda points, time_s: np.zeros_like(points), None, _sea_step(0)))
 
 
+@pytest.mark.parametrize("pose", [Pose(CALM.z0_m + 1e-3, CALM.down),
+                                  Pose(CALM.z0_m, np.array([0.0, 0.6, 0.8]))])
+@pytest.mark.parametrize("free_surface", ["none", "image"])
+def test_a_pose_that_is_not_the_plane_of_the_sea_is_a_fault_of_the_code(pose, free_surface):
+    # Ruling R29 of plan B: the image at one plane and the decay depth of the sea from another
+    # is a wrong step with no line. Also with no free surface, where the pose is not read.
+    lay = _lay()
+    settings, state = _settings(lay, free_surface=free_surface), FlowState.start(lay)
+    with pytest.raises(ValueError, match="not the same plane"):
+        step(lay, settings, state, StepInput(NU, {}, None, pose, _sea_step(0)))
+    assert state.steps_done == 0
+    # A pose with the values of the plane (another object) is that plane.
+    same = Pose(CALM.z0_m, CALM.down.copy())
+    out = step(lay, settings, state, StepInput(NU, {}, None, same, _sea_step(0)))
+    assert isinstance(out, StepOutput) and state.steps_done == 1
+
+
 def test_the_fit_points():
     # The cases of the GPU engine import warp at the top: import them here only.
     from solver.device.cases import craft

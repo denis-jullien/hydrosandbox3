@@ -154,7 +154,7 @@ def _make_strip_drag(SEA: bool):
         viscosity)`), `dF = (1/2 rho |V| c w c_d) V` and `p x dF`.
 
         `strip_drag_sea` only: `V` also has the water velocity of the sea at the strip point,
-        `sea_strip[s]` (`sea.launch_sea_strips`; `reference.step._onset_at`, `walree1999` section
+        `sea_strip[s]` (`_sea_kernels.sea_strips`; `reference.step._onset_at`, `walree1999` section
         4.3). `strip_drag` does not read `sea_strip`."""
         s = wp.tid()
         ring = te_ring[s]

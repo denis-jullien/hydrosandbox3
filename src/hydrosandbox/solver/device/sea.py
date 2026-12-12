@@ -158,7 +158,9 @@ def launch_sea_onset(sea: SeaArrays, dl: DeviceLayout, inputs: StepInputs,
 
     Five launches and one copy; no launch size or argument reads a device value."""
     site = "launch_sea_onset"
-    if sea.ring.shape != geometry.collocation.shape or sea.strip.shape[0] != dl.strips:
+    if (sea.ring.shape != geometry.collocation.shape
+            or sea.middle.shape != geometry.seg_middle.shape
+            or sea.strip.shape[0] != dl.strips):
         raise ValueError(f"{site}: sea is not made for this layout (sea_arrays)")
     wp.copy(sea.packed, sea.host)
     launch_sea_points(sea, inputs.surface, geometry.collocation, sea.ring, device)

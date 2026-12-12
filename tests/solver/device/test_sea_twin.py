@@ -11,9 +11,11 @@ at `(SPEED_MS * n * dt_s, 0, -height)` at the time `n * dt_s`. The sea steps com
 `sea_steps` with the fit points of `fit_points`; the pose of each step is the plane of its sea
 step.
 
-Two more marches have the models of other twin files: the march with section tables and a pose
-that changes at each step (`test_cut_twin`, `test_tables_twin_with_a_moving_pose`) and the
-march with the wave part of the free surface (`test_wave_twin`, `"march_20_steps"`).
+Three more marches have the models of other twin files: the march with section tables and a
+pose that changes at each step (`test_cut_twin`, `test_tables_twin_with_a_moving_pose`), the
+march with the tables and joint and flap angles that change at each step (`test_cut_twin`,
+`_angles`) and the march with the wave part of the free surface (`test_wave_twin`,
+`"march_20_steps"`).
 
 The reference results are kept by `tests/oracle.py` (`stored`): each helper of a stored function
 is in this file.
@@ -34,12 +36,14 @@ from oracle import stored
 import hydrosandbox as hs
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.handles import Signal
 from hydrosandbox.sea import SeaFrame
 from hydrosandbox.sim.body import quaternion, rotation
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
 from hydrosandbox.solver import wave_table
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND, band_error
+from hydrosandbox.solver.device.sea import SEA_ROWS
 from hydrosandbox.solver.device.step import DeviceEngine, DeviceMarchOutput, DeviceStepOutput
 from hydrosandbox.solver.drag_tables import strip_tables
 from hydrosandbox.solver.layout import Layout
@@ -198,13 +202,19 @@ def test_a_march_in_a_sea_is_in_the_run_band_of_the_reference(gpu, name):
 def test_the_sea_changes_the_loads(gpu):
     # the guard of the twin tests: the march "sixteen" against the march of the same engine
     # with no sea at the calm pose of the start: the largest force difference is above 1e-2 of
-    # the largest part force.
+    # the largest part force. That difference has the sea velocity and the move of the plane
+    # together. So also against the march with no sea at the planes of the sea steps: this
+    # difference is the sea velocity alone (the onsets and the wake move), above the same 1e-2.
     engine, seas = _engine("sixteen"), _seas("sixteen")
     sea = _march_on(engine, _planes(seas), seas)
     calm = _march_on(engine, [_calm_pose()] * STEPS, None)
-    assert len(sea.time_s) == STEPS == len(calm.time_s)
+    planes = _march_on(engine, _planes(seas), None)
+    assert len(sea.time_s) == STEPS == len(calm.time_s) == len(planes.time_s)
     force, moment = _errors(sea.part_wrench, calm.part_wrench)
     print(f"the sea against no sea: force {force:.2e}, moment {moment:.2e}")
+    assert force > 1e-2
+    force, moment = _errors(sea.part_wrench, planes.part_wrench)
+    print(f"the sea against no sea at the same planes: force {force:.2e}, moment {moment:.2e}")
     assert force > 1e-2
 
 
@@ -387,6 +397,74 @@ def test_a_march_in_a_sea_with_the_tables_is_in_the_run_band(gpu):
         assert value <= RUN_BAND, (name, value)
 
 
+# 4b. Joint and flap angles that are not zero and that change at each step, with the tables
+# (the model: section 6 of `test_cut_twin`, `_angles`).
+
+ANGLE_STEPS = 10
+"""The steps of one period of the angles (`test_cut_twin`)."""
+
+
+def _angles(n: int) -> dict[Signal, float]:
+    """`_angles` of `test_cut_twin`: the joint angles (4 degrees) and the flap angles (6
+    degrees) of step `n`. They change at each step, so the strip points move with their rigid
+    group (`_sea_kernels.sea_strips`) and the flap rate is not zero where the sea is in the
+    onset (`ring_lift_sea`)."""
+    lay = _lay()
+    phase = 2.0 * math.pi * n / ANGLE_STEPS
+    angles = {signal: math.radians(4.0) * math.sin(phase) for signal in lay.joint_signals}
+    for k, signal in enumerate(lay.flap_signals):
+        angles[signal] = math.radians(6.0) * math.cos(phase + k)
+    return angles
+
+
+@stored
+def _reference_angle_march() -> MarchOutput:
+    """The reference march of "sixteen" with the tables (`_tables_settings`) and the angles
+    `_angles(n)`, `STEPS` steps (two periods of the angles)."""
+    seas = _seas("sixteen")
+    return march(_lay(), MarchInput(np.tile(_nu(), (STEPS, 1)),
+                                    tuple(_angles(n) for n in range(STEPS)), None,
+                                    poses=tuple(_planes(seas)), seas=seas), _tables_settings())
+
+
+@pytest.mark.gpu
+def test_a_march_in_a_sea_with_angles_that_change_is_in_the_run_band(gpu):
+    # The march "sixteen" (the wave planes as the poses) with the section tables and part A,
+    # and the joint and flap angles of `_angles`: RUN_BAND on the part wrenches and on the part
+    # wrenches of the drag. The guard: the same device march with each angle 0 is far from it
+    # (the angles act).
+    _, mesh, lay, _ = craft("minipoc")
+    seas = _seas("sixteen")
+    assert lay.joint_signals and lay.flap_signals
+    reference = _reference_angle_march()
+    engine = DeviceEngine(lay, _tables_settings(), mesh.solve.speed_range_ms[0],
+                          mesh.solve.reference_speed_ms, runtime.start(None),
+                          straight_wake_m=STRAIGHT_WAKE_SPANS * largest_span_m(lay))
+
+    def run(angles: list[dict[Signal, float]]) -> tuple[NDArray[np.float64], ...]:
+        state = engine.new_state()
+        outs = [engine.step(state, _nu(), angles[n], pose=seas[n].plane, sea=seas[n])
+                for n in range(STEPS)]
+        outs = [out for out in outs if isinstance(out, DeviceStepOutput)]
+        assert len(outs) == STEPS
+        return (np.array([out.part_wrench for out in outs]),
+                np.array([out.drag.part_wrench for out in outs]))  # pyright: ignore[reportOptionalMemberAccess]
+
+    wrench, drag = run([_angles(n) for n in range(STEPS)])
+    assert len(reference.time_s) == STEPS and reference.drag is not None
+    force, moment = _errors(wrench, reference.part_wrench)
+    drag_force, drag_moment = _errors(drag, reference.drag.part_wrench)
+    print(f"sea twin tables, angles that change: force {force:.2e}, moment {moment:.2e}; drag "
+          f"{drag_force:.2e}, {drag_moment:.2e}")
+    for name, value in (("force", force), ("moment", moment), ("drag force", drag_force),
+                        ("drag moment", drag_moment)):
+        assert value <= RUN_BAND, (name, value)
+    rest, _ = run([{}] * STEPS)
+    apart, _ = _errors(rest, reference.part_wrench)
+    print(f"the same march with each angle 0: force {apart:.2e}")
+    assert apart > 1e-2
+
+
 # 5. The wave part of the free surface (the model: `test_wave_twin`, "march_20_steps").
 
 
@@ -498,6 +576,52 @@ def test_a_gust_and_a_sea_in_one_step_is_a_fault_of_the_code(gpu):
     with pytest.raises(ValueError, match="a gust and a sea"):
         engine.start(engine.new_state(), _nu(), {}, gust, sea=seas[0])
     assert engine.pending is None
+
+
+@pytest.mark.gpu
+def test_a_pose_that_is_not_the_plane_of_the_sea_is_a_fault_of_the_code(gpu):
+    # Ruling R29 of plan B, as the reference step: with two planes the image is at one plane
+    # and the cut, the preconditioner and the gate at the other, with no line. Also with no
+    # free surface, where a pose is not read. A pose with the values of the plane (another
+    # object) is that plane.
+    seas = _seas("sixteen")
+    plane = seas[0].plane
+    others = (Pose(plane.z0_m + 1e-3, plane.down), Pose(plane.z0_m, _calm_pose().down))
+    for name in ("sixteen", "none"):
+        engine = _engine(name)
+        state = engine.new_state()
+        before = engine._inputs.values.copy()  # pyright: ignore[reportPrivateUsage]
+        for other in others:
+            with pytest.raises(ValueError, match="not the same plane"):
+                engine.start(state, _nu(), {}, pose=other, sea=seas[0])
+        assert engine.pending is None and state.steps_done == 0
+        assert np.array_equal(engine._inputs.values, before)  # pyright: ignore[reportPrivateUsage]
+        same = Pose(plane.z0_m, plane.down.copy())
+        assert isinstance(engine.step(state, _nu(), {}, pose=same, sea=seas[0]),
+                          DeviceStepOutput)
+
+
+@pytest.mark.gpu
+def test_a_sea_above_the_rows_of_the_engine_is_a_fault_that_writes_nothing(gpu):
+    # A sea with more rows than `SEA_ROWS` (33 x 32 = 1056 components) raises before `start`
+    # writes: the pinned inputs (here those of the step before, at another plane), the pinned
+    # rows of the sea and the state stay as they were, and no step is pending.
+    engine, seas = _engine("sixteen"), _seas("sixteen")
+    state = engine.new_state()
+    assert isinstance(engine.step(state, _nu(), {}, pose=seas[0].plane, sea=seas[0]),
+                      DeviceStepOutput)
+    large = hs.Sea.of(hs.WindSea(0.2, 2.5, from_deg=30.0, frequencies=33, directions=32), seed=2)
+    assert len(large.amplitude_m) == 1056 > SEA_ROWS
+    bad = sea_steps(large, _frames(_height_m() + 0.05)[1:2], *fit_points(_lay()), "plane")[0]
+    inputs = engine._inputs.values.copy()  # pyright: ignore[reportPrivateUsage]
+    rows = engine._sea.values.copy()  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(ValueError, match="1056 rows"):
+        engine.start(state, _nu(), {}, pose=bad.plane, sea=bad)
+    assert engine.pending is None and state.steps_done == 1
+    assert np.array_equal(engine._inputs.values, inputs)  # pyright: ignore[reportPrivateUsage]
+    assert np.array_equal(engine._sea.values, rows)  # pyright: ignore[reportPrivateUsage]
+    assert isinstance(engine.step(state, _nu(), {}, pose=seas[1].plane, sea=seas[1]),
+                      DeviceStepOutput)
 
 
 @pytest.mark.gpu

@@ -101,7 +101,7 @@ def _make_strip_factors(SEA: bool):
         engines read the factors at the Reynolds number of the drag read.
 
         `strip_factors_sea` only: the onset also has the water velocity of the sea at the strip
-        point, `sea_strip[s]` (`sea.launch_sea_strips`; `reference.step._onset_at`, `walree1999`
+        point, `sea_strip[s]` (`_sea_kernels.sea_strips`; `reference.step._onset_at`, `walree1999`
         section 4.3). `strip_factors` does not read `sea_strip`.
 
         For each of the two tables of the strip: `x = (log_re - log_re0) / dlog_re`, clamped to the
@@ -209,7 +209,7 @@ def _make_ring_lift(SEA: bool):
         `ring_geometry` does not stay in it.
 
         `ring_lift_sea` only: the onset that is written again also has the water velocity of the
-        sea at the collocation point, `sea_ring[r]` (`sea.launch_sea_onsets` added it to the
+        sea at the collocation point, `sea_ring[r]` (`sea.launch_sea_onset` added it to the
         onset of `ring_geometry`, which this kernel does not read). `ring_lift` does not read
         `sea_ring`."""
         r = wp.tid()

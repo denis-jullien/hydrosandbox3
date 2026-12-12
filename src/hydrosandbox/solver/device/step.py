@@ -147,11 +147,15 @@ arrays of the sea (`sea.sea_arrays`) are made at build. On the host, `start` wri
 the sea in the frame of the step (`sea.frame.rows`, fp64, `sea.write_rows`) and puts the plane
 of the decay depth `SeaStep.plane` into the pose slot `StepInputs.surface`, for each
 `free_surface` value (with `"none"` no kernel of the graph with no sea reads that slot). With a
-free surface the caller gives `pose` as with no sea, and `pose` and `SeaStep.plane` as the same
-plane (not checked, as the reference step): the cut, the preconditioner, the gate and the wave
-frame read `pose`; the kernels of the image and of the sea read the slot. The preconditioner, the
-gate and the rule "the step runs again" do not change (a step that the sea graph held runs the
-sea graph again). A gust and a sea in one step: `ValueError`, as the reference step. The
+free surface the caller gives `pose` as with no sea, and `pose` is the plane `SeaStep.plane`:
+the cut, the preconditioner, the gate and the wave frame read `pose`; the kernels of the image
+and of the sea read the slot. A pose that is given with a sea and whose four slot values are not
+those of `SeaStep.plane`: `ValueError`, as the reference step (the image at one plane and the
+cut at another is a wrong step with no line). The preconditioner, the gate and the rule "the
+step runs again" do not change (a step that the sea graph held runs the sea graph again). A
+gust and a sea in one step: `ValueError`, as the reference step. A sea with more rows than
+`sea.SEA_ROWS`: `ValueError` (`sea.write_rows`). `start` raises each of these before it writes
+an array of the engine. The
 captive graphs have no sea. `FlowSettings.sea_moves_wake` False is refused at build
 (`ValueError`): that seam is of the reference engine only.
 
@@ -1153,8 +1157,11 @@ class DeviceEngine:
         `sea`: the sea of the step (module docstring), or None. Its rows in the frame
         `sea.frame` go into the pinned table of the sea, its plane `sea.plane` into the pose slot
         of the inputs (for each `free_surface` value), and the step runs the sea graph. The time
-        of the sea is `sea.frame.time_s`. A gust and a sea in one step: `ValueError` (a fault
-        of the code, as `reference.step.step`)."""
+        of the sea is `sea.frame.time_s`. Faults of the code (`ValueError`, each before an
+        array of the engine is written; the state and the pending step do not change): a gust
+        and a sea in one step (as `reference.step.step`); a `pose` that is given with a sea and
+        is not the plane `sea.plane` (the four values of the pose slot differ; as
+        `reference.step.step`); a sea with more rows than `sea.SEA_ROWS`."""
         self._no_pending("start")
         if gust is not None and sea is not None:
             raise ValueError(
@@ -1164,7 +1171,19 @@ class DeviceEngine:
         if sea is not None:
             # The plane of the decay depth of the sea (sea design 5.3), also with "none", where
             # the slot is zeros with no sea and no kernel of that graph reads it.
-            surface = surface_values(sea.plane)
+            plane = surface_values(sea.plane)
+            if pose is not None and not np.array_equal(surface_values(pose), plane):
+                # The image kernels read the slot; the cut, the preconditioner, the gate and
+                # the wave frame read `pose`: two planes give a wrong step with no line.
+                raise ValueError(
+                    "DeviceEngine.start: the pose of the step and the plane of the sea step "
+                    f"(SeaStep.plane) are not the same plane: {surface_values(pose).tolist()} "
+                    f"and {plane.tolist()} (z0_m, down; a fault of the code, not of the input)")
+            surface = plane
+            # First of all writes: `write_rows` raises on a table above `SEA_ROWS` before it
+            # writes, so the fault leaves each array of the engine as it was. No launch reads
+            # the pinned rows here (`_no_pending` above).
+            write_rows(self._sea, rows(sea.sea, sea.frame))
         time_s = state.steps_done * self._settings.dt_s
         values = np.asarray(nu, dtype=np.float64)
         fault = None
@@ -1188,13 +1207,11 @@ class DeviceEngine:
                                 or _same_place(state.preconditioned_at, pose, angles))
                 if self._wave is not None:
                     wave_low = write_wave_frame(self._wave, pose, values)
-            if sea is not None:
-                write_rows(self._sea, rows(sea.sea, sea.frame))
             self._load(state)
             self._run_graph(sea is not None)
             pending = DevicePending(state, time_s, bool(values.reshape(6)[0] > 0.0),
                                     dict(angles), poses, None, wave_low, made, preconditioned_at,
-                                    None if self._cut is None else pose, sea is not None)
+                                    None if self._cut is None else pose, sea=sea is not None)
         self._pending = pending
         return pending
 

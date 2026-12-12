@@ -372,8 +372,10 @@ class StepInput:
     - `pose`: the pose against calm water at the start of the step (`solver.surface.Pose`), or
       None. Needed when `FlowSettings.free_surface` is not `"none"`; not read with `"none"`.
     - `sea`: the sea of the step (`sea_step.SeaStep`), or None. Its water velocity is in the
-      onset (module docstring). Not with a gust. With a free surface, the caller gives `pose`
-      and `sea.plane` as the same plane; the step does not check it.
+      onset (module docstring). Not with a gust. A `pose` that is given with a sea is the
+      plane of the sea, `sea.plane`: the same `z0_m` and the same `down` values, else `step`
+      raises `ValueError` (the image at one plane and the decay depth of the sea from another
+      is a wrong step with no line).
     """
 
     nu: NDArray[np.float64]
@@ -991,6 +993,7 @@ def step(
     `settings.wake_core` are those of its key (`FlowState`), and with the image the pose too.
     With `settings.free_surface` not `"none"` and no `inputs.pose`, `ValueError` (a fault of the
     code, not of the input; the state does not change). A gust and a sea in `inputs`: also
+    `ValueError`. A pose and a sea whose plane is not that pose (`StepInput.sea`): also
     `ValueError`. `state` must come from `layout` (not checked), and the time is
     `steps_done * settings.dt_s`: a step with another `dt_s` than the steps before it gives a
     time that is not the time that went by. The time of the sea is `inputs.sea.frame.time_s`
@@ -1010,6 +1013,16 @@ def step(
             "step: the inputs have a gust and a sea (StepInput.gust and StepInput.sea); the case "
             "refuses them in one run (a fault of the code, not of the input)"
         )
+    if inputs.pose is not None and inputs.sea is not None:
+        plane = inputs.sea.plane
+        if inputs.pose.z0_m != plane.z0_m or not np.array_equal(inputs.pose.down, plane.down):
+            raise ValueError(
+                "step: the pose of the step (StepInput.pose) and the plane of the sea step "
+                "(SeaStep.plane) are not the same plane: "
+                f"z0_m {inputs.pose.z0_m!r} and {plane.z0_m!r}, down "
+                f"{np.asarray(inputs.pose.down).tolist()} and {np.asarray(plane.down).tolist()} "
+                "(a fault of the code, not of the input)"
+            )
     # The pose (free-surface design 5.1): read only with the image; with "none", no new code runs.
     pose = None
     if settings.free_surface != "none":
