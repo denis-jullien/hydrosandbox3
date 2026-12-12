@@ -8,6 +8,7 @@ slow tier; the tests that run the GPU engine have the marker `gpu`."""
 
 import copy
 import dataclasses
+import re
 from functools import cache
 
 import numpy as np
@@ -15,6 +16,8 @@ import pytest
 from oracle import stored
 
 import hydrosandbox as hs
+from hydrosandbox.solver.device.step import RESIDUAL_LINE
+from hydrosandbox.solver.surface import PRECONDITIONER_LINE
 
 pytestmark = pytest.mark.validation_slow
 
@@ -28,7 +31,12 @@ SEAS = {
     "sixteen": lambda: hs.Sea.of(
         hs.WindSea(0.2, 2.5, from_deg=30.0, frequencies=4, directions=4), seed=2),
 }
-LOOSE = ("preconditioner", "residual")   # the lines that R22 leaves out of the comparison
+LOOSE = (PRECONDITIONER_LINE.partition("{")[0], RESIDUAL_LINE.partition("{")[0])
+"""The lines that R22 leaves out of the comparison: a line whose text after the step number
+starts with the text of `PRECONDITIONER_LINE` or of `RESIDUAL_LINE` up to its first format
+field. Another line with the word "residual" (the line of the lift coupling) is compared."""
+STEP_NUMBER = re.compile(r"^steps? \d+(?: to \d+)?: ")
+"""The step number at the start of a line of the march (`"step n: "` or `"steps a to b: "`)."""
 
 
 @cache
@@ -71,7 +79,8 @@ def _warp_march(gpu, sea: str, surface: str, free_surface: str, steps: int) -> h
 
 
 def _same_lines(health: tuple[str, ...]) -> tuple[str, ...]:
-    return tuple(line for line in health if not any(word in line for word in LOOSE))
+    return tuple(line for line in health
+                 if not STEP_NUMBER.sub("", line, count=1).startswith(LOOSE))
 
 
 def _errors(reference: hs.Result, device: hs.Result) -> tuple[float, float]:
