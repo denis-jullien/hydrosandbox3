@@ -162,9 +162,11 @@ def launch_sea_step(sea: SeaArrays, dl: DeviceLayout, inputs: StepInputs,
     `_drag_kernels.strip_drag_sea` read `sea.strip`; `_wake_kernels.wake_shift_sea` reads
     `sea.corner` and `sea.lead`.
 
-    Why one launch (measured, `docs/validation/step_time.md` and the records of plan
-    2026-12-12-sea-engines): below some thousand points the time of a sum launch follows the
-    count of the rows, not of the points, so five launches cost about five times one.
+    Why one launch (measured in tasks 4 and 5b of plan 2026-12-12-sea-engines, 450 rows: one
+    sum launch takes 0.096 ms at 2000 points and 0.248 ms at 50 000 points): below some
+    thousand points the time of a sum launch follows the count of the rows, not of the points.
+    On the MiniPOC the five sum launches and the two add launches took 0.65 ms; this launch
+    takes 0.23 ms.
 
     The launch size comes from the shapes of the arrays (set at build); no launch argument
     reads a device value. The kernel reads the count of the rows and of the live wake rows."""
