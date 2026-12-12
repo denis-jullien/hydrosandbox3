@@ -6,6 +6,8 @@ not skip (decision 13)."""
 
 import copy
 import dataclasses
+import subprocess
+import sys
 from functools import cache
 
 import numpy as np
@@ -130,6 +132,11 @@ def test_the_row_limit_is_a_class_value_of_each_engine_and_the_refusal_names_the
         monkeypatch):
     # No Warp import: the limit of the Warp engine is a class value (`solver.sea_step.SEA_ROWS`).
     assert (ReferenceEngine.SEA_ROW_LIMIT, WarpEngine.SEA_ROW_LIMIT) == (None, 1024)
+    probe = subprocess.run(
+        [sys.executable, "-c", ("import sys, hydrosandbox.sim.engines as e; "
+                                "print(e.WarpEngine.SEA_ROW_LIMIT, 'warp' in sys.modules)")],
+        capture_output=True, text=True, check=True)
+    assert probe.stdout.split() == ["1024", "False"]
     sim = _sim("reference")
     monkeypatch.setattr(sim._engine, "SEA_ROW_LIMIT", 15)  # pyright: ignore[reportPrivateUsage]
     with pytest.raises(hs.InvalidDefinition,

@@ -411,8 +411,7 @@ class DragCheck:
         done.sort(key=lambda run: run[0])
         lines = []
         for first, last, event in done:
-            said = f"step {first}" if first == last else f"steps {first} to {last}"
-            lines.append(f"{said}: {self._text(event)}")
+            lines.append(f"{steps_text(first, last)}: {self._text(event)}")
         return tuple(lines)
 
 

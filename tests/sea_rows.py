@@ -26,12 +26,13 @@ def row_velocity(
     """The water velocity (P, 3) in body axes at the body points (P, 3) from the rows. A depth
     below 0 is read as 0."""
     points = np.asarray(points_body, dtype=np.float64)
-    depth_m = np.maximum(
+    # A depth below 0 is read as 0.
+    clipped_m = np.maximum(
         np.broadcast_to(np.asarray(depth_m, dtype=np.float64), (len(points),)), 0.0
     )
     psi_rad = _psi(table, points)
     # `decay` is a ratio (no unit): exp(-k h), k in rad/m, h in m.
-    decay = np.exp(-table[None, :, _DECAY] * depth_m[:, None])
+    decay = np.exp(-table[None, :, _DECAY] * clipped_m[:, None])
     return (decay * np.cos(psi_rad)) @ table[:, _COSINE] + (
         decay * np.sin(psi_rad)
     ) @ table[:, _SINE]

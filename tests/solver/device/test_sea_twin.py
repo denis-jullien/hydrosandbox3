@@ -43,7 +43,6 @@ from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
 from hydrosandbox.solver import wave_table
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND, band_error
-from hydrosandbox.solver.device.sea import SEA_ROWS
 from hydrosandbox.solver.device.step import DeviceEngine, DeviceMarchOutput, DeviceStepOutput
 from hydrosandbox.solver.drag_tables import strip_tables
 from hydrosandbox.solver.layout import Layout
@@ -51,7 +50,7 @@ from hydrosandbox.solver.lift_tables import strip_lift
 from hydrosandbox.solver.reference import waves
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import FlowSettings, FlowState, StepInput, StepOutput, step
-from hydrosandbox.solver.sea_step import SeaStep, fit_points, sea_steps, water_velocity
+from hydrosandbox.solver.sea_step import SEA_ROWS, SeaStep, fit_points, sea_steps, water_velocity
 from hydrosandbox.solver.surface import PRECONDITIONER_LINE, Pose, depth, pose_of
 
 from .cases import craft, rows_of

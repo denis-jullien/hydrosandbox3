@@ -1,8 +1,9 @@
 # tests/solver/device/test_sea.py
 """The rows of the sea on the device and the sum of the sea velocity at points (task 4 of plan
 2026-12-12-sea-engines; sea design 6.4 and 7). The host twin is `row_velocity` of
-`tests/sea_rows.py`; the oracle of K1 is the host function of the sea (`sea.frame.velocity_body`). Also the one launch
-of a step with a sea (task 5b): its bits are those of the sum at each of its five point sets."""
+`tests/sea_rows.py`; the oracle of K1 is the host function of the sea
+(`sea.frame.velocity_body`). Also the one launch of a step with a sea (task 5b): its bits are
+those of the sum at each of its five point sets."""
 
 from __future__ import annotations
 
@@ -25,13 +26,13 @@ from hydrosandbox.solver.device.geometry import (
     write_inputs,
 )
 from hydrosandbox.solver.device.sea import (
-    SEA_ROWS,
     SeaArrays,
     launch_sea_step,
     sea_arrays,
     write_rows,
 )
 from hydrosandbox.solver.device.wake import wake_buffer
+from hydrosandbox.solver.sea_step import SEA_ROWS
 from hydrosandbox.solver.surface import Pose
 
 from .cases import craft
