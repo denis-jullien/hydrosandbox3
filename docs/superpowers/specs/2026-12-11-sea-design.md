@@ -654,7 +654,7 @@ briefs, reports, reviews): `~/claude-scratch/2026-12-11/sea-host-sdd/`.
 | K4 | same seed, same digest; the digest of the default sea of two systems is pinned (`ddee1c389f2e01ca`; it was `2666bfd3bdfaf126` before the directions were reduced: amplitude, frequency and phase bit-equal, 25 of 450 directions moved by exactly 2 pi); write and read give the same digest |
 | K5 | 4 std of the height over 1 h at 5 places far apart: within 5 % of Hs (pre-study, 8 seeds: 0.973 to 1.014; with one frequency for several directions: 0.61 to 1.31) |
 | B0 | with no sea, 0 baseline keys changed: outside `src/hydrosandbox/sea/` the only source change is 7 lines of `src/hydrosandbox/__init__.py` (the exports); the stored-oracle pass (`test-all`) is green |
-| Tests | `tests/sea`: 158 tests, about 2 s. `pixi run test-all` on a60333c (the last code head, after the decisions of 2026-12-12): 3841 passed, 1 skipped, 24 xfailed, 0 failed, 560 s. Lint and typecheck clean on the same head. An earlier pass on f42a32e had 1 failure (a module-level dict of the new reader against the rule "no module holds an object that can change"), fixed in d241378. |
+| Tests | `pixi run test-all` on d235a51 (the last head before this text): **3975 passed, 0 failed**, 1 skipped, 24 xfailed, 582 s (`main` before: 3841 passed). Lint and typecheck clean on d235a51. The first whole pass (b609b07, before the second wave) had 3960 passed and 1 failed: the guard list of the fields of `hs.Solve` in `tests/sim/test_trim_case.py` had no entry for `sea_surface` (fixed in 6dfdfca, R38). The slow files of this plan in the pass: E1 5 passed, P1 8 passed; E1 after the `src` changes of the second wave: the five force and moment values equal to the last printed digit |
 | Documented examples | the SIMAR example of `puertosdelestado2026` Fig. 5 and the REDEXT example of `puertosdelestado2024` Fig. 5, typed back from the corpus outside the repository: 8 and 29 rows read |
 
 **What a user must know.**
@@ -728,10 +728,11 @@ test (the head passes).
 
 Built on the branch `sea-engines` (from `main` df3096f), by the plan
 `docs/superpowers/plans/2026-12-12-sea-engines.md`: 11 tasks, one added task (5b), one fix wave
-after the whole-branch review. `hs.Simulator.prescribed(hs.Prescribed(..., sea=, heading_deg=))`
-runs on the reference engine and on the Warp engine. With no sea nothing changes. The free
-flight in a sea, the host loads in a sea and the checks F1, F2, S1, S2 are plan C. Run records
-(ledger, briefs, reports, reviews): `~/claude-scratch/2026-12-12/sea-engines-sdd/`.
+after the whole-branch review, and a second fix wave for the small points (R39).
+`hs.Simulator.prescribed(hs.Prescribed(..., sea=, heading_deg=))` runs on the reference engine and
+on the Warp engine. With no sea nothing changes. The free flight in a sea, the host loads in a sea
+and the checks F1, F2, S1, S2 are plan C. Run records (ledger, briefs, reports, reviews):
+`~/claude-scratch/2026-12-12/sea-engines-sdd/`.
 
 **Checks.** MEASURED on this machine (RTX 5060 Ti), each band stated before the run.
 
@@ -740,7 +741,7 @@ flight in a sea, the host loads in a sea and the checks F1, F2, S1, S2 are plan 
 | K1 (device) | the kernel of the sum against the host function, frame 4 km and 1000 s away: 1.06e-6 (band 1e-5) |
 | K6 | the rows against the host function, other place and yaw: 2.76e-13 on the host (the test holds 1e-9; the design band is 1e-5) |
 | B0 | with no sea, 0 baseline keys changed: the baseline tests (`tests/baseline`, no file of them changed) pass in the whole pass on b609b07; the two no-sea guards (`none_graph` 2, `warp_flight` 6) pass on b609b07; by reading (whole-branch review), no new operation on a value on the path with no sea; the generated code of the four kernels with no sea differs from `main` in comment lines and unused parameters only (compared in tasks 5 and 5b) |
-| E1 (engine) | twin marches of `tests/solver/device/test_sea_twin.py`, Warp against the reference step: largest force error 6.32e-07 (the wave part, 12 steps, R35; 8.33e-07 with the 20 steps of before), moment 2.21e-06 of the scale (band 1e-4); wake rows 1.18e-07 (band 2e-5); with section tables and moving joint and flap angles: force 3.42e-07, moment 6.82e-07. |
+| E1 (engine) | twin marches of `tests/solver/device/test_sea_twin.py`, Warp against the reference step: largest force error 6.32e-07 (the wave part, 12 steps, R35; 8.33e-07 with the 20 steps of before), moment 2.21e-06 of the scale (band 1e-4); wake rows 1.18e-07 (band 2e-5); with section tables and moving joint and flap angles: force 3.42e-07, moment 6.82e-07. The twin with part B (lift mode "coupled", 2 passes; second wave), sea of 16 components, 10 steps: force 5.31e-07, moment 1.79e-06; "coupled" against "factors" in this case: 6.2e-3 (so part B acts) |
 | E1 (simulator) | `tests/validation/test_sea_engines.py` (slow tier), 200 steps with the image, force / moment error of the scale: regular sea, plane 1.91e-6 / 6.99e-6; 16 components, plane 2.50e-6 / 1.24e-5; regular, calm 3.06e-6 / 1.03e-5; 16 components, calm 2.56e-6 / 1.16e-5; 16 components, plane, wave part (40 steps) 2.58e-6 / 1.24e-5 (band 1e-4). The health lines are the same on the two engines |
 | P1 | `tests/validation/test_sea_bands.py` (slow tier), k_e 0.05, 0.1, 0.2, 0.3, the two engines: amplitude of the sea against the heave -0.05, -0.10, -0.22, -0.36 % (band 2 %); phase -0.903, -0.907, -0.911, -0.900 degrees (band 2 degrees); the two engines agree to 1e-5 degrees. Heave against `theodorsen_lift`: +0.04, +0.05, +0.55, +1.65 % (reported) |
 | P2 | `docs/validation/sea.md`. Lift amplitude against the measured points at the chord Froude number 3.66, the run with the defaults (`"plane"`, `"wave"`): -3.5, -7.7, -6.1, -7.3, -3.1 %. **Exit band of D2 (10 %): PASS.** `"plane"` with the image: +1.6, -3.1, -1.5, -3.0, +1.2 %. At the Froude number 1.22 (a record): defaults -9.3 to -17.1 %, image +2.1 to +8.3 % |
@@ -748,31 +749,38 @@ flight in a sea, the host loads in a sea and the checks F1, F2, S1, S2 are plan 
 | Tests | `pixi run test-all` on b609b07 (the last code head): 3960 passed, 1 failed, 1 skipped, 24 xfailed, 560 s (`main` before: 3841 passed). The failure: the guard list of the fields of `hs.Solve` in `tests/sim/test_trim_case.py` had no entry for `sea_surface`; fixed in 6dfdfca (one line of the test; that file then: 14 passed; no new whole pass). Lint and typecheck clean on b609b07. The slow files of this plan in that pass: E1 5 passed, P1 8 passed |
 
 **Step time.** MEASURED, MiniPOC, case S1 (wave part, lift factors, height 0.15 m), `engine.step`
-of the steps that do not run again, one run of 1000 steps for each case:
+of the steps that do not run again, three runs of 1000 steps for each case on the final source
+(9f8c83d); the range of the three runs:
 
 | Sea | Step (ms) | Device cost of the sea (ms) |
 |---|---|---|
-| no sea | 2.65 | |
-| 16 rows | 2.76 | 0.06 |
-| 450 rows | 2.98 | 0.23 |
-| 675 rows | 3.10 | 0.35 |
+| no sea | 2.66 to 2.67 | |
+| 16 rows | 2.76 to 2.78 | 0.06 |
+| 450 rows | 2.99 to 3.00 | 0.23 to 0.24 |
+| 675 rows | 3.08 to 3.11 | 0.31 to 0.34 |
 
-- Before task 5b (five sum launches and two add launches) the device cost was 0.65 ms (450 rows)
-  and 0.90 ms (675 rows). Task 5b made them one launch with no change of a bit (23 of 23 arrays).
-- Host, each step, 450 rows: the plane fit 0.33 ms (48 fit points) and the rows 0.06 ms.
-- ESTIMATE on the basis of the gate (`sim.advance` adds about 0.38 ms): 3.48 ms with 675 rows,
-  3.94 ms with the host fit in series. The gate is 4 ms. S1 is a check of plan C: measure it
-  there with three runs for each case.
+- The one run of each case before the second wave gave 2.65, 2.76, 2.98 and 3.10 ms: the spread of a
+  case is at most 0.03 ms.
+- Before task 5b (five sum launches and two add launches) the device cost was 0.65 ms (450 rows) and
+  0.90 ms (675 rows). Task 5b made them one launch with no change of a bit (23 of 23 arrays).
+- Host, each step, 450 rows: the plane fit 0.34 ms (48 fit points) and the rows 0.06 ms.
+- ESTIMATE on the basis of the gate (`sim.advance` adds about 0.38 ms): 3.46 to 3.49 ms with 675
+  rows, 3.93 to 3.96 ms with the host fit in series. The gate is 4 ms. S1 is a check of plan C
+  (`sim.advance` takes no sea today).
+- The first step with a sea on the Warp engine (MiniPOC, 450 rows, one run each): 12.7 ms with the
+  kernel cache of this machine, 0.51 s with an empty kernel cache. A later step: 2.9 ms.
 
 **What the build found.**
 
-- **The preconditioner is made again in a sea** (S2, plan C). With the body held and the wave
-  plane of a sea of 450 or 675 components (the plane moves through 0.31 m in 5 s), 31 or 54 of
-  1000 steps run again with a new preconditioner (77 to 102 ms each): the MEAN step is 5.8 or
-  7.6 ms. About the same count comes with no sea at the same poses (33 and 51). So the cause
-  is the rule of stage 5 "rebuild on a missed band" with a pose that moves, not the sea graph.
-- **The first step with a sea on the Warp engine compiles and captures the second graph** inside
-  the step (a pause, one time, not measured). A real-time caller of plan C must make it before.
+- **The preconditioner is made again in a sea** (S2, plan C). With the body held and the wave plane
+  of a sea of 450 or 675 components (the plane moves through 0.31 m in 5 s), 31 or 54 of 1000 steps
+  run again with a new preconditioner (77 to 102 ms each; the same 31 and 54 in each of three runs):
+  the MEAN step is 5.5 to 5.9 ms or 7.3 to 8.1 ms. About the same count comes with no sea at the
+  same poses (33 and 51). So the cause is the rule of stage 5 "rebuild on a missed band" with a pose
+  that moves, not the sea graph.
+- **The first step with a sea on the Warp engine captures the second graph** inside the step: a
+  pause one time, 12.7 ms with the kernel cache and 0.51 s with an empty one (above). A
+  real-time caller of plan C must make it before.
 - **P1, the phase.** The difference is -0.90 to -0.91 degrees at each k_e. It is `k_w c / 4` for
   this sea of 100 chords: the sea moves over the chord, a heave does not. With the reference at
   the 3/4 chord the difference is at most 0.011 degrees (a probe on the same runs; measured, no
@@ -868,7 +876,7 @@ B1 to B15, at the end of the plan.
   with 12 steps: 5.7 s; force 6.32e-07, moment 9.68e-07. Cost: a shorter twin (E1 has 40 steps
   through the simulator).
 - R36. The fix wave did each finding of the classes "before merge" and "cheap" of the whole-branch
-  review (7 and 16); 30 stay (below).
+  review (7 and 16); 30 stayed; the second wave took them (R39).
 - R37. `POINT_ABOVE_SEA` counts only the fit points of the lifting parts that are not a strut, by
   the rule of `solver/reference/cut.py` for its two foil lines. Designer. MEASURED before the rule
   (host, MiniPOC in level flight at 6 m/s, 10 s, Hs 0.1 and 0.2 m): 57 to 87 lines with `"plane"`,
@@ -878,45 +886,82 @@ B1 to B15, at the end of the plan.
   (`tests/sim/test_trim_case.py`) had no entry for `sea_surface`. One line of the test was
   added (6dfdfca); only that file ran again, not the whole pass. Cost if wrong: there is no
   whole pass with 0 failures on the last head; a merge runs the suite on its result.
-- With no R number: `SeaRecord` is not exported at the top level of `hs` (as `Fields` and
-  `PodLoads`); the record of P2 holds the signed worst error, set from the stored points by
-  the mode `--verdict` of the script (no march again); the E1 filter takes the step number
-  off a line before it compares; one assertion of a test of task 6 has another text for the
-  type check (the same value).
+- R39. Denis, after the first report: "maybe fix all small point?". A second fix wave did the small
+  findings that the first wave left and the small open points, in two parts: the changes of `src`
+  first (reviewed: 0 Critical, 0 Important), then the tests, the script and the pages (reviewed: 1
+  Important, fixed). Rule of the wave: no value changes. An item that needs a design choice, or that
+  is not a pure move, was not done (list below). Cost if wrong: a refactor on a branch that was
+  reviewed clean; the two reviews and the whole pass on the last head are the check.
+- R40. The record `docs/validation/sea.json` was made again by a real run of P2 (17 s) and P3 (708
+  s) on a committed script (2ae5e87), not by a one-time mode that changed the old text in place
+  (that mode was built, then deleted: no shim). Each value of the record is equal to the run of
+  before (0 differences; the reviewer walked each path of the file). Cost: 12 minutes of compute.
+- With no R number, first wave: `SeaRecord` is not exported at the top level of `hs` (as `Fields`
+  and `PodLoads`); the record of P2 holds the signed worst error (the mode `--verdict` of the script
+  sets it from the stored points); the E1 filter takes the step number off a line before it
+  compares; one assertion of a test of task 6 has another text for the type check (the same value).
+- With no R number, second wave:
+  - `SEA_ROWS = 1024` moved from `solver/device/sea.py` to the host module `solver/sea_step.py`, so
+    that the limit is a class value of each engine with no Warp import. The refusal of a sea above
+    the limit names `Solve.engine`.
+  - `Sea._wavenumber` is the one place of `k = w^2/g` (three sites; the digest pin holds).
+  - `step_runs` and `steps_text` (`solver/reference/march.py`) make the text "step a" / "steps a to
+    b" for four callers; `health_lines` takes the text helper only (its runs have their own rule).
+    Each line is byte-equal (20000 random cases, the baseline tests).
+  - `sea_steps` refuses fit weights with a sum that is not above 0 (the plane fit gave NaN).
+  - `SEA_HOST_LOADS` ends with "(these loads do not read the sea)", not with a word of the build.
+  - The test-only functions left `src`: `row_velocity`, `row_height` are in `tests/sea_rows.py`;
+    `launch_sea_points` and its two kernels are in `tests/solver/device/sea_points.py`. The kernel
+    locals of the row sum have their units in the name (bits equal on 20000 points and 450 rows).
+  - The P1 table of the validation page is bound to the computed values by a test, within half of
+    the last printed digit plus a margin (2e-7 in the ratio, 2e-5 in the percent, 1e-4 degrees;
+    designer: two printed values are 3e-8 from a rounding edge and the fp32 engine differs from the
+    reference by up to 8e-8).
+  - A record test pins the wave-table key of P2 to the full table of today, and one pins the
+    host-loads text: a change of the wave kernel or of that text makes them fail until P2 (17 s) or
+    P2 and P3 (12 minutes) run again. The failure message says so.
+- Not done in the second wave, with the reason:
+  - The order "checks of `nu` and the angles before the rows of the sea are written": the reference
+    step writes no rows (nothing to move); in the device step it is not a pure move (a step with a
+    `nu` that is not finite and a sea above the row limit would give a step fault in place of the
+    `ValueError` of the docstring). The rows that a fault step writes are read by no launch.
+  - Shape checks in `launch_sea_step`: each shape has one source at the build, so a check compares a
+    value with itself. The docstring names the source of each.
+  - The cite in the guide: its line cites `walree1999` section 5.2 for another claim (the wake moves
+    with the water). The cite of the start-up decay in the P1 test is now "Fig. 5.9a".
+  - `_sim` of the E1 file keeps `@cache`: a stored function calls it, a fixture cannot.
+  - The part B twin has a comment with the measured effect of part B (6.2e-3), not an assertion.
+  - The oracle functions of the rows do not work in blocks (no caller needs it); the refusals of
+    `start_pose` use `case.declared_at` (as the present code of that function).
+  - Two commit subjects hold a wrong number and stay (no amend): 77002e3 (the twin of 20 steps;
+    right in 5f1412b) and d235a51 ("guide test 6 passed"; the run gave 3 passed).
 
 **Not tested, stated.**
 
-- A twin with the lift tables of part B in a sea (the default lift mode is "factors"; by reading, no
-  coupling kernel makes an onset).
 - Which parts the strut mask of R37 takes out on a craft whose fit points are a subset of its
   strips, in a committed test (a probe on the MiniPOC: 18 fit points out, 30 in).
-- The order of the sea lines in the health (the counts are tested).
-- A sea with section tables through the simulator has one GPU test of 5 steps (added in the fix
-  wave); the wave part through the simulator has E1 only.
-- The step times are one run of 1000 steps for each case.
-- `launch_sea_points`, `sea_points`, `sea_points_2d`, `row_velocity` and `row_height` have no caller
-  outside the tests: they are the instrument of K1 and of the bit test of the one launch.
+- A sea with section tables through the simulator has one GPU test of 5 steps; the wave part through
+  the simulator has E1 only. Part B in a sea has the engine twin of 10 steps (second wave), no march
+  through the simulator.
+- The first step with a sea was timed one time for each state of the kernel cache.
 
 **Open, for Denis.**
 
-1. The preconditioner made again in a sea (mean step 5.8 to 7.6 ms with a moving plane): the gate of
+1. The preconditioner made again in a sea (mean step 5.5 to 8.1 ms with a moving plane): the gate of
    S1 and the rule of stage 5. A decision of plan C.
-2. The step time with 675 components against the gate of 4 ms (ESTIMATE 3.94 ms with the host fit in
-   series).
+2. The step time with 675 components against the gate of 4 ms (ESTIMATE 3.93 to 3.96 ms with the
+   host fit in series).
 3. The phase reference of P1: mid-chord (built, -0.9 degrees) or the 3/4 chord (0.011 degrees; no
    source).
 4. P2: the lift phase and the drag harmonic do not agree with the figure as read (no band). The
    image alone is nearer to the measured lift than the image with the wave part.
 5. The health list of a long march: `POINT_ABOVE_SEA` gives one line for each run of steps. Plan C,
    with F1.
-6. The first step with a sea captures the second graph inside the step.
+6. The first step with a sea captures the second graph inside the step (12.7 ms, or 0.51 s with an
+   empty kernel cache): a real-time caller of plan C must make it before.
 7. Heave against `theodorsen_lift`: +1.65 % at k_e 0.3 (printed, not asserted).
-8. The subject of commit 77002e3 has two wrong numbers for the twin of 20 steps; the right ones
-   (8.33e-07, 1.16e-06) are in the subject of 5f1412b.
-9. The cite "`walree1999` section 5.2" for "the start-up effects decay after one oscillation"
-   (`tests/validation/test_sea_bands.py`): the words are at Fig. 5.9a of the thesis
-   (corpus lines 4075 to 4100); the section number is that of `test_unsteady_bands.py` and was
-   not confirmed.
-10. The 30 small findings that the whole-branch review left:
-   `~/claude-scratch/2026-12-12/sea-engines-sdd/final-review.md`, section F.
-11. One real downloaded file of each kind (SIMAR, REDEXT, Copernicus): still open from section 13.
+8. The section number of `walree1999` in two cites was not confirmed (the corpus text has no section
+   numbers): "section 5.2" in `tests/validation/test_unsteady_bands.py` (on `main`, for the start-up
+   decay; the words are at Fig. 5.9a) and in the guide (for "the wake moves with the water", at
+   Table 5.6).
+9. One real downloaded file of each kind (SIMAR, REDEXT, Copernicus): still open from section 13.
