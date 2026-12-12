@@ -41,7 +41,7 @@ and `hs.write_params`).
   - `property down: str`
 - `class Body(mass_kg: float, cg_m: Vec3, gyradius_m: Vec3 | None = None, inertia_cg_kgm2: Mat3 | None = None, *, declared_at: str | None = None)`
 - `class Break(eta: float, before: str, after: str)`
-- `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, pose: Mapping[Quantity, float] | None = None, sea: None = None, declared_at: str | None = None)`
+- `class Captive(motion: Mapping[Quantity, float], angles: Mapping[Signal, float] | None = None, *, pose: Mapping[Quantity, float] | None = None, sea: object = None, declared_at: str | None = None)`
 - `class Command(values: Mapping[Control, float], made_by: Mapping[str, str])`
   - `def with_(self, control: Control, value: float) -> Command`
 - `class Control(name: str, unit: str | None = None)`
@@ -276,7 +276,7 @@ and `hs.write_params`).
   - `property fp32_difference: float | None`
   - `def document(self) -> dict[str, Any]`
   - `def captive(self, case: Captive | Mapping[Quantity, float]) -> Result`
-  - `def trim_problem(self, *, motion: Motion, ties: Mapping[Control, Control] | None = None, sea: None = None) -> TrimProblem`
+  - `def trim_problem(self, *, motion: Motion, ties: Mapping[Control, Control] | None = None, sea: object = None) -> TrimProblem`
   - `def linearize(self, trim: Trim) -> Jacobian`
   - `def linear_model(self, trim: Trim) -> LinearModel`
   - `def command(self, trim: Trim) -> Command`

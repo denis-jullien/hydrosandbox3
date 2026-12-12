@@ -254,7 +254,7 @@ class Captive:
         angles: Mapping[Signal, float] | None = None,
         *,
         pose: Mapping[Quantity, float] | None = None,
-        sea: None = None,
+        sea: object = None,
         declared_at: str | None = None,
     ) -> None:
         site = caller_site() if declared_at is None else declared_at

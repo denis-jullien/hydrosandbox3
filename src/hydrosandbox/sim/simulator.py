@@ -1064,7 +1064,7 @@ class Simulator:
         return self._result(case, run, lines, viscous, angles)
 
     def trim_problem(
-        self, *, motion: Motion, ties: Mapping[Control, Control] | None = None, sea: None = None
+        self, *, motion: Motion, ties: Mapping[Control, Control] | None = None, sea: object = None
     ) -> TrimProblem:
         """The trim problem of this simulator for `motion` (`hs.STRAIGHT`) with `ties` (a mapping
         `{a: b}` of commands of angles, or of the commands of speeds that drive a propeller with an
