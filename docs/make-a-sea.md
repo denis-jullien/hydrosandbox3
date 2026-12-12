@@ -196,8 +196,9 @@ A case with a sea needs the start height of the body origin: `hs.flight.height` 
 (positive up, from calm water). The water velocity of the sea decays with the depth
 (`walree1999` eq. 4.23 to 4.25; design 5.1). So the simulator refuses a case with a sea and no
 height. This is true for each `free_surface` value (design 6.3). With `free_surface="none"` the
-height sets the place of the craft in the sea. So the result has no line that says that the
-pose has no effect.
+height sets the place of the craft in the sea, so the height changes the loads: the water
+velocity of the sea at the foils decays with their depth. For this cause, a case with a sea has
+no line that says that the pose has no effect.
 
 At each step the engine adds the water velocity of the sea to the velocity of the water at the
 points of the lattice (`walree1999` section 4.3; design 5.2). The wake moves with the water
@@ -233,6 +234,10 @@ print(run.health)
 - `"calm"`: the free surface and the decay stay at the calm plane. This is the base method of
   `walree1999` section 4.5.
 
+With `free_surface="none"` there is no free surface in the model, but the plane of
+`sea_surface` still sets the depth of the decay of the water velocity of the sea (the wave
+plane with `"plane"`, the calm plane with `"calm"`).
+
 `sea_surface` is a flow setting. So a solve with `"calm"` has another flow id, and its kept
 results are made again. At the default it is not in the document of the
 solve.
@@ -264,11 +269,27 @@ The health of a result with a sea has these lines:
   time, not at each step (design 5.5).
 - One line that says that the strut drag at the waterline, the pods, the junctions and the
   propellers are those of calm water (see section 9).
-- One line for each run of steps where fit points are above the local sea height and below the
-  plane. The plane keeps these points in the water. In head seas, ventilation "occurs when the
-  wave amplitude equals or exceeds the foil submergence" (`walree1999` section 4.3; design 5.5).
-  The model has no ventilation (stage 8), so after this line the loads are outside the model.
-  The line counts the fit points only (designer: the cost of the check on the host).
+- With a free surface (`"image"` or `"wave"`) only: one line for each run of steps where fit
+  points are above the local sea height and below the plane. The plane keeps these points in
+  the water. In head seas, ventilation "occurs when the wave amplitude equals or exceeds the
+  foil submergence" (`walree1999` section 4.3; design 5.5). The model has no ventilation
+  (stage 8), so after this line the loads are outside the model. The line counts the fit points
+  only (designer: the cost of the check on the host), and the fit points of the struts are in
+  the count. This is the one line that reads the local sea height. It reads it at the fit
+  points only, and only for a point below the plane. With `free_surface="none"` the line is
+  not made (design 6.3: no health line of the surface), so with `"none"` no line says that a
+  foil is above the sea.
+
+The other lines of the free surface do not read the local sea height:
+
+- The three lines of the cut at the plane (a lifting foil cuts the surface; a strut cuts the
+  surface with no single end in the water; a foil is shallower than 0.25 chord) read the plane
+  of the step: the wave plane with `"plane"`, the calm plane with `"calm"`. So with `"calm"` "no line" means "below the calm
+  plane", not "in the water". With `"none"` there is no cut, and these lines are not made.
+- The lines of the strut drag at the waterline (`strut <name>: ...`, with a free surface and
+  section tables) are lines of the host. They read the pose against calm water, not the sea.
+- The line of the free wake nodes says "the calm-water plane". In a sea it means the plane of
+  the step.
 
 ### What a case with a sea refuses
 
@@ -300,12 +321,13 @@ The checks of a march in a sea are on the page `docs/validation/sea.md` (P1 to P
 - The two engines read a sea in a prescribed march only. `sim.advance` takes no sea: a
   free flight in a sea is the next step of the work.
 - In a march in a sea, the loads of the host (the strut drag at the waterline, the pods, the
-  junctions and the propellers) are those of calm water. A health line says so. The plan
-  `docs/superpowers/plans/2026-12-12-sea-engines.md` gives the limits of this step of the work.
+  junctions and the propellers) are those of calm water. A health line says so. Section 14
+  (results of plan B) of the design `docs/superpowers/specs/2026-12-11-sea-design.md` gives the
+  limits of this step of the work.
 - The Warp engine takes at most 1024 components of a sea (designer: the default sea of three
   systems has 675 components). The simulator refuses a larger sea before the first step. The
   reference engine has no limit.
 - On the Warp engine the first step with a sea compiles and captures a second graph. This is a
-  pause of some seconds, one time.
+  pause one time. Its duration is not measured.
 - A captive case and a trim take no sea (design 6.3).
 - The wave plane has the four limits of section 8 (design 5.3).

@@ -14,7 +14,8 @@ For each reduced encounter frequency `k_e` the speed is `U = w c / (2 k_e - k_w 
 foil `a w exp(-k_w 10 c)` equal to `0.005 U`. The step is `dt_s = c / (8 U)` (the solve of
 `rectangular` at this `U`); density 1025 kg/m^3, `te_fraction` 0.2, wake 75 chords, as
 `test_unsteady_bands._run`. Each run lasts 3 encounter periods; `harmonic` fits the last one
-(as `test_unsteady_bands.py`: the start-up effects decay after one oscillation).
+(as `test_unsteady_bands.py`; `walree1999` section 5.2: the start-up effects decay after one
+oscillation).
 
 Each helper gives the transfer of the lift for each metre of span (positive up, `-Fz` of the
 body) to the normal velocity of the body, in the real-part convention `Re(A e^{i w_e t})`:
@@ -61,6 +62,11 @@ OMEGA_RADS = math.sqrt(G_MS2 * WAVE_NUMBER)            # w, deep water
 DEPTH_M = 10.0 * CHORD_M                               # the foil 10 chords below calm water
 ORBITAL = 0.005                                        # orbital speed at the foil over U
 MIDCHORD = np.array([[-0.25 * CHORD_M, 0.0, 0.0]])     # the quarter chord is at the body origin
+# Measured (task 9): the phase of the sea run against the heave is -0.90 to -0.91 degrees at each
+# k_e, constant. It is `k_w c / 4` = 0.900 degrees: the sea phase changes by `k_w x` along the
+# chord, and the reference point of the sea velocity is the midchord, c/4 ahead of the 3/4-chord
+# point (a probe at the 3/4 chord gave -0.003 to +0.0004 degrees). This is a measured fact of
+# the reference point, not a fault and not a correction: it uses 45 % of the phase band.
 
 REDUCED = (0.05, 0.10, 0.20, 0.30)
 AMPLITUDE_BAND, PHASE_BAND_DEG = 0.02, 2.0
