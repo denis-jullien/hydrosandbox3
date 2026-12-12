@@ -45,8 +45,9 @@ gives it to the engine of the build (`_set_sea_moves_wake`, a private seam of th
 
 The script reads two private attributes of `hs.Simulator`: `sim._engine._settings` (the seam
 of P3, `_set_sea_moves_wake`) and `sim._build_health` (the build lines, which `_new_lines` takes
-out of the health of a run). A change of either breaks this script, not the simulator; the
-check of the seam (`_check_seam`) then fails.
+out of the health of a run). A change of either breaks this script, not the simulator. The
+check of the seam (`_check_seam`) fails for `_engine._settings`; a rename of `_build_health`
+stops the script in `_new_lines`.
 """
 
 from __future__ import annotations
@@ -421,11 +422,17 @@ def p3_wake(store: Path) -> dict[str, Any]:
 
 
 def _f(value: Any, digits: int = 4) -> str:
-    """`value` with `digits` significant digits, the zeros at the end kept (so each value of a
-    column has the same count of digits); None gives "-"."""
+    """A computed `value` with `digits` significant digits, the zeros at the end kept (so each
+    value of a column has the same count of digits); None gives "-"."""
     if value is None:
         return "-"
     return f"{value:#.{digits}g}"
+
+
+def _given(value: float) -> str:
+    """An input value (a `k_e` or a point read from the figure) with at most 4 significant
+    digits and no zero added at the end: the digits of the data file, no more."""
+    return f"{value:.4g}"
 
 
 def _pct(value: float) -> str:
@@ -495,15 +502,15 @@ def _p2_tables(p2: dict[str, Any]) -> list[str]:
         lift, drag, phase, health = [], [], [], []
         for r in rows:
             runs = r["runs"]
-            lift.append([_f(r["k_e"]), _f(r["measured_lift"]),
+            lift.append([_given(r["k_e"]), _given(r["measured_lift"]),
                          *(f"{_f(runs[k]['lift'])} ({_pct(runs[k]['lift_error'])})"
                            for k in P2_RUNS)])
-            drag.append([_f(r["k_e"]), _f(r["measured_drag"]),
+            drag.append([_given(r["k_e"]), _given(r["measured_drag"]),
                          *(f"{_f(runs[k]['drag'], 3)} ({_f(runs[k]['drag_2'], 3)})"
                            for k in P2_RUNS)])
-            phase.append([_f(r["k_e"]), _f(r["measured_phase_deg"]),
+            phase.append([_given(r["k_e"]), _given(r["measured_phase_deg"]),
                           *(f"{runs[k]['phase_deg']:.1f}" for k in P2_RUNS)])
-            health.append([_f(r["k_e"]), str(runs[P2_DEFAULT_RUN]["steps"]),
+            health.append([_given(r["k_e"]), str(runs[P2_DEFAULT_RUN]["steps"]),
                            *(f"{runs[k]['preconditioner_lines']} / "
                              f"{runs[k]['preconditioner_steps']} / {len(runs[k]['health'])}"
                              for k in P2_RUNS)])
@@ -587,27 +594,33 @@ def _p3_section(p3: dict[str, Any]) -> list[str]:
                "run of P3 reads a wave table."), ""]
 
 
-def _drag_ratios(record: dict[str, Any]) -> str:
+def _drag_ratios(record: dict[str, Any]) -> tuple[str, bool]:
     """The text of the ratio of the drag fit at 2 omega_e to the fit at omega_e over the runs of
-    P2: its two ends and the runs that give them. A run with a drag fit of 0 has no ratio (no
+    P2: its two ends and the runs that give them; and True when there is a ratio and the fit at
+    2 omega_e is the larger fit in each run. A run with a drag fit of 0 has no ratio (no
     division): the text counts it."""
     runs = [(run["drag_2"] / run["drag"], r["chord_froude"], r["k_e"], name)
             for r in record.get("p2", {}).get("points", []) for name, run in r["runs"].items()
             if run["drag"] != 0.0]
     zero = sum(run["drag"] == 0.0 for r in record.get("p2", {}).get("points", [])
                for run in r["runs"].values())
-    with_zero = f"; {zero} runs have a drag fit of 0 at omega_e: no value" if zero else ""
+    with_zero = (f"; {zero} {'run has' if zero == 1 else 'runs have'} a drag fit of 0 at "
+                 "omega_e: no value" if zero else "")
     if not runs:
-        return f"no value{with_zero}"
+        return f"no value{with_zero}", False
     low, high = min(runs), max(runs)
     above = sum(ratio > 1.0 for ratio, *_ in runs)
     return (f"the fit at 2 omega_e is {low[0]:.0f} (Fn_c {low[1]:g}, k_e {low[2]:g}, run "
             f"{low[3]}) to {high[0]:.0f} (Fn_c {high[1]:g}, k_e {high[2]:g}, run {high[3]}) "
             f"times the fit at omega_e; it is the larger fit in {above} of the {len(runs)} "
-            f"runs of P2{with_zero}")
+            f"{'run' if len(runs) == 1 else 'runs'} of P2{with_zero}"), above == len(runs)
 
 
 def _limits(record: dict[str, Any]) -> list[str]:
+    ratios, second_order = _drag_ratios(record)
+    claim = ("the X force of the lattice is mostly of the second order in the sea"
+             if second_order else "the X force of the lattice was fitted at omega_e and at "
+             "2 omega_e")
     return [
         "## Stated limits", "",
         "- At Fn_c 1.22 the steady wave part is below its stated range (the wave table and",
@@ -631,10 +644,9 @@ def _limits(record: dict[str, Any]) -> list[str]:
         "  information for the drag could be obtained from the experiments\"). The record",
         "  gives the two fits (at the encounter frequency and at two times it) with no claim.",
         "  The lattice has no viscous drag (no section tables).",
-        *_item("At zero mean incidence the X force of the lattice is mostly of the second order "
-               f"in the sea: measured in this record ({_drag_ratios(record)}), no source. The "
-               "`drag_error` of the record is against the fit at omega_e: a reported value, not "
-               "a miss."),
+        *_item(f"At zero mean incidence {claim}: measured in this record ({ratios}), no "
+               "source. The `drag_error` of the record is against the fit at omega_e: a "
+               "reported value, not a miss."),
         "- The phase: the thesis says of Fig. 5.33c \"No explanation is found for the large",
         "  deviation of the phase angle of the lift force for the higher Froude number case\"",
         "  (`walree1999` section 5.3): its own computation differs from the measured phase",
