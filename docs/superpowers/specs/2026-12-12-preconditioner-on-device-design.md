@@ -1,6 +1,7 @@
 # The preconditioner made again on the device
 
-Date: 2026-12-12. Status: design for the review of Denis. Not built on `main`.
+Date: 2026-12-12. Status: approved by Denis on 2026-12-13 (decisions D1 and D2 of section 7).
+The build is on the branch `precond-device`. Not on `main` yet.
 
 This design changes one rule of the Warp engine: how the preconditioner of the solve is made
 again in a march. It amends design 19.27 decision 5 and the stage 5 decision "rebuild on a
@@ -169,3 +170,11 @@ this design. The other choice, "each step under 4 ms", is not reached by any mea
 cut, with or without a sea (a take-off and a touch-down pass the surface in calm water too:
 the calm heave case goes from 131 ms to 6.9 ms). The cost is section 5: no stored value of
 today moves. The other choice is the sea graph only.
+
+**Answers of Denis (2026-12-13): "1 ok, 2 ok, 3 ok subagent".**
+
+- D1: the band is approved as proposed (median step under 4 ms; no step above 10 ms; never
+  more than 10 ms behind real time). The verdict stays with the check S2 of plan C.
+- D2: the rule is on each march with the cut, with or without a sea.
+- The build is subagent-driven, from the plan
+  `docs/superpowers/plans/2026-12-12-preconditioner-on-device.md`.

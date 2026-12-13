@@ -315,7 +315,7 @@ In `test_cut_twin.py`:
   10 for the calm heave); the times within 10 %. A difference is reported, not hidden.
 - [ ] **Step 3: The band.** If Denis approved decision D1 of the spec, the page gives the
   verdict for the gate case (the sea of 450 components, scale 1): median under 4 ms, no step
-  above 10 ms, lag at most 5 ms. If D1 is not answered, the page gives the numbers with no
+  above 10 ms, lag at most 10 ms (the band of spec section 7). If D1 is not answered, the page gives the numbers with no
   verdict and says that the band waits for the owner.
 - [ ] **Step 4: Guide.** In `docs/make-a-sea.md`, where the guide speaks of the time of a
   step with a sea, add two sentences with the measured numbers (a step near the surface; the
