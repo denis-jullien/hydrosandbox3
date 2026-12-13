@@ -1,8 +1,8 @@
 # The preconditioner made again on the device
 
 Date: 2026-12-12. Status: approved by Denis on 2026-12-13 (decisions D1 and D2 of section 7).
-The build is done on the branch `precond-device` (section 8: results). Not on `main` yet: a
-merge waits for the word of Denis.
+Built on the branch `precond-device` (section 8: results) and merged to `main` on 2026-12-13
+(Denis: "fix and merge").
 
 This design changes one rule of the Warp engine: how the preconditioner of the solve is made
 again in a march. It amends design 19.27 decision 5 and the stage 5 decision "rebuild on a
@@ -187,16 +187,22 @@ text: 26e8b93. Commits: 0777b9f (task 1, the kernel `invert_blocks`, 9 tests), 0
 d25eef6 (task 2, the rule in the step, the state, the tests of the rule; fix round 1), 26e8b93
 (task 3, the record of the step time), bb822f0, 250a506 and 31cde2e (task 4, this text), then
 the one fix wave of the final whole-branch review: 7904605 (code and one test), 9d5295c (script,
-page, guide), fc8ba06 (design text). Simulator design: section 19.43.
+page, guide), fc8ba06 (design text); then, on the word of Denis ("fix and merge", 2026-12-13),
+a second fix wave for eight parked minor findings: cc3be8d (tests, one script assertion) and
+5eb799c (design text). Simulator design: section 19.43.
 Run records: `~/claude-scratch/2026-12-12/precond-sdd/` (ledger `progress.md`, the briefs, the
 reports and the reviews).
 
-Whole pass, one time, on fc8ba06 (the final tree of the code and the tests; after it only this
-text changed): `pixi run test-all`: 3991 passed, 1 skipped, 24 xfailed, 0 failed in 328 s
-(measured). `pixi run test-reference` (the tier that compares the device runs with a live
-reference): 16 passed in 650 s (measured). `pixi run lint` and `pixi run typecheck`: clean. The
+Whole pass on fc8ba06 (the tree after the first fix wave): `pixi run test-all`: 3991 passed,
+1 skipped, 24 xfailed, 0 failed in 328 s (measured). After the second fix wave (tests, one
+script assertion and text; no file of `src`), `pixi run test-all` one more time on 5eb799c, the
+final tree of the code and the tests: 3992 passed, 1 skipped, 24 xfailed, 0 failed in 300 s,
+"reference results: 147 read" (measured). After it only this text changed. `pixi run test-reference` (the tier that compares the device runs with a live
+reference): 16 passed in 650 s (measured, on fc8ba06; not run again, since the second fix
+wave changed no file of `src`). `pixi run lint` and `pixi run typecheck`: clean. The
 final whole-branch review: 0 Critical, 2 Important (I1: ruling Q14 and open point 1; I2: a
-citation text, fixed), then one fix wave of 17 fixes, each confirmed by a scoped re-review.
+citation text, fixed), then one fix wave of 17 fixes, each confirmed by a scoped re-review. The second fix wave: 8 of
+8 fixes confirmed by its re-review.
 
 **What was built.** The kernel and its launch (`src/hydrosandbox/solver/device/_precond_kernels.py`,
 `precond.py`); the rule of section 3 in `src/hydrosandbox/solver/device/step.py` (two docstrings
