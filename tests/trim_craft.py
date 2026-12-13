@@ -17,6 +17,7 @@ from flight_craft import with_parts
 import hydrosandbox as hs
 from hydrosandbox.sim.engines import EngineStep, PendingStep
 from hydrosandbox.sim.trim import TrimProblem
+from hydrosandbox.sim.water import Water
 
 ROOT = Path(__file__).parents[1]
 SPEED_MS = 6.0
@@ -197,13 +198,14 @@ class Fault:
     def state_from_host(self, arrays: Any, record: Any) -> Any:
         return self._engine.state_from_host(arrays, record)
 
-    def start(self, state: Any, nu: Any, angles: Mapping[Any, float]) -> PendingStep:
+    def start(self, state: Any, nu: Any, angles: Mapping[Any, float], water: Water
+              ) -> PendingStep:
         self._count += 1
         if self._count == self._at:
             self._fault = PendingStep(
                 EngineStep(None, None, ("the engine had a fault: a test line",), None))
             return self._fault
-        return self._engine.start(state, nu, angles)  # type: ignore[no-any-return]
+        return self._engine.start(state, nu, angles, water)  # type: ignore[no-any-return]
 
     def finish(self, pending: PendingStep) -> EngineStep:
         if pending is self._fault:
@@ -212,8 +214,9 @@ class Fault:
             return made
         return self._engine.finish(pending)  # type: ignore[no-any-return]
 
-    def step(self, state: Any, nu: Any, angles: Mapping[Any, float]) -> EngineStep:
-        return self.finish(self.start(state, nu, angles))
+    def step(self, state: Any, nu: Any, angles: Mapping[Any, float], water: Water
+             ) -> EngineStep:
+        return self.finish(self.start(state, nu, angles, water))
 
 
 class Counting:
@@ -235,9 +238,10 @@ class Counting:
     def state_from_host(self, arrays: Any, record: Any) -> Any:
         return self._engine.state_from_host(arrays, record)
 
-    def step(self, state: Any, nu: Any, angles: Mapping[Any, float]) -> EngineStep:
+    def step(self, state: Any, nu: Any, angles: Mapping[Any, float], water: Water
+             ) -> EngineStep:
         self.steps += 1
-        return self._engine.step(state, nu, angles)  # type: ignore[no-any-return]
+        return self._engine.step(state, nu, angles, water)  # type: ignore[no-any-return]
 
 
 class Linear(NamedTuple):

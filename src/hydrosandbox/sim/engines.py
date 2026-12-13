@@ -1,14 +1,19 @@
 """The two engines of the simulator (design 19.27, decision 1). Internal: `hs.build` makes one.
 
-Each engine has the same two methods, `captive(nu, angles)` and `prescribed(nu, angles, gust,
-shift)`, and gives the same record, `EngineRun`: the host arrays from which `Simulator` makes a
-`Result`. So the code that makes a `Result` is the same for the two engines.
+Each engine has the same two methods, `captive(nu, angles, *, pose)` and `prescribed(nu, angles,
+gust, shift, *, poses, seas)`, and gives the same record, `EngineRun`: the host arrays from which
+`Simulator` makes a `Result`. So the code that makes a `Result` is the same for the two engines.
 
 Each engine also has the methods of the engine seam (design 19.32): `new_state()`,
-`step(state, nu, angles)` and `copy_state(state)`. A step gives `EngineStep`. The state is an
-object of the engine (a `FlowState` or a `DeviceState`); the caller does not look inside it.
-A step can also be made in two halves (lever H1 of design 2026-12-07-step-time):
-`start(state, nu, angles)` gives a `PendingStep`, and `finish(pending)` gives its `EngineStep`.
+`step(state, nu, angles, water)` and `copy_state(state)`. A step gives `EngineStep`. The state is
+an object of the engine (a `FlowState` or a `DeviceState`); the caller does not look inside it.
+`water` is the water of the step (`sim.water.Water`, design 19.45): `Calm(plane)`, a
+`GustStep` (a gust and the body origin in the water axes at the step) or a `SeaStep`. It has no
+default: "no plane" is `Calm(None)`. A value of another type gives `TypeError` before the engine
+writes or launches. The protocol `Engine` is the type of the seam: the nine methods that `sim`
+needs of an engine. A step can also be made in two halves (lever H1 of design
+2026-12-07-step-time): `start(state, nu, angles, water)` gives a `PendingStep`, and
+`finish(pending)` gives its `EngineStep`.
 `step` is `finish(start(...))`. Between the two halves the caller can do host work that does not
 use the flow output (`advance` does), while the GPU engine runs its graph. One step at a time is
 pending on an engine: `start` while a step is pending, and `finish` of a step that is not
@@ -20,10 +25,12 @@ pending, raise `RuntimeError`. While a step is pending, call no other method of 
 - `ReferenceEngine` (`"reference"`): the fp64 NumPy reference on the host, the test oracle:
   `simulator.captive_solve` and `reference.march.march`. Its methods also take the pose against
   calm water (`solver.surface.Pose`, free-surface design 5.1): `captive(..., pose=)`,
-  `prescribed(..., poses=)` (one for each step), `start(..., pose=)` and `step(..., pose=)`.
-  With `Solve.free_surface` not `"none"` the pose is needed (None raises `ValueError`, a fault
-  of the code); with `"none"` it is not read. With `"wave"` it has the wave part
-  (`reference.waves`, stage 5 plan task 10). The `WarpEngine` takes the same keywords and has
+  `prescribed(..., poses=, seas=)` (one for each step), and the plane of the water of a step in
+  `start` and `step`. Each is required (None: no plane). With `Solve.free_surface` not `"none"`
+  the pose is needed (None raises `ValueError`, a fault of the code); with `"none"` it is not
+  read. With a sea step the pose is the plane of the sea step, for each `free_surface` value.
+  With `"wave"` it has the wave part (`reference.waves`, stage 5 plan task 10). The
+  `WarpEngine` takes the same arguments and has
   the image and the cut at the plane too (`solver.device.surface`, stage 5 plan tasks 4 and 5);
   its steps give the strip fractions of the cut (`EngineStep.strip_wet`), and with `"wave"` the
   wave part (stage 5 plan task 11), with the start state of plan ruling P7 in `prescribed`.
@@ -47,7 +54,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -62,6 +69,7 @@ from hydrosandbox.sim.simulator import (
     STRAIGHT_WAKE_SPANS,
     captive_solve,
 )
+from hydrosandbox.sim.water import Water, solver_arguments
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripLift, StripStall, coupling_line
@@ -256,6 +264,38 @@ class EngineRun:
     lift_stall: StripStall | None = None
 
 
+class Engine(Protocol):
+    """The engine seam: what `sim` needs of a flow engine (design 19.45, change 6). The two
+    wrappers `ReferenceEngine` and `WarpEngine` have it. The flow state is `Any`: an opaque value
+    of its engine. A test fake of the seam can have only some of the methods (the type checker
+    does not check a fake that goes in by `dataclasses.replace`)."""
+
+    def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
+                pose: Pose | None) -> EngineRun: ...
+
+    def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
+                   gust: SineGust | None, shift: NDArray[np.float64] | None, *,
+                   poses: Sequence[Pose] | None, seas: Sequence[SeaStep] | None
+                   ) -> EngineRun: ...
+
+    def new_state(self) -> Any: ...
+
+    def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
+              water: Water) -> PendingStep: ...
+
+    def finish(self, pending: PendingStep) -> EngineStep: ...
+
+    def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
+             water: Water) -> EngineStep: ...
+
+    def copy_state(self, state: Any) -> Any: ...
+
+    def host_state(self, state: Any) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]: ...
+
+    def state_from_host(self, arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any]
+                        ) -> Any: ...
+
+
 class ReferenceEngine:
     """The fp64 NumPy reference: `captive_solve` for a captive case, `march` for a case in time,
     with the settings `settings` of the simulator. `span_m`: `largest_span_m` of `lay`. With
@@ -279,11 +319,11 @@ class ReferenceEngine:
         self._pending: PendingStep | None = None
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
-                pose: Pose | None = None) -> EngineRun:
+                pose: Pose | None) -> EngineRun:
         """The steady solve of the body velocities `nu` (6,) at `angles`
         (`simulator.captive_solve`, with the section tables and the lift tables of the
         settings, and the pose `pose` against calm water: needed with `free_surface` not
-        `"none"`, not read with `"none"`). A circulation that is not
+        `"none"`, not read with `"none"`; required, None for no plane). A circulation that is not
         a number gives the line `CAPTIVE_FAULT` (the loads are then not a number). With part B
         of the lift corrections, a residual above `COUPLING_BAND` gives `coupling_line`. A lifting
         part that is not a strut and cuts the plane gives `cut.FOIL_CUTS_SURFACE`, a strut in the
@@ -329,13 +369,14 @@ class ReferenceEngine:
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
                    gust: SineGust | None, shift: NDArray[np.float64] | None, *,
-                   poses: Sequence[Pose] | None = None,
-                   seas: Sequence[SeaStep] | None = None) -> EngineRun:
+                   poses: Sequence[Pose] | None,
+                   seas: Sequence[SeaStep] | None) -> EngineRun:
         """The march of the steps of `nu` (N, 6) and `angles` (N mappings), with the gust `gust`
         and the body origin `shift` (N, 3) in the water axes at each step (None with no gust),
         and the pose of the plane at the start of each step `poses` (N; needed with
-        `free_surface` not `"none"`), and the sea of each step `seas` (N, `MarchInput.seas`;
-        None: no sea). With no sea a pose is the pose against calm water, and with `"none"` it
+        `free_surface` not `"none"`; None: no plane), and the sea of each step `seas` (N,
+        `MarchInput.seas`; None: no sea). `poses` and `seas` are required. With no sea a pose is
+        the pose against calm water, and with `"none"` it
         is not read. With a sea a pose that is given must be the plane of its sea step
         (`SeaStep.plane`), for each `free_surface` value (also `"none"`; else `ValueError`).
 
@@ -395,18 +436,30 @@ class ReferenceEngine:
         return FlowState.start(self._layout)
 
     def start(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
-              *, pose: Pose | None = None, sea: SeaStep | None = None) -> PendingStep:
+              water: Water) -> PendingStep:
         """The first half of a march step of `state` at `nu` (6,) and `angles`
-        (`reference.step.step`, no gust), at the pose `pose` against calm water of the state at
-        the start of the step (needed with `free_surface` not `"none"`, not read with
-        `"none"`). With the sea step `sea` (a free flight in a sea, `advance`) the water
-        velocity of the sea is in the onset, and `pose` must be `sea.plane` or None
-        (`StepInput.sea`). On the host there is nothing to overlap: it makes the
+        (`reference.step.step`) in the water of the step `water` (`sim.water`, design 19.45):
+        - `Calm(plane)`: calm water, at the pose `plane` of the state at the start of the step
+          (needed with `free_surface` not `"none"`, not read with `"none"`).
+        - `GustStep(gust, shift_m, plane)`: also the gust at the body points moved by the body
+          origin `shift_m` (3,) in the water axes at this step (the expression of
+          `gust_velocity` of the march at that step).
+        - A `SeaStep` (a free flight in a sea, `advance`): the water velocity of the sea is in
+          the onset, and the pose is the plane of the sea step, for each `free_surface` value
+          (with `"none"` the step does not read it).
+        A value of another type gives `TypeError`, with no step pending and `state` as it was.
+        On the host there is nothing to overlap: it makes the
         whole step, and `finish` gives its result. A step that is done writes `state`; a step
         with a fault leaves it as it was. A step that is pending gives `RuntimeError`."""
         if self._pending is not None:
             raise _pending_error("ReferenceEngine")
-        out = step(self._layout, self._settings, state, StepInput(nu, angles, None, pose, sea))
+        gust, shift_m, pose, sea = solver_arguments(water)
+        inputs = StepInput(
+            nu, angles,
+            None if gust is None or shift_m is None
+            else lambda points, time_s: gust.velocity_ms(points + shift_m),
+            pose, sea)
+        out = step(self._layout, self._settings, state, inputs)
         if isinstance(out, StepFault):
             made = EngineStep(None, None, out.health, None)
         else:
@@ -434,11 +487,11 @@ class ReferenceEngine:
         return made
 
     def step(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
-             *, pose: Pose | None = None) -> EngineStep:
-        """One march step of `state` at `nu` (6,) and `angles` at the pose `pose`:
-        `finish(start(...))`. A step that is done writes `state`. A step with a fault leaves it
-        as it was and gives no wrench."""
-        return self.finish(self.start(state, nu, angles, pose=pose))
+             water: Water) -> EngineStep:
+        """One march step of `state` at `nu` (6,) and `angles` in the water `water` (as in
+        `start`): `finish(start(...))`. A step that is done writes `state`. A step with a fault
+        leaves it as it was and gives no wrench."""
+        return self.finish(self.start(state, nu, angles, water))
 
     def copy_state(self, state: FlowState) -> FlowState:
         """A copy of `state`. A later step of one state does not change the other
@@ -499,9 +552,10 @@ class WarpEngine:
         )
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
-                pose: Pose | None = None) -> EngineRun:
+                pose: Pose | None) -> EngineRun:
         """The steady solve on the device (`DeviceEngine.captive`) at the pose `pose` against
-        calm water (needed with a free surface, not read with `"none"`). The time is that of
+        calm water (needed with a free surface, not read with `"none"`; required, None for no
+        plane). The time is that of
         the whole call, with the reads of the output and of the fields."""
         start = time.perf_counter()
         out = self._engine.captive(nu, angles, pose=pose)
@@ -528,12 +582,13 @@ class WarpEngine:
 
     def prescribed(self, nu: NDArray[np.float64], angles: Sequence[Mapping[Signal, float]],
                    gust: SineGust | None, shift: NDArray[np.float64] | None, *,
-                   poses: Sequence[Pose] | None = None,
-                   seas: Sequence[SeaStep] | None = None) -> EngineRun:
+                   poses: Sequence[Pose] | None,
+                   seas: Sequence[SeaStep] | None) -> EngineRun:
         """The march on the device from a new state (`DeviceEngine.march`), with the pose of
-        the plane at the start of each step `poses` (N; needed with a free surface) and the sea
-        of each step `seas` (N; None: no sea; at most `SEA_ROW_LIMIT` components,
-        `DeviceEngine.start` gives `ValueError` above it). With no sea a pose is the pose
+        the plane at the start of each step `poses` (N; needed with a free surface; None: no
+        plane) and the sea of each step `seas` (N; None: no sea; at most `SEA_ROW_LIMIT`
+        components, `DeviceEngine.start` gives `ValueError` above it). `poses` and `seas` are
+        required. With no sea a pose is the pose
         against calm water, and with `"none"` it is not read. With a sea a pose that is given
         must be the plane of its sea step (`SeaStep.plane`), for each `free_surface` value
         (also `"none"`; else `ValueError`). Each step
@@ -584,19 +639,24 @@ class WarpEngine:
         """A flow state at rest on the device: no step done (`DeviceEngine.new_state`)."""
         return self._engine.new_state()
 
-    def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
-              pose: Pose | None = None, sea: SeaStep | None = None) -> PendingStep:
+    def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
+              water: Water) -> PendingStep:
         """The first half of a march step of `state` at `nu` (6,) and `angles`
-        (`DeviceEngine.start`, no gust) at the pose `pose` against calm water (as in
-        `captive`), with the sea step `sea` or None (a free flight in a sea, `advance`; the sea
-        graph, and `pose` must be `sea.plane` or None): check the values, write the inputs and
+        (`DeviceEngine.start`) in the water of the step `water`, as in
+        `ReferenceEngine.start`: `Calm(plane)` at the pose `plane` against calm water (as in
+        `captive`); a `GustStep` also gives its gust and its body origin `shift_m` to the
+        device; a `SeaStep` (a free flight in a sea, `advance`; the sea graph) gives its plane
+        as the pose, for each `free_surface` value. Check the values, write the inputs and
         launch the graph. It does not wait for the device. A value that is not finite makes no
-        launch: the result holds the fault. A step that is pending gives `RuntimeError`: the
+        launch: the result holds the fault. A value of `water` of another type gives
+        `TypeError` before a write or a launch. A step that is pending gives `RuntimeError`: the
         graph copies the pinned host inputs when it runs, so they must not change before
         `finish`."""
         if self._engine.pending is not None:
             raise _pending_error("WarpEngine")
-        return PendingStep(self._engine.start(state, nu, angles, pose=pose, sea=sea))
+        gust, shift_m, pose, sea = solver_arguments(water)
+        return PendingStep(self._engine.start(state, nu, angles, gust, shift_m, pose=pose,
+                                              sea=sea))
 
     def finish(self, pending: PendingStep) -> EngineStep:
         """The second half of the step `pending` of `start` (`DeviceEngine.finish`): wait for
@@ -614,12 +674,12 @@ class WarpEngine:
                           out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm,
                           out.lift_incidence, out.lift_stall, out.strip_wet)
 
-    def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
-             pose: Pose | None = None) -> EngineStep:
-        """One march step of `state` at `nu` (6,) and `angles`: `finish(start(...))`. A step
-        that is done writes `state`. A step with a fault leaves it as it was and gives no
-        wrench. `pose`: as in `start`."""
-        return self.finish(self.start(state, nu, angles, pose=pose))
+    def step(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float],
+             water: Water) -> EngineStep:
+        """One march step of `state` at `nu` (6,) and `angles` in the water `water` (as in
+        `start`): `finish(start(...))`. A step that is done writes `state`. A step with a fault
+        leaves it as it was and gives no wrench."""
+        return self.finish(self.start(state, nu, angles, water))
 
     def copy_state(self, state: Any) -> Any:
         """A copy of `state`. A later step of one state does not change the other
@@ -658,8 +718,9 @@ def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
     a large value and the line (`band_error` would give infinity for each of the two).
 
     With `solve.free_surface` not `"none"` the two sides solve the case with the image at the
-    pose `fp32_pose(lay, span_m)` (`device_captive` gets it as `pose=`); with `"wave"` also with
-    the wave part of `wave` (the setup of the device engine; `captive_solve` needs it)."""
+    pose `fp32_pose(lay, span_m)`; with `"wave"` also with the wave part of `wave` (the setup of
+    the device engine; `captive_solve` needs it). `device_captive` gets the pose as `pose=`,
+    None with `"none"`."""
     from hydrosandbox.solver.device import compare
 
     side = speed_ms * math.tan(TEST_ANGLE_RAD)
@@ -667,7 +728,7 @@ def fp32_test(lay: Layout, solve: Solve, span_m: float, speed_ms: float,
     pose = None if solve.free_surface == "none" else fp32_pose(lay, span_m)
     reference = captive_solve(lay, solve, nu, {}, span_m, tables=tables, lift=lift, pose=pose,
                               wave=wave)
-    run = device_captive(nu, {}) if pose is None else device_captive(nu, {}, pose=pose)
+    run = device_captive(nu, {}, pose=pose)
     device = np.asarray(run.gamma, dtype=np.float64)
     if not np.any(reference.gamma != 0.0):
         return float(np.max(np.abs(device), initial=0.0))

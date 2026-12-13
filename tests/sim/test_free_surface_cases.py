@@ -25,7 +25,8 @@ from trim_craft import TrimSetup, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
 from hydrosandbox.sim.simulator import POSE_NO_EFFECT
-from hydrosandbox.solver.surface import Pose, pose_from
+from hydrosandbox.sim.water import Water
+from hydrosandbox.solver.surface import pose_from
 
 HIGH_M, LOW_M = 0.35, 0.30
 """The two heights of the body origin above calm water of the trims (module docstring)."""
@@ -169,7 +170,8 @@ def test_a_pose_is_in_the_document_and_the_identity_of_a_case() -> None:
 
 
 class _Poses:
-    """The seam of an engine that keeps the pose of each `start` and passes the step on."""
+    """The seam of an engine that keeps the pose of each `start` (the plane of its water) and
+    passes the step on."""
 
     def __init__(self, engine: Any) -> None:
         self._engine, self.poses = engine, []
@@ -177,9 +179,9 @@ class _Poses:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._engine, name)
 
-    def start(self, state: Any, nu: Any, angles: Any, *, pose: Pose | None = None) -> Any:
-        self.poses.append(pose)
-        return self._engine.start(state, nu, angles, pose=pose)
+    def start(self, state: Any, nu: Any, angles: Any, water: Water) -> Any:
+        self.poses.append(water.plane)
+        return self._engine.start(state, nu, angles, water)
 
 
 def test_state_starts_at_the_trim_height(image: TrimSetup, trim_high: hs.Trim) -> None:

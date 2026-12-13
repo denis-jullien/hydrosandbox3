@@ -35,6 +35,7 @@ from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.sim.trim import WINDOW, TrimProblem, context_of, flow_state_of
+from hydrosandbox.sim.water import Calm
 
 pytestmark = pytest.mark.gpu
 
@@ -105,7 +106,8 @@ def _terms(craft: TrimSetup, solved: Solved) -> dict[str, np.ndarray]:
     wired = {s: v for s, v in trim.angles.items() if s in problem.wired}
     lattice, section = [], []
     for _ in range(WINDOW):
-        out = context.engine.step(state, trim.nu, wired)
+        out = context.engine.step(state, trim.nu, wired, Calm(None))
+        assert out.drag is not None  # the solve has section tables
         lattice.append(np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0))
         section.append(np.asarray(out.drag.part_wrench, dtype=np.float64).sum(axis=0))
     joints = {s: float(trim.angles.get(s, 0.0)) for s in lay.joint_signals}
@@ -390,7 +392,8 @@ def test_the_stall_line_is_in_the_health_of_a_trim(
     context = context_of(problem)
     state = context.engine.copy_state(flow_state_of(trim))
     wired = {s: v for s, v in trim.angles.items() if s in problem.wired}
-    out = context.engine.step(state, trim.nu, wired)
+    out = context.engine.step(state, trim.nu, wired, Calm(None))
+    assert out.drag is not None  # the solve has section tables
     again = [line for line in context.drag_lines(out.drag, trim.angles, out.lift_incidence, out.lift_stall)
              if "no stall" in line]
     assert [line.split(":")[0] for line in again] == [lines[0].split(":")[0]]

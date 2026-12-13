@@ -311,7 +311,7 @@ def test_residual_line_above_band():
     captive = captive_solve(lay, solve, nu, {}, largest_span_m(lay), tables=tables, lift=lift)
     print(f"\nhard case, captive: residual {captive.lift_residual:.4f}")
     assert captive.lift_residual > COUPLING_BAND
-    run = ReferenceEngine(lay, solve, settings, largest_span_m(lay)).captive(nu, {})
+    run = ReferenceEngine(lay, solve, settings, largest_span_m(lay)).captive(nu, {}, pose=None)
     assert run.health == (coupling_line(captive.lift_residual),)
 
 

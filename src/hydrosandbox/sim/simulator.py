@@ -1097,8 +1097,7 @@ class Simulator:
         )
         nu = self._nu(dict(case.motion), np.zeros(1))[0]
         pose, pose_lines = case_pose(self._solve, case, nu)
-        run = (self._engine.captive(nu, angles) if pose is None
-               else self._engine.captive(nu, angles, pose=pose))
+        run = self._engine.captive(nu, angles, pose=pose)
         viscous = self._viscous_loads(run, nu, angles, None if pose is None else (pose,))
         lines = (self._captive_lines(nu, angles) + pose_lines
                  + (viscous.lines if viscous else ()))
@@ -1377,8 +1376,7 @@ class Simulator:
         section tables (the trim takes those of its settled march: `_trim_drag_lines`), with no
         check of the angles (no travel check: design 19.32). It is an internal solve: no D3
         refusal (plan ruling P6)."""
-        run = (self._engine.captive(nu, angles) if pose is None
-               else self._engine.captive(nu, angles, pose=pose))
+        run = self._engine.captive(nu, angles, pose=pose)
         health = (
             run.health + self._captive_lines(nu, angles) + self._build_health
             + self._engine.health
@@ -1514,8 +1512,8 @@ class Simulator:
             run = self._engine.prescribed(nu, angles, None, None, poses=poses, seas=seas)
         else:
             poses = None if start is None else march_poses(case, nu, dt_s)
-            run = (self._engine.prescribed(nu, angles, case.gust, shift) if poses is None
-                   else self._engine.prescribed(nu, angles, case.gust, shift, poses=poses))
+            run = self._engine.prescribed(nu, angles, case.gust, shift, poses=poses,
+                                          seas=None)
         # The steps that the march made: a march that stops on a fault has fewer.
         done = len(run.time_s) if run.time_s is not None else steps
         sea_lines: tuple[str, ...] = ()

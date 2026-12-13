@@ -46,9 +46,10 @@ class _Spy:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._engine, name)
 
-    def prescribed(self, nu: Any, angles: Any, gust: Any, shift: Any, **kwargs: Any) -> Any:
-        self.calls.append({"nu": nu, "shift": shift, **kwargs})
-        return self._engine.prescribed(nu, angles, gust, shift, **kwargs)
+    def prescribed(self, nu: Any, angles: Any, gust: Any, shift: Any, *, poses: Any,
+                   seas: Any) -> Any:
+        self.calls.append({"nu": nu, "shift": shift, "poses": poses, "seas": seas})
+        return self._engine.prescribed(nu, angles, gust, shift, poses=poses, seas=seas)
 
 
 def _spied(boat: TrimSetup, monkeypatch: pytest.MonkeyPatch) -> _Spy:

@@ -35,6 +35,7 @@ from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.engines import EngineStep
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.trim import ROW_ORDER
+from hydrosandbox.sim.water import Water
 
 pytestmark = pytest.mark.gpu
 
@@ -425,8 +426,8 @@ class _Engine:
     def copy_state(self, state: Any) -> Any:
         return self._engine.copy_state(state)
 
-    def step(self, state: Any, nu: Any, angles: Any) -> EngineStep:
-        out: EngineStep = self._engine.step(state, nu, angles)
+    def step(self, state: Any, nu: Any, angles: Any, water: Water) -> EngineStep:
+        out: EngineStep = self._engine.step(state, nu, angles, water)
         assert out.drag is not None and out.part_wrench is not None
         if self._mode == "drop":
             return out._replace(drag=None)

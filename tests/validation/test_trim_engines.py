@@ -26,6 +26,7 @@ from trim_craft import solve as _solve
 import hydrosandbox as hs
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.sim.trim import TrimProblem, context_of, settle
+from hydrosandbox.sim.water import Calm
 
 # One worker of pytest-xdist (`--dist loadgroup`) for the module: the two tests share the module
 # fixtures (the GPU trim and the settled march of the reference, about 76 s).
@@ -87,7 +88,7 @@ def _wrench(problem: TrimProblem, state: object, nu: np.ndarray, angles: dict) -
     wired = {s: v for s, v in angles.items() if s in problem.wired}
     sums = []
     for _ in range(MARCH_STEPS):
-        out = engine.step(state, nu, wired)
+        out = engine.step(state, nu, wired, Calm(None))
         assert out.part_wrench is not None, out.health
         sums.append(np.asarray(out.part_wrench).sum(axis=0))
     return np.mean(sums[-MEAN_STEPS:], axis=0)

@@ -14,6 +14,7 @@ from trim_craft import solve as _solve
 import hydrosandbox as hs
 from hydrosandbox.sim import advance, body
 from hydrosandbox.sim.trim import ROW_ORDER, flow_state_of
+from hydrosandbox.sim.water import Calm
 
 pytestmark = pytest.mark.gpu
 
@@ -54,7 +55,7 @@ def _flow(state: hs.State) -> Any:
 def _wrench_of_a_step(craft: TrimSetup, flow: Any, trim: hs.Trim) -> bytes:
     """The bytes of the part wrenches of one step on a COPY of `flow` at the point of `trim`."""
     engine = _engine(craft)
-    step = engine.step(engine.copy_state(flow), trim.nu, dict(trim.angles))
+    step = engine.step(engine.copy_state(flow), trim.nu, dict(trim.angles), Calm(None))
     assert step.part_wrench is not None
     return bytes(step.part_wrench.tobytes())
 
@@ -170,7 +171,7 @@ def test_the_flow_state_of_a_state_is_a_copy_of_the_trim(
     engine = _engine(boat)
     for _ in range(10):
         step = engine.step(_flow(state), trim.nu + np.array([0.0, 0.0, 0.3, 0, 0, 0]),
-                           dict(trim.angles))
+                           dict(trim.angles), Calm(None))
         assert step.part_wrench is not None
     assert _wrench_of_a_step(boat, flow_state_of(trim), trim) == before
     # A second state of the same trim starts the same way.
@@ -298,7 +299,7 @@ def test_a_copy_flies_alone(boat: TrimSetup, boat_solved: Solved) -> None:
     engine = _engine(boat)
     kicked = trim.nu + np.array([0.0, 0.0, 0.2, 0, 0, 0])
     for _ in range(5):
-        engine.step(_flow(copy), kicked, dict(trim.angles))
+        engine.step(_flow(copy), kicked, dict(trim.angles), Calm(None))
     copy[hs.flight.heave] = 0.3
     assert state[hs.flight.heave] == trim.nu[2]
     assert _wrench_of_a_step(boat, _flow(state), trim) == _wrench_of_a_step(

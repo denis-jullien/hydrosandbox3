@@ -14,6 +14,7 @@ from built_crafts import typed_kitefoil, typed_minipoc, typed_tables
 
 import hydrosandbox as hs
 from hydrosandbox.sim.simulator import captive_solve, default_wake_length_m, largest_span_m
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.cut import (
     FOIL_CUTS_SURFACE,
@@ -446,7 +447,7 @@ def test_a_dry_flap_has_no_section_hinge_moment(minipoc_sim):
     angles = {signal: 0.05 for signal in lay.flap_signals}
     foil = lay.ring_part == lay.part_names.index("front_foil")
     high = float(lay.geometry().corners[foil, :, 2].max()) + 0.01
-    out = engine.step(engine.new_state(), NU, angles, pose=pose_of(high, 0.0, 0.0))
+    out = engine.step(engine.new_state(), NU, angles, Calm(pose_of(high, 0.0, 0.0)))
     assert out.drag is not None and out.strip_wet is not None
     flap_strips = lay.strip_flap >= 0
     assert np.all(out.strip_wet[flap_strips] == 0.0)
@@ -454,7 +455,7 @@ def test_a_dry_flap_has_no_section_hinge_moment(minipoc_sim):
     rest, _ = sim._trim_flap_section(out.drag, angles)  # pyright: ignore[reportPrivateUsage]
     assert dry is not None and rest is not None
     assert np.all(dry == 0.0) and np.all(rest != 0.0)
-    out = engine.step(engine.new_state(), NU, angles, pose=pose_of(-1.0, 0.0, 0.0))
+    out = engine.step(engine.new_state(), NU, angles, Calm(pose_of(-1.0, 0.0, 0.0)))
     assert out.drag is not None and out.strip_wet is not None
     assert np.all(out.strip_wet == 1.0)
     deep, _ = sim._trim_flap_section(out.drag, angles, out.strip_wet)  # pyright: ignore[reportPrivateUsage]

@@ -59,5 +59,5 @@ def solver_arguments(
             return None, None, water.plane, water
         case _:
             raise TypeError(
-                f"{water!r} is not a water of a step: give `Calm(pose)`, a `GustStep` "
-                "or a `SeaStep`")
+                f"a {type(water).__name__} is not a water of a step: give `Calm(pose)`, a "
+                "`GustStep` or a `SeaStep`")

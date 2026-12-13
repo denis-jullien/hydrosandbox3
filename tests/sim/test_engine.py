@@ -227,7 +227,7 @@ def test_the_test_solve_is_at_an_incidence_and_a_leeway_of_2_degrees(monkeypatch
         seen.append(("reference", np.array(nu), dict(angles)))
         return real(lay, config, nu, angles, span_m, **kwargs)
 
-    def device(nu, angles):
+    def device(nu, angles, *, pose):
         seen.append(("device", np.array(nu), dict(angles)))
         return _run_of(real(lay, config, nu, angles, span).gamma)
 
@@ -256,7 +256,7 @@ def test_a_test_solve_with_a_reference_of_zeros_gives_no_false_line(monkeypatch)
     monkeypatch.setattr(engines, "captive_solve", zeros)
 
     def test(gamma):
-        return engines.fp32_test(lay, config, span, 6.0, lambda nu, angles: _run_of(gamma))
+        return engines.fp32_test(lay, config, span, 6.0, lambda nu, angles, *, pose: _run_of(gamma))
 
     assert test(np.zeros(rings)) == 0.0
     assert test(np.full(rings, -3e-9)) == 3e-9

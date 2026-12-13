@@ -293,9 +293,9 @@ def test_a_speed_too_low_fails_with_its_data(boat: Any, monkeypatch: Any) -> Non
     calls = []
     real = engine.captive
 
-    def counted(nu: Any, angles: Any) -> Any:
+    def counted(nu: Any, angles: Any, *, pose: Any) -> Any:
         calls.append(1)
-        return real(nu, angles)
+        return real(nu, angles, pose=pose)
 
     monkeypatch.setattr(engine, "captive", counted)
     pins = {**_pins(vessel), hs.flight.speed: 0.5}

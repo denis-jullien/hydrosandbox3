@@ -60,6 +60,7 @@ from hydrosandbox.sim.simulator import (
     force_check_differences,
     largest_span_m,
 )
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.kernels import bound_core
 from hydrosandbox.solver.reference.loads import free_stream_force
@@ -1732,7 +1733,7 @@ def engine_values(group: str, name: str, engine: Engine) -> dict[str, Any]:
         angles = captive.angles(craft, sim.layout)
         if captive.past_servo:
             nu = np.array([float(captive.motion.get(q, 0.0)) for q in BODY_VELOCITIES])
-            result = sim._engine.captive(nu, angles)
+            result = sim._engine.captive(nu, angles, pose=None)
         else:
             result = sim.captive(hs.Captive(captive.motion, angles))
         if captive.band == "limit" and engine == "reference":
@@ -2379,7 +2380,8 @@ def _trim_terms(setup: Any, solved: Any) -> tuple[dict[str, Any], dict[str, Any]
     wired = {s: v for s, v in trim.angles.items() if s in problem.wired}
     lattice, section = [], []
     for _ in range(WINDOW):
-        out = context.engine.step(state, trim.nu, wired)
+        out = context.engine.step(state, trim.nu, wired, Calm(None))
+        assert out.drag is not None  # the solve has section tables
         lattice.append(np.asarray(out.part_wrench, dtype=np.float64)[:, 0])
         section.append(np.asarray(out.drag.part_wrench, dtype=np.float64)[:, 0])
     joints = {s: float(trim.angles.get(s, 0.0)) for s in lay.joint_signals}

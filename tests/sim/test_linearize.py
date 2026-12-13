@@ -36,6 +36,7 @@ from hydrosandbox.sim.trim import (
     settled_jacobian,
     with_terms,
 )
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.surface import pose_of
 
 pytestmark = pytest.mark.gpu
@@ -126,7 +127,7 @@ def test_a_lateral_column_agrees_with_a_long_march(
         nu[5] += sign * size
         state = engine.copy_state(flow_state_of(trim))
         sums = [
-            np.asarray(engine.step(state, nu, wired).part_wrench).sum(axis=0) for _ in range(400)
+            np.asarray(engine.step(state, nu, wired, Calm(None)).part_wrench).sum(axis=0) for _ in range(400)
         ]
         means.append(np.mean(sums[-20:], axis=0))
     long_march = (means[0] - means[1]) / (2.0 * size)

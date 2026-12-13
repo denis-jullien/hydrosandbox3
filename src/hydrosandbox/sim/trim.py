@@ -108,6 +108,7 @@ from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
 from hydrosandbox.sim.appendages import AppendageLoads, StrutLoads, appendage_loads, strut_loads
 from hydrosandbox.sim.propulsion import PropellerItem, propeller_loads
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.lift_tables import StripStall
 from hydrosandbox.solver.sea_step import SeaStep
 from hydrosandbox.solver.surface import Pose, pose_of
@@ -122,6 +123,7 @@ if TYPE_CHECKING:
     from hydrosandbox.mesh.mesh import Mesh
     from hydrosandbox.mesh.solve import Solve
     from hydrosandbox.sim.appendages import Appendages, WaterlineItem
+    from hydrosandbox.sim.engines import Engine
     from hydrosandbox.solver.drag_tables import StripDrag
     from hydrosandbox.solver.layout import Layout
     from hydrosandbox.store import Store
@@ -526,7 +528,8 @@ class TrimContext:
     - `made_by`: the ids of a trim of the simulator (`simulator.TRIM_IDS`): the
       layers of the craft that a trim reads (all but `actuation` and `sensors`, design
       6.7), the three ids of the solve, the engine, the platform and the code id.
-    - `engine`: the engine, with the seam of design 19.32 (`new_state`, `step`, `copy_state`).
+    - `engine`: the engine, with the seam of design 19.32 (`new_state`, `step`, `copy_state`);
+      its type is the protocol `engines.Engine` (design 19.45).
     - `check_angles(angles)`: refuses an angle that looks like degrees (`LooksLikeDegrees`, with
       the keys). It has no travel check. `TrimProblem.point` calls it, so a captive solve
       and a march step both pass it.
@@ -573,7 +576,7 @@ class TrimContext:
     dt_s: float
     wake_length_m: float
     made_by: Mapping[str, str]
-    engine: Any
+    engine: Engine
     captive: Callable[
         [NDArray[np.float64], Mapping[Signal, float], Pose | None],
         tuple[NDArray[np.float64], StripDrag | None, tuple[str, ...]],
@@ -1476,8 +1479,7 @@ def settle(
     sums: list[NDArray[np.float64]] = []
     lines: list[str] = []
     for count in range(1, limit + 1):
-        out = (context.engine.step(state, nu, wired) if pose is None
-               else context.engine.step(state, nu, wired, pose=pose))
+        out = context.engine.step(state, nu, wired, Calm(pose))
         lines.extend(out.health)
         total = None
         if out.part_wrench is not None:

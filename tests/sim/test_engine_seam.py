@@ -19,6 +19,7 @@ import pytest
 import hydrosandbox as hs
 from hydrosandbox.handles import Signal
 from hydrosandbox.sim.engines import EngineStep
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.validation.wings import rectangular
 
 SPEED_MS = 6.0
@@ -78,7 +79,7 @@ def _run(case: Case, steps: int, state: Any = None, surge: float = SPEED_MS,
     angles: Mapping[Signal, float] = {case.angle: ANGLE_RAD}
     out: list[bytes] = []
     for _ in range(steps):
-        step = engine.step(state, _nu(surge), angles)
+        step = engine.step(state, _nu(surge), angles, Calm(None))
         assert isinstance(step, EngineStep) and step.part_wrench is not None
         out.append(step.part_wrench.tobytes())
         if strips is not None:
@@ -142,7 +143,7 @@ def test_a_step_with_a_fault_gives_no_strip_forces(name: str, request: pytest.Fi
     case = _case(name)
     state, _ = _run(case, 3)
     bad = _engine(case).step(state, np.array([SPEED_MS, np.nan, 0.0, 0.0, 0.0, 0.0]),
-                             {case.angle: ANGLE_RAD})
+                             {case.angle: ANGLE_RAD}, Calm(None))
     assert bad.part_wrench is None and bad.strip_force_n is None
 
 
@@ -185,7 +186,7 @@ def test_a_step_that_is_not_finite_gives_no_wrench(name: str, request: pytest.Fi
     engine = _engine(case)
     state, _ = _run(case, 3)
     bad = engine.step(state, np.array([SPEED_MS, np.nan, 0.0, 0.0, 0.0, 0.0]),
-                      {case.angle: ANGLE_RAD})
+                      {case.angle: ANGLE_RAD}, Calm(None))
     assert bad.part_wrench is None
     assert bad.health[-1] == "fault, not a number in nu"
     _, after = _run(case, 1, state)

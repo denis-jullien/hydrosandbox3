@@ -27,6 +27,7 @@ from trim_craft import Counting, Solved, TrimSetup
 import hydrosandbox as hs
 from hydrosandbox.sim.kept import TRIM_KIND, trim_key
 from hydrosandbox.sim.trim import Trim, TrimProblem, context_of, flow_state_of, problem_of
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.store import Store
 from tests.baseline import adapter, record
 
@@ -229,7 +230,7 @@ def test_the_host_form_of_a_state_holds_every_part(engine: str) -> None:
              "warp": {"last_angles": [], "last_poses": False}}[engine]
     assert {name: kept[name] for name in flags} == flags and kept["steps_done"] == 0
     for _ in range(3):
-        run.step(state, nu, angles)
+        run.step(state, nu, angles, Calm(None))
     arrays, kept = run.host_state(state)
     json.loads(json.dumps(kept))                       # a plain record
     assert all(kept[name] for name in flags), kept     # each part is there after a step
@@ -241,7 +242,7 @@ def test_the_host_form_of_a_state_holds_every_part(engine: str) -> None:
     for name, array in arrays.items():
         assert (array.dtype, array.shape, array.tobytes()) == (
             again[name].dtype, again[name].shape, again[name].tobytes()), name
-    one, two = run.step(state, nu, angles), run.step(back, nu, angles)
+    one, two = run.step(state, nu, angles, Calm(None)), run.step(back, nu, angles, Calm(None))
     assert one.part_wrench is not None and two.part_wrench is not None
     assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
     assert one.strip_force_n is not None and two.strip_force_n is not None
@@ -292,7 +293,7 @@ def test_the_host_form_holds_each_item_of_the_state_classes(engine: str) -> None
     run = hs.build(vessel, hs.mesh(vessel, plan), plan)._engine  # pyright: ignore[reportPrivateUsage]
     state = run.new_state()
     for _ in range(3):
-        run.step(state, np.array([6.0, 0.0, 0.1, 0.0, 0.0, 0.0]), angles)
+        run.step(state, np.array([6.0, 0.0, 0.1, 0.0, 0.0, 0.0]), angles, Calm(None))
     arrays, kept = run.host_state(state)
     named: dict[str, str] = {
         **{f"moved_{item.name}": "moved" for item in dataclasses.fields(Geometry)},

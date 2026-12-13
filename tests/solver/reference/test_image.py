@@ -15,6 +15,7 @@ from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.project.document import from_document, identity, to_document
 from hydrosandbox.sim.engines import EngineRun, ReferenceEngine
 from hydrosandbox.sim.simulator import captive_solve, default_wake_length_m, largest_span_m
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.free_wake import node_velocity, wake_nodes
 from hydrosandbox.solver.reference.image import image_matrix, imaged
@@ -315,13 +316,13 @@ def test_none_gives_the_same_bits_with_and_without_a_pose():
     engine, _ = _minipoc_engine()
     pose = pose_of(0.1, math.radians(5.0), math.radians(3.0))
     nu = np.array([6.0, 0.1, 0.3, 0.01, 0.02, 0.0])
-    _same_run(engine.captive(nu, {}), engine.captive(nu, {}, pose=pose))
+    _same_run(engine.captive(nu, {}, pose=None), engine.captive(nu, {}, pose=pose))
     steps = np.tile(nu, (5, 1))
-    _same_run(engine.prescribed(steps, [{}] * 5, None, None),
-              engine.prescribed(steps, [{}] * 5, None, None, poses=[pose] * 5))
+    _same_run(engine.prescribed(steps, [{}] * 5, None, None, poses=None, seas=None),
+              engine.prescribed(steps, [{}] * 5, None, None, poses=[pose] * 5, seas=None))
     plain, posed = engine.new_state(), engine.new_state()
     for _ in range(5):
-        first, second = engine.step(plain, nu, {}), engine.step(posed, nu, {}, pose=pose)
+        first, second = engine.step(plain, nu, {}, Calm(None)), engine.step(posed, nu, {}, Calm(pose))
         assert first.part_wrench is not None and second.part_wrench is not None
         assert first.strip_force_n is not None and second.strip_force_n is not None
         assert np.array_equal(first.part_wrench, second.part_wrench)

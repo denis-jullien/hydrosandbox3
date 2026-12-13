@@ -21,6 +21,7 @@ import hydrosandbox as hs
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import FlapLoad
 from hydrosandbox.sim.trim import context_of, flow_state_of
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.hinge import flap_section_moments, flap_tables, hinge_notes
 from hydrosandbox.solver.layout import layout
 
@@ -59,7 +60,7 @@ def test_the_flap_load_is_the_section_moment_of_the_step(
     flow = engine.copy_state(flow_state_of(trim))
     out = _step(propelled, propelled_solved, FLAP_STEP_RAD)
     wired = {s: out[s] for s in (*lay.joint_signals, *lay.flap_signals)}
-    step = engine.step(flow, trim.nu, wired)
+    step = engine.step(flow, trim.nu, wired, Calm(None))
     tables = flap_tables(craft, lay, sim.solve)
     assert tables is not None and step.drag is not None
     angles = [out[signal] for signal in lay.flap_signals]
@@ -132,7 +133,7 @@ def test_the_lattice_value_is_in_the_flap_load(
     flow = engine.copy_state(flow_state_of(trim))
     out = _step(propelled, propelled_solved, FLAP_STEP_RAD)
     wired = {s: out[s] for s in (*lay.joint_signals, *lay.flap_signals)}
-    step = engine.step(flow, trim.nu, wired)
+    step = engine.step(flow, trim.nu, wired, Calm(None))
     assert step.flap_moment_nm is not None
     for index, signal in enumerate(lay.flap_signals):
         load = out.flap_load_of(craft.thing(signal.part, hs.Flap))
@@ -152,7 +153,7 @@ def test_no_section_tables_still_gives_the_lattice_value(
     flow = engine.copy_state(flow_state_of(trim))
     out = _step(boat, boat_solved, FLAP_STEP_RAD)
     wired = {s: out[s] for s in (*lay.joint_signals, *lay.flap_signals)}
-    step = engine.step(flow, trim.nu, wired)
+    step = engine.step(flow, trim.nu, wired, Calm(None))
     assert step.drag is None and step.flap_moment_nm is not None
     for index, signal in enumerate(lay.flap_signals):
         load = out.flap_load_of(craft.thing(signal.part, hs.Flap))
@@ -224,8 +225,8 @@ def test_the_two_engines_agree(gpu: object) -> None:
         angles[craft.thing("flap_stbd", hs.Flap).angle] = -0.03
         nu = np.array([6.0, 0.0, 6.0 * math.sin(math.radians(2.0)), 0.0, 0.0, 0.0])
         state = engine.new_state()
-        step = engine.step(state, nu, angles)
-        step = engine.step(state, nu, angles)
+        step = engine.step(state, nu, angles, Calm(None))
+        step = engine.step(state, nu, angles, Calm(None))
         assert step.drag is not None
         nm, _ = context.flap_section(step.drag, angles, step.strip_wet)
         assert nm is not None and step.flap_moment_nm is not None

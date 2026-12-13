@@ -12,6 +12,7 @@ from table_fixture import make_table
 
 import hydrosandbox as hs
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.drag_tables import StripDrag, read_strip_drag, strip_tables
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.drag import section_drag
@@ -267,9 +268,9 @@ def test_no_tables_no_drag_and_the_same_loads(boat):
     for simulator, has in ((plain, False), (sim, True)):
         engine = simulator._engine
         state = engine.new_state()
-        step = engine.step(state, nu[0], angles[0])
-        captive = engine.captive(nu[0], angles[0])
-        run = engine.prescribed(nu, angles, None, None)
+        step = engine.step(state, nu[0], angles[0], Calm(None))
+        captive = engine.captive(nu[0], angles[0], pose=None)
+        run = engine.prescribed(nu, angles, None, None, poses=None, seas=None)
         for drag in (step.drag, captive.drag, run.drag):
             assert (drag is not None) is has
         if has:

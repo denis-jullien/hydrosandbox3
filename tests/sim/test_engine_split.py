@@ -20,6 +20,7 @@ import hydrosandbox as hs
 import hydrosandbox.sim.advance as advance_module
 import hydrosandbox.solver.device.step as step_module
 from hydrosandbox.sim.engines import EngineStep
+from hydrosandbox.sim.water import Calm, Water
 
 SPEED_MS = 6.0
 ANGLE_RAD = 0.01
@@ -68,9 +69,9 @@ def test_split_step_gives_the_values_of_step(name: str, request: pytest.FixtureR
     one = engine.new_state()
     two = engine.copy_state(one)
     for _ in range(2):
-        whole = engine.step(one, _nu(), {rake: ANGLE_RAD})
+        whole = engine.step(one, _nu(), {rake: ANGLE_RAD}, Calm(None))
         angles = {rake: ANGLE_RAD}
-        pending = engine.start(two, _nu(), angles)
+        pending = engine.start(two, _nu(), angles, Calm(None))
         angles[rake] = 5 * ANGLE_RAD
         split = engine.finish(pending)
         assert whole.part_wrench is not None
@@ -82,9 +83,9 @@ def test_a_second_start_before_finish_raises(name: str, request: pytest.FixtureR
     engine, rake = _engine(name, request)
     owner = type(engine).__name__
     state = engine.new_state()
-    pending = engine.start(state, _nu(), {rake: ANGLE_RAD})
+    pending = engine.start(state, _nu(), {rake: ANGLE_RAD}, Calm(None))
     with pytest.raises(RuntimeError, match=rf"{owner}\.start: a step is pending"):
-        engine.start(engine.new_state(), _nu(), {rake: ANGLE_RAD})
+        engine.start(engine.new_state(), _nu(), {rake: ANGLE_RAD}, Calm(None))
     # The first step is still pending and gives its values.
     assert engine.finish(pending).part_wrench is not None
 
@@ -93,7 +94,7 @@ def test_a_second_start_before_finish_raises(name: str, request: pytest.FixtureR
 def test_finish_with_no_start_raises(name: str, request: pytest.FixtureRequest) -> None:
     engine, rake = _engine(name, request)
     owner = type(engine).__name__
-    pending = engine.start(engine.new_state(), _nu(), {rake: ANGLE_RAD})
+    pending = engine.start(engine.new_state(), _nu(), {rake: ANGLE_RAD}, Calm(None))
     engine.finish(pending)
     with pytest.raises(RuntimeError, match=rf"{owner}\.finish: .*not pending"):
         engine.finish(pending)
@@ -121,15 +122,15 @@ def test_a_step_that_is_not_finite_makes_no_launch_and_the_next_step_works(
     monkeypatch.setattr(wp, "capture_launch", counted_launch)
     monkeypatch.setattr(step_module, "write_inputs", counted_write)
     state = engine.new_state()
-    pending = engine.start(state, _nu(np.nan), angles)
+    pending = engine.start(state, _nu(np.nan), angles, Calm(None))
     assert calls == []
     bad = engine.finish(pending)
     assert bad.part_wrench is None and bad.strip_force_n is None
     assert bad.health[-1] == "fault, not a number in nu"
-    after = engine.finish(engine.start(state, _nu(), angles))
+    after = engine.finish(engine.start(state, _nu(), angles, Calm(None)))
     if name == "warp":
         assert calls == ["write", "launch"]
-    assert _bytes(after) == _bytes(engine.step(engine.new_state(), _nu(), angles))
+    assert _bytes(after) == _bytes(engine.step(engine.new_state(), _nu(), angles, Calm(None)))
 
 
 @pytest.mark.parametrize("name", ENGINES)
@@ -153,15 +154,15 @@ def test_an_angle_that_is_not_finite_makes_no_launch_and_the_next_step_works(
     monkeypatch.setattr(wp, "capture_launch", counted_launch)
     monkeypatch.setattr(step_module, "write_inputs", counted_write)
     state = engine.new_state()
-    bad = engine.finish(engine.start(state, _nu(), {rake: np.nan}))
+    bad = engine.finish(engine.start(state, _nu(), {rake: np.nan}, Calm(None)))
     assert calls == []
     assert bad.part_wrench is None and bad.strip_force_n is None
     assert bad.health[-1] == "fault, not a number in angles"
     angles = {rake: ANGLE_RAD}
-    after = engine.finish(engine.start(state, _nu(), angles))
+    after = engine.finish(engine.start(state, _nu(), angles, Calm(None)))
     if name == "warp":
         assert calls == ["write", "launch"]
-    assert _bytes(after) == _bytes(engine.step(engine.new_state(), _nu(), angles))
+    assert _bytes(after) == _bytes(engine.step(engine.new_state(), _nu(), angles, Calm(None)))
 
 
 class _Clocked:
@@ -171,10 +172,10 @@ class _Clocked:
     def __init__(self, engine: Any, clock: list[float], events: list[str]) -> None:
         self._engine, self._clock, self._events = engine, clock, events
 
-    def start(self, state: Any, nu: Any, angles: Any) -> Any:
+    def start(self, state: Any, nu: Any, angles: Any, water: Water) -> Any:
         self._clock[0] += 1.0
         self._events.append("start")
-        return self._engine.start(state, nu, angles)
+        return self._engine.start(state, nu, angles, water)
 
     def finish(self, pending: Any) -> EngineStep:
         self._clock[0] += 10.0
@@ -246,7 +247,7 @@ class _FaultedFlow:
     def __init__(self, events: list[str]) -> None:
         self._events = events
 
-    def start(self, state: Any, nu: Any, angles: Any) -> object:
+    def start(self, state: Any, nu: Any, angles: Any, water: Water) -> object:
         self._events.append("start")
         return object()
 
@@ -301,7 +302,7 @@ def test_the_device_engine_refuses_a_read_while_a_step_is_pending(
     engine, rake = _engine("warp", request)
     device = engine._engine  # pyright: ignore[reportPrivateUsage]
     state = engine.new_state()
-    engine.step(state, _nu(), {rake: ANGLE_RAD})
+    engine.step(state, _nu(), {rake: ANGLE_RAD}, Calm(None))
     calls = {
         "captive": lambda: device.captive(_nu(), {rake: ANGLE_RAD}),
         "copy_state": lambda: device.copy_state(state),
@@ -309,7 +310,7 @@ def test_the_device_engine_refuses_a_read_while_a_step_is_pending(
         "host_state": lambda: device.host_state(state),
         "fields": lambda: device.fields(state),
     }
-    pending = engine.start(engine.new_state(), _nu(), {rake: ANGLE_RAD})
+    pending = engine.start(engine.new_state(), _nu(), {rake: ANGLE_RAD}, Calm(None))
     try:
         with pytest.raises(RuntimeError, match=rf"DeviceEngine\.{method}: a step is pending"):
             calls[method]()

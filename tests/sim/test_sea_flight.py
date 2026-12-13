@@ -9,7 +9,7 @@ against a band: the tests check the plumbing of the sea step. The tests that run
 have the marker `gpu`: with no CUDA device they fail, they do not skip (decision 13)."""
 
 import dataclasses
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -27,8 +27,10 @@ import hydrosandbox as hs
 from hydrosandbox.case.result import SeaStepRecord
 from hydrosandbox.sim import advance as advance_module
 from hydrosandbox.sim.advance import StepTable
+from hydrosandbox.sim.engines import WarpEngine
 from hydrosandbox.sim.sea_report import above_counts, sea_record
 from hydrosandbox.sim.simulator import march_frames
+from hydrosandbox.sim.water import Calm, Water
 from hydrosandbox.solver.sea_step import SeaFit, SeaStep, sea_steps
 from hydrosandbox.solver.surface import Pose
 
@@ -82,12 +84,12 @@ def unbounded_trim(unbounded: TrimSetup) -> hs.Trim:
 
 
 class _Seas:
-    """The seam of an engine that keeps the pose and the sea of each `start` (`calls`, in
-    order) and the part wrenches of each `finish` (`wrenches`), and passes the step on."""
+    """The seam of an engine that keeps the water of each `start` (`calls`, in order) and the
+    part wrenches of each `finish` (`wrenches`), and passes the step on."""
 
     def __init__(self, engine: Any) -> None:
         self._engine = engine
-        self.calls: list[tuple[Pose | None, SeaStep | None]] = []
+        self.calls: list[Water] = []
         self.nus: list[np.ndarray] = []
         self.angles: list[dict[Any, float]] = []
         self.wrenches: list[np.ndarray] = []
@@ -95,15 +97,11 @@ class _Seas:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._engine, name)
 
-    def start(self, state: Any, nu: Any, angles: Any, *, pose: Pose | None = None,
-              sea: SeaStep | None = None) -> Any:
-        self.calls.append((pose, sea))
+    def start(self, state: Any, nu: Any, angles: Any, water: Water) -> Any:
+        self.calls.append(water)
         self.nus.append(np.array(nu, dtype=np.float64))
         self.angles.append(dict(angles))
-        if sea is None:
-            return (self._engine.start(state, nu, angles) if pose is None
-                    else self._engine.start(state, nu, angles, pose=pose))
-        return self._engine.start(state, nu, angles, pose=pose, sea=sea)
+        return self._engine.start(state, nu, angles, water)
 
     def finish(self, pending: Any) -> Any:
         out = self._engine.finish(pending)
@@ -170,14 +168,13 @@ def test_a_flight_in_a_sea_makes_the_frames_and_planes_of_the_march(
     _, spy, outs = _flight(boat, trim, SEA)
     assert all(out.stepped for out in outs)
     want = _march_seas(boat, trim, height, SEA, K)
-    for (pose, seen), step in zip(spy.calls, want, strict=True):
-        assert seen is not None
+    for seen, step in zip(spy.calls, want, strict=True):
+        assert isinstance(seen, SeaStep)
         assert np.array_equal(seen.frame.position_ned, step.frame.position_ned)
         assert np.array_equal(seen.frame.rotation, step.frame.rotation)
         assert seen.frame.time_s == step.frame.time_s
         assert seen.plane.z0_m == step.plane.z0_m
         assert np.array_equal(seen.plane.down, step.plane.down)
-        assert pose is (seen.plane if surface != "none" else None)
 
 
 def test_the_sea_record_of_a_step_is_the_record_of_the_march(
@@ -206,14 +203,14 @@ def test_the_buoyancy_of_a_flight_gets_the_plane_of_the_step(
     monkeypatch.setattr(StepTable, "wet_lofts", wet_lofts)
     _, engine, outs = _flight(image, image_trim, SEA, steps=1)
     assert outs[0].stepped and len(seen) == 1
-    ((pose, sea),) = engine.calls
-    assert sea is not None
-    assert seen[0] is pose is sea.plane                                    # image
+    (sea,) = engine.calls
+    assert isinstance(sea, SeaStep)
+    assert seen[0] is sea.plane                                            # image
     seen.clear()
     _, engine, outs = _flight(unbounded, unbounded_trim, SEA, steps=1)
     assert outs[0].stepped and len(seen) == 1
-    ((pose, sea),) = engine.calls
-    assert seen[0] is None and pose is None and sea is not None            # unbounded
+    (sea,) = engine.calls
+    assert seen[0] is None and isinstance(sea, SeaStep)                    # unbounded
 
 
 @pytest.mark.gpu
@@ -235,9 +232,9 @@ def test_the_terms_of_a_flight_get_the_plane_and_the_sea_of_the_step(
     monkeypatch.setattr(advance_module, "terms_of", terms_of)
     state, engine, outs = _flight(boat, trim, SEA, steps=1, held=())
     assert state._table.terms and outs[0].stepped  # pyright: ignore[reportPrivateUsage]
-    ((pose, sea),) = engine.calls
+    (sea,) = engine.calls
     (terms,) = seen
-    assert sea is not None and pose is sea.plane
+    assert isinstance(sea, SeaStep)
     assert terms["pose"] is sea.plane and terms["sea"] is sea
 
 
@@ -248,7 +245,7 @@ def test_a_step_names_the_fit_points_above_the_sea(
     # steps is made, and the counts are [0, 1, 1, 1, 0, 2].
     _, spy, outs = _flight(image, image_trim, SHORT)
     fit = _fit(image)
-    seas = [sea for _, sea in spy.calls if sea is not None]
+    seas = [sea for sea in spy.calls if isinstance(sea, SeaStep)]
     counts = above_counts(seas, fit.points, fit.foil)
     print(f"\ncounts of the fit points above the sea: {counts}")
     assert max(counts) > 0 and min(counts) == 0
@@ -288,7 +285,7 @@ def test_a_state_with_a_fault_makes_no_sea_step(unbounded: TrimSetup,
                                                 unbounded_trim: hs.Trim) -> None:
     # Review Focus 1. The fault as in `test_a_fault_holds_the_state_and_a_copy_flies_alone` of
     # `test_advance.py`: the seam `Fault` of `tests/trim_craft.py` gives a fault of the flow
-    # step at its first step (a calm call: `Fault.start` takes no pose and no sea).
+    # step at its first step (a calm call: the water is `Calm(None)`).
     sim = unbounded.sim
     state, command = sim.state(unbounded_trim), sim.command(unbounded_trim)
     context = state._context  # pyright: ignore[reportPrivateUsage]
@@ -329,8 +326,8 @@ def test_a_step_with_a_fault_keeps_the_record_of_its_sea_step(
     spy = _Broken(context.engine, kind)
     state._context = dataclasses.replace(context, engine=spy)  # pyright: ignore[reportPrivateUsage]
     out = sim.advance(state, command, sea=SEA)
-    ((_, sea),) = spy.calls
-    assert sea is not None
+    (sea,) = spy.calls
+    assert isinstance(sea, SeaStep)
     record = sea_record((sea,))
     assert out.stepped is False and state.faulted
     assert any(word in line for line in out.health)
@@ -367,7 +364,7 @@ def test_each_call_uses_the_sea_of_the_call(unbounded: TrimSetup,
     b = sim.advance(state, command)
     c = sim.advance(state, command, sea=STEEP)
     assert a.sea is not None and b.sea is None and c.sea is not None
-    assert [spy.calls[i][1] is None for i in range(3)] == [False, True, False]
+    assert [isinstance(spy.calls[i], Calm) for i in range(3)] == [False, True, False]
 
 
 # The Warp engine
@@ -379,7 +376,9 @@ def test_the_warp_engine_in_a_flight_is_the_engine_of_the_march(
     # 20 held steps of `sim.advance(state, command, sea=SEA)` against the march of the device
     # engine from a copy of the same flow state, with the frames and planes of the flight (the
     # model: part (b) of `spike/m2_frame.py`). The boat has `free_surface` "none": the flight
-    # gives the engine no pose, so the march gets none.
+    # gives the engine the sea step, the wrapper gives its plane as the pose, and the march here
+    # gets no pose. The equal bits prove that this is the same on the device (design 19.45,
+    # change 7).
     trim = boat_solved.trim
     sim = boat.sim
     state = sim.state(trim, held=HELD)
@@ -389,11 +388,10 @@ def test_the_warp_engine_in_a_flight_is_the_engine_of_the_march(
     command = sim.command(trim)
     outs = [sim.advance(state, command, sea=SEA) for _ in range(20)]
     assert all(out.stepped for out in outs)
-    assert all(pose is None for pose, _ in spy.calls)
-    seas = [sea for _, sea in spy.calls if sea is not None]
-    device = engine._engine  # pyright: ignore[reportPrivateUsage]
+    assert all(isinstance(water, SeaStep) for water in spy.calls)
+    device = cast(WarpEngine, engine)._engine  # pyright: ignore[reportPrivateUsage]
     march = device.march(np.array(spy.nus), spy.angles, state=device.copy_state(flow),
-                         poses=None, seas=seas)
+                         poses=None, seas=[sea for sea in spy.calls if isinstance(sea, SeaStep)])
     flight_part_wrenches = np.array(spy.wrenches)
     march_part_wrenches = np.asarray(march.part_wrench)
     assert flight_part_wrenches.shape == march_part_wrenches.shape

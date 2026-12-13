@@ -26,6 +26,7 @@ from hydrosandbox.sim import advance, body, statics
 from hydrosandbox.sim.actuators import actuator_step
 from hydrosandbox.sim.simulator import STATE_IDS
 from hydrosandbox.sim.trim import ROW_ORDER, flow_state_of
+from hydrosandbox.sim.water import Calm
 
 pytestmark = pytest.mark.gpu
 
@@ -92,7 +93,7 @@ def _flow(state: hs.State) -> Any:
 def _flow_bytes(craft: TrimSetup, state: hs.State, trim: hs.Trim) -> bytes:
     """The bytes of the part wrenches of one step on a COPY of the flow state of `state`."""
     engine = _engine(craft)
-    step = engine.step(engine.copy_state(_flow(state)), trim.nu, dict(trim.angles))
+    step = engine.step(engine.copy_state(_flow(state)), trim.nu, dict(trim.angles), Calm(None))
     assert step.part_wrench is not None
     return bytes(step.part_wrench.tobytes())
 
@@ -369,7 +370,8 @@ def test_all_six_held_is_a_prescribed_march(boat: TrimSetup, boat_solved: Solved
         replay = actuator_step(vessel, command, angles, speeds, dt)
         same_angles = dict(replay.angles) == angles
         angles, speeds = dict(replay.angles), dict(replay.speeds)
-        step = engine.step(reference, trim.nu, {s: v for s, v in angles.items() if s in wired})
+        step = engine.step(reference, trim.nu, {s: v for s, v in angles.items() if s in wired},
+                           Calm(None))
         assert step.part_wrench is not None
         got = np.array([out.loads.of(part).wrench_body
                         for part in vessel.lifting_parts()])

@@ -14,6 +14,7 @@ from hydrosandbox.definition.craft import walk
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import actuator_step
 from hydrosandbox.sim.trim import terms_of
+from hydrosandbox.sim.water import Calm
 
 MASS_KG = 1.5
 ARM_M = 0.3
@@ -159,7 +160,7 @@ def scheme_d(
     guess = nu + dt * s._accel
     for _ in range(passes):
         trial = engine.copy_state(s._flow)
-        step = engine.step(trial, guess, wired)
+        step = engine.step(trial, guess, wired, Calm(None))
         assert step.part_wrench is not None, step.health
         flow = step.part_wrench.sum(axis=0)
         if step.drag is not None:
@@ -168,7 +169,7 @@ def scheme_d(
         force = flow + still - body.rotating_axes_term(mass @ guess + relative, guess)
         accel = np.linalg.solve(mass, force - change)
         guess = guess + relax * (nu + dt * accel - guess)
-    step = engine.step(s._flow, guess, wired)
+    step = engine.step(s._flow, guess, wired, Calm(None))
     assert step.part_wrench is not None, step.health
     accel = (guess - nu) / dt
     s._nu = guess

@@ -66,6 +66,7 @@ from hydrosandbox.sim.simulator import (
     captive_solve,
     largest_span_m,
 )
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.arrays import device_layout, vec3s
 from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
@@ -405,13 +406,13 @@ def test_a_dry_flap_has_no_section_hinge_moment_on_warp(gpu):
     foil = lay.ring_part == lay.part_names.index("front_foil")
     high = float(lay.geometry().corners[foil, :, 2].max()) + 0.01
     nu = np.array([SPEED_MS, 0.3, 0.0, 0.0, 0.0, 0.0])
-    out = engine.step(engine.new_state(), nu, angles, pose=pose_of(high, 0.0, 0.0))
+    out = engine.step(engine.new_state(), nu, angles, Calm(pose_of(high, 0.0, 0.0)))
     assert out.drag is not None and out.strip_wet is not None
     flap_strips = lay.strip_flap >= 0
     assert np.all(out.strip_wet[flap_strips] == 0.0)
     dry, _ = sim._trim_flap_section(out.drag, angles, out.strip_wet)  # pyright: ignore[reportPrivateUsage]
     assert dry is not None and np.all(dry == 0.0)
-    out = engine.step(engine.new_state(), nu, angles, pose=pose_of(-1.0, 0.0, 0.0))
+    out = engine.step(engine.new_state(), nu, angles, Calm(pose_of(-1.0, 0.0, 0.0)))
     assert out.strip_wet is not None and np.all(out.strip_wet == 1.0)
 
 

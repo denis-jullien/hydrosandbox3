@@ -39,7 +39,8 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
    operations of each value is that of one step. With `Solve.free_surface` not `"none"` the
    flow step runs at the pose of the state at the start of the step (`pose_from` of the position
    and the attitude before the update; free-surface design 5.1), as the weight and the buoyancy
-   do. The terms of design 19.36 ("Where the
+   do: the water of the step is `Calm(pose)` (`sim.water`, design 19.45; `Calm(None)` with
+   `"none"`). The terms of design 19.36 ("Where the
    terms enter"): the section drag of the engine step (with the section tables), and the
    junction, pod and propeller terms of `trim.terms_of` at `nu_n`, the joint and flap angles and the
    propeller speeds of the step (the one path of the trim and `linearize`; with a free surface
@@ -76,12 +77,13 @@ sea step) and before the `start` of item 4; nothing is written to the state befo
   step of a march. `sea_step.sea_steps` fits the plane of `Solve.sea_surface` at the fit points
   of the build (`Simulator._sea_fit`). This host work is before `start` and is not in
   `flow_step_s`.
-- The engine gets the sea step (the water velocity of the sea in the onset). With a free
-  surface the pose of the flow step is the plane of the sea step, and the host loads of items 3
+- The engine gets the sea step as the water of the step (the water velocity of the sea in the
+  onset). Its wrapper gives the plane of the sea step as the pose of the flow step, for each
+  `free_surface` value (design 19.45, change 7). With a free surface the host loads of items 3
   and 4 use the same plane object (ruling C1): the buoyancy is the loft volume below the plane,
   along gravity (sea design 5.6), and the strut drag at the waterline is at that plane. With
-  `"none"` the flow step has no pose (the engine reads the plane for the decay depth only) and
-  the buoyancy is that of the whole loft volume. The terms of item 4 get the sea step: the
+  `"none"` the solver reads the plane for the decay depth only, and the buoyancy is that of the
+  whole loft volume. The terms of item 4 get the sea step: the
   junction, pod, strut and propeller terms add the water velocity of the sea at their points.
 - In the host work between `start` and `finish`: the record `Outputs.sea` of the step
   (`SeaStepRecord` from `sea_report.sea_record`, the function of `Result.sea` of a march), and
@@ -145,6 +147,7 @@ from hydrosandbox.sim.trim import (
     problem_of,
     terms_of,
 )
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.sea_step import SeaFit, SeaStep, sea_steps
 from hydrosandbox.solver.surface import Pose, pose_from
 from hydrosandbox.wrench import ORIGIN, Wrench
@@ -1018,8 +1021,7 @@ def measure_inertia(state: State) -> None:
             flow = engine.copy_state(state._flow)
             made: list[NDArray[np.float64]] = []
             for count in (1, 2):
-                out = (engine.step(flow, nu, angles) if pose is None
-                       else engine.step(flow, nu, angles, pose=pose))
+                out = engine.step(flow, nu, angles, Calm(pose))
                 if out.part_wrench is None:
                     raise TrimFailed(
                         f"measure_inertia: flow step {count} of the {sign:+.0f} step of {column} "
@@ -1244,8 +1246,7 @@ def advance(
     if sea is None:
         began = time.perf_counter()
         pose = state._pose()  # the pose before the update (free-surface design 5.1)
-        pending = (engine.start(state._flow, state._nu, wired) if pose is None
-                   else engine.start(state._flow, state._nu, wired, pose=pose))
+        pending = engine.start(state._flow, state._nu, wired, Calm(pose))
     else:
         # One sea step (module docstring, "A step in a sea"): the frame at the start of the
         # step and the time `n dt`, as `march_frames` of a march. The fit is host work before
@@ -1255,11 +1256,13 @@ def advance(
                              "the code, not of the input)")
         frame = SeaFrame(state._position.copy(), body.rotation(state._attitude), state._time_s)
         sea_step = sea_steps(sea, (frame,), fit.points, fit.weights, fit.surface)[0]
-        # Ruling C1: the plane of the sea step is the pose of the flow step and of the host
-        # loads; with "none" no plane (the engine reads the plane of `sea_step` for the decay).
+        # Ruling C1: the plane of the sea step is the pose of the host loads; with "none" no
+        # plane. The engine gets the sea step itself: its wrapper gives the plane as the pose
+        # for each `free_surface` value (design 19.45, change 7; with "none" the solver reads
+        # the plane only for the decay of the sea).
         pose = sea_step.plane if table.surface else None
         began = time.perf_counter()
-        pending = engine.start(state._flow, state._nu, wired, pose=pose, sea=sea_step)
+        pending = engine.start(state._flow, state._nu, wired, sea_step)
     flow_s = time.perf_counter() - began
     sea_out: SeaStepRecord | None = None
     sea_line: str | None = None

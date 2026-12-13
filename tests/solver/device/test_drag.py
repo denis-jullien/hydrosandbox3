@@ -26,6 +26,7 @@ import hydrosandbox as hs
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.sim.engines import WarpEngine, gust_velocity
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, captive_solve, largest_span_m
+from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.captive import CAPTIVE_VALUES
 from hydrosandbox.solver.device.step import (
@@ -393,11 +394,12 @@ def test_the_warp_engine_gives_the_section_drag(gpu):
     reference = hs.build(vessel, mesh, dataclasses.replace(config, engine="reference"))._engine
     assert isinstance(warp, WarpEngine)
     nu = nu_at_incidence()
-    check_close(warp.captive(nu, {}).drag, reference.captive(nu, {}).drag)
+    check_close(warp.captive(nu, {}, pose=None).drag, reference.captive(nu, {}, pose=None).drag)
     steps = np.tile(nu, (5, 1))
-    check_close(warp.prescribed(steps, [{}] * 5, None, None).drag,
-                reference.prescribed(steps, [{}] * 5, None, None).drag)
+    check_close(warp.prescribed(steps, [{}] * 5, None, None, poses=None, seas=None).drag,
+                reference.prescribed(steps, [{}] * 5, None, None, poses=None, seas=None).drag)
     state, other = warp.new_state(), reference.new_state()
-    pairs = [(warp.step(state, nu, {}), reference.step(other, nu, {})) for _ in range(3)]
+    pairs = [(warp.step(state, nu, {}, Calm(None)), reference.step(other, nu, {}, Calm(None)))
+             for _ in range(3)]
     for found, expected in pairs:
         check_close(found.drag, expected.drag)
