@@ -19,6 +19,7 @@ from trim_craft import TABLES, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
 from hydrosandbox.case.result import result_arrays, result_from
+from hydrosandbox.sim import sea_report
 from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine
 from hydrosandbox.sim.sea_report import POINT_ABOVE_SEA, above_counts, foil_fit_points
 from hydrosandbox.sim.simulator import POSE_NO_EFFECT, march_frames, march_poses
@@ -283,10 +284,20 @@ def test_a_march_gives_one_line_for_the_points_above_the_sea(gpu):
     lines = [line for line in result.health if ABOVE_WORD in line]
     counts = above_counts(seas, fit.points, fit.foil)
     runs = [run for run in step_runs([count > 0 for count in counts]) if counts[run[0]] > 0]
-    print(f"\nruns of steps above the sea: {runs}; largest count {max(counts)}")
     assert len(runs) > 1 and len(lines) == 1
     assert lines[0] == POINT_ABOVE_SEA.format(
         first=runs[0][0], last=runs[-1][1], runs=len(runs), count=max(counts))
+
+
+def test_the_one_line_gives_the_ends_of_the_runs_with_a_count(monkeypatch):
+    # The rule of the one line with given counts (`above_counts` replaced): steps with no point
+    # above the sea at the two ends of the march and between the runs.
+    points, foil = np.zeros((1, 3)), np.ones(1, dtype=bool)
+    monkeypatch.setattr(sea_report, "above_counts", lambda *_: [0, 2, 2, 0, 0, 5, 1, 0])
+    assert sea_report.points_above_sea((), points, foil) == (
+        POINT_ABOVE_SEA.format(first=1, last=6, runs=2, count=5),)
+    monkeypatch.setattr(sea_report, "above_counts", lambda *_: [0, 0, 0])
+    assert sea_report.points_above_sea((), points, foil) == ()
 
 
 @pytest.mark.gpu
@@ -401,11 +412,6 @@ def test_the_pods_of_a_march_in_a_sea_are_the_pods_of_a_flight():
     calm_result = sim.prescribed(hs.Prescribed(motion, duration_s=duration, angles=angles,
                                                pose=pose))
     assert result.time_s is not None and len(result.time_s) == steps
-    flight = np.array([out.loads.of(pod).wrench_body for out in outs])
-    march = np.asarray(result.loads.of(pod).wrench_body)
-    print(f"\npod wrench, largest flight - march: {np.abs(flight - march).max():.3e}; "
-          f"sea - calm at step 0: "
-          f"{march[0] - np.asarray(calm_result.loads.of(pod).wrench_body)[0]}")
     for k, out in enumerate(outs):
         assert np.allclose(out.loads.of(pod).wrench_body,
                            result.loads.of(pod).wrench_body[k], rtol=0.0, atol=1e-12)
