@@ -19,10 +19,10 @@ from oracle import stored
 import hydrosandbox as hs
 from hydrosandbox.case.result import result_arrays, result_from
 from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine
+from hydrosandbox.sim.sea_report import foil_fit_points
 from hydrosandbox.sim.simulator import (
     POSE_NO_EFFECT,
     SEA_HOST_LOADS,
-    foil_fit_points,
     march_frames,
     march_poses,
 )

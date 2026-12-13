@@ -163,7 +163,7 @@ and `hs.write_params`).
 - `class OpenWater(kt: tuple[float, float, float, float], kq: tuple[float, float, float, float], j_range: tuple[float, float], wake_fraction: float = 0.0, declared_at: str = <factory>)`
   - `classmethod fit(j: ArrayLike, kt: ArrayLike, kq: ArrayLike, *, wake_fraction: float = 0.0) -> tuple[OpenWater, tuple[float, float]]`
   - `classmethod read(path: str | os.PathLike[str], *, wake_fraction: float = 0.0) -> OpenWater`
-- `class Outputs(time_s: float, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health: tuple[str, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None)`
+- `class Outputs(time_s: float, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health: tuple[str, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], sea: SeaStepRecord | None, _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None)`
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
   - `def joint_load_of(self, joint: Joint) -> JointLoad`
@@ -282,7 +282,7 @@ and `hs.write_params`).
   - `def command(self, trim: Trim) -> Command`
   - `def state(self, trim: Trim, *, held: Sequence[Quantity] = ()) -> State`
   - `def measure_inertia(self, state: State) -> None`
-  - `def advance(self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None) -> Outputs`
+  - `def advance(self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None, sea: Sea | None = None) -> Outputs`
   - `def thrust_of(self, trim: Trim) -> dict[Quantity, float]`
   - `def prescribed(self, case: Prescribed) -> Result`
 - `class Sine(mean: float, amplitude: float, frequency_hz: float, phase_rad: float = 0.0, declared_at: str = <factory>)`

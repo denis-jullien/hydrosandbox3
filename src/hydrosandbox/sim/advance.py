@@ -66,6 +66,32 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
    (design 19.34).
 7. The state is written; the momentum for the next step is `p_{n+1} = M nu_{n+1} + b` with `M`
    and `b` of THIS step.
+
+A step in a sea (sea design 5.3, 5.6 and 6.3; plan C of stage 6, rulings C1, C6, C7): a call
+with a sea makes one sea step after the checks of item 1 (a call that makes no step makes no
+sea step) and before the `start` of item 4; nothing is written to the state before it.
+
+- The frame of the body is that at the START of the step: the position and the attitude of the
+  state before the update and the time `n dt` of the state, as `march_frames` gives it for each
+  step of a march. `sea_step.sea_steps` fits the plane of `Solve.sea_surface` at the fit points
+  of the build (`Simulator._sea_fit`). This host work is before `start` and is not in
+  `flow_step_s`.
+- The engine gets the sea step (the water velocity of the sea in the onset). With a free
+  surface the pose of the flow step is the plane of the sea step, and the host loads of items 3
+  and 4 use the same plane object (ruling C1): the buoyancy is the loft volume below the plane,
+  along gravity (sea design 5.6), and the strut drag at the waterline is at that plane. With
+  `"none"` the flow step has no pose (the engine reads the plane for the decay depth only) and
+  the buoyancy is that of the whole loft volume. The terms of item 4 get the sea step: the
+  junction, pod, strut and propeller terms add the water velocity of the sea at their points.
+- In the host work between `start` and `finish`: the record `Outputs.sea` of the step
+  (`SeaStepRecord` from `sea_report.sea_record`, the function of `Result.sea` of a march), and
+  with a free surface the count of the fit points of a foil above the local sea and below the
+  plane (`sea_report.above_counts`). A count above 0 gives the line
+  `sea_report.POINT_ABOVE_SEA_STEP` with the prefix `"advance: step <n>: "`, after the lines of
+  the section tables, the struts and the propellers of the step. An error in this work ends the
+  pending step as in item 4.
+- A state keeps no memory of a sea: each call uses the sea of the call. `K` and `Ma` stay those
+  measured in calm water (ruling C8).
 """
 
 from __future__ import annotations
@@ -82,7 +108,14 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox._checks import is_real
-from hydrosandbox.case.result import LoadsView, PartLoads, PartStrips, PodLoads, PropellerLoad
+from hydrosandbox.case.result import (
+    LoadsView,
+    PartLoads,
+    PartStrips,
+    PodLoads,
+    PropellerLoad,
+    SeaStepRecord,
+)
 from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import (
     BODY_NAME,
@@ -97,9 +130,11 @@ from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, Unkn
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
 from hydrosandbox.mesh.loft import LoftClip
+from hydrosandbox.sea import Sea, SeaFrame
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
+from hydrosandbox.sim.sea_report import POINT_ABOVE_SEA_STEP, above_counts, sea_record
 from hydrosandbox.sim.simulator import part_elements
 from hydrosandbox.sim.trim import (
     ROW_ORDER,
@@ -110,6 +145,7 @@ from hydrosandbox.sim.trim import (
     problem_of,
     terms_of,
 )
+from hydrosandbox.solver.sea_step import SeaFit, SeaStep, sea_steps
 from hydrosandbox.solver.surface import Pose, pose_from
 from hydrosandbox.wrench import ORIGIN, Wrench
 
@@ -686,6 +722,11 @@ class Outputs:
       or of the body update in this call (ruling B11 of the run).
     - `made_by`: the identities of the state of the step (`State.made_by`: those of the trim
       and the actuation id).
+    - `sea`: the record of the sea step of a call with a sea (`SeaStepRecord`, ruling C7 of
+      plan C of stage 6): the sea height at the body origin and the miss of the plane of the
+      step. None with no sea and for a call that makes no sea step (a state with a fault, a
+      value of the command or of `outside` that is not finite). A step with a fault of the flow
+      step or of the body update has made its sea step: it has the record.
 
     When `stepped` is False the state is as before (but after a fault of the body update: the
     flow state is one step ahead of the body). Then:
@@ -710,6 +751,7 @@ class Outputs:
     flow_step_s: float
     stepped: bool
     made_by: Mapping[str, str]
+    sea: SeaStepRecord | None
     _values: Mapping[Handle, float] = field(repr=False)
     _accel: NDArray[np.float64] = field(repr=False)
     _step: _StepLoads | None = field(repr=False)
@@ -1118,8 +1160,10 @@ def speed_line(number: int, speed_ms: float, speed_range_ms: tuple[float, float]
 _ZERO_WRENCH: Mapping[Quantity, float] = MappingProxyType(dict.fromkeys(ROW_ORDER, 0.0))
 
 
-def _no_step(state: State, health: tuple[str, ...], flow_step_s: float = 0.0) -> Outputs:
-    """The `Outputs` of a call that makes no step: the values of the state as it is."""
+def _no_step(state: State, health: tuple[str, ...], flow_step_s: float = 0.0,
+             sea: SeaStepRecord | None = None) -> Outputs:
+    """The `Outputs` of a call that makes no step: the values of the state as it is. `sea`:
+    the record of the sea step of a step with a fault (None with no sea step)."""
     return Outputs(
         time_s=state._time_s,
         held_wrench=_ZERO_WRENCH,
@@ -1129,6 +1173,7 @@ def _no_step(state: State, health: tuple[str, ...], flow_step_s: float = 0.0) ->
         flow_step_s=flow_step_s,
         stepped=False,
         made_by=state._made_by,
+        sea=sea,
         _values=MappingProxyType(state._values()),
         _accel=_read_only(state._accel),
         _step=None,
@@ -1140,10 +1185,15 @@ def advance(
     command: Command,
     outside: Mapping[Quantity, float] | None,
     lines: tuple[str, ...],
+    sea: Sea | None = None,
+    fit: SeaFit | None = None,
 ) -> Outputs:
     """One step of `state` with `command` held and the wrench `outside` (module docstring, "One
     step"). `lines`: the lines of the simulator that each `Outputs` gets last. The caller
-    checked that the state and the command are of its simulator.
+    checked that the state and the command are of its simulator. `sea`: the sea of the step, or
+    None (calm water); with a sea, `fit` is the fit of the plane of the simulator
+    (`Simulator._sea_fit`; module docstring, "A step in a sea"). The caller checked the sea
+    (its type and its count of components).
 
     Errors of the user raise before anything is written: a command with a missing control
     (`MissingKeys`) or a control that is not of the craft, a key of `outside` that is not a row
@@ -1187,11 +1237,29 @@ def advance(
     # that does not use the flow output while the GPU runs, then `finish`.
     engine = state._context.engine
     wired = {signal: value for signal, value in angles.items() if signal in table.wired}
-    began = time.perf_counter()
-    pose = state._pose()  # the pose before the update (free-surface design 5.1)
-    pending = (engine.start(state._flow, state._nu, wired) if pose is None
-               else engine.start(state._flow, state._nu, wired, pose=pose))
+    sea_step: SeaStep | None = None
+    if sea is None:
+        began = time.perf_counter()
+        pose = state._pose()  # the pose before the update (free-surface design 5.1)
+        pending = (engine.start(state._flow, state._nu, wired) if pose is None
+                   else engine.start(state._flow, state._nu, wired, pose=pose))
+    else:
+        # One sea step (module docstring, "A step in a sea"): the frame at the start of the
+        # step and the time `n dt`, as `march_frames` of a march. The fit is host work before
+        # the flow step: it is not in `flow_step_s`.
+        if fit is None:
+            raise ValueError("advance: a step in a sea needs the fit of the plane (a fault of "
+                             "the code, not of the input)")
+        frame = SeaFrame(state._position.copy(), body.rotation(state._attitude), state._time_s)
+        sea_step = sea_steps(sea, (frame,), fit.points, fit.weights, fit.surface)[0]
+        # Ruling C1: the plane of the sea step is the pose of the flow step and of the host
+        # loads; with "none" no plane (the engine reads the plane of `sea_step` for the decay).
+        pose = sea_step.plane if table.surface else None
+        began = time.perf_counter()
+        pending = engine.start(state._flow, state._nu, wired, pose=pose, sea=sea_step)
     flow_s = time.perf_counter() - began
+    sea_out: SeaStepRecord | None = None
+    sea_line: str | None = None
     try:
         poses = table.poses(angles)
         places = table.mass_places(poses)
@@ -1200,7 +1268,8 @@ def advance(
         relative = body.relative_momentum_of(loads[1:], table.mass_loads(state._places)[1:], dt)
         roll, pitch = body.roll_pitch(state._attitude)
         # The buoyancy at the pose before the update, as the weight (free-surface design 5.4:
-        # the loft below the calm plane; host work while the engine runs).
+        # the loft below the calm plane, in a sea below the plane of the sea step, ruling C1;
+        # host work while the engine runs).
         loft_volumes, loft_places = table.wet_lofts(poses, pose)
         still = (
             statics.weight_wrench(loads, roll, pitch)
@@ -1210,8 +1279,22 @@ def advance(
         # The junction, pod and propeller terms at `nu_n` and the angles and propeller speeds
         # of the step (after the actuator step: module docstring, item 4). The poses of the step
         # serve the terms too (the same `motion_arrays` at the same angles).
-        terms = (terms_of(state._context, state._nu, angles, act.speeds, poses, pose=pose)
-                 if table.terms else None)
+        terms = None
+        if table.terms:
+            terms = (terms_of(state._context, state._nu, angles, act.speeds, poses, pose=pose)
+                     if sea_step is None
+                     else terms_of(state._context, state._nu, angles, act.speeds, poses,
+                                   pose=pose, sea=sea_step))
+        if sea_step is not None:
+            # The record of the sea step (ruling C7: the function of `Result.sea`) and, with a
+            # free surface, the count of the fit points above the sea (ruling C6).
+            record = sea_record((sea_step,))
+            sea_out = SeaStepRecord(float(record.height_m[0]), float(record.plane_miss_m[0]))
+            if table.surface and fit is not None:
+                count = above_counts((sea_step,), fit.points, fit.foil)[0]
+                if count:
+                    sea_line = (f"advance: step {number}: "
+                                + POINT_ABOVE_SEA_STEP.format(count=count))
     except BaseException:
         # The engine must not stay with a pending step (also after a KeyboardInterrupt). A flow
         # step that is done is one step ahead of the body: the state gets a fault. A flow step
@@ -1232,7 +1315,7 @@ def advance(
             f"{number - 1}; make a new state"
         )
         state._faulted = line
-        return _no_step(state, (*act.health, *out_of_range, line, *lines), flow_s)
+        return _no_step(state, (*act.health, *out_of_range, line, *lines), flow_s, sea_out)
     part_wrench = np.asarray(flow.part_wrench, dtype=np.float64)
     flow_wrench = part_wrench.sum(axis=0)
     viscous = strip_drag = pod_wrench = flap_section_nm = None
@@ -1261,6 +1344,8 @@ def advance(
             f"advance: step {number}: {line}"
             for line in (*table_lines, *strut_lines, *terms.lines)
         )
+    if sea_line is not None:
+        table_lines = (*table_lines, sea_line)
     wrench = flow_wrench + still
     step = body_step(
         mass=mass, inertia=state._k.matrix, momentum_before=state._momentum,
@@ -1280,7 +1365,8 @@ def advance(
         )
         state._faulted = line
         return _no_step(
-            state, (*act.health, *flow.health, *table_lines, *out_of_range, line, *lines), flow_s
+            state, (*act.health, *flow.health, *table_lines, *out_of_range, line, *lines), flow_s,
+            sea_out,
         )
     nu = step.nu
     attitude, position = body.pose_step(state._attitude, state._position, nu, dt)
@@ -1310,6 +1396,7 @@ def advance(
         flow_step_s=flow_s,
         stepped=True,
         made_by=state._made_by,
+        sea=sea_out,
         _values=MappingProxyType(state._values()),
         _accel=_read_only(step.accel),
         _step=_StepLoads(

@@ -113,7 +113,7 @@ from hydrosandbox.handles import Control, Quantity, Signal
 from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
-from hydrosandbox.sea import Plane, Sea, SeaFrame, height_at
+from hydrosandbox.sea import Sea, SeaFrame
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import (
     Appendages,
@@ -125,6 +125,7 @@ from hydrosandbox.sim.appendages import (
 )
 from hydrosandbox.sim.body import cg_of, mass_matrix, pose_step, quaternion, rotation
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
+from hydrosandbox.sim.sea_report import foil_fit_points, points_above_sea, sea_record
 from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive_line, march_lines
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
 from hydrosandbox.solver.hinge import FlapTables, flap_section_moments, flap_tables, hinge_notes
@@ -147,7 +148,6 @@ from hydrosandbox.solver.reference.kernels import (
     steady_matrix,
 )
 from hydrosandbox.solver.reference.loads import Loads, free_stream_force, loads, segment_middles
-from hydrosandbox.solver.reference.march import step_runs, steps_text
 from hydrosandbox.solver.reference.step import (
     CAPTIVE_SOLVES,
     FlowSettings,
@@ -165,8 +165,8 @@ from hydrosandbox.solver.reference.waves import (
     wave_sources,
     wave_velocity,
 )
-from hydrosandbox.solver.sea_step import SeaStep, fit_points, fit_strips, sea_steps
-from hydrosandbox.solver.surface import Pose, depth, pose_from, pose_of
+from hydrosandbox.solver.sea_step import SeaFit, SeaStep, fit_points, sea_steps
+from hydrosandbox.solver.surface import Pose, pose_from, pose_of
 from hydrosandbox.solver.table_jobs import kept_solve
 from hydrosandbox.store import Store
 from hydrosandbox.units import angle_rad
@@ -215,25 +215,6 @@ SEA_HOST_LOADS = (
 """The health line of each result of a case with a sea (plan B of stage 6, task 6): the
 viscous loads of the host (`Simulator._viscous_loads`) read no sea; they are those of the same
 case with no sea."""
-
-POINT_ABOVE_SEA = (
-    "{steps}: up to {count} fit points are above the local sea height and below the plane of "
-    "the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)"
-)
-"""The health line of each run of steps of a march in a sea with one or more fit points above
-the local sea height and below the plane of the step (`points_above_sea`; plan B of stage 6,
-task 7). SOURCE `walree1999` section 4.3 (sea design 5.5): ventilation in head waves "occurs
-when the wave amplitude equals or exceeds the foil submergence"; after the line the loads are
-outside the model (stage 8). The line counts fit points on the host, the same for the two
-engines (ruling B9, designer: the cost of the host check); with 48 fit points a strip between
-two of them is not counted. Only with a free surface (`free_surface` not `"none"`; sea design
-6.3: no health line of the surface with `"none"`): with `"none"` no plane keeps a point in the
-water, so the march has no such line. Only the fit points of the lifting parts that are not a
-strut count (designer, as ruling B9; the rule of `reference.cut` for `FOIL_CUTS_SURFACE` and
-`SHALLOW_PART`, `Layout.strut_parts`): a strut that cuts the surface always has a strip near
-the waterline between the local sea and the plane, which is not the foil submergence of the
-source. Cost if wrong: a strut strip between the sea and the plane gives no line (the miss of
-the plane at the fit points is still in `SeaRecord.plane_miss_m`)."""
 
 VERTICAL_BAND = 1e-9
 """The largest vertical velocity in the earth frame `|w_e|` of a public captive case with a free
@@ -311,61 +292,6 @@ def march_frames(case: Prescribed, nu: NDArray[np.float64], dt_s: float
         attitude, position = pose_step(attitude, position, nu[n], dt_s)
         frames.append(SeaFrame(position, rotation(attitude), n * dt_s))
     return tuple(frames)
-
-
-def _fit_of(step: SeaStep) -> Plane:
-    """The fit of the plane of `step`. `sea_steps` always gives one: None is a fault of the
-    code, not of the input (`ValueError`)."""
-    if step.fit is None:
-        raise ValueError("a sea step of a march has no fit of its plane (a fault of the code)")
-    return step.fit
-
-
-def sea_record(seas: Sequence[SeaStep]) -> SeaRecord:
-    """The record of the sea of a march (`Result.sea`) from the sea step of each step that the
-    march made: the sea height at the horizontal place of the body origin (`height_at` of the
-    body origin at the frame of the step) and `miss_m` of the fit of the plane of the step."""
-    origin = np.zeros((1, 3))
-    return SeaRecord(
-        np.array([float(height_at(step.sea, step.frame, origin)[0]) for step in seas]),
-        np.array([_fit_of(step).miss_m for step in seas]),
-    )
-
-
-def points_above_sea(seas: Sequence[SeaStep], points_body: NDArray[np.float64],
-                     foil: NDArray[np.bool_]) -> tuple[str, ...]:
-    """The lines `POINT_ABOVE_SEA` of a march in a sea from the sea step of each step that the
-    march made, the fit points (P, 3) in body axes and `foil` (P,): True for a fit point of a
-    lifting part that is not a strut (`foil_fit_points`).
-
-    Only a fit point with `foil` True counts (designer, `POINT_ABOVE_SEA`: a strut strip near
-    the waterline is not the foil submergence of the source). It counts when it is above the
-    local sea height (`z_ned +
-    fit.height_m < 0`, with `z_ned` the NED z of the point at the frame of the step and
-    `fit.height_m` the sea height at the fit points, positive up) and below the plane of the
-    step (`depth(plane, point) > 0`). The steps with a count above 0 give one line for each run
-    of consecutive steps (`"step a"` or `"steps a to b"`, the step number from 0, as the lines
-    of the march), with the largest count of one step of the run. The simulator calls it only
-    with a free surface (`POINT_ABOVE_SEA`)."""
-    counts: list[int] = []
-    for step in seas:
-        z_ned = step.frame.position_ned[2] + points_body @ step.frame.rotation[2]
-        above = z_ned + _fit_of(step).height_m < 0.0
-        below = depth(step.plane, points_body) > 0.0
-        counts.append(int(np.count_nonzero(above & below & foil)))
-    return tuple(
-        POINT_ABOVE_SEA.format(steps=steps_text(first, last),
-                               count=max(counts[first: last + 1]))
-        for first, last in step_runs([count > 0 for count in counts])
-        if counts[first] > 0
-    )
-
-
-def foil_fit_points(lay: Layout) -> NDArray[np.bool_]:
-    """True for each fit point (`sea_step.fit_points`, in its order) of a lifting part that is
-    not a strut (`Layout.strut_parts`, the rule of `reference.cut` for its two foil lines)."""
-    struts = np.asarray(lay.strut_parts, dtype=bool)
-    return ~struts[lay.strip_part[fit_strips(lay)]]
 
 
 def case_pose(solve: Solve, case: Captive, nu: NDArray[np.float64]
@@ -1014,10 +940,10 @@ class Simulator:
                 self._build_health += hinge_notes(craft, lay, solve)
                 self._hinge_check = HingeCheck(lay)
         self._chord_check = ChordCheck(lay)
-        # The fit points of the plane of a sea and their weights (`sea_step.fit_points`).
-        self._fit_points = fit_points(lay)
-        # The fit points that `POINT_ABOVE_SEA` counts: those of the parts that are not a strut.
-        self._foil_fit = foil_fit_points(lay)
+        # The fit points of the plane of a sea, their weights (`sea_step.fit_points`), the fit
+        # points that the line of the fit points above the sea counts (those of the parts that
+        # are not a strut) and the setting of the plane.
+        self._sea_fit = SeaFit(*fit_points(lay), foil_fit_points(lay), solve.sea_surface)
         # The travel of each joint and flap bounds its angle (the command map holds the travel).
         travels = {
             thing.angle: travel
@@ -1323,7 +1249,8 @@ class Simulator:
         measure_inertia(state)
 
     def advance(
-        self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None
+        self, state: State, command: Command, *, outside: Mapping[Quantity, float] | None = None,
+        sea: Sea | None = None,
     ) -> Outputs:
         """One step of the flight of `state` with `command` held over the step and the wrench
         `outside` (a mapping by the rows of `hs.rows`, N and N m about the body origin in body
@@ -1346,7 +1273,30 @@ class Simulator:
         a health line and no step; the state is not faulted (design 19.34, "A fault"). A fault
         of the flow step, or a body update that is not finite, marks the state as faulted with a
         health line; `advance` on a faulted state gives the same line and makes no step.
-        `Outputs.stepped` says whether a step was made."""
+        `Outputs.stepped` says whether a step was made.
+
+        With `sea` (an `hs.Sea`; sea design 6.3, plan C of stage 6) the call makes one sea step
+        (`sea_step.sea_steps`): the frame of the body at the start of the step (the position and
+        the attitude of the state and its time `n dt`, as `march_frames` gives it for a march)
+        and the plane of `Solve.sea_surface` fitted at the fit points of the build. The engine
+        adds the water velocity of the sea to the onset. With a free surface the flow step, the
+        buoyancy (the loft volume below the plane, along gravity) and the strut drag at the
+        waterline use the plane of the sea step (ruling C1); with `"none"` no plane is used (the
+        whole loft volume) and the plane gives the decay depth of the sea only. The junction,
+        pod, strut and propeller terms add the water velocity of the sea at their points.
+        `Outputs.sea` is the record of the step (`SeaStepRecord`: the sea height at the body
+        origin and the miss of the plane, ruling C7); it is None with no sea and for a call
+        that makes no sea step (a state with a fault, a value that is not finite). With a free
+        surface a step with fit points of a foil above the local sea and below the plane gets
+        the line `sea_report.POINT_ABOVE_SEA_STEP` (ruling C6). A step does not get the lines of
+        `sea.describe()`: ask the sea for them. The state keeps no memory of a sea: each call
+        uses the sea of the call, and a call with no sea is a step in calm water. A flight
+        starts at yaw 0 at the place of the state (ruling C5): turn the sea (`from_deg`) to get
+        another heading. `K` and `Ma` stay those measured in calm water, and the flow state at
+        the start is the settled state of a calm trim (ruling C8): the first steps in a sea
+        hold a start transient. A trim takes no sea. Refused before anything is written: a
+        `sea` that is not an `hs.Sea`, and a sea with more components than the
+        `SEA_ROW_LIMIT` of the engine (as `prescribed`) (`InvalidDefinition`, field `sea`)."""
         from hydrosandbox.sim.advance import State, advance
 
         site = caller_site()
@@ -1354,7 +1304,10 @@ class Simulator:
         check_type("advance", "command", command, Command, site)
         self._check_own("advance", "state", state.made_by)
         self._check_own("advance", "command", command.made_by)
-        return advance(state, command, outside, self._step_lines)
+        if sea is not None:
+            check_type("advance", "sea", sea, Sea, site)
+            self._check_sea_rows("advance", sea, site)
+        return advance(state, command, outside, self._step_lines, sea, self._sea_fit)
 
     def thrust_of(self, trim: Trim) -> dict[Quantity, float]:
         """The stand-in thrust of `trim` as the wrench from outside: a new `dict`
@@ -1386,6 +1339,23 @@ class Simulator:
         if context_of(problem).owner is self:
             return trim
         return adopted(trim, self.trim_problem(motion=problem.motion, ties=problem.ties))
+
+    def _check_sea_rows(self, owner: str, sea: Sea, site: str) -> None:
+        """Refuse `sea` when the engine has a `SEA_ROW_LIMIT` (the Warp engine,
+        `engines.WarpEngine`) and the sea has more components (`InvalidDefinition` of `owner`,
+        field `sea`; the text names `Solve.engine`)."""
+        limit = self._engine.SEA_ROW_LIMIT
+        if limit is not None and len(sea) > limit:
+            raise refused(
+                owner,
+                f"the sea has {len(sea)} components; the engine {self._solve.engine!r} "
+                f"takes {limit}",
+                site,
+                field="sea",
+                components=len(sea),
+                limit=limit,
+                engine=self._solve.engine,
+            )
 
     def _check_own(self, caller: str, what: str, made_by: Mapping[str, str]) -> None:
         """Refuse a `what` ("trim", "state" or "command") whose `made_by` is not the ids of this
@@ -1509,18 +1479,8 @@ class Simulator:
         text names `Solve.engine`) before a step."""
         check_type("prescribed", "case", case, Prescribed, caller_site())
         start, pose_lines = start_pose(self._solve, case, "prescribed")
-        limit = self._engine.SEA_ROW_LIMIT
-        if case.sea is not None and limit is not None and len(case.sea) > limit:
-            raise refused(
-                "prescribed",
-                f"the sea has {len(case.sea)} components; the engine {self._solve.engine!r} "
-                f"takes {limit}",
-                case.declared_at,
-                field="sea",
-                components=len(case.sea),
-                limit=limit,
-                engine=self._solve.engine,
-            )
+        if case.sea is not None:
+            self._check_sea_rows("prescribed", case.sea, case.declared_at)
         if self._store is not None:
             from hydrosandbox.sim import kept
 
@@ -1553,8 +1513,9 @@ class Simulator:
         seas: tuple[SeaStep, ...] = ()
         if case.sea is not None:
             # A sea is refused with a gust (`Prescribed`): no gust and no shift here.
-            seas = sea_steps(case.sea, march_frames(case, nu, dt_s), *self._fit_points,
-                             self._solve.sea_surface)
+            fit = self._sea_fit
+            seas = sea_steps(case.sea, march_frames(case, nu, dt_s), fit.points, fit.weights,
+                             fit.surface)
             planes = None if poses is None else tuple(step.plane for step in seas)
             run = self._engine.prescribed(nu, angles, None, None, poses=planes, seas=seas)
         elif poses is None:
@@ -1570,7 +1531,8 @@ class Simulator:
             # `POINT_ABOVE_SEA` only with a free surface (sea design 6.3: with "none" no
             # health line of the surface; no plane keeps a point in the water).
             above = (() if self._solve.free_surface == "none"
-                     else points_above_sea(seas[:done], self._fit_points[0], self._foil_fit))
+                     else points_above_sea(seas[:done], self._sea_fit.points,
+                                           self._sea_fit.foil))
             sea_lines = (tuple("sea: " + line for line in case.sea.describe().lines)
                          + (SEA_HOST_LOADS,) + above)
             record = sea_record(seas[:done])

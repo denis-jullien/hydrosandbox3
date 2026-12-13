@@ -429,6 +429,20 @@ class SeaRecord:
         _restore(self, state)
 
 
+@dataclass(frozen=True)
+class SeaStepRecord:
+    """The record of the sea of one step of a free flight in a sea (`Outputs.sea`, plan C of
+    stage 6, ruling C7): the values of `SeaRecord` for that step, made by the same function
+    (`sim.sea_report.sea_record`), so that the two cannot differ.
+
+    - `height_m`: the sea height (positive up) at the horizontal place of the body origin, at
+      the frame of the step;
+    - `plane_miss_m`: the largest |sea height - plane| at the fit points of the step."""
+
+    height_m: float
+    plane_miss_m: float
+
+
 @dataclass(frozen=True, eq=False)
 class Result:
     """The result of a case.

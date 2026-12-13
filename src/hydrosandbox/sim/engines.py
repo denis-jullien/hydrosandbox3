@@ -395,16 +395,18 @@ class ReferenceEngine:
         return FlowState.start(self._layout)
 
     def start(self, state: FlowState, nu: NDArray[np.float64], angles: Mapping[Signal, float],
-              *, pose: Pose | None = None) -> PendingStep:
+              *, pose: Pose | None = None, sea: SeaStep | None = None) -> PendingStep:
         """The first half of a march step of `state` at `nu` (6,) and `angles`
         (`reference.step.step`, no gust), at the pose `pose` against calm water of the state at
         the start of the step (needed with `free_surface` not `"none"`, not read with
-        `"none"`). On the host there is nothing to overlap: it makes the
+        `"none"`). With the sea step `sea` (a free flight in a sea, `advance`) the water
+        velocity of the sea is in the onset, and `pose` must be `sea.plane` or None
+        (`StepInput.sea`). On the host there is nothing to overlap: it makes the
         whole step, and `finish` gives its result. A step that is done writes `state`; a step
         with a fault leaves it as it was. A step that is pending gives `RuntimeError`."""
         if self._pending is not None:
             raise _pending_error("ReferenceEngine")
-        out = step(self._layout, self._settings, state, StepInput(nu, angles, None, pose))
+        out = step(self._layout, self._settings, state, StepInput(nu, angles, None, pose, sea))
         if isinstance(out, StepFault):
             made = EngineStep(None, None, out.health, None)
         else:
@@ -583,16 +585,18 @@ class WarpEngine:
         return self._engine.new_state()
 
     def start(self, state: Any, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
-              pose: Pose | None = None) -> PendingStep:
+              pose: Pose | None = None, sea: SeaStep | None = None) -> PendingStep:
         """The first half of a march step of `state` at `nu` (6,) and `angles`
         (`DeviceEngine.start`, no gust) at the pose `pose` against calm water (as in
-        `captive`): check the values, write the inputs and launch the
-        graph. It does not wait for the device. A value that is not finite makes no launch: the
-        result holds the fault. A step that is pending gives `RuntimeError`: the graph copies
-        the pinned host inputs when it runs, so they must not change before `finish`."""
+        `captive`), with the sea step `sea` or None (a free flight in a sea, `advance`; the sea
+        graph, and `pose` must be `sea.plane` or None): check the values, write the inputs and
+        launch the graph. It does not wait for the device. A value that is not finite makes no
+        launch: the result holds the fault. A step that is pending gives `RuntimeError`: the
+        graph copies the pinned host inputs when it runs, so they must not change before
+        `finish`."""
         if self._engine.pending is not None:
             raise _pending_error("WarpEngine")
-        return PendingStep(self._engine.start(state, nu, angles, pose=pose))
+        return PendingStep(self._engine.start(state, nu, angles, pose=pose, sea=sea))
 
     def finish(self, pending: PendingStep) -> EngineStep:
         """The second half of the step `pending` of `start` (`DeviceEngine.finish`): wait for

@@ -45,6 +45,20 @@ class SeaStep:
     fit: Plane | None = None
 
 
+@dataclass(frozen=True, eq=False)
+class SeaFit:
+    """What the fit of the plane of each sea step needs, made one time at the build
+    (`Simulator._sea_fit`): the fit points (P, 3) in body axes and their weights (P,) of
+    `fit_points`, `foil` (P,): True for a fit point of a lifting part that is not a strut (the
+    points that the line of the fit points above the sea counts, `sim.sea_report`), and
+    `surface`: `Solve.sea_surface` (`"plane"` or `"calm"`, spec 5.3)."""
+
+    points: NDArray[np.float64]
+    weights: NDArray[np.float64]
+    foil: NDArray[np.bool_]
+    surface: str
+
+
 def water_velocity(step: SeaStep, points_body: NDArray[np.float64]) -> NDArray[np.float64]:
     """The water velocity of the sea at body points (..., 3), in body axes, the same shape:
     `velocity_body` with the depth `max(0, depth(step.plane, points))`. The time is
