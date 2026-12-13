@@ -1039,6 +1039,90 @@ def test_an_old_host_form_gets_the_dry_set_of_its_place(gpu):
     assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
     assert one.residual == two.residual
 
+    # A place with dry rings (after the step CROSS_MADE[0], which made a block): the dry set is
+    # that of the host cut there, not a fill of zeros.
+    made = CROSS_MADE[0]
+    state = engine.new_state()
+    engine.march(nus[:made + 1], [{}] * (made + 1), state=state, poses=poses[:made + 1])
+    assert state.preconditioned_at == _place(poses[made])
+    arrays, record = engine.host_state(state)
+    old = engine.state_from_host(
+        {key: value for key, value in arrays.items() if key != "preconditioner_dry"},
+        {key: value for key, value in record.items() if key != "preconditioner_dry"})
+    want = cut(lay, lay.geometry({}), poses[made]).dry.astype(np.int32)
+    assert want.any() and old.preconditioner_dry is not None
+    assert np.array_equal(old.preconditioner_dry, want)
+    one = engine.step(state, nus[made + 1], {}, pose=poses[made + 1])
+    two = engine.step(old, nus[made + 1], {}, pose=poses[made + 1])
+    assert isinstance(one, DeviceStepOutput) and isinstance(two, DeviceStepOutput)
+    assert one.blocks_made == two.blocks_made
+    assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
+    assert one.residual == two.residual
+
+
+class _Broken(Exception):
+    """The exception of a patched wait or launch (`test_a_step_that_raises_...`)."""
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("run", ["first", "second"])
+def test_a_step_that_raises_leaves_no_preconditioner_of_its_own(gpu, monkeypatch, run):
+    # Fix round 1 of task 2 (review, Important 1). A step that raises after its graph made
+    # blocks: "first", the wait after the first run of the step CROSS_MADE[0] (a block made by
+    # a dry-set change); "second", the second run of the step CROSS_REBUILDS[0] (each block
+    # made). After it the force flag reads 0, and a copy of the state taken before (it holds
+    # the same preconditioner object as the state) gives the bytes of the same step on a new
+    # engine: the engine put its preconditioner and its dry set on the device again. The state
+    # that raised is not stepped again: the commit of its graph wrote its device arrays before
+    # the exception (a hole of each exception in `finish`, not of the preconditioner).
+    from hydrosandbox.solver.device import step
+
+    engine = _engine()
+    poses, nus = _crossing()
+    at = CROSS_MADE[0] if run == "first" else CROSS_REBUILDS[0]
+    alone_engine = _new_engine()
+    alone = alone_engine.new_state()
+    alone_engine.march(nus[:at], [{}] * at, state=alone, poses=poses[:at])
+    expected = alone_engine.step(alone, nus[at], {}, pose=poses[at])
+    state = engine.new_state()
+    engine.march(nus[:at], [{}] * at, state=state, poses=poses[:at])
+    clean = state.copy()
+    assert clean.preconditioner is state.preconditioner
+    calls = [0]
+    if run == "first":
+        real_sync = step.wp.synchronize_device
+
+        def sync(device) -> None:
+            real_sync(device)
+            calls[0] += 1
+            if calls[0] == 1:
+                raise _Broken
+
+        monkeypatch.setattr(step.wp, "synchronize_device", sync)
+    else:
+        real_run = DeviceEngine._run_graph  # pyright: ignore[reportPrivateUsage]
+
+        def run_graph(self: DeviceEngine, sea: bool = False) -> None:
+            real_run(self, sea)
+            calls[0] += 1
+            if calls[0] == 2:
+                raise _Broken
+
+        monkeypatch.setattr(DeviceEngine, "_run_graph", run_graph)
+    with pytest.raises(_Broken):
+        engine.step(state, nus[at], {}, pose=poses[at])
+    monkeypatch.undo()
+    blocks = engine._blocks  # pyright: ignore[reportPrivateUsage]
+    assert blocks is not None and int(blocks.force.numpy()[0]) == 0
+    assert state.steps_done == at and engine.pending is None
+    found = engine.step(clean, nus[at], {}, pose=poses[at])
+    assert isinstance(found, DeviceStepOutput) and isinstance(expected, DeviceStepOutput)
+    assert found.blocks_made == expected.blocks_made > 0
+    assert found.health == expected.health
+    for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
+        assert getattr(found, name).tobytes() == getattr(expected, name).tobytes(), name
+    assert found.residual == expected.residual
+
 
 # 8. A state read back from its host form steps to the same bits (plan ruling P8).
 

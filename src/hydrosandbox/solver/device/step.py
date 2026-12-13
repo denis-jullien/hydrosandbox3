@@ -126,8 +126,10 @@ Measured with the prototype (design section 4; MiniPOC, 6 m/s, body held, 1000 s
 the sea of 450 components, on the basis of `engine.step`): 31 steps that ran again with the host
 repair, 10 with this rule; the worst step 151 ms before, 7.5 ms after; the median step 2.98 ms
 (no change); a step where the kernel has nothing to do 0.021 ms more; a step where the block of
-128 rings is made again 4.2 to 4.5 ms; the kernel time grows with the cube of the block size (the
-kitefoil block of 195 rings: 4.27 ms); the fp32 blocks against the fp64 inverse of the same
+128 rings is made again 4.2 to 4.5 ms (a step time); the kernel time alone: 1.18 ms for the three
+MiniPOC blocks (128, 48 and 48 rings), 4.27 ms for the kitefoil block of 195 rings. That the
+kernel time grows with the cube of the block size is an estimate from these two points; the fp32
+blocks against the fp64 inverse of the same
 blocks: median 8.9e-9, worst 4.9e-7 (relative). The two triggers and the count of one repair run
 are designer choices with no source. Cost if wrong: a step keeps `RESIDUAL_LINE`.
 
@@ -487,8 +489,10 @@ class DeviceState:
     - `preconditioned_at`: the pose and the angles at which this engine made
       `preconditioner` (`_preconditioned_at`), or None (no preconditioner, or a host form kept
       before this key). The host form keeps it (`host_state`). A step at that pose and those
-      angles does not run again on a missed band (module docstring): a rebuild there gives the
-      same preconditioner.
+      angles does not run again on a missed band (module docstring; the gate of stage 5,
+      kept, a designer rule): a repair there would make the blocks at the same place again,
+      from the matrix of that step, which differs only by the `nu` of the step (the aft
+      corners and the patch).
     - `preconditioner_dry`: the dry set (R,) int32 (1 dry, 0 wet) at which `preconditioner` was
       made, read-only, or None (with a preconditioner, the device then makes each block again
       at the next step). The three values travel together: in a copy, in the host form and when
@@ -1033,9 +1037,11 @@ class DeviceEngine:
         read-only copies. A record with no flag `preconditioner` (a state kept before stage 5
         plan task 5) gives a state with no preconditioner: its next step makes it, as for a new
         state. A record with no flag `preconditioned_at` (a state kept before stage 5 decisions,
-        task 1) gives `preconditioned_at` None: one step at the place of its preconditioner can
-        then run again where the state it came from does not (the same preconditioner, so the
-        same loads, and one more health line). A record with no flag `preconditioner_dry` (a
+        task 1) gives `preconditioned_at` None, and so a dry set of None (below): its next step
+        makes each block again on the device (trigger 1), so its loads can differ in the last
+        bits from those of the state it came from, and a step at the place of its
+        preconditioner can run again where that state does not. A record with no flag
+        `preconditioner_dry` (a
         state kept before the device makes the blocks again) and with a preconditioner and its
         `preconditioned_at` gives the dry set of the host cut at that place (`reference.cut`),
         as the first step of a state takes it; with no `preconditioned_at` it gives None, so the
@@ -1284,8 +1290,13 @@ class DeviceEngine:
                                 or _same_place(state.preconditioned_at, pose, angles))
                 if self._wave is not None:
                     wave_low = write_wave_frame(self._wave, pose, values)
-            self._load(state)
-            self._run_graph(sea is not None)
+            try:
+                self._load(state)
+                self._run_graph(sea is not None)
+            except BaseException:
+                # The graph may have made blocks: forget the preconditioner on the device.
+                self._preconditioner = None
+                raise
             pending = DevicePending(state, time_s, bool(values.reshape(6)[0] > 0.0),
                                     dict(angles), poses, None, wave_low, made, preconditioned_at,
                                     None if self._cut is None else pose, sea=sea is not None,
@@ -1305,7 +1316,8 @@ class DeviceEngine:
         of the preconditioner again from the matrix of the step (`_run_again`, module
         docstring). When the device made a block (in either run) and the step has no fault, the
         state gets the preconditioner and the dry set of the device, made at the pose and the
-        angles of the step. With a fault the state does not change."""
+        angles of the step. With a fault the state does not change. On an exception after the
+        graph ran, the engine forgets which preconditioner the device holds, and raises."""
         if self._pending is None or pending is not self._pending:
             raise RuntimeError(
                 "DeviceEngine.finish: this step is not pending on this engine (no start, or a "
@@ -1313,6 +1325,17 @@ class DeviceEngine:
         self._pending = None
         if pending.fault is not None:
             return pending.fault
+        try:
+            return self._end(pending)
+        except BaseException:
+            # The step did not end with the read-back into its state: the device can hold blocks
+            # and a dry set that are not those of a state (rule 3 of the design, also for an
+            # exception). The next `start` puts those of its state on the device.
+            self._preconditioner = None
+            raise
+
+    def _end(self, pending: DevicePending) -> DeviceStepOutput | DeviceStepFault:
+        """The body of `finish` for a step whose graph ran (`finish` docstring)."""
         settings, state, time_s = self._settings, pending.state, pending.time_s
         # The copy to the pinned host array does not wait for the host: wait here. Then
         # `astype` makes a new array.
@@ -1457,17 +1480,20 @@ class DeviceEngine:
         """The step `pending` that the graph held (module docstring): set the force flag (the
         device makes each block of the preconditioner again from the matrix of the step), open
         the gate, run the graph again on the same state and inputs, wait for the device, and
-        clear the flag. `finish` reads the new preconditioner back and keeps it in the state
-        only after a step with no fault."""
+        clear the flag (also on an exception). `finish` reads the new preconditioner back and
+        keeps it in the state only after a step with no fault."""
         blocks = self._blocks
         if pending.pose is None or blocks is None:
             raise RuntimeError("DeviceEngine.finish: a held step has no pose (a fault of the "
                                "code: only a step with the image can hold)")
         blocks.force.fill_(1)
-        self._open_gate(True)
-        self._run_graph(pending.sea)
-        wp.synchronize_device(self._device)
-        blocks.force.fill_(0)
+        try:
+            self._open_gate(True)
+            self._run_graph(pending.sea)
+            wp.synchronize_device(self._device)
+        finally:
+            # Also when the second run raises: a later step must not make each block again.
+            blocks.force.fill_(0)
 
     def _wave_lines(self, out: NDArray[np.float64], offset: int, low: str | None
                     ) -> tuple[str, ...]:
