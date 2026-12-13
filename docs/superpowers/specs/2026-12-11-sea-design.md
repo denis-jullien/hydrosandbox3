@@ -1021,8 +1021,9 @@ Built on the branch `sea-flight` (from `main` 5153101), by the plan
 `docs/superpowers/plans/2026-12-13-sea-flight.md`: 7 tasks, each with a review, then a
 whole-branch review and one fix wave (below). Denis approved
 the plan and its 7 decisions as recommended on 2026-12-13 ("ok do c as recommended"). **NOT
-merged**: nothing merges to `main` without the word of Denis. The whole test tiers come after
-the fix wave, so their result is not in this text.
+merged**: nothing merges to `main` without the word of Denis. The whole test tiers ran one
+time on the final code tree (9d3981b, after the fix wave): all passed (block "The end of the
+build" below).
 `sim.advance(state, command, sea=sea)` flies a craft in a sea on the two engines. The loads of
 the host read the sea, in a flight and in a prescribed march. With no sea nothing changes. Run
 records (ledger `progress.md`, briefs, reports, reviews): `~/claude-scratch/2026-12-13/sea-flight-sdd/`;
@@ -1046,7 +1047,7 @@ the studies before the plan (recon, spike): `~/claude-scratch/2026-12-13/sea-fli
 | Check | Result |
 |---|---|
 | F1 | `docs/validation/sea.md`, section "F1 and S2". The MiniPOC (lift `"factors"`, `free_surface="wave"`, Warp) trimmed in calm water at 6 m/s and 0.15 m (pitch -0.0500 rad), then held at the trim (a prescribed march) for 20 s (4001 steps) in a wind sea of Hs 0.2 m, Tp 2.5 s, 225 components, seed 1, at the headings 0, 45, 90 and 180 degrees: no march has a fault. **PASS.** Mean and rms (about the mean, R51) of the total for `time_s >= 2` s, for example at heading 0: Fz -507.7 N, rms 202 N; My 387.4 N m, rms 164.6 N m. The total is not a balance (no weight, no buoyancy, no thrust). Mean wall time of a step: 2.87 to 2.89 ms. Run on 242a4cf: 66 s |
-| F2 | The test craft with the test controller (pitch and roll loops, the `PROTOTYPE` gains, C11), a regular sea of 0.1 m height and 2.5 s from 0 degrees, 400 steps (2 s), the two engines: largest difference 9.025e-7 at step 399 (surge), 1.59e-7 at step 100 (band `ENGINE_BAND` 1e-5). The sea changes the heave by 0.0938 m/s (floor 0.05). No new health line on either engine (R44). About 358 s in each run of `test-reference` (that tier runs with `--oracle live`, so it computes the reference trim and flight each time; 358 s is the first run of task 5, measured); 2.1 s only in a run by hand with a warm store (the stored result of R49, measured). The wall time of the whole tier with F2 is not measured in this text (R54). Study value: 8.8e-7 |
+| F2 | The test craft with the test controller (pitch and roll loops, the `PROTOTYPE` gains, C11), a regular sea of 0.1 m height and 2.5 s from 0 degrees, 400 steps (2 s), the two engines: largest difference 9.025e-7 at step 399 (surge), 1.59e-7 at step 100 (band `ENGINE_BAND` 1e-5). The sea changes the heave by 0.0938 m/s (floor 0.05). No new health line on either engine (R44). About 358 s in each run of `test-reference` (that tier runs with `--oracle live`, so it computes the reference trim and flight each time; 358 s is the first run of task 5, measured); 2.1 s only in a run by hand with a warm store (the stored result of R49, measured). The whole tier `test-reference` with F2 in it: 17 passed in 768 s on 9d3981b (measured; 4 workers, so F2 runs beside other tests) (R54). Study value: 8.8e-7 |
 | S1 | `docs/validation/sea_step_time.md`, last section. The basis `sim.advance` (the sea step on the host, the host loads, the device step and the body update, in series), the MiniPOC held at its trim (C10), 3 runs of 1000 calls after 100 warm steps, 0 faults in each run (run of f1a9b2e on the tree 242a4cf). Median / largest step / largest lag behind real time (ms), range of the 3 runs, and the steps that ran again: no sea 3.052 / 3.11 to 3.34 / 0, 0; 225 components 3.491 to 3.495 / 7.77 to 7.80 / 2.77 to 2.80, 5; **450 (gate case)** 3.719 to 3.723 / 8.00 to 8.06 / 3.00 to 3.06, 9; 675 3.935 to 3.944 / 9.28 to 9.32 / 11.09 to 11.82, 18 |
 | D1 (verdict of record, from S1) | Gate case 450, worst of the 3 runs: median 3.723 ms (under 4, met), largest step 8.06 ms (at most 10, met), largest lag 3.06 ms (at most 10, met), 0 faults (R52). **PASS.** The sea of 675 components (reported, not gated; decision of Denis 2026-12-12): median 3.944 ms (met), largest step 9.32 ms (met), largest lag 11.82 ms (**NOT met**) |
 | S2 | The columns of F1 (headings 0, 45, 90, 180): steps that ran again with a new preconditioner 10, 16, 3, 1; steps with free wake nodes put on the plane 1645, 1534, 1563, 1211 (largest count of one step 173, 118, 52, 38); runs of steps with fit points above the sea 4, 3, 1, 0 (largest count 8, 9, 3, 0); steps outside the solve band 0. Reported, no band |
@@ -1054,7 +1055,7 @@ the studies before the plan (recon, spike): `~/claude-scratch/2026-12-13/sea-fli
 | The host loads (task 1) | Four function tests (junction, pod, strut waterline, propeller): the loads in a sea against the loads with the body velocity moved by the water velocity, 9.6e-6 to 3.5e-5 of the scale (band: at most 2e-3); against calm water 4.1e-2 to 5.8e-2 (band: at least 2e-2, so that the test sees the sea). The bands are estimates; the margins are about 57 times and about 2 times |
 | The sea step (tasks 2, 3) | A held flight makes the frames and planes of a march, bit equal (reference engine, `"none"` and `"image"`). A Warp flight and the device march from the same flow state, 20 steps: bit equal (`"none"` only). The counts of fit points above the sea of a short steep sea through `sim.advance`: 0, 1, 1, 1, 0, 2 (the prototype counts). The pod wrench of a flight and of a march: difference 0.0; sea against calm at step 0: -1.7e-3 N in x, 3.45e-2 N in z |
 | The build (task 4) | MiniPOC, `graph=True`, kernel cache of Warp full, median of 5 builds: 59.8 and 58.6 ms before, 64.2 and 62.9 ms after (two runs each): 4 to 5 ms more for each Warp build (the plan said 13 ms). With an empty kernel cache: not measured at the build |
-| B0 (no sea) | The guards after each change of `src`: the six sim files 109 to 111 passed, `warp_flight` 6 passed, `none_graph` 2 passed. By reading: the calm path of `advance` makes no object and builds no list; `appendage_loads` and `strut_loads` build three short lists also with no sea (the fix wave took one list out of `strut_loads`) (ESTIMATE of the whole-branch review, by reading: below 3 us a step for the whole calm path, not measured). The whole tiers: after the fix wave, not in this text |
+| B0 (no sea) | The guards after each change of `src`: the six sim files 109 to 111 passed, `warp_flight` 6 passed, `none_graph` 2 passed. By reading: the calm path of `advance` makes no object and builds no list; `appendage_loads` and `strut_loads` build three short lists also with no sea (the fix wave took one list out of `strut_loads`) (ESTIMATE of the whole-branch review, by reading: below 3 us a step for the whole calm path). Measured after the fix wave, one session, base 5153101 against 9d3981b: +3.3 us on the basis `sim.advance`, below the spread of the runs (block "The end of the build" below). The whole tiers: all passed (same block) |
 
 **What the build found.**
 
@@ -1193,7 +1194,33 @@ old values of the page of the step time, I4 five statements of this section. The
 fault in the physics or in the code of the step: it checked by reading the frame of the sea step,
 the sign of the water velocity in each host load, the buoyancy, the one plane for the engines and
 the host loads, each exit of `advance` and the calm path. One fix wave did I1 to I4, M1 to M8 and
-M16 (R53); a scoped re-review follows it.
+M16 (R53). The scoped re-review of the fix wave (range c2dd0c7..9d3981b, by reading only):
+each of the 13 findings is addressed, 0 new Critical, 0 new Important, two new text minors (one
+long line in main design 19.43; the 4 to 6 % of the cost of C4 comes from the four tests of
+task 1, one of them the propeller test of C3).
+
+**The end of the build** (2026-12-13, the code tree 9d3981b; each number measured).
+
+- `pixi run test-all`: 4014 passed, 1 skipped, 24 xfailed, 0 failed, 731 s. The store of the
+  reference results was cold (63 read, 79 computed), because the branch changes `src`.
+- `pixi run test-reference`: 17 passed, 0 failed, 768 s, with F2 in it. This run is also the
+  first run of F2 after the change of its key (R55): it passed.
+- `pixi run lint` and `pixi run typecheck`: no finding.
+- The calm step, base against branch, in ONE session (the question of the whole-branch review):
+  the same script on the two trees, 8 new processes in the order base, head, head, base, base,
+  head, head, base, 100 warm steps and 1000 timed steps each, the MiniPOC held at 6 m/s, no sea.
+
+  | Basis | Base 5153101, mean of 4 medians (spread) | Branch 9d3981b, mean of 4 medians (spread) | Branch minus base |
+  |---|---|---|---|
+  | `sim.advance` | 3.0425 ms (13.4 us) | 3.0458 ms (15.0 us) | +3.3 us, below the spread |
+  | `engine.step` | 2.6681 ms (16.9 us) | 2.6724 ms (5.9 us) | +4.3 us, below the spread of the base |
+
+  So the shift of +12 to +22 us between the two records of two sessions is not found in one
+  session: a calm step costs the same within the spread of the runs. The cause of the
+  difference between sessions is not measured. The device memory of one Warp build is the same
+  on the two trees (776 MiB for the process by `nvidia-smi`, 648 MiB by Warp): the second graph
+  adds no memory that these two readings show. Records: `ab-report.md` and `scratch/ab/` in the
+  run records.
 
 **Not done, stated.**
 
@@ -1217,12 +1244,10 @@ M16 (R53); a scoped re-review follows it.
 1. The sea of 675 components: largest lag 11.09 to 11.82 ms against the 10 ms of band D1
    (reported, not gated, by your answer of 2026-12-12). A lever exists (the plane fit in series,
    0.50 ms in the study) and is not in plan C.
-2. The calm path on the basis `sim.advance`: 3.052 ms against 3.03 to 3.04 ms of the prototype
-   (+0.012 to +0.022 ms); `engine.step` 2.673 to 2.676 ms against 2.661 to 2.670 ms. The cause is
-   not measured. Reading gives below 3 us of new host work a step (ESTIMATE of the whole-branch
-   review), and the two records are of two sessions. To find the cause: one A/B in one session
-   (`no sea` only, the base 5153101 against the branch), with the device memory of the second
-   graph of each Warp build (not measured).
+2. Closed by a measurement (block "The end of the build"): the calm path on the basis
+   `sim.advance` was 3.052 ms in the record against 3.03 to 3.04 ms of the prototype, two
+   sessions. One A/B in one session gives +3.3 us (`sim.advance`) and +4.3 us (`engine.step`),
+   below the spread of the runs, and the same device memory. No decision is necessary.
 3. A start heading and a start height of a flight (C5; decision 2 of the plan): no keyword now;
    stage 7 (the ROS node) needs a start pose and decides the interface.
 4. The text of `WAKE_ON_PLANE` says "the calm-water plane" also in a sea (C13). A change of that
@@ -1241,7 +1266,7 @@ M16 (R53); a scoped re-review follows it.
 11. F2 costs about 358 s in each run of `test-reference` (R54; the tier runs with `--oracle
     live`). Keep it there (recommended), or put it in another tier: without `reference_slow` it
     goes to `test-all`, and each change of `src` then makes it cold (about 358 s in the next
-    `test-all`). The wall time of `test-reference` with F2 is not measured in this text.
+    `test-all`). The whole tier `test-reference` with F2 in it: 768 s on 9d3981b (measured).
 12. The line of a step in a long flight: each call with fit points above the sea gets one line
     `POINT_ABOVE_SEA_STEP` (ruling C6), so a run of steps gives one line at each step (the steep
     march of the tests, at a forced shallow pose, has runs of 41 and 36 steps). The other step
