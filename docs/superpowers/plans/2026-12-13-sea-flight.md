@@ -2,8 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** written 2026-12-13. NOT approved. No build before the word of Denis on this plan, on
-the decisions of the last section and on the execution method.
+**Status:** written 2026-12-13. APPROVED by Denis on 2026-12-13 ("ok do c as recommended"): each
+decision of the last section as recommended, the build subagent-driven, this plan before the
+architecture work. Nothing merges to `main` without his word.
 
 **Goal:** `sim.advance(state, command, sea=sea)` flies a craft in a sea on the two engines. The
 loads of the host (the buoyancy, the strut drag at the waterline, the pods, the junctions, the
