@@ -8508,7 +8508,7 @@ because it is unreachable at craft scale.
 
 **Next.** As 19.41: on his word, merge, then the next step-time design or stage 4 (beams).
 
-### 19.43 The preconditioner made again on the device (2026-12-13; approved by Denis on 2026-12-13)
+### 19.43 The preconditioner made again on the device (2026-12-13; design approved by Denis on 2026-12-13; built)
 
 *What this section is.* The design
 `docs/superpowers/specs/2026-12-12-preconditioner-on-device-design.md` (Denis 2026-12-13: band D1
@@ -8532,10 +8532,12 @@ choices with no source; cost if wrong: a step keeps `RESIDUAL_LINE`.
 wave plane, 1000 steps of 5 ms, 3 runs, basis `engine.step`; before 19.43 in brackets). Gate
 case, the sea of 450 components: 10 steps ran again (31), median 2.98 ms, worst step 7.39 ms
 (151), largest lag 2.39 ms (1529). Band D1 passes on this basis; the verdict of record is check S2
-of plan C. No step is outside `RESIDUAL_BAND` in the six cases. The loads of the crossing march
+of plan C. No step is outside `RESIDUAL_BAND` in the six cases. The loads of the crossing marches
 change by at most 9.0e-7 of the largest load; the sea record P2 does not change.
 
-**Limits** (design section 6). No measured way gives each step under 4 ms: a step that makes the
-block of 128 rings again takes up to 4.47 ms, a step that runs again 6.7 to 8.2 ms. The kernel
-time grows with the block size (195 rings: 4.27 ms, prototype). Not measured: the POC, a free
-flight in a sea (check S2 of plan C), runs longer than 1000 steps. Open points: design section 8.
+**Limits** (design section 6). No measured way gives each step under 4 ms. A step that makes the
+block of 128 rings again takes 4.2 to 4.5 ms (prototype); in the build the largest step with a
+block made and no second run is 4.47 ms. The worst step of a case with steps that run again is
+6.7 to 8.2 ms (four cases). The kernel time grows with the block size (195 rings: 4.27 ms,
+prototype). Not measured: the POC, a free flight in a sea (check S2 of plan C), runs longer than
+1000 steps. Open points: design section 8.

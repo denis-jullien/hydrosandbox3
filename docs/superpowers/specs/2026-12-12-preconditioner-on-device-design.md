@@ -194,7 +194,8 @@ Whole pass: (the controller writes this line after the final review)
 `precond.py`); the rule of section 3 in `src/hydrosandbox/solver/device/step.py` (two docstrings
 of `solve.py` follow); the tests of the rule in `tests/solver/device/test_precond.py`,
 `test_cut_twin.py`, `test_sea_twin.py`, `test_wave_twin.py`; the record
-`docs/validation/sea_step_time.md` and its script `scripts/measure_sea_step.py`. No change of a
+`docs/validation/sea_step_time.md`, its script `scripts/measure_sea_step.py` and two sentences in
+`docs/make-a-sea.md`. No change of a
 file of `src` outside `solver/device/`, of `runs.py` or of `cases.py`: the reference store stays
 warm. `RESIDUAL_BAND`, `RUN_BAND`, `ITERATIONS`, the files of stored values and the digests: not
 edited.
@@ -243,7 +244,7 @@ Measured in the tests of `tests/solver/device/test_cut_twin.py` and `test_wave_t
 
 - The steps with a block made are exactly the steps where the dry set of the host cut changes
   (0, 120, 176 and 216 dry rings at steps 11 to 14). Step 10 makes the 3 blocks in its second
-  run. Step 32 runs again with no change of the dry set: a miss from the move of the plane.
+  run. Step 32 runs again with no change of the dry set; its cause is not measured.
 - The first step of a state makes no block (`blocks_made == 0`) in the calm crossing march and in
   one step with a sea.
 - The size of the change (section 5 said "the plan measures it"). Against `main` b1e9b34, relative
@@ -252,7 +253,7 @@ Measured in the tests of `tests/solver/device/test_cut_twin.py` and `test_wave_t
   Against the fp64 reference march (`RUN_BAND` 1e-4): crossing force 1.51e-5 on both trees,
   moment 8.33e-5 (`main`) and 8.32e-5 (build); up and down force 6.97e-6 on both, moment 3.42e-5
   and 3.41e-5. Worst residual: crossing 3.4e-6 on both; up and down 6.0e-6 (`main`) and 5.7e-6
-  (build). Steps 10 to 13 differ also where both trees run again: `main` casts the fp64 host
+  (build). Step 10 runs again on both trees and its loads differ too: `main` casts the fp64 host
   `group_inverse` to fp32, the build makes the fp32 device blocks.
 
 ### 8.3 The sea record (task 4)
