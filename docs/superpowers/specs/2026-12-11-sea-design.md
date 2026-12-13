@@ -495,7 +495,9 @@ out.sea.height_m; out.sea.plane_miss_m
 - The appendages and the propeller are host code: they ask the sea at their points.
 - The preconditioner of the Warp solve is made at the start pose; the wave plane moves the pose
   more than a calm flight does. The present rule (the step runs again with a new preconditioner
-  when the band is missed) stays; check S2 counts these steps.
+  when the band is missed) stays; check S2 counts these steps. *Amended by design 19.43
+  (2026-12-13):* the device makes the blocks again on a dry-set change and on a missed band
+  (`2026-12-12-preconditioner-on-device-design.md`); see section 14.
 - The pose of the wave plane is the same fp64 value for the two engines, so the twin band does
   not depend on the fit.
 - The calm pose stays beside the pose of the wave plane: the march of a prescribed case
@@ -777,7 +779,16 @@ of the steps that do not run again, three runs of 1000 steps for each case on th
   run again with a new preconditioner (about 0.1 s each; the same 31 and 54 in each of three runs):
   the MEAN step is 5.5 to 5.9 ms or 7.3 to 8.1 ms. About the same count comes with no sea at the
   same poses (33 and 51). So the cause is the rule of stage 5 "rebuild on a missed band" with a pose
-  that moves, not the sea graph.
+  that moves, not the sea graph. (All numbers of this bullet: before 19.43.)
+  *Amended by design 19.43 (2026-12-13).* The study that came after
+  (`2026-12-12-preconditioner-on-device-design.md`, section 2) found the cause: a ring that goes
+  dry or wet, not the move of the plane. 66 of 78 misses had a change of the dry set; with each
+  foil deeper than 30 mm, a preconditioner made 236 mm and 180 mrad away holds. The build makes
+  the blocks again on the device on a dry-set change and on a missed band. Measured in the build
+  (`docs/validation/sea_step_time.md`, basis `engine.step`, 3 runs): 10 or 15 of 1000 steps run
+  again (450 or 675 components), worst step 7.39 or 7.64 ms, median 2.98 or 3.06 ms, largest
+  lag behind real time 2.39 or 2.64 ms, no step outside `RESIDUAL_BAND`. Section 8 of that design
+  gives the results.
 - **The first step with a sea on the Warp engine captures the second graph** inside the step: a
   pause one time, 12.7 ms with the kernel cache and 0.51 s with an empty one (above). A
   real-time caller of plan C must make it before.
@@ -947,8 +958,13 @@ B1 to B15, at the end of the plan.
 
 **Open, for Denis.**
 
-1. The preconditioner made again in a sea (mean step 5.5 to 8.1 ms with a moving plane): the gate of
-   S1 and the rule of stage 5. A decision of plan C.
+1. The preconditioner made again in a sea (mean step 5.5 to 8.1 ms with a moving plane, before
+   19.43): the gate of S1 and the rule of stage 5. A decision of plan C. *Closed by design 19.43
+   (2026-12-13):* the cause is a ring that goes dry or wet, not the move of the plane. The device
+   makes the blocks again (`2026-12-12-preconditioner-on-device-design.md`). Gate case, measured
+   on the basis `engine.step`: 10 of 1000 steps run again (31 before), median 2.98 ms, worst step
+   7.39 ms, largest lag 2.39 ms; band D1 passes on that basis. The verdict of record is check S2
+   of plan C.
 2. The step time with 675 components against the gate of 4 ms (ESTIMATE 3.93 to 3.96 ms with the
    host fit in series).
 3. The phase reference of P1: mid-chord (built, -0.9 degrees) or the 3/4 chord (0.011 degrees; no

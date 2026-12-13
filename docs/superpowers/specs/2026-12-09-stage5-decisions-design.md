@@ -55,7 +55,9 @@ includes the take-off and low speed.
    step again, at most one time; if the step still misses, `RESIDUAL_LINE` stays. Result: the
    crossing worst 3.5e-6 (was 1.0e-1), 3 rebuilds of about 70 ms each. A normal step costs
    +0.007 ms (4.249 -> 4.256 ms, interleaved), inside the spread of 0.011 ms set before the
-   change.
+   change. *Amended by design 19.43 (2026-12-13):* the device makes the blocks again on a dry-set
+   change and on a missed band; the host no longer makes `group_inverse` for a repair
+   (`2026-12-12-preconditioner-on-device-design.md`). The numbers above are before 19.43.
 3. **The height state.** The sources are `kim2004` (j_oceaneng_02_0042004, state z, θ, ż, θ̇),
    `chatzakis2004` (heave-pitch state-space), `steinert2026` (h, the height of the CG above
    water, as a state of a 6-DoF foiling model) and `bencatel2021` (ride height as the output).

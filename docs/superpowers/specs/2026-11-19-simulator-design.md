@@ -3986,6 +3986,8 @@ you need it for debug)"; "default should be gpu"; for the solver, "do the better
    (stage 5), and a table over the speed does not follow these; the Jacobi iteration needs
    nothing from the build, but it slows down with the strip count; the carried inverse puts a
    matrix in the state and needs a restart rule at each jump.
+   *Amended by 19.43 (2026-12-13):* with the cut, the device makes the own block of a group
+   again from the matrix of the step when its dry set changes or when the solve misses the band.
 6. **The wake buffer.** A fixed count of rows: `ceil(wake_length_m / (v_low * dt_s)) + 1`, with
    `v_low` the low end of `MeshPlan.speed_range_ms`. The rows are cut by `wake_length_m` as in
    the reference (the count of live rows is a device value; each wake kernel runs over all rows
@@ -8211,7 +8213,9 @@ Result: the crossing worst residual 3.5e-6 (was 1.0e-1) with 3 rebuilds (steps 1
 about 70 ms each. A step with no miss keeps its results bit for bit (7 digests). Cost of a
 normal step: +0.007 ms in interleaved runs (4.249 -> 4.256 ms; +0.002 ms of it is the
 one-thread compare kernel), inside the spread of 0.011 ms set before the change. Commits
-4df04b8, ed65285.
+4df04b8, ed65285. *Amended by 19.43 (2026-12-13):* the repair makes the blocks again on the
+device from the matrix of the step; the host no longer makes `group_inverse` for a repair. The
+numbers of this block are measured before 19.43.
 
 **Decision D-b (task 3, Denis 2026-12-09): the a axis of the table x 2.** The first table of
 `U_LOW_MS` 2.0 m/s (a density 24: 15.73 M nodes, 315 MB, key e76c9ddd8379, built in 1758 s)
@@ -8503,3 +8507,35 @@ because it is unreachable at craft scale.
    0.78).
 
 **Next.** As 19.41: on his word, merge, then the next step-time design or stage 4 (beams).
+
+### 19.43 The preconditioner made again on the device (2026-12-13; approved by Denis on 2026-12-13)
+
+*What this section is.* The design
+`docs/superpowers/specs/2026-12-12-preconditioner-on-device-design.md` (Denis 2026-12-13: band D1
+and decision D2 approved), plan
+`docs/superpowers/plans/2026-12-12-preconditioner-on-device.md` (branch `precond-device`). It
+amends 19.27 decision 5 and decision D-a of 19.40, and closes point 1 of "Open, for Denis" of the
+sea design, section 14. The detail is in section 8 of the design. The branch merges only on his
+word.
+
+**The rule** (design section 3). Only with the cut; with `free_surface="none"` each bit stays. One
+kernel (`solver/device/precond.py`) makes the own block of a rigid group again from the matrix of
+the step (Gauss-Jordan with a row pivot, fp32; a block that it cannot invert becomes the
+identity). Trigger 1: the dry set of the group changed since its block was made (in the graph,
+no health line). Trigger 2: the solve missed `RESIDUAL_BAND`; the step runs again one time with
+each block made again (`PRECONDITIONER_LINE`). This replaces the host `group_inverse` of a repair
+(about 70 ms, before 19.43). The first step of a state does not change, so a march with no
+dry-set change and no miss keeps each bit. The kernel steps and the triggers are designer
+choices with no source; cost if wrong: a step keeps `RESIDUAL_LINE`.
+
+**Measured in the build** (`docs/validation/sea_step_time.md`: MiniPOC, body held under a moving
+wave plane, 1000 steps of 5 ms, 3 runs, basis `engine.step`; before 19.43 in brackets). Gate
+case, the sea of 450 components: 10 steps ran again (31), median 2.98 ms, worst step 7.39 ms
+(151), largest lag 2.39 ms (1529). Band D1 passes on this basis; the verdict of record is check S2
+of plan C. No step is outside `RESIDUAL_BAND` in the six cases. The loads of the crossing march
+change by at most 9.0e-7 of the largest load; the sea record P2 does not change.
+
+**Limits** (design section 6). No measured way gives each step under 4 ms: a step that makes the
+block of 128 rings again takes up to 4.47 ms, a step that runs again 6.7 to 8.2 ms. The kernel
+time grows with the block size (195 rings: 4.27 ms, prototype). Not measured: the POC, a free
+flight in a sea (check S2 of plan C), runs longer than 1000 steps. Open points: design section 8.

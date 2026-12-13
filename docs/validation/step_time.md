@@ -473,7 +473,9 @@ step, the part and the scalar name set to "any"; the rule of 2026-12-07).
   another order) is written again with the same ruling: d6847f8300813470 and 1377c3ccf2cb970e.
 - The accuracy checks of task 1 against the old solve: circulation 4.0e-07 of its largest value
   at most; the residual in `RESIDUAL_BAND`; the rebuild steps of the crossing marches do not
-  change ([10, 12, 13]; [10, 12, 13, 27, 28, 32]; wave coupled [11, 13]).
+  change ([10, 12, 13]; [10, 12, 13, 27, 28, 32]; wave coupled [11, 13]). These lists are
+  before 19.43 (the host repair of decision D-a). With the device repair of 19.43 they are [10];
+  [10, 32]; [11].
 
 ### The free-surface record
 
@@ -605,7 +607,9 @@ cad_slow and not reference_slow"`: 116 passed.
 
 - **Crossing marches, S2 and the moving-pose twin.** All tests pass. Worst S2 residual: b6126d2
   4.45e-7, V1 4.43e-7. The crossing residuals (3.4e-6 and 6.0e-6), the rebuild steps and the
-  health lines do not change.
+  health lines do not change. These rebuild steps and residuals are before 19.43 (the host repair
+  of decision D-a). 19.43 changes the rebuild steps and the residual of the march up and down
+  (6.0e-6 -> 5.7e-6, measured in task 2 of its plan).
 - **Free flights.** 1500 steps of MiniPOC S1 and of the boat at 6 m/s: 0 values that are not
   finite, the same health lines. Largest state difference: 2.2e-5 (MiniPOC); 9.7e-5 rad/s roll
   rate (boat).
