@@ -69,8 +69,8 @@ Two rulings of the plan on the form (cost if wrong: one edit of a signature and 
 Each line has its test in the task that owns the code.
 
 1. **A caller with the old form in a place that the focused tests do not run** (a script, a test
-   of the slow tiers). Expected: none is left. Task 2, step 7 (the hand list and the listing
-   script).
+   of the slow tiers, a call on a receiver of type `Any`). Expected: none is left. Task 2, step 7
+   (the hand list and the listing script).
 2. **A value that is not a water** (`engine.step(state, nu, angles, pose)` with a bare pose, or
    `None`): `TypeError` that names `Calm`, and the engine is not left pending. Tasks 1 and 2.
 3. **`Calm(None)` with a free surface**: the `ValueError` of the solver ("needs the pose of the
@@ -267,37 +267,61 @@ def test_the_two_wrappers_satisfy_the_type_of_the_seam():
 - [ ] **Step 5: Change the fakes** (the lines of **Files**): each `start` and `step` of a fake is
   `(self, state, nu, angles, water)` and gives `water` to the engine it wraps. A spy keeps the
   water. Assertions on what the seam was given change form and no other:
-  - `tests/sim/test_sea_flight.py:392-393`: `assert all(isinstance(w, SeaStep) for w in
-    spy.calls)`, and the march gets `seas=list(spy.calls)`; its `poses=None` stays. Correct the
-    comment at `:381-384`: the flight gives the sea step; the wrapper gives its plane as the pose
-    and the march gets none; the equal bits are the proof of this on the device (design 19.45,
-    change 7). `:394`: ruling L2.
-  - `tests/sim/test_free_surface_cases.py`: the spy reads the pose as `water.plane`.
+  - `tests/sim/test_sea_flight.py`: the spy `_Seas` kept `(pose, sea)` (`:90`, `:100`); it keeps
+    the water. The assertions that read its calls are at `:173`, `:209`, `:215`, `:238`, `:251`,
+    `:332`, `:370`, `:392`, `:393`. Write each again on the water with the same meaning: "the
+    flight gave the pose X and no sea" is "the water is `Calm` and its plane is X"; "the flight
+    gave the sea step Y" is "the water is Y" (its plane is `Y.plane` by construction, so an
+    assertion on the pose that came with a sea step is an assertion on `Y.plane`, or goes when it
+    only said "no pose with no free surface").
+  - `:392-393`: `assert all(isinstance(w, SeaStep) for w in spy.calls)`, and the march gets
+    `seas=list(spy.calls)`; its `poses=None` stays. Correct the comment at `:381-384`: the
+    flight gives the sea step; the wrapper gives its plane as the pose and the march gets none;
+    the equal bits are the proof of this on the device (design 19.45, change 7). `:394`: ruling
+    L2.
+  - `tests/sim/test_free_surface_cases.py:200-201`: the spy reads the pose as `water.plane`.
+  - `tests/sim/test_prescribed_pose.py:103`, `:134`: the spy keeps the keywords of
+    `prescribed`; they now hold `poses` and `seas` at each call. Change an assertion only if it
+    said that a keyword was missing.
+  - Put each changed assertion in the report, the old line and the new line.
 - [ ] **Step 6: Run the first two nets.**
   - `pixi run typecheck`. Expected at the start: about 48 errors of a call in 13 files (the
     probe: `~/claude-scratch/2026-12-13/architecture-review/seam-probe-typecheck2.log`). Give
     each call its argument: `Calm(None)` where the call gave no pose, `Calm(pose)` where it gave
     one, `pose=None`, `poses=None`, `seas=None` for `captive` and `prescribed`. End: 0 errors.
-  - `pixi run pytest -q -n 8 tests/sim tests/solver/device/test_cut_twin.py
-    tests/solver/device/test_drag.py tests/solver/reference/test_image.py
-    tests/solver/reference/test_lift_b.py -m "not tables and not reference_slow"` under
-    `systemd-run` (Global constraints). A `TypeError` on a call of the seam: give the call its
-    argument. A failure on a result: stop and report.
+  - The focused tests, with the flags of `test-all` in `pixi.toml` (`-n $HS_TEST_WORKERS --dist
+    loadgroup --no-loadscope-reorder --oracle stored -m "not tables and not reference_slow"`,
+    under `systemd-run`, Global constraints), on these files, which the listing of step 7 names:
+    `tests/sim/` `test_engine_water.py`, `test_water.py`, `test_engine_split.py`,
+    `test_engine_seam.py`, `test_engine.py`, `test_simulator.py`, `test_advance.py`,
+    `test_advance_flap_load.py`, `test_advance_force_balance.py`, `test_state.py`,
+    `test_trim.py`, `test_trim_problem.py`, `test_trim_force_x.py`, `test_kept_trim.py`,
+    `test_linearize.py`, `test_free_surface_cases.py`, `test_prescribed_pose.py`,
+    `test_sea_flight.py`; `tests/solver/test_section_drag.py`;
+    `tests/solver/reference/test_image.py`, `test_cut.py`, `test_lift_b.py`;
+    `tests/solver/device/test_cut_twin.py`, `test_drag.py`. A `TypeError` on a call of the seam:
+    give the call its argument. A failure on a result: stop and report.
 - [ ] **Step 7: The third net, by hand.** These calls are on a receiver of type `Any`, in a
   script or in a slow tier; read each and change it:
   - `scripts/validate_stage2a.py:1735` (`sim._engine.captive`), `:2382`
     (`context.engine.step`).
   - `tests/validation/test_trim_engines.py:90` (tier `reference_slow`).
   - `tests/flight_craft.py:162, 171`; `tests/sim/test_engine_seam.py:81, 187`;
-    `tests/sim/test_engine_split.py` (each `engine.start`, `engine.step`).
-  - Not the seam, do not change: `tests/validation/free_wake_craft.py:160`,
-    `scripts/measure_sea_step.py:208, 210`, `scripts/validate_stage2a.py:1894, 1910, 2171, 2259`
-    (the device engine).
+    `tests/sim/test_engine_split.py` (each `engine.start`, `engine.step`);
+    `tests/sim/test_advance.py:95, 372`; `tests/sim/test_state.py:57, 172`;
+    `tests/sim/test_trim_problem.py:374`; `tests/solver/test_section_drag.py:271, 272`.
+  - Not the seam, do not change: the device engine (`tests/validation/free_wake_craft.py:160`,
+    `scripts/measure_sea_step.py:208, 210`, `scripts/validate_stage2a.py:1894, 1910, 2171,
+    2259`, each helper of `tests/solver/device/` that returns a `DeviceEngine`); a simulator
+    (`sim.captive(case)`, `sim.prescribed(case)`: one argument); the adapter of
+    `tests/baseline/record.py`.
   - Then run `pixi run python ~/claude-scratch/2026-12-13/architecture-review/seam_calls.py`. It
-    lists each call of `.start`, `.step`, `.captive`, `.prescribed` by receiver. For each
-    receiver that is a wrapper (read how it is built), show in the report that the call has the
-    new form. Run the scripts' own check if one exists; else
-    `pixi run python -m py_compile scripts/validate_stage2a.py`.
+    lists each call of `.start`, `.step`, `.captive`, `.prescribed` by receiver, with file, line,
+    the count of positional arguments and the keywords (the listing of `main` at eee1c50:
+    `seam_calls.txt` in that folder). For each receiver that is a wrapper (read how it is
+    built), the call has the new form: `start` and `step` with 4 arguments; `captive` with
+    `pose`; `prescribed` with `poses` and `seas`. Put the list of the wrapper calls in the
+    report. Then `pixi run python -m py_compile scripts/validate_stage2a.py`.
 - [ ] **Step 8: The gate of the task.**
   - `pixi run pytest -q tests/sim/test_engine_water.py tests/sim/test_water.py`: PASS. Report the
     time of each new test.
@@ -325,12 +349,23 @@ the design text.
 **Interfaces:**
 - Consumes: the head of Task 2; the base `eee1c50` (`main` before the build).
 
-- [ ] **Step 1: The sea path.** Run part `f1` of `scripts/validate_sea.py` with
+- [ ] **Step 1: A flight gives the same bits on the base and on the head.** One scratch script,
+  the same file run in each tree (the base worktree of step 2; print `hydrosandbox.__file__` to
+  prove the tree). It writes a JSON of sha256 digests of the wrench of each step for:
+  - the Warp engine, the MiniPOC held at its trim (the model: basis `sim.advance` of
+    `scripts/measure_sea_step.py`): 200 steps of `sim.advance(state, command, sea=sea)` in the
+    gate sea (450 components), and 200 steps of `sim.advance(state, command)` in calm water;
+  - the reference engine, 20 steps in the sea and 20 in calm water, with the craft, the trim and
+    the sea of `tests/validation/test_sea_flight_engines.py` (read how that file makes its
+    flight; a cost above 10 minutes for this part: stop and report, do not cut the check).
+  The script calls only `sim.advance`, so it needs no change between the trees. Expected: each
+  digest of the head is that of the base. A digest that differs: stop and report it.
+- [ ] **Step 1b: `prescribed` with a sea.** Run part `f1` of `scripts/validate_sea.py` with
   `--parts f1 --record ~/claude-scratch/2026-12-13/engine-seam-sdd/gate/sea.json` (67 s at the
   end of plan C; under `systemd-run`). Compare with `docs/validation/sea.json`: each value of
   part `f1` bit-equal; only the time and version fields differ (the method of
-  `~/claude-scratch/2026-12-13/sea-flight-sdd/scratch/final-f1/`). A value that differs: stop
-  and report it.
+  `~/claude-scratch/2026-12-13/sea-flight-sdd/scratch/final-f1/`). F1 is a prescribed march: it
+  checks `prescribed`, not a flight.
 - [ ] **Step 2: The calm step, A/B in one session.** The method of
   `~/claude-scratch/2026-12-13/sea-flight-sdd/ab-dispatch.md` with the script
   `scratch/ab/ab_calm.py` of that folder as the model: base worktree at `eee1c50`, head = the

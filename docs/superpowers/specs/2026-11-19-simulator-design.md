@@ -8635,10 +8635,12 @@ and are found only inside the solver.
    `gust.velocity_ms(points + shift_m)`: the expression of `gust_velocity` of today at that step
    (the reference step reads the gust at its own step time only, `reference/step.py:1054`).
    `Simulator.advance` does not change: no flight gets a gust from this.
-4. *`captive` keeps its plane*: `captive(nu, angles, pose)`, `pose` required, `None` for no plane.
-   It is a steady solve in calm water; a sea or a gust has no meaning there.
+4. *`captive` keeps its plane*: `captive(nu, angles, *, pose)`, `pose` required, `None` for no
+   plane. It is a steady solve in calm water; a sea or a gust has no meaning there.
 5. *`prescribed` keeps its march arguments*, each required:
-   `prescribed(nu, angles, gust, shift, poses, seas)`. The solver marches below take arrays; a
+   `prescribed(nu, angles, gust, shift, *, poses, seas)`. In 4 and 5 the required arguments
+   `pose`, `poses`, `seas` are keyword-only (ruling L1 of the plan: the calls that give them by
+   keyword today do not change). The solver marches below take arrays; a
    sequence of N waters would be packed and unpacked one call later. Its form is decided with one
    march above the seam (part (b), below).
 6. *The seam has a written type*: one `Protocol` (`Engine`, in `sim/engines.py`) with the nine
@@ -8743,9 +8745,12 @@ scripts and the slow tiers.
 
 1. `tests/baseline`: 0 changed keys (the trim and the 5 steps of the march from it, on each
    engine). It holds no sea and no gust.
-2. The sea path: part `f1` of `scripts/validate_sea.py` run again, each value bit-equal to
-   `docs/validation/sea.json` (67 s, bit-equal at the end of plan C). F2 runs in `test-reference`
-   at the end.
+2. The sea path. *Corrected 2026-12-13:* part `f1` of `scripts/validate_sea.py` is a prescribed
+   march (`sim.prescribed`), so it proves `prescribed` only, whose body does not change. The
+   proof of a flight is a digest of N steps of `sim.advance`, in a sea and in calm water, made by
+   one script on the base and on the head: equal bits (Task 3 of the plan). Part `f1` run again,
+   bit-equal to `docs/validation/sea.json`, stays as the check of `prescribed` with a sea. F2
+   runs in `test-reference` at the end.
 3. The gust path: `prescribed` keeps its form; its tests of today, not edited.
 4. *Amendment.* The answer of round 1 said "twin tests not edited". With the required argument a
    twin test that calls a wrapper gets one more argument in its call
