@@ -3,7 +3,10 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to
 > implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status.** WRITTEN 2026-12-13. Waits for the word of Denis. No build before it.
+**Status.** APPROVED by Denis 2026-12-13 ("ok") and BUILT the same day on the branch
+`engine-seam` (2207854, 5284168, 73aac54), not merged. Results, rulings and three corrections:
+the block "Built" of design 19.45. One sentence of this plan is false (Task 2, step 4): the
+branch in `fp32_test` calls the seam, not the solver; the build removed it (ruling F5).
 
 **Goal:** A flow step gets its water as one required value (`Water`) at the engine seam of
 `sim/engines.py`, and the seam has a written type (`Engine`), with no change of a result.

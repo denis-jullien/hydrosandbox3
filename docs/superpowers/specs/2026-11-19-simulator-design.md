@@ -8610,13 +8610,16 @@ stage 7.
 engine seam; report in `~/claude-scratch/2026-12-13/architecture-review/`). Denis chose it ("ok
 candidate 1") and answered three rounds of questions the same day, each "as recommended". Status:
 DESIGN APPROVED by Denis 2026-12-13 ("ok": form 1 of the value, the 18 decisions, the amendment
-of the gate), not built. The plan: `docs/superpowers/plans/2026-12-13-engine-seam.md`. Terms:
+of the gate). BUILT on the branch `engine-seam` the same day on his word on the plan ("ok"), not
+merged: the block "Built" at the end of this section, with three corrections of this text. The
+plan: `docs/superpowers/plans/2026-12-13-engine-seam.md`. Terms:
 `GLOSSARY.md`. The decision on the depth: `docs/adr/0001-...md`.
 
 **The fault of today.** A flow step gets its water in three separate arguments at the seam of
 `sim/engines.py` (the gust with the body origin, the pose, the sea step), each with a default.
 Six callers branch on a missing pose to call a method in two forms (`trim.py:1479`,
-`simulator.py:1100`, `1380`, `1517`, `advance.py:1021`, `1247`). The test fakes of the engine have
+`simulator.py:1100`, `1380`, `1517`, `advance.py:1021`, `1247`; a seventh is `fp32_test`,
+`engines.py:670`: "Built", correction 1). The test fakes of the engine have
 four signature forms (9 methods in 6 files). `TrimContext.engine` has the type `Any`. The wrappers'
 `start` and `step` take no gust; only `prescribed` does. Two rules of the inputs ("a gust and a sea
 in one step", "a pose that is not the plane of the sea step") can be broken by a caller in `sim/`
@@ -8648,17 +8651,20 @@ and are found only inside the solver.
    `host_state`, `state_from_host`. `TrimContext.engine` gets it in place of `Any`. The flow state
    stays an opaque value of its engine (`Any`).
 7. *With a sea the wrapper gives the plane of the sea step as the pose*, for each `free_surface`
-   value. With `"none"` the two solvers do not read the pose and take the plane of the decay depth
-   from the sea step (read in the code: `reference/step.py:1040-1048`,
-   `device/step.py:1214-1224`, `1262-1274`). A test of the plan proves that this is bit-equal to
-   the call of today (no pose) on each engine.
+   value. With `"none"` no value of the flow reads the pose, and the plane of the decay depth
+   comes from the sea step (read in the code: `reference/step.py:1040-1048`,
+   `device/step.py:1214-1224`, `1262-1274`). *Corrected in the build:* this text said "the two
+   solvers do not read the pose"; with a sea step each solver compares a given pose with the
+   plane of the sea step ("Built", correction 2). A test of the plan proves that this is
+   bit-equal to the call of today (no pose) on each engine.
 
 **What does not change.** The two solvers (`solver/reference`, `solver/device`): their arguments,
 their checks of the two rules and their marches (ADR 0001). The host loads and the buoyancy
 (`terms_of(..., pose=, sea=)`, `wet_lofts(poses, plane)`): candidate 4. On the host "no plane"
 means "no free surface", so the host loads will need that flag beside the water. The 26 files of
 `tests/` and `scripts/` that reach the engine through private fields: candidate 2. The branch on a
-missing pose in `fp32_test` (`engines.py:670`): it calls the solver, not the seam. The user
+missing pose in `fp32_test` (`engines.py:670`) was listed here as a call of the solver: that
+was false, it calls the seam, and the build removed it ("Built", correction 1). The user
 interface (`hs.Prescribed`, `sim.advance(..., sea=)`).
 
 **The two forms of the value.** Denis chose form 1 (2026-12-13).
@@ -8804,5 +8810,126 @@ the device step). The seam has two forms for the water until part (b): the value
 arrays for a march. A gust on one step has no user: no case and no flight gives one. The type
 checker does not guard the fakes.
 
-**Waits for Denis.** His word on the plan (`docs/superpowers/plans/2026-12-13-engine-seam.md`),
-with the exact words of the gate (item 4). No build before it.
+**Built (2026-12-13).** Branch `engine-seam`, three commits on 990cfad: 2207854 (the value),
+5284168 (the seam, one commit, 30 files), 73aac54 (the fix wave of the whole-branch review:
+docstrings, comments and one test line). Status: NOT merged; the merge waits for the word of
+Denis. Records:
+`~/claude-scratch/2026-12-13/engine-seam-sdd/` (ledger `progress.md`, briefs, reports, reviews,
+`gate/`, the tier logs).
+
+*What the tree has now.* `sim/water.py`: `Calm`, `GustStep`, `Water = Calm | GustStep | SeaStep`,
+`solver_arguments(water) -> (gust, shift_m, pose, sea)`. The two wrappers:
+`start(state, nu, angles, water)`, `step(state, nu, angles, water)`,
+`captive(nu, angles, *, pose)`, `prescribed(nu, angles, gust, shift, *, poses, seas)`, no
+default. `Engine` (a `Protocol` of the nine methods) is the type of `TrimContext.engine`. No file
+under `src/hydrosandbox/solver/` changed.
+
+*Three corrections of this section* (faults of the text of the controller, found in the build):
+
+1. **`fp32_test` calls the seam.** "What does not change" says that its branch on a missing pose
+   (`engines.py:670` of the base) calls the solver. It calls the `captive` of the wrapper
+   (`WarpEngine.__init__` gives `self.captive`). So seven callers branched, not six, and the
+   build removed the seventh too (ruling F5). The type check of the probe did not see it: the
+   argument has the type `Callable[..., EngineRun]`. The plan has the same false sentence in
+   Task 2, step 4.
+2. **Change 7: the solver does read the pose with `"none"`.** With a sea step each solver
+   compares a pose that is given with the plane of the sea step, for each `free_surface` value
+   (`reference/step.py:1029-1038`, `device/step.py:1266-1272`). With `"none"` no value of the
+   flow, no stored key of the state and no health line reads it (by reading, the whole-branch
+   review; and the digests below). Two consequences: the comparison is new work on a sea step
+   with `"none"` (a few microseconds, estimate, not measured; not in the calm A/B), and a plane
+   with a value that is not a number would give `ValueError` in place of a flow fault (not
+   reachable, by reading).
+3. **Gate item 2** was corrected before the build (part `f1` proves `prescribed` only).
+
+*The gate: no result changes.*
+
+| Check | Result |
+|---|---|
+| `tests/baseline` (fast part) | 116 passed, 0 changed keys (measured, task 2, on 5284168) |
+| A flight, base 990cfad against head 5284168, sha256 of each step of `sim.advance` | 480 steps for each tree, 0 differences (measured): Warp MiniPOC held at its trim, 200 steps in the gate sea (450 components) and 200 in calm water; Warp boat with `"none"`, 20 in a sea and 20 calm (the path of change 7); reference boat, 20 in a sea and 20 calm. Wrench, flight values, health lines and trim values |
+| Part `f1` (`prescribed` with a sea) on the head | 16 of 608 leaves differ from `docs/validation/sea.json`, each a time or version field. The record rounds its floats: equal at the precision of the record, not proven bit for bit |
+| Calm step, A/B in one session (ABBA ABBA, the wrapper timed) | `sim.advance` 3.0450 ms to 3.0471 ms, +2.1 us, spread 14.4 and 9.2 us; `engine.step` 2.6772 ms to 2.6747 ms, -2.5 us, spread 12.8 and 6.8 us: inside the spread (measured). Device memory 776 MiB on both trees |
+| The fix wave changed no code of `src` | the syntax tree of each of the 4 changed files, with the docstrings removed, equals that of 5284168 (measured, two independent checks) |
+| Whole tiers on the code tree 73aac54 | `test-all` 4031 passed, 1 skipped, 24 xfailed, 0 failed, 763 s (4014 passed before the branch; the 17 more are the new items); `test-reference` 17 passed, 768 s, with the twin flight in a sea (F2); lint clean; type check 0 errors (all measured) |
+
+The kept results on disk go cold one time (the code id changes).
+
+*The new tests.* `tests/sim/test_water.py` (5 functions, 6 items, 0.03 s) and
+`tests/sim/test_engine_water.py` (5 functions, 11 items; the longest item 0.84 s, measured). A
+gust at each step through the seam gives the bits of `prescribed` with that gust, on each engine,
+with `"none"` and with `"image"`. With `"none"` a sea step through the seam (the pose is its
+plane) gives the bits of the march with no pose, on each engine.
+
+*Edits of tests that were there before.* By the words of the gate:
+
+- The form of a call of the seam: 29 calls found by the type check, 33 calls and 4 fakes by hand
+  (receivers of type `Any`, which the type check and the probe do not see; 6 of the calls and 1
+  fake were not in the lists of the plan).
+- Assertions on what the seam was given: `tests/sim/test_sea_flight.py` (the spy keeps the
+  water; nine assertion lines written again; one deleted at `:173`, "the pose that came with a
+  sea step is its plane with a free surface, else none": true by construction with the value);
+  `tests/sim/test_free_surface_cases.py` (the spy reads `water.plane` and asserts `Calm`);
+  `tests/sim/test_prescribed_pose.py`.
+- **A third kind, outside the words of the gate:** three added lines
+  `assert out.drag is not None` (`tests/sim/test_trim_force_x.py:110`, `:396`,
+  `scripts/validate_stage2a.py:2384`). The typed engine makes the type checker ask for them.
+  They assert no result.
+- No asserted result, band, stored value, digest or baseline key changed.
+
+*Rulings of the plan and of the build* (each with its cost if it is wrong; ledger `progress.md`).
+
+- **L1.** `pose`, `poses`, `seas` are keyword-only. Cost: one edit of a signature and its calls.
+- **L2.** `tests/sim/test_sea_flight.py` reaches the device engine inside the wrapper with a
+  cast. Cost: one line.
+- **F1.** A test file makes its own small values; no import from another test module. Cost: a
+  few lines written twice.
+- **F2.** A new default-tier test above about 10 s: fewer steps first, then the mark
+  `validation_slow`. Not used: the longest new item is 0.84 s.
+- **F3.** A bit-equal assertion that fails is not weakened. Not used: none failed.
+- **F4.** The test of the type of the seam has one run-time assertion. Cost: none.
+- **F5.** `fp32_test` always gives `pose=`; its branch goes; two fakes of
+  `tests/sim/test_engine.py` take the keyword. No local function with a default. Cost: two fakes
+  edited back.
+- **F6.** One fix wave after task 3, text and one test line, with no code path of `src` changed,
+  so that the proofs made on 5284168 hold for the head. Cost: the proofs run again.
+- **F7.** One more digest part: Warp with `"none"` in a sea (the path of change 7 had no proof
+  of base against head). Cost: a few minutes of GPU.
+
+*Reviews.* Task 1: clean (2 minors). Task 2: clean (4 minors). Whole branch (most capable model,
+reading only): ready to merge with fixes, 0 Critical, 1 Important (correction 2 above, at five
+places of the docstrings), 10 Minor; the fix wave did the Important and three minors; its scoped
+re-review: 4 of 4 addressed, no new problem.
+
+*Not done, stated.*
+
+- A gust on one step with `"wave"` is not tested (design, above). A gust on one step has no user.
+- `GustStep` checks the shape of `shift_m` only: no copy, no check of finite values.
+- The sea test of `test_engine_water.py` asserts the part wrench only.
+- Two test lines are longer than 100 characters (`tests/sim/test_linearize.py:130`,
+  `tests/solver/reference/test_image.py:325`); the lint does not check `tests/`.
+- The subject of commit 5284168 says "7 new tests"; its new file has 5 functions and 11 items
+  (no amend, by rule; the subject of 73aac54 says it).
+- The time of a sea step was not measured again (S1 of the sea design is of 242a4cf).
+- The docstring of `tests/sim/test_engine_split.py` says that a reference step of the boat costs
+  about 0.5 s; the new tests suggest about 0.03 s (estimate). Not changed.
+
+*Open points for Denis.*
+
+1. The merge of `engine-seam`.
+2. The three added `assert out.drag is not None`: a kind of edit that the gate words did not
+   name.
+3. A dead default `pose=None` on `Simulator._trim_captive` (`simulator.py:1371`; no caller
+   leaves the pose out) and on `trim.settle` (`trim.py:1450`; callers use it): the seam has no
+   default now, these two functions above it still have one.
+4. `fp32_test` takes `Callable[..., EngineRun]`: the cause of correction 1. A small `Protocol`
+   would let the type checker guard it.
+5. In `ReferenceEngine.prescribed` the local name `water` holds the gust function, and the gust
+   expression is written two times (`engines.py`, `start` and `gust_velocity`).
+6. Part (b), one march above the per-step seam: the time of a solver march against a loop of
+   steps through the seam is to be measured first (decision 13).
+7. The agent of task 3 waited about 45 minutes for a notice that did not come; the controller
+   saw it only on a status question. Wall time lost, no result touched.
+
+**Waits for Denis.** The merge of `engine-seam` to `main`, and the open points of the block
+"Built".
