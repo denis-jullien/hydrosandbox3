@@ -5,8 +5,9 @@ P2: a shallow foil in a regular head sea against the measured points of Fig. 5.3
 `walree1999` (Wilson 1983). Exit band (D2): the lift amplitude within 10 % of each measured point
 at the chord Froude number 3.66, for the run with the default surfaces (`sea_surface="plane"`,
 `free_surface="wave"`). The other values are a record. P3: the sea moves the wake or not
-(reference engine); a record. `scripts/validate_sea.py` makes the file and the page
-`docs/validation/sea.md`.
+(reference engine); a record. F1 (plan C of stage 6, task 6): the MiniPOC held at its calm trim in
+a wind sea at four headings; it passes when no march has a fault, and the columns of S2 are a
+record. `scripts/validate_sea.py` makes the file and the page `docs/validation/sea.md`.
 """
 
 import json
@@ -135,3 +136,12 @@ def test_the_record_names_the_wave_table_of_p2_and_none_for_p3():
         "commit the record and the page")
     assert table["key_read_at"] == "march"
     assert record["p3"]["wave_table"] is None
+
+
+def test_f1_the_minipoc_marches_in_a_sea_at_four_headings():
+    runs = _record()["f1"]["runs"]
+    assert [run["heading_deg"] for run in runs] == [0.0, 45.0, 90.0, 180.0]
+    for run in runs:
+        assert run["steps"] == 4001 and run["fault"] is False
+        assert len(run["mean"]) == len(run["rms"]) == 6
+        assert run["ran_again"]["steps"] >= 0 and run["wake_on_plane"]["steps"] >= 0

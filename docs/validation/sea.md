@@ -1,4 +1,4 @@
-# The sea: validation record (stage 6, plan B)
+# The sea: validation record (stage 6, plans B and C)
 
 Made by `scripts/validate_sea.py` from `docs/validation/sea.json`. Do not edit: run
 the script with `--page`. A band that fails stays as it is.
@@ -58,7 +58,7 @@ Exit band (D2): the lift amplitude of the run plane/wave within 10 % of each mea
 3.66. Largest difference: -7.7 % at k_e 0.1865 (its magnitude is compared with the band). Verdict:
 **PASS**.
 
-Run: commit 2ae5e87, 2026-12-12 19:32, GPU NVIDIA GeForce RTX 5060 Ti, 12494 MiB, Warp 1.19.0, 17 s.
+Run: commit 1282b04, 2026-12-13 12:42, GPU NVIDIA GeForce RTX 5060 Ti, 12248 MiB, Warp 1.19.0, 17 s.
 
 Wave table of the `"wave"` runs:
 `wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz`, key
@@ -102,11 +102,11 @@ Health: lines of the preconditioner / steps that ran again / all lines of the ma
 
 | k_e | steps | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
-| 0.179 | 422 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
-| 0.2473 | 305 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
-| 0.3165 | 239 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
-| 0.375 | 202 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
-| 0.5 | 151 | 0 / 0 / 1 | 0 / 0 / 6 | 0 / 0 / 1 | 0 / 0 / 6 |
+| 0.179 | 422 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
+| 0.2473 | 305 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
+| 0.3165 | 239 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
+| 0.375 | 202 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
+| 0.5 | 151 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
 
 ### Fn_c 3.66
 
@@ -147,15 +147,14 @@ Health: lines of the preconditioner / steps that ran again / all lines of the ma
 
 | k_e | steps | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
-| 0.1392 | 542 | 0 / 0 / 1 | 0 / 0 / 2 | 0 / 0 / 1 | 0 / 0 / 2 |
-| 0.1865 | 405 | 0 / 0 / 1 | 0 / 0 / 2 | 0 / 0 / 1 | 0 / 0 / 2 |
-| 0.2165 | 349 | 0 / 0 / 1 | 0 / 0 / 2 | 0 / 0 / 1 | 0 / 0 / 2 |
-| 0.2618 | 288 | 0 / 0 / 1 | 0 / 0 / 2 | 0 / 0 / 1 | 0 / 0 / 2 |
-| 0.3196 | 236 | 0 / 0 / 1 | 0 / 0 / 2 | 0 / 0 / 1 | 0 / 0 / 2 |
+| 0.1392 | 542 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
+| 0.1865 | 405 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
+| 0.2165 | 349 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
+| 0.2618 | 288 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
+| 0.3196 | 236 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
 
 The texts of the health lines of the P2 runs (each one time):
 
-- `sea: the strut drag at the waterline, the pods, the junctions and the propellers are those of calm water (these loads do not read the sea)`
 - `start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
 - `start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
 - `steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
@@ -189,8 +188,90 @@ the largest difference of the wrench is 0.645 N.
 | drag (N), omega | 0.628432 | 0.622537 | -0.9381 % |
 | drag (N), 2 omega | 7.27841 | 7.30328 | +0.3417 % |
 
-Run: commit 2ae5e87, 2026-12-12 19:32, 1352 steps for each run, 261 ms a step, 708 s in all. No run
+Run: commit 1282b04, 2026-12-13 12:42, 1352 steps for each run, 260 ms a step, 706 s in all. No run
 of P3 reads a wave table.
+
+## F1 and S2: the MiniPOC held at its calm trim in a sea
+
+The case (spec 8): the MiniPOC (`vessels/minipoc/minipoc.py`, lift `"factors"`,
+`free_surface="wave"`, the Warp engine), trimmed in calm water at 6 m/s and the ride height 0.15 m
+(pitch -0.0500 rad), then held at the trim: a prescribed march at the velocities, the joint and flap
+angles and the pose of the trim for 20 s (step 5 ms). The sea: one wind sea, Hs 0.2 m, Tp 2.5 s,
+from 0 degrees, seed 1, 225 components (digest `4433f717c023ac72`). The heading is that of the body
+x axis: 0 degrees is a head sea, 180 a following sea. F1 is not a flight: the MiniPOC has no
+controller before stage 7.
+
+F1 passes when no march has a fault (it ended before its last step). Verdict: **PASS**. S2 is the
+columns `ran again` and `wake on plane`: reported, no band.
+
+Run: commit 1282b04, 2026-12-13 12:42, GPU NVIDIA GeForce RTX 5060 Ti, 12248 MiB, Warp 1.19.0, 66 s
+(the build and the trim 3 s).
+
+Wave table of the `"wave"` runs:
+`wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz`, key
+`df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610` (read at the run).
+
+Columns: `ran again`: the lines of the preconditioner / the steps that ran again with a new
+preconditioner. `wake on plane`: the lines / the steps / the largest count of free wake nodes of one
+step put on the plane. `above sea`: the runs of steps / the largest count of fit points of one step
+above the local sea and below the plane (the one line `POINT_ABOVE_SEA` of a march). `residual`: the
+lines of steps outside the solve band. `lines`: all health lines of the march (no build line).
+`plane miss`: the largest miss of the plane at the fit points. `step`: the mean wall time of one
+flow step.
+
+| heading (deg) | steps | fault | ran again | wake on plane | above sea | residual | lines | plane miss (m) | step (ms) |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 4001 | no | 10 / 10 | 121 / 1645 / 173 | 4 / 8 | 0 | 156 | 0.0409 | 2.90 |
+| 45 | 4001 | no | 16 / 16 | 106 / 1534 / 118 | 3 / 9 | 0 | 140 | 0.0506 | 2.91 |
+| 90 | 4001 | no | 3 / 3 | 96 / 1563 / 52 | 1 / 3 | 0 | 106 | 0.0506 | 2.89 |
+| 180 | 4001 | no | 1 / 1 | 61 / 1211 / 38 | 0 / 0 | 0 | 65 | 0.0484 | 2.90 |
+
+The total wrench of the body for `time_s >= 2` s (designer: the first 2 s hold the start state of
+the march). The rms is that of the value minus its mean. The total of a prescribed march is the flow
+loads and the host drag terms only (the section drag, the junction drag, the pod drag): it has no
+weight, no buoyancy and no thrust, so it is not a balance.
+
+Mean:
+
+| heading (deg) | Fx (N) | Fy (N) | Fz (N) | Mx (N m) | My (N m) | Mz (N m) |
+|---|---|---|---|---|---|---|
+| 0 | -101.2 | 0.715 | -507.7 | 0.2071 | 387.4 | 0.5124 |
+| 45 | -100.9 | 7.413 | -497.8 | 0.2651 | 379 | 4.287 |
+| 90 | -99.54 | 16.5 | -501.8 | -7.91 | 384.7 | 10.48 |
+| 180 | -100.5 | 8.2 | -493.7 | -3.952 | 376 | 5.825 |
+
+Rms:
+
+| heading (deg) | Fx (N) | Fy (N) | Fz (N) | Mx (N m) | My (N m) | Mz (N m) |
+|---|---|---|---|---|---|---|
+| 0 | 10.27 | 20.48 | 202 | 17.36 | 164.6 | 13.95 |
+| 45 | 10.37 | 24.8 | 198 | 20.23 | 159.8 | 16.54 |
+| 90 | 10.58 | 32.66 | 238.7 | 22.75 | 196.7 | 21.76 |
+| 180 | 7.504 | 17.35 | 208.2 | 13.25 | 175.5 | 12.6 |
+
+The other health lines of the marches (each text one time, with no step text):
+
+- `elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)` (headings 0, 45, 90, 180)
+- `elevator_stbd, elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)` (headings 0, 45)
+- `lifting foil elevator_port cuts the surface: ventilation is not modelled (stage 8)` (headings 0, 45)
+- `wave part: 22 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
+- `lifting foil elevator_stbd, elevator_port cuts the surface: ventilation is not modelled (stage 8)` (headings 0)
+- `wave part: up to 17 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
+- `strut rudder_stbd cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)` (headings 0, 45)
+- `wave part: up to 2 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
+- `wave part: up to 5 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
+- `strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)` (headings 0, 45)
+- `elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)` (headings 0, 45, 90)
+- `lifting foil elevator_stbd cuts the surface: ventilation is not modelled (stage 8)` (headings 0, 45)
+- `wave part: up to 19 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
+- `wave part: up to 18 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
+- `strut rudder_stbd, rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)` (headings 0)
+- `the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before` (headings 0, 45, 90, 180)
+- `sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)` (headings 0, 45, 90, 180)
+- `front_foil is shallower than 0.25 chord: outside the linear free-surface model (walree1999)` (headings 45)
+- `wave part: 24 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 45)
+- `wave part: up to 11 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 45)
+- `wave part: up to 10 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 45)
 
 ## Stated limits
 

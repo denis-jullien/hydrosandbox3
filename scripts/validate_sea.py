@@ -1,5 +1,6 @@
-"""Make the record of the sea checks P2 and P3 (plan B of stage 6, task 10; spec 8) in
-`docs/validation/sea.json`, and the page `docs/validation/sea.md` from that file.
+"""Make the record of the sea checks P2 and P3 (plan B of stage 6, task 10; spec 8) and F1 with
+the columns of S2 (plan C of stage 6, task 6) in `docs/validation/sea.json`, and the page
+`docs/validation/sea.md` from that file.
 
 Run it as one heavy job (house rules: read the free GPU memory first, leave 1 GB):
 
@@ -9,12 +10,15 @@ Run it as one heavy job (house rules: read the free GPU memory first, leave 1 GB
 
 Options:
 
-- `--parts p2 p3`: run these parts only (default: both). The file keeps the parts that the run
-  does not make.
+- `--parts p2 p3 f1`: run these parts only (default: all). The file keeps the parts that the
+  run does not make.
 - `--store FOLDER`: the folder of the kept full wave table `wave-<key>.npz` (default: the cache
-  folder of `solver.wave_table`, `wave_table.DEFAULT_FILE`). The `"wave"` runs read the table
-  there. The script gives no store of kept results to `hs.build`: a kept case is read back
-  with no march, and the setting of P3 is not in the document of a case.
+  folder of `solver.wave_table`, `wave_table.DEFAULT_FILE`). The `"wave"` runs of P2 and F1 read
+  the table there. The script gives no store of kept results to `hs.build`: a kept case is read
+  back with no march (so with the step time and the health of an earlier run), and the setting
+  of P3 is not in the document of a case.
+- `--kept FOLDER`: the store folder of the kept drag tables of the MiniPOC of F1 (default `KEPT`);
+  F1 reads and writes the kind `drag_table` only there (`_f1_build`).
 - `--record FILE`: write the record to `FILE` (default `RECORD`); with another file, no page.
 - `--probe FROUDE INDEX`: P2 at one point only (the chord Froude number and the index of its
   k_e in the data file), the default surfaces only. Use it with `--record`; never for the
@@ -25,8 +29,8 @@ Options:
   worst difference became signed).
 
 Each part of the record has `version` (the commit and the machine of its run) and
-`wave_table`: for P2 the file name and the key of the wave table that its `"wave"` runs read
-(`key_read_at` "march": the key is read at the run); for P3 None (no run reads a table).
+`wave_table`: for P2 and F1 the file name and the key of the wave table that its `"wave"` runs
+read (`key_read_at` "march": the key is read at the run); for P3 None (no run reads a table).
 
 P2 (`walree1999` section 5.3, Fig. 5.33, measured by Wilson 1983; the points are in
 `tests/validation/data/walree1999_fig533.json`): the rectangular foil of aspect ratio 6,
@@ -42,6 +46,14 @@ surface, 2 chords below calm water, in a regular beam sea (heading 90 degrees) o
 0.5 chord at the Froude number 3.66, on the reference engine. Two runs: the sea moves the wake
 (`FlowSettings.sea_moves_wake` True) or not (False). `hs.Solve` has no such setting: the script
 gives it to the engine of the build (`_set_sea_moves_wake`, a private seam of this script).
+
+F1 (spec 8; sea design 14 and plan C of stage 6): the MiniPOC of
+`scripts/validate_free_surface.py` (lift `"factors"`, `free_surface="wave"`, the Warp engine),
+trimmed in calm water at 6 m/s and the ride height `MINIPOC_HEIGHT_M`, then held at that trim (a
+prescribed march at the velocities, the angles and the pose of the trim) for 20 s in the wind sea
+`F1_SEA` at the headings `F1_HEADINGS`. F1 passes when no march has a fault (it ended before its
+last step). S2 is the columns `ran_again` (the steps that ran again with a new preconditioner) and
+`wake_on_plane` (the free wake nodes put on the plane) of each march: reported, no band.
 
 The script reads two private attributes of `hs.Simulator`: `sim._engine._settings` (the seam
 of P3, `_set_sea_moves_wake`) and `sim._build_health` (the build lines, which `_new_lines` takes
@@ -76,16 +88,19 @@ if str(ROOT) not in sys.path:
 
 import hydrosandbox as hs
 from hydrosandbox.sea.spectrum import G_MS2
+from hydrosandbox.sim.sea_report import POINT_ABOVE_SEA
 from hydrosandbox.solver import wave_table
-from hydrosandbox.solver.surface import PRECONDITIONER_LINE
+from hydrosandbox.solver.surface import PRECONDITIONER_LINE, WAKE_ON_PLANE
+from hydrosandbox.store import Store
 from hydrosandbox.validation.measure import harmonic
 from hydrosandbox.validation.wings import rectangular
+from scripts.validate_free_surface import MINIPOC_HEIGHT_M, _minipoc_trim, _pose, _trim_motion
 from scripts.validate_lift import _version, _write
 
 RECORD = ROOT / "docs" / "validation" / "sea.json"
 PAGE = ROOT / "docs" / "validation" / "sea.md"
 DATA_FILE = ROOT / "tests" / "validation" / "data" / "walree1999_fig533.json"
-PARTS = ("p2", "p3")
+PARTS = ("p2", "p3", "f1")
 
 CHORD_M = 0.2
 """The chord (free: the case is fixed by the ratios of the data file)."""
@@ -124,10 +139,35 @@ SEAM_STEPS = 40
 """The steps of the check of the seam of P3 (designer: enough for wake rows that the sea
 moves)."""
 
+F1_SPEED_MS = 6.0
+"""The speed of the calm trim of F1 (the speed of check S1)."""
+F1_SEA = hs.Sea.of(hs.WindSea(0.2, 2.5, from_deg=0.0), seed=1)
+"""The sea of F1 (spec 8: Hs 0.2 m, Tp 2.5 s), one wind sea with the default counts: 225
+components."""
+F1_HEADINGS = (0.0, 45.0, 90.0, 180.0)
+"""The headings of the body x axis of F1 (spec 8). The sea comes from 0 degrees: 0 is a head
+sea, 180 a following sea."""
+F1_DURATION_S = 20.0
+F1_FROM_S = 2.0
+"""The mean and the rms of F1 are for `time_s >= F1_FROM_S` (designer: the first 2 s hold the
+start state of the march, the flow state of a new march and the first wake)."""
+KEPT = Path.home() / "claude-scratch" / "2026-12-07" / "step-time" / "kept"
+"""The default store folder of the kept drag tables of the MiniPOC for F1 (`--kept`): the store of
+`scripts/measure_step.py` and `scripts/measure_sea_step.py`."""
+RESIDUAL_TEXT = "solve residual"
+"""The text of the line of a step outside the solve band (`solver.device.step.RESIDUAL_LINE`, not
+imported: that module imports Warp, and the record test imports this script)."""
+
 PAGE_WIDTH = 100
 """The longest line of text of the page; a table row and a quoted health line are longer."""
 
 _STEP_RANGE = re.compile(r"^steps? (\d+)(?: to (\d+))?:")
+_WAKE_HEAD, _, _WAKE_TAIL = WAKE_ON_PLANE.partition("{count}")
+_WAKE_LINE = re.compile(r"^steps? (\d+)(?: to (\d+))?: " + re.escape(_WAKE_HEAD)
+                        + r"(?:up to )?(\d+)" + re.escape(_WAKE_TAIL) + "$")
+_ABOVE_LINE = re.compile("^" + r"(\d+)".join(re.escape(part) for part in
+                                               re.split(r"\{\w+\}", POINT_ABOVE_SEA)) + "$")
+"""The line `POINT_ABOVE_SEA`: the groups are `first`, `last`, `runs` and `count`."""
 
 
 # Common
@@ -418,6 +458,124 @@ def p3_wake(store: Path) -> dict[str, Any]:
             "settings": _settings()}
 
 
+# F1 and S2
+
+
+def _f1_build(store: Path, kept: Path) -> tuple[Any, Any, Any]:
+    """The MiniPOC of `validate_free_surface._minipoc` with lift `"factors"` and
+    `free_surface="wave"` on the Warp engine, the wave table in `store` (as `_solve`): (sim, craft,
+    the calm trim problem with the ties of `_minipoc`). The craft file has `tables="kept"`, so the
+    build needs a store with a folder: `kept`, with the kind `drag_table` only on disk. A trim
+    and a case result stay in memory, so no march is read back from an earlier run (`_minipoc`
+    keeps each kind on disk)."""
+    loaded = hs.load(str(ROOT / "vessels" / "minipoc" / "minipoc.py"), params={})
+    craft, solve = loaded.craft, loaded.solve
+    if solve is None:
+        raise ValueError("validate_sea: the MiniPOC craft file has no solve")
+    solve = solve.with_(lift="factors", engine="warp", free_surface="wave",
+                        wave_table=str(store / wave_table.DEFAULT_FILE.name))
+    sim = hs.build(craft, hs.mesh(craft, solve), solve,
+                   store=Store(kept, on_disk=("drag_table",)))
+    ties = {
+        craft.thing("flap_stbd", hs.Flap).command: craft.thing("flap_port", hs.Flap).command,
+        craft.thing("yaw_stbd", hs.Joint).command: craft.thing("yaw_port", hs.Joint).command,
+        craft.thing("rake_stbd", hs.Joint).command: craft.thing("rake_port", hs.Joint).command,
+        craft.part("prop_stbd", hs.Propeller).command:
+            craft.part("prop_port", hs.Propeller).command,
+    }
+    return sim, craft, sim.trim_problem(motion=hs.STRAIGHT, ties=ties)
+
+
+def _wake_on_plane(lines: Sequence[str]) -> dict[str, int]:
+    """The `WAKE_ON_PLANE` lines of a march: their count, the steps that they cover and the
+    largest count of nodes of one step. A line with the text of the rule that does not have the
+    form of `reference.march.health_lines` is a fault of the script (`ValueError`)."""
+    count = steps = largest = 0
+    for line in lines:
+        if _WAKE_TAIL not in line:
+            continue
+        found = _WAKE_LINE.match(line)
+        if found is None:
+            raise ValueError(f"a wake-on-plane line with no step or count: {line!r}")
+        first = int(found.group(1))
+        count += 1
+        steps += int(found.group(2) or first) - first + 1
+        largest = max(largest, int(found.group(3)))
+    return {"lines": count, "steps": steps, "largest": largest}
+
+
+def _above_sea(lines: Sequence[str]) -> dict[str, int]:
+    """The line `POINT_ABOVE_SEA` of a march (one line at most): the count of runs of steps and
+    the largest count of fit points of one step (0 and 0 with no line)."""
+    matched = [found for found in map(_ABOVE_LINE.match, lines) if found is not None]
+    if len(matched) > 1:
+        raise ValueError(f"a march with {len(matched)} lines POINT_ABOVE_SEA, not one")
+    if not matched:
+        return {"runs": 0, "largest": 0}
+    return {"runs": int(matched[0].group(3)), "largest": int(matched[0].group(4))}
+
+
+def _f1_run(sim: Any, result: Any, heading_deg: float, steps: int, wall: float
+            ) -> dict[str, Any]:
+    """The record of one march of F1 at `heading_deg` that has to make `steps` steps. The mean
+    and the rms are for `time_s >= F1_FROM_S`; the rms is that of the value minus its mean."""
+    time_s = np.zeros(0) if result.time_s is None else np.asarray(result.time_s)
+    lines = _new_lines(sim, result)
+    count, again = _preconditioner(lines)
+    window = time_s >= F1_FROM_S
+    mean = rms = None
+    if window.any():
+        wrench = np.asarray(result.total_wrench_body)[window]
+        mean = wrench.mean(axis=0)
+        rms = np.sqrt(np.mean((wrench - mean) ** 2, axis=0))
+    miss = (None if result.sea is None or not len(time_s)
+            else float(np.max(result.sea.plane_miss_m)))
+    return {"heading_deg": heading_deg, "steps": len(time_s), "fault": len(time_s) != steps,
+            "health": lines, "ran_again": {"lines": count, "steps": again},
+            "wake_on_plane": _wake_on_plane(lines), "above_sea": _above_sea(lines),
+            "residual_lines": sum(RESIDUAL_TEXT in line for line in lines),
+            "mean": mean, "rms": rms, "plane_miss_m": miss,
+            "step_time_s": result.step_time_s, "wall_s": wall}
+
+
+def f1_minipoc(store: Path, kept: Path, duration_s: float = F1_DURATION_S) -> dict[str, Any]:
+    """F1: the MiniPOC trimmed in calm water at `F1_SPEED_MS` and `MINIPOC_HEIGHT_M`, then held at
+    the trim (`hs.Prescribed` at the velocities, the angles and the pose of the trim) for
+    `duration_s` in `F1_SEA` at each heading of `F1_HEADINGS` (`_f1_build`: the wave table in
+    `store`, the kept drag tables in `kept`). A `duration_s` other than
+    `F1_DURATION_S` is for a trial only. A march that stops early is a record (`fault`), not an
+    error."""
+    start = time.perf_counter()
+    sim, craft, problem = _f1_build(store, kept)
+    trim = _minipoc_trim(problem, craft, F1_SPEED_MS, "wave")
+    build_and_trim_s = time.perf_counter() - start
+    pitch = float(trim[hs.flight.pitch])
+    motion, angles = _trim_motion(trim), dict(trim.angles)
+    pose = _pose(MINIPOC_HEIGHT_M, pitch)
+    steps = math.floor(duration_s / sim.solve.dt_s + 1e-9) + 1
+    runs = []
+    for heading in F1_HEADINGS:
+        case = hs.Prescribed(motion, angles, duration_s=duration_s, sea=F1_SEA,
+                             heading_deg=heading, pose=pose)
+        began = time.perf_counter()
+        result = sim.prescribed(case)
+        run = _f1_run(sim, result, heading, steps, time.perf_counter() - began)
+        runs.append(run)
+        print(f"f1: heading {heading:g} deg: {run['steps']} steps, fault {run['fault']}, ran "
+              f"again {run['ran_again']}, wake on plane {run['wake_on_plane']}, above sea "
+              f"{run['above_sea']}, residual lines {run['residual_lines']}, plane miss "
+              f"{run['plane_miss_m']}, step {1e3 * run['step_time_s']:.2f} ms, "
+              f"{run['wall_s']:.1f} s", flush=True)
+    return {"runs": runs, "pass": not any(run["fault"] for run in runs),
+            "speed_ms": F1_SPEED_MS, "height_m": MINIPOC_HEIGHT_M, "pitch_rad": pitch,
+            "trim_health": list(trim.health), "duration_s": duration_s, "from_s": F1_FROM_S,
+            "dt_s": sim.solve.dt_s,
+            "sea": {"components": len(F1_SEA), "significant_height_m":
+                    F1_SEA.significant_height_m, "systems": repr(F1_SEA.systems),
+                    "seed": F1_SEA.seed, "digest": F1_SEA.digest},
+            "build_and_trim_s": build_and_trim_s}
+
+
 # The page
 
 
@@ -594,6 +752,82 @@ def _p3_section(p3: dict[str, Any]) -> list[str]:
                "run of P3 reads a wave table."), ""]
 
 
+_COUNTED = (PRECONDITIONER_LINE, _WAKE_TAIL, RESIDUAL_TEXT)
+"""The texts of the health lines that the columns of F1 count (with `POINT_ABOVE_SEA`);
+`_f1_other_lines` lists the others."""
+
+
+def _f1_other_lines(runs: Sequence[dict[str, Any]]) -> list[str]:
+    """The health lines of the F1 marches that no column counts: each text one time with the
+    step text taken off, and the headings that have it."""
+    found: dict[str, list[str]] = {}
+    for run in runs:
+        heading = f"{run['heading_deg']:g}"
+        for line in run["health"]:
+            if any(text in line for text in _COUNTED) or _ABOVE_LINE.match(line):
+                continue
+            headings = found.setdefault(_STEP_RANGE.sub("", line).strip(), [])
+            if heading not in headings:
+                headings.append(heading)
+    return [f"- `{text}` (headings {', '.join(headings)})" for text, headings in found.items()]
+
+
+def _f1_section(f1: dict[str, Any]) -> list[str]:
+    runs = f1["runs"]
+    version, sea = f1["version"], f1["sea"]
+    rows = [[f"{run['heading_deg']:g}", str(run["steps"]), "yes" if run["fault"] else "no",
+             f"{run['ran_again']['lines']} / {run['ran_again']['steps']}",
+             " / ".join(str(run["wake_on_plane"][key]) for key in ("lines", "steps", "largest")),
+             f"{run['above_sea']['runs']} / {run['above_sea']['largest']}",
+             str(run["residual_lines"]), str(len(run["health"])),
+             _f(run["plane_miss_m"], 3), f"{1e3 * run['step_time_s']:.2f}"] for run in runs]
+    names = ("Fx (N)", "Fy (N)", "Fz (N)", "Mx (N m)", "My (N m)", "Mz (N m)")
+
+    def values(key: str) -> list[list[str]]:
+        return [[f"{run['heading_deg']:g}",
+                 *(["-"] * 6 if run[key] is None else [f"{v:.4g}" for v in run[key]])]
+                for run in runs]
+
+    return [
+        "## F1 and S2: the MiniPOC held at its calm trim in a sea", "",
+        *_wrap("The case (spec 8): the MiniPOC (`vessels/minipoc/minipoc.py`, lift `\"factors\"`, "
+               "`free_surface=\"wave\"`, the Warp engine), trimmed in calm water at "
+               f"{f1['speed_ms']:g} m/s and the ride height {f1['height_m']:g} m (pitch "
+               f"{f1['pitch_rad']:.4f} rad), then held at the trim: a prescribed march at the "
+               "velocities, the joint and flap angles and the pose of the trim for "
+               f"{f1['duration_s']:g} s (step {1e3 * f1['dt_s']:g} ms). The sea: one wind sea, "
+               f"Hs {sea['significant_height_m']:g} m, Tp 2.5 s, from 0 degrees, seed "
+               f"{sea['seed']}, {sea['components']} components (digest `{sea['digest']}`). The "
+               "heading is that of the body x axis: 0 degrees is a head sea, 180 a following "
+               "sea. F1 is not a flight: the MiniPOC has no controller before stage 7."), "",
+        *_wrap("F1 passes when no march has a fault (it ended before its last step). Verdict: "
+               f"**{'PASS' if f1['pass'] else 'MISS'}**. S2 is the columns `ran again` and "
+               "`wake on plane`: reported, no band."), "",
+        *_wrap(f"Run: commit {version['commit']}, {version['date']}, GPU {version['gpu']}, "
+               f"Warp {version['warp']}, {f1['wall_s']:.0f} s (the build and the trim "
+               f"{f1['build_and_trim_s']:.0f} s)."), "",
+        *_wave_table_lines(f1.get("wave_table")),
+        *_wrap("Columns: `ran again`: the lines of the preconditioner / the steps that ran again "
+               "with a new preconditioner. `wake on plane`: the lines / the steps / the largest "
+               "count of free wake nodes of one step put on the plane. `above sea`: the runs of "
+               "steps / the largest count of fit points of one step above the local sea and "
+               "below the plane (the one line `POINT_ABOVE_SEA` of a march). `residual`: the "
+               "lines of steps outside the solve band. `lines`: all health lines of the march "
+               "(no build line). `plane miss`: the largest miss of the plane at the fit points. "
+               "`step`: the mean wall time of one flow step."), "",
+        *_table(["heading (deg)", "steps", "fault", "ran again", "wake on plane", "above sea",
+                 "residual", "lines", "plane miss (m)", "step (ms)"], rows),
+        *_wrap(f"The total wrench of the body for `time_s >= {f1['from_s']:g}` s (designer: the "
+               "first 2 s hold the start state of the march). The rms is that of the value "
+               "minus its mean. The total of a prescribed march is the flow loads and the host "
+               "drag terms only (the section drag, the junction drag, the pod drag): it has no "
+               "weight, no buoyancy and no thrust, so it is not a balance."), "",
+        "Mean:", "", *_table(["heading (deg)", *names], values("mean")),
+        "Rms:", "", *_table(["heading (deg)", *names], values("rms")),
+        "The other health lines of the marches (each text one time, with no step text):", "",
+        *_f1_other_lines(runs), ""]
+
+
 def _drag_ratios(record: dict[str, Any]) -> tuple[str, bool]:
     """The text of the ratio of the drag fit at 2 omega_e to the fit at omega_e over the runs of
     P2: its two ends and the runs that give them; and True when there is a ratio and the fit at
@@ -655,7 +889,7 @@ def _limits(record: dict[str, Any]) -> list[str]:
 
 def page(record: dict[str, Any]) -> str:
     """The page of the record (made from the record file only)."""
-    out = ["# The sea: validation record (stage 6, plan B)", "",
+    out = ["# The sea: validation record (stage 6, plans B and C)", "",
            "Made by `scripts/validate_sea.py` from `docs/validation/sea.json`. Do not edit: run",
            "the script with `--page`. A band that fails stays as it is.", "",
            "Commands:", "",
@@ -669,13 +903,15 @@ def page(record: dict[str, Any]) -> str:
         out += _p2_section(record["p2"])
     if "p3" in record:
         out += _p3_section(record["p3"])
+    if "f1" in record:
+        out += _f1_section(record["f1"])
     out += _limits(record)
     return "\n".join(out).rstrip() + "\n"
 
 
 def _wave_table(store: Path) -> dict[str, Any]:
-    """The wave table that the `"wave"` runs of P2 read: the file name in `store` and the key
-    that the file holds (`wave_table.stored_key`; None with no file), read at the run."""
+    """The wave table that the `"wave"` runs of P2 and F1 read: the file name in `store` and the
+    key that the file holds (`wave_table.stored_key`; None with no file), read at the run."""
     path = store / wave_table.DEFAULT_FILE.name
     return {"file": path.name, "key": wave_table.stored_key(path), "key_read_at": "march"}
 
@@ -697,6 +933,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--parts", nargs="+", choices=PARTS, default=list(PARTS))
     parser.add_argument("--store", type=Path, default=wave_table.cache_folder())
+    parser.add_argument("--kept", type=Path, default=KEPT)
     parser.add_argument("--record", type=Path, default=None)
     parser.add_argument("--probe", nargs=2, default=None, metavar=("FROUDE", "INDEX"))
     parser.add_argument("--page", action="store_true")
@@ -715,7 +952,7 @@ def main(argv: list[str] | None = None) -> int:
     if probe is not None and args.record is None:
         parser.error("--probe writes a test file only: give --record")
     table = args.store / wave_table.DEFAULT_FILE.name
-    if "p2" in args.parts and not table.exists():
+    if {"p2", "f1"} & set(args.parts) and not table.exists():
         parser.error(f"no full wave table {table}: make it with "
                      "`pixi run python scripts/make_wave_table.py --grid full` (minutes)")
     _check_phase_sign()
@@ -725,6 +962,7 @@ def main(argv: list[str] | None = None) -> int:
     makers: dict[str, Callable[[], dict[str, Any]]] = {
         "p2": lambda: p2_walree(args.store, probe),
         "p3": lambda: p3_wake(args.store),
+        "f1": lambda: f1_minipoc(args.store, args.kept),
     }
     failed = []
     for part in PARTS:
@@ -736,7 +974,7 @@ def main(argv: list[str] | None = None) -> int:
             record[part]["wall_s"] = time.perf_counter() - start
             record[part]["version"] = run
             record[part]["probe"] = probe is not None
-            record[part]["wave_table"] = (_wave_table(args.store) if part == "p2"
+            record[part]["wave_table"] = (_wave_table(args.store) if part in ("p2", "f1")
                                           else None)
         except Exception:  # noqa: BLE001 - each failed part is named at the end
             traceback.print_exc()
