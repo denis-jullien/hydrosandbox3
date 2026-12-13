@@ -239,12 +239,14 @@ def test_a_crossing_march_with_the_wave_part_and_coupled_lift_runs_again_with_no
     # (decision D-a) in `test_cut_twin` use "image" only. The crossing march of
     # `test_cut_twin` with "wave" and lift "coupled" (part B): each step ends in RESIDUAL_BAND,
     # with no residual line, and some steps run again. The first step that runs again gives the
-    # bits of one step of a copy of the state with no preconditioner (made in `start` at that
-    # pose, one run): the same loads, device arrays and `lift_incidence`. Measured 2026-12-10:
-    # rebuilds at steps 11 and 13, worst residual 2.3e-6.
+    # bits of one run of a copy of the state taken before that step, with the preconditioner,
+    # the dry set and the place that the repair left in the state: the same loads, device
+    # arrays and `lift_incidence`. Measured 2026-12-10 (host `group_inverse` for a repair):
+    # rebuilds at steps 11 and 13, worst residual 2.3e-6. With the device repair (2026-12-13):
+    # rebuilds at step 11, worst residual 2.2e-6.
     from .test_cut_twin import CROSS_STEPS, _crossing, _rebuilt_steps
 
-    engine = _engine(lift="coupled")
+    engine, lay = _engine(lift="coupled"), craft("minipoc")[2]
     poses, nus = _crossing()
     device = engine.march(nus, [{}] * CROSS_STEPS, poses=poses)
     rebuilt = _rebuilt_steps(device.health)
@@ -258,25 +260,31 @@ def test_a_crossing_march_with_the_wave_part_and_coupled_lift_runs_again_with_no
     at = rebuilt[0]
     state = engine.new_state()
     engine.march(nus[:at], [{}] * at, state=state, poses=poses[:at])
-    fresh = state.copy()
-    fresh.preconditioner, fresh.preconditioned_at = None, None
+    # `again`: the state marched to the first step that runs again, then that step. `once`: a
+    # copy of the state taken BEFORE that step, with the preconditioner, the dry set and the
+    # place that the repair left in the state; its step runs one time.
+    before = state.copy()
     again = engine.step(state, nus[at], {}, pose=poses[at])
-    once = engine.step(fresh, nus[at], {}, pose=poses[at])
+    before.preconditioner = state.preconditioner
+    before.preconditioner_dry = state.preconditioner_dry
+    before.preconditioned_at = state.preconditioned_at
+    once = engine.step(before, nus[at], {}, pose=poses[at])
     assert isinstance(again, DeviceStepOutput) and isinstance(once, DeviceStepOutput)
     assert PRECONDITIONER_LINE in again.health and PRECONDITIONER_LINE not in once.health
     assert tuple(line for line in again.health if line != PRECONDITIONER_LINE) == once.health
+    assert again.blocks_made >= len(lay.group_frames) and once.blocks_made == 0
     assert again.lift_incidence is not None and once.lift_incidence is not None
     for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm",
                  "lift_incidence"):
         assert getattr(again, name).tobytes() == getattr(once, name).tobytes(), name
     assert again.residual == once.residual
-    live, copy = engine.state_values(state), engine.state_values(fresh)
+    live, copy = engine.state_values(state), engine.state_values(before)
     assert live.keys() == copy.keys() and "lift_incidence" in live
     for name in live:
         assert live[name].tobytes() == copy[name].tobytes(), name
-    assert state.preconditioner is not None and fresh.preconditioner is not None
-    assert state.preconditioner.tobytes() == fresh.preconditioner.tobytes()
-    assert state.preconditioned_at == fresh.preconditioned_at
+    assert state.preconditioner is not None and before.preconditioner is not None
+    assert state.preconditioner.tobytes() == before.preconditioner.tobytes()
+    assert state.preconditioned_at == before.preconditioned_at
 
 
 # 2. The health lines of the wave part.

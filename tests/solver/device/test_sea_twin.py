@@ -292,6 +292,9 @@ def test_the_wake_corners_move_with_the_water_as_the_reference(gpu):
     for n in range(WAKE_STEPS):
         out = engine.step(state, _nu(), {}, pose=seas[n].plane, sea=seas[n])
         assert isinstance(out, DeviceStepOutput)
+        # The first step makes the preconditioner on the host with the dry set of the host cut
+        # at the plane of the sea step: the device makes no block there.
+        assert n > 0 or out.blocks_made == 0
         wake = engine._current(state).wake  # pyright: ignore[reportPrivateUsage]
         live = int(wake.live.numpy()[0])
         assert live == len(reference[n])
@@ -602,7 +605,7 @@ def test_a_march_in_a_sea_with_the_wave_part_is_in_the_run_band(gpu):
 
 
 # 6. A step with a sea that the graph held runs the sea graph again (the model: `test_cut_twin`,
-# `test_a_step_that_ran_again_leaves_no_trace`).
+# `test_a_step_that_ran_again_gives_the_bits_of_one_run_with_its_preconditioner`).
 
 CROSS_RISE_MS, HELD_STEP = 3.0, 10
 """The rise of the crossing march of `test_cut_twin` (`_crossing`) and its first step whose
@@ -628,25 +631,30 @@ def _crossing(steps: int) -> tuple[list[Pose], NDArray[np.float64], tuple[SeaSte
 
 @pytest.mark.gpu
 def test_a_step_with_a_sea_that_ran_again_ran_the_sea_graph(gpu):
-    # The step `HELD_STEP` of the crossing march in the sea SIXTEEN holds and runs again. It
-    # gives the bits of a step of a copy of the state with no preconditioner, which makes it at
-    # that pose in `start` and runs the sea graph one time. The same step with no sea gives
-    # other loads (so a second run on the graph with no sea cannot pass).
+    # The step `HELD_STEP` of the crossing march in the sea SIXTEEN holds and runs again (the
+    # second run makes each block from the device matrix of the step). It gives the bits of one
+    # run of the sea graph of a copy of the state taken before that step, with the
+    # preconditioner, the dry set and the place that the repair left in the state. The same
+    # step with no sea gives other loads (so a second run on the graph with no sea cannot pass).
     engine = _engine("sixteen")
     poses, nus, seas = _crossing(HELD_STEP + 1)
     at = HELD_STEP
     state = engine.new_state()
     engine.march(nus[:at], [{}] * at, state=state, poses=poses[:at], seas=seas[:at])
-    fresh, calm = state.copy(), state.copy()
-    fresh.preconditioner, fresh.preconditioned_at = None, None
-    calm.preconditioner, calm.preconditioned_at = None, None
+    before, calm = state.copy(), state.copy()
     again = engine.step(state, nus[at], {}, pose=poses[at], sea=seas[at])
-    once = engine.step(fresh, nus[at], {}, pose=poses[at], sea=seas[at])
+    for other in (before, calm):
+        other.preconditioner = state.preconditioner
+        other.preconditioner_dry = state.preconditioner_dry
+        other.preconditioned_at = state.preconditioned_at
+    once = engine.step(before, nus[at], {}, pose=poses[at], sea=seas[at])
     none = engine.step(calm, nus[at], {}, pose=poses[at])
     assert isinstance(again, DeviceStepOutput) and isinstance(once, DeviceStepOutput)
     assert isinstance(none, DeviceStepOutput)
     assert PRECONDITIONER_LINE in again.health and PRECONDITIONER_LINE not in once.health
-    for name in ("part_wrench", "strip_force_n", "strip_moment_nm"):
+    assert tuple(line for line in again.health if line != PRECONDITIONER_LINE) == once.health
+    assert again.blocks_made >= len(_lay().group_frames) and once.blocks_made == 0
+    for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
         assert getattr(again, name).tobytes() == getattr(once, name).tobytes(), name
     assert again.residual == once.residual
     assert again.part_wrench.tobytes() != none.part_wrench.tobytes()

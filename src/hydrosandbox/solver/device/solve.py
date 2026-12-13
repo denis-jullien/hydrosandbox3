@@ -2,9 +2,9 @@
 decision 5): Bi-CGSTAB (`kelley1995` §3.6, Algorithm 3.6.3) with a fixed count of
 `ITERATIONS` iterations from the circulation of the last step, with a right preconditioner `M`
 (`group_inverse`, made at build; with the image of the calm-water plane, made again at the
-first step of a state at its pose, plan ruling P8 of stage 5, and at the pose of a march step
-whose solve misses the band). The kernels are in
-`_solve_kernels`.
+first step of a state at its pose, plan ruling P8 of stage 5; in a march the device makes the
+blocks again on a dry-set change and on a missed band, `precond` and the `step` module
+docstring). The kernels are in `_solve_kernels`.
 
 A captive case (decision 11) uses the same solver, from zero, with another preconditioner:
 `steady_inverse`, the inverse of the whole steady matrix (the straight wake in the columns of the
@@ -94,10 +94,10 @@ def group_inverse(layout: Layout, settings: FlowSettings, speed_ms: float, *,
     the dry rows) and the image of the bound rings and of the patch. With the image the own block
     of a group changes when the group moves against the plane, so the engine makes it at the
     pose of the first step of a state and keeps it (the S2 check measures the miss: 7.0e-7 with
-    it, 1.25e-5 with the inverse of unbounded water), and makes it again at the pose of a march
-    step whose solve misses the band, then runs that step again (`step` module docstring; stage
-    5 decisions, item 4). With no pose `angles` must be None: the result is that of the build,
-    bit for bit.
+    it, 1.25e-5 with the inverse of unbounded water). In a march the device makes the blocks
+    again from the matrix of the step on a dry-set change and on a missed band (`precond`,
+    `step` module docstring); this function is not called for that. With no pose `angles` must
+    be None: the result is that of the build, bit for bit.
 
     A block that `finite_inverse` cannot make (a matrix that is not finite or is singular, or an
     inverse that is not finite in fp32) is the identity: no raise at build or in a march step,
