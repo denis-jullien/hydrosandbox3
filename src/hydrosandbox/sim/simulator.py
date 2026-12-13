@@ -1272,8 +1272,10 @@ class Simulator:
         and the plane of `Solve.sea_surface` fitted at the fit points of the build. The engine
         adds the water velocity of the sea to the onset. With a free surface the flow step, the
         buoyancy (the loft volume below the plane, along gravity) and the strut drag at the
-        waterline use the plane of the sea step (ruling C1); with `"none"` no plane is used (the
-        whole loft volume) and the plane gives the decay depth of the sea only. The junction,
+        waterline use the plane of the sea step (ruling C1); with `"none"` the host loads use no
+        plane (the whole loft volume), the decay depth of the sea comes from the plane, and the
+        solver only compares the pose with the plane of the sea step: no value of the flow reads
+        it. The junction,
         pod, strut and propeller terms add the water velocity of the sea at their points.
         `Outputs.sea` is the record of the step (`SeaStepRecord`: the sea height at the body
         origin and the miss of the plane, ruling C7), at the START of the step (the place before

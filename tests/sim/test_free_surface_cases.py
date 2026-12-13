@@ -25,7 +25,7 @@ from trim_craft import TrimSetup, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
 from hydrosandbox.sim.simulator import POSE_NO_EFFECT
-from hydrosandbox.sim.water import Water
+from hydrosandbox.sim.water import Calm, Water
 from hydrosandbox.solver.surface import pose_from
 
 HIGH_M, LOW_M = 0.35, 0.30
@@ -180,6 +180,7 @@ class _Poses:
         return getattr(self._engine, name)
 
     def start(self, state: Any, nu: Any, angles: Any, water: Water) -> Any:
+        assert isinstance(water, Calm)  # a calm flight gives no sea
         self.poses.append(water.plane)
         return self._engine.start(state, nu, angles, water)
 

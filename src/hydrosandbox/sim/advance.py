@@ -82,8 +82,9 @@ sea step) and before the `start` of item 4; nothing is written to the state befo
   `free_surface` value (design 19.45, change 7). With a free surface the host loads of items 3
   and 4 use the same plane object (ruling C1): the buoyancy is the loft volume below the plane,
   along gravity (sea design 5.6), and the strut drag at the waterline is at that plane. With
-  `"none"` the solver reads the plane for the decay depth only, and the buoyancy is that of the
-  whole loft volume. The terms of item 4 get the sea step: the
+  `"none"` the solver only compares the pose with the plane of the sea step: no value of the
+  flow reads it; the decay depth of the water velocity comes from the plane of the sea step. The
+  buoyancy is then that of the whole loft volume. The terms of item 4 get the sea step: the
   junction, pod, strut and propeller terms add the water velocity of the sea at their points.
 - In the host work between `start` and `finish`: the record `Outputs.sea` of the step
   (`SeaStepRecord` from `sea_report.sea_record`, the function of `Result.sea` of a march), and
@@ -1258,8 +1259,8 @@ def advance(
         sea_step = sea_steps(sea, (frame,), fit.points, fit.weights, fit.surface)[0]
         # Ruling C1: the plane of the sea step is the pose of the host loads; with "none" no
         # plane. The engine gets the sea step itself: its wrapper gives the plane as the pose
-        # for each `free_surface` value (design 19.45, change 7; with "none" the solver reads
-        # the plane only for the decay of the sea).
+        # for each `free_surface` value (design 19.45, change 7; with "none" the solver only
+        # compares it with the plane of the sea step: no value of the flow reads it).
         pose = sea_step.plane if table.surface else None
         began = time.perf_counter()
         pending = engine.start(state._flow, state._nu, wired, sea_step)

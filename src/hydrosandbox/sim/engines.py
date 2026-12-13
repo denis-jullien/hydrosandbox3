@@ -25,10 +25,12 @@ pending, raise `RuntimeError`. While a step is pending, call no other method of 
 - `ReferenceEngine` (`"reference"`): the fp64 NumPy reference on the host, the test oracle:
   `simulator.captive_solve` and `reference.march.march`. Its methods also take the pose against
   calm water (`solver.surface.Pose`, free-surface design 5.1): `captive(..., pose=)`,
-  `prescribed(..., poses=, seas=)` (one for each step), and the plane of the water of a step in
-  `start` and `step`. Each is required (None: no plane). With `Solve.free_surface` not `"none"`
-  the pose is needed (None raises `ValueError`, a fault of the code); with `"none"` it is not
-  read. With a sea step the pose is the plane of the sea step, for each `free_surface` value.
+  `prescribed(..., poses=, seas=)` (one for each step). `poses` and `seas` are required (None:
+  no plane, no sea); `start` and `step` take the plane inside the water (`Calm(None)`: no
+  plane). With `Solve.free_surface` not `"none"` the pose is needed (None raises `ValueError`, a
+  fault of the code); with `"none"` and calm water it is not read. With a sea step the pose is
+  the plane of the sea step, for each `free_surface` value; with `"none"` the solver only
+  compares it with the plane of the sea step: no value of the flow reads it.
   With `"wave"` it has the wave part (`reference.waves`, stage 5 plan task 10). The
   `WarpEngine` takes the same arguments and has
   the image and the cut at the plane too (`solver.device.surface`, stage 5 plan tasks 4 and 5);
@@ -446,7 +448,8 @@ class ReferenceEngine:
           `gust_velocity` of the march at that step).
         - A `SeaStep` (a free flight in a sea, `advance`): the water velocity of the sea is in
           the onset, and the pose is the plane of the sea step, for each `free_surface` value
-          (with `"none"` the step does not read it).
+          (with `"none"` the solver only compares it with the plane of the sea step: no value
+          of the flow reads it).
         A value of another type gives `TypeError`, with no step pending and `state` as it was.
         On the host there is nothing to overlap: it makes the
         whole step, and `finish` gives its result. A step that is done writes `state`; a step

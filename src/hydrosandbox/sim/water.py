@@ -1,7 +1,8 @@
-"""The water of a step (design 19.45, `GLOSSARY.md`): what the water does to the body at one flow
-step, as one value that the engine seam takes.
+"""The water of a step (design 19.45, `GLOSSARY.md`): what the water is at one flow step: where
+its surface is and how it moves. It is calm water or a gust (each with a plane or with no plane),
+or a sea step. The engine seam takes it as one value.
 
-Three cases. `Calm` is calm water, with a plane or with none. `GustStep` is a frozen gust and the
+Three cases. `Calm` is calm water, with a plane or with none. `GustStep` is a gust and the
 place of the body origin in the water axes at the step. `SeaStep` is the sea of one step (it has
 its own plane). `solver_arguments` gives the four values that a solver step takes:
 `(gust, shift_m, pose, sea)`.
