@@ -150,7 +150,7 @@ A step with a sea (sea design 6.4 and 7; plan 2026-12-12-sea-engines, task 5; th
 `reference.step.step` with `StepInput.sea`): `start`, `step` and `march` take the sea of the
 step (`solver.sea_step.SeaStep`). A step with no sea runs the graph above (the same launches,
 the same kernels, the same bits). A step with a sea runs a second graph (`_sea_graph`), captured
-at the first such step from the same launch function with these changes, in the order of the
+at the build from the same launch function with these changes, in the order of the
 step:
 
 - after 1, `sea.launch_sea_step`: the copy of the pinned rows of the sea to the device, then
@@ -762,8 +762,8 @@ class DeviceEngine:
     `"wave"`, the arrays of the wave part `surface.wave_arrays` in `_wave`, else None),
     the arrays of the sea `sea.sea_arrays` in `_sea` (each engine has them: a step with a sea
     needs no array made after the build),
-    and the graph of one step (the sea graph of a step with a sea is captured at the first such
-    step, module docstring); for a captive case, the arrays of `captive.captive_arrays` (the
+    and the graph of one step and the sea graph of a step with a sea (both captured at the
+    build, module docstring); for a captive case, the arrays of `captive.captive_arrays` (the
     solver with the steady inverse of a straight wake of `straight_wake_m`:
     `STRAIGHT_WAKE_SPANS` times `largest_span_m` in `Simulator.captive`) and three more graphs.
     `graph` False runs the same launches one by one with no graph (for the test of the
@@ -904,14 +904,18 @@ class DeviceEngine:
         self._captive = captive_arrays(layout, settings, straight_wake_m, dl, device,
                                        cut=self._cut is not None, wave=self._wave is not None)
         self._graph = None
-        # The graph of a step with a sea: captured at the first such step (`_run_graph`). None
-        # before it, and always None with `graph` False.
+        # The graph of a step with a sea: captured at the build, after the graph with no sea
+        # (plan C, ruling C9). The arrays of the sea exist and hold zeros, and the capture reads
+        # no value of a sea step. Always None with `graph` False.
         self._sea_graph: Any = None
         self._captive_graphs: tuple[Any, Any, Any, Any] | None = None
         if graph:
             with wp.ScopedCapture(device=device) as capture:
                 self._launch()
             self._graph = capture.graph
+            with wp.ScopedCapture(device=device) as capture:
+                self._launch(sea=True)
+            self._sea_graph = capture.graph
             graphs = []
             for launch in self._captive_launches():
                 if launch is None:
@@ -1467,18 +1471,11 @@ class DeviceEngine:
 
     def _run_graph(self, sea: bool = False) -> None:
         """Launch the graph of the step (or the same launches one by one with no graph). `sea`
-        True: the sea graph, captured here at the first step with a sea (the arrays of the sea
-        are made at build, so the capture makes no array)."""
+        True: the sea graph (captured at the build, as the graph with no sea)."""
         if self._graph is None:
             self._launch(sea=sea)
-        elif not sea:
-            wp.capture_launch(self._graph)
         else:
-            if self._sea_graph is None:
-                with wp.ScopedCapture(device=self._device) as capture:
-                    self._launch(sea=True)
-                self._sea_graph = capture.graph
-            wp.capture_launch(self._sea_graph)
+            wp.capture_launch(self._sea_graph if sea else self._graph)
 
     def _run_again(self, pending: DevicePending) -> None:
         """The step `pending` that the graph held (module docstring): set the force flag (the

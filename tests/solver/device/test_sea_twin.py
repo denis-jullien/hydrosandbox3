@@ -29,6 +29,7 @@ import math
 
 import numpy as np
 import pytest
+import warp as wp
 from built_crafts import typed_tables
 from numpy.typing import NDArray
 from oracle import stored
@@ -658,6 +659,24 @@ def test_a_step_with_a_sea_that_ran_again_ran_the_sea_graph(gpu):
         assert getattr(again, name).tobytes() == getattr(once, name).tobytes(), name
     assert again.residual == once.residual
     assert again.part_wrench.tobytes() != none.part_wrench.tobytes()
+
+
+@pytest.mark.gpu
+def test_the_sea_graph_is_made_at_the_build(gpu, monkeypatch):
+    # Plan C, ruling C9: the sea graph is captured in `__init__`, so that the first step with a
+    # sea makes no capture.
+    engine = _engine("sixteen")
+    assert engine._sea_graph is not None
+    assert _engine("sixteen", graph=False)._sea_graph is None
+
+    def forbidden(*args, **keywords):
+        raise AssertionError("capture")
+
+    monkeypatch.setattr(wp, "ScopedCapture", forbidden)
+    seas = _seas("sixteen")
+    state = engine.new_state()
+    out = engine.step(state, _nu(), {}, pose=seas[0].plane, sea=seas[0])
+    assert isinstance(out, DeviceStepOutput)
 
 
 # 7. The refusals.
