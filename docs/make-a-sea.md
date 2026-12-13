@@ -325,8 +325,7 @@ The checks of a march in a sea are on the page `docs/validation/sea.md` (P1 to P
   free flight in a sea is the next step of the work.
 - In a march in a sea, the loads of the host (the strut drag at the waterline, the pods and
   the junctions) read the sea: the onset at their points has the water velocity of the sea, and
-  the strut drag at the waterline is at the plane of the step. They are the loads of a free
-  flight in the same sea. Section 14 (results of plan B) of the design
+  the strut drag at the waterline is at the plane of the step. Section 14 (results of plan B) of the design
   `docs/superpowers/specs/2026-12-11-sea-design.md` gives the limits of this step of the work.
 - The Warp engine takes at most 1024 components of a sea (designer: the default sea of three
   systems has 675 components). The simulator refuses a larger sea before the first step. The

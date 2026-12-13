@@ -242,7 +242,7 @@ def test_a_point_above_the_local_sea_and_below_the_plane_gives_the_line(gpu):
     for result in (high, low):
         assert result.time_s is not None and len(result.time_s) == 200
     lines = [line for line in high.health if ABOVE_WORD in line]
-    assert len(lines) >= 1 and lines[0].startswith("step")
+    assert len(lines) == 1 and lines[0].startswith("steps")
     assert not [line for line in low.health if ABOVE_WORD in line]
 
 
@@ -332,8 +332,8 @@ def test_a_march_in_a_sea_with_section_tables_runs_through_the_simulator(gpu):
 
 
 def test_the_frames_of_a_march_give_the_poses_of_the_march():
-    # The frame of the engines (`march_frames`, with the heading) and the calm pose of the host
-    # loads (`march_poses`, no heading) come from two loops: they must give one pose.
+    # The frame of the engines (`march_frames`, with the heading) and the calm pose of a march
+    # with no sea (`march_poses`, no heading) come from two loops: they must give one pose.
     steps = 50
     case = _case(steps=steps, heading_deg=30.0, pose={FL.roll: 0.05, FL.pitch: 0.03})
     nu = np.tile([6.0, 0.2, -0.1, 0.3, -0.2, 0.4], (steps, 1))

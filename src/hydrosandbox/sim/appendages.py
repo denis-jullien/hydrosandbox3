@@ -4,7 +4,9 @@ functions (design 19.36; free-surface design 5.6).
 `appendages` makes the items of a craft: one for each junction of a strut and one for each pod.
 `appendage_loads` gives their wrenches for a body velocity and joint angles. With a free surface
 `waterline_items` makes one item for each strut (its section table), and `strut_loads` gives the
-strut drag at the waterline for a body velocity, joint angles and the pose against calm water.
+strut drag at the waterline for a body velocity, joint angles and a plane (the pose against calm
+water, or in a sea the plane of the sea step). In a sea the onset at each point gets the water
+velocity of the sea (`sea=`).
 The captive and prescribed results, the trim (its rows), `linearize` (each difference) and
 `advance` (each step) use them; the last three through `sim.trim.terms_of` (design 19.36).
 
@@ -507,11 +509,12 @@ def strut_loads(
     sea: SeaStep | None = None,
 ) -> StrutLoads:
     """The strut drag at the waterline (free-surface design 5.6) of the waterline items `items`
-    (`waterline_items`) for the body velocity `nu` (6,), the joint `angles` and the pose of the
-    craft against calm water `pose`. Each strut that the plane crosses (`waterline_of`) gets
-    `strut_waterline_drag` of its waterline section, at the middle of the chord of that
-    section, along the onset there. `poses`: as in `appendage_loads`. A strut with `|V| = 0`
-    at that point gives no force. `pose` stays the calm plane that the caller chooses.
+    (`waterline_items`) for the body velocity `nu` (6,), the joint `angles` and the plane
+    `pose`: the pose of the craft against calm water, or in a sea the plane of the sea step
+    (`advance` and `Simulator.prescribed` give it, plan C of stage 6, rulings C1 and C2). Each
+    strut that the plane crosses (`waterline_of`) gets `strut_waterline_drag` of its waterline
+    section, at the middle of the chord of that section, along the onset there. `poses`: as in
+    `appendage_loads`. A strut with `|V| = 0` at that point gives no force.
 
     `sea`: the sea of the step, or None for calm water. In a sea the onset at the section point
     is the onset of the body motion plus the water velocity at that point (as in

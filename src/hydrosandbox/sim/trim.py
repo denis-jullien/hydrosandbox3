@@ -429,10 +429,10 @@ def terms_of(
     host functions: they need no march. The one path of these terms for the trim, `linearize`
     and `advance`, so that the three cannot differ. `poses`: the motion of the frames at
     `angles` that `advance` has already (`StepTable.poses`, the same values), or None. `pose`:
-    the pose against calm water (None with `free_surface` `"none"`): with a pose and the section
-    tables the strut drag at the waterline is in `struts` (free-surface design 5.6). `sea`: the
-    sea of the step or None (calm water): it goes to the three load functions, and `pose` stays the
-    plane of the strut waterline that the caller chooses. Internal.
+    the pose against calm water, or in a sea the plane of the sea step (None with
+    `free_surface` `"none"`): with a pose and the section tables the strut drag at the
+    waterline is in `struts` (free-surface design 5.6). `sea`: the sea of the step or None
+    (calm water): it goes to the three load functions. Internal.
     """
     joints = _joints_of(context, angles)
     appendages = struts = None
