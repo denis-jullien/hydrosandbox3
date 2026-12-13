@@ -15,7 +15,10 @@ from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.handles import Frame
 from hydrosandbox.project.document import from_document, identity, to_document
+from hydrosandbox.sea.frame import SeaFrame
+from hydrosandbox.sim import body
 from hydrosandbox.sim.propulsion import carried_notes, propeller_items, propeller_loads
+from hydrosandbox.solver.sea_step import sea_steps, water_velocity
 
 RHO = 1025.0
 KT = (0.503559, -0.42431, 0.125257, -0.039024)
@@ -231,3 +234,29 @@ def test_a_propeller_on_a_joint_frame_gives_a_build_note():
         saved.append(typed_project(craft).craft)
     for craft in saved:
         assert carried_notes(frame_tree_of(craft), propeller_items(craft)) == ()
+
+
+LONG = hs.Sea.regular(height_m=6.0, period_s=60.0, from_deg=0.0)   # wave length 5.6 km
+FRAME = SeaFrame(np.array([0.0, 0.0, -0.2]),
+                 body.rotation(body.quaternion(0.0, np.radians(3.0), np.radians(30.0))), 22.5)
+FIT = (np.array([[0.0, 0.0, 0.5], [-2.0, 0.3, 0.6]]), np.array([0.5, 0.5]))
+STEP = sea_steps(LONG, (FRAME,), *FIT, "plane")[0]
+WATER = water_velocity(STEP, np.zeros((1, 3)))[0]   # about (0.18, -0.11, 0.23) m/s, body axes
+SEA_NU = np.array([6.0, 0.2, 0.1, 0.0, 0.05, 0.1])
+
+
+def test_the_propeller_wrench_in_a_sea_is_the_wrench_at_the_relative_velocity():
+    prop = _prop(open_water=_record(wake_fraction=0.1))
+    vessel = _vessel(prop)
+    items, tree = propeller_items(vessel), frame_tree_of(vessel)
+
+    def load(nu, sea):
+        loads, _ = propeller_loads(items, tree, nu, {}, {SPEED: 60.0}, RHO, sea=sea)
+        return loads[0].wrench_body
+
+    moved_nu = SEA_NU.copy()
+    moved_nu[:3] -= WATER
+    in_sea, calm, moved = load(SEA_NU, STEP), load(SEA_NU, None), load(moved_nu, None)
+    scale = np.abs(calm).max()
+    assert np.abs(in_sea - moved).max() <= 2e-3 * scale   # the sea is a relative velocity
+    assert np.abs(in_sea - calm).max() >= 2e-2 * scale    # and the test sees the sea

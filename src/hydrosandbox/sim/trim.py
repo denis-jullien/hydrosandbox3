@@ -109,6 +109,7 @@ from hydrosandbox.sim.appendages import AppendageLoads, StrutLoads, appendage_lo
 from hydrosandbox.sim.propulsion import PropellerItem, propeller_loads
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.solver.lift_tables import StripStall
+from hydrosandbox.solver.sea_step import SeaStep
 from hydrosandbox.solver.surface import Pose, pose_of
 from hydrosandbox.units import angle_rad
 
@@ -420,6 +421,7 @@ def terms_of(
     poses: Mapping[Frame, Any] | None = None,
     *,
     pose: Pose | None = None,
+    sea: SeaStep | None = None,
 ) -> Terms:
     """The junction and pod drag (with the section tables of the solve) and the loads of the
     propellers (with an `OpenWater` record) at the body velocities `nu`, the joint and flap
@@ -428,20 +430,23 @@ def terms_of(
     and `advance`, so that the three cannot differ. `poses`: the motion of the frames at
     `angles` that `advance` has already (`StepTable.poses`, the same values), or None. `pose`:
     the pose against calm water (None with `free_surface` `"none"`): with a pose and the section
-    tables the strut drag at the waterline is in `struts` (free-surface design 5.6). Internal.
+    tables the strut drag at the waterline is in `struts` (free-surface design 5.6). `sea`: the
+    sea of the step or None (calm water): it goes to the three load functions, and `pose` stays the
+    plane of the strut waterline that the caller chooses. Internal.
     """
     joints = _joints_of(context, angles)
     appendages = struts = None
     if context.drag_solve is not None and context.appendages is not None:
         appendages = appendage_loads(
             context.appendages, context.frames, nu, joints, context.drag_solve,
-            context.density_kgm3, poses,
+            context.density_kgm3, poses, sea=sea,
         )
         if pose is not None:
             struts = strut_loads(context.waterlines, context.frames, nu, joints,
-                                 context.density_kgm3, pose, poses)
+                                 context.density_kgm3, pose, poses, sea=sea)
     loads, lines = propeller_loads(
-        context.propellers, context.frames, nu, joints, speeds, context.density_kgm3, poses
+        context.propellers, context.frames, nu, joints, speeds, context.density_kgm3, poses,
+        sea=sea,
     )
     return Terms(appendages, loads, lines, struts)
 

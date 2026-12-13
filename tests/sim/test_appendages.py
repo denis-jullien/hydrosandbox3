@@ -13,6 +13,8 @@ from flight_craft import with_parts
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
 from hydrosandbox.definition.parts import frame_of
+from hydrosandbox.sea.frame import SeaFrame
+from hydrosandbox.sim import body
 from hydrosandbox.sim.appendages import (
     JunctionItem,
     appendage_loads,
@@ -20,8 +22,12 @@ from hydrosandbox.sim.appendages import (
     friction_free,
     friction_tripped,
     junction_coefficient,
+    strut_loads,
+    waterline_items,
 )
 from hydrosandbox.solver.layout import layout
+from hydrosandbox.solver.sea_step import sea_steps, water_velocity
+from hydrosandbox.solver.surface import pose_of
 
 RHO, NU = 1025.0, 1.189e-6
 FORWARD = np.array([6.0, 0.0, 0.0, 0.0, 0.0, 0.0])
@@ -294,3 +300,58 @@ def test_a_thin_strut_gives_a_note_and_no_term():
     loads = appendage_loads(items, frame_tree_of(vessel), FORWARD, _zero_angles(vessel), _viscous(), RHO)
     assert not loads.junction_wrench[row].any()
     assert loads.junction_wrench[1 - row, 0] < 0.0
+
+
+LONG = hs.Sea.regular(height_m=6.0, period_s=60.0, from_deg=0.0)   # wave length 5.6 km
+FRAME = SeaFrame(np.array([0.0, 0.0, -0.2]),
+                 body.rotation(body.quaternion(0.0, np.radians(3.0), np.radians(30.0))), 22.5)
+FIT = (np.array([[0.0, 0.0, 0.5], [-2.0, 0.3, 0.6]]), np.array([0.5, 0.5]))
+STEP = sea_steps(LONG, (FRAME,), *FIT, "plane")[0]
+WATER = water_velocity(STEP, np.zeros((1, 3)))[0]   # about (0.18, -0.11, 0.23) m/s, body axes
+SEA_NU = np.array([6.0, 0.2, 0.1, 0.0, 0.05, 0.1])
+
+
+def _relative(nu):
+    out = nu.copy()
+    out[:3] -= WATER
+    return out
+
+
+def _sees_the_sea(load):
+    """`load(nu, sea)` is a wrench: a sea is a relative velocity (spec 5.2, ruling C4)."""
+    in_sea, calm, moved = load(SEA_NU, STEP), load(SEA_NU, None), load(_relative(SEA_NU), None)
+    scale = np.abs(calm).max()
+    assert np.abs(in_sea - moved).max() <= 2e-3 * scale   # the sea is a relative velocity
+    assert np.abs(in_sea - calm).max() >= 2e-2 * scale    # and the test sees the sea
+
+
+def test_the_long_sea_has_a_water_velocity_on_each_body_axis():
+    assert np.all(np.abs(WATER) > 0.1)
+
+
+def test_the_junction_wrench_in_a_sea_is_the_wrench_at_the_relative_velocity(minipoc):
+    vessel, items = minipoc
+    angles = _zero_angles(vessel)
+    tree = frame_tree_of(vessel)
+    _sees_the_sea(lambda nu, sea: appendage_loads(
+        items, tree, nu, angles, _viscous(), RHO, sea=sea).junction_wrench)
+
+
+def test_the_pod_wrench_in_a_sea_is_the_wrench_at_the_relative_velocity(minipoc):
+    vessel, items = minipoc
+    angles = _zero_angles(vessel)
+    tree = frame_tree_of(vessel)
+    _sees_the_sea(lambda nu, sea: appendage_loads(
+        items, tree, nu, angles, _viscous(), RHO, sea=sea).pod_wrench)
+
+
+def test_the_strut_waterline_wrench_in_a_sea_is_the_wrench_at_the_relative_velocity():
+    vessel = hs.reference_boat()
+    plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0))
+    mesh = hs.mesh(vessel, plan)
+    items = waterline_items(vessel, mesh, layout(vessel, mesh))
+    tree = frame_tree_of(vessel)
+    angles = _zero_angles(vessel)
+    pose = pose_of(0.3, 0.0, 0.0)   # the same calm pose in the three calls
+    _sees_the_sea(lambda nu, sea: strut_loads(
+        items, tree, nu, angles, RHO, pose, sea=sea).wrench)

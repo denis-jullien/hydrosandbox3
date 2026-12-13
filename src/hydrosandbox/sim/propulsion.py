@@ -41,6 +41,7 @@ from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import Propeller, frame_of
 from hydrosandbox.handles import BODY, Frame, Signal
+from hydrosandbox.solver.sea_step import SeaStep, water_velocity
 from hydrosandbox.wrench import Wrench
 
 _Array = NDArray[np.float64]
@@ -112,6 +113,8 @@ def propeller_loads(
     speeds: Mapping[Signal, float],
     density_kgm3: float,
     poses: Mapping[Frame, tuple[_Array, _Array]] | None = None,
+    *,
+    sea: SeaStep | None = None,
 ) -> tuple[tuple[PropellerLoad, ...], tuple[str, ...]]:
     """The loads of the propellers `items` (`propeller_items`), in their order, and the health
     lines.
@@ -124,11 +127,35 @@ def propeller_loads(
     Limits (module docstring): the joint rate of a frame that carries a propeller is not in
     the advance speed, and the thrust is not in the joint load (`carried_notes`). Each
     `wrench_body` is read-only, and each stopped propeller has an array of its own.
+
+    `sea`: the sea of the step, or None for calm water. In a sea the advance speed is
+    `(1 - w) (v_body - v_water) . axis` at the hub, with `w` the wake fraction of calm water.
+    Source (`spyrou2006` section 4): in a wave the inflow velocity of the propeller holds the
+    local velocity of the water particles, the corrected velocity replaces `U` in the thrust
+    equation, and the wake fraction is taken at its still-water value. The sign and the form
+    here are the definition of a relative velocity (sea design 5.2) with the particle
+    velocity of sea design 5.1. Two differences from the source: the water velocity is at the
+    hub point (the source takes the mean of the horizontal part over the propeller disc), and it
+    is along the propeller axis (the source has its own axes and a factor `(omega - k U)`).
+    The water velocity is made in one call for all the hubs.
     """
     nu = np.asarray(nu, dtype=np.float64)
     loads: list[PropellerLoad] = []
     lines: list[str] = []
-    for item in items:
+    water = None
+    if sea is not None and items:
+        hubs = []
+        for item in items:
+            frame = frame_of(item.prop)
+            if frame == BODY:
+                hubs.append(item.hub_m)
+            else:
+                rotation, position = (
+                    frames.motion_arrays(frame, angles) if poses is None else poses[frame]
+                )
+                hubs.append(rotation @ item.hub_m + position)
+        water = water_velocity(sea, np.array(hubs))
+    for index, item in enumerate(items):
         prop = item.prop
         record = prop.open_water
         assert record is not None  # `propeller_items` keeps only the propellers with a record
@@ -156,6 +183,8 @@ def propeller_loads(
             hub = rotation @ hub + position
             axis = rotation @ axis
         velocity = nu[:3] + np.cross(nu[3:], hub)
+        if water is not None:
+            velocity = velocity - water[index]
         advance_speed = (1.0 - record.wake_fraction) * float(velocity @ axis)
         j_raw = advance_speed / (n * prop.diameter_m)
         low, high = record.j_range

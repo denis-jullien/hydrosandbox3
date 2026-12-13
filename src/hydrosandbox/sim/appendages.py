@@ -48,6 +48,7 @@ from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.statics import G_MS2
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.reference.step import onset_of_body
+from hydrosandbox.solver.sea_step import SeaStep, water_velocity
 from hydrosandbox.solver.surface import Pose
 from hydrosandbox.wrench import Wrench
 
@@ -443,6 +444,8 @@ def appendage_loads(
     solve: Solve,
     density_kgm3: float,
     poses: Mapping[Frame, tuple[_Array, _Array]] | None = None,
+    *,
+    sea: SeaStep | None = None,
 ) -> AppendageLoads:
     """The wrenches of the junction and pod items for the body velocity `nu` (6,) and the joint
     `angles`.
@@ -450,14 +453,28 @@ def appendage_loads(
     `solve` gives the transition setting and the viscosity. A point with
     `|V| = 0` gives no force. `poses`: the motion of the frames at `angles`
     (`advance.StepTable.poses`), or None to compute it with `frames`.
+
+    `sea`: the sea of the step, or None for calm water. In a sea the onset at a point is
+    the onset of the body motion plus the water velocity of the sea at that point (a relative
+    velocity, sea design 5.2; no paper gives a pod or a junction in a sea, so the drag models
+    are not changed). The water velocity is made in one call for all the points.
     """
     nu = np.asarray(nu, dtype=np.float64)
     line = friction_tripped if solve.transition == "tripped" else friction_free
     motions: dict[Frame, tuple[_Array, _Array]] = {}
+    junction_points = [_moved(frames, item.frame, angles, item.point_m, motions, poses)
+                       for item in items.junctions]
+    pod_points = [_moved(frames, item.frame, angles, item.point_m, motions, poses)
+                  for item in items.pods]
+    water = None
+    if sea is not None and (junction_points or pod_points):
+        water = water_velocity(sea, np.array(junction_points + pod_points))
     junction = np.zeros((len(items.junctions), 6))
     for row, item in enumerate(items.junctions):
-        point = _moved(frames, item.frame, angles, item.point_m, motions, poses)
+        point = junction_points[row]
         onset = onset_of_body(nu, point)
+        if water is not None:
+            onset = onset + water[row]
         speed = float(np.linalg.norm(onset))
         if speed == 0.0:
             continue
@@ -465,8 +482,10 @@ def appendage_loads(
         junction[row] = _wrench(point, onset, drag, speed)
     pod = np.zeros((len(items.pods), 6))
     for row, item in enumerate(items.pods):
-        point = _moved(frames, item.frame, angles, item.point_m, motions, poses)
+        point = pod_points[row]
         onset = onset_of_body(nu, point)
+        if water is not None:
+            onset = onset + water[len(junction_points) + row]
         speed = float(np.linalg.norm(onset))
         if speed == 0.0:
             continue
@@ -484,23 +503,38 @@ def strut_loads(
     density_kgm3: float,
     pose: Pose,
     poses: Mapping[Frame, tuple[_Array, _Array]] | None = None,
+    *,
+    sea: SeaStep | None = None,
 ) -> StrutLoads:
     """The strut drag at the waterline (free-surface design 5.6) of the waterline items `items`
     (`waterline_items`) for the body velocity `nu` (6,), the joint `angles` and the pose of the
     craft against calm water `pose`. Each strut that the plane crosses (`waterline_of`) gets
     `strut_waterline_drag` of its waterline section, at the middle of the chord of that
     section, along the onset there. `poses`: as in `appendage_loads`. A strut with `|V| = 0`
-    at that point gives no force."""
+    at that point gives no force. `pose` stays the calm plane that the caller chooses.
+
+    `sea`: the sea of the step, or None for calm water. In a sea the onset at the section point
+    is the onset of the body motion plus the water velocity at that point (as in
+    `appendage_loads`; sea design 5.2), made in one call for all the section points."""
     nu = np.asarray(nu, dtype=np.float64)
     motions: dict[Frame, tuple[_Array, _Array]] = {}
     wrench = np.zeros((len(items), 6))
     lines: list[str] = []
-    for row, waterline in enumerate(items):
+    sections = []
+    for waterline in items:
         rotation, position = _motion(frames, waterline.frame, angles, motions, poses)
-        section = waterline_of(waterline, rotation, position, pose)
+        sections.append(waterline_of(waterline, rotation, position, pose))
+    water = None
+    found = [section.point_m for section in sections if section is not None]
+    if sea is not None and found:
+        water = iter(water_velocity(sea, np.array(found)))
+    for row, waterline in enumerate(items):
+        section = sections[row]
         if section is None:
             continue
         onset = onset_of_body(nu, section.point_m)
+        if water is not None:
+            onset = onset + next(water)
         speed = float(np.linalg.norm(onset))
         drag, line = strut_waterline_drag(section.thickness_m, speed, section.chord_m,
                                           density_kgm3)
