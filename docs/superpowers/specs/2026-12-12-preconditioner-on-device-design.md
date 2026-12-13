@@ -276,7 +276,7 @@ the prototype with the trigger "each step" and the environment variable removed.
 
 ### 8.5 Rulings of the build
 
-Each ruling with its cost if wrong. Q1 to Q12 are the rulings of the controller (ledger); T1 to
+Each ruling with its cost if wrong. Q1 to Q13 are the rulings of the controller (ledger); T1 to
 T3 are the choices of the tasks (reports).
 
 - Q1. Task 2 follows the seven rules of its brief (the word "six" was a slip). Cost: none.
@@ -328,8 +328,8 @@ T3 are the choices of the tasks (reports).
   of a sea with no rows. The heave case has no warm steps (as the prototype); the sea cases have
   100. One process builds a new engine for each run. Cost: other case definitions would give
   other numbers for the two new cases only.
-- T4 (task 4). The new section of the simulator design is 19.43, not 19.41 as the plan says:
-  19.41 (kernel joining) and 19.42 (fast math V1) exist. Cost: none.
+- Ruling Q13: the new section is 19.43, not 19.41 as the plan says (19.41 and 19.42 were taken);
+  cost if wrong: none.
 
 ### 8.6 Not done, with the reason
 

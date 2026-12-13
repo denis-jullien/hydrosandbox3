@@ -8508,7 +8508,7 @@ because it is unreachable at craft scale.
 
 **Next.** As 19.41: on his word, merge, then the next step-time design or stage 4 (beams).
 
-### 19.43 The preconditioner made again on the device (2026-12-13; design approved by Denis on 2026-12-13; built)
+### 19.43 The preconditioner made again on the device: built (2026-12-13)
 
 *What this section is.* The design
 `docs/superpowers/specs/2026-12-12-preconditioner-on-device-design.md` (Denis 2026-12-13: band D1
