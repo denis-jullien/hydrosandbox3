@@ -105,6 +105,21 @@ def _stopped(name: str, advance_ratio: float) -> PropellerLoad:
     return PropellerLoad(name, 0.0, 0.0, 0.0, advance_ratio, zero)
 
 
+def _posed(
+    item: PropellerItem,
+    frames: FrameTree,
+    angles: Mapping[Signal, float],
+    poses: Mapping[Frame, tuple[_Array, _Array]] | None,
+) -> tuple[_Array, _Array]:
+    """The hub and the axis of `item` in body axes at the joint `angles`: the rest values for a
+    propeller on the body, else moved by the motion of its frame."""
+    frame = frame_of(item.prop)
+    if frame == BODY:
+        return item.hub_m, item.axis
+    rotation, position = frames.motion_arrays(frame, angles) if poses is None else poses[frame]
+    return rotation @ item.hub_m + position, rotation @ item.axis
+
+
 def propeller_loads(
     items: tuple[PropellerItem, ...],
     frames: FrameTree,
@@ -142,19 +157,10 @@ def propeller_loads(
     nu = np.asarray(nu, dtype=np.float64)
     loads: list[PropellerLoad] = []
     lines: list[str] = []
-    water = None
+    water = posed = None
     if sea is not None and items:
-        hubs = []
-        for item in items:
-            frame = frame_of(item.prop)
-            if frame == BODY:
-                hubs.append(item.hub_m)
-            else:
-                rotation, position = (
-                    frames.motion_arrays(frame, angles) if poses is None else poses[frame]
-                )
-                hubs.append(rotation @ item.hub_m + position)
-        water = water_velocity(sea, np.array(hubs))
+        posed = [_posed(item, frames, angles, poses) for item in items]
+        water = water_velocity(sea, np.array([hub for hub, _ in posed]))
     for index, item in enumerate(items):
         prop = item.prop
         record = prop.open_water
@@ -174,14 +180,7 @@ def propeller_loads(
             )
             loads.append(_stopped(prop.name, 0.0))
             continue
-        hub, axis = item.hub_m, item.axis
-        frame = frame_of(prop)
-        if frame != BODY:
-            rotation, position = (
-                frames.motion_arrays(frame, angles) if poses is None else poses[frame]
-            )
-            hub = rotation @ hub + position
-            axis = rotation @ axis
+        hub, axis = posed[index] if posed is not None else _posed(item, frames, angles, poses)
         velocity = nu[:3] + np.cross(nu[3:], hub)
         if water is not None:
             velocity = velocity - water[index]
