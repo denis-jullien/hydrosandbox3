@@ -8609,8 +8609,9 @@ stage 7.
 *What this section is.* The design of candidate 1 of the architecture review of 2026-12-13 (the
 engine seam; report in `~/claude-scratch/2026-12-13/architecture-review/`). Denis chose it ("ok
 candidate 1") and answered three rounds of questions the same day, each "as recommended". Status:
-DESIGN, not built. It waits for his choice of the form of the value (below) and for his word on
-the list of decisions. Terms: `GLOSSARY.md`. The decision on the depth: `docs/adr/0001-...md`.
+DESIGN APPROVED by Denis 2026-12-13 ("ok": form 1 of the value, the 18 decisions, the amendment
+of the gate), not built. The plan: `docs/superpowers/plans/2026-12-13-engine-seam.md`. Terms:
+`GLOSSARY.md`. The decision on the depth: `docs/adr/0001-...md`.
 
 **The fault of today.** A flow step gets its water in three separate arguments at the seam of
 `sim/engines.py` (the gust with the body origin, the pose, the sea step), each with a default.
@@ -8658,7 +8659,7 @@ means "no free surface", so the host loads will need that flag beside the water.
 missing pose in `fp32_test` (`engines.py:670`): it calls the solver, not the seam. The user
 interface (`hs.Prescribed`, `sim.advance(..., sea=)`).
 
-**The two forms of the value** (Denis chooses).
+**The two forms of the value.** Denis chose form 1 (2026-12-13).
 
 *Form 1: three cases.* Each case is a small frozen record; `Water` is the name of "one of the
 three". The sea case is the `SeaStep` of today, with no wrapper.
@@ -8722,11 +8723,21 @@ impossible; only form 1 does this in the type. Its cost is two more names.
   engine.
 - The fakes get the one signature in the same commit as the seam (no shim). A fake stays partial
   (1 to 7 of the nine methods). The fakes go in by `dataclasses.replace(context, engine=...)` (11
-  places) and one `monkeypatch.setattr`; the type checker reads neither (expected; the first task
-  of the plan proves it with `pixi run typecheck`, and a place that fails comes back to Denis).
+  places) and one `monkeypatch.setattr`; the type checker reads neither.
 - Each direct call of `start`, `step`, `captive` and `prescribed` of a wrapper in `tests/` and
-  `scripts/` gets the required argument. The count is made in the first task of the plan (the
-  errors of the type check and of the focused tests after the change of the signature).
+  `scripts/` gets the required argument.
+
+**The probe** (measured 2026-12-13 in a throwaway worktree of eee1c50, deleted; logs
+`seam-probe-typecheck.log` and `seam-probe-typecheck2.log` in
+`~/claude-scratch/2026-12-13/architecture-review/`). The new signatures and a `Protocol` of the
+nine methods on `TrimContext.engine`, then `pixi run typecheck`: 48 errors of a call in 13 files
+(4 of `src`, 1 script, 8 of `tests`), no error at a place where a fake goes in, no error where
+the context is built (the two wrappers satisfy the `Protocol`). One error of another kind:
+`tests/sim/test_sea_flight.py:394` reads the device engine inside the wrapper through the
+`Protocol` type; it needs a cast. The type check does not see a call on a receiver of type `Any`
+(for example the about 15 calls of `tests/sim/test_engine_split.py`): those fail in their test at
+run time. The plan names three nets: the type check, the focused tests, and a hand list for the
+scripts and the slow tiers.
 
 **The gate: no result changes** (decision 6 of round 1, with one amendment for Denis).
 
@@ -8739,9 +8750,14 @@ impossible; only form 1 does this in the type. Its cost is two more names.
 4. *Amendment.* The answer of round 1 said "twin tests not edited". With the required argument a
    twin test that calls a wrapper gets one more argument in its call
    (`tests/sim/test_sea_flight.py:388-404`, `tests/validation/test_trim_engines.py:90`,
-   `tests/validation/free_wake_craft.py:160`, `tests/sim/test_engine_split.py`; the whole list in
-   the first task). The rule becomes: no asserted value and no band of a twin test is edited; a
-   call gets the water argument.
+   `tests/sim/test_engine_split.py`). The rule becomes: no asserted value and no band of a twin
+   test is edited; a call gets the water argument. *Made exact for the plan (2026-12-13, after
+   his "ok"; the plan states it at its top for his review):* a call of the seam changes form (the
+   water for `start` and `step`; `pose`, `poses`, `seas` for `captive` and `prescribed`), and an
+   assertion on what the seam was given changes form (a spy that kept `(pose, sea)` keeps the
+   water: `tests/sim/test_sea_flight.py:392-393`, `tests/sim/test_free_surface_cases.py`). No
+   asserted result and no band changes. `tests/validation/free_wake_craft.py:160`, named here
+   before, calls the device engine and not the seam: it does not change.
 5. The calm step, A/B in one session (base against head, as at the end of plan C): the change is
    inside the spread.
 6. The kept results on disk go cold one time (the code id changes).
@@ -8783,5 +8799,5 @@ the device step). The seam has two forms for the water until part (b): the value
 arrays for a march. A gust on one step has no user: no case and no flight gives one. The type
 checker does not guard the fakes.
 
-**Waits for Denis.** The form of the value (1 or 2). His word that the 18 decisions and the
-amendment of the gate (item 4) are the shared understanding. Then the plan.
+**Waits for Denis.** His word on the plan (`docs/superpowers/plans/2026-12-13-engine-seam.md`),
+with the exact words of the gate (item 4). No build before it.
