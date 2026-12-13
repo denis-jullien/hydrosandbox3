@@ -12,9 +12,9 @@ Else it writes only `out[slot + g] = 0.0` and returns.
 The inverse of the block `matrix[rings of g, rings of g]` is made by Gauss-Jordan elimination
 with a row pivot on the augmented block `[A | I]`, in a scratch in global memory, with a block
 barrier between the stages (`_solve_kernels.block_sync`, the CUDA `__syncthreads`).
-Sources: `norton1999` section 5.5 names the method (block inverse as preconditioner) and gives
-no steps. `ascher1998` section 3.4 gives the row pivot for the LU decomposition. The steps of
-this kernel are a designer choice, checked against `numpy.linalg.inv` in the tests.
+Sources: `norton1999` section 5.5 names the Gauss-Jordan method and gives no steps. `ascher1998`
+section 3.4 gives the row pivot for the LU decomposition. The steps of this kernel are a designer
+choice, checked against `numpy.linalg.inv` in the tests.
 
 A pivot that is 0 or not finite, or an inverse value that is not finite, gives the identity
 block (the rule of `solve.finite_inverse`; no source). A block made again copies the dry flags

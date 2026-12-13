@@ -490,9 +490,13 @@ class DeviceState:
       `preconditioner` (`_preconditioned_at`), or None (no preconditioner, or a host form kept
       before this key). The host form keeps it (`host_state`). A step at that pose and those
       angles does not run again on a missed band (module docstring; the gate of stage 5,
-      kept, a designer rule): a repair there would make the blocks at the same place again,
-      from the matrix of that step, which differs only by the `nu` of the step (the aft
-      corners and the patch).
+      kept, a designer rule). When each block was made at that place (the first step on the
+      host, or a repair), a repair there would make the blocks at the same place again, from
+      the matrix of that step, which differs only by the `nu` of the step (the aft corners
+      and the patch). After a step that made only some blocks (trigger 1), the place is that
+      of the last block made; the other blocks can be older, and the gate then skips a repair
+      at that exact place (designer, no source; cost if wrong: a step at that place that
+      misses keeps `RESIDUAL_LINE`).
     - `preconditioner_dry`: the dry set (R,) int32 (1 dry, 0 wet) at which `preconditioner` was
       made, read-only, or None (with a preconditioner, the device then makes each block again
       at the next step). The three values travel together: in a copy, in the host form and when
@@ -1446,12 +1450,12 @@ class DeviceEngine:
             made_dry = wanted_dry = self._host_dry(angles, pose)
         if self._preconditioner is not wanted:
             self._solver.preconditioner.assign(wanted)
-            self._preconditioner = wanted
             if self._blocks is not None:
                 if wanted_dry is None:
                     self._blocks.made_dry.fill_(-1)
                 else:
                     self._blocks.made_dry.assign(wanted_dry)
+            self._preconditioner = wanted
         return made, made_dry
 
     def _open_gate(self, open_: bool) -> None:
@@ -1486,8 +1490,8 @@ class DeviceEngine:
         if pending.pose is None or blocks is None:
             raise RuntimeError("DeviceEngine.finish: a held step has no pose (a fault of the "
                                "code: only a step with the image can hold)")
-        blocks.force.fill_(1)
         try:
+            blocks.force.fill_(1)
             self._open_gate(True)
             self._run_graph(pending.sea)
             wp.synchronize_device(self._device)

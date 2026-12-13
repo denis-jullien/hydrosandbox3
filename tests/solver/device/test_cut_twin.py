@@ -956,6 +956,37 @@ def test_a_block_made_in_the_step_keeps_the_solve_in_the_band(gpu):
         assert state.preconditioned_at == _place(poses[n]), n
 
 
+HELD_STEPS = 5
+
+
+@pytest.mark.gpu
+def test_a_held_pose_after_a_block_made_in_the_step_stays_in_the_band(gpu):
+    # Final review, finding I1 (ruling Q14): after a step of CROSS_MADE (some blocks made in the
+    # step, no second run) the place of the state is that of this step, and the gate skips a
+    # repair there. The march then holds the pose, the `nu` and the angles of that step for
+    # HELD_STEPS steps: each step is in the band with no residual line, no second run and no
+    # block made.
+    engine = _engine()
+    poses, nus = _crossing()
+    residual_head = RESIDUAL_LINE.partition("{")[0]
+    for made in (CROSS_MADE[0], CROSS_MADE[-1]):
+        state = engine.new_state()
+        outs = [engine.step(state, nus[n], {}, pose=poses[n]) for n in range(made + 1)]
+        last = outs[-1]
+        assert all(isinstance(out, DeviceStepOutput) for out in outs), made
+        assert isinstance(last, DeviceStepOutput)
+        assert last.blocks_made > 0 and PRECONDITIONER_LINE not in last.health, (made, last.health)
+        for k in range(HELD_STEPS):
+            held = engine.step(state, nus[made], {}, pose=poses[made])
+            assert isinstance(held, DeviceStepOutput), (made, k)
+            print(f"held after step {made}: step {k}, residual {held.residual:.2e}, "
+                  f"blocks {held.blocks_made}")
+            assert held.residual <= RESIDUAL_BAND, (made, k, held.residual)
+            assert not any(residual_head in line for line in held.health), (made, k, held.health)
+            assert PRECONDITIONER_LINE not in held.health, (made, k, held.health)
+            assert held.blocks_made == 0, (made, k, held.blocks_made)
+
+
 @pytest.mark.gpu
 def test_two_states_on_one_engine_give_their_own_bits(gpu):
     # State A on the crossing march and state B on the same march 5 steps behind, stepped in
