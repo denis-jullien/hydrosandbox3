@@ -221,7 +221,8 @@ F1 passes when no march has a fault (it ended before its last step). Verdict: **
 columns `ran again` and `wake on plane`: reported, no band.
 
 Run: commit 242a4cf, 2026-12-13 13:10, GPU NVIDIA GeForce RTX 5060 Ti, 12247 MiB, Warp 1.19.0, 66 s
-(the build and the trim 4 s).
+(the build and the trim 4 s). Each value and each time of this section is measured, in one run on
+one machine.
 
 Wave table of the `"wave"` runs:
 `wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz`, key
@@ -244,8 +245,8 @@ flow step.
 
 The total wrench of the body for `time_s >= 2` s (designer: the first 2 s hold the start state of
 the march). The rms is that of the value minus its mean. The total of a prescribed march is the flow
-loads and the host drag terms only (the section drag, the junction drag, the pod drag): it has no
-weight, no buoyancy and no thrust, so it is not a balance.
+loads and the host drag terms only (the section drag, the junction drag, the pod drag, the strut
+drag at the waterline): it has no weight, no buoyancy and no thrust, so it is not a balance.
 
 Mean:
 

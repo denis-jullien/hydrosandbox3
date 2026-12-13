@@ -528,6 +528,9 @@ def f1_minipoc(store: Path, kept: Path, duration_s: float = F1_DURATION_S) -> di
     no march is read back from an earlier run. A `duration_s` other than
     `F1_DURATION_S` is for a trial only. A march that stops early is a record (`fault`), not an
     error."""
+    from hydrosandbox.solver.device.step import RESIDUAL_LINE  # imports Warp: not at the top
+
+    assert RESIDUAL_TEXT in RESIDUAL_LINE, "RESIDUAL_TEXT is not a part of RESIDUAL_LINE"
     start = time.perf_counter()
     sim, craft, _, _, problem = _minipoc(kept, "wave", False, lift="factors",
                                          on_disk=("drag_table",), tables=store)
@@ -792,7 +795,8 @@ def _f1_section(f1: dict[str, Any]) -> list[str]:
                "`wake on plane`: reported, no band."), "",
         *_wrap(f"Run: commit {version['commit']}, {version['date']}, GPU {version['gpu']}, "
                f"Warp {version['warp']}, {f1['wall_s']:.0f} s (the build and the trim "
-               f"{f1['build_and_trim_s']:.0f} s)."), "",
+               f"{f1['build_and_trim_s']:.0f} s). Each value and each time of this section is "
+               "measured, in one run on one machine."), "",
         *_wave_table_lines(f1.get("wave_table")),
         *_wrap("Columns: `ran again`: the lines of the preconditioner / the steps that ran again "
                "with a new preconditioner. `wake on plane`: the lines / the steps / the largest "
@@ -807,7 +811,8 @@ def _f1_section(f1: dict[str, Any]) -> list[str]:
         *_wrap(f"The total wrench of the body for `time_s >= {f1['from_s']:g}` s (designer: the "
                "first 2 s hold the start state of the march). The rms is that of the value "
                "minus its mean. The total of a prescribed march is the flow loads and the host "
-               "drag terms only (the section drag, the junction drag, the pod drag): it has no "
+               "drag terms only (the section drag, the junction drag, the pod drag, the strut "
+               "drag at the waterline): it has no "
                "weight, no buoyancy and no thrust, so it is not a balance."), "",
         "Mean:", "", *_table(["heading (deg)", *names], values("mean")),
         "Rms:", "", *_table(["heading (deg)", *names], values("rms")),

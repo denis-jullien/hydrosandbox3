@@ -249,8 +249,10 @@ def run_advance(name: str, sea_name: str | None, sim: Any, trim: Any, steps: int
     """One run of one case on the basis `sim.advance`: a new state of the trim with the six
     velocities held, `WARM` warm steps, then `steps` steps timed around `sim.advance`."""
     import hydrosandbox as hs
+    from hydrosandbox.solver.device.step import RESIDUAL_LINE
     from hydrosandbox.solver.surface import PRECONDITIONER_LINE
 
+    assert RESIDUAL_TEXT in RESIDUAL_LINE, "RESIDUAL_TEXT is not a part of RESIDUAL_LINE"
     sea = None
     if sea_name is not None:
         sea = _seas()[sea_name]
