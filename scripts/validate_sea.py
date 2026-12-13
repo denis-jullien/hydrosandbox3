@@ -18,7 +18,7 @@ Options:
   back with no march (so with the step time and the health of an earlier run), and the setting
   of P3 is not in the document of a case.
 - `--kept FOLDER`: the store folder of the kept drag tables of the MiniPOC of F1 (default `KEPT`);
-  F1 reads and writes the kind `drag_table` only there (`_f1_build`).
+  F1 reads and writes the kind `drag_table` only there (`f1_minipoc`).
 - `--record FILE`: write the record to `FILE` (default `RECORD`); with another file, no page.
 - `--probe FROUDE INDEX`: P2 at one point only (the chord Froude number and the index of its
   k_e in the data file), the default surfaces only. Use it with `--record`; never for the
@@ -91,10 +91,15 @@ from hydrosandbox.sea.spectrum import G_MS2
 from hydrosandbox.sim.sea_report import POINT_ABOVE_SEA
 from hydrosandbox.solver import wave_table
 from hydrosandbox.solver.surface import PRECONDITIONER_LINE, WAKE_ON_PLANE
-from hydrosandbox.store import Store
 from hydrosandbox.validation.measure import harmonic
 from hydrosandbox.validation.wings import rectangular
-from scripts.validate_free_surface import MINIPOC_HEIGHT_M, _minipoc_trim, _pose, _trim_motion
+from scripts.validate_free_surface import (
+    MINIPOC_HEIGHT_M,
+    _minipoc,
+    _minipoc_trim,
+    _pose,
+    _trim_motion,
+)
 from scripts.validate_lift import _version, _write
 
 RECORD = ROOT / "docs" / "validation" / "sea.json"
@@ -461,31 +466,6 @@ def p3_wake(store: Path) -> dict[str, Any]:
 # F1 and S2
 
 
-def _f1_build(store: Path, kept: Path) -> tuple[Any, Any, Any]:
-    """The MiniPOC of `validate_free_surface._minipoc` with lift `"factors"` and
-    `free_surface="wave"` on the Warp engine, the wave table in `store` (as `_solve`): (sim, craft,
-    the calm trim problem with the ties of `_minipoc`). The craft file has `tables="kept"`, so the
-    build needs a store with a folder: `kept`, with the kind `drag_table` only on disk. A trim
-    and a case result stay in memory, so no march is read back from an earlier run (`_minipoc`
-    keeps each kind on disk)."""
-    loaded = hs.load(str(ROOT / "vessels" / "minipoc" / "minipoc.py"), params={})
-    craft, solve = loaded.craft, loaded.solve
-    if solve is None:
-        raise ValueError("validate_sea: the MiniPOC craft file has no solve")
-    solve = solve.with_(lift="factors", engine="warp", free_surface="wave",
-                        wave_table=str(store / wave_table.DEFAULT_FILE.name))
-    sim = hs.build(craft, hs.mesh(craft, solve), solve,
-                   store=Store(kept, on_disk=("drag_table",)))
-    ties = {
-        craft.thing("flap_stbd", hs.Flap).command: craft.thing("flap_port", hs.Flap).command,
-        craft.thing("yaw_stbd", hs.Joint).command: craft.thing("yaw_port", hs.Joint).command,
-        craft.thing("rake_stbd", hs.Joint).command: craft.thing("rake_port", hs.Joint).command,
-        craft.part("prop_stbd", hs.Propeller).command:
-            craft.part("prop_port", hs.Propeller).command,
-    }
-    return sim, craft, sim.trim_problem(motion=hs.STRAIGHT, ties=ties)
-
-
 def _wake_on_plane(lines: Sequence[str]) -> dict[str, int]:
     """The `WAKE_ON_PLANE` lines of a march: their count, the steps that they cover and the
     largest count of nodes of one step. A line with the text of the rule that does not have the
@@ -541,12 +521,16 @@ def _f1_run(sim: Any, result: Any, heading_deg: float, steps: int, wall: float
 def f1_minipoc(store: Path, kept: Path, duration_s: float = F1_DURATION_S) -> dict[str, Any]:
     """F1: the MiniPOC trimmed in calm water at `F1_SPEED_MS` and `MINIPOC_HEIGHT_M`, then held at
     the trim (`hs.Prescribed` at the velocities, the angles and the pose of the trim) for
-    `duration_s` in `F1_SEA` at each heading of `F1_HEADINGS` (`_f1_build`: the wave table in
-    `store`, the kept drag tables in `kept`). A `duration_s` other than
+    `duration_s` in `F1_SEA` at each heading of `F1_HEADINGS`. The MiniPOC is that of
+    `validate_free_surface._minipoc` (lift `"factors"`, `"wave"`, the Warp engine, the wave table
+    in `store`). The craft file has `tables="kept"`, so the build needs a store with a folder:
+    `kept`, with the kind `drag_table` only on disk; a trim and a case result stay in memory, so
+    no march is read back from an earlier run. A `duration_s` other than
     `F1_DURATION_S` is for a trial only. A march that stops early is a record (`fault`), not an
     error."""
     start = time.perf_counter()
-    sim, craft, problem = _f1_build(store, kept)
+    sim, craft, _, _, problem = _minipoc(kept, "wave", False, lift="factors",
+                                         on_disk=("drag_table",), tables=store)
     trim = _minipoc_trim(problem, craft, F1_SPEED_MS, "wave")
     build_and_trim_s = time.perf_counter() - start
     pitch = float(trim[hs.flight.pitch])
@@ -800,6 +784,9 @@ def _f1_section(f1: dict[str, Any]) -> list[str]:
                f"{sea['seed']}, {sea['components']} components (digest `{sea['digest']}`). The "
                "heading is that of the body x axis: 0 degrees is a head sea, 180 a following "
                "sea. F1 is not a flight: the MiniPOC has no controller before stage 7."), "",
+        *_wrap("The health lines of the calm trim (the record field `trim_health`; the trim is "
+               "made in calm water, before the marches):"), "",
+        *(f"- `{line}`" for line in f1["trim_health"]), "",
         *_wrap("F1 passes when no march has a fault (it ended before its last step). Verdict: "
                f"**{'PASS' if f1['pass'] else 'MISS'}**. S2 is the columns `ran again` and "
                "`wake on plane`: reported, no band."), "",

@@ -486,18 +486,27 @@ def m1_wadlin(coarse: bool) -> dict[str, Any]:
 
 
 def _minipoc(store: Path, surface: str, coarse: bool, engine: str = "warp",
-             lift: str | None = None) -> tuple[Any, Any, Any, dict[Any, Any], Any]:
+             lift: str | None = None, on_disk: Sequence[str] | None = None,
+             tables: Path | None = None) -> tuple[Any, Any, Any, dict[Any, Any], Any]:
     """The MiniPOC craft file built with `surface` on `engine`: (sim, craft, solve, ties,
-    trim problem)."""
+    trim problem). `store`: the folder of the store of the build, with the kinds `on_disk` on
+    disk (None: the default kinds of `Store`, each kept result). `tables`: the folder of the
+    full wave table of a `"wave"` build (`wave_table.DEFAULT_FILE.name` in it); None: the table
+    of `_surface`. A coarse build with `tables` is a fault of the caller (`ValueError`)."""
     hs = _hs()
+    from hydrosandbox.solver import wave_table
     from hydrosandbox.store import Store
 
+    if coarse and tables is not None:
+        raise ValueError("_minipoc: a coarse build reads the coarse table, not `tables`")
     loaded = hs.load(str(ROOT / "vessels" / "minipoc" / "minipoc.py"), params={})
     craft, solve = loaded.craft, loaded.solve
     if lift is not None:
         solve = solve.with_(lift=lift)
     solve = _surface(solve.with_(engine=engine), surface, coarse)
-    sim = hs.build(craft, hs.mesh(craft, solve), solve, store=Store(store))
+    if tables is not None and surface == "wave":
+        solve = solve.with_(wave_table=str(tables / wave_table.DEFAULT_FILE.name))
+    sim = hs.build(craft, hs.mesh(craft, solve), solve, store=Store(store, on_disk=on_disk))
     ties = {
         craft.thing("flap_stbd", hs.Flap).command: craft.thing("flap_port", hs.Flap).command,
         craft.thing("yaw_stbd", hs.Joint).command: craft.thing("yaw_port", hs.Joint).command,

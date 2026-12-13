@@ -314,6 +314,15 @@ def verdict(rows: list[dict[str, Any]], case: str = GATE_CASE) -> dict[str, Any]
     return {"worst": worst, "checks": checks, "pass": all(checks.values())}
 
 
+def advance_verdict(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """The verdict of record of D1 (ruling P12 of plan C): the band of `verdict` for the gate case
+    `ADVANCE_GATE` of the basis `sim.advance`, and 0 faults in its runs (a step with a fault makes
+    no flow step, so its short time is not a timed step of the flow)."""
+    found = verdict(rows, ADVANCE_GATE)
+    faults = sum(r["faults"] for r in rows if r["case"] == ADVANCE_GATE)
+    return {**found, "faults": faults, "pass": found["pass"] and faults == 0}
+
+
 def _counts(rows: list[dict[str, Any]], key: str) -> str:
     values = [r[key] for r in rows]
     return str(values[0]) if len(set(values)) == 1 else " / ".join(str(v) for v in values)
@@ -362,12 +371,12 @@ def advance_section(rows: list[dict[str, Any]], runs: int, steps: int) -> list[s
             out.append(f"| {name} | {i + 1} | {r['ran_again']} | {r['residual_lines']} | "
                        f"{r['faults']} | {r['median_ms']:.3f} | {r['p99_ms']:.2f} | "
                        f"{r['max_ms']:.2f} | {r['lag_ms']:.2f} |")
-    gate, reported = verdict(rows, ADVANCE_GATE), verdict(rows, ADVANCE_REPORTED)
-    faults = sum(r["faults"] for r in rows if r["case"] == ADVANCE_GATE)
+    gate, reported = advance_verdict(rows), verdict(rows, ADVANCE_REPORTED)
     out += lines("", "### Verdict of record (band D1, approved by Denis 2026-12-13)", "",
                  f"Gate case: the sea of 450 components, worst of the {runs} runs, basis "
                  "`sim.advance`.", "", *_band_lines(gate), "",
-                 f"Faults in the gate case: {faults}. Verdict of record of D1: "
+                 f"Faults in the gate case: {gate['faults']}. The verdict needs 0 faults: a step "
+                 "with a fault is not a timed step of the flow. Verdict of record of D1: "
                  f"**{'PASS' if gate['pass'] else 'FAIL'}**. A band that fails stays as it is: "
                  "nothing is tuned.", "",
                  "The sea of 675 components (reported, not gated; decision of Denis "
@@ -506,7 +515,7 @@ def main() -> int:
         (args.out / "sea_step_time.json").write_text(
             json.dumps({"machine": info, "rows": rows, "verdict": verdict(rows),
                         "advance": {"rows": advance,
-                                    "verdict": verdict(advance, ADVANCE_GATE),
+                                    "verdict": advance_verdict(advance),
                                     "reported": verdict(advance, ADVANCE_REPORTED)}},
                        indent=1) + "\n")
     return 0
