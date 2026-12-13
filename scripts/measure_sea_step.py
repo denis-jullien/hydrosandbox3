@@ -1,15 +1,16 @@
 """Measure the step time of the Warp engine in a sea, and write the record page.
 
     systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
-        pixi run python scripts/measure_sea_step.py [--runs 3] [--steps 1000] [--out FOLDER]
+        pixi run python scripts/measure_sea_step.py [--runs 3] [--steps 1000] [--out FOLDER] \
+        [--store FOLDER] [--page]
 
 The case is the MiniPOC at 6 m/s (lift factors, `free_surface="wave"`, body held at 0.15 m, step
 5 ms). The body is held, so the only motion is the wave plane of the sea. Each run makes 100
 warm steps, then `--steps` counted steps, with `engine.step` (the device step alone; the host
 work of the sea in series is not in the time). Six cases, `--runs` runs of each:
 
-- `no sea`: calm water, the held pose. The rule never fires; the time is the cost of the kernel
-  that has nothing to do.
+- `no sea`: calm water, the held pose. The rule never fires; the time is the step time with a
+  kernel that has nothing to do.
 - `450 x0.5`, `450 x1`, `450 x2`: a wind sea (0.2 m, 2.5 s, from 0 deg) and a swell (0.1 m, 4 s,
   from 40 deg), seed 1; 450 components; the heights are scaled by 0.5, 1 and 2. `450 x1` is the
   gate case of the design.
@@ -22,9 +23,11 @@ block made and no second run (`blocks_made > 0`, no line), the steps left outsid
 `RESIDUAL_BAND`, the median, the 99th percentile and the largest step time, and the largest lag
 behind real time (the running sum of step time minus 5 ms, never below 0).
 
-`--out FOLDER` also writes `sea_step_time.json` there. The page `docs/validation/sea_step_time.md`
-is always written. Each number of the page is measured on this machine; the numbers of `main`
-before the change come from section 4 of the design
+`--out FOLDER` also writes `sea_step_time.json` there. `--store FOLDER` is the store of the kept
+trims of `measure_step` (default `STORE`, `~/claude-scratch/2026-12-07/step-time/kept`). The page
+`docs/validation/sea_step_time.md` is written only with the default `--runs` and `--steps`, or
+with `--page`: a short run does not replace the record. Each number of the page is measured on
+this machine; the numbers of `main` before the change come from section 4 of the design
 `docs/superpowers/specs/2026-12-12-preconditioner-on-device-design.md` (prototype, 3 runs).
 """
 
@@ -52,6 +55,8 @@ HEIGHT_M = 0.15
 WARM = 100
 HEAVE_M = 0.12
 HEAVE_HZ = 1.0
+RUNS = 3
+STEPS = 1000
 # The gate case and the band of D1 (design section 7, approved by Denis 2026-12-13).
 GATE_CASE = "450 x1"
 BAND_MEDIAN_MS = 4.0
@@ -92,16 +97,17 @@ def _seas() -> dict[str, Any]:
     }
 
 
-def _build(total: int) -> SimpleNamespace:
-    """The held MiniPOC case: warm 100 steps with `sim.advance`, then the engine, the held flow
-    state, the pose and the sea frames of `total` steps (as the study of the brief)."""
+def _build(total: int, store: Path) -> SimpleNamespace:
+    """The held MiniPOC case (kept trims in `store`): warm 100 steps with `sim.advance`, then the
+    engine, the held flow state, the pose and the sea frames of `total` steps (as the study of the
+    brief)."""
     import hydrosandbox as hs
     from hydrosandbox.sea import SeaFrame
     from hydrosandbox.sim.body import rotation
     from hydrosandbox.solver.device.step import DeviceEngine
     from hydrosandbox.solver.sea_step import fit_points
 
-    ((_, case),) = measure_step._minipoc(STORE, [6.0], "factors", "wave", HEIGHT_M)
+    ((_, case),) = measure_step._minipoc(store, [6.0], "factors", "wave", HEIGHT_M)
     sim, trim = case.sim, case.trim
     held = (hs.flight.surge, hs.flight.sway, hs.flight.heave,
             hs.flight.roll_rate, hs.flight.pitch_rate, hs.flight.yaw_rate)
@@ -141,7 +147,7 @@ def _lag_ms(wall_ms: np.ndarray, dt_ms: float) -> float:
 
 
 def run_case(name: str, sea_name: str | None, scale: float, heave_m: float,
-             steps: int) -> dict[str, Any]:
+             steps: int, store: Path) -> dict[str, Any]:
     """One run of one case: `WARM` warm steps (none for the heave) and `steps` counted steps."""
     from hydrosandbox.solver.device.compare import RESIDUAL_BAND
     from hydrosandbox.solver.device.step import DeviceStepOutput
@@ -150,7 +156,7 @@ def run_case(name: str, sea_name: str | None, scale: float, heave_m: float,
 
     warm = 0 if heave_m else WARM
     total = warm + steps
-    ns = _build(total)
+    ns = _build(total, store)
     engine = ns.engine
     made = None
     if sea_name is not None:
@@ -253,8 +259,10 @@ def page(rows: list[dict[str, Any]], info: dict[str, str], runs: int, steps: int
         f"- Machine: {info['gpu']}; Warp {info['warp']}; code head {info['commit']} "
         f"(`src` changed since the head: {info['dirty']}).",
         f"- Case: MiniPOC, 6 m/s, lift factors, `free_surface=\"wave\"`, body held at "
-        f"{HEIGHT_M} m, step 5 ms, {steps} counted steps, {runs} runs of each case. The wave "
-        "plane moves the foils in and out of the water, so the case is harsh.",
+        f"{HEIGHT_M} m, step 5 ms, {steps} counted steps, {runs} runs of each case. Each case "
+        f"but `calm heave` (the sea cases and `no sea`) has {WARM} warm steps before the counted "
+        "steps; they are not counted. The wave plane moves the foils in and out of the water, so "
+        "the case is harsh.",
         "- Basis of each time: `engine.step`, the device step alone. The gate of 4 ms (check S1 "
         "of the sea design) is on the basis of `sim.advance`, with the host work of the sea in "
         "series. Add about 0.4 ms (estimate, sea design section 14).",
@@ -303,8 +311,10 @@ def page(rows: list[dict[str, Any]], info: dict[str, str], runs: int, steps: int
             out.append(f"| {name} | new case | new case | {_counts(mine, 'ran_again')} | "
                        f"- / - / {worst:.1f} | - / - / {lag:.1f} |")
     out += lines("", "## Steps with a block made again and no second run", "",
-            "The pivot search of the kernel runs on one thread of each block. These steps show "
-            "its cost. Compare with the median step of the same case in the first table.",
+            "The pivot search of the kernel runs on one thread of each block. The time of these "
+            "steps includes its cost (with the read-back of the preconditioner to the host); it is "
+            "not measured alone. Compare with the median step of the same case in the first "
+            "table.",
             "", "| case | run | steps | median (ms) | largest (ms) |", "|---|---|---|---|---|")
     for name in names:
         for i, r in enumerate(x for x in rows if x["case"] == name):
@@ -335,22 +345,29 @@ def page(rows: list[dict[str, Any]], info: dict[str, str], runs: int, steps: int
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--runs", type=int, default=3)
-    parser.add_argument("--steps", type=int, default=1000)
+    parser.add_argument("--runs", type=int, default=RUNS)
+    parser.add_argument("--steps", type=int, default=STEPS)
     parser.add_argument("--out", type=Path, default=None,
                         help="folder for the JSON (default: none)")
+    parser.add_argument("--store", type=Path, default=STORE,
+                        help="store of the kept trims of measure_step (default: %(default)s)")
+    parser.add_argument("--page", action="store_true",
+                        help="write the page also with other --runs or --steps")
     args = parser.parse_args()
     rows: list[dict[str, Any]] = []
     for name, sea_name, scale, heave in CASES:
         for run in range(args.runs):
-            row = run_case(name, sea_name, scale, heave, args.steps)
+            row = run_case(name, sea_name, scale, heave, args.steps, args.store)
             rows.append(row)
             print(f"{name} run {run + 1}: ran again {row['ran_again']}, block no rerun "
                   f"{row['block_no_rerun']}, outside {row['outside_band']}, median "
                   f"{row['median_ms']:.3f} p99 {row['p99_ms']:.2f} max {row['max_ms']:.2f} lag "
                   f"{row['lag_ms']:.2f} ms", flush=True)
     info = machine()
-    PAGE.write_text(page(rows, info, args.runs, args.steps))
+    if args.page or (args.runs, args.steps) == (RUNS, STEPS):
+        PAGE.write_text(page(rows, info, args.runs, args.steps))
+    else:
+        print(f"page not written ({args.runs} runs of {args.steps} steps; use --page)")
     if args.out is not None:
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "sea_step_time.json").write_text(

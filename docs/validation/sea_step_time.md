@@ -3,7 +3,7 @@
 Made by `scripts/measure_sea_step.py`. Do not edit: run the script again. Each number of the tables below is measured, on one machine, unless the text says estimate.
 
 - Machine: NVIDIA GeForce RTX 5060 Ti, 595.99.02; Warp 1.19.0; code head d25eef6 (`src` changed since the head: no).
-- Case: MiniPOC, 6 m/s, lift factors, `free_surface="wave"`, body held at 0.15 m, step 5 ms, 1000 counted steps, 3 runs of each case. The wave plane moves the foils in and out of the water, so the case is harsh.
+- Case: MiniPOC, 6 m/s, lift factors, `free_surface="wave"`, body held at 0.15 m, step 5 ms, 1000 counted steps, 3 runs of each case. Each case but `calm heave` (the sea cases and `no sea`) has 100 warm steps before the counted steps; they are not counted. The wave plane moves the foils in and out of the water, so the case is harsh.
 - Basis of each time: `engine.step`, the device step alone. The gate of 4 ms (check S1 of the sea design) is on the basis of `sim.advance`, with the host work of the sea in series. Add about 0.4 ms (estimate, sea design section 14).
 - `ran again`: steps with `PRECONDITIONER_LINE` in the health (a second run of the graph). `block, no rerun`: steps with a block made again in the first run and no second run. `outside band`: steps with a residual above `RESIDUAL_BAND` (1e-5) after the step.
 - `lag`: the running sum of (step time - 5 ms), never below 0; the largest value. `no sea` is calm water at the held pose. `calm heave` is calm water, heave of 120 mm at 1 Hz, no warm steps.
@@ -53,7 +53,7 @@ Today and prototype: section 4 of the design (3 runs of 1000 steps; the prototyp
 
 ## Steps with a block made again and no second run
 
-The pivot search of the kernel runs on one thread of each block. These steps show its cost. Compare with the median step of the same case in the first table.
+The pivot search of the kernel runs on one thread of each block. The time of these steps includes its cost (with the read-back of the preconditioner to the host); it is not measured alone. Compare with the median step of the same case in the first table.
 
 | case | run | steps | median (ms) | largest (ms) |
 |---|---|---|---|---|

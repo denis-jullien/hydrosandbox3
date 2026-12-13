@@ -335,8 +335,8 @@ The checks of a march in a sea are on the page `docs/validation/sea.md` (P1 to P
   with the kernel cache of Warp, 0.5 s with an empty kernel cache. A later step with a sea
   takes 3 ms.
 - A step near the surface can take longer. MEASURED on the same machine (MiniPOC, body held,
-  sea of 450 components, 3 runs of 1000 steps): the median step is 2.98 ms, 10 steps run again
-  and the largest step is 7.4 ms. The march is never more than 2.4 ms behind real time. The
-  record page `docs/validation/sea_step_time.md` has the six cases.
+  sea of 450 components, 3 runs of 1000 steps, the device step alone (`engine.step`)): the
+  median step is 2.98 ms, 10 steps run again and the largest step is 7.4 ms. In this record the
+  march is never more than 2.4 ms behind real time. The record page `docs/validation/sea_step_time.md` has the six cases.
 - A captive case and a trim take no sea (design 6.3).
 - The wave plane has the four limits of section 8 (design 5.3).
