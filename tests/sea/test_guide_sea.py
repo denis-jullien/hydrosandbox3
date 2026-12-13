@@ -1,8 +1,10 @@
 """The guide page `docs/make-a-sea.md`: each Python block runs, in order, in one scope.
 
-The block of the march in a sea uses the reference engine (`engine="reference"`) and a march of
-4 steps: the default tier needs no GPU, and each test of the blocks stays below 0.5 s. The page
-shows the Warp engine (the default) only in the text, not in a block that runs."""
+The blocks of the march and of the flight in a sea use the reference engine
+(`engine="reference"`): the default tier needs no GPU. The march has 4 steps. The flight has a
+coarse solve of its own (a reference trim of the guide solve takes about 140 s, measured), a
+trim and 4 steps: each test of the blocks takes about 3 s (measured). The page shows the Warp
+engine (the default) only in the text, not in a block that runs."""
 
 import re
 import runpy
@@ -45,6 +47,11 @@ def test_each_python_block_of_the_page_runs(tmp_path, monkeypatch, capsys):
     record = scope["run"].sea
     assert record is not None
     assert record.height_m.shape == record.plane_miss_m.shape == (4,)
+    # the block of the flight in a sea: 4 steps, each with the record of its sea step (two
+    # floats); with "none" no line of the fit points above the sea
+    out = scope["out"]
+    assert out.stepped and scope["state"].steps == 4
+    assert isinstance(out.sea.height_m, float) and isinstance(out.sea.plane_miss_m, float)
     # the block of the captive case prints the refusal of a sea
     assert re.search(r"refused:.*a sea changes with time", printed)
 
@@ -76,6 +83,10 @@ def test_the_page_names_its_limits_and_sources():
         "Puertos del Estado",
         "outside the repository",
         "A march in a sea",
+        "A flight in a sea",
+        "sim.advance(state, command, sea=sea)",
+        "start transient",
+        "from_deg",
         "heading_deg",
         "sea_surface",
         "plane_miss_m",
@@ -85,5 +96,6 @@ def test_the_page_names_its_limits_and_sources():
         f"at most {WarpEngine.SEA_ROW_LIMIT} components",
         "free flight",
         "docs/validation/sea.md",
+        "docs/validation/sea_step_time.md",
     ):
         assert word in text
