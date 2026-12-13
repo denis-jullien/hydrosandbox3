@@ -441,6 +441,11 @@ leg of step 12 is evidence). No test makes a step at that place
 3. A step that makes the block of 128 rings again is above the gate of 4 ms (4.2 to 4.5 ms in the
    prototype; the largest step with a block made in the build: 4.47 ms), below the step of 5 ms.
    A faster kernel (estimate 0.2 to 0.5 ms) is not in this design.
-4. The verdict of band D1 stays with check S2 of plan C.
+4. The verdict of band D1 is check S1 of plan C (ruling C10 of plan C; "S2" here was a wrong
+   name: S2 is the count of the steps that run again). MEASURED (sea design section 15,
+   `docs/validation/sea_step_time.md`; branch `sea-flight`, not merged): the MiniPOC held at its
+   trim, basis `sim.advance`, gate case 450 components, worst of 3 runs of 1000 steps: median
+   3.723 ms, largest step 8.06 ms, largest lag 3.06 ms, 0 faults: **PASS**. The sea of 675
+   components (reported, not gated): largest lag 11.82 ms, above the 10 ms of the band.
 5. The count of 8.1 (104 against 67 in the sea of 2 times the height): a count of the steps that
    make the block of 128 rings is not in the record.

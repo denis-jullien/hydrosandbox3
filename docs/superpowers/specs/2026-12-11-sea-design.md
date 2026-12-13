@@ -169,9 +169,21 @@ velocity of the sea at that place is added to the velocity of the water.
   the wake element corner points." His Table 5.6 gives 0.03 % on the force amplitudes of the
   foil itself (beam waves, amplitude 0.5 chord). It is kept for the foil behind (the wake of the
   front foil at the aft foil); no source gives the size of that effect.
-- The appendages (pods, junctions, strut drag at the waterline) and the propeller: the same rule.
-  No source for a pod or a propeller in a sea; the rule is the definition of a relative velocity.
-  Today these places do not read the gust.
+- The appendages (pods, junctions, strut drag at the waterline): the same rule. The onset at a
+  point is the onset of the body plus the water velocity of the sea at that point (plan C,
+  ruling C4; section 15). No source for a pod or a junction in a sea; the rule is the definition
+  of a relative velocity. These places do not read the gust.
+- The propeller (plan C, ruling C3; section 15): the advance speed is
+  `(1 - w) (v_body - v_water) . axis` at the hub, with `w` the wake fraction of calm water.
+  SOURCE `spyrou2006` section 4, the text at equations (6) to (9), read in the corpus: in a wave
+  the inflow velocity of the propeller holds the local velocity of the water particles; the
+  corrected velocity replaces `U` in the thrust equation, whose coefficients hold `(1 - w_p)`;
+  the wake fraction is "customarily taken at [its] still-water value". The source does NOT give
+  the sign and the form here: they are the definition of a relative velocity with the particle
+  velocity of 5.1. Equation (8) of the source has its own axes and a factor `(omega - k U)` that
+  the build does not use, and it takes the mean of the horizontal part over the propeller disc;
+  the build takes the velocity at the hub point, along the propeller axis. A test (plan C,
+  task 1) fixes the sign. Cost if wrong: the thrust ripple of a propeller in a sea.
 - The water velocity of the sea is the velocity at the point, not a mean over the chord. SOURCE
   `faltinsen2005` section 6.12 (Sources K.1): the velocity at the foil centre is good when the
   wave is long against the chord; a length of 5 chords gives a factor 0.94. The lattice has
@@ -733,7 +745,7 @@ Built on the branch `sea-engines` (from `main` df3096f), by the plan
 after the whole-branch review, and a second fix wave for the small points (R39).
 `hs.Simulator.prescribed(hs.Prescribed(..., sea=, heading_deg=))` runs on the reference engine and
 on the Warp engine. With no sea nothing changes. The free flight in a sea, the host loads in a sea
-and the checks F1, F2, S1, S2 are plan C. Run records (ledger, briefs, reports, reviews):
+and the checks F1, F2, S1, S2 are plan C (closed by plan C, section 15). Run records (ledger, briefs, reports, reviews):
 `~/claude-scratch/2026-12-12/sea-engines-sdd/`.
 
 **Checks.** MEASURED on this machine (RTX 5060 Ti), each band stated before the run.
@@ -768,9 +780,9 @@ of the steps that do not run again, three runs of 1000 steps for each case on th
 - Host, each step, 450 rows: the plane fit 0.34 ms (48 fit points) and the rows 0.06 ms.
 - ESTIMATE on the basis of the gate (`sim.advance` adds about 0.38 ms): 3.46 to 3.49 ms with 675
   rows, 3.93 to 3.96 ms with the host fit in series. The gate is 4 ms. S1 is a check of plan C
-  (`sim.advance` takes no sea today).
+  (`sim.advance` takes no sea today) (closed by plan C, section 15).
 - The first step with a sea on the Warp engine (MiniPOC, 450 rows, one run each): 12.7 ms with the
-  kernel cache of this machine, 0.51 s with an empty kernel cache. A later step: 2.9 ms.
+  kernel cache of this machine, 0.51 s with an empty kernel cache. A later step: 2.9 ms (closed by plan C, section 15).
 
 **What the build found.**
 
@@ -791,7 +803,7 @@ of the steps that do not run again, three runs of 1000 steps for each case on th
   gives the results.
 - **The first step with a sea on the Warp engine captures the second graph** inside the step: a
   pause one time, 12.7 ms with the kernel cache and 0.51 s with an empty one (above). A
-  real-time caller of plan C must make it before.
+  real-time caller of plan C must make it before (closed by plan C, section 15).
 - **P1, the phase.** The difference is -0.90 to -0.91 degrees at each k_e. It is `k_w c / 4` for
   this sea of 100 chords: the sea moves over the chord, a heave does not. With the reference at
   the 3/4 chord the difference is at most 0.011 degrees (a probe on the same runs; measured, no
@@ -822,7 +834,7 @@ of the steps that do not run again, three runs of 1000 steps for each case on th
 - 5.3 "The gravity direction does not change": the engines have one `down`, the normal of the
   plane. The depth of the decay is along it, and the wave part takes it as its vertical. The
   difference is `1 - cos(slope)` of the depth (designer). Plan C needs the gravity direction
-  apart from it for the buoyancy.
+  apart from it for the buoyancy (closed by plan C, section 15).
 - 7, the Warp engine: a second captured graph for a step with a sea, with second forms of four
   kernels from one source (plan ruling B2); one launch sums the rows at all points and adds
   into the two onsets (R30).
@@ -835,8 +847,8 @@ of the steps that do not run again, three runs of 1000 steps for each case on th
 
 - The host loads (the strut drag at the waterline, the pods, the junctions, the propellers) are
   those of calm water, and their health lines read the calm pose. The line `SEA_HOST_LOADS`
-  says so in each result.
-- `sim.advance` takes no sea. A captive case and a trim take no sea.
+  says so in each result (closed by plan C, section 15).
+- `sim.advance` takes no sea (closed by plan C, section 15). A captive case and a trim take no sea.
 - The Warp engine takes at most 1024 components. The simulator refuses a larger sea.
 - With `sea_surface="calm"`, "no line of the cut" means "below the calm plane".
 - With `free_surface="none"` no line says that a foil is above the sea (R34).
@@ -849,7 +861,7 @@ B1 to B15, at the end of the plan.
 - R18. A test with the `gpu` fixture has the mark `gpu` (the plan left it off on two tests). Cost:
   none.
 - R19. `SEA_HOST_LOADS` and `POINT_ABOVE_SEA` are texts of `sim/simulator.py`. Cost if wrong: one
-  move of two constants.
+  move of two constants (changed by plan C, section 15).
 - R20, R21, R23. Test helpers of `tests/sim/test_sea_march.py`; `docs/interface.md` made again by
   each task with a public name; lint and type check on the own files of a task, the whole checks one
   time at the end. Cost: none.
@@ -920,7 +932,7 @@ B1 to B15, at the end of the plan.
     b" for four callers; `health_lines` takes the text helper only (its runs have their own rule).
     Each line is byte-equal (20000 random cases, the baseline tests).
   - `sea_steps` refuses fit weights with a sum that is not above 0 (the plane fit gave NaN).
-  - `SEA_HOST_LOADS` ends with "(these loads do not read the sea)", not with a word of the build.
+  - `SEA_HOST_LOADS` ends with "(these loads do not read the sea)", not with a word of the build (changed by plan C, section 15).
   - The test-only functions left `src`: `row_velocity`, `row_height` are in `tests/sea_rows.py`;
     `launch_sea_points` and its two kernels are in `tests/solver/device/sea_points.py`. The kernel
     locals of the row sum have their units in the name (bits equal on 20000 points and 450 rows).
@@ -930,7 +942,7 @@ B1 to B15, at the end of the plan.
     reference by up to 8e-8).
   - A record test pins the wave-table key of P2 to the full table of today, and one pins the
     host-loads text: a change of the wave kernel or of that text makes them fail until P2 (17 s) or
-    P2 and P3 (12 minutes) run again. The failure message says so.
+    P2 and P3 (12 minutes) run again. The failure message says so (changed by plan C, section 15).
 - Not done in the second wave, with the reason:
   - The order "checks of `nu` and the angles before the rows of the sea are written": the reference
     step writes no rows (nothing to move); in the device step it is not a pure move (a step with a
@@ -954,7 +966,7 @@ B1 to B15, at the end of the plan.
 - A sea with section tables through the simulator has one GPU test of 5 steps; the wave part through
   the simulator has E1 only. Part B in a sea has the engine twin of 10 steps (second wave), no march
   through the simulator.
-- The first step with a sea was timed one time for each state of the kernel cache.
+- The first step with a sea was timed one time for each state of the kernel cache (changed by plan C, section 15).
 
 **Open, for Denis.**
 
@@ -964,17 +976,17 @@ B1 to B15, at the end of the plan.
    makes the blocks again (`2026-12-12-preconditioner-on-device-design.md`). Gate case, measured
    on the basis `engine.step`: 10 of 1000 steps run again (31 before), median 2.98 ms, worst step
    7.39 ms, largest lag 2.39 ms; band D1 passes on that basis. The verdict of record is check S2
-   of plan C.
+   of plan C (closed by plan C, section 15).
 2. The step time with 675 components against the gate of 4 ms (ESTIMATE 3.93 to 3.96 ms with the
-   host fit in series).
+   host fit in series) (measured by plan C, section 15).
 3. The phase reference of P1: mid-chord (built, -0.9 degrees) or the 3/4 chord (0.011 degrees; no
    source).
 4. P2: the lift phase and the drag harmonic do not agree with the figure as read (no band). The
    image alone is nearer to the measured lift than the image with the wave part.
 5. The health list of a long march: `POINT_ABOVE_SEA` gives one line for each run of steps. Plan C,
-   with F1.
+   with F1 (closed by plan C, section 15).
 6. The first step with a sea captures the second graph inside the step (12.7 ms, or 0.51 s with an
-   empty kernel cache): a real-time caller of plan C must make it before.
+   empty kernel cache): a real-time caller of plan C must make it before (closed by plan C, section 15).
 7. Heave against `theodorsen_lift`: +1.65 % at k_e 0.3 (printed, not asserted).
 8. The section number of `walree1999` in two cites was not confirmed (the corpus text has no section
    numbers): "section 5.2" in `tests/validation/test_unsteady_bands.py` (on `main`, for the start-up
@@ -989,8 +1001,191 @@ B1 to B15, at the end of the plan.
   limit. The way (keep the preconditioner longer, make it again off the step, or another) is
   open: it is measured first (a study before plan C).
 - Point 2 (the gate case S1): the sea of 450 components (a wind sea and one swell with the
-  default counts). The sea of 675 components is reported, not gated.
+  default counts). The sea of 675 components is reported, not gated (closed by plan C, section 15).
 - Point 5 (the health list of a long march): `POINT_ABOVE_SEA` gives ONE line for a march (the
   count of the runs of steps, the largest count of points, the first and the last step), not
-  one line for each run. Built in plan C.
+  one line for each run. Built in plan C (closed by plan C, section 15).
 - Points 3, 4, 8 and 9 and decision D4 (section 12): no answer yet.
+
+## 15. Results of plan C (a free flight in a sea), 2026-12-13
+
+Built on the branch `sea-flight` (from `main` 5153101), by the plan
+`docs/superpowers/plans/2026-12-13-sea-flight.md`: 7 tasks, each with a review. Denis approved
+the plan and its 7 decisions as recommended on 2026-12-13 ("ok do c as recommended"). **NOT
+merged**: nothing merges to `main` without the word of Denis. The whole-branch review and the
+whole test tiers come after this text, so their result is not in it.
+`sim.advance(state, command, sea=sea)` flies a craft in a sea on the two engines. The loads of
+the host read the sea, in a flight and in a prescribed march. With no sea nothing changes. Run
+records (ledger `progress.md`, briefs, reports, reviews): `~/claude-scratch/2026-12-13/sea-flight-sdd/`;
+the studies before the plan (recon, spike): `~/claude-scratch/2026-12-13/sea-flight-plan/`.
+
+**What was built, by task.**
+
+| Task | What | Commits |
+|---|---|---|
+| 1 | The host loads take a sea step (`sea=` keyword): the junction, pod and strut-waterline onsets and the propeller advance speed add the water velocity of the sea at their points (rulings C3, C4; one `water_velocity` call each). With `sea=None` the old statements run | 80c8e5c, e16f7cd |
+| 2 | `sim.advance(..., sea=)`: one sea step for each call (the frame at the start of the step, the plane of C1 to the engine, the buoyancy and the terms); `Outputs.sea` (`SeaStepRecord`, C7); the line `POINT_ABOVE_SEA_STEP` (C6); the module `sim/sea_report.py`; `SeaFit` | 200f455 |
+| 3 | The march calls the same host loads with the sea step and its plane (C2); `SEA_HOST_LOADS` deleted; one `POINT_ABOVE_SEA` line for a march (decision of Denis, 2026-12-12) | 90d1b3a, a472344, 96ff87a |
+| 4 | The sea graph of the Warp engine is captured at the build (C9); the first step with a sea makes no capture | 6dab3a5 |
+| 5 | Check F2 (`tests/validation/test_sea_flight_engines.py`) | 15bc000, 1282b04 |
+| 6 | The records: F1 with S2, S1 on the basis `sim.advance`, P2 and P3 again | 6b95107, 242a4cf, f1a9b2e |
+| 7 | The guide `docs/make-a-sea.md` (sections 8 and 9) and the design text | 4ad00b7 and the commit of this text |
+
+**Checks.** MEASURED on this machine (RTX 5060 Ti), each band stated before the run.
+
+| Check | Result |
+|---|---|
+| F1 | `docs/validation/sea.md`, section "F1 and S2". The MiniPOC (lift `"factors"`, `free_surface="wave"`, Warp) trimmed in calm water at 6 m/s and 0.15 m (pitch -0.0500 rad), then held at the trim (a prescribed march) for 20 s (4001 steps) in a wind sea of Hs 0.2 m, Tp 2.5 s, 225 components, seed 1, at the headings 0, 45, 90 and 180 degrees: no march has a fault. **PASS.** Mean and rms (about the mean, R51) of the total for `time_s >= 2` s, for example at heading 0: Fz -507.7 N, rms 202 N; My 387.4 N m, rms 164.6 N m. The total is not a balance (no weight, no buoyancy, no thrust). Mean wall time of a step: 2.87 to 2.89 ms. Run on 242a4cf: 66 s |
+| F2 | The test craft with the test controller (pitch and roll loops, the `PROTOTYPE` gains, C11), a regular sea of 0.1 m height and 2.5 s from 0 degrees, 400 steps (2 s), the two engines: largest difference 9.025e-7 at step 399 (surge), 1.59e-7 at step 100 (band `ENGINE_BAND` 1e-5). The sea changes the heave by 0.0938 m/s (floor 0.05). No new health line on either engine (R44). First run 358 s, then 2.1 s (the reference flight is a stored result, R49). Study value: 8.8e-7 |
+| S1 | `docs/validation/sea_step_time.md`, last section. The basis `sim.advance` (the sea step on the host, the host loads, the device step and the body update, in series), the MiniPOC held at its trim (C10), 3 runs of 1000 calls after 100 warm steps, 0 faults in each run (run of f1a9b2e on the tree 242a4cf). Median / largest step / largest lag behind real time (ms), range of the 3 runs, and the steps that ran again: no sea 3.052 / 3.11 to 3.34 / 0, 0; 225 components 3.491 to 3.495 / 7.77 to 7.80 / 2.77 to 2.80, 5; **450 (gate case)** 3.719 to 3.723 / 8.00 to 8.06 / 3.00 to 3.06, 9; 675 3.935 to 3.944 / 9.28 to 9.32 / 11.09 to 11.82, 18 |
+| D1 (verdict of record, from S1) | Gate case 450, worst of the 3 runs: median 3.723 ms (under 4, met), largest step 8.06 ms (at most 10, met), largest lag 3.06 ms (at most 10, met), 0 faults (R52). **PASS.** The sea of 675 components (reported, not gated; decision of Denis 2026-12-12): median 3.944 ms (met), largest step 9.32 ms (met), largest lag 11.82 ms (**NOT met**) |
+| S2 | The columns of F1 (headings 0, 45, 90, 180): steps that ran again with a new preconditioner 10, 16, 3, 1; steps with free wake nodes put on the plane 1645, 1534, 1563, 1211 (largest count of one step 173, 118, 52, 38); runs of steps with fit points above the sea 4, 3, 1, 0 (largest count 8, 9, 3, 0); steps outside the solve band 0. Reported, no band |
+| P2, P3 again (C2) | P2: 0 values changed; the exit band of D2 still PASS, worst -7.70 % at k_e 0.1865. P3: each value equal (lift -0.0206 %, drag -0.938 %, drag at two times the frequency +0.342 %). The line `SEA_HOST_LOADS` left each run. Wall time 17.4 s and 705.7 s. Why nothing moved (by reading, not measured): the foil of P2 and P3 has no section tables, so the march has no host loads. So P2 and P3 do not exercise the host loads in a sea |
+| The host loads (task 1) | Four function tests (junction, pod, strut waterline, propeller): the loads in a sea against the loads with the body velocity moved by the water velocity, 9.6e-6 to 3.5e-5 of the scale (band: at most 2e-3); against calm water 4.1e-2 to 5.8e-2 (band: at least 2e-2, so that the test sees the sea). The bands are estimates; the margins are about 57 times and about 2 times |
+| The sea step (tasks 2, 3) | A held flight makes the frames and planes of a march, bit equal (reference engine, `"none"` and `"image"`). A Warp flight and the device march from the same flow state, 20 steps: bit equal (`"none"` only). The counts of fit points above the sea of a short steep sea through `sim.advance`: 0, 1, 1, 1, 0, 2 (the prototype counts). The pod wrench of a flight and of a march: difference 0.0; sea against calm at step 0: -1.7e-3 N in x, 3.45e-2 N in z |
+| The build (task 4) | MiniPOC, `graph=True`, kernel cache of Warp full, median of 5 builds: 59.8 and 58.6 ms before, 64.2 and 62.9 ms after (two runs each): 4 to 5 ms more for each Warp build (the plan said 13 ms). With an empty kernel cache: not measured at the build |
+| B0 (no sea) | The guards after each change of `src`: the six sim files 109 to 111 passed, `warp_flight` 6 passed, `none_graph` 2 passed. By reading (review of task 2): the calm path makes no object and builds no list (ESTIMATE below 1 us a step, not measured). The whole tiers: after this text |
+
+**What the build found.**
+
+- **The calm path on the basis `sim.advance`** has a median of 3.052 ms against 3.03 to 3.04 ms
+  of the prototype. On the basis `engine.step`, in the same run, it is 2.673 to 2.676 ms against
+  2.661 to 2.670 ms of the record before, so part of the shift is in the device step too. The
+  cause is not measured.
+- **The lag of the 675 case** (11.09 to 11.82 ms) is up to 0.4 ms above the range of the study
+  (10.8 to 11.4 ms). The study puts the plane fit in series at 0.50 ms (675) and 0.37 ms (450);
+  the build did not measure the fit alone.
+- **The capture at the build** costs 4 to 5 ms (warm kernel cache), not the 13 ms of the plan.
+- **P2 and P3 do not see the host loads** (their foil has no section tables). The host loads in
+  a flight in a sea are seen by S1 (the MiniPOC) and by the pod test of task 3 only.
+- **The calm trim of F1 is not symmetric**: the lines `force_y` 0.298, `moment_x` 0.187 and
+  `moment_z` 0.262 are above their tolerance ("the craft or its commands are not symmetric").
+  They are on the record page. They can be part of the cause of the lateral means of F1 (for
+  example Fy 0.715 N at heading 0); this is not measured.
+
+**Text of sections 5 to 8 that the build changed.**
+
+- 5.2: the propeller rule and its source (C3) and the onset of the appendages (C4) are in the
+  text.
+- 5.3, section 14 ("Plan C needs the gravity direction apart from it for the buoyancy"): the
+  buoyancy is the loft volume below the plane of the step, along gravity from the roll and the
+  pitch of the attitude (C1). With `"none"` it is the whole loft volume.
+- 6.3: `out.sea` is `SeaStepRecord(height_m, plane_miss_m)`, two floats, made by the function of
+  `Result.sea` (C7). A flight needs no start height: it starts at the place of its state (C5).
+  The rule "a prescribed march with a sea needs its start height" stays for the march.
+- 7, the Warp engine: the second graph is captured at the build (C9), not at the first step with
+  a sea.
+- 8, S1: the basis is `sim.advance` with the MiniPOC held (C10); the gate case is 450 components
+  (decision of Denis, 2026-12-12); 225 and 675 are measured too. F2: "the present twin band of
+  the free flight" is 1e-5 (C11).
+
+**What a user must know.** The guide `docs/make-a-sea.md`, section 8 ("A flight in a sea") and
+section 9.
+
+- A flight has no start heading and no start height: turn the sea (`from_deg`) (C5).
+- A step in a sea does not get the lines of `sea.describe()`, and a state keeps no memory of a
+  sea (C6).
+- `K` and `Ma` stay those of calm water; the first steps in a sea hold a start transient (C8).
+- The sea of 675 components does not meet the lag part of band D1 (11.82 ms).
+- A prescribed march has no buoyancy and no propeller term; its junctions, pods and strut
+  waterline read the sea.
+
+**Rulings of the plan** (C1 to C13, with the reasons in the plan; each can be changed by Denis).
+
+| | Ruling | Cost if wrong |
+|---|---|---|
+| C1 | The plane of the host loads (the buoyancy clip, the strut waterline) is the plane of the sea step, the object that the engine gets; the buoyancy stays along gravity; with `"none"` no plane (the whole loft volume) | one argument at two calls |
+| C2 | The flight and the march call the same host load functions with the same inputs; `SEA_HOST_LOADS` is deleted | P2 and P3 ran again (17 s and 706 s); no value moved |
+| C3 | The propeller advance speed `(1 - w) (v_body - v_water) . axis` at the hub, `w` of calm water (5.2) | the thrust ripple of a propeller in a sea |
+| C4 | Pods, junctions, strut waterline: the onset is `onset_of_body + water_velocity` at the point; no new drag model | the plan states no cost |
+| C5 | No start heading and no start height keyword; a state starts at yaw 0 at the place that `make_state` gives | a flight in a quartering sea needs a sea made for it; with `"none"` the tops of the struts of the test boat are 14 to 29 mm under calm water (study value, spike M4) |
+| C6 | One line `POINT_ABOVE_SEA_STEP` for a step (only with a free surface); no lines of `sea.describe()`; no memory of a sea in a `State` | a caller that wants the lines of the sea asks the sea |
+| C7 | `out.sea` is `SeaStepRecord(height_m, plane_miss_m)`, made by the function of `Result.sea`; None with no sea and for a call that makes no step | the plan states no cost |
+| C8 | `K` and `Ma` stay those measured in calm water at the start; the flow state of a new state is the settled state of a calm trim | a start transient in the first steps (not measured) |
+| C9 | The sea graph is captured at each Warp build | the plan said 13 ms a build; measured 4 to 5 ms (warm kernel cache) |
+| C10 | The verdict of D1 comes from S1: the MiniPOC held at its trim through `sim.advance(..., sea=sea)` (no MiniPOC controller before stage 7) | the verdict is of a held body, not of a free flight |
+| C11 | F2 uses the `PROTOTYPE` gains of the Warp linear model for the two engines, band 1e-5; the reference side is a stored result | the plan states no cost (the reference linear model takes 2351 s) |
+| C12 | No `blocks_made` in the engine seam; S2 counts from the health lines | the plan states no cost |
+| C13 | Not in the plan: the text of `WAKE_ON_PLANE`; a lever on the fit time for 675 components; a trim in a sea; a MiniPOC flight in a sea (stage 7) | see "Open, for Denis" |
+
+**Rulings of the build** (R41 to R52; they continue R18 to R40 of section 14; the name in the
+ledger is in brackets; each can be changed by Denis).
+
+- R41 (P1). Task 3 changes `points_above_sea` and `POINT_ABOVE_SEA` where task 2 put them
+  (`sim/sea_report.py`). Cost: none.
+- R42 (P2). `advance.py` imports `sea_record` by name and calls it in the host window, inside
+  the `try` that ends the pending step. Cost: one test changes its patch target.
+- R43 (P3). The implementer of task 3 chose the march of the one-line test so that it has more
+  than one run of steps; the assertions stay. Cost: a test with one run would not prove the
+  count of runs.
+- R44 (P4). In F2 a "new line" is a health line of a step that is not one of the lines that
+  each `Outputs` of that simulator gets last (the build and step lines); after a review the
+  baseline is the first step of each flight. Cost: the assertion is too strict or too loose; a
+  sea line that is there at step 1 already is not seen.
+- R45 (P5). `f1_minipoc` takes the wave-table folder (`store`), as `p2_walree` does. Its last
+  clause ("no kept store of results") is replaced by R50. Cost: a signature.
+- R46 (P6). An error in the host work of a sea step makes the state faulted (the flow step is
+  done), as on the calm path; the test makes the next step on a copy made before the call. The
+  assertion of the plan contradicted the rule of the calm path. Cost: a user who catches a host
+  error in a sea step must go on from a copy, as in calm water.
+- R47 (P7). `Outputs.sea` holds the record of the sea step also when the body update gives a
+  fault (the sea step was made); None only for a call that makes no step. Cost: one field of a
+  faulted output. No test (a deferred minor).
+- R48 (P8). The test and `points_above_sea` keep only the runs of `step_runs` with a count
+  above 0. Cost: none (the other reading states a wrong number of runs).
+- R49 (P9). The stored reference flight of F2 takes a digest of `tests/trim_craft.py` and
+  `tests/flight_craft.py` as a key argument; `KEY_PATHS` of `tests/oracle.py` does not change,
+  and one sentence of its docstring names this second way. Reason: the two files in `KEY_PATHS`
+  would make each stored result cold (about 750 s, measured in an earlier build) at each edit
+  of two widely used helper files. Cost: if Denis wants the files in `KEY_PATHS`, a one-line
+  change and one cold pass.
+- R50 (P10). F1 builds the MiniPOC with `Store(kept, on_disk=("drag_table",))` (option
+  `--kept`, default `~/claude-scratch/2026-12-07/step-time/kept`, the store of
+  `measure_sea_step.py`): the craft file has `tables="kept"`, and `hs.build` refuses it with no
+  store. Only the drag tables are read from disk; a trim or a march is never read back. Cost: a
+  default path in scratch in a second script; one argument to change.
+- R51 (P11). The `rms` of the F1 record is the rms about the mean (the page says so); the plain
+  rms is sqrt(mean^2 + rms^2). Cost: one line and one F1 run (66 s).
+- R52 (P12). The verdict of S1 holds only with 0 faults in the runs of the gate case (a step
+  with a fault is fast and lowers the median); the three parts of band D1 do not change. Cost:
+  none for a run with 0 faults (each run had 0).
+
+**Not done, stated.**
+
+- Ruling C13: the text of `WAKE_ON_PLANE` ("the calm-water plane"; in a sea it is the plane of
+  the step); a lever on the fit time for 675 components; a trim in a sea; a MiniPOC flight in a
+  sea (stage 7).
+- No start heading and no start height of a flight (C5).
+- The buoyancy plane has a wiring test (one `wet_lofts` call with the plane) and no value test.
+- The strut waterline in a sea has a function test (task 1) and no test through a flight.
+- F2 does not exercise the host loads: the test boat has none.
+- The start transient of a flight in a sea (C8) is not measured.
+- The bands of task 1 are estimates (measured margins above).
+- No test of `Outputs.sea` after a fault of the flow step or of the body update (R47). The Warp
+  twin of a flight and a march covers `"none"` only.
+- 35 minor findings of the reviews are deferred; the ledger lists them, for the whole-branch
+  review.
+
+**Open, for Denis.**
+
+1. The sea of 675 components: largest lag 11.09 to 11.82 ms against the 10 ms of band D1
+   (reported, not gated, by your answer of 2026-12-12). A lever exists (the plane fit in series,
+   0.50 ms in the study) and is not in plan C.
+2. The calm path on the basis `sim.advance`: 3.052 ms against 3.03 to 3.04 ms of the prototype
+   (+0.012 to +0.022 ms); `engine.step` 2.673 to 2.676 ms against 2.661 to 2.670 ms. The cause is
+   not measured.
+3. A start heading and a start height of a flight (C5; decision 2 of the plan): no keyword now;
+   stage 7 (the ROS node) needs a start pose and decides the interface.
+4. The text of `WAKE_ON_PLANE` says "the calm-water plane" also in a sea (C13). A change of that
+   constant can move stored keys.
+5. The stored reference flight of F2 keys on a digest of two helper files, not on `KEY_PATHS`
+   (R49).
+6. The F1 build reads the kept drag tables from a default folder in scratch (R50).
+7. No check has host loads in a sea with a band: P2 and P3 have no section tables, F2 has no
+   host terms, the buoyancy plane has no value test.
+8. The rms of the F1 record is the rms about the mean (R51).
+9. Text outside the places of this task that still names check S2 as the verdict of D1: the
+   preconditioner design (`2026-12-12-preconditioner-on-device-design.md`) sections 7 (D1),
+   8.1 and 8.5; main design 19.43 (19.44 states the correction). `README.md` gives the step as
+   `sim.advance(state, command, outside=None)`, with no `sea=`.
+10. Still open from section 14: points 3, 4, 7, 8 and 9, and decision D4.

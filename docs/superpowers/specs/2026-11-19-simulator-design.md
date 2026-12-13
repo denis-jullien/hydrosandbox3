@@ -170,8 +170,8 @@ trim = problem.solve(pins={hs.flight.surge: 8.0, hs.flight.height: 0.3},
 
 state = sim.state(trim)
 cmd   = sim.command(trim).with_(p.elevon_port.command, 0.03)
-sea   = hs.Sea.jonswap(significant_height_m=0.5, peak_period_s=4.0, toward_rad=0.0)
-out   = sim.advance(state, cmd, sea)             # writes `state`
+sea   = hs.Sea.of(hs.WindSea(significant_height_m=0.5, peak_period_s=4.0, from_deg=0.0), seed=1)
+out   = sim.advance(state, cmd, sea=sea)         # writes `state`; out.sea: the record of the sea step
 out.loads.of(p.elevator).wrench_body; out.mass_rigid; out.mass_added; out.health
 out.structure.of(p.main).root_moment_nm          # only for a part that has a beam (section 11.1)
 
@@ -418,9 +418,23 @@ stage 5 on both engines:
 - **No cut in stages 2 and 3.** The first text said that stages 2 and 3 run with struts cut at
   the calm plane of the trim. That was not true of the code: each strut lattice ran over its full
   span in unbounded water. Their results stay as they were with `free_surface="none"`.
-- **Waves (stage 6).** Orbital velocity at the collocation points and at the wake nodes; the foil
-  is placed relative to the local wave surface (`walree1999` §4.5). The incident-wave pressure
-  term is neglected for a foil (`faltinsen2005` §6.12) and kept for pods (`brennen1982` eq. 24).
+- **Waves (stage 6).** The sea design (`2026-12-11-sea-design.md`) holds the rules. The orbital
+  velocity of a linear sea is added at the collocation points, the segment middles, the strip
+  points and the wake nodes (`walree1999` §4.3 and §5.2; sea design 5.2), and at the points of
+  the appendages and the propeller (sea design 5.2). At each step the host fits one plane to the
+  sea height at the lifting parts; this plane takes the place of the calm plane for the free
+  surface and for the decay depth (sea design 5.3, decision D1). Sources (sea design 5.3):
+  `walree1999` §4.5 keeps the free surface at the calm plane in its base method, and gives the
+  local wave surface only as an engineering approach (high following seas, a slope below 1 %,
+  the forces only); `martin1967` eq. 19 and 52 read the depth below the instantaneous surface,
+  which is the Wheeler stretching of `dnv2010` 3.3.3.1 in deep water. Limits (sea design 5.3):
+  the plane has the mean slope over the craft, not the local slope at each foil; its slopes are
+  far above 1 %; no source gives the free-surface condition on a plane that moves with the sea at
+  a high encounter frequency; no measured case has a sea amplitude near the submergence. The
+  setting `sea_surface="calm"` keeps the base method of `walree1999`. The incident-wave pressure
+  term is neglected for a foil (`faltinsen2005` §6.12) and for a pod (decision D3 of the sea
+  design: the simulator has no added mass of a pod; sea design 5.6). The buoyancy of the volume
+  below the plane is its long-wave part.
 
 ### 9.6 Viscous effects
 
@@ -665,7 +679,7 @@ loads are rough.
 | 3 | Section tables with lift feedback; drag terms; pods | `kramer2018` lift; kitefoil lift and drag against the deep end of the tank data. |
 | 4 | Beams on foils and struts: static, staggered and iterated coupling, the fast and the full form of the deflection (section 11.1) | Analytic beam cases; the fast form against the full form; the strut data of `young2020`. |
 | 5 | Free surface: the image with the cut at the waterline, then the steady wave part from one universal table (19.39) | `walree1999` table 5.2 checks the wave part against the image only (it is computed, not measured). The measured checks are M1 to M4 of the free-surface design (`wadlin1955`, the `morch1992` tandem, `day2019`, `martinezbarbera2025`); record `docs/validation/free_surface.md`. The CFD cases of the tandem wait for the CFD work (set aside 2026-12-07). |
-| 6 | Waves | Wave cases of `walree1999`. |
+| 6 | Waves: a linear sea on the host and in the two engines, a march and a free flight in a sea (sea design `2026-12-11-sea-design.md`) | Decision D2 of the sea design: check P1, and check P2 (`walree1999` Fig. 5.33, measured by Wilson 1983) with the lift amplitude within 10 % of the measured points at the chord Froude number 3.66 for the run with the defaults (`sea_surface="plane"`, `free_surface="wave"`); the other runs, the lower Froude number, the drag and the phase are reported. Met in plan B (sea design section 14, record `docs/validation/sea.md`). |
 | 7 | ROS adapter; MiniPOC flown by the same controller on the old plant and the new one | A stated list of expected differences (the old plant is quasi-steady, has a Green-function free surface and a wet hull). |
 | 8 | Loss of control (section 11.2): hull with slamming, foils that leave the water, strut ventilation state, tables at large incidence, the `Flight` scenario with failure events | Each model against its source data; a set of failure cases runs to the end with the range flags set. |
 | 9 | Contact with solid objects (section 11.3): contact curves, dynamic beam, sub-steps | After sources are added to the corpus; a strike test if one exists. |
@@ -4623,8 +4637,10 @@ what is open; no change in this branch).
    `dt_s` and `te_fraction` are device inputs (`StepInputs.scalars`). The reference takes the
    settings at each step.
 7. The gust input holds one sine component (`geometry.GUST_VALUES` = 8: the amplitude, the wave
-   vector, the phase and on or off). A sea of N components (section 6: `hs.Sea.jonswap`) needs
-   another input layout and a loop in the gust kernel.
+   vector, the phase and on or off). A sea is not a gust: it is a table of harmonic rows (at most
+   `SEA_ROWS` = 1024, `solver/sea_step.py`), a pinned input of each step. One launch in a second
+   graph, captured at the build, sums the rows at all points (sea design 6.4, 7, sections 14 and
+   15). A step takes a gust or a sea, not both.
 8. The wake buffer has `ceil(wake_length_m / (v_low dt_s)) + 1` rows (`wake.wake_capacity`), with
    no upper limit and no message, and each wake kernel runs over all rows: the cost and the
    memory of a step grow as `wake_length_m / (v_low dt_s)`. A mesh plan with a low end of
@@ -8543,3 +8559,33 @@ block made and no second run is 4.47 ms. The worst step of a case with steps tha
 6.7 to 8.2 ms (four cases). The kernel time grows with the block size (195 rings: 4.27 ms,
 prototype). Not measured: the POC, a free flight in a sea (check S2 of plan C), runs longer than
 1000 steps. Open points: design section 8.
+
+### 19.44 A free flight in a sea: built (2026-12-13)
+
+*What this section is.* Plan C of stage 6 (`docs/superpowers/plans/2026-12-13-sea-flight.md`,
+approved by Denis 2026-12-13, branch `sea-flight`). The branch merges only on his word. The
+record is section 15 of the sea design (`2026-12-11-sea-design.md`): the checks, the rulings, what
+was not done and the open points.
+
+**The rule.** `sim.advance(state, command, sea=sea)` makes one sea step on the host for each
+call: the frame of the body at the start of the step, the plane fitted to the sea, the rows. The
+engine, the buoyancy (the loft volume below the plane, along gravity) and the host loads (the
+junctions, the pods, the strut drag at the waterline, the propeller) use that plane and the water
+velocity of the sea. The prescribed march calls the same host loads. `Outputs.sea` is the record
+of the step. The Warp engine captures the graph of a step with a sea at the build. With no sea
+nothing changes.
+
+**Measured** (sea design section 15). S1, the verdict of record of band D1 (the MiniPOC held at
+its trim, basis `sim.advance`, gate case 450 components, worst of 3 runs of 1000 steps): median
+3.723 ms, largest step 8.06 ms, largest lag 3.06 ms, 0 faults: PASS. The sea of 675 components
+(reported, not gated): largest lag 11.82 ms, above the 10 ms of the band. F1 (the MiniPOC held in
+a sea, 4 headings, 20 s): no fault. F2 (the two engines in a free flight in a regular sea, 400
+steps): 9.0e-7 against the band 1e-5.
+
+**Correction of 19.43.** 19.43 says that the verdict of record is "check S2 of plan C", and its
+limits name "a free flight in a sea (check S2 of plan C)". The verdict is check S1 (ruling C10 of
+plan C): the sea design names the step time S1 and the count of the steps that run again S2. S1
+times the MiniPOC held at its trim, not a free flight: the MiniPOC has no controller before
+stage 7.
+
+**Limits and open points.** Sea design section 15.
