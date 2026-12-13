@@ -154,6 +154,11 @@ def test_the_launch_refuses_a_wrong_shape_and_a_cpu_device(gpu):
     long_dry = wp.zeros(R + 1, dtype=wp.int32, device=gpu)
     with pytest.raises(ValueError):
         launch_block_inverse(arrays, good, long_dry, good, out, 0, gpu)
+    short = wp.zeros(GROUPS - 1, dtype=wp.float32, device=gpu)
+    with pytest.raises(ValueError):
+        launch_block_inverse(arrays, good, dry, good, short, 1, gpu)
+    with pytest.raises(ValueError):
+        launch_block_inverse(arrays, good, dry, wide, out, 0, gpu)
     cpu_arrays = make_block_inverse(RING_GROUP, GROUPS, "cpu")
     with pytest.raises(ValueError):
         launch_block_inverse(

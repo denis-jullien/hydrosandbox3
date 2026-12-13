@@ -282,9 +282,10 @@ def test_a_crossing_march_with_the_wave_part_and_coupled_lift_runs_again_with_no
     assert live.keys() == copy.keys() and "lift_incidence" in live
     for name in live:
         assert live[name].tobytes() == copy[name].tobytes(), name
-    assert state.preconditioner is not None and before.preconditioner is not None
-    assert state.preconditioner.tobytes() == before.preconditioner.tobytes()
-    assert state.preconditioned_at == before.preconditioned_at
+    # The step `once` put no new object in `before`.
+    assert before.preconditioner is state.preconditioner
+    assert before.preconditioner_dry is state.preconditioner_dry
+    assert before.preconditioned_at is state.preconditioned_at
 
 
 # 2. The health lines of the wave part.

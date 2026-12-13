@@ -817,6 +817,10 @@ def test_a_step_that_ran_again_gives_the_bits_of_one_run_with_its_preconditioner
     for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
         assert getattr(again, name).tobytes() == getattr(once, name).tobytes(), name
     assert again.residual == once.residual
+    live, copy = engine.state_values(state), engine.state_values(before)
+    assert live.keys() == copy.keys()
+    for name in live:
+        assert live[name].tobytes() == copy[name].tobytes(), name
 
 
 @pytest.mark.gpu
@@ -979,8 +983,6 @@ def test_a_held_pose_after_a_block_made_in_the_step_stays_in_the_band(gpu):
         for k in range(HELD_STEPS):
             held = engine.step(state, nus[made], {}, pose=poses[made])
             assert isinstance(held, DeviceStepOutput), (made, k)
-            print(f"held after step {made}: step {k}, residual {held.residual:.2e}, "
-                  f"blocks {held.blocks_made}")
             assert held.residual <= RESIDUAL_BAND, (made, k, held.residual)
             assert not any(residual_head in line for line in held.health), (made, k, held.health)
             assert PRECONDITIONER_LINE not in held.health, (made, k, held.health)
@@ -1150,6 +1152,45 @@ def test_a_step_that_raises_leaves_no_preconditioner_of_its_own(gpu, monkeypatch
     assert isinstance(found, DeviceStepOutput) and isinstance(expected, DeviceStepOutput)
     assert found.blocks_made == expected.blocks_made > 0
     assert found.health == expected.health
+    for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
+        assert getattr(found, name).tobytes() == getattr(expected, name).tobytes(), name
+    assert found.residual == expected.residual
+
+
+@pytest.mark.gpu
+def test_a_launch_that_raises_in_start_leaves_no_preconditioner_of_its_own(gpu, monkeypatch):
+    # The `except` around `_load` and `_run_graph` in `DeviceEngine.start`: the first launch of
+    # the step CROSS_MADE[0] (a block made by a dry-set change) raises. The engine forgets which
+    # preconditioner the device holds, no step stays pending, and a copy of the state taken
+    # before gives the bytes of the same step on a new engine.
+    engine = _engine()
+    poses, nus = _crossing()
+    at = CROSS_MADE[0]
+    alone_engine = _new_engine()
+    alone = alone_engine.new_state()
+    alone_engine.march(nus[:at], [{}] * at, state=alone, poses=poses[:at])
+    expected = alone_engine.step(alone, nus[at], {}, pose=poses[at])
+    state = engine.new_state()
+    engine.march(nus[:at], [{}] * at, state=state, poses=poses[:at])
+    clean = state.copy()
+    real_run = DeviceEngine._run_graph  # pyright: ignore[reportPrivateUsage]
+    calls = [0]
+
+    def run_graph(self: DeviceEngine, sea: bool = False) -> None:
+        calls[0] += 1
+        if calls[0] == 1:
+            raise _Broken
+        real_run(self, sea)
+
+    monkeypatch.setattr(DeviceEngine, "_run_graph", run_graph)
+    with pytest.raises(_Broken):
+        engine.step(state, nus[at], {}, pose=poses[at])
+    monkeypatch.undo()
+    assert engine._preconditioner is None  # pyright: ignore[reportPrivateUsage]
+    assert engine.pending is None and state.steps_done == at
+    found = engine.step(clean, nus[at], {}, pose=poses[at])
+    assert isinstance(found, DeviceStepOutput) and isinstance(expected, DeviceStepOutput)
+    assert found.blocks_made == expected.blocks_made > 0
     for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
         assert getattr(found, name).tobytes() == getattr(expected, name).tobytes(), name
     assert found.residual == expected.residual

@@ -71,6 +71,8 @@ CASES: tuple[tuple[str, str | None, float, float], ...] = (
     ("675 x1", "675", 1.0, 0.0),
     ("calm heave", None, 1.0, HEAVE_M),
 )
+# The count of components of each sea of `_seas` (the gate case is the 450).
+COMPONENTS = {"450": 450, "675": 675}
 # Section 4 of the design: the prototype counts and times (3 runs), and `main` before the change.
 # (steps that ran again, worst step ms, largest lag ms)
 MAIN_BEFORE = {
@@ -162,6 +164,10 @@ def run_case(name: str, sea_name: str | None, scale: float, heave_m: float,
     if sea_name is not None:
         sea = _seas()[sea_name]
         sea = sea.scaled(scale) if scale != 1.0 else sea
+        if len(sea) != COMPONENTS[sea_name]:
+            raise ValueError(
+                f"case {name!r}: the sea has {len(sea)} components, not {COMPONENTS[sea_name]}"
+            )
         made = sea_steps(sea, ns.frames, ns.points, ns.weights, "plane")
     z0, down = ns.pose.z0_m, np.asarray(ns.pose.down)
     pitch0, roll0 = float(-np.arcsin(down[0])), float(np.arctan2(down[1], down[2]))
