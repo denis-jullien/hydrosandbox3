@@ -724,11 +724,12 @@ class Outputs:
       and the actuation id).
     - `sea`: the record of the sea step of a call with a sea (`SeaStepRecord`, ruling C7 of
       plan C of stage 6): the sea height at the body origin and the miss of the plane of the
-      step. The record is of the START of the step: the time `time_s - dt_s` and the place of
-      the body before the update (as `loads`), not the time `time_s` of `out[handle]`. None
-      with no sea and for a call that makes no sea step (a state with a fault, a
-      value of the command or of `outside` that is not finite). A step with a fault of the flow
-      step or of the body update has made its sea step: it has the record.
+      step. The record is of the START of the step, at the place of the body before the update
+      (as `loads`): after a step (`stepped` True) at the time `time_s - dt_s`, not at the time
+      `time_s` of `out[handle]`; after a fault (`stepped` False, the time of the state as it
+      is) at the time `time_s`. None with no sea and for a call that makes no sea step (a state
+      with a fault, a value of the command or of `outside` that is not finite). A step with a
+      fault of the flow step or of the body update has made its sea step: it has the record.
 
     When `stepped` is False the state is as before (but after a fault of the body update: the
     flow state is one step ahead of the body). Then:

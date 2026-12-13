@@ -434,8 +434,10 @@ class SeaStepRecord:
     """The record of the sea of one step of a free flight in a sea (`Outputs.sea`, plan C of
     stage 6, ruling C7): the values of `SeaRecord` for that step, made by the same function
     (`sim.sea_report.sea_record`), so that the two cannot differ. The frame of the step is that
-    of the START of the step: the time `Outputs.time_s - dt_s` (`Outputs.time_s` is the time at
-    the end of the step) and the place of the body before the update.
+    of the START of the step, at the place of the body before the update: after a step at the
+    time `Outputs.time_s - dt_s` (`Outputs.time_s` is the time at the end of the step); after a
+    step with a fault (`Outputs.stepped` False: the time of the state as it is) at the time
+    `Outputs.time_s`.
 
     - `height_m`: the sea height (positive up) at the horizontal place of the body origin, at
       the frame of the step;

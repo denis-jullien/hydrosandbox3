@@ -1039,7 +1039,7 @@ the studies before the plan (recon, spike): `~/claude-scratch/2026-12-13/sea-fli
 | 5 | Check F2 (`tests/validation/test_sea_flight_engines.py`) | 15bc000, 1282b04 |
 | 6 | The records: F1 with S2, S1 on the basis `sim.advance`, P2 and P3 again | 6b95107, 242a4cf, f1a9b2e |
 | 7 | The guide `docs/make-a-sea.md` (sections 8 and 9) and the design text | 4ad00b7, 4d65507, a6304f9, c2dd0c7 |
-| Fix wave | The fixes of the whole-branch review (I1 to I4, M1 to M8, M16; R53) | aaabf24, 7a001c6 and the text commit of the fix wave |
+| Fix wave | The fixes of the whole-branch review (I1 to I4, M1 to M8, M16; R53) | aaabf24, 7a001c6, 4367a0c and a last commit (the time of `out.sea` after a fault) |
 
 **Checks.** MEASURED on this machine (RTX 5060 Ti), each band stated before the run.
 

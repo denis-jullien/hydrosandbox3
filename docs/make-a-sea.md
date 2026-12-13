@@ -320,12 +320,13 @@ for _ in range(4):  # 4 steps of 15 ms in the sea of the march
 
 `out.sea` is the record of the sea step of the call: `out.sea.height_m` and
 `out.sea.plane_miss_m` are the two values of `run.sea` above, for one step, as floats. The
-record is of the START of the step: the time `out.time_s - dt_s` and the place of the body
-before the update. `out.time_s` and `out[handle]` are of the end of the step, so a sea height
-from `out.sea` and a value from `out[handle]` are one step apart. `out.sea` is `None` for a
-call with no sea, and for a call that makes no sea step (a state with a fault, or a value of the
-command or of `outside` that is not finite). A call with no sea is a step in calm water: the
-state keeps no memory of a sea.
+record is of the START of the step, at the place of the body before the update. After a step
+it is at the time `out.time_s - dt_s`: `out.time_s` and `out[handle]` are of the end of the step,
+so a sea height from `out.sea` and a value from `out[handle]` are one step apart. After a step
+with a fault (`out.stepped` False, the state as before) it is at the time `out.time_s`.
+`out.sea` is `None` for a call with no sea, and for a call that makes no sea step (a state with a
+fault, or a value of the command or of `outside` that is not finite). A call with no sea is a step
+in calm water: the state keeps no memory of a sea.
 
 With a free surface (`"image"` or `"wave"`), a step with fit points of a foil above the local
 sea height and below the plane gets one health line: "advance: step n: ", then the count of the

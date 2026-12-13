@@ -8559,8 +8559,8 @@ P2 differ at the printed precision of the record.
 block of 128 rings again takes 4.2 to 4.5 ms (prototype); in the build the largest step with a
 block made and no second run is 4.47 ms (run on d25eef6; 19.44). The worst step of a case with
 steps that run again is 6.7 to 8.2 ms (four cases). The kernel time grows with the block size
-(195 rings: 4.27 ms, prototype). Not measured: the POC, a free flight in a sea (check S2 of plan C (named S1 in plan C, ruling C10: see the sea design, section 15)), runs longer than
-1000 steps. Open points: design section 8.
+(195 rings: 4.27 ms, prototype). Not measured: the POC, a free flight in a sea (check S2 of plan
+C (named S1 in plan C, ruling C10: see the sea design, section 15)), runs longer than 1000 steps. Open points: design section 8.
 
 ### 19.44 A free flight in a sea: built (2026-12-13)
 
