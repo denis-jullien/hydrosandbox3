@@ -1077,6 +1077,8 @@ the studies before the plan (recon, spike): `~/claude-scratch/2026-12-13/sea-fli
   The rule "a prescribed march with a sea needs its start height" stays for the march.
 - 7, the Warp engine: the second graph is captured at the build (C9), not at the first step with
   a sea.
+- 5.3 (first bullet) and 5.6 (pods) describe main design 9.5 as it was before plan C. Task 7
+  wrote the sources and limits of 5.3 into that bullet and took out "kept for pods" (D3).
 - 8, S1: the basis is `sim.advance` with the MiniPOC held (C10); the gate case is 450 components
   (decision of Denis, 2026-12-12); 225 and 675 are measured too. F2: "the present twin band of
   the free flight" is 1e-5 (C11).
@@ -1105,7 +1107,7 @@ section 9.
 | C7 | `out.sea` is `SeaStepRecord(height_m, plane_miss_m)`, made by the function of `Result.sea`; None with no sea and for a call that makes no step | the plan states no cost |
 | C8 | `K` and `Ma` stay those measured in calm water at the start; the flow state of a new state is the settled state of a calm trim | a start transient in the first steps (not measured) |
 | C9 | The sea graph is captured at each Warp build | the plan said 13 ms a build; measured 4 to 5 ms (warm kernel cache) |
-| C10 | The verdict of D1 comes from S1: the MiniPOC held at its trim through `sim.advance(..., sea=sea)` (no MiniPOC controller before stage 7) | the verdict is of a held body, not of a free flight |
+| C10 | The verdict of D1 comes from S1: the MiniPOC held at its trim through `sim.advance(..., sea=sea)` (no MiniPOC controller before stage 7) | the plan states no cost |
 | C11 | F2 uses the `PROTOTYPE` gains of the Warp linear model for the two engines, band 1e-5; the reference side is a stored result | the plan states no cost (the reference linear model takes 2351 s) |
 | C12 | No `blocks_made` in the engine seam; S2 counts from the health lines | the plan states no cost |
 | C13 | Not in the plan: the text of `WAKE_ON_PLANE`; a lever on the fit time for 675 components; a trim in a sea; a MiniPOC flight in a sea (stage 7) | see "Open, for Denis" |
@@ -1131,7 +1133,7 @@ ledger is in brackets; each can be changed by Denis).
   assertion of the plan contradicted the rule of the calm path. Cost: a user who catches a host
   error in a sea step must go on from a copy, as in calm water.
 - R47 (P7). `Outputs.sea` holds the record of the sea step also when the body update gives a
-  fault (the sea step was made); None only for a call that makes no step. Cost: one field of a
+  fault (the sea step was made); None only for a call that makes no sea step. Cost: one field of a
   faulted output. No test (a deferred minor).
 - R48 (P8). The test and `points_above_sea` keep only the runs of `step_runs` with a count
   above 0. Cost: none (the other reading states a wrong number of runs).

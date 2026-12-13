@@ -187,11 +187,11 @@ In this section and the next, "design" is the sea design
 
 `hs.Prescribed` takes a sea (`sea=`) and a heading (`heading_deg=`) (design 6.3). A free flight
 takes a sea too: `sim.advance(state, command, sea=sea)` (section "A flight in a sea" below). The
-march starts at the world origin. Its path comes from its velocity laws. `heading_deg` is the compass
-direction of the bow (the body x axis) at the start: 0 is north, 90 is east. `heading_deg` and
-`from_deg` turn the same way. At heading 0 the bow points north, so a sea from 0 degrees comes
-from ahead: a head sea. At heading 90 the bow points east, and a sea from 0 degrees is a beam
-sea.
+march starts at the world origin. Its path comes from its velocity laws. `heading_deg` is the
+compass direction of the bow (the body x axis) at the start: 0 is north, 90 is east.
+`heading_deg` and `from_deg` turn the same way. At heading 0 the bow points north, so a sea
+from 0 degrees comes from ahead: a head sea. At heading 90 the bow points east, and a sea from
+0 degrees is a beam sea.
 
 A case with a sea needs the start height of the body origin: `hs.flight.height` in `pose`
 (positive up, from calm water). The water velocity of the sea decays with the depth
@@ -208,7 +208,8 @@ points of the lattice (`walree1999` section 4.3; design 5.2). The wake moves wit
 
 The loads of the host read the sea too, in a march and in a flight (design 5.2). The junctions,
 the pods and the strut drag at the waterline add the water velocity of the sea at their points.
-The strut drag at the waterline is at the plane of the step. No source gives a pod or a junction
+The strut drag at the waterline is at the plane of the step; it is there only with a free
+surface (`"image"` or `"wave"`). No source gives a pod or a junction
 in a sea: the rule is the definition of a relative velocity. In a flight, the propeller uses the
 water velocity of the sea at its hub, along its axis, with the wake fraction of calm water
 (`spyrou2006` section 4 takes the wake fraction at its still-water value; design 5.2). The
@@ -278,8 +279,14 @@ result (`hs.Store`) keeps the record.
 `out = sim.advance(state, command, sea=sea)` makes one step of a free flight in the sea `sea`
 (design 6.3). Each call makes one sea step on the host: the frame of the body at the start of
 the step (the position, the attitude and the time of the state) and the plane of `sea_surface`,
-fitted at the fit points. The engine, the buoyancy and the loads of the host use this plane and
-the water velocity of the sea. A trim takes no sea, so the state comes from a trim in calm
+fitted at the fit points. The engine, the pods, the junctions and the propeller add the water
+velocity of the sea at their points; they do not use the plane. With a free surface (`"image"`
+or `"wave"`) the plane is the pose of the flow step, the buoyancy is the loft volume below the
+plane (along gravity), and the strut drag at the waterline is at the plane: of the loads of the
+host, only the strut drag at the waterline uses the plane. With `"none"` the flow step has no
+pose: the engine uses the plane only for the decay depth of the water velocity of the sea, the
+buoyancy is that of the whole loft volume, and there is no strut drag at the waterline. A trim
+takes no sea, so the state comes from a trim in calm
 water.
 
 The block below uses the reference boat and the reference engine with `"none"`, as the march
@@ -319,8 +326,8 @@ water: the state keeps no memory of a sea.
 
 With a free surface (`"image"` or `"wave"`), a step with fit points of a foil above the local
 sea height and below the plane gets one health line: "advance: step n: ", then the count of the
-points and the words of the line of a march below (from "fit points are above"). A step does not get the lines of
-`sea.describe()`: ask the sea for them (section 9).
+points and the words of the line of a march below (from "fit points are above"). A step does
+not get the lines of `sea.describe()`: ask the sea for them (section 9).
 
 ### The health lines
 
@@ -404,8 +411,9 @@ flight in a sea, is the test `tests/validation/test_sea_flight_engines.py`.
   systems has 675 components). The simulator refuses a larger sea before it makes a step. The
   reference engine has no limit.
 - Each build of the Warp engine captures the graph of a step with a sea, so the first step with
-  a sea makes no capture. The time of that first step was not measured after this change. MEASURED on one machine (RTX 5060 Ti, MiniPOC, the kernel cache of Warp
-  full, median of 5 builds): the build takes 4 to 5 ms more. The cost with an empty kernel
+  a sea makes no capture. The time of that first step was not measured after this change.
+  MEASURED on one machine (RTX 5060 Ti, MiniPOC, the kernel cache of Warp full, median of 5
+  builds): the build takes 4 to 5 ms more. The cost with an empty kernel
   cache was not measured at the build.
 - A step in a sea takes longer than a step in calm water, and a step near the surface can run
   again with a new preconditioner. MEASURED on the same machine (MiniPOC at 6 m/s,

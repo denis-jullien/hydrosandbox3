@@ -154,7 +154,7 @@ it. A march with each foil deep keeps its bits.
 
 ## 7. Decisions for Denis
 
-**D1. The acceptance band for real time (a designer band; the check S2 of plan C reads it).**
+**D1. The acceptance band for real time (a designer band; the check S2 of plan C reads it (named S1 in plan C, ruling C10: see the sea design, section 15)).**
 My proposal, for the gate case (MiniPOC, the sea of 450 components, step of 5 ms):
 
 - the median step is under the gate of 4 ms (as today);
@@ -164,7 +164,7 @@ My proposal, for the gate case (MiniPOC, the sea of 450 components, step of 5 ms
 Against it: 2.98 ms, 7.5 ms and 2.5 ms measured with the prototype on the basis of
 `engine.step`, body held. On the basis of the gate (`sim.advance`, host sea work in series):
 about 3.8 ms, 8.3 ms and 3.3 ms for one step that runs again, more when two come close
-(estimates). The verdict comes from the check S2 of plan C (a free flight in a sea), not from
+(estimates). The verdict comes from the check S2 of plan C (a free flight in a sea) (named S1 in plan C, ruling C10: see the sea design, section 15), not from
 this design. The other choice, "each step under 4 ms", is not reached by any measured way.
 
 **D2. The rule on the path with no sea.** This design puts the rule on each march with the
@@ -175,7 +175,7 @@ today moves. The other choice is the sea graph only.
 **Answers of Denis (2026-12-13): "1 ok, 2 ok, 3 ok subagent".**
 
 - D1: the band is approved as proposed (median step under 4 ms; no step above 10 ms; never
-  more than 10 ms behind real time). The verdict stays with the check S2 of plan C.
+  more than 10 ms behind real time). The verdict stays with the check S2 of plan C (named S1 in plan C, ruling C10: see the sea design, section 15).
 - D2: the rule is on each march with the cut, with or without a sea.
 - The build is subagent-driven, from the plan
   `docs/superpowers/plans/2026-12-12-preconditioner-on-device.md`.
@@ -240,7 +240,7 @@ section 4. The counts are equal in the 3 runs; the times are the worst of the 3 
 
 - Band D1 in the gate case, on the basis `engine.step`: median 2.978 ms (under 4 ms), largest
   step 7.39 ms (not above 10 ms), largest lag 2.39 ms (not above 10 ms): PASS on this basis. This
-  is not the verdict of record: that is check S2 of plan C (a free flight in a sea, basis
+  is not the verdict of record: that is check S2 of plan C (named S1 in plan C, ruling C10: see the sea design, section 15) (a free flight in a sea, basis
   `sim.advance` with the host work of the sea in series; add about 0.4 ms, estimate).
 - The steps with a block made and no second run: median 3.25 ms (sea of 450), 4.21 ms (2 times
   the height), 3.41 ms (675) (the worst of the 3 runs); largest 4.47 ms. The largest is in the range of section 4 (4.2 to
@@ -314,7 +314,7 @@ T3 are the choices of the tasks (reports).
 - Q3. Task 3 compares the counts only for the cases that the prototype measured; the case of calm
   water at the held pose and the sea of 0.5 times the height are new. Cost: none.
 - Q4. The page of task 3 gives the D1 verdict on the basis `engine.step`, says that basis in the
-  same sentence and names check S2 of plan C as the verdict of record. Cost: a reader takes the
+  same sentence and names check S2 of plan C (named S1 in plan C, ruling C10: see the sea design, section 15) as the verdict of record. Cost: a reader takes the
   page as the final verdict; the sentence prevents it.
 - Q5. Task 4 runs P2 into a scratch file and compares value by value; the stored record changes
   only on a measured difference. Cost: none.

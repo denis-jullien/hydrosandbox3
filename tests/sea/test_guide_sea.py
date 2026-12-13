@@ -52,6 +52,7 @@ def test_each_python_block_of_the_page_runs(tmp_path, monkeypatch, capsys):
     out = scope["out"]
     assert out.stepped and scope["state"].steps == 4
     assert isinstance(out.sea.height_m, float) and isinstance(out.sea.plane_miss_m, float)
+    assert "fit points are above the local sea height" not in printed  # each step prints health
     # the block of the captive case prints the refusal of a sea
     assert re.search(r"refused:.*a sea changes with time", printed)
 

@@ -8550,7 +8550,7 @@ choices with no source; cost if wrong: a step keeps `RESIDUAL_LINE`.
 wave plane, 1000 steps of 5 ms, 3 runs, basis `engine.step`; before 19.43 in brackets). Gate
 case, the sea of 450 components: 10 steps ran again (31), median 2.98 ms, worst step 7.39 ms
 (151), largest lag 2.39 ms (1529). Band D1 passes on this basis; the verdict of record is check S2
-of plan C. No step is outside `RESIDUAL_BAND` in the six cases. The loads change by at most
+of plan C (named S1 in plan C, ruling C10: see the sea design, section 15). No step is outside `RESIDUAL_BAND` in the six cases. The loads change by at most
 9.0e-7 of the largest load (measured on the two crossing marches of the tests); 0 of 694 values of
 P2 differ at the printed precision of the record.
 
@@ -8558,7 +8558,7 @@ P2 differ at the printed precision of the record.
 block of 128 rings again takes 4.2 to 4.5 ms (prototype); in the build the largest step with a
 block made and no second run is 4.47 ms. The worst step of a case with steps that run again is
 6.7 to 8.2 ms (four cases). The kernel time grows with the block size (195 rings: 4.27 ms,
-prototype). Not measured: the POC, a free flight in a sea (check S2 of plan C), runs longer than
+prototype). Not measured: the POC, a free flight in a sea (check S2 of plan C (named S1 in plan C, ruling C10: see the sea design, section 15)), runs longer than
 1000 steps. Open points: design section 8.
 
 ### 19.44 A free flight in a sea: built (2026-12-13)
@@ -8570,9 +8570,13 @@ was not done and the open points.
 
 **The rule.** `sim.advance(state, command, sea=sea)` makes one sea step on the host for each
 call: the frame of the body at the start of the step, the plane fitted to the sea, the rows. The
-engine, the buoyancy (the loft volume below the plane, along gravity) and the host loads (the
-junctions, the pods, the strut drag at the waterline, the propeller) use that plane and the water
-velocity of the sea. The prescribed march calls the same host loads. `Outputs.sea` is the record
+engine and the host loads (the junctions, the pods, the strut drag at the waterline, the
+propeller) add the water velocity of the sea at their points. With a free surface the plane is
+the pose of the flow step, the buoyancy is the loft volume below the plane (along gravity), and
+the strut drag at the waterline is at the plane: of the host loads, only that term uses the
+plane. With `free_surface="none"` the flow step has no pose: the engine uses the plane only for
+the decay depth, the buoyancy is the whole loft volume and there is no strut drag at the
+waterline. The prescribed march calls the same host loads. `Outputs.sea` is the record
 of the step. The Warp engine captures the graph of a step with a sea at the build. With no sea
 nothing changes.
 
