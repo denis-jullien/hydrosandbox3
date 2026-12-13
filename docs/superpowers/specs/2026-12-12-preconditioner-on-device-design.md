@@ -202,7 +202,10 @@ edited.
 
 ### 8.1 The step time in a sea (task 3)
 
-Measured: `docs/validation/sea_step_time.md`, on code d25eef6 (the `src` of the head). MiniPOC,
+Measured: `docs/validation/sea_step_time.md`, on code d25eef6 (the `src` of the head). The later
+commits changed only two one-line moves in `step.py` (fixes M6 and the order in `_precondition` of
+the final review), text and one test; the page was made again from the kept JSON of that run, with
+no new run (ruling Q15). MiniPOC,
 6 m/s, `lift="factors"`, `"wave"`, body held at 0.15 m, step 5 ms, 1000 counted steps, 3 runs of
 each case. Basis of each time: `engine.step`, the device step alone. "Today" and "prototype" are
 section 4. The counts are equal in the 3 runs; the times are the worst of the 3 runs.
@@ -220,8 +223,8 @@ section 4. The counts are equal in the 3 runs; the times are the worst of the 3 
   step 7.39 ms (not above 10 ms), largest lag 2.39 ms (not above 10 ms): PASS on this basis. This
   is not the verdict of record: that is check S2 of plan C (a free flight in a sea, basis
   `sim.advance` with the host work of the sea in series; add about 0.4 ms, estimate).
-- The steps with a block made and no second run: median 3.25 ms (sea of 450), 4.20 ms (2 times
-  the height), 3.40 ms (675); largest 4.47 ms. The largest is in the range of section 4 (4.2 to
+- The steps with a block made and no second run: median 3.25 ms (sea of 450), 4.21 ms (2 times
+  the height), 3.41 ms (675) (the worst of the 3 runs); largest 4.47 ms. The largest is in the range of section 4 (4.2 to
   4.5 ms, prototype) for a step that makes the block of 128 rings again.
 - The count of these steps is not the count of section 4. Section 4 says "67 such steps in 1000"
   for the sea of 2 times the height: the steps where the block of 128 rings is made again (above
@@ -231,6 +234,8 @@ section 4. The counts are equal in the 3 runs; the times are the worst of the 3 
   steps of the block of 128 rings apart. The small differences 33/32, 108/104 and 46/45 are not
   explained. A likely cause (not checked): the prototype count held the steps that made a block
   in the first run and then ran again.
+- The steps that still run again are misses that trigger 1 does not remove; there the gain is
+  the time of the repair.
 
 ### 8.2 The crossing marches (task 2)
 
@@ -272,11 +277,13 @@ The coupled-lift and kitefoil rows of the table of section 4, the kernel times (
 three MiniPOC blocks, 4.27 ms for the kitefoil block of 195 rings), the cost of a step where the
 kernel has nothing to do (0.021 ms), the read back (0.078 ms) and the fp32 inverse against fp64
 (median 8.9e-9, worst 4.9e-7). These are prototype numbers. The kernel of the build is that of
-the prototype with the trigger "each step" and the environment variable removed.
+the prototype with the trigger "each step" and the environment variable removed. The kitefoil and
+the coupled-lift rows of section 4 are prototype numbers; the record of the build (8.1) has six
+other cases.
 
 ### 8.5 Rulings of the build
 
-Each ruling with its cost if wrong. Q1 to Q13 are the rulings of the controller (ledger); T1 to
+Each ruling with its cost if wrong. Q1 to Q15 are the rulings of the controller (ledger); T1 to
 T3 are the choices of the tasks (reports).
 
 - Q1. Task 2 follows the seven rules of its brief (the word "six" was a slip). Cost: none.
@@ -312,7 +319,7 @@ T3 are the choices of the tasks (reports).
   (`steps_done`, angles, poses) is not written. So it is on `main` too; it is not of this change.
   Not fixed: it needs a backup of the state at each step (a design choice). Cost: a caller that
   catches such an exception and steps the same state again gets a wrong march; today no caller
-  does that. Open point 1 below.
+  does that. Open point 2 below.
 - T1 (task 1). The launch also refuses an output array that is too short (an addition to the
   brief; no test). The RED run was made after the code, by moving `precond.py` away. Cost: none
   for the code; the TDD order was not kept.
@@ -330,28 +337,56 @@ T3 are the choices of the tasks (reports).
   other numbers for the two new cases only.
 - Ruling Q13: the new section is 19.43, not 19.41 as the plan says (19.41 and 19.42 were taken);
   cost if wrong: none.
+- Q14 (finding I1 of the final review). After a step that makes only some blocks (trigger 1), the
+  state keeps the place of that step as `preconditioned_at`, and the gate skips a repair at that
+  exact place. This build changes the text only, not the rule: the behaviour was measured and
+  reviewed as it is, and a change alters assertions that the plan gave. The docstring of
+  `DeviceState.preconditioned_at` states the designer choice and its cost; open point 1 gives the
+  other choice. One test is added
+  (`test_a_held_pose_after_a_block_made_in_the_step_stays_in_the_band`). Cost if wrong: a
+  prescribed march that passes a dry-set change and then holds its pose bit for bit can keep
+  `RESIDUAL_LINE` on a step that misses there, with no repair (a health line, not a silent wrong
+  load).
+- Q15. The record page `docs/validation/sea_step_time.md` is made again from the kept JSON of the
+  run at d25eef6, not from a new run: its head line (d25eef6) and each number stay. Why: a new run
+  moves the numbers quoted in the guide, in 8.1 and in 19.43. Cost if wrong: the record is of a
+  head two small commits before the final one (8.1 states it).
 
 ### 8.6 Not done, with the reason
 
-- The pointer of Q10 in `surface.py`: the reference store would go cold.
-- The Minor findings parked by the task reviews (for the final review to sort):
-  - task 1: `precond.py` fails `ruff format --check` (the lint is `ruff check` only); no test of
-    the `out` length check and of a wrong `preconditioner` shape; `make_block_inverse` with 0
-    groups or 0 rings fails (not reached); the pivot search runs on one thread (its time is in the
-    steps of 8.1); no dtype check of `matrix` and `dry`;
-  - task 2: the test durations were measured with the store off (an upper bound); the new
-    `except` of `start` has no test; in `_precondition`, `self._preconditioner` is set before the
-    dry set is put on the device (an exception between the two leaves a stale belief; a small
-    window);
-  - task 3 (in `scripts/measure_sea_step.py`, `docs/validation/sea_step_time.md` and
-    `docs/make-a-sea.md`, kept for a later fix wave): (a) the page does not state the definition
-    of its count against the 67 of section 4 and the 108 of the prototype (see 8.1); (b) "These
-    steps show its cost" (the pivot search) is not measured: say "include"; (c) constants typed in
-    the page text (`RESIDUAL_BAND` 1e-5, 5 ms, 120 mm, 0.15 m); (d) the helper `lines()` adds
-    nothing; (e) `del engine, ns, flow` is not needed; (f) a short test run (`--runs 1 --steps 20`)
-    also writes the page; (g) `STORE` is a path in `~/claude-scratch/2026-12-07/`, not named in the
-    docstring; (h) the guide gives 2.98 ms with no basis: add "the device step alone"; (i) no
-    assertion of 450 and 675 components.
+- The pointer of Q10 in `surface.py`: the reference store would go cold. Do it with the next
+  change that makes the store cold.
+- The Minor findings that the final review put under "can wait" (one line each; the fix wave did
+  the findings "before the merge"):
+  - task 1: `precond.py` fails `ruff format --check`; not a project rule (`step.py` fails it too),
+    no action;
+  - task 1: no test of the `out` length check and of a wrong `preconditioner` shape;
+  - task 1: `make_block_inverse` with 0 groups or 0 rings fails; no present craft reaches it;
+  - task 1: the pivot search runs on one thread; its time is in the steps of 8.1, a faster kernel
+    is open point 3;
+  - task 1: no dtype check of `matrix` and `dry`;
+  - task 2: the test durations were measured with the store off (an upper bound); the whole pass
+    shows them (`--durations`);
+  - task 2: the `except` of `start` has no test (8.7); the rule is one line, the same as in
+    `finish`;
+  - task 3 (a): the page does not state the definition of its count against the 67 of section 4;
+    8.1 and open point 5 state it;
+  - task 3 (c): constants typed in the page text (`RESIDUAL_BAND` 1e-5, 5 ms, 120 mm, 0.15 m);
+  - task 3 (d): the helper `lines()` of the script adds nothing;
+  - task 3 (e): `del engine, ns, flow` in the script is not needed;
+  - task 3 (i): no assertion of 450 and 675 components in the script;
+  - task 4 (1): the words "Closed by design 19.43" in the sea design: 19.43 names S2 as the
+    verdict of record;
+  - task 4 (5): the last sentence of 8.4 can be clearer (the final review checked it by a `diff`);
+  - task 4 (6): long sentences in this section;
+  - M5: weak assertions: in `test_wave_twin.py` the last three assertions compare two names of
+    one object; in `test_cut_twin.py` the image test no longer compares `engine.state_values` of
+    the two states;
+  - M8: 19.43 says "One kernel (`solver/device/precond.py`)": the kernel is in
+    `_precond_kernels.py`, `precond.py` has the launch;
+  - M9: 8.2 does not state a measured fact of the task 2 report: against `main`, only steps 10
+    to 13 of the crossing march and steps 10 to 13 and 26 to 39 of the march up and down have a
+    changed bit.
 - `2026-12-10-kernel-joining-design.md` (lines 81 to 83 and 148) names the rebuild rule of D-a
   and its steps as a check of that build: a record of the past, not changed.
 - Not in this design (section 4): 6 iterations, the trigger "each step", a faster kernel.
@@ -366,14 +401,32 @@ T3 are the choices of the tasks (reports).
   whole pass (Q6).
 - The cases of section 6: the POC, the kitefoil with section tables and the wave part, a free
   flight in a sea, runs longer than 1000 steps.
+- No march reaches an identity block made by the device kernel (slot 2.0): its count in
+  `blocks_made` and its read-back into the state are not run in a step (the kernel tests cover
+  the kernel; final review M3).
+- No test of the order "march step with blocks made, captive case, march step" with the cut
+  (safe by reading; final review M4).
 
 ### 8.8 Open points for Denis
 
-1. Q12: an exception raised inside `finish` leaves the device arrays of the state half stepped
+1. The gate after a block made in the step (final review I1, ruling Q14). After a step that makes
+   only some blocks (trigger 1, no second run), `preconditioned_at` is the place of that step;
+   the other blocks can be older. The gate then skips a repair at that exact place: a step there
+   that misses keeps `RESIDUAL_LINE` and gets no repair while the place does not change. Cost: a
+   health line, not a wrong load (designer, no source). The new test
+   `test_a_held_pose_after_a_block_made_in_the_step_stays_in_the_band` holds the pose, the `nu`
+   and the angles of steps 12 and 14 of the crossing march for 5 steps: each step is in the band,
+   with no residual line, no second run and no block made (measured residual 2.3e-7 to 2.4e-7
+   after step 12; 0 after step 14, where each ring is dry). No test makes a step at that place
+   miss, so the skip of a repair is not run. The other choice: keep the place only when each
+   block was made in the step (the first step, or a repair); else the place is not known and a
+   miss gets one repair. It costs at most one more repair at a place. It changes two assertions
+   that the plan gave (`test_cut_twin.py` lines 687 and 956) and one that task 2 added (line 923).
+2. Q12: an exception raised inside `finish` leaves the device arrays of the state half stepped
    (on `main` too). A fix needs a backup of the state arrays at each step: a design choice.
-2. A step that makes the block of 128 rings again is above the gate of 4 ms (4.2 to 4.5 ms in the
+3. A step that makes the block of 128 rings again is above the gate of 4 ms (4.2 to 4.5 ms in the
    prototype; the largest step with a block made in the build: 4.47 ms), below the step of 5 ms.
    A faster kernel (estimate 0.2 to 0.5 ms) is not in this design.
-3. The verdict of band D1 stays with check S2 of plan C.
-4. The count of 8.1 (104 against 67 in the sea of 2 times the height): a count of the steps that
+4. The verdict of band D1 stays with check S2 of plan C.
+5. The count of 8.1 (104 against 67 in the sea of 2 times the height): a count of the steps that
    make the block of 128 rings is not in the record.

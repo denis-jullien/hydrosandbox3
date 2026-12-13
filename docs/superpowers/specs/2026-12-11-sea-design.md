@@ -781,8 +781,8 @@ of the steps that do not run again, three runs of 1000 steps for each case on th
   same poses (33 and 51). So the cause is the rule of stage 5 "rebuild on a missed band" with a pose
   that moves, not the sea graph. (All numbers of this bullet: before 19.43.)
   *Amended by design 19.43 (2026-12-13).* The study that came after
-  (`2026-12-12-preconditioner-on-device-design.md`, section 2) found the cause: a ring that goes
-  dry or wet, not the move of the plane. 66 of 78 misses had a change of the dry set; with each
+  (`2026-12-12-preconditioner-on-device-design.md`, section 2) found that the main cause (66 of
+  78 misses) is a ring that goes dry or wet: these misses had a change of the dry set; with each
   foil deeper than 30 mm, a preconditioner made 236 mm and 180 mrad away holds. The build makes
   the blocks again on the device on a dry-set change and on a missed band. Measured in the build
   (`docs/validation/sea_step_time.md`, basis `engine.step`, 3 runs): 10 or 15 of 1000 steps run
@@ -960,7 +960,7 @@ B1 to B15, at the end of the plan.
 
 1. The preconditioner made again in a sea (mean step 5.5 to 8.1 ms with a moving plane, before
    19.43): the gate of S1 and the rule of stage 5. A decision of plan C. *Closed by design 19.43
-   (2026-12-13):* the cause is a ring that goes dry or wet, not the move of the plane. The device
+   (2026-12-13):* the main cause (66 of 78 misses) is a ring that goes dry or wet. The device
    makes the blocks again (`2026-12-12-preconditioner-on-device-design.md`). Gate case, measured
    on the basis `engine.step`: 10 of 1000 steps run again (31 before), median 2.98 ms, worst step
    7.39 ms, largest lag 2.39 ms; band D1 passes on that basis. The verdict of record is check S2

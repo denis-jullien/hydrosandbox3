@@ -8532,8 +8532,9 @@ choices with no source; cost if wrong: a step keeps `RESIDUAL_LINE`.
 wave plane, 1000 steps of 5 ms, 3 runs, basis `engine.step`; before 19.43 in brackets). Gate
 case, the sea of 450 components: 10 steps ran again (31), median 2.98 ms, worst step 7.39 ms
 (151), largest lag 2.39 ms (1529). Band D1 passes on this basis; the verdict of record is check S2
-of plan C. No step is outside `RESIDUAL_BAND` in the six cases. The loads of the crossing marches
-change by at most 9.0e-7 of the largest load; the sea record P2 does not change.
+of plan C. No step is outside `RESIDUAL_BAND` in the six cases. The loads change by at most
+9.0e-7 of the largest load (measured on the two crossing marches of the tests); 0 of 694 values of
+P2 differ at the printed precision of the record.
 
 **Limits** (design section 6). No measured way gives each step under 4 ms. A step that makes the
 block of 128 rings again takes 4.2 to 4.5 ms (prototype); in the build the largest step with a
