@@ -11,10 +11,14 @@ The Warp flight in calm water is the same flight with no `sea=`.
 Marks: `validation_slow` (a band of the flow solver), `reference_slow` (the reference trim takes
 139 s and the 400 reference steps about 210 s, measured in the spike), `gpu`."""
 
+import hashlib
 import math
+from pathlib import Path
 
+import flight_craft
 import numpy as np
 import pytest
+import trim_craft
 from flight_craft import Gains, Loop, pitch_and_roll_loops, pitch_step
 from oracle import stored
 from sim.test_flight_control import PROTOTYPE
@@ -60,32 +64,46 @@ def _fly(engine: str, with_sea: bool, steps: int, *gains: float) -> tuple[np.nda
     return np.array(rows), tuple(lines)
 
 
+def _helpers_digest() -> str:
+    """The sha256 of the bytes of `tests/trim_craft.py` and `tests/flight_craft.py`, in this
+    order."""
+    both = hashlib.sha256()
+    for module in (trim_craft, flight_craft):
+        both.update(Path(str(module.__file__)).read_bytes())
+    return both.hexdigest()
+
+
 @stored
-def _reference_flight(steps: int, *gains: float) -> tuple[np.ndarray, tuple]:
-    """The reference flight in the sea (kept in the store). `gains` is part of the key."""
+def _reference_flight(steps: int, helpers_digest: str, *gains: float) -> tuple[np.ndarray, tuple]:
+    """The reference flight in the sea (kept in the store). `gains` is part of the key.
+    `helpers_digest` is not used in the body: the flight reads `tests/trim_craft.py` and
+    `tests/flight_craft.py`, which are not in `KEY_PATHS` of `tests/oracle.py`, so their digest is
+    an argument and a change of one of them makes this flight again."""
+    del helpers_digest
     return _fly("reference", True, steps, *gains)
 
 
-def _new_lines(flight: tuple[np.ndarray, tuple], calm: tuple[np.ndarray, tuple]) -> set[str]:
+def _new_lines(flight: tuple[np.ndarray, tuple]) -> set[str]:
     """The new lines of a flight. A "new line" is a health line of a step that is not one of the
     lines that each `Outputs` of that simulator gets: the build and solve lines, which are there
-    before the first step. Here these are the lines of the first step of the calm flight of the
-    same boat on the same engine (the calm flight has no sea line)."""
-    standing = set(calm[1][0])
+    before the first step. Here these are the lines of the first step of the same flight (a
+    sea line at the first step is then not counted: the probe of this task found no line at all
+    on both engines)."""
+    standing = set(flight[1][0])
     return {line for step in flight[1] for line in step} - standing
 
 
 @pytest.mark.gpu
 def test_f2_the_two_engines_fly_the_same_in_a_sea(gpu):
     gains = tuple(v for name in ("pitch", "roll") for v in PROTOTYPE[name][:2])
-    reference = _reference_flight(STEPS, *gains)
+    reference = _reference_flight(STEPS, _helpers_digest(), *gains)
     warp = _fly("warp", True, STEPS, *gains)
     warp_calm = _fly("warp", False, STEPS, *gains)
     difference = np.abs(warp[0] - reference[0])
     at = np.unravel_index(np.argmax(difference), difference.shape)
     heave = float(np.abs(warp[0][:, 2] - warp_calm[0][:, 2]).max())
-    new = {"warp": _new_lines(warp, warp_calm), "reference": _new_lines(reference, warp_calm),
-           "warp calm": _new_lines(warp_calm, warp_calm)}
+    new = {"warp": _new_lines(warp), "reference": _new_lines(reference),
+           "warp calm": _new_lines(warp_calm)}
     print(f"F2 largest difference {difference.max():.3e} at step {at[0]}, column {at[1]}; "
           f"at step 100 {difference[100].max():.3e}; heave change by the sea {heave:.4f} m/s; "
           f"new lines {({k: len(v) for k, v in new.items()})}")

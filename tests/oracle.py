@@ -28,6 +28,9 @@ that a run with no change of the reference does not march it again.
 
 A stored function must read only the files of `KEY_PATHS` and its own source file. A helper
 in another file must be added to `KEY_PATHS`.
+A second way, for a helper file that many tests import (a place in `KEY_PATHS` would make each
+stored result cold at each edit of it): the stored function takes a digest of that file as an
+argument.
 
 The files are in the cache directory of pytest (`.pytest_cache/d/hs-oracle`, not in git;
 `pytest --cache-clear` removes them). They are written by this module only and read with
