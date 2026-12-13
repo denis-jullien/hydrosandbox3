@@ -149,7 +149,8 @@ it. A march with each foil deep keeps its bits.
 - A faster kernel (shared memory, blocks in registers) is an estimate only (0.2 to 0.5 ms). It
   is not in this design.
 - Not measured: the POC craft, the kitefoil with section tables and the wave part, a free
-  flight in a sea (plan C of the sea design measures it in its check S2), runs longer than
+  flight in a sea (plan C of the sea design measures it in its check S2; named S1 in plan C,
+  ruling C10: see the sea design, section 15), runs longer than
   1000 steps.
 
 ## 7. Decisions for Denis
@@ -220,7 +221,9 @@ edited.
 
 ### 8.1 The step time in a sea (task 3)
 
-Measured: `docs/validation/sea_step_time.md`, on code d25eef6. The later
+Measured: `docs/validation/sea_step_time.md`, on code d25eef6 (plan C made the page again on
+242a4cf, so the page now holds other values: see main design 19.44 and the sea design, section
+15). The later
 commits changed only two one-line moves in `step.py` (fixes M6 and the order in `_precondition` of
 the final review), text, one test and the arguments of the script (`--store`, `--page`; the
 measure code is the same); the page was made again from the kept JSON of that run, with
@@ -439,7 +442,8 @@ leg of step 12 is evidence). No test makes a step at that place
 2. Q12: an exception raised inside `finish` leaves the device arrays of the state half stepped
    (on `main` too). A fix needs a backup of the state arrays at each step: a design choice.
 3. A step that makes the block of 128 rings again is above the gate of 4 ms (4.2 to 4.5 ms in the
-   prototype; the largest step with a block made in the build: 4.47 ms), below the step of 5 ms.
+   prototype; the largest step with a block made in the build: 4.47 ms, run on d25eef6; main
+   design 19.44), below the step of 5 ms.
    A faster kernel (estimate 0.2 to 0.5 ms) is not in this design.
 4. The verdict of band D1 is check S1 of plan C (ruling C10 of plan C; "S2" here was a wrong
    name: S2 is the count of the steps that run again). MEASURED (sea design section 15,

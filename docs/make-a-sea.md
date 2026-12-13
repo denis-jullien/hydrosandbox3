@@ -209,8 +209,9 @@ points of the lattice (`walree1999` section 4.3; design 5.2). The wake moves wit
 The loads of the host read the sea too, in a march and in a flight (design 5.2). The junctions,
 the pods and the strut drag at the waterline add the water velocity of the sea at their points.
 The strut drag at the waterline is at the plane of the step; it is there only with a free
-surface (`"image"` or `"wave"`). No source gives a pod or a junction
-in a sea: the rule is the definition of a relative velocity. In a flight, the propeller uses the
+surface (`"image"` or `"wave"`) and with section tables (as the junctions and the pods). No
+source gives a pod, a junction or the strut drag at the waterline in a sea: the rule is the
+definition of a relative velocity. In a flight, the propeller uses the
 water velocity of the sea at its hub, along its axis, with the wake fraction of calm water
 (`spyrou2006` section 4 takes the wake fraction at its still-water value; design 5.2). The
 buoyancy of a flight is the loft volume below the plane of the step, along gravity (design 5.6);
@@ -279,15 +280,14 @@ result (`hs.Store`) keeps the record.
 `out = sim.advance(state, command, sea=sea)` makes one step of a free flight in the sea `sea`
 (design 6.3). Each call makes one sea step on the host: the frame of the body at the start of
 the step (the position, the attitude and the time of the state) and the plane of `sea_surface`,
-fitted at the fit points. The engine, the pods, the junctions and the propeller add the water
-velocity of the sea at their points; they do not use the plane. With a free surface (`"image"`
-or `"wave"`) the plane is the pose of the flow step, the buoyancy is the loft volume below the
-plane (along gravity), and the strut drag at the waterline is at the plane: of the loads of the
-host, only the strut drag at the waterline uses the plane. With `"none"` the flow step has no
-pose: the engine uses the plane only for the decay depth of the water velocity of the sea, the
-buoyancy is that of the whole loft volume, and there is no strut drag at the waterline. A trim
-takes no sea, so the state comes from a trim in calm
-water.
+fitted at the fit points. The engine, the pods, the junctions, the strut section at the
+waterline and the propeller add the water velocity of the sea at their points. The decay depth
+of that velocity is the depth below the plane of the step (not less than 0), for each
+`free_surface` value. With a free surface (`"image"` or `"wave"`) the plane is also the pose of
+the flow step, the clip of the buoyancy volume (the loft volume below the plane, along gravity)
+and the place of the strut waterline. With `"none"` the plane gives the decay depth only: the
+buoyancy is that of the whole loft volume and there is no strut drag at the waterline. A trim
+takes no sea, so the state comes from a trim in calm water.
 
 The block below uses the reference boat and the reference engine with `"none"`, as the march
 above, but with a coarse solve of its own: two chordwise rings and four strips on each part,
@@ -319,10 +319,13 @@ for _ in range(4):  # 4 steps of 15 ms in the sea of the march
 ```
 
 `out.sea` is the record of the sea step of the call: `out.sea.height_m` and
-`out.sea.plane_miss_m` are the two values of `run.sea` above, for one step, as floats. It is
-`None` for a call with no sea, and for a call that makes no sea step (a state with a fault, or a
-value of the command or of `outside` that is not finite). A call with no sea is a step in calm
-water: the state keeps no memory of a sea.
+`out.sea.plane_miss_m` are the two values of `run.sea` above, for one step, as floats. The
+record is of the START of the step: the time `out.time_s - dt_s` and the place of the body
+before the update. `out.time_s` and `out[handle]` are of the end of the step, so a sea height
+from `out.sea` and a value from `out[handle]` are one step apart. `out.sea` is `None` for a
+call with no sea, and for a call that makes no sea step (a state with a fault, or a value of the
+command or of `outside` that is not finite). A call with no sea is a step in calm water: the
+state keeps no memory of a sea.
 
 With a free surface (`"image"` or `"wave"`), a step with fit points of a foil above the local
 sea height and below the plane gets one health line: "advance: step n: ", then the count of the

@@ -711,6 +711,9 @@ Denis.
    again and their numbers can move. Recommended: yes.
 4. **F2 goes in `test-reference`** (about 6 minutes the first time, then the reference side is
    read from the store until `src` changes).
+   *Note of the fix wave (2026-12-13): the words "the first time" are wrong for that tier:
+   `test-reference` runs with `--oracle live`, so F2 costs about 358 s in each run. See the sea
+   design, section 15 (R54, open point 11).*
 5. **The sea graph is captured at each Warp build** (13 ms; 0.5 s one time with an empty kernel
    cache) (ruling C9). The other choice: a public call to prepare a sea.
 6. **The execution method.** Recommended: subagent-driven (seven tasks, each with a review; a

@@ -8546,7 +8546,8 @@ each block made again (`PRECONDITIONER_LINE`). This replaces the host `group_inv
 dry-set change and no miss keeps each bit. The kernel steps and the triggers are designer
 choices with no source; cost if wrong: a step keeps `RESIDUAL_LINE`.
 
-**Measured in the build** (`docs/validation/sea_step_time.md`: MiniPOC, body held under a moving
+**Measured in the build** (`docs/validation/sea_step_time.md` as made by the run on d25eef6;
+plan C made the page again, see 19.44: MiniPOC, body held under a moving
 wave plane, 1000 steps of 5 ms, 3 runs, basis `engine.step`; before 19.43 in brackets). Gate
 case, the sea of 450 components: 10 steps ran again (31), median 2.98 ms, worst step 7.39 ms
 (151), largest lag 2.39 ms (1529). Band D1 passes on this basis; the verdict of record is check S2
@@ -8556,9 +8557,9 @@ P2 differ at the printed precision of the record.
 
 **Limits** (design section 6). No measured way gives each step under 4 ms. A step that makes the
 block of 128 rings again takes 4.2 to 4.5 ms (prototype); in the build the largest step with a
-block made and no second run is 4.47 ms. The worst step of a case with steps that run again is
-6.7 to 8.2 ms (four cases). The kernel time grows with the block size (195 rings: 4.27 ms,
-prototype). Not measured: the POC, a free flight in a sea (check S2 of plan C (named S1 in plan C, ruling C10: see the sea design, section 15)), runs longer than
+block made and no second run is 4.47 ms (run on d25eef6; 19.44). The worst step of a case with
+steps that run again is 6.7 to 8.2 ms (four cases). The kernel time grows with the block size
+(195 rings: 4.27 ms, prototype). Not measured: the POC, a free flight in a sea (check S2 of plan C (named S1 in plan C, ruling C10: see the sea design, section 15)), runs longer than
 1000 steps. Open points: design section 8.
 
 ### 19.44 A free flight in a sea: built (2026-12-13)
@@ -8568,17 +8569,16 @@ approved by Denis 2026-12-13, branch `sea-flight`). The branch merges only on hi
 record is section 15 of the sea design (`2026-12-11-sea-design.md`): the checks, the rulings, what
 was not done and the open points.
 
-**The rule.** `sim.advance(state, command, sea=sea)` makes one sea step on the host for each
-call: the frame of the body at the start of the step, the plane fitted to the sea, the rows. The
-engine and the host loads (the junctions, the pods, the strut drag at the waterline, the
-propeller) add the water velocity of the sea at their points. With a free surface the plane is
-the pose of the flow step, the buoyancy is the loft volume below the plane (along gravity), and
-the strut drag at the waterline is at the plane: of the host loads, only that term uses the
-plane. With `free_surface="none"` the flow step has no pose: the engine uses the plane only for
-the decay depth, the buoyancy is the whole loft volume and there is no strut drag at the
-waterline. The prescribed march calls the same host loads. `Outputs.sea` is the record
-of the step. The Warp engine captures the graph of a step with a sea at the build. With no sea
-nothing changes.
+**The rule.** `sim.advance(state, command, sea=sea)` makes one sea step on the host for each call:
+the frame of the body at the start of the step, the plane fitted to the sea, the rows. The engine,
+the pods, the junctions, the strut section at the waterline and the propeller add the water velocity
+of the sea at their points. The decay depth of that velocity is the depth below the plane of the
+step (not less than 0), for each `free_surface` value. With a free surface the plane is also the
+pose of the flow step, the clip of the buoyancy volume (the loft volume below the plane, along
+gravity) and the place of the strut waterline. With `free_surface="none"` the plane gives the decay
+depth only: the buoyancy is that of the whole loft volume and there is no strut drag at the
+waterline. The prescribed march calls the same host loads. `Outputs.sea` is the record of the step.
+The Warp engine captures the graph of a step with a sea at the build. With no sea nothing changes.
 
 **Measured** (sea design section 15). S1, the verdict of record of band D1 (the MiniPOC held at
 its trim, basis `sim.advance`, gate case 450 components, worst of 3 runs of 1000 steps): median
@@ -8586,6 +8586,14 @@ its trim, basis `sim.advance`, gate case 450 components, worst of 3 runs of 1000
 (reported, not gated): largest lag 11.82 ms, above the 10 ms of the band. F1 (the MiniPOC held in
 a sea, 4 headings, 20 s): no fault. F2 (the two engines in a free flight in a regular sea, 400
 steps): 9.0e-7 against the band 1e-5.
+
+**The page of the step time was made again.** Plan C made the whole page
+`docs/validation/sea_step_time.md` again on 242a4cf (commit f1a9b2e). Its sections on the basis
+`engine.step` now give, for the gate case (450 components, worst of 3 runs): 10 steps ran again,
+median 2.976 ms, worst step 7.36 ms, largest lag 2.36 ms; for the 675 case a worst step of
+7.67 ms; the largest step with a block made and no second run 4.50 ms (all measured). The values
+in 19.43, in section 8 of the preconditioner design and in section 14 of the sea design (7.39,
+7.64, 2.39, 4.47 and 3.41 ms) are those of the run on d25eef6 (the page on `main` 5153101).
 
 **Correction of 19.43.** 19.43 says that the verdict of record is "check S2 of plan C", and its
 limits name "a free flight in a sea (check S2 of plan C)". The verdict is check S1 (ruling C10 of

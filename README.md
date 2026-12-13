@@ -15,7 +15,8 @@ mesh. The mesh goes to ParaView files.
 
 To write a craft file, read [`docs/write-a-craft.md`](docs/write-a-craft.md).
 
-To make a sea and run a prescribed march in it, read [`docs/make-a-sea.md`](docs/make-a-sea.md).
+To make a sea and run a prescribed march or a free flight in it (`sim.advance(..., sea=sea)`),
+read [`docs/make-a-sea.md`](docs/make-a-sea.md).
 
 A foil or a strut is a list of sections along the span. The section plane holds the body x axis
 and follows the local span direction. Where a part bends, the two sides meet in a mitre. Between
@@ -1753,8 +1754,11 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis
   limited, and the step
   gives a health line with the handle, the value and the limits. A value that is not finite
   (nan, inf) gives a health line and no step (see "A fault").
-- **The step.** `sim.advance(state, command, outside=None)` makes one flow step and one body update
-  and writes `state`. `outside` is a mapping by `hs.rows` (N and N m, body axes, about the body
+- **The step.** `sim.advance(state, command, outside=None, sea=None)` makes one flow step and one
+  body update and writes `state`; with `sea=` an `hs.Sea` it is a step of a free flight in that
+  sea (`out.sea` is the record of the sea step; see
+  [`docs/make-a-sea.md`](docs/make-a-sea.md), "A flight in a sea"). `outside` is a mapping by
+  `hs.rows` (N and N m, body axes, about the body
   origin). It gives `hs.Outputs`: `out[handle]`, `out.time_s`, `out.acceleration_of(velocity)`,
   `out.loads.of(part)` (a lifting part, a pod, or a propeller with an open-water record: its thrust,
   torque, power and advance ratio), `out.joint_load_of(joint)` (a `hs.JointLoad` with `flow_nm`,
