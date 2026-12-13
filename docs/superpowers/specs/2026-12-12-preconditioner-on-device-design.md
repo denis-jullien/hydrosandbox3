@@ -1,7 +1,8 @@
 # The preconditioner made again on the device
 
 Date: 2026-12-12. Status: approved by Denis on 2026-12-13 (decisions D1 and D2 of section 7).
-The build is on the branch `precond-device`. Not on `main` yet. Results: section 8.
+The build is done on the branch `precond-device` (section 8: results). Not on `main` yet: a
+merge waits for the word of Denis.
 
 This design changes one rule of the Warp engine: how the preconditioner of the solve is made
 again in a march. It amends design 19.27 decision 5 and the stage 5 decision "rebuild on a
@@ -184,11 +185,18 @@ today moves. The other choice is the sea graph only.
 Branch `precond-device`, base b1e9b34, 4 tasks of the plan, subagent-driven. Head before this
 text: 26e8b93. Commits: 0777b9f (task 1, the kernel `invert_blocks`, 9 tests), 07bd247 and
 d25eef6 (task 2, the rule in the step, the state, the tests of the rule; fix round 1), 26e8b93
-(task 3, the record of the step time), then this text (task 4). Simulator design: section 19.43.
+(task 3, the record of the step time), bb822f0, 250a506 and 31cde2e (task 4, this text), then
+the one fix wave of the final whole-branch review: 7904605 (code and one test), 9d5295c (script,
+page, guide), fc8ba06 (design text). Simulator design: section 19.43.
 Run records: `~/claude-scratch/2026-12-12/precond-sdd/` (ledger `progress.md`, the briefs, the
 reports and the reviews).
 
-Whole pass: (the controller writes this line after the final review)
+Whole pass, one time, on fc8ba06 (the final tree of the code and the tests; after it only this
+text changed): `pixi run test-all`: 3991 passed, 1 skipped, 24 xfailed, 0 failed in 328 s
+(measured). `pixi run test-reference` (the tier that compares the device runs with a live
+reference): 16 passed in 650 s (measured). `pixi run lint` and `pixi run typecheck`: clean. The
+final whole-branch review: 0 Critical, 2 Important (I1: ruling Q14 and open point 1; I2: a
+citation text, fixed), then one fix wave of 17 fixes, each confirmed by a scoped re-review.
 
 **What was built.** The kernel and its launch (`src/hydrosandbox/solver/device/_precond_kernels.py`,
 `precond.py`); the rule of section 3 in `src/hydrosandbox/solver/device/step.py` (two docstrings
@@ -196,15 +204,18 @@ of `solve.py` follow); the tests of the rule in `tests/solver/device/test_precon
 `test_cut_twin.py`, `test_sea_twin.py`, `test_wave_twin.py`; the record
 `docs/validation/sea_step_time.md`, its script `scripts/measure_sea_step.py` and two sentences in
 `docs/make-a-sea.md`. No change of a
-file of `src` outside `solver/device/`, of `runs.py` or of `cases.py`: the reference store stays
-warm. `RESIDUAL_BAND`, `RUN_BAND`, `ITERATIONS`, the files of stored values and the digests: not
+file of `src` outside `solver/device/`, of `runs.py` or of `cases.py`. The reference store was
+copied from the prototype worktree before the build; the whole pass printed "reference results:
+135 read, 16 computed" (measured: the key of 16 results holds a test file that the build
+changed). `RESIDUAL_BAND`, `RUN_BAND`, `ITERATIONS`, the files of stored values and the digests: not
 edited.
 
 ### 8.1 The step time in a sea (task 3)
 
 Measured: `docs/validation/sea_step_time.md`, on code d25eef6 (the `src` of the head). The later
 commits changed only two one-line moves in `step.py` (fixes M6 and the order in `_precondition` of
-the final review), text and one test; the page was made again from the kept JSON of that run, with
+the final review), text, one test and the arguments of the script (`--store`, `--page`; the
+measure code is the same); the page was made again from the kept JSON of that run, with
 no new run (ruling Q15). MiniPOC,
 6 m/s, `lift="factors"`, `"wave"`, body held at 0.15 m, step 5 ms, 1000 counted steps, 3 runs of
 each case. Basis of each time: `engine.step`, the device step alone. "Today" and "prototype" are
@@ -387,6 +398,10 @@ T3 are the choices of the tasks (reports).
   - M9: 8.2 does not state a measured fact of the task 2 report: against `main`, only steps 10
     to 13 of the crossing march and steps 10 to 13 and 26 to 39 of the march up and down have a
     changed bit.
+- Minor finding of the re-review of the fix wave, parked: the new held-pose test keeps a `print`
+  of the residual (`tests/solver/device/test_cut_twin.py`, lines 806 to 807). A code change after
+  the last review would skip the review; pytest captures the output. Take it out with the next
+  change of that file.
 - `2026-12-10-kernel-joining-design.md` (lines 81 to 83 and 148) names the rebuild rule of D-a
   and its steps as a check of that build: a record of the past, not changed.
 - Not in this design (section 4): 6 iterations, the trigger "each step", a faster kernel.
@@ -417,7 +432,8 @@ T3 are the choices of the tasks (reports).
    `test_a_held_pose_after_a_block_made_in_the_step_stays_in_the_band` holds the pose, the `nu`
    and the angles of steps 12 and 14 of the crossing march for 5 steps: each step is in the band,
    with no residual line, no second run and no block made (measured residual 2.3e-7 to 2.4e-7
-   after step 12; 0 after step 14, where each ring is dry). No test makes a step at that place
+   after step 12; 0 after step 14, where each ring is dry, so that leg cannot miss and only the
+leg of step 12 is evidence). No test makes a step at that place
    miss, so the skip of a repair is not run. The other choice: keep the place only when each
    block was made in the step (the first step, or a repair); else the place is not known and a
    miss gets one repair. It costs at most one more repair at a place. It changes two assertions
