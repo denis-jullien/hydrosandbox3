@@ -1206,6 +1206,13 @@ task 1, one of them the propeller test of C3).
 - `pixi run test-reference`: 17 passed, 0 failed, 768 s, with F2 in it. This run is also the
   first run of F2 after the change of its key (R55): it passed.
 - `pixi run lint` and `pixi run typecheck`: no finding.
+- The records against the final tree. F1 and S1 of the record are of a run on 242a4cf, before
+  the last change of `src` (aaabf24 of the fix wave). The part F1 ran one time again on the
+  final tree (67 s, into a copy of the record in the run records, `scratch/final-f1/`): each
+  value of the four headings is bit-equal to the committed record; only the times and the
+  version fields differ. The MiniPOC of F1 has section tables, so this run goes through the
+  changed `strut_loads` in a sea. S1 was NOT measured again on the final tree: the verdict of D1
+  is of 242a4cf. The A/B below is of the final tree, with no sea only.
 - The calm step, base against branch, in ONE session (the question of the whole-branch review):
   the same script on the two trees, 8 new processes in the order base, head, head, base, base,
   head, head, base, 100 warm steps and 1000 timed steps each, the MiniPOC held at 6 m/s, no sea.
@@ -1276,6 +1283,8 @@ task 1, one of them the propeller test of C3).
 14. The raw JSON of S1 is not a file in the repository: the page `sea_step_time.md` cannot be
     made again without a run (as before plan C).
 15. P2 and P3 of the record are of a run on 1282b04 with three changed files (two scripts and
-    one test, `version.changed` of the record); the page shows the commit only. No file of `src`
-    and no code of P2 or P3 changed after that run, so the values hold for the final tree (by
-    reading, whole-branch review). P3 again costs about 706 s.
+    one test, `version.changed` of the record); the page shows the commit only. The fix wave
+    changed `src` after that run (aaabf24: `strut_loads` pairs the water velocity by a row
+    index, docstrings, a redundant test of `fit`), so "no file of `src` changed" is true at
+    c2dd0c7 only. The craft of P2 and of P3 have no section tables, so they have no strut drag
+    at the waterline (by reading; P2 and P3 not run again). P3 again costs about 706 s.
