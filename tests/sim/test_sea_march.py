@@ -6,7 +6,6 @@ not skip (decision 13)."""
 
 import copy
 import dataclasses
-import re
 import subprocess
 import sys
 from functools import cache
@@ -14,20 +13,18 @@ from functools import cache
 import numpy as np
 import pytest
 from built_crafts import typed_minipoc, typed_tables
+from flight_craft import pod_on_joint
 from oracle import stored
+from trim_craft import TABLES, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
 from hydrosandbox.case.result import result_arrays, result_from
 from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine
-from hydrosandbox.sim.sea_report import foil_fit_points
-from hydrosandbox.sim.simulator import (
-    POSE_NO_EFFECT,
-    SEA_HOST_LOADS,
-    march_frames,
-    march_poses,
-)
+from hydrosandbox.sim.sea_report import POINT_ABOVE_SEA, above_counts, foil_fit_points
+from hydrosandbox.sim.simulator import POSE_NO_EFFECT, march_frames, march_poses
 from hydrosandbox.solver.layout import layout
-from hydrosandbox.solver.sea_step import fit_points
+from hydrosandbox.solver.reference.march import step_runs
+from hydrosandbox.solver.sea_step import fit_points, sea_steps
 
 FL = hs.flight
 SEA = hs.Sea.of(hs.WindSea(0.2, 2.5, from_deg=0.0, frequencies=4, directions=4), seed=2)
@@ -161,12 +158,6 @@ def test_the_two_sea_surface_settings_give_other_results():
     assert not np.allclose(plane.total_wrench_body, calm.total_wrench_body, rtol=1e-4)
 
 
-def test_the_result_of_a_case_with_a_sea_has_the_line_of_the_host_loads():
-    assert SEA_HOST_LOADS in _reference_march("sea").health
-    calm = _reference_march("no sea")
-    assert SEA_HOST_LOADS not in calm.health
-
-
 @pytest.mark.gpu
 def test_the_two_engines_in_a_march_in_a_sea_through_the_simulator(gpu):
     reference = _reference_march("image sea")
@@ -207,9 +198,8 @@ def test_the_limit_lines_of_the_sea_are_in_the_health_one_time():
     health = _sim("reference").prescribed(_case(sea=STEEP)).health
     for want in STEEP.describe().lines:
         assert health.count("sea: " + want) == 1
-    # With "none": the limit lines, then `SEA_HOST_LOADS` (no line `POINT_ABOVE_SEA`).
-    assert _in_order(health, [*("sea: " + line for line in STEEP.describe().lines),
-                              SEA_HOST_LOADS])
+    # With "none": the limit lines as one block (no line `POINT_ABOVE_SEA`).
+    assert _in_order(health, ["sea: " + line for line in STEEP.describe().lines])
 
 
 ABOVE_WORD = "fit points are above the local sea height"
@@ -256,24 +246,47 @@ def test_a_point_above_the_local_sea_and_below_the_plane_gives_the_line(gpu):
     assert not [line for line in low.health if ABOVE_WORD in line]
 
 
-@pytest.mark.gpu
-def test_the_three_kinds_of_sea_line_are_in_their_order(gpu):
-    # One result with each kind (`Simulator.prescribed`): the limit lines of the sea with the
-    # prefix "sea: ", then `SEA_HOST_LOADS`, then the lines `POINT_ABOVE_SEA` in the order of
-    # their steps, as one block. The steep sea, the image and `sea_surface` "calm", the highest
-    # foil point 0.05 m below calm water, 200 steps on the Warp engine (as `_shallow_marches`).
-    # Measured: two runs of steps above the sea (steps 0 to 40 and 164 to 199), so the order of
-    # the steps is tested.
+@cache
+def _steep_march() -> tuple[hs.Prescribed, hs.Result]:
+    """The case and the result of the march with the two kinds of sea line: the steep sea, the
+    image and `sea_surface` "calm", the highest foil point 0.05 m below calm water, 200 steps on
+    the Warp engine (as `_shallow_marches`). Measured before this change: two runs of steps
+    above the sea (steps 0 to 40 and 164 to 199)."""
     shallow = {FL.height: _top_m(foil=True) - 0.05}
-    result = _sim("warp", "image", "calm").prescribed(_case(steps=200, sea=STEEP, pose=shallow))
+    case = _case(steps=200, sea=STEEP, pose=shallow)
+    return case, _sim("warp", "image", "calm").prescribed(case)
+
+
+@pytest.mark.gpu
+def test_the_two_kinds_of_sea_line_are_in_their_order(gpu):
+    # One result with each kind (`Simulator.prescribed`): the limit lines of the sea with the
+    # prefix "sea: ", then the one line `POINT_ABOVE_SEA`, as one block.
+    _, result = _steep_march()
     assert result.time_s is not None and len(result.time_s) == 200
     limits = ["sea: " + line for line in STEEP.describe().lines]
     above = [line for line in result.health if ABOVE_WORD in line]
-    assert limits and len(above) >= 2                 # each kind; two lines for the order
-    assert _in_order(result.health, [*limits, SEA_HOST_LOADS, *above])
-    firsts = [int(found.group(1)) for line in above
-              if (found := re.match(r"steps? (\d+)", line)) is not None]
-    assert len(firsts) == len(above) and firsts == sorted(set(firsts))
+    assert limits and len(above) == 1                 # each kind
+    assert _in_order(result.health, [*limits, *above])
+
+
+@pytest.mark.gpu
+def test_a_march_gives_one_line_for_the_points_above_the_sea(gpu):
+    # The march of `_steep_march`, which gives several runs of steps above the sea. The runs
+    # are those of the steps with a count above 0 (`step_runs` also gives the runs with a count
+    # of 0: ruling P3 of the controller, the meaning of the brief kept).
+    case, result = _steep_march()
+    sim = _sim("warp", "image", "calm")
+    fit = sim._sea_fit  # pyright: ignore[reportPrivateUsage]
+    assert result.time_s is not None
+    nu = np.tile([6.0, 0.0, 0.0, 0.0, 0.0, 0.0], (len(result.time_s), 1))
+    seas = sea_steps(STEEP, march_frames(case, nu, DT), fit.points, fit.weights, fit.surface)
+    lines = [line for line in result.health if ABOVE_WORD in line]
+    counts = above_counts(seas, fit.points, fit.foil)
+    runs = [run for run in step_runs([count > 0 for count in counts]) if counts[run[0]] > 0]
+    print(f"\nruns of steps above the sea: {runs}; largest count {max(counts)}")
+    assert len(runs) > 1 and len(lines) == 1
+    assert lines[0] == POINT_ABOVE_SEA.format(
+        first=runs[0][0], last=runs[-1][1], runs=len(runs), count=max(counts))
 
 
 @pytest.mark.gpu
@@ -315,7 +328,6 @@ def test_a_march_in_a_sea_with_section_tables_runs_through_the_simulator(gpu):
     viscous = [run.loads.of(part).viscous_wrench_body for part in parts
                if isinstance(part, hs.Foil | hs.Strut)]
     assert viscous and any(np.any(value != 0.0) for value in viscous)
-    assert SEA_HOST_LOADS in run.health
     assert not np.allclose(run.total_wrench_body, calm.total_wrench_body, rtol=1e-3)
 
 
@@ -353,3 +365,49 @@ def test_the_kept_form_holds_the_record():
     calm_arrays, calm_record = result_arrays(_reference_march("no sea"))
     assert "sea" not in calm_record
     assert not [key for key in calm_arrays if key.startswith("sea/")]
+
+
+HELD = (FL.surge, FL.sway, FL.heave, FL.roll_rate, FL.pitch_rate, FL.yaw_rate)
+"""The six body velocities: a held flight keeps them at the trim."""
+
+
+def test_the_pods_of_a_march_in_a_sea_are_the_pods_of_a_flight():
+    # A craft with section tables and a pod on a joint, the reference engine, coarse, the trim
+    # at 0.35 (BUILT with the prototype, probe/real_steps.py: 4.4 s; the pod force in SEA
+    # differs from calm water by 1.7e-3 N in x and 3.5e-2 N in z at the first step). A held
+    # flight of K = 4 steps and the march with the same velocities, angles, pose and sea (the
+    # pod drag does not read the flow state). The march has the pose of the state of the trim
+    # (`make_state`: roll 0, the pitch of the trim, the height of the trim) and heading 0, so
+    # the two see the same frames (`test_sea_flight.py`).
+    steps = 4
+    craft = pod_on_joint()
+    solve = dataclasses.replace(coarse_boat_solve("image"),
+                                tables=hs.read_section_tables(TABLES / "boat"),
+                                transition="tripped")
+    boat = boat_craft(craft, "reference", solve)
+    sim = boat.sim
+    trim = sim.trim_problem(motion=hs.STRAIGHT).solve({**boat.pins, FL.height: 0.35})
+    pod = craft.part("pod", hs.Pod)
+    state = sim.state(trim, held=HELD)
+    command = sim.command(trim)
+    outs = [sim.advance(state, command, sea=SEA) for _ in range(steps)]
+    assert all(out.stepped for out in outs)
+    motion = {q: float(v) for q, v in zip(HELD, trim.nu, strict=True)}
+    pose = {FL.height: 0.35, FL.pitch: float(trim[FL.pitch]), FL.roll: 0.0}
+    duration = (steps - 1) * sim.solve.dt_s
+    angles = dict(trim.angles)
+    result = sim.prescribed(hs.Prescribed(motion, duration_s=duration, angles=angles, sea=SEA,
+                                          heading_deg=0.0, pose=pose))
+    calm_result = sim.prescribed(hs.Prescribed(motion, duration_s=duration, angles=angles,
+                                               pose=pose))
+    assert result.time_s is not None and len(result.time_s) == steps
+    flight = np.array([out.loads.of(pod).wrench_body for out in outs])
+    march = np.asarray(result.loads.of(pod).wrench_body)
+    print(f"\npod wrench, largest flight - march: {np.abs(flight - march).max():.3e}; "
+          f"sea - calm at step 0: "
+          f"{march[0] - np.asarray(calm_result.loads.of(pod).wrench_body)[0]}")
+    for k, out in enumerate(outs):
+        assert np.allclose(out.loads.of(pod).wrench_body,
+                           result.loads.of(pod).wrench_body[k], rtol=0.0, atol=1e-12)
+    assert np.abs(result.loads.of(pod).wrench_body[0]
+                  - calm_result.loads.of(pod).wrench_body[0]).max() > 1e-6

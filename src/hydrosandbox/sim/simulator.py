@@ -208,14 +208,6 @@ POSE_NO_EFFECT = "height and attitude have no effect with free_surface='none'"
 case with a sea does not get it: its start height sets the depth of the water velocity of the
 sea."""
 
-SEA_HOST_LOADS = (
-    "sea: the strut drag at the waterline, the pods, the junctions and the propellers are those "
-    "of calm water (these loads do not read the sea)"
-)
-"""The health line of each result of a case with a sea (plan B of stage 6, task 6): the
-viscous loads of the host (`Simulator._viscous_loads`) read no sea; they are those of the same
-case with no sea."""
-
 VERTICAL_BAND = 1e-9
 """The largest vertical velocity in the earth frame `|w_e|` of a public captive case with a free
 surface, as a fraction of its speed `U` (decision D3, plan ruling P6). It is a round-off band of
@@ -1467,13 +1459,13 @@ class Simulator:
         plane of `Solve.sea_surface` at the fit points of the build give the sea of each step
         (`sea_step.sea_steps`), which the engine adds to the onset. With a free surface the
         engine poses are the planes of the sea steps; with `"none"` the engine gets no pose and
-        the case gets no `POSE_NO_EFFECT`. The viscous loads of the host read no sea: they are
-        those of the same case with no sea (with a free surface at the calm poses of
-        `march_poses`). The result has the record of the sea (`Result.sea`: `sea_record` of the
-        steps that the march made) and, after the lines of the march, each line of
-        `case.sea.describe().lines` one time with the prefix `"sea: "`, the line
-        `SEA_HOST_LOADS` and, with a free surface only, the lines `POINT_ABOVE_SEA`
-        (`points_above_sea`; with `"none"` no such line, sea design 6.3). An engine with a
+        the case gets no `POSE_NO_EFFECT`. The viscous loads of the host read the sea of each
+        step as in a free flight (plan C of stage 6, ruling C2: one pose and one sea give one
+        load; `_viscous_loads`). The result has the record of the sea (`Result.sea`:
+        `sea_record` of the steps that the march made) and, after the lines of the march, each
+        line of `case.sea.describe().lines` one time with the prefix `"sea: "` and, with a free
+        surface only, the one line `POINT_ABOVE_SEA` (`points_above_sea`; with `"none"` no such
+        line, sea design 6.3). An engine with a
         `SEA_ROW_LIMIT` (the Warp engine, `engines.WarpEngine`) takes at most that count of
         components of a sea: a sea with more is refused (`InvalidDefinition`, field `sea`; the
         text names `Solve.engine`) before a step."""
@@ -1509,19 +1501,19 @@ class Simulator:
             shift = np.concatenate(
                 (np.zeros((1, 3)), np.cumsum(0.5 * dt_s * (nu[1:, :3] + nu[:-1, :3]), axis=0))
             )
-        poses = None if start is None else march_poses(case, nu, dt_s)
         seas: tuple[SeaStep, ...] = ()
         if case.sea is not None:
-            # A sea is refused with a gust (`Prescribed`): no gust and no shift here.
+            # A sea is refused with a gust (`Prescribed`): no gust and no shift here. Ruling
+            # C2: the planes of the sea steps are the poses of the engine and of the host loads.
             fit = self._sea_fit
             seas = sea_steps(case.sea, march_frames(case, nu, dt_s), fit.points, fit.weights,
                              fit.surface)
-            planes = None if poses is None else tuple(step.plane for step in seas)
-            run = self._engine.prescribed(nu, angles, None, None, poses=planes, seas=seas)
-        elif poses is None:
-            run = self._engine.prescribed(nu, angles, case.gust, shift)
+            poses = None if start is None else tuple(step.plane for step in seas)
+            run = self._engine.prescribed(nu, angles, None, None, poses=poses, seas=seas)
         else:
-            run = self._engine.prescribed(nu, angles, case.gust, shift, poses=poses)
+            poses = None if start is None else march_poses(case, nu, dt_s)
+            run = (self._engine.prescribed(nu, angles, case.gust, shift) if poses is None
+                   else self._engine.prescribed(nu, angles, case.gust, shift, poses=poses))
         # The steps that the march made: a march that stops on a fault has fewer.
         done = len(run.time_s) if run.time_s is not None else steps
         sea_lines: tuple[str, ...] = ()
@@ -1533,13 +1525,13 @@ class Simulator:
             above = (() if self._solve.free_surface == "none"
                      else points_above_sea(seas[:done], self._sea_fit.points,
                                            self._sea_fit.foil))
-            sea_lines = (tuple("sea: " + line for line in case.sea.describe().lines)
-                         + (SEA_HOST_LOADS,) + above)
+            sea_lines = tuple("sea: " + line for line in case.sea.describe().lines) + above
             record = sea_record(seas[:done])
         lines = (march_lines(self._chord_check.steps(nu[:done], angles[:done])) + pose_lines
                  + self._march_lines + sea_lines)
         viscous = self._viscous_loads(run, nu[:done], angles[:done],
-                                      None if poses is None else poses[:done])
+                                      None if poses is None else poses[:done],
+                                      seas[:done] if case.sea is not None else None)
         result = self._result(
             case, run, lines + (viscous.lines if viscous else ()), viscous, angles[:done],
             sea=record,
@@ -1554,6 +1546,7 @@ class Simulator:
         self, run: EngineRun, nu: NDArray[np.float64],
         angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]],
         poses: Sequence[Pose] | None = None,
+        seas: Sequence[SeaStep] | None = None,
     ) -> _ViscousLoads | None:
         """The viscous loads of a run (design 19.36), None with no section tables: the section
         drag of each part with the junction drag of the part, the section drag of each strip,
@@ -1563,7 +1556,10 @@ class Simulator:
         `free_surface` `"none"`. With poses the section drag of each strut gets its drag at the
         waterline (`strut_loads`, free-surface design 5.6), and its health lines come after
         the lines of the section tables: the first line of each strut, with the count of the
-        steps that have a line in a run in time."""
+        steps that have a line in a run in time. `seas`: the sea step of each step of a march
+        in a sea, or None. With seas the junction, pod and strut loads of step k get
+        `sea=seas[k]` (plan C of stage 6, ruling C2: the loads of a free flight in the same sea),
+        and `poses` are then the planes of the sea steps (ruling C1)."""
         viscous = self._solve
         items, check = self._appendages, self._drag_check
         if viscous.tables is None or items is None or check is None:
@@ -1597,14 +1593,16 @@ class Simulator:
         strut_lines: dict[str, tuple[str, int]] = {}
         for k in range(count):
             joints = {signal: float(steps[k].get(signal, 0.0)) for signal in lay.joint_signals}
+            sea = None if seas is None else seas[k]
             loads = appendage_loads(
-                items, lay.frames, velocity[k], joints, viscous, self._solve.density_kgm3
+                items, lay.frames, velocity[k], joints, viscous, self._solve.density_kgm3,
+                sea=sea,
             )
             for row, junction in enumerate(items.junctions):
                 wrench[k, junction.part_index] += loads.junction_wrench[row]
             if poses is not None:
                 struts = strut_loads(self._waterlines, lay.frames, velocity[k], joints,
-                                     self._solve.density_kgm3, poses[k])
+                                     self._solve.density_kgm3, poses[k], sea=sea)
                 for row, waterline in enumerate(self._waterlines):
                     wrench[k, waterline.part_index] += struts.wrench[row]
                 for line in struts.lines:

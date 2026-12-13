@@ -14,7 +14,6 @@ import math
 
 import pytest
 
-from hydrosandbox.sim.simulator import SEA_HOST_LOADS
 from hydrosandbox.solver import wave_table
 from scripts.validate_sea import (
     DATA_FILE,
@@ -136,18 +135,3 @@ def test_the_record_names_the_wave_table_of_p2_and_none_for_p3():
         "commit the record and the page")
     assert table["key_read_at"] == "march"
     assert record["p3"]["wave_table"] is None
-
-
-def test_the_record_has_the_health_texts_of_today():
-    # No old text of the line of the host loads (its text up to the bracket, then another end)
-    # is in the record or the page; each run of P2 and P3 has `SEA_HOST_LOADS`.
-    stem = SEA_HOST_LOADS.partition("(")[0]
-    text = RECORD.read_text() + PAGE.read_text()
-    again = ("the text of SEA_HOST_LOADS changed: run `pixi run python scripts/validate_sea.py "
-             "--parts p2 p3` again (P3 is about 700 s) and commit the record and the page")
-    assert text.count(stem) == text.count(SEA_HOST_LOADS) > 0, again
-    record = _record()
-    runs = [*(run for row in record["p2"]["points"] for run in row["runs"].values()),
-            *record["p3"]["runs"].values()]
-    for run in runs:
-        assert SEA_HOST_LOADS in run["health"], again

@@ -49,7 +49,7 @@ from numpy.typing import NDArray
 import hydrosandbox as hs
 from hydrosandbox.sea.frame import velocity_body
 from hydrosandbox.sea.spectrum import G_MS2
-from hydrosandbox.sim.simulator import POSE_NO_EFFECT, SEA_HOST_LOADS, march_frames
+from hydrosandbox.sim.simulator import POSE_NO_EFFECT, march_frames
 from hydrosandbox.validation.analytic import theodorsen_lift
 from hydrosandbox.validation.measure import harmonic
 from hydrosandbox.validation.wings import rectangular
@@ -137,7 +137,7 @@ def _sea_lift(k_e: float, engine: str) -> complex:
     case = hs.Prescribed({hs.flight.surge: speed}, duration_s=_three_periods(k_e), sea=sea,
                          heading_deg=0.0, pose={hs.flight.height: -DEPTH_M})
     time_s, result = _run(k_e, engine, case)
-    assert SEA_HOST_LOADS in result.health and POSE_NO_EFFECT not in result.health
+    assert POSE_NO_EFFECT not in result.health
     # The water velocity of the sea at the midchord at the frame of each step, with the depth
     # below the calm plane (`calm_plane`: the NED z of the point; the plate is at body z = 0
     # and does not turn).

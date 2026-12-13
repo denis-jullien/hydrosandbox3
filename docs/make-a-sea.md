@@ -267,20 +267,19 @@ The health of a result with a sea has these lines:
 
 - Each line of the report of the sea (`sea.describe()`), with the prefix "sea: ". It comes one
   time, not at each step (design 5.5).
-- One line that says that the strut drag at the waterline, the pods, the junctions and the
-  propellers are those of calm water (see section 9).
-- With a free surface (`"image"` or `"wave"`) only: one line for each run of steps where fit
-  points are above the local sea height and below the plane. The plane keeps these points in
-  the water. In head seas, ventilation "occurs when the wave amplitude equals or exceeds the
-  foil submergence" (`walree1999` section 4.3; design 5.5). The model has no ventilation
-  (stage 8), so after this line the loads are outside the model. The line counts the fit points
-  only (designer: the cost of the check on the host), and only the fit points of the lifting
-  parts that are not struts (designer: a strut that cuts the surface always has a strip near the
-  waterline between the sea and the plane; the source speaks of the foil submergence). This is
-  the one line that reads the local sea height. It reads it at the fit
-  points only, and only for a point below the plane. With `free_surface="none"` the line is
-  not made (design 6.3: no health line of the surface), so with `"none"` no line says that a
-  foil is above the sea.
+- With a free surface (`"image"` or `"wave"`) only: one line for the steps where fit points are
+  above the local sea height and below the plane. The line gives the first step of the first
+  run of these steps, the last step of the last run, the count of runs and the largest count of
+  fit points of one step. The plane keeps these points in the water. In head seas, ventilation
+  "occurs when the wave amplitude equals or exceeds the foil submergence" (`walree1999` section
+  4.3; design 5.5). The model has no ventilation (stage 8), so after this line the loads are
+  outside the model. The line counts the fit points only (designer: the cost of the check on
+  the host), and only the fit points of the lifting parts that are not struts (designer: a
+  strut that cuts the surface always has a strip near the waterline between the sea and the
+  plane; the source speaks of the foil submergence). This is the one line that reads the local
+  sea height. It reads it at the fit points only, and only for a point below the plane. With
+  `free_surface="none"` the line is not made (design 6.3: no health line of the surface), so
+  with `"none"` no line says that a foil is above the sea.
 
 The other lines of the free surface do not read the local sea height:
 
@@ -290,7 +289,8 @@ The other lines of the free surface do not read the local sea height:
   "no line" means "below the calm plane", not "in the water". With `"none"` there is no cut,
   and these lines are not made.
 - The lines of the strut drag at the waterline (`strut <name>: ...`, with a free surface and
-  section tables) are lines of the host. They read the pose against calm water, not the sea.
+  section tables) are lines of the host. They read the plane of the step and the water velocity
+  of the sea at the waterline, not the local sea height.
 - The line of the free wake nodes says "the calm-water plane". In a sea it means the plane of
   the step.
 
@@ -323,10 +323,11 @@ The checks of a march in a sea are on the page `docs/validation/sea.md` (P1 to P
   (75 for a swell from far away). The sources have no measured spreading of the Mediterranean.
 - The two engines read a sea in a prescribed march only. `sim.advance` takes no sea: a
   free flight in a sea is the next step of the work.
-- In a march in a sea, the loads of the host (the strut drag at the waterline, the pods, the
-  junctions and the propellers) are those of calm water. A health line says so. Section 14
-  (results of plan B) of the design `docs/superpowers/specs/2026-12-11-sea-design.md` gives the
-  limits of this step of the work.
+- In a march in a sea, the loads of the host (the strut drag at the waterline, the pods and
+  the junctions) read the sea: the onset at their points has the water velocity of the sea, and
+  the strut drag at the waterline is at the plane of the step. They are the loads of a free
+  flight in the same sea. Section 14 (results of plan B) of the design
+  `docs/superpowers/specs/2026-12-11-sea-design.md` gives the limits of this step of the work.
 - The Warp engine takes at most 1024 components of a sea (designer: the default sea of three
   systems has 675 components). The simulator refuses a larger sea before the first step. The
   reference engine has no limit.
