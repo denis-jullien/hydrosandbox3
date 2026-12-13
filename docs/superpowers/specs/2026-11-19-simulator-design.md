@@ -8911,6 +8911,11 @@ re-review: 4 of 4 addressed, no new problem.
 - The subject of commit 5284168 says "7 new tests"; its new file has 5 functions and 11 items
   (no amend, by rule; the subject of 73aac54 says it).
 - The time of a sea step was not measured again (S1 of the sea design is of 242a4cf).
+- `scripts/validate_stage2a.py`: its two changed calls of the seam and its added assertion were
+  read by two reviewers and compiled, not run (the script is a long validation run).
+- Each changed test of a slow tier ran: the five `reference_slow` tests of the changed files
+  are in the 17 tests of `test-reference` (collected with the marks of the tier); no changed file
+  has a test with the mark `tables`.
 - The docstring of `tests/sim/test_engine_split.py` says that a reference step of the boat costs
   about 0.5 s; the new tests suggest about 0.03 s (estimate). Not changed.
 
