@@ -427,7 +427,8 @@ stage 5 on both engines:
   `walree1999` §4.5 keeps the free surface at the calm plane in its base method, and gives the
   local wave surface only as an engineering approach (high following seas, a slope below 1 %,
   the forces only); `martin1967` eq. 19 and 52 read the depth below the instantaneous surface,
-  which is the Wheeler stretching of `dnv2010` 3.3.3.1 in deep water. Limits (sea design 5.3):
+  which is the Wheeler stretching of `dnv2010` 3.3.3.1 in deep water (one line of algebra by
+  the designer). Limits (sea design 5.3):
   the plane has the mean slope over the craft, not the local slope at each foil; its slopes are
   far above 1 %; no source gives the free-surface condition on a plane that moves with the sea at
   a high encounter frequency; no measured case has a sea amplitude near the submergence. The

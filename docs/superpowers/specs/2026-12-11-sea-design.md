@@ -976,7 +976,7 @@ B1 to B15, at the end of the plan.
    makes the blocks again (`2026-12-12-preconditioner-on-device-design.md`). Gate case, measured
    on the basis `engine.step`: 10 of 1000 steps run again (31 before), median 2.98 ms, worst step
    7.39 ms, largest lag 2.39 ms; band D1 passes on that basis. The verdict of record is check S2
-   of plan C (closed by plan C, section 15).
+   of plan C (closed by plan C, section 15: the check is S1).
 2. The step time with 675 components against the gate of 4 ms (ESTIMATE 3.93 to 3.96 ms with the
    host fit in series) (measured by plan C, section 15).
 3. The phase reference of P1: mid-chord (built, -0.9 degrees) or the 3/4 chord (0.011 degrees; no
@@ -1001,7 +1001,8 @@ B1 to B15, at the end of the plan.
   limit. The way (keep the preconditioner longer, make it again off the step, or another) is
   open: it is measured first (a study before plan C).
 - Point 2 (the gate case S1): the sea of 450 components (a wind sea and one swell with the
-  default counts). The sea of 675 components is reported, not gated (closed by plan C, section 15).
+  default counts). The sea of 675 components is reported, not gated. (The gate case: closed by plan C, section
+  15; the 675 case is measured there, its lag is not met.)
 - Point 5 (the health list of a long march): `POINT_ABOVE_SEA` gives ONE line for a march (the
   count of the runs of steps, the largest count of points, the first and the last step), not
   one line for each run. Built in plan C (closed by plan C, section 15).
@@ -1010,7 +1011,8 @@ B1 to B15, at the end of the plan.
 ## 15. Results of plan C (a free flight in a sea), 2026-12-13
 
 Built on the branch `sea-flight` (from `main` 5153101), by the plan
-`docs/superpowers/plans/2026-12-13-sea-flight.md`: 7 tasks, each with a review. Denis approved
+`docs/superpowers/plans/2026-12-13-sea-flight.md`: 7 tasks; tasks 1 to 6 each had a review
+(the review of task 7 comes after this text). Denis approved
 the plan and its 7 decisions as recommended on 2026-12-13 ("ok do c as recommended"). **NOT
 merged**: nothing merges to `main` without the word of Denis. The whole-branch review and the
 whole test tiers come after this text, so their result is not in it.
@@ -1163,7 +1165,8 @@ ledger is in brackets; each can be changed by Denis).
 - The bands of task 1 are estimates (measured margins above).
 - No test of `Outputs.sea` after a fault of the flow step or of the body update (R47). The Warp
   twin of a flight and a march covers `"none"` only.
-- 35 minor findings of the reviews are deferred; the ledger lists them, for the whole-branch
+- 32 minor findings of the reviews are deferred (35 in the ledger; task 7 did the 3 that were
+  given to it: two texts of the guide and section 14 point 1); the ledger lists them, for the whole-branch
   review.
 
 **Open, for Denis.**

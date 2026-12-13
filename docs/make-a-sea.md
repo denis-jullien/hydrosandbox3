@@ -404,7 +404,7 @@ flight in a sea, is the test `tests/validation/test_sea_flight_engines.py`.
   systems has 675 components). The simulator refuses a larger sea before it makes a step. The
   reference engine has no limit.
 - Each build of the Warp engine captures the graph of a step with a sea, so the first step with
-  a sea has no pause. MEASURED on one machine (RTX 5060 Ti, MiniPOC, the kernel cache of Warp
+  a sea makes no capture. The time of that first step was not measured after this change. MEASURED on one machine (RTX 5060 Ti, MiniPOC, the kernel cache of Warp
   full, median of 5 builds): the build takes 4 to 5 ms more. The cost with an empty kernel
   cache was not measured at the build.
 - A step in a sea takes longer than a step in calm water, and a step near the surface can run
