@@ -273,6 +273,9 @@ Measured in the tests of `tests/solver/device/test_cut_twin.py` and `test_wave_t
   and 3.41e-5. Worst residual: crossing 3.4e-6 on both; up and down 6.0e-6 (`main`) and 5.7e-6
   (build). Step 10 runs again on both trees and its loads differ too: `main` casts the fp64 host
   `group_inverse` to fp32, the build makes the fp32 device blocks.
+- Against `main`, in the crossing march only the steps 10 to 13 have a changed bit; in the march
+  up and down only the steps 10 to 13 and 26 to 39 (measured, task 2 report, step 4a). So each
+  step before the first trigger (0 to 9) keeps each bit against `main`, with the cut (measured).
 
 ### 8.3 The sea record (task 4)
 
@@ -368,43 +371,30 @@ T3 are the choices of the tasks (reports).
 
 ### 8.6 Not done, with the reason
 
+A second fix wave (the word of Denis, 2026-12-13: "fix and merge") fixed eight of the parked
+minor findings; the list below is what stays.
+
 - The pointer of Q10 in `surface.py`: the reference store would go cold. Do it with the next
   change that makes the store cold.
 - The Minor findings that the final review put under "can wait" (one line each; the fix wave did
   the findings "before the merge"):
   - task 1: `precond.py` fails `ruff format --check`; not a project rule (`step.py` fails it too),
     no action;
-  - task 1: no test of the `out` length check and of a wrong `preconditioner` shape;
   - task 1: `make_block_inverse` with 0 groups or 0 rings fails; no present craft reaches it;
   - task 1: the pivot search runs on one thread; its time is in the steps of 8.1, a faster kernel
     is open point 3;
   - task 1: no dtype check of `matrix` and `dry`;
   - task 2: the test durations were measured with the store off (an upper bound); the whole pass
     shows them (`--durations`);
-  - task 2: the `except` of `start` has no test (8.7); the rule is one line, the same as in
-    `finish`;
   - task 3 (a): the page does not state the definition of its count against the 67 of section 4;
     8.1 and open point 5 state it;
   - task 3 (c): constants typed in the page text (`RESIDUAL_BAND` 1e-5, 5 ms, 120 mm, 0.15 m);
   - task 3 (d): the helper `lines()` of the script adds nothing;
   - task 3 (e): `del engine, ns, flow` in the script is not needed;
-  - task 3 (i): no assertion of 450 and 675 components in the script;
   - task 4 (1): the words "Closed by design 19.43" in the sea design: 19.43 names S2 as the
     verdict of record;
   - task 4 (5): the last sentence of 8.4 can be clearer (the final review checked it by a `diff`);
   - task 4 (6): long sentences in this section;
-  - M5: weak assertions: in `test_wave_twin.py` the last three assertions compare two names of
-    one object; in `test_cut_twin.py` the image test no longer compares `engine.state_values` of
-    the two states;
-  - M8: 19.43 says "One kernel (`solver/device/precond.py`)": the kernel is in
-    `_precond_kernels.py`, `precond.py` has the launch;
-  - M9: 8.2 does not state a measured fact of the task 2 report: against `main`, only steps 10
-    to 13 of the crossing march and steps 10 to 13 and 26 to 39 of the march up and down have a
-    changed bit.
-- Minor finding of the re-review of the fix wave, parked: the new held-pose test keeps a `print`
-  of the residual (`tests/solver/device/test_cut_twin.py`, lines 806 to 807). A code change after
-  the last review would skip the review; pytest captures the output. Take it out with the next
-  change of that file.
 - `2026-12-10-kernel-joining-design.md` (lines 81 to 83 and 148) names the rebuild rule of D-a
   and its steps as a check of that build: a record of the past, not changed.
 - Not in this design (section 4): 6 iterations, the trigger "each step", a faster kernel.
@@ -414,7 +404,6 @@ T3 are the choices of the tasks (reports).
 - The fp64 and fp32 dry flags at the edge with a sea (Q7): the sea step of the first-step test has
   each ring about 0.3 m under the plane. Only the calm crossing march tests a first step at the
   edge.
-- The new `except` of `start` (task 2 fix round 1).
 - `pixi run test-reference` (the device runs against a live reference): it runs one time with the
   whole pass (Q6).
 - The cases of section 6: the POC, the kitefoil with section tables and the wave part, a free

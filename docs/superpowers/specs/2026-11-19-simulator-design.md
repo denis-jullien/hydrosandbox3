@@ -8519,7 +8519,8 @@ sea design, section 14. The detail is in section 8 of the design. The branch mer
 word.
 
 **The rule** (design section 3). Only with the cut; with `free_surface="none"` each bit stays. One
-kernel (`solver/device/precond.py`) makes the own block of a rigid group again from the matrix of
+kernel (`invert_blocks` in `solver/device/_precond_kernels.py`; the launch is in
+`solver/device/precond.py`) makes the own block of a rigid group again from the matrix of
 the step (Gauss-Jordan with a row pivot, fp32; a block that it cannot invert becomes the
 identity). Trigger 1: the dry set of the group changed since its block was made (in the graph,
 no health line). Trigger 2: the solve missed `RESIDUAL_BAND`; the step runs again one time with
