@@ -1,6 +1,6 @@
 {
  "f1": {
-  "build_and_trim_s": 3.10698809999,
+  "build_and_trim_s": 3.54121705005,
   "dt_s": 0.005,
   "duration_s": 20.0,
   "from_s": 2.0,
@@ -196,14 +196,14 @@
      164.648245123,
      13.9530820292
     ],
-    "step_time_s": 0.00290469118894,
+    "step_time_s": 0.00287844987429,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 173,
      "lines": 121,
      "steps": 1645
     },
-    "wall_s": 15.8664947699
+    "wall_s": 15.687587068
    },
    {
     "above_sea": {
@@ -376,14 +376,14 @@
      159.771527979,
      16.5377798589
     ],
-    "step_time_s": 0.00290819919046,
+    "step_time_s": 0.00288619440689,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 118,
      "lines": 106,
      "steps": 1534
     },
-    "wall_s": 15.8345511799
+    "wall_s": 15.6769764071
    },
    {
     "above_sea": {
@@ -522,14 +522,14 @@
      196.685604563,
      21.7637585976
     ],
-    "step_time_s": 0.00289161669907,
+    "step_time_s": 0.00286936784329,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 52,
      "lines": 96,
      "steps": 1563
     },
-    "wall_s": 15.735418687
+    "wall_s": 15.6091787621
    },
    {
     "above_sea": {
@@ -627,14 +627,14 @@
      175.484758915,
      12.5967925795
     ],
-    "step_time_s": 0.00289683001324,
+    "step_time_s": 0.00287825946261,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 38,
      "lines": 61,
      "steps": 1211
     },
-    "wall_s": 15.8630833611
+    "wall_s": 15.633272102
    }
   ],
   "sea": {
@@ -660,23 +660,19 @@
    "moment_z is 0.261902, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
   ],
   "version": {
-   "changed": [
-    "scripts/measure_sea_step.py",
-    "scripts/validate_sea.py",
-    "tests/validation/test_sea_record.py"
-   ],
-   "commit": "1282b04",
-   "date": "2026-12-13 12:42",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12248 MiB",
+   "changed": [],
+   "commit": "242a4cf",
+   "date": "2026-12-13 13:10",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12247 MiB",
    "load_average": [
-    1.7177734375,
-    0.84375,
-    0.7529296875
+    0.146484375,
+    0.4443359375,
+    0.927734375
    ],
    "new": [],
    "warp": "1.19.0"
   },
-  "wall_s": 66.412701119,
+  "wall_s": 66.152848063,
   "wave_table": {
    "file": "wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz",
    "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610",

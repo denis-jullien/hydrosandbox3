@@ -201,11 +201,27 @@ from 0 degrees, seed 1, 225 components (digest `4433f717c023ac72`). The heading 
 x axis: 0 degrees is a head sea, 180 a following sea. F1 is not a flight: the MiniPOC has no
 controller before stage 7.
 
+The health lines of the calm trim (the record field `trim_health`; the trim is made in calm water,
+before the marches):
+
+- `viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables`
+- `viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable`
+- `viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value`
+- `viscous: part 'front_strut_port', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable`
+- `viscous: part 'front_strut_stbd', section 'StrutSec' (eb5eb909e850eaae): the confidence of the tripped setting is 0.185 at flap 0.0 deg, Re 4.95e+05, below 0.5; the section drag there is not reliable`
+- `viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value`
+- `viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable`
+- `viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value`
+- `viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable`
+- `force_y is 0.297791, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it`
+- `moment_x is 0.187469, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it`
+- `moment_z is 0.261902, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it`
+
 F1 passes when no march has a fault (it ended before its last step). Verdict: **PASS**. S2 is the
 columns `ran again` and `wake on plane`: reported, no band.
 
-Run: commit 1282b04, 2026-12-13 12:42, GPU NVIDIA GeForce RTX 5060 Ti, 12248 MiB, Warp 1.19.0, 66 s
-(the build and the trim 3 s).
+Run: commit 242a4cf, 2026-12-13 13:10, GPU NVIDIA GeForce RTX 5060 Ti, 12247 MiB, Warp 1.19.0, 66 s
+(the build and the trim 4 s).
 
 Wave table of the `"wave"` runs:
 `wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz`, key
@@ -221,10 +237,10 @@ flow step.
 
 | heading (deg) | steps | fault | ran again | wake on plane | above sea | residual | lines | plane miss (m) | step (ms) |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | 4001 | no | 10 / 10 | 121 / 1645 / 173 | 4 / 8 | 0 | 156 | 0.0409 | 2.90 |
-| 45 | 4001 | no | 16 / 16 | 106 / 1534 / 118 | 3 / 9 | 0 | 140 | 0.0506 | 2.91 |
-| 90 | 4001 | no | 3 / 3 | 96 / 1563 / 52 | 1 / 3 | 0 | 106 | 0.0506 | 2.89 |
-| 180 | 4001 | no | 1 / 1 | 61 / 1211 / 38 | 0 / 0 | 0 | 65 | 0.0484 | 2.90 |
+| 0 | 4001 | no | 10 / 10 | 121 / 1645 / 173 | 4 / 8 | 0 | 156 | 0.0409 | 2.88 |
+| 45 | 4001 | no | 16 / 16 | 106 / 1534 / 118 | 3 / 9 | 0 | 140 | 0.0506 | 2.89 |
+| 90 | 4001 | no | 3 / 3 | 96 / 1563 / 52 | 1 / 3 | 0 | 106 | 0.0506 | 2.87 |
+| 180 | 4001 | no | 1 / 1 | 61 / 1211 / 38 | 0 / 0 | 0 | 65 | 0.0484 | 2.88 |
 
 The total wrench of the body for `time_s >= 2` s (designer: the first 2 s hold the start state of
 the march). The rms is that of the value minus its mean. The total of a prescribed march is the flow
