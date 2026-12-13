@@ -127,7 +127,7 @@ a record.
   after each change of `sim/` or `solver/`:
   `pixi run pytest tests/sim/test_advance.py tests/sim/test_engine_split.py
   tests/sim/test_free_surface_cases.py tests/sim/test_appendages.py tests/sim/test_propulsion.py
-  tests/sim/test_sea_march.py -q` and
+  tests/sim/test_sea_march.py -q` (104 tests, 35 s on a cold store, MEASURED with the prototype) and
   `pixi run pytest tests/baseline/test_typed_crafts.py -q -k warp_flight` (6 tests, 40 s). After
   a change of `solver/device/`: also
   `pixi run pytest tests/solver/device/test_image_twin.py -q -k none_graph` (3 s). If a guard
@@ -143,8 +143,9 @@ a record.
 - Tests: the focused tests of the task plus the guards. Do NOT run `pixi run test`,
   `pixi run test-all`, `pixi run test-reference` or the whole `tests/` folder: the controller
   runs each whole tier one time at the end. Never use `-p no:cacheprovider` (it turns the
-  reference store off). This plan changes `src/hydrosandbox/sim/`, so the stored reference
-  results are computed again one time: a first run of a reference test is slow.
+  reference store off). Each edit of `src/hydrosandbox/` makes the stored reference results and
+  the kept trims cold again (the code is in their keys): the guard set then computes 3 reference
+  results (in its 35 s); a `reference_slow` test computes its whole march again.
 - No new test above 10 s in the default tier. A longer one gets the mark `validation_slow` (and
   `reference_slow` when it marches the reference engine for minutes).
 - GPU: one GPU job at a time; read `nvidia-smi` first and leave 1 GB. A heavy job runs under
@@ -290,7 +291,9 @@ def test_the_long_sea_has_a_water_velocity_on_each_body_axis():
     `POINT_ABOVE_SEA_STEP = "{count} fit points are above the local sea height and below the
     plane of the free surface: the plane keeps them in the water (ventilation is not modelled,
     stage 8)"`. `POINT_ABOVE_SEA` keeps its text in this task and shares the tail.
-    `simulator.py` and `advance.py` import from `sea_report`.
+    `simulator.py` and `advance.py` import from `sea_report`. Other users (read by grep): only
+    `tests/sim/test_sea_march.py:25` (`foil_fit_points`) and two docstrings of
+    `solver/reference/march.py:256, 269` that name `simulator.points_above_sea`; no script.
   - `Simulator._check_sea_rows(self, owner: str, sea: Sea, site) -> None`: the refusal that is
     inline in `prescribed` today, with the same text and data; `prescribed` and `advance` call it.
   - `Simulator.advance(self, state, command, *, outside=None, sea: Sea | None = None) -> Outputs`
@@ -324,9 +327,12 @@ the statements of today run.
   `HIGH_M = 0.35` (5 s), and `unbounded` = the same with `"none"`. Its spy `_Poses` is the model
   of the spy; here `start` also takes `sea=None` and `spy.calls` keeps `(pose, sea)`. The seas:
   `SEA` of `tests/sim/test_sea_march.py` and
-  `SHORT = hs.Sea.regular(height_m=0.4, period_s=1.0, from_deg=45.0)`. `K = 6` steps, the six
-  velocities held at the trim. In the case of the march the pose has the height of the state:
-  0.35 with `"image"`, and 0.0 with `"none"` (a state with `"none"` starts at the origin).
+  `SHORT = hs.Sea.regular(height_m=0.4, period_s=0.7, from_deg=135.0)` (a short, steep sea for
+  the plumbing of the line only; no band is checked on its values). `K = 6` steps, the six
+  velocities held at the trim. The step of the coarse solve is `dt_s` 0.015 s: read it from the
+  solve, do not use `DT` of the march tests. In the case of the march the pose has the height of
+  the state: 0.35 with `"image"`, and 0.0 with `"none"` (a state with `"none"` starts at the
+  origin).
 
 ```python
 @pytest.mark.parametrize("surface", ["none", "image"])
@@ -361,13 +367,17 @@ def test_the_terms_of_a_flight_get_the_plane_and_the_sea_of_the_step(monkeypatch
     # the terms run only on a craft that has them: the propelled boat with tables and a free
     # surface on the Warp engine,
     # boat_craft(propelled_boat(), "warp", boat_solve("tripped", free_surface="image")),
-    # trim with hs.flight.height pinned at 0.35; a spy on `advance.terms_of`; one step in SEA
+    # trim with hs.flight.height pinned at 0.35; a spy on `advance.terms_of`; one step in SEA.
+    # BUILT with the prototype (probe/real_steps.py): build and trim 1.4 s, the state has terms.
     assert terms.pose is engine.sea.plane and terms.sea is engine.sea
 
 
 def test_a_step_names_the_fit_points_above_the_sea():
-    # `image`, the sea SHORT; `counts` = above_counts of the sea steps of the spy
-    assert counts == [0, 0, 2, 1, 1, 0]        # MEASURED on the host (probe/above_scan.py)
+    # `image`, the sea SHORT; `counts` = above_counts of the sea steps of the spy.
+    # MEASURED with the prototype through `sim.advance` (probe/real_steps.py): each of the six
+    # steps is made, and the counts are [0, 1, 1, 1, 0, 2].
+    assert max(counts) > 0 and min(counts) == 0
+    assert all(out.stepped for out in outs)
     for out, count in zip(outs, counts, strict=True):
         lines = [line for line in out.health if ABOVE_WORD in line]
         assert len(lines) == (1 if count else 0)
@@ -379,7 +389,7 @@ def test_a_step_names_the_fit_points_above_the_sea():
 
 ```python
 def test_advance_refuses_what_is_not_a_sea():
-    with pytest.raises(InvalidDefinition, match="sea"):
+    with pytest.raises(InvalidDefinition, match="sea is str, give Sea"):   # `_checks.check_type`
         sim.advance(state, command, sea="head sea")
 
 
@@ -394,7 +404,6 @@ def test_a_state_with_a_fault_makes_no_sea_step():                # Review Focus
     # a state with a fault (the way of the present fault test of test_advance.py)
     out = sim.advance(state, command, sea=SEA)
     assert out.stepped is False and out.sea is None and spy.calls == []
-    # `check_type` gives `InvalidDefinition` ("sea is str, give Sea"): read in `_checks.py`.
 
 
 def test_an_error_of_the_host_in_a_sea_step_ends_the_pending_step(monkeypatch):   # Focus 2
@@ -471,9 +480,13 @@ def test_a_march_gives_one_line_for_the_points_above_the_sea():
 
 
 def test_the_pods_of_a_march_in_a_sea_are_the_pods_of_a_flight():
-    # a craft with section tables and a pod (`pod_on_joint` of tests/flight_craft.py), the
-    # reference engine, coarse; a held flight of K = 4 steps and the march with the same
-    # velocities, pose and sea (the pod drag does not read the flow state)
+    # a craft with section tables and a pod, the reference engine, coarse:
+    # boat_craft(pod_on_joint(), "reference", dataclasses.replace(coarse_boat_solve("image"),
+    #     tables=hs.read_section_tables(TABLES / "boat"), transition="tripped")), trim at 0.35
+    # (BUILT with the prototype, probe/real_steps.py: 4.4 s; the pod force in SEA differs from
+    # calm water by 1.7e-3 N in x and 3.5e-2 N in z at the first step).
+    # A held flight of K = 4 steps and the march with the same velocities, pose and sea (the
+    # pod drag does not read the flow state)
     for k, out in enumerate(outs):
         assert np.allclose(out.loads.of(pod).wrench_body,
                            result.loads.of(pod).wrench_body[k], rtol=0.0, atol=1e-12)
@@ -703,5 +716,9 @@ Denis.
    fault in the host loads changes every result in a sea).
 7. **This plan or the architecture work first.** Tasks 1 to 3 add one more `sea=` keyword along
    the engine seam, the host loads and `advance`: the same places that the architecture review
-   of 2026-12-13 examines. If you choose to deepen one of them first, this plan gets shorter and
-   its Tasks 1 to 3 change.
+   of 2026-12-13 examines (`~/claude-scratch/2026-12-13/architecture-review/`). Recommended:
+   this plan first, as written. Its cost: two wrapper methods get a keyword (6 lines in the
+   prototype) that candidate 1 of the review (one value for the inputs of a step) removes
+   later. The cost of the other order: a change of the engine seam, of seven call sites and of
+   six test fakes on the hot path before the real-time verdict exists. Then candidates 1 and 3
+   (a health line as data) before the ROS node of stage 7.
