@@ -301,6 +301,42 @@ def test_a_state_with_a_fault_makes_no_sea_step(unbounded: TrimSetup,
     assert out.stepped is False and out.sea is None and spy.calls == []
 
 
+class _Broken(_Seas):
+    """The spy `_Seas` with a fault in each step: `finish` ends the step of the engine, then
+    gives no wrench (`"flow"`: a fault of the flow step) or a wrench that is not finite
+    (`"body"`: a fault of the body update)."""
+
+    def __init__(self, engine: Any, kind: str) -> None:
+        super().__init__(engine)
+        self._kind = kind
+
+    def finish(self, pending: Any) -> Any:
+        out = super().finish(pending)
+        if self._kind == "flow":
+            return out._replace(part_wrench=None)
+        return out._replace(part_wrench=np.full_like(out.part_wrench, np.nan))
+
+
+@pytest.mark.parametrize(("kind", "word"), [("flow", "the flow step has a fault"),
+                                            ("body", "the wrench of the step is not finite")])
+def test_a_step_with_a_fault_keeps_the_record_of_its_sea_step(
+        kind: str, word: str, unbounded: TrimSetup, unbounded_trim: hs.Trim) -> None:
+    # Ruling R47 (P7): a fault of the flow step or of the body update comes after the sea step,
+    # so `Outputs.sea` is the record of that sea step; None only for a call with no sea step.
+    sim = unbounded.sim
+    state, command = sim.state(unbounded_trim), sim.command(unbounded_trim)
+    context = state._context  # pyright: ignore[reportPrivateUsage]
+    spy = _Broken(context.engine, kind)
+    state._context = dataclasses.replace(context, engine=spy)  # pyright: ignore[reportPrivateUsage]
+    out = sim.advance(state, command, sea=SEA)
+    ((_, sea),) = spy.calls
+    assert sea is not None
+    record = sea_record((sea,))
+    assert out.stepped is False and state.faulted
+    assert any(word in line for line in out.health)
+    assert out.sea == SeaStepRecord(float(record.height_m[0]), float(record.plane_miss_m[0]))
+
+
 def test_an_error_of_the_host_in_a_sea_step_ends_the_pending_step(
         monkeypatch: pytest.MonkeyPatch, unbounded: TrimSetup, unbounded_trim: hs.Trim) -> None:
     # Review Focus 2. The flow step is done when the host raises, so `state` is faulted (the

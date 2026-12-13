@@ -102,7 +102,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from types import MappingProxyType
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -724,7 +724,9 @@ class Outputs:
       and the actuation id).
     - `sea`: the record of the sea step of a call with a sea (`SeaStepRecord`, ruling C7 of
       plan C of stage 6): the sea height at the body origin and the miss of the plane of the
-      step. None with no sea and for a call that makes no sea step (a state with a fault, a
+      step. The record is of the START of the step: the time `time_s - dt_s` and the place of
+      the body before the update (as `loads`), not the time `time_s` of `out[handle]`. None
+      with no sea and for a call that makes no sea step (a state with a fault, a
       value of the command or of `outside` that is not finite). A step with a fault of the flow
       step or of the body update has made its sea step: it has the record.
 
@@ -1290,8 +1292,9 @@ def advance(
             # free surface, the count of the fit points above the sea (ruling C6).
             record = sea_record((sea_step,))
             sea_out = SeaStepRecord(float(record.height_m[0]), float(record.plane_miss_m[0]))
-            if table.surface and fit is not None:
-                count = above_counts((sea_step,), fit.points, fit.foil)[0]
+            if table.surface:
+                found = cast(SeaFit, fit)  # not None: the sea branch above raises before
+                count = above_counts((sea_step,), found.points, found.foil)[0]
                 if count:
                     sea_line = (f"advance: step {number}: "
                                 + POINT_ABOVE_SEA_STEP.format(count=count))

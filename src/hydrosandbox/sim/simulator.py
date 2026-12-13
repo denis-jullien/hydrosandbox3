@@ -1277,7 +1277,8 @@ class Simulator:
         whole loft volume) and the plane gives the decay depth of the sea only. The junction,
         pod, strut and propeller terms add the water velocity of the sea at their points.
         `Outputs.sea` is the record of the step (`SeaStepRecord`: the sea height at the body
-        origin and the miss of the plane, ruling C7); it is None with no sea and for a call
+        origin and the miss of the plane, ruling C7), at the START of the step (the time
+        `out.time_s - dt_s`, the place before the update); it is None with no sea and for a call
         that makes no sea step (a state with a fault, a value that is not finite). With a free
         surface a step with fit points of a foil above the local sea and below the plane gets
         the line `sea_report.POINT_ABOVE_SEA_STEP` (ruling C6). A step does not get the lines of

@@ -201,6 +201,7 @@ def test_the_limit_lines_of_the_sea_are_in_the_health_one_time():
         assert health.count("sea: " + want) == 1
     # With "none": the limit lines as one block (no line `POINT_ABOVE_SEA`).
     assert _in_order(health, ["sea: " + line for line in STEEP.describe().lines])
+    assert not [line for line in health if ABOVE_WORD in line]
 
 
 ABOVE_WORD = "fit points are above the local sea height"

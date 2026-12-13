@@ -528,16 +528,21 @@ def strut_loads(
         rotation, position = _motion(frames, waterline.frame, angles, motions, poses)
         sections.append(waterline_of(waterline, rotation, position, pose))
     water = None
-    found = [section.point_m for section in sections if section is not None]
-    if sea is not None and found:
-        water = iter(water_velocity(sea, np.array(found)))
+    if sea is not None:
+        # The water velocity at the row of each strut that the plane crosses (the other rows
+        # stay 0 and are not read), made in one call.
+        rows = [row for row, section in enumerate(sections) if section is not None]
+        if rows:
+            points = np.array([section.point_m for section in sections if section is not None])
+            water = np.zeros((len(items), 3))
+            water[rows] = water_velocity(sea, points)
     for row, waterline in enumerate(items):
         section = sections[row]
         if section is None:
             continue
         onset = onset_of_body(nu, section.point_m)
         if water is not None:
-            onset = onset + next(water)
+            onset = onset + water[row]
         speed = float(np.linalg.norm(onset))
         drag, line = strut_waterline_drag(section.thickness_m, speed, section.chord_m,
                                           density_kgm3)

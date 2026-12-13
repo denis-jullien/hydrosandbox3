@@ -54,7 +54,8 @@ def _fit_of(step: SeaStep) -> Plane:
     """The fit of the plane of `step`. `sea_steps` always gives one: None is a fault of the
     code, not of the input (`ValueError`)."""
     if step.fit is None:
-        raise ValueError("a sea step of a march has no fit of its plane (a fault of the code)")
+        raise ValueError("a sea step (of a march or of a flight) has no fit of its plane (a "
+                         "fault of the code)")
     return step.fit
 
 

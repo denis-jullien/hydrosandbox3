@@ -5,7 +5,11 @@ The test boat (the reference boat of `boat_craft`, `free_surface="none"`, no tab
 engine has its own trim. The two flights have the same controller and the same gains: the
 literals `PROTOTYPE` of `tests/sim/test_flight_control.py` (ruling C11), so that the key of the
 stored reference flight does not hold a value of the GPU. The thrust is the stand-in
-`sim.thrust_of(trim)` from outside. The reference flight is a stored result (`tests/oracle.py`).
+`sim.thrust_of(trim)` from outside. The reference flight is a stored result (`tests/oracle.py`),
+but the tier `test-reference` runs with `--oracle live` (it reads and writes no stored result):
+there the reference flight is computed in each run, about 358 s (measured in task 5). The stored
+result serves only a run by hand with the default `--oracle stored` (the test took 2.1 s with a
+warm store, measured in task 5).
 The Warp flight in calm water is the same flight with no `sea=`.
 
 Marks: `validation_slow` (a band of the flow solver), `reference_slow` (the reference trim takes
@@ -37,20 +41,24 @@ FL = hs.flight
 VELOCITIES = (FL.surge, FL.sway, FL.heave, FL.roll_rate, FL.pitch_rate, FL.yaw_rate)
 
 
-def _gains() -> Gains:
-    """The prototype gains as `Gains`. The controller does not read `authority`."""
-    pitch, roll = (Loop(*PROTOTYPE[name], authority=math.nan) for name in ("pitch", "roll"))
-    return Gains(pitch, roll)
+def _gains(values: tuple[float, ...]) -> Gains:
+    """The `Gains` of the six `values`: kp, kd and the sign of the pitch loop, then of the roll
+    loop. The controller does not read `authority`."""
+    pitch_kp, pitch_kd, pitch_sign, roll_kp, roll_kd, roll_sign = values
+    return Gains(Loop(pitch_kp, pitch_kd, pitch_sign, authority=math.nan),
+                 Loop(roll_kp, roll_kd, roll_sign, authority=math.nan))
 
 
 def _fly(engine: str, with_sea: bool, steps: int, *gains: float) -> tuple[np.ndarray, tuple]:
     """The flight of `steps` steps on `engine`: the six body velocities of each step (steps, 6)
     and the health lines of each step. `gains` are the arguments of the key of the stored result
-    (kp, kd of the pitch loop and of the roll loop): the loops themselves come from `_gains()`."""
+    (kp, kd and the sign of the pitch loop, then of the roll loop): the loops are made from them
+    (`_gains`), so the key holds each value that the flight reads."""
     boat = boat_craft(engine=engine)  # pyright: ignore[reportArgumentType]
     trim = solve(boat).trim
     sim = boat.sim
-    controller = pitch_and_roll_loops(_gains(), boat.craft, sim.command(trim), pitch_step(trim))
+    controller = pitch_and_roll_loops(_gains(gains), boat.craft, sim.command(trim),
+                                      pitch_step(trim))
     push = sim.thrust_of(trim)
     state = sim.state(trim)
     rows, lines = [], []
@@ -95,7 +103,7 @@ def _new_lines(flight: tuple[np.ndarray, tuple]) -> set[str]:
 
 @pytest.mark.gpu
 def test_f2_the_two_engines_fly_the_same_in_a_sea(gpu):
-    gains = tuple(v for name in ("pitch", "roll") for v in PROTOTYPE[name][:2])
+    gains = tuple(v for name in ("pitch", "roll") for v in PROTOTYPE[name])  # kp, kd, sign
     reference = _reference_flight(STEPS, _helpers_digest(), *gains)
     warp = _fly("warp", True, STEPS, *gains)
     warp_calm = _fly("warp", False, STEPS, *gains)

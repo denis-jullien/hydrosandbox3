@@ -124,12 +124,14 @@ with `--no-loadscope-reorder` (`test-all`, `test-reference`):
 - `test-reference` has only tests with `reference_slow`. The 24-thread trim of the baseline
   (`_record_trim`, 168 s) and the long marches, which also have `validation_slow` or `cad_slow`
   (the terms flight 222 s, the harsh runs, the live march of item 14, the group trim-engines
-  406 s, the twin of the two engines in a flight in a sea 359 s with the reference trim, 2 s
-  with the stored result), have the first rank; they go out in the order of the collection, so trim-engines, the
-  last of them, starts after the first round and bounds the wall. The tests with only `reference_slow` (8 s or less each, `tests/solver` and
-  `tests/sim`) are last: they are the short tests that `_short_after_first` moves. A simulation
-  of the dispatch at 4 workers (the times of one process, the measured gain of the reference
-  engine) gives about 625 s (step 4 of the test diet, 2026-12-04)."""
+  406 s, the twin of the two engines in a flight in a sea about 358 s in each run: the tier
+  runs with `--oracle live`, so it computes the reference trim and flight each time), have the
+  first rank; they go out in the order of the collection, so trim-engines, the last of them,
+  starts after the first round and bounds the wall. The tests with only `reference_slow` (8 s
+  or less each, `tests/solver` and `tests/sim`) are last: they are the short tests that
+  `_short_after_first` moves. A simulation of the dispatch at 4 workers (the times of one
+  process, the measured gain of the reference engine) gives about 625 s (step 4 of the test
+  diet, 2026-12-04, before the twin in a sea; the wall with the twin is not measured)."""
 
 SHARED_SESSION_HOMES = ("tests/sim",)
 """The folders of conftest files with costly session fixtures: `tests/sim/conftest.py` builds,
