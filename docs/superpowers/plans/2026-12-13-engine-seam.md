@@ -4,7 +4,8 @@
 > implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status.** APPROVED by Denis 2026-12-13 ("ok") and BUILT the same day on the branch
-`engine-seam` (2207854, 5284168, 73aac54), not merged. Results, rulings and three corrections:
+`engine-seam` (2207854, 5284168, 73aac54), MERGED to `main` on his word ("merge",
+fast-forward to cd44d9b). Results, rulings and three corrections:
 the block "Built" of design 19.45. One sentence of this plan is false (Task 2, step 4): the
 branch in `fp32_test` calls the seam, not the solver; the build removed it (ruling F5).
 

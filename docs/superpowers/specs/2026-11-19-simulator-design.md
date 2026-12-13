@@ -8610,8 +8610,9 @@ stage 7.
 engine seam; report in `~/claude-scratch/2026-12-13/architecture-review/`). Denis chose it ("ok
 candidate 1") and answered three rounds of questions the same day, each "as recommended". Status:
 DESIGN APPROVED by Denis 2026-12-13 ("ok": form 1 of the value, the 18 decisions, the amendment
-of the gate). BUILT on the branch `engine-seam` the same day on his word on the plan ("ok"), not
-merged: the block "Built" at the end of this section, with three corrections of this text. The
+of the gate). BUILT on the branch `engine-seam` the same day on his word on the plan ("ok") and
+MERGED to `main` on his word ("merge", fast-forward to cd44d9b, not pushed): the block "Built" at
+the end of this section, with three corrections of this text. The
 plan: `docs/superpowers/plans/2026-12-13-engine-seam.md`. Terms:
 `GLOSSARY.md`. The decision on the depth: `docs/adr/0001-...md`.
 
@@ -8812,8 +8813,9 @@ checker does not guard the fakes.
 
 **Built (2026-12-13).** Branch `engine-seam`, three commits on 990cfad: 2207854 (the value),
 5284168 (the seam, one commit, 30 files), 73aac54 (the fix wave of the whole-branch review:
-docstrings, comments and one test line). Status: NOT merged; the merge waits for the word of
-Denis. Records:
+docstrings, comments and one test line), then two text commits. Status: MERGED to `main` on
+2026-12-13 on the word of Denis ("merge"), fast-forward to cd44d9b; the worktree and the branch
+are deleted. Records:
 `~/claude-scratch/2026-12-13/engine-seam-sdd/` (ledger `progress.md`, briefs, reports, reviews,
 `gate/`, the tier logs).
 
@@ -8921,7 +8923,7 @@ re-review: 4 of 4 addressed, no new problem.
 
 *Open points for Denis.*
 
-1. The merge of `engine-seam`.
+1. The merge of `engine-seam`: done 2026-12-13 on his word.
 2. The three added `assert out.drag is not None`: a kind of edit that the gate words did not
    name.
 3. A dead default `pose=None` on `Simulator._trim_captive` (`simulator.py:1371`; no caller
@@ -8936,5 +8938,5 @@ re-review: 4 of 4 addressed, no new problem.
 7. The agent of task 3 waited about 45 minutes for a notice that did not come; the controller
    saw it only on a status question. Wall time lost, no result touched.
 
-**Waits for Denis.** The merge of `engine-seam` to `main`, and the open points of the block
-"Built".
+**Waits for Denis.** The open points 2 to 7 of the block "Built". Next by his order: candidate 3
+(a health line as data) before the ROS node; part (b) after a measurement.
