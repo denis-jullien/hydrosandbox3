@@ -206,13 +206,15 @@ of `solve.py` follow); the tests of the rule in `tests/solver/device/test_precon
 `docs/make-a-sea.md`. No change of a
 file of `src` outside `solver/device/`, of `runs.py` or of `cases.py`. The reference store was
 copied from the prototype worktree before the build; the whole pass printed "reference results:
-135 read, 16 computed" (measured: the key of 16 results holds a test file that the build
-changed). `RESIDUAL_BAND`, `RUN_BAND`, `ITERATIONS`, the files of stored values and the digests: not
+135 read, 16 computed" (the counts are measured; the cause is read, not measured: the key of a result holds the
+bytes of its test file, seen for 6 results of `test_cut_twin.py` in the fix wave). The tier
+`test-oracle-runs` (the stored references of the device runs against a live reference run,
+about 600 s) was not run: the build changed no file of the reference engine. `RESIDUAL_BAND`, `RUN_BAND`, `ITERATIONS`, the files of stored values and the digests: not
 edited.
 
 ### 8.1 The step time in a sea (task 3)
 
-Measured: `docs/validation/sea_step_time.md`, on code d25eef6 (the `src` of the head). The later
+Measured: `docs/validation/sea_step_time.md`, on code d25eef6. The later
 commits changed only two one-line moves in `step.py` (fixes M6 and the order in `_precondition` of
 the final review), text, one test and the arguments of the script (`--store`, `--page`; the
 measure code is the same); the page was made again from the kept JSON of that run, with
@@ -360,8 +362,9 @@ T3 are the choices of the tasks (reports).
   load).
 - Q15. The record page `docs/validation/sea_step_time.md` is made again from the kept JSON of the
   run at d25eef6, not from a new run: its head line (d25eef6) and each number stay. Why: a new run
-  moves the numbers quoted in the guide, in 8.1 and in 19.43. Cost if wrong: the record is of a
-  head two small commits before the final one (8.1 states it).
+  moves the numbers quoted in the guide, in 8.1 and in 19.43. Cost if wrong: the record is
+  measured at d25eef6, not at the head; the later commits changed two one-line moves in
+  `step.py`, the arguments of the script, tests and text (8.1 states it).
 
 ### 8.6 Not done, with the reason
 
