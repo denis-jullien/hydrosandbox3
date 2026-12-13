@@ -447,7 +447,7 @@ leg of step 12 is evidence). No test makes a step at that place
    A faster kernel (estimate 0.2 to 0.5 ms) is not in this design.
 4. The verdict of band D1 is check S1 of plan C (ruling C10 of plan C; "S2" here was a wrong
    name: S2 is the count of the steps that run again). MEASURED (sea design section 15,
-   `docs/validation/sea_step_time.md`; branch `sea-flight`, not merged): the MiniPOC held at its
+   `docs/validation/sea_step_time.md`; branch `sea-flight`, merged to `main` 2026-12-13): the MiniPOC held at its
    trim, basis `sim.advance`, gate case 450 components, worst of 3 runs of 1000 steps: median
    3.723 ms, largest step 8.06 ms, largest lag 3.06 ms, 0 faults: **PASS**. The sea of 675
    components (reported, not gated): largest lag 11.82 ms, above the 10 ms of the band.

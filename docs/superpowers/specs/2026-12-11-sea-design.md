@@ -1020,8 +1020,9 @@ B1 to B15, at the end of the plan.
 Built on the branch `sea-flight` (from `main` 5153101), by the plan
 `docs/superpowers/plans/2026-12-13-sea-flight.md`: 7 tasks, each with a review, then a
 whole-branch review and one fix wave (below). Denis approved
-the plan and its 7 decisions as recommended on 2026-12-13 ("ok do c as recommended"). **NOT
-merged**: nothing merges to `main` without the word of Denis. The whole test tiers ran one
+the plan and its 7 decisions as recommended on 2026-12-13 ("ok do c as recommended"). **MERGED
+to `main`** on 2026-12-13 on the word of Denis ("merge"), as a fast-forward (`main` at c9b200c;
+the open points below still wait for him). The whole test tiers ran one
 time on the final code tree (9d3981b, after the fix wave): all passed (block "The end of the
 build" below).
 `sim.advance(state, command, sea=sea)` flies a craft in a sea on the two engines. The loads of

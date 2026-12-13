@@ -8565,7 +8565,8 @@ C (named S1 in plan C, ruling C10: see the sea design, section 15)), runs longer
 ### 19.44 A free flight in a sea: built (2026-12-13)
 
 *What this section is.* Plan C of stage 6 (`docs/superpowers/plans/2026-12-13-sea-flight.md`,
-approved by Denis 2026-12-13, branch `sea-flight`). The branch merges only on his word. The
+approved by Denis 2026-12-13, branch `sea-flight`). Merged to `main` on 2026-12-13 on his word
+("merge"). The
 record is section 15 of the sea design (`2026-12-11-sea-design.md`): the checks, the rulings, what
 was not done and the open points.
 

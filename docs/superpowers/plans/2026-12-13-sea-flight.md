@@ -4,7 +4,8 @@
 
 **Status:** written 2026-12-13. APPROVED by Denis on 2026-12-13 ("ok do c as recommended"): each
 decision of the last section as recommended, the build subagent-driven, this plan before the
-architecture work. Nothing merges to `main` without his word.
+architecture work. BUILT and MERGED to `main` on 2026-12-13 on his word ("merge"): the results are
+in the sea design, section 15.
 
 **Goal:** `sim.advance(state, command, sea=sea)` flies a craft in a sea on the two engines. The
 loads of the host (the buoyancy, the strut drag at the waterline, the pods, the junctions, the
