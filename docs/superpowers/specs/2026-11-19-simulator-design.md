@@ -8603,3 +8603,185 @@ times the MiniPOC held at its trim, not a free flight: the MiniPOC has no contro
 stage 7.
 
 **Limits and open points.** Sea design section 15.
+
+### 19.45 The water of a step at the engine seam: design (2026-12-13)
+
+*What this section is.* The design of candidate 1 of the architecture review of 2026-12-13 (the
+engine seam; report in `~/claude-scratch/2026-12-13/architecture-review/`). Denis chose it ("ok
+candidate 1") and answered three rounds of questions the same day, each "as recommended". Status:
+DESIGN, not built. It waits for his choice of the form of the value (below) and for his word on
+the list of decisions. Terms: `GLOSSARY.md`. The decision on the depth: `docs/adr/0001-...md`.
+
+**The fault of today.** A flow step gets its water in three separate arguments at the seam of
+`sim/engines.py` (the gust with the body origin, the pose, the sea step), each with a default.
+Six callers branch on a missing pose to call a method in two forms (`trim.py:1479`,
+`simulator.py:1100`, `1380`, `1517`, `advance.py:1021`, `1247`). The test fakes of the engine have
+four signature forms (9 methods in 6 files). `TrimContext.engine` has the type `Any`. The wrappers'
+`start` and `step` take no gust; only `prescribed` does. Two rules of the inputs ("a gust and a sea
+in one step", "a pose that is not the plane of the sea step") can be broken by a caller in `sim/`
+and are found only inside the solver.
+
+**The change.**
+
+1. *The water of a step is one value* (`Water`, new module `sim/water.py`). It is calm water or a
+   gust, each with a plane or with no plane, or a sea step. A sea step holds its own plane, so a
+   second plane with a sea and a gust with a sea cannot be written.
+2. *`start` and `step` of the two wrappers take it as a required argument*:
+   `start(state, nu, angles, water)`, `step(state, nu, angles, water)`. No default.
+3. *A gust on one step is a new path at the wrappers.* The wrapper gives the gust and the body
+   origin of the step to its solver, which takes them today (`StepInput.gust`,
+   `DeviceEngine.start(gust, shift_m)`). The reference wrapper makes the function
+   `gust.velocity_ms(points + shift_m)`: the expression of `gust_velocity` of today at that step
+   (the reference step reads the gust at its own step time only, `reference/step.py:1054`).
+   `Simulator.advance` does not change: no flight gets a gust from this.
+4. *`captive` keeps its plane*: `captive(nu, angles, pose)`, `pose` required, `None` for no plane.
+   It is a steady solve in calm water; a sea or a gust has no meaning there.
+5. *`prescribed` keeps its march arguments*, each required:
+   `prescribed(nu, angles, gust, shift, poses, seas)`. The solver marches below take arrays; a
+   sequence of N waters would be packed and unpacked one call later. Its form is decided with one
+   march above the seam (part (b), below).
+6. *The seam has a written type*: one `Protocol` (`Engine`, in `sim/engines.py`) with the nine
+   methods `captive`, `prescribed`, `new_state`, `start`, `finish`, `step`, `copy_state`,
+   `host_state`, `state_from_host`. `TrimContext.engine` gets it in place of `Any`. The flow state
+   stays an opaque value of its engine (`Any`).
+7. *With a sea the wrapper gives the plane of the sea step as the pose*, for each `free_surface`
+   value. With `"none"` the two solvers do not read the pose and take the plane of the decay depth
+   from the sea step (read in the code: `reference/step.py:1040-1048`,
+   `device/step.py:1214-1224`, `1262-1274`). A test of the plan proves that this is bit-equal to
+   the call of today (no pose) on each engine.
+
+**What does not change.** The two solvers (`solver/reference`, `solver/device`): their arguments,
+their checks of the two rules and their marches (ADR 0001). The host loads and the buoyancy
+(`terms_of(..., pose=, sea=)`, `wet_lofts(poses, plane)`): candidate 4. On the host "no plane"
+means "no free surface", so the host loads will need that flag beside the water. The 26 files of
+`tests/` and `scripts/` that reach the engine through private fields: candidate 2. The branch on a
+missing pose in `fp32_test` (`engines.py:670`): it calls the solver, not the seam. The user
+interface (`hs.Prescribed`, `sim.advance(..., sea=)`).
+
+**The two forms of the value** (Denis chooses).
+
+*Form 1: three cases.* Each case is a small frozen record; `Water` is the name of "one of the
+three". The sea case is the `SeaStep` of today, with no wrapper.
+
+```python
+@dataclass(frozen=True, eq=False)
+class Calm:
+    plane: Pose | None            # None: no plane (free_surface="none")
+
+@dataclass(frozen=True, eq=False)
+class GustStep:
+    gust: SineGust                # the gust of the case
+    shift_m: NDArray[np.float64]  # (3,) the body origin in the water axes at the step
+    plane: Pose | None
+
+type Water = Calm | GustStep | SeaStep
+
+engine.start(state, nu, angles, Calm(pose))   # calm, with or with no plane
+engine.start(state, nu, angles, sea_step)     # a sea
+```
+
+*Form 2: one record with named makers.*
+
+```python
+@dataclass(frozen=True, eq=False)
+class Water:
+    plane: Pose | None = None
+    gust: SineGust | None = None
+    shift_m: NDArray[np.float64] | None = None
+    sea: SeaStep | None = None    # __post_init__ refuses a gust with a sea, a plane that is
+                                  # not sea.plane, a gust with no shift_m
+
+    @classmethod
+    def calm(cls, plane: Pose | None) -> Water: ...
+    @classmethod
+    def of_gust(cls, gust, shift_m, plane) -> Water: ...
+    @classmethod
+    def of_sea(cls, step: SeaStep) -> Water: ...
+```
+
+| | Form 1 | Form 2 |
+|---|---|---|
+| The two rules | cannot be written: no field for the wrong pair | a check at run time |
+| A wrapper reads it | `match` on three cases, checked by the type checker | four fields |
+| A sea | `sea_step` itself | `Water.of_sea(sea_step)` |
+| New names | `Calm`, `GustStep`, `Water` | `Water` |
+| Candidate 4 (host loads) | takes the same union | takes the same record |
+
+Recommended: form 1. Decision 3 of round 1 asks that the value makes the two wrong pairs
+impossible; only form 1 does this in the type. Its cost is two more names.
+
+**The tests.**
+
+- New, `sim/water.py`: the cases and what each gives to a solver.
+- New, a gust on one step, on each engine: `start` and `finish` over N steps from `new_state()`
+  with a gust are bit-equal to `prescribed` with that gust. Two settings: `"none"` (no plane) and
+  `"image"` (a gust with a plane, as `simulator.py:1517` allows). Not with `"wave"`: its march
+  starts from the seed of a steady solve (`engines.py:356-366`), a state that `new_state()` does
+  not make; stated, not tested.
+- New, change 7: with `"none"` and a sea, the pose `sea.plane` is bit-equal to no pose, on each
+  engine.
+- The fakes get the one signature in the same commit as the seam (no shim). A fake stays partial
+  (1 to 7 of the nine methods). The fakes go in by `dataclasses.replace(context, engine=...)` (11
+  places) and one `monkeypatch.setattr`; the type checker reads neither (expected; the first task
+  of the plan proves it with `pixi run typecheck`, and a place that fails comes back to Denis).
+- Each direct call of `start`, `step`, `captive` and `prescribed` of a wrapper in `tests/` and
+  `scripts/` gets the required argument. The count is made in the first task of the plan (the
+  errors of the type check and of the focused tests after the change of the signature).
+
+**The gate: no result changes** (decision 6 of round 1, with one amendment for Denis).
+
+1. `tests/baseline`: 0 changed keys (the trim and the 5 steps of the march from it, on each
+   engine). It holds no sea and no gust.
+2. The sea path: part `f1` of `scripts/validate_sea.py` run again, each value bit-equal to
+   `docs/validation/sea.json` (67 s, bit-equal at the end of plan C). F2 runs in `test-reference`
+   at the end.
+3. The gust path: `prescribed` keeps its form; its tests of today, not edited.
+4. *Amendment.* The answer of round 1 said "twin tests not edited". With the required argument a
+   twin test that calls a wrapper gets one more argument in its call
+   (`tests/sim/test_sea_flight.py:388-404`, `tests/validation/test_trim_engines.py:90`,
+   `tests/validation/free_wake_craft.py:160`, `tests/sim/test_engine_split.py`; the whole list in
+   the first task). The rule becomes: no asserted value and no band of a twin test is edited; a
+   call gets the water argument.
+5. The calm step, A/B in one session (base against head, as at the end of plan C): the change is
+   inside the spread.
+6. The kept results on disk go cold one time (the code id changes).
+7. The whole tiers one time at the end: `test-all`, `test-reference`, lint, type check.
+
+**The decisions of Denis** (2026-12-13, three rounds, each "as recommended").
+
+1. The first step is the value at the seam only (part (a)). One march above the per-step seam
+   (part (b)) is a separate decision.
+2. The value holds the water of the step (the plane, the sea step, the gust), not the velocities
+   and the angles.
+3. The value makes impossible "a plane that is not the plane of the sea step" and "a gust and a
+   sea in one step". "A free surface needs a plane" stays in the engine.
+4. The seam gets a `Protocol` in place of `Any`.
+5. The files that reach the engine through private fields stay (candidate 2). The fakes move in
+   the same commit.
+6. The gate is "no result changes" (above; item 4 of the gate amends its words).
+7. The depth is the wrapper seam only; the solvers keep their arguments and their checks (ADR
+   0001).
+8. `start` and `step` give a gust to the engine: a new path with one test for each engine.
+9. `captive` keeps its plane argument and does not take the value.
+10. The water argument is required: no default, "no plane" is given by name.
+11. The term is "the water of a step", the type name `Water` (`GLOSSARY.md`).
+12. `prescribed` keeps its march arguments in this step, each required.
+13. Part (b) is decided after part (a) is merged, with the time of a solver march against a loop
+    of steps through the seam measured first (no file states it today).
+14. One `Protocol` of the nine methods; the fakes stay partial. Cost: the type checker does not
+    guard the signature of a fake; a fake with an old signature fails in its test at run time.
+15. The value lives in `sim/` (the solver does not read it; `sim` may import the sine gust of
+    `case`, `solver` may not).
+16. No parallel design agents; the two forms are shown here for his choice.
+17. One ADR records the depth decision (`docs/adr/0001-...md`).
+18. Delivery: this section, then a plan in `docs/superpowers/plans/`, then a subagent-driven build
+    on a branch in a worktree under `~/claude-scratch/2026-12-13/`, the whole tiers one time at
+    the end, merge on his word.
+
+**Limits, stated.** The two rules stay written in three places (the value, the reference step,
+the device step). The seam has two forms for the water until part (b): the value for one step,
+arrays for a march. A gust on one step has no user: no case and no flight gives one. The type
+checker does not guard the fakes.
+
+**Waits for Denis.** The form of the value (1 or 2). His word that the 18 decisions and the
+amendment of the gate (item 4) are the shared understanding. Then the plan.

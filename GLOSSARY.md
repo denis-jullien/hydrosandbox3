@@ -9,7 +9,7 @@ of the craft in calm water or in a sea.
 
 **Water of a step**:
 What the water is at one flow step: where its surface is and how it moves. It is calm water
-(with a plane or with no plane), a gust, or a sea step.
+or a gust (each with a plane or with no plane), or a sea step.
 _Avoid_: environment, ambient, onset (the onset is the flow velocity at a point)
 
 **Plane**:
