@@ -10,9 +10,13 @@ Formulas (one place):
 - Attitude: spherical linear interpolation (slerp) of the two unit quaternions (scalar first,
   body to NED), on the short arc.
 - `nu` (u v w p q r): linear in time between the two ends.
-- Acceleration: the mean of the step, the one value that the step gives. It is constant.
-- Point at lever r: v = v0 + w x r; a = a0 + alpha x r + w x (w x r), with alpha the change of
-  the rates over the step divided by its length.
+- `a_n`, the acceleration of the step: the mean of `d(nu)/dt` over the step (`sim.advance`, item
+  6: `nu_{n+1} = nu_n + dt a_n`), the one value that the step gives. It is constant. It is the
+  change of the body components, not the acceleration that an accelerometer feels.
+- Point at lever r, with v0 and w from `nu(t)`: v = v0 + w x r; the inertial acceleration in body
+  axes a = a_n[:3] + w x v0 + alpha x r + w x (w x r), with alpha the change of the rates over the
+  step divided by its length. The term w x v0 is the turn of the body axes (in a steady turn at
+  6 m/s and 0.2 rad/s it is 1.2 m/s^2).
 
 No source for the interpolation choice: it is a setting. Cost if wrong: an error of order h^2 in
 the sampled pose inside one step.
@@ -39,7 +43,8 @@ class StepEnd(NamedTuple):
 
 
 class PointMotion(NamedTuple):
-    """The motion of a point fixed in the body."""
+    """The motion of a point fixed in the body. `acceleration_body` is the inertial acceleration
+    of the point in body axes, with no gravity (module docstring)."""
 
     position_ned: NDArray[np.float64]
     velocity_body: NDArray[np.float64]
@@ -114,19 +119,22 @@ class StepTrajectory:
         return (1 - s) * self._nu0 + s * self._nu1
 
     def acceleration_body(self, t_s: float) -> NDArray[np.float64]:
+        """`a_n` (6,): the mean `d(nu)/dt` of the step. It is not the inertial acceleration of
+        the body origin: `at_point` gives that."""
         self._fraction(t_s)
         return self._acceleration.copy()
 
     def at_point(self, lever_m: ArrayLike, t_s: float) -> PointMotion:
-        """Motion of the point at `lever_m` (3,) in the body axes from the body origin."""
+        """Motion of the point at `lever_m` (3,) in the body axes from the body origin. The
+        acceleration is the inertial one, with the term w x v0 (module docstring)."""
         lever = np.asarray(lever_m, dtype=np.float64)
         if lever.shape != (3,):
             raise ValueError("The lever arm has shape (3,): give x y z in the body axes, m.")
         nu = self.nu(t_s)
         rates = nu[3:]
         velocity = nu[:3] + np.cross(rates, lever)
-        acceleration = (self._acceleration[:3] + np.cross(self._alpha, lever)
-                        + np.cross(rates, np.cross(rates, lever)))
+        acceleration = (self._acceleration[:3] + np.cross(rates, nu[:3])
+                        + np.cross(self._alpha, lever) + np.cross(rates, np.cross(rates, lever)))
         rotation = self.rotation(t_s)
         return PointMotion(self.position_ned(t_s) + rotation @ lever, velocity, rotation @ velocity,
                            acceleration)

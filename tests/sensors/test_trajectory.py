@@ -98,3 +98,23 @@ def test_step_without_length_refused():
     start, _, acc = _straight()
     with pytest.raises(ValueError, match="after"):
         trajectory_of(start, start, acc)
+
+
+def test_steady_turn_acceleration_has_the_transport_term():
+    # A steady turn: surge 6 m/s, yaw rate 0.2 rad/s, d(nu)/dt = 0. The inertial acceleration of the
+    # body origin is w x v = (0, u r, 0) = (0, 1.2, 0) m/s^2 in body axes (toward the centre of the
+    # turn, starboard for a positive yaw rate). The finite difference of the NED velocity, turned
+    # to body axes, gives the same value to O(h^2) of the Hermite curve: 1e-6 m/s^2 is the band.
+    u, r, h = 6.0, 0.2, 0.005
+    nu = np.array([u, 0.0, 0.0, 0.0, 0.0, r])
+    end_place = np.array([u * np.sin(r * h) / r, u * (1 - np.cos(r * h)) / r, 0.0])
+    traj = trajectory_of(StepEnd(0.0, np.zeros(3), _yaw_q(0.0), nu),
+                         StepEnd(h, end_place, _yaw_q(r * h), nu.copy()), np.zeros(6))
+    t, eps = 0.5 * h, 1e-5
+    for lever in ([0.0, 0.0, 0.0], [1.0, -0.5, 0.3]):
+        point = traj.at_point(lever, t)
+        rate = (traj.at_point(lever, t + eps).velocity_ned
+                - traj.at_point(lever, t - eps).velocity_ned) / (2 * eps)
+        assert np.allclose(point.acceleration_body, traj.rotation(t).T @ rate, atol=1e-6)
+    assert np.allclose(traj.at_point([0.0, 0.0, 0.0], t).acceleration_body, [0.0, u * r, 0.0],
+                       atol=1e-12)
