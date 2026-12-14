@@ -66,9 +66,9 @@ from hydrosandbox.solver.surface import Pose, depth
 from hydrosandbox.solver.wave_table import DEPTH_FLOOR_M, G_MS2, WaveGrid, WaveTable
 
 __all__ = ["WAVE_CLAMPED", "WAVE_DEPTH_FLOOR_KIND", "WAVE_FLOOR", "WAVE_LOW_SPEED",
-           "WAVE_LOW_SPEED_KIND", "WAVE_PREFIX", "WAVE_TABLE_END_KIND", "WAVE_UNSTEADY",
-           "WaveSetup", "WaveSources", "count_lines", "min_speed_of", "wave_frame", "wave_lines",
-           "wave_matrix", "wave_sources", "wave_velocity"]
+           "WAVE_LOW_SPEED_KIND", "WAVE_PART_UNSTEADY_KIND", "WAVE_PREFIX", "WAVE_TABLE_END_KIND",
+           "WAVE_UNSTEADY", "WaveSetup", "WaveSources", "count_lines", "min_speed_of",
+           "wave_frame", "wave_lines", "wave_matrix", "wave_sources", "wave_velocity"]
 
 WAVE_PREFIX = "wave part: "
 """The start of each health line of a step of the wave part."""
@@ -88,6 +88,9 @@ WAVE_LOW_SPEED_KIND = Kind("wave_low_speed")
 WAVE_UNSTEADY = ("the steady wave part in unsteady motion is a stated limit (free-surface design "
                  "12): the march reads the wave velocity of the circulation of the step before")
 """The build line of each march with `free_surface="wave"` (one line, not one for each step)."""
+WAVE_PART_UNSTEADY_KIND = Kind("wave_part_unsteady")
+"""The kind of `WAVE_UNSTEADY`: a build note that only a march and a step of a flight get
+(design 19.46, D10). No subject, no number."""
 
 _FRAME_FLOOR_MS = 1e-12
 """Below this horizontal speed the onset has no direction: `wave_frame` takes the body -x axis

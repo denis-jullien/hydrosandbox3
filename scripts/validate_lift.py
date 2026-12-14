@@ -263,7 +263,9 @@ def _craft(name: str, lift: str, engine: str = "reference") -> tuple[Any, Any]:
 
 def _lines(sim: Any, result: Any) -> list[str]:
     """The health lines of `result` that are not build notes of `sim`."""
-    notes = set(sim._build_health)
+    from hydrosandbox.health import texts
+
+    notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
     return [line for line in result.health if line not in notes]
 
 
@@ -338,6 +340,7 @@ def c5_table_slopes() -> dict[str, Any]:
     import numpy as np
 
     from hydrosandbox.definition.section_table import SETTINGS, SectionTable
+    from hydrosandbox.health import texts
     from hydrosandbox.solver.drag_tables import node_cell
     from hydrosandbox.solver.lift_tables import fit_viscous_line, lift_branch_of
 
@@ -363,7 +366,7 @@ def c5_table_slopes() -> dict[str, Any]:
                 "clamped": bool(x < 0.0 or x > branch.n_re - 1),
                 "dcl_dalpha": a_v * per_deg, "dcl_ddelta": a_v * tau_v * per_deg,
                 "tau_v": tau_v, "alpha_0v_deg": math.degrees(alpha_0v),
-                "notes": list(fit.notes)}
+                "notes": list(texts(fit.notes, steps=False))}  # frontier: task 7
 
     rows: dict[str, Any] = {}
     for key in rans["owner_checks"]:
@@ -441,13 +444,15 @@ def _fly(setup: Any, trim: Any, steps: int, kick: Callable[[Any], None] | None =
     of part B of each step."""
     import numpy as np
 
+    from hydrosandbox.health import texts
+
     sim = setup.sim
     state = sim.state(trim)
     if kick is not None:
         kick(state)
     command, push = sim.command(trim), sim.thrust_of(trim)
     lines: dict[str, int] = {}
-    notes = set(sim._build_health)
+    notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
     faults, done, worst = 0, 0, np.zeros(6)
     with _step_residuals(sim) as residuals:
         for _ in range(steps):
@@ -504,6 +509,7 @@ def c7_free_flights(coarse: bool) -> dict[str, Any]:
     the flight with the controller of test 10 (its gains from `linearize` of the trim). Each on
     the GPU engine (`--coarse`: 40 steps, no controller flight)."""
     import hydrosandbox as hs
+    from hydrosandbox.health import texts
 
     trim_craft = _module("trim_craft")
     steps = 40 if coarse else C7_STEPS
@@ -513,7 +519,7 @@ def c7_free_flights(coarse: bool) -> dict[str, Any]:
         setup = _setup(name)
         solved = trim_craft.solve(setup)
         trim = solved.trim
-        notes = set(setup.sim._build_health)
+        notes = set(texts(setup.sim._build_notes, steps=False))  # frontier: task 7
         trims[name] = {"pitch_deg": math.degrees(trim[hs.flight.pitch]),
                        "rake_deg": math.degrees(trim[setup.rake]),
                        "solve_s": solved.wall_s,
@@ -663,6 +669,7 @@ def axis_flap_slope() -> dict[str, Any]:
     import numpy as np
 
     import hydrosandbox as hs
+    from hydrosandbox.health import texts
 
     typed = _module("built_crafts")
     project = typed.typed_project("kitefoil")
@@ -674,7 +681,7 @@ def axis_flap_slope() -> dict[str, Any]:
     nu = np.zeros(6)
     for mode in ("factors", "coupled"):
         sim = hs.build(craft, mesh, solve.with_(tables=tables, lift=mode, engine="warp"))
-        notes = set(sim._build_health)
+        notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
         for speed in AXIS_SPEEDS_MS:
             trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve({hs.flight.speed: speed})
             if mode == "factors" and speed == max(AXIS_SPEEDS_MS):
@@ -856,6 +863,7 @@ def c10_wadlin(store: Path | None) -> dict[str, Any]:
     (`C10_MESH`). No band (decision D5). The tank bottom (10.64 ft mean, tank no. 1) is not
     in the model (deep water)."""
     import hydrosandbox as hs
+    from hydrosandbox.health import texts
     from hydrosandbox.mesh.mesh import mesh_unchecked
     from hydrosandbox.solver.layout import layout
     from hydrosandbox.solver.table_jobs import kept_solve, table_jobs
@@ -906,7 +914,8 @@ def c10_wadlin(store: Path | None) -> dict[str, Any]:
             speeds.append({"speed_fps": fps, "speed_ms": speed, "re": speed * chord / viscosity,
                            "cl": cls, "slope_per_deg": slope, "alpha0_deg": alpha0,
                            "residual_max": max(residuals), "health": lines,
-                           "notes": list(sim._build_health)})
+                           "notes": list(texts(sim._build_notes,  # frontier: task 7
+                                               steps=False))})
         runs[name] = {"lift": lift, "transition": transition, "speeds": speeds}
         print(f"c10: {name} done", flush=True)
     mesh: dict[str, Any] = {}
@@ -1044,6 +1053,7 @@ def _c11_fit(table: Any, setting: str, reynolds: float) -> dict[str, Any]:
     import numpy as np
 
     from hydrosandbox.definition.section_table import SETTINGS
+    from hydrosandbox.health import texts
     from hydrosandbox.solver.drag_tables import node_cell
     from hydrosandbox.solver.lift_tables import fit_viscous_line, lift_branch_of
 
@@ -1059,7 +1069,8 @@ def _c11_fit(table: Any, setting: str, reynolds: float) -> dict[str, Any]:
     per_deg = math.pi / 180.0
     return {"slope_per_deg": a_v * per_deg, "alpha0_deg": math.degrees(alpha_0v), "tau": tau_v,
             "dcl_ddelta_per_deg": a_v * tau_v * per_deg, "cl0": -a_v * alpha_0v,
-            "clamped": bool(x < 0.0 or x > branch.n_re - 1), "notes": list(fit.notes)}
+            "clamped": bool(x < 0.0 or x > branch.n_re - 1),
+            "notes": list(texts(fit.notes, steps=False))}  # frontier: task 7
 
 
 def c11_flap_section(store: Path | None) -> dict[str, Any]:

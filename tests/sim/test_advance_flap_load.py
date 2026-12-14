@@ -22,7 +22,15 @@ from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import FlapLoad
 from hydrosandbox.sim.trim import context_of, flow_state_of
 from hydrosandbox.sim.water import Calm
-from hydrosandbox.solver.hinge import flap_section_moments, flap_tables, hinge_notes
+from hydrosandbox.solver.hinge import (
+    HINGE_EMPTY_CELLS_KIND,
+    HINGE_FREE_SETTING_KIND,
+    HINGE_GAP_NOT_CHECKED_KIND,
+    HINGE_LIFT_GAP_KIND,
+    flap_section_moments,
+    flap_tables,
+    hinge_notes,
+)
 from hydrosandbox.solver.layout import layout
 
 FLAP_STEP_RAD = 0.05
@@ -260,18 +268,31 @@ def _plate(gap: float, transition: str = "tripped", empty: int = 0):
     return craft, layout(craft, hs.mesh_unchecked(craft, plan)), plan
 
 
+def _subject(plan: hs.Solve) -> tuple[str, ...]:
+    """The subject of a note of the table of `_plate`: the part, the name and the section."""
+    assert isinstance(plan.tables, tuple)
+    table = plan.tables[0]
+    return ("plate", table.name, table.section)
+
+
 def test_a_large_lift_gap_gives_a_build_note() -> None:
     craft, lay, plan = _plate(0.2)
     notes = hinge_notes(craft, lay, plan)
     assert len(notes) == 1
-    assert "part 'plate'" in notes[0] and "NACA 0012" in notes[0] and "0.2" in notes[0]
+    (note,) = notes
+    assert note.kind == HINGE_LIFT_GAP_KIND and note.subject == _subject(plan)
+    assert note.subject[1] == "NACA 0012" and note.number is None
+    assert "part 'plate'" in note.text and "NACA 0012" in note.text and "0.2" in note.text
     assert hinge_notes(*_plate(0.05)) == ()
     assert hinge_notes(*_plate(0.10)) == ()  # the limit is "above 0.10"
 
 
 def test_a_lift_gap_that_is_not_a_number_gives_a_build_note() -> None:
-    (note,) = hinge_notes(*_plate(float("nan")))
-    assert "part 'plate'" in note and "NACA 0012" in note and "not checked" in note
+    craft, lay, plan = _plate(float("nan"))
+    (note,) = hinge_notes(craft, lay, plan)
+    assert note.kind == HINGE_GAP_NOT_CHECKED_KIND and note.subject == _subject(plan)
+    assert "part 'plate'" in note.text and "NACA 0012" in note.text
+    assert "not checked" in note.text
 
 
 def test_a_table_with_empty_cells_gives_a_build_note() -> None:
@@ -280,19 +301,26 @@ def test_a_table_with_empty_cells_gives_a_build_note() -> None:
     assert isinstance(plan.tables, tuple)
     table = plan.tables[0]
     cells = table.flap_rad.size * table.re.size
-    assert "part 'plate'" in note and "NACA 0012" in note and table.section in note
-    assert f"2 of the {cells} cells of the hinge value are empty" in note
-    assert "nearest flap angle" in note
+    assert note.kind == HINGE_EMPTY_CELLS_KIND and note.subject == _subject(plan)
+    assert note.number is None
+    assert "part 'plate'" in note.text and "NACA 0012" in note.text
+    assert table.section in note.text
+    assert f"2 of the {cells} cells of the hinge value are empty" in note.text
+    assert "nearest flap angle" in note.text
     assert hinge_notes(*_plate(0.0)) == ()
     (one,) = hinge_notes(*_plate(0.0, empty=1))
-    assert f"1 of the {cells} cells of the hinge value is empty" in one
+    assert f"1 of the {cells} cells of the hinge value is empty" in one.text
 
 
 def test_a_free_solve_says_that_the_hinge_value_is_tripped() -> None:
     notes = hinge_notes(*_plate(0.0, "free"))
-    assert len(notes) == 1 and "free setting" in notes[0] and "tripped" in notes[0]
+    assert len(notes) == 1
+    (note,) = notes
+    assert note.kind == HINGE_FREE_SETTING_KIND and note.subject == ()
+    assert "free setting" in note.text and "tripped" in note.text
     assert hinge_notes(*_plate(0.0, "tripped")) == ()
-    # The simulator puts the note in its build health, with the notes of the section tables.
+    # The simulator puts the note in its build notes, with the notes of the section tables.
     setup = boat_craft(engine="reference", settings=boat_solve("free"))
-    health = setup.sim._build_health  # pyright: ignore[reportPrivateUsage]
-    assert sum("hinge value is that of the tripped setting" in line for line in health) == 1
+    notes = setup.sim._build_notes  # pyright: ignore[reportPrivateUsage]
+    free = [line for line in notes if line.kind == HINGE_FREE_SETTING_KIND]
+    assert len(free) == 1 and free[0].origin == "build"

@@ -64,10 +64,11 @@ from numpy.typing import NDArray
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Signal
-from hydrosandbox.health import HealthLine, texts
+from hydrosandbox.health import HealthLine, build_notes, texts
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.simulator import (
     CAPTIVE_FAULT,
+    FP32_DIFFERS_KIND,
     FP32_LINE,
     STRAIGHT_WAKE_SPANS,
     captive_solve,
@@ -269,6 +270,10 @@ class Engine(Protocol):
     of its engine. A test fake of the seam can have only some of the methods (the type checker
     does not check a fake that goes in by `dataclasses.replace`)."""
 
+    health_lines: tuple[HealthLine, ...]
+    """The build notes of the engine, which each result gets last: none, or the fp32 note of
+    the GPU engine."""
+
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
                 pose: Pose | None) -> EngineRun: ...
 
@@ -302,8 +307,8 @@ class ReferenceEngine:
 
     fp32_difference: float | None = None
     """No test solve: the reference is the oracle."""
-    health: tuple[str, ...] = ()
-    """The lines that each result of this engine gets last: none."""
+    health_lines: tuple[HealthLine, ...] = ()
+    """The build notes that each result of this engine gets last: none."""
     SEA_ROW_LIMIT: int | None = None
     """The most components of a sea in a march: no limit on the host."""
 
@@ -524,7 +529,9 @@ class WarpEngine:
 
     No CUDA device, or a name that is not one: `NoDevice` (`runtime.start`). The build then
     solves the test case of `fp32_test` on the two engines: `fp32_difference`, and above
-    `KERNEL_BAND` the line `FP32_LINE` in `health`, which each result gets last."""
+    `KERNEL_BAND` the build note `FP32_LINE` in `health_lines` (`FP32_DIFFERS_KIND`; its number
+    is the distance past the band, infinity for a difference that is not a number), which each
+    result gets last."""
 
     SEA_ROW_LIMIT: int | None = SEA_ROWS
     """The most components of a sea in a march: the capacity of the sea table of the device
@@ -549,8 +556,10 @@ class WarpEngine:
             lift=settings.lift, wave=settings.wave,
         )
         difference = self.fp32_difference
-        self.health: tuple[str, ...] = (
-            () if difference <= KERNEL_BAND else (FP32_LINE.format(value=difference),)
+        self.health_lines: tuple[HealthLine, ...] = () if difference <= KERNEL_BAND else (
+            build_notes((FP32_DIFFERS_KIND.line(
+                FP32_LINE.format(value=difference),
+                number=math.inf if math.isnan(difference) else difference - KERNEL_BAND),))
         )
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,

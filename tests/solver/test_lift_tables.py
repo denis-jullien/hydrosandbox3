@@ -15,6 +15,7 @@ from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.solver.drag_tables import section_id, strip_tables
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.lift_tables import (
+    LIFT_FIT_LOW_CONFIDENCE_KIND,
     fit_viscous_line,
     lift_branch_of,
     read_cl,
@@ -106,8 +107,10 @@ def test_low_confidence_in_the_window_gives_a_note():
     line = fit_viscous_line(branch, conf, "linear")
     assert len(line.notes) == 1
     note = line.notes[0]
+    assert note.kind == LIFT_FIT_LOW_CONFIDENCE_KIND and note.number is None
+    assert note.subject == ("linear", "2e+05", "2", "5")  # the section, then the cell
     for word in ("linear", "2e+05", "2 deg", "5 deg", "0.4"):
-        assert word in note
+        assert word in note.text
 
 
 def test_slope_of_zero_or_less_is_refused():
@@ -453,4 +456,8 @@ def test_low_confidence_in_the_window_is_a_build_note():
     confidence[1, 0, 1, 32] = 0.1
     low = dataclasses.replace(table, confidence=confidence)
     _, notes = _lift_record(craft, lay, (low,))
-    assert len(notes) == 1 and "confidence" in notes[0] and "0012" in notes[0]
+    assert len(notes) == 1
+    (note,) = notes
+    assert note.kind == LIFT_FIT_LOW_CONFIDENCE_KIND
+    assert note.subject[0] == f"section {low.name!r} ({low.section})"
+    assert "confidence" in note.text and "0012" in note.text

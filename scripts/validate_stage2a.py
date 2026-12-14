@@ -1748,7 +1748,8 @@ def engine_values(group: str, name: str, engine: Engine) -> dict[str, Any]:
         health, total = list(result.health), result.total_wrench_body
     else:
         wrench, total = result.part_wrench, result.part_wrench.sum(axis=-2)
-        health = [*result.health, *sim._engine.health]
+        health = [*result.health,
+                  *texts(sim._engine.health_lines, steps=False)]  # frontier: task 7
     values.update(part_wrench=np.asarray(wrench), health=health)
     if engine == "warp":
         (out,) = outputs
@@ -2593,7 +2594,7 @@ def _kitefoil_case(sim: hs.Simulator, craft: Any, speed_ms: float, alpha_deg: fl
     mast_z = lay.strip_point[lay.strip_part == lay.part_names.index("mast"), 2]
     wet = np.zeros((int(np.sum(mast_z >= -wet_m)), 6))
     wet[:, :3] = mast.strip_drag_n[mast_z >= -wet_m]
-    notes = set(sim._build_health)
+    notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
     return {
         "cl": float(lift) / q_area,
         "cd": drag_of(result.total_wrench_body),
@@ -2627,7 +2628,7 @@ def kitefoil_drag(transition: Literal["tripped", "free"]) -> dict[str, Any]:
                                 tank["reference_area_m2"], tank_wet_m) for row in tank["rows"]],
         "rans": _kitefoil_case(sim, craft, rans["speed_ms"], rans["alpha_deg"], water,
                                rans["reference_area_m2"], rans["mast_span_m"]),
-        "build_notes": list(sim._build_health),
+        "build_notes": list(texts(sim._build_notes, steps=False)),  # frontier: task 7
         "confidence": _confidence_of(craft, viscous),
         "made_by_solve": {"flow": viscous.flow_id, "viscous": viscous.viscous_id},
         "mast_span_m": abs(craft.part("mast", hs.Strut).sections[0].le_m[2]

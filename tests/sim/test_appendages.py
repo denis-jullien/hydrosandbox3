@@ -16,6 +16,7 @@ from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.sea.frame import SeaFrame
 from hydrosandbox.sim import body
 from hydrosandbox.sim.appendages import (
+    JUNCTION_THIN_STRUT_KIND,
     JunctionItem,
     appendage_loads,
     appendages,
@@ -296,7 +297,10 @@ def test_a_thin_strut_gives_a_note_and_no_term():
     vessel, items = _made(vessel)
     row = next(i for i, item in enumerate(items.junctions) if item.part.name == "front_strut")
     assert items.junctions[row].coefficient == 0.0
-    assert any("front_strut" in note and "0.054" in note for note in items.notes)
+    (note,) = [note for note in items.notes
+               if note.kind == JUNCTION_THIN_STRUT_KIND and note.subject[0] == "front_strut"]
+    assert len(note.subject) == 2 and all(name in note.text for name in note.subject)
+    assert "0.054" in note.text and note.number is None
     loads = appendage_loads(items, frame_tree_of(vessel), FORWARD, _zero_angles(vessel), _viscous(), RHO)
     assert not loads.junction_wrench[row].any()
     assert loads.junction_wrench[1 - row, 0] < 0.0

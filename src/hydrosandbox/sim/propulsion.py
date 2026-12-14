@@ -41,6 +41,7 @@ from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import Propeller, frame_of
 from hydrosandbox.handles import BODY, Frame, Signal
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.solver.sea_step import SeaStep, water_velocity
 from hydrosandbox.wrench import Wrench
 
@@ -72,11 +73,17 @@ def propeller_items(craft: Craft) -> tuple[PropellerItem, ...]:
     return tuple(items)
 
 
-def carried_notes(frames: FrameTree, items: tuple[PropellerItem, ...]) -> tuple[str, ...]:
-    """A build note for each propeller of `items` on a frame that a revolute joint carries
-    (ruling F13 of the plan `2026-11-27-force-balance`): its thrust is not in the joint load
-    (`Outputs.joint_load_of`), and the joint rate is not in its advance speed."""
-    notes: list[str] = []
+PROPELLER_ON_JOINT_FRAME_KIND = Kind("propeller_on_joint_frame")
+"""The kind of the note of `carried_notes`. Its subject: the propeller. No number."""
+
+
+def carried_notes(frames: FrameTree, items: tuple[PropellerItem, ...]
+                  ) -> tuple[HealthLine, ...]:
+    """A note (a health line that the build makes a build note) for each propeller of `items` on
+    a frame that a revolute joint carries (ruling F13 of the plan `2026-11-27-force-balance`):
+    its thrust is not in the joint load (`Outputs.joint_load_of`), and the joint rate is not in
+    its advance speed."""
+    notes: list[HealthLine] = []
     for item in items:
         frame: Frame | None = frame_of(item.prop)
         signals: list[str] = []
@@ -86,11 +93,12 @@ def carried_notes(frames: FrameTree, items: tuple[PropellerItem, ...]) -> tuple[
                 signals.append(str(joint.angle))
             frame = frames.parent(frame)
         if signals:
-            notes.append(
+            notes.append(PROPELLER_ON_JOINT_FRAME_KIND.line(
                 f"propeller {item.prop.name} is on the frame {frame_of(item.prop)}, which the "
                 f"joint of {', '.join(signals)} carries: the thrust is not in the joint load, "
-                "and the joint rate is not in the advance speed"
-            )
+                "and the joint rate is not in the advance speed",
+                subject=(item.prop.name,),
+            ))
     return tuple(notes)
 
 

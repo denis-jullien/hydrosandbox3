@@ -35,6 +35,7 @@ from hydrosandbox.definition.section_table import (
 )
 from hydrosandbox.definition.shape import AirfoilRun, checked_runs
 from hydrosandbox.errors import InvalidDefinition, MissingKeys
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.solve import KEPT, Solve
 from hydrosandbox.solver.layout import Layout
 
@@ -230,6 +231,13 @@ def read_branch(
 CONFIDENCE_NOTE = 0.5
 """A branch with a confidence below this gives a build note (design 19.36)."""
 
+DRAG_TABLE_LOW_CONFIDENCE_KIND = Kind("drag_table_low_confidence")
+"""The kind of the note of `strip_tables` for a branch with a confidence below
+`CONFIDENCE_NOTE`. Its subject: the part, the name and the section of the table. No number."""
+DRAG_TABLE_OPEN_SWEEP_KIND = Kind("drag_table_open_sweep")
+"""The kind of the note of `strip_tables` for a branch with an open end. Its subject: the part,
+the name and the section of the table, and the side (`"low"` or `"high"`). No number."""
+
 
 @dataclass(frozen=True, eq=False)
 class StripTables:
@@ -422,7 +430,7 @@ def match_strips(
 
 def strip_tables(
     craft: Craft, lay: Layout, solve: Solve
-) -> tuple[StripTables, tuple[str, ...]]:
+) -> tuple[StripTables, tuple[HealthLine, ...]]:
     """Match the section tables of `solve` to the strips of `lay`, and make the arrays of the
     engines. A solve with no tables (`tables` None) is refused (`InvalidDefinition`).
 
@@ -441,10 +449,12 @@ def strip_tables(
     refused (`InvalidDefinition`): the build gives this function the kept tables
     (`table_jobs.kept_solve`).
 
-    The notes (the second value, one text for each part and table that a strip uses): a branch
-    of the chosen setting with `confidence_min` below `CONFIDENCE_NOTE` (the note gives the
-    smallest value and its cell: flap angle and Reynolds number), and a branch with an open end
-    (the sweep did not reach the stall on that side).
+    The notes (the second value, health lines for each part and table that a strip uses; the
+    build makes them build notes): a branch of the chosen setting with `confidence_min` below
+    `CONFIDENCE_NOTE` (`DRAG_TABLE_LOW_CONFIDENCE_KIND`; the note gives the smallest value and
+    its cell: flap angle and Reynolds number), and a branch with an open end
+    (`DRAG_TABLE_OPEN_SWEEP_KIND`, one note for each side; the sweep did not reach the stall on
+    that side).
     """
     found = solve.tables
     if found is None or found == KEPT:
@@ -458,25 +468,28 @@ def strip_tables(
     parts = craft.lifting_parts()
     branches = [branch_of(table, solve.transition) for table in found]
     strip_table, strip_mix, used = match_strips(craft, lay, found)
-    notes: list[str] = []
+    notes: list[HealthLine] = []
     for p, index in sorted(used):
         branch, table = branches[index], found[index]
         what = f"viscous: part {parts[p].name!r}, section {table.name!r} ({table.section})"
+        subject = (parts[p].name, table.name, table.section)
         if branch.confidence_min < CONFIDENCE_NOTE:
             f, r = np.unravel_index(int(np.argmin(branch.confidence)), branch.confidence.shape)
-            notes.append(
+            notes.append(DRAG_TABLE_LOW_CONFIDENCE_KIND.line(
                 f"{what}: the confidence of the {solve.transition} setting is "
                 f"{branch.confidence_min:.3g} at {_cell_text(branch, (int(f), int(r)))}, "
-                f"below {CONFIDENCE_NOTE:g}; the section drag there is not reliable"
-            )
+                f"below {CONFIDENCE_NOTE:g}; the section drag there is not reliable",
+                subject=subject,
+            ))
         for side, flags in (("low", branch.open_low), ("high", branch.open_high)):
             if flags.any():
-                notes.append(
+                notes.append(DRAG_TABLE_OPEN_SWEEP_KIND.line(
                     f"viscous: part {parts[p].name!r}, section {table.name!r} ({table.section}): "
                     f"the incidence sweep is open {side} in {int(flags.sum())} of {flags.size} "
                     f"cells; it does not reach the stall on that side and the drag outside it "
-                    "is the end value"
-                )
+                    "is the end value",
+                    subject=(*subject, side),
+                ))
     flaps = max(b.n_flap for b in branches)
     res = max(b.n_re for b in branches)
     tables = StripTables(

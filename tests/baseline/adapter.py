@@ -54,6 +54,7 @@ from hydrosandbox.definition.parts import (
     Strut,
 )
 from hydrosandbox.handles import Control, Handle, Signal
+from hydrosandbox.health import HealthLine
 from hydrosandbox.mesh.junctions import declared_junctions
 from hydrosandbox.mesh.lattice import hard_points
 from hydrosandbox.sim import body, statics
@@ -350,8 +351,9 @@ def appendage_loads_of(craft: Craft, made: hs.Mesh, lay: Layout, nu: Sequence[fl
 
 
 def strip_tables_of(craft: Craft, lay: Layout, tables: Tables
-                    ) -> tuple[StripTables, tuple[str, ...]]:
-    """The strip tables of `craft` from the section tables `tables`, and their notes."""
+                    ) -> tuple[StripTables, tuple[HealthLine, ...]]:
+    """The strip tables of `craft` from the section tables `tables`, and their notes (health
+    lines)."""
     return strip_tables(craft, lay, viscous(tables))
 
 

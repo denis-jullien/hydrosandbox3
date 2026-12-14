@@ -56,9 +56,9 @@ last step). S2 is the columns `ran_again` (the steps that ran again with a new p
 `wake_on_plane` (the free wake nodes put on the plane) of each march: reported, no band.
 
 The script reads two private attributes of `hs.Simulator`: `sim._engine._settings` (the seam
-of P3, `_set_sea_moves_wake`) and `sim._build_health` (the build lines, which `_new_lines` takes
-out of the health of a run). The check of the seam (`_check_seam`) fails for a change of
-`_engine._settings`. A rename of `_build_health` stops the script in `_new_lines` with an
+of P3, `_set_sea_moves_wake`) and `sim._build_notes` (the build notes, whose texts `_new_lines`
+takes out of the health of a run). The check of the seam (`_check_seam`) fails for a change of
+`_engine._settings`. A rename of `_build_notes` stops the script in `_new_lines` with an
 `AttributeError`. A change of its meaning (other lines kept there) is not seen by a check.
 """
 
@@ -87,6 +87,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import hydrosandbox as hs
+from hydrosandbox.health import texts
 from hydrosandbox.sea.spectrum import G_MS2
 from hydrosandbox.sim.sea_report import POINT_ABOVE_SEA
 from hydrosandbox.solver import wave_table
@@ -222,9 +223,9 @@ def _build(froude: float, sea_surface: str, free_surface: str, engine: str,
 
 
 def _new_lines(sim: Any, result: Any) -> list[str]:
-    """The health lines of `result` that are not build lines of `sim` (it reads the private
-    attribute `sim._build_health`)."""
-    notes = set(sim._build_health)
+    """The health lines of `result` that are not build notes of `sim` (it reads the private
+    attribute `sim._build_notes`)."""
+    notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
     return [line for line in result.health if line not in notes]
 
 

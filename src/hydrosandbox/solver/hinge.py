@@ -20,6 +20,7 @@ from numpy.typing import ArrayLike, NDArray
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.section_table import SectionTable
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.solve import KEPT, Solve
 from hydrosandbox.solver.drag_tables import (
     CL_NODES,
@@ -470,30 +471,44 @@ def flap_section_moments(
 LIFT_GAP_NOTE = 0.10
 """The size of `SectionTable.ch_cl_gap` above which a build gives a note (a call of the design)."""
 
+HINGE_FREE_SETTING_KIND = Kind("hinge_free_setting")
+"""The kind of note 1 of `hinge_notes` (a solve with the free setting). No subject, no number."""
+HINGE_LIFT_GAP_KIND = Kind("hinge_lift_gap")
+"""The kind of the note of `hinge_notes` for a `ch_cl_gap` above `LIFT_GAP_NOTE`. Its subject:
+the part, the name and the section of the table. No number."""
+HINGE_GAP_NOT_CHECKED_KIND = Kind("hinge_gap_not_checked")
+"""The kind of the note of `hinge_notes` for a `ch_cl_gap` that is NaN. Its subject: the part,
+the name and the section of the table. No number."""
+HINGE_EMPTY_CELLS_KIND = Kind("hinge_empty_cells")
+"""The kind of the note of `hinge_notes` for a table with empty cells. Its subject: the part,
+the name and the section of the table. No number."""
 
-def hinge_notes(craft: Craft, lay: Layout, solve: Solve) -> tuple[str, ...]:
-    """The build notes of the hinge value, for a craft with a flap and a solve with section tables
-    (none for a craft with no flap):
+
+def hinge_notes(craft: Craft, lay: Layout, solve: Solve) -> tuple[HealthLine, ...]:
+    """The notes of the hinge value (health lines; the build makes them build notes), for a craft
+    with a flap and a solve with section tables (none for a craft with no flap):
 
     1. A solve with the free setting: the hinge value has one setting, the tripped one, so it is
-       the same for the two settings. One note.
+       the same for the two settings. One note (`HINGE_FREE_SETTING_KIND`).
     2. For each part and table that a strip with a flap uses, in order of the part and the table:
-       - a note when `ch_cl_gap` is above `LIFT_GAP_NOTE`. The lift coefficient of the hinge
-         tool is then far from that of the tripped table, and the hinge value there is not
-         reliable;
-       - a note when `ch_cl_gap` is NaN: no point had the two values, so the gap is not checked;
-       - a note when the table has empty cells (`ch_empty`): a reading there uses the cell of
-         the nearest flap angle (`hinge_branch_of`) and gives a health line at each step.
+       - a note when `ch_cl_gap` is above `LIFT_GAP_NOTE` (`HINGE_LIFT_GAP_KIND`). The lift
+         coefficient of the hinge tool is then far from that of the tripped table, and the
+         hinge value there is not reliable;
+       - a note when `ch_cl_gap` is NaN (`HINGE_GAP_NOT_CHECKED_KIND`): no point had the two
+         values, so the gap is not checked;
+       - a note when the table has empty cells (`ch_empty`, `HINGE_EMPTY_CELLS_KIND`): a reading
+         there uses the cell of the nearest flap angle (`hinge_branch_of`) and gives a health
+         line at each step.
     """
     found = solve.tables
     if not (lay.strip_flap >= 0).any() or found is None or found == KEPT:
         return ()
-    notes: list[str] = []
+    notes: list[HealthLine] = []
     if solve.transition == "free":
-        notes.append(
+        notes.append(HINGE_FREE_SETTING_KIND.line(
             "hinge: the solve has the free setting; the hinge value is that of the tripped "
             "setting (the hinge value has one setting)"
-        )
+        ))
     matched, _, _ = match_strips(craft, lay, found)
     parts = craft.lifting_parts()
     used: set[tuple[int, int]] = set()
@@ -502,23 +517,27 @@ def hinge_notes(craft: Craft, lay: Layout, solve: Solve) -> tuple[str, ...]:
     for part, index in sorted(used):
         table = found[index]
         where = f"hinge: part {parts[part].name!r}, section {table.name!r} ({table.section}): "
+        subject = (parts[part].name, table.name, table.section)
         gap = table.ch_cl_gap
         if gap is not None and gap > LIFT_GAP_NOTE:
-            notes.append(
+            notes.append(HINGE_LIFT_GAP_KIND.line(
                 f"{where}the lift coefficient of the hinge tool differs from the tripped table by "
                 f"{gap:.3g} at the flap angle nearest 0, above {LIFT_GAP_NOTE:g}; the hinge value "
-                "there is not reliable"
-            )
+                "there is not reliable",
+                subject=subject,
+            ))
         elif gap is not None and np.isnan(gap):
-            notes.append(
+            notes.append(HINGE_GAP_NOT_CHECKED_KIND.line(
                 f"{where}the lift coefficient of the hinge tool is not checked against the "
-                "tripped table: no point at the flap angle nearest 0 has the two values"
-            )
+                "tripped table: no point at the flap angle nearest 0 has the two values",
+                subject=subject,
+            ))
         if table.ch_empty:
             cells = table.flap_rad.size * table.re.size
-            notes.append(
+            notes.append(HINGE_EMPTY_CELLS_KIND.line(
                 f"{where}{table.ch_empty} of the {cells} cells of the hinge value "
                 f"{'is' if table.ch_empty == 1 else 'are'} empty (XFOIL gave too few points); a "
-                "reading there uses the cell of the nearest flap angle and gives a health line"
-            )
+                "reading there uses the cell of the nearest flap angle and gives a health line",
+                subject=subject,
+            ))
     return tuple(notes)

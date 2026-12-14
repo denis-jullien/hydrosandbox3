@@ -22,6 +22,7 @@ from oracle import stored
 
 import hydrosandbox as hs
 from hydrosandbox.handles import Quantity
+from hydrosandbox.health import texts
 from hydrosandbox.sim import engines, simulator
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
 from hydrosandbox.validation import wings
@@ -183,7 +184,7 @@ def test_the_simulator_gives_its_health_lines_on_the_gpu_engine(gpu):
     turn = {FL.surge: 6.0, FL.sway: 0.5, FL.yaw_rate: 0.1}
     assert _device_boat().captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE,)
     no_core = dataclasses.replace(mesh.solve, wake_core=0.0)
-    line = simulator.junction_without_core(mesh, no_core)
+    line = texts(simulator.junction_without_core(mesh, no_core), steps=False)  # frontier: task 4
     assert len(line) == 1
     plain = hs.build(vessel, mesh, no_core)
     assert plain.captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE, *line)
@@ -276,7 +277,12 @@ def test_an_fp32_difference_above_the_band_gives_a_last_health_line(gpu, monkeyp
     assert sim.fp32_difference == 3e-4
     fp32 = simulator.FP32_LINE.format(value=3e-4)
     assert fp32 == "fp32 test solve differs from fp64 by 3.0e-04 (above 2e-05)"
-    junction = simulator.junction_without_core(mesh, no_core)
+    (note,) = sim._engine.health_lines  # pyright: ignore[reportPrivateUsage]
+    assert note.kind == simulator.FP32_DIFFERS_KIND and note.origin == "build"
+    assert note.text == fp32 and note.subject == ()
+    assert note.number == pytest.approx(3e-4 - KERNEL_BAND, rel=1e-12)
+    junction = texts(simulator.junction_without_core(mesh, no_core),  # frontier: task 4
+                     steps=False)
     turn = {FL.surge: 6.0, FL.yaw_rate: 0.1}
     assert sim.captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE, *junction, fp32)
     run = sim.prescribed(hs.Prescribed({FL.surge: 6.0}, duration_s=0.01))
@@ -571,7 +577,8 @@ def test_wake_core_0_with_a_junction_gives_the_line_in_the_trim_and_the_flight(g
     no_core = boat_solve(wake_core=0.0)
     craft = boat_craft(settings=no_core)
     sim = craft.sim
-    (line,) = simulator.junction_without_core(sim.mesh, no_core)
+    (line,) = texts(simulator.junction_without_core(sim.mesh, no_core),  # frontier: task 6
+                    steps=False)
     trim = solve(craft).trim
     print(f"\ntrim health: {trim.health}")
     assert trim.health.count(line) == 1

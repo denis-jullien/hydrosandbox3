@@ -136,7 +136,9 @@ def _lift_drag(force: Any, pitch: float) -> tuple[float, float]:
 
 
 def _new_lines(sim: Any, result: Any) -> list[str]:
-    notes = set(sim._build_health)
+    from hydrosandbox.health import texts
+
+    notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
     return [line for line in result.health if line not in notes]
 
 

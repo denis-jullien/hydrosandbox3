@@ -10,7 +10,10 @@ from helpers import BODY_PART, USER_PLAN, user_boat
 from table_fixture import make_table
 
 import hydrosandbox as hs
+from hydrosandbox.health import texts
 from hydrosandbox.solver.drag_tables import (
+    DRAG_TABLE_LOW_CONFIDENCE_KIND,
+    DRAG_TABLE_OPEN_SWEEP_KIND,
     StripTables,
     branch_of,
     read_drag,
@@ -291,24 +294,33 @@ def _with_confidence(value):
     return _solve(tuple(out))
 
 
+def _confidence_notes(sim):
+    return [line for line in sim._build_notes if line.kind == DRAG_TABLE_LOW_CONFIDENCE_KIND]
+
+
 def test_a_low_confidence_gives_a_build_note(boat):
     viscous = _with_confidence(0.3)
     sim = _build(boat, viscous)
-    notes = [line for line in sim._build_health if "confidence" in line]
+    notes = _confidence_notes(sim)
     assert len(notes) == 1
-    line = notes[0]
+    note = notes[0]
     table = next(t for t in _tables(viscous) if t.hinge_x_over_c is not None)
+    assert note.origin == "build" and note.number is None
+    assert note.subject == ("front_foil", "NACA 4412", table.section)
+    line = note.text
     assert "front_foil" in line and "NACA 4412" in line and "0.3" in line
     assert f"{np.rad2deg(table.flap_rad[3]):.1f} deg" in line
     assert f"{table.re[2]:.3g}" in line
-    assert sim.captive({hs.flight.surge: 6.0}).health[-len(sim._build_health):] == (
-        sim._build_health
-    )
+    build = texts(sim._build_notes, steps=False)  # frontier: task 4
+    assert sim.captive({hs.flight.surge: 6.0}).health[-len(build):] == build
     # the free setting is the other branch: its confidence is 1, so no note
     free = dataclasses.replace(_with_confidence(0.3), transition="free")
-    assert not [line for line in _build(boat, free)._build_health if "confidence" in line]
-    assert not [line for line in _build(boat, _with_confidence(0.6))._build_health
-                if "confidence" in line]
+    assert not _confidence_notes(_build(boat, free))
+    assert not _confidence_notes(_build(boat, _with_confidence(0.6)))
+
+
+def _open_sweeps(notes):
+    return [note.subject for note in notes if note.kind == DRAG_TABLE_OPEN_SWEEP_KIND]
 
 
 def test_an_open_branch_gives_a_build_note(boat):
@@ -318,14 +330,32 @@ def test_an_open_branch_gives_a_build_note(boat):
     lay = layout(vessel, mesh)
     tables = (_table(NACA0012), _table(NACA4412, hinge=0.75))
     _, notes = strip_tables(vessel, lay, _solve(tables))
-    assert any("front_strut" in n and "open low" in n and "NACA 0012" in n for n in notes)
-    assert not any("open high" in n for n in notes)
+    section = hs.section_id(NACA0012)
+    assert ("front_strut", "NACA 0012", section, "low") in _open_sweeps(notes)
+    assert not any(subject[-1] == "high" for subject in _open_sweeps(notes))
     cut = dataclasses.replace(
         make_table(alpha_max_deg=10.0, hinge=None),
-        section=hs.section_id(NACA0012), name=NACA0012.name,
+        section=section, name=NACA0012.name,
     )
     _, notes = strip_tables(vessel, lay, _solve((cut, tables[1])))
-    assert any("elevator" in n and "open high" in n for n in notes)
+    assert ("elevator", "NACA 0012", section, "high") in _open_sweeps(notes)
+    (high,) = [note for note in notes if note.kind == DRAG_TABLE_OPEN_SWEEP_KIND
+               and note.subject[0] == "elevator" and note.subject[-1] == "high"]
+    assert "part 'elevator'" in high.text and "open high" in high.text
+
+
+def test_two_parts_with_one_section_give_two_notes(boat):
+    """H5: the subject of a note of a table holds the part. Parts that share one section give
+    one note each, and the subjects differ by the part only."""
+    vessel, mesh = boat
+    lay = layout(vessel, mesh)
+    tables = (_table(NACA0012), _table(NACA4412, hinge=0.75))
+    _, notes = strip_tables(vessel, lay, _solve(tables))
+    shared = [subject for subject in _open_sweeps(notes)
+              if subject[1:] == ("NACA 0012", hs.section_id(NACA0012), "low")]
+    parts = [subject[0] for subject in shared]
+    assert len(shared) >= 2 and len(set(parts)) == len(parts), shared
+    assert "front_strut" in parts and "elevator" in parts
 
 
 def test_a_lift_coefficient_that_is_not_a_number_gives_the_fault_line(boat, monkeypatch):

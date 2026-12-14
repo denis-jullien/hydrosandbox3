@@ -69,7 +69,7 @@ def _density(craft: TrimSetup) -> float:
 
 def _step_lines(out: hs.Outputs, trim: hs.Trim) -> list[str]:
     """The lines of `out` that are not lines of `trim` (the build notes of the viscous record
-    are in each result: `Simulator._build_health`)."""
+    are in each result: `Simulator._build_notes`)."""
     return [line for line in out.health if line not in trim.health]
 
 

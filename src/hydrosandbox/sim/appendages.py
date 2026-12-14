@@ -45,6 +45,7 @@ from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.frames import FrameTree
 from hydrosandbox.definition.parts import Pod, Strut, frame_of
 from hydrosandbox.handles import BODY, Frame, Signal
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.mesh import Mesh
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.statics import G_MS2
@@ -218,13 +219,22 @@ class WaterlineItem:
     thickness_m: _Array
 
 
+JUNCTION_NOT_A_STRUT_KIND = Kind("junction_not_a_strut")
+"""The kind of the note of `appendages` for a junction whose part is not a strut. Its subject:
+the part and the other part of the junction. No number."""
+JUNCTION_THIN_STRUT_KIND = Kind("junction_thin_strut")
+"""The kind of the note of `appendages` for a strut with `t/c` below `THIN_STRUT`. Its subject:
+the part and the other part of the junction. No number."""
+
+
 @dataclass(frozen=True, eq=False)
 class Appendages:
-    """The junction items and the pod items of a craft, and the notes of the build."""
+    """The junction items and the pod items of a craft, and the notes (health lines that the
+    build makes build notes)."""
 
     junctions: tuple[JunctionItem, ...]
     pods: tuple[PodItem, ...]
-    notes: tuple[str, ...]
+    notes: tuple[HealthLine, ...]
 
 
 class AppendageLoads(NamedTuple):
@@ -260,14 +270,16 @@ def appendages(craft: Craft, mesh: Mesh, lay: Layout) -> Appendages:
     a pod item for each pod. A junction on a foil and a strut with `t/c` below 0.054 give a note
     (module docstring)."""
     junctions: list[JunctionItem] = []
-    notes: list[str] = []
+    notes: list[HealthLine] = []
     for record in mesh.junctions:
         part = craft.part(record.part)
+        pair = (record.part, record.other)
         if not isinstance(part, Strut):
-            notes.append(
+            notes.append(JUNCTION_NOT_A_STRUT_KIND.line(
                 f"junction of {record.part} on {record.other}: the part is not a strut, "
-                "so it has no junction drag term"
-            )
+                "so it has no junction drag term",
+                subject=pair,
+            ))
             continue
         end = 0.0 if record.end == 0 else 1.0  # the junction end of the strut
         shape = mesh.shape_of(part)  # the shape that the mesh read (`Shape.sampled`)
@@ -276,10 +288,11 @@ def appendages(craft: Craft, mesh: Mesh, lay: Layout) -> Appendages:
         point = station.le_m + 0.5 * station.chord_m * station.chord
         coefficient = junction_coefficient(ratio)
         if ratio < THIN_STRUT:
-            notes.append(
+            notes.append(JUNCTION_THIN_STRUT_KIND.line(
                 f"junction of {record.part} on {record.other}: t/c {ratio:.4f} is below "
-                f"{THIN_STRUT}, so the junction drag term is zero"
-            )
+                f"{THIN_STRUT}, so the junction drag term is zero",
+                subject=pair,
+            ))
         junctions.append(
             JunctionItem(
                 part=part,

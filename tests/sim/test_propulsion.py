@@ -17,7 +17,12 @@ from hydrosandbox.handles import Frame
 from hydrosandbox.project.document import from_document, identity, to_document
 from hydrosandbox.sea.frame import SeaFrame
 from hydrosandbox.sim import body
-from hydrosandbox.sim.propulsion import carried_notes, propeller_items, propeller_loads
+from hydrosandbox.sim.propulsion import (
+    PROPELLER_ON_JOINT_FRAME_KIND,
+    carried_notes,
+    propeller_items,
+    propeller_loads,
+)
 from hydrosandbox.solver.sea_step import sea_steps, water_velocity
 
 RHO = 1025.0
@@ -223,12 +228,14 @@ def test_a_propeller_on_a_joint_frame_gives_a_build_note():
     # "none": a check of stages 2 and 3 in unbounded water (free-surface design D1).
     plan = hs.Solve(dt_s=0.005, reference_speed_ms=6.0, speed_range_ms=(4.0, 10.0), free_surface="none")
     sim = hs.build(vessel, hs.mesh(vessel, plan), dataclasses.replace(plan, engine="reference"))
-    notes = [line for line in sim._build_health if line.startswith("propeller ")]
-    print("\n" + "\n".join(notes))
+    notes = [line for line in sim._build_notes if line.kind == PROPELLER_ON_JOINT_FRAME_KIND]
+    print("\n" + "\n".join(line.text for line in notes))
     assert len(notes) == 1
-    assert "propeller prop is on the frame rake, which the joint of rake.angle carries" in notes[0]
-    assert "not in the joint load" in notes[0] and "not in the advance speed" in notes[0]
-    assert notes[0] in sim.captive({hs.flight.surge: 6.0}).health
+    note = notes[0]
+    assert note.subject == ("prop",) and note.origin == "build"
+    assert "propeller prop is on the frame rake, which the joint of rake.angle carries" in note.text
+    assert "not in the joint load" in note.text and "not in the advance speed" in note.text
+    assert note.text in sim.captive({hs.flight.surge: 6.0}).health
     saved = [boat, hs.reference_boat()]
     for craft in ("minipoc", "kitefoil"):
         saved.append(typed_project(craft).craft)

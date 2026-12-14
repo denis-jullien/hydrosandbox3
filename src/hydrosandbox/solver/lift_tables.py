@@ -85,13 +85,14 @@ class ViscousLine:
     - `a_v (n_re,)`: the lift slope, per rad.
     - `alpha_0v (n_re,)`: the zero-lift angle, rad.
     - `tau_v (n_re,)`: the flap efficiency. NaN when the table has one flap node.
-    - `notes`: build notes (a point of the window with a low confidence).
+    - `notes`: the health lines of a point of the window with a low confidence
+      (`LIFT_FIT_LOW_CONFIDENCE_KIND`); the build makes them build notes.
     """
 
     a_v: NDArray[np.float64]
     alpha_0v: NDArray[np.float64]
     tau_v: NDArray[np.float64]
-    notes: tuple[str, ...]
+    notes: tuple[HealthLine, ...]
 
     def __post_init__(self) -> None:
         for name in ("a_v", "alpha_0v", "tau_v"):
@@ -125,6 +126,11 @@ def lift_branch_of(table: SectionTable, setting: str) -> LiftBranch:
     )
 
 
+LIFT_FIT_LOW_CONFIDENCE_KIND = Kind("lift_fit_low_confidence")
+"""The kind of the note of `fit_viscous_line` for a point of the window with a confidence below
+`CONFIDENCE_NOTE`. Its subject: the section (`name`) and the cell. No number."""
+
+
 def fit_viscous_line(branch: LiftBranch, confidence: NDArray[np.float64], name: str) -> ViscousLine:
     """The viscous line of each Reynolds node of `branch`.
 
@@ -134,8 +140,10 @@ def fit_viscous_line(branch: LiftBranch, confidence: NDArray[np.float64], name: 
     flap node the fit is `cl = A alpha + C` and `tau_v` is NaN.
 
     `confidence (n_flap, n_re, n_alpha)` is the confidence of the same setting. A point of the
-    window below `CONFIDENCE_NOTE` gives a note that names `name`, the Reynolds node, the
-    incidence, the flap angle and the confidence. Raise `InvalidDefinition` when `a_v <= 0`, when
+    window below `CONFIDENCE_NOTE` gives a note (`LIFT_FIT_LOW_CONFIDENCE_KIND`) that names
+    `name`, the Reynolds node, the incidence, the flap angle and the confidence. Its subject is
+    `name` and the cell (the Reynolds node, the incidence and the flap angle in the format of the
+    text). Raise `InvalidDefinition` when `a_v <= 0`, when
     `tau_v <= 0` (more than one flap node), when the window holds too few points or a point
     that is not finite. No value is clamped or replaced.
     """
@@ -173,7 +181,7 @@ def fit_viscous_line(branch: LiftBranch, confidence: NDArray[np.float64], name: 
     a_v = np.zeros(branch.n_re)
     alpha_0v = np.zeros(branch.n_re)
     tau_v = np.full(branch.n_re, np.nan)
-    notes: list[str] = []
+    notes: list[HealthLine] = []
     for r in range(branch.n_re):
         node = 10.0 ** (branch.log_re0 + branch.dlog_re * r)
         cl = branch.cl[grid_f, r, grid_a]
@@ -185,12 +193,14 @@ def fit_viscous_line(branch: LiftBranch, confidence: NDArray[np.float64], name: 
             )
         conf = confidence[grid_f, r, grid_a]
         for k in np.nonzero(conf < CONFIDENCE_NOTE)[0]:
-            notes.append(
-                f"lift fit: {name}: Reynolds node {node:.4g}, incidence "
-                f"{math.degrees(alpha[grid_a[k]]):.3g} deg, flap "
-                f"{math.degrees(flap[grid_f[k]]):.3g} deg: the confidence is {conf[k]:.3g}, "
-                f"below {CONFIDENCE_NOTE:g}; the viscous line there is not reliable"
-            )
+            cell = (f"{node:.4g}", f"{math.degrees(alpha[grid_a[k]]):.3g}",
+                    f"{math.degrees(flap[grid_f[k]]):.3g}")
+            notes.append(LIFT_FIT_LOW_CONFIDENCE_KIND.line(
+                f"lift fit: {name}: Reynolds node {cell[0]}, incidence {cell[1]} deg, flap "
+                f"{cell[2]} deg: the confidence is {conf[k]:.3g}, below {CONFIDENCE_NOTE:g}; "
+                "the viscous line there is not reliable",
+                subject=(name, *cell),
+            ))
         coefficient = np.linalg.lstsq(design, cl, rcond=None)[0]
         slope, offset = float(coefficient[0]), float(coefficient[-1])
         if not slope > 0.0:
@@ -427,8 +437,9 @@ def _pad(array: NDArray[np.float64], shape: tuple[int, ...]) -> NDArray[np.float
 
 def strip_lift(
     craft: Craft, lay: Layout, solve: Solve, tables: StripTables
-) -> tuple[StripLift | None, tuple[str, ...]]:
-    """The lift record of the strips of `lay`, and the build notes.
+) -> tuple[StripLift | None, tuple[HealthLine, ...]]:
+    """The lift record of the strips of `lay`, and the notes of the fits (health lines; the
+    build makes them build notes).
 
     `tables` is the result of `strip_tables` for the same `solve` (it holds the table match of
     each strip). Returns `(None, ())` when `solve.lift` is `"lattice"`. Else, for the setting
@@ -457,7 +468,7 @@ def strip_lift(
     a_v = np.full((len(found), res), np.nan)
     alpha_0v = np.full((len(found), res), np.nan)
     tau_v = np.full((len(found), res), np.nan)
-    notes: list[str] = []
+    notes: list[HealthLine] = []
     for index in used:
         table, branch = found[index], branches[index]
         fit = fit_viscous_line(

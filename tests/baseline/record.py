@@ -465,7 +465,10 @@ def arrays(name: str) -> dict[str, Value]:
         found[f"points/{key}"] = point
     lay = adapter.solver_layout(craft, made)
     _layout(found, lay)
-    _walk(found, "appendages", adapter.appendage_items(craft, made, lay))
+    # The notes are health lines: the keys hold the text of each note (design 19.46, the gate).
+    items = adapter.appendage_items(craft, made, lay)
+    _walk(found, "appendages",
+          dataclasses.replace(items, notes=tuple(line.text for line in items.notes)))
     surface, height = adapter.surface_of(plan), HEIGHTS.get(name)
     _captive(found, "captive/plain", lay, surface=surface, height_m=height)
     section_tables = tables(name)
@@ -473,7 +476,7 @@ def arrays(name: str) -> dict[str, Value]:
         strips, notes = adapter.strip_tables_of(craft, lay, section_tables)
         found["tables/strip_table"] = strips.strip_table
         found["tables/strip_mix"] = strips.strip_mix
-        _walk(found, "tables/notes", notes)
+        _walk(found, "tables/notes", tuple(line.text for line in notes))
         _captive(found, "captive/tables", lay, strips,
                  lift=adapter.strip_lift_of(craft, lay, section_tables, strips),
                  surface=surface, height_m=height)
