@@ -52,6 +52,8 @@ from __future__ import annotations
 import dataclasses
 import functools
 import math
+from collections import Counter
+from collections.abc import Iterable
 from typing import Any
 
 import numpy as np
@@ -180,9 +182,9 @@ CUT_KINDS = (FOIL_CUTS_SURFACE_KIND, STRUT_CUTS_SURFACE_KIND, PART_SHALLOW_KIND)
 """The kinds of the health lines of a cut."""
 
 
-def _cut_lines(lines: tuple[HealthLine, ...]) -> set[HealthLine]:
-    """The health lines of a kind of `CUT_KINDS` in `lines`."""
-    return {line for line in lines if line.kind in CUT_KINDS}
+def _cut_lines(lines: Iterable[HealthLine]) -> Counter[HealthLine]:
+    """The health lines of a kind of `CUT_KINDS` in `lines`, each with its count (no order)."""
+    return Counter(line for line in lines if line.kind in CUT_KINDS)
 
 
 def _kinds(out: Any) -> list[Kind]:
@@ -214,7 +216,7 @@ def _check_captive(pose: Pose, nu: np.ndarray, name: str) -> CaptiveSolve:
     assert device.strip_wet is not None
     assert np.max(np.abs(device.strip_wet - reference.cut.strip_wet)) <= 1e-6
     made = reference.cut
-    assert _cut_lines(device.health_lines) == set(
+    assert _cut_lines(device.health_lines) == _cut_lines(
         cut_lines(made.foils_cut, made.struts_cut, made.shallow)), device.health_lines
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
