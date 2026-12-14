@@ -402,17 +402,20 @@ def test_the_engine_captive_gives_the_cut_health_lines(minipoc_sim):
     run = engine.captive(NU, {}, pose=pose_of(0.42, 0.0, 0.0))
     made = cut(lay, lay.geometry(), pose_of(0.42, 0.0, 0.0))
     assert "front_foil" in made.shallow
-    assert FOIL_CUTS_SURFACE.format(names=", ".join(made.foils_cut)) in run.health
-    assert SHALLOW_PART.format(names=", ".join(made.shallow)) in run.health
+    health = texts(run.health_lines, steps=False)
+    assert FOIL_CUTS_SURFACE.format(names=", ".join(made.foils_cut)) in health
+    assert SHALLOW_PART.format(names=", ".join(made.shallow)) in health
     part = lay.part_names.index(STRUT)
     pitch = math.radians(5.0)
     height = _height_on(np.asarray(lay.lattice_of(part).nodes)[-1].mean(axis=0), pitch)
     run = engine.captive(NU, {}, pose=pose_of(height, 0.0, pitch))
     made = cut(lay, lay.geometry(), pose_of(height, 0.0, pitch))
     assert STRUT in made.struts_cut
-    assert STRUT_CUTS_SURFACE.format(names=", ".join(made.struts_cut)) in run.health
+    assert STRUT_CUTS_SURFACE.format(names=", ".join(made.struts_cut)) in texts(
+        run.health_lines, steps=False)
+    deep = engine.captive(NU, {}, pose=pose_of(-1.0, 0.0, 0.0))
     assert not any("cuts the surface" in line or "shallower" in line
-                   for line in engine.captive(NU, {}, pose=pose_of(-1.0, 0.0, 0.0)).health)
+                   for line in texts(deep.health_lines, steps=False))
 
 
 def test_a_dry_flap_has_no_section_hinge_moment(minipoc_sim):

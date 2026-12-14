@@ -56,6 +56,9 @@ def test_spray_and_wave_drag_values():
         drag, line = strut_waterline_drag(t, speed, chord, RHO)
         assert drag == pytest.approx(_q_t2(speed, t) * 0.24, rel=1e-12)
         assert line is not None and "2.112" in line.text and f"{froude:.3g}" in line.text
+        # The number of the record: the distance of the Froude number from the limit 0.5.
+        assert line.kind == STRUT_LOW_FROUDE_KIND
+        assert line.number == pytest.approx(0.5 - froude, abs=1e-12)
     assert strut_waterline_drag(t, 0.0, chord, RHO) == (0.0, None)
 
 

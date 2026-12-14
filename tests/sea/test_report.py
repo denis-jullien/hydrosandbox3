@@ -2,6 +2,8 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.sea.report import SEA_NOT_DEEP_KIND, SEA_PERIOD_RANGE_KIND, SEA_STEEP_KIND
+from hydrosandbox.sea.spectrum import JONSWAP_RANGE
 
 
 def test_report_of_a_target_sea():
@@ -27,6 +29,16 @@ def test_a_very_steep_sea_is_made_and_the_report_says_so():  # Review Focus 4
     ).describe()
     assert len(report.lines) == 2
     assert "dnv2010 3.5.4" in report.lines[0] and "dnv2010 3.5.5.3" in report.lines[1]
+    # The records (design 19.46): the kind, the system kind as the subject, and the distance
+    # past the limit as the number.
+    (system,) = report.systems
+    steep, period = report.health_lines
+    assert (steep.kind, steep.subject) == (SEA_STEEP_KIND, ("wind sea",))
+    assert steep.number == pytest.approx(system.steepness - system.steepness_limit, rel=1e-12)
+    assert (period.kind, period.subject) == (SEA_PERIOD_RANGE_KIND, ("wind sea",))
+    assert system.period_over_root_height < JONSWAP_RANGE[0]
+    assert period.number == pytest.approx(JONSWAP_RANGE[0] - system.period_over_root_height,
+                                          rel=1e-12)
 
 
 def test_a_given_peak_factor_and_a_depth():
@@ -37,6 +49,9 @@ def test_a_given_peak_factor_and_a_depth():
     share = np.sum(sea.amplitude_m[shallow] ** 2) / np.sum(sea.amplitude_m**2)
     assert 0.0 < share < 1.0 and report.shallow_energy_share == pytest.approx(share)
     assert "deep water" in report.lines[-1]
+    deep_line = report.health_lines[-1]
+    assert (deep_line.kind, deep_line.subject) == (SEA_NOT_DEEP_KIND, ())
+    assert deep_line.number == pytest.approx(share)
     deep = hs.Sea.jonswap(
         significant_height_m=1.5, peak_period_s=5.0, from_deg=0.0, seed=2, depth_m=260.0
     )
