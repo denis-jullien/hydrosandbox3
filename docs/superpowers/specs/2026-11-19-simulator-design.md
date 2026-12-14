@@ -8959,3 +8959,451 @@ part (b) is not built now. It opens again when a change of the march must be wri
 
 **Waits for Denis.** The open points 2 to 5 and 7 of the block "Built". Next by his order:
 candidate 3 (a health line as data) before the ROS node.
+
+### 19.46 A health line as data: design (2026-12-14)
+
+*What this section is.* The design of candidate 3 of the architecture review of 2026-12-13
+(report in `~/claude-scratch/2026-12-13/architecture-review/`). Denis chose it after candidate 1
+("ok continue", 2026-12-14) and answered three rounds of questions the same day: 26 questions,
+each "as recommended", question 1 after his correction (a pinned text is a guard against an
+accident, not a reason to keep a worse text). Status: DESIGN, waits for the word of Denis on
+the ten items marked **[D1]** to **[D10]**. No plan and no build before that word. Terms:
+`GLOSSARY.md` (section "The health of a result"). The decision on the depth:
+`docs/adr/0002-a-health-line-is-data-from-the-solver-up.md`. Facts, read and run on `main` at
+09c84bb and 3dd96f8: `~/claude-scratch/2026-12-14/health-line/facts.md` and `design-facts.md`
+(the rows A1 to A72 below are the rows of `design-facts.md`, section A).
+
+**The fault of today.** A health line is a text in a tuple. The code makes the text from a flag,
+a count or a value, and then reads its own text back.
+
+- 6 places in `src` parse a line (`reference/march.py:156-178`, `:241`;
+  `reference/waves.py:289-299`; `simulator.py:1611`; `project/sensitivity.py:335-342`), and 5
+  places remove repeats by equal text (`trim.py:1078`, `:1496`, `:1508`; `linearize.py:357`;
+  `actuators.py:212`).
+- The scripts hold about 25 parse places (3 regular expressions in `scripts/validate_sea.py`)
+  and read the private `sim._build_health` at 9 places; the tests read it at 7 places.
+- "Which steps had this" has four rules with four texts, plus one suffix for the struts.
+- 11 places put a step number in a text, from 5 counters with 2 bases (0 and 1).
+- The place of a line in the tuple is its kind: `src` builds four orders and states them in
+  docstrings ("the fault last", "the build lines last", "`FP32_LINE` last", "the seed lines
+  first"), and the tests read a line by its place at 36 places.
+- Two lines hold other lines in their text: the start-state line of a march in waves (A21) and
+  the flow fault line of a flight (A60).
+- A flight step gives each line again at each step, and no rule groups them for a logger (open
+  point 12 of the sea design, section 15).
+- 71 test assertions match loose words; 9 test statements parse a step range or a count.
+
+**The change.**
+
+1. *A health line is a record* (`HealthLine`, new module `hydrosandbox/health.py`, standard
+   library only, layer 0 of the import table). It holds its kind, its text, its subject, at most
+   one number, its origin and its step. The code that finds a condition makes the record there,
+   in the two solvers also (ADR 0002). On the device the kernels write flags and counts as
+   today; the host functions that make text today (`step_health`, `cut_health`, `wave_health`)
+   make records.
+2. *A kind has a name* (`Kind`). A test, a script or a node asks "is this kind present"; no code
+   matches words. The words of a line stay beside the code that finds the condition: the
+   template constants of today stay where they are, and each gets its kind beside it. A text
+   that the two engines make with the same words has one template and one kind.
+3. *One function groups, one function makes the text.* `grouped(lines)` gives one group for
+   each condition, with the first step, the last step, the number of lines and the worst line.
+   `texts(lines)` gives the text of each group in one stated order. The four grouping rules,
+   the strut suffix, the 5 places that remove repeats and the 6 parse places are deleted.
+4. *A result stores the records.* Each result that has `health` today gets `health_lines` (the
+   records, not grouped) and keeps `health` (the text, made from the records when it is read).
+   A march stores the lines of each step.
+5. *One step counter, from 0.* The step of a line is the row of the result arrays. A flight
+   step says which step it is (`Outputs.step`, new). The text of a step line holds no step
+   number; the step words come from the text function.
+6. *No text inside text.* A line of the start-state solve keeps its kind and has a flag. A flow
+   fault of a flight gives the engine lines as lines of their own beside one fault line. A
+   state with a fault keeps the fault record, not its text.
+7. *The order is not a contract.* The text function gives the faults first, then the run lines,
+   then the step lines in the order of their first step, then the build notes. No code and no
+   test reads a line by its place.
+8. *The known bad texts are corrected* ("The texts that change on purpose", below).
+
+**What does not change.** The physics: each wrench, each flight value, each trim and each
+linear model is bit-equal (the gate). The conditions: which condition gives a line, and each
+limit and band. The words of each line outside the list of changes below; the lines with many
+values keep their text as their content (decision 2). The build notes: their 108 frozen
+baseline texts and the 48 frozen counts of lines (run 2026-12-14: 48 of 48 equal to the code of
+today, and 0 move under this design). `hs.status`, the CLI, the studio and the editor (they
+show no health today). No level of severity (decision 5). No memory in the flight state
+(decision 6).
+
+**The record** **[D1: the names, the fields and the public place]**.
+
+```python
+# hydrosandbox/health.py
+
+type Origin = Literal["build", "run", "step"]
+# "build": a build note, made one time at the build and true for each result
+# "run":   a run line, made one time for a case, a march, a trim or a linear model
+# "step":  a step line, made at one step
+
+@dataclass(frozen=True)
+class Kind:
+    name: str              # "wake_on_plane": what a test, a script or a node compares
+    fault: bool = False    # a line of this kind says that the step or the solve gave no result
+
+    def line(self, text: str, *, subject: tuple[str, ...] = (),
+             number: float | None = None) -> HealthLine: ...   # a run line (see below)
+
+@dataclass(frozen=True)
+class HealthLine:
+    kind: Kind
+    text: str                        # the words, with no step words
+    subject: tuple[str, ...] = ()    # what the line is about: part, strips, section, command
+    number: float | None = None      # the size of the condition: larger is worse
+    origin: Origin = "run"
+    step: int | None = None          # the step (from 0) of a step line; None for the others
+    start_state: bool = False        # the line comes from the start-state solve of a march
+
+    def document(self) -> dict[str, object]: ...   # plain values, for a file
+
+@dataclass(frozen=True)
+class Group:
+    line: HealthLine       # the worst line of the condition, or the first
+    first: int | None      # the first and the last step; None when the lines have no step
+    last: int | None
+    count: int             # the number of lines of the condition
+
+def at_step(lines, step) -> tuple[HealthLine, ...]    # the lines as step lines of `step`
+def build_notes(lines) -> tuple[HealthLine, ...]      # the lines as build notes
+def grouped(lines) -> tuple[Group, ...]               # one group for each condition, in the order
+def texts(lines, *, step: int | None = None) -> tuple[str, ...]   # the text of each group
+```
+
+- *The origin is set by the code that knows it.* The code that finds a condition calls
+  `kind.line(...)` and does not know if it runs in a captive solve or at a step. The march and
+  the flight step call `at_step` on the lines of a step. The build calls `build_notes` on its
+  lines. So a step line of a result always has its step, and no solver step needs a step number
+  (as today: "the caller counts its steps", `engines.py:186`).
+- *The origin is a plain word*, not an enumeration: the warm-against-cold tool of the tests
+  (`tests/baseline/record.py:240-264`) walks dataclasses of plain values and refuses another
+  type.
+- *The subject* is a tuple of names: the parts of a cut line, the part and the strips of a
+  section line, the part and the section of a table note, the command of an actuator line, the
+  value that is not a number of a fault. For rows A27 and A28 the subject holds the part AND
+  the section, and for A28 the side also: two parts can share one section and one part can
+  have 16 (run 2026-12-14).
+- *A condition* is `(kind, subject, origin, start_state)`. Two kinds are equal when their
+  fields are equal, so a record read from a file gives an equal kind with no table of kinds.
+  A test proves that no two kinds of `src` have one name.
+- *Public place.* `hydrosandbox.health` is a public module (a new section of
+  `docs/interface.md`), because a logger of a flight calls `grouped` and `texts` (decision 6).
+  `hs.HealthLine` is exported for the types of the results. The internal fields that hold
+  lines are named `health_lines` also (today `health`, `lines`, `notes`).
+
+**The number and the worst line** **[D2]**. The number is the size of the condition, and larger
+is worse for each kind:
+
+- a count (A12 the free wake nodes on the plane, A14 and A15 the wave part, A63 the fit points
+  above the sea);
+- the distance of a value past the limit that it broke, `abs(value - limit)`: the rule of
+  `DragCheck.march_lines` of today (`validity.py:407`). A residual that is not a number has the
+  size infinity.
+
+The worst line of a condition is the line with the largest number, and the first line when no
+line has a number. This makes question 14 exact: "its count or its worst value" becomes "its
+count or its distance past the limit", because 8 kinds compare a value with a range of two
+limits (the three section kinds, the advance ratio, a command, the speed range, the period
+range of a sea, the trim limits),
+where "the largest value is the worst" is false. The value and its limit stay in the text. The
+rule "the worst line stands for the condition" has no source (`march.py:214-216` says so for
+the count of today); the cost if wrong: a group shows the worst single step, not a sum or a
+mean over its steps. One rule replaces three of today: the largest count (`health_lines`), the
+worst event (`DragCheck.march_lines`) and "the values of the first" (the strut suffix).
+
+**The text of a group** **[D3: the exact words]**. `T` is the text of the worst line.
+
+| the lines of the condition | text |
+|---|---|
+| one line with no step (a run line, a build note) | `T` |
+| a line of the start state | `start state (the steady solve of step 1, plan ruling P7): T` (the words of today) |
+| one step | `step 12: T` |
+| consecutive steps, an equal text at each step | `steps 12 to 40: T` |
+| consecutive steps, a number that differs | `steps 12 to 40, worst at step 31: T` |
+| consecutive steps, no number, texts that differ | `steps 12 to 40, values of step 12: T` |
+| steps with gaps | `37 steps from 12 to 4000` in place of `steps 12 to 40` in the three rows above |
+| lines with no step that repeat (a trim, a model, an actuator step) | `T` (question 23: no step words; the count is in the group) |
+| a line of the step of the result (`texts(lines, step=n)`) | `T` |
+
+- `Outputs.health` is `texts(lines, step=out.step)`: a line of this step has no step words. A
+  line of another step (the fault record that a state keeps) says its step: `step 12: T`.
+- A build note is a group of its own: build notes are not put together.
+- The order: the groups of a fault kind; then the run lines (the start state first); then the
+  step lines by first step; then the build notes. In each class the order of the lines given.
+
+**The kinds** **[D4: the names]**. 61 kinds for the 72 forms of words of today. Columns: the
+rows of `design-facts.md`; O = the origin where the line is made (b build, r run, s step, s+r a
+step and a captive solve); the subject; N = the number (c a count, d a distance past the limit,
+- none); "fires" = how a test makes the line today (run: through a solver or a simulator; run+p:
+with a patch that forces the cause; direct: a call of the function that makes the text; none).
+A kind marked F is a fault.
+
+| kind | rows | O | subject | N | fires |
+|---|---|---|---|---|---|
+| `part_shallow` | A1 | s+r | parts | - | run, both engines |
+| `foil_cuts_surface` | A2 | s+r | parts | - | run, both |
+| `strut_cuts_surface` | A3 | s+r | parts | - | run, reference |
+| `no_forward_motion` | A4 | s | - | - | run, both |
+| `no_wake` | A5 | s | - | - | run, both |
+| `not_a_number` F | A6 to A10 | s+r | `nu`, `angles`, `gamma`, `the loads` or `the wake` | - | run and run+p, both; `the wake` on Warp: direct |
+| `singular_matrix` F | A11 | s | - | - | run+p, reference |
+| `wake_on_plane` | A12 | s | - | c | run, reference; Warp: text only |
+| `preconditioner_made_again` | A13 | s | - | - | run, Warp |
+| `wave_depth_floor` | A14 | s+r | - | c | direct |
+| `wave_table_end` | A15 | s+r | - | c | direct |
+| `wave_low_speed` | A16 | s+r | - | - | run, Warp; direct |
+| `lift_coupling_residual` | A17 | s+r | - | d | run, both |
+| `solve_residual` | A18 | s+r | - | d | run, Warp |
+| `wake_buffer_full` | A19 | s | - | - | run, Warp |
+| `junction_patch_sign` | A20 | s+r | - | - | run+p, Warp |
+| `start_state_skipped` | A22 | r | - | - | run, both |
+| `fp32_differs` | A23 | b | - | d | run+p, Warp |
+| `junction_without_core` | A24 | b | the pairs of parts | - | run, both |
+| `propeller_on_joint_frame` | A25 | b | propeller | - | run |
+| `viscous_setting` | A26 | b | - | - | run |
+| `drag_table_low_confidence` | A27 | b | part, section | - | run |
+| `drag_table_open_sweep` | A28 | b | part, section, side | - | run |
+| `lift_fit_low_confidence` | A29 | b | section, cell | - | direct |
+| `junction_not_a_strut` | A30 | b | the two parts | - | run, baseline only |
+| `junction_thin_strut` | A31 | b | the two parts | - | run |
+| `hinge_free_setting` | A32 | b | - | - | direct |
+| `hinge_lift_gap` | A33 | b | part, section | - | direct |
+| `hinge_gap_not_checked` | A34 | b | part, section | - | direct |
+| `hinge_empty_cells` | A35 | b | part, section | - | direct |
+| `wave_part_unsteady` | A36 | b | - | - | run, both |
+| `rotation_with_straight_wake` | A37 | r | - | - | run, both |
+| `pose_no_effect` | A38 | r | - | - | run, reference |
+| `flow_from_trailing_edge` | A39 | s+r | parts | - | run, both |
+| `section_stall` | A40 to A42 | s+r | part, strips | d | run, both |
+| `section_reynolds` | A43, A44 | s+r | part, strips | d | run, reference |
+| `section_flap` | A45, A46 | s+r | part, strips | d | run, both |
+| `hinge_lift_outside` | A47 | s | part, flap, strips | - | direct |
+| `hinge_borrowed_cell` | A48 | s | part, flap, strips | - | run+p, Warp |
+| `hinge_flap_outside` | A49 | s | part, flap, strips | - | direct |
+| `hinge_reynolds_outside` | A50 | s | part, flap, strips | - | direct |
+| `strut_low_froude` | A51 | s+r | strut | d | run+p, reference |
+| `propeller_stopped` | A52 | s+r | propeller | - | direct |
+| `propeller_reversed` | A53 | s+r | propeller | d | direct |
+| `propeller_advance_ratio` | A54 | s+r | propeller | d | run, Warp (baseline); direct |
+| `command_limited` | A55 | s | command | d | run |
+| `command_not_finite` F | A56 | s | the commands | - | run, Warp |
+| `outside_not_finite` F | A57 | s | the rows | - | run, Warp |
+| `speed_outside_range` | A58 | s | - | d | run, Warp |
+| `step_stopped_by_error` F | A59 | s | - | - | run+p, Warp |
+| `flow_fault` F | A60 | s | - | - | run+p, reference |
+| `body_update_not_finite` F | A61 | s | - | - | run+p, Warp |
+| `wrench_not_finite` F | A62 | s | - | - | run+p, reference |
+| `points_above_sea` | A63, A64 | s | - | c | run, reference |
+| `sea_steep` | A65 | r | the wave system | d | run, reference |
+| `sea_period_range` | A66 | r | the wave system | d | run, reference |
+| `sea_not_deep` | A67 | r | - | d | none in `health` (the sea report: `tests/sea/test_report.py:39`) |
+| `trim_outside_limits` | A68, A69 | r | the thing | d | run, Warp (an angle); a speed: none |
+| `trim_not_symmetric` | A70 | r | the row | d | run, Warp |
+| `trim_height_pinned` | A71 | r | the handle | - | run, Warp |
+| `jacobian_spread` | A72 | r | row, column | d | none |
+
+- A21 (`SEED_LINE`) is not a kind: it is the flag `start_state` on the lines of the start-state
+  solve.
+- The words of a kind can differ with a setting of the solve (`section_stall` has 3 forms of
+  words, `section_reynolds` 2, `section_flap` 2, `trim_outside_limits` 2). A simulator has one
+  setting, so one simulator gives one form.
+- `not_a_number` of `gamma` in a captive case of the reference engine is a fault kind, but the
+  case still gives a `Result` (its loads are not a number), as today (`engines.py:328-344`).
+- `command_not_finite` and `outside_not_finite` are fault kinds (the call makes no step), but
+  the state has no fault: the next call with finite values makes a step, as today.
+- The lines of a sea are made in `sea/report.py` with no prefix (`SeaReport.lines` stays text,
+  made from them). The simulator adds the words `sea: ` when it puts them in the result of a
+  march, at one place, as today.
+
+**The texts that change on purpose** **[D5]** (decision 1: each change is in this list; the gate
+proves that no other text moved).
+
+| # | text of today | new text | why |
+|---|---|---|---|
+| 1 | a march: one line for each run of steps, in four forms (`step n: T`, `steps a to b: T`, `steps a to b: up to N ...`, `steps a to b (r runs of steps): up to N ...`) and the strut suffix `(in s of the k steps; the values of the first)` | one line for each condition, with the step words of the table above | questions 9 and 15 |
+| 2 | `{count} free wake nodes were above the calm-water plane and were put on the plane (...)` | `{count} free wake nodes were above the plane and were put on the plane (...)` | in a sea the plane is the plane of the step (open point 4 of the sea design, section 15) |
+| 3 | `steps 5 to 5 (1 runs of steps): up to 2 fit points are above ...` | `step 5: 2 fit points are above ...` (rule 1; the march template `POINT_ABOVE_SEA` is deleted, the step template stays) | open point 13 of the sea design |
+| 4 | a flight step: `advance: step {n}: T` on the section, hinge, strut, propeller, sea and speed lines; no prefix on the actuator, engine and build lines | `T` on each line; the step is `Outputs.step` | questions 11 and 17 |
+| 5 | `advance: the command value ... is not finite; ...`, `advance: the outside value ... is not finite; ...` | the same words with no `advance: ` | the prefix of rule 4 goes on each line or on none |
+| 6 | `advance: step {n}: the flow step has a fault ({lines}); the state keeps the values of step {n - 1}; make a new state` | `the flow step has a fault; the state keeps the values that it had before the step; make a new state`, and each engine line as a line of its own | question 22; from 0 the words "step {n - 1}" give "step -1" for a fault at the first step |
+| 7 | `advance: step {n}: an error stopped the step ...`, `advance: step {n}: {cause}; the flow state is one step ahead ...` | the same words with no prefix | rule 4 |
+| 8 | a later call on a state with a fault: the fault text of the step of the fault | the fault line with its step words (`step 12: T`) | question 22 |
+| 9 | a trim, a linear model, an actuator step: one line for each distinct text | one line for each condition (the worst) | question 23 |
+| 10 | the order: the engine lines, the host lines, the build lines, `FP32_LINE` last; a fault last among the engine lines | the order of the text function (faults first) | question 24 |
+| 11 | a flight counts its steps from 1 in the text | `Outputs.step` from 0; `State.steps` stays the count of steps made | question 10 |
+| 12 | `TrimFailed`: `... at step {count} of this march` and `data["step"]`, from 1; `measure_inertia`: `flow step {count} of ...`, from 1 | from 0 | question 10: one base for each step number in a text |
+| 13 | the sensitivity table: a side trim line is "new" when its text with each number replaced by `#` is not in the base trim | "new" when its condition is not in the base trim | the parse place `_shape` goes; the strips are part of the subject, so other strips are another condition |
+| 14 | `TrimFailed.data["health"]`, `UnknownKeys.data["health"]`: a list of texts | the same key with the texts of the groups, and a new key `health_lines` with the records (`document()`) | an error document holds plain values (`errors.py:27-32`) |
+
+The twin texts of the two engines (`fault, not a number in ...` at 4 places, `no wake, ...` at 2)
+get one template; their words do not change.
+
+**The fields.** Each place that holds health text today holds records. The public results keep
+`health` as text made from the records.
+
+| layer | fields of today | change |
+|---|---|---|
+| solver | `StepOutput`, `StepFault`, `WakePhase`, `MarchOutput`, `DeviceStepOutput`, `DeviceStepFault`, `DeviceMarchOutput`, `DeviceCaptive` (`.health`); `step_health`, `cut_health`, `wave_health`, `count_lines`; the notes of `strip_tables`, `fit_viscous_line`, `hinge_notes` | records; a march gives the lines of each step with `at_step`; `health_lines`, `_run_kind`, `_Run`, `step_runs`, `line_kind` and `run_line` are deleted; `steps_text` moves to `health.py` |
+| wrapper | `EngineStep.health`, `EngineRun.health`, `engine.health` (the fp32 note) | records; the start-state lines get the flag |
+| host | `Simulator._build_health`, `_march_lines`, `_step_lines`; `_ViscousLoads.lines`, `Appendages.notes`, `StrutLoads.lines`, `Terms.lines`, `ActuatorStep.health`, `StageOne.health`, `Settled.health` and `table_health`; `State._faulted`; `validity.march_lines`, `DragCheck.march_lines`, `points_above_sea` | records; the three march functions give the lines of each step; `State._faulted` holds one record; `_build_health` is deleted as a name that scripts and tests read |
+| public | `Result`, `Outputs`, `Trim`, `Jacobian`, `LinearModel` (`.health`), `Sensitivity.health` (a mapping) | each gets `health_lines`; `health` stays `tuple[str, ...]`; `Outputs.step` is new |
+| stored | kept trim, kept linear model, kept march (`"health": [text]`); `Result.document()`; `Sensitivity.document()` | question 25, below |
+
+**The stored forms** (question 25) **[D6]**.
+
+- A kept trim, a kept linear model and a kept march store `HealthLine.document()` for each
+  line: the name of the kind, `fault`, `text`, `subject`, `number`, `origin`, `step`,
+  `start_state`. The read makes the records again. The old kept results are not read in any
+  case: each change of `src` changes their key (`_version.py:25-58`).
+- `Result.document()` and `Sensitivity.document()` give the groups under the key
+  `health_lines`: for each, the document of its line plus `first`, `last` and `count`. They
+  keep the key `health` with the texts of the groups, so a reader of a document has the two
+  forms as a reader of a result has.
+
+**The scripts** (question 19) **[D7]**.
+
+- The scripts that run cases select lines by the data: the origin in place of the set
+  difference with `sim._build_health` (9 places), the kind in place of a regular expression or
+  a substring on a live result.
+- `scripts/validate_sea.py`: its three regular expressions and its `_COUNTED` list go. Part F1
+  writes the groups (the form of `Result.document()`) and `page()` reads them. F1 runs again
+  one time (4 marches of 4001 steps; 66 s by the sea design). `docs/validation/sea.json` and
+  `sea.md` change in the F1 block only. The four counts of health lines of F1 (156, 140, 106,
+  65 today, one line for each run) become counts of conditions.
+- The four other scripts (`validate_lift.py`, `validate_free_surface.py`, `validate_stage2a.py`,
+  `report_stage3.py`) keep their record as text in this change: their pages are compared with
+  records that do not run again. Only their selection of lines moves to the data. This reads
+  question 25 as "the record form comes to a script when its record is made again". Their run
+  times are not measured; the plan runs one case of each edited path, or lists the path as
+  "compiled and read, not run".
+
+**The tests** (question 20). Counts from `facts.md` section 6 (338 assertions in 56 files).
+
+| form of today | count | change |
+|---|---|---|
+| a whole typed text | 59 | stay as the guard of the words; edited where a text of the list above changes |
+| a template or a line function of `src` | 70 | stay; a test that asks only "is it present" can take the kind |
+| loose typed words (`in`, `startswith`) | 71 | the kind and the data |
+| a parse of the text | 9 statements | the data (`first`, `last`, `count`, `number`) |
+| empty (`== ()`) | 48 | stay |
+| one run against another | 46 | stay (the two sides change together; the order comes from one function) |
+| a line by its place | 36 places | `kind.fault`, the origin or the kind |
+| a read of `sim._build_health` | 7 places | the origin |
+
+New tests: `health.py` (the grouping, the worst line, each row of the table of step words, the
+order, `document()` and back); each kind has one name; a march gives the same groups as a
+flight of the same steps; a fault at the first step of a flight; a line of another step in
+`Outputs.health`.
+
+**The gate** (decisions 1 and 8, question 26) **[D8]**.
+
+1. *The physics is bit-equal.* `tests/baseline`: 0 changed keys. The 48 frozen counts of lines
+   and the 108 frozen note texts do not move (run and read 2026-12-14). The flight digest of
+   candidate 1 (`flight_digest.py`: 480 steps of `sim.advance`, Warp MiniPOC in a sea and in
+   calm water, Warp `"none"`, the reference) on the base and on the head: equal bits.
+2. *The texts.* One script runs a list of cases on the base and on the head and writes each
+   health text. The list names, for each kind of the column "fires: run", the case that makes
+   it fire on the two trees. The comparison:
+   - a line of one step, of a captive case, of a trim or of a model: the head text is equal to
+     the base text after the changes 2 and 4 to 10 of the list, written as rules in the script;
+   - a line of a march: the runs of the base text (first step, last step, count) are made
+     again from the head records and are equal;
+   - *not proven by comparison*, each checked by a test of its words only: the rows that fire
+     only by a direct call of the function that makes the text (12 rows: A14, A15, A29, A32 to
+     A35, A47, A49, A50, A52, A53), A10 and A12 on the Warp engine (no device run found), and
+     the kinds with no case (`sea_not_deep` in `health`, a speed
+     of `trim_outside_limits`, `jacobian_spread`). The plan adds a test that fires each of the
+     three with no case, or names the reason that it cannot.
+3. *The time.* A/B in one session, base against head, as for candidate 1: a calm flight step is
+   inside the spread. A flight step with lines present (the sea flight with fit points above
+   the sea) is measured and reported; no band is set before the measurement. No text is made
+   when no line is present, and no text is made for a step whose `health` is not read.
+4. *The records.* F1 of the sea record runs again; the page test of the sea record passes on
+   the new record. No other record file changes.
+5. The kept results on disk and the test store go cold one time (the code id changes).
+6. The whole tiers one time at the end: `test-all`, `test-reference`, lint, type check.
+
+**The decisions of Denis** (2026-12-14, three rounds, each "as recommended").
+
+1. The gate: the physics numbers are bit-equal; each text that changes is in a list, old form
+   to new form; a comparison proves that no other text moved.
+2. Values as data only for what code reads back today (the kind, the count, the origin); the
+   lines with many values keep their text as their content.
+3. The data starts where the line is made, in the solvers also (ADR 0002).
+4. Each public `health` stays a tuple of text; the data comes beside it.
+5. No level of severity; the ROS mapping is decided in the design of stage 7.
+6. A flight step gives the lines of its own step, with no memory in the state; the grouping is
+   one function that a logger or a march calls.
+7. Candidate 3 before part (b) of candidate 1; part (b) is not built (19.45).
+8. The time gate of candidate 1, plus a step with lines present; no text when no line.
+9. One form for the steps replaces the four grouping texts and the strut suffix.
+10. One step counter, from 0.
+11. The known bad texts are corrected in this change, each in the list.
+12. The terms: health line, origin (build note, run line, step line), fault as a property of a
+    kind (`GLOSSARY.md`).
+13. Each form of words gets a kind name.
+14. A line carries its subject and at most one number; the other values stay in the text.
+15. A march gives one line for each condition, not one for each run of steps.
+16. A result stores the data; `health` is made from it; a march stores the lines of each step.
+17. The text of a flight step line has no step number; the step result says which step it is.
+18. One top-level module holds the type, the grouping and the step words; the words of each
+    kind stay beside the code that finds the condition.
+19. The scripts that run cases move to the data; only F1 of the sea record runs again.
+20. Tests that ask "is this condition present" move to the kind; tests of whole words stay.
+21. One plan; delivery as for candidate 1 (this section, ADR 0002, the glossary, a plan, a
+    build by subagents in a worktree, the whole tiers one time, the merge on his word).
+22. An inner line keeps its own kind.
+23. A trim, a linear model and an actuator step give one line for each condition, with no step
+    words.
+24. The order of the lines is not a contract; the text has one stated order, faults first.
+25. Kept results store the data; `Result.document()` gives a record for each line; a validation
+    script that runs again writes the record form, the old files stay text.
+26. The gate names a firing case for each kind and lists the kinds with none as "not proven by
+    comparison".
+
+**The items for the word of Denis.**
+
+- **[D1]** The names and the place: `HealthLine`, `Kind`, `Group`, the fields above; the field
+  `health_lines` beside `health`; `hydrosandbox.health` as a public module.
+- **[D2]** The number is "a count, or the distance past the limit", not the value (it makes
+  question 14 exact).
+- **[D3]** The exact step words of the table.
+- **[D4]** The 61 kind names; one kind for the forms of words that differ only by a setting
+  (`section_stall`, `section_reynolds`, `section_flap`, `trim_outside_limits`) and one kind
+  `not_a_number` with the value as its subject.
+- **[D5]** The list of 14 text changes. Not asked in the rounds: change 5 (no `advance: ` on
+  the two "not finite" lines), change 12 (the step of `TrimFailed` and of `measure_inertia`
+  from 0), change 13 (the sensitivity table compares conditions), change 14 (the error data).
+- **[D6]** The documents keep the key `health` (text) and get `health_lines` (records).
+- **[D7]** The four other validation scripts keep a text record in this change.
+- **[D8]** The gate, with its list "not proven by comparison".
+- **[D9]** `Outputs.step` of a call that makes no step is the number of the step that it did
+  not make (`State.steps`).
+- **[D10]** `WAVE_UNSTEADY` (A36) stays a build note that only a march and a flight step get,
+  as today.
+
+**Limits, stated.**
+
+- The number is a size, not the value: a reader of the data who needs the value reads the text
+  (decision 2).
+- The text of a line is made at each step where its condition holds, as today; a march of 4001
+  steps with a condition at each step holds 4001 records for it. The memory and the time of
+  that are not measured; gate item 3 measures a flight step, and F1 run again gives the time
+  of a long march.
+- The comparison of gate item 2 proves the kinds that fire through a run; 12 rows, 2 more
+  on the Warp engine and 3 kinds with no case are proven by a test of their words only.
+- Four validation scripts keep text records; their edited paths may be "compiled and read, not
+  run".
+- The record files `stage3.json`, `free_surface.json`, `stage2a.json` and `lift.json` keep the
+  texts of today, with the old step words.
+- The words of the README and of the guides that quote a health text (`README.md:728`,
+  `:1558`, prose at 9 places) are read and corrected by hand; no test checks them.
+- `studio/web`, the Zed extension and `hs lsp` were searched for the word only, not read.
+
+**Waits for Denis.** The items D1 to D10. Then the plan, his word on the plan and on the way to
+build it.
