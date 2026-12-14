@@ -68,6 +68,23 @@ _SECTION_KINDS = {"stall": SECTION_STALL_KIND, "reynolds": SECTION_REYNOLDS_KIND
                   "flap": SECTION_FLAP_KIND}
 """The kind of each event of `DragEvent.kind`."""
 
+HINGE_LIFT_OUTSIDE_KIND = Kind("hinge_lift_outside")
+"""The kind of a `HingeCheck` line of the cause `"lift"`. Its subject: the part, the flap (the
+name of its thing) and the strips (text), in the order of the text. No number."""
+HINGE_BORROWED_CELL_KIND = Kind("hinge_borrowed_cell")
+"""The kind of a `HingeCheck` line of the cause `"borrowed"`. Subject: as
+`HINGE_LIFT_OUTSIDE_KIND`. No number."""
+HINGE_FLAP_OUTSIDE_KIND = Kind("hinge_flap_outside")
+"""The kind of a `HingeCheck` line of the cause `"flap"`. Subject: as `HINGE_LIFT_OUTSIDE_KIND`.
+No number."""
+HINGE_REYNOLDS_OUTSIDE_KIND = Kind("hinge_reynolds_outside")
+"""The kind of a `HingeCheck` line of the cause `"reynolds"`. Subject: as
+`HINGE_LIFT_OUTSIDE_KIND`. No number."""
+
+_HINGE_KINDS = {"lift": HINGE_LIFT_OUTSIDE_KIND, "borrowed": HINGE_BORROWED_CELL_KIND,
+                "flap": HINGE_FLAP_OUTSIDE_KIND, "reynolds": HINGE_REYNOLDS_OUTSIDE_KIND}
+"""The kind of each cause of `HingeEvent.cause` (`solver.hinge.HINGE_CAUSES`)."""
+
 type Moved = tuple[NDArray[np.float64], NDArray[np.float64]]
 """The chord (S, 3) and the middle of the trailing edge (S, 3) of each strip, body axes."""
 
@@ -430,7 +447,7 @@ class HingeCheck:
     Reynolds and flap axes, and cells that borrow the arrays of a cell near them. The reading
     takes the end value outside a range or an axis, and uses the borrowed arrays of a cell with
     no value of its own. `FlapMoments.causes` says where and why. This check gives one line for
-    each part, flap and cause of one step (`advance` adds the step number).
+    each part, flap and cause of one step (a run line; `advance` makes it a line of its step).
 
     The check is on the host, in fp64, for the two engines. A strip with no flap is not checked.
     """
@@ -476,8 +493,13 @@ class HingeCheck:
             f"strip {strips}" if len(event.strips) == 1 else f"strips {strips}")
         return f"{where}: {HingeCheck._WHY[event.cause]}"
 
-    def captive_lines(self, moments: FlapMoments) -> tuple[str, ...]:
+    def captive_lines(self, moments: FlapMoments) -> tuple[HealthLine, ...]:
         """The health lines of one step: one for each part, flap and cause with a strip that
-        reads at an end value or from a borrowed cell. `moments` is the value of
+        reads at an end value or from a borrowed cell, with the kind of its cause and the part,
+        the flap and the strips as its subject. `moments` is the value of
         `flap_section_moments` of the step."""
-        return tuple(self._text(event) for event in self._events(moments.causes))
+        return tuple(
+            _HINGE_KINDS[event.cause].line(
+                self._text(event),
+                subject=(event.part, event.flap, *(str(n) for n in event.strips)))
+            for event in self._events(moments.causes))

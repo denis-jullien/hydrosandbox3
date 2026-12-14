@@ -24,6 +24,14 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
 1. The checks of the command and of `outside`. Nothing is written before they pass. A value of
    the command or of `outside` that is not finite gives a health line and no step (design
    19.34, "A fault").
+
+The health lines of a step (design 19.46): each line of the step is a record
+(`hydrosandbox.health`) at the step `Outputs.step`, the count of steps that the state had made
+before the step (from 0; `health.at_step`). The texts of the lines hold no step number. The build
+notes of the simulator come as they are. `Outputs.health` makes the texts when it is read
+(`health.texts` with no step words); a step makes no text that the layers below did not make. A
+fault (`Kind.fault`) is one record of its own; the engine lines of that step are records beside
+it, not words in its text. A state with a fault keeps that record (`State._faulted`).
 2. `actuator_step`: the joint and flap angles, the joint and flap rates and the propeller speeds of
    the step.
 3. `M` and `b` at the angles of the step (`fossen2011` Eq. 3.44; `uicker2017` section 12.14);
@@ -90,9 +98,9 @@ sea step) and before the `start` of item 4; nothing is written to the state befo
   (`SeaStepRecord` from `sea_report.sea_record`, the function of `Result.sea` of a march), and
   with a free surface the count of the fit points of a foil above the local sea and below the
   plane (`sea_report.above_counts`). A count above 0 gives the line
-  `sea_report.POINT_ABOVE_SEA_STEP` with the prefix `"advance: step <n>: "`, after the lines of
-  the section tables, the struts and the propellers of the step. An error in this work ends the
-  pending step as in item 4.
+  `sea_report.POINT_ABOVE_SEA_STEP` (`POINTS_ABOVE_SEA_KIND`, the count as its number), after
+  the lines of the section tables, the struts and the propellers of the step. An error in this
+  work ends the pending step as in item 4.
 - A state keeps no memory of a sea: each call uses the sea of the call. `K` and `Ma` stay those
   measured in calm water (ruling C8).
 """
@@ -132,13 +140,18 @@ from hydrosandbox.definition.parts import (
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
-from hydrosandbox.health import texts
+from hydrosandbox.health import HealthLine, Kind, at_step, texts
 from hydrosandbox.mesh.loft import LoftClip
 from hydrosandbox.sea import Sea, SeaFrame
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
-from hydrosandbox.sim.sea_report import POINT_ABOVE_SEA_STEP, above_counts, sea_record
+from hydrosandbox.sim.sea_report import (
+    POINT_ABOVE_SEA_STEP,
+    POINTS_ABOVE_SEA_KIND,
+    above_counts,
+    sea_record,
+)
 from hydrosandbox.sim.simulator import part_elements
 from hydrosandbox.sim.trim import (
     ROW_ORDER,
@@ -253,6 +266,33 @@ class FlapLoad:
 
 SPEED_RANGE_TEXT = "outside the speed range of the solve"
 """The words of the line of `speed_line`."""
+
+SPEED_OUTSIDE_RANGE_KIND = Kind("speed_outside_range")
+"""The kind of the line of `speed_line`. No subject. Its number: the distance of the speed past
+the end of the speed range that it passes, in m/s."""
+
+COMMAND_NOT_FINITE_KIND = Kind("command_not_finite", fault=True)
+"""The kind of the line of the command values that are not finite: the call makes no step (the
+state has no fault). Its subject: the commands (their handles as text). No number."""
+
+OUTSIDE_NOT_FINITE_KIND = Kind("outside_not_finite", fault=True)
+"""The kind of the line of the values of `outside` that are not finite: the call makes no step
+(the state has no fault). Its subject: the rows (their handles as text). No number."""
+
+STEP_STOPPED_BY_ERROR_KIND = Kind("step_stopped_by_error", fault=True)
+"""The kind of the fault of a state when an error stopped the step after the flow step started.
+No subject, no number."""
+
+FLOW_FAULT_KIND = Kind("flow_fault", fault=True)
+"""The kind of the fault of a flow step (the engine gives no wrench). The engine lines of that
+step are lines of their own beside it. No subject, no number."""
+
+BODY_UPDATE_NOT_FINITE_KIND = Kind("body_update_not_finite", fault=True)
+"""The kind of the fault of a body update that is not finite with a finite flow wrench. No
+subject, no number."""
+
+WRENCH_NOT_FINITE_KIND = Kind("wrench_not_finite", fault=True)
+"""The kind of the fault of a step whose wrench is not finite. No subject, no number."""
 
 
 class _Joint(NamedTuple):
@@ -532,7 +572,7 @@ class State:
         self._accel = np.zeros(6)
         self._time_s = 0.0
         self._steps = 0
-        self._faulted: str | None = None
+        self._faulted: HealthLine | None = None
         self._k = _matrix(np.zeros((6, 6)))
         self._ma = _matrix(np.zeros((6, 6)))
 
@@ -579,7 +619,8 @@ class State:
 
     @property
     def faulted(self) -> bool:
-        """True when the state has a fault (design 19.34, "A fault")."""
+        """True when the state has a fault (design 19.34, "A fault"). The state keeps the record
+        of the fault (a line of a fault kind at the step of the fault) in `_faulted`."""
         return self._faulted is not None
 
     def _values(self) -> dict[Handle, float]:
@@ -690,6 +731,9 @@ class Outputs:
     rule 8: always this type).
 
     - `time_s`: the time at the end of the step.
+    - `step`: the step of the call, from 0: the count of steps that the state had made before
+      the call (`State.steps` before the step; the first step is step 0). A call that makes no
+      step has the step that it did not make (design 19.46, D9).
     - `out[handle]`: as `State` after the step: the six body velocities, `flight.roll`,
       `flight.pitch`, `flight.speed`, each joint and flap `angle` and `rate`, each propeller
       `speed`.
@@ -714,11 +758,16 @@ class Outputs:
       `(M + K) a_n - f_n - K a_{n-1} + (M nu_n + b - p_n) / dt` (design 19.34, "Held degrees of
       freedom").
     - `mass_rigid`: `M` of the step; `mass_added`: `Ma` of the state (`WrenchMatrix`).
-    - `health`: the lines of the actuators, of the engine, of the section tables of the step
-      (stall, Reynolds number, flap angle: `DragCheck`) and of the propellers (`propeller_loads`)
-      (these two with the prefix `"advance: step <n>: "`), of a speed outside the speed range
-      of the solve (`speed_line`) and of a fault, then the lines of the simulator
-      (`Result.health` has the same last lines).
+    - `health_lines`: the health lines of the call (`hydrosandbox.health.HealthLine`): the lines
+      of the actuators, of the engine, of the section tables of the step (stall, Reynolds
+      number, flap angle: `DragCheck`), of the hinge value (`HingeCheck`), of the struts at the
+      waterline, of the propellers (`propeller_loads`), of the fit points above the sea, of a
+      speed outside the speed range of the solve (`speed_line`) and of a fault, each a line of
+      the step `step`; then the build notes of the simulator as they are (`Result.health` has
+      the same build notes). Their order is not a contract.
+    - `health`: the texts of `health_lines`, made when it is read (`health.texts` with
+      `steps=False`: no step words; the faults first, then the lines of the step, then the build
+      notes).
     - `flow_step_s`: the wall time of the flow step: the time of `start` of the engine plus the
       time of `finish` (on the GPU this includes the wait for the device and the read of the
       output). The host work that `advance` does between the two halves is not in it.
@@ -744,18 +793,21 @@ class Outputs:
       before the first step).
     - `held_wrench`: zero in each row.
     - `mass_rigid`: `M` at the joint and flap angles of the state; `mass_added`: `Ma` of the state.
-    - `health`: the line that says why no step was made, after the lines of the actuators, of
-      the engine and of the speed (`speed_line`) when the step had a fault.
+    - `health_lines`: the line that says why no step was made (a fault kind), with the lines of
+      the actuators, of the engine and of the speed (`speed_line`) when the step had a fault.
+      A call on a state with a fault gives the record of that fault again, and `step` is the
+      step of the fault.
     - `flow_step_s`: 0, or the time of a flow step that had a fault.
     - `loads`, `joint_load_of` and `flap_load_of` raise `UnknownKeys` ("no step was made: read
       `out.stepped` and `out.health`"): no loads exist.
     """
 
     time_s: float
+    step: int
     held_wrench: Mapping[Quantity, float]
     mass_rigid: WrenchMatrix
     mass_added: WrenchMatrix
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     flow_step_s: float
     stepped: bool
     made_by: Mapping[str, str]
@@ -763,6 +815,18 @@ class Outputs:
     _values: Mapping[Handle, float] = field(repr=False)
     _accel: NDArray[np.float64] = field(repr=False)
     _step: _StepLoads | None = field(repr=False)
+
+    def __post_init__(self) -> None:
+        for line in self.health_lines:
+            if not isinstance(line, HealthLine):
+                raise TypeError(f"each item of the health lines of an Outputs is a HealthLine "
+                                f"(make one with `Kind(...).line(text)`), not "
+                                f"{type(line).__name__} {line!r}")
+
+    @property
+    def health(self) -> tuple[str, ...]:
+        """The texts of `health_lines`, with no step words (`health.texts`, `steps=False`)."""
+        return texts(self.health_lines, steps=False)
 
     def __getitem__(self, handle: Handle) -> float:
         return _value_of("outputs", self._values, handle)
@@ -996,12 +1060,14 @@ def measure_inertia(state: State) -> None:
     for the two matrices. A faulted state is
     refused (`InvalidDefinition`) and no flow step is made. A linear velocity of size zero is
     refused (`InvalidDefinition`) before a flow step: the step `d` is then zero; the state keeps its
-    matrices. A flow step with a fault gives `TrimFailed` with the column and the health lines:
-    the class name comes from the trim, and the measurement uses it for a fault of its flow."""
+    matrices. A flow step with a fault gives `TrimFailed` with the column, the flow step (0 or
+    1, from 0) and the texts of the health lines of that step: the class name comes from the
+    trim, and the measurement uses it for a fault of its flow."""
     if state._faulted is not None:
+        fault = state._faulted.text
         raise InvalidDefinition(
-            f"measure_inertia: this state has a fault ({state._faulted}); make a new state",
-            data={"fault": state._faulted},
+            f"measure_inertia: this state has a fault ({fault}); make a new state",
+            data={"fault": fault},
         )
     if not np.any(state._nu[:3] != 0.0):
         raise InvalidDefinition(
@@ -1022,10 +1088,10 @@ def measure_inertia(state: State) -> None:
             nu[j] += sign * steps[j]
             flow = engine.copy_state(state._flow)
             made: list[NDArray[np.float64]] = []
-            for count in (1, 2):
+            for count in (0, 1):
                 out = engine.step(flow, nu, angles, Calm(pose))
                 if out.part_wrench is None:
-                    found = texts(out.health_lines, steps=False)  # frontier: task 5
+                    found = texts(out.health_lines, steps=False)
                     raise TrimFailed(
                         f"measure_inertia: flow step {count} of the {sign:+.0f} step of {column} "
                         f"has a fault; health: {'; '.join(found) or 'none'}",
@@ -1092,23 +1158,26 @@ def _check_command(table: StepTable, command: Command) -> None:
         )
 
 
-def _command_line(command: Command) -> str | None:
-    """The health line of the command values that are not finite, or None (design 19.34, "A
-    fault": the command is checked before the flow step)."""
-    bad = [f"{control} = {value!r}" for control, value in command.values.items()
+def _command_line(command: Command) -> HealthLine | None:
+    """The health line of the command values that are not finite (`COMMAND_NOT_FINITE_KIND`, a
+    run line), or None (design 19.34, "A fault": the command is checked before the flow step)."""
+    bad = [(control, value) for control, value in command.values.items()
            if not math.isfinite(value)]
     if not bad:
         return None
-    return (
-        f"advance: the command value {', '.join(bad)} is not finite; no step is made and the "
-        "state does not change"
+    return COMMAND_NOT_FINITE_KIND.line(
+        f"the command value {', '.join(f'{c} = {v!r}' for c, v in bad)} is not finite; no step "
+        "is made and the state does not change",
+        subject=tuple(str(control) for control, _ in bad),
     )
 
 
-def _outside(outside: Mapping[Quantity, float] | None) -> tuple[NDArray[np.float64], str | None]:
-    """The wrench from outside (6,) in the order of `hs.rows`, and a health line when a value is
-    not finite. A key that is not a row: `UnknownKeys`; a value that is not a real number:
-    `InvalidDefinition`."""
+def _outside(
+    outside: Mapping[Quantity, float] | None,
+) -> tuple[NDArray[np.float64], HealthLine | None]:
+    """The wrench from outside (6,) in the order of `hs.rows`, and a health line
+    (`OUTSIDE_NOT_FINITE_KIND`, a run line) when a value is not finite. A key that is not a row:
+    `UnknownKeys`; a value that is not a real number: `InvalidDefinition`."""
     push = np.zeros(6)
     if outside is None:
         return push, None
@@ -1133,18 +1202,21 @@ def _outside(outside: Mapping[Quantity, float] | None) -> tuple[NDArray[np.float
                 data={"keys": [str(row)]},
             )
         push[ROW_ORDER.index(row)] = float(value)
-    bad = [f"{row} = {value!r}" for row, value in outside.items() if not math.isfinite(value)]
+    bad = [(row, value) for row, value in outside.items() if not math.isfinite(value)]
     if bad:
-        return push, (
-            f"advance: the outside value {', '.join(bad)} is not finite; no step is made and the "
-            "state does not change"
+        return push, OUTSIDE_NOT_FINITE_KIND.line(
+            f"the outside value {', '.join(f'{r} = {v!r}' for r, v in bad)} is not finite; no "
+            "step is made and the state does not change",
+            subject=tuple(str(row) for row, _ in bad),
         )
     return push, None
 
 
-def speed_line(number: int, speed_ms: float, speed_range_ms: tuple[float, float]) -> str | None:
-    """The health line of step `number` when `speed_ms` is below the low end or above the high
-    end of `speed_range_ms` (`Solve.speed_range_ms`), or None. The two ends are in the range.
+def speed_line(speed_ms: float, speed_range_ms: tuple[float, float]) -> HealthLine | None:
+    """The health line (`SPEED_OUTSIDE_RANGE_KIND`, a run line; `advance` makes it a line of its
+    step) when `speed_ms` is below the low end or above the high end of `speed_range_ms`
+    (`Solve.speed_range_ms`), or None. The two ends are in the range. Its number: the distance
+    of the speed past the end that it passes, in m/s.
 
     Section 6, rule 13 (ruling of Denis, 2026-11-27): the mesh gates checked the step ratio
     `U dt / trailing ring chord` of the lattice (`gates.step_ratio`) for this range only. The
@@ -1158,26 +1230,30 @@ def speed_line(number: int, speed_ms: float, speed_range_ms: tuple[float, float]
     low, high = speed_range_ms
     if low <= speed_ms <= high:
         return None
-    return (
-        f"advance: step {number}: the speed {speed_ms:.4g} m/s is {SPEED_RANGE_TEXT} "
+    return SPEED_OUTSIDE_RANGE_KIND.line(
+        f"the speed {speed_ms:.4g} m/s is {SPEED_RANGE_TEXT} "
         f"({low:g} to {high:g} m/s); the mesh gates checked the step ratio of the lattice "
-        "(U dt / trailing ring chord) for this range only"
+        "(U dt / trailing ring chord) for this range only",
+        number=low - speed_ms if speed_ms < low else speed_ms - high,
     )
 
 
 _ZERO_WRENCH: Mapping[Quantity, float] = MappingProxyType(dict.fromkeys(ROW_ORDER, 0.0))
 
 
-def _no_step(state: State, health: tuple[str, ...], flow_step_s: float = 0.0,
+def _no_step(state: State, health_lines: tuple[HealthLine, ...], flow_step_s: float = 0.0,
              sea: SeaStepRecord | None = None) -> Outputs:
-    """The `Outputs` of a call that makes no step: the values of the state as it is. `sea`:
-    the record of the sea step of a step with a fault (None with no sea step)."""
+    """The `Outputs` of a call that makes no step: the values of the state as it is, at the step
+    `State._steps` (the step that the call did not make). `health_lines`: the lines of the call,
+    the lines of the step already at that step (`at_step`) and the build notes. `sea`: the
+    record of the sea step of a step with a fault (None with no sea step)."""
     return Outputs(
         time_s=state._time_s,
+        step=state._steps,
         held_wrench=_ZERO_WRENCH,
         mass_rigid=_matrix(state._table.mass_matrix(state._places)),
         mass_added=state._ma,
-        health=health,
+        health_lines=health_lines,
         flow_step_s=flow_step_s,
         stepped=False,
         made_by=state._made_by,
@@ -1192,16 +1268,16 @@ def advance(
     state: State,
     command: Command,
     outside: Mapping[Quantity, float] | None,
-    lines: tuple[str, ...],
+    notes: tuple[HealthLine, ...],
     sea: Sea | None = None,
     fit: SeaFit | None = None,
 ) -> Outputs:
     """One step of `state` with `command` held and the wrench `outside` (module docstring, "One
-    step"). `lines`: the lines of the simulator that each `Outputs` gets last. The caller
-    checked that the state and the command are of its simulator. `sea`: the sea of the step, or
-    None (calm water); with a sea, `fit` is the fit of the plane of the simulator
-    (`Simulator._sea_fit`; module docstring, "A step in a sea"). The caller checked the sea
-    (its type and its count of components).
+    step"). `notes`: the build notes of the simulator that each `Outputs` gets as they are. The
+    caller checked that the state and the command are of its simulator. `sea`: the sea of the
+    step, or None (calm water); with a sea, `fit` is the fit of the plane of the simulator
+    (`Simulator._sea_fit`; module docstring, "A step in a sea"). The caller checked the sea (its
+    type and its count of components).
 
     Errors of the user raise before anything is written: a command with a missing control
     (`MissingKeys`) or a control that is not of the craft, a key of `outside` that is not a row
@@ -1213,31 +1289,39 @@ def advance(
     No step (`Outputs.stepped` False), the state as before (design 19.34, "A fault"; section 6,
     rule 13):
 
-    - a value of `outside` or of the command that is not finite: its health line; the state is
-      not faulted, and the next call with finite values makes a step;
-    - a state with a fault: its line again;
+    - a value of `outside` or of the command that is not finite: its health line (a fault kind);
+      the state is not faulted, and the next call with finite values makes a step;
+    - a state with a fault: the record of its fault again, at the step of the fault;
     - a fault of the flow step (the seam gives no wrench): the state keeps its values and is
-      marked as faulted with the line;
-    - a body update that is not finite: the state is marked as faulted with the line; its flow
-      state has made the step, so the flow is one step ahead of the body.
+      marked as faulted with the line (`FLOW_FAULT_KIND`); the engine lines of the step are
+      lines of their own beside it;
+    - a body update that is not finite: the state is marked as faulted with the line
+      (`BODY_UPDATE_NOT_FINITE_KIND` or `WRENCH_NOT_FINITE_KIND`); its flow state has made the
+      step, so the flow is one step ahead of the body.
 
     An error in the host work between `start` and `finish` of the engine (module docstring,
     item 4; not an error of the user; also a `KeyboardInterrupt` in that time) ends the pending
     step with `finish` and is raised again. When the flow step is done, the flow state is one
-    step ahead of the body: the state is marked as faulted with a line. When the flow step had a
-    fault, it did not write the flow state: the state stays as before, with no fault.
+    step ahead of the body: the state is marked as faulted with a line
+    (`STEP_STOPPED_BY_ERROR_KIND`). When the flow step had a fault, it did not write the flow
+    state: the state stays as before, with no fault.
+
+    Each line of the call is a line of the step `state.steps` before the call (`Outputs.step`,
+    from 0; `health.at_step`); the build notes `notes` come after them as they are.
     """
     table = state._table
     _check_command(table, command)
     push, bad = _outside(outside)
     bad_command = _command_line(command)
     if state._faulted is not None:
-        return _no_step(state, (state._faulted, *lines))
+        return _no_step(state, (state._faulted, *notes))
+    at = state._steps  # the step of this call (from 0): `Outputs.step` and each line of the step
     if bad is not None or bad_command is not None:
-        return _no_step(state, (*(line for line in (bad_command, bad) if line), *lines))
+        return _no_step(state, (
+            *at_step([line for line in (bad_command, bad) if line is not None], at), *notes))
     dt = table.dt_s
-    number = state._steps + 1
-    speed = speed_line(number, math.hypot(*state._nu[:3].tolist()), table.speed_range_ms)
+    number = at + 1
+    speed = speed_line(math.hypot(*state._nu[:3].tolist()), table.speed_range_ms)
     out_of_range = () if speed is None else (speed,)
     act = actuator_step(table.craft, command, state._angles, state._speeds, dt)
     angles = act.angles
@@ -1268,7 +1352,7 @@ def advance(
         pending = engine.start(state._flow, state._nu, wired, sea_step)
     flow_s = time.perf_counter() - began
     sea_out: SeaStepRecord | None = None
-    sea_line: str | None = None
+    sea_line: HealthLine | None = None
     try:
         poses = table.poses(angles)
         places = table.mass_places(poses)
@@ -1303,34 +1387,35 @@ def advance(
                 found = cast(SeaFit, fit)  # not None: the sea branch above raises before
                 count = above_counts((sea_step,), found.points, found.foil)[0]
                 if count:
-                    sea_line = (f"advance: step {number}: "
-                                + POINT_ABOVE_SEA_STEP.format(count=count))
+                    sea_line = POINTS_ABOVE_SEA_KIND.line(
+                        POINT_ABOVE_SEA_STEP.format(count=count), number=float(count))
     except BaseException:
         # The engine must not stay with a pending step (also after a KeyboardInterrupt). A flow
         # step that is done is one step ahead of the body: the state gets a fault. A flow step
         # with a fault did not write the flow state: flow and body agree, and the state stays.
         if engine.finish(pending).part_wrench is not None:
-            state._faulted = (
-                f"advance: step {number}: an error stopped the step after the flow step "
-                "started; the flow state is one step ahead of the body; make a new state"
-            )
+            (state._faulted,) = at_step([STEP_STOPPED_BY_ERROR_KIND.line(
+                "an error stopped the step after the flow step started; the flow state is one "
+                "step ahead of the body; make a new state")], at)
         raise
     began = time.perf_counter()
     flow = engine.finish(pending)
-    flow_health = texts(flow.health_lines, steps=False)  # frontier: task 5
     flow_s += time.perf_counter() - began
     if flow.part_wrench is None:
-        line = (
-            f"advance: step {number}: the flow step has a fault "
-            f"({'; '.join(flow_health) or 'no line'}); the state keeps the values of step "
-            f"{number - 1}; make a new state"
-        )
-        state._faulted = line
-        return _no_step(state, (*act.health, *out_of_range, line, *lines), flow_s, sea_out)
+        # The engine lines of the step are lines of their own beside the fault line (design
+        # 19.46, change 6).
+        (fault,) = at_step([FLOW_FAULT_KIND.line(
+            "the flow step has a fault; the state keeps the values that it had before the step; "
+            "make a new state")], at)
+        state._faulted = fault
+        return _no_step(
+            state, (*at_step((*act.health_lines, *flow.health_lines, *out_of_range), at), fault,
+                    *notes),
+            flow_s, sea_out)
     part_wrench = np.asarray(flow.part_wrench, dtype=np.float64)
     flow_wrench = part_wrench.sum(axis=0)
     viscous = strip_drag = pod_wrench = flap_section_nm = None
-    table_lines: tuple[str, ...] = ()
+    table_lines: tuple[HealthLine, ...] = ()
     if terms is not None:
         # Design 19.36, "Where the terms enter": the section drag of the engine step, then the
         # terms of `terms_of` above.
@@ -1339,8 +1424,8 @@ def advance(
             flow_wrench = flow_wrench + drag_wrench.sum(axis=0)
             strip_drag = np.asarray(flow.drag.strip_drag_n, dtype=np.float64)
             viscous = drag_wrench.copy()
-            table_lines = texts(state._context.drag_lines(  # frontier: task 5
-                flow.drag, angles, flow.lift_incidence, flow.lift_stall), steps=False)
+            table_lines = state._context.drag_lines(
+                flow.drag, angles, flow.lift_incidence, flow.lift_stall)
             flap_section_nm, hinge_lines = state._context.flap_section(flow.drag, angles,
                                                                        flow.strip_wet)
             table_lines = (*table_lines, *hinge_lines)
@@ -1350,15 +1435,14 @@ def advance(
             if terms.struts is not None:  # the strut drag at the waterline (design 5.6)
                 np.add.at(viscous, table.waterline_parts, terms.struts.wrench)
             pod_wrench = terms.appendages.pod_wrench
-        strut_lines = () if terms.struts is None else texts(  # frontier: task 5
-            terms.struts.health_lines, steps=False)
-        table_lines = tuple(
-            f"advance: step {number}: {line}"
-            for line in (*table_lines, *strut_lines,
-                         *texts(terms.health_lines, steps=False))  # frontier: task 5
-        )
+        strut_lines = () if terms.struts is None else terms.struts.health_lines
+        table_lines = (*table_lines, *strut_lines, *terms.health_lines)
     if sea_line is not None:
         table_lines = (*table_lines, sea_line)
+    # The lines of the step: those of the actuators, of the engine, of the section tables, the
+    # hinge, the struts, the propellers, the sea and the speed, at the step `at`.
+    found = (*act.health_lines, *flow.health_lines, *table_lines, *out_of_range)
+    step_lines = at_step(found, at) if found else ()
     wrench = flow_wrench + still
     step = body_step(
         mass=mass, inertia=state._k.matrix, momentum_before=state._momentum,
@@ -1366,21 +1450,16 @@ def advance(
         held=state._held_index, dt_s=dt,
     )
     if step is None:
-        cause = (
-            "the body update is not finite with a finite flow wrench (a matrix that cannot be "
-            "solved)"
-            if np.all(np.isfinite(wrench))
-            else "the wrench of the step is not finite"
-        )
-        line = (
-            f"advance: step {number}: {cause}; the flow state is one step ahead of the body; "
-            "make a new state"
-        )
-        state._faulted = line
-        return _no_step(
-            state, (*act.health, *flow_health, *table_lines, *out_of_range, line, *lines), flow_s,
-            sea_out,
-        )
+        if np.all(np.isfinite(wrench)):
+            kind, cause = BODY_UPDATE_NOT_FINITE_KIND, (
+                "the body update is not finite with a finite flow wrench (a matrix that cannot "
+                "be solved)")
+        else:
+            kind, cause = WRENCH_NOT_FINITE_KIND, "the wrench of the step is not finite"
+        (fault,) = at_step([kind.line(
+            f"{cause}; the flow state is one step ahead of the body; make a new state")], at)
+        state._faulted = fault
+        return _no_step(state, (*step_lines, fault, *notes), flow_s, sea_out)
     nu = step.nu
     attitude, position = body.pose_step(state._attitude, state._position, nu, dt)
     rotation = body.rotation(attitude)
@@ -1401,11 +1480,12 @@ def advance(
     state._steps = number
     return Outputs(
         time_s=state._time_s,
+        step=at,
         held_wrench=MappingProxyType(dict(zip(ROW_ORDER, map(float, step.held_wrench),
                                               strict=True))),
         mass_rigid=_matrix(mass),
         mass_added=state._ma,
-        health=(*act.health, *flow_health, *table_lines, *out_of_range, *lines),
+        health_lines=(*step_lines, *notes),
         flow_step_s=flow_s,
         stepped=True,
         made_by=state._made_by,

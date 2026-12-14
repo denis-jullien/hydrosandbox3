@@ -16,11 +16,11 @@ state is not clipped.
   first in each step (`hydrosandbox.sim.advance`).
 
 A command outside the limits is not an error, at any size. It is limited, and the step has a
-health line with its value (section 6, rule 13). A command value that is not finite is not an
-error of the record either: `advance` gives a health line and makes no step (design 19.34, "A
-fault"). The record does not check degrees: the travel of a joint or a flap is below 1.6 rad by
-the check of its definition, so a command in degrees is outside the limits and gets the line
-with its value (ruling B10 of the run).
+health line with its value (section 6, rule 13; `COMMAND_LIMITED_KIND`). A command value that is
+not finite is not an error of the record either: `advance` gives a health line and makes no step
+(design 19.34, "A fault"). The record does not check degrees: the travel of a joint or a flap is
+below 1.6 rad by the check of its definition, so a command in degrees is outside the limits and
+gets the line with its value (ruling B10 of the run).
 """
 
 from __future__ import annotations
@@ -36,8 +36,14 @@ from hydrosandbox.definition.craft import Craft, command_map_of, laws_of
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Control, Signal
+from hydrosandbox.health import HealthLine, Kind, grouped
 
 SPEED_UNIT = "rev/s"
+
+COMMAND_LIMITED_KIND = Kind("command_limited")
+"""The kind of the line of a command outside the limits of a thing that it drives. Its subject:
+the command (its handle as text). Its number: the distance of the command past the limit that it
+passes, in rad or rev/s."""
 
 
 def first_order(
@@ -144,14 +150,16 @@ class ActuatorStep:
     - `angles`: the new angles of the joints and the flaps, by `thing.angle`.
     - `rates`: the rate of each joint and flap over the step, by `thing.rate`.
     - `speeds`: the new speeds of the propellers, by `propeller.speed`.
-    - `health`: one line for each command outside its limits, with the handle, the value and the
-      limits (one line for each different limits of a command).
+    - `health_lines`: one line (`COMMAND_LIMITED_KIND`, `hydrosandbox.health`) for each command
+      outside its limits, with the handle, the value and the limits. A command of things with
+      different limits gives the line of the limit that it passes the most (the worst line of
+      its condition, design 19.46, change 9). Run lines: `advance` makes them lines of its step.
     """
 
     angles: Mapping[Signal, float]
     rates: Mapping[Signal, float]
     speeds: Mapping[Signal, float]
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
 
     def __post_init__(self) -> None:
         for name in ("angles", "rates", "speeds"):
@@ -181,7 +189,7 @@ def actuator_step(
     new_angles: dict[Signal, float] = {}
     rates: dict[Signal, float] = {}
     new_speeds: dict[Signal, float] = {}
-    health: list[str] = []
+    health: list[HealthLine] = []
     for entry, actuator in zip(command_map_of(craft), laws_of(craft), strict=True):
         value_cmd = command[entry.command]
         unit = SPEED_UNIT if entry.unit == SPEED_UNIT else "rad"
@@ -205,8 +213,11 @@ def actuator_step(
             else:
                 new_angles[thing.angle], rates[thing.rate] = value, rate
             if limited:
-                health.append(
+                health.append(COMMAND_LIMITED_KIND.line(
                     f"the command {entry.command} is {value_cmd:g} {unit}, outside its "
-                    f"limits ({limits[0]:g}, {limits[1]:g}) {unit}; it is limited"
-                )
-    return ActuatorStep(new_angles, rates, new_speeds, tuple(dict.fromkeys(health)))
+                    f"limits ({limits[0]:g}, {limits[1]:g}) {unit}; it is limited",
+                    subject=(str(entry.command),),
+                    number=abs(value_cmd - min(max(value_cmd, limits[0]), limits[1])),
+                ))
+    lines = tuple(group.line for group in grouped(health)) if health else ()
+    return ActuatorStep(new_angles, rates, new_speeds, lines)

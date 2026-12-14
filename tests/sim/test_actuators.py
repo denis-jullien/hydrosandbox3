@@ -14,11 +14,21 @@ from trim_craft import Solved, TrimSetup, boat_craft, minipoc_craft
 from trim_craft import solve as _solve
 
 import hydrosandbox as hs
-from hydrosandbox.sim.actuators import ActuatorStep, actuator_step, first_order
+from hydrosandbox.sim.actuators import (
+    COMMAND_LIMITED_KIND,
+    ActuatorStep,
+    actuator_step,
+    first_order,
+)
 from hydrosandbox.sim.simulator import STATE_IDS
 
 DT_S = 0.005
 BAND = 1e-12
+
+
+def _texts(step: ActuatorStep) -> tuple[str, ...]:
+    """The texts of the health lines of an actuator step."""
+    return tuple(line.text for line in step.health_lines)
 
 
 @pytest.fixture(scope="module")
@@ -106,15 +116,18 @@ def test_a_command_outside_the_limits_stops_at_the_limit_with_a_health_line(
     angles = dict(step.angles)
     assert angles[rake.angle] <= high
     assert angles[rake.angle] == pytest.approx(high, abs=1e-9)
-    (line,) = step.health
+    (line,) = _texts(step)
     assert f"{high + 0.1:g}" in line and f"{low:g}" in line and f"{high:g}" in line
     assert "rake_cmd" in line
+    (record,) = step.health_lines
+    assert record.kind == COMMAND_LIMITED_KIND and record.subject == ("rake_cmd",)
+    assert record.origin == "run" and record.number == pytest.approx(0.1, abs=1e-15)
 
 
 def test_a_command_inside_the_limits_has_no_line(vessel: hs.Craft) -> None:
     angles, speeds = _zero(vessel)
     step = actuator_step(vessel, _command(vessel, rake_cmd=0.2, prop_cmd=50.0), angles, speeds, DT_S)
-    assert step.health == ()
+    assert step.health_lines == ()
 
 
 def test_the_limit_is_the_value_of_the_limit_not_a_clip_of_the_angle() -> None:
@@ -162,7 +175,7 @@ def test_a_large_servo_command_is_kept_and_the_step_limits_it(vessel: hs.Craft) 
         assert step.angles[rake.angle] == pytest.approx(
             limit * (1.0 - math.exp(-DT_S / _tau(vessel, "rake"))), abs=1e-15
         )
-        (line,) = step.health
+        (line,) = _texts(step)
         assert "rake_cmd" in line and f"{value:g}" in line and f"{high:g}" in line
 
 
@@ -208,15 +221,15 @@ def test_a_propeller_follows_the_same_law_with_its_limits(vessel: hs.Craft) -> N
         worst = max(worst, abs(step.speeds[motor.speed] - closed))
     angles, speeds = dict(step.angles), dict(step.speeds)
     assert worst < BAND * 100  # a speed of 60 rev/s: the same relative band
-    assert step.health == ()
+    assert step.health_lines == ()
     over = actuator_step(vessel, _command(vessel, prop_cmd=high + 20.0), angles, speeds, DT_S)
-    (line,) = over.health
+    (line,) = _texts(over)
     assert "prop_cmd" in line and f"{high:g}" in line and f"{low:g}" in line
     start = speeds[motor.speed]
     expected = high + (start - high) * math.exp(-DT_S / _tau(vessel, "prop"))
     assert abs(over.speeds[motor.speed] - expected) < BAND * 100
     under = actuator_step(vessel, _command(vessel, prop_cmd=-5.0), angles, speeds, DT_S)
-    assert len(under.health) == 1
+    assert len(under.health_lines) == 1
 
 
 # 5. Simulator.command

@@ -113,7 +113,7 @@ from hydrosandbox.definition.parts import Pod, Propeller
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Quantity, Signal
-from hydrosandbox.health import HealthLine, Kind, at_step, build_notes, texts
+from hydrosandbox.health import HealthLine, Kind, at_step, build_notes
 from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
@@ -1292,8 +1292,9 @@ class Simulator:
         (`advance.speed_line`). A value of the command or of `outside` that is not finite gives
         a health line and no step; the state is not faulted (design 19.34, "A fault"). A fault
         of the flow step, or a body update that is not finite, marks the state as faulted with a
-        health line; `advance` on a faulted state gives the same line and makes no step.
-        `Outputs.stepped` says whether a step was made.
+        health line of a fault kind; `advance` on a faulted state gives the same record and makes
+        no step. `Outputs.stepped` says whether a step was made; `Outputs.step` is the step of
+        the call, from 0 (that of a call that makes no step is the step that it did not make).
 
         With `sea` (an `hs.Sea`; sea design 6.3, plan C of stage 6) the call makes one sea step
         (`sea_step.sea_steps`): the frame of the body at the start of the step (the position and
@@ -1331,10 +1332,10 @@ class Simulator:
         if sea is not None:
             check_type("advance", "sea", sea, Sea, site)
             self._check_sea_rows("advance", sea, site)
-        # The lines that each `Outputs` gets last: the build notes, the march note, the fp32 note.
-        lines = texts((*self._build_notes, *self._march_notes,  # frontier: task 5
-                       *self._engine.health_lines), steps=False)
-        return advance(state, command, outside, lines, sea, self._sea_fit)
+        # The build notes that each `Outputs` gets: those of the build, the march note and the
+        # fp32 note of the engine (ruling H13), as they are (records, no text).
+        notes = (*self._build_notes, *self._march_notes, *self._engine.health_lines)
+        return advance(state, command, outside, notes, sea, self._sea_fit)
 
     def thrust_of(self, trim: Trim) -> dict[Quantity, float]:
         """The stand-in thrust of `trim` as the wrench from outside: a new `dict`
@@ -1432,11 +1433,12 @@ class Simulator:
     def _trim_flap_section(
         self, drag: StripDrag, angles: Mapping[Signal, float],
         wet: NDArray[np.float64] | None = None,
-    ) -> tuple[NDArray[np.float64] | None, tuple[str, ...]]:
+    ) -> tuple[NDArray[np.float64] | None, tuple[HealthLine, ...]]:
         """The moment of each flap from the section tables (`flap_section_moments`) for the section
         drag of one step at the flap `angles` and the area fraction `wet` of each strip of the cut
         at the plane (None: no cut), with the health lines of the hinge value
-        (`HingeCheck.captive_lines`); `(None, ())` with no section tables or no flap."""
+        (`HingeCheck.captive_lines`, run lines); `(None, ())` with no section tables or no
+        flap."""
         if self._flap_tables is None or self._hinge_check is None:
             return None, ()
         flap = np.array([float(angles.get(signal, 0.0)) for signal in self._layout.flap_signals])

@@ -18,9 +18,11 @@ from table_fixture import make_table
 from trim_craft import Solved, TrimSetup, boat_craft, boat_solve
 
 import hydrosandbox as hs
+from hydrosandbox.health import HealthLine
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import FlapLoad
 from hydrosandbox.sim.trim import context_of, flow_state_of
+from hydrosandbox.sim.validity import HINGE_BORROWED_CELL_KIND
 from hydrosandbox.sim.water import Calm
 from hydrosandbox.solver.hinge import (
     HINGE_EMPTY_CELLS_KIND,
@@ -91,20 +93,23 @@ def test_a_hinge_health_line_reaches_the_outputs_of_advance(
 ) -> None:
     # The tables of the boat have no empty cell, so a step has no "borrowed" line. With each
     # cell marked borrowed, each strip of the two flaps reads a borrowed cell: one line for each
-    # part and flap in `out.health`, with the step number.
+    # part and flap in `out.health_lines`, at the step of the call (`out.step`).
     sim, craft = propelled.sim, propelled.craft
-    def borrowed_lines(out: hs.Outputs) -> list[str]:
-        return [line for line in out.health if "no hinge value of its own" in line]
+    def borrowed_lines(out: hs.Outputs) -> list[HealthLine]:
+        return [line for line in out.health_lines if line.kind == HINGE_BORROWED_CELL_KIND]
     assert borrowed_lines(_step(propelled, propelled_solved, FLAP_STEP_RAD)) == []
     tables = sim._flap_tables  # pyright: ignore[reportPrivateUsage]
     assert tables is not None
     marked = dataclasses.replace(tables, borrowed=np.ones(tables.borrowed.shape, dtype=bool))
     monkeypatch.setattr(sim, "_flap_tables", marked)
-    lines = borrowed_lines(_step(propelled, propelled_solved, FLAP_STEP_RAD))
-    print("\n" + "\n".join(lines))
+    out = _step(propelled, propelled_solved, FLAP_STEP_RAD)
+    lines = borrowed_lines(out)
+    print("\n" + "\n".join(line.text for line in lines))
     assert len(lines) == len(sim.layout.flap_signals) == 2
     for line, signal in zip(lines, sim.layout.flap_signals, strict=True):
-        assert line.startswith("advance: step ") and f"flap {signal.part}, strips " in line
+        assert line.step == out.step == 0 and line.subject[1] == signal.part
+        assert f"flap {signal.part}, strips " in line.text and line.text in out.health
+        assert "no hinge value of its own" in line.text
     assert {signal.part for signal in sim.layout.flap_signals} == {
         craft.thing(name, hs.Flap).name for name in ("flap_port", "flap_stbd")}
 

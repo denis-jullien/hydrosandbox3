@@ -4,11 +4,12 @@ All tests run a trim on the GPU, shared by the module. A trim takes about 1 s on
 1.6 s on the MiniPOC.
 """
 
+import dataclasses
 from typing import Any, cast
 
 import numpy as np
 import pytest
-from trim_craft import Solved, TrimSetup, boat_craft, minipoc_craft
+from trim_craft import Fault, Solved, TrimSetup, boat_craft, minipoc_craft
 from trim_craft import solve as _solve
 
 import hydrosandbox as hs
@@ -246,11 +247,25 @@ def test_measure_inertia_refuses_a_state_of_another_simulator_or_a_fault(
     with pytest.raises(hs.InvalidDefinition, match="simulator"):
         minipoc.sim.measure_inertia(state)
     flow_before = _wrench_of_a_step(boat, _flow(state), boat_solved.trim)
-    state._faulted = "a test fault"  # pyright: ignore[reportPrivateUsage]
+    state._faulted = advance.FLOW_FAULT_KIND.line("a test fault")  # pyright: ignore[reportPrivateUsage]
     assert state.faulted
-    with pytest.raises(hs.InvalidDefinition, match="a test fault"):
+    with pytest.raises(hs.InvalidDefinition, match="a test fault") as error:
         boat.sim.measure_inertia(state)
+    assert error.value.data["fault"] == "a test fault"
     assert _wrench_of_a_step(boat, _flow(state), boat_solved.trim) == flow_before
+
+
+def test_measure_inertia_counts_its_flow_steps_from_0(boat: TrimSetup, boat_solved: Solved) -> None:
+    # Change 12 of design 19.46: the flow step with a fault counts from 0 in the text. The seam
+    # `Fault` gives a fault at its first or its second flow step (the + step of surge).
+    for at, count in ((1, 0), (2, 1)):
+        state = boat.sim.state(boat_solved.trim)
+        context = state._context  # pyright: ignore[reportPrivateUsage]
+        state._context = dataclasses.replace(  # pyright: ignore[reportPrivateUsage]
+            context, engine=Fault(context.engine, at))
+        with pytest.raises(hs.TrimFailed, match=rf"flow step {count} of the \+1 step of ") as error:
+            boat.sim.measure_inertia(state)
+        assert error.value.data["health"] == ["the engine had a fault: a test line"]
 
 
 def test_measure_inertia_refuses_a_state_at_rest(boat: TrimSetup, boat_solved: Solved) -> None:

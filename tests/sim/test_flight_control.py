@@ -20,6 +20,7 @@ from flight_craft import (
 from trim_craft import Linear, TrimSetup
 
 import hydrosandbox as hs
+from hydrosandbox.health import HealthLine
 from hydrosandbox.sim.advance import SPEED_RANGE_TEXT
 
 pytestmark = pytest.mark.gpu
@@ -166,7 +167,7 @@ def test_a_lost_flight_flies_on(boat: TrimSetup, boat_linear: Linear) -> None:
     speed_max = 0.0
     roll_at: dict[int, float] = {}
     largest_command = roll_max = 0.0
-    fault_line = ""
+    fault_lines: tuple[HealthLine, ...] = ()
     for n in range(1, 601):
         command = controller(state)
         largest_command = max(largest_command, abs(command[p.thing("flap_port", hs.Flap).command]))
@@ -183,12 +184,14 @@ def test_a_lost_flight_flies_on(boat: TrimSetup, boat_linear: Linear) -> None:
             first_speed = first_speed or n
         speed_max = max(speed_max, state[F.speed])
         if state.faulted:
+            faults = tuple(line for line in out.health_lines if line.kind.fault)
             if fault is None:
-                fault, fault_line = n, out.health[-1]
+                fault, fault_lines = n, faults
                 assert out.stepped is False and state.steps == steps_before
             else:
-                assert out.health[-1:] == (fault_line,) and state.steps == steps_before
-                assert out.stepped is False
+                (again,) = faults  # the fault record of the state, at the step of the fault
+                assert again in fault_lines and out.step == again.step == steps_before
+                assert out.stepped is False and state.steps == steps_before
         else:
             assert out.stepped and state.steps == n
         roll_max = max(roll_max, abs(math.degrees(state[F.roll])))
@@ -200,7 +203,7 @@ def test_a_lost_flight_flies_on(boat: TrimSetup, boat_linear: Linear) -> None:
         + f"; largest roll {roll_max:.2f} deg; largest flap command {largest_command:.3f} rad; "
         + f"fault at step {fault}"
         + f"; first speed line at step {first_speed}; largest speed {speed_max:.3f} m/s"
-        + (f" ({fault_line})" if fault else "")
+        + (f" ({'; '.join(line.text for line in fault_lines)})" if fault else "")
     )
     assert first_limit is not None
     assert largest_command > 1.6

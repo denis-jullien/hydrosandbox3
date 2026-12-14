@@ -550,8 +550,8 @@ class TrimContext:
       `wet` (S,) of each strip of the cut at the plane (`EngineStep.strip_wet`, None with no
       cut): the pair `(flap_nm, lines)`
       with `flap_nm` (F,) in N m in the order of `Layout.flap_signals` and the health lines of the
-      hinge value (`HingeCheck`). `(None, ())` with no section tables or no flap; `advance` calls
-      it.
+      hinge value (`HingeCheck`, run lines). `(None, ())` with no section tables or no flap;
+      `advance` calls it.
     - `drag_solve`: the solve when it has section tables, or None. `appendages`: the junction
       and pod items of the simulator (`sim.appendages`), None with no section tables.
       `waterlines`: the waterline items of the struts (`appendages.waterline_items`, the strut
@@ -589,7 +589,7 @@ class TrimContext:
     ]
     flap_section: Callable[
         [StripDrag, Mapping[Signal, float], NDArray[np.float64] | None],
-        tuple[NDArray[np.float64] | None, tuple[str, ...]],
+        tuple[NDArray[np.float64] | None, tuple[HealthLine, ...]],
     ]
     drag_solve: Solve | None
     appendages: Appendages | None

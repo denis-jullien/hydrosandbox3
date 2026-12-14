@@ -468,6 +468,11 @@ def test_the_laws_follow_the_command_map():
 # One step of the actuators: the clip (ruling T6), no actuator, several things
 
 
+def _texts(step):
+    """The texts of the health lines of an actuator step."""
+    return tuple(line.text for line in step.health_lines)
+
+
 def _step(craft, commands, angles=None, speeds=None, dt=0.05):
     command = Command({c: commands.get(str(c), 0.0) for c in craft.controls()}, {})
     before_angles = {s: 0.0 for s in craft.signals() if s.name == "angle"}
@@ -484,10 +489,10 @@ def test_a_thing_with_no_actuator_takes_the_clipped_command_at_once():
     craft = hs.Craft("c", [_strut("s", 0.0, 0.0, on=joint), prop], body=BODY_PART)
     step = _step(craft, {"tilt_cmd": 0.2, "prop_cmd": 40.0}, {joint.angle: 0.1}, dt=0.25)
     assert step.angles[joint.angle] == 0.2 and step.rates[joint.rate] == 0.4
-    assert step.speeds[prop.speed] == 40.0 and step.health == ()
+    assert step.speeds[prop.speed] == 40.0 and step.health_lines == ()
     clipped = _step(craft, {"tilt_cmd": 0.5, "prop_cmd": 150.0}, dt=0.25)
     assert clipped.angles[joint.angle] == 0.3 and clipped.speeds[prop.speed] == 100.0
-    assert clipped.health == (
+    assert _texts(clipped) == (
         "the command tilt_cmd is 0.5 rad, outside its limits (-0.3, 0.3) rad; it is limited",
         "the command prop_cmd is 150 rev/s, outside its limits (0, 100) rev/s; it is limited",
     )
@@ -501,7 +506,7 @@ def test_the_command_is_clipped_to_the_limit_of_the_actuator_then_lagged():
                      actuators=[hs.FirstOrder("servo", joint, 0.05, limits=(-0.1, 0.1))])
     step = _step(craft, {"tilt_cmd": 0.5})
     assert step.angles[joint.angle] == pytest.approx(0.06321205588285577, rel=1e-15, abs=0)
-    assert step.health == (
+    assert _texts(step) == (
         "the command tilt_cmd is 0.5 rad, outside its limits (-0.1, 0.1) rad; it is limited",)
 
 
@@ -516,24 +521,25 @@ def test_an_actuator_on_several_things_clips_the_command_to_each_travel():
     step = _step(craft, {"flaps_cmd": 0.25})
     assert step.angles[flap_a.angle] == pytest.approx(0.12642411176571153, rel=1e-15, abs=0)
     assert step.angles[flap_b.angle] == pytest.approx(0.15803013970713942, rel=1e-15, abs=0)
-    assert step.health == (
+    assert _texts(step) == (
         "the command flaps_cmd is 0.25 rad, outside its limits (-0.2, 0.2) rad; it is limited",)
 
 
 def test_a_shared_command_over_two_travels_clips_each_thing_to_its_own_travel():
     """One command 0.35 rad above both travels (+-0.2 and +-0.3), tau = dt: each flap goes to
     its own upper limit times (1 - exp(-1)), 0.2 (1 - exp(-1)) = 0.12642411176571153 and
-    0.3 (1 - exp(-1)) = 0.1896361676485673, with one health line for each travel."""
+    0.3 (1 - exp(-1)) = 0.1896361676485673, with one health line for the command: the line of
+    the travel that the command passes the most (change 9 of design 19.46)."""
     flap_a, flap_b = _flaps()
     craft = hs.Craft("c", [hs.Foil("foil", sections=SEC, flaps=(flap_a, flap_b))],
                      body=BODY_PART, actuators=[hs.FirstOrder("flaps", [flap_a, flap_b], 0.05)])
     step = _step(craft, {"flaps_cmd": 0.35})
     assert step.angles[flap_a.angle] == pytest.approx(0.12642411176571153, rel=1e-15, abs=0)
     assert step.angles[flap_b.angle] == pytest.approx(0.1896361676485673, rel=1e-15, abs=0)
-    assert step.health == (
-        "the command flaps_cmd is 0.35 rad, outside its limits (-0.2, 0.2) rad; it is limited",
-        "the command flaps_cmd is 0.35 rad, outside its limits (-0.3, 0.3) rad; it is limited",
-    )
+    assert _texts(step) == (
+        "the command flaps_cmd is 0.35 rad, outside its limits (-0.2, 0.2) rad; it is limited",)
+    (line,) = step.health_lines
+    assert line.subject == ("flaps_cmd",) and line.number == pytest.approx(0.15, abs=1e-15)
 
 
 # The document

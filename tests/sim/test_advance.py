@@ -22,11 +22,13 @@ from trim_craft import solve as _solve
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
+from hydrosandbox.health import texts
 from hydrosandbox.sim import advance, body, statics
 from hydrosandbox.sim.actuators import actuator_step
 from hydrosandbox.sim.simulator import STATE_IDS
 from hydrosandbox.sim.trim import ROW_ORDER, flow_state_of
 from hydrosandbox.sim.water import Calm
+from hydrosandbox.solver.reference.step import NOT_A_NUMBER_KIND, not_a_number_line
 
 pytestmark = pytest.mark.gpu
 
@@ -604,6 +606,9 @@ def test_wrong_inputs_make_no_step(
     # A value of `outside` that is not finite: the health line, no step, no fault.
     out = sim.advance(state, command, outside={hs.rows.force_x: float("inf")})
     assert len(out.health) == 1 and "force_x" in out.health[0] and "not finite" in out.health[0]
+    (line,) = out.health_lines
+    assert line.kind == advance.OUTSIDE_NOT_FINITE_KIND and line.kind.fault
+    assert line.subject == ("force_x",) and line.step == out.step == state.steps
     assert not state.faulted and out.stepped is False and out.made_by == state.made_by
     assert out.time_s == state.time_s and _nu(out).tobytes() == before[2]
     assert out.flow_step_s == 0.0 and not any(out.held_wrench.values())
@@ -634,6 +639,9 @@ def test_a_command_that_is_not_finite_makes_no_step(boat: TrimSetup, boat_solved
         print(f"\ncommand {bad}: {out.health}")
         assert len(out.health) == 1
         assert "rake_cmd" in out.health[0] and "not finite" in out.health[0]
+        (line,) = out.health_lines
+        assert line.kind == advance.COMMAND_NOT_FINITE_KIND and line.subject == ("rake_cmd",)
+        assert line.step == out.step == state.steps
         assert out.stepped is False and not state.faulted
         assert (state.steps, state.time_s, _nu(state).tobytes(), state.position_m.tobytes(),
                 state[rake.angle], _flow_bytes(boat, state, trim)) == before
@@ -682,14 +690,16 @@ def test_a_fault_holds_the_state_and_a_copy_flies_alone(
     kept = (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
             state.time_s, _flow_bytes(boat, state, trim))
     out = sim.advance(state, command, outside=push)
-    assert "a test line" in " ".join(out.health) and "step 5" in " ".join(out.health)
+    assert "a test line" in " ".join(out.health) and out.step == 4
     assert state.faulted and state.steps == 4
     assert all(made.stepped for made in outs) and out.stepped is False
     assert (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
             state.time_s, _flow_bytes(boat, state, trim)) == kept
     assert _nu(out).tobytes() == _nu(outs[-1]).tobytes() == kept[0]
     again = sim.advance(state, command, outside=push)
-    assert again.health == out.health[-1:] and state.steps == 4 and again.stepped is False
+    assert again.health == tuple(
+        line.text for line in out.health_lines if line.kind == advance.FLOW_FAULT_KIND)
+    assert again.step == out.step and state.steps == 4 and again.stepped is False
     with pytest.raises(hs.InvalidDefinition, match="fault"):
         sim.measure_inertia(state)
     # A state of another simulator is refused.
@@ -740,9 +750,110 @@ def test_a_body_fault_holds_the_state(boat: TrimSetup, boat_solved: Solved) -> N
             state.time_s, state.steps) == before
     assert _nu(out).tobytes() == before[0]
     again = sim.advance(state, command, outside=push)
-    assert again.health == out.health[-1:] and again.stepped is False
+    assert again.health == tuple(line.text for line in out.health_lines
+                                 if line.kind == advance.BODY_UPDATE_NOT_FINITE_KIND)
+    assert again.stepped is False and again.step == out.step == before[4]
     assert state.steps == before[4] and state.faulted
     assert _nu(again).tobytes() == before[0]
+
+
+# 6b. The step of a call and the records of a fault (design 19.46, D9 and change 6)
+
+
+class _FlowFault:
+    """The engine seam of a state with a fault of each flow step (as `_Broken` of
+    `tests/sim/test_sea_flight.py`): `finish` ends the step of the engine, then gives no wrench,
+    with the engine line `not_a_number_line("gamma")` after the lines of the step."""
+
+    def __init__(self, engine: Any) -> None:
+        self._engine = engine
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._engine, name)
+
+    def finish(self, pending: Any) -> Any:
+        out = self._engine.finish(pending)
+        return out._replace(part_wrench=None,
+                            health_lines=(*out.health_lines, not_a_number_line("gamma")))
+
+
+def _with_flow_fault(state: hs.State) -> Any:
+    """Put `_FlowFault` on the engine of `state` (its context); give the context before."""
+    context = state._context  # pyright: ignore[reportPrivateUsage]
+    state._context = dataclasses.replace(  # pyright: ignore[reportPrivateUsage]
+        context, engine=_FlowFault(context.engine))
+    return context
+
+
+FLOW_FAULT_TEXT = ("the flow step has a fault; the state keeps the values that it had before the "
+                   "step; make a new state")
+
+
+def test_the_first_step_is_step_0(boat: TrimSetup, boat_solved: Solved) -> None:
+    trim = boat_solved.trim
+    sim = boat.sim
+    state = sim.state(trim)
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    out = sim.advance(state, command, outside=push)
+    assert out.stepped and out.step == 0 and state.steps == 1
+    out = sim.advance(state, command, outside=push)
+    assert out.stepped and out.step == 1 and state.steps == 2
+
+
+def test_a_flow_fault_gives_the_engine_lines_beside_the_fault_line(
+    boat: TrimSetup, boat_solved: Solved
+) -> None:
+    trim = boat_solved.trim
+    sim = boat.sim
+    state = sim.state(trim)
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    sim.advance(state, command, outside=push)
+    _with_flow_fault(state)
+    out = sim.advance(state, command, outside=push)
+    print(f"\nflow fault: {out.health}")
+    assert out.stepped is False and state.faulted and out.step == 1 and state.steps == 1
+    kinds = [line.kind for line in out.health_lines]
+    assert advance.FLOW_FAULT_KIND in kinds and NOT_A_NUMBER_KIND in kinds
+    assert all(line.step == 1 for line in out.health_lines if line.origin != "build")
+    (fault,) = [line for line in out.health_lines if line.kind == advance.FLOW_FAULT_KIND]
+    assert fault.kind.fault and fault.text == FLOW_FAULT_TEXT
+    found = out.health
+    assert not [(a, b) for a in found for b in found if a != b and a in b]
+
+
+def test_a_fault_at_step_0(boat: TrimSetup, boat_solved: Solved) -> None:
+    # Review focus 4 of the plan: a fault of the first flow step of a state.
+    trim = boat_solved.trim
+    sim = boat.sim
+    state = sim.state(trim)
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    _with_flow_fault(state)
+    out = sim.advance(state, command, outside=push)
+    assert out.stepped is False and state.faulted and out.step == 0 and state.steps == 0
+    assert all(line.step == 0 for line in out.health_lines if line.origin != "build")
+    assert advance.FLOW_FAULT_KIND in [line.kind for line in out.health_lines]
+    assert not [text for text in out.health if "-1" in text]
+
+
+def test_a_later_call_on_a_state_with_a_fault_gives_the_fault_record(
+    boat: TrimSetup, boat_solved: Solved
+) -> None:
+    trim = boat_solved.trim
+    sim = boat.sim
+    state = sim.state(trim)
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    for _ in range(2):
+        sim.advance(state, command, outside=push)
+    context = _with_flow_fault(state)
+    out = sim.advance(state, command, outside=push)
+    (out_fault_line,) = [line for line in out.health_lines
+                         if line.kind == advance.FLOW_FAULT_KIND]
+    state._context = context  # pyright: ignore[reportPrivateUsage]
+    again = sim.advance(state, command, outside=push)
+    assert again.health_lines[0] == out_fault_line and again.step == out.step == 2
+    assert [line for line in again.health_lines if line.kind.fault] == [out_fault_line]
+    assert again.stepped is False and state.steps == 2
+    assert texts(again.health_lines, steps=False) == again.health
 
 
 # 7. A command step gives a finite reaction (Review Focus 2)
@@ -804,7 +915,8 @@ def test_a_speed_outside_the_range_of_the_solve_gives_a_line(
         out = sim.advance(state, command, outside=push)
         print(f"\nsurge {surge_ms} m/s, step {number}: {out.health}")
         (line,) = _speed_lines(out)
-        assert f"step {number}" in line and f"{speed:.4g} m/s" in line
+        assert out.step == number - 1 and f"{speed:.4g} m/s" in line
+        assert line.startswith("the speed ")
         assert f"{low:g} to {high:g} m/s" in line and "step ratio" in line
         assert out.stepped and not state.faulted and state.steps == number
 
@@ -828,8 +940,11 @@ def test_a_speed_in_the_range_of_the_solve_gives_no_line(
         out = sim.advance(state, command, outside=push)
         assert out.stepped and _speed_lines(out) == [], out.health
     # The check alone, at the exact ends and one step of round-off outside them.
-    assert advance.speed_line(7, low, (low, high)) is None
-    assert advance.speed_line(7, high, (low, high)) is None
-    assert advance.speed_line(7, float(np.nextafter(high, np.inf)), (low, high)) is not None
-    line = advance.speed_line(7, float(np.nextafter(low, 0.0)), (low, high))
-    assert line is not None and SPEED_RANGE_TEXT in line and "step 7" in line
+    assert advance.speed_line(low, (low, high)) is None
+    assert advance.speed_line(high, (low, high)) is None
+    assert advance.speed_line(float(np.nextafter(high, np.inf)), (low, high)) is not None
+    line = advance.speed_line(float(np.nextafter(low, 0.0)), (low, high))
+    assert line is not None and SPEED_RANGE_TEXT in line.text
+    assert line.text.startswith("the speed ")
+    assert line.kind == advance.SPEED_OUTSIDE_RANGE_KIND and line.origin == "run"
+    assert line.number == low - float(np.nextafter(low, 0.0))

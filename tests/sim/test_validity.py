@@ -13,6 +13,10 @@ import hydrosandbox as hs
 from hydrosandbox.health import at_step, grouped, texts
 from hydrosandbox.sim.validity import (
     FLOW_FROM_TRAILING_EDGE_KIND,
+    HINGE_BORROWED_CELL_KIND,
+    HINGE_FLAP_OUTSIDE_KIND,
+    HINGE_LIFT_OUTSIDE_KIND,
+    HINGE_REYNOLDS_OUTSIDE_KIND,
     ChordCheck,
     HingeCheck,
     captive_line,
@@ -197,13 +201,20 @@ def test_a_reading_outside_the_hinge_branch_gives_one_line_for_each_cause():
     causes[strips[:2], HINGE_CAUSES.index("lift")] = True
     causes[strips[0], HINGE_CAUSES.index("borrowed")] = True
     causes[strips[1], HINGE_CAUSES.index("reynolds")] = True
-    lines = check.captive_lines(
+    records = check.captive_lines(
         FlapMoments(np.zeros(len(lay.flap_signals)), np.zeros(count), causes.any(axis=1), causes))
+    lines = [line.text for line in records]
     part = lay.part_names[int(lay.strip_part[strips[0]])]
     flap = lay.flap_signals[0].part
     rows = np.flatnonzero(lay.strip_part == lay.strip_part[strips[0]])
     local = [int(np.flatnonzero(rows == s)[0]) for s in strips[:2]]
     assert len(lines) == 3
+    assert [line.kind for line in records] == [
+        HINGE_LIFT_OUTSIDE_KIND, HINGE_BORROWED_CELL_KIND, HINGE_REYNOLDS_OUTSIDE_KIND]
+    assert [line.subject for line in records] == [
+        (part, flap, str(local[0]), str(local[1])), (part, flap, str(local[0])),
+        (part, flap, str(local[1]))]
+    assert all(line.origin == "run" and line.number is None for line in records)
     assert lines[0].startswith(f"{part}, flap {flap}, strips {local[0]}, {local[1]}: ")
     assert "lift coefficient" in lines[0] and "end value of that cell" in lines[0]
     assert lines[1].startswith(f"{part}, flap {flap}, strip {local[0]}: ")
@@ -216,7 +227,8 @@ def test_a_reading_outside_the_hinge_branch_gives_one_line_for_each_cause():
     causes[strips[0], HINGE_CAUSES.index("flap")] = True
     (line,) = check.captive_lines(
         FlapMoments(np.zeros(len(lay.flap_signals)), np.zeros(count), causes.any(axis=1), causes))
-    assert line.startswith(f"{part}, flap {flap}, strip {local[0]}: the flap angle")
+    assert line.kind == HINGE_FLAP_OUTSIDE_KIND
+    assert line.text.startswith(f"{part}, flap {flap}, strip {local[0]}: the flap angle")
     nothing = np.zeros((count, len(HINGE_CAUSES)), dtype=bool)
     assert check.captive_lines(FlapMoments(
         np.zeros(len(lay.flap_signals)), np.zeros(count), nothing.any(axis=1), nothing)) == ()

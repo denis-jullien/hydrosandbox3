@@ -329,9 +329,9 @@ fault, or a value of the command or of `outside` that is not finite). A call wit
 in calm water: the state keeps no memory of a sea.
 
 With a free surface (`"image"` or `"wave"`), a step with fit points of a foil above the local
-sea height and below the plane gets one health line: "advance: step n: ", then the count of the
-points and the words of the line of a march below (from "fit points are above"). A step does
-not get the lines of `sea.describe()`: ask the sea for them (section 9).
+sea height and below the plane gets one health line of its step (`out.step`, from 0): the count
+of the points and the words of the line of a march below (from "fit points are above"). A step
+does not get the lines of `sea.describe()`: ask the sea for them (section 9).
 
 ### The health lines
 

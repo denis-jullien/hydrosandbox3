@@ -68,7 +68,7 @@ def _fly(engine: str, with_sea: bool, steps: int, *gains: float) -> tuple[np.nda
                else sim.advance(state, command, outside=push))
         assert out.stepped and not state.faulted, out.health
         rows.append([out[key] for key in VELOCITIES])
-        lines.append(out.health)
+        lines.append(out.health_lines)
     return np.array(rows), tuple(lines)
 
 
@@ -93,12 +93,9 @@ def _reference_flight(steps: int, helpers_digest: str, *gains: float) -> tuple[n
 
 def _new_lines(flight: tuple[np.ndarray, tuple]) -> set[str]:
     """The new lines of a flight. A "new line" is a health line of a step that is not one of the
-    lines that each `Outputs` of that simulator gets: the build and solve lines, which are there
-    before the first step. Here these are the lines of the first step of the same flight (a
-    sea line at the first step is then not counted: the probe of this task found no line at all
-    on both engines)."""
-    standing = set(flight[1][0])
-    return {line for step in flight[1] for line in step} - standing
+    lines that each `Outputs` of that simulator gets: the build notes (origin `"build"`), which
+    are there before the first step. The texts of the new lines, with no step words."""
+    return {line.text for step in flight[1] for line in step if line.origin != "build"}
 
 
 @pytest.mark.gpu

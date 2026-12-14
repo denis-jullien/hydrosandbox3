@@ -239,7 +239,9 @@ def test_an_error_between_start_and_finish_ends_the_step_and_faults_the_state(
     assert events == ["start", "finish"]
     assert state.faulted
     out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
-    assert not out.stepped and "one step ahead of the body" in out.health[0]
+    (fault,) = [line for line in out.health_lines if line.kind.fault]
+    assert fault.kind == advance_module.STEP_STOPPED_BY_ERROR_KIND and fault.step == out.step == 0
+    assert not out.stepped and "one step ahead of the body" in fault.text
     assert sim.advance(sim.state(trim), sim.command(trim), outside=sim.thrust_of(trim)).stepped
 
 

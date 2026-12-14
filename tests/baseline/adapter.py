@@ -54,7 +54,7 @@ from hydrosandbox.definition.parts import (
     Strut,
 )
 from hydrosandbox.handles import Control, Handle, Signal
-from hydrosandbox.health import HealthLine
+from hydrosandbox.health import HealthLine, texts
 from hydrosandbox.mesh.junctions import declared_junctions
 from hydrosandbox.mesh.lattice import hard_points
 from hydrosandbox.sim import body, statics
@@ -829,7 +829,7 @@ def actuators(craft: Craft, commands: Mapping[str, float], angles: Mapping[str, 
         {name: step.angles[angle_of(craft, name)] for name in turned(craft)},
         {name: step.rates[rate_of(craft, name)] for name in turned(craft)},
         {name: step.speeds[speed_of(craft, name)] for name in spun(craft)},
-        len(step.health),
+        len(texts(step.health_lines, steps=False)),
     )
 
 

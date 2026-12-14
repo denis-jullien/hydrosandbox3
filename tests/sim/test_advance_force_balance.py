@@ -67,10 +67,10 @@ def _density(craft: TrimSetup) -> float:
     return craft.sim.solve.density_kgm3
 
 
-def _step_lines(out: hs.Outputs, trim: hs.Trim) -> list[str]:
-    """The lines of `out` that are not lines of `trim` (the build notes of the viscous record
-    are in each result: `Simulator._build_notes`)."""
-    return [line for line in out.health if line not in trim.health]
+def _step_lines(out: hs.Outputs) -> list[str]:
+    """The texts of the lines of `out` that are not build notes (the build notes of the viscous
+    record are in each result: `Simulator._build_notes`)."""
+    return [line.text for line in out.health_lines if line.origin != "build"]
 
 
 def _thrust_at_trim(craft: TrimSetup, trim: hs.Trim) -> PropellerLoad:
@@ -160,7 +160,7 @@ def test_a_release_holds_the_trim_with_the_real_thrust(
     worst = np.zeros(6)
     for _ in range(400):
         out = sim.advance(state, command)
-        assert out.stepped and _step_lines(out, trim) == [], out.health
+        assert out.stepped and _step_lines(out) == [], out.health
         worst = np.maximum(worst, np.abs(_nu(out) - trim.nu))
     print(f"\nrelease of 2 s, largest change of each body velocity {worst.tolist()}")
     assert np.all(worst < RELEASE_BAND)
@@ -180,7 +180,7 @@ def test_a_release_of_the_minipoc_holds_its_trim(
     worst = np.zeros(6)
     for _ in range(400):
         out = sim.advance(state, command)
-        assert out.stepped and _step_lines(out, trim) == [], out.health
+        assert out.stepped and _step_lines(out) == [], out.health
         worst = np.maximum(worst, np.abs(_nu(out) - trim.nu))
     print(f"\nMiniPOC release of 2 s, largest change of each body velocity {worst.tolist()}")
     assert np.all(worst < RELEASE_BAND)
@@ -243,7 +243,7 @@ def test_a_kick_of_the_surge_against_the_linear_model(
     march = []
     for _ in range(400):
         out = sim.advance(state, command)
-        assert out.stepped and _step_lines(out, trim) == [], out.health
+        assert out.stepped and _step_lines(out) == [], out.health
         march.append(np.array([out[h] for h in linear.STATES]) - reference)
     phi = _expm(np.asarray(propelled_model.a) * dt)
     x = np.zeros(8)
@@ -479,7 +479,7 @@ def _fly(craft: TrimSetup) -> _Flown:
     rows = []
     for _ in range(100):
         out = sim.advance(state, command)
-        assert out.stepped and _step_lines(out, trim) == [], out.health
+        assert out.stepped and _step_lines(out) == [], out.health
         rows.append(_nu(out))
     return _Flown(trim, np.array(rows))
 
@@ -507,7 +507,7 @@ def test_a_stalled_strip_gives_a_line_and_the_flight_goes_on(
     propelled: TrimSetup, propelled_solved: Solved
 ) -> None:
     """All six held at a heave of 3 m/s: the strips of the front foil leave the branch of their
-    table. Each such step has the stall line with its step number, and the flight goes on."""
+    table. Each such step has the stall line at its step (`out.step`), and the flight goes on."""
     trim = propelled_solved.trim
     sim = propelled.sim
     state = sim.state(trim, held=VELOCITIES)
@@ -517,13 +517,14 @@ def test_a_stalled_strip_gives_a_line_and_the_flight_goes_on(
     for number in range(1, 11):
         out = sim.advance(state, command)
         assert out.stepped and not state.faulted and state.steps == number
-        lines = [line for line in _step_lines(out, trim) if "the lift factors have no stall"
-                 in line]
-        assert all(line.startswith(f"advance: step {number}: ") for line in lines)
+        lines = [line for line in out.health_lines if line.origin == "step"
+                 and "the lift factors have no stall" in line.text]
+        assert out.step == number - 1
+        assert all(line.step == out.step for line in lines)
         if lines:
             stalled.append(number)
         if number == 10:
-            print(f"\nstep {number}: {lines}")
-            assert any(f"step {number}: front_foil, strips" in line for line in lines)
+            print(f"\nstep {out.step}: {[line.text for line in lines]}")
+            assert any(line.text.startswith("front_foil, strips") for line in lines)
     print(f"steps with a stall line: {stalled}")
     assert stalled == list(range(stalled[0], 11)) and stalled[0] <= 5

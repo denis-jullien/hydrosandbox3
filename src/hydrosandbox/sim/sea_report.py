@@ -50,7 +50,7 @@ POINT_ABOVE_SEA_STEP = "{count} " + _ABOVE_TAIL
 points above the local sea height and below the plane of the step (plan C of stage 6, ruling C6):
 the count of `above_counts` for the step, with the rule and the source of `POINT_ABOVE_SEA`. A
 march gives it at each such step (`points_above_sea`; the step words come from
-`health.texts`); `advance` gives it with the prefix `"advance: step <n>: "`, only with a free
+`health.texts`); `advance` gives it as a line of its step (`Outputs.step`), only with a free
 surface."""
 POINTS_ABOVE_SEA_KIND = Kind("points_above_sea")
 """The kind of `POINT_ABOVE_SEA_STEP`. No subject. Its number: the count of the fit points."""
