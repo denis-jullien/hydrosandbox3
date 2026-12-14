@@ -168,7 +168,7 @@ and `hs.write_params`).
 - `class OpenWater(kt: tuple[float, float, float, float], kq: tuple[float, float, float, float], j_range: tuple[float, float], wake_fraction: float = 0.0, declared_at: str = <factory>)`
   - `classmethod fit(j: ArrayLike, kt: ArrayLike, kq: ArrayLike, *, wake_fraction: float = 0.0) -> tuple[OpenWater, tuple[float, float]]`
   - `classmethod read(path: str | os.PathLike[str], *, wake_fraction: float = 0.0) -> OpenWater`
-- `class Outputs(time_s: float, step: int, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health_lines: tuple[HealthLine, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], sea: SeaStepRecord | None, _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None)`
+- `class Outputs(time_s: float, step: int, held_wrench: Mapping[Quantity, float], mass_rigid: WrenchMatrix, mass_added: WrenchMatrix, health_lines: tuple[HealthLine, ...], flow_step_s: float, stepped: bool, made_by: Mapping[str, str], sea: SeaStepRecord | None, _values: Mapping[Handle, float], _accel: NDArray[np.float64], _step: _StepLoads | None, samples: tuple[Sample, ...] = ())`
   - `property health: tuple[str, ...]`
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
@@ -248,6 +248,9 @@ and `hs.write_params`).
   - `def difference(self, output: str, parameter: str) -> float`
   - `def table(self) -> str`
   - `def document(self) -> dict[str, Any]`
+- `class SensorSuite(models: tuple[SensorModel, ...], seed: int = 0)`
+  - `def missing_parts(self, craft: Craft) -> tuple[tuple[str, str], ...]`
+  - `def make_state(self, craft: Craft) -> SuiteState`
 - `class Shape(owner: str, declared_at: str)`
   - `property length_m: float`
   - `property mean_chord_m: float`
@@ -273,8 +276,9 @@ and `hs.write_params`).
   - `def flap_hinge(self, shape: Shape, eta: tuple[float, float]) -> float`
   - `def flap_range(self, shape: Shape, span_m: tuple[tuple[str, tuple[float, float]], ...]) -> tuple[float, float]`
 - `class Signal(part: str, name: str, unit: str | None = None)`
-- `class Simulator(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None)`
+- `class Simulator(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None, sensors: SensorSuite | None = None)`
   - `property id: str`
+  - `property sensors: SensorSuite | None`
   - `property craft: Craft`
   - `property mesh: Mesh`
   - `property solve: Solve`
@@ -413,7 +417,7 @@ and `hs.write_params`).
 - `class WrenchMatrix(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64])`
   - `def of(self, row: Quantity, column: Handle) -> float`
 - `__version__`: str, `'0.1.0'`
-- `def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None) -> Simulator`
+- `def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None, store: Store | None = None, sensors: SensorSuite | None = None) -> Simulator`
 - `cad`: module, `hydrosandbox.cad`
 - `def code_id() -> str`
 - `def compare(old: object, new: object) -> list[str]`

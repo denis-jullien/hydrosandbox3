@@ -110,7 +110,7 @@ from __future__ import annotations
 import math
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from types import MappingProxyType
 from typing import Any, NamedTuple, cast
@@ -143,6 +143,9 @@ from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
 from hydrosandbox.health import HealthLine, Kind, at_step, health_records, texts, worst_lines
 from hydrosandbox.mesh.loft import LoftClip
 from hydrosandbox.sea import Sea, SeaFrame
+from hydrosandbox.sensors.element import Sample
+from hydrosandbox.sensors.suite import SuiteState, sample_lines
+from hydrosandbox.sensors.trajectory import StepEnd, trajectory_of
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import Command, actuator_step
 from hydrosandbox.sim.linearize import VELOCITIES, velocity_steps
@@ -524,14 +527,15 @@ class State:
     - `made_by`: the ids of what the state reads (`simulator.STATE_IDS`): those of its trim
       (`Trim.made_by`) and the id of the actuation layer of the craft (`Craft.ids.actuation`,
       design 6.6): the time march reads the law of each actuator.
-    - `copy()`: a copy with its own flow state. The two fly alone.
+    - `copy()`: a copy with its own flow state and its own sensor state. The two fly alone.
 
     The private fields that `advance` writes: the flow state; the last acceleration `a_{n-1}`;
     the stored momentum `p = M nu + b`, with `M` and `b` of the joint and flap angles that the state
     holds (those of the last step; at the start `b = 0` and `p = M nu`); the joint and flap angles
     and rates; the propeller speeds; the places of the point masses at the joint and flap angles and
     their velocities against the body over the last step (zero at the start: the things start at
-    rest).
+    rest). The private field that `with_samples` writes: the sensor state (`SuiteState`, None
+    with no sensor suite).
     """
 
     def __init__(
@@ -575,6 +579,7 @@ class State:
         self._faulted: HealthLine | None = None
         self._k = _matrix(np.zeros((6, 6)))
         self._ma = _matrix(np.zeros((6, 6)))
+        self._sensors: SuiteState | None = None
 
     @property
     def made_by(self) -> Mapping[str, str]:
@@ -666,7 +671,8 @@ class State:
         return pose_from(self._position, self._attitude)
 
     def copy(self) -> State:
-        """A copy with its own flow state (a step of one does not change the other)."""
+        """A copy with its own flow state and its own sensor state (a step of one does not
+        change the other)."""
         out = State(
             context=self._context, table=self._table, made_by=self._made_by, held=self._held,
             nu=self._nu, attitude=self._attitude, angles=self._angles, rates=self._rates,
@@ -678,6 +684,7 @@ class State:
         out._places, out._mass_speeds = self._places.copy(), self._mass_speeds.copy()
         out._time_s, out._steps, out._faulted = self._time_s, self._steps, self._faulted
         out._k, out._ma = self._k, self._ma
+        out._sensors = None if self._sensors is None else self._sensors.copy()
         return out
 
 
@@ -764,7 +771,9 @@ class Outputs:
       waterline, of the propellers (`propeller_loads`), of the fit points above the sea, of a
       speed outside the speed range of the solve (`speed_line`) and of a fault, each a line of
       the step `step`; then the build notes of the simulator as they are (`Result.health` has
-      the same build notes). Their order is not a contract.
+      the same build notes); then the lines of the samples of the step (`sensors.suite.
+      sample_lines`: one line for each sensor and reason, with the count of samples). Their
+      order is not a contract.
     - `health`: the texts of `health_lines`, made when it is read (`health.texts` with
       `steps=False`: no step words; the faults first, then the lines of the step, then the build
       notes).
@@ -784,6 +793,10 @@ class Outputs:
       is) at the time `time_s`. None with no sea and for a call that makes no sea step (a state
       with a fault, a value of the command or of `outside` that is not finite). A step with a
       fault of the flow step or of the body update has made its sea step: it has the record.
+    - `samples`: the samples of the sensors (`sensors.element.Sample`) that became available in
+      the step (`t_available_s` in `[time_s - dt_s, time_s)`), sorted by `(t_available_s,
+      sensor)` (sensors design 6.1). Empty with no sensor suite and for a call that makes no
+      step.
 
     When `stepped` is False the state is as before (but after a fault of the body update: the
     flow state is one step ahead of the body). Then:
@@ -798,6 +811,8 @@ class Outputs:
       A call on a state with a fault gives the record of that fault again, and `step` is the
       step of the fault.
     - `flow_step_s`: 0, or the time of a flow step that had a fault.
+    - `samples`: empty. No sensor moves its clock or its noise: the next step gives the samples
+      that a flight with no such call gives.
     - `loads`, `joint_load_of` and `flap_load_of` raise `UnknownKeys` ("no step was made: read
       `out.stepped` and `out.health`"): no loads exist.
     """
@@ -815,10 +830,12 @@ class Outputs:
     _values: Mapping[Handle, float] = field(repr=False)
     _accel: NDArray[np.float64] = field(repr=False)
     _step: _StepLoads | None = field(repr=False)
+    samples: tuple[Sample, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "health_lines",
                            health_records(self.health_lines, "an Outputs"))
+        object.__setattr__(self, "samples", tuple(self.samples))
 
     @property
     def health(self) -> tuple[str, ...]:
@@ -1017,7 +1034,8 @@ def _held(held: Sequence[Quantity]) -> tuple[Quantity, ...]:
     return tuple(h for h in VELOCITIES if h in held)
 
 
-def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
+def make_state(trim: Trim, held: Sequence[Quantity], sensors: SuiteState | None = None
+               ) -> State:
     """The state at `trim`: the body at the origin of NED with roll 0, the pitch of the trim and
     yaw 0 (with `free_surface` not `"none"` the body origin is at NED z = -height, the pinned
     height of the trim: free-surface design 6; with `"none"` the height has no effect and the
@@ -1025,7 +1043,8 @@ def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
     the propeller speeds of the trim (`Trim.speeds`; 0 for a propeller that the trim does not
     have; design 19.36: a start at 0 would give a jump of the whole thrust); a copy of the
     settled flow state; `p = M nu`; `K` and `Ma` measured. Its `made_by` is that of the trim
-    with the actuation id of the craft of the trim. The caller checked the ids of the trim."""
+    with the actuation id of the craft of the trim. `sensors`: the sensor state of the flight
+    (None: no sensor). The caller checked the ids of the trim."""
     held_in_order = _held(held)
     problem = problem_of(trim)
     context = context_of(problem)
@@ -1048,6 +1067,7 @@ def make_state(trim: Trim, held: Sequence[Quantity]) -> State:
     )
     if state._table.surface:
         state._position[2] = -float(trim[flight.height])
+    state._sensors = sensors
     measure_inertia(state)
     return state
 
@@ -1504,3 +1524,33 @@ def advance(
         ),
     )
 
+
+
+def step_end(state: State) -> StepEnd:
+    """The end of a step for the sensors (`sensors.trajectory.StepEnd`): the time, the position,
+    the attitude and `nu` of `state`, as copies (a kick writes `nu` in place)."""
+    return StepEnd(state._time_s, state._position.copy(), state._attitude.copy(),
+                   state._nu.copy())
+
+
+def sensor_start(state: State) -> StepEnd | None:
+    """`step_end(state)` before a step when the state has a sensor state, else None: a flight
+    with no sensor pays nothing."""
+    return None if state._sensors is None else step_end(state)
+
+
+def with_samples(state: State, before: StepEnd, out: Outputs, sea: Sea | None) -> Outputs:
+    """`out` with the samples of the sensor state of `state` in the step that `out` made and the
+    health lines of the samples after its lines (sensors design 6.8). `before`: `step_end` of
+    the state before the step. The trajectory of the step is that of `before` and the state
+    after the step, with the acceleration `a_n` of the step. A call that made no step
+    (`out.stepped` False) runs no sensor: `out` as it is. The sensors only read: the state does
+    not change but for its sensor state."""
+    if state._sensors is None or not out.stepped:
+        return out
+    trajectory = trajectory_of(before, step_end(state), np.asarray(out._accel))
+    samples = state._sensors.step(trajectory, sea)
+    if not samples:
+        return out
+    lines = sample_lines(samples, out.step)
+    return replace(out, samples=samples, health_lines=(*out.health_lines, *lines))

@@ -118,6 +118,7 @@ from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
 from hydrosandbox.sea import Sea, SeaFrame
+from hydrosandbox.sensors.suite import SensorSuite
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.appendages import (
     Appendages,
@@ -419,8 +420,11 @@ def _identity(doc: Mapping[str, Any]) -> str:
 SIMULATOR_LAYERS = ("shape", "mechanism", "mass", "propulsion", "actuation")
 """The layers of a craft that a simulator reads (`Craft.ids`, design 6.6): the mesh and the
 layout read the shape, the frames and the command map read the mechanism, the trim and the
-time march read the mass and the propellers, and the time march reads the actuators. No code of
-the simulator reads a height radar (`sensors`)."""
+time march read the mass and the propellers, and the time march reads the actuators. The
+sensor suite of `build` (`sensors.suite.SensorSuite`) reads the place and the direction of its
+parts (a height radar, ...) in the `sensors` layer, but it only reads the motion: no value of a
+step changes, so that layer is not one of these and the identity of the simulator does not hold
+it (sensors design 7a, call 1)."""
 
 TRIM_LAYERS = ("shape", "mechanism", "mass", "propulsion")
 """The layers of a craft that a trim reads (design 6.7): all but the actuation (a trim reads
@@ -798,7 +802,7 @@ class _ViscousLoads(NamedTuple):
 
 
 def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
-          store: Store | None = None) -> Simulator:
+          store: Store | None = None, sensors: SensorSuite | None = None) -> Simulator:
     """The simulator of `craft` with `mesh` and `solve` on the engine `solve.engine` (design
     19.27, decision 1; design 6.8): `"warp"` (the default) runs the cases on the GPU in fp32, on
     the CUDA device `device` of Warp (None: `"cuda:0"`); `"reference"` runs them with the fp64
@@ -826,8 +830,15 @@ def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
     folder, that solve is refused. A solve with no `"kept"` does not read it. The simulator keeps
     the store: each trim that it makes is kept there and read back for
     the same ids and case (`hydrosandbox.sim.kept`). With no store it keeps nothing.
+
+    `sensors`: the sensor suite (`hs.SensorSuite`, sensors design 6.8 and 7a): each state of
+    `Simulator.state` holds the sensor state of a flight, and each step of `advance` gives the
+    samples of its sensors in `Outputs.samples`. The suite only reads: the values of a step,
+    the ids and the identity of the simulator do not change. Refused (`InvalidDefinition`,
+    field `sensors`): a value that is not a `SensorSuite`, and a suite with a model whose
+    `part` is not the name of a part of `craft`. With None (the default): no sensor.
     """
-    return Simulator(craft, mesh, solve, device=device, store=store)
+    return Simulator(craft, mesh, solve, device=device, store=store, sensors=sensors)
 
 
 def _cg_of(
@@ -864,13 +875,29 @@ class Simulator:
     """
 
     def __init__(self, craft: Craft, mesh: Mesh, solve: Solve, *,
-                 device: str | None = None, store: Store | None = None) -> None:
+                 device: str | None = None, store: Store | None = None,
+                 sensors: SensorSuite | None = None) -> None:
         site = caller_site()
         check_type("build", "craft", craft, Craft, site)
         check_type("build", "mesh", mesh, Mesh, site)
         check_type("build", "solve", solve, Solve, site)
         if store is not None:
             check_type("build", "store", store, Store, site)
+        if sensors is not None:
+            check_type("build", "sensors", sensors, SensorSuite, site)
+            missing = sensors.missing_parts(craft)
+            if missing:
+                raise refused(
+                    "build",
+                    "the sensor suite reads parts that the craft does not have: "
+                    + ", ".join(f"the sensor {name!r} reads the part {part!r}"
+                                for name, part in missing)
+                    + f"; give the name of a part of the craft {craft.name!r}",
+                    site,
+                    field="sensors",
+                    parts=[part for _, part in missing],
+                )
+        self._sensors = sensors
         engine = solve.engine
         if device is not None and not isinstance(device, str):
             raise refused(
@@ -1032,6 +1059,11 @@ class Simulator:
     def id(self) -> str:
         """The identity of `document()`: 16 hex digits."""
         return self._id
+
+    @property
+    def sensors(self) -> SensorSuite | None:
+        """The sensor suite of `build` (None: no sensor)."""
+        return self._sensors
 
     @property
     def craft(self) -> Craft:
@@ -1253,10 +1285,12 @@ class Simulator:
         constant of an actuator) is adopted (`_own_trim`). The state is a
         state of this simulator: its ids are those of the trim and the actuation id of this
         craft (`STATE_IDS`), its flow state is of this engine, and `advance` uses the actuators
-        of this craft."""
+        of this craft. With a sensor suite the state holds the state of each sensor at the start
+        of the flight (`SensorSuite.make_state`); `State.copy` copies it."""
         from hydrosandbox.sim.advance import make_state
 
-        return make_state(self._own_trim("state", trim), held)
+        sensors = None if self._sensors is None else self._sensors.make_state(self._craft)
+        return make_state(self._own_trim("state", trim), held, sensors)
 
     def measure_inertia(self, state: State) -> None:
         """`K` and `Ma` again, from the present `nu`, joint and flap angles and flow state of
@@ -1321,8 +1355,15 @@ class Simulator:
         the start is the settled state of a calm trim (ruling C8): the first steps in a sea
         hold a start transient. A trim takes no sea. Refused before anything is written: a
         `sea` that is not an `hs.Sea`, and a sea with more components than the
-        `SEA_ROW_LIMIT` of the engine (as `prescribed`) (`InvalidDefinition`, field `sea`)."""
-        from hydrosandbox.sim.advance import State, advance
+        `SEA_ROW_LIMIT` of the engine (as `prescribed`) (`InvalidDefinition`, field `sea`).
+
+        Sensors (sensors design 6.8): when `state` holds a sensor state (a state of a simulator
+        with a sensor suite), each step runs its sensors on the trajectory of the step (the
+        state before and after it) and the sea of the call, and `Outputs.samples` holds the
+        samples that became available in the step, with their health lines after the lines of
+        the step. The sensors of the state run, not those of this simulator: a state of a
+        simulator with no suite gives no sample. A call that makes no step runs no sensor."""
+        from hydrosandbox.sim.advance import State, advance, sensor_start, with_samples
 
         site = caller_site()
         check_type("advance", "state", state, State, site)
@@ -1335,7 +1376,9 @@ class Simulator:
         # The build notes that each `Outputs` gets: those of the build, the march note and the
         # fp32 note of the engine (ruling H13), as they are (records, no text).
         notes = (*self._build_notes, *self._march_notes, *self._engine.health_lines)
-        return advance(state, command, outside, notes, sea, self._sea_fit)
+        before = sensor_start(state)
+        out = advance(state, command, outside, notes, sea, self._sea_fit)
+        return out if before is None else with_samples(state, before, out, sea)
 
     def thrust_of(self, trim: Trim) -> dict[Quantity, float]:
         """The stand-in thrust of `trim` as the wrench from outside: a new `dict`
