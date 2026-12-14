@@ -9450,14 +9450,17 @@ them through `texts`. No code parses a health text. `step_runs`, `steps_text`, `
 `SEED_LINE`, `CAPTIVE_FAULT`, `STEP_NUMBER` and `_shape` are deleted. A kept march, trim or model
 of the old form is a miss.
 
-*The gate (D8), measured on the last tree with a change of `src` (5ce3561).*
+*The gate (D8).* The texts and the digest are measured on the last tree with a change of `src`
+(5ce3561). The time is measured on 5d83c0e, before the fix wave; the fix wave changed two
+places that run only when a step has a fault, so the time was not measured again. The sea
+record is made from 167d499.
 
 1. The physics: the flight digest is equal over 480 steps (three crafts, calm and sea, the two
    engines), the three trim digests are equal, and 0 baseline keys changed.
 2. The texts: 65 cases, 299 base lines, 0 cases differ. A script outside the repository makes
    the base text from the head records with one rule for each of the 14 changes; no rule
    outside the table was needed. With no rule, 30 cases differ. A spoiled record makes the
-   script fail (10 controls, 4 of them by the reviewer).
+   script fail (11 controls: 7 in the task, 4 by the reviewer).
 3. The time, A/B in one session (A B B A A B B A, each run a new process):
 
    | case | basis | base | head | head minus base |
@@ -9490,15 +9493,20 @@ are in the plan. The others:
   texts the group shows the text one time. Cost: none found.
 - H9: `build_notes` and `of_start_state` refuse a line that has a step. Cost: none.
 - H10: a group document has no `uniform` key (a reader makes it from the lines). Cost: none.
+- H11: the order of change 10 (faults first, step lines by first step) is in the one text
+  function from task 2. Cost: none.
 - H12: the test of the device line order asks a set of kinds (question 24: the order is no
-  contract).
+  contract). Cost: one guard of the order less.
 - H13: the fp32 note stays on `engine.health_lines`; the simulator joins it to a case, a trim
-  and a flight step. A Jacobian and a linear model do not get it.
+  and a flight step. A Jacobian and a linear model do not get it. Cost: a reader of a model
+  does not see the fp32 band.
 - H14: the subject of a sea line is (kind of the limit, place), so two swells give two
-  conditions. The table rows A63 and A64 say "sea" only.
-- H15: a number in a document is strict JSON: infinity is the text `"Infinity"`, not a number
-  is `null`. The words of D1 "keeps `Infinity`" are replaced by this.
-- H16: a test reads a fault record by `kind.fault`, not by its place.
+  conditions. The table rows A63 and A64 say "sea" only. Cost: an encoding change if the
+  place must be a number.
+- H15: a number in a document is strict JSON: infinity is the text `"inf"` or `"-inf"`, not a
+  number is `null`. The words of D1 "keeps `Infinity`" are replaced by this. Cost: a reader
+  of a document must read the two texts.
+- H16: a test reads a fault record by `kind.fault`, not by its place. Cost: none.
 - H17: a trim, the settled march of a trim, a Jacobian, a linear model, an actuator step and
   the error data of a step keep ONE record for each condition, the worst line
   (`worst_lines`). Measured on the shallow trim: 175 records become 1 (42175 B to 241 B); on
@@ -9510,16 +9518,20 @@ are in the plan. The others:
   `scripts/validate_lift.py`: origin not `"build"`, plus the two kinds of `stated_kinds()`
   (`WAVE_PART_UNSTEADY_KIND`, `FP32_DIFFERS_KIND`). This is the old selection exactly; no
   stored record loses a line. The words of D7 "select lines by the data: the origin" are not
-  enough alone.
+  enough alone. Cost: a list of two kinds by hand (open point 1).
 - H20: the origin `"build"` has two meanings (open point 1). The fix wave added a guard test
   that fails when a third stated kind comes; the grouping by hand in `_fly` stays.
 - H21: the sentence of gate item 3 "no text is made for a step whose `health` is not read"
   holds for the text of a group only. The text of each record is made when the record is
-  made, as the block "Limits, stated" says. The two sentences of this section did not agree.
+  made, as the block "Limits, stated" says. The two sentences of this section did not agree;
+  the build followed the stated limit. Cost: the engine step pays for the text of a record
+  when no one reads `health` (open point 3). A decision of Denis.
 - H22: the error data of a step and of `measure_inertia` hold the worst line of each
-  condition, as their texts do (a part of H17).
+  condition, as their texts do (a part of H17; it changes with H17). Cost: the error data
+  of a failed step loses the repeats of one condition.
 - H23: the subject of A29 is (table name, section id, cell), as the table says ("section,
-  cell"). Before, its first item was a phrase or a bare name. The text did not move.
+  cell"). Before, its first item was a phrase or a bare name. The text did not move. Cost:
+  the kept results go cold one more time.
 
 *Corrections of this section* (faults of the text of the controller, found in the build):
 
@@ -9562,13 +9574,18 @@ are in the plan. The others:
    left by the re-review of the fix wave: the two guards of the kinds do not see an import
    under another name; the README list of the fields of a record leaves out `text` and
    `start_state`; the docstring of `Outputs` does not say that its error data holds the worst
-   line of each condition.
+   line of each condition; one README sentence on the step words is false for a group of
+   lines of a run (they have no step); one glossary sentence on a condition reads badly.
 9. The stored pages `stage2a.md`, `stage3`, `free_surface`, `lift` keep the old step words
    until their scripts run. P3 of the sea record was not run.
 10. The history: commit 1658ca0 is a draft of task 7 by a second program that ran in the build
     folder by mistake (2026-12-14, about 17:20 to 18:42); 40bbe1a, 167d499 and b9ef96b checked
     and corrected it. Some commit subjects hold wrong counts (76f36f8, 3aefc78, 8764e95,
     e86e7c9, 7f85a7f, 28d07f3). A squash at the merge is a choice of Denis.
+11. The validation records: W3 of `validate_free_surface.py` reads its low speed from
+    `wave_setup` now (the same value to 3e-6 relative; no stored row is below it). The column
+    "above sea" of the sea page counts steps and the largest count (before: runs and the
+    largest count). F1 of the sea record stores `health` beside `health_lines`.
 
 **State.** Built and reviewed (ten tasks, one whole-branch review with no critical point, one
 fix wave). The merge waits for the word of Denis, with the open points 1 to 5.
