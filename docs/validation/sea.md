@@ -58,7 +58,7 @@ Exit band (D2): the lift amplitude of the run plane/wave within 10 % of each mea
 3.66. Largest difference: -7.7 % at k_e 0.1865 (its magnitude is compared with the band). Verdict:
 **PASS**.
 
-Run: commit 1658ca03, 2026-12-14 18:56, GPU NVIDIA GeForce RTX 5060 Ti, 12314 MiB, Warp 1.19.0, 29
+Run: commit 167d4990, 2026-12-14 20:15, GPU NVIDIA GeForce RTX 5060 Ti, 12342 MiB, Warp 1.19.0, 17
 s.
 
 Wave table of the `"wave"` runs:
@@ -223,10 +223,10 @@ before the marches):
 F1 passes when no march has a fault (it ended before its last step). Verdict: **PASS**. S2 is the
 columns `ran again` and `wake on plane`: reported, no band.
 
-Run: commit 1658ca03, 2026-12-14 18:56, GPU NVIDIA GeForce RTX 5060 Ti, 12314 MiB, Warp 1.19.0, 82 s
-(the build and the trim 9 s). Each value and each time of this section is measured, in one run on
-one machine. The load average of the machine at the start of the run (1, 5 and 15 minutes): 12.34 /
-11.36 / 11.39; the times of this section are measured under this load.
+Run: commit 167d4990, 2026-12-14 20:15, GPU NVIDIA GeForce RTX 5060 Ti, 12342 MiB, Warp 1.19.0, 66 s
+(the build and the trim 3 s). Each value and each time of this section is measured, in one run on
+one machine. The load average of the machine at the start of the run (1, 5 and 15 minutes): 1.65 /
+2.37 / 2.37; the times of this section are measured under this load.
 
 Wave table of the `"wave"` runs:
 `wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz`, key
@@ -243,10 +243,10 @@ one flow step.
 
 | heading (deg) | steps | fault | ran again | wake on plane | above sea | residual | lines | plane miss (m) | step (ms) |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | 4001 | no | 1 / 10 | 1 / 1645 / 173 | 27 / 8 | 0 | 15 | 0.0409 | 3.30 |
-| 45 | 4001 | no | 1 / 16 | 1 / 1534 / 118 | 24 / 9 | 0 | 14 | 0.0506 | 2.95 |
-| 90 | 4001 | no | 1 / 3 | 1 / 1563 / 52 | 19 / 3 | 0 | 7 | 0.0506 | 2.93 |
-| 180 | 4001 | no | 1 / 1 | 1 / 1211 / 38 | 0 / 0 | 0 | 5 | 0.0484 | 3.33 |
+| 0 | 4001 | no | 1 / 10 | 1 / 1645 / 173 | 27 / 8 | 0 | 15 | 0.0409 | 2.90 |
+| 45 | 4001 | no | 1 / 16 | 1 / 1534 / 118 | 24 / 9 | 0 | 14 | 0.0506 | 2.91 |
+| 90 | 4001 | no | 1 / 3 | 1 / 1563 / 52 | 19 / 3 | 0 | 7 | 0.0506 | 2.90 |
+| 180 | 4001 | no | 1 / 1 | 1 / 1211 / 38 | 0 / 0 | 0 | 5 | 0.0484 | 2.92 |
 
 The total wrench of the body for `time_s >= 2` s (designer: the first 2 s hold the start state of
 the march). The rms is that of the value minus its mean. The total of a prescribed march is the flow

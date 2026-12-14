@@ -1,6 +1,6 @@
 {
  "f1": {
-  "build_and_trim_s": 9.30350541498,
+  "build_and_trim_s": 2.50523469003,
   "dt_s": 0.005,
   "duration_s": 20.0,
   "from_s": 2.0,
@@ -276,14 +276,14 @@
      164.648245123,
      13.9530820292
     ],
-    "step_time_s": 0.00330165470808,
+    "step_time_s": 0.00289610890703,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 173,
      "lines": 1,
      "steps": 1645
     },
-    "wall_s": 19.049662824
+    "wall_s": 15.8260238221
    },
    {
     "above_sea": {
@@ -534,14 +534,14 @@
      159.771527979,
      16.5377798589
     ],
-    "step_time_s": 0.0029533256521,
+    "step_time_s": 0.00291306950436,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 118,
      "lines": 1,
      "steps": 1534
     },
-    "wall_s": 16.676888319
+    "wall_s": 15.904768273
    },
    {
     "above_sea": {
@@ -681,14 +681,14 @@
      196.685604563,
      21.7637585976
     ],
-    "step_time_s": 0.0029328197158,
+    "step_time_s": 0.00289504705923,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 52,
      "lines": 1,
      "steps": 1563
     },
-    "wall_s": 17.587287874
+    "wall_s": 15.8455195921
    },
    {
     "above_sea": {
@@ -798,14 +798,14 @@
      175.484758915,
      12.5967925795
     ],
-    "step_time_s": 0.00333071992627,
+    "step_time_s": 0.00291505584804,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 38,
      "lines": 1,
      "steps": 1211
     },
-    "wall_s": 19.1887452781
+    "wall_s": 15.9388843799
    }
   ],
   "sea": {
@@ -831,24 +831,19 @@
    "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
   ],
   "version": {
-   "changed": [
-    "scripts/validate_free_surface.py",
-    "scripts/validate_lift.py",
-    "scripts/validate_sea.py",
-    "tests/validation/test_sea_record.py"
-   ],
-   "commit": "1658ca03",
-   "date": "2026-12-14 18:56",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12314 MiB",
+   "changed": [],
+   "commit": "167d4990",
+   "date": "2026-12-14 20:15",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12342 MiB",
    "load_average": [
-    12.3408203125,
-    11.3559570312,
-    11.38671875
+    1.64892578125,
+    2.36572265625,
+    2.36572265625
    ],
    "new": [],
    "warp": "1.19.0"
   },
-  "wall_s": 81.8303196609,
+  "wall_s": 66.036056974,
   "wave_table": {
    "file": "wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz",
    "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610",
@@ -871,7 +866,7 @@
     "omega_rads": 2.20854049878,
     "runs": {
      "calm/image": {
-      "build_s": 0.499944427051,
+      "build_s": 0.0648997690296,
       "drag": 0.000149189554638,
       "drag_2": 0.00645684321589,
       "drag_error": -0.970209753467,
@@ -885,10 +880,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.613413235988
+      "wall_s": 0.403130996972
      },
      "calm/wave": {
-      "build_s": 0.620874656015,
+      "build_s": 0.320032291929,
       "drag": 7.16590757453e-05,
       "drag_2": 0.00427470468501,
       "drag_error": -0.985691079124,
@@ -908,10 +903,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.793119826005
+      "wall_s": 0.520481780055
      },
      "plane/image": {
-      "build_s": 1.13519670803,
+      "build_s": 0.601748876041,
       "drag": 0.0002705668677,
       "drag_2": 0.00642950725735,
       "drag_error": -0.945973069549,
@@ -925,10 +920,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.597574045998
+      "wall_s": 0.479851345997
      },
      "plane/wave": {
-      "build_s": 2.27153948799,
+      "build_s": 1.24263573799,
       "drag": 0.000230215952298,
       "drag_2": 0.00428915461627,
       "drag_error": -0.954030360963,
@@ -948,7 +943,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.744526914088
+      "wall_s": 0.54827185208
      }
     },
     "speed_ms": 1.70857940173
@@ -963,7 +958,7 @@
     "omega_rads": 2.82997651195,
     "runs": {
      "calm/image": {
-      "build_s": 0.499944427051,
+      "build_s": 0.0648997690296,
       "drag": 0.000308589457023,
       "drag_2": 0.00903033044616,
       "drag_error": -0.961746689349,
@@ -977,10 +972,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.439760891022
+      "wall_s": 0.280850784038
      },
      "calm/wave": {
-      "build_s": 0.620874656015,
+      "build_s": 0.320032291929,
       "drag": 0.000149740111505,
       "drag_2": 0.00615975476959,
       "drag_error": -0.981437943287,
@@ -1000,10 +995,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.588709831005
+      "wall_s": 0.369642317062
      },
      "plane/image": {
-      "build_s": 1.13519670803,
+      "build_s": 0.601748876041,
       "drag": 0.000493818791761,
       "drag_2": 0.00897600581403,
       "drag_error": -0.938785323942,
@@ -1017,10 +1012,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.451837962028
+      "wall_s": 0.32713641494
      },
      "plane/wave": {
-      "build_s": 2.27153948799,
+      "build_s": 1.24263573799,
       "drag": 0.000262525732828,
       "drag_2": 0.00617773688424,
       "drag_error": -0.967456832425,
@@ -1040,7 +1035,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.588649161044
+      "wall_s": 0.38627325499
      }
     },
     "speed_ms": 1.70857940173
@@ -1055,7 +1050,7 @@
     "omega_rads": 3.39706723883,
     "runs": {
      "calm/image": {
-      "build_s": 0.499944427051,
+      "build_s": 0.0648997690296,
       "drag": 0.000520571607164,
       "drag_2": 0.0111228919247,
       "drag_error": -0.94751773292,
@@ -1069,10 +1064,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.294895436033
+      "wall_s": 0.224072367069
      },
      "calm/wave": {
-      "build_s": 0.620874656015,
+      "build_s": 0.320032291929,
       "drag": 0.000266266009354,
       "drag_2": 0.00778663585173,
       "drag_error": -0.97315596236,
@@ -1092,10 +1087,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.451735878945
+      "wall_s": 0.316133531975
      },
      "plane/image": {
-      "build_s": 1.13519670803,
+      "build_s": 0.601748876041,
       "drag": 0.000781368954451,
       "drag_2": 0.0110331786034,
       "drag_error": -0.921225027276,
@@ -1109,10 +1104,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.386407008977
+      "wall_s": 0.245174300973
      },
      "plane/wave": {
-      "build_s": 2.27153948799,
+      "build_s": 1.24263573799,
       "drag": 0.000217000392391,
       "drag_2": 0.00780001844039,
       "drag_error": -0.978122755077,
@@ -1132,7 +1127,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.445374591043
+      "wall_s": 0.30641540396
      }
     },
     "speed_ms": 1.70857940173
@@ -1147,7 +1142,7 @@
     "omega_rads": 3.83918595575,
     "runs": {
      "calm/image": {
-      "build_s": 0.499944427051,
+      "build_s": 0.0648997690296,
       "drag": 0.000758082457955,
       "drag_2": 0.0125025293177,
       "drag_error": -0.939551673873,
@@ -1161,10 +1156,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.371346437023
+      "wall_s": 0.201089163078
      },
      "calm/wave": {
-      "build_s": 0.620874656015,
+      "build_s": 0.320032291929,
       "drag": 0.000418400049711,
       "drag_2": 0.00892340334965,
       "drag_error": -0.966637425268,
@@ -1184,10 +1179,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.568098590011
+      "wall_s": 0.285672632977
      },
      "plane/image": {
-      "build_s": 1.13519670803,
+      "build_s": 0.601748876041,
       "drag": 0.00111521191314,
       "drag_2": 0.01237066611,
       "drag_error": -0.911074721861,
@@ -1201,10 +1196,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.388749053935
+      "wall_s": 0.239415002987
      },
      "plane/wave": {
-      "build_s": 2.27153948799,
+      "build_s": 1.24263573799,
       "drag": 0.000286637997256,
       "drag_2": 0.00892564467471,
       "drag_error": -0.977143928135,
@@ -1224,7 +1219,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.544128351961
+      "wall_s": 0.264011263032
      }
     },
     "speed_ms": 1.70857940173
@@ -1239,7 +1234,7 @@
     "omega_rads": 4.69781263537,
     "runs": {
      "calm/image": {
-      "build_s": 0.499944427051,
+      "build_s": 0.0648997690296,
       "drag": 0.0010742196198,
       "drag_2": 0.014402863864,
       "drag_error": -0.923445009991,
@@ -1253,10 +1248,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.246366156032
+      "wall_s": 0.149025455001
      },
      "calm/wave": {
-      "build_s": 0.620874656015,
+      "build_s": 0.320032291929,
       "drag": 0.000602236217646,
       "drag_2": 0.0106674902255,
       "drag_error": -0.957081227363,
@@ -1276,10 +1271,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.548933633021
+      "wall_s": 0.194782118895
      },
      "plane/image": {
-      "build_s": 1.13519670803,
+      "build_s": 0.601748876041,
       "drag": 0.00166759438519,
       "drag_2": 0.0141296104042,
       "drag_error": -0.881157754761,
@@ -1293,10 +1288,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.342608659063
+      "wall_s": 0.161180758034
      },
      "plane/wave": {
-      "build_s": 2.27153948799,
+      "build_s": 1.24263573799,
       "drag": 0.000626759230672,
       "drag_2": 0.0106201968733,
       "drag_error": -0.955333578202,
@@ -1316,7 +1311,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.329424825963
+      "wall_s": 0.201456696959
      }
     },
     "speed_ms": 1.70857940173
@@ -1331,7 +1326,7 @@
     "omega_rads": 2.85992871684,
     "runs": {
      "calm/image": {
-      "build_s": 0.352706866921,
+      "build_s": 0.0645182559965,
       "drag": 1.1952928971e-05,
       "drag_2": 0.00118324400755,
       "drag_error": -0.992989484474,
@@ -1345,10 +1340,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 0.706187922042
+      "wall_s": 0.525568200974
      },
      "calm/wave": {
-      "build_s": 0.750331445946,
+      "build_s": 0.386037682998,
       "drag": 1.03225436441e-05,
       "drag_2": 0.00108542810783,
       "drag_error": -0.993945722203,
@@ -1364,10 +1359,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 0.923832349014
+      "wall_s": 0.731358952937
      },
      "plane/image": {
-      "build_s": 0.42578660103,
+      "build_s": 0.0692819639808,
       "drag": 3.21914823434e-05,
       "drag_2": 0.00117507671289,
       "drag_error": -0.981119365194,
@@ -1381,10 +1376,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 0.791014852934
+      "wall_s": 0.553840248962
      },
      "plane/wave": {
-      "build_s": 0.695141162956,
+      "build_s": 0.281964545022,
       "drag": 2.55285094571e-05,
       "drag_2": 0.00107890656551,
       "drag_error": -0.985027267181,
@@ -1400,7 +1395,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 1.07339009503
+      "wall_s": 0.708045744919
      }
     },
     "speed_ms": 5.12573820518
@@ -1415,7 +1410,7 @@
     "omega_rads": 3.42568561601,
     "runs": {
      "calm/image": {
-      "build_s": 0.352706866921,
+      "build_s": 0.0645182559965,
       "drag": 1.99327455429e-05,
       "drag_2": 0.00146024196853,
       "drag_error": -0.988700257629,
@@ -1429,10 +1424,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.50864628097
+      "wall_s": 0.38823592593
      },
      "calm/wave": {
-      "build_s": 0.750331445946,
+      "build_s": 0.386037682998,
       "drag": 1.71432601086e-05,
       "drag_2": 0.00134706145725,
       "drag_error": -0.990281598578,
@@ -1448,10 +1443,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.554217340075
+      "wall_s": 0.493011330022
      },
      "plane/image": {
-      "build_s": 0.42578660103,
+      "build_s": 0.0692819639808,
       "drag": 5.67059115971e-05,
       "drag_2": 0.00144600197507,
       "drag_error": -0.967853791612,
@@ -1465,10 +1460,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.563482310041
+      "wall_s": 0.405037765973
      },
      "plane/wave": {
-      "build_s": 0.695141162956,
+      "build_s": 0.281964545022,
       "drag": 4.42967603057e-05,
       "drag_2": 0.00133582983939,
       "drag_error": -0.974888457877,
@@ -1484,7 +1479,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.940842142096
+      "wall_s": 0.54770809703
      }
     },
     "speed_ms": 5.12573820518
@@ -1499,7 +1494,7 @@
     "omega_rads": 3.7493979477,
     "runs": {
      "calm/image": {
-      "build_s": 0.352706866921,
+      "build_s": 0.0645182559965,
       "drag": 3.55645459468e-05,
       "drag_2": 0.00159105328674,
       "drag_error": -0.97886836248,
@@ -1513,10 +1508,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 0.53795797599
+      "wall_s": 0.330595439998
      },
      "calm/wave": {
-      "build_s": 0.750331445946,
+      "build_s": 0.386037682998,
       "drag": 3.16601374014e-05,
       "drag_2": 0.00147262379405,
       "drag_error": -0.981188272489,
@@ -1532,10 +1527,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 0.692586996011
+      "wall_s": 0.413052098011
      },
      "plane/image": {
-      "build_s": 0.42578660103,
+      "build_s": 0.0692819639808,
       "drag": 8.78485160066e-05,
       "drag_2": 0.00157148634583,
       "drag_error": -0.947802426615,
@@ -1549,10 +1544,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 0.446229269961
+      "wall_s": 0.349653803045
      },
      "plane/wave": {
-      "build_s": 0.695141162956,
+      "build_s": 0.281964545022,
       "drag": 7.16727424466e-05,
       "drag_2": 0.0014572378915,
       "drag_error": -0.957413700269,
@@ -1568,7 +1563,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 0.593775165034
+      "wall_s": 0.455847852048
      }
     },
     "speed_ms": 5.12573820518
@@ -1583,7 +1578,7 @@
     "omega_rads": 4.19983495352,
     "runs": {
      "calm/image": {
-      "build_s": 0.352706866921,
+      "build_s": 0.0645182559965,
       "drag": 3.39223983809e-05,
       "drag_2": 0.00173487449151,
       "drag_error": -0.978142784548,
@@ -1597,10 +1592,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.467869283049
+      "wall_s": 0.280266968068
      },
      "calm/wave": {
-      "build_s": 0.750331445946,
+      "build_s": 0.386037682998,
       "drag": 2.93451207672e-05,
       "drag_2": 0.00161321866755,
       "drag_error": -0.981092061361,
@@ -1616,10 +1611,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.544113212032
+      "wall_s": 0.343060286017
      },
      "plane/image": {
-      "build_s": 0.42578660103,
+      "build_s": 0.0692819639808,
       "drag": 0.000102942088876,
       "drag_2": 0.00170793565384,
       "drag_error": -0.933671334487,
@@ -1633,10 +1628,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.523581571993
+      "wall_s": 0.289694714011
      },
      "plane/wave": {
-      "build_s": 0.695141162956,
+      "build_s": 0.281964545022,
       "drag": 8.41277303571e-05,
       "drag_2": 0.00159195436971,
       "drag_error": -0.945793988172,
@@ -1652,7 +1647,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.633212508983
+      "wall_s": 0.359645845019
      }
     },
     "speed_ms": 5.12573820518
@@ -1667,7 +1662,7 @@
     "omega_rads": 4.72292957413,
     "runs": {
      "calm/image": {
-      "build_s": 0.352706866921,
+      "build_s": 0.0645182559965,
       "drag": 4.99889697124e-05,
       "drag_2": 0.00184397900013,
       "drag_error": -0.950259731629,
@@ -1681,10 +1676,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.326827249024
+      "wall_s": 0.221872914
      },
      "calm/wave": {
-      "build_s": 0.750331445946,
+      "build_s": 0.386037682998,
       "drag": 4.38632270001e-05,
       "drag_2": 0.00172388951525,
       "drag_error": -0.95635499801,
@@ -1700,10 +1695,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.486741074943
+      "wall_s": 0.334218466072
      },
      "plane/image": {
-      "build_s": 0.42578660103,
+      "build_s": 0.0692819639808,
       "drag": 0.00015455524055,
       "drag_2": 0.00180331494279,
       "drag_error": -0.846213690995,
@@ -1717,10 +1712,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.374380229041
+      "wall_s": 0.240720406058
      },
      "plane/wave": {
-      "build_s": 0.695141162956,
+      "build_s": 0.281964545022,
       "drag": 0.000132060092748,
       "drag_2": 0.00169158757805,
       "drag_error": -0.868596922638,
@@ -1736,7 +1731,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.534660489997
+      "wall_s": 0.298871586914
      }
     },
     "speed_ms": 5.12573820518
@@ -1774,24 +1769,19 @@
    "where": "Section 5.3, 'Wave induced forces on a plain hydrofoil', Fig. 5.33 a, b, c; corpus markdown corpus/hydrodynamics/free-surface/walree1999/walree1999.md lines 4334 to 4358 (marine-alexandria). The figure images of the corpus: _page_286_Figure_2.jpeg (a, drag), _page_286_Figure_4.jpeg (b, lift), _page_287_Figure_2.jpeg (c, phase)."
   },
   "version": {
-   "changed": [
-    "scripts/validate_free_surface.py",
-    "scripts/validate_lift.py",
-    "scripts/validate_sea.py",
-    "tests/validation/test_sea_record.py"
-   ],
-   "commit": "1658ca03",
-   "date": "2026-12-14 18:56",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12314 MiB",
+   "changed": [],
+   "commit": "167d4990",
+   "date": "2026-12-14 20:15",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12342 MiB",
    "load_average": [
-    12.3408203125,
-    11.3559570312,
-    11.38671875
+    1.64892578125,
+    2.36572265625,
+    2.36572265625
    ],
    "new": [],
    "warp": "1.19.0"
   },
-  "wall_s": 28.753588389,
+  "wall_s": 17.4256711301,
   "wave_table": {
    "file": "wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz",
    "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610",
