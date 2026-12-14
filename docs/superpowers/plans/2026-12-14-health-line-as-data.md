@@ -4,7 +4,9 @@
 > implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status.** WAITS for the word of Denis on this plan. The way to build it is decided (question
-21 of the design: subagents in a worktree, the whole tiers one time, the merge on his word).
+21 of the design: subagents, the whole tiers one time, the merge on his word). Branch
+`health-line`, worktree `~/claude-scratch/2026-12-14/health-line-sdd/worktree`, ledger
+`~/claude-scratch/2026-12-14/health-line-sdd/progress.md`.
 
 **Goal:** A health line is a record from the place where its condition is found, the text of a
 result is made from the records at one place, and no code reads its own text back; with no
@@ -30,7 +32,7 @@ depth decision: `docs/adr/0002-a-health-line-is-data-from-the-solver-up.md`. Ter
 1. **The frontier rule (how a change of type crosses the layers).** The type changes from the
    solver step to the stored result. One commit for all of it cannot be reviewed. So a task
    that changes a layer puts one call `texts(...)` at each reader in a layer that is not
-   changed yet, with the comment `# frontier: task N` (N = the task that deletes it). Task 8
+   changed yet, with the comment `# frontier: task N` (N = the task that deletes it). Task 7
    proves that no such comment is left. This is not a shim of the final tree: the branch has
    them between tasks only.
 2. **Ruling H1: `number` is not part of `==`.** A twin test compares the lines of a Warp result
@@ -53,18 +55,21 @@ depth decision: `docs/adr/0002-a-health-line-is-data-from-the-solver-up.md`. Ter
 6. **Ruling H5: the items of a subject are text.** A name as it is in the text; an integer (a
    strip) by `str`; a number of a table cell in the format of the text. The order is the order
    in the text.
-7. **The gate, made exact.** The comparison script runs on the two trees, so it reads only the
-   public `health`. It fires a kind with a public input, or with a patch when the patched name
-   is the same on the two trees. A kind that needs a patch of a name that this change moves
-   joins the list "not proven by comparison" with a ruling. The design lists 15 rows, A10 and
-   A12 on Warp, and 3 kinds with no case; the 11 rows that fire with a patch today (A8 on the
-   reference march, A10, A11, A20, A23, A48, A51, A59 to A62) can add to it.
+7. **The gate, made exact.** The comparison script runs on the two trees. It reads the public
+   `health` on each, and on the head also `health_lines` (it is not there on the base). The
+   comparison makes the base forms again from the head records (the runs of a march, one line
+   for each distinct text of a trim) and compares them with the base texts; the order is
+   compared as a set (change 10). The 11 rows that fire only with a patch today (A8 on the
+   reference march, A10, A11, A20, A23, A48, A51, A59 to A62: each flight fault is one) stay in
+   the comparison: the script is not in the repository, so it holds the patched name for each
+   tree. The list "not proven by comparison" stays the list of the design (15 rows, A10 and A12
+   on Warp, 3 kinds with no case); a row that joins it is a ruling that the final report names.
 8. **Ruling H6: one test of the design changes form.** The design lists the test "a march
    gives the same groups as a flight of the same steps". A flight and a prescribed march are
    not the same motion, so the plan tests that the lines of the steps of a flight, given to
-   the text function, give the form of a march (Task 4). Cost if wrong: one more test.
+   the text function, give the form of a march (Task 5). Cost if wrong: one more test.
 9. **Two text changes land late.** Changes 2 and 3 of the design (the words of `WAKE_ON_PLANE`,
-   the deletion of the march template `POINT_ABOVE_SEA`) are made in Task 6 with the sea record,
+   the deletion of the march template `POINT_ABOVE_SEA`) are made in Task 7 with the sea record,
    because one page test compares `docs/validation/sea.md` with these live templates.
 
 ## Global constraints
@@ -108,9 +113,9 @@ test in the task in brackets.
 3. A condition that stops and comes back, and steps that do not start at 0 (a march on a used
    state): `37 steps from 12 to 4000`, and the numbers of the state (Tasks 1 and 2).
 4. A fault at step 0 of a march and of a flight: a result with no row still gives the fault
-   line with `step 0`, and no text says "step -1" (Tasks 3 and 4).
+   line with `step 0`, and no text says "step -1" (Tasks 4 and 5).
 5. A kept result read back with a subject that holds a comma or a quote, and with the number
-   infinity: the record read is equal to the record written (Task 3).
+   infinity: the record read is equal to the record written (Tasks 1 and 4).
 
 ---
 
@@ -125,11 +130,13 @@ test in the task in brackets.
 
 **Interfaces:**
 - Produces: `health_texts.py --out FILE` writes `{case name: {"kinds": [...], "health": [text,
-  ...] or [[text, ...] for each flight step]}}`. It reads only public names (`hs.build`,
-  `sim.captive`, `sim.prescribed`, `sim.trim`, `sim.linearize`, `sim.advance`, `.health`), so
-  one file runs on the base and on the head. `"kinds"` is typed in the script (the kind names
-  of design 19.46 that the case must fire); the script fails when the expected words are not
-  in the health of the case.
+  ...] or [[text, ...] for each flight step], "health_lines": the documents of the lines, only
+  when the result has the attribute}}`. It reads the results through public names (`hs.build`,
+  `sim.captive`, `sim.prescribed`, `sim.trim`, `sim.linearize`, `sim.advance`), so one file
+  runs on the base and on the head. `"kinds"` is typed in the script (the kind names of design
+  19.46 that the case must fire); the script fails when the expected words are not in the
+  health of the case. A case with a patch holds the patched name for each tree
+  (`{"base": "...", "head": "..."}`); the head name is filled in by the task that moves it.
 
 - [ ] **Step 1: three firing tests on the text of today** (rows A67, A69, A72 have none).
   `test_a_sea_that_is_not_deep_gives_its_line_in_a_march`: a prescribed march with a sea and a
@@ -146,9 +153,9 @@ test in the task in brackets.
   the design table, found from the test of section F of `design-facts.md`: the reference boat
   and the MiniPOC, captive, march, march in waves (the start state), march in a steep sea,
   trim, linear model, flight with commands outside their limits, a speed outside the range, a
-  value that is not finite. A case with a patch only when the patched name is public or is not
-  touched by this plan. List in the script docstring each kind that it does not fire, with the
-  reason.
+  value that is not finite; and one case for each of the 11 rows that fire with a patch, with
+  the patch of its test of today. List in the script docstring each kind that it does not
+  fire, with the reason.
 - [ ] **Step 5: run it and the flight digest on the base** (the head of the branch after step
   3): `health_texts.py --out gate/base_texts.json`, `flight_digest.py` to
   `gate/base_digest.json`. Expected: each case fires its kinds; the digest holds 480 steps.
@@ -266,7 +273,7 @@ def test_at_step_refuses_a_line_of_another_step(): ...
 - [ ] **Step 5: add `test_each_kind_of_src_has_one_name`** to `tests/test_health.py`: it reads
   each `.py` file below `src/hydrosandbox` with `ast`, takes each call `Kind("...")` with a
   literal first argument, and asserts that no name is used two times and that each call has a
-  literal name. (It passes with no kind now; it guards Tasks 2 to 5.)
+  literal name. (It passes with no kind now; it guards Tasks 2 to 6.)
 - [ ] **Step 6: run** the focused test and the guard set. Expected: PASS.
 - [ ] **Step 7: commit.**
 
@@ -286,9 +293,10 @@ def test_at_step_refuses_a_line_of_another_step(): ...
   - The kinds of rows A1 to A20 (design table), each `<NAME>_KIND` beside its words. The twin
     words get one template in the module that the device step imports from today
     (`solver/reference/step.py`: `NO_FORWARD_MOTION` is there): `FAULT_LINE`
-    (`"fault, not a number in {what}"`) and `NO_WAKE_LINE` move there; `CAPTIVE_FAULT`
-    (`sim/simulator.py:197`) and `WAKE_FAULT` (`reference/free_wake.py:80`) are deleted for
-    `FAULT_LINE.format(...)`. Their words do not change.
+    (`"fault, not a number in {what}"`) and `NO_WAKE_LINE` move there; `WAKE_FAULT`
+    (`reference/free_wake.py:80`) is deleted for `FAULT_LINE.format(...)`. `CAPTIVE_FAULT`
+    (`sim/simulator.py:197`) goes in Task 4 with the captive path of the wrapper. Their words
+    do not change.
   - `StepOutput.health_lines`, `StepFault.health_lines`, `WakePhase.health_lines`,
     `DeviceStepOutput.health_lines`, `DeviceStepFault.health_lines`,
     `DeviceCaptive.health_lines`: `tuple[HealthLine, ...]`, origin `"run"`, no step. The field
@@ -304,8 +312,8 @@ def test_at_step_refuses_a_line_of_another_step(): ...
     number).
   - Deleted: `health_lines`, `_run_kind`, `_Run`, `_NAMED_LINES`, `_PLANE_HEAD`, `_PLANE_TAIL`
     (`reference/march.py`), `line_kind`, `run_line` (`reference/waves.py`). `step_runs` and
-    `steps_text` stay until Task 3 (the host reads them).
-- Frontier (each with `# frontier: task 3`), all in `sim/engines.py`: the wrappers keep
+    `steps_text` stay until Task 4 (the host reads them).
+- Frontier (each with `# frontier: task 4`), all in `sim/engines.py`: the wrappers keep
   `EngineStep.health` and `EngineRun.health` as text: `texts(out.health_lines, steps=False)` for
   a step and a captive case, `texts(out.health_lines)` for a march. The reference captive path
   (`engines.py:344-353`) takes the text of the records of the cut and of the wave part.
@@ -322,75 +330,133 @@ def test_at_step_refuses_a_line_of_another_step(): ...
 - [ ] **Step 2: add** `test_a_march_gives_the_lines_of_each_step`
   (`tests/solver/test_march.py`): 3 steps of no forward motion from step 10 of 40 give 3 records
   with the steps 10, 11, 12, and `texts(...) == ("steps 10 to 12: " + NO_FORWARD_MOTION,)`.
-  Change `march_in_two_parts` (`tests/solver/device/test_step.py:293-310`): the parts give the
-  steps 10 and 11, 12 (H3, review focus 3).
+  Change `march_in_two_parts` (`tests/solver/device/test_step.py:293-310`): the second part
+  gives step 10 and the third the steps 11 and 12, as today (H3, review focus 3).
 - [ ] **Step 3: run** `pixi run pytest -q tests/solver -m "not reference_slow and not tables"`.
   Expected: FAIL (no field `health_lines`).
 - [ ] **Step 4: make the change** in the files above; put the frontier calls in the wrappers.
 - [ ] **Step 5: change the tests of `tests/sim` and `tests/validation` whose text moved** (the
   march lines of the engine get the step words of the design: change 1). No other text may
-  move; a text that does is a ruling.
+  move; a text that does is a ruling. Search also the tests that the focused runs leave out
+  (the marks `reference_slow`, `tables`, `gpu`) for a read of the text of a march:
+  `command grep -rln "health" tests` against the marks; `tests/validation/test_sea_engines.py`
+  (`STEP_NUMBER`, `:41`) and `test_sea_flight_engines.py` parse a live march text. Run each
+  such test that takes under 5 minutes; list the others in the report as "edited, runs in the
+  final tier".
 - [ ] **Step 6: run** `tests/solver`, then `pixi run pytest -q tests/sim tests/validation -m
   "not reference_slow and not tables" -k "health or march or prescribed or engine or twin"`,
   the guard set and `pixi run typecheck`. Expected: PASS, 0 errors.
 - [ ] **Step 7: commit**; report each frontier call with `file:line`.
 
-### Task 3: The wrappers, the host lines, the build notes, the result of a case
+### Task 3: The build notes
 
 **Files:**
-- Modify: `src/hydrosandbox/sim/engines.py`, `sim/simulator.py`, `sim/validity.py`,
-  `sim/appendages.py`, `sim/propulsion.py`, `sim/sea_report.py`, `sea/report.py`,
-  `solver/drag_tables.py`, `solver/lift_tables.py` (the notes), `solver/hinge.py`,
-  `solver/reference/march.py` (delete `step_runs`, `steps_text`), `case/result.py`,
-  `sim/kept.py` (the kept march); frontier calls in `sim/advance.py`, `sim/trim.py`,
-  `sim/linearize.py`
-- Modify (readers of `sim._build_health`): `tests/sim/test_advance_flap_load.py`,
-  `test_viscous_build.py`, `test_propulsion.py`; `scripts/validate_sea.py:224-228`,
+- Modify: `src/hydrosandbox/sim/simulator.py` (`__init__`, `viscous_line`,
+  `junction_without_core`, the three places that add the build lines), `sim/engines.py` (the
+  fp32 note), `sim/appendages.py` (`Appendages.notes`), `sim/propulsion.py` (`carried_notes`),
+  `solver/drag_tables.py`, `solver/lift_tables.py` (the notes), `solver/hinge.py`
+  (`hinge_notes`), `solver/reference/waves.py` (`WAVE_UNSTEADY`)
+- Modify (the 16 readers of `sim._build_health`): `tests/sim/test_advance_flap_load.py:297`,
+  `test_viscous_build.py:297-310`, `test_propulsion.py:226`; `scripts/validate_sea.py:224-228`,
   `validate_lift.py:266`, `:450`, `:516`, `:677`, `:909`, `validate_free_surface.py:139`,
   `validate_stage2a.py:2592`, `:2626`
-- Modify: `docs/interface.md` (made again)
-- Test: `tests/sim/test_simulator.py`, `test_engine.py`, `test_validity.py`,
-  `test_viscous_build.py`, `test_viscous_results.py`, `test_prescribed_pose.py`,
-  `test_sea_march.py`, `test_result_wrench.py`, `tests/case/`, `tests/solver/test_strut_drag.py`
+- Modify (the guard): `tests/baseline/record.py:468`, `:476`
+- Test: `tests/sim/test_viscous_build.py`, `test_propulsion.py`, `test_appendages.py`,
+  `test_advance_flap_load.py`, `tests/solver/test_lift_tables.py`
 
 **Interfaces:**
 - Consumes: Tasks 1 and 2.
 - Produces:
-  - `EngineStep.health_lines`, `EngineRun.health_lines`, `engine.health_lines` (the fp32 note,
-    a build note) on the two wrappers and in the `Engine` protocol. `SEED_LINE` is deleted: the
-    wrapper gives `of_start_state(seed.health_lines)`; `SEED_SKIPPED` stays with
-    `START_STATE_SKIPPED_KIND`.
-  - The kinds of rows A22 to A46, A51 to A54 and A63 to A67 (design table), with their
-    subjects (H5) and numbers. `validity.ChordCheck`, `DragCheck` and `HingeCheck` give
-    records: `captive_lines` (one step or a captive case) stays; `march_lines` of the two
-    checks is deleted, and the march of the simulator calls `captive_lines` at each step with
-    `at_step`. `points_above_sea` gives the records of each step with a count above 0
-    (`POINTS_ABOVE_SEA_KIND`, the words of `POINT_ABOVE_SEA_STEP`). The strut lines of a march
-    are the lines of each step (`simulator.py:1607-1616`: the parse of the prefix and the
-    suffix are deleted). `sea/report.py` gives records with no prefix and `SeaReport.lines`
-    stays text; the simulator adds `"sea: "` to the text of each at one place.
-  - `Simulator._build_notes` (`build_notes(...)` of the records of the build),
-    `_march_notes`, `_step_notes` in place of `_build_health`, `_march_lines`, `_step_lines`.
-    `_build_health` is deleted with its 16 readers in this task: a reader takes the lines whose
-    origin is not `"build"` (`[line for line in result.health_lines if line.origin != "build"]`,
-    then `texts(...)` where the script stores text).
-  - `Result.health_lines: tuple[HealthLine, ...]` (a field); `Result.health` is a property,
-    `texts(self.health_lines)` for a march and `texts(self.health_lines, steps=False)` for a
-    captive case. `Result.document()`: the key `health` (the texts) and the key `health_lines`
-    (`[group.document() for group in grouped(...)]`). The kept march stores
-    `[line.document() for line in result.health_lines]` and reads with `from_document`.
+  - The kinds of rows A23 to A36 (design table), with their subjects (H5): the part, the
+    section and, for the open sweep, the side; the section and the cell for the lift fit; the
+    two parts of a junction.
+  - Each function that gives notes gives records: the second value of `strip_tables`,
+    `ViscousLine.notes` and the notes of `strip_lift`, `hinge_notes`, `Appendages.notes`,
+    `carried_notes`. `engine.health_lines` on the two wrappers and in the `Engine` protocol
+    (`()` or the fp32 note).
+  - `Simulator._build_notes: tuple[HealthLine, ...]` = `build_notes(...)` of these records, the
+    fp32 note last; `Simulator._march_notes` (the note of `WAVE_UNSTEADY`, D10). The attributes
+    `_build_health`, `_march_lines`, `_step_lines` and `engine.health` are deleted.
+  - A reader of `_build_health` asks the origin. In this task a result still holds text, so a
+    script or a test takes off the texts of the notes: `notes = set(texts(sim._build_notes,
+    steps=False))`, with `# frontier: task 7` in a script and, in a test, the number of the task
+    that gives that result its records (4, 5 or 6).
+- Frontier (`# frontier: task 4`, in `sim/simulator.py`): the three places that add the build
+  lines to a text (`_result` `:1646`, `_trim_captive` `:1383-1385`, `linearize` `:1163`) and the
+  step lines of `advance` (`:986`, `:1305`) take `texts(..., steps=False)`.
+
+- [ ] **Step 1: change the tests first**: a test of a note reads the kind and the subject
+  (`sim/test_viscous_build.py:294-328`, `test_appendages.py:289`, `test_propulsion.py:214-236`,
+  `test_advance_flap_load.py:263-297`, `solver/test_lift_tables.py:100`); the whole typed
+  texts stay. New: `test_two_parts_with_one_section_give_two_notes`
+  (`test_viscous_build.py`): the subjects differ by the part.
+- [ ] **Step 2: run** the focused tests. Expected: FAIL.
+- [ ] **Step 3: make the change**, with the frontier calls.
+- [ ] **Step 4: the baseline recorder** (an edit of the guard, named in the design):
+  `record.py:476` writes the text of each note of the tables (`[line.text for line in
+  notes]`); `record.py:468` walks the whole `Appendages` object, so it gets the object with
+  its notes as texts (`dataclasses.replace(items, notes=...)` or the adapter gives the texts).
+  The 108 key paths and their values stay.
+- [ ] **Step 5: run** the focused tests, the guard set, `pixi run typecheck`, `pixi run python
+  -m compileall -q scripts`, and the baseline test of the crafts with note keys
+  (`pixi run pytest -q tests/baseline/test_typed_crafts.py -k "tip_plates or reference_boat or
+  saved_minipoc or hard_part or user_boat" -m "not reference_slow"`; add `-m tables` one time
+  if the note keys need that mark). Expected: PASS, 0 changed keys.
+- [ ] **Step 6: commit**; report each frontier call with `file:line`.
+
+### Task 4: The wrappers, the lines of a case, the result of a case
+
+**Files:**
+- Modify: `src/hydrosandbox/sim/engines.py`, `sim/simulator.py`, `sim/validity.py`
+  (`ChordCheck`, `DragCheck`), `sim/appendages.py` (`strut_loads`), `sim/propulsion.py`
+  (`propeller_loads`), `sim/trim.py` (`Terms.lines` only), `sim/sea_report.py`,
+  `sea/report.py`, `solver/reference/march.py` (delete `step_runs`, `steps_text`),
+  `case/result.py`, `sim/kept.py` (the kept march); frontier calls in `sim/advance.py`,
+  `sim/trim.py`, `sim/linearize.py`; `docs/interface.md` (made again)
+- Test: `tests/sim/test_simulator.py`, `test_engine.py`, `test_engine_seam.py`,
+  `test_engine_split.py`, `test_validity.py`, `test_viscous_results.py`,
+  `test_prescribed_pose.py`, `test_sea_march.py`, `test_result_wrench.py`, `tests/case/`,
+  `tests/sea/test_report.py`, `tests/solver/test_strut_drag.py`, `tests/k0.py`
+
+**Interfaces:**
+- Consumes: Tasks 1 to 3.
+- Produces:
+  - `EngineStep.health_lines`, `EngineRun.health_lines` on the two wrappers and in the `Engine`
+    protocol; the field `health` is deleted on each. `SEED_LINE` is deleted: the wrapper gives
+    `of_start_state(seed.health_lines)`; `SEED_SKIPPED` stays with `START_STATE_SKIPPED_KIND`.
+    `CAPTIVE_FAULT` is deleted: the reference captive path gives
+    `NOT_A_NUMBER_KIND.line(FAULT_LINE.format(what="gamma"), subject=("gamma",))`.
+  - The kinds of rows A22, A37 to A46, A51 to A54 and A63 to A67, with their subjects (H5) and
+    numbers (`abs(value - limit)` of the values in the text; the count for
+    `points_above_sea`).
+  - `ChordCheck` and `DragCheck` give records: `captive_lines` (one step or a captive case)
+    stays; `march_lines` of the two is deleted, and the march of the simulator calls
+    `captive_lines` at each step with `at_step`. `points_above_sea` gives the records of each
+    step with a count above 0 (`POINTS_ABOVE_SEA_KIND`, the words of `POINT_ABOVE_SEA_STEP`).
+    `StrutLoads.health_lines`, `Terms.health_lines`, the second value of `propeller_loads`:
+    records. The strut lines of a march are the lines of each step (`simulator.py:1607-1616`:
+    the parse of the prefix and the suffix are deleted). `sea/report.py` makes records with no
+    prefix (`SeaReport.health_lines`; `SeaReport.lines` stays text, made from them); the
+    simulator gives the lines of a march the text `"sea: " + line.text` at one place.
+  - `Result.health_lines: tuple[HealthLine, ...]` (a field, in place of `health`);
+    `Result.health` is a property: `texts(self.health_lines)` for a march,
+    `texts(self.health_lines, steps=False)` for a captive case. `Result.document()`: the key
+    `health` (the texts) and the key `health_lines` (`[group.document() for group in
+    grouped(...)]`). The kept march stores `[line.document() for line in result.health_lines]`
+    and reads with `from_document`.
 - Text changes of the design that land here: 1 (the host lines of a march), 3 (the text of the
   fit points above the sea in a march; the constant `POINT_ABOVE_SEA` stays unused in
-  `sea_report.py` with `# frontier: task 6`, because `scripts/validate_sea.py:91` imports it),
+  `sea_report.py` with `# frontier: task 7`, because `scripts/validate_sea.py:91` imports it),
   10 (the order in a `Result`).
-- Frontier (`# frontier: task 4` in `advance.py`, `# frontier: task 5` in `trim.py` and
-  `linearize.py`): each read of `EngineStep.health_lines`, of the step notes, of
-  `drag_lines(...)`, `flap_section(...)`, `StrutLoads`, `Terms` and of the captive function of
-  the trim context takes `texts(..., steps=False)`.
+- Deletes each `# frontier: task 4`. New frontier (`# frontier: task 5` in `advance.py`,
+  `# frontier: task 6` in `trim.py` and `linearize.py`): each read of
+  `EngineStep.health_lines`, of the build and march notes, of `drag_lines(...)`, of
+  `StrutLoads`, of `Terms` and of the captive function of the trim context takes
+  `texts(..., steps=False)`.
 
 - [ ] **Step 1: change the tests first**: the tests of the files above read the kind, the
-  origin or `health_lines` where they read a place, a loose word or `_build_health`; the whole
-  typed texts of a march get the step words. New tests:
+  origin or `health_lines` where they read a place or a loose word; the whole typed texts of a
+  march get the step words. New tests:
   - `test_a_march_and_its_host_lines_count_from_the_same_step` (`tests/sim/test_engine.py`): a
     march with no forward motion at step 3 and a flow from the trailing edge at step 3: the two
     groups have `first == 3`.
@@ -403,39 +469,43 @@ def test_at_step_refuses_a_line_of_another_step(): ...
   - `test_a_kept_march_gives_its_records_back` (`tests/sim/test_result_wrench.py`, review focus
     5): `back.health_lines == out.health_lines`.
   - `test_the_document_of_a_result_has_the_groups` (`tests/case/`).
-  - `test_the_build_notes_come_last_and_are_not_put_together` (`tests/sim/test_viscous_build.py`).
+  - `test_the_build_notes_come_last` (`tests/sim/test_viscous_build.py`): by origin, not by
+    place in a typed tuple.
 - [ ] **Step 2: run** the focused tests. Expected: FAIL.
 - [ ] **Step 3: make the change**; put the frontier calls; make `docs/interface.md` again.
-- [ ] **Step 4: run** the focused tests, `pixi run pytest -q tests/sim tests/case tests/sea
+- [ ] **Step 4: search the slow tiers** as in Task 2 step 5 (a march text moved again).
+- [ ] **Step 5: run** the focused tests, `pixi run pytest -q tests/sim tests/case tests/sea
   tests/validation -m "not reference_slow and not tables"`, the guard set, `pixi run
-  typecheck`, and `pixi run python -m compileall -q scripts`. Expected: PASS. The baseline
-  holds 0 changed keys (the 48 counts are counts of `health`, which stays text).
-- [ ] **Step 5: the baseline recorder** takes the text of each note
-  (`tests/baseline/record.py:468`, `:476`: `[line.text for line in notes]`), so the 108 key
-  paths stay. Run `pixi run pytest -q tests/baseline -m "not tables"`. Expected: PASS, 0
-  changed keys.
+  typecheck`, `command grep -rn "frontier: task 4" src tests` (no line). Expected: PASS; the
+  baseline holds 0 changed keys (its 48 counts are counts of `health`, which stays text).
 - [ ] **Step 6: commit**; report each frontier call and each text that moved.
 
-### Task 4: The flight step
+### Task 5: The flight step
 
 **Files:**
-- Modify: `src/hydrosandbox/sim/advance.py`, `sim/actuators.py`, `sim/simulator.py`
-  (`Simulator.advance`, `_trim_flap_section`), `docs/interface.md`
+- Modify: `src/hydrosandbox/sim/advance.py`, `sim/actuators.py`, `sim/validity.py`
+  (`HingeCheck`), `sim/simulator.py` (`Simulator.advance`, `_trim_flap_section`),
+  `tests/baseline/adapter.py:830` (the guard: the count of an actuator step is
+  `len(texts(step.health_lines, steps=False))`), `docs/interface.md`
 - Test: `tests/sim/test_advance.py`, `test_flight_control.py`, `test_engine_split.py`,
   `test_sea_flight.py`, `test_advance_flap_load.py`, `test_advance_force_balance.py`,
-  `test_mechanism_march.py`, `tests/validation/test_sea_flight_engines.py`
+  `test_mechanism_march.py`, `test_validity.py` (the hinge causes),
+  `tests/validation/test_sea_flight_engines.py`
 
 **Interfaces:**
-- Consumes: Tasks 1 to 3.
+- Consumes: Tasks 1 to 4.
 - Produces:
   - `Outputs.health_lines: tuple[HealthLine, ...]`; `Outputs.health` is a property,
     `texts(self.health_lines, steps=False)`; `Outputs.step: int` (new field): the number of the
-    step that the call made, or that it did not make (D9). `number = state._steps` (from 0);
-    `State.steps` stays the count of steps made.
+    step that the call made, or that it did not make (D9): `state._steps` before the step
+    (from 0). `State.steps` stays the count of steps made. **No physics number moves:**
+    `state._time_s = number * dt` and `state._steps = number` (`advance.py:1395-1396`) keep
+    their values of today (the local `number` of today is `state._steps + 1`); only
+    `Outputs.step` and the records count from 0.
   - `ActuatorStep.health_lines` (`COMMAND_LIMITED_KIND`, subject the command; the repeats are
     removed by condition: `tuple(group.line for group in grouped(lines))`).
-  - The kinds of rows A47 to A50 and A55 to A62. Each line of a step is
-    `at_step(lines, number)`; the step notes are added as they are.
+  - The kinds of rows A47 to A50 (`HingeCheck` gives records) and A55 to A62. Each line of a
+    step is `at_step(lines, out.step)`; the build and march notes are added as they are.
   - `State._faulted: HealthLine | None`. A later call on a state with a fault gives that
     record and `Outputs.step` of the fault. `InvalidDefinition.data["fault"]` of
     `measure_inertia` gets the text of the record.
@@ -443,7 +513,8 @@ def test_at_step_refuses_a_line_of_another_step(): ...
   `measure_inertia` part of 12 (`flow step {count}` from 0). The new words of change 6:
   `"the flow step has a fault; the state keeps the values that it had before the step; make a
   new state"`.
-- Deletes each `# frontier: task 4`.
+- Deletes each `# frontier: task 5`. Fills in the head names of the patched cases of
+  `gate/health_texts.py` that this task moves.
 
 - [ ] **Step 1: change the tests first**: no typed `"advance: step N: "`; the step is
   `out.step`; a fault is read by `line.kind.fault`. New tests in `tests/sim/test_advance.py`:
@@ -461,10 +532,12 @@ def test_at_step_refuses_a_line_of_another_step(): ...
 - [ ] **Step 2: run** the focused tests. Expected: FAIL.
 - [ ] **Step 3: make the change**; make `docs/interface.md` again.
 - [ ] **Step 4: run** the focused tests, the guard set, `pixi run typecheck`, and
-  `command grep -rn "frontier: task 4" src` (expected: no line). Expected: PASS.
+  `command grep -rn "frontier: task 5" src tests` (expected: no line). Expected: PASS. The
+  flight digest of Task 0 run on this tree is equal to `gate/base_digest.json` (the proof that
+  no flight number moved; 480 steps).
 - [ ] **Step 5: commit.**
 
-### Task 5: The trim, the linear model, the sensitivity, the error data
+### Task 6: The trim, the linear model, the sensitivity, the error data
 
 **Files:**
 - Modify: `src/hydrosandbox/sim/trim.py`, `sim/linearize.py`, `sim/linear.py`, `sim/kept.py`,
@@ -475,7 +548,7 @@ def test_at_step_refuses_a_line_of_another_step(): ...
   `tests/test_cli_kept.py`
 
 **Interfaces:**
-- Consumes: Tasks 1 to 4.
+- Consumes: Tasks 1 to 5.
 - Produces:
   - `StageOne.health_lines`, `Settled.health_lines`, `Settled.table_lines`;
     `Trim.health_lines`, `Jacobian.health_lines`, `LinearModel.health_lines` (fields);
@@ -492,7 +565,7 @@ def test_at_step_refuses_a_line_of_another_step(): ...
     `data["step"]` from 0 (change 12).
   - The kept trim and the kept linear model store the documents of the lines and read them
     with `from_document`.
-- Deletes each `# frontier: task 5`.
+- Deletes each `# frontier: task 6`.
 
 - [ ] **Step 1: change the tests first.** New tests:
   - `test_a_residual_line_at_each_step_of_a_trim_march_gives_one_line`
@@ -505,11 +578,11 @@ def test_at_step_refuses_a_line_of_another_step(): ...
 - [ ] **Step 2: run** the focused tests. Expected: FAIL.
 - [ ] **Step 3: make the change**; make `docs/interface.md` again.
 - [ ] **Step 4: run** the focused tests, the guard set, `pixi run typecheck`,
-  `command grep -rn "frontier: task 5" src` (no line), `command grep -rn "dict.fromkeys" src`
+  `command grep -rn "frontier: task 6" src tests` (no line), `command grep -rn "dict.fromkeys" src`
   (no health place left). Expected: PASS.
 - [ ] **Step 5: commit.**
 
-### Task 6: The scripts and the sea record
+### Task 7: The scripts and the sea record
 
 **Files:**
 - Modify: `scripts/validate_sea.py`, `scripts/measure_sea_step.py`, `scripts/validate_lift.py`,
@@ -521,7 +594,7 @@ def test_at_step_refuses_a_line_of_another_step(): ...
   `WAKE_ON_PLANE`
 
 **Interfaces:**
-- Consumes: Tasks 1 to 5.
+- Consumes: Tasks 1 to 6.
 - Produces:
   - Change 2: `WAKE_ON_PLANE = "{count} free wake nodes were above the plane and were put on
     the plane (rule of free-surface design 5.7, no source)"`.
@@ -533,7 +606,8 @@ def test_at_step_refuses_a_line_of_another_step(): ...
     count of groups.
   - The four other scripts: each substring or regular expression on a LIVE result becomes a
     read of the kind; a read of a STORED text stays (their records keep text, D7).
-- Deletes `# frontier: task 6`.
+- Deletes each `# frontier: task 7` (the unused `POINT_ABOVE_SEA`, the note texts that the
+  scripts take off: a script reads the origin of a line now).
 
 - [ ] **Step 1: change `validate_sea.py`** and the tests of `page()`.
 - [ ] **Step 2: measure P2 and P3**: run `pixi run python -m scripts.validate_sea` with its
@@ -549,17 +623,17 @@ def test_at_step_refuses_a_line_of_another_step(): ...
   "compiled and read, not run".
 - [ ] **Step 5: run** `pixi run pytest -q tests/validation -m "not reference_slow and not
   tables"`, the tests with `WAKE_ON_PLANE`, the guard set, `command grep -rn "frontier:" src
-  scripts` (no line), `command grep -rn "_build_health" src scripts tests` (no line).
+  scripts tests` (no line), `command grep -rn "_build_health" src scripts tests` (no line).
 - [ ] **Step 6: commit.**
 
-### Task 7: The tests ask the kind
+### Task 8: The tests ask the kind
 
 **Files:**
 - Modify: the test files that the classifier lists (below)
 - Reuse: `~/claude-scratch/2026-12-14/health-line/health_asserts.py`
 
 **Interfaces:**
-- Consumes: Tasks 1 to 6.
+- Consumes: Tasks 1 to 7.
 
 - [ ] **Step 1: list what is left.** Run the classifier on `tests/` and write the listing to
   the ledger folder. The forms to move (question 20): (c) loose typed words on a health text,
@@ -576,7 +650,7 @@ def test_at_step_refuses_a_line_of_another_step(): ...
   assertion on a number changed (`git diff` read for it).
 - [ ] **Step 5: commit.**
 
-### Task 8: The words for the reader, and the gate
+### Task 9: The words for the reader, and the gate
 
 **Files:**
 - Modify: `README.md` (the prints at `:1103`, `:1392`, `:1406`, `:1727`, `:1731` and the prose
@@ -593,11 +667,17 @@ def test_at_step_refuses_a_line_of_another_step(): ...
   results: `health` is text, `health_lines` is the data, `hs.health.texts` groups the lines of
   a flight. Run `pixi run pytest -q tests/test_readme.py tests/sea/test_guide_sea.py`.
 - [ ] **Step 2: the texts** (gate item 2). Run `health_texts.py --out gate/head_texts.json` on
-  the head. Write `gate/compare_texts.py`: for each case, the head texts are equal to the base
-  texts after the changes 2 and 4 to 10 of the design, written as rules; for a march, the runs
-  of the base texts (first step, last step, count) are made again from the head texts and are
-  equal. Expected: 0 differences. Report the list "not proven by comparison" with the test
-  that pins the words of each.
+  the head (it holds the texts and the documents of `health_lines`). Write
+  `gate/compare_texts.py`. For each case it makes the base form again from the head RECORDS
+  and compares it with the base texts as a set (the order is change 10):
+  - a line of one step or of a captive case: the text of the record, with the words of today
+    put back by the rules of the changes 2 and 4 to 8;
+  - a march: for each condition, the runs of consecutive steps of its records, each as the
+    line of today (`step n: T`, `steps a to b: T`, the largest count with `up to`, the worst
+    event of a run, the one line of the fit points above the sea, the strut suffix);
+  - a trim, a model, an actuator step: one line for each distinct text of the records.
+  Expected: 0 differences. Report the list "not proven by comparison" with the test that pins
+  the words of each; a row that is not in the list of the design is a ruling.
 - [ ] **Step 3: the physics** (gate item 1). `flight_digest.py` on the head, `compare_digests.py`
   against `gate/base_digest.json`: 0 differences in 480 steps. `tests/baseline`: 0 changed
   keys.
@@ -615,13 +695,15 @@ def test_at_step_refuses_a_line_of_another_step(): ...
 
 ## Self-review (2026-12-14)
 
-- **Spec coverage.** The 8 changes of "The change" of 19.46: 1 and 2 (Tasks 1 to 5), 3 (Task 1;
-  the deletions in Tasks 2, 3 and 5), 4 (Tasks 3, 4, 5), 5 (Tasks 2 and 4), 6 (Tasks 3 and 4),
-  7 (Tasks 1 and 7), 8 (the 14 text changes: 1 in Tasks 2 and 3; 2 in Task 6; 3 in Tasks 3 and
-  6; 4 to 8 and 11 in Task 4; 9 in Tasks 4 and 5; 10 in Tasks 3 to 5; 12 in Tasks 4 and 5; 13
-  and 14 in Task 5). The stored forms: Tasks 3 and 5. The scripts: Tasks 3 and 6. The tests:
-  each task and Task 7. The gate: Tasks 0 and 8. D9: Task 4. D10: Task 3 (`_march_notes`).
+- **Spec coverage.** The 8 changes of "The change" of 19.46: 1 and 2 (Tasks 1 to 6), 3 (Task 1;
+  the deletions in Tasks 2, 4 and 6), 4 (Tasks 4, 5, 6), 5 (Tasks 2 and 5), 6 (Tasks 4 and 5),
+  7 (Tasks 1 and 8), 8 (the 14 text changes: 1 in Tasks 2 and 4; 2 in Task 7; 3 in Tasks 4 and
+  7; 4 to 8 and 11 in Task 5; 9 in Tasks 5 and 6; 10 in Tasks 4 to 6; 12 in Tasks 5 and 6; 13
+  and 14 in Task 6). The stored forms: Tasks 4 and 6. The scripts: Tasks 3 and 7. The tests:
+  each task and Task 8. The gate: Tasks 0, 5 and 9. D9: Task 5. D10: Task 3 (`_march_notes`).
   D11: the glossary (done).
+- **Frontier.** Task 2 leaves calls for Task 4. Task 3 leaves calls for Tasks 4 and 7. Task 4
+  leaves calls for Tasks 5, 6 and 7. Task 7 proves that none is left.
 - **Names.** `health_lines` on each record holder; `<NAME>_KIND`; `at_step`, `build_notes`,
   `of_start_state`, `grouped`, `texts`; `Outputs.step`.
 - **Not in a task.** The four text records of the other validation scripts (D7). The ROS
