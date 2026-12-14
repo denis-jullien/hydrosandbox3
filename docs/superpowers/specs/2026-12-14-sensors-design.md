@@ -57,8 +57,11 @@ Anti-goals (the work fails even if tests pass)
   new text path.
 - The sea is read only through `sea.height_m(points_ne, time_s)`, `sea.velocity_ms(...)`
   and the frame helpers in `sea/frame.py`. They are analytic in time.
-- The craft trajectory in a step is given by the start and end values and the acceleration
-  that the step already holds in `Outputs`. No new solver output is needed.
+- The craft trajectory in a step is given by the `State` before and after the step
+  (`position_m` in NED, `attitude` as a quaternion, both already integrated by `pose_step`
+  in `sim/advance.py`) and by the velocities and accelerations that `Outputs` already holds.
+  No new solver output and no new pose integrator is needed. `Outputs` is made by the host
+  for both engines, so the sensors are equal on NumPy and Warp.
 
 ## 4. Sources
 
@@ -245,6 +248,28 @@ so the sensors do not depend on the engine.
   step of about 2.5 ms).
 - A flight in a sea with a radar and a VN-300: the samples have the stated rates and the
   craft motion is the same as without them (the digest is equal).
+
+## 7a. Calls made after the builder check (mine, Denis can change them)
+
+1. Declaration. The geometry stays on the parts in the craft file (`HeightRadar`, a new
+   `Vn300`), as today. The settings of a sensor (seed, rate, noise, delay, tracker constants)
+   are in a sensor model object that is given to the `Simulator`, not to the craft. So the craft
+   identity, the layer ids and the baseline digests of the existing craft do not change.
+   A craft file that adds a `Vn300` part changes only its own digest.
+2. Outside sources. The default test tier must not read another repository. The golden data of
+   the C tracker and the `a212sim` error numbers are copied into `tests/data/sensors/` with
+   their origin, commit and date (radar repository, branch `a121-ethernet` for the C code and
+   branch `A212` for `tools/a212sim`). The cffi test of the C function is marked as a tier
+   that runs only when the C source path is given; the default tier compares the Python
+   tracker with the copied golden data.
+3. Filter input. A moving average or low-pass of the sensor is run on the trajectory at the
+   internal rate of the sensor (400 Hz for the VN-300; the Hermite curve is read at the points
+   of the window), not on the flow step. Cost is a few reads per sample.
+4. Health records. A condition that lasts many samples gives one record per step and kind,
+   with the count of samples in `number`. The grouping of the health line does the rest.
+   This follows H17 as built (open point 2 of 19.46); if Denis changes H17, the sensors follow.
+5. Cost gate. The "no sensor, no cost" gate is the flight digest and the calm step time. The
+   cost with sensors is measured and written down; the 5 % target stays the builder's value.
 
 ## 8. Left to the builder
 
