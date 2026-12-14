@@ -27,3 +27,33 @@ _Avoid_: wave step, sea state (a sea state is the statistics of a sea)
 A given velocity of the water at each point, with no wave on the surface. A step has a gust or a
 sea step, not the two.
 _Avoid_: wind, current
+
+### The health of a result
+
+**Health line**:
+One statement about the validity of a result: a limit of the model that the result is outside
+of, a value that was replaced or limited, or a fault.
+_Avoid_: warning, error, message, log line
+
+**Kind**:
+What a health line says, without its values: each kind has one name and one form of words.
+_Avoid_: code, type, category, level
+
+**Subject**:
+What a health line is about: the part, the strips, the section or the command. Some kinds have
+no subject.
+
+**Condition**:
+A kind with its subject. Two lines with the same condition say the same thing about the same
+subject, with values that can differ from step to step.
+
+**Origin**:
+When a health line is made. A **build note** is made one time when the simulator is built and
+is true for each result. A **run line** is made one time for a case, a march, a trim or a
+linear model. A **step line** is made at one step.
+_Avoid_: source (a source is a paper), scope
+
+**Fault**:
+A kind that says that a step or a solve gave no result. A fault is a property of the kind, not
+an origin.
+_Avoid_: error (an error is raised; a fault is a health line), failure

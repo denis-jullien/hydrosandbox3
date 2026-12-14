@@ -8938,5 +8938,24 @@ re-review: 4 of 4 addressed, no new problem.
 7. The agent of task 3 waited about 45 minutes for a notice that did not come; the controller
    saw it only on a status question. Wall time lost, no result touched.
 
-**Waits for Denis.** The open points 2 to 7 of the block "Built". Next by his order: candidate 3
-(a health line as data) before the ROS node; part (b) after a measurement.
+**Part (b), measured and not built (2026-12-14).** The time of one call of `prescribed` (the
+solver march) against a loop of `step` through the seam, time per step = wall time of the whole
+window / steps, `main` at 09c84bb, calm water, constant motion, no fault:
+
+| engine, craft | free surface | steps | march ms | loop ms | loop plus stacking ms | reading |
+|---|---|---|---|---|---|---|
+| Warp, MiniPOC 6 m/s | `"none"` | 400 | 1.299 | 1.294 | 1.294 | the loop is 4 to 5 us faster, just outside the 3 us spread |
+| Warp, MiniPOC 6 m/s | `"image"` | 400 | 2.492 | 2.490 | 2.502 | inside the spread |
+| reference boat | `"none"` | 20 | 55.5 to 57.9 | 56.7 | 56.1 | inside the spread |
+| reference boat | `"image"` | 20 | 110.0 to 112.2 | 109.8 | 110.1 | inside the spread |
+
+The wrench and the strip forces of the march and of the loop are equal bit for bit. Limits:
+`"wave"` not measured (the seam cannot make the seeded start state of ruling P7), one craft for
+each engine, no fault, no gust, no sea, 4 runs on Warp and 2 on the reference. Record:
+`~/claude-scratch/2026-12-14/seam-march-time/report.md`. So the time does not decide.
+Decision (Denis, 2026-12-14, "ok as recommended" on question 7 of the grilling on candidate 3):
+part (b) is not built now. It opens again when a change of the march must be written two times
+(in the solver march and in the loop of steps). This closes the open point 6.
+
+**Waits for Denis.** The open points 2 to 5 and 7 of the block "Built". Next by his order:
+candidate 3 (a health line as data) before the ROS node.
