@@ -12,11 +12,11 @@ from helpers import straight as _straight
 from helpers import wing_layout as _wing_layout
 
 import hydrosandbox as hs
-from hydrosandbox.health import at_step, texts
+from hydrosandbox.health import HealthLine, at_step, texts
 from hydrosandbox.mesh.solve import WAKE_CORE
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.loads import loads
-from hydrosandbox.solver.reference.march import MarchInput, march
+from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import (
     FAULT_LINE,
     NO_FORWARD_MOTION,
@@ -36,12 +36,12 @@ SETTINGS_BOAT = FlowSettings(dt_s=0.005, te_fraction=0.25, wake_length_m=3.0, de
                              wake_core=WAKE_CORE, free_wake_m=None)
 
 
-def _faults(out):
+def _faults(out: MarchOutput) -> list[HealthLine]:
     """The fault records of a march."""
     return [line for line in out.health_lines if line.kind.fault]
 
 
-def _fault(what, step):
+def _fault(what: str, step: int) -> list[HealthLine]:
     """The fault record of `what` that is not a number at the step `step`."""
     return list(at_step([NOT_A_NUMBER_KIND.line(FAULT_LINE.format(what=what), subject=(what,))],
                         step))
@@ -149,8 +149,9 @@ def test_a_wake_shorter_than_one_row_gives_one_health_line():
     lay = _wing_layout(6.0, 0.1, 4, 12)
     out = march(lay, _straight(5, 6.0, 0.05), dataclasses.replace(SETTINGS, wake_length_m=1e-6))
     assert out.wake_gamma.shape == (0,)
-    assert texts(out.health_lines) == (("step 1: no wake, wake_length_m=1e-06 m is shorter than one wake row "
-                           "(said once for a run)"),)
+    assert texts(out.health_lines) == (
+        ("step 1: no wake, wake_length_m=1e-06 m is shorter than one wake row "
+         "(said once for a run)"),)
 
 
 def test_wake_longer_than_the_limit_is_dropped():
@@ -331,7 +332,8 @@ def test_not_a_number_in_angles_or_in_gamma_and_a_singular_matrix_stop_the_march
     step_module = importlib.import_module("hydrosandbox.solver.reference.step")
     monkeypatch.setattr(step_module, "assemble", lambda *args: np.zeros((len(lay.ring_part),) * 2))
     out = march(lay, MarchInput(nu, ({},) * 4, None), SETTINGS_BOAT)
-    assert out.gamma.shape[0] == 0 and texts(out.health_lines) == ("step 0: fault, singular matrix",)
+    assert out.gamma.shape[0] == 0
+    assert texts(out.health_lines) == ("step 0: fault, singular matrix",)
 
 
 @pytest.mark.parametrize(

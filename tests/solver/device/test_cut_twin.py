@@ -52,6 +52,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 import math
+from typing import Any
 
 import numpy as np
 import pytest
@@ -86,10 +87,11 @@ from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.lift_tables import strip_lift
 from hydrosandbox.solver.reference.cut import (
     FOIL_CUTS_SURFACE,
-    SHALLOW_PART,
-    STRUT_CUTS_SURFACE,
-    Cut,
+    FOIL_CUTS_SURFACE_KIND,
+    PART_SHALLOW_KIND,
+    STRUT_CUTS_SURFACE_KIND,
     cut,
+    cut_lines,
     wet_geometry,
 )
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
@@ -174,16 +176,18 @@ def _captive(pose: Pose, nu: np.ndarray) -> CaptiveSolve:
     return captive_solve(lay, config, nu, {}, largest_span_m(lay), pose=pose)
 
 
-def _cut_lines(made: Cut) -> tuple[str, ...]:
-    """The health lines of a cut, in the order of the reference engine."""
-    lines = []
-    if made.foils_cut:
-        lines.append(FOIL_CUTS_SURFACE.format(names=", ".join(made.foils_cut)))
-    if made.struts_cut:
-        lines.append(STRUT_CUTS_SURFACE.format(names=", ".join(made.struts_cut)))
-    if made.shallow:
-        lines.append(SHALLOW_PART.format(names=", ".join(made.shallow)))
-    return tuple(lines)
+CUT_KINDS = (FOIL_CUTS_SURFACE_KIND, STRUT_CUTS_SURFACE_KIND, PART_SHALLOW_KIND)
+"""The kinds of the health lines of a cut."""
+
+
+def _cut_lines(lines: tuple[HealthLine, ...]) -> set[HealthLine]:
+    """The health lines of a kind of `CUT_KINDS` in `lines`."""
+    return {line for line in lines if line.kind in CUT_KINDS}
+
+
+def _kinds(out: Any) -> list[Kind]:
+    """The kinds of the health lines of a step or of a march `out`."""
+    return [line.kind for line in out.health_lines]
 
 
 def _errors(device: np.ndarray, reference: np.ndarray) -> tuple[float, float]:
@@ -209,8 +213,9 @@ def _check_captive(pose: Pose, nu: np.ndarray, name: str) -> CaptiveSolve:
                           np.flatnonzero(reference.cut.dry))
     assert device.strip_wet is not None
     assert np.max(np.abs(device.strip_wet - reference.cut.strip_wet)) <= 1e-6
-    lines = _cut_lines(reference.cut)
-    assert texts(device.health_lines, steps=False)[:len(lines)] == lines, device.health_lines
+    made = reference.cut
+    assert _cut_lines(device.health_lines) == set(
+        cut_lines(made.foils_cut, made.struts_cut, made.shallow)), device.health_lines
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
     return reference
@@ -619,11 +624,6 @@ def _rebuilt_steps(lines: tuple[HealthLine, ...]) -> list[int]:
             if line.kind == PRECONDITIONER_MADE_AGAIN_KIND and line.step is not None]
 
 
-def _kinds(out) -> list[Kind]:
-    """The kinds of the health lines of a step or of a march `out`."""
-    return [line.kind for line in out.health_lines]
-
-
 def _recorded(monkeypatch: pytest.MonkeyPatch) -> list[DeviceStepOutput | DeviceStepFault]:
     """Each result of `DeviceEngine.finish` from now to the end of the test, in order (the
     output of a march has no `blocks_made`)."""
@@ -686,7 +686,7 @@ def test_a_crossing_march_makes_the_preconditioner_again(gpu, monkeypatch):
     assert SOLVE_RESIDUAL_KIND not in _kinds(device), device.health_lines
     assert rebuilt == CROSS_REBUILDS
     assert made == CROSS_MADE
-    # One line for each run of steps (`hydrosandbox.health.texts`).
+    # One line for each condition (`hydrosandbox.health.texts`).
     assert [line for line in texts(device.health_lines) if PRECONDITIONER_LINE in line] == [
         f"step 10: {PRECONDITIONER_LINE}"]
     state = device.state
@@ -791,8 +791,8 @@ def test_a_miss_that_the_rebuild_cannot_fix_runs_again_one_time(gpu, monkeypatch
     for out in outs:
         assert isinstance(out, DeviceStepOutput)
         assert np.all(np.isfinite(out.part_wrench))
-        assert out.health_lines[-1].text == RESIDUAL_LINE.format(value=out.residual), (
-            out.health_lines)
+        assert [line.text for line in out.health_lines if line.kind == SOLVE_RESIDUAL_KIND] == [
+            RESIDUAL_LINE.format(value=out.residual)], out.health_lines
     assert [PRECONDITIONER_MADE_AGAIN_KIND in _kinds(out) for out in outs] == [False, True, False]
     assert runs == [1, 2, 1]
     assert state.steps_done == 3
@@ -818,7 +818,8 @@ def test_a_step_that_ran_again_gives_the_bits_of_one_run_with_its_preconditioner
     before.preconditioned_at = state.preconditioned_at
     once = engine.step(before, nus[at], {}, pose=poses[at])
     assert isinstance(again, DeviceStepOutput) and isinstance(once, DeviceStepOutput)
-    assert PRECONDITIONER_MADE_AGAIN_KIND in _kinds(again) and PRECONDITIONER_MADE_AGAIN_KIND not in _kinds(once)
+    assert PRECONDITIONER_MADE_AGAIN_KIND in _kinds(again)
+    assert PRECONDITIONER_MADE_AGAIN_KIND not in _kinds(once)
     assert tuple(line for line in again.health_lines
                  if line.kind != PRECONDITIONER_MADE_AGAIN_KIND) == once.health_lines
     assert again.blocks_made >= len(_lay().group_frames) and once.blocks_made == 0
@@ -867,7 +868,8 @@ def test_a_state_read_back_keeps_the_place_of_its_preconditioner(gpu, monkeypatc
     assert isinstance(one, DeviceStepOutput) and isinstance(two, DeviceStepOutput)
     assert len(calls) == 1
     assert one.health_lines == two.health_lines
-    assert one.health_lines[-1].text == RESIDUAL_LINE.format(value=one.residual)
+    assert [line.text for line in one.health_lines if line.kind == SOLVE_RESIDUAL_KIND] == [
+        RESIDUAL_LINE.format(value=one.residual)]
     assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
     # A host form kept before the key (no flag `preconditioned_at`) gives None, as before.
     old = {key: value for key, value in record.items() if not key.startswith("preconditioned_at")}

@@ -277,7 +277,7 @@ def test_c3_march_and_captive_on_the_device(gpu):
 def test_residual_line_on_the_device(gpu):
     """The hard case of `test_lift_b.py` (aspect ratio 8, a table flat above 6 deg, one pass):
     a captive case at 12 deg is above `COUPLING_BAND` on the device too and its health has the
-    line of part B first; a march step above the band has the line."""
+    line of part B; a march step above the band has the line."""
     craft_, lay = _wing(0.8)
     solve, tables, lift = _records(craft_, lay, _knee_table(TWO_PI, 0.0, 0.0), lift="coupled",
                                    lift_passes=1)
@@ -286,8 +286,9 @@ def test_residual_line_on_the_device(gpu):
     captive = engine.captive(_nu(math.radians(12.0)), {})
     print(f"\nhard case on the device, captive: residual {captive.lift_residual:.4f}")
     assert captive.lift_residual > COUPLING_BAND
-    assert captive.health_lines[0].text == (
-        f"lift coupling: residual {captive.lift_residual:.4f} above 0.005 in cl")
+    assert [line.text for line in captive.health_lines
+            if line.kind == LIFT_COUPLING_RESIDUAL_KIND] == [
+        f"lift coupling: residual {captive.lift_residual:.4f} above 0.005 in cl"]
     nu = np.vstack((np.tile(_nu(math.radians(4.0)), (40, 1)),
                     np.tile(_nu(math.radians(14.0)), (10, 1))))
     found = engine.march(nu, [{}] * 50)
@@ -296,7 +297,7 @@ def test_residual_line_on_the_device(gpu):
     assert len(above) > 0
     lines = [line for line in found.health_lines if line.kind == LIFT_COUPLING_RESIDUAL_KIND]
     assert [line.step for line in lines] == above.tolist()
-    assert lines[0].text.startswith("lift coupling: residual ")
+    assert all(line.text.startswith("lift coupling: residual ") for line in lines)
 
 
 def kernel_keys(engine: DeviceEngine) -> list[list[str]]:

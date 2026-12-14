@@ -285,7 +285,7 @@ def test_the_health_of_a_step_has_no_step_number():
     state = FlowState.start(LAY)
     outs = [step(LAY, SETTINGS, state, StepInput(nu[n], {})) for n in range(13)]
     assert texts(outs[10].health_lines, steps=False) == (NO_FORWARD_MOTION,)
-    assert outs[10].health_lines[0].step is None
+    assert all(line.step is None for line in outs[10].health_lines)
     whole = march(LAY, MarchInput(nu, ({},) * 13, None), SETTINGS)
     assert texts(whole.health_lines) == ("steps 10 to 12: no forward motion, no wake shed",)
     first = march(LAY, MarchInput(nu[:11], ({},) * 11, None), SETTINGS)

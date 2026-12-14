@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+from collections.abc import Sequence
 
 import numpy as np
 import pytest
@@ -25,7 +26,7 @@ from oracle import stored
 import hydrosandbox as hs
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.handles import Signal
-from hydrosandbox.health import texts
+from hydrosandbox.health import HealthLine, texts
 from hydrosandbox.sim.engines import (
     WarpEngine,
     gust_velocity,  # the gust of the reference run
@@ -207,12 +208,12 @@ def march_of(engine: DeviceEngine, inputs, state=None) -> DeviceMarchOutput:
                         state=state)
 
 
-def faults(lines) -> list:
+def faults(lines: Sequence[HealthLine]) -> list[HealthLine]:
     """The lines of a fault kind of the health lines `lines`."""
     return [line for line in lines if line.kind.fault]
 
 
-def not_a_number(what: str) -> list:
+def not_a_number(what: str) -> list[HealthLine]:
     """The fault line of `what` that is not a number, as a list of one record."""
     return [NOT_A_NUMBER_KIND.line(f"fault, not a number in {what}", subject=(what,))]
 
@@ -537,8 +538,9 @@ def test_the_health_lines_of_a_step_are_in_the_order_of_the_brief():
     assert tuple(line.text for line in nan) == (RESIDUAL_LINE.format(value=math.nan),
                                                 "fault, not a number in gamma")
     # The number of the residual line: the distance past the band, infinity for a `nan`.
-    assert nan[0].kind == SOLVE_RESIDUAL_KIND and nan[0].number == math.inf
-    assert lines[-1].number == pytest.approx(1e-5, rel=1e-12)
+    assert [line.number for line in nan if line.kind == SOLVE_RESIDUAL_KIND] == [math.inf]
+    assert [line.number for line in lines if line.kind == SOLVE_RESIDUAL_KIND] == [
+        pytest.approx(1e-5, rel=1e-12)]
     assert tuple(line.text for line in step_health(
         settings, 120, forward=True, no_wake=False, no_wake_said=False, wake_full=False,
         sign_flag=False, residual=1e-7, fault=2)) == ("fault, not a number in the loads",)
