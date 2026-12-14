@@ -802,6 +802,32 @@ FLOW_FAULT_TEXT = ("the flow step has a fault; the state keeps the values that i
                    "step; make a new state")
 
 
+def test_the_error_data_of_a_step_with_no_loads_has_one_record_for_each_text(
+    boat: TrimSetup, boat_solved: Solved
+) -> None:
+    # Ruling H17 (final review, Minor 1): `data["health_lines"]` holds the worst line of each
+    # condition, so it has one record for each text of `data["health"]`. The fault step gives
+    # two lines of one condition (one kind, one subject, two numbers).
+    trim = boat_solved.trim
+    sim = boat.sim
+    state = sim.state(trim)
+    lines = (TEST_FAULT.line("a test line, 1", number=1.0),
+             TEST_FAULT.line("a test line, 2", number=2.0))
+    context = state._context  # pyright: ignore[reportPrivateUsage]
+    state._context = dataclasses.replace(  # pyright: ignore[reportPrivateUsage]
+        context, engine=Fault(context.engine, 1, lines))
+    out = sim.advance(state, sim.command(trim), outside=sim.thrust_of(trim))
+    assert out.stepped is False
+    with pytest.raises(hs.UnknownKeys, match="no step was made") as error:
+        _ = out.loads
+    data = error.value.data
+    assert data["health"] == list(out.health)
+    documents = cast(list[dict[str, object]], data["health_lines"])
+    assert len(documents) == len(out.health)
+    (record,) = [document for document in documents if document["kind"] == TEST_FAULT.name]
+    assert (record["text"], record["number"], record["fault"]) == ("a test line, 2", 2.0, True)
+
+
 def test_the_first_step_is_step_0(boat: TrimSetup, boat_solved: Solved) -> None:
     trim = boat_solved.trim
     sim = boat.sim

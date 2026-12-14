@@ -272,6 +272,29 @@ def test_measure_inertia_counts_its_flow_steps_from_0(boat: TrimSetup, boat_solv
             TEST_FAULT.line("the engine had a fault: a test line").document()]
 
 
+def test_the_error_data_of_measure_inertia_has_one_record_for_each_text(
+    boat: TrimSetup, boat_solved: Solved
+) -> None:
+    # Ruling H17 (final review, Minor 1): `data["health_lines"]` holds the worst line of each
+    # condition, so it has one record for each text of `data["health"]`. The flow step with the
+    # fault gives two lines of one condition (one kind, one subject, two numbers).
+    state = boat.sim.state(boat_solved.trim)
+    lines = (TEST_FAULT.line("a test line, 1", number=1.0),
+             TEST_FAULT.line("a test line, 2", number=2.0))
+    context = state._context  # pyright: ignore[reportPrivateUsage]
+    state._context = dataclasses.replace(  # pyright: ignore[reportPrivateUsage]
+        context, engine=Fault(context.engine, 1, lines))
+    with pytest.raises(hs.TrimFailed, match=r"flow step 0 of the \+1 step of ") as error:
+        boat.sim.measure_inertia(state)
+    data = error.value.data
+    found = cast(list[str], data["health"])
+    documents = cast(list[dict[str, object]], data["health_lines"])
+    assert "a test line, 2" in found and "a test line, 1" not in found
+    assert len(documents) == len(found)
+    (record,) = [document for document in documents if document["kind"] == TEST_FAULT.name]
+    assert (record["text"], record["number"], record["fault"]) == ("a test line, 2", 2.0, True)
+
+
 def test_measure_inertia_refuses_a_state_at_rest(boat: TrimSetup, boat_solved: Solved) -> None:
     state = boat.sim.state(boat_solved.trim)
     first = state.step_inertia.matrix.tobytes()

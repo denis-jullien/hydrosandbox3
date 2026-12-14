@@ -44,13 +44,15 @@ What a health line is about: the part, the strips, the section or the command. S
 no subject.
 
 **Condition**:
-A kind with its subject. Two lines with the same condition say the same thing about the same
-subject, with values that can differ from step to step.
+A kind with its subject and its origin, and if the line comes from the start-state solve of a
+march. Two lines with the same condition say the same thing about the same subject, with values
+that can differ from step to step.
 
 **Origin**:
-When a health line is made. A **build note** is made one time when the simulator is built and
-is true for each result. A **run line** is made one time for a case, a march, a trim or a
-linear model. A **step line** is made at one step.
+When a health line is made. A **build note** is made one time when the simulator is built. Most
+build notes are true for each result. Some build notes state a limit of one type of run or of
+one engine, and only the results of that type get them. A **run line** is made one time for a
+case, a march, a trim or a linear model. A **step line** is made at one step.
 _Avoid_: source (a source is a paper), scope
 
 **Fault**:

@@ -213,8 +213,7 @@ def _build(froude: float, sea_surface: str, free_surface: str, engine: str,
 
 def _new_lines(result: Any) -> tuple[HealthLine, ...]:
     """The health lines of `result` that `validate_lift.run_lines` keeps (ruling H19): the lines
-    whose origin is not `"build"`, and the lines of `WAVE_PART_UNSTEADY_KIND` and of
-    `FP32_DIFFERS_KIND`."""
+    whose origin is not `"build"`, and the lines of the kinds of `validate_lift.stated_kinds`."""
     return run_lines(result.health_lines)
 
 
@@ -224,9 +223,9 @@ def _of_kind(groups: Sequence[Group], kind: Kind) -> list[Group]:
 
 
 def _preconditioner(groups: Sequence[Group]) -> tuple[int, int]:
-    """The count of the groups of `PRECONDITIONER_LINE` and of the steps that they cover (the
-    sum of the `count` of each group). `Group.count` is a count of lines; it is the count of
-    steps because a condition has one line at a step."""
+    """The count of the groups of `PRECONDITIONER_MADE_AGAIN_KIND` and of the steps that they
+    cover (the sum of the `count` of each group). `Group.count` is a count of lines; it is the
+    count of steps because a condition has one line at a step."""
     found = _of_kind(groups, PRECONDITIONER_MADE_AGAIN_KIND)
     return len(found), sum(group.count for group in found)
 

@@ -234,7 +234,8 @@ def test_the_page_gives_the_load_of_the_f1_run_and_the_worst_step_words():
         "1.00 / 2.50 / 12.25; the times of this section are measured under this load.")
     assert _load_words({}) == ""
     text = " ".join(page(_record()).split())
-    assert _load_words(_record()["f1"]["version"]).strip() in text
+    words = _load_words(_record()["f1"]["version"]).strip()
+    assert words and words in text
     assert ("each text one time, with no step text; a number in a text is that of the worst "
             "step of its condition") in text
 

@@ -505,8 +505,8 @@ def test_a_march_and_its_host_lines_count_from_the_same_step():
 def test_a_march_that_stops_on_a_fault_has_the_flow_line_for_the_steps_it_made(gpu):
     # Design 19.29 with design 19.28 ("Limits"): at 100.1 degrees at the aft parts (a leeway of
     # 80 degrees, the yaw joint at +0.35 rad) the fp32 values of the GPU march overflow and the
-    # march stops with a fault (measured: step 33). The line of the simulator is for the steps
-    # that the march made, after the lines of the engine.
+    # march stops with a fault (measured: step 33, the fault `not_a_number` of gamma at the step
+    # after the last step made). The line of the simulator is for the steps that the march made.
     vessel, _, _ = _boat()
     case = hs.Prescribed(_leeway(80.0), {vessel.thing("yaw", hs.Joint).angle: 0.35}, duration_s=59 * 0.005)
     result = _device_boat().prescribed(case)
@@ -515,8 +515,10 @@ def test_a_march_that_stops_on_a_fault_has_the_flow_line_for_the_steps_it_made(g
     assert 5 < made < 60
     from hydrosandbox.health import grouped
     from hydrosandbox.sim.validity import FLOW_FROM_TRAILING_EDGE_KIND
+    from hydrosandbox.solver.reference.step import NOT_A_NUMBER_KIND
 
-    assert any(line.kind.fault for line in result.health_lines)
+    (fault,) = [line for line in result.health_lines if line.kind.fault]
+    assert (fault.kind, fault.subject, fault.step) == (NOT_A_NUMBER_KIND, ("gamma",), made)
     (flow,) = [text for group, text in zip(grouped(result.health_lines), result.health,
                                            strict=True)
                if group.line.kind == FLOW_FROM_TRAILING_EDGE_KIND]

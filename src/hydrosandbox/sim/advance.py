@@ -140,7 +140,7 @@ from hydrosandbox.definition.parts import (
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
-from hydrosandbox.health import HealthLine, Kind, at_step, health_records, texts
+from hydrosandbox.health import HealthLine, Kind, at_step, health_records, texts, worst_lines
 from hydrosandbox.mesh.loft import LoftClip
 from hydrosandbox.sea import Sea, SeaFrame
 from hydrosandbox.sim import body, statics
@@ -844,7 +844,7 @@ class Outputs:
                 f"outputs: no step was made: read `out.stepped` and `out.health`; there are no "
                 f"{what}; health: {'; '.join(self.health)}",
                 data={"health": list(self.health),
-                      "health_lines": [line.document() for line in self.health_lines]},
+                      "health_lines": [line.document() for line in worst_lines(self.health_lines)]},
             )
         return self._step
 
@@ -1059,9 +1059,10 @@ def measure_inertia(state: State) -> None:
     refused (`InvalidDefinition`) and no flow step is made. A linear velocity of size zero is
     refused (`InvalidDefinition`) before a flow step: the step `d` is then zero; the state keeps its
     matrices. A flow step with a fault gives `TrimFailed` with the column, the flow step (0 or
-    1, from 0), the texts of the health lines of that step (`data["health"]`) and their
-    documents (`data["health_lines"]`, design 19.46, change 14): the class name comes from the
-    trim, and the measurement uses it for a fault of its flow."""
+    1, from 0), the texts of the health lines of that step (`data["health"]`) and the document
+    of the worst line of each condition (`data["health_lines"]`, design 19.46, change 14, ruling
+    H17: one document for each text): the class name comes from the trim, and the measurement
+    uses it for a fault of its flow."""
     if state._faulted is not None:
         fault = state._faulted.text
         raise InvalidDefinition(
@@ -1095,7 +1096,8 @@ def measure_inertia(state: State) -> None:
                         f"measure_inertia: flow step {count} of the {sign:+.0f} step of {column} "
                         f"has a fault; health: {'; '.join(found) or 'none'}",
                         data={"column": str(column), "sign": sign, "health": list(found),
-                              "health_lines": [line.document() for line in out.health_lines]},
+                              "health_lines": [line.document()
+                                               for line in worst_lines(out.health_lines)]},
                     )
                 made.append(np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0))
             wrench.append(made)

@@ -25,7 +25,7 @@ from trim_craft import (
 
 import hydrosandbox as hs
 from hydrosandbox.case.result import SeaStepRecord
-from hydrosandbox.health import texts
+from hydrosandbox.health import Kind, texts
 from hydrosandbox.sim import advance as advance_module
 from hydrosandbox.sim.advance import StepTable
 from hydrosandbox.sim.engines import WarpEngine
@@ -339,10 +339,11 @@ class _Broken(_Seas):
         return out._replace(part_wrench=np.full_like(out.part_wrench, np.nan))
 
 
-@pytest.mark.parametrize(("kind", "word"), [("flow", "the flow step has a fault"),
-                                            ("body", "the wrench of the step is not finite")])
+@pytest.mark.parametrize(("kind", "word", "fault"), [
+    ("flow", "the flow step has a fault", advance_module.FLOW_FAULT_KIND),
+    ("body", "the wrench of the step is not finite", advance_module.WRENCH_NOT_FINITE_KIND)])
 def test_a_step_with_a_fault_keeps_the_record_of_its_sea_step(
-        kind: str, word: str, unbounded: TrimSetup, unbounded_trim: hs.Trim) -> None:
+        kind: str, word: str, fault: Kind, unbounded: TrimSetup, unbounded_trim: hs.Trim) -> None:
     # Ruling R47 (P7): a fault of the flow step or of the body update comes after the sea step,
     # so `Outputs.sea` is the record of that sea step; None only for a call with no sea step.
     sim = unbounded.sim
@@ -356,6 +357,8 @@ def test_a_step_with_a_fault_keeps_the_record_of_its_sea_step(
     record = sea_record((sea,))
     assert out.stepped is False and state.faulted
     assert any(word in line for line in out.health)
+    (line,) = [line for line in out.health_lines if line.kind == fault]
+    assert line.kind.fault
     assert out.sea == SeaStepRecord(float(record.height_m[0]), float(record.plane_miss_m[0]))
 
 

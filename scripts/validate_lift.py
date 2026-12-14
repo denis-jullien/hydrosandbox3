@@ -263,20 +263,29 @@ def _craft(name: str, lift: str, engine: str = "reference") -> tuple[Any, Any]:
     return craft, hs.build(craft, hs.mesh(craft, solve), solve)
 
 
-def run_lines(lines: Iterable[Any]) -> tuple[Any, ...]:
-    """The health lines of a run that a validation record keeps (ruling H19), in their order:
-    each line whose origin is not `"build"`, and the lines of `WAVE_PART_UNSTEADY_KIND` and of
-    `FP32_DIFFERS_KIND`. The one selection of `validate_lift.py`, `validate_sea.py`,
-    `validate_free_surface.py` and `validate_stage2a.py`."""
+def stated_kinds() -> tuple[Any, ...]:
+    """The kinds of origin `"build"` that `run_lines` keeps: `WAVE_PART_UNSTEADY_KIND` and
+    `FP32_DIFFERS_KIND` (ruling H19).
+
+    These two kinds have the origin "build", but they are stated limits of a run, not notes of
+    the build of the tables: the steady wave part in unsteady motion (the wave model in a march
+    or a flight step with "wave") and the fp32 test solve of the Warp engine outside its band.
+    They are the only lines of origin "build" that are not in `Simulator._build_notes`, so the
+    selection of `run_lines` is that of the old set difference with the build notes.
+    `tests/test_health.py` fails when the package makes another such kind and this tuple does
+    not name it. The import is in the function, as in the other functions of this script."""
     from hydrosandbox.sim.simulator import FP32_DIFFERS_KIND
     from hydrosandbox.solver.reference.waves import WAVE_PART_UNSTEADY_KIND
 
-    # These two kinds have the origin "build", but they are stated limits of a run, not notes of
-    # the build of the tables: the steady wave part in unsteady motion (the wave model in a march
-    # or a flight step with "wave") and the fp32 test solve of the Warp engine outside its band.
-    # They are the only lines of origin "build" that are not in `Simulator._build_notes`, so this
-    # is the selection of the old set difference with the build notes.
-    stated = (WAVE_PART_UNSTEADY_KIND, FP32_DIFFERS_KIND)
+    return (WAVE_PART_UNSTEADY_KIND, FP32_DIFFERS_KIND)
+
+
+def run_lines(lines: Iterable[Any]) -> tuple[Any, ...]:
+    """The health lines of a run that a validation record keeps (ruling H19), in their order:
+    each line whose origin is not `"build"`, and the lines of the kinds of `stated_kinds`. The
+    one selection of `validate_lift.py`, `validate_sea.py`, `validate_free_surface.py` and
+    `validate_stage2a.py`."""
+    stated = stated_kinds()
     return tuple(line for line in lines if line.origin != "build" or line.kind in stated)
 
 
@@ -379,7 +388,8 @@ def c5_table_slopes() -> dict[str, Any]:
     def table_values(path: Path, reynolds: float) -> dict[str, Any]:
         table = SectionTable.read(path)
         branch = lift_branch_of(table, setting)
-        fit = fit_viscous_line(branch, table.confidence[SETTINGS.index(setting)], table.name)
+        fit = fit_viscous_line(branch, table.confidence[SETTINGS.index(setting)], table.name,
+                               section=(table.name, table.section))
         x = (math.log10(reynolds) - branch.log_re0) / branch.dlog_re
         i0, i1, w = node_cell(np.clip(np.array([x]), 0, branch.n_re - 1), branch.n_re)
         a_v = float((1.0 - w[0]) * fit.a_v[i0[0]] + w[0] * fit.a_v[i1[0]])
@@ -470,10 +480,11 @@ def _fly(setup: Any, trim: Any, steps: int, kick: Callable[[Any], None] | None =
     of part B of each step.
 
     The health: the lines of `run_lines` of all steps, one text for each condition with the count
-    of its lines, `"T (steps: N)"`, T the text of the worst line. `Group.count` is a count of
-    lines; it is the count of steps because a condition has one line at a step. A kept line of
-    origin `"build"` (it is in each step) is counted by its condition too (`grouped` makes one
-    group of each build note, so it is not used for these)."""
+    of its lines, `"T (steps: N)"`. For a run line or a step line, T is the text of the worst
+    line of its group; `Group.count` is a count of lines, and it is the count of steps because a
+    condition has one line at a step. A kept line of origin `"build"` (it is in each step) is
+    counted by its condition too, and T is the text of its first line (`grouped` makes one group
+    of each build note, so it is not used for these)."""
     import numpy as np
 
     from hydrosandbox.health import condition, grouped
@@ -1092,7 +1103,8 @@ def _c11_fit(table: Any, setting: str, reynolds: float) -> dict[str, Any]:
     from hydrosandbox.solver.lift_tables import fit_viscous_line, lift_branch_of
 
     branch = lift_branch_of(table, setting)
-    fit = fit_viscous_line(branch, table.confidence[SETTINGS.index(setting)], table.name)
+    fit = fit_viscous_line(branch, table.confidence[SETTINGS.index(setting)], table.name,
+                           section=(table.name, table.section))
     x = (math.log10(reynolds) - branch.log_re0) / branch.dlog_re
     i0, i1, w = node_cell(np.clip(np.array([x]), 0, branch.n_re - 1), branch.n_re)
 

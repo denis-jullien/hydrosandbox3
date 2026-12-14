@@ -22,6 +22,7 @@ from hydrosandbox.solver.reference.step import (
     NO_FORWARD_MOTION,
     NO_FORWARD_MOTION_KIND,
     NOT_A_NUMBER_KIND,
+    SINGULAR_MATRIX_KIND,
     FlowSettings,
     collocation_onset,
 )
@@ -334,6 +335,8 @@ def test_not_a_number_in_angles_or_in_gamma_and_a_singular_matrix_stop_the_march
     out = march(lay, MarchInput(nu, ({},) * 4, None), SETTINGS_BOAT)
     assert out.gamma.shape[0] == 0
     assert texts(out.health_lines) == ("step 0: fault, singular matrix",)
+    (singular,) = [line for line in out.health_lines if line.kind == SINGULAR_MATRIX_KIND]
+    assert singular.kind.fault and singular.step == 0
 
 
 @pytest.mark.parametrize(

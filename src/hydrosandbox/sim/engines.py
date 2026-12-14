@@ -535,8 +535,9 @@ class WarpEngine:
     No CUDA device, or a name that is not one: `NoDevice` (`runtime.start`). The build then
     solves the test case of `fp32_test` on the two engines: `fp32_difference`, and above
     `KERNEL_BAND` the build note `FP32_LINE` in `health_lines` (`FP32_DIFFERS_KIND`; its number
-    is the distance past the band, infinity for a difference that is not a number), which each
-    result gets last."""
+    is the distance past the band, infinity for a difference that is not a number). The
+    simulator gives this note to the result of a case, of a trim and of a step; a Jacobian and a
+    linear model do not get it."""
 
     SEA_ROW_LIMIT: int | None = SEA_ROWS
     """The most components of a sea in a march: the capacity of the sea table of the device

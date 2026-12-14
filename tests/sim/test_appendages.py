@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from built_crafts import typed_project
 from flight_craft import with_parts
+from helpers import tip_plates
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
@@ -16,6 +17,7 @@ from hydrosandbox.definition.parts import frame_of
 from hydrosandbox.sea.frame import SeaFrame
 from hydrosandbox.sim import body
 from hydrosandbox.sim.appendages import (
+    JUNCTION_NOT_A_STRUT_KIND,
     JUNCTION_THIN_STRUT_KIND,
     JunctionItem,
     appendage_loads,
@@ -304,6 +306,15 @@ def test_a_thin_strut_gives_a_note_and_no_term():
     loads = appendage_loads(items, frame_tree_of(vessel), FORWARD, _zero_angles(vessel), _viscous(), RHO)
     assert not loads.junction_wrench[row].any()
     assert loads.junction_wrench[1 - row, 0] < 0.0
+
+
+def test_a_junction_on_a_part_that_is_not_a_strut_gives_a_note_and_no_item():
+    craft, mesh = tip_plates(4, 2)   # the wing ends on two plates: the part is the wing
+    items = appendages(craft, mesh, layout(craft, mesh))
+    assert items.junctions == ()
+    notes = [note for note in items.notes if note.kind == JUNCTION_NOT_A_STRUT_KIND]
+    assert [note.subject for note in notes] == [("wing", "plate_port"), ("wing", "plate_stbd")]
+    assert all(note.number is None for note in notes)
 
 
 LONG = hs.Sea.regular(height_m=6.0, period_s=60.0, from_deg=0.0)   # wave length 5.6 km

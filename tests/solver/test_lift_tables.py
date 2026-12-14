@@ -73,9 +73,14 @@ def full_confidence(branch):
     return np.ones(branch.cl.shape)
 
 
+SECTION = ("a test table", "0123456789abcdef")
+"""The name and the id of the section table of a fit of these tests: the start of the subject
+of a note."""
+
+
 def test_fit_gives_back_a_linear_table():
     branch = linear_branch(a=5.8, alpha_0=-0.035, tau=0.55)
-    line = fit_viscous_line(branch, full_confidence(branch), "linear")
+    line = fit_viscous_line(branch, full_confidence(branch), "linear", section=SECTION)
     assert np.allclose(line.a_v, 5.8, rtol=1e-12)
     assert np.allclose(line.alpha_0v, -0.035, atol=1e-12)
     assert np.allclose(line.tau_v, 0.55, rtol=1e-12)
@@ -92,7 +97,7 @@ def test_fit_uses_only_the_window():
     )
     cl = np.where(outside[:, None, :], 99.0, cl)
     spoiled = type(branch)(**{**branch.__dict__, "cl": cl})
-    line = fit_viscous_line(spoiled, full_confidence(spoiled), "linear")
+    line = fit_viscous_line(spoiled, full_confidence(spoiled), "linear", section=SECTION)
     assert np.allclose(line.a_v, 5.8, rtol=1e-12)
     assert np.allclose(line.alpha_0v, -0.035, atol=1e-12)
     assert np.allclose(line.tau_v, 0.55, rtol=1e-12)
@@ -104,11 +109,11 @@ def test_low_confidence_in_the_window_gives_a_note():
     i = int(np.argmin(np.abs(ALPHA_DEG - 2.0)))
     conf[3, 1, i] = 0.4  # flap +5 deg, Re node 2e5, alpha 2 deg
     conf[0, 1, i] = 0.1  # flap -10 deg: outside the window, no note
-    line = fit_viscous_line(branch, conf, "linear")
+    line = fit_viscous_line(branch, conf, "linear", section=SECTION)
     assert len(line.notes) == 1
     note = line.notes[0]
     assert note.kind == LIFT_FIT_LOW_CONFIDENCE_KIND and note.number is None
-    assert note.subject == ("linear", "2e+05", "2", "5")  # the section, then the cell
+    assert note.subject == (*SECTION, "2e+05", "2", "5")  # the section, then the cell
     for word in ("linear", "2e+05", "2 deg", "5 deg", "0.4"):
         assert word in note.text
 
@@ -116,18 +121,18 @@ def test_low_confidence_in_the_window_gives_a_note():
 def test_slope_of_zero_or_less_is_refused():
     branch = linear_branch(a=0.0, alpha_0=0.0, tau=0.5)
     with pytest.raises(InvalidDefinition, match="a_v"):
-        fit_viscous_line(branch, full_confidence(branch), "flat")
+        fit_viscous_line(branch, full_confidence(branch), "flat", section=SECTION)
 
 
 def test_flap_efficiency_of_zero_or_less_is_refused():
     branch = linear_branch(a=5.8, alpha_0=0.0, tau=-0.2)
     with pytest.raises(InvalidDefinition, match="tau_v"):
-        fit_viscous_line(branch, full_confidence(branch), "wrong flap")
+        fit_viscous_line(branch, full_confidence(branch), "wrong flap", section=SECTION)
 
 
 def test_one_flap_node_gives_nan_tau():
     branch = linear_branch(a=5.8, alpha_0=-0.02, tau=0.0, flap_deg=(0.0,))
-    line = fit_viscous_line(branch, full_confidence(branch), "no flap")
+    line = fit_viscous_line(branch, full_confidence(branch), "no flap", section=SECTION)
     assert np.allclose(line.a_v, 5.8, rtol=1e-12)
     assert np.allclose(line.alpha_0v, -0.02, atol=1e-12)
     assert np.all(np.isnan(line.tau_v))
@@ -459,5 +464,6 @@ def test_low_confidence_in_the_window_is_a_build_note():
     assert len(notes) == 1
     (note,) = notes
     assert note.kind == LIFT_FIT_LOW_CONFIDENCE_KIND
-    assert note.subject[0] == f"section {low.name!r} ({low.section})"
+    assert note.subject[:2] == (low.name, low.section)  # the section, as for a drag table
+    assert note.text.startswith(f"lift fit: section {low.name!r} ({low.section}): ")
     assert "confidence" in note.text and "0012" in note.text

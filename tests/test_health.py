@@ -26,6 +26,7 @@ from hydrosandbox.health import (
     texts,
     worst_lines,
 )
+from scripts.validate_lift import run_lines, stated_kinds
 
 K = Kind("wake_on_plane")
 PACKAGE = Path(__file__).resolve().parents[1] / "src" / "hydrosandbox"
@@ -404,6 +405,28 @@ def _kind_calls(tree):
                 yield node
 
 
+def _call_name(node):
+    """The name of the function of the call `node`: `f(...)` and `<module>.f(...)` give `"f"`."""
+    func = node.func
+    return func.id if isinstance(func, ast.Name) else func.attr if isinstance(
+        func, ast.Attribute) else None
+
+
+def _kind_replacements(tree):
+    """The calls `replace(..., kind=...)` and `<module>.replace(..., kind=...)` of `tree`: they
+    give a line a kind that is not the kind of its `.line` call."""
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and _call_name(node) == "replace"
+                and any(keyword.arg == "kind" for keyword in node.keywords)):
+            yield node
+
+
+def test_the_guard_of_the_kinds_sees_a_replace_with_a_kind():
+    found = [ast.unparse(node) for node in _kind_replacements(ast.parse(
+        "replace(line, kind=K)\ndataclasses.replace(line, kind=K)\nreplace(line, text='T')"))]
+    assert found == ["replace(line, kind=K)", "dataclasses.replace(line, kind=K)"]
+
+
 def test_each_kind_of_src_has_one_name():
     # Ruling H4: each kind is made with a literal name, as the value of a module-level
     # assignment, and no import renames `Kind`. health.py itself is left out: `from_document`
@@ -414,8 +437,11 @@ def test_each_kind_of_src_has_one_name():
     not_literal: list[str] = []
     not_module_level: list[str] = []
     renamed: list[str] = []
+    replaced: list[str] = []
     for path in paths:
         tree = ast.parse(path.read_text())
+        replaced += [f"{path.relative_to(PACKAGE)}:{node.lineno}"
+                     for node in _kind_replacements(tree)]
         at_module_level = {id(statement.value) for statement in tree.body
                            if isinstance(statement, ast.Assign | ast.AnnAssign)}
         for node in ast.walk(tree):
@@ -433,7 +459,54 @@ def test_each_kind_of_src_has_one_name():
             else:
                 not_literal.append(place)
     assert not renamed, f"an import renames Kind: {renamed}"
+    assert not replaced, f"a replace call gives a line another kind: {replaced}"
     assert not not_module_level, f"a Kind call that is not a module-level value: {not_module_level}"
     assert not not_literal, f"a Kind call with no literal first name: {not_literal}"
     used_twice = sorted(name for name, count in names.items() if count > 1)
     assert not used_twice, f"a kind name used more than one time: {used_twice}"
+
+
+def test_each_build_note_that_is_not_a_note_of_the_simulator_is_kept_by_the_scripts():
+    # Final review, Important 1 (ruling H19): a kind that `src` makes a build note at a place
+    # that is not `Simulator._build_notes` is a stated limit of a run, which only the results of
+    # that type of run get. `run_lines` of `scripts/validate_lift.py` keeps such a line by its
+    # kind (`stated_kinds`). A third such kind fails here until `stated_kinds` names it.
+    paths = [path for path in sorted(PACKAGE.rglob("*.py")) if path != PACKAGE / "health.py"]
+    literals: dict[str, str] = {}   # the name of a kind constant: the name of its kind
+    simulator_notes: list[str] = []
+    found: dict[str, list[str]] = {}   # the place of a call: the names of its kind constants
+    for path in paths:
+        tree = ast.parse(path.read_text())
+        for statement in tree.body:
+            if (isinstance(statement, ast.Assign | ast.AnnAssign)
+                    and isinstance(statement.value, ast.Call)
+                    and _call_name(statement.value) == "Kind"):
+                targets = (statement.targets if isinstance(statement, ast.Assign)
+                           else [statement.target])
+                first = statement.value.args[0]   # a literal: `test_each_kind_of_src_has_one_name`
+                for target in targets:
+                    if isinstance(target, ast.Name) and isinstance(first, ast.Constant):
+                        literals[target.id] = str(first.value)
+        own = {id(node.value) for node in ast.walk(tree)
+               if isinstance(node, ast.Assign | ast.AnnAssign)
+               and any(isinstance(target, ast.Attribute) and target.attr == "_build_notes"
+                       for target in (node.targets if isinstance(node, ast.Assign)
+                                      else [node.target]))}
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and _call_name(node) == "build_notes"):
+                continue
+            place = f"{path.relative_to(PACKAGE)}:{node.lineno}"
+            if id(node) in own:
+                simulator_notes.append(place)
+                continue
+            found[place] = [inner.func.value.id for inner in ast.walk(node)
+                            if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Attribute)
+                            and inner.func.attr == "line" and isinstance(inner.func.value, ast.Name)]
+    assert len(simulator_notes) == 1, f"the build notes of the simulator: {simulator_notes}"
+    no_kind = [place for place, names in found.items() if not names]
+    assert not no_kind, f"a build_notes call with no `<KIND>.line(...)` in it: {no_kind}"
+    made = {literals[name] for names in found.values() for name in names}
+    assert made == {kind.name for kind in stated_kinds()}, found
+    # `run_lines` keeps a build note of these kinds and leaves out another build note.
+    kept = build_notes(kind.line("T") for kind in stated_kinds())
+    assert run_lines((*build_notes([Kind("a_test_note").line("T")]), *kept)) == kept

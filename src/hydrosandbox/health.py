@@ -10,14 +10,17 @@ The words (`GLOSSARY.md`, section "The health of a result"):
   test, a script or a node compares the kind, not the words.
 - The **subject** is what a health line is about: the part, the strips, the section or the
   command, as a tuple of text in the order of the text. Some kinds have no subject.
-- A **condition** is a kind with its subject (in this module: the kind, the subject, the origin
-  and the start-state flag). Two lines with the same condition say the same thing about the
-  same subject, with values that can differ from step to step.
+- A **condition** is a kind with its subject and its origin, and the flag that tells if the
+  line comes from the start-state solve of a march (`Condition`). Two lines with the same
+  condition say the same thing about the same subject, with values that can differ from step
+  to step.
 - The **origin** tells when a health line is made. A build note (`"build"`) is made one time
-  when the simulator is built and is true for each result. A run line (`"run"`) is made one time
-  for a case, a march, a trim or a linear model. A step line (`"step"`) is made at one step, and
-  only a step line has a step (from 0, the count of steps that the flow state had made before
-  the step).
+  when the simulator is built. Most build notes are true for each result. Some build notes state
+  a limit of one type of run or of one engine (the steady wave part in a march, the fp32 test
+  solve of the GPU engine), and only the results of that type get them. A run line (`"run"`) is
+  made one time for a case, a march, a trim or a linear model. A step line (`"step"`) is made
+  at one step, and only a step line has a step (from 0, the count of steps that the flow state
+  had made before the step).
 - A **fault** is a kind (`Kind.fault`) that says that a step or a solve gave no valid result:
   the step was not made, or its loads are not a number. A fault is a property of the kind, not
   an origin.

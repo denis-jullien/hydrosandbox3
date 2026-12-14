@@ -128,10 +128,12 @@ def lift_branch_of(table: SectionTable, setting: str) -> LiftBranch:
 
 LIFT_FIT_LOW_CONFIDENCE_KIND = Kind("lift_fit_low_confidence")
 """The kind of the note of `fit_viscous_line` for a point of the window with a confidence below
-`CONFIDENCE_NOTE`. Its subject: the section (`name`) and the cell. No number."""
+`CONFIDENCE_NOTE`. Its subject: the name and the section of the table (as in the subject of
+`DRAG_TABLE_LOW_CONFIDENCE_KIND`, with no part), then the cell. No number."""
 
 
-def fit_viscous_line(branch: LiftBranch, confidence: NDArray[np.float64], name: str) -> ViscousLine:
+def fit_viscous_line(branch: LiftBranch, confidence: NDArray[np.float64], name: str, *,
+                     section: tuple[str, str]) -> ViscousLine:
     """The viscous line of each Reynolds node of `branch`.
 
     Rule (`walree1999` eq. 2.86): for one Reynolds node, least squares of
@@ -141,9 +143,10 @@ def fit_viscous_line(branch: LiftBranch, confidence: NDArray[np.float64], name: 
 
     `confidence (n_flap, n_re, n_alpha)` is the confidence of the same setting. A point of the
     window below `CONFIDENCE_NOTE` gives a note (`LIFT_FIT_LOW_CONFIDENCE_KIND`) that names
-    `name`, the Reynolds node, the incidence, the flap angle and the confidence. Its subject is
-    `name` and the cell (the Reynolds node, the incidence and the flap angle in the format of the
-    text). Raise `InvalidDefinition` when `a_v <= 0`, when
+    `name`, the Reynolds node, the incidence, the flap angle and the confidence. `section` is the
+    name and the section of the table (`SectionTable.name`, `SectionTable.section`). The subject
+    of the note is `section` and the cell (the Reynolds node, the incidence and the flap angle
+    in the format of the text). Raise `InvalidDefinition` when `a_v <= 0`, when
     `tau_v <= 0` (more than one flap node), when the window holds too few points or a point
     that is not finite. No value is clamped or replaced.
     """
@@ -199,7 +202,7 @@ def fit_viscous_line(branch: LiftBranch, confidence: NDArray[np.float64], name: 
                 f"lift fit: {name}: Reynolds node {cell[0]}, incidence {cell[1]} deg, flap "
                 f"{cell[2]} deg: the confidence is {conf[k]:.3g}, below {CONFIDENCE_NOTE:g}; "
                 "the viscous line there is not reliable",
-                subject=(name, *cell),
+                subject=(*section, *cell),
             ))
         coefficient = np.linalg.lstsq(design, cl, rcond=None)[0]
         slope, offset = float(coefficient[0]), float(coefficient[-1])
@@ -472,7 +475,8 @@ def strip_lift(
     for index in used:
         table, branch = found[index], branches[index]
         fit = fit_viscous_line(
-            branch, table.confidence[setting], f"section {table.name!r} ({table.section})"
+            branch, table.confidence[setting], f"section {table.name!r} ({table.section})",
+            section=(table.name, table.section),
         )
         a_v[index, : branch.n_re] = fit.a_v
         alpha_0v[index, : branch.n_re] = fit.alpha_0v

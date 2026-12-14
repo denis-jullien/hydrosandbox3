@@ -190,6 +190,7 @@ def test_a_captive_case_with_a_rotation_rate_reports_the_straight_wake():
     sim, _ = _reference_sim()
     out = sim.captive({hs.flight.surge: 6.0, hs.flight.yaw_rate: 0.1})
     assert out.health == ("captive: rotation rate with a straight wake",)
+    assert [line.kind for line in out.health_lines] == [simulator.ROTATION_WITH_STRAIGHT_WAKE_KIND]
 
 
 def test_part_loads_add_up_to_the_total_and_strips_to_the_part():
