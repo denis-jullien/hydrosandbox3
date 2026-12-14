@@ -1,0 +1,330 @@
+"""The health of a result as data (design 19.46): the record of a health line, the groups of a
+condition and the one text function.
+
+The words (`GLOSSARY.md`, section "The health of a result"):
+
+- A **health line** (`HealthLine`) is one statement about the validity of a result: a limit of
+  the model that the result is outside of, a value that was replaced or limited, or a fault.
+- A **kind** (`Kind`) is what a health line says, without its values: each kind has one name
+  and one form of words. The code that finds a condition makes the line with `Kind.line`. A
+  test, a script or a node compares the kind, not the words.
+- The **subject** is what a health line is about: the part, the strips, the section or the
+  command, as a tuple of text in the order of the text. Some kinds have no subject.
+- A **condition** is a kind with its subject (in this module: the kind, the subject, the origin
+  and the start-state flag). Two lines with the same condition say the same thing about the
+  same subject, with values that can differ from step to step.
+- The **origin** tells when a health line is made. A build note (`"build"`) is made one time
+  when the simulator is built and is true for each result. A run line (`"run"`) is made one time
+  for a case, a march, a trim or a linear model. A step line (`"step"`) is made at one step, and
+  only a step line has a step (from 0, the count of steps that the flow state had made before
+  the step).
+- A **fault** is a kind (`Kind.fault`) that says that a step or a solve gave no valid result:
+  the step was not made, or its loads are not a number. A fault is a property of the kind, not
+  an origin.
+
+The **number** of a line is the size of its condition, and larger is worse: a count, or the
+distance of a value past the limit that it broke. The number is not part of `==` (ruling H1).
+
+`grouped` gives one `Group` for each condition, with the worst line (the largest number, or the
+first line when no line has a number). `texts` gives the text of each group with the step words
+of the table "The text of a group" (design 19.46, D3). No function of this module reads a text
+to find a number or a step. This module imports the standard library only (layer 0).
+"""
+
+import math
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field, replace
+from typing import Literal, cast
+
+__all__ = [
+    "START_STATE_WORDS",
+    "Group",
+    "HealthLine",
+    "Kind",
+    "Origin",
+    "at_step",
+    "build_notes",
+    "grouped",
+    "of_start_state",
+    "texts",
+]
+
+type Origin = Literal["build", "run", "step"]
+"""When a line is made: `"build"` a build note, `"run"` a run line, `"step"` a step line."""
+
+_ORIGINS: tuple[Origin, ...] = ("build", "run", "step")
+
+START_STATE_WORDS = "start state (the steady solve of step 1, plan ruling P7): "
+"""The words before the text of a line of the start-state solve of a march (the words of
+today, design 19.46, D3)."""
+
+
+@dataclass(frozen=True)
+class Kind:
+    """What a health line says, without its values. Two kinds are equal when their name and
+    their fault flag are equal, so a kind read from a file is equal to the kind of the code."""
+
+    name: str
+    """The name that a test, a script or a node compares (for example `"wake_on_plane"`)."""
+    fault: bool = False
+    """True: a line of this kind says that the step or the solve gave no valid result."""
+
+    def line(self, text: str, *, subject: tuple[str, ...] = (),
+             number: float | None = None) -> HealthLine:
+        """A run line of this kind (origin `"run"`, no step). The march or the flight step makes
+        it a step line with `at_step`, the build makes it a build note with `build_notes`."""
+        return HealthLine(self, text, subject, number)
+
+
+@dataclass(frozen=True)
+class HealthLine:
+    """One health line: its kind, its words, its subject, at most one number, its origin, its
+    step and the start-state flag. A line has a step only when its origin is `"step"`."""
+
+    kind: Kind
+    text: str
+    """The words, with no step words."""
+    subject: tuple[str, ...] = ()
+    """What the line is about (the part, the strips, the section, the command), as text."""
+    number: float | None = field(default=None, compare=False)
+    """The size of the condition: larger is worse. None: the line has no number. Not part of
+    `==` (ruling H1)."""
+    origin: Origin = "run"
+    step: int | None = None
+    """The step (from 0) of a step line; None for a run line and a build note."""
+    start_state: bool = False
+    """True: the line comes from the start-state solve of a march."""
+
+    def __post_init__(self) -> None:
+        if type(self.subject) is not tuple or not all(isinstance(s, str) for s in self.subject):
+            raise TypeError(f"the subject of a health line is a tuple of str, not "
+                            f"{self.subject!r}")
+        if self.origin not in _ORIGINS:
+            raise ValueError(f"the origin of a health line is one of {_ORIGINS}, not "
+                             f"{self.origin!r}")
+        if (self.step is None) == (self.origin == "step"):
+            raise ValueError(f"a health line has a step only when its origin is 'step': give "
+                             f"a step with origin 'step', or no step (origin {self.origin!r}, "
+                             f"step {self.step!r})")
+        if self.step is not None and self.step < 0:
+            raise ValueError(f"the step of a health line counts from 0, not {self.step}")
+
+    def document(self) -> dict[str, object]:
+        """The line as plain JSON values: the name of the kind, `fault`, `text`, `subject` (a
+        list), `number` (a float or None; the JSON of Python keeps infinity as `Infinity`),
+        `origin` (its word), `step` and `start_state`."""
+        return {
+            "kind": self.kind.name,
+            "fault": self.kind.fault,
+            "text": self.text,
+            "subject": list(self.subject),
+            "number": None if self.number is None else float(self.number),
+            "origin": str(self.origin),
+            "step": self.step,
+            "start_state": self.start_state,
+        }
+
+    @classmethod
+    def from_document(cls, record: Mapping[str, object]) -> HealthLine:
+        """The line of a document of `document()`. A key that is not there or a value of the
+        wrong type raises `TypeError`; an origin that is not a word of `Origin` raises
+        `ValueError`."""
+        name = _typed(record, "kind", str)
+        fault = _typed(record, "fault", bool)
+        text = _typed(record, "text", str)
+        subject = _typed(record, "subject", list)
+        if not all(isinstance(item, str) for item in subject):
+            raise TypeError(f"the subject of a health line document is a list of str, not "
+                            f"{subject!r}")
+        number = record.get("number")
+        if number is not None and (isinstance(number, bool)
+                                   or not isinstance(number, int | float)):
+            raise TypeError(f"the number of a health line document is a number or None, not "
+                            f"{number!r}")
+        origin = _typed(record, "origin", str)
+        if origin not in _ORIGINS:
+            raise ValueError(f"the origin of a health line document is one of {_ORIGINS}, not "
+                             f"{origin!r}")
+        step = record.get("step")
+        if step is not None and (isinstance(step, bool) or not isinstance(step, int)):
+            raise TypeError(f"the step of a health line document is an int or None, not "
+                            f"{step!r}")
+        return cls(
+            Kind(name, fault),
+            text,
+            tuple(cast(list[str], subject)),
+            None if number is None else float(number),
+            cast(Origin, origin),
+            step,
+            _typed(record, "start_state", bool),
+        )
+
+
+def _typed[T](record: Mapping[str, object], key: str, kind: type[T]) -> T:
+    """The value of `key` in a document, of the type `kind`."""
+    if key not in record:
+        raise TypeError(f"a health line document has the key {key!r}; give it")
+    value = record[key]
+    if not isinstance(value, kind):
+        raise TypeError(f"the value of {key!r} of a health line document is a {kind.__name__}, "
+                        f"not {value!r}")
+    return value
+
+
+@dataclass(frozen=True)
+class Group:
+    """The lines of one condition: the worst line, the first and the last step, the number of
+    lines and if each line has the text of the worst line."""
+
+    line: HealthLine
+    """The worst line of the condition: the line with the largest number, or the first line
+    when no line has a number."""
+    first: int | None
+    """The first step of the lines; None when the lines have no step."""
+    last: int | None
+    """The last step of the lines; None when the lines have no step."""
+    count: int
+    """The number of lines of the condition."""
+    uniform: bool
+    """True: each line of the group has the text of `line` (ruling H2)."""
+
+    def document(self) -> dict[str, object]:
+        """The document of `line` with the keys `first`, `last` and `count`."""
+        return {**self.line.document(), "first": self.first, "last": self.last,
+                "count": self.count}
+
+
+def at_step(lines: Iterable[HealthLine], step: int) -> tuple[HealthLine, ...]:
+    """The lines as step lines of `step`. A run line gets the origin `"step"` and the step. A
+    step line of `step` stays as it is; a step line of another step raises `ValueError`. A build
+    note stays as it is (it is not a line of a step). The start-state flag stays."""
+    found: list[HealthLine] = []
+    for line in lines:
+        if line.origin == "build" or line.step == step:
+            found.append(line)
+        elif line.step is not None:
+            raise ValueError(f"a line of step {line.step} cannot be a line of step {step}: "
+                             f"give the lines of one step ({line.text!r})")
+        else:
+            found.append(replace(line, origin="step", step=step))
+    return tuple(found)
+
+
+def build_notes(lines: Iterable[HealthLine]) -> tuple[HealthLine, ...]:
+    """The lines as build notes. A run line gets the origin `"build"`; a build note stays as it
+    is. A step line raises `ValueError`: a line of a step is not a build note."""
+    found: list[HealthLine] = []
+    for line in lines:
+        if line.origin == "step":
+            raise ValueError(f"a line of step {line.step} cannot be a build note: give run "
+                             f"lines ({line.text!r})")
+        found.append(line if line.origin == "build" else replace(line, origin="build"))
+    return tuple(found)
+
+
+def of_start_state(lines: Iterable[HealthLine]) -> tuple[HealthLine, ...]:
+    """The lines as lines of the start-state solve of a march. A run line and a step line get
+    the flag; their origin and step stay. A build note raises `ValueError`: it is not a line of
+    a solve."""
+    found: list[HealthLine] = []
+    for line in lines:
+        if line.origin == "build":
+            raise ValueError(f"a build note cannot be a line of the start state: give run or "
+                             f"step lines ({line.text!r})")
+        found.append(line if line.start_state else replace(line, start_state=True))
+    return tuple(found)
+
+
+@dataclass(frozen=True)
+class _Found:
+    """A group and the distinct steps of its lines, in increasing order."""
+
+    group: Group
+    steps: tuple[int, ...]
+
+
+def _has_number(line: HealthLine) -> bool:
+    return line.number is not None and not math.isnan(line.number)
+
+
+def _class(group: Group) -> int:
+    """The place of the class of a group in the order of `grouped`: 0 a fault kind, 1 a run line
+    of the start state, 2 another run line, 3 a step line, 4 a build note."""
+    line = group.line
+    if line.kind.fault:
+        return 0
+    if line.origin == "run":
+        return 1 if line.start_state else 2
+    return 3 if line.origin == "step" else 4
+
+
+def _found(lines: Iterable[HealthLine]) -> tuple[_Found, ...]:
+    """The groups of `grouped` with the distinct steps of each group."""
+    conditions: dict[object, list[HealthLine]] = {}
+    for index, line in enumerate(lines):
+        key = (index,) if line.origin == "build" else (
+            line.kind, line.subject, line.origin, line.start_state)
+        conditions.setdefault(key, []).append(line)
+    found: list[_Found] = []
+    for members in conditions.values():
+        numbered = [line for line in members if _has_number(line)]
+        worst = members[0]
+        if numbered:
+            worst = numbered[0]
+            for line in numbered[1:]:
+                if cast(float, line.number) > cast(float, worst.number):
+                    worst = line
+        steps = tuple(sorted({line.step for line in members if line.step is not None}))
+        group = Group(worst, steps[0] if steps else None, steps[-1] if steps else None,
+                      len(members), all(line.text == worst.text for line in members))
+        found.append(_Found(group, steps))
+    found.sort(key=lambda item: (_class(item.group), (item.group.first or 0)
+                                 if _class(item.group) == 3 else 0))
+    return tuple(found)
+
+
+def grouped(lines: Iterable[HealthLine]) -> tuple[Group, ...]:
+    """One group for each condition (the kind, the subject, the origin and the start-state
+    flag). A build note is a group of its own. The order: the groups of a fault kind; the run
+    lines, those of the start state first; the step lines by their first step; the build notes.
+    In each class, the order of the first line of each group in `lines`."""
+    return tuple(item.group for item in _found(lines))
+
+
+def _steps_words(steps: tuple[int, ...]) -> str:
+    """The steps of a group: `"step 12"`, `"steps 12 to 40"` for consecutive steps, else
+    `"37 steps from 12 to 4000"`."""
+    first, last = steps[0], steps[-1]
+    if len(steps) == 1:
+        return f"step {first}"
+    if last - first + 1 == len(steps):
+        return f"steps {first} to {last}"
+    return f"{len(steps)} steps from {first} to {last}"
+
+
+def texts(lines: Iterable[HealthLine], *, steps: bool = True) -> tuple[str, ...]:
+    """The text of each group of `grouped`, in its order (design 19.46, D3). `T` is the text of
+    the worst line, with `START_STATE_WORDS` before it for a line of the start state.
+
+    - A group with no step (a run line, a build note, run lines that repeat): `T`.
+    - One distinct step: `"step 12: T"`.
+    - More steps, each line with the text `T`: `"steps 12 to 40: T"`.
+    - More steps, texts that differ, a line with a number: `"steps 12 to 40, worst at step 31:
+      T"`. With no number (a `nan` is no number): `"steps 12 to 40, values of step 12: T"`.
+    - Steps with gaps: `"37 steps from 12 to 4000"` in place of `"steps 12 to 40"`.
+
+    The step words come before the start-state words. `steps=False` (the lines of one flight
+    step): `T` of each group, with no step words."""
+    found: list[str] = []
+    for item in _found(lines):
+        group = item.group
+        text = (START_STATE_WORDS if group.line.start_state else "") + group.line.text
+        if not steps or not item.steps:
+            found.append(text)
+        elif len(item.steps) == 1 or group.uniform:
+            found.append(f"{_steps_words(item.steps)}: {text}")
+        elif _has_number(group.line):
+            found.append(f"{_steps_words(item.steps)}, worst at step {group.line.step}: {text}")
+        else:
+            found.append(f"{_steps_words(item.steps)}, values of step {group.line.step}: {text}")
+    return tuple(found)

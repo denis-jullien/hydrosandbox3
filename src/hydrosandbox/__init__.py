@@ -1,6 +1,6 @@
 """hydrosandbox: definition side of a real-time hydrofoil-craft simulator."""
 
-from hydrosandbox import cad, export, importers, reference, sea, store
+from hydrosandbox import cad, export, health, importers, reference, sea, store
 from hydrosandbox._version import __version__, code_id
 from hydrosandbox.axes import Axes, site_line
 from hydrosandbox.cad.solid_file import SolidFile
@@ -70,6 +70,7 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import FlightQuantities, flight
 from hydrosandbox.handles import Control, Handle, Quantity, Signal
+from hydrosandbox.health import HealthLine
 from hydrosandbox.importers.foil_file import FoilFile
 from hydrosandbox.mesh.gates import GateReport, GateResult
 from hydrosandbox.mesh.junctions import Junction
@@ -129,6 +130,7 @@ __all__ = [
     "GateReport",
     "GateResult",
     "Handle",
+    "HealthLine",
     "HeightRadar",
     "Hold",
     "HsError",
@@ -218,6 +220,7 @@ __all__ = [
     "export",
     "flight",
     "from_document",
+    "health",
     "identity",
     "importers",
     "load",

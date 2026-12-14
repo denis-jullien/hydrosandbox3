@@ -195,7 +195,7 @@ def test_a_build_with_the_reference_engine_does_not_import_warp(surface, pose):
 LAYERS = {
     # base: no import of a higher layer
     "_checks": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0, "flight": 0,
-    "handles": 0, "units": 0, "wrench": 0, "axes": 0, "placement": 0,
+    "handles": 0, "health": 0, "units": 0, "wrench": 0, "axes": 0, "placement": 0,
     "store": 0,                         # the kept results; Shape.sampled names its type
     "definition": 1,
     "sea": 1,                           # the sea on the host; imports layer 0 only
