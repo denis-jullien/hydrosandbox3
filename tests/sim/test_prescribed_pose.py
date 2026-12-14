@@ -16,6 +16,7 @@ import pytest
 from trim_craft import TrimSetup, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
+from hydrosandbox.health import START_STATE_WORDS
 from hydrosandbox.sim import body
 from hydrosandbox.sim.simulator import POSE_NO_EFFECT
 from hydrosandbox.solver.surface import Pose, pose_from
@@ -199,6 +200,27 @@ def test_prescribed_wave_seeds_gamma_from_the_steady_solve(monkeypatch: pytest.M
     assert np.allclose(state.gamma, steady.fields.gamma, rtol=0.0, atol=1e-12)
 
 
+def test_the_start_state_lines_keep_their_kind() -> None:
+    """Design 19.46, change 6: the lines of the steady solve of the start state of a `"wave"`
+    march are run lines of the march with the flag `start_state` and the kinds of the captive
+    solve (no line inside a line). Their texts start with `START_STATE_WORDS`. The coarse boat
+    at `SHALLOW_HEIGHT_M` gives `SHALLOW_PART` in that solve."""
+    from hydrosandbox.solver.reference.cut import PART_SHALLOW_KIND
+
+    boat = boat_craft(engine="reference", settings=coarse_boat_solve("wave"))
+    level = {hs.flight.surge: 6.0 * math.cos(PITCH), hs.flight.heave: 6.0 * math.sin(PITCH)}
+    pose = {hs.flight.height: SHALLOW_HEIGHT_M, hs.flight.pitch: PITCH}
+    found = boat.sim.prescribed(hs.Prescribed(level, duration_s=0.03, pose=pose))
+    steady = boat.sim.captive(hs.Captive(level, pose=pose))
+    seeded = [line for line in found.health_lines if line.start_state]
+    assert seeded and all(line.origin == "run" and line.step is None for line in seeded)
+    assert [line.kind for line in seeded] == [line.kind for line in steady.health_lines]
+    assert [line.text for line in seeded] == [line.text for line in steady.health_lines]
+    assert PART_SHALLOW_KIND in {line.kind for line in seeded}
+    starts = [text for text in found.health if text.startswith(START_STATE_WORDS)]
+    assert starts == [START_STATE_WORDS + line.text for line in seeded]
+
+
 # 3. The Warp engine (plan task 4 carry: the twin at the engine seam with a pose that moves)
 
 
@@ -235,9 +257,9 @@ def test_warp_prescribed_wave_seeds_gamma_and_is_in_the_run_band(
         monkeypatch: pytest.MonkeyPatch) -> None:
     """Plan ruling P7 on the Warp engine (stage 5 plan task 11): a Prescribed march with
     `"wave"` starts from a new device state with the circulation of the steady solve of the
-    device at the start pose, the lines of that solve come first (`engines.SEED_LINE`), and the
-    march is the twin of the reference march (`RUN_BAND`, the same lines)."""
-    from hydrosandbox.sim.engines import SEED_LINE
+    device at the start pose, the lines of that solve are the lines of the start state (the flag
+    `start_state`), and the march is the twin of the reference march (`RUN_BAND`, the same
+    lines)."""
     from hydrosandbox.solver.device.compare import RUN_BAND
     from hydrosandbox.solver.device.step import DeviceEngine
 
@@ -262,8 +284,9 @@ def test_warp_prescribed_wave_seeds_gamma_and_is_in_the_run_band(
     assert gamma is not None
     assert np.array_equal(gamma, np.asarray(steady.fields.gamma, dtype=np.float32))
     assert steady.health
-    assert found.health[:len(steady.health)] == tuple(
-        SEED_LINE.format(line=line) for line in steady.health)
+    seeded = [line for line in found.health_lines if line.start_state]
+    assert [(line.kind, line.text) for line in seeded] == [
+        (line.kind, line.text) for line in steady.health_lines]
     assert found.health == want.health
     total, expected = np.asarray(found.total_wrench_body), np.asarray(want.total_wrench_body)
     assert total.shape == expected.shape == (5, 6)
@@ -280,7 +303,7 @@ def test_a_wave_march_from_zero_speed_starts_from_rest_with_one_line(
     whose first step has no onset speed has no steady solve of step 1 (its straight wake has no
     direction). It starts from rest, as with `"image"`, with the line `SEED_SKIPPED` one time
     and the lines of no forward motion, on the two engines."""
-    from hydrosandbox.sim.engines import SEED_SKIPPED
+    from hydrosandbox.sim.engines import SEED_SKIPPED, START_STATE_SKIPPED_KIND
     from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION
 
     boat = boat_craft(engine=engine, settings=coarse_boat_solve("wave"))
@@ -288,6 +311,8 @@ def test_a_wave_march_from_zero_speed_starts_from_rest_with_one_line(
     result = boat.sim.prescribed(hs.Prescribed({hs.flight.pitch_rate: 0.1}, duration_s=0.06,
                                                pose=pose))
     assert np.all(np.isfinite(result.total_wrench_body))
-    assert result.health[0] == SEED_SKIPPED
+    skipped = [line for line in result.health_lines if line.kind == START_STATE_SKIPPED_KIND]
+    assert [(line.text, line.origin, line.start_state) for line in skipped] == [
+        (SEED_SKIPPED, "run", False)]
     assert result.health.count(SEED_SKIPPED) == 1
     assert f"steps 0 to 4: {NO_FORWARD_MOTION}" in result.health

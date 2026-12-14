@@ -263,6 +263,25 @@ def test_a_march_fault_gives_the_steps_before_it_and_the_fault_line(monkeypatch)
     assert "step 3: fault" in out.health[-1]
 
 
+def test_a_fault_at_step_0_of_a_march(monkeypatch):
+    """Design 19.46, review focus 4: a fault at the first step of a march gives a result with no
+    step, and the fault line has the step 0 (the row of a march from rest, ruling H3)."""
+    sim, _ = _reference_sim()
+    real = engines.march
+
+    def with_a_nan(layout, inputs, settings, **kwargs):
+        nu = np.array(inputs.nu)
+        nu[0, 0] = np.nan
+        return real(layout, type(inputs)(nu, inputs.angles, inputs.gust), settings, **kwargs)
+
+    monkeypatch.setattr(engines, "march", with_a_nan)
+    result = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.02))
+    assert result.time_s is not None and len(result.time_s) == 0
+    assert result.health[0] == "step 0: fault, not a number in nu"
+    (fault,) = [line for line in result.health_lines if line.kind.fault]
+    assert (fault.origin, fault.step) == ("step", 0)
+
+
 def test_build_refuses_a_mesh_of_another_shape_and_accepts_an_unchecked_mesh():
     # Task 7 (design 6.6): the build compares the shape id of the mesh with the shape id of the
     # craft. A section of another chord is another shape: the error names the shape layer.

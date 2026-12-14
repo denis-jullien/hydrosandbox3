@@ -95,3 +95,43 @@ def test_laws_refuse_wrong_values():
         hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.0)
     with pytest.raises(hs.InvalidDefinition, match="wavelength_m"):
         hs.SineGust(amplitude_ms=(0.0, 0.0, 0.1), wavelength_m=-1.0)
+
+
+def test_the_document_of_a_result_has_the_groups():
+    """Design 19.46, D6: the document of a result has the texts (`health`) and the document of
+    each group of its health lines (`health_lines`: the worst line with `first`, `last` and
+    `count`), in the order of the texts. A march of the lone wing of the tests with test lines:
+    a step condition at the steps 1 and 2 (the worst at step 2), a run line, a build note."""
+    import dataclasses
+    import json
+
+    from helpers import lone_wing
+
+    from hydrosandbox.health import Kind, at_step, build_notes
+
+    craft, mesh = lone_wing(8)
+    sim = hs.build(craft, mesh, dataclasses.replace(mesh.solve, engine="reference"))
+    out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, duration_s=0.015))
+    assert out.time_s is not None and len(out.time_s) == 4
+    step = Kind("a_test_step")
+    run = Kind("a_test_run").line("a test of a run", subject=("wing",))
+    (note,) = build_notes((Kind("a_test_note").line("a test of a build"),))
+    lines = (*at_step((step.line("a test of a step, 0.1", subject=("wing", "2"), number=0.1),), 1),
+             *at_step((step.line("a test of a step, 0.3", subject=("wing", "2"), number=0.3),), 2))
+    result = dataclasses.replace(out, health_lines=(note, *lines, run))
+    document = json.loads(json.dumps(result.document(), allow_nan=False))
+    assert document["health"] == list(result.health) == [
+        "a test of a run", "steps 1 to 2, worst at step 2: a test of a step, 0.3",
+        "a test of a build"]
+    common = {"fault": False, "start_state": False}
+    assert document["health_lines"] == [
+        {**common, "kind": "a_test_run", "text": "a test of a run", "subject": ["wing"],
+         "number": None, "origin": "run", "step": None, "first": None, "last": None,
+         "count": 1},
+        {**common, "kind": "a_test_step", "text": "a test of a step, 0.3",
+         "subject": ["wing", "2"], "number": 0.3, "origin": "step", "step": 2, "first": 1,
+         "last": 2, "count": 2},
+        {**common, "kind": "a_test_note", "text": "a test of a build", "subject": [],
+         "number": None, "origin": "build", "step": None, "first": None, "last": None,
+         "count": 1},
+    ]

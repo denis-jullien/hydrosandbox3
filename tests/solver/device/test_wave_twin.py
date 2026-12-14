@@ -199,7 +199,8 @@ def test_i4_wave_twin(gpu, case):
             print(f"drag: force {drag[0]:.2e}, moment {drag[1]:.2e}")
             assert drag[0] <= RUN_BAND, drag
             assert drag[1] <= RUN_BAND, drag
-        assert texts(without_device_lines(device.health_lines), steps=False) == reference.health
+        assert texts(without_device_lines(device.health_lines), steps=False) == texts(
+            reference.health_lines, steps=False)
     else:
         reference, device = _reference_march(case), _device_march(case)
         assert len(device.time_s) == MARCHES[case][0]
@@ -328,12 +329,14 @@ def test_the_lines_of_the_wave_part_are_those_of_the_reference(gpu):
     nu = _nu(2.0 / math.sqrt(2.0), 2.0 / math.sqrt(2.0))
     reference = _reference(min_speed_ms=low).captive(nu, {}, pose=_shallow_pose())
     device = _engine(low).captive(nu, {}, pose=_shallow_pose())
-    wave_lines = [line for line in reference.health if line.startswith(waves.WAVE_PREFIX)]
+    wave_lines = [line.text for line in reference.health_lines
+                  if line.text.startswith(waves.WAVE_PREFIX)]
     print(f"reference {wave_lines}; device {list(device.health_lines)}")
     assert any(line.startswith(waves.WAVE_LOW_SPEED.split("{")[0]) for line in wave_lines)
     assert any("depth floor" in line for line in wave_lines)
     assert any("outside the range" in line for line in wave_lines)
-    assert texts(without_device_lines(device.health_lines), steps=False) == reference.health
+    assert texts(without_device_lines(device.health_lines), steps=False) == texts(
+        reference.health_lines, steps=False)
     assert np.all(np.isfinite(device.part_wrench))
 
 

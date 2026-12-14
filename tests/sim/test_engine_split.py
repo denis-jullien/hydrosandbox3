@@ -19,6 +19,7 @@ from trim_craft import Solved, TrimSetup
 import hydrosandbox as hs
 import hydrosandbox.sim.advance as advance_module
 import hydrosandbox.solver.device.step as step_module
+from hydrosandbox.health import Kind
 from hydrosandbox.sim.engines import EngineStep
 from hydrosandbox.sim.water import Calm, Water
 
@@ -57,7 +58,7 @@ def _bytes(step: EngineStep) -> tuple[Any, ...]:
         return None if values is None else np.ascontiguousarray(values, np.float64).tobytes()
 
     return (raw(step.part_wrench), raw(step.strip_force_n), raw(step.strip_moment_nm),
-            raw(step.strip_drag_moment_nm), raw(step.flap_moment_nm), step.health)
+            raw(step.strip_drag_moment_nm), raw(step.flap_moment_nm), step.health_lines)
 
 
 @pytest.mark.parametrize("name", ENGINES)
@@ -126,7 +127,8 @@ def test_a_step_that_is_not_finite_makes_no_launch_and_the_next_step_works(
     assert calls == []
     bad = engine.finish(pending)
     assert bad.part_wrench is None and bad.strip_force_n is None
-    assert bad.health[-1] == "fault, not a number in nu"
+    assert [line.text for line in bad.health_lines if line.kind.fault] == [
+        "fault, not a number in nu"]
     after = engine.finish(engine.start(state, _nu(), angles, Calm(None)))
     if name == "warp":
         assert calls == ["write", "launch"]
@@ -157,7 +159,8 @@ def test_an_angle_that_is_not_finite_makes_no_launch_and_the_next_step_works(
     bad = engine.finish(engine.start(state, _nu(), {rake: np.nan}, Calm(None)))
     assert calls == []
     assert bad.part_wrench is None and bad.strip_force_n is None
-    assert bad.health[-1] == "fault, not a number in angles"
+    assert [line.text for line in bad.health_lines if line.kind.fault] == [
+        "fault, not a number in angles"]
     angles = {rake: ANGLE_RAD}
     after = engine.finish(engine.start(state, _nu(), angles, Calm(None)))
     if name == "warp":
@@ -253,7 +256,8 @@ class _FaultedFlow:
 
     def finish(self, pending: Any) -> EngineStep:
         self._events.append("finish")
-        return EngineStep(None, None, ("fault, a test",), None)
+        return EngineStep(None, None, (Kind("a_test_fault", fault=True).line("fault, a test"),),
+                          None)
 
 
 @pytest.mark.gpu

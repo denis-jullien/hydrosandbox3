@@ -283,13 +283,15 @@ def test_the_seed_of_a_wave_march_keeps_its_lines(wing_sims):
     # Task 6 minor: the steady solve that seeds a march with "wave" (plan ruling P7) keeps its
     # health lines (a fault there is not silent). The wing 2 cm deep is shallower than 0.25 of
     # its chord: the steady solve gives the line of the cut `SHALLOW_PART`.
-    from hydrosandbox.sim.engines import SEED_LINE
+    from hydrosandbox.health import START_STATE_WORDS
     from hydrosandbox.solver.reference.cut import SHALLOW_PART
 
     pose = {hs.flight.height: _height(0.02), hs.flight.pitch: PITCH}
     result = wing_sims["wave"].prescribed(hs.Prescribed(_level(), duration_s=0.01, pose=pose))
     shallow = SHALLOW_PART.format(names="wing")
-    assert result.health[0] == SEED_LINE.format(line=shallow)
+    seeded = [line for line in result.health_lines if line.start_state]
+    assert [line.text for line in seeded] == [shallow]
+    assert result.health[0] == START_STATE_WORDS + shallow
     assert "steps 0 to 2: " + shallow in result.health  # one line for the run (item 8)
 
 

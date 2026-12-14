@@ -89,7 +89,7 @@ def _wrench(problem: TrimProblem, state: object, nu: np.ndarray, angles: dict) -
     sums = []
     for _ in range(MARCH_STEPS):
         out = engine.step(state, nu, wired, Calm(None))
-        assert out.part_wrench is not None, out.health
+        assert out.part_wrench is not None, out.health_lines
         sums.append(np.asarray(out.part_wrench).sum(axis=0))
     return np.mean(sums[-MEAN_STEPS:], axis=0)
 

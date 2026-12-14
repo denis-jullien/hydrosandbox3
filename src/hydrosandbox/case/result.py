@@ -19,6 +19,7 @@ from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Propeller, Strut
 from hydrosandbox.definition.shape import Element
 from hydrosandbox.errors import InvalidGeometry, MissingKeys, UnknownKeys, nearest
+from hydrosandbox.health import HealthLine, grouped, texts
 from hydrosandbox.wrench import ORIGIN, Wrench
 
 if TYPE_CHECKING:
@@ -459,7 +460,9 @@ class Result:
       the key.
     - `_viscous`: true when the solve had section tables (design 19.36); the document
       has the keys of the section drag and of the pods only then.
-    - `health`: one line for each event of the run.
+    - `health_lines`: the health lines of the run (`hydrosandbox.health`), not grouped: the run
+      lines and the build notes, and for a case in time the step lines of each step (the step
+      from 0, the row of `time_s`). `health` is their text (a property).
     - `step_time_s`: the mean wall time of one flow step (on the GPU engine with a device
       synchronisation after each step). A result read back from a store has the value of the
       run that made it.
@@ -491,7 +494,7 @@ class Result:
     time_s: NDArray[np.float64] | None
     total_wrench_body: NDArray[np.float64]
     _part_loads: Mapping[str, PartLoads] = field(repr=False)
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     step_time_s: float
     made_by: Mapping[str, str]
     fields: Fields
@@ -510,7 +513,7 @@ class Result:
         )
         object.__setattr__(self, "_part_loads", MappingProxyType(dict(self._part_loads)))
         object.__setattr__(self, "_pod_loads", MappingProxyType(dict(self._pod_loads)))
-        object.__setattr__(self, "health", tuple(self.health))
+        object.__setattr__(self, "health_lines", tuple(self.health_lines))
         object.__setattr__(self, "made_by", MappingProxyType(dict(self.made_by)))
         if self._cg_m is not None:
             object.__setattr__(self, "_cg_m", _read_only(self._cg_m, np.float64))
@@ -529,6 +532,13 @@ class Result:
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         _restore(self, state)
+
+    @property
+    def health(self) -> tuple[str, ...]:
+        """The text of each condition of `health_lines` (`health.texts`): with the step words for
+        a case in time, with no step words for a settled case. The order: the faults, the run
+        lines, the step lines by their first step, the build notes."""
+        return texts(self.health_lines, steps=self.time_s is not None)
 
     @property
     def loads(self) -> LoadsView:
@@ -592,7 +602,9 @@ class Result:
     def document(self) -> dict[str, Any]:
         """The result as plain data: `type`, `made_by`, `time_s` (a list or None),
         `total_wrench_body`, `parts` (one record for each part: `name`, `wrench_body`,
-        `strip_force_n`), `health` and `step_time_s`. The fields are not in the document. With
+        `strip_force_n`), `health` (the texts), `health_lines` (the document of each group of
+        `health.grouped`: the document of its worst line with `first`, `last` and `count`; design
+        19.46, D6) and `step_time_s`. The fields are not in the document. With
         section tables each part also has `viscous_wrench_body` and `strip_drag_n`, and the
         document has `pods` (one record for each pod: `name`, `wrench_body`); with none, the
         document has the keys of a result with no section tables.
@@ -625,6 +637,7 @@ class Result:
                 for name, loads in self._pod_loads.items()
             ]
         document["health"] = list(self.health)
+        document["health_lines"] = [group.document() for group in grouped(self.health_lines)]
         document["step_time_s"] = self.step_time_s
         return document
 
@@ -643,7 +656,8 @@ def result_arrays(result: Result) -> tuple[dict[str, NDArray[Any]], dict[str, An
       and each array of strip moments one time (`strips/<j>`): the parts share one array of a
       run, and the read gives them one array again.
     - The record holds texts, ints and flags only: the names of the parts, of the pods and of
-      the elements, the index of the strip moments of each part, the health texts, `made_by`
+      the elements, the index of the strip moments of each part, the health lines (the key
+      `health_lines`: `HealthLine.document()` of each line, not grouped), `made_by`
       (a list of pairs: a JSON object does not keep its order in a store), `viscous`, and a
       flag for each value that can be None. No field of the record changes from
       run to run. `step_time_s` (a wall time) is in the arrays.
@@ -703,7 +717,7 @@ def result_arrays(result: Result) -> tuple[dict[str, NDArray[Any]], dict[str, An
         "settled": result.time_s is None,
         "cg": has_cg,
         "viscous": bool(result._viscous),
-        "health": list(result.health),
+        "health_lines": [line.document() for line in result.health_lines],
         "made_by": [[name, value] for name, value in result.made_by.items()],
     }
     if result.sea is not None:
@@ -720,7 +734,10 @@ def result_from(arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
     `craft` is the craft of the result (`loads.of` takes the object of the craft file too,
     `Craft.own`). The parts of a run share one array of strip moments again. `step_time_s` is
     the wall time of the run that made the result. `cg_m` is the kept value. A record with no
-    `sea` key (a result with no sea, or a result kept before the sea) gives `sea=None`."""
+    `sea` key (a result with no sea, or a result kept before the sea) gives `sea=None`. The
+    health lines are read with `HealthLine.from_document`: a record with no `health_lines` key
+    (a record of before the records) raises `KeyError`, so the store takes it as not kept
+    (`sim.kept`)."""
     lifting = {part.name: part for part in craft.lifting_parts()}
     pods_of = {part.name: part for part in craft.parts if isinstance(part, Pod)}
     pool: dict[int, NDArray[np.float64]] = {}
@@ -753,7 +770,7 @@ def result_from(arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
         time_s=None if record["settled"] else arrays["time_s"],
         total_wrench_body=arrays["total_wrench_body"],
         _part_loads=parts,
-        health=tuple(str(line) for line in record["health"]),
+        health_lines=tuple(HealthLine.from_document(line) for line in record["health_lines"]),
         step_time_s=float(arrays["step_time_s"]),
         made_by={str(name): str(value) for name, value in record["made_by"]},
         fields=Fields(

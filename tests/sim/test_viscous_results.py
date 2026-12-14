@@ -2,7 +2,6 @@
 lines"): the loads by part, the pods, the document and the health lines."""
 
 import dataclasses
-import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -11,8 +10,15 @@ import pytest
 from built_crafts import typed_project, typed_tables
 
 import hydrosandbox as hs
+from hydrosandbox.health import Group, Kind, at_step, grouped, texts
 from hydrosandbox.sim.appendages import appendage_loads, appendages
-from hydrosandbox.sim.validity import DragCheck, DragEvent
+from hydrosandbox.sim.validity import (
+    SECTION_FLAP_KIND,
+    SECTION_REYNOLDS_KIND,
+    SECTION_STALL_KIND,
+    DragCheck,
+    DragEvent,
+)
 from hydrosandbox.solver.drag_tables import StripDrag, read_strip_drag, strip_tables
 from hydrosandbox.solver.layout import layout
 
@@ -20,6 +26,11 @@ ROOT = Path(__file__).parents[2]
 TABLES = ROOT / "tests" / "data" / "tables"
 RHO, NU = 1025.0, 1.189e-6
 PITCH_RAD, RAKE_RAD = np.deg2rad(1.0756), np.deg2rad(-0.6540)  # the trim of the boat at 6 m/s
+
+
+def _groups(result: hs.Result, kind: Kind) -> list[Group]:
+    """The groups of the health lines of `result` of the kind `kind`."""
+    return [group for group in grouped(result.health_lines) if group.line.kind == kind]
 
 
 def _viscous(folder: str, transition: Literal["tripped", "free"] = "tripped") -> dict[str, Any]:
@@ -186,22 +197,22 @@ def test_the_stall_line():
     angle = np.deg2rad(STALL_DEG)
     result = sim.captive(hs.Captive({hs.flight.surge: 6.0 * np.cos(angle),
                                      hs.flight.heave: 6.0 * np.sin(angle)}))
-    lines = [line for line in result.health if "no stall" in line]
-    assert len(lines) == 1 and "front_foil" in lines[0], result.health
+    stall = _groups(result, SECTION_STALL_KIND)
+    assert len(stall) == 1 and stall[0].line.subject[0] == "front_foil", result.health
+    assert "no stall" in stall[0].line.text
     for part in vessel.lifting_parts():
         assert np.isfinite(result.loads.of(part).viscous_wrench_body).all()
     assert np.isfinite(result.total_wrench_body).all()
     # At the trim point there is no such line.
     calm = sim.captive(_trim_case(vessel))
-    assert not [line for line in calm.health if "no stall" in line]
+    assert not _groups(calm, SECTION_STALL_KIND)
 
 
 def test_a_speed_outside_the_tables_gives_a_line():
     _, _, _, sim = boat()
     fast = sim.captive({hs.flight.surge: 20.0})
-    lines = [line for line in fast.health if "Reynolds" in line]
-    assert lines, fast.health
-    assert not [line for line in sim.captive({hs.flight.surge: 6.0}).health if "Reynolds" in line]
+    assert _groups(fast, SECTION_REYNOLDS_KIND), fast.health
+    assert not _groups(sim.captive({hs.flight.surge: 6.0}), SECTION_REYNOLDS_KIND)
 
 
 def test_a_flap_outside_the_tables_gives_a_line():
@@ -209,14 +220,18 @@ def test_a_flap_outside_the_tables_gives_a_line():
     _, _, _, sim = boat()
     lay = sim.layout
     run = sim.captive({hs.flight.surge: 6.0})
-    assert not [line for line in run.health if "flap" in line and "outside" in line]
+    assert not _groups(run, SECTION_FLAP_KIND)
     check = DragCheck(lay, sim._strip_tables, lift=sim.solve.lift)
     n = len(lay.strip_part)
     drag = StripDrag(np.zeros((n, 3)), np.zeros((len(lay.part_names), 6)), np.zeros(n),
                      np.full(n, 6.0))
     lines = check.captive_lines(drag, np.full(len(lay.flap_signals), 0.5))
-    assert len(lines) == 1 and "front_foil" in lines[0] and "28.6 deg" in lines[0], lines
-    assert "limit 20.1 deg" in lines[0]
+    assert len(lines) == 1, lines
+    (line,) = lines
+    assert line.kind == SECTION_FLAP_KIND and line.subject[0] == "front_foil"
+    assert "28.6 deg" in line.text and "limit 20.1 deg" in line.text
+    # The number: the distance past the limit, in rad (the limit in the text has 3 digits).
+    assert line.number == pytest.approx(0.5 - np.deg2rad(20.1), abs=1e-3)
 
 
 def test_a_march_gives_one_line_for_a_run_of_steps():
@@ -225,11 +240,17 @@ def test_a_march_gives_one_line_for_a_run_of_steps():
     a = DragEvent("stall", "front_foil", (1, 2), 1.5, 1.2)
     worse = DragEvent("stall", "front_foil", (1, 2), 1.9, 1.2)
     other = DragEvent("reynolds", "rudder", (0,), 5.0, 5.2)
-    lines = check.march_lines([(), (a,), (worse,), (a, other), (), (a,)])
-    assert len(lines) == 3
-    assert lines[0].startswith("steps 1 to 3: front_foil, strips 1, 2: lift coefficient 1.9")
+    steps = [(), (a,), (worse,), (a, other), (), (a,)]
+    # The lines of each step with their step, as `Simulator.prescribed` gives them.
+    made = [line for step, events in enumerate(steps)
+            for line in at_step((check._line(event) for event in events), step)]
+    assert made[0].subject == ("front_foil", "1", "2") and made[0].number == pytest.approx(0.3)
+    lines = texts(made)
+    # One line for each condition (design 19.46, change 1): the worst value of its steps.
+    assert len(lines) == 2
+    assert lines[0].startswith(
+        "4 steps from 1 to 5, worst at step 2: front_foil, strips 1, 2: lift coefficient 1.9")
     assert lines[1].startswith("step 3: rudder, strip 0: Reynolds number")
-    assert lines[2].startswith("step 5: front_foil")
 
 
 def test_the_lines_name_the_lift_factors():
@@ -239,10 +260,10 @@ def test_the_lines_name_the_lift_factors():
     _, _, _, sim = boat()
     stall = DragEvent("stall", "front_foil", (1,), 1.5, 1.2)
     slow = DragEvent("reynolds", "rudder", (0,), 5.0, 5.2)
-    factors = DragCheck(sim.layout, sim._strip_tables, lift="factors").march_lines(
-        [(stall, slow)])
-    lattice = DragCheck(sim.layout, sim._strip_tables, lift="lattice").march_lines(
-        [(stall, slow)])
+    factors = [DragCheck(sim.layout, sim._strip_tables, lift="factors")._line(event).text
+               for event in (stall, slow)]
+    lattice = [DragCheck(sim.layout, sim._strip_tables, lift="lattice")._line(event).text
+               for event in (stall, slow)]
     assert factors[0].endswith("the drag takes its value at the limit; the lift factors have "
                                "no stall"), factors
     assert factors[1].endswith("the drag and the lift factors take their value at the limit")
@@ -366,7 +387,7 @@ def test_the_document_with_no_viscous_record_is_that_of_today():
     _vessel, _, _, sim = boat(viscous=False)
     doc = sim.captive({hs.flight.surge: 6.0}).document()
     assert set(doc) == {"type", "made_by", "time_s", "total_wrench_body", "parts", "health",
-                        "step_time_s"}
+                        "health_lines", "step_time_s"}
     for part in doc["parts"]:
         assert set(part) == {"name", "wrench_body", "strip_force_n"}
 
@@ -474,16 +495,14 @@ def test_a_march_has_a_section_drag_that_follows_the_motion(minipoc, minipoc_mar
 def test_a_march_past_the_table_limit_gives_one_line_for_the_run(minipoc, minipoc_march):
     """The lift range of the tables is passed in the late steps only: the line names the steps."""
     _, result = minipoc_march
-    lines = [line for line in result.health if "no stall" in line]
-    assert lines
-    runs = []
-    for line in lines:
-        found = re.match(r"steps (\d+) to (\d+): elevator_port, ", line)
-        if found:
-            runs.append((int(found.group(1)), int(found.group(2))))
-    assert len(runs) == 1, lines
+    groups = _groups(result, SECTION_STALL_KIND)
+    assert groups
+    runs = [(group.first, group.last) for group in groups
+            if group.line.subject[0] == "elevator_port" and group.count > 1]
+    assert len(runs) == 1, result.health
     first, last = runs[0]
+    assert first is not None and last is not None
     assert first >= int(HEAVE_STEP_S / 0.005) and last == len(result.time_s) - 1  # type: ignore[arg-type]
     assert last > first
     # No stall line before the heave step.
-    assert not [line for line in lines if re.match(r"steps? [0-3]\b", line)]
+    assert all(group.first is not None and group.first > 3 for group in groups)

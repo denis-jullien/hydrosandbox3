@@ -184,7 +184,7 @@ def test_the_simulator_gives_its_health_lines_on_the_gpu_engine(gpu):
     turn = {FL.surge: 6.0, FL.sway: 0.5, FL.yaw_rate: 0.1}
     assert _device_boat().captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE,)
     no_core = dataclasses.replace(mesh.solve, wake_core=0.0)
-    line = texts(simulator.junction_without_core(mesh, no_core), steps=False)  # frontier: task 4
+    line = tuple(note.text for note in simulator.junction_without_core(mesh, no_core))
     assert len(line) == 1
     plain = hs.build(vessel, mesh, no_core)
     assert plain.captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE, *line)
@@ -281,8 +281,7 @@ def test_an_fp32_difference_above_the_band_gives_a_last_health_line(gpu, monkeyp
     assert note.kind == simulator.FP32_DIFFERS_KIND and note.origin == "build"
     assert note.text == fp32 and note.subject == ()
     assert note.number == pytest.approx(3e-4 - KERNEL_BAND, rel=1e-12)
-    junction = texts(simulator.junction_without_core(mesh, no_core),  # frontier: task 4
-                     steps=False)
+    junction = tuple(note.text for note in simulator.junction_without_core(mesh, no_core))
     turn = {FL.surge: 6.0, FL.yaw_rate: 0.1}
     assert sim.captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE, *junction, fp32)
     run = sim.prescribed(hs.Prescribed({FL.surge: 6.0}, duration_s=0.01))
@@ -476,6 +475,25 @@ def test_a_march_past_90_degrees_has_the_flow_line_on_the_two_engines(gpu):
         assert normal.health == (), engine
 
 
+def test_a_march_and_its_host_lines_count_from_the_same_step():
+    """Design 19.46, ruling H3: the step of a line of the engine (a step of the march) and the
+    step of a host line (the row of the result) count from the same step 0. The reference boat
+    goes back from step 3 (surge -1 m/s): the engine gives `NO_FORWARD_MOTION` and the simulator
+    gives the flow line of `sim.validity` from that step, so the two groups start at step 3."""
+    from hydrosandbox.health import grouped
+    from hydrosandbox.sim.validity import FLOW_FROM_TRAILING_EDGE_KIND
+    from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION_KIND
+
+    dt = _boat()[2].dt_s
+    case = hs.Prescribed({FL.surge: hs.Step(6.0, -1.0, at_s=2.5 * dt)}, duration_s=5 * dt)
+    result = _reference_boat().prescribed(case)
+    assert result.time_s is not None and len(result.time_s) == 6
+    groups = {group.line.kind: group for group in grouped(result.health_lines)}
+    engine, host = groups[NO_FORWARD_MOTION_KIND], groups[FLOW_FROM_TRAILING_EDGE_KIND]
+    assert (engine.first, engine.last, engine.count) == (3, 5, 3)
+    assert (host.first, host.last, host.count) == (3, 5, 3)
+
+
 @pytest.mark.gpu
 def test_a_march_that_stops_on_a_fault_has_the_flow_line_for_the_steps_it_made(gpu):
     # Design 19.29 with design 19.28 ("Limits"): at 100.1 degrees at the aft parts (a leeway of
@@ -488,8 +506,14 @@ def test_a_march_that_stops_on_a_fault_has_the_flow_line_for_the_steps_it_made(g
     assert result.time_s is not None
     made = len(result.time_s)
     assert 5 < made < 60
-    assert any("fault" in line for line in result.health[:-1])
-    assert result.health[-1] == f"steps 0 to {made - 1}: {FLOW_LINE}"
+    from hydrosandbox.health import grouped
+    from hydrosandbox.sim.validity import FLOW_FROM_TRAILING_EDGE_KIND
+
+    assert any(line.kind.fault for line in result.health_lines)
+    (flow,) = [text for group, text in zip(grouped(result.health_lines), result.health,
+                                           strict=True)
+               if group.line.kind == FLOW_FROM_TRAILING_EDGE_KIND]
+    assert flow == f"steps 0 to {made - 1}: {FLOW_LINE}"
 
 
 @pytest.mark.gpu

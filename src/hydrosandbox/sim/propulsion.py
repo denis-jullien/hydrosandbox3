@@ -128,6 +128,18 @@ def _posed(
     return rotation @ item.hub_m + position, rotation @ item.axis
 
 
+PROPELLER_STOPPED_KIND = Kind("propeller_stopped")
+"""The kind of the line of a propeller at speed 0 (`propeller_loads`). Its subject: the
+propeller. No number."""
+PROPELLER_REVERSED_KIND = Kind("propeller_reversed")
+"""The kind of the line of a propeller at a negative speed (`propeller_loads`). Its subject: the
+propeller. Its number: the distance of the speed below 0, in rev/s."""
+PROPELLER_ADVANCE_RATIO_KIND = Kind("propeller_advance_ratio")
+"""The kind of the line of an advance ratio outside the range of the open-water record
+(`propeller_loads`). Its subject: the propeller. Its number: the distance of `J` past the end of
+the range."""
+
+
 def propeller_loads(
     items: tuple[PropellerItem, ...],
     frames: FrameTree,
@@ -138,9 +150,9 @@ def propeller_loads(
     poses: Mapping[Frame, tuple[_Array, _Array]] | None = None,
     *,
     sea: SeaStep | None = None,
-) -> tuple[tuple[PropellerLoad, ...], tuple[str, ...]]:
+) -> tuple[tuple[PropellerLoad, ...], tuple[HealthLine, ...]]:
     """The loads of the propellers `items` (`propeller_items`), in their order, and the health
-    lines.
+    lines (`PROPELLER_STOPPED_KIND`, `PROPELLER_REVERSED_KIND`, `PROPELLER_ADVANCE_RATIO_KIND`).
 
     `nu` (6,) is the body velocity, `angles` the joint angles, `speeds` the speed in rev/s
     of each propeller, by `propeller.speed`. A missing speed raises `KeyError`. `poses`: the
@@ -164,7 +176,7 @@ def propeller_loads(
     """
     nu = np.asarray(nu, dtype=np.float64)
     loads: list[PropellerLoad] = []
-    lines: list[str] = []
+    lines: list[HealthLine] = []
     water = posed = None
     if sea is not None and items:
         posed = [_posed(item, frames, angles, poses) for item in items]
@@ -175,17 +187,19 @@ def propeller_loads(
         assert record is not None  # `propeller_items` keeps only the propellers with a record
         n = float(speeds[prop.speed])
         if n == 0.0:
-            lines.append(
+            lines.append(PROPELLER_STOPPED_KIND.line(
                 f"propeller {prop.name}: the propeller is stopped, so there is no force; "
-                "the drag of a stopped propeller is not modelled"
-            )
+                "the drag of a stopped propeller is not modelled",
+                subject=(prop.name,),
+            ))
             loads.append(_stopped(prop.name, float("nan")))
             continue
         if n < 0.0:
-            lines.append(
+            lines.append(PROPELLER_REVERSED_KIND.line(
                 f"propeller {prop.name}: the speed {n:g} rev/s is negative; a reversed "
-                "propeller is outside the range, so there is no force"
-            )
+                "propeller is outside the range, so there is no force",
+                subject=(prop.name,), number=abs(n),
+            ))
             loads.append(_stopped(prop.name, 0.0))
             continue
         hub, axis = posed[index] if posed is not None else _posed(item, frames, angles, poses)
@@ -197,10 +211,11 @@ def propeller_loads(
         low, high = record.j_range
         j = min(max(j_raw, low), high)
         if j != j_raw:
-            lines.append(
+            lines.append(PROPELLER_ADVANCE_RATIO_KIND.line(
                 f"propeller {prop.name}: J {j_raw:.3g} is outside the range "
-                f"({low:g}, {high:g}) of its open-water record, so J {j:g} is used"
-            )
+                f"({low:g}, {high:g}) of its open-water record, so J {j:g} is used",
+                subject=(prop.name,), number=abs(j_raw - j),
+            ))
         thrust = density_kgm3 * n**2 * prop.diameter_m**4 * _cubic(record.kt, j)
         torque = density_kgm3 * n**2 * prop.diameter_m**5 * _cubic(record.kq, j)
         wrench = Wrench._at(thrust * axis, hub).as_array()

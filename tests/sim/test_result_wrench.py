@@ -2,6 +2,8 @@
 and `Result.wrench(part, about=...)`, on the reference engine."""
 
 import dataclasses
+import json
+import math
 import pickle
 from collections.abc import Mapping
 from functools import cache
@@ -12,8 +14,9 @@ from flight_craft import MASS_KG, mass_in_body, mass_on_joint
 
 import hydrosandbox as hs
 from hydrosandbox.case.laws import law_values
-from hydrosandbox.case.result import PartLoads
-from hydrosandbox.sim import body, simulator, statics
+from hydrosandbox.case.result import PartLoads, result_arrays, result_from
+from hydrosandbox.health import Kind, at_step
+from hydrosandbox.sim import body, kept, simulator, statics
 
 RAKE_RAD = 0.2
 
@@ -162,6 +165,39 @@ def test_a_result_in_time_gives_the_cg_of_each_step():
     assert moved.moment_nm.shape == (steps, 3)
     force, moment = out.total_wrench_body[:, :3], out.total_wrench_body[:, 3:]
     assert _bits(moved.moment_nm) == _bits(moment - np.cross(out.cg_m, force))
+
+
+def test_a_kept_march_gives_its_records_back():
+    """Design 19.46, review focus 5: the health lines of a kept march come back as records
+    (`result_arrays`, the JSON of the store, `result_from`): the kind, the subject (a comma and a
+    quote in it too), the number (infinity too), the origin, the step and the start-state flag.
+    `HealthLine.number` is not in `==`, so the numbers are read by name too."""
+    sim, vessel, rake = _sim()
+    out = sim.prescribed(hs.Prescribed({hs.flight.surge: 6.0}, {rake.angle: RAKE_RAD},
+                                       duration_s=0.02))
+    assert out.time_s is not None and len(out.time_s) == 5
+    odd = Kind("a_test_odd_subject").line('part "a", b: a test', subject=('a, "b"', "c'"),
+                                          number=math.inf)
+    late = Kind("a_test_step").line("a test of a step", subject=("front_foil",), number=0.25)
+    made = dataclasses.replace(out, health_lines=(
+        *out.health_lines, odd, *at_step((late,), 1), *at_step((late,), 3)))
+    arrays, record = result_arrays(made)
+    back = result_from(arrays, json.loads(json.dumps(record)), vessel)
+    assert back.health_lines == made.health_lines
+    numbers = {(line.kind.name, line.step): line.number for line in back.health_lines}
+    assert numbers == {(line.kind.name, line.step): line.number for line in made.health_lines}
+    assert numbers[("a_test_odd_subject", None)] == math.inf
+    assert numbers[("a_test_step", 3)] == 0.25
+    assert back.health == made.health
+    assert "2 steps from 1 to 3: a test of a step" in back.health
+    # A record of before the records (texts under `health`, no `health_lines`) is not kept: the
+    # store reads it as a miss, and the march runs again (`sim.kept`).
+    old = {key: value for key, value in record.items() if key != "health_lines"}
+    old["health"] = list(made.health)
+    with pytest.raises(KeyError, match="health_lines"):
+        result_from(arrays, old, vessel)
+    read = kept._read_back  # pyright: ignore[reportPrivateUsage]
+    assert read(lambda: result_from(arrays, old, vessel)) is None
 
 
 def test_the_made_by_of_the_mesh_and_of_a_result_hold_the_code_id():

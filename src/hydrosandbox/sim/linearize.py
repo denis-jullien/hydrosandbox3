@@ -74,6 +74,7 @@ from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Handle, Quantity, Signal
+from hydrosandbox.health import HealthLine, texts
 from hydrosandbox.sim.statics import (
     G_MS2,
     buoyancy_wrench,
@@ -263,9 +264,9 @@ def _speed_entries(problem: TrimProblem) -> list[CommandEntry]:
     return [entry for entry in command_map_of(craft) if entry.command in driven]
 
 
-def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
-    """The `Jacobian` of the six rows at `trim` (module docstring). `lines`: the lines of the
-    simulator that `health` gets last.
+def linearize(trim: Trim, notes: tuple[HealthLine, ...]) -> Jacobian:
+    """The `Jacobian` of the six rows at `trim` (module docstring). `notes`: the build notes of
+    the simulator, which `health` gets last.
 
     A march that does not settle, or a step with a fault, gives `TrimFailed` (see `settle`) that
     names the column: there is no `Jacobian` with a `nan`."""
@@ -369,7 +370,7 @@ def linearize(trim: Trim, lines: tuple[str, ...]) -> Jacobian:
         columns=columns,
         matrix=matrix,
         spread=spread,
-        health=(*health, *lines),
+        health=(*health, *texts(notes, steps=False)),  # frontier: task 6
         steps=count,
         made_by=dict(trim.made_by),
     )

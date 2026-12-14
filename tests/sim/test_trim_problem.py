@@ -16,6 +16,7 @@ import pytest
 from trim_craft import propelled_boat_craft
 
 import hydrosandbox as hs
+from hydrosandbox.health import Kind
 from hydrosandbox.sim import trim
 from hydrosandbox.sim.trim import (
     ROLE_NO_EFFECT,
@@ -372,7 +373,7 @@ def test_a_captive_health_line_reaches_the_result(boat: Any) -> None:
 
     def with_line(nu: Any, angles: Any, pose: Any) -> Any:
         wrench, drag, health = context.captive(nu, angles, pose)
-        return wrench, drag, (*health, "test line")
+        return wrench, drag, (*health, Kind("a_test_line").line("test line"))
 
     wrapped = trim.TrimProblem(dataclasses.replace(context, captive=with_line), hs.STRAIGHT, None)
     result = stage_1(wrapped, _pins(vessel), {})

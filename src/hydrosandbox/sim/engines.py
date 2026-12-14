@@ -64,10 +64,9 @@ from numpy.typing import NDArray
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Signal
-from hydrosandbox.health import HealthLine, build_notes, texts
+from hydrosandbox.health import HealthLine, Kind, build_notes, of_start_state
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.simulator import (
-    CAPTIVE_FAULT,
     FP32_DIFFERS_KIND,
     FP32_LINE,
     STRAIGHT_WAKE_SPANS,
@@ -86,6 +85,7 @@ from hydrosandbox.solver.reference.step import (
     FlowState,
     StepFault,
     StepInput,
+    not_a_number_line,
     step,
 )
 from hydrosandbox.solver.reference.waves import WaveSetup
@@ -122,10 +122,6 @@ def platform_of(engine: str, device: str | None = None) -> str:
                       '"warp" and "reference"', data={"keys": [repr(engine)]})
 
 
-SEED_LINE = "start state (the steady solve of step 1, plan ruling P7): {line}"
-"""The form of a health line of the steady solve that seeds a march with `free_surface="wave"`
-(`ReferenceEngine.prescribed`, `WarpEngine.prescribed`)."""
-
 SEED_SKIPPED = ("start state: no steady solve of step 1 (plan ruling P7), because the first step "
                 "has no finite nonzero onset speed; the march starts from rest")
 """The health line of a march with `free_surface="wave"` whose first step has no onset speed
@@ -134,6 +130,9 @@ rest (circulation 0), as with `"image"`. Final fix wave of stage 5, item 2, opti
 controller. No source: with rotation rates at zero speed, circulation 0 is not the steady state
 of the first step. Cost if wrong: the first steps of such a march have a start transient that a
 seeded march does not have. A teaching refusal is the other option (Denis)."""
+START_STATE_SKIPPED_KIND = Kind("start_state_skipped")
+"""The kind of `SEED_SKIPPED`: a run line of the march, not a line of the start state (it has no
+flag `start_state`). No subject, no number."""
 
 
 def seeds(nu: NDArray[np.float64]) -> bool:
@@ -181,7 +180,9 @@ class EngineStep(NamedTuple):
       step has a fault: the state then keeps its values.
     - `strip_force_n`: (S, 3), N, the strip forces of the step in the order of the lattice. None
       when the step has a fault.
-    - `health`: the lines of the step. They have no step number: the caller counts its steps.
+    - `health_lines`: the health lines of the step (`hydrosandbox.health`), as run lines with no
+      step: the caller counts its steps and gives them their step (`health.at_step`). A step
+      with a fault has a line of a fault kind.
     - `drag`: the section drag of the strips of the step (`StripDrag`, design 19.36) when the
       settings of the engine have section tables (`FlowSettings.tables`), else None. None when
       the step has a fault. `part_wrench` is the wrench of the lattice only.
@@ -208,7 +209,7 @@ class EngineStep(NamedTuple):
 
     part_wrench: NDArray[np.float64] | None
     strip_force_n: NDArray[np.float64] | None
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     drag: StripDrag | None
     strip_moment_nm: NDArray[np.float64] | None = None
     strip_drag_moment_nm: NDArray[np.float64] | None = None
@@ -225,7 +226,10 @@ class EngineRun:
     (K, S, 3).
 
     - `part_wrench`: N and N m about the body origin; `strip_force_n`.
-    - `health`: the lines of the engine (the simulator adds its own lines after them).
+    - `health_lines`: the health lines of the engine (`hydrosandbox.health`): run lines for a
+      settled case; for a case in time the step lines of each step (the step from 0, the row of
+      the arrays) and the run lines of the start (the lines of the start-state solve with the
+      flag `start_state`, or `SEED_SKIPPED`). The simulator adds its own lines.
     - `step_time_s`: the mean wall time of one flow step (on the GPU with a device
       synchronisation after each step: the read of the output of a step).
     - The fields of the last step: `corners` (R, 4, 3), `gamma` (R,), the wake rings
@@ -249,7 +253,7 @@ class EngineRun:
     time_s: NDArray[np.float64] | None
     part_wrench: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     step_time_s: float
     corners: NDArray[np.float64]
     gamma: NDArray[np.float64]
@@ -271,8 +275,9 @@ class Engine(Protocol):
     does not check a fake that goes in by `dataclasses.replace`)."""
 
     health_lines: tuple[HealthLine, ...]
-    """The build notes of the engine, which each result gets last: none, or the fp32 note of
-    the GPU engine."""
+    """The build notes of the engine: none, or the fp32 note of the GPU engine. A captive or a
+    prescribed result, a trim and each step of `advance` get them after the build notes of the
+    simulator; a Jacobian and a linear model do not get them."""
 
     def captive(self, nu: NDArray[np.float64], angles: Mapping[Signal, float], *,
                 pose: Pose | None) -> EngineRun: ...
@@ -308,7 +313,7 @@ class ReferenceEngine:
     fp32_difference: float | None = None
     """No test solve: the reference is the oracle."""
     health_lines: tuple[HealthLine, ...] = ()
-    """The build notes that each result of this engine gets last: none."""
+    """The build notes of this engine: none."""
     SEA_ROW_LIMIT: int | None = None
     """The most components of a sea in a march: no limit on the host."""
 
@@ -328,13 +333,14 @@ class ReferenceEngine:
         (`simulator.captive_solve`, with the section tables and the lift tables of the
         settings, and the pose `pose` against calm water: needed with `free_surface` not
         `"none"`, not read with `"none"`; required, None for no plane). A circulation that is not
-        a number gives the line `CAPTIVE_FAULT` (the loads are then not a number), last. With
-        part B of the lift corrections, a residual above `COUPLING_BAND` gives `coupling_line`. A
-        lifting part that is not a strut and cuts the plane gives `cut.FOIL_CUTS_SURFACE`, a
-        strut in the zero form `cut.STRUT_CUTS_SURFACE`, a foil shallower than 0.25 of its chord
-        `cut.SHALLOW_PART` (design 5.3; `cut.cut_lines`). With `"wave"` the solve has the wave
-        part of the settings (`FlowSettings.wave`) and its lines (`CaptiveSolve.wave_lines`)
-        come first. The health is the text of these lines."""
+        a number gives the fault line of `gamma` (`reference.step.not_a_number_line`; the loads
+        are then not a number, design 19.46, D11). With part B of the lift corrections, a
+        residual above `COUPLING_BAND` gives `coupling_line`. A lifting part that is not a strut
+        and cuts the plane gives `cut.FOIL_CUTS_SURFACE`, a strut in the zero form
+        `cut.STRUT_CUTS_SURFACE`, a foil shallower than 0.25 of its chord `cut.SHALLOW_PART`
+        (design 5.3; `cut.cut_lines`). With `"wave"` the solve has the wave part of the settings
+        (`FlowSettings.wave`) and its lines (`CaptiveSolve.wave_lines`). Each line is a run
+        line."""
         lay = self._layout
         start = time.perf_counter()
         solved = captive_solve(
@@ -350,13 +356,13 @@ class ReferenceEngine:
                                    solved.cut.shallow))
         if solved.lift_residual > COUPLING_BAND:
             lines.append(coupling_line(solved.lift_residual))
-        fault = () if np.all(np.isfinite(gamma)) else (CAPTIVE_FAULT,)
-        health = (*texts(lines, steps=False), *fault)  # frontier: task 4
+        if not np.all(np.isfinite(gamma)):
+            lines.append(not_a_number_line("gamma"))
         return EngineRun(
             time_s=None,
             part_wrench=out.part_wrench,
             strip_force_n=out.strip_force_n,
-            health=health,
+            health_lines=tuple(lines),
             step_time_s=elapsed,
             corners=geometry.corners,
             gamma=gamma,
@@ -388,28 +394,28 @@ class ReferenceEngine:
         wave part of step 1 reads the circulation of the step before, design 5.5); the wake
         starts from rest. With a sea that pose is the plane of the first sea step, and the
         steady solve has no water velocity of the sea. With `"none"` and `"image"` it starts
-        from rest. The lines of that steady solve come first in `health`, each after
-        `SEED_LINE` (a `CAPTIVE_FAULT` there is not silent), and its time is not in
-        `step_time_s` (the mean time of the march steps). A first step with no finite nonzero
-        onset speed (`seeds`) has no steady solve: the march starts from rest and
-        `SEED_SKIPPED` comes first in `health`."""
+        from rest. The lines of that steady solve are run lines of the march with the flag
+        `start_state` (`health.of_start_state`; a fault of `gamma` there is not silent), and its
+        time is not in `step_time_s` (the mean time of the march steps). A first step with no
+        finite nonzero onset speed (`seeds`) has no steady solve: the march starts from rest
+        with the run line `SEED_SKIPPED`. The lines of the steps are step lines (the step from
+        0, `march`)."""
         lay, settings = self._layout, self._settings
         water = None
         if gust is not None and shift is not None:
             water = partial(gust_velocity, gust.velocity_ms, shift, settings.dt_s)
-        state, seed_lines = None, ()
+        state = None
+        seed_lines: tuple[HealthLine, ...] = ()
         if settings.free_surface == "wave" and poses is not None and len(nu):
             if not seeds(nu):
-                seed_lines = (SEED_SKIPPED,)
+                seed_lines = (START_STATE_SKIPPED_KIND.line(SEED_SKIPPED),)
             else:
                 seed = self.captive(nu[0], angles[0], pose=poses[0])
                 state = FlowState.start(lay)
                 gamma = np.array(seed.gamma, dtype=np.float64)
                 gamma.setflags(write=False)
                 state.gamma = gamma
-                # The text of the wrapper: the flag of the start state comes in task 4.
-                seed_lines = tuple(SEED_LINE.format(line=line)  # frontier: task 4
-                                   for line in seed.health)
+                seed_lines = of_start_state(seed.health_lines)
         start = time.perf_counter()
         out = march(lay, MarchInput(nu, tuple(angles), water,
                                     None if poses is None else tuple(poses),
@@ -422,7 +428,7 @@ class ReferenceEngine:
             time_s=out.time_s,
             part_wrench=out.part_wrench,
             strip_force_n=out.strip_force_n,
-            health=seed_lines + texts(out.health_lines),  # frontier: task 4
+            health_lines=(*seed_lines, *out.health_lines),
             step_time_s=elapsed,
             corners=out.geometry.corners,
             gamma=gamma,
@@ -467,13 +473,12 @@ class ReferenceEngine:
             pose, sea)
         out = step(self._layout, self._settings, state, inputs)
         if isinstance(out, StepFault):
-            made = EngineStep(None, None, texts(out.health_lines, steps=False),  # frontier: task 4
-                              None)
+            made = EngineStep(None, None, out.health_lines, None)
         else:
             made = EngineStep(
                 np.array(out.loads.part_wrench, dtype=np.float64),
                 np.array(out.loads.strip_force_n, dtype=np.float64),
-                texts(out.health_lines, steps=False),  # frontier: task 4
+                out.health_lines,
                 out.drag,
                 strip_moments(self._layout, out.geometry, out.loads),
                 None if out.drag is None else strip_drag_moments(out.geometry, out.drag),
@@ -576,7 +581,7 @@ class WarpEngine:
             time_s=None,
             part_wrench=out.part_wrench,
             strip_force_n=out.strip_force_n,
-            health=texts(out.health_lines, steps=False),  # frontier: task 4
+            health_lines=out.health_lines,
             step_time_s=elapsed,
             corners=fields.corners,
             gamma=fields.gamma,
@@ -609,20 +614,19 @@ class WarpEngine:
         Plan ruling P7, as `ReferenceEngine.prescribed`: with `"wave"` the march starts from a
         new state whose circulation is that of the steady solve (`captive`) at the first body
         velocities, angles and pose (with a sea: the plane of the first sea step, and no water
-        velocity of the sea); the wake starts from rest. The lines of that steady solve
-        come first in `health`, each after `SEED_LINE`, and its time is not in `step_time_s`.
-        With no finite nonzero onset speed at the first step (`seeds`): from rest, with
-        `SEED_SKIPPED` first."""
-        state, seed_lines = None, ()
+        velocity of the sea); the wake starts from rest. The lines of that steady solve are run
+        lines with the flag `start_state`, and its time is not in `step_time_s`. With no finite
+        nonzero onset speed at the first step (`seeds`): from rest, with the run line
+        `SEED_SKIPPED`."""
+        state = None
+        seed_lines: tuple[HealthLine, ...] = ()
         if self._free_surface == "wave" and poses is not None and len(nu):
             if not seeds(nu):
-                seed_lines = (SEED_SKIPPED,)
+                seed_lines = (START_STATE_SKIPPED_KIND.line(SEED_SKIPPED),)
             else:
                 seed = self.captive(nu[0], angles[0], pose=poses[0])
                 state = self._engine.new_state(gamma=seed.gamma)
-                # The text of the wrapper: the flag of the start state comes in task 4.
-                seed_lines = tuple(SEED_LINE.format(line=line)  # frontier: task 4
-                                   for line in seed.health)
+                seed_lines = of_start_state(seed.health_lines)
         start = time.perf_counter()
         out = self._engine.march(nu, angles, gust, shift, state=state, poses=poses,
                                  seas=seas)
@@ -633,7 +637,7 @@ class WarpEngine:
             time_s=out.time_s,
             part_wrench=out.part_wrench,
             strip_force_n=out.strip_force_n,
-            health=seed_lines + texts(out.health_lines),  # frontier: task 4
+            health_lines=(*seed_lines, *out.health_lines),
             step_time_s=elapsed,
             corners=fields.corners,
             gamma=fields.gamma,
@@ -682,11 +686,8 @@ class WarpEngine:
             raise _not_pending_error("WarpEngine")
         out = self._engine.finish(pending.value)
         if isinstance(out, DeviceStepFault):
-            return EngineStep(None, None, texts(out.health_lines, steps=False),  # frontier: task 4
-                              None)
-        return EngineStep(out.part_wrench, out.strip_force_n,
-                          texts(out.health_lines, steps=False),  # frontier: task 4
-                          out.drag,
+            return EngineStep(None, None, out.health_lines, None)
+        return EngineStep(out.part_wrench, out.strip_force_n, out.health_lines, out.drag,
                           out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm,
                           out.lift_incidence, out.lift_stall, out.strip_wet)
 

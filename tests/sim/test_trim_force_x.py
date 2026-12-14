@@ -31,10 +31,12 @@ from trim_craft import solve as _solve
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.sim.trim import WINDOW, TrimProblem, context_of, flow_state_of
+from hydrosandbox.sim.validity import SECTION_STALL_KIND
 from hydrosandbox.sim.water import Calm
 
 pytestmark = pytest.mark.gpu
@@ -395,8 +397,8 @@ def test_the_stall_line_is_in_the_health_of_a_trim(
     out = context.engine.step(state, trim.nu, wired, Calm(None))
     assert out.drag is not None  # the solve has section tables
     again = [line for line in context.drag_lines(out.drag, trim.angles, out.lift_incidence, out.lift_stall)
-             if "no stall" in line]
-    assert [line.split(":")[0] for line in again] == [lines[0].split(":")[0]]
+             if line.kind == SECTION_STALL_KIND]
+    assert [line.text.split(":")[0] for line in again] == [lines[0].split(":")[0]]
     assert not [line for line in tripped_solved.trim.health if "section table" in line]
 
 
@@ -407,9 +409,9 @@ def test_the_table_lines_are_those_of_the_final_march(tripped: TrimSetup) -> Non
     context = context_of(problem)
     calls: list[int] = []
 
-    def counted(drag: Any, angles: Any, incidence: Any, stall: Any) -> tuple[str, ...]:
+    def counted(drag: Any, angles: Any, incidence: Any, stall: Any) -> tuple[HealthLine, ...]:
         calls.append(1)
-        return (f"table line {len(calls)}",)
+        return (Kind("a_test_table_line").line(f"table line {len(calls)}"),)
 
     marked = TrimProblem(dataclasses.replace(context, drag_lines=counted), hs.STRAIGHT, None)
     trim = marked.solve(tripped.pins)

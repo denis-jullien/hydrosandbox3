@@ -19,12 +19,17 @@ from trim_craft import TABLES, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
 from hydrosandbox.case.result import result_arrays, result_from
+from hydrosandbox.health import grouped
 from hydrosandbox.sim import sea_report
 from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine
-from hydrosandbox.sim.sea_report import POINT_ABOVE_SEA, above_counts, foil_fit_points
+from hydrosandbox.sim.sea_report import (
+    POINT_ABOVE_SEA_STEP,
+    POINTS_ABOVE_SEA_KIND,
+    above_counts,
+    foil_fit_points,
+)
 from hydrosandbox.sim.simulator import POSE_NO_EFFECT, march_frames, march_poses
 from hydrosandbox.solver.layout import layout
-from hydrosandbox.solver.reference.march import step_runs
 from hydrosandbox.solver.sea_step import fit_points, sea_steps
 
 FL = hs.flight
@@ -286,9 +291,8 @@ def test_the_two_kinds_of_sea_line_are_in_their_order(gpu):
 
 @pytest.mark.gpu
 def test_a_march_gives_one_line_for_the_points_above_the_sea(gpu):
-    # The march of `_steep_march`, which gives several runs of steps above the sea. The runs
-    # are those of the steps with a count above 0 (`step_runs` also gives the runs with a count
-    # of 0: ruling P3 of the controller, the meaning of the brief kept).
+    # The march of `_steep_march`, which gives several runs of steps above the sea. Each step
+    # with a count above 0 gives a step line; the lines make one group (design 19.46, change 3).
     case, result = _steep_march()
     sim = _sim("warp", "image", "calm")
     fit = sim._sea_fit  # pyright: ignore[reportPrivateUsage]
@@ -297,19 +301,26 @@ def test_a_march_gives_one_line_for_the_points_above_the_sea(gpu):
     seas = sea_steps(STEEP, march_frames(case, nu, DT), fit.points, fit.weights, fit.surface)
     lines = [line for line in result.health if ABOVE_WORD in line]
     counts = above_counts(seas, fit.points, fit.foil)
-    runs = [run for run in step_runs([count > 0 for count in counts]) if counts[run[0]] > 0]
-    assert len(runs) > 1 and len(lines) == 1
-    assert lines[0] == POINT_ABOVE_SEA.format(
-        first=runs[0][0], last=runs[-1][1], runs=len(runs), count=max(counts))
+    steps = [step for step, count in enumerate(counts) if count > 0]
+    runs = sum(1 for step in steps if step - 1 not in steps)
+    assert runs > 1 and len(lines) == 1
+    (group,) = [group for group in grouped(result.health_lines)
+                if group.line.kind == POINTS_ABOVE_SEA_KIND]
+    assert (group.first, group.last, group.count) == (steps[0], steps[-1], len(steps))
+    assert group.line.number == max(counts)
+    assert group.line.text == POINT_ABOVE_SEA_STEP.format(count=max(counts))
 
 
 def test_the_one_line_gives_the_ends_of_the_runs_with_a_count(monkeypatch):
-    # The rule of the one line with given counts (`above_counts` replaced): steps with no point
-    # above the sea at the two ends of the march and between the runs.
+    # The rule of the step lines with given counts (`above_counts` replaced): steps with no
+    # point above the sea at the two ends of the march and between the runs give no line.
     points, foil = np.zeros((1, 3)), np.ones(1, dtype=bool)
     monkeypatch.setattr(sea_report, "above_counts", lambda *_: [0, 2, 2, 0, 0, 5, 1, 0])
-    assert sea_report.points_above_sea((), points, foil) == (
-        POINT_ABOVE_SEA.format(first=1, last=6, runs=2, count=5),)
+    lines = sea_report.points_above_sea((), points, foil)
+    assert [(line.step, line.number, line.origin) for line in lines] == [
+        (1, 2.0, "step"), (2, 2.0, "step"), (5, 5.0, "step"), (6, 1.0, "step")]
+    assert all(line.kind == POINTS_ABOVE_SEA_KIND for line in lines)
+    assert lines[2].text == POINT_ABOVE_SEA_STEP.format(count=5)
     monkeypatch.setattr(sea_report, "above_counts", lambda *_: [0, 0, 0])
     assert sea_report.points_above_sea((), points, foil) == ()
 

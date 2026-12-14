@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.sea import spectrum, synthesis
 from hydrosandbox.sea.systems import Resolved
 
@@ -17,6 +18,18 @@ if TYPE_CHECKING:
 
 def _g3(value: float) -> str:
     return f"{value:.3g}"
+
+
+SEA_STEEP_KIND = Kind("sea_steep")
+"""The kind of the line of a system steeper than the limit of dnv2010 3.5.4. Its subject: the
+kind of the system. Its number: the distance of `Sp` past the limit."""
+SEA_PERIOD_RANGE_KIND = Kind("sea_period_range")
+"""The kind of the line of a system whose `Tp/sqrt(Hs)` is outside the JONSWAP range of dnv2010
+3.5.5.3. Its subject: the kind of the system. Its number: the distance past the end of the
+range."""
+SEA_NOT_DEEP_KIND = Kind("sea_not_deep")
+"""The kind of the line of a sea with energy in components that are not in deep water. No
+subject. Its number: the share of that energy (above the limit 0), as a fraction."""
 
 
 @dataclass(frozen=True)
@@ -67,7 +80,8 @@ class SystemReport:
 @dataclass(frozen=True)
 class SeaReport:
     """The report of a sea. `significant_height_m` is the height of the table (after the
-    factor). `lines` are the facts that put the sea outside the limits of its sources."""
+    factor). `health_lines` are the facts that put the sea outside the limits of its sources, as
+    health lines (`hydrosandbox.health`), and `lines` their texts."""
 
     significant_height_m: float
     components: int
@@ -78,7 +92,12 @@ class SeaReport:
     shallow_energy_share: float | None
     note: str
     systems: tuple[SystemReport, ...]
-    lines: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
+
+    @property
+    def lines(self) -> tuple[str, ...]:
+        """The text of each line of `health_lines`, in its order."""
+        return tuple(line.text for line in self.health_lines)
 
     def __str__(self) -> str:
         factor = f"factor {_g3(self.factor)}"
@@ -126,30 +145,32 @@ def _system_report(item: Resolved, factor: float) -> SystemReport:
     )
 
 
-def _system_lines(report: SystemReport) -> list[str]:
+def _system_lines(report: SystemReport) -> list[HealthLine]:
     """The limit lines of a system. A system of height 0 (factor 0) is calm water: no line."""
-    lines: list[str] = []
+    lines: list[HealthLine] = []
     if report.significant_height_m == 0.0:
         return lines
     if report.steepness > report.steepness_limit:
-        lines.append(
+        lines.append(SEA_STEEP_KIND.line(
             f"{report.kind}: Sp {_g3(report.steepness)} is steeper than the limit of "
-            f"dnv2010 3.5.4 ({_g3(report.steepness_limit)})"
-        )
+            f"dnv2010 3.5.4 ({_g3(report.steepness_limit)})",
+            subject=(report.kind,), number=abs(report.steepness - report.steepness_limit),
+        ))
     low, high = spectrum.JONSWAP_RANGE
     ratio = report.period_over_root_height
     if not low <= ratio <= high:
-        lines.append(
+        lines.append(SEA_PERIOD_RANGE_KIND.line(
             f"{report.kind}: Tp/sqrt(Hs) {_g3(ratio)} is outside the JONSWAP range of "
-            f"dnv2010 3.5.5.3 ({_g3(low)} to {_g3(high)})"
-        )
+            f"dnv2010 3.5.5.3 ({_g3(low)} to {_g3(high)})",
+            subject=(report.kind,), number=abs(ratio - (high if ratio > high else low)),
+        ))
     return lines
 
 
 def describe(sea: Sea) -> SeaReport:
     """The report of `sea`. See `Sea.describe`."""
     systems = tuple(_system_report(item, sea.factor) for item in sea.systems)
-    lines: list[str] = []
+    lines: list[HealthLine] = []
     for item in systems:
         lines.extend(_system_lines(item))
     share: float | None = None
@@ -160,10 +181,11 @@ def describe(sea: Sea) -> SeaReport:
         total = float(np.sum(energy))
         share = float(np.sum(energy[shallow]) / total) if total > 0.0 else 0.0
         if share > 0.0:
-            lines.append(
+            lines.append(SEA_NOT_DEEP_KIND.line(
                 f"{_g3(100.0 * share)} % of the energy is in components that are not in deep "
-                f"water (depth < half the length, dnv2010 3.2.2.6); the model is for deep water"
-            )
+                f"water (depth < half the length, dnv2010 3.2.2.6); the model is for deep water",
+                number=share,
+            ))
     return SeaReport(
         significant_height_m=sea.significant_height_m,
         components=len(sea),
@@ -174,5 +196,5 @@ def describe(sea: Sea) -> SeaReport:
         shallow_energy_share=share,
         note=sea.note,
         systems=systems,
-        lines=tuple(lines),
+        health_lines=tuple(lines),
     )

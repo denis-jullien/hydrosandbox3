@@ -16,10 +16,12 @@ import pytest
 from trim_craft import TABLES, TrimSetup, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
+from hydrosandbox.health import grouped
 from hydrosandbox.sim import appendages as appendages_module
 from hydrosandbox.sim import simulator as simulator_module
 from hydrosandbox.sim.appendages import (
     SPRAY_COEFFICIENT,
+    STRUT_LOW_FROUDE_KIND,
     StrutLoads,
     WaterlineItem,
     strut_loads,
@@ -53,7 +55,7 @@ def test_spray_and_wave_drag_values():
         speed = speed_of(froude)
         drag, line = strut_waterline_drag(t, speed, chord, RHO)
         assert drag == pytest.approx(_q_t2(speed, t) * 0.24, rel=1e-12)
-        assert line is not None and "2.112" in line and f"{froude:.3g}" in line
+        assert line is not None and "2.112" in line.text and f"{froude:.3g}" in line.text
     assert strut_waterline_drag(t, 0.0, chord, RHO) == (0.0, None)
 
 
@@ -234,7 +236,7 @@ def test_a_prescribed_march_has_the_strut_drag_of_each_step(
     0.4 m/s level, the pose of the captive cases): the result less the result with
     `strut_loads` zeroed is the wrench of `strut_loads` at the pose of each step
     (`march_poses`), on each strut. The chord Froude number of the front strut is 0.40, so each
-    step has the health line once, with the count of the steps."""
+    step has the health line, and the text has one line with the steps."""
     from hydrosandbox.sim.simulator import march_poses
 
     boat = reference
@@ -266,6 +268,9 @@ def test_a_prescribed_march_has_the_strut_drag_of_each_step(
                 np.asarray(found.loads.of(part).viscous_wrench_body)[k]
                 - np.asarray(without.loads.of(part).viscous_wrench_body)[k], row, rtol=0,
                 atol=1e-9 * np.abs(term.wrench).max())
-    lines = [line for line in found.health if line.startswith("strut front_strut:")]
-    assert len(lines) == 1 and f"(in {count} of the {count} steps" in lines[0], found.health
+    lines = [text for group, text in zip(grouped(found.health_lines), found.health, strict=True)
+             if group.line.kind == STRUT_LOW_FROUDE_KIND and group.line.subject == ("front_strut",)]
+    # One line for the condition, with the step words of its steps (design 19.46, change 1).
+    assert len(lines) == 1 and lines[0].startswith(f"steps 0 to {count - 1}: strut front_strut:"), (
+        found.health)
     print(f"{count} steps; {lines[0][-48:]}")

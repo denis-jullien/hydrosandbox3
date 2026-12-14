@@ -10,7 +10,7 @@ from helpers import BODY_PART, USER_PLAN, user_boat
 from table_fixture import make_table
 
 import hydrosandbox as hs
-from hydrosandbox.health import texts
+from hydrosandbox.health import grouped
 from hydrosandbox.solver.drag_tables import (
     DRAG_TABLE_LOW_CONFIDENCE_KIND,
     DRAG_TABLE_OPEN_SWEEP_KIND,
@@ -311,12 +311,27 @@ def test_a_low_confidence_gives_a_build_note(boat):
     assert "front_foil" in line and "NACA 4412" in line and "0.3" in line
     assert f"{np.rad2deg(table.flap_rad[3]):.1f} deg" in line
     assert f"{table.re[2]:.3g}" in line
-    build = texts(sim._build_notes, steps=False)  # frontier: task 4
-    assert sim.captive({hs.flight.surge: 6.0}).health[-len(build):] == build
+    result = sim.captive({hs.flight.surge: 6.0})
+    assert tuple(line for line in result.health_lines if line.origin == "build") == (
+        sim._build_notes)
     # the free setting is the other branch: its confidence is 1, so no note
     free = dataclasses.replace(_with_confidence(0.3), transition="free")
     assert not _confidence_notes(_build(boat, free))
     assert not _confidence_notes(_build(boat, _with_confidence(0.6)))
+
+
+def test_the_build_notes_come_last(boat):
+    """Design 19.46, change 10: the text of a result has the order of `health.texts`, so the
+    groups of the build notes come after the run lines. Read by the origin of each group, not by
+    the place of a text in a typed tuple."""
+    sim = _build(boat, _viscous())
+    turn = {hs.flight.surge: 6.0, hs.flight.yaw_rate: 0.1}  # a run line: the rotation rate
+    result = sim.captive(turn)
+    origins = [group.line.origin for group in grouped(result.health_lines)]
+    notes = len(sim._build_notes)
+    assert notes and "run" in origins
+    assert origins[-notes:] == ["build"] * notes and "build" not in origins[:-notes]
+    assert result.health[-notes:] == tuple(note.text for note in sim._build_notes)
 
 
 def _open_sweeps(notes):
@@ -379,6 +394,10 @@ def test_a_lift_coefficient_that_is_not_a_number_gives_the_fault_line(boat, monk
     )
     result = sim.captive({hs.flight.surge: 6.0})
     print("\n" + "\n".join(result.health))
-    assert simulator.CAPTIVE_FAULT in result.health
-    assert result.health[0] == "fault, not a number in gamma"
+    from hydrosandbox.solver.reference.step import NOT_A_NUMBER_KIND
+
+    faults = [line for line in result.health_lines if line.kind.fault]
+    assert [(line.kind, line.subject, line.origin) for line in faults] == [
+        (NOT_A_NUMBER_KIND, ("gamma",), "run")]
+    assert "fault, not a number in gamma" in result.health
     assert not np.isfinite(result.total_wrench_body).any()

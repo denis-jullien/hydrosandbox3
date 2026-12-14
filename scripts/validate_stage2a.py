@@ -1748,7 +1748,7 @@ def engine_values(group: str, name: str, engine: Engine) -> dict[str, Any]:
         health, total = list(result.health), result.total_wrench_body
     else:
         wrench, total = result.part_wrench, result.part_wrench.sum(axis=-2)
-        health = [*result.health,
+        health = [*texts(result.health_lines, steps=False),
                   *texts(sim._engine.health_lines, steps=False)]  # frontier: task 7
     values.update(part_wrench=np.asarray(wrench), health=health)
     if engine == "warp":

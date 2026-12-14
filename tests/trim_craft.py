@@ -15,12 +15,15 @@ from built_crafts import typed_project, typed_tables
 from flight_craft import with_parts
 
 import hydrosandbox as hs
+from hydrosandbox.health import Kind
 from hydrosandbox.sim.engines import EngineStep, PendingStep
 from hydrosandbox.sim.trim import TrimProblem
 from hydrosandbox.sim.water import Water
 
 ROOT = Path(__file__).parents[1]
 SPEED_MS = 6.0
+TEST_FAULT = Kind("a_test_engine_fault", fault=True)
+"""The kind of the fault line of the engine fake of the tests (`Fault`)."""
 
 
 class TrimSetup(NamedTuple):
@@ -203,7 +206,8 @@ class Fault:
         self._count += 1
         if self._count == self._at:
             self._fault = PendingStep(
-                EngineStep(None, None, ("the engine had a fault: a test line",), None))
+                EngineStep(None, None, (TEST_FAULT.line("the engine had a fault: a test line"),),
+                           None))
             return self._fault
         return self._engine.start(state, nu, angles, water)  # type: ignore[no-any-return]
 

@@ -211,7 +211,8 @@ and `hs.write_params`).
   - `property unit: str`
   - `def groups_of(self, part: str) -> tuple[str, ...] | None`
   - `def turned(self, axes: Axes, site: str) -> Reference`
-- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health: tuple[str, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields, sea: SeaRecord | None = None)`
+- `class Result(time_s: NDArray[np.float64] | None, total_wrench_body: NDArray[np.float64], _part_loads: Mapping[str, PartLoads], health_lines: tuple[HealthLine, ...], step_time_s: float, made_by: Mapping[str, str], fields: Fields, sea: SeaRecord | None = None)`
+  - `property health: tuple[str, ...]`
   - `property loads: LoadsView`
   - `property cg_m: NDArray[np.float64]`
   - `def wrench(self, part: LiftingPart | Pod | None = None, *, about: Literal['origin', 'cg'] = 'origin') -> Wrench`
@@ -560,7 +561,8 @@ and `hs.write_params`).
   - `def height_m(self, points_ne: ArrayLike, time_s: float) -> NDArray[np.float64]`
   - `def velocity_ms(self, points_ne: ArrayLike, depth_m: ArrayLike, time_s: float) -> NDArray[np.float64]`
 - `class SeaFrame(position_ned: NDArray[np.float64], rotation: NDArray[np.float64], time_s: float)`
-- `class SeaReport(significant_height_m: float, components: int, digest: str, seed: int | None, factor: float, depth_m: float | None, shallow_energy_share: float | None, note: str, systems: tuple[SystemReport, ...], lines: tuple[str, ...])`
+- `class SeaReport(significant_height_m: float, components: int, digest: str, seed: int | None, factor: float, depth_m: float | None, shallow_energy_share: float | None, note: str, systems: tuple[SystemReport, ...], health_lines: tuple[HealthLine, ...])`
+  - `property lines: tuple[str, ...]`
 - `class Swell(significant_height_m: float, peak_period_s: float | None = None, *, from_deg: float, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, peak_factor: float | None = None, s_max: float | None = 25.0, frequencies: int | None = None, directions: int = 9, declared_at: str = <factory>)`
   - `property toward_rad: float`
   - `def resolved(self) -> Resolved`

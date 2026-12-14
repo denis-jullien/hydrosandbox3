@@ -12,7 +12,7 @@ march does not group them: `health.grouped` and `health.texts` do (design 19.46)
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -151,26 +151,6 @@ def _checked(inputs: MarchInput, site: str) -> NDArray[np.float64]:
             steps=len(nu),
         )
     return nu
-
-
-def step_runs(keys: Sequence[object]) -> tuple[tuple[int, int], ...]:
-    """The runs of consecutive steps with equal keys (`keys[n]` of the step `n`), in step order:
-    `(first, last)` for each run, the step number from 0. A health line of the host names a run
-    with `steps_text` (`validity.march_lines`); `sea_report.points_above_sea` counts the runs."""
-    runs: list[tuple[int, int]] = []
-    first = 0
-    for number in range(1, len(keys) + 1):
-        if number < len(keys) and keys[number] == keys[first]:
-            continue
-        runs.append((first, number - 1))
-        first = number
-    return tuple(runs)
-
-
-def steps_text(first: int, last: int) -> str:
-    """The steps of a run in a health line of the host: `"step <first>"` for one step, else
-    `"steps <first> to <last>"` (`validity.march_lines`)."""
-    return f"step {first}" if first == last else f"steps {first} to {last}"
 
 
 def march(

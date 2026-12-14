@@ -18,7 +18,10 @@ from hydrosandbox.project.document import from_document, identity, to_document
 from hydrosandbox.sea.frame import SeaFrame
 from hydrosandbox.sim import body
 from hydrosandbox.sim.propulsion import (
+    PROPELLER_ADVANCE_RATIO_KIND,
     PROPELLER_ON_JOINT_FRAME_KIND,
+    PROPELLER_REVERSED_KIND,
+    PROPELLER_STOPPED_KIND,
     carried_notes,
     propeller_items,
     propeller_loads,
@@ -143,8 +146,10 @@ def test_j_outside_the_range_keeps_the_end_value_and_gives_a_line():
     (load,), lines = _loads(_prop(), (6, 0, 0, 0, 0, 0), 10.0)
     assert load.advance_ratio == pytest.approx(1.6)
     assert load.thrust_n == pytest.approx(RHO * 100.0 * 1e-4 * _cubic(KT, 1.6), rel=1e-12)
-    assert len(lines) == 1
-    assert "prop" in lines[0] and "6" in lines[0] and "0.2" in lines[0] and "1.6" in lines[0]
+    (line,) = lines
+    assert line.kind == PROPELLER_ADVANCE_RATIO_KIND and line.subject == ("prop",)
+    assert line.number == pytest.approx(6.0 - 1.6, rel=1e-12)  # J 6 against the end 1.6
+    assert "6" in line.text and "0.2" in line.text and "1.6" in line.text
 
 
 def test_a_stopped_and_a_reversed_shaft_give_no_force_and_a_line():
@@ -152,10 +157,14 @@ def test_a_stopped_and_a_reversed_shaft_give_no_force_and_a_line():
     assert np.isnan(stopped.advance_ratio)
     assert stopped.thrust_n == 0.0 and stopped.torque_nm == 0.0 and stopped.power_w == 0.0
     assert not stopped.wrench_body.any()
-    assert len(lines) == 1 and "stopped" in lines[0] and "not modelled" in lines[0]
+    (line,) = lines
+    assert (line.kind, line.subject, line.number) == (PROPELLER_STOPPED_KIND, ("prop",), None)
+    assert "not modelled" in line.text
     (back,), lines = _loads(_prop(), (6, 0, 0, 0, 0, 0), -20.0)
     assert back.thrust_n == 0.0 and not back.wrench_body.any()
-    assert len(lines) == 1 and "reversed" in lines[0] and "outside the range" in lines[0]
+    (line,) = lines
+    assert (line.kind, line.subject, line.number) == (PROPELLER_REVERSED_KIND, ("prop",), 20.0)
+    assert "outside the range" in line.text
 
 
 def test_a_craft_that_moves_backward():

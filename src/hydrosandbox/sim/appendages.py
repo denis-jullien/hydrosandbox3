@@ -34,7 +34,7 @@ The captive and prescribed results, the trim (its rows), `linearize` (each diffe
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from typing import NamedTuple
 
@@ -128,12 +128,19 @@ missed by the change of the thickness over 1/200 of the chord (about 1e-4 of `t`
 section)."""
 
 
+STRUT_LOW_FROUDE_KIND = Kind("strut_low_froude")
+"""The kind of the line of `strut_waterline_drag`: the chord Froude number at the waterline is
+at or below the low end of `WAVE_FROUDE_RANGE`. Its subject: the strut (`strut_loads` gives the
+name). Its number: the distance of the Froude number below the low end."""
+
+
 def strut_waterline_drag(
     t_m: float, speed_ms: float, chord_m: float, density_kgm3: float
-) -> tuple[float, str | None]:
+) -> tuple[float, HealthLine | None]:
     """The drag (N) of a strut that pierces the calm-water surface, with the thickness `t_m` and
     the chord `chord_m` of its section at the waterline and the speed `speed_ms` of the water
-    there, and a health line or None (free-surface design 5.6).
+    there, and a health line or None (free-surface design 5.6). The line
+    (`STRUT_LOW_FROUDE_KIND`) does not name the strut: `strut_loads` adds the name.
 
     - SOURCE `walree1999` eq. 2.111: the spray drag of surface-piercing struts and foil parts,
       `C_Ds = 0.24` on the area `t^2`.
@@ -150,12 +157,14 @@ def strut_waterline_drag(
         return 0.0, None
     froude = speed_ms / float(np.sqrt(G_MS2 * chord_m))
     low, high = WAVE_FROUDE_RANGE
-    wave, line = 0.0, None
+    wave: float = 0.0
+    line: HealthLine | None = None
     if froude <= low:
-        line = (
+        line = STRUT_LOW_FROUDE_KIND.line(
             f"the chord Froude number at the waterline is {froude:.3g}, not above {low:g}: "
             f"walree1999 eq. 2.112 gives no strut wave drag there, so the wave drag is 0 (the "
-            "spray drag of eq. 2.111 stays)"
+            "spray drag of eq. 2.111 stays)",
+            number=abs(froude - low),
         )
     elif froude < high:
         wave = 2.0 - froude
@@ -249,12 +258,12 @@ class AppendageLoads(NamedTuple):
 class StrutLoads(NamedTuple):
     """The strut drag at the waterline (`strut_loads`): `wrench` (W, 6) of each waterline item
     (force, moment about the body origin, body axes; zero for a strut that the plane does not
-    cross), their sum `total` (6,), and `lines`, the health lines of `strut_waterline_drag` with
-    the name of the strut."""
+    cross), their sum `total` (6,), and `health_lines`, the health lines of
+    `strut_waterline_drag` with the name of the strut (its text and its subject)."""
 
     wrench: _Array
     total: _Array
-    lines: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
 
 
 def _wetted_m2(stations: tuple[tuple[float, float], ...]) -> float:
@@ -535,7 +544,7 @@ def strut_loads(
     nu = np.asarray(nu, dtype=np.float64)
     motions: dict[Frame, tuple[_Array, _Array]] = {}
     wrench = np.zeros((len(items), 6))
-    lines: list[str] = []
+    lines: list[HealthLine] = []
     sections = []
     for waterline in items:
         rotation, position = _motion(frames, waterline.frame, angles, motions, poses)
@@ -560,7 +569,8 @@ def strut_loads(
         drag, line = strut_waterline_drag(section.thickness_m, speed, section.chord_m,
                                           density_kgm3)
         if line is not None:
-            lines.append(f"strut {waterline.part.name}: {line}")
+            name = waterline.part.name
+            lines.append(replace(line, text=f"strut {name}: {line.text}", subject=(name,)))
         if speed > 0.0:
             wrench[row] = _wrench(section.point_m, onset, drag, speed)
     return StrutLoads(wrench, wrench.sum(axis=0), tuple(lines))

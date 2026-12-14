@@ -188,7 +188,8 @@ def test_a_step_that_is_not_finite_gives_no_wrench(name: str, request: pytest.Fi
     bad = engine.step(state, np.array([SPEED_MS, np.nan, 0.0, 0.0, 0.0, 0.0]),
                       {case.angle: ANGLE_RAD}, Calm(None))
     assert bad.part_wrench is None
-    assert bad.health[-1] == "fault, not a number in nu"
+    assert [line.text for line in bad.health_lines if line.kind.fault] == [
+        "fault, not a number in nu"]
     _, after = _run(case, 1, state)
     _, whole = _run(case, 4)
     assert after[0] == whole[3]

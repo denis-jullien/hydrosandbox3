@@ -14,9 +14,9 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.case.result import SeaRecord
+from hydrosandbox.health import HealthLine, Kind, at_step
 from hydrosandbox.sea import Plane, height_at
 from hydrosandbox.solver.layout import Layout
-from hydrosandbox.solver.reference.march import step_runs
 from hydrosandbox.solver.sea_step import SeaStep, fit_strips
 from hydrosandbox.solver.surface import depth
 
@@ -25,29 +25,35 @@ _ABOVE_TAIL = (
     "plane keeps them in the water (ventilation is not modelled, stage 8)"
 )
 
+# frontier: task 7 (`scripts/validate_sea.py` imports it; no code of `src` uses it).
 POINT_ABOVE_SEA = "steps {first} to {last} ({runs} runs of steps): up to {count} " + _ABOVE_TAIL
-"""The one health line of a march in a sea with one or more steps that have fit points above the
-local sea height and below the plane of the step (`points_above_sea`; plan B of stage 6, task 7;
-one line for a march, decision of Denis, 2026-12-12). `first` is the first step of the first run
+"""The form of words of before (design 19.46, change 3): the one health line of a march in a sea
+with one or more steps that have fit points above the local sea height and below the plane of the
+step (plan B of stage 6, task 7; one line for a march, decision of Denis, 2026-12-12). No code of
+`src` makes it now: `points_above_sea` gives step lines. `first` is the first step of the first run
 of such steps, `last` the last step of the last run, `runs` the count of runs and `count` the
 largest count of one step. SOURCE `walree1999` section 4.3 (sea design 5.5): ventilation in head
-waves "occurs when the wave amplitude equals or exceeds the foil submergence"; after the line
-the loads are outside the model (stage 8). The line counts fit points on the host, the same for
-the two engines (ruling B9, designer: the cost of the host check); with 48 fit points a strip
-between two of them is not counted. Only with a free surface (`free_surface` not `"none"`; sea
-design 6.3: no health line of the surface with `"none"`): with `"none"` no plane keeps a point
-in the water, so the march has no such line. Only the fit points of the lifting parts that are
-not a strut count (designer, as ruling B9; the rule of `reference.cut` for `FOIL_CUTS_SURFACE`
-and `SHALLOW_PART`, `Layout.strut_parts`): a strut that cuts the surface always has a strip near
-the waterline between the local sea and the plane, which is not the foil submergence of the
-source. Cost if wrong: a strut strip between the sea and the plane gives no line (the miss of
-the plane at the fit points is still in `SeaRecord.plane_miss_m`)."""
+waves "occurs when the wave amplitude equals or exceeds the foil submergence"; after the line the
+loads are outside the model (stage 8). The line counts fit points on the host, the same for the two
+engines (ruling B9, designer: the cost of the host check); with 48 fit points a strip between two of
+them is not counted. Only with a free surface (`free_surface` not `"none"`; sea design 6.3: no
+health line of the surface with `"none"`): with `"none"` no plane keeps a point in the water, so the
+march has no such line. Only the fit points of the lifting parts that are not a strut count
+(designer, as ruling B9; the rule of `reference.cut` for `FOIL_CUTS_SURFACE` and `SHALLOW_PART`,
+`Layout.strut_parts`): a strut that cuts the surface always has a strip near the waterline between
+the local sea and the plane, which is not the foil submergence of the source. Cost if wrong: a strut
+strip between the sea and the plane gives no line (the miss of the plane at the fit points is still
+in `SeaRecord.plane_miss_m`)."""
 
 POINT_ABOVE_SEA_STEP = "{count} " + _ABOVE_TAIL
-"""The health line of one step of a free flight in a sea with one or more fit points above the
-local sea height and below the plane of the step (plan C of stage 6, ruling C6): the count of
-`above_counts` for the step, with the rule and the source of `POINT_ABOVE_SEA`. `advance` gives
-it with the prefix `"advance: step <n>: "`, only with a free surface."""
+"""The health line of one step of a march or of a free flight in a sea with one or more fit
+points above the local sea height and below the plane of the step (plan C of stage 6, ruling C6):
+the count of `above_counts` for the step, with the rule and the source of `POINT_ABOVE_SEA`. A
+march gives it at each such step (`points_above_sea`; the step words come from
+`health.texts`); `advance` gives it with the prefix `"advance: step <n>: "`, only with a free
+surface."""
+POINTS_ABOVE_SEA_KIND = Kind("points_above_sea")
+"""The kind of `POINT_ABOVE_SEA_STEP`. No subject. Its number: the count of the fit points."""
 
 
 def _fit_of(step: SeaStep) -> Plane:
@@ -92,19 +98,19 @@ def above_counts(seas: Sequence[SeaStep], points_body: NDArray[np.float64],
 
 
 def points_above_sea(seas: Sequence[SeaStep], points_body: NDArray[np.float64],
-                     foil: NDArray[np.bool_]) -> tuple[str, ...]:
-    """The line `POINT_ABOVE_SEA` of a march in a sea (one line, or none when no step has a
-    count above 0) from the sea step of each step that the march made, the fit points (P, 3) in
-    body axes and `foil` (P,) (`above_counts`). The runs are the runs of consecutive steps with
-    a count above 0 (`step_runs`, the step number from 0, as the lines of the march). The
-    simulator calls it only with a free surface (`POINT_ABOVE_SEA`)."""
+                     foil: NDArray[np.bool_]) -> tuple[HealthLine, ...]:
+    """The lines `POINT_ABOVE_SEA_STEP` of a march in a sea from the sea step of each step that
+    the march made, the fit points (P, 3) in body axes and `foil` (P,) (`above_counts`): one
+    step line (`POINTS_ABOVE_SEA_KIND`, the count as its number) for each step with a count
+    above 0, with the step from 0 (the index in `seas`, the row of the result of a march from
+    rest). The simulator calls it only with a free surface."""
     counts = above_counts(seas, points_body, foil)
-    runs = [(first, last) for first, last in step_runs([count > 0 for count in counts])
-            if counts[first] > 0]
-    if not runs:
-        return ()
-    return (POINT_ABOVE_SEA.format(first=runs[0][0], last=runs[-1][1], runs=len(runs),
-                                   count=max(counts)),)
+    return tuple(
+        line
+        for step, count in enumerate(counts) if count > 0
+        for line in at_step((POINTS_ABOVE_SEA_KIND.line(POINT_ABOVE_SEA_STEP.format(count=count),
+                                                        number=float(count)),), step)
+    )
 
 
 def foil_fit_points(lay: Layout) -> NDArray[np.bool_]:

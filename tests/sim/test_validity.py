@@ -10,7 +10,13 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.sim.validity import ChordCheck, HingeCheck, captive_line, march_lines
+from hydrosandbox.health import at_step, grouped, texts
+from hydrosandbox.sim.validity import (
+    FLOW_FROM_TRAILING_EDGE_KIND,
+    ChordCheck,
+    HingeCheck,
+    captive_line,
+)
 from hydrosandbox.solver.hinge import HINGE_CAUSES, FlapMoments
 
 FL = hs.flight
@@ -44,7 +50,10 @@ def _nu(degrees: float) -> np.ndarray:
 
 
 def _flow_lines(result: hs.Result) -> list[str]:
-    return [line for line in result.health if "trailing edge" in line]
+    """The texts of the groups of `FLOW_FROM_TRAILING_EDGE_KIND` (`texts` gives the text of
+    each group of `grouped`, in its order)."""
+    return [text for group, text in zip(grouped(result.health_lines), result.health, strict=True)
+            if group.line.kind == FLOW_FROM_TRAILING_EDGE_KIND]
 
 
 def test_a_straight_run_has_no_part_that_moves_trailing_edge_first():
@@ -158,15 +167,22 @@ def test_a_march_gives_one_line_for_each_run_of_steps():
 
 
 def test_the_lines_of_a_march_follow_the_runs_of_equal_parts():
-    assert march_lines([(), (), ()]) == ()
-    assert march_lines([(), ("a",), ("a",), (), ("a", "b"), ("a", "b"), ("a",)]) == (
-        "steps 1 to 2: flow from the trailing edge of a: outside the lattice model",
+    def march(steps: list[tuple[str, ...]]) -> tuple[str, ...]:
+        """The texts of the lines of each step (as `Simulator.prescribed` gives them)."""
+        return texts(line for step, parts in enumerate(steps)
+                     for line in at_step(captive_line(parts), step))
+
+    assert march([(), (), ()]) == ()
+    # One line for each set of parts (design 19.46, change 1), with the steps of that set.
+    assert march([(), ("a",), ("a",), (), ("a", "b"), ("a", "b"), ("a",)]) == (
+        "3 steps from 1 to 6: flow from the trailing edge of a: outside the lattice model",
         "steps 4 to 5: flow from the trailing edge of a, b: outside the lattice model",
-        "step 6: flow from the trailing edge of a: outside the lattice model",
     )
     assert captive_line(()) == ()
-    assert captive_line(("a", "b")) == (
-        "flow from the trailing edge of a, b: outside the lattice model",)
+    (line,) = captive_line(("a", "b"))
+    assert line.text == "flow from the trailing edge of a, b: outside the lattice model"
+    assert (line.kind, line.subject, line.origin) == (
+        FLOW_FROM_TRAILING_EDGE_KIND, ("a", "b"), "run")
 
 
 def test_a_reading_outside_the_hinge_branch_gives_one_line_for_each_cause():

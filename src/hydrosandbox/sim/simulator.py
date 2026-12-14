@@ -52,9 +52,10 @@ the bands of design 19.27.
   after the loads of each step, but not on a step with `nu[0] <= 0` (rule 9: no free node with
   no forward motion). A captive case keeps a straight wake for each value.
 - The GPU engine (design 19.27): the health lines of the engine (the solve residual, the wake
-  buffer, the junction patch) come first, then the lines of the simulator. The build solves one
-  test case on the two engines (decision 14): `Simulator.fp32_difference`, and above the band of
-  the kernels each result gets `FP32_LINE` as its last line.
+  buffer, the junction patch) and the lines of the simulator are records (design 19.46); the
+  text of a result has the order of `health.texts`. The build solves one test case on the two
+  engines (decision 14): `Simulator.fp32_difference`, and above the band of the kernels each
+  result gets the build note `FP32_LINE`.
 - A part that moves trailing edge first (design 19.29, `sim.validity`): when the trailing edge
   of a strip goes ahead of its leading edge, the flow is more than 90 degrees from the chord,
   with the joint angles counted, and the lattice model does not hold (its wake leaves the
@@ -84,6 +85,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -110,7 +112,7 @@ from hydrosandbox.definition.parts import Pod, Propeller
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Quantity, Signal
-from hydrosandbox.health import HealthLine, Kind, build_notes, texts
+from hydrosandbox.health import HealthLine, Kind, at_step, build_notes, texts
 from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
@@ -127,7 +129,7 @@ from hydrosandbox.sim.appendages import (
 from hydrosandbox.sim.body import cg_of, mass_matrix, pose_step, quaternion, rotation
 from hydrosandbox.sim.propulsion import PropellerItem, carried_notes, propeller_items
 from hydrosandbox.sim.sea_report import foil_fit_points, points_above_sea, sea_record
-from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive_line, march_lines
+from hydrosandbox.sim.validity import ChordCheck, DragCheck, HingeCheck, captive_line
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, strip_tables
 from hydrosandbox.solver.hinge import FlapTables, flap_section_moments, flap_tables, hinge_notes
 from hydrosandbox.solver.layout import Geometry, Layout, layout
@@ -181,7 +183,7 @@ if TYPE_CHECKING:
     from hydrosandbox.sim.trim import Motion, Trim, TrimProblem
 
 FP32_LINE = "fp32 test solve differs from fp64 by {value:.1e} (above 2e-05)"
-"""The last health line of each result of a GPU simulator whose test solve of the build differs
+"""The build note of each result of a GPU simulator whose test solve of the build differs
 from the reference by more than the band of the kernels (design 19.27, decision 14). The value is
 of the circulation of the test solve only (`Simulator.fp32_difference`): it does not show a
 difference of the loads at a welded strut foot with no core or a small core."""
@@ -199,19 +201,19 @@ resolved wake of 1.5 to 2 spans behind the last surface" (`alvarez2024a` §IV.A)
 width makes a lattice shorter than its part: 2 lattice spans are 1.94 spans of the front foil of
 the reference boat and 1.33 spans of a part of one strip with two free tips at 0.25."""
 
-CAPTIVE_FAULT = "fault, not a number in gamma"
-"""The health line of a captive solve of the reference engine whose circulation is not a number:
-the text of the fault of a step (`reference.step.step`). The loads are then not a number."""
-
 ROTATION_WITH_STRAIGHT_WAKE = "captive: rotation rate with a straight wake"
 """The health line of a captive case with a rotation rate: the straight wake does not model a
 steady turn."""
+ROTATION_WITH_STRAIGHT_WAKE_KIND = Kind("rotation_with_straight_wake")
+"""The kind of `ROTATION_WITH_STRAIGHT_WAKE`: a run line. No subject, no number."""
 
 POSE_NO_EFFECT = "height and attitude have no effect with free_surface='none'"
 """The health line of a captive or a prescribed case with a pose on a simulator with
 `free_surface="none"` (plan ruling P5): in unbounded water the pose does not change a load. A
 case with a sea does not get it: its start height sets the depth of the water velocity of the
 sea."""
+POSE_NO_EFFECT_KIND = Kind("pose_no_effect")
+"""The kind of `POSE_NO_EFFECT`: a run line. No subject, no number."""
 
 VERTICAL_BAND = 1e-9
 """The largest vertical velocity in the earth frame `|w_e|` of a public captive case with a free
@@ -220,7 +222,7 @@ the values that the D3 text gives (`case_pose`), not physics (no source)."""
 
 
 def start_pose(solve: Solve, case: Captive | Prescribed, owner: str
-               ) -> tuple[Pose | None, tuple[str, ...]]:
+               ) -> tuple[Pose | None, tuple[HealthLine, ...]]:
     """The pose of `case` (its `pose`, free-surface design 5.1 and 6, plan ruling P5) for the
     solve `solve`, and its health lines. `owner`: `"captive"` or `"prescribed"`, the owner of
     the refusal.
@@ -242,7 +244,8 @@ def start_pose(solve: Solve, case: Captive | Prescribed, owner: str
             keys=[str(flight.height)],
         )
     if solve.free_surface == "none":
-        return None, ((POSE_NO_EFFECT,) if pose_values and sea is None else ())
+        return None, ((POSE_NO_EFFECT_KIND.line(POSE_NO_EFFECT),) if pose_values and sea is None
+                      else ())
     if flight.height not in pose_values:
         raise refused(
             owner,
@@ -292,7 +295,7 @@ def march_frames(case: Prescribed, nu: NDArray[np.float64], dt_s: float
 
 
 def case_pose(solve: Solve, case: Captive, nu: NDArray[np.float64]
-              ) -> tuple[Pose | None, tuple[str, ...]]:
+              ) -> tuple[Pose | None, tuple[HealthLine, ...]]:
     """The pose of the captive case `case` at the body velocities `nu` (6,), and its health
     lines (`start_pose`; free-surface design 5.1 and 6; plan rulings P5 and P6).
 
@@ -598,7 +601,7 @@ def captive_solve(
     on the last circulation gives `lift_residual`; its `d_alpha` is not used. The count is fixed
     (no early stop at the band), so the Warp engine runs the same passes: one pass after each of
     its `CAPTIVE_SOLVES` runs of the solve, the last one for the residual only. A circulation
-    that is not a number stops the passes (the engine gives `CAPTIVE_FAULT`).
+    that is not a number stops the passes (the engine gives the fault line `not_a_number_line`).
 
     `pose`: the pose against calm water (`solver.surface.Pose`, free-surface design 5.1). With
     `solve.free_surface` not `"none"` it is needed (None raises `ValueError`, a fault of the
@@ -710,7 +713,7 @@ def captive_solve(
     if tables is not None:
         # A `gamma` that is not a number gives a section drag that is not a number (the read of
         # `drag_tables` keeps it), not an error: the engine gives the fault line
-        # (`CAPTIVE_FAULT`), as `reference.step.step` does for a step.
+        # (`not_a_number_line`), as `reference.step.step` does for a step.
         with np.errstate(over="ignore", invalid="ignore"):
             drag = section_drag(lay, geometry, gamma, onset_at(geometry.strip_point), tables,
                                 flap, solve.density_kgm3,
@@ -784,12 +787,13 @@ def part_elements(lay: Layout, mesh: Mesh) -> tuple[tuple[ElementStrips, ...], .
 class _ViscousLoads(NamedTuple):
     """The viscous loads of a run: `part_wrench` (..., parts, 6) (the section drag and the
     junction drag of each part), `strip_drag` (..., S, 3), `pod_wrench` (..., P, 6) and the
-    health `lines` of the section tables."""
+    health lines of the section tables and of the struts at the waterline (`health_lines`; for a
+    run in time the step lines of each step)."""
 
     part_wrench: NDArray[np.float64]
     strip_drag: NDArray[np.float64]
     pod_wrench: NDArray[np.float64]
-    lines: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
 
 
 def build(craft: Craft, mesh: Mesh, solve: Solve, *, device: str | None = None,
@@ -1123,8 +1127,8 @@ class Simulator:
         pose, pose_lines = case_pose(self._solve, case, nu)
         run = self._engine.captive(nu, angles, pose=pose)
         viscous = self._viscous_loads(run, nu, angles, None if pose is None else (pose,))
-        lines = (self._captive_lines(nu, angles) + pose_lines
-                 + (viscous.lines if viscous else ()))
+        lines = (*self._captive_lines(nu, angles), *pose_lines,
+                 *(viscous.health_lines if viscous else ()))
         return self._result(case, run, lines, viscous, angles)
 
     def trim_problem(
@@ -1179,13 +1183,12 @@ class Simulator:
         those of this simulator is refused (`InvalidDefinition`, naming each id that differs).
         A trim of another simulator with the same ids is adopted (`_own_trim`): the marches run
         on this engine. A march that does not settle, or a
-        step with a fault, gives `TrimFailed`. `Jacobian.health` gets the build lines last
+        step with a fault, gives `TrimFailed`. `Jacobian.health` gets the build notes
         (`junction_without_core`, the notes of the propellers on a joint frame, `viscous_line`
-        and the viscous notes)."""
+        and the viscous notes), not the fp32 note of the engine."""
         from hydrosandbox.sim.linearize import linearize
 
-        return linearize(self._own_trim("linearize", trim),
-                         texts(self._build_notes, steps=False))  # frontier: task 4
+        return linearize(self._own_trim("linearize", trim), self._build_notes)
 
     def linear_model(self, trim: Trim) -> LinearModel:
         """The `LinearModel` of the small motions about `trim` (design 19.34, "The linear
@@ -1211,8 +1214,7 @@ class Simulator:
         found = kept.kept_linear(self._store, own)
         if found is not None:
             return found
-        model = linear_model(own, linearize(own, texts(self._build_notes,  # frontier: task 4
-                                                       steps=False)))
+        model = linear_model(own, linearize(own, self._build_notes))
         kept.keep_linear(self._store, own, model)
         return model
 
@@ -1329,7 +1331,7 @@ class Simulator:
             check_type("advance", "sea", sea, Sea, site)
             self._check_sea_rows("advance", sea, site)
         # The lines that each `Outputs` gets last: the build notes, the march note, the fp32 note.
-        lines = texts((*self._build_notes, *self._march_notes,  # frontier: task 4
+        lines = texts((*self._build_notes, *self._march_notes,  # frontier: task 5
                        *self._engine.health_lines), steps=False)
         return advance(state, command, outside, lines, sea, self._sea_fit)
 
@@ -1393,32 +1395,30 @@ class Simulator:
 
     def _captive_lines(
         self, nu: NDArray[np.float64], angles: Mapping[Signal, float]
-    ) -> tuple[str, ...]:
+    ) -> tuple[HealthLine, ...]:
         """The health lines of a captive case: the rotation rate and the chord check."""
-        lines = (ROTATION_WITH_STRAIGHT_WAKE,) if np.any(nu[3:] != 0.0) else ()
-        return lines + captive_line(self._chord_check.parts(nu, angles))
+        lines = ((ROTATION_WITH_STRAIGHT_WAKE_KIND.line(ROTATION_WITH_STRAIGHT_WAKE),)
+                 if np.any(nu[3:] != 0.0) else ())
+        return (*lines, *captive_line(self._chord_check.parts(nu, angles)))
 
     def _trim_captive(
         self, nu: NDArray[np.float64], angles: Mapping[Signal, float], pose: Pose | None = None
-    ) -> tuple[NDArray[np.float64], StripDrag | None, tuple[str, ...]]:
+    ) -> tuple[NDArray[np.float64], StripDrag | None, tuple[HealthLine, ...]]:
         """One captive solve for the trim at the pose `pose` against calm water (None with
         `free_surface="none"`): the lattice part wrench (parts, 6), the section drag
         (None with no section tables) and the health lines of `captive` with no line of the
         section tables (the trim takes those of its settled march: `_trim_drag_lines`), with no
-        check of the angles (no travel check: design 19.32). It is an internal solve: no D3
-        refusal (plan ruling P6)."""
+        check of the angles (no travel check: design 19.32), and the build notes with the fp32
+        note of the engine. It is an internal solve: no D3 refusal (plan ruling P6)."""
         run = self._engine.captive(nu, angles, pose=pose)
-        health = (
-            run.health + self._captive_lines(nu, angles)
-            + texts((*self._build_notes, *self._engine.health_lines),  # frontier: task 4
-                    steps=False)
-        )
+        health = (*run.health_lines, *self._captive_lines(nu, angles), *self._build_notes,
+                  *self._engine.health_lines)
         return run.part_wrench, run.drag, health
 
     def _trim_drag_lines(
         self, drag: StripDrag, angles: Mapping[Signal, float],
         incidence: NDArray[np.float64] | None, stall: StripStall | None,
-    ) -> tuple[str, ...]:
+    ) -> tuple[HealthLine, ...]:
         """The lines of the section tables (`DragCheck.captive_lines`) of the section drag of one
         step of a trim march at the joint and flap `angles`, with the summed corrections of part
         B `incidence` of the step (`EngineStep.lift_incidence`) and the stall test of the Warp
@@ -1447,22 +1447,23 @@ class Simulator:
         )
 
     def prescribed(self, case: Prescribed) -> Result:
-        """The loads of `case` in time (module docstring). `health` is the health of the march;
-        a march that stops on a fault gives the steps before it (`time_s` is then shorter than
-        the case) and the fault line. With `wake_core` 0 and a junction the line of
-        `junction_without_core` comes after the lines of the march. Each run of steps in which
-        a part moves trailing edge first (the flow more than 90 degrees from its chord, with
-        the joint angles counted) gives the line `"steps <first> to <last>: flow from the
-        trailing edge of <parts>: outside the lattice model"` (`sim.validity`, design 19.29;
-        module docstring), after the lines of the march. The march goes on; its loads have no
-        value in those steps and can grow step by step (measured on the reference boat: a GPU
-        march stops with a fault at steps 33 and 38 at 100.1 and 105.1 degrees, when the fp32
-        values overflow).
+        """The loads of `case` in time (module docstring). `health_lines` are the health lines of
+        the march: the lines of each step have the step (from 0, the row of `time_s`), and
+        `health` gives one text for each condition with its steps (`health.texts`, design 19.46,
+        D3). A march that stops on a fault gives the steps before it (`time_s` is then shorter
+        than the case) and the fault line. With `wake_core` 0 and a junction the result has the
+        build note of `junction_without_core`. Each step in which a part moves trailing edge
+        first (the flow more than 90 degrees from its chord, with the joint angles counted)
+        gives the step line `"flow from the trailing edge of <parts>: outside the lattice
+        model"` (`sim.validity`, design 19.29; module docstring). The march goes on; its loads
+        have no value in those steps and can grow step by step (measured on the reference boat:
+        a GPU march stops with a fault at steps 33 and 38 at 100.1 and 105.1 degrees, when the
+        fp32 values overflow).
 
         With the section tables of the solve each step has the section drag of each strip, the
-        junction drag and the pod drag (as `captive`), and each run of steps with a strip
-        outside its table gives one line (`DragCheck.march_lines`). There is no propeller term,
-        also for a craft with an open-water record. The build lines come last (as
+        junction drag and the pod drag (as `captive`), and each step with a strip outside its
+        table gives the step lines of `DragCheck.captive_lines`. There is no propeller term,
+        also for a craft with an open-water record. The result has the build notes (as
         `captive`).
 
         With the store of the build the result is kept (`kept.CASE_KIND`) under the ids of the
@@ -1479,10 +1480,10 @@ class Simulator:
         each step runs at the pose at its start (design 5.1). No D3 refusal: a march may move
         up and down. A gust keeps the rule of no rotation, and its water axes stay the body
         axes at t = 0 (the shift is a trapezoid sum of the body velocity, the pose does not
-        enter it). With `"none"` a pose has no effect and gives the line `POSE_NO_EFFECT` after
-        the lines of the march. The march starts from rest with `"image"`; with `"wave"` it
+        enter it). With `"none"` a pose has no effect and gives the run line `POSE_NO_EFFECT`.
+        The march starts from rest with `"image"`; with `"wave"` it
         starts from the circulation of the steady solve at the first step (plan ruling P7,
-        `engines.ReferenceEngine.prescribed`), and the result gets the line
+        `engines.ReferenceEngine.prescribed`), and the result gets the march note
         `waves.WAVE_UNSTEADY` (the steady wave part in a march is a stated limit).
 
         A case with a sea (`Prescribed.sea`, plan B of stage 6) needs `flight.height` for each
@@ -1494,10 +1495,11 @@ class Simulator:
         the case gets no `POSE_NO_EFFECT`. The viscous loads of the host read the sea of each
         step as in a free flight (plan C of stage 6, ruling C2: one pose and one sea give one
         load; `_viscous_loads`). The result has the record of the sea (`Result.sea`:
-        `sea_record` of the steps that the march made) and, after the lines of the march, each
-        line of `case.sea.describe().lines` one time with the prefix `"sea: "` and, with a free
-        surface only, the one line `POINT_ABOVE_SEA` (`points_above_sea`; with `"none"` no such
-        line, sea design 6.3). An engine with a
+        `sea_record` of the steps that the march made), each line of
+        `case.sea.describe().health_lines` one time as a run line with the prefix `"sea: "` and,
+        with a free surface only, the step line `POINT_ABOVE_SEA_STEP` of each step with fit
+        points above the sea (`points_above_sea`; with `"none"` no such line, sea design 6.3).
+        An engine with a
         `SEA_ROW_LIMIT` (the Warp engine, `engines.WarpEngine`) takes at most that count of
         components of a sea: a sea with more is refused (`InvalidDefinition`, field `sea`; the
         text names `Solve.engine`) before a step."""
@@ -1548,26 +1550,30 @@ class Simulator:
                                           seas=None)
         # The steps that the march made: a march that stops on a fault has fewer.
         done = len(run.time_s) if run.time_s is not None else steps
-        sea_lines: tuple[str, ...] = ()
+        sea_lines: tuple[HealthLine, ...] = ()
         record = None
         if case.sea is not None:
             # The limit lines of the sea one time, not at each step (sea design 5.5).
-            # `POINT_ABOVE_SEA` only with a free surface (sea design 6.3: with "none" no
-            # health line of the surface; no plane keeps a point in the water).
+            # The fit points above the sea only with a free surface (sea design 6.3: with
+            # "none" no health line of the surface; no plane keeps a point in the water).
             above = (() if self._solve.free_surface == "none"
                      else points_above_sea(seas[:done], self._sea_fit.points,
                                            self._sea_fit.foil))
-            sea_lines = tuple("sea: " + line for line in case.sea.describe().lines) + above
+            sea_lines = (*(replace(line, text="sea: " + line.text)
+                           for line in case.sea.describe().health_lines), *above)
             record = sea_record(seas[:done])
-        lines = (march_lines(self._chord_check.steps(nu[:done], angles[:done])) + pose_lines
-                 + texts(self._march_notes, steps=False) + sea_lines)  # frontier: task 4
+        # The chord check of each step, with the step (the row of the result, ruling H3).
+        chord = tuple(
+            line
+            for row, parts in enumerate(self._chord_check.steps(nu[:done], angles[:done]))
+            for line in at_step(captive_line(parts), row)
+        )
         viscous = self._viscous_loads(run, nu[:done], angles[:done],
                                       None if poses is None else poses[:done],
                                       seas[:done] if case.sea is not None else None)
-        result = self._result(
-            case, run, lines + (viscous.lines if viscous else ()), viscous, angles[:done],
-            sea=record,
-        )
+        lines = (*chord, *pose_lines, *self._march_notes, *sea_lines,
+                 *(viscous.health_lines if viscous else ()))
+        result = self._result(case, run, lines, viscous, angles[:done], sea=record)
         if self._store is not None:
             from hydrosandbox.sim import kept
 
@@ -1582,15 +1588,15 @@ class Simulator:
     ) -> _ViscousLoads | None:
         """The viscous loads of a run (design 19.36), None with no section tables: the section
         drag of each part with the junction drag of the part, the section drag of each strip,
-        the pod drag, and the health lines of the section tables. `nu` (6,) and `angles` for a
-        settled run; `nu` (K, 6) and K mappings for a run in time (the steps that were done).
-        `poses`: the pose against calm water of each step (one for a settled run), or None with
-        `free_surface` `"none"`. With poses the section drag of each strut gets its drag at the
-        waterline (`strut_loads`, free-surface design 5.6), and its health lines come after
-        the lines of the section tables: the first line of each strut, with the count of the
-        steps that have a line in a run in time. `seas`: the sea step of each step of a march
-        in a sea, or None. With seas the junction, pod and strut loads of step k get
-        `sea=seas[k]` (plan C of stage 6, ruling C2: the loads of a free flight in the same sea),
+        the pod drag, and the health lines of the section tables (`DragCheck.captive_lines`).
+        `nu` (6,) and `angles` for a settled run; `nu` (K, 6) and K mappings for a run in time
+        (the steps that were done). `poses`: the pose against calm water of each step (one for a
+        settled run), or None with `free_surface` `"none"`. With poses the section drag of each
+        strut gets its drag at the waterline (`strut_loads`, free-surface design 5.6), with its
+        health lines. A run in time gives the lines of each step their step (the row, ruling
+        H3). `seas`: the sea step of each step of a march in a sea, or None. With seas the
+        junction, pod and strut loads of step k get `sea=seas[k]` (plan C of stage 6, ruling
+        C2: the loads of a free flight in the same sea),
         and `poses` are then the planes of the sea steps (ruling C1)."""
         viscous = self._solve
         items, check = self._appendages, self._drag_check
@@ -1602,10 +1608,10 @@ class Simulator:
         velocity = nu[None] if settled else nu
         count = len(steps)
         drag = run.drag
+        lines: list[HealthLine] = []
         if drag is None:  # a march that stopped before its first step
             wrench = np.zeros((count, len(lay.part_names), 6))
             strip = np.zeros((count, len(lay.strip_part), 3))
-            lines: tuple[str, ...] = ()
         else:
             wrench = np.array(drag.part_wrench, dtype=np.float64).reshape(
                 count, len(lay.part_names), 6
@@ -1617,12 +1623,19 @@ class Simulator:
                 [[float(step.get(signal, 0.0)) for signal in lay.flap_signals] for step in steps]
             ).reshape(count, len(lay.flap_signals))
             if settled:
-                lines = check.captive_lines(drag, flap[0], run.lift_incidence, run.lift_stall)
+                lines.extend(check.captive_lines(drag, flap[0], run.lift_incidence,
+                                                 run.lift_stall))
             else:
-                lines = check.march_lines(check.steps(drag, flap, run.lift_incidence,
-                                                        run.lift_stall))
+                incidence, stall = run.lift_incidence, run.lift_stall
+                for k in range(count):
+                    lines.extend(at_step(check.captive_lines(
+                        StripDrag(drag.strip_drag_n[k], drag.part_wrench[k], drag.strip_cl[k],
+                                  drag.strip_speed_ms[k]),
+                        flap[k],
+                        None if incidence is None else np.asarray(incidence)[k],
+                        None if stall is None else StripStall(*(np.asarray(v)[k] for v in stall)),
+                    ), k))
         pods = np.zeros((count, len(items.pods), 6))
-        strut_lines: dict[str, tuple[str, int]] = {}
         for k in range(count):
             joints = {signal: float(steps[k].get(signal, 0.0)) for signal in lay.joint_signals}
             sea = None if seas is None else seas[k]
@@ -1637,30 +1650,22 @@ class Simulator:
                                      self._solve.density_kgm3, poses[k], sea=sea)
                 for row, waterline in enumerate(self._waterlines):
                     wrench[k, waterline.part_index] += struts.wrench[row]
-                for line in struts.lines:
-                    name = line.partition(":")[0]
-                    first, seen = strut_lines.get(name, (line, 0))
-                    strut_lines[name] = (first, seen + 1)
+                lines.extend(struts.health_lines if settled else at_step(struts.health_lines, k))
             pods[k] = loads.pod_wrench
-        lines = (*lines, *(
-            line if settled else f"{line} (in {seen} of the {count} steps; the values of the first)"
-            for line, seen in strut_lines.values()
-        ))
         if settled:
-            return _ViscousLoads(wrench[0], strip[0], pods[0], lines)
-        return _ViscousLoads(wrench, strip, pods, lines)
+            return _ViscousLoads(wrench[0], strip[0], pods[0], tuple(lines))
+        return _ViscousLoads(wrench, strip, pods, tuple(lines))
 
-    def _result(self, case: Captive | Prescribed, run: EngineRun, lines: tuple[str, ...],
-                viscous: _ViscousLoads | None,
+    def _result(self, case: Captive | Prescribed, run: EngineRun,
+                lines: tuple[HealthLine, ...], viscous: _ViscousLoads | None,
                 angles: Mapping[Signal, float] | Sequence[Mapping[Signal, float]],
                 sea: SeaRecord | None = None) -> Result:
         """The `Result` of `case` from the values `run` of the engine and its viscous loads
         (None with no section tables), at `angles` (one mapping for a settled run, one for
         each step that was done for a run in time), with the record of the sea `sea` (None
-        with no sea). The health: the lines of the engine,
-        `lines` of the case, the build lines (`junction_without_core`, the notes of the
-        propellers on a joint frame, `viscous_line`, the viscous notes), and the line of the
-        test solve of the build (`FP32_LINE`) last."""
+        with no sea). The health lines: the lines of the engine, `lines` of the case, the build
+        notes (`junction_without_core`, the notes of the propellers on a joint frame,
+        `viscous_line`, the viscous notes) and the fp32 note of the engine (`FP32_LINE`)."""
         total = run.part_wrench.sum(axis=-2)
         pods = [self._craft.part(name) for name in self._craft.part_names()]
         pods = [part for part in pods if isinstance(part, Pod)]
@@ -1673,8 +1678,8 @@ class Simulator:
             time_s=run.time_s,
             total_wrench_body=total,
             _part_loads=parts,
-            health=run.health + lines + texts(  # frontier: task 4
-                (*self._build_notes, *self._engine.health_lines), steps=False),
+            health_lines=(*run.health_lines, *lines, *self._build_notes,
+                          *self._engine.health_lines),
             step_time_s=run.step_time_s,
             made_by=self._made_by(case),
             fields=self._fields(run),

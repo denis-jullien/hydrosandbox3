@@ -49,7 +49,10 @@ handles of the craft that asks and the `made_by` of its trim.
 The result of a prescribed case (`sim.prescribed`) is kept, kind `CASE_KIND`, under
 `case_key(made_by, document)`: the ids of the result and the document of the case at full
 precision. The arrays and the record are those of `case.result.result_arrays`; a
-result read back (`result_from`) has the parts of the craft that asks. A captive result is not
+result read back (`result_from`) has the parts of the craft that asks. The record holds the
+health lines of the result as records (`HealthLine.document()` of each line, design 19.46, D6),
+and the read makes them again (`HealthLine.from_document`): a kept record of before the records
+has no key `health_lines` and counts as not kept (`_read_back`). A captive result is not
 kept.
 
 A kept file of the right form that does not give a whole result (a field or an array that is

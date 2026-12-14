@@ -18,7 +18,7 @@ import hydrosandbox as hs
 from hydrosandbox.errors import MissingKeys
 from hydrosandbox.sim.engines import ReferenceEngine
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m
-from hydrosandbox.sim.validity import DragCheck
+from hydrosandbox.sim.validity import SECTION_FLAP_KIND, DragCheck
 from hydrosandbox.solver.drag_tables import StripDrag, strip_tables
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.lift_tables import (
@@ -316,7 +316,7 @@ def test_residual_line_above_band():
     print(f"\nhard case, captive: residual {captive.lift_residual:.4f}")
     assert captive.lift_residual > COUPLING_BAND
     run = ReferenceEngine(lay, solve, settings, largest_span_m(lay)).captive(nu, {}, pose=None)
-    assert run.health == (coupling_line(captive.lift_residual).text,)
+    assert run.health_lines == (coupling_line(captive.lift_residual),)
 
 
 def test_factors_setting_gives_no_residual_and_keeps_the_state():
@@ -339,8 +339,8 @@ def test_stall_line_of_lattice_and_factors_is_on_the_lift_coefficient():
                      np.full(count, SPEED))
     lines = {mode: DragCheck(lay, tables, lift=mode).captive_lines(drag, np.zeros(0))
              for mode in ("lattice", "factors")}
-    assert lines["factors"][0].endswith("the lift factors have no stall")
-    assert lines["lattice"][0].endswith("the lift of the lattice has no stall")
+    assert lines["factors"][0].text.endswith("the lift factors have no stall")
+    assert lines["lattice"][0].text.endswith("the lift of the lattice has no stall")
     with pytest.raises(ValueError, match="coupled"):
         DragCheck(lay, tables, lift="coupled")
 
@@ -374,7 +374,7 @@ def test_coupled_stall_line_is_on_the_effective_incidence():
     assert out.drag.strip_cl.max() < TWO_PI * math.radians(KNEE_DEG)
     assert lines[3.0] == ()
     assert len(lines[12.0]) == 1
-    line = lines[12.0][0]
+    line = lines[12.0][0].text
     assert line.startswith("wing, strips ")
     assert ("is past the stall incidence or the end of the section table, limit 6 deg"
             in line)
@@ -583,7 +583,7 @@ def test_flap_line_names_part_b_in_coupled_mode():
                              coupling=lift if mode == "coupled" else None).captive_lines(
                                  drag, flap, np.zeros(count))
              for mode in ("lattice", "factors", "coupled")}
-    flap_lines = {mode: [line for line in found if "flap angle" in line]
+    flap_lines = {mode: [line.text for line in found if line.kind == SECTION_FLAP_KIND]
                   for mode, found in lines.items()}
     print(f"\nflap lines: {flap_lines}")
     old = "flap angle 15 deg is outside the axis of the section table, limit 10 deg; the drag " \

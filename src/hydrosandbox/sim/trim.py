@@ -105,6 +105,7 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
+from hydrosandbox.health import HealthLine, texts
 from hydrosandbox.sim.appendages import AppendageLoads, StrutLoads, appendage_loads, strut_loads
 from hydrosandbox.sim.propulsion import PropellerItem, propeller_loads
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
@@ -385,14 +386,14 @@ class Terms(NamedTuple):
       tables.
     - `propellers`: the load of each propeller with an `OpenWater` record (`propeller_loads`), in
       the order of the craft; empty with no record.
-    - `lines`: the health lines of `propeller_loads`.
+    - `health_lines`: the health lines of `propeller_loads`.
     - `struts`: the strut drag at the waterline (`strut_loads`, free-surface design 5.6); None
       with no section tables or with no pose (`free_surface` `"none"`).
     """
 
     appendages: AppendageLoads | None
     propellers: tuple[PropellerLoad, ...]
-    lines: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     struts: StrutLoads | None
 
     def add_to(self, wrench: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -579,12 +580,12 @@ class TrimContext:
     engine: Engine
     captive: Callable[
         [NDArray[np.float64], Mapping[Signal, float], Pose | None],
-        tuple[NDArray[np.float64], StripDrag | None, tuple[str, ...]],
+        tuple[NDArray[np.float64], StripDrag | None, tuple[HealthLine, ...]],
     ]
     check_angles: Callable[[Mapping[Signal, float]], None]
     drag_lines: Callable[
         [StripDrag, Mapping[Signal, float], NDArray[np.float64] | None, StripStall | None],
-        tuple[str, ...]
+        tuple[HealthLine, ...]
     ]
     flap_section: Callable[
         [StripDrag, Mapping[Signal, float], NDArray[np.float64] | None],
@@ -833,11 +834,11 @@ class TrimProblem:
         lattice wrench plus the section drag wrench (with section tables)."""
         nu, angles, _ = self.point(values)
         wired = {signal: value for signal, value in angles.items() if signal in self._wired}
-        part_wrench, drag, health = self._context.captive(nu, wired, self.pose(values))
+        part_wrench, drag, lines = self._context.captive(nu, wired, self.pose(values))
         flow = np.asarray(part_wrench.sum(axis=0), dtype=np.float64)
         if drag is not None:
             flow = flow + np.asarray(drag.part_wrench, dtype=np.float64).sum(axis=0)
-        return flow, health
+        return flow, texts(lines, steps=False)  # frontier: task 6
 
     def captive_wrench(self, values: Mapping[Handle, float]) -> NDArray[np.float64]:
         """`tau_flow` (6,): the wrench of `captive_solve` with no health lines."""
@@ -1036,9 +1037,9 @@ class TrimProblem:
         health = list(lines)
         terms = terms_of(self._context, nu, angles, speeds, pose=pose)
         if terms.struts is not None:
-            health.extend(terms.struts.lines)
+            health.extend(texts(terms.struts.health_lines, steps=False))  # frontier: task 6
         if self._driven:
-            health.extend(terms.lines)
+            health.extend(texts(terms.health_lines, steps=False))  # frontier: task 6
         for entry in self._angle_entries:
             for thing, (low, high) in zip(_turned(entry), entry.travels, strict=True):
                 if not low <= angles[thing.angle] <= high:
@@ -1480,7 +1481,7 @@ def settle(
     lines: list[str] = []
     for count in range(1, limit + 1):
         out = context.engine.step(state, nu, wired, Calm(pose))
-        lines.extend(out.health)
+        lines.extend(texts(out.health_lines, steps=False))  # frontier: task 6
         total = None
         if out.part_wrench is not None:
             total = np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0)
@@ -1502,7 +1503,8 @@ def settle(
         before = np.mean(sums[-2 * WINDOW : -WINDOW], axis=0)
         if np.all(np.abs(last - before) <= SETTLED_FRACTION * tolerance):
             table = (
-                context.drag_lines(out.drag, angles, out.lift_incidence, out.lift_stall)
+                texts(context.drag_lines(out.drag, angles, out.lift_incidence,  # frontier: task 6
+                                         out.lift_stall), steps=False)
                 if out.drag is not None else ()
             )
             return Settled(last, count, tuple(dict.fromkeys(lines)), table)

@@ -34,6 +34,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.handles import Signal
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, read_strip_drag
 from hydrosandbox.solver.hinge import HINGE_CAUSES, FlapMoments
 from hydrosandbox.solver.layout import Layout
@@ -44,9 +45,28 @@ from hydrosandbox.solver.lift_tables import (
     read_factors,
     strip_attached_incidence,
 )
-from hydrosandbox.solver.reference.march import step_runs, steps_text
 
 FLOW_FROM_TRAILING_EDGE = "flow from the trailing edge of {parts}: outside the lattice model"
+FLOW_FROM_TRAILING_EDGE_KIND = Kind("flow_from_trailing_edge")
+"""The kind of `FLOW_FROM_TRAILING_EDGE`. Its subject: the names of the parts, in the order of
+the text. No number."""
+
+SECTION_STALL_KIND = Kind("section_stall")
+"""The kind of a `DragCheck` line of the event `"stall"` (three forms of words, one for each lift
+setting of the solve). Its subject: the part and the strips (text), in the order of the text. Its
+number: the distance of the worst strip past its limit (`DragEvent`: in rad for the effective
+incidence, else in units of the lift coefficient)."""
+SECTION_REYNOLDS_KIND = Kind("section_reynolds")
+"""The kind of a `DragCheck` line of the event `"reynolds"` (two forms of words). Subject: as
+`SECTION_STALL_KIND`. Number: the distance past the limit of the axis, in log10 of the Reynolds
+number (the values of `DragEvent`)."""
+SECTION_FLAP_KIND = Kind("section_flap")
+"""The kind of a `DragCheck` line of the event `"flap"` (two forms of words). Subject: as
+`SECTION_STALL_KIND`. Number: the distance past the limit of the flap axis, in rad."""
+
+_SECTION_KINDS = {"stall": SECTION_STALL_KIND, "reynolds": SECTION_REYNOLDS_KIND,
+                  "flap": SECTION_FLAP_KIND}
+"""The kind of each event of `DragEvent.kind`."""
 
 type Moved = tuple[NDArray[np.float64], NDArray[np.float64]]
 """The chord (S, 3) and the middle of the trailing edge (S, 3) of each strip, body axes."""
@@ -109,23 +129,14 @@ class ChordCheck:
         return tuple(self.parts(row, step, cache) for row, step in zip(nu, angles, strict=True))
 
 
-def captive_line(parts: Sequence[str]) -> tuple[str, ...]:
-    """The health line of a captive case: none when `parts` is empty."""
+def captive_line(parts: Sequence[str]) -> tuple[HealthLine, ...]:
+    """The health line of one step or of a captive case (`FLOW_FROM_TRAILING_EDGE_KIND`, the
+    parts as its subject): none when `parts` is empty. A march gives it the step of each step
+    (`health.at_step`)."""
     if not parts:
         return ()
-    return (FLOW_FROM_TRAILING_EDGE.format(parts=", ".join(parts)),)
-
-
-def march_lines(steps: Sequence[Sequence[str]]) -> tuple[str, ...]:
-    """The health lines of a march from the parts of each step (`ChordCheck.steps`): one line
-    `"steps <first> to <last>: ..."` (or `"step <n>: ..."`) for each run of consecutive steps
-    with the same parts, as the lines of the march say a run of steps."""
-    return tuple(
-        f"{steps_text(first, last)}: "
-        + FLOW_FROM_TRAILING_EDGE.format(parts=", ".join(steps[first]))
-        for first, last in step_runs([tuple(parts) for parts in steps])
-        if steps[first]
-    )
+    return (FLOW_FROM_TRAILING_EDGE_KIND.line(
+        FLOW_FROM_TRAILING_EDGE.format(parts=", ".join(parts)), subject=tuple(parts)),)
 
 
 class DragEvent(NamedTuple):
@@ -361,15 +372,24 @@ class DragCheck:
             f"at the limit{past}"
         )
 
+    def _line(self, event: DragEvent) -> HealthLine:
+        """The health line of `event`: the kind of its event, the part and the strips as its
+        subject, and the distance of its worst value past the limit as its number (in the values
+        of `DragEvent`)."""
+        return _SECTION_KINDS[event.kind].line(
+            self._text(event), subject=(event.part, *(str(n) for n in event.strips)),
+            number=abs(event.value - event.limit))
+
     def captive_lines(
         self, drag: StripDrag, flap: NDArray[np.float64],
         incidence: NDArray[np.float64] | None = None, stall: StripStall | None = None,
-    ) -> tuple[str, ...]:
-        """The health lines of a settled case: one for each part and kind of event. `flap` (F,)
-        is the angle of each flap in rad, in the order of `Layout.flap_signals`. `incidence`
-        (S,): the summed corrections of part B, or `stall` (S,) each: the stall test of the
-        Warp graph (one of them is needed with `"coupled"`, else not read)."""
-        return tuple(self._text(event) for event in self._events(drag, flap, incidence, stall))
+    ) -> tuple[HealthLine, ...]:
+        """The health lines of one step or of a settled case: one for each part and kind of
+        event. `flap` (F,) is the angle of each flap in rad, in the order of
+        `Layout.flap_signals`. `incidence` (S,): the summed corrections of part B, or `stall`
+        (S,) each: the stall test of the Warp graph (one of them is needed with `"coupled"`,
+        else not read). A march gives the lines of each step their step (`health.at_step`)."""
+        return tuple(self._line(event) for event in self._events(drag, flap, incidence, stall))
 
     def steps(
         self, drag: StripDrag, flap: NDArray[np.float64],
@@ -389,30 +409,6 @@ class DragCheck:
             )
             for k in range(len(drag.strip_cl))
         )
-
-    def march_lines(self, steps: Sequence[Sequence[DragEvent]]) -> tuple[str, ...]:
-        """The health lines of a march from the events of each step (`steps`): one line
-        `"steps <first> to <last>: ..."` (or `"step <n>: ..."`) for each run of consecutive
-        steps with an event of one kind in one part at the same strips. The line gives the worst
-        value of the run."""
-        # A run: [first step, last step, worst event]; `open_runs` holds the runs that go on.
-        done: list[tuple[int, int, DragEvent]] = []
-        open_runs: dict[tuple[str, str, tuple[int, ...]], tuple[int, int, DragEvent]] = {}
-        for number, events in enumerate(steps):
-            now = {(event.kind, event.part, event.strips): event for event in events}
-            for key in [key for key in open_runs if key not in now]:
-                done.append(open_runs.pop(key))
-            for key, event in now.items():
-                first, _, worst = open_runs.get(key, (number, number, event))
-                if abs(event.value - event.limit) > abs(worst.value - worst.limit):
-                    worst = event
-                open_runs[key] = (first, number, worst)
-        done.extend(open_runs.values())
-        done.sort(key=lambda run: run[0])
-        lines = []
-        for first, last, event in done:
-            lines.append(f"{steps_text(first, last)}: {self._text(event)}")
-        return tuple(lines)
 
 
 class HingeEvent(NamedTuple):

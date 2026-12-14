@@ -132,6 +132,7 @@ from hydrosandbox.definition.parts import (
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
+from hydrosandbox.health import texts
 from hydrosandbox.mesh.loft import LoftClip
 from hydrosandbox.sea import Sea, SeaFrame
 from hydrosandbox.sim import body, statics
@@ -1024,10 +1025,11 @@ def measure_inertia(state: State) -> None:
             for count in (1, 2):
                 out = engine.step(flow, nu, angles, Calm(pose))
                 if out.part_wrench is None:
+                    found = texts(out.health_lines, steps=False)  # frontier: task 5
                     raise TrimFailed(
                         f"measure_inertia: flow step {count} of the {sign:+.0f} step of {column} "
-                        f"has a fault; health: {'; '.join(out.health) or 'none'}",
-                        data={"column": str(column), "sign": sign, "health": list(out.health)},
+                        f"has a fault; health: {'; '.join(found) or 'none'}",
+                        data={"column": str(column), "sign": sign, "health": list(found)},
                     )
                 made.append(np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0))
             wrench.append(made)
@@ -1315,11 +1317,12 @@ def advance(
         raise
     began = time.perf_counter()
     flow = engine.finish(pending)
+    flow_health = texts(flow.health_lines, steps=False)  # frontier: task 5
     flow_s += time.perf_counter() - began
     if flow.part_wrench is None:
         line = (
             f"advance: step {number}: the flow step has a fault "
-            f"({'; '.join(flow.health) or 'no line'}); the state keeps the values of step "
+            f"({'; '.join(flow_health) or 'no line'}); the state keeps the values of step "
             f"{number - 1}; make a new state"
         )
         state._faulted = line
@@ -1336,8 +1339,8 @@ def advance(
             flow_wrench = flow_wrench + drag_wrench.sum(axis=0)
             strip_drag = np.asarray(flow.drag.strip_drag_n, dtype=np.float64)
             viscous = drag_wrench.copy()
-            table_lines = state._context.drag_lines(flow.drag, angles, flow.lift_incidence,
-                                                    flow.lift_stall)
+            table_lines = texts(state._context.drag_lines(  # frontier: task 5
+                flow.drag, angles, flow.lift_incidence, flow.lift_stall), steps=False)
             flap_section_nm, hinge_lines = state._context.flap_section(flow.drag, angles,
                                                                        flow.strip_wet)
             table_lines = (*table_lines, *hinge_lines)
@@ -1347,10 +1350,12 @@ def advance(
             if terms.struts is not None:  # the strut drag at the waterline (design 5.6)
                 np.add.at(viscous, table.waterline_parts, terms.struts.wrench)
             pod_wrench = terms.appendages.pod_wrench
-        strut_lines = () if terms.struts is None else terms.struts.lines
+        strut_lines = () if terms.struts is None else texts(  # frontier: task 5
+            terms.struts.health_lines, steps=False)
         table_lines = tuple(
             f"advance: step {number}: {line}"
-            for line in (*table_lines, *strut_lines, *terms.lines)
+            for line in (*table_lines, *strut_lines,
+                         *texts(terms.health_lines, steps=False))  # frontier: task 5
         )
     if sea_line is not None:
         table_lines = (*table_lines, sea_line)
@@ -1373,7 +1378,7 @@ def advance(
         )
         state._faulted = line
         return _no_step(
-            state, (*act.health, *flow.health, *table_lines, *out_of_range, line, *lines), flow_s,
+            state, (*act.health, *flow_health, *table_lines, *out_of_range, line, *lines), flow_s,
             sea_out,
         )
     nu = step.nu
@@ -1400,7 +1405,7 @@ def advance(
                                               strict=True))),
         mass_rigid=_matrix(mass),
         mass_added=state._ma,
-        health=(*act.health, *flow.health, *table_lines, *out_of_range, *lines),
+        health=(*act.health, *flow_health, *table_lines, *out_of_range, *lines),
         flow_step_s=flow_s,
         stepped=True,
         made_by=state._made_by,
