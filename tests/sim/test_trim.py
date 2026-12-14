@@ -232,7 +232,11 @@ def test_the_health_lines(boat: TrimSetup) -> None:
     assert sorted(line.subject for line in rows) == [("force_y",), ("moment_x",), ("moment_z",)]
     for line in rows:
         row = getattr(hs.rows, line.subject[0])
-        assert line.number == abs(result.row_left(row)) - result.tolerance_of(row)
+        left, tol = result.row_left(row), result.tolerance_of(row)
+        assert line.number == abs(left) - tol
+        # The words typed here are the guard of the words of the row (no gate case makes it).
+        assert line.text == (f"{row} is {left:g}, above its tolerance {tol:g}: the craft or its "
+                             "commands are not symmetric; this motion cannot trim it")
     # The reference boat with the travel of the rake joint 0.005 rad (in its document: the rake
     # joint is the parent of the yaw joint that carries the elevator and the rudder).
     doc = hs.to_document(hs.reference_boat())
@@ -247,7 +251,9 @@ def test_the_health_lines(boat: TrimSetup) -> None:
     # Row A68: one line; the subject is the thing, the number the distance past the limit. The
     # value and the limits are in the words only (decision 2).
     (limit,) = [x for x in result.health_lines if x.kind == TRIM_OUTSIDE_LIMITS_KIND]
-    assert f"{rake:g}" in limit.text and "(-0.005, 0.005)" in limit.text
+    # The words typed here are the guard of the words of the row; the value is in the words only.
+    assert limit.text == (f"the command of rake is {rake:g} rad, outside its limits (-0.005, "
+                          "0.005) rad; the trim does not clip it")
     assert abs(rake) > 0.005  # the command is not clipped
     assert limit.subject == ("rake",) and limit.number == pytest.approx(abs(rake) - 0.005)
 
@@ -264,7 +270,9 @@ def test_a_trim_with_a_propeller_speed_outside_its_limits_gives_its_line() -> No
     # Row A69: one line of the kind of row A68, the subject the propeller. The value and the
     # limits are in the words only (decision 2).
     (limit,) = [x for x in result.health_lines if x.kind == TRIM_OUTSIDE_LIMITS_KIND]
-    assert f"{speed:g} rev/s" in limit.text and "(0, 40) rev/s" in limit.text
+    # The words typed here are the guard of the words of the row (no gate case makes it).
+    assert limit.text == (f"the command of {prop.name} is {speed:g} rev/s, outside its limits "
+                          "(0, 40) rev/s; the trim does not clip it")
     assert speed > 40.0  # the speed is not clipped
     assert limit.subject == (prop.name,) and limit.number == pytest.approx(speed - 40.0)
 

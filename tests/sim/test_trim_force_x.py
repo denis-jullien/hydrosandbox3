@@ -392,7 +392,8 @@ def test_the_stall_line_is_in_the_health_of_a_trim(
     trim = problem.solve(pins)
     lines = [line for line in trim.health_lines if line.kind == SECTION_STALL_KIND]
     print(lines)
-    assert len(lines) == 1 and lines[0].subject[0] == "front_foil" and len(lines[0].subject) > 1
+    # The subject is the part, then its strips: two strips or more (the words "strips").
+    assert len(lines) == 1 and lines[0].subject[0] == "front_foil" and len(lines[0].subject) >= 3
     context = context_of(problem)
     state = context.engine.copy_state(flow_state_of(trim))
     wired = {s: v for s, v in trim.angles.items() if s in problem.wired}

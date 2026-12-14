@@ -157,8 +157,13 @@ def test_a_slow_captive_case_has_the_wave_drag_and_a_slower_one_the_line(
                                    - without.loads.of(part).viscous_wrench_body, row, rtol=0,
                                    atol=1e-9 * np.abs(term).max())
     slow = boat.sim.captive(hs.Captive(_level(0.4, PITCH), pose=pose))
-    assert ("front_strut",) in [line.subject for line in slow.health_lines
-                                if line.kind == STRUT_LOW_FROUDE_KIND], slow.health
+    (front,) = [line for line in slow.health_lines
+                if line.kind == STRUT_LOW_FROUDE_KIND and line.subject == ("front_strut",)]
+    # The words typed here are the guard of the words of the line in a result. The Froude number
+    # in the words is not typed: it is the speed of this case in the words only.
+    assert front.text.startswith("strut front_strut: the chord Froude number at the waterline is ")
+    assert front.text.endswith(": walree1999 eq. 2.112 gives no strut wave drag there, so the "
+                               "wave drag is 0 (the spray drag of eq. 2.111 stays)")
     print(f"strut term at 1.0 m/s: {term[:3].round(5).tolist()} N")
 
 

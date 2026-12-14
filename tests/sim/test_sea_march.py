@@ -277,10 +277,10 @@ def test_a_point_above_the_local_sea_and_below_the_plane_gives_the_line(gpu):
     high, low = _shallow_marches("image")
     for result in (high, low):
         assert result.time_s is not None and len(result.time_s) == 200
-    # One group of more than one step.
+    # One group of more than one step, with no gap (the words "steps a to b").
     (group,) = _above(high)
     assert group.count > 1 and group.first is not None and group.last is not None
-    assert group.first < group.last
+    assert group.first < group.last and group.last - group.first + 1 == group.count
     assert not _above(low)
 
 

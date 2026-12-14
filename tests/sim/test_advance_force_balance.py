@@ -527,6 +527,8 @@ def test_a_stalled_strip_gives_a_line_and_the_flight_goes_on(
             stalled.append(number)
         if number == 10:
             print(f"\nstep {out.step}: {[line.text for line in lines]}")
-            assert any(line.subject[0] == "front_foil" for line in lines)
+            # The subject is the part, then its strips: two strips or more (the words "strips").
+            assert any(line.subject[0] == "front_foil" and len(line.subject) >= 3
+                       for line in lines)
     print(f"steps with a stall line: {stalled}")
     assert stalled == list(range(stalled[0], 11)) and stalled[0] <= 5

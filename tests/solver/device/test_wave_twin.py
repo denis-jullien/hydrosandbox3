@@ -330,8 +330,20 @@ def test_the_lines_of_the_wave_part_are_those_of_the_reference(gpu):
     reference = _reference(min_speed_ms=low).captive(nu, {}, pose=_shallow_pose())
     device = _engine(low).captive(nu, {}, pose=_shallow_pose())
     print(f"reference {list(reference.health_lines)}; device {list(device.health_lines)}")
-    assert {waves.WAVE_LOW_SPEED_KIND, waves.WAVE_DEPTH_FLOOR_KIND, waves.WAVE_TABLE_END_KIND} <= {
-        line.kind for line in reference.health_lines}
+    # One line of each kind, read by its kind; the words typed here are the guard of the words of
+    # the three templates (rows A14 to A16 of design 19.46: no gate case makes them).
+    (speed,) = [line for line in reference.health_lines if line.kind == waves.WAVE_LOW_SPEED_KIND]
+    (floor,) = [line for line in reference.health_lines
+                if line.kind == waves.WAVE_DEPTH_FLOOR_KIND]
+    (end,) = [line for line in reference.health_lines if line.kind == waves.WAVE_TABLE_END_KIND]
+    assert speed.text == ("wave part: the horizontal speed is below wave_min_speed_ms=2.2 m/s; "
+                          "k0 uses that speed (plan ruling P4)")
+    assert floor.number is not None and floor.number > 0
+    assert floor.text == (f"wave part: {int(floor.number)} sources or receivers above the depth "
+                          "floor of 1 mm took the floor (morch1992 §2.5)")
+    assert end.number is not None and end.number > 0
+    assert end.text == (f"wave part: {int(end.number)} table reads were outside the range of the "
+                        "wave table and were read at its end (free-surface design 5.5)")
     assert texts(without_device_lines(device.health_lines), steps=False) == texts(
         reference.health_lines, steps=False)
     assert np.all(np.isfinite(device.part_wrench))

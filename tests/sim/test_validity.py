@@ -233,7 +233,9 @@ def test_a_reading_outside_the_hinge_branch_gives_one_line_for_each_cause():
     (line,) = check.captive_lines(
         FlapMoments(np.zeros(len(lay.flap_signals)), np.zeros(count), causes.any(axis=1), causes))
     assert line.kind == HINGE_FLAP_OUTSIDE_KIND
-    assert line.text.startswith(f"{part}, flap {flap}, strip {local[0]}: the flap angle")
+    assert line.text == (
+        f"{part}, flap {flap}, strip {local[0]}: the flap angle is outside the flap axis of the "
+        "hinge table; the hinge value is the value at the end node")
     nothing = np.zeros((count, len(HINGE_CAUSES)), dtype=bool)
     assert check.captive_lines(FlapMoments(
         np.zeros(len(lay.flap_signals)), np.zeros(count), nothing.any(axis=1), nothing)) == ()

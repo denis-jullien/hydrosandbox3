@@ -143,8 +143,13 @@ def test_a_spread_above_the_flag_gives_its_line() -> None:
         j = [str(column) for column in jac.columns].index(line.subject[1])
         largest = float(np.max(np.abs(jac.matrix[i])))
         assert line.number == abs(float(jac.spread[i, j])) - FLAG * largest
-        # The values are in the words only (decision 2 of design 19.46).
-        assert line.text.startswith(f"the spread of {line.subject[0]} over {line.subject[1]} is ")
+        # The values are in the words only (decision 2 of design 19.46). The words typed here are
+        # the guard of the words of the row (no gate case makes it); the value at 2 h is not typed.
+        assert line.text.startswith(
+            f"the spread of {line.subject[0]} over {line.subject[1]} is {jac.spread[i, j]:.4g} "
+            f"(value {jac.matrix[i, j]:.6g} at h, ")
+        assert line.text.endswith(
+            f" at 2 h), above 0.1 % of the largest entry of the row, {largest:.6g}")
 
 
 def test_a_lateral_column_agrees_with_a_long_march(

@@ -261,7 +261,9 @@ def test_a_flap_axis_without_0_gives_the_flap_line_to_a_strip_with_no_flap():
             if line.kind == SECTION_FLAP_KIND]
     print("\n" + "\n".join(line.text for line in flap))
     # The value 0 deg is in the words only (decision 2 of design 19.46).
-    parts = {line.subject[0] for line in flap if "flap angle 0 deg is outside" in line.text}
+    # The subject is the part, then its strips: two strips or more (the words "strips").
+    parts = {line.subject[0] for line in flap
+             if "flap angle 0 deg is outside" in line.text and len(line.subject) >= 3}
     assert {"elevator", "front_foil"} <= parts
 
 
@@ -339,6 +341,8 @@ def test_the_text_of_a_result_is_that_of_the_text_function(boat):
     sim = _build(boat, _viscous())
     turn = {hs.flight.surge: 6.0, hs.flight.yaw_rate: 0.1}  # a run line: the rotation rate
     result = sim.captive(turn)
+    # This line is near the definition of `Result.health` (`case/result.py`); it stays as a guard
+    # of that definition. The value of this test is in the build notes below.
     assert result.health == texts(result.health_lines)
     origins = Counter(line.origin for line in result.health_lines)
     assert sim._build_notes and origins["run"] >= 1

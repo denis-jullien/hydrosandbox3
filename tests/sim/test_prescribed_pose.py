@@ -229,7 +229,10 @@ def test_the_start_state_lines_keep_their_kind(monkeypatch: pytest.MonkeyPatch) 
     assert PART_SHALLOW_KIND in {line.kind for line in seeded}
     # The text of each line of the start state has the start-state words (design 19.46, D3).
     assert sorted(texts(seeded)) == sorted(START_STATE_WORDS + line.text for line in seeded)
-    assert set(texts(seeded)) <= set(found.health)
+    # The exact list (a (c) read on purpose): no other text of the result has the start-state
+    # words. The order is not compared (question 24 of design 19.46).
+    assert sorted(text for text in found.health if text.startswith(START_STATE_WORDS)) == sorted(
+        texts(seeded))
 
 
 # 3. The Warp engine (plan task 4 carry: the twin at the engine seam with a pose that moves)

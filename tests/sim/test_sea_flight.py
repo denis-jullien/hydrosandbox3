@@ -256,8 +256,11 @@ def test_a_step_names_the_fit_points_above_the_sea(
     for out, count in zip(outs, counts, strict=True):
         lines = [line for line in out.health_lines if line.kind == POINTS_ABOVE_SEA_KIND]
         assert len(lines) == (1 if count else 0)
-        # The text of the step is the text of the line (no step words in a flight step).
-        assert all(line.text in out.health for line in lines)
+        # The text of the step is the text of the line (no step words in a flight step). The
+        # exact list (a (c) read on purpose): no other text of the step has the words of the line.
+        assert [text for text in out.health
+                if "fit points are above the local sea height" in text] == [
+            line.text for line in lines]
         assert not lines or (lines[0].text == POINT_ABOVE_SEA_STEP.format(count=count)
                              and lines[0].number == count and lines[0].step == out.step)
     # With "none" no plane keeps a point in the water: no line (sea design 6.3).
