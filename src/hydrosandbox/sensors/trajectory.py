@@ -44,12 +44,14 @@ class StepEnd(NamedTuple):
 
 class PointMotion(NamedTuple):
     """The motion of a point fixed in the body. `acceleration_body` is the inertial acceleration
-    of the point in body axes, with no gravity (module docstring)."""
+    of the point in body axes, with no gravity (module docstring). `body_to_ned` (3, 3) is the
+    rotation of the body at the same time (`StepTrajectory.rotation`)."""
 
     position_ned: NDArray[np.float64]
     velocity_body: NDArray[np.float64]
     velocity_ned: NDArray[np.float64]
     acceleration_body: NDArray[np.float64]
+    body_to_ned: NDArray[np.float64]
 
 
 def _matrix(q: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -60,6 +62,14 @@ def _matrix(q: NDArray[np.float64]) -> NDArray[np.float64]:
         [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
         [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
     ])
+
+
+def _cross(a: NDArray[np.float64], b: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The cross product of two (3,) vectors: the formula of `np.cross`, without its cost for
+    one pair (about 30 us; this is about 2 us)."""
+    a0, a1, a2 = a.tolist()
+    b0, b1, b2 = b.tolist()
+    return np.array((a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0))
 
 
 def _slerp(q0: NDArray[np.float64], q1: NDArray[np.float64], s: float) -> NDArray[np.float64]:
@@ -132,12 +142,12 @@ class StepTrajectory:
             raise ValueError("The lever arm has shape (3,): give x y z in the body axes, m.")
         nu = self.nu(t_s)
         rates = nu[3:]
-        velocity = nu[:3] + np.cross(rates, lever)
-        acceleration = (self._acceleration[:3] + np.cross(rates, nu[:3])
-                        + np.cross(self._alpha, lever) + np.cross(rates, np.cross(rates, lever)))
+        velocity = nu[:3] + _cross(rates, lever)
+        acceleration = (self._acceleration[:3] + _cross(rates, nu[:3])
+                        + _cross(self._alpha, lever) + _cross(rates, _cross(rates, lever)))
         rotation = self.rotation(t_s)
         return PointMotion(self.position_ned(t_s) + rotation @ lever, velocity, rotation @ velocity,
-                           acceleration)
+                           acceleration, rotation)
 
 
 def trajectory_of(start: StepEnd, end: StepEnd,

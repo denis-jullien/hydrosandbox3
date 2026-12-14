@@ -66,6 +66,7 @@ def test_lever_arm_velocity():
     point = traj.at_point([1.0, 0.0, 0.0], 0.0025)
     assert np.allclose(point.velocity_body, [0.0, 1.0, 0.0])
     assert np.allclose(point.velocity_ned, traj.rotation(0.0025) @ [0.0, 1.0, 0.0])
+    assert np.array_equal(point.body_to_ned, traj.rotation(0.0025))
 
 
 def test_lever_arm_acceleration_centripetal():
