@@ -29,6 +29,7 @@ from hydrosandbox.definition.parts import (
     Strut,
     Thing,
     Vec3,
+    Vn300,
 )
 from hydrosandbox.definition.reference import reference_boat
 from hydrosandbox.definition.reference_file import Reference
@@ -210,6 +211,7 @@ __all__ = [
     "UnitMismatch",
     "UnknownKeys",
     "Vec3",
+    "Vn300",
     "WindSea",
     "Wrench",
     "WrenchMatrix",

@@ -186,7 +186,7 @@ and `hs.write_params`).
   - `property source: str`
   - `def unasked(self) -> tuple[str, ...]`
   - `property records: tuple[Parameter, ...]`
-- `Part`: Union, `Foil | Strut | Pod | Propeller | PointMass | HeightRadar`
+- `Part`: Union, `Foil | Strut | Pod | Propeller | PointMass | HeightRadar | Vn300`
 - `class PartMesh(chordwise: int, max_ring_aspect: float = 4.0, tip_inset: float = 0.25, least_strips: int = 16, declared_at: str = <factory>)`
 - `class Placement(at_m: Vec3 = (0.0, 0.0, 0.0), axes: Axes = Axes(forward='+x', starboard='+y', down='+z'), unit: str = 'm', *, declared_at: str = <factory>)`
   - `property unit_m: float`
@@ -406,6 +406,7 @@ and `hs.write_params`).
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
 - `Vec3`: GenericAlias, `tuple[float, float, float]`
+- `class Vn300(name: str, position_m: Vec3, x_axis: Vec3 = (1.0, 0.0, 0.0), z_axis: Vec3 = (0.0, 0.0, 1.0), on: Joint | Mount | None = None, declared_at: str = <factory>)`
 - `class WindSea(significant_height_m: float, peak_period_s: float | None = None, *, from_deg: float, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, peak_factor: float | None = None, s_max: float | None = 10.0, frequencies: int | None = None, directions: int = 9, declared_at: str = <factory>)`
   - `property toward_rad: float`
   - `def resolved(self) -> Resolved`

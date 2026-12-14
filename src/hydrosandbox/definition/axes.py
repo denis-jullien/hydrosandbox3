@@ -19,12 +19,13 @@ out as -0.0 there.
 What is turned:
 
 - a place: `Section.le_m`, `Pod.nose_m`, `Propeller.position_m`, `PointMass.position_m`,
-  `HeightRadar.position_m`, `Joint.at_m`, `Mount.at_m`, `Body.cg_m`;
+  `HeightRadar.position_m`, `Vn300.position_m`, `Joint.at_m`, `Mount.at_m`, `Body.cg_m`;
 - the shape source of a part that is not typed: the source turns itself
   (`ShapeSource.turned(axes)`, for example the place `at_m` of a `.foil` file). The turned
   source has `TURNED_MARK` after its declaration site (`hydrosandbox.definition.source.is_turned`),
   as a part; `turned` and `marked_objects` read it;
-- a direction: `Joint.axis`, a given `Propeller.axis`, a given `HeightRadar.boresight`;
+- a direction: `Joint.axis`, a given `Propeller.axis`, a given `HeightRadar.boresight`, a given
+  `Vn300.x_axis` and `Vn300.z_axis`;
 - a rotation: `Mount.rotation` (`R Q R^T`);
 - an inertia: `Body.inertia_cg_kgm2` (`R I R^T`). The inertia of a body made from radii of
   gyration is diagonal: its turn is the inertia of the body made from the radii in the order of
@@ -79,13 +80,14 @@ from hydrosandbox.definition.parts import (
     Strut,
     Thing,
     Vec3,
+    Vn300,
 )
 
 type Turn = tuple[tuple[int, bool], ...]
 
 TURNED_TYPES: Final = frozenset(
-    {"Foil", "Strut", "Pod", "Propeller", "PointMass", "HeightRadar", "Section", "Joint", "Mount",
-     "Body", "Reference", "Placement"}
+    {"Foil", "Strut", "Pod", "Propeller", "PointMass", "HeightRadar", "Vn300", "Section", "Joint",
+     "Mount", "Body", "Reference", "Placement"}
 )
 """The record types that the turn makes again, so that their site carries `TURNED_MARK`. A flap,
 an airfoil, an open-water record and an actuator are not turned. The craft turns a reference
@@ -120,7 +122,7 @@ def marked_objects(
             found.append(f"the {kind} {item.name!r} (declared at {item.declared_at})")
 
     def part(item: object) -> None:
-        if not isinstance(item, Foil | Strut | Pod | Propeller | PointMass | HeightRadar):
+        if not isinstance(item, Foil | Strut | Pod | Propeller | PointMass | HeightRadar | Vn300):
             return
         if id(item) in seen:
             return
@@ -302,6 +304,12 @@ class _Turn:
             made = dataclasses.replace(
                 part, position_m=self._vector(part.position_m),
                 boresight=self._direction(part.boresight), on=on, declared_at=site,
+            )
+        elif isinstance(part, Vn300):
+            made = dataclasses.replace(
+                part, position_m=self._vector(part.position_m),
+                x_axis=self._direction(part.x_axis), z_axis=self._direction(part.z_axis),
+                on=on, declared_at=site,
             )
         else:
             raise TypeError(

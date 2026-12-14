@@ -178,7 +178,7 @@ class CraftIds(NamedTuple):
       actuators by name and the things that they drive; ruling T5).
     - `mass`: the body and the point masses.
     - `propulsion`: the propellers and their open-water records.
-    - `sensors`: the height radars.
+    - `sensors`: the height radars and VN-300.
     - `actuation`: the law of each actuator (its time constant and its limits).
     - `references`: the references (`hs.Reference`): the SHA-256 of each file, its placement
       against the body axes, `measure`, `match` and `deflection_m` (not the path: a file that

@@ -974,6 +974,13 @@ _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
         "boresight": (_SENSORS,),
         "on": (_MECHANISM, _SENSORS),
     }),
+    "Vn300": MappingProxyType({
+        "name": (_MECHANISM, _SENSORS),
+        "position_m": (_SENSORS,),
+        "x_axis": (_SENSORS,),
+        "z_axis": (_SENSORS,),
+        "on": (_MECHANISM, _SENSORS),
+    }),
 })
 """The layers of each field of the document of each kind of part (design 6.6). A field that
 two layers read is in the two. A record in a field (a section, an airfoil, an open-water

@@ -321,6 +321,10 @@ _FIELD_LAYERS: dict[str, frozenset[str]] = {
     "HeightRadar.name": frozenset({"sensors", _ON_FRAME}),
     "HeightRadar.position_m": frozenset({"sensors"}),
     "HeightRadar.boresight": frozenset({"sensors"}),
+    "Vn300.name": frozenset({"sensors", _ON_FRAME}),
+    "Vn300.position_m": frozenset({"sensors"}),
+    "Vn300.x_axis": frozenset({"sensors"}),
+    "Vn300.z_axis": frozenset({"sensors"}),
     # The joint or mount of a part: its name in the layer of the part (the foot snap of the mesh
     # reads it for a foil, a strut or a pod), the whole record in the mechanism (pivot, axis,
     # limits, rotation, the parent chain).
@@ -330,6 +334,7 @@ _FIELD_LAYERS: dict[str, frozenset[str]] = {
     "Propeller.on.name": frozenset({"propulsion", "mechanism"}),
     "PointMass.on.name": frozenset({"mass", "mechanism"}),
     "HeightRadar.on.name": frozenset({"sensors", "mechanism"}),
+    "Vn300.on.name": frozenset({"sensors", "mechanism"}),
     "*.on.*": frozenset({"mechanism"}),
     # Actuation: each actuator. Which command drives which thing is in the mechanism (T5).
     "FirstOrder.name": frozenset({"mechanism", "actuation"}),

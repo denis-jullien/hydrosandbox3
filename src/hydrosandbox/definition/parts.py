@@ -1421,10 +1421,56 @@ class HeightRadar:
         check_on(owner, self.on, site)
 
 
+@dataclass(frozen=True)
+class Vn300:
+    """A VN-300 inertial unit: a place and the two axes of its case. It has geometry only; the
+    noise, the rate and the faults are in the sensor model that reads it (`hs.Vn300Model`).
+
+    `x_axis` and `z_axis` are the directions of the case axes x and z, and they must be at a
+    right angle. With no axes the case axes are the body axes (forward, down in each craft file:
+    `FORWARD`, `DOWN`); a given axis is in the axes of the craft file.
+
+    Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
+    docstring).
+    """
+
+    name: str
+    position_m: Vec3
+    x_axis: Vec3 = FORWARD
+    z_axis: Vec3 = DOWN
+    on: Joint | Mount | None = None
+    declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        site = self.declared_at
+        check_name("VN-300", self.name, site)
+        owner = owner_text("VN-300", self.name)
+        _set(self, "position_m", check_vec3(owner, "position_m", self.position_m, site))
+        for label in ("x_axis", "z_axis"):
+            value = getattr(self, label)
+            if not isinstance(value, BodyDirection):  # a default stays a body direction
+                _set(self, label, check_direction(owner, label, value, site))
+        x, z = self.x_axis, self.z_axis
+        cosine = sum(a * b for a, b in zip(x, z, strict=True)) / (math.hypot(*x) * math.hypot(*z))
+        if abs(cosine) > _RIGHT_ANGLE_TOLERANCE:
+            raise refused(
+                owner,
+                f"x_axis={tuple(x)!r} and z_axis={tuple(z)!r} are not at a right angle, give two "
+                "axes with a zero dot product",
+                site,
+                field="z_axis",
+            )
+        check_on(owner, self.on, site)
+
+
+_RIGHT_ANGLE_TOLERANCE = 1e-9
+"""The largest cosine of the angle between the two axes of a `Vn300` that counts as a right
+angle. No source: a setting."""
+
 LiftingPart = Foil | Strut
 """A part with a shape (its sections or its source): the mesh puts vortex rings on it."""
 
-Part = Foil | Strut | Pod | Propeller | PointMass | HeightRadar
+Part = Foil | Strut | Pod | Propeller | PointMass | HeightRadar | Vn300
 """Any part of a craft. The body (`Body`), the joints, the mounts and the actuators are not
 parts."""
 
