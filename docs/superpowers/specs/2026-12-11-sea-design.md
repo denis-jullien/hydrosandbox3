@@ -1259,7 +1259,10 @@ task 1, one of them the propeller test of C3).
 3. A start heading and a start height of a flight (C5; decision 2 of the plan): no keyword now;
    stage 7 (the ROS node) needs a start pose and decides the interface.
 4. The text of `WAKE_ON_PLANE` says "the calm-water plane" also in a sea (C13). A change of that
-   constant can move stored keys.
+   constant can move stored keys. **Closed** by design 19.46 (branch `health-line`, commits
+   e0ecbde..5d83c0e and the commit of its task 9): change 2 gives "were above the plane"
+   (1658ca03); no baseline key moved (gate item 1); the stored texts of
+   `docs/validation/free_surface.json` keep the old words (D7).
 5. The stored reference flight of F2 keys on a digest of two helper files, not on `KEY_PATHS`
    (R49). This point has less weight now: the stored flight serves a run by hand only (R54).
 6. The F1 build reads the kept drag tables from a default folder in scratch (R50).
@@ -1278,9 +1281,18 @@ task 1, one of them the propeller test of C3).
 12. The line of a step in a long flight: each call with fit points above the sea gets one line
     `POINT_ABOVE_SEA_STEP` (ruling C6), so a run of steps gives one line at each step (the steep
     march of the tests, at a forced shallow pose, has runs of 41 and 36 steps). The other step
-    lines do the same. A logger of stage 7 needs a rule.
+    lines do the same. A logger of stage 7 needs a rule. **Closed** by design 19.46 (branch
+    `health-line`, commits e0ecbde..5d83c0e and the commit of its task 9): a flight step still
+    gives the lines of its own step (decision 6, no memory in the state), now as records
+    (`Outputs.health_lines`) with their step (`Outputs.step`, from 0; e86e7c94). The rule of
+    the logger is one function: `hs.health.grouped` and `hs.health.texts` on the lines of many
+    steps give the groups and the texts of a march (ruling H6; d67f93cb).
 13. The line `POINT_ABOVE_SEA` of a march gives "steps 5 to 5 (1 runs of steps)" for one run of
     one step (the text of the plan). A change of the text needs F1 again (66 s) for the record.
+    **Closed** by design 19.46 (branch `health-line`, commits e0ecbde..5d83c0e and the commit of
+    its task 9): change 3 deletes the march template; a march gives one line with the step words
+    of the one text function (`step 5: 2 fit points are above ...`); F1 ran again (1658ca03,
+    40bbe1ab, b9ef96be).
 14. The raw JSON of S1 is not a file in the repository: the page `sea_step_time.md` cannot be
     made again without a run (as before plan C).
 15. P2 and P3 of the record are of a run on 1282b04 with three changed files (two scripts and

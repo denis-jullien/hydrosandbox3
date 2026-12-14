@@ -644,8 +644,10 @@ see the limits below). A GPU build solves one test case on the two engines:
 A part that moves trailing edge first is outside the lattice model: the wake of the lattice
 leaves the trailing edge, so the model does not hold when the flow is more than 90 degrees from
 the chord of a part (with its joint angles counted). The result then has the health line `flow
-from the trailing edge of <parts>: outside the lattice model`, in a captive case and for each
-run of such steps of a march, on the two engines (design 19.29). The run goes on. The loads
+from the trailing edge of <parts>: outside the lattice model`, in a captive case and in a march,
+on the two engines (design 19.29). A march gives one line for each set of parts, with the steps
+that had it (for example `steps 5 to 7: flow from the trailing edge of elevator, rudder: outside
+the lattice model`; see "The health of a result" below). The run goes on. The loads
 have no value in that state. Measured on the reference boat at 6 m/s with the aft yaw joint at
 +0.35 rad (design 19.28, "Limits"): a captive case at 95 to 105 degrees gives loads 16 to 2,200
 times those with no joint angle on the reference, and with `free_wake_m=None` the loads of a
@@ -1101,6 +1103,7 @@ case = hs.Prescribed(
 )
 run = sim.prescribed(case)  # 21 steps of 5 ms
 print(len(run.total_wrench_body), run.health, run.made_by["engine"])
+print(hs.health.texts(run.health_lines) == run.health)  # True: the text is made from the records
 ```
 
 `level.loads.element(front_foil, "front_foil")` gives the loads of an element of a part (design
@@ -1118,6 +1121,26 @@ The example stops at 0.1 s: the wake of the front foil reaches the elevator at 0
 6 m/s). In a longer run the wake passes the elevator. With the wake core, from 0.5 s no
 one-step difference of the elevator load is above 2 % of its amplitude (record item 9), but the
 entry of the first wake rows still gives a step (see the list below).
+
+**The health of a result** (design 19.46, `GLOSSARY.md`, "The health of a result"). `health` is
+text: a tuple with one line for each condition that puts the result outside the model or
+outside the data (`run.health` above). `health_lines` is the data: a tuple of `hs.HealthLine`
+records, not grouped. A record has a `kind` (`kind.name`, for example
+`"flow_from_trailing_edge"`), a `subject` (the parts, the strips or the command that it is about,
+as text), at most one `number` (the size of the condition: a count, or the distance past the
+limit; larger is worse), an `origin` (`"build"`: a note of the build, true for each result;
+`"run"`: one time for a case, a march, a trim or a model; `"step"`: at one step) and a `step`
+(from 0, only for a step line). A fault is a line whose kind has `fault` true: the step or the
+solve gave no valid result. To find a condition, compare the kind, not the words.
+`hs.health.grouped(lines)` gives one group for each condition, with `first` and `last` (the
+first and the last step, None with no step), `count` (the number of lines) and `line` (the worst
+line: the largest number, or the first line). `hs.health.texts(lines)` gives the text of each
+group, the faults first: a march gives one line for each condition, with its steps (`step 12:
+T`, `steps 12 to 40: T`; `steps 12 to 40, worst at step 31: T` when the texts differ, or
+`steps 12 to 40, values of step 12: T` when they differ and no line has a number;
+`37 steps from 12 to 4000` when the steps have gaps). A flight step gives the lines of its step
+with no step words, and `out.step` is that step ("Free flight" below); a logger that keeps the
+lines of many steps gives them to `hs.health.texts` and gets the form of a march.
 
 What stage 2a is and is not:
 
@@ -1469,7 +1492,9 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   `free_surface="none"` ("no effect in unbounded water"); each health line of the captive solve (a
   flow more than 90 degrees from a part, junction and rotation lines). With two rows there is no
   line for `force_x`. With the viscous record it also has the lines of the section tables at the
-  trim point ("Drag and thrust" below).
+  trim point ("Drag and thrust" below). A condition that comes again in the marches of the trim
+  gives one line, the worst (design 19.46, change 9), with no step words; `trim.health_lines`
+  keeps that one record for each condition.
 - **`linearize`.** `sim.linearize(trim)` gives a `hs.Jacobian`: the matrix of the six rows over the
   columns surge, sway, heave, roll rate, pitch rate, yaw rate, roll, pitch, each command of an
   angle, then each command of the speed of a propeller with an open-water record (the propeller
@@ -1482,9 +1507,9 @@ print(len(jac.health), "health lines (spread entries and engine lines)")
   same over the largest span for a rate (no source). It runs at the step `h` and at `2 h`: the
   matrix is at `h` and `jac.spread` is the difference. An entry with a spread above 0.1 % of the
   largest entry of its row is in `jac.health`, with the lines of the engine: `len(jac.health)` is
-  the count of health lines, not only of spread entries. The pitch moment for each radian of pitch
-  on the level path is `moment_y` over heave times `U cos(pitch)`, less `moment_y` over surge times
-  `U sin(pitch)`, plus `moment_y` over pitch.
+  the count of health lines (one for each condition, the worst), not only of spread entries. The
+  pitch moment for each radian of pitch on the level path is `moment_y` over heave times
+  `U cos(pitch)`, less `moment_y` over surge times `U sin(pitch)`, plus `moment_y` over pitch.
 - **Numbers with no source.** The window of 20 steps, the factor 0.1, the tolerance of `1e-5`,
   the limit of 4 wake lengths, the 8 corrections, the factor of 2, the steps of the
   differences and the 0.1 % of the spread are ours and measured. `g` is 9.80665 m/s2. The
@@ -1729,6 +1754,13 @@ assert abs(out[hs.flight.heave] - trim.nu[2]) < 1e-5  # m/s from the trim
 
 stopped = sim.advance(state, command.with_(rake.command, float("nan")), outside=push)
 print(stopped.stepped, stopped.health)  # False, one line: no step, the state does not change
+(line,) = stopped.health_lines  # the record of that line ("The health of a result" above)
+print(line.kind.name, line.kind.fault, line.subject, stopped.step)
+# command_not_finite True ('rake_cmd',) 50: a fault kind, at the step that was not made
+again = sim.advance(state, command.with_(rake.command, float("nan")), outside=push)  # no step
+print(hs.health.texts([*stopped.health_lines, *again.health_lines]))  # the lines of two calls
+# ('step 50: the command value rake_cmd = nan is not finite; no step is made and the state does
+# not change',): one group (step 50, count 2)
 
 lower = command.with_(rake.command, command[rake.command] - 0.02)  # a changed command, rad
 out = sim.advance(state, lower, outside=push)  # one step
@@ -1764,9 +1796,13 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis
   torque, power and advance ratio), `out.joint_load_of(joint)` (a `hs.JointLoad` with `flow_nm`,
   `buoyancy_nm`, `weight_nm`, `inertia_nm` and `total_nm`), `out.flap_load_of(flap)` (a
   `hs.FlapLoad`), `out.held_wrench`, `out.mass_rigid`,
-  `out.mass_added`, `out.health`, `out.flow_step_s`, `out.stepped` (True when the call made a step)
-  and `out.made_by` (the identities of the simulator). `total_nm` is the moment of the loads about
-  the axis of the joint, about its pivot (`joint.at_m`); the actuator applies minus that moment.
+  `out.mass_added`, `out.health` (the text of the lines of the step, with no step words),
+  `out.health_lines` (the records: "The health of a result" above), `out.step` (the number of the
+  step, from 0: the count of steps that the state made before it; a call that makes no step gives
+  the number of the step that it did not make), `out.flow_step_s`, `out.stepped` (True when the
+  call made a step) and `out.made_by` (the identities of the simulator). `total_nm` is the
+  moment of the loads about the axis of the joint, about its pivot (`joint.at_m`); the actuator
+  applies minus that moment.
   A flap has no joint load. Its load is `out.flap_load_of(flap)`, a `hs.FlapLoad` with
   `section_nm` and `lattice_nm` ("The flap hinge load" below).
 - **A speed outside the solve.** When the speed of a step (`hs.flight.speed` before the step) is
@@ -1781,8 +1817,11 @@ print(out.joint_load_of(rake).total_nm)  # N m about the rake axis
   `advance` with finite values makes a step. A fault of the flow step, or a body update that is
   not finite (a matrix `M + K` that cannot be solved), marks the state as faulted for good. The
   state keeps its last valid values (after a fault of the body update the flow is one step
-  ahead of the body). Each later `advance` gives the same line and makes no step, and a copy of
-  the state is faulted too: make a new state. When no step is made, `out.stepped` is False;
+  ahead of the body). A fault of the flow step gives the line `the flow step has a fault; the
+  state keeps the values that it had before the step; make a new state`, and the lines of the
+  engine for that step as lines of their own. Each later `advance` gives the same fault line
+  again, with the `out.step` of the fault, and makes no step, and a copy of the state is faulted
+  too: make a new state. When no step is made, `out.stepped` is False;
   `out[handle]` and `out.time_s` give the state as it is, `out.held_wrench` is zero, and
   `out.loads`, `out.joint_load_of` and `out.flap_load_of` raise `hs.UnknownKeys` (no loads
   exist). A loop that reads
@@ -2431,12 +2470,16 @@ derivatives of the trim by central differences, steps 0.01 and 0.02 of the range
   rev/s), and for `"rake_port.angle"` the refusal gives that command.
 - **The record.** `hs.Sensitivity` holds `derivatives` (the two step sizes of each pair),
   `steps`, `base`, the `units` of the outputs, the base `values` of the parameters, the
-  `health` lines of the base trim and of each side trim, and the call: `path` (the craft file
+  `health_lines` of the base trim and of each side trim (the records, by the label of the trim;
+  `health` gives their texts), and the call: `path` (the craft file
   as given), `trim` (the `hs.TrimCase`) and `set_name` (the set of the params file that gave
   the base values; None: the written values or a mapping). `derivative(output, parameter)`
   gives the two derivatives of one pair (small step, large step). `table()` shows the health
-  lines of the base trim and each side line that differs from them; `document()` holds all,
-  with `path`, `trim` (`TrimCase.document()`) and `set`.
+  lines of the base trim and, for each side trim, the lines of a condition (the kind and the
+  subject: the same kind on other strips is another condition) that the base trim does not have,
+  and each condition of the base trim that the side trim does not have (`without: <line>`); a
+  line of a condition of the base with other numbers is not shown again (design 19.46, change
+  13). `document()` holds all, with `path`, `trim` (`TrimCase.document()`) and `set`.
 - **The kept results.** Each trim goes through the store (with no store: one store in memory for
   the call). A second call with the same store makes no trim; a parameter that does not move
   the shape makes no new mesh. The measure above: the first call 32.6 s (5 meshes, 9 trims),

@@ -5,7 +5,7 @@ Made by `scripts/measure_sea_step.py`. Do not edit: run the script again. Each n
 - Machine: NVIDIA GeForce RTX 5060 Ti, 595.99.02; Warp 1.19.0; code head 242a4cf (`src` changed since the head: no).
 - Case: MiniPOC, 6 m/s, lift factors, `free_surface="wave"`, body held at 0.15 m, step 5 ms, 1000 counted steps, 3 runs of each case. Each case but `calm heave` (the sea cases and `no sea`) has 100 warm steps before the counted steps; they are not counted. The wave plane moves the foils in and out of the water, so the case is harsh.
 - Basis of the time in the sections before the last: `engine.step`, the device step alone. The verdict of record of D1 (check S1 of the sea design) is on the basis `sim.advance`, with the host work of the sea in series: the last section.
-- `ran again`: steps with `PRECONDITIONER_LINE` in the health (a second run of the graph). `block, no rerun`: steps with a block made again in the first run and no second run. `outside band`: steps with a residual above `RESIDUAL_BAND` (1e-5) after the step.
+- `ran again`: steps with a line of the kind `preconditioner_made_again` (`PRECONDITIONER_LINE`) in the health lines (a second run of the graph). `block, no rerun`: steps with a block made again in the first run and no second run. `outside band`: steps with a residual above `RESIDUAL_BAND` (1e-5) after the step.
 - `lag`: the running sum of (step time - 5 ms), never below 0; the largest value. `no sea` is calm water at the held pose. `calm heave` is calm water, heave of 120 mm at 1 Hz, no warm steps.
 
 Command:
@@ -90,7 +90,7 @@ Result on this basis: PASS. The verdict of record is on the basis `sim.advance` 
 
 Each time is the wall time of one call `sim.advance(state, command, sea=sea)`: the sea step on the host (the frame, the plane fit, the rows), the host loads, the device step and the body update, in series. The body is held: the state of the trim with the six velocities held (`sim.state(trim, held=...)`, ruling C10 of plan C), because the MiniPOC has no controller before stage 7. Seas: `225` is the wind sea alone (0.2 m, 2.5 s, from 0 deg, seed 1), `450` the wind sea and the swell of the gate case, `675` the three systems of `675 x1`. 100 warm steps (not counted, a new state for each case), then 1000 timed steps; one simulator for each of the 3 runs.
 
-- `ran again`: steps with `PRECONDITIONER_LINE` in `Outputs.health`. `residual`: steps with a line of the solve residual. `faults`: steps with `Outputs.stepped` False, warm steps too.
+- `ran again`: steps with a line of the kind `preconditioner_made_again` (`PRECONDITIONER_LINE`) in `Outputs.health_lines`. `residual`: steps with a line of the kind `solve_residual`. `faults`: steps with `Outputs.stepped` False, warm steps too.
 
 | case | run | ran again | residual | faults | median (ms) | p99 (ms) | largest (ms) | lag (ms) |
 |---|---|---|---|---|---|---|---|---|

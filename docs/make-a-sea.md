@@ -340,9 +340,12 @@ The health of a march with a sea has these lines:
 - Each line of the report of the sea (`sea.describe()`), with the prefix "sea: ". It comes one
   time, not at each step (design 5.5).
 - With a free surface (`"image"` or `"wave"`) only: one line for the steps where fit points are
-  above the local sea height and below the plane. The line gives the first step of the first
-  run of these steps, the last step of the last run, the count of runs and the largest count of
-  fit points of one step. The plane keeps these points in the water. In head seas, ventilation
+  above the local sea height and below the plane. Its step words (`README.md`, "The health of a
+  result") give the first and the last of these steps, their count when the steps have gaps, and
+  the worst step: the step with the largest count of fit points. The text gives that count, for
+  example `77 steps from 0 to 199, worst at step 0: 32 fit points are above the local sea height
+  and below the plane of the free surface: the plane keeps them in the water (ventilation is not
+  modelled, stage 8)`. The plane keeps these points in the water. In head seas, ventilation
   "occurs when the wave amplitude equals or exceeds the foil submergence" (`walree1999` section
   4.3; design 5.5). The model has no ventilation (stage 8), so after this line the loads are
   outside the model. The line counts the fit points only (designer: the cost of the check on
@@ -363,8 +366,8 @@ The other lines of the free surface do not read the local sea height:
 - The lines of the strut drag at the waterline (`strut <name>: ...`, with a free surface and
   section tables) are lines of the host. They read the plane of the step and the water velocity
   of the sea at the waterline, not the local sea height.
-- The line of the free wake nodes says "the calm-water plane". In a sea it means the plane of
-  the step.
+- The line of the free wake nodes says that the nodes "were above the plane". In a sea it is
+  the plane of the step.
 
 ### What a case with a sea refuses
 
