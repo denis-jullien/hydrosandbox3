@@ -8967,7 +8967,7 @@ candidate 3 (a health line as data) before the ROS node.
 ("ok continue", 2026-12-14) and answered three rounds of questions the same day: 26 questions,
 each "as recommended", question 1 after his correction (a pinned text is a guard against an
 accident, not a reason to keep a worse text). Status: DESIGN, waits for the word of Denis on
-the ten items marked **[D1]** to **[D10]**. No plan and no build before that word. Terms:
+the eleven items marked **[D1]** to **[D11]**. No plan and no build before that word. Terms:
 `GLOSSARY.md` (section "The health of a result"). The decision on the depth:
 `docs/adr/0002-a-health-line-is-data-from-the-solver-up.md`. Facts, read and run on `main` at
 09c84bb and 3dd96f8: `~/claude-scratch/2026-12-14/health-line/facts.md` and `design-facts.md`
@@ -9072,7 +9072,7 @@ class Group:
 def at_step(lines, step) -> tuple[HealthLine, ...]    # the lines as step lines of `step`
 def build_notes(lines) -> tuple[HealthLine, ...]      # the lines as build notes
 def grouped(lines) -> tuple[Group, ...]               # one group for each condition, in the order
-def texts(lines, *, step: int | None = None) -> tuple[str, ...]   # the text of each group
+def texts(lines, *, steps: bool = True) -> tuple[str, ...]       # the text of each group
 ```
 
 - *The origin is set by the code that knows it.* The code that finds a condition calls
@@ -9095,6 +9095,12 @@ def texts(lines, *, step: int | None = None) -> tuple[str, ...]   # the text of 
   `docs/interface.md`), because a logger of a flight calls `grouped` and `texts` (decision 6).
   `hs.HealthLine` is exported for the types of the results. The internal fields that hold
   lines are named `health_lines` also (today `health`, `lines`, `notes`).
+- *`health` stops being a field.* On each public result it is a value made from
+  `health_lines` when it is read, so the result is built with `health_lines=` and no more with
+  `health=`. `src` has 19 places with `health=`; `tests` and `scripts` have 5 lines in 4 files,
+  2 calls of `EngineStep(...)` and 2 of `LinearModel(...)`. The test fakes that give a tuple
+  with a health text in it (an engine fake, a captive fake with `"test line"`) are not counted;
+  the plan searches them.
 
 **The number and the worst line** **[D2]**. The number is the size of the condition, and larger
 is worse for each kind:
@@ -9103,7 +9109,8 @@ is worse for each kind:
   above the sea);
 - the distance of a value past the limit that it broke, `abs(value - limit)`: the rule of
   `DragCheck.march_lines` of today (`validity.py:407`). A residual that is not a number has the
-  size infinity.
+  size infinity (the store writes it: `store.py:455` uses the JSON of Python, which keeps
+  `Infinity`).
 
 The worst line of a condition is the line with the largest number, and the first line when no
 line has a number. This makes question 14 exact: "its count or its worst value" becomes "its
@@ -9128,10 +9135,12 @@ worst event (`DragCheck.march_lines`) and "the values of the first" (the strut s
 | consecutive steps, no number, texts that differ | `steps 12 to 40, values of step 12: T` |
 | steps with gaps | `37 steps from 12 to 4000` in place of `steps 12 to 40` in the three rows above |
 | lines with no step that repeat (a trim, a model, an actuator step) | `T` (question 23: no step words; the count is in the group) |
-| a line of the step of the result (`texts(lines, step=n)`) | `T` |
+| the lines of one flight step (`texts(lines, steps=False)`) | `T` |
 
-- `Outputs.health` is `texts(lines, step=out.step)`: a line of this step has no step words. A
-  line of another step (the fault record that a state keeps) says its step: `step 12: T`.
+- `Outputs.health` is `texts(lines, steps=False)`: each line of a flight step is a line of the
+  step `Outputs.step`. A state with a fault stays at the step that it did not make
+  (`State._steps` moves only at the end of a step that was made, `advance.py:1396`), so each
+  later call has the `Outputs.step` of the fault and gives the fault record again.
 - A build note is a group of its own: build notes are not put together.
 - The order: the groups of a fault kind; then the run lines (the start state first); then the
   step lines by first step; then the build notes. In each class the order of the lines given.
@@ -9212,10 +9221,13 @@ A kind marked F is a fault.
 - The words of a kind can differ with a setting of the solve (`section_stall` has 3 forms of
   words, `section_reynolds` 2, `section_flap` 2, `trim_outside_limits` 2). A simulator has one
   setting, so one simulator gives one form.
-- `not_a_number` of `gamma` in a captive case of the reference engine is a fault kind, but the
-  case still gives a `Result` (its loads are not a number), as today (`engines.py:328-344`).
-- `command_not_finite` and `outside_not_finite` are fault kinds (the call makes no step), but
-  the state has no fault: the next call with finite values makes a step, as today.
+- **[D11]** Two cases do not fit the glossary entry of question 12 ("a step or a solve gave no
+  result"). `not_a_number` of `gamma` in a captive case of the reference engine still gives a
+  `Result`, whose loads are not a number (`engines.py:328-344`, as today). `command_not_finite`
+  and `outside_not_finite` make no step, but the state has no fault: the next call with finite
+  values makes a step (as today), so a fault kind is not the same thing as `State.faulted`.
+  Proposed entry: "Fault: a kind that says that a step or a solve gave no valid result: the
+  step was not made, or its loads are not a number."
 - The lines of a sea are made in `sea/report.py` with no prefix (`SeaReport.lines` stays text,
   made from them). The simulator adds the words `sea: ` when it puts them in the result of a
   march, at one place, as today.
@@ -9232,7 +9244,7 @@ proves that no other text moved).
 | 5 | `advance: the command value ... is not finite; ...`, `advance: the outside value ... is not finite; ...` | the same words with no `advance: ` | the prefix of rule 4 goes on each line or on none |
 | 6 | `advance: step {n}: the flow step has a fault ({lines}); the state keeps the values of step {n - 1}; make a new state` | `the flow step has a fault; the state keeps the values that it had before the step; make a new state`, and each engine line as a line of its own | question 22; from 0 the words "step {n - 1}" give "step -1" for a fault at the first step |
 | 7 | `advance: step {n}: an error stopped the step ...`, `advance: step {n}: {cause}; the flow state is one step ahead ...` | the same words with no prefix | rule 4 |
-| 8 | a later call on a state with a fault: the fault text of the step of the fault | the fault line with its step words (`step 12: T`) | question 22 |
+| 8 | a later call on a state with a fault: the fault text again, with `advance: step {n}: ` | the fault line again with no prefix; `Outputs.step` is the step of the fault | question 22, rule 4 |
 | 9 | a trim, a linear model, an actuator step: one line for each distinct text | one line for each condition (the worst) | question 23 |
 | 10 | the order: the engine lines, the host lines, the build lines, `FP32_LINE` last; a fault last among the engine lines | the order of the text function (faults first) | question 24 |
 | 11 | a flight counts its steps from 1 in the text | `Outputs.step` from 0; `State.steps` stays the count of steps made | question 10 |
@@ -9274,7 +9286,13 @@ get one template; their words do not change.
   writes the groups (the form of `Result.document()`) and `page()` reads them. F1 runs again
   one time (4 marches of 4001 steps; 66 s by the sea design). `docs/validation/sea.json` and
   `sea.md` change in the F1 block only. The four counts of health lines of F1 (156, 140, 106,
-  65 today, one line for each run) become counts of conditions.
+  65 today, one line for each run) become counts of conditions. `sea.json` holds 539 texts: 467
+  health and 12 trim texts of F1, and 60 of P2. `page()` reads only the F1 texts with the live
+  templates (probe of `facts.md` 1.4); it shows the P2 texts as stored. The run paths of P2 and
+  P3 select their lines with the same two functions (`_new_lines`, `_preconditioner`), so they
+  are edited too. The plan measures the time of P2 and P3: under 10 minutes each they run again
+  and their blocks change too; else their blocks keep the texts of today and their edited
+  paths are "compiled and read, not run".
 - The four other scripts (`validate_lift.py`, `validate_free_surface.py`, `validate_stage2a.py`,
   `report_stage3.py`) keep their record as text in this change: their pages are compared with
   records that do not run again. Only their selection of lines moves to the data. This reads
@@ -9297,13 +9315,17 @@ get one template; their words do not change.
 
 New tests: `health.py` (the grouping, the worst line, each row of the table of step words, the
 order, `document()` and back); each kind has one name; a march gives the same groups as a
-flight of the same steps; a fault at the first step of a flight; a line of another step in
-`Outputs.health`.
+flight of the same steps; a fault at the first step of a flight; a later call on a state with
+a fault gives the fault record and the step of the fault; an equal number with texts that
+differ.
 
 **The gate** (decisions 1 and 8, question 26) **[D8]**.
 
 1. *The physics is bit-equal.* `tests/baseline`: 0 changed keys. The 48 frozen counts of lines
-   and the 108 frozen note texts do not move (run and read 2026-12-14). The flight digest of
+   and the 108 frozen note texts do not move (run and read 2026-12-14). This needs one edit of
+   the guard, named here: the recorder walks the notes of the tables and of the appendages as
+   they are (`tests/baseline/record.py:468`, `:476`), and a record in their place would change
+   the 108 key paths. The recorder takes the text of each note; the keys and the values stay. The flight digest of
    candidate 1 (`flight_digest.py`: 480 steps of `sim.advance`, Warp MiniPOC in a sea and in
    calm water, Warp `"none"`, the reference) on the base and on the head: equal bits.
 2. *The texts.* One script runs a list of cases on the base and on the head and writes each
@@ -9369,7 +9391,8 @@ flight of the same steps; a fault at the first step of a flight; a line of anoth
 **The items for the word of Denis.**
 
 - **[D1]** The names and the place: `HealthLine`, `Kind`, `Group`, the fields above; the field
-  `health_lines` beside `health`; `hydrosandbox.health` as a public module.
+  `health_lines` beside `health`; `health` as a value made on read (a result is built with
+  `health_lines=`); `hydrosandbox.health` as a public module.
 - **[D2]** The number is "a count, or the distance past the limit", not the value (it makes
   question 14 exact).
 - **[D3]** The exact step words of the table.
@@ -9383,9 +9406,12 @@ flight of the same steps; a fault at the first step of a flight; a line of anoth
 - **[D7]** The four other validation scripts keep a text record in this change.
 - **[D8]** The gate, with its list "not proven by comparison".
 - **[D9]** `Outputs.step` of a call that makes no step is the number of the step that it did
-  not make (`State.steps`).
+  not make (`State.steps`); a state with a fault stays at that step.
 - **[D10]** `WAVE_UNSTEADY` (A36) stays a build note that only a march and a flight step get,
   as today.
+- **[D11]** The glossary entry "fault" gets the words "no valid result" (under the table of the
+  kinds): a captive case with a circulation that is not a number still gives a `Result`, and a
+  fault kind is not the same thing as `State.faulted`.
 
 **Limits, stated.**
 
@@ -9405,5 +9431,5 @@ flight of the same steps; a fault at the first step of a flight; a line of anoth
   `:1558`, prose at 9 places) are read and corrected by hand; no test checks them.
 - `studio/web`, the Zed extension and `hs lsp` were searched for the word only, not read.
 
-**Waits for Denis.** The items D1 to D10. Then the plan, his word on the plan and on the way to
+**Waits for Denis.** The items D1 to D11. Then the plan, his word on the plan and on the way to
 build it.

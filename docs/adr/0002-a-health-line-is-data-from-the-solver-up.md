@@ -10,7 +10,9 @@ wrappers would keep that parser.
 
 This is not the depth of ADR 0001. The water of a step stops at the wrappers because the
 reference solver takes any gust function and its tests use that. A health line has no such user
-below the wrappers: no test gives a solver a health text.
+below the wrappers: the tests that give a text to a solver function give it to the grouping of
+the march (`health_lines`) or call the text function of the device step (`step_health`), and
+this change replaces the first and changes the output of the second.
 
 ## Considered options
 
