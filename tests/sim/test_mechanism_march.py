@@ -12,8 +12,9 @@ from trim_craft import boat_craft, propelled_boat, propelled_boat_craft, twin_bo
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import command_map_of, frame_tree_of, laws_of
 from hydrosandbox.handles import Frame
+from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND
 from hydrosandbox.sim.linearize import _commands, _speed_entries
-from hydrosandbox.sim.trim import _common, _limit_subject
+from hydrosandbox.sim.trim import TRIM_OUTSIDE_LIMITS_KIND, _common, _limit_subject
 
 VELOCITIES = (hs.flight.surge, hs.flight.sway, hs.flight.heave,
               hs.flight.roll_rate, hs.flight.pitch_rate, hs.flight.yaw_rate)
@@ -119,7 +120,8 @@ def test_a_limit_of_an_actuator_that_the_trim_command_passes() -> None:
     port, stbd = craft.thing("flap_port", hs.Flap), craft.thing("flap_stbd", hs.Flap)
     pins = {**setup.pins, port.command: 0.02, stbd.command: 0.02}
     trim = sim.trim_problem(motion=hs.STRAIGHT).solve(pins)
-    assert not [line for line in trim.health if "outside its limits" in line]
+    assert not [line for line in trim.health_lines
+                if line.kind in (TRIM_OUTSIDE_LIMITS_KIND, COMMAND_LIMITED_KIND)]
     assert trim.angles[port.angle] == 0.02 and sim.command(trim)[port.command] == 0.02
     out = sim.advance(sim.state(trim), sim.command(trim), outside=sim.thrust_of(trim))
     for flap in (port, stbd):

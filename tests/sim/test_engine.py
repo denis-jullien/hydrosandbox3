@@ -23,7 +23,9 @@ from oracle import stored
 import hydrosandbox as hs
 from hydrosandbox.handles import Quantity
 from hydrosandbox.sim import engines, simulator
+from hydrosandbox.sim.validity import FLOW_FROM_TRAILING_EDGE_KIND
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
+from hydrosandbox.solver.device.step import SOLVE_RESIDUAL_KIND
 from hydrosandbox.validation import wings
 
 FL = hs.flight
@@ -264,9 +266,9 @@ def test_a_test_solve_with_a_reference_of_zeros_gives_no_false_line(monkeypatch)
 
 
 @pytest.mark.gpu
-def test_an_fp32_difference_above_the_band_gives_a_last_health_line(gpu, monkeypatch):
-    # Decision 14: above `KERNEL_BAND` each result of the simulator gets `FP32_LINE` last. The
-    # difference is made large by a test value of `band_error`.
+def test_an_fp32_difference_above_the_band_gives_a_build_note(gpu, monkeypatch):
+    # Decision 14: above `KERNEL_BAND` each result of the simulator gets the build note
+    # `FP32_LINE` (ruling H13). The difference is made large by a test value of `band_error`.
     from hydrosandbox.solver.device import compare
 
     monkeypatch.setattr(compare, "band_error", lambda device, reference: 3e-4)
@@ -282,9 +284,11 @@ def test_an_fp32_difference_above_the_band_gives_a_last_health_line(gpu, monkeyp
     assert note.number == pytest.approx(3e-4 - KERNEL_BAND, rel=1e-12)
     junction = tuple(note.text for note in simulator.junction_without_core(mesh, no_core))
     turn = {FL.surge: 6.0, FL.yaw_rate: 0.1}
-    assert sim.captive(turn).health == (simulator.ROTATION_WITH_STRAIGHT_WAKE, *junction, fp32)
+    # The order of the lines is not a contract (question 24): the texts, in any order.
+    assert sorted(sim.captive(turn).health) == sorted(
+        (simulator.ROTATION_WITH_STRAIGHT_WAKE, *junction, fp32))
     run = sim.prescribed(hs.Prescribed({FL.surge: 6.0}, duration_s=0.01))
-    assert run.health == (*junction, fp32)
+    assert sorted(run.health) == sorted((*junction, fp32))
 
 
 @pytest.mark.gpu
@@ -332,10 +336,14 @@ def test_a_captive_case_past_90_degrees_has_the_flow_line_on_the_two_engines(gpu
     far = hs.Captive(motion, {yaw: 0.35})
     device, reference = _device_boat().captive(far), _reference_boat().captive(far)
     assert reference.health == (FLOW_LINE,)
-    # The GPU solve does not converge there (design 19.28): its residual line comes first.
-    assert len(device.health) == 2 and device.health[1] == FLOW_LINE
-    assert device.health[0].startswith("solve residual ")
-    assert device.health[0].endswith(" above 1e-05")
+    # The GPU solve does not converge there (design 19.28): it also has its residual line.
+    assert sorted(line.kind.name for line in device.health_lines) == sorted(
+        (FLOW_FROM_TRAILING_EDGE_KIND.name, SOLVE_RESIDUAL_KIND.name))
+    (flow,) = [line for line in device.health_lines
+               if line.kind == FLOW_FROM_TRAILING_EDGE_KIND]
+    assert flow.text == FLOW_LINE
+    (residual,) = [line for line in device.health_lines if line.kind == SOLVE_RESIDUAL_KIND]
+    assert residual.number is not None and residual.number > 0.0
     # Why the line is there: the largest part force of the reference is more than 100 times
     # that of the same leeway with no joint angle (measured 8.3e6 N against 3.8e3 N).
     straight = hs.Captive(motion)
@@ -587,12 +595,18 @@ def test_with_no_cuda_device_the_default_build_names_the_reference_engine():
     assert done.stdout.strip()
 
 
+def _junction_notes(result: hs.Jacobian | hs.LinearModel) -> list[tuple[str, str]]:
+    """The text and the origin of each line of `JUNCTION_WITHOUT_CORE_KIND` of `result`."""
+    return [(line.text, line.origin) for line in result.health_lines
+            if line.kind == simulator.JUNCTION_WITHOUT_CORE_KIND]
+
+
 @pytest.mark.gpu
 def test_wake_core_0_with_a_junction_gives_the_line_in_the_trim_and_the_flight(gpu):
     # Ruling of Denis (2026-11-27): `wake_core` 0 on a craft with a welded junction is not a
     # supported state. Each public path gives the line of `junction_without_core`, one time:
-    # the trim (`Trim.health`), `linearize` (`Jacobian.health`, last), the linear model (the
-    # lines of its Jacobian) and each step of `advance` (`Outputs.health`, last). The captive
+    # the trim (`Trim.health`), `linearize` (`Jacobian.health`, a build note), the linear model
+    # (the lines of its Jacobian) and each step of `advance` (`Outputs.health`). The captive
     # and the prescribed results are in
     # `test_the_simulator_gives_its_health_lines_on_the_gpu_engine`.
     from trim_craft import boat_craft, boat_solve, solve
@@ -607,9 +621,9 @@ def test_wake_core_0_with_a_junction_gives_the_line_in_the_trim_and_the_flight(g
     assert trim.health.count(line) == 1
     jac = sim.linearize(trim)
     print(f"jacobian health: {jac.health}")
-    assert jac.health.count(line) == 1 and jac.health[-1] == line
+    assert jac.health.count(line) == 1 and _junction_notes(jac) == [(line, "build")]
     model = sim.linear_model(trim)
-    assert model.health.count(line) == 1 and model.health[-1] == line
+    assert model.health.count(line) == 1 and _junction_notes(model) == [(line, "build")]
     state = sim.state(trim)
     command, push = sim.command(trim), sim.thrust_of(trim)
     for _ in range(3):

@@ -41,6 +41,7 @@ from hydrosandbox.solver.device.geometry import (
     write_inputs,
 )
 from hydrosandbox.solver.device.step import (
+    JUNCTION_PATCH_SIGN_KIND,
     PATCH_SIGN_LINE,
     RESIDUAL_LINE,
     SOLVE_RESIDUAL_KIND,
@@ -60,6 +61,8 @@ from hydrosandbox.solver.reference.march import (
 )
 from hydrosandbox.solver.reference.step import (
     NO_FORWARD_MOTION,
+    NO_FORWARD_MOTION_KIND,
+    NO_WAKE_KIND,
     NOT_A_NUMBER_KIND,
     FlowSettings,
     FlowState,
@@ -518,25 +521,28 @@ def graph_and_no_graph(gpu, craft_name: str, settings: FlowSettings) -> None:
                               getattr(runs[1].fields, field.name)), field.name
 
 
-def test_the_health_lines_of_a_step_are_in_the_order_of_the_brief():
+def test_a_step_gives_one_line_of_each_kind_that_its_flags_set():
+    # Ruling H12: the set of the kinds of a step, each with its words (the order of the lines is
+    # not a contract, question 24).
     settings = craft("boat")[3]
     lines = step_health(settings, 120, forward=False, no_wake=True, no_wake_said=False,
                         wake_full=True, sign_flag=True, residual=2e-5, fault=0)
     no_wake = (f"no wake, wake_length_m={settings.wake_length_m:g} m is shorter than one wake "
                "row (said once for a run)")
-    assert tuple(line.text for line in lines) == (
-        NO_FORWARD_MOTION,
-        no_wake,
-        WAKE_FULL_LINE.format(rows=120),
-        PATCH_SIGN_LINE,
-        RESIDUAL_LINE.format(value=2e-5),
-    )
+    assert len(lines) == 5 and {line.kind: line.text for line in lines} == {
+        NO_FORWARD_MOTION_KIND: NO_FORWARD_MOTION,
+        NO_WAKE_KIND: no_wake,
+        WAKE_BUFFER_FULL_KIND: WAKE_FULL_LINE.format(rows=120),
+        JUNCTION_PATCH_SIGN_KIND: PATCH_SIGN_LINE,
+        SOLVE_RESIDUAL_KIND: RESIDUAL_LINE.format(value=2e-5),
+    }
     assert step_health(settings, 120, forward=True, no_wake=True, no_wake_said=True,
                        wake_full=False, sign_flag=False, residual=1e-5, fault=0) == ()
     nan = step_health(settings, 120, forward=True, no_wake=False, no_wake_said=False,
                       wake_full=False, sign_flag=False, residual=math.nan, fault=1)
-    assert tuple(line.text for line in nan) == (RESIDUAL_LINE.format(value=math.nan),
-                                                "fault, not a number in gamma")
+    assert len(nan) == 2 and {line.kind: line.text for line in nan} == {
+        SOLVE_RESIDUAL_KIND: RESIDUAL_LINE.format(value=math.nan),
+        NOT_A_NUMBER_KIND: "fault, not a number in gamma"}
     # The number of the residual line: the distance past the band, infinity for a `nan`.
     assert [line.number for line in nan if line.kind == SOLVE_RESIDUAL_KIND] == [math.inf]
     assert [line.number for line in lines if line.kind == SOLVE_RESIDUAL_KIND] == [

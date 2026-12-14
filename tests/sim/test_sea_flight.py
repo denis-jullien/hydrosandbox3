@@ -29,7 +29,12 @@ from hydrosandbox.health import texts
 from hydrosandbox.sim import advance as advance_module
 from hydrosandbox.sim.advance import StepTable
 from hydrosandbox.sim.engines import WarpEngine
-from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND, above_counts, sea_record
+from hydrosandbox.sim.sea_report import (
+    POINT_ABOVE_SEA_STEP,
+    POINTS_ABOVE_SEA_KIND,
+    above_counts,
+    sea_record,
+)
 from hydrosandbox.sim.simulator import march_frames
 from hydrosandbox.sim.water import Calm, Water
 from hydrosandbox.solver.sea_step import SeaFit, SeaStep, sea_steps
@@ -54,9 +59,6 @@ SHORT = hs.Sea.regular(height_m=0.4, period_s=0.7, from_deg=135.0)
 STEEP = hs.Sea.jonswap(significant_height_m=1.0, peak_period_s=3.0, from_deg=0.0, seed=1,
                        frequencies=4, directions=4)
 """The steep sea of `tests/sim/test_sea_march.py`."""
-
-ABOVE_WORD = "fit points are above the local sea height"
-"""A word of the lines `POINT_ABOVE_SEA` and `POINT_ABOVE_SEA_STEP`."""
 
 
 @pytest.fixture(scope="module")
@@ -254,13 +256,14 @@ def test_a_step_names_the_fit_points_above_the_sea(
     for out, count in zip(outs, counts, strict=True):
         lines = [line for line in out.health_lines if line.kind == POINTS_ABOVE_SEA_KIND]
         assert len(lines) == (1 if count else 0)
-        assert [text for text in out.health if ABOVE_WORD in text] == [
-            line.text for line in lines]
-        assert not lines or (lines[0].text.startswith(f"{count} fit points")
+        # The text of the step is the text of the line (no step words in a flight step).
+        assert all(line.text in out.health for line in lines)
+        assert not lines or (lines[0].text == POINT_ABOVE_SEA_STEP.format(count=count)
                              and lines[0].number == count and lines[0].step == out.step)
     # With "none" no plane keeps a point in the water: no line (sea design 6.3).
     _, _, outs = _flight(unbounded, unbounded_trim, SHORT)
-    assert not [line for out in outs for line in out.health if ABOVE_WORD in line]
+    assert not [line for out in outs for line in out.health_lines
+                if line.kind == POINTS_ABOVE_SEA_KIND]
 
 
 def test_a_logger_gets_the_groups_of_a_march(image: TrimSetup, image_trim: hs.Trim) -> None:
@@ -275,7 +278,7 @@ def test_a_logger_gets_the_groups_of_a_march(image: TrimSetup, image_trim: hs.Tr
     assert [(line.step, line.number) for line in above] == [(1, 1), (2, 1), (3, 1), (5, 2)]
     (text,) = texts(above)
     print(f"\n{text}")
-    assert text.startswith("4 steps from 1 to 5, worst at step 5: 2 fit points")
+    assert text == "4 steps from 1 to 5, worst at step 5: " + POINT_ABOVE_SEA_STEP.format(count=2)
 
 
 # Refusals and the Review Focus

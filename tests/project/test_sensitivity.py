@@ -21,6 +21,7 @@ kept base trim (no march).
 import dataclasses
 import gc
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -30,8 +31,13 @@ from k0 import CountingStore, boat_trim
 import hydrosandbox as hs
 from hydrosandbox.health import HealthLine, Kind, grouped
 from hydrosandbox.project import sensitivity as sensitivity_module
+from hydrosandbox.sim.simulator import VISCOUS_SETTING_KIND
 from hydrosandbox.sim.trim import TrimProblem, context_of
 from hydrosandbox.sim.validity import SECTION_STALL_KIND
+from hydrosandbox.solver.drag_tables import (
+    DRAG_TABLE_LOW_CONFIDENCE_KIND,
+    DRAG_TABLE_OPEN_SWEEP_KIND,
+)
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -189,8 +195,10 @@ def test_the_first_call_makes_one_trim_for_the_base_and_four_for_a_parameter(mad
     health = made.result.health
     assert list(health) == ["base", "mass_kg +0.01", "mass_kg -0.01", "mass_kg +0.02",
                             "mass_kg -0.02"]
-    assert len(health["base"]) == 7 and all(line.startswith("viscous: ")
-                                            for line in health["base"])
+    base = made.result.health_lines["base"]
+    assert len(health["base"]) == 7 and Counter(line.kind for line in base) == {
+        VISCOUS_SETTING_KIND: 1, DRAG_TABLE_LOW_CONFIDENCE_KIND: 1, DRAG_TABLE_OPEN_SWEEP_KIND: 5}
+    assert all(line.origin == "build" for line in base)
     assert all(lines == health["base"] for lines in health.values())
 
 

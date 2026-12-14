@@ -19,7 +19,8 @@ from trim_craft import TABLES, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
 from hydrosandbox.case.result import result_arrays, result_from
-from hydrosandbox.health import grouped
+from hydrosandbox.health import Group, grouped
+from hydrosandbox.sea.report import SEA_NOT_DEEP_KIND, SEA_PERIOD_RANGE_KIND, SEA_STEEP_KIND
 from hydrosandbox.sim import sea_report
 from hydrosandbox.sim.engines import ReferenceEngine, WarpEngine
 from hydrosandbox.sim.sea_report import (
@@ -193,20 +194,39 @@ STEEP = hs.Sea.jonswap(significant_height_m=1.0, peak_period_s=3.0, from_deg=0.0
 """A sea with limit lines (`Sea.describe`): too steep for its spectrum."""
 
 
-def _in_order(health: tuple[str, ...], want: list[str]) -> bool:
-    """True when the lines `want` are one block of `health`, in this order."""
-    start = health.index(want[0])
-    return list(health[start:start + len(want)]) == want
+SEA_KINDS = (SEA_STEEP_KIND, SEA_PERIOD_RANGE_KIND, SEA_NOT_DEEP_KIND)
+"""The kinds of the limit lines of a sea (`Sea.describe`)."""
+
+
+def _sea_lines(result: hs.Result) -> list[tuple[str, tuple[str, ...], str]]:
+    """The name of the kind, the subject and the text of each limit line of the sea in `result`,
+    sorted (the order of the lines is not a contract, question 24)."""
+    return sorted((line.kind.name, line.subject, line.text) for line in result.health_lines
+                  if line.kind in SEA_KINDS)
+
+
+def _described(sea: hs.Sea) -> list[tuple[str, tuple[str, ...], str]]:
+    """`_sea_lines` of the limit lines of `sea.describe()`, with the words "sea: " that the
+    simulator puts before each."""
+    return sorted((line.kind.name, line.subject, "sea: " + line.text)
+                  for line in sea.describe().health_lines)
+
+
+def _above(result: hs.Result) -> list[Group]:
+    """The groups of the lines of `POINTS_ABOVE_SEA_KIND` of `result`."""
+    return [group for group in grouped(result.health_lines)
+            if group.line.kind == POINTS_ABOVE_SEA_KIND]
 
 
 def test_the_limit_lines_of_the_sea_are_in_the_health_one_time():
     assert STEEP.describe().lines                     # the test needs one line or more
-    health = _sim("reference").prescribed(_case(sea=STEEP)).health
+    result = _sim("reference").prescribed(_case(sea=STEEP))
     for want in STEEP.describe().lines:
-        assert health.count("sea: " + want) == 1
-    # With "none": the limit lines as one block (no line `POINT_ABOVE_SEA`).
-    assert _in_order(health, ["sea: " + line for line in STEEP.describe().lines])
-    assert not [line for line in health if ABOVE_WORD in line]
+        assert result.health.count("sea: " + want) == 1
+    # Each limit line of the sea one time, with its kind and its subject.
+    assert _sea_lines(result) == _described(STEEP)
+    # With "none": no line of the points above the sea.
+    assert not _above(result)
 
 
 def test_a_sea_that_is_not_deep_gives_its_line_in_a_march():
@@ -215,15 +235,11 @@ def test_a_sea_that_is_not_deep_gives_its_line_in_a_march():
     # steps is not a value of the line.
     shallow = hs.Sea.of(hs.WindSea(0.2, 2.5, from_deg=0.0, frequencies=4, directions=4), seed=2,
                         depth_m=1.0)
-    health = _sim("reference").prescribed(_case(steps=2, sea=shallow)).health
-    lines = [line for line in health
-             if line.startswith("sea: ")
-             and "is in components that are not in deep water" in line]
-    assert len(lines) == 1
-
-
-ABOVE_WORD = "fit points are above the local sea height"
-"""A word of the line `POINT_ABOVE_SEA`."""
+    result = _sim("reference").prescribed(_case(steps=2, sea=shallow))
+    (want,) = [line for line in shallow.describe().health_lines
+               if line.kind == SEA_NOT_DEEP_KIND]
+    assert [line.text for line in result.health_lines if line.kind == SEA_NOT_DEEP_KIND] == [
+        "sea: " + want.text]
 
 
 def _top_m(foil: bool) -> float:
@@ -261,9 +277,11 @@ def test_a_point_above_the_local_sea_and_below_the_plane_gives_the_line(gpu):
     high, low = _shallow_marches("image")
     for result in (high, low):
         assert result.time_s is not None and len(result.time_s) == 200
-    lines = [line for line in high.health if ABOVE_WORD in line]
-    assert len(lines) == 1 and lines[0].startswith("steps")
-    assert not [line for line in low.health if ABOVE_WORD in line]
+    # One group of more than one step.
+    (group,) = _above(high)
+    assert group.count > 1 and group.first is not None and group.last is not None
+    assert group.first < group.last
+    assert not _above(low)
 
 
 @cache
@@ -278,15 +296,14 @@ def _steep_march() -> tuple[hs.Prescribed, hs.Result]:
 
 
 @pytest.mark.gpu
-def test_the_two_kinds_of_sea_line_are_in_their_order(gpu):
+def test_a_march_has_the_two_kinds_of_sea_line(gpu):
     # One result with each kind (`Simulator.prescribed`): the limit lines of the sea with the
-    # prefix "sea: ", then the one line `POINT_ABOVE_SEA`, as one block.
+    # prefix "sea: ", and the one group of `POINTS_ABOVE_SEA_KIND` (the order of the lines is
+    # not a contract, question 24).
     _, result = _steep_march()
     assert result.time_s is not None and len(result.time_s) == 200
-    limits = ["sea: " + line for line in STEEP.describe().lines]
-    above = [line for line in result.health if ABOVE_WORD in line]
-    assert limits and len(above) == 1                 # each kind
-    assert _in_order(result.health, [*limits, *above])
+    assert STEEP.describe().lines and _sea_lines(result) == _described(STEEP)
+    assert len(_above(result)) == 1
 
 
 @pytest.mark.gpu
@@ -299,13 +316,11 @@ def test_a_march_gives_one_line_for_the_points_above_the_sea(gpu):
     assert result.time_s is not None
     nu = np.tile([6.0, 0.0, 0.0, 0.0, 0.0, 0.0], (len(result.time_s), 1))
     seas = sea_steps(STEEP, march_frames(case, nu, DT), fit.points, fit.weights, fit.surface)
-    lines = [line for line in result.health if ABOVE_WORD in line]
     counts = above_counts(seas, fit.points, fit.foil)
     steps = [step for step, count in enumerate(counts) if count > 0]
     runs = sum(1 for step in steps if step - 1 not in steps)
-    assert runs > 1 and len(lines) == 1
-    (group,) = [group for group in grouped(result.health_lines)
-                if group.line.kind == POINTS_ABOVE_SEA_KIND]
+    assert runs > 1
+    (group,) = _above(result)
     assert (group.first, group.last, group.count) == (steps[0], steps[-1], len(steps))
     assert group.line.number == max(counts)
     assert group.line.text == POINT_ABOVE_SEA_STEP.format(count=max(counts))
@@ -334,7 +349,7 @@ def test_a_strut_point_above_the_local_sea_gives_no_line(gpu):
     assert _top_m(foil=True) - _top_m(foil=False) > 0.3
     high, _ = _shallow_marches("image", foil=False)
     assert high.time_s is not None and len(high.time_s) == 200
-    assert not [line for line in high.health if ABOVE_WORD in line]
+    assert not _above(high)
 
 
 @pytest.mark.gpu
@@ -343,7 +358,7 @@ def test_with_no_free_surface_a_point_above_the_local_sea_gives_no_line(gpu):
     # 6.3, R34).
     high, _ = _shallow_marches("none")
     assert high.time_s is not None and len(high.time_s) == 200
-    assert not [line for line in high.health if ABOVE_WORD in line]
+    assert not _above(high)
 
 
 @pytest.mark.gpu

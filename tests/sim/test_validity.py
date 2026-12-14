@@ -10,8 +10,9 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
-from hydrosandbox.health import at_step, grouped, texts
+from hydrosandbox.health import Group, at_step, grouped, texts
 from hydrosandbox.sim.validity import (
+    FLOW_FROM_TRAILING_EDGE,
     FLOW_FROM_TRAILING_EDGE_KIND,
     HINGE_BORROWED_CELL_KIND,
     HINGE_FLAP_OUTSIDE_KIND,
@@ -53,11 +54,15 @@ def _nu(degrees: float) -> np.ndarray:
     return np.array([SPEED_MS * math.cos(angle), -SPEED_MS * math.sin(angle), 0, 0, 0, 0.0])
 
 
-def _flow_lines(result: hs.Result) -> list[str]:
-    """The texts of the groups of `FLOW_FROM_TRAILING_EDGE_KIND` (`texts` gives the text of
-    each group of `grouped`, in its order)."""
-    return [text for group, text in zip(grouped(result.health_lines), result.health, strict=True)
+def _flow_lines(result: hs.Result) -> list[Group]:
+    """The groups of `FLOW_FROM_TRAILING_EDGE_KIND` of `result`."""
+    return [group for group in grouped(result.health_lines)
             if group.line.kind == FLOW_FROM_TRAILING_EDGE_KIND]
+
+
+def _flow_text(group: Group) -> str:
+    """The words of `FLOW_FROM_TRAILING_EDGE` with the parts of the subject of `group`."""
+    return FLOW_FROM_TRAILING_EDGE.format(parts=", ".join(group.line.subject))
 
 
 def test_a_straight_run_has_no_part_that_moves_trailing_edge_first():
@@ -138,11 +143,10 @@ def test_a_march_keeps_no_poses_after_it():
 def test_a_captive_case_past_90_degrees_has_the_line_and_names_the_parts():
     vessel, _, _ = _boat()
     result = _sim().captive(hs.Captive(_leeway(85.0), {vessel.thing("yaw", hs.Joint).angle: YAW_RAD}))
-    lines = _flow_lines(result)
-    assert len(lines) == 1
-    assert lines[0].startswith("flow from the trailing edge of ")
-    assert lines[0].endswith(": outside the lattice model")
-    assert "rudder" in lines[0] and "elevator" in lines[0] and "front_foil" not in lines[0]
+    (group,) = _flow_lines(result)
+    assert {"rudder", "elevator"} <= set(group.line.subject)
+    assert "front_foil" not in group.line.subject
+    assert _flow_text(group) in result.health
 
 
 def test_a_captive_case_inside_90_degrees_has_no_line():
@@ -163,11 +167,10 @@ def test_a_march_gives_one_line_for_each_run_of_steps():
                          duration_s=(steps - 1) * config.dt_s)
     result = _sim().prescribed(case)
     assert result.time_s is not None and len(result.time_s) == steps
-    lines = _flow_lines(result)
-    assert len(lines) == 1
-    assert lines[0].startswith("steps 5 to 7: flow from the trailing edge of ")
-    assert lines[0].endswith(": outside the lattice model")
-    assert "rudder" in lines[0] and "elevator" in lines[0]
+    (group,) = _flow_lines(result)
+    assert (group.first, group.last, group.count) == (5, 7, 3)
+    assert {"rudder", "elevator"} <= set(group.line.subject)
+    assert f"steps 5 to 7: {_flow_text(group)}" in result.health
 
 
 def test_a_march_gives_one_line_for_each_set_of_parts():
@@ -204,25 +207,27 @@ def test_a_reading_outside_the_hinge_branch_gives_one_line_for_each_cause():
     records = check.captive_lines(
         FlapMoments(np.zeros(len(lay.flap_signals)), np.zeros(count), causes.any(axis=1), causes))
     lines = [line.text for line in records]
+    text = {line.kind: line.text for line in records}
     part = lay.part_names[int(lay.strip_part[strips[0]])]
     flap = lay.flap_signals[0].part
     rows = np.flatnonzero(lay.strip_part == lay.strip_part[strips[0]])
     local = [int(np.flatnonzero(rows == s)[0]) for s in strips[:2]]
+    # One line of each cause, read by its kind (the order is not a contract, question 24).
     assert len(lines) == 3
-    assert [line.kind for line in records] == [
-        HINGE_LIFT_OUTSIDE_KIND, HINGE_BORROWED_CELL_KIND, HINGE_REYNOLDS_OUTSIDE_KIND]
-    assert [line.subject for line in records] == [
-        (part, flap, str(local[0]), str(local[1])), (part, flap, str(local[0])),
-        (part, flap, str(local[1]))]
+    assert {line.kind: line.subject for line in records} == {
+        HINGE_LIFT_OUTSIDE_KIND: (part, flap, str(local[0]), str(local[1])),
+        HINGE_BORROWED_CELL_KIND: (part, flap, str(local[0])),
+        HINGE_REYNOLDS_OUTSIDE_KIND: (part, flap, str(local[1]))}
     assert all(line.origin == "run" and line.number is None for line in records)
-    assert lines[0].startswith(f"{part}, flap {flap}, strips {local[0]}, {local[1]}: ")
-    assert "lift coefficient" in lines[0] and "end value of that cell" in lines[0]
-    assert lines[1].startswith(f"{part}, flap {flap}, strip {local[0]}: ")
-    assert "no hinge value of its own" in lines[1] and "nearest" in lines[1]
-    assert lines[2].startswith(f"{part}, flap {flap}, strip {local[1]}: ")
-    assert "Reynolds number" in lines[2] and "end node" in lines[2]
-    assert all("hinge value" in line for line in lines)
-    assert not any("flap angle" in line for line in lines)
+    assert text[HINGE_LIFT_OUTSIDE_KIND] == (
+        f"{part}, flap {flap}, strips {local[0]}, {local[1]}: the lift coefficient is outside "
+        "the range of a cell of the hinge table; the hinge value is the end value of that cell")
+    assert text[HINGE_BORROWED_CELL_KIND] == (
+        f"{part}, flap {flap}, strip {local[0]}: the reading uses a cell of the hinge table with "
+        "no hinge value of its own; the cell holds the value of the nearest cell that has one")
+    assert text[HINGE_REYNOLDS_OUTSIDE_KIND] == (
+        f"{part}, flap {flap}, strip {local[1]}: the Reynolds number is outside the Reynolds axis "
+        "of the hinge table; the hinge value is the value at the end node")
     causes[:] = False
     causes[strips[0], HINGE_CAUSES.index("flap")] = True
     (line,) = check.captive_lines(

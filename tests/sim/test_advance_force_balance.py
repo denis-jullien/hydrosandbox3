@@ -34,7 +34,9 @@ from hydrosandbox.sim import body, linear, statics
 from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.engines import EngineStep
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
+from hydrosandbox.sim.simulator import VISCOUS_SETTING_KIND
 from hydrosandbox.sim.trim import ROW_ORDER
+from hydrosandbox.sim.validity import SECTION_STALL_KIND
 from hydrosandbox.sim.water import Water
 
 pytestmark = pytest.mark.gpu
@@ -143,7 +145,8 @@ def test_each_result_names_its_setting(propelled: TrimSetup, propelled_solved: S
         assert health.count(line) == 1
     free = hs.build(sim.craft, sim.mesh, boat_solve("free", engine="reference"))
     text = f"viscous: the free setting, viscosity 1.189e-06 m2/s, {len(tables)} tables"
-    assert sum(h.startswith(text) for h in free.captive({F.surge: 6.0}).health) == 1
+    assert [line.text for line in free.captive({F.surge: 6.0}).health_lines
+            if line.kind == VISCOUS_SETTING_KIND] == [text]
 
 
 # Test 7 of design 19.36: the release
@@ -517,14 +520,13 @@ def test_a_stalled_strip_gives_a_line_and_the_flight_goes_on(
     for number in range(1, 11):
         out = sim.advance(state, command)
         assert out.stepped and not state.faulted and state.steps == number
-        lines = [line for line in out.health_lines if line.origin == "step"
-                 and "the lift factors have no stall" in line.text]
+        lines = [line for line in out.health_lines if line.kind == SECTION_STALL_KIND]
         assert out.step == number - 1
         assert all(line.step == out.step for line in lines)
         if lines:
             stalled.append(number)
         if number == 10:
             print(f"\nstep {out.step}: {[line.text for line in lines]}")
-            assert any(line.text.startswith("front_foil, strips") for line in lines)
+            assert any(line.subject[0] == "front_foil" for line in lines)
     print(f"steps with a stall line: {stalled}")
     assert stalled == list(range(stalled[0], 11)) and stalled[0] <= 5

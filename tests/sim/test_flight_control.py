@@ -21,7 +21,9 @@ from trim_craft import Linear, TrimSetup
 
 import hydrosandbox as hs
 from hydrosandbox.health import HealthLine
-from hydrosandbox.sim.advance import SPEED_RANGE_TEXT
+from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND
+from hydrosandbox.sim.advance import SPEED_OUTSIDE_RANGE_KIND
+from hydrosandbox.sim.trim import TRIM_OUTSIDE_LIMITS_KIND
 
 pytestmark = pytest.mark.gpu
 
@@ -175,11 +177,12 @@ def test_a_lost_flight_flies_on(boat: TrimSetup, boat_linear: Linear) -> None:
         faulted_before = state.faulted
         out = sim.advance(state, command, outside=push)
         assert isinstance(out, hs.Outputs)
-        if fault is None and any("outside its limits" in line for line in out.health):
+        kinds = {line.kind for line in out.health_lines}
+        if fault is None and kinds & {COMMAND_LIMITED_KIND, TRIM_OUTSIDE_LIMITS_KIND}:
             first_limit = first_limit or n
         outside_range = not low <= speed_before <= high
         if not faulted_before:  # a faulted state makes no step and gives its fault line only
-            assert any(SPEED_RANGE_TEXT in line for line in out.health) == outside_range, n
+            assert (SPEED_OUTSIDE_RANGE_KIND in kinds) == outside_range, n
         if outside_range:
             first_speed = first_speed or n
         speed_max = max(speed_max, state[F.speed])

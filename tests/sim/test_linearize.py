@@ -134,7 +134,6 @@ def test_a_spread_above_the_flag_gives_its_line() -> None:
             craft.craft.thing("flap_stbd", hs.Flap).command: flap}
     trim = craft.sim.trim_problem(motion=hs.STRAIGHT).solve(pins)
     jac = craft.sim.linearize(trim)
-    assert [line for line in jac.health if line.startswith("the spread of ")]
     # Row A72 of design 19.46: the subject is the row and the column, the number the distance
     # of the spread past 0.1 % of the largest entry of the row.
     spread = [line for line in jac.health_lines if line.kind == JACOBIAN_SPREAD_KIND]
@@ -144,6 +143,8 @@ def test_a_spread_above_the_flag_gives_its_line() -> None:
         j = [str(column) for column in jac.columns].index(line.subject[1])
         largest = float(np.max(np.abs(jac.matrix[i])))
         assert line.number == abs(float(jac.spread[i, j])) - FLAG * largest
+        # The values are in the words only (decision 2 of design 19.46).
+        assert line.text.startswith(f"the spread of {line.subject[0]} over {line.subject[1]} is ")
 
 
 def test_a_lateral_column_agrees_with_a_long_march(

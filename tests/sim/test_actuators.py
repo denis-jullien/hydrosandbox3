@@ -116,9 +116,9 @@ def test_a_command_outside_the_limits_stops_at_the_limit_with_a_health_line(
     angles = dict(step.angles)
     assert angles[rake.angle] <= high
     assert angles[rake.angle] == pytest.approx(high, abs=1e-9)
-    (line,) = _texts(step)
-    assert f"{high + 0.1:g}" in line and f"{low:g}" in line and f"{high:g}" in line
-    assert "rake_cmd" in line
+    text = (f"the command rake_cmd is {high + 0.1:g} rad, outside its limits ({low:g}, "
+            f"{high:g}) rad; it is limited")
+    assert _texts(step) == (text,)
     (record,) = step.health_lines
     assert record.kind == COMMAND_LIMITED_KIND and record.subject == ("rake_cmd",)
     assert record.origin == "run" and record.number == pytest.approx(0.1, abs=1e-15)
@@ -223,13 +223,15 @@ def test_a_propeller_follows_the_same_law_with_its_limits(vessel: hs.Craft) -> N
     assert worst < BAND * 100  # a speed of 60 rev/s: the same relative band
     assert step.health_lines == ()
     over = actuator_step(vessel, _command(vessel, prop_cmd=high + 20.0), angles, speeds, DT_S)
-    (line,) = _texts(over)
-    assert "prop_cmd" in line and f"{high:g}" in line and f"{low:g}" in line
+    text = (f"the command prop_cmd is {high + 20.0:g} rev/s, outside its limits ({low:g}, "
+            f"{high:g}) rev/s; it is limited")
+    assert _texts(over) == (text,)
     start = speeds[motor.speed]
     expected = high + (start - high) * math.exp(-DT_S / _tau(vessel, "prop"))
     assert abs(over.speeds[motor.speed] - expected) < BAND * 100
     under = actuator_step(vessel, _command(vessel, prop_cmd=-5.0), angles, speeds, DT_S)
-    assert len(under.health_lines) == 1
+    assert [(line.kind, line.subject) for line in under.health_lines] == [
+        (COMMAND_LIMITED_KIND, ("prop_cmd",))]
 
 
 # 5. Simulator.command

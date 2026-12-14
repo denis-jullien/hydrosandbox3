@@ -329,12 +329,9 @@ def test_the_lines_of_the_wave_part_are_those_of_the_reference(gpu):
     nu = _nu(2.0 / math.sqrt(2.0), 2.0 / math.sqrt(2.0))
     reference = _reference(min_speed_ms=low).captive(nu, {}, pose=_shallow_pose())
     device = _engine(low).captive(nu, {}, pose=_shallow_pose())
-    wave_lines = [line.text for line in reference.health_lines
-                  if line.text.startswith(waves.WAVE_PREFIX)]
-    print(f"reference {wave_lines}; device {list(device.health_lines)}")
-    assert any(line.startswith(waves.WAVE_LOW_SPEED.split("{")[0]) for line in wave_lines)
-    assert any("depth floor" in line for line in wave_lines)
-    assert any("outside the range" in line for line in wave_lines)
+    print(f"reference {list(reference.health_lines)}; device {list(device.health_lines)}")
+    assert {waves.WAVE_LOW_SPEED_KIND, waves.WAVE_DEPTH_FLOOR_KIND, waves.WAVE_TABLE_END_KIND} <= {
+        line.kind for line in reference.health_lines}
     assert texts(without_device_lines(device.health_lines), steps=False) == texts(
         reference.health_lines, steps=False)
     assert np.all(np.isfinite(device.part_wrench))

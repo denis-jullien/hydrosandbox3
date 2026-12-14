@@ -429,7 +429,7 @@ def test_a_residual_line_at_each_step_of_a_trim_march_gives_one_line(
     monkeypatch.setattr(trim, "stage_1", lambda *args: stage)
     made = fake.solve(_pins(vessel))
     assert made.corrections == 0 and made.steps == engine.steps >= 3
-    assert [line for line in made.health if line.startswith("solve residual")] == [
+    assert [line.text for line in made.health_lines if line.kind == SOLVE_RESIDUAL_KIND] == [
         RESIDUAL_LINE.format(value=3.0)]
     # Ruling H17: the trim keeps one record for each condition, the worst line.
     (line,) = [line for line in made.health_lines if line.kind == SOLVE_RESIDUAL_KIND]

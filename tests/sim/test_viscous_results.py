@@ -246,11 +246,14 @@ def test_a_march_gives_one_line_for_a_run_of_steps():
             for line in at_step((check._line(event) for event in events), step)]
     assert made[0].subject == ("front_foil", "1", "2") and made[0].number == pytest.approx(0.3)
     lines = texts(made)
-    # One line for each condition (design 19.46, change 1): the worst value of its steps.
+    # One line for each condition (design 19.46, change 1): the worst value of its steps. The
+    # text of each group, read by its kind (`texts` gives the text of each group of `grouped`, in
+    # its order); the step words and the values are in the words only.
     assert len(lines) == 2
-    assert lines[0].startswith(
+    text = {group.line.kind: line for group, line in zip(grouped(made), lines, strict=True)}
+    assert text[SECTION_STALL_KIND].startswith(
         "4 steps from 1 to 5, worst at step 2: front_foil, strips 1, 2: lift coefficient 1.9")
-    assert lines[1].startswith("step 3: rudder, strip 0: Reynolds number")
+    assert text[SECTION_REYNOLDS_KIND].startswith("step 3: rudder, strip 0: Reynolds number")
 
 
 def test_the_lines_name_the_lift_factors():

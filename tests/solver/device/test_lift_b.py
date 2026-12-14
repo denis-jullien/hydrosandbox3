@@ -21,7 +21,13 @@ import warp as wp
 import hydrosandbox as hs
 from hydrosandbox.errors import MissingKeys
 from hydrosandbox.sim import validity
-from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, captive_solve, largest_span_m
+from hydrosandbox.sim.simulator import (
+    FP32_DIFFERS_KIND,
+    STRAIGHT_WAKE_SPANS,
+    captive_solve,
+    largest_span_m,
+)
+from hydrosandbox.sim.validity import SECTION_FLAP_KIND, SECTION_STALL_KIND
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
 from hydrosandbox.solver.device.step import DeviceEngine, DeviceStepOutput
@@ -297,7 +303,9 @@ def test_residual_line_on_the_device(gpu):
     assert len(above) > 0
     lines = [line for line in found.health_lines if line.kind == LIFT_COUPLING_RESIDUAL_KIND]
     assert [line.step for line in lines] == above.tolist()
-    assert all(line.text.startswith("lift coupling: residual ") for line in lines)
+    assert [line.text for line in lines] == [
+        f"lift coupling: residual {found.lift_residual[step]:.4f} above 0.005 in cl"
+        for step in above]
 
 
 def kernel_keys(engine: DeviceEngine) -> list[list[str]]:
@@ -365,8 +373,8 @@ def test_the_fp32_test_solve_of_a_coupled_build_has_no_false_line(gpu, name):
     difference = sim.fp32_difference
     print(f"\n{name} coupled: fp32_difference {difference:.2e}")
     assert difference is not None and difference <= KERNEL_BAND, difference
-    health = sim.captive({hs.flight.surge: SPEED_MS[name]}).health
-    assert not any(line.startswith("fp32 test solve") for line in health), health
+    result = sim.captive({hs.flight.surge: SPEED_MS[name]})
+    assert FP32_DIFFERS_KIND not in {line.kind for line in result.health_lines}, result.health
 
 
 STALL_BAND = 1e-5
@@ -445,7 +453,7 @@ def test_the_coupled_stall_line_on_the_warp_engine(gpu, monkeypatch):
     for engine in ("reference", "warp"):
         built = solve.with_(engine=engine, parts={"wing": counts})
         sims[engine] = hs.build(craft_, hs.mesh_unchecked(craft_, built), built)
-    lines = {"reference": sims["reference"].captive(pins).health}
+    lines = {"reference": sims["reference"].captive(pins).health_lines}
     calls: list[str] = []
     for name in ("read_factors", "strip_attached_incidence"):
         real = getattr(validity, name)
@@ -455,9 +463,9 @@ def test_the_coupled_stall_line_on_the_warp_engine(gpu, monkeypatch):
             return _real(*args, **kwargs)
 
         monkeypatch.setattr(validity, name, counted)
-    lines["warp"] = sims["warp"].captive(pins).health
-    stall = {engine: [line for line in health if "past the stall incidence" in line]
-             for engine, health in lines.items()}
+    lines["warp"] = sims["warp"].captive(pins).health_lines
+    stall = {engine: [line.text for line in found if line.kind == SECTION_STALL_KIND]
+             for engine, found in lines.items()}
     print(f"\nstall line: {stall}")
     assert calls == []
     assert len(stall["warp"]) == 1
@@ -527,7 +535,7 @@ def test_the_flap_line_on_the_warp_engine(gpu, monkeypatch):
     for engine in ("reference", "warp"):
         built = solve.with_(engine=engine, parts={"wing": counts})
         sims[engine] = hs.build(craft_, hs.mesh_unchecked(craft_, built), built)
-    lines = {"reference": sims["reference"].captive(case).health}
+    lines = {"reference": sims["reference"].captive(case).health_lines}
     calls: list[str] = []
     for name in ("read_factors", "strip_attached_incidence"):
         real = getattr(validity, name)
@@ -537,9 +545,9 @@ def test_the_flap_line_on_the_warp_engine(gpu, monkeypatch):
             return _real(*args, **kwargs)
 
         monkeypatch.setattr(validity, name, counted)
-    lines["warp"] = sims["warp"].captive(case).health
-    said = {engine: [line for line in health if "flap angle" in line]
-            for engine, health in lines.items()}
+    lines["warp"] = sims["warp"].captive(case).health_lines
+    said = {engine: [line.text for line in found if line.kind == SECTION_FLAP_KIND]
+            for engine, found in lines.items()}
     print(f"\nflap line: {said}")
     assert calls == []
     assert len(said["warp"]) == 1 and said["warp"] == said["reference"]

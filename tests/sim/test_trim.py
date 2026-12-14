@@ -187,9 +187,10 @@ def test_the_fall_back_gives_the_same_trim(
 def test_a_symmetric_trim_has_no_row_line(boat_solved: Solved) -> None:
     """The row `force_x` is the thrust needed: no health line names it. The boat is symmetric
     and its commands are pinned at 0: no line of the rows."""
+    lines = boat_solved.trim.health_lines
     print(boat_solved.trim.health)
-    assert not any("force_x" in line for line in boat_solved.trim.health)
-    assert not any("not symmetric" in line for line in boat_solved.trim.health)
+    assert not [line for line in lines if "force_x" in line.subject]
+    assert not [line for line in lines if line.kind == TRIM_NOT_SYMMETRIC_KIND]
 
 
 def test_a_correction_that_looks_like_degrees_fails_the_trim(
@@ -221,15 +222,12 @@ def test_the_health_lines(boat: TrimSetup) -> None:
     problem = boat.sim.trim_problem(motion=hs.STRAIGHT)
     pins = {**boat.pins, boat.craft.thing("flap_port", hs.Flap).command: 0.02}
     result = problem.solve(pins)
-    text = "\n".join(result.health)
-    print(text)
-    for row in ("force_y", "moment_x", "moment_z"):
-        assert f"{row} is" in text
-    assert text.count("not symmetric") == 3
-    assert "force_x" not in text  # the thrust needed is not a fault
-    assert "outside its limits" not in text
-    # Row A70 of design 19.46: the subject is the row, the number the distance past the
-    # tolerance.
+    print("\n".join(result.health))
+    # The thrust needed is not a fault: no line names `force_x`.
+    assert not [line for line in result.health_lines if "force_x" in line.subject]
+    assert TRIM_OUTSIDE_LIMITS_KIND not in {line.kind for line in result.health_lines}
+    # Row A70 of design 19.46: one line for each row that is not symmetric; the subject is the
+    # row, the number the distance past the tolerance.
     rows = [line for line in result.health_lines if line.kind == TRIM_NOT_SYMMETRIC_KIND]
     assert sorted(line.subject for line in rows) == [("force_y",), ("moment_x",), ("moment_z",)]
     for line in rows:
@@ -246,11 +244,11 @@ def test_the_health_lines(boat: TrimSetup) -> None:
     craft = boat_craft(narrow)
     result = craft.sim.trim_problem(motion=hs.STRAIGHT).solve(craft.pins)
     rake = result[craft.rake]
-    line = [x for x in result.health if "outside its limits" in x]
-    assert len(line) == 1 and f"{rake:g}" in line[0] and "(-0.005, 0.005)" in line[0]
-    assert abs(rake) > 0.005  # the command is not clipped
-    # Row A68: the subject is the thing, the number the distance past the limit.
+    # Row A68: one line; the subject is the thing, the number the distance past the limit. The
+    # value and the limits are in the words only (decision 2).
     (limit,) = [x for x in result.health_lines if x.kind == TRIM_OUTSIDE_LIMITS_KIND]
+    assert f"{rake:g}" in limit.text and "(-0.005, 0.005)" in limit.text
+    assert abs(rake) > 0.005  # the command is not clipped
     assert limit.subject == ("rake",) and limit.number == pytest.approx(abs(rake) - 0.005)
 
 
@@ -263,11 +261,11 @@ def test_a_trim_with_a_propeller_speed_outside_its_limits_gives_its_line() -> No
     craft = boat_craft(with_parts(boat, prop=prop))
     result = craft.sim.trim_problem(motion=hs.STRAIGHT).solve(craft.pins)
     speed = result.speeds[prop.speed]
-    line = [x for x in result.health if "rev/s, outside its limits" in x]
-    assert len(line) == 1 and f"{speed:g} rev/s" in line[0] and "(0, 40) rev/s" in line[0]
-    assert speed > 40.0  # the speed is not clipped
-    # Row A69: the kind of row A68, the subject the propeller.
+    # Row A69: one line of the kind of row A68, the subject the propeller. The value and the
+    # limits are in the words only (decision 2).
     (limit,) = [x for x in result.health_lines if x.kind == TRIM_OUTSIDE_LIMITS_KIND]
+    assert f"{speed:g} rev/s" in limit.text and "(0, 40) rev/s" in limit.text
+    assert speed > 40.0  # the speed is not clipped
     assert limit.subject == (prop.name,) and limit.number == pytest.approx(speed - 40.0)
 
 
@@ -447,7 +445,7 @@ def test_the_roles_no_effect_and_derived(boat: TrimSetup, minipoc_solved: Solved
     assert result.role(hs.flight.height) == "no effect"
     assert result.role(boat.craft.part("prop", hs.Propeller).command) == "no effect"
     assert result.speeds == {boat.craft.part("prop", hs.Propeller).speed: 0.3}  # the pinned value (19.34: `sim.command`)
-    assert any("no effect in unbounded water" in line for line in result.health)
+    assert "height is pinned: no effect in unbounded water" in result.health
     assert [line.subject for line in result.health_lines
             if line.kind == TRIM_HEIGHT_PINNED_KIND] == [("height",)]  # row A71
     tied = minipoc_solved.trim

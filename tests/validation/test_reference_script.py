@@ -261,14 +261,16 @@ def test_the_captive_of_the_record_script_is_the_captive_of_the_simulator():
     assert case["force_check"]["part"] == "front_foil"
     assert 100.0 * case["force_check"]["difference"] == pytest.approx(1093.09, abs=0.02)
     neither = dataclasses.replace(boat_mesh.solve, wake_core=0.0, engine="reference")
-    health = hs.build(boat, boat_mesh, neither).captive(hs.Captive(sway)).health
-    assert len(health) == 1 and health[0].startswith("wake_core 0 with a junction"), health
+    result = hs.build(boat, boat_mesh, neither).captive(hs.Captive(sway))
+    kinds = [line.kind for line in result.health_lines]
+    assert kinds == [simulator.JUNCTION_WITHOUT_CORE_KIND], result.health
     case = script._junction_case(vessel, mesh, motion, script.JUNCTION_NO_CORE)
     assert case["force_check"]["part"] == "strut"
     assert 100.0 * case["force_check"]["difference"] == pytest.approx(0.20, abs=0.02)
     neither = dataclasses.replace(mesh.solve, wake_core=0.0, engine="reference")
-    health = hs.build(vessel, mesh, neither).captive(hs.Captive(motion)).health
-    assert len(health) == 1 and health[0].startswith("wake_core 0 with a junction"), health
+    result = hs.build(vessel, mesh, neither).captive(hs.Captive(motion))
+    kinds = [line.kind for line in result.health_lines]
+    assert kinds == [simulator.JUNCTION_WITHOUT_CORE_KIND], result.health
 
 
 def test_item_13_runs_each_shape_and_mesh_captive_and_in_two_marches():

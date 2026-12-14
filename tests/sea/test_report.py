@@ -1,3 +1,5 @@
+from collections import Counter
+
 import numpy as np
 import pytest
 
@@ -29,11 +31,17 @@ def test_a_very_steep_sea_is_made_and_the_report_says_so():  # Review Focus 4
         significant_height_m=3.0, peak_period_s=4.0, from_deg=0.0, seed=1
     ).describe()
     assert len(report.lines) == 2
-    assert "dnv2010 3.5.4" in report.lines[0] and "dnv2010 3.5.5.3" in report.lines[1]
     # The records (design 19.46): the kind, the system kind as the subject, and the distance
-    # past the limit as the number.
+    # past the limit as the number. A line is read by its kind, not by its place (question 24).
     (system,) = report.systems
-    steep, period = report.health_lines
+    (steep,) = [line for line in report.health_lines if line.kind == SEA_STEEP_KIND]
+    (period,) = [line for line in report.health_lines if line.kind == SEA_PERIOD_RANGE_KIND]
+    assert steep.text == (f"wind sea: Sp {system.steepness:.3g} is steeper than the limit of "
+                          f"dnv2010 3.5.4 ({system.steepness_limit:.3g})")
+    low, high = JONSWAP_RANGE
+    assert period.text == (f"wind sea: Tp/sqrt(Hs) {system.period_over_root_height:.3g} is "
+                           f"outside the JONSWAP range of dnv2010 3.5.5.3 ({low:.3g} to "
+                           f"{high:.3g})")
     assert (steep.kind, steep.subject) == (SEA_STEEP_KIND, ("wind sea", "0"))
     assert steep.number == pytest.approx(system.steepness - system.steepness_limit, rel=1e-12)
     assert (period.kind, period.subject) == (SEA_PERIOD_RANGE_KIND, ("wind sea", "0"))
@@ -50,10 +58,11 @@ def test_two_systems_of_one_kind_past_one_limit_are_two_lines():
     report = sea.describe()
     steep = [line for line in report.health_lines if line.kind == SEA_STEEP_KIND]
     assert [line.subject for line in steep] == [("swell", "0"), ("swell", "1")]
-    assert len(grouped(report.health_lines)) == len(report.health_lines) == 4
+    assert Counter(line.kind for line in report.health_lines) == {
+        SEA_STEEP_KIND: 2, SEA_PERIOD_RANGE_KIND: 2}
+    assert len(grouped(report.health_lines)) == len(report.health_lines)
     assert texts(report.health_lines, steps=False) == report.lines
     assert len(set(report.lines)) == 4
-    assert sum("dnv2010 3.5.4" in text for text in report.lines) == 2
 
 
 def test_a_given_peak_factor_and_a_depth():
@@ -63,9 +72,11 @@ def test_a_given_peak_factor_and_a_depth():
     shallow = sea.omega_rads**2 < np.pi * 9.80665 / 25.0
     share = np.sum(sea.amplitude_m[shallow] ** 2) / np.sum(sea.amplitude_m**2)
     assert 0.0 < share < 1.0 and report.shallow_energy_share == pytest.approx(share)
-    assert "deep water" in report.lines[-1]
-    deep_line = report.health_lines[-1]
-    assert (deep_line.kind, deep_line.subject) == (SEA_NOT_DEEP_KIND, ())
+    (deep_line,) = [line for line in report.health_lines if line.kind == SEA_NOT_DEEP_KIND]
+    assert deep_line.text == (
+        f"{100.0 * share:.3g} % of the energy is in components that are not in deep water "
+        "(depth < half the length, dnv2010 3.2.2.6); the model is for deep water")
+    assert deep_line.subject == ()
     assert deep_line.number == pytest.approx(share)
     deep = hs.Sea.jonswap(
         significant_height_m=1.5, peak_period_s=5.0, from_deg=0.0, seed=2, depth_m=260.0

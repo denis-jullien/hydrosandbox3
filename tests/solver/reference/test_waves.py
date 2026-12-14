@@ -291,7 +291,7 @@ def test_the_seed_of_a_wave_march_keeps_its_lines(wing_sims):
     shallow = SHALLOW_PART.format(names="wing")
     seeded = [line for line in result.health_lines if line.start_state]
     assert [line.text for line in seeded] == [shallow]
-    assert result.health[0] == START_STATE_WORDS + shallow
+    assert START_STATE_WORDS + shallow in result.health
     assert "steps 0 to 2: " + shallow in result.health  # one line for the run (item 8)
 
 

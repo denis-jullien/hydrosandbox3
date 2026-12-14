@@ -24,7 +24,12 @@ from built_crafts import typed_tables
 
 import hydrosandbox as hs
 from hydrosandbox.handles import Signal
-from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, captive_solve, largest_span_m
+from hydrosandbox.sim.simulator import (
+    FP32_DIFFERS_KIND,
+    STRAIGHT_WAKE_SPANS,
+    captive_solve,
+    largest_span_m,
+)
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND, band_error
 from hydrosandbox.solver.device.step import DeviceEngine
@@ -240,5 +245,5 @@ def test_the_fp32_test_solve_of_a_build_with_tables_has_no_false_line(gpu, name,
     print(f"\n{name} {mode}: fp32_difference {difference:.2e}")
     assert difference is not None and difference <= KERNEL_BAND, difference
     speed = SPEED_MS[name]
-    health = sim.captive({hs.flight.surge: speed}).health
-    assert not any(line.startswith("fp32 test solve") for line in health), health
+    result = sim.captive({hs.flight.surge: speed})
+    assert FP32_DIFFERS_KIND not in {line.kind for line in result.health_lines}, result.health

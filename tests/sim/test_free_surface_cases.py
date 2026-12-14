@@ -24,7 +24,8 @@ import pytest
 from trim_craft import TrimSetup, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
-from hydrosandbox.sim.simulator import POSE_NO_EFFECT
+from hydrosandbox.sim.simulator import POSE_NO_EFFECT, POSE_NO_EFFECT_KIND
+from hydrosandbox.sim.trim import TRIM_HEIGHT_PINNED_KIND
 from hydrosandbox.sim.water import Calm, Water
 from hydrosandbox.solver.surface import pose_from
 
@@ -225,7 +226,8 @@ def test_trim_height_has_an_effect(trim_low: hs.Trim, trim_high: hs.Trim) -> Non
     assert trim_low[hs.flight.pitch] != pytest.approx(trim_high[hs.flight.pitch], abs=1e-4)
     for trim, height in ((trim_low, LOW_M), (trim_high, HIGH_M)):
         assert trim.role(hs.flight.height) == "pinned" and trim[hs.flight.height] == height
-        assert not any("no effect" in line for line in trim.health)
+        assert not [line for line in trim.health_lines
+                    if line.kind in (TRIM_HEIGHT_PINNED_KIND, POSE_NO_EFFECT_KIND)]
 
 
 def test_trim_without_height_is_refused(image: TrimSetup) -> None:

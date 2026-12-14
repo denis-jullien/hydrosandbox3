@@ -36,7 +36,7 @@ from hydrosandbox.sim.appendages import appendage_loads, appendages
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.sim.trim import WINDOW, TrimProblem, context_of, flow_state_of
-from hydrosandbox.sim.validity import SECTION_STALL_KIND
+from hydrosandbox.sim.validity import SECTION_FLAP_KIND, SECTION_REYNOLDS_KIND, SECTION_STALL_KIND
 from hydrosandbox.sim.water import Calm
 
 pytestmark = pytest.mark.gpu
@@ -73,6 +73,8 @@ COMPARISON_N = 13.12 + 49.50 + 0.85
 # branch of its table also with the flaps at -0.35 rad (measured): there is no stall line.
 STALL_FLAP_RAD = -0.35
 STALL_SPEED_MS = 3.5
+SECTION_KINDS = (SECTION_STALL_KIND, SECTION_REYNOLDS_KIND, SECTION_FLAP_KIND)
+"""The kinds of the lines of the section tables (`DragCheck`)."""
 
 
 @pytest.fixture(scope="module")
@@ -388,9 +390,9 @@ def test_the_stall_line_is_in_the_health_of_a_trim(
     }
     problem = tripped.sim.trim_problem(motion=hs.STRAIGHT)
     trim = problem.solve(pins)
-    lines = [line for line in trim.health if "no stall" in line]
+    lines = [line for line in trim.health_lines if line.kind == SECTION_STALL_KIND]
     print(lines)
-    assert len(lines) == 1 and lines[0].startswith("front_foil, strips")
+    assert len(lines) == 1 and lines[0].subject[0] == "front_foil" and len(lines[0].subject) > 1
     context = context_of(problem)
     state = context.engine.copy_state(flow_state_of(trim))
     wired = {s: v for s, v in trim.angles.items() if s in problem.wired}
@@ -398,8 +400,8 @@ def test_the_stall_line_is_in_the_health_of_a_trim(
     assert out.drag is not None  # the solve has section tables
     again = [line for line in context.drag_lines(out.drag, trim.angles, out.lift_incidence, out.lift_stall)
              if line.kind == SECTION_STALL_KIND]
-    assert [line.text.split(":")[0] for line in again] == [lines[0].split(":")[0]]
-    assert not [line for line in tripped_solved.trim.health if "section table" in line]
+    assert [line.subject for line in again] == [lines[0].subject]
+    assert not [line for line in tripped_solved.trim.health_lines if line.kind in SECTION_KINDS]
 
 
 def test_the_table_lines_are_those_of_the_final_march(tripped: TrimSetup) -> None:
@@ -408,14 +410,15 @@ def test_the_table_lines_are_those_of_the_final_march(tripped: TrimSetup) -> Non
     problem = tripped.sim.trim_problem(motion=hs.STRAIGHT)
     context = context_of(problem)
     calls: list[int] = []
+    table_kind = Kind("a_test_table_line")
 
     def counted(drag: Any, angles: Any, incidence: Any, stall: Any) -> tuple[HealthLine, ...]:
         calls.append(1)
-        return (Kind("a_test_table_line").line(f"table line {len(calls)}"),)
+        return (table_kind.line(f"table line {len(calls)}"),)
 
     marked = TrimProblem(dataclasses.replace(context, drag_lines=counted), hs.STRAIGHT, None)
     trim = marked.solve(tripped.pins)
-    seen = [line for line in trim.health if line.startswith("table line")]
+    seen = [line.text for line in trim.health_lines if line.kind == table_kind]
     print(len(calls), trim.corrections, seen)
     assert trim.corrections >= 1 and len(calls) == trim.corrections + 1
     assert seen == [f"table line {len(calls)}"]

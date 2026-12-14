@@ -597,8 +597,8 @@ def test_flap_line_names_part_b_in_coupled_mode():
                                                    tip_inset=0.0, least_strips=4)})
     sim = hs.build(craft, hs.mesh_unchecked(craft, built), built)
     nu = _nu(math.radians(2.0))
-    health = sim.captive(hs.Captive({hs.flight.surge: float(nu[0]),
+    result = sim.captive(hs.Captive({hs.flight.surge: float(nu[0]),
                                      hs.flight.heave: float(nu[2])},
-                                    {lay.flap_signals[0]: math.radians(15.0)})).health
-    said = [line for line in health if "flap angle" in line]
+                                    {lay.flap_signals[0]: math.radians(15.0)}))
+    said = [line.text for line in result.health_lines if line.kind == SECTION_FLAP_KIND]
     assert len(said) == 1 and said[0].endswith(f"{old}; {FLAP_PAST_LINE}")

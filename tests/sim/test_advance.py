@@ -17,14 +17,14 @@ from flight_craft import (
     mass_on_joint,
     scheme_d,
 )
-from trim_craft import Fault, Solved, TrimSetup, boat_craft, minipoc_craft
+from trim_craft import TEST_FAULT, Fault, Solved, TrimSetup, boat_craft, minipoc_craft
 from trim_craft import solve as _solve
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
-from hydrosandbox.health import texts
+from hydrosandbox.health import HealthLine, texts
 from hydrosandbox.sim import advance, body, statics
-from hydrosandbox.sim.actuators import actuator_step
+from hydrosandbox.sim.actuators import COMMAND_LIMITED_KIND, actuator_step
 from hydrosandbox.sim.simulator import STATE_IDS
 from hydrosandbox.sim.trim import ROW_ORDER, flow_state_of
 from hydrosandbox.sim.water import Calm
@@ -605,7 +605,9 @@ def test_wrong_inputs_make_no_step(
     unchanged()
     # A value of `outside` that is not finite: the health line, no step, no fault.
     out = sim.advance(state, command, outside={hs.rows.force_x: float("inf")})
-    assert len(out.health) == 1 and "force_x" in out.health[0] and "not finite" in out.health[0]
+    text = ("the outside value force_x = inf is not finite; no step is made and the state does "
+            "not change")
+    assert out.health == (text,)
     (line,) = out.health_lines
     assert line.kind == advance.OUTSIDE_NOT_FINITE_KIND and line.kind.fault
     assert line.subject == ("force_x",) and line.step == out.step == state.steps
@@ -640,8 +642,9 @@ def test_a_command_that_is_not_finite_makes_no_step(boat: TrimSetup, boat_solved
     for bad in (float("nan"), float("inf"), -float("inf")):
         out = sim.advance(state, command.with_(rake.command, bad), outside=push)
         print(f"\ncommand {bad}: {out.health}")
-        assert len(out.health) == 1
-        assert "rake_cmd" in out.health[0] and "not finite" in out.health[0]
+        text = (f"the command value rake_cmd = {bad!r} is not finite; no step is made and the "
+                "state does not change")
+        assert out.health == (text,)
         (line,) = out.health_lines
         assert line.kind == advance.COMMAND_NOT_FINITE_KIND and line.subject == ("rake_cmd",)
         assert line.step == out.step == state.steps
@@ -666,8 +669,11 @@ def test_a_command_far_outside_the_limits_is_limited(boat: TrimSetup, boat_solve
     out = sim.advance(state, command.with_(rake.command, 100.0), outside=push)
     print(f"\ncommand 100 rad: {out.health}")
     assert out.stepped and state.steps == 1 and not state.faulted
-    (line,) = out.health
-    assert "rake_cmd" in line and "100" in line and f"{low:g}" in line and f"{high:g}" in line
+    (line,) = out.health_lines
+    assert line.kind == COMMAND_LIMITED_KIND and line.subject == ("rake_cmd",)
+    assert line.text == (f"the command rake_cmd is 100 rad, outside its limits ({low:g}, "
+                         f"{high:g}) rad; it is limited")
+    assert out.health == (line.text,)
     dt = sim.solve.dt_s
     tau = next(a.time_constant_s for a in boat.craft.actuators if a.name == "rake")
     expected = high + (start - high) * np.exp(-dt / tau)
@@ -693,7 +699,9 @@ def test_a_fault_holds_the_state_and_a_copy_flies_alone(
     kept = (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
             state.time_s, _flow_bytes(boat, state, trim))
     out = sim.advance(state, command, outside=push)
-    assert "a test line" in " ".join(out.health) and out.step == 4
+    assert [line.text for line in out.health_lines if line.kind == TEST_FAULT] == [
+        "the engine had a fault: a test line"]
+    assert out.step == 4
     assert state.faulted and state.steps == 4
     assert all(made.stepped for made in outs) and out.stepped is False
     assert (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
@@ -745,9 +753,11 @@ def test_a_body_fault_holds_the_state(boat: TrimSetup, boat_solved: Solved) -> N
     before = (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
               state.time_s, state.steps)
     out = sim.advance(state, command, outside=push)
-    line = " ".join(out.health)
-    print(f"\nbody fault line: {line}")
-    assert state.faulted and "body update" in line and "one step ahead" in line
+    print(f"\nbody fault line: {out.health}")
+    text = ("the body update is not finite with a finite flow wrench (a matrix that cannot be "
+            "solved); the flow state is one step ahead of the body; make a new state")
+    assert state.faulted and [line.text for line in out.health_lines
+                              if line.kind == advance.BODY_UPDATE_NOT_FINITE_KIND] == [text]
     assert out.stepped is False
     assert (_nu(state).tobytes(), state.attitude.tobytes(), state.position_m.tobytes(),
             state.time_s, state.steps) == before
@@ -896,8 +906,9 @@ def test_a_command_step_gives_a_finite_reaction(mass_craft: TrimSetup, mass_solv
 SPEED_RANGE_TEXT = "outside the speed range of the solve"
 
 
-def _speed_lines(out: hs.Outputs) -> list[str]:
-    return [line for line in out.health if SPEED_RANGE_TEXT in line]
+def _speed_lines(out: hs.Outputs) -> list[HealthLine]:
+    """The lines of `SPEED_OUTSIDE_RANGE_KIND` of `out`."""
+    return [line for line in out.health_lines if line.kind == advance.SPEED_OUTSIDE_RANGE_KIND]
 
 
 @pytest.mark.parametrize("surge_ms", [12.0, 3.0])
@@ -918,9 +929,10 @@ def test_a_speed_outside_the_range_of_the_solve_gives_a_line(
         out = sim.advance(state, command, outside=push)
         print(f"\nsurge {surge_ms} m/s, step {number}: {out.health}")
         (line,) = _speed_lines(out)
-        assert out.step == number - 1 and f"{speed:.4g} m/s" in line
-        assert line.startswith("the speed ")
-        assert f"{low:g} to {high:g} m/s" in line and "step ratio" in line
+        assert out.step == line.step == number - 1
+        assert line.text == (f"the speed {speed:.4g} m/s is {SPEED_RANGE_TEXT} ({low:g} to "
+                             f"{high:g} m/s); the mesh gates checked the step ratio of the lattice "
+                             "(U dt / trailing ring chord) for this range only")
         assert out.stepped and not state.faulted and state.steps == number
 
 

@@ -16,7 +16,7 @@ import pytest
 from trim_craft import TrimSetup, boat_craft, coarse_boat_solve
 
 import hydrosandbox as hs
-from hydrosandbox.health import START_STATE_WORDS
+from hydrosandbox.health import START_STATE_WORDS, texts
 from hydrosandbox.sim import body
 from hydrosandbox.sim.simulator import POSE_NO_EFFECT
 from hydrosandbox.solver.surface import Pose, pose_from
@@ -227,8 +227,9 @@ def test_the_start_state_lines_keep_their_kind(monkeypatch: pytest.MonkeyPatch) 
     assert [(line.kind, line.text) for line in seeded] == [
         (line.kind, line.text) for line in seed.health_lines]
     assert PART_SHALLOW_KIND in {line.kind for line in seeded}
-    starts = [text for text in found.health if text.startswith(START_STATE_WORDS)]
-    assert starts == [START_STATE_WORDS + line.text for line in seeded]
+    # The text of each line of the start state has the start-state words (design 19.46, D3).
+    assert sorted(texts(seeded)) == sorted(START_STATE_WORDS + line.text for line in seeded)
+    assert set(texts(seeded)) <= set(found.health)
 
 
 # 3. The Warp engine (plan task 4 carry: the twin at the engine seam with a pose that moves)

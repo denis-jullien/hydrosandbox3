@@ -414,8 +414,8 @@ def test_the_engine_captive_gives_the_cut_health_lines(minipoc_sim):
     assert STRUT_CUTS_SURFACE.format(names=", ".join(made.struts_cut)) in texts(
         run.health_lines, steps=False)
     deep = engine.captive(NU, {}, pose=pose_of(-1.0, 0.0, 0.0))
-    assert not any("cuts the surface" in line or "shallower" in line
-                   for line in texts(deep.health_lines, steps=False))
+    assert not [line for line in deep.health_lines if line.kind in (
+        FOIL_CUTS_SURFACE_KIND, STRUT_CUTS_SURFACE_KIND, PART_SHALLOW_KIND)]
 
 
 def test_a_dry_flap_has_no_section_hinge_moment(minipoc_sim):

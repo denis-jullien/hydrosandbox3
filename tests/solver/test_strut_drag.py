@@ -157,8 +157,8 @@ def test_a_slow_captive_case_has_the_wave_drag_and_a_slower_one_the_line(
                                    - without.loads.of(part).viscous_wrench_body, row, rtol=0,
                                    atol=1e-9 * np.abs(term).max())
     slow = boat.sim.captive(hs.Captive(_level(0.4, PITCH), pose=pose))
-    assert any(line.startswith("strut front_strut:") and "2.112" in line
-               for line in slow.health), slow.health
+    assert ("front_strut",) in [line.subject for line in slow.health_lines
+                                if line.kind == STRUT_LOW_FROUDE_KIND], slow.health
     print(f"strut term at 1.0 m/s: {term[:3].round(5).tolist()} N")
 
 
@@ -273,9 +273,11 @@ def test_a_prescribed_march_has_the_strut_drag_of_each_step(
                 np.asarray(found.loads.of(part).viscous_wrench_body)[k]
                 - np.asarray(without.loads.of(part).viscous_wrench_body)[k], row, rtol=0,
                 atol=1e-9 * np.abs(term.wrench).max())
-    lines = [text for group, text in zip(grouped(found.health_lines), found.health, strict=True)
-             if group.line.kind == STRUT_LOW_FROUDE_KIND and group.line.subject == ("front_strut",)]
-    # One line for the condition, with the step words of its steps (design 19.46, change 1).
-    assert len(lines) == 1 and lines[0].startswith(f"steps 0 to {count - 1}: strut front_strut:"), (
-        found.health)
-    print(f"{count} steps; {lines[0][-48:]}")
+    groups = [group for group in grouped(found.health_lines)
+              if group.line.kind == STRUT_LOW_FROUDE_KIND and group.line.subject == ("front_strut",)]
+    # One group for the condition, with a line at each step and the same text at each step
+    # (design 19.46, change 1: the text "steps 0 to {count - 1}: T").
+    assert len(groups) == 1, found.health
+    (group,) = groups
+    assert (group.first, group.last, group.count, group.uniform) == (0, count - 1, count, True)
+    print(f"{count} steps; {group.line.text[-48:]}")

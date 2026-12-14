@@ -8,7 +8,6 @@ slow tier; the tests that run the GPU engine have the marker `gpu`."""
 
 import copy
 import dataclasses
-import re
 from functools import cache
 
 import numpy as np
@@ -16,8 +15,9 @@ import pytest
 from oracle import stored
 
 import hydrosandbox as hs
-from hydrosandbox.solver.device.step import RESIDUAL_LINE
-from hydrosandbox.solver.surface import PRECONDITIONER_LINE
+from hydrosandbox.health import HealthLine, texts
+from hydrosandbox.solver.device.step import SOLVE_RESIDUAL_KIND
+from hydrosandbox.solver.surface import PRECONDITIONER_MADE_AGAIN_KIND
 
 pytestmark = pytest.mark.validation_slow
 
@@ -31,18 +31,12 @@ SEAS = {
     "sixteen": lambda: hs.Sea.of(
         hs.WindSea(0.2, 2.5, from_deg=30.0, frequencies=4, directions=4), seed=2),
 }
-LOOSE = (PRECONDITIONER_LINE.partition("{")[0], RESIDUAL_LINE.partition("{")[0])
-"""The lines that R22 leaves out of the comparison: a line whose text after the step number
-starts with the text of `PRECONDITIONER_LINE` or of `RESIDUAL_LINE` up to its first format
-field. Another line with the word "residual" (the line of the lift coupling) is compared. The
-Warp-only line `simulator.FP32_LINE` (the test solve of the build is above its band) is not in
-`LOOSE` on purpose: the reference engine has no such line, so a Warp march that gives it fails
-the comparison."""
-STEP_NUMBER = re.compile(r"^(?:steps? \d+(?: to \d+)?|\d+ steps from \d+ to \d+)"
-                         r"(?:, (?:worst at|values of) step \d+)?: ")
-"""The step words at the start of a line of the march (`hydrosandbox.health.texts`: `"step n: "`,
-`"steps a to b: "`, `"N steps from a to b: "`, each with `", worst at step k"` or `", values of
-step k"` or neither)."""
+LOOSE = (PRECONDITIONER_MADE_AGAIN_KIND, SOLVE_RESIDUAL_KIND)
+"""The kinds of the lines that R22 leaves out of the comparison: the line of the preconditioner
+and the residual line of the Warp solve. Another line with the word "residual" (the line of the
+lift coupling) is compared. The Warp-only build note `simulator.FP32_LINE` (kind
+`FP32_DIFFERS_KIND`: the test solve of the build is above its band) is not in `LOOSE` on purpose:
+the reference engine has no such line, so a Warp march that gives it fails the comparison."""
 
 
 @cache
@@ -84,9 +78,9 @@ def _warp_march(gpu, sea: str, surface: str, free_surface: str, steps: int) -> h
     return _sim("warp", free_surface, surface).prescribed(_case(sea, steps))
 
 
-def _same_lines(health: tuple[str, ...]) -> tuple[str, ...]:
-    return tuple(line for line in health
-                 if not STEP_NUMBER.sub("", line, count=1).startswith(LOOSE))
+def _same_lines(lines: tuple[HealthLine, ...]) -> tuple[str, ...]:
+    """The texts of the groups of `lines` with no line of a kind of `LOOSE`."""
+    return texts(line for line in lines if line.kind not in LOOSE)
 
 
 def _errors(reference: hs.Result, device: hs.Result) -> tuple[float, float]:
@@ -110,7 +104,7 @@ def _check(reference: hs.Result, device: hs.Result, label: str) -> None:
     assert moment <= BAND
     assert device.sea.height_m == pytest.approx(reference.sea.height_m, abs=1e-12)
     assert device.sea.plane_miss_m == pytest.approx(reference.sea.plane_miss_m, abs=1e-12)
-    assert _same_lines(device.health) == _same_lines(reference.health)
+    assert _same_lines(device.health_lines) == _same_lines(reference.health_lines)
 
 
 @pytest.mark.gpu

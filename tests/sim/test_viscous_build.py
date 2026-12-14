@@ -1,6 +1,7 @@
 """The match of section tables to strips, and the build notes (design 19.36, "The config")."""
 
 import dataclasses
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,8 @@ from helpers import BODY_PART, USER_PLAN, user_boat
 from table_fixture import make_table
 
 import hydrosandbox as hs
-from hydrosandbox.health import grouped
+from hydrosandbox.health import texts
+from hydrosandbox.sim.validity import HINGE_FLAP_OUTSIDE_KIND, SECTION_FLAP_KIND
 from hydrosandbox.solver.drag_tables import (
     DRAG_TABLE_LOW_CONFIDENCE_KIND,
     DRAG_TABLE_OPEN_SWEEP_KIND,
@@ -20,9 +22,17 @@ from hydrosandbox.solver.drag_tables import (
     read_strip_drag,
     strip_tables,
 )
+from hydrosandbox.solver.hinge import (
+    HINGE_EMPTY_CELLS_KIND,
+    HINGE_GAP_NOT_CHECKED_KIND,
+    HINGE_LIFT_GAP_KIND,
+)
 from hydrosandbox.solver.layout import layout
 
 TABLES = Path(__file__).parents[1] / "data" / "tables"
+FLAP_ANGLE_KINDS = (SECTION_FLAP_KIND, HINGE_FLAP_OUTSIDE_KIND, HINGE_LIFT_GAP_KIND,
+                    HINGE_GAP_NOT_CHECKED_KIND, HINGE_EMPTY_CELLS_KIND)
+"""The kinds whose words name the flap angle (`DragCheck`, `HingeCheck` and the hinge notes)."""
 NACA0012 = hs.Airfoil.naca4("0012")
 NACA4412 = hs.Airfoil.naca4("4412")
 
@@ -232,7 +242,7 @@ def test_a_part_with_no_flap_reads_the_hinged_table_of_its_section():
     np.testing.assert_allclose(got[:, 0], -0.5 * 1025.0 * 6.0**2 * chord * width * cd,
                                rtol=1e-12)
     assert np.abs(got[:, 1:]).max() < 1e-12
-    assert not [line for line in result.health if "flap angle" in line]
+    assert not [line for line in result.health_lines if line.kind in FLAP_ANGLE_KINDS]
 
 
 def test_a_flap_axis_without_0_gives_the_flap_line_to_a_strip_with_no_flap():
@@ -247,11 +257,12 @@ def test_a_flap_axis_without_0_gives_the_flap_line_to_a_strip_with_no_flap():
     # fit of part A refuses this flap axis (see below), so the build stays on the lattice.
     plan = dataclasses.replace(mesh.solve, tables=tables, engine="reference", lift="lattice")
     sim = hs.build(vessel, mesh, plan)
-    health = sim.captive({hs.flight.surge: 6.0}).health
-    lines = [line for line in health if "flap angle 0 deg is outside" in line]
-    print("\n" + "\n".join(lines))
-    assert any(line.startswith("elevator, strips") for line in lines)
-    assert any(line.startswith("front_foil, strips") for line in lines)
+    flap = [line for line in sim.captive({hs.flight.surge: 6.0}).health_lines
+            if line.kind == SECTION_FLAP_KIND]
+    print("\n" + "\n".join(line.text for line in flap))
+    # The value 0 deg is in the words only (decision 2 of design 19.46).
+    parts = {line.subject[0] for line in flap if "flap angle 0 deg is outside" in line.text}
+    assert {"elevator", "front_foil"} <= parts
 
 
 def test_the_lift_fit_refuses_a_flap_axis_without_0():
@@ -307,8 +318,9 @@ def test_a_low_confidence_gives_a_build_note(boat):
     table = next(t for t in _tables(viscous) if t.hinge_x_over_c is not None)
     assert note.origin == "build" and note.number is None
     assert note.subject == ("front_foil", "NACA 4412", table.section)
+    # The values of the cell are in the words only (decision 2 of design 19.46).
     line = note.text
-    assert "front_foil" in line and "NACA 4412" in line and "0.3" in line
+    assert "0.3" in line
     assert f"{np.rad2deg(table.flap_rad[3]):.1f} deg" in line
     assert f"{table.re[2]:.3g}" in line
     result = sim.captive({hs.flight.surge: 6.0})
@@ -320,18 +332,18 @@ def test_a_low_confidence_gives_a_build_note(boat):
     assert not _confidence_notes(_build(boat, _with_confidence(0.6)))
 
 
-def test_the_build_notes_come_last(boat):
-    """Design 19.46, change 10: the text of a result has the order of `health.texts`, so the
-    groups of the build notes come after the run lines. Read by the origin of each group, not by
-    the place of a text in a typed tuple."""
+def test_the_text_of_a_result_is_that_of_the_text_function(boat):
+    """Design 19.46, change 10: the text of a result is `health.texts` of its lines (the order of
+    the text function, which `tests/test_health.py` proves). A reader finds the build notes by
+    their origin, not by the place of a text (question 24)."""
     sim = _build(boat, _viscous())
     turn = {hs.flight.surge: 6.0, hs.flight.yaw_rate: 0.1}  # a run line: the rotation rate
     result = sim.captive(turn)
-    origins = [group.line.origin for group in grouped(result.health_lines)]
-    notes = len(sim._build_notes)
-    assert notes and "run" in origins
-    assert origins[-notes:] == ["build"] * notes and "build" not in origins[:-notes]
-    assert result.health[-notes:] == tuple(note.text for note in sim._build_notes)
+    assert result.health == texts(result.health_lines)
+    origins = Counter(line.origin for line in result.health_lines)
+    assert sim._build_notes and origins["run"] >= 1
+    assert Counter(line for line in result.health_lines if line.origin == "build") == Counter(
+        sim._build_notes)
 
 
 def _open_sweeps(notes):
