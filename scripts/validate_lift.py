@@ -65,7 +65,7 @@ import sys
 import tempfile
 import time
 import traceback
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from types import MappingProxyType
@@ -111,9 +111,11 @@ C8_CRAFT = ("minipoc", "boat", "kitefoil")
 
 STALL_TEXTS = ("is past the stall incidence", "is outside the range of the section table")
 """The texts of the stall line of `DragCheck` with `"coupled"` and with the other modes (the
-coupled text before and after "or the end of the section table" was added)."""
+coupled text before and after "or the end of the section table" was added). The page reads them
+in the text record; a run reads the kind (`SECTION_STALL_KIND`, `_attached`)."""
 COUPLING_TEXT = "lift coupling: residual"
-"""The text of `lift_tables.coupling_line`."""
+"""The text of `lift_tables.coupling_line` (`LIFT_COUPLING_RESIDUAL_KIND`). The page reads it in
+the text record; a run reads the kind (`_attached`)."""
 
 
 # The file
@@ -272,12 +274,17 @@ def _has(lines: Sequence[str], texts: Sequence[str]) -> bool:
     return any(text in line for line in lines for text in texts)
 
 
-def _attached(case: dict[str, Any]) -> bool:
+def _attached(kinds: Mapping[str, frozenset[Any]]) -> bool:
     """A case is in the attached range: no stall line with `"factors"` (the lift coefficient of
     each strip inside the range of its table) and with `"coupled"` (the effective incidence of
-    each strip inside the attached branch, ruling R16), and no line of the coupling."""
-    return not any(_has(case[mode]["health"], STALL_TEXTS) for mode in ("factors", "coupled")) \
-        and not _has(case["coupled"]["health"], (COUPLING_TEXT,))
+    each strip inside the attached branch, ruling R16), and no line of the coupling. `kinds`: the
+    kinds of the health lines of the result of each lift mode (read by kind, not by text; the
+    texts of `STALL_TEXTS` and `COUPLING_TEXT` are the words of these two kinds)."""
+    from hydrosandbox.sim.validity import SECTION_STALL_KIND
+    from hydrosandbox.solver.lift_tables import LIFT_COUPLING_RESIDUAL_KIND
+
+    return not any(SECTION_STALL_KIND in kinds[mode] for mode in ("factors", "coupled")) \
+        and LIFT_COUPLING_RESIDUAL_KIND not in kinds["coupled"]
 
 
 def _error(a: float, b: float) -> float:
@@ -295,6 +302,7 @@ def c4_a_against_b(coarse: bool) -> dict[str, Any]:
     crafts: dict[str, Any] = {}
     for name, speed in C4_SPEED_MS.items():
         found: dict[str, Any] = {}
+        kinds: dict[str, dict[str, frozenset[Any]]] = {}
         for mode in MODES:
             craft, sim = _craft(name, mode)
             parts = craft.lifting_parts()
@@ -307,6 +315,8 @@ def c4_a_against_b(coarse: bool) -> dict[str, Any]:
                     result = sim.captive(hs.Captive(motion, angles))
                 label = f"incidence {alpha_deg:g} deg, flap {flap_deg:g} deg"
                 found.setdefault(label, {"alpha_deg": alpha_deg, "flap_deg": flap_deg})
+                kinds.setdefault(label, {})[mode] = frozenset(
+                    line.kind for line in result.health_lines if line.origin != "build")
                 found[label][mode] = {
                     "fz_n": float(result.total_wrench_body[2]),
                     "parts_fz_n": {p.name: float(result.loads.of(p).wrench_body[2])
@@ -314,9 +324,9 @@ def c4_a_against_b(coarse: bool) -> dict[str, Any]:
                     "health": _lines(result),
                     "residual": float(solves[-1].lift_residual),
                 }
-        for case in found.values():
+        for label, case in found.items():
             a, b = case["factors"], case["coupled"]
-            case["attached"] = _attached(case)
+            case["attached"] = _attached(kinds[label])
             case["error_pct"] = _error(a["fz_n"], b["fz_n"])
             case["parts_error_pct"] = {p: _error(a["parts_fz_n"][p], b["parts_fz_n"][p])
                                        for p in a["parts_fz_n"]}

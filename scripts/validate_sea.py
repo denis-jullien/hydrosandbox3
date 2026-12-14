@@ -57,8 +57,10 @@ last step). S2 is the columns `ran_again` (the steps that ran again with a new p
 
 The script reads one private attribute of `hs.Simulator`: `sim._engine._settings` (the seam of
 P3, `_set_sea_moves_wake`). The build notes come off a result by their origin (`"build"`), not
-from a private attribute: `_new_lines` keeps the lines whose origin is not `"build"`. The check
-of the seam (`_check_seam`) fails for a change of `_engine._settings`.
+from a private attribute: `_new_lines` keeps the lines whose origin is not `"build"`, and the
+build note of the steady wave part in unsteady motion (`WAVE_PART_UNSTEADY_KIND`, a stated limit
+of the wave model). The check of the seam (`_check_seam`) fails for a change of
+`_engine._settings`.
 """
 
 from __future__ import annotations
@@ -85,10 +87,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import hydrosandbox as hs
-from hydrosandbox.health import Group, HealthLine, Kind, grouped, texts
+from hydrosandbox.health import START_STATE_WORDS, Group, HealthLine, Kind, grouped, texts
 from hydrosandbox.sea.spectrum import G_MS2
 from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND
 from hydrosandbox.solver import wave_table
+from hydrosandbox.solver.reference.waves import WAVE_PART_UNSTEADY_KIND
 from hydrosandbox.solver.surface import PRECONDITIONER_MADE_AGAIN_KIND, WAKE_ON_PLANE_KIND
 from hydrosandbox.validation.measure import harmonic
 from hydrosandbox.validation.wings import rectangular
@@ -210,8 +213,13 @@ def _build(froude: float, sea_surface: str, free_surface: str, engine: str,
 
 
 def _new_lines(result: Any) -> tuple[HealthLine, ...]:
-    """The health lines of `result` that are not build notes (the origin is not `"build"`)."""
-    return tuple(line for line in result.health_lines if line.origin != "build")
+    """The health lines of `result` that are not build notes (the origin is not `"build"`), and
+    the line of `WAVE_PART_UNSTEADY_KIND`."""
+    # The line of the steady wave part in unsteady motion is a build note, but it is a stated
+    # limit of the wave model in each march with "wave": the record of the sea keeps it (ruling
+    # H18; the set difference with the build notes of the simulator kept it too).
+    return tuple(line for line in result.health_lines
+                 if line.origin != "build" or line.kind == WAVE_PART_UNSTEADY_KIND)
 
 
 def _of_kind(groups: Sequence[Group], kind: Kind) -> list[Group]:
@@ -471,12 +479,14 @@ def _above_sea(groups: Sequence[Group]) -> dict[str, int]:
 
 def _f1_run(result: Any, heading_deg: float, steps: int, wall: float) -> dict[str, Any]:
     """The record of one march of F1 at `heading_deg` that has to make `steps` steps. The health
-    is the document of each group of the lines that are not build notes. The mean and the rms are
-    for `time_s >= F1_FROM_S`; the rms is that of the value minus its mean."""
+    of the lines of `_new_lines` has the two forms of `Result.document()` (design 19.46, D6):
+    `health`, the text of each group, and `health_lines`, the document of each group. The mean
+    and the rms are for `time_s >= F1_FROM_S`; the rms is that of the value minus its mean."""
     from hydrosandbox.solver.device.step import SOLVE_RESIDUAL_KIND  # imports Warp
 
     time_s = np.zeros(0) if result.time_s is None else np.asarray(result.time_s)
-    groups = grouped(_new_lines(result))
+    lines = _new_lines(result)
+    groups = grouped(lines)
     count, again = _preconditioner(groups)
     window = time_s >= F1_FROM_S
     mean = rms = None
@@ -487,6 +497,7 @@ def _f1_run(result: Any, heading_deg: float, steps: int, wall: float) -> dict[st
     miss = (None if result.sea is None or not len(time_s)
             else float(np.max(result.sea.plane_miss_m)))
     return {"heading_deg": heading_deg, "steps": len(time_s), "fault": len(time_s) != steps,
+            "health": list(texts(lines)),
             "health_lines": [group.document() for group in groups],
             "ran_again": {"lines": count, "steps": again},
             "wake_on_plane": _wake_on_plane(groups), "above_sea": _above_sea(groups),
@@ -644,8 +655,8 @@ def _p2_tables(p2: dict[str, Any]) -> list[str]:
                 *_wrap("Lift phase (degrees; positive: the lift maximum comes before the "
                        "maximum of the sea height at the body origin, the lift positive up):"),
                 "", *_table(header, phase),
-                *_wrap("Health: lines of the preconditioner / steps that ran again / all lines "
-                       "of the march:"), "",
+                *_wrap("Health: groups of the preconditioner lines (one for each condition) / "
+                       "steps that ran again / all groups of the march:"), "",
                 *_table(["k_e", "steps", *P2_RUNS], health)]
     return out
 
@@ -722,15 +733,17 @@ is imported by the record test, so the kind is not imported here."""
 
 
 def _f1_other_lines(runs: Sequence[dict[str, Any]]) -> list[str]:
-    """The health lines of the F1 marches that no column counts: each text one time, and the
-    headings that have it (the groups of the record, read by the name of their kind)."""
+    """The health lines of the F1 marches that no column counts: each text one time (with no
+    step words), and the headings that have it (the groups of the record, read by the name of
+    their kind)."""
     found: dict[str, list[str]] = {}
     for run in runs:
         heading = f"{run['heading_deg']:g}"
         for group in run["health_lines"]:
             if group["kind"] in _COUNTED_KINDS:
                 continue
-            headings = found.setdefault(group["text"], [])
+            text = (START_STATE_WORDS if group["start_state"] else "") + group["text"]
+            headings = found.setdefault(text, [])
             if heading not in headings:
                 headings.append(heading)
     return [f"- `{text}` (headings {', '.join(headings)})" for text, headings in found.items()]
@@ -775,13 +788,15 @@ def _f1_section(f1: dict[str, Any]) -> list[str]:
                f"{f1['build_and_trim_s']:.0f} s). Each value and each time of this section is "
                "measured, in one run on one machine."), "",
         *_wave_table_lines(f1.get("wave_table")),
-        *_wrap("Columns: `ran again`: the lines of the preconditioner / the steps that ran again "
-               "with a new preconditioner. `wake on plane`: the lines / the steps / the largest "
+        *_wrap("Columns: `ran again`: the groups of the preconditioner lines (one for each "
+               "condition) / the steps that ran again with a new preconditioner. `wake on plane`: "
+               "the groups / the steps / the largest "
                "count of free wake nodes of one step put on the plane. `above sea`: the steps / "
                "the largest count of fit points of one step above the local sea and below the "
                "plane (the lines `POINT_ABOVE_SEA_STEP` of the march, one group). `residual`: the "
-               "steps with a line outside the solve band. `lines`: all groups of the march "
-               "(no build line). `plane miss`: the largest miss of the plane at the fit points. "
+               "steps with a line outside the solve band. `lines`: all groups of the march: "
+               "one for each condition; no build note but the line of the steady wave part in "
+               "unsteady motion. `plane miss`: the largest miss of the plane at the fit points. "
                "`step`: the mean wall time of one flow step."), "",
         *_table(["heading (deg)", "steps", "fault", "ran again", "wake on plane", "above sea",
                  "residual", "lines", "plane miss (m)", "step (ms)"], rows),

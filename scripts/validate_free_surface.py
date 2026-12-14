@@ -267,9 +267,12 @@ def w5_walree(coarse: bool) -> dict[str, Any]:
     data = json.loads((DATA / "walree1999_table52.json").read_text())
     froudes = data["chord_froude"][:1] if coarse else data["chord_froude"]
     height = -W5_DEPTH_C * WING_CHORD_M
+    from hydrosandbox.solver.reference.waves import WAVE_LOW_SPEED_KIND
+
     rows = []
     for k, froude in enumerate(froudes):
         speed = _chord_speed(froude)
+        clamped = False
         meshes = [W5_MESH] if coarse else [W5_MESH, W5_MESH_CHECK]
         pitches = [W5_PITCH_DEG] if coarse else [W5_PITCH_DEG, 1.5, 6.0]
         for mesh in meshes:
@@ -285,6 +288,9 @@ def w5_walree(coarse: bool) -> dict[str, Any]:
                     lift, drag = _lift_drag(result.total_wrench_body, pitch)
                     found[surface] = {"lift_n": lift, "x_n": -drag,
                                       "health": _new_lines(result)}
+                    # The low speed of k0 (plan ruling P4) acted in a "wave" case: read by kind.
+                    clamped |= surface == "wave" and any(
+                        line.kind == WAVE_LOW_SPEED_KIND for line in result.health_lines)
                 c_zr = found["wave"]["lift_n"] / found["image"]["lift_n"]
                 c_xr = found["wave"]["x_n"] / found["image"]["x_n"]
                 row = {"chord_froude": froude, "speed_ms": speed, "mesh": list(mesh),
@@ -295,8 +301,6 @@ def w5_walree(coarse: bool) -> dict[str, Any]:
                 rows.append(row)
                 print(f"w5: Fn {froude} mesh {mesh} pitch {pitch_deg}: C_Zr {c_zr:.4f} "
                       f"(walree {data['c_zr'][k]}), C_Xr {c_xr:.4f}", flush=True)
-        clamped = any("wave_min_speed_ms" in line for r in rows if r["chord_froude"] == froude
-                      for line in r["cases"]["wave"]["health"])
         if clamped:
             # Record: the same case with the low speed of k0 at the speed of the case (no clamp
             # of k0; the reads outside the table are read at its end, with their line).

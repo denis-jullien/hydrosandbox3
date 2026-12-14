@@ -58,7 +58,7 @@ Exit band (D2): the lift amplitude of the run plane/wave within 10 % of each mea
 3.66. Largest difference: -7.7 % at k_e 0.1865 (its magnitude is compared with the band). Verdict:
 **PASS**.
 
-Run: commit 7f85a7f3, 2026-12-14 17:53, GPU NVIDIA GeForce RTX 5060 Ti, 12303 MiB, Warp 1.19.0, 33
+Run: commit 1658ca03, 2026-12-14 18:56, GPU NVIDIA GeForce RTX 5060 Ti, 12314 MiB, Warp 1.19.0, 29
 s.
 
 Wave table of the `"wave"` runs:
@@ -99,15 +99,16 @@ body origin, the lift positive up):
 | 0.375 | 80.55 | 93.0 | 98.0 | 93.2 | 98.2 |
 | 0.5 | 85.58 | 96.3 | 101.7 | 96.4 | 101.8 |
 
-Health: lines of the preconditioner / steps that ran again / all lines of the march:
+Health: groups of the preconditioner lines (one for each condition) / steps that ran again / all
+groups of the march:
 
 | k_e | steps | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
-| 0.179 | 422 | 0 / 0 / 0 | 0 / 0 / 4 | 0 / 0 / 0 | 0 / 0 / 4 |
-| 0.2473 | 305 | 0 / 0 / 0 | 0 / 0 / 4 | 0 / 0 / 0 | 0 / 0 / 4 |
-| 0.3165 | 239 | 0 / 0 / 0 | 0 / 0 / 4 | 0 / 0 / 0 | 0 / 0 / 4 |
-| 0.375 | 202 | 0 / 0 / 0 | 0 / 0 / 4 | 0 / 0 / 0 | 0 / 0 / 4 |
-| 0.5 | 151 | 0 / 0 / 0 | 0 / 0 / 4 | 0 / 0 / 0 | 0 / 0 / 4 |
+| 0.179 | 422 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
+| 0.2473 | 305 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
+| 0.3165 | 239 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
+| 0.375 | 202 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
+| 0.5 | 151 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
 
 ### Fn_c 3.66
 
@@ -144,15 +145,16 @@ body origin, the lift positive up):
 | 0.2618 | 47.22 | 84.8 | 85.8 | 84.8 | 85.8 |
 | 0.3196 | 47.35 | 85.3 | 86.4 | 85.3 | 86.3 |
 
-Health: lines of the preconditioner / steps that ran again / all lines of the march:
+Health: groups of the preconditioner lines (one for each condition) / steps that ran again / all
+groups of the march:
 
 | k_e | steps | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
-| 0.1392 | 542 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0.1865 | 405 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0.2165 | 349 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0.2618 | 288 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| 0.3196 | 236 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0.1392 | 542 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
+| 0.1865 | 405 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
+| 0.2165 | 349 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
+| 0.2618 | 288 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
+| 0.3196 | 236 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
 
 The texts of the health lines of the P2 runs (each one time):
 
@@ -168,6 +170,7 @@ The texts of the health lines of the P2 runs (each one time):
 - `steps 0 to 304: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
 - `steps 0 to 421: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
 - `steps 0 to 421: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
+- `the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before`
 
 ## P3: the sea moves the wake or not
 
@@ -220,28 +223,29 @@ before the marches):
 F1 passes when no march has a fault (it ended before its last step). Verdict: **PASS**. S2 is the
 columns `ran again` and `wake on plane`: reported, no band.
 
-Run: commit 7f85a7f3, 2026-12-14 17:50, GPU NVIDIA GeForce RTX 5060 Ti, 12360 MiB, Warp 1.19.0, 81 s
-(the build and the trim 5 s). Each value and each time of this section is measured, in one run on
+Run: commit 1658ca03, 2026-12-14 18:56, GPU NVIDIA GeForce RTX 5060 Ti, 12314 MiB, Warp 1.19.0, 82 s
+(the build and the trim 9 s). Each value and each time of this section is measured, in one run on
 one machine.
 
 Wave table of the `"wave"` runs:
 `wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz`, key
 `df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610` (read at the run).
 
-Columns: `ran again`: the lines of the preconditioner / the steps that ran again with a new
-preconditioner. `wake on plane`: the lines / the steps / the largest count of free wake nodes of one
-step put on the plane. `above sea`: the steps / the largest count of fit points of one step above
-the local sea and below the plane (the lines `POINT_ABOVE_SEA_STEP` of the march, one group).
-`residual`: the steps with a line outside the solve band. `lines`: all groups of the march (no build
-line). `plane miss`: the largest miss of the plane at the fit points. `step`: the mean wall time of
+Columns: `ran again`: the groups of the preconditioner lines (one for each condition) / the steps
+that ran again with a new preconditioner. `wake on plane`: the groups / the steps / the largest
+count of free wake nodes of one step put on the plane. `above sea`: the steps / the largest count of
+fit points of one step above the local sea and below the plane (the lines `POINT_ABOVE_SEA_STEP` of
+the march, one group). `residual`: the steps with a line outside the solve band. `lines`: all groups
+of the march: one for each condition; no build note but the line of the steady wave part in unsteady
+motion. `plane miss`: the largest miss of the plane at the fit points. `step`: the mean wall time of
 one flow step.
 
 | heading (deg) | steps | fault | ran again | wake on plane | above sea | residual | lines | plane miss (m) | step (ms) |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | 4001 | no | 1 / 10 | 1 / 1645 / 173 | 27 / 8 | 0 | 14 | 0.0409 | 3.45 |
-| 45 | 4001 | no | 1 / 16 | 1 / 1534 / 118 | 24 / 9 | 0 | 13 | 0.0506 | 3.35 |
-| 90 | 4001 | no | 1 / 3 | 1 / 1563 / 52 | 19 / 3 | 0 | 6 | 0.0506 | 3.25 |
-| 180 | 4001 | no | 1 / 1 | 1 / 1211 / 38 | 0 / 0 | 0 | 4 | 0.0484 | 3.38 |
+| 0 | 4001 | no | 1 / 10 | 1 / 1645 / 173 | 27 / 8 | 0 | 15 | 0.0409 | 3.30 |
+| 45 | 4001 | no | 1 / 16 | 1 / 1534 / 118 | 24 / 9 | 0 | 14 | 0.0506 | 2.95 |
+| 90 | 4001 | no | 1 / 3 | 1 / 1563 / 52 | 19 / 3 | 0 | 7 | 0.0506 | 2.93 |
+| 180 | 4001 | no | 1 / 1 | 1 / 1211 / 38 | 0 / 0 | 0 | 5 | 0.0484 | 3.33 |
 
 The total wrench of the body for `time_s >= 2` s (designer: the first 2 s hold the start state of
 the march). The rms is that of the value minus its mean. The total of a prescribed march is the flow
@@ -279,6 +283,7 @@ The other health lines of the marches (each text one time, with no step text):
 - `elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)` (headings 0, 45, 90)
 - `lifting foil elevator_stbd cuts the surface: ventilation is not modelled (stage 8)` (headings 0, 45)
 - `strut rudder_stbd, rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)` (headings 0)
+- `the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before` (headings 0, 45, 90, 180)
 - `front_foil is shallower than 0.25 chord: outside the linear free-surface model (walree1999)` (headings 45)
 - `wave part: 24 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 45)
 

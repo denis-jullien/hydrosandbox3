@@ -1,6 +1,6 @@
 {
  "f1": {
-  "build_and_trim_s": 5.04390195792,
+  "build_and_trim_s": 9.30350541498,
   "dt_s": 0.005,
   "duration_s": 20.0,
   "from_s": 2.0,
@@ -16,6 +16,23 @@
     },
     "fault": false,
     "heading_deg": 0.0,
+    "health": [
+     "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)",
+     "1645 steps from 0 to 4000, worst at step 1011: 173 free wake nodes were above the plane and were put on the plane (rule of free-surface design 5.7, no source)",
+     "10 steps from 80 to 2179: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
+     "9 steps from 1001 to 2163: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "43 steps from 1003 to 2161: elevator_stbd, elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "27 steps from 1003 to 2158, worst at step 2152: 8 fit points are above the local sea height and below the plane of the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)",
+     "11 steps from 1004 to 1030: lifting foil elevator_port cuts the surface: ventilation is not modelled (stage 8)",
+     "13 steps from 1004 to 2157, worst at step 1004: wave part: 22 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)",
+     "steps 1008 to 1023: lifting foil elevator_stbd, elevator_port cuts the surface: ventilation is not modelled (stage 8)",
+     "2 steps from 1009 to 1023: strut rudder_stbd cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
+     "8 steps from 1030 to 2161: strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
+     "steps 2141 to 2143: elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "steps 2144 to 2157: lifting foil elevator_stbd cuts the surface: ventilation is not modelled (stage 8)",
+     "steps 2158 to 2159: strut rudder_stbd, rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
+     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+    ],
     "health_lines": [
      {
       "count": 1,
@@ -222,6 +239,19 @@
        "rudder_port"
       ],
       "text": "strut rudder_stbd, rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)"
+     },
+     {
+      "count": 1,
+      "fault": false,
+      "first": null,
+      "kind": "wave_part_unsteady",
+      "last": null,
+      "number": null,
+      "origin": "build",
+      "start_state": false,
+      "step": null,
+      "subject": [],
+      "text": "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
      }
     ],
     "mean": [
@@ -246,14 +276,14 @@
      164.648245123,
      13.9530820292
     ],
-    "step_time_s": 0.00345273373829,
+    "step_time_s": 0.00330165470808,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 173,
      "lines": 1,
      "steps": 1645
     },
-    "wall_s": 19.9324217211
+    "wall_s": 19.049662824
    },
    {
     "above_sea": {
@@ -262,6 +292,22 @@
     },
     "fault": false,
     "heading_deg": 45.0,
+    "health": [
+     "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)",
+     "1534 steps from 0 to 3918, worst at step 919: 118 free wake nodes were above the plane and were put on the plane (rule of free-surface design 5.7, no source)",
+     "16 steps from 296 to 3047: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
+     "steps 894 to 903: front_foil is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "40 steps from 905 to 3025: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "24 steps from 908 to 3020, worst at step 911: 9 fit points are above the local sea height and below the plane of the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)",
+     "steps 915 to 925: elevator_stbd, elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "2 steps from 917 to 924: strut rudder_stbd cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
+     "steps 918 to 923: lifting foil elevator_stbd cuts the surface: ventilation is not modelled (stage 8)",
+     "13 steps from 918 to 3022, worst at step 918: wave part: 24 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)",
+     "step 926: elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "steps 3013 to 3022: lifting foil elevator_port cuts the surface: ventilation is not modelled (stage 8)",
+     "4 steps from 3014 to 3022: strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
+     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+    ],
     "health_lines": [
      {
       "count": 1,
@@ -451,6 +497,19 @@
        "rudder_port"
       ],
       "text": "strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)"
+     },
+     {
+      "count": 1,
+      "fault": false,
+      "first": null,
+      "kind": "wave_part_unsteady",
+      "last": null,
+      "number": null,
+      "origin": "build",
+      "start_state": false,
+      "step": null,
+      "subject": [],
+      "text": "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
      }
     ],
     "mean": [
@@ -475,14 +534,14 @@
      159.771527979,
      16.5377798589
     ],
-    "step_time_s": 0.00335152637291,
+    "step_time_s": 0.0029533256521,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 118,
      "lines": 1,
      "steps": 1534
     },
-    "wall_s": 18.354165516
+    "wall_s": 16.676888319
    },
    {
     "above_sea": {
@@ -491,6 +550,15 @@
     },
     "fault": false,
     "heading_deg": 90.0,
+    "health": [
+     "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)",
+     "1563 steps from 0 to 3999, worst at step 3764: 52 free wake nodes were above the plane and were put on the plane (rule of free-surface design 5.7, no source)",
+     "3 steps from 1503 to 2804: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
+     "steps 1514 to 1532: elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "21 steps from 1941 to 3776: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "steps 3765 to 3783, worst at step 3769: 3 fit points are above the local sea height and below the plane of the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)",
+     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+    ],
     "health_lines": [
      {
       "count": 1,
@@ -576,6 +644,19 @@
       "step": 3769,
       "subject": [],
       "text": "3 fit points are above the local sea height and below the plane of the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)"
+     },
+     {
+      "count": 1,
+      "fault": false,
+      "first": null,
+      "kind": "wave_part_unsteady",
+      "last": null,
+      "number": null,
+      "origin": "build",
+      "start_state": false,
+      "step": null,
+      "subject": [],
+      "text": "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
      }
     ],
     "mean": [
@@ -600,14 +681,14 @@
      196.685604563,
      21.7637585976
     ],
-    "step_time_s": 0.00324698439917,
+    "step_time_s": 0.0029328197158,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 52,
      "lines": 1,
      "steps": 1563
     },
-    "wall_s": 19.121514986
+    "wall_s": 17.587287874
    },
    {
     "above_sea": {
@@ -616,6 +697,13 @@
     },
     "fault": false,
     "heading_deg": 180.0,
+    "health": [
+     "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)",
+     "1211 steps from 1 to 4000, worst at step 1753: 38 free wake nodes were above the plane and were put on the plane (rule of free-surface design 5.7, no source)",
+     "step 335: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
+     "steps 338 to 368: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
+     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+    ],
     "health_lines": [
      {
       "count": 1,
@@ -673,6 +761,19 @@
        "elevator_port"
       ],
       "text": "elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     },
+     {
+      "count": 1,
+      "fault": false,
+      "first": null,
+      "kind": "wave_part_unsteady",
+      "last": null,
+      "number": null,
+      "origin": "build",
+      "start_state": false,
+      "step": null,
+      "subject": [],
+      "text": "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
      }
     ],
     "mean": [
@@ -697,14 +798,14 @@
      175.484758915,
      12.5967925795
     ],
-    "step_time_s": 0.00338313132092,
+    "step_time_s": 0.00333071992627,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 38,
      "lines": 1,
      "steps": 1211
     },
-    "wall_s": 18.48900235
+    "wall_s": 19.1887452781
    }
   ],
   "sea": {
@@ -731,27 +832,23 @@
   ],
   "version": {
    "changed": [
-    "scripts/measure_sea_step.py",
     "scripts/validate_free_surface.py",
     "scripts/validate_lift.py",
     "scripts/validate_sea.py",
-    "scripts/validate_stage2a.py",
-    "src/hydrosandbox/sim/sea_report.py",
-    "src/hydrosandbox/solver/surface.py",
     "tests/validation/test_sea_record.py"
    ],
-   "commit": "7f85a7f3",
-   "date": "2026-12-14 17:50",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12360 MiB",
+   "commit": "1658ca03",
+   "date": "2026-12-14 18:56",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12314 MiB",
    "load_average": [
-    14.01953125,
-    10.7338867188,
-    10.8403320312
+    12.3408203125,
+    11.3559570312,
+    11.38671875
    ],
    "new": [],
    "warp": "1.19.0"
   },
-  "wall_s": 80.951991386,
+  "wall_s": 81.8303196609,
   "wave_table": {
    "file": "wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz",
    "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610",
@@ -774,7 +871,7 @@
     "omega_rads": 2.20854049878,
     "runs": {
      "calm/image": {
-      "build_s": 0.207088591997,
+      "build_s": 0.499944427051,
       "drag": 0.000149189554638,
       "drag_2": 0.00645684321589,
       "drag_error": -0.970209753467,
@@ -788,10 +885,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.548244981095
+      "wall_s": 0.613413235988
      },
      "calm/wave": {
-      "build_s": 0.656127402093,
+      "build_s": 0.620874656015,
       "drag": 7.16590757453e-05,
       "drag_2": 0.00427470468501,
       "drag_error": -0.985691079124,
@@ -800,7 +897,8 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 421: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 421: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+       "steps 0 to 421: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
       ],
       "lift": 0.296338128567,
       "lift_error": -0.145507126393,
@@ -810,10 +908,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.727825005073
+      "wall_s": 0.793119826005
      },
      "plane/image": {
-      "build_s": 1.21636049903,
+      "build_s": 1.13519670803,
       "drag": 0.0002705668677,
       "drag_2": 0.00642950725735,
       "drag_error": -0.945973069549,
@@ -827,10 +925,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.626272889087
+      "wall_s": 0.597574045998
      },
      "plane/wave": {
-      "build_s": 3.27627374697,
+      "build_s": 2.27153948799,
       "drag": 0.000230215952298,
       "drag_2": 0.00428915461627,
       "drag_error": -0.954030360963,
@@ -839,7 +937,8 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 421: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 421: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+       "steps 0 to 421: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
       ],
       "lift": 0.29530766155,
       "lift_error": -0.148478484573,
@@ -849,7 +948,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.79388550797
+      "wall_s": 0.744526914088
      }
     },
     "speed_ms": 1.70857940173
@@ -864,7 +963,7 @@
     "omega_rads": 2.82997651195,
     "runs": {
      "calm/image": {
-      "build_s": 0.207088591997,
+      "build_s": 0.499944427051,
       "drag": 0.000308589457023,
       "drag_2": 0.00903033044616,
       "drag_error": -0.961746689349,
@@ -878,10 +977,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.478233525995
+      "wall_s": 0.439760891022
      },
      "calm/wave": {
-      "build_s": 0.656127402093,
+      "build_s": 0.620874656015,
       "drag": 0.000149740111505,
       "drag_2": 0.00615975476959,
       "drag_error": -0.981437943287,
@@ -890,7 +989,8 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 304: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 304: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+       "steps 0 to 304: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
       ],
       "lift": 0.359826078937,
       "lift_error": -0.167647284439,
@@ -900,10 +1000,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.419030596036
+      "wall_s": 0.588709831005
      },
      "plane/image": {
-      "build_s": 1.21636049903,
+      "build_s": 1.13519670803,
       "drag": 0.000493818791761,
       "drag_2": 0.00897600581403,
       "drag_error": -0.938785323942,
@@ -917,10 +1017,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.464028027025
+      "wall_s": 0.451837962028
      },
      "plane/wave": {
-      "build_s": 3.27627374697,
+      "build_s": 2.27153948799,
       "drag": 0.000262525732828,
       "drag_2": 0.00617773688424,
       "drag_error": -0.967456832425,
@@ -929,7 +1029,8 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 304: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 304: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+       "steps 0 to 304: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
       ],
       "lift": 0.358413387419,
       "lift_error": -0.170915134354,
@@ -939,7 +1040,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.636809339048
+      "wall_s": 0.588649161044
      }
     },
     "speed_ms": 1.70857940173
@@ -954,7 +1055,7 @@
     "omega_rads": 3.39706723883,
     "runs": {
      "calm/image": {
-      "build_s": 0.207088591997,
+      "build_s": 0.499944427051,
       "drag": 0.000520571607164,
       "drag_2": 0.0111228919247,
       "drag_error": -0.94751773292,
@@ -968,10 +1069,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.351808669977
+      "wall_s": 0.294895436033
      },
      "calm/wave": {
-      "build_s": 0.656127402093,
+      "build_s": 0.620874656015,
       "drag": 0.000266266009354,
       "drag_2": 0.00778663585173,
       "drag_error": -0.97315596236,
@@ -980,7 +1081,8 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 238: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 238: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+       "steps 0 to 238: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
       ],
       "lift": 0.411209822202,
       "lift_error": -0.1614807867,
@@ -990,10 +1092,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.423931336962
+      "wall_s": 0.451735878945
      },
      "plane/image": {
-      "build_s": 1.21636049903,
+      "build_s": 1.13519670803,
       "drag": 0.000781368954451,
       "drag_2": 0.0110331786034,
       "drag_error": -0.921225027276,
@@ -1007,10 +1109,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.37729034794
+      "wall_s": 0.386407008977
      },
      "plane/wave": {
-      "build_s": 3.27627374697,
+      "build_s": 2.27153948799,
       "drag": 0.000217000392391,
       "drag_2": 0.00780001844039,
       "drag_error": -0.978122755077,
@@ -1019,7 +1121,8 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 238: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 238: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+       "steps 0 to 238: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
       ],
       "lift": 0.409289548114,
       "lift_error": -0.165396516895,
@@ -1029,7 +1132,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.56766416505
+      "wall_s": 0.445374591043
      }
     },
     "speed_ms": 1.70857940173
@@ -1044,7 +1147,7 @@
     "omega_rads": 3.83918595575,
     "runs": {
      "calm/image": {
-      "build_s": 0.207088591997,
+      "build_s": 0.499944427051,
       "drag": 0.000758082457955,
       "drag_2": 0.0125025293177,
       "drag_error": -0.939551673873,
@@ -1058,10 +1161,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.374111403944
+      "wall_s": 0.371346437023
      },
      "calm/wave": {
-      "build_s": 0.656127402093,
+      "build_s": 0.620874656015,
       "drag": 0.000418400049711,
       "drag_2": 0.00892340334965,
       "drag_error": -0.966637425268,
@@ -1070,7 +1173,8 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 201: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 201: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+       "steps 0 to 201: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
       ],
       "lift": 0.447770817665,
       "lift_error": -0.149533109848,
@@ -1080,10 +1184,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.483915396966
+      "wall_s": 0.568098590011
      },
      "plane/image": {
-      "build_s": 1.21636049903,
+      "build_s": 1.13519670803,
       "drag": 0.00111521191314,
       "drag_2": 0.01237066611,
       "drag_error": -0.911074721861,
@@ -1097,10 +1201,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.399417469045
+      "wall_s": 0.388749053935
      },
      "plane/wave": {
-      "build_s": 3.27627374697,
+      "build_s": 2.27153948799,
       "drag": 0.000286637997256,
       "drag_2": 0.00892564467471,
       "drag_error": -0.977143928135,
@@ -1109,7 +1213,8 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 201: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 201: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+       "steps 0 to 201: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
       ],
       "lift": 0.445356001918,
       "lift_error": -0.154119654478,
@@ -1119,7 +1224,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.522070235922
+      "wall_s": 0.544128351961
      }
     },
     "speed_ms": 1.70857940173
@@ -1134,7 +1239,7 @@
     "omega_rads": 4.69781263537,
     "runs": {
      "calm/image": {
-      "build_s": 0.207088591997,
+      "build_s": 0.499944427051,
       "drag": 0.0010742196198,
       "drag_2": 0.014402863864,
       "drag_error": -0.923445009991,
@@ -1148,10 +1253,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.294273076928
+      "wall_s": 0.246366156032
      },
      "calm/wave": {
-      "build_s": 0.656127402093,
+      "build_s": 0.620874656015,
       "drag": 0.000602236217646,
       "drag_2": 0.0106674902255,
       "drag_error": -0.957081227363,
@@ -1160,7 +1265,8 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 150: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+       "steps 0 to 150: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
       ],
       "lift": 0.511929670958,
       "lift_error": -0.0866553595748,
@@ -1170,10 +1276,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.604085726081
+      "wall_s": 0.548933633021
      },
      "plane/image": {
-      "build_s": 1.21636049903,
+      "build_s": 1.13519670803,
       "drag": 0.00166759438519,
       "drag_2": 0.0141296104042,
       "drag_error": -0.881157754761,
@@ -1187,10 +1293,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.403341031051
+      "wall_s": 0.342608659063
      },
      "plane/wave": {
-      "build_s": 3.27627374697,
+      "build_s": 2.27153948799,
       "drag": 0.000626759230672,
       "drag_2": 0.0106201968733,
       "drag_error": -0.955333578202,
@@ -1199,7 +1305,8 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 150: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
+       "steps 0 to 150: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
       ],
       "lift": 0.508397925328,
       "lift_error": -0.0929564222514,
@@ -1209,7 +1316,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.363849636982
+      "wall_s": 0.329424825963
      }
     },
     "speed_ms": 1.70857940173
@@ -1224,7 +1331,7 @@
     "omega_rads": 2.85992871684,
     "runs": {
      "calm/image": {
-      "build_s": 0.561968785012,
+      "build_s": 0.352706866921,
       "drag": 1.1952928971e-05,
       "drag_2": 0.00118324400755,
       "drag_error": -0.992989484474,
@@ -1238,15 +1345,17 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 0.838641486946
+      "wall_s": 0.706187922042
      },
      "calm/wave": {
-      "build_s": 0.91654418502,
+      "build_s": 0.750331445946,
       "drag": 1.03225436441e-05,
       "drag_2": 0.00108542810783,
       "drag_error": -0.993945722203,
       "drag_n": 0.0146776780621,
-      "health": [],
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+      ],
       "lift": 0.151141210441,
       "lift_error": -0.0299023720088,
       "lift_n": 214.908466871,
@@ -1255,10 +1364,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 1.12968627911
+      "wall_s": 0.923832349014
      },
      "plane/image": {
-      "build_s": 0.65934476594,
+      "build_s": 0.42578660103,
       "drag": 3.21914823434e-05,
       "drag_2": 0.00117507671289,
       "drag_error": -0.981119365194,
@@ -1272,15 +1381,17 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 0.791916177026
+      "wall_s": 0.791014852934
      },
      "plane/wave": {
-      "build_s": 0.933066427009,
+      "build_s": 0.695141162956,
       "drag": 2.55285094571e-05,
       "drag_2": 0.00107890656551,
       "drag_error": -0.985027267181,
       "drag_n": 0.0362991192999,
-      "health": [],
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+      ],
       "lift": 0.150298065929,
       "lift_error": -0.0353140826132,
       "lift_n": 213.709595339,
@@ -1289,7 +1400,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 1.16736660502
+      "wall_s": 1.07339009503
      }
     },
     "speed_ms": 5.12573820518
@@ -1304,7 +1415,7 @@
     "omega_rads": 3.42568561601,
     "runs": {
      "calm/image": {
-      "build_s": 0.561968785012,
+      "build_s": 0.352706866921,
       "drag": 1.99327455429e-05,
       "drag_2": 0.00146024196853,
       "drag_error": -0.988700257629,
@@ -1318,15 +1429,17 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.77707384096
+      "wall_s": 0.50864628097
      },
      "calm/wave": {
-      "build_s": 0.91654418502,
+      "build_s": 0.750331445946,
       "drag": 1.71432601086e-05,
       "drag_2": 0.00134706145725,
       "drag_error": -0.990281598578,
       "drag_n": 0.0243760899914,
-      "health": [],
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+      ],
       "lift": 0.169153132455,
       "lift_error": -0.0716073959652,
       "lift_n": 240.519711707,
@@ -1335,10 +1448,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.858381103957
+      "wall_s": 0.554217340075
      },
      "plane/image": {
-      "build_s": 0.65934476594,
+      "build_s": 0.42578660103,
       "drag": 5.67059115971e-05,
       "drag_2": 0.00144600197507,
       "drag_error": -0.967853791612,
@@ -1352,15 +1465,17 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.617483407026
+      "wall_s": 0.563482310041
      },
      "plane/wave": {
-      "build_s": 0.933066427009,
+      "build_s": 0.695141162956,
       "drag": 4.42967603057e-05,
       "drag_2": 0.00133582983939,
       "drag_error": -0.974888457877,
       "drag_n": 0.0629857920079,
-      "health": [],
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+      ],
       "lift": 0.168178190638,
       "lift_error": -0.0769583389801,
       "lift_n": 239.133436908,
@@ -1369,7 +1484,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.902075721999
+      "wall_s": 0.940842142096
      }
     },
     "speed_ms": 5.12573820518
@@ -1384,7 +1499,7 @@
     "omega_rads": 3.7493979477,
     "runs": {
      "calm/image": {
-      "build_s": 0.561968785012,
+      "build_s": 0.352706866921,
       "drag": 3.55645459468e-05,
       "drag_2": 0.00159105328674,
       "drag_error": -0.97886836248,
@@ -1398,15 +1513,17 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 0.570871697972
+      "wall_s": 0.53795797599
      },
      "calm/wave": {
-      "build_s": 0.91654418502,
+      "build_s": 0.750331445946,
       "drag": 3.16601374014e-05,
       "drag_2": 0.00147262379405,
       "drag_error": -0.981188272489,
       "drag_n": 0.0450177127073,
-      "health": [],
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+      ],
       "lift": 0.177545623271,
       "lift_error": -0.0551057835485,
       "lift_n": 252.453037696,
@@ -1415,10 +1532,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 0.855014558998
+      "wall_s": 0.692586996011
      },
      "plane/image": {
-      "build_s": 0.65934476594,
+      "build_s": 0.42578660103,
       "drag": 8.78485160066e-05,
       "drag_2": 0.00157148634583,
       "drag_error": -0.947802426615,
@@ -1432,15 +1549,17 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 0.465067948913
+      "wall_s": 0.446229269961
      },
      "plane/wave": {
-      "build_s": 0.933066427009,
+      "build_s": 0.695141162956,
       "drag": 7.16727424466e-05,
       "drag_2": 0.0014572378915,
       "drag_error": -0.957413700269,
       "drag_n": 0.101911842248,
-      "health": [],
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+      ],
       "lift": 0.176497553151,
       "lift_error": -0.0606835915329,
       "lift_n": 250.962781385,
@@ -1449,7 +1568,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 1.02535617503
+      "wall_s": 0.593775165034
      }
     },
     "speed_ms": 5.12573820518
@@ -1464,7 +1583,7 @@
     "omega_rads": 4.19983495352,
     "runs": {
      "calm/image": {
-      "build_s": 0.561968785012,
+      "build_s": 0.352706866921,
       "drag": 3.39223983809e-05,
       "drag_2": 0.00173487449151,
       "drag_error": -0.978142784548,
@@ -1478,15 +1597,17 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.525527322083
+      "wall_s": 0.467869283049
      },
      "calm/wave": {
-      "build_s": 0.91654418502,
+      "build_s": 0.750331445946,
       "drag": 2.93451207672e-05,
       "drag_2": 0.00161321866755,
       "drag_error": -0.981092061361,
       "drag_n": 0.0417259786119,
-      "health": [],
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+      ],
       "lift": 0.187146672997,
       "lift_error": -0.0670654387012,
       "lift_n": 266.104819833,
@@ -1495,10 +1616,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.70896923705
+      "wall_s": 0.544113212032
      },
      "plane/image": {
-      "build_s": 0.65934476594,
+      "build_s": 0.42578660103,
       "drag": 0.000102942088876,
       "drag_2": 0.00170793565384,
       "drag_error": -0.933671334487,
@@ -1512,15 +1633,17 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.498966773041
+      "wall_s": 0.523581571993
      },
      "plane/wave": {
-      "build_s": 0.933066427009,
+      "build_s": 0.695141162956,
       "drag": 8.41277303571e-05,
       "drag_2": 0.00159195436971,
       "drag_error": -0.945793988172,
       "drag_n": 0.119621653814,
-      "health": [],
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+      ],
       "lift": 0.186001257964,
       "lift_error": -0.0727753840255,
       "lift_n": 264.476148289,
@@ -1529,7 +1652,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.850403720979
+      "wall_s": 0.633212508983
      }
     },
     "speed_ms": 5.12573820518
@@ -1544,7 +1667,7 @@
     "omega_rads": 4.72292957413,
     "runs": {
      "calm/image": {
-      "build_s": 0.561968785012,
+      "build_s": 0.352706866921,
       "drag": 4.99889697124e-05,
       "drag_2": 0.00184397900013,
       "drag_error": -0.950259731629,
@@ -1558,15 +1681,17 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.403531183023
+      "wall_s": 0.326827249024
      },
      "calm/wave": {
-      "build_s": 0.91654418502,
+      "build_s": 0.750331445946,
       "drag": 4.38632270001e-05,
       "drag_2": 0.00172388951525,
       "drag_error": -0.95635499801,
       "drag_n": 0.062369348764,
-      "health": [],
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+      ],
       "lift": 0.195658709971,
       "lift_error": -0.024632552487,
       "lift_n": 278.208129121,
@@ -1575,10 +1700,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.815227890969
+      "wall_s": 0.486741074943
      },
      "plane/image": {
-      "build_s": 0.65934476594,
+      "build_s": 0.42578660103,
       "drag": 0.00015455524055,
       "drag_2": 0.00180331494279,
       "drag_error": -0.846213690995,
@@ -1592,15 +1717,17 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.356396498973
+      "wall_s": 0.374380229041
      },
      "plane/wave": {
-      "build_s": 0.933066427009,
+      "build_s": 0.695141162956,
       "drag": 0.000132060092748,
       "drag_2": 0.00169158757805,
       "drag_error": -0.868596922638,
       "drag_n": 0.187776927183,
-      "health": [],
+      "health": [
+       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+      ],
       "lift": 0.194415510779,
       "lift_error": -0.0308299562358,
       "lift_n": 276.440417776,
@@ -1609,7 +1736,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.77222093998
+      "wall_s": 0.534660489997
      }
     },
     "speed_ms": 5.12573820518
@@ -1648,29 +1775,23 @@
   },
   "version": {
    "changed": [
-    "docs/validation/sea.json",
-    "docs/validation/sea.md",
-    "scripts/measure_sea_step.py",
     "scripts/validate_free_surface.py",
     "scripts/validate_lift.py",
     "scripts/validate_sea.py",
-    "scripts/validate_stage2a.py",
-    "src/hydrosandbox/sim/sea_report.py",
-    "src/hydrosandbox/solver/surface.py",
     "tests/validation/test_sea_record.py"
    ],
-   "commit": "7f85a7f3",
-   "date": "2026-12-14 17:53",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12303 MiB",
+   "commit": "1658ca03",
+   "date": "2026-12-14 18:56",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12314 MiB",
    "load_average": [
-    9.6640625,
-    10.138671875,
-    10.5961914062
+    12.3408203125,
+    11.3559570312,
+    11.38671875
    ],
    "new": [],
    "warp": "1.19.0"
   },
-  "wall_s": 33.255683196,
+  "wall_s": 28.753588389,
   "wave_table": {
    "file": "wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz",
    "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610",

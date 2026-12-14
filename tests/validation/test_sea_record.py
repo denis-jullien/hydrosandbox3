@@ -19,6 +19,7 @@ import pytest
 from hydrosandbox.health import HealthLine, Kind, at_step, build_notes, grouped
 from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND
 from hydrosandbox.solver import wave_table
+from hydrosandbox.solver.reference.waves import WAVE_PART_UNSTEADY_KIND
 from hydrosandbox.solver.surface import PRECONDITIONER_MADE_AGAIN_KIND, WAKE_ON_PLANE_KIND
 from scripts.validate_sea import (
     DATA_FILE,
@@ -182,9 +183,12 @@ def test_the_above_sea_count_is_the_steps_and_the_largest_count():
     assert _above_sea(()) == {"steps": 0, "largest": 0}
 
 
-def test_new_lines_takes_the_build_notes_off_by_origin():
-    (note,) = build_notes((Kind("a_note").line("a note of the test"),))
+def test_new_lines_takes_the_build_notes_off_by_origin_but_keeps_the_wave_limit():
+    # Ruling H18: the build note of the steady wave part in unsteady motion is a stated limit of
+    # the wave model; the record of the sea keeps it.
+    note, wave = build_notes((Kind("a_note").line("a note of the test"),
+                              WAVE_PART_UNSTEADY_KIND.line("a wave limit of the test")))
     run_line = Kind("a_run").line("a run line of the test")
-    result = SimpleNamespace(health_lines=(note, run_line))
-    assert _new_lines(result) == (run_line,)
+    result = SimpleNamespace(health_lines=(note, run_line, wave))
+    assert _new_lines(result) == (run_line, wave)
 
