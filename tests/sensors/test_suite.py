@@ -101,28 +101,39 @@ def _flight(sim: hs.Simulator, trim: hs.Trim, steps: int) -> tuple[list[hs.Outpu
     return [sim.advance(state, command, outside=push) for _ in range(steps)], state
 
 
-def _values(out: hs.Outputs, state: hs.State) -> bytes:
-    nu = np.array([out[q] for q in VELOCITIES])
-    return nu.tobytes() + state.position_m.tobytes() + state.attitude.tobytes()
+def _flown(sim: hs.Simulator, trim: hs.Trim, steps: int,
+           part: Any) -> tuple[list[hs.Outputs], list[bytes]]:
+    """The outputs of a flight of `steps` and, after each step, the bytes of `nu`, the position,
+    the attitude and the lattice wrench of `part` (`out.loads`)."""
+    state = sim.state(trim)
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    outs: list[hs.Outputs] = []
+    found: list[bytes] = []
+    for _ in range(steps):
+        out = sim.advance(state, command, outside=push)
+        nu = np.array([out[q] for q in VELOCITIES])
+        found.append(nu.tobytes() + state.position_m.tobytes() + state.attitude.tobytes()
+                     + out.loads.of(part).wrench_body.tobytes())
+        outs.append(out)
+    return outs, found
 
 
 @pytest.mark.gpu
 def test_no_suite_outputs_equal(boat: TrimSetup, trim: hs.Trim, sensed: hs.Simulator) -> None:
     """No suite: no sample, and the flight of `build(..., sensors=None)` equals that of a build
     with no argument to the bit. The sensors only read: the flight with the suite is the same
-    flight, and the suite is not in the identity of the simulator."""
+    flight (also the loads of an `Outputs` with samples), and the suite is not in the identity
+    of the simulator."""
     sim = boat.sim
     none = hs.build(sim.craft, sim.mesh, sim.solve, sensors=None)
     assert sim.sensors is None and none.sensors is None and sensed.sensors is SUITE
     assert sensed.id == sim.id == none.id
-    flights = [_flight(each, trim, 20) for each in (sim, none, sensed)]
-    (base, base_state), (other, other_state), (with_suite, suite_state) = flights
+    elevator = boat.craft.part("elevator", hs.Foil)
+    (base, base_values), (other, other_values), (with_suite, suite_values) = (
+        _flown(each, trim, 20, elevator) for each in (sim, none, sensed))
     assert all(out.samples == () for out in (*base, *other))
     assert all(out.stepped for out in (*base, *other, *with_suite))
-    for a, b, c in zip(base, other, with_suite, strict=True):
-        assert _values(a, base_state) == _values(b, other_state) == _values(c, suite_state)
-    assert [_values(out, base_state) for out in base] == [
-        _values(out, suite_state) for out in with_suite]
+    assert base_values == other_values == suite_values
     assert all(out.samples for out in with_suite)
 
 
