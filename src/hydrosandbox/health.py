@@ -106,6 +106,9 @@ class HealthLine:
             raise ValueError(f"a health line has a step only when its origin is 'step': give "
                              f"a step with origin 'step', or no step (origin {self.origin!r}, "
                              f"step {self.step!r})")
+        if self.step is not None and type(self.step) is not int:
+            raise TypeError(f"the step of a health line is a Python int (give int(step)), not "
+                            f"{self.step!r} of type {type(self.step).__name__}")
         if self.step is not None and self.step < 0:
             raise ValueError(f"the step of a health line counts from 0, not {self.step}")
 
@@ -248,6 +251,12 @@ def _has_number(line: HealthLine) -> bool:
     return line.number is not None and not math.isnan(line.number)
 
 
+def _step_of(line: HealthLine) -> int:
+    """The step of a line for the choice of the worst line; 0 for a line with no step (the lines
+    of one group all have a step or all have none)."""
+    return 0 if line.step is None else line.step
+
+
 def _class(group: Group) -> int:
     """The place of the class of a group in the order of `grouped`: 0 a fault kind, 1 a run line
     of the start state, 2 another run line, 3 a step line, 4 a build note."""
@@ -269,12 +278,9 @@ def _found(lines: Iterable[HealthLine]) -> tuple[_Found, ...]:
     found: list[_Found] = []
     for members in conditions.values():
         numbered = [line for line in members if _has_number(line)]
-        worst = members[0]
-        if numbered:
-            worst = numbered[0]
-            for line in numbered[1:]:
-                if cast(float, line.number) > cast(float, worst.number):
-                    worst = line
+        # `min` and `max` give the first of equal keys: the first line given at one step.
+        worst = (max(numbered, key=lambda line: (cast(float, line.number), -_step_of(line)))
+                 if numbered else min(members, key=_step_of))
         steps = tuple(sorted({line.step for line in members if line.step is not None}))
         group = Group(worst, steps[0] if steps else None, steps[-1] if steps else None,
                       len(members), all(line.text == worst.text for line in members))
@@ -286,9 +292,17 @@ def _found(lines: Iterable[HealthLine]) -> tuple[_Found, ...]:
 
 def grouped(lines: Iterable[HealthLine]) -> tuple[Group, ...]:
     """One group for each condition (the kind, the subject, the origin and the start-state
-    flag). A build note is a group of its own. The order: the groups of a fault kind; the run
-    lines, those of the start state first; the step lines by their first step; the build notes.
-    In each class, the order of the first line of each group in `lines`."""
+    flag). A build note is a group of its own.
+
+    The worst line of a group: the line with the largest number (a `nan` is no number), and the
+    first line when no line has a number. In a tie of the largest number, the first line of the
+    tie. For step lines "first" is the smallest step (two lines at one step: the first given), so
+    the order of the step lines given does not change a group; for run lines it is the first
+    given.
+
+    The order: the groups of a fault kind; the run lines, those of the start state first; the
+    step lines by their first step; the build notes. In each class, the order of the first line
+    of each group in `lines`."""
     return tuple(item.group for item in _found(lines))
 
 

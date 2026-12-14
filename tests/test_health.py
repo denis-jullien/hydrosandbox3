@@ -7,6 +7,7 @@ import math
 from collections import Counter
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import hydrosandbox as hs
@@ -107,6 +108,30 @@ def test_a_start_state_line_of_a_step_has_the_step_words_first():
     assert line.start_state and line.step == 0
     assert texts([line]) == ("step 0: " + START_STATE_WORDS + "T",)
     assert texts([line], steps=False) == (START_STATE_WORDS + "T",)
+
+
+def test_the_order_of_the_lines_given_does_not_change_the_group():
+    # No number: the line of the smallest step. A tie of the largest number: the line of the
+    # smallest step among them. Two lines at one step: the first given.
+    for lines in (run([12, 13, 14], texts=["a", "b", "c"]),
+                  run([12, 13, 14], texts=["a", "b", "c"], numbers=[1, 9, 9]),
+                  run([12, 12, 13], texts=["a", "b", "c"], numbers=[9, 9, 1])):
+        backward = tuple(sorted(lines, key=lambda line: -(line.step or 0)))
+        assert backward != lines and grouped(backward) == grouped(lines)
+        assert texts(backward) == texts(lines)
+    assert texts(reversed(run([12, 13], texts=["a", "b"]))) == (
+        "steps 12 to 13, values of step 12: a",)
+    assert texts(reversed(run([12, 13, 14], texts=["a", "b", "c"], numbers=[1, 9, 9]))) == (
+        "steps 12 to 14, worst at step 13: b",)
+    # Run lines have no step: the first given.
+    assert texts([K.line("b"), K.line("a")]) == ("b",)
+
+
+def test_a_run_line_and_a_step_line_of_one_kind_and_subject_are_two_groups():
+    lines = (K.line("T", subject=("front",)), *at_step([K.line("T", subject=("front",))], 4))
+    groups = grouped(lines)
+    assert [(g.line.origin, g.first, g.count) for g in groups] == [("run", None, 1), ("step", 4, 1)]
+    assert texts(lines) == ("T", "step 4: T")
 
 
 def test_the_order_is_faults_run_lines_step_lines_build_notes():
@@ -258,6 +283,14 @@ def test_a_record_refuses_a_step_that_does_not_agree_with_its_origin():
         HealthLine(K, "T", subject=["front"])  # pyright: ignore[reportArgumentType]
 
 
+def test_a_record_refuses_a_step_that_is_not_an_int():
+    for step in (True, np.int64(3), 3.0):
+        with pytest.raises(TypeError, match="int"):
+            HealthLine(K, "T", origin="step", step=step)  # pyright: ignore[reportArgumentType]
+        with pytest.raises(TypeError, match="int"):
+            at_step([K.line("T")], step)  # pyright: ignore[reportArgumentType]
+
+
 # The public place and the kinds of `src`.
 
 def test_the_module_is_public():
@@ -265,9 +298,9 @@ def test_the_module_is_public():
     assert hs.HealthLine is HealthLine and "HealthLine" in hs.__all__
 
 
-def _kind_calls(path):
-    """The calls `Kind(...)` and `<module>.Kind(...)` of the file `path`."""
-    for node in ast.walk(ast.parse(path.read_text())):
+def _kind_calls(tree):
+    """The calls `Kind(...)` and `<module>.Kind(...)` of the module `tree`."""
+    for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             name = (node.func.id if isinstance(node.func, ast.Name)
                     else node.func.attr if isinstance(node.func, ast.Attribute) else None)
@@ -276,18 +309,35 @@ def _kind_calls(path):
 
 
 def test_each_kind_of_src_has_one_name():
-    # health.py itself is left out: `from_document` makes a kind with the name of a record.
+    # Ruling H4: each kind is made with a literal name, as the value of a module-level
+    # assignment, and no import renames `Kind`. health.py itself is left out: `from_document`
+    # makes a kind with the name of a record.
     paths = [path for path in sorted(PACKAGE.rglob("*.py")) if path != PACKAGE / "health.py"]
     assert len(paths) > 20, f"only {len(paths)} files under {PACKAGE}"
     names: Counter[str] = Counter()
     not_literal: list[str] = []
+    not_module_level: list[str] = []
+    renamed: list[str] = []
     for path in paths:
-        for call in _kind_calls(path):
+        tree = ast.parse(path.read_text())
+        at_module_level = {id(statement.value) for statement in tree.body
+                           if isinstance(statement, ast.Assign | ast.AnnAssign)}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import | ast.ImportFrom):
+                renamed += [f"{path.relative_to(PACKAGE)}:{node.lineno}" for alias in node.names
+                            if alias.name.rpartition(".")[2] == "Kind"
+                            and alias.asname not in (None, "Kind")]
+        for call in _kind_calls(tree):
+            place = f"{path.relative_to(PACKAGE)}:{call.lineno}"
+            if id(call) not in at_module_level:
+                not_module_level.append(place)
             first = call.args[0] if call.args else None
             if isinstance(first, ast.Constant) and isinstance(first.value, str):
                 names[first.value] += 1
             else:
-                not_literal.append(f"{path.relative_to(PACKAGE)}:{call.lineno}")
+                not_literal.append(place)
+    assert not renamed, f"an import renames Kind: {renamed}"
+    assert not not_module_level, f"a Kind call that is not a module-level value: {not_module_level}"
     assert not not_literal, f"a Kind call with no literal first name: {not_literal}"
     used_twice = sorted(name for name, count in names.items() if count > 1)
     assert not used_twice, f"a kind name used more than one time: {used_twice}"
