@@ -24,6 +24,7 @@ import warp as wp
 
 import hydrosandbox as hs
 from hydrosandbox.case.cases import SineGust
+from hydrosandbox.health import texts
 from hydrosandbox.sim.engines import WarpEngine, gust_velocity
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, captive_solve, largest_span_m
 from hydrosandbox.sim.water import Calm
@@ -326,7 +327,7 @@ def test_no_tables_keeps_the_output_of_today(gpu):
     for name in ("time_s", "part_wrench", "strip_force_n", "residual", "strip_moment_nm"):
         assert getattr(a, name).tobytes() == getattr(b, name).tobytes(), name
     assert a.strip_drag_moment_nm is None and b.strip_drag_moment_nm is not None
-    assert a.health == b.health
+    assert a.health_lines == b.health_lines
     for field in dataclasses.fields(a.fields):
         assert (getattr(a.fields, field.name).tobytes()
                 == getattr(b.fields, field.name).tobytes()), field.name
@@ -372,12 +373,13 @@ def test_a_drag_that_is_not_finite_gives_the_fault_of_the_loads(gpu):
     reference = march(lay, MarchInput(nu, ({},) * 3, None), bad)
     broken = engine(bad)
     device = broken.march(nu, [{}] * 3)
-    assert reference.health == device.health == ("step 0: fault, not a number in the loads",)
+    assert reference.health_lines == device.health_lines
+    assert texts(device.health_lines) == ("step 0: fault, not a number in the loads",)
     assert present(device.drag).strip_cl.shape == (0, len(lay.te_ring))
     state = broken.new_state()
     out = broken.step(state, nu[0], {})
     assert isinstance(out, DeviceStepFault)
-    assert out.health == ("fault, not a number in the loads",)
+    assert texts(out.health_lines, steps=False) == ("fault, not a number in the loads",)
     assert state.steps_done == 0
     fresh = broken.state_values(broken.new_state())
     for key, value in broken.state_values(state).items():

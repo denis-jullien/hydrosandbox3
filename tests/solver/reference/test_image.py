@@ -40,7 +40,15 @@ from hydrosandbox.solver.reference.step import (
     step,
 )
 from hydrosandbox.solver.reference.wake import StepWake
-from hydrosandbox.solver.surface import WAKE_ON_PLANE, Pose, depth, mirror, pose_of, reflect
+from hydrosandbox.solver.surface import (
+    WAKE_ON_PLANE,
+    WAKE_ON_PLANE_KIND,
+    Pose,
+    depth,
+    mirror,
+    pose_of,
+    reflect,
+)
 
 ATTITUDES = {(0, 0): pose_of(0.4, 0.0, 0.0),
              (30, 10): pose_of(0.4, math.radians(30), math.radians(10))}
@@ -384,11 +392,12 @@ def test_wake_node_above_the_plane_is_put_on_it_and_counted():
     lines = []
     for _ in range(10):
         out = step(lay, settings, state, StepInput(nu, {}, None, pose))
-        assert not isinstance(out, StepFault), out.health
-        lines.extend(out.health)
-    tail = WAKE_ON_PLANE.split("{count} ")[1]
-    counted = [int(line.split()[0]) for line in lines if line.endswith(tail)]
+        assert not isinstance(out, StepFault), out.health_lines
+        lines.extend(out.health_lines)
+    counted = [line.number for line in lines if line.kind == WAKE_ON_PLANE_KIND]
     assert counted and max(counted) > 0, lines
+    assert all(line.text == WAKE_ON_PLANE.format(count=line.number) for line in lines
+               if line.kind == WAKE_ON_PLANE_KIND)
     assert state.lead is not None
     nodes = wake_nodes(lay.strip_line, state.wake_rows, state.lead)
     assert float(np.min(depth(pose, nodes))) > -1e-12

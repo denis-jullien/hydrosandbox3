@@ -25,6 +25,7 @@ from oracle import stored
 import hydrosandbox as hs
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.handles import Signal
+from hydrosandbox.health import texts
 from hydrosandbox.sim.engines import (
     WarpEngine,
     gust_velocity,  # the gust of the reference run
@@ -41,6 +42,8 @@ from hydrosandbox.solver.device.geometry import (
 from hydrosandbox.solver.device.step import (
     PATCH_SIGN_LINE,
     RESIDUAL_LINE,
+    SOLVE_RESIDUAL_KIND,
+    WAKE_BUFFER_FULL_KIND,
     WAKE_FULL_LINE,
     DeviceEngine,
     DeviceMarchOutput,
@@ -49,7 +52,6 @@ from hydrosandbox.solver.device.step import (
     step_health,
 )
 from hydrosandbox.solver.layout import Layout
-from hydrosandbox.solver.reference.free_wake import WAKE_FAULT
 from hydrosandbox.solver.reference.march import (
     MarchInput,
     MarchOutput,
@@ -57,6 +59,7 @@ from hydrosandbox.solver.reference.march import (
 )
 from hydrosandbox.solver.reference.step import (
     NO_FORWARD_MOTION,
+    NOT_A_NUMBER_KIND,
     FlowSettings,
     FlowState,
     StepFault,
@@ -182,7 +185,7 @@ def same_step(found: DeviceStepOutput, expected: DeviceStepOutput) -> None:
     assert np.array_equal(found.part_wrench, expected.part_wrench)
     assert np.array_equal(found.strip_force_n, expected.strip_force_n)
     assert found.residual == expected.residual
-    assert found.health == expected.health
+    assert found.health_lines == expected.health_lines
     same_drag(found.drag, expected.drag)
 
 
@@ -191,7 +194,7 @@ def same_march(found: DeviceMarchOutput, expected: DeviceMarchOutput) -> None:
     the fields at the end."""
     for name in ("time_s", "part_wrench", "strip_force_n", "residual"):
         assert np.array_equal(getattr(found, name), getattr(expected, name)), name
-    assert found.health == expected.health
+    assert found.health_lines == expected.health_lines
     same_drag(found.drag, expected.drag)
     for field in dataclasses.fields(found.fields):
         assert np.array_equal(getattr(found.fields, field.name),
@@ -202,6 +205,16 @@ def march_of(engine: DeviceEngine, inputs, state=None) -> DeviceMarchOutput:
     """`engine.march` of the `(nu, angles)` pairs `inputs` from `state`."""
     return engine.march(np.array([nu for nu, _ in inputs]), [angles for _, angles in inputs],
                         state=state)
+
+
+def faults(lines) -> list:
+    """The lines of a fault kind of the health lines `lines`."""
+    return [line for line in lines if line.kind.fault]
+
+
+def not_a_number(what: str) -> list:
+    """The fault line of `what` that is not a number, as a list of one record."""
+    return [NOT_A_NUMBER_KIND.line(f"fault, not a number in {what}", subject=(what,))]
 
 
 HUGE = SineGust(amplitude_ms=(0.0, 0.0, 1e30), wavelength_m=2.0)
@@ -222,18 +235,18 @@ def test_a_fault_leaves_the_device_state_as_it_was(gpu):
     bad[2] = math.nan
     out = engine.step(state, bad, angles)
     assert isinstance(out, DeviceStepFault)
-    assert out.health == ("fault, not a number in nu",)
+    assert texts(out.health_lines, steps=False) == ("fault, not a number in nu",)
     assert out.time_s == 5 * craft("boat")[3].dt_s
     same_state(engine, state, saved)
     out = engine.step(state, nu, {**angles, next(iter(angles)): math.inf})
     assert isinstance(out, DeviceStepFault)
-    assert out.health == ("fault, not a number in angles",)
+    assert texts(out.health_lines, steps=False) == ("fault, not a number in angles",)
     same_state(engine, state, saved)
 
     out = engine.step(state, nu, angles, gust=HUGE)
     assert isinstance(out, DeviceStepFault)
     # The solve scalars overflow in fp32 (from about 3e18 m/s on the boat): the flag of gamma.
-    assert out.health[-1] == "fault, not a number in gamma"
+    assert faults(out.health_lines) == not_a_number("gamma")
     same_state(engine, state, saved)
 
     # The next valid step and 10 steps after it give the bits of a march that never had the
@@ -254,7 +267,7 @@ def test_the_texts_of_an_input_fault_are_those_of_the_reference(gpu):
         reference = step(lay, settings, FlowState.start(lay), StepInput(given, given_angles))
         device = boat_engine().step(boat_engine().new_state(), given, given_angles)
         assert isinstance(reference, StepFault) and isinstance(device, DeviceStepFault)
-        assert device.health == reference.health
+        assert device.health_lines == reference.health_lines
 
 
 @pytest.mark.gpu
@@ -305,9 +318,12 @@ def march_in_two_parts(engine: DeviceEngine) -> None:
     assert np.array_equal(np.concatenate([p.part_wrench for p in parts]), whole.part_wrench)
     assert np.array_equal(np.concatenate([p.strip_force_n for p in parts]), whole.strip_force_n)
     assert np.array_equal(np.concatenate([p.residual for p in parts]), whole.residual)
-    assert whole.health == (f"steps 10 to 12: {NO_FORWARD_MOTION}",)
-    assert parts[1].health == (f"step 10: {NO_FORWARD_MOTION}",)
-    assert parts[2].health == (f"steps 11 to 12: {NO_FORWARD_MOTION}",)
+    assert texts(whole.health_lines) == (f"steps 10 to 12: {NO_FORWARD_MOTION}",)
+    # The step of a line is the count of steps of the state before the step (ruling H3).
+    assert [line.step for line in parts[1].health_lines] == [10]
+    assert [line.step for line in parts[2].health_lines] == [11, 12]
+    assert texts(parts[1].health_lines) == (f"step 10: {NO_FORWARD_MOTION}",)
+    assert texts(parts[2].health_lines) == (f"steps 11 to 12: {NO_FORWARD_MOTION}",)
     for field in dataclasses.fields(whole.fields):
         assert np.array_equal(getattr(parts[-1].fields, field.name),
                               getattr(whole.fields, field.name)), field.name
@@ -330,7 +346,7 @@ def two_marches(engine: DeviceEngine) -> None:
     first, second = engine.march(nu, angles), engine.march(nu, angles)
     for name in ("time_s", "part_wrench", "strip_force_n", "residual"):
         assert np.array_equal(getattr(first, name), getattr(second, name)), name
-    assert first.health == second.health
+    assert first.health_lines == second.health_lines
     for field in dataclasses.fields(first.fields):
         assert np.array_equal(getattr(first.fields, field.name),
                               getattr(second.fields, field.name)), field.name
@@ -389,9 +405,10 @@ def test_a_speed_below_the_range_gives_the_wake_full_line(gpu):
     nu = np.tile([2.0, 0.0, 0.0, 0.0, 0.0, 0.0], (steps, 1))
     out = engine.march(nu, [{}] * steps)
     line = WAKE_FULL_LINE.format(rows=capacity)
-    numbers = [int(text.split(":")[0].split()[1]) for text in out.health if text.endswith(line)]
-    assert numbers == list(range(capacity + 1, steps))
-    assert len(out.health) == len(numbers)
+    full = [found for found in out.health_lines if found.kind == WAKE_BUFFER_FULL_KIND]
+    assert [found.step for found in full] == list(range(capacity + 1, steps))
+    assert {found.text for found in full} == {line}
+    assert len(out.health_lines) == len(full)
     for array in (out.part_wrench, out.strip_force_n, out.residual):
         assert np.all(np.isfinite(array))
     assert len(out.fields.wake_gamma) == capacity * len(craft("boat")[2].te_ring)
@@ -506,7 +523,7 @@ def test_the_health_lines_of_a_step_are_in_the_order_of_the_brief():
                         wake_full=True, sign_flag=True, residual=2e-5, fault=0)
     no_wake = (f"no wake, wake_length_m={settings.wake_length_m:g} m is shorter than one wake "
                "row (said once for a run)")
-    assert lines == (
+    assert tuple(line.text for line in lines) == (
         NO_FORWARD_MOTION,
         no_wake,
         WAKE_FULL_LINE.format(rows=120),
@@ -517,10 +534,14 @@ def test_the_health_lines_of_a_step_are_in_the_order_of_the_brief():
                        wake_full=False, sign_flag=False, residual=1e-5, fault=0) == ()
     nan = step_health(settings, 120, forward=True, no_wake=False, no_wake_said=False,
                       wake_full=False, sign_flag=False, residual=math.nan, fault=1)
-    assert nan == (RESIDUAL_LINE.format(value=math.nan), "fault, not a number in gamma")
-    assert step_health(settings, 120, forward=True, no_wake=False, no_wake_said=False,
-                       wake_full=False, sign_flag=False, residual=1e-7, fault=2) == (
-        "fault, not a number in the loads",)
+    assert tuple(line.text for line in nan) == (RESIDUAL_LINE.format(value=math.nan),
+                                                "fault, not a number in gamma")
+    # The number of the residual line: the distance past the band, infinity for a `nan`.
+    assert nan[0].kind == SOLVE_RESIDUAL_KIND and nan[0].number == math.inf
+    assert lines[-1].number == pytest.approx(1e-5, rel=1e-12)
+    assert tuple(line.text for line in step_health(
+        settings, 120, forward=True, no_wake=False, no_wake_said=False, wake_full=False,
+        sign_flag=False, residual=1e-7, fault=2)) == ("fault, not a number in the loads",)
     assert RESIDUAL_LINE.format(value=2e-5) == "solve residual 2.0e-05 above 1e-05"
 
 
@@ -539,7 +560,7 @@ def test_loads_that_are_not_finite_give_the_fault_of_the_loads(gpu):
     nu, angles = inputs[0]
     out = engine.step(state, nu * np.array([10.0, 1.0, 1.0, 1.0, 1.0, 1.0]), angles)
     assert isinstance(out, DeviceStepFault)
-    assert out.health == ("fault, not a number in the loads",)
+    assert texts(out.health_lines, steps=False) == ("fault, not a number in the loads",)
     same_state(engine, state, before)
     # 10 steps of the manoeuvre (the loads are finite at 6 m/s) give the bits of a march that
     # never had the faulted step.
@@ -565,11 +586,11 @@ def test_a_fault_leaves_the_state_of_the_free_wake_as_it_was(gpu):
     nu, angles = inputs[6]
     out = engine.step(state, nu * np.array([10.0, 1.0, 1.0, 1.0, 1.0, 1.0]), angles)
     assert isinstance(out, DeviceStepFault)
-    assert out.health == ("fault, not a number in the loads",)
+    assert texts(out.health_lines, steps=False) == ("fault, not a number in the loads",)
     same_state(engine, state, saved)
     out = engine.step(state, nu, angles, gust=HUGE)
     assert isinstance(out, DeviceStepFault)
-    assert out.health[-1] == "fault, not a number in gamma"
+    assert faults(out.health_lines) == not_a_number("gamma")
     same_state(engine, state, saved)
     after = march_of(engine, inputs[6:], state)
     assert len(after.time_s) == 10
@@ -697,7 +718,7 @@ def test_the_text_of_a_wake_fault_is_that_of_the_reference():
     settings = craft("boat")[3]
     lines = step_health(settings, 120, forward=True, no_wake=False, no_wake_said=False,
                         wake_full=False, sign_flag=False, residual=1e-7, fault=3)
-    assert lines[-1] == WAKE_FAULT
+    assert faults(lines) == not_a_number("the wake")
 
 
 @pytest.mark.gpu

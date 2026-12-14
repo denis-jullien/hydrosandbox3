@@ -86,6 +86,7 @@ import numpy as np
 import warp as wp
 from numpy.typing import NDArray
 
+from hydrosandbox.health import HealthLine
 from hydrosandbox.solver.device._surface_kernels import (
     FOIL_FLAG,
     MIDDLE_CLAMPED,
@@ -114,13 +115,7 @@ from hydrosandbox.solver.device.arrays import DeviceLayout, floats, ints
 from hydrosandbox.solver.device.geometry import StepGeometry, StepInputs
 from hydrosandbox.solver.device.velocity import check_active_list
 from hydrosandbox.solver.layout import Layout
-from hydrosandbox.solver.reference.cut import (
-    FOIL_CUTS_SURFACE,
-    SHALLOW_CHORDS,
-    SHALLOW_PART,
-    STRUT_CUTS_SURFACE,
-    WET_SPAN_FLOOR,
-)
+from hydrosandbox.solver.reference.cut import SHALLOW_CHORDS, WET_SPAN_FLOOR, cut_lines
 from hydrosandbox.solver.reference.waves import WaveSetup, count_lines, wave_frame
 from hydrosandbox.solver.surface import Pose
 from hydrosandbox.solver.wave_table import DEPTH_FLOOR_M, SPAN_RULE, WaveTable
@@ -460,19 +455,17 @@ def launch_dry(cut: CutArrays, values: wp.array, device: Any) -> None:
               outputs=[values])
 
 
-def cut_health(cut: CutArrays, flags: NDArray[np.float64]) -> tuple[str, ...]:
-    """The health lines of the cut from the part flags (P,) of a packed output, in the order of
-    the reference (`reference.step.step`, `ReferenceEngine.captive`): `FOIL_CUTS_SURFACE`,
-    `STRUT_CUTS_SURFACE`, `SHALLOW_PART`, each with the part names in the order of the layout."""
+def cut_health(cut: CutArrays, flags: NDArray[np.float64]) -> tuple[HealthLine, ...]:
+    """The health lines of the cut from the part flags (P,) of a packed output, with the lines
+    of the reference (`reference.cut.cut_lines`): `FOIL_CUTS_SURFACE`, `STRUT_CUTS_SURFACE`,
+    `SHALLOW_PART`, each with the part names in the order of the layout."""
     bits = np.asarray(flags, dtype=np.float64).astype(np.int64)
-    lines = []
-    for flag, text in ((FOIL_FLAG, FOIL_CUTS_SURFACE), (STRUT_FLAG, STRUT_CUTS_SURFACE),
-                       (SHALLOW_FLAG, SHALLOW_PART)):
-        names = [name for name, value in zip(cut.part_names, bits, strict=True)
-                 if value & int(flag)]
-        if names:
-            lines.append(text.format(names=", ".join(names)))
-    return tuple(lines)
+
+    def names(flag: int) -> tuple[str, ...]:
+        return tuple(name for name, value in zip(cut.part_names, bits, strict=True)
+                     if value & flag)
+
+    return cut_lines(names(int(FOIL_FLAG)), names(int(STRUT_FLAG)), names(int(SHALLOW_FLAG)))
 
 
 # The wave part (free-surface design 5.5, the twin of `reference.waves`; stage 5 plan task 11).
@@ -698,7 +691,8 @@ def wave_arrays(layout: Layout, setup: WaveSetup, device: Any) -> WaveArrays:
     )
 
 
-def write_wave_frame(wave: WaveArrays, pose: Pose, nu: NDArray[np.float64]) -> str | None:
+def write_wave_frame(wave: WaveArrays, pose: Pose, nu: NDArray[np.float64]
+                     ) -> HealthLine | None:
     """Write the `morch1992` frame and k0 of the body velocities `nu` (6,) at `pose` into
     `wave.frame_values` (fp64 on the host by `reference.waves.wave_frame`, stored fp32; the
     device gets them at the next phase of the wave part) and give the health line of the low
@@ -808,7 +802,8 @@ def launch_wave_counts(wave: WaveArrays, out: wp.array, offset: int, device: Any
               outputs=[out])
 
 
-def wave_health(values: NDArray[np.float64], low: str | None) -> tuple[str, ...]:
+def wave_health(values: NDArray[np.float64], low: HealthLine | None
+                ) -> tuple[HealthLine, ...]:
     """The health lines of the wave part from the `WAVE_VALUES` values of a packed output and
     the line of the low speed (`reference.waves.count_lines`)."""
     return count_lines(int(values[0]), int(values[1]), low)

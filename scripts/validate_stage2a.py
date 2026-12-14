@@ -51,6 +51,7 @@ import numpy as np
 import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES
 from hydrosandbox.definition.craft import command_map_of, frame_tree_of
+from hydrosandbox.health import texts
 from hydrosandbox.mesh.gates import step_ratios
 from hydrosandbox.mesh.solve import STRUT_LEAST_STRIPS, TIP_INSET
 from hydrosandbox.sim.simulator import (
@@ -1894,10 +1895,11 @@ def _step_timing(engine: Any, lay: Layout, speed_ms: float
         start = time.perf_counter()
         out = engine.step(state, nu, {})
         times.append(time.perf_counter() - start)
+        health = texts(out.health_lines, steps=False)  # frontier: task 7
         if not hasattr(out, "part_wrench"):
-            raise RuntimeError(f"step {n} at {speed_ms:g} m/s has a fault: {out.health}")
-        lines.update(out.health)
-        with_lines += bool(out.health)
+            raise RuntimeError(f"step {n} at {speed_ms:g} m/s has a fault: {health}")
+        lines.update(health)
+        with_lines += bool(health)
     if kept is None:
         raise RuntimeError("no state after ENGINE_PHASE_STEP steps")
     at = kept
@@ -2170,10 +2172,11 @@ def _free_march(sim: hs.Simulator, nus: np.ndarray
     wrench, lines, speeds = [], set(), []
     for n, nu in enumerate(nus):
         out = engine.step(state, nu, {})
+        health = texts(out.health_lines, steps=False)  # frontier: task 7
         if not hasattr(out, "part_wrench"):
-            raise RuntimeError(f"step {n} has a fault: {out.health}")
+            raise RuntimeError(f"step {n} has a fault: {health}")
         wrench.append(out.part_wrench)
-        lines.update(out.health)
+        lines.update(health)
         if free is not None:
             active = free.active.numpy().astype(bool)
             velocity = (free.velocity.numpy() + free.bound_velocity.numpy())[active]
@@ -2260,7 +2263,8 @@ def _free_step_time(name: str, free_wake_m: float | None) -> dict[str, Any]:
         out = engine.step(state, nu, {})
         times.append(time.perf_counter() - start)
         if not hasattr(out, "part_wrench"):
-            raise RuntimeError(f"step {n} of {name} has a fault: {out.health}")
+            raise RuntimeError(f"step {n} of {name} has a fault: "
+                               f"{texts(out.health_lines, steps=False)}")  # frontier: task 7
     steps_ms = np.array(times) * 1e3
     return {"p50_ms": float(np.percentile(steps_ms, 50)),
             "p90_ms": float(np.percentile(steps_ms, 90)), "capacity": engine.capacity,

@@ -243,7 +243,7 @@ def test_a_last_row_of_zero_length_gives_finite_loads():
     out = step(lay, _settings(lay, length), state, StepInput(NU_SIX, {}, None))
     assert isinstance(out, StepOutput), out
     assert np.all(np.isfinite(out.loads.part_wrench)) and np.all(np.isfinite(out.gamma))
-    assert not out.health
+    assert not out.health_lines
     rows = state.wake_rows
     distance = np.linalg.norm(rows[-1][:, [3, 2]] - te, axis=-1)
     # t is 0 within the round-off of the last bit: the aft nodes are at the leading nodes.
@@ -261,7 +261,7 @@ def test_a_wake_shorter_than_one_row_keeps_its_row_count(wake_length_m, rows):
     for _ in range(6):
         out = step(lay, settings, state, StepInput(NU_SIX, {}, None))
         assert isinstance(out, StepOutput), out
-        health.extend(out.health)
+        health.extend(line.text for line in out.health_lines)
     assert state.moved is not None
     assert state.wake_rows.shape[0] == rows
     text = "no wake, wake_length_m=1e-06 m is shorter than one wake row (said once for a run)"

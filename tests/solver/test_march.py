@@ -12,11 +12,19 @@ from helpers import straight as _straight
 from helpers import wing_layout as _wing_layout
 
 import hydrosandbox as hs
+from hydrosandbox.health import at_step, texts
 from hydrosandbox.mesh.solve import WAKE_CORE
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.loads import loads
 from hydrosandbox.solver.reference.march import MarchInput, march
-from hydrosandbox.solver.reference.step import FlowSettings, collocation_onset
+from hydrosandbox.solver.reference.step import (
+    FAULT_LINE,
+    NO_FORWARD_MOTION,
+    NO_FORWARD_MOTION_KIND,
+    NOT_A_NUMBER_KIND,
+    FlowSettings,
+    collocation_onset,
+)
 from hydrosandbox.solver.reference.wake import StepWake
 
 # dt = c / (N U) for chord 0.1 m, 4 rings, 6 m/s (walree1999 eq. 5.2)
@@ -26,6 +34,17 @@ SETTINGS = FlowSettings(dt_s=DT, te_fraction=0.25, wake_length_m=5.0, density_kg
 SETTINGS_LONG = dataclasses.replace(SETTINGS, wake_length_m=20.0)
 SETTINGS_BOAT = FlowSettings(dt_s=0.005, te_fraction=0.25, wake_length_m=3.0, density_kgm3=1025.0,
                              wake_core=WAKE_CORE, free_wake_m=None)
+
+
+def _faults(out):
+    """The fault records of a march."""
+    return [line for line in out.health_lines if line.kind.fault]
+
+
+def _fault(what, step):
+    """The fault record of `what` that is not a number at the step `step`."""
+    return list(at_step([NOT_A_NUMBER_KIND.line(FAULT_LINE.format(what=what), subject=(what,))],
+                        step))
 
 
 def test_first_step_has_no_wake_and_second_step_sheds_the_last_circulation():
@@ -80,7 +99,7 @@ def test_a_stopped_motion_sheds_no_wake_and_reports_it():
     lay = _wing_layout(6.0, 0.1, 4, 12)
     nu = np.zeros((3, 6)); nu[0, 0] = 6.0; nu[2, 0] = 6.0
     out = march(lay, MarchInput(nu, ({},) * 3, None), SETTINGS)
-    assert any("step 1: no forward motion" in line for line in out.health)
+    assert (NO_FORWARD_MOTION_KIND, 1) in [(line.kind, line.step) for line in out.health_lines]
     assert np.all(np.isfinite(out.gamma))
 
 
@@ -88,15 +107,26 @@ def test_consecutive_stopped_steps_give_one_health_line():
     lay = _wing_layout(6.0, 0.1, 4, 12)
     nu = np.zeros((8, 6)); nu[0, 0] = 6.0; nu[4, 0] = 6.0; nu[6:, 0] = 6.0
     out = march(lay, MarchInput(nu, ({},) * 8, None), SETTINGS)
-    assert out.health == ("steps 1 to 3: no forward motion, no wake shed",
-                          "step 5: no forward motion, no wake shed")
+    assert texts(out.health_lines) == ("4 steps from 1 to 5: no forward motion, no wake shed",)
+
+
+def test_a_march_gives_the_lines_of_each_step():
+    # 40 steps with no forward motion at the steps 10, 11 and 12: one record for each step,
+    # with the step of the state before the step (ruling H3), and one text for the condition.
+    lay = _wing_layout(6.0, 0.1, 4, 12)
+    nu = np.zeros((40, 6)); nu[:, 0] = 6.0; nu[10:13, 0] = 0.0
+    out = march(lay, MarchInput(nu, ({},) * 40, None), SETTINGS)
+    assert [line.kind for line in out.health_lines] == [NO_FORWARD_MOTION_KIND] * 3
+    assert [line.step for line in out.health_lines] == [10, 11, 12]
+    assert {line.origin for line in out.health_lines} == {"step"}
+    assert texts(out.health_lines) == ("steps 10 to 12: " + NO_FORWARD_MOTION,)
 
 
 def test_a_not_a_number_stops_the_march_and_keeps_the_steps_before():
     lay = _wing_layout(6.0, 0.1, 4, 12)
     nu = np.tile([6.0, 0, 0.2, 0, 0, 0], (5, 1)); nu[3, 2] = np.nan
     out = march(lay, MarchInput(nu, ({},) * 5, None), SETTINGS)
-    assert out.gamma.shape[0] == 3 and "step 3: fault" in out.health[-1]
+    assert out.gamma.shape[0] == 3 and _faults(out) == _fault("nu", 3)
 
 
 def test_a_not_a_number_in_the_loads_stops_the_march():
@@ -110,7 +140,7 @@ def test_a_not_a_number_in_the_loads_stops_the_march():
 
     out = march(lay, MarchInput(nu, ({},) * 4, gust), SETTINGS)
     assert out.gamma.shape[0] == 2 and np.all(np.isfinite(out.part_wrench))
-    assert out.health == ("step 2: fault, not a number in the loads",)
+    assert texts(out.health_lines) == ("step 2: fault, not a number in the loads",)
 
 
 def test_a_wake_shorter_than_one_row_gives_one_health_line():
@@ -119,7 +149,7 @@ def test_a_wake_shorter_than_one_row_gives_one_health_line():
     lay = _wing_layout(6.0, 0.1, 4, 12)
     out = march(lay, _straight(5, 6.0, 0.05), dataclasses.replace(SETTINGS, wake_length_m=1e-6))
     assert out.wake_gamma.shape == (0,)
-    assert out.health == (("step 1: no wake, wake_length_m=1e-06 m is shorter than one wake row "
+    assert texts(out.health_lines) == (("step 1: no wake, wake_length_m=1e-06 m is shorter than one wake row "
                            "(said once for a run)"),)
 
 
@@ -290,18 +320,18 @@ def test_not_a_number_in_angles_or_in_gamma_and_a_singular_matrix_stop_the_march
     nu = np.tile([6.0, 0.0, 0.1, 0.0, 0.0, 0.0], (4, 1))
     angles = ({}, {}, {vessel.thing("flap_port", hs.Flap).angle: np.nan}, {})
     out = march(lay, MarchInput(nu, angles, None), SETTINGS_BOAT)
-    assert out.gamma.shape[0] == 2 and out.health[-1] == "step 2: fault, not a number in angles"
+    assert out.gamma.shape[0] == 2 and _faults(out) == _fault("angles", 2)
 
     def gust(points, time_s):
         return np.full(points.shape, np.nan if time_s > 0.0 else 0.0)
 
     out = march(lay, MarchInput(nu, ({},) * 4, gust), SETTINGS_BOAT)
-    assert out.gamma.shape[0] == 1 and out.health[-1] == "step 1: fault, not a number in gamma"
+    assert out.gamma.shape[0] == 1 and _faults(out) == _fault("gamma", 1)
     assert out.wake_gamma.shape == (0,)                  # the wake of step 0: none
     step_module = importlib.import_module("hydrosandbox.solver.reference.step")
     monkeypatch.setattr(step_module, "assemble", lambda *args: np.zeros((len(lay.ring_part),) * 2))
     out = march(lay, MarchInput(nu, ({},) * 4, None), SETTINGS_BOAT)
-    assert out.gamma.shape[0] == 0 and out.health == ("step 0: fault, singular matrix",)
+    assert out.gamma.shape[0] == 0 and texts(out.health_lines) == ("step 0: fault, singular matrix",)
 
 
 @pytest.mark.parametrize(
@@ -378,7 +408,7 @@ def test_a_march_with_steps_of_no_forward_motion_runs_with_a_core(monkeypatch):
     nu = np.tile([6.0, 0.0, 0.2, 0.0, 0.0, 0.0], (20, 1))
     nu[5:9, 0] = 0.0
     out = march(lay, MarchInput(nu, ({},) * 20, None), SETTINGS_BOAT)
-    assert out.health == ("steps 5 to 8: no forward motion, no wake shed",)
+    assert texts(out.health_lines) == ("steps 5 to 8: no forward motion, no wake shed",)
     assert out.part_wrench.shape[0] == 20
     assert np.all(np.isfinite(out.part_wrench)) and np.all(np.isfinite(out.gamma))
     radii = [np.reshape(wake.core_m, (-1, len(lay.te_ring), 4)) for wake in wakes]
@@ -438,7 +468,7 @@ def test_a_march_of_two_parts_with_a_core_and_a_wake_of_zero_or_one_row(wake_len
     assert out.wake_gamma.shape == (rows * len(lay.te_ring),)
     no_wake = (("step 1: no wake, wake_length_m=1e-06 m is shorter than one wake row (said once "
                 "for a run)"),)
-    assert out.health == (no_wake if rows == 0 else ())
+    assert texts(out.health_lines) == (no_wake if rows == 0 else ())
 
 
 # Design 19.17, rule C: the junction core of the loads.

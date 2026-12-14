@@ -34,6 +34,7 @@ import numpy as np
 from helpers import plate
 from numpy.typing import NDArray
 
+from hydrosandbox.health import texts
 from hydrosandbox.solver.reference.kernels import induced_velocity, straight_wake
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import FlowSettings, StepInput, StepOutput, step
@@ -152,11 +153,11 @@ def wing_run(chordwise: int = 4) -> WingRun:
                   settings)
     last = step(lay, settings, first.state, StepInput(nu, {}))
     seconds = time.perf_counter() - start
-    if first.health or not isinstance(last, StepOutput) or last.health:
+    if first.health_lines or not isinstance(last, StepOutput) or last.health_lines:
         # Not an AssertionError: the strict expected failure of test 3b must not take a bad
         # march as its own failure.
-        raise RuntimeError(f"the march of the wing is not healthy: {first.health}, "
-                           f"{last.health}")
+        raise RuntimeError(f"the march of the wing is not healthy: {texts(first.health_lines)}, "
+                           f"{texts(last.health_lines, steps=False)}")
     return wing_result(np.asarray(last.loads.part_wrench).sum(axis=0)[:3],
                        np.asarray(last.geometry.corners), np.asarray(last.gamma),
                        np.asarray(last.geometry.te_nodes), np.asarray(last.wake.corners),

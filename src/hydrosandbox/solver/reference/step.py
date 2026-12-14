@@ -175,6 +175,7 @@ from hydrosandbox._checks import check_positive, check_real, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.errors import MissingKeys
 from hydrosandbox.handles import Signal
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.solve import TE_FRACTION_RANGE, check_free_wake, check_wake_core
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Geometry, Layout
@@ -186,16 +187,9 @@ from hydrosandbox.solver.lift_tables import (
     lattice_cl,
     read_factors,
 )
-from hydrosandbox.solver.reference.cut import (
-    FOIL_CUTS_SURFACE,
-    SHALLOW_PART,
-    STRUT_CUTS_SURFACE,
-    cut,
-    dry_rows,
-    wet_geometry,
-)
+from hydrosandbox.solver.reference.cut import cut, cut_lines, dry_rows, wet_geometry
 from hydrosandbox.solver.reference.drag import section_drag
-from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
+from hydrosandbox.solver.reference.free_wake import wake_free
 from hydrosandbox.solver.reference.image import image_matrix, image_velocity
 from hydrosandbox.solver.reference.junction import JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import (
@@ -222,10 +216,36 @@ from hydrosandbox.solver.reference.waves import (
     wave_velocity,
 )
 from hydrosandbox.solver.sea_step import SeaStep, water_velocity
-from hydrosandbox.solver.surface import FREE_SURFACES, WAKE_ON_PLANE, Pose
+from hydrosandbox.solver.surface import FREE_SURFACES, WAKE_ON_PLANE, WAKE_ON_PLANE_KIND, Pose
 
 NO_FORWARD_MOTION = "no forward motion, no wake shed"
 """The health text of a step with `nu[0] <= 0`."""
+NO_FORWARD_MOTION_KIND = Kind("no_forward_motion")
+"""The kind of `NO_FORWARD_MOTION`."""
+
+NO_WAKE_LINE = ("no wake, wake_length_m={length:g} m is shorter than one wake row (said once "
+                "for a run)")
+"""The text of `march_wake` when the cut leaves no row (one time for a state; the two
+engines)."""
+NO_WAKE_KIND = Kind("no_wake")
+"""The kind of `NO_WAKE_LINE`."""
+
+FAULT_LINE = "fault, not a number in {what}"
+"""The fault text of a step with a value that is not finite: `what` is `nu`, `angles`,
+`gamma`, `the loads` or `the wake` (the two engines; `not_a_number_line`)."""
+NOT_A_NUMBER_KIND = Kind("not_a_number", fault=True)
+"""The kind of `FAULT_LINE`; the subject is `what`."""
+
+SINGULAR_LINE = "fault, singular matrix"
+"""The fault text of a step whose matrix `numpy.linalg.inv` refuses."""
+SINGULAR_MATRIX_KIND = Kind("singular_matrix", fault=True)
+"""The kind of `SINGULAR_LINE`."""
+
+
+def not_a_number_line(what: str) -> HealthLine:
+    """The fault line `FAULT_LINE` of `what` (`nu`, `angles`, `gamma`, `the loads` or `the
+    wake`), with `what` as its subject."""
+    return NOT_A_NUMBER_KIND.line(FAULT_LINE.format(what=what), subject=(what,))
 
 CAPTIVE_SOLVES = 4
 """The largest count of runs of the solve (`solve.ITERATIONS` iterations each) in a captive case
@@ -579,7 +599,8 @@ class StepOutput:
       phase `wake_free`); `wake_gamma` (W,): the circulation of its rings.
     - `patch_gamma` (P,): the circulation of the patch triangles of `wake.junction`, that of the
       trailing-edge ring of their strip at this step.
-    - `health`: the health texts of the step, with no step number.
+    - `health_lines`: the health lines of the step (run lines, no step: the march gives them
+      their step).
     - `drag`: the section drag of the strips (`drag.section_drag`) with `FlowSettings.tables`,
       else None.
     - `lift_residual`: the residual of part B of the lift corrections, the largest
@@ -601,7 +622,7 @@ class StepOutput:
     wake: StepWake
     wake_gamma: NDArray[np.float64]
     patch_gamma: NDArray[np.float64]
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     drag: StripDrag | None
     lift_residual: float = 0.0
     lift_incidence: NDArray[np.float64] | None = None
@@ -613,11 +634,12 @@ class StepFault:
     """The result of a step with a fault: the state is as it was before the step.
 
     - `time_s`: the time of the step.
-    - `health`: the texts of this step in order, the fault text last.
+    - `health_lines`: the lines of this step, with one line of a fault kind (run lines, no
+      step).
     """
 
     time_s: float
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
 
 
 class WakePhase(NamedTuple):
@@ -628,7 +650,7 @@ class WakePhase(NamedTuple):
     - `wake`: the `StepWake` of the step.
     - `rows` (K, S, 4, 3), `row_gamma` (K, S): the wake rows of the step and their circulation.
     - `offset` (S, 2, 3): the aft corners minus the trailing-edge nodes.
-    - `health`: the health texts of the phase, with no step number.
+    - `health_lines`: the health lines of the phase (run lines, no step).
     - `no_wake_said`: the mark "no wake, said once" after the phase.
     """
 
@@ -638,7 +660,7 @@ class WakePhase(NamedTuple):
     rows: NDArray[np.float64]
     row_gamma: NDArray[np.float64]
     offset: NDArray[np.float64]
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     no_wake_said: bool
 
 
@@ -870,8 +892,8 @@ def march_wake(
     and its start corners stay (design 19.23 rule E: the wake of the part that ends ahead starts
     at the trailing-edge node of the other part on the line). The health gets
     `NO_FORWARD_MOTION`. No row is shed while `state.lead` is None (the first step). The first
-    cut of all rows of a state (`wake_length_m` is shorter than one row) gives the health text
-    `"no wake, wake_length_m=<value> m is shorter than one wake row (said once for a run)"`.
+    cut of all rows of a state (`wake_length_m` is shorter than one row) gives the health line
+    `NO_WAKE_LINE`.
 
     `node_velocity` (S, 2, 3) or None: the velocity of the trailing-edge nodes from the motion of
     their joints; None gives `te_node_velocity(moved, state.moved, dt_s)`. With the cut at the
@@ -885,7 +907,7 @@ def march_wake(
     dt_s, te_ring = settings.dt_s, layout.te_ring
     if node_velocity is None:
         node_velocity = te_node_velocity(moved, state.moved, dt_s)
-    health: list[str] = []
+    health: list[HealthLine] = []
     no_wake_said = state.no_wake_said
     forward = bool(nu[0] > 0.0)
     wake_sea = sea if settings.sea_moves_wake else None
@@ -895,7 +917,7 @@ def march_wake(
         aft = aft_corners(moved, te_ring, nu, dt_s, settings.te_fraction, node_velocity)
     else:
         aft = moved.te_nodes.copy()
-        health.append(NO_FORWARD_MOTION)
+        health.append(NO_FORWARD_MOTION_KIND.line(NO_FORWARD_MOTION))
     corners = moved.corners.copy()
     corners[te_ring, 2] = aft[:, 1]
     corners[te_ring, 3] = aft[:, 0]
@@ -913,8 +935,7 @@ def march_wake(
     if far.size:
         if far[0] == 0 and not no_wake_said:
             no_wake_said = True
-            health.append(f"no wake, wake_length_m={settings.wake_length_m:g} m is shorter than "
-                          "one wake row (said once for a run)")
+            health.append(NO_WAKE_KIND.line(NO_WAKE_LINE.format(length=settings.wake_length_m)))
         wake_rows, wake_row_gamma = wake_rows[: far[0]], wake_row_gamma[: far[0]]
     wake_rows = cut_last_row(wake_rows, moved.te_nodes, settings.wake_length_m)
     # The wake core: the radii of the rows of this step; wake ring w is of strip w % S.
@@ -1012,12 +1033,12 @@ def step(
     time that is not the time that went by. The time of the sea is `inputs.sea.frame.time_s`
     (module docstring).
 
-    A fault writes nothing in `state` and returns `StepFault`, with the health texts of the step
-    and the fault text last: `"fault, not a number in <what>"` for a value that is not finite in
-    `nu`, in an angle, in `gamma`, in the loads or in a moved wake node (`nu`, `angles`,
-    `gamma`, `the loads` (also the section drag), `the wake`: `free_wake.WAKE_FAULT`, design
-    19.31 rule 8), and
-    `"fault, singular matrix"`. The health texts have no step number (`march.march` adds it).
+    A fault writes nothing in `state` and returns `StepFault`, with the health lines of the step
+    and one line of a fault kind: `FAULT_LINE` (`not_a_number_line`) for a value that is not
+    finite in `nu`, in an angle, in `gamma`, in the loads or in a moved wake node (`nu`,
+    `angles`, `gamma`, `the loads` (also the section drag), `the wake`: design 19.31 rule 8),
+    and `SINGULAR_LINE`. The health lines are run lines with no step (`march.march` gives them
+    their step, `health.at_step`).
     """
     dt_s, te_ring = settings.dt_s, layout.te_ring
     time_s = state.steps_done * dt_s
@@ -1048,28 +1069,23 @@ def step(
     nu = np.asarray(inputs.nu, dtype=np.float64)
     angles = inputs.angles
     if _not_finite(nu):
-        return StepFault(time_s, ("fault, not a number in nu",))
+        return StepFault(time_s, (not_a_number_line("nu"),))
     if _not_finite(np.array([float(v) for v in angles.values()], dtype=np.float64)):
-        return StepFault(time_s, ("fault, not a number in angles",))
+        return StepFault(time_s, (not_a_number_line("angles"),))
     onset_at = partial(_onset_at, nu=nu, gust=inputs.gust, time_s=time_s, sea=inputs.sea)
 
     # 1. geometry; with a pose, the cut at the plane (design 5.3). `moved` stays uncut; `wet`
     # and `last` are the same lattice points at this step and at the last step.
     moved = layout.geometry(angles)
     wet, last, made, dry, strip_dry = moved, state.moved, None, None, None
-    health_cut: list[str] = []
+    health_cut: tuple[HealthLine, ...] = ()
     if pose is not None:
         made = cut(layout, moved, pose)
         wet = wet_geometry(layout, moved, made)
         if last is not None:
             last = wet_geometry(layout, last, made)
         dry, strip_dry = made.dry, made.strip_wet == 0.0
-        if made.foils_cut:
-            health_cut.append(FOIL_CUTS_SURFACE.format(names=", ".join(made.foils_cut)))
-        if made.struts_cut:
-            health_cut.append(STRUT_CUTS_SURFACE.format(names=", ".join(made.struts_cut)))
-        if made.shallow:
-            health_cut.append(SHALLOW_PART.format(names=", ".join(made.shallow)))
+        health_cut = cut_lines(made.foils_cut, made.struts_cut, made.shallow)
     flap = np.array([float(angles.get(s, 0.0)) for s in layout.flap_signals])
     if last is None:
         point_velocity = np.zeros_like(wet.collocation)
@@ -1112,7 +1128,7 @@ def step(
     # 2. wake_advance (new arrays: the state changes only when the step is done)
     phase = march_wake(layout, settings, state, wet, nu,
                        node_velocity=te_node_velocity(wet, last, dt_s), sea=inputs.sea)
-    health = [*health_cut, *phase.health]
+    health = [*health_cut, *phase.health_lines]
     step_geometry, wake = phase.geometry, phase.wake
     wake_gamma = phase.row_gamma.reshape(-1)
 
@@ -1143,7 +1159,7 @@ def step(
         try:
             inverse = np.linalg.inv(matrix)
         except np.linalg.LinAlgError:
-            return StepFault(time_s, (*health, "fault, singular matrix"))
+            return StepFault(time_s, (*health, SINGULAR_MATRIX_KIND.line(SINGULAR_LINE)))
         key = ((joints, phase.offset, settings.wake_core) if pose_key is None
                else (joints, phase.offset, settings.wake_core, pose_key))
 
@@ -1164,7 +1180,7 @@ def step(
         right[dry] = 0.0
     gamma = solve(inverse, right)
     if _not_finite(gamma):
-        return StepFault(time_s, (*health, "fault, not a number in gamma"))
+        return StepFault(time_s, (*health, not_a_number_line("gamma")))
     incidence, residual = state.lift_incidence, 0.0
     if (coupled and settings.lift is not None and lift is not None and factors is not None
             and speed is not None):
@@ -1182,7 +1198,7 @@ def step(
                 right[dry] = 0.0
             gamma = solve(inverse, right)
             if _not_finite(gamma):
-                return StepFault(time_s, (*health, "fault, not a number in gamma"))
+                return StepFault(time_s, (*health, not_a_number_line("gamma")))
         _, difference = coupling_pass(settings.lift, lattice_cl(gamma[te_ring], speed, chord),
                                       speed, chord, strip_flap, factors, incidence)
         if strip_dry is not None:
@@ -1218,7 +1234,7 @@ def step(
         _not_finite(out.part_wrench) or _not_finite(out.strip_force_n)
         or (drag is not None and _not_finite(drag.part_wrench))
     ):
-        return StepFault(time_s, (*health, "fault, not a number in the loads"))
+        return StepFault(time_s, (*health, not_a_number_line("the loads")))
 
     # 7. wake_free (design 19.31): the free nodes move, in new arrays. None: no call.
     rows, lead = phase.rows, phase.junction.lead
@@ -1229,9 +1245,10 @@ def step(
                 layout, settings, step_geometry, gamma, wake, phase.rows, phase.row_gamma,
                 phase.junction.lead, float(nu[0]) * settings.dt_s, pose=pose)
         if _not_finite(rows) or _not_finite(lead):
-            return StepFault(time_s, (*health, WAKE_FAULT))
+            return StepFault(time_s, (*health, not_a_number_line("the wake")))
         if on_plane:
-            health.append(WAKE_ON_PLANE.format(count=on_plane))
+            health.append(WAKE_ON_PLANE_KIND.line(WAKE_ON_PLANE.format(count=on_plane),
+                                                  number=on_plane))
 
     # The step is done: write the state.
     state.steps_done += 1
@@ -1253,7 +1270,7 @@ def step(
         wake=wake,
         wake_gamma=_frozen(wake_gamma),
         patch_gamma=_frozen(gamma[te_ring[phase.junction.patch_strip]]),
-        health=tuple(health),
+        health_lines=tuple(health),
         drag=drag,
         lift_residual=residual,
         lift_incidence=state.lift_incidence,

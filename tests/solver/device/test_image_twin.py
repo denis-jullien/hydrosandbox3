@@ -27,6 +27,7 @@ import warp as wp
 from numpy.typing import NDArray
 from oracle import stored
 
+from hydrosandbox.health import HealthLine
 from hydrosandbox.sim.simulator import (
     STRAIGHT_WAKE_SPANS,
     CaptiveSolve,
@@ -41,7 +42,7 @@ from hydrosandbox.solver.device.surface import launch_mirror_listed, surface_val
 from hydrosandbox.solver.device.velocity import NO_POINT_CORE, launch_induced, partial_sums
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import FlowSettings
-from hydrosandbox.solver.surface import WAKE_ON_PLANE, Pose, depth, pose_of
+from hydrosandbox.solver.surface import WAKE_ON_PLANE, WAKE_ON_PLANE_KIND, Pose, depth, pose_of
 
 from .cases import craft
 from .runs import without_device_lines
@@ -148,7 +149,7 @@ def test_i4_image_twin(gpu, case):
         force, moment = _errors(device.part_wrench, reference.loads.part_wrench)
         print(f"I4 captive: force {force:.2e}, moment {moment:.2e}, residual "
               f"{device.residual:.2e}, solve runs {device.solve_runs}")
-        assert device.health == (), device.health
+        assert device.health_lines == (), device.health_lines
     else:
         name = "free" if case.endswith("free") else "level"
         reference, device = _reference_march(name), _device_march(name)
@@ -156,7 +157,7 @@ def test_i4_image_twin(gpu, case):
         force, moment = _errors(device.part_wrench, reference.part_wrench)
         print(f"I4 {case}: force {force:.2e}, moment {moment:.2e}, largest residual "
               f"{device.residual.max():.2e}")
-        assert without_device_lines(device.health) == reference.health
+        assert without_device_lines(device.health_lines) == reference.health_lines
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
 
@@ -211,8 +212,8 @@ def test_i1_on_warp(gpu):
 # 3. The rule of design 5.7 on the device.
 
 
-def _on_plane(health: tuple[str, ...]) -> list[str]:
-    return [line for line in health if "calm-water plane" in line]
+def _on_plane(lines: tuple[HealthLine, ...]) -> list[HealthLine]:
+    return [line for line in lines if line.kind == WAKE_ON_PLANE_KIND]
 
 
 @pytest.mark.gpu
@@ -222,7 +223,7 @@ def test_free_nodes_above_the_plane_are_put_on_it_and_counted(gpu):
     # the run band.
     reference, device = _reference_march("descent"), _device_march("descent")
     force, moment = _errors(device.part_wrench, reference.part_wrench)
-    want, lines = _on_plane(reference.health), _on_plane(device.health)
+    want, lines = _on_plane(reference.health_lines), _on_plane(device.health_lines)
     print(f"descent: force {force:.2e}, moment {moment:.2e}; reference {want}; device {lines}")
     assert want, "the case must put nodes on the plane"
     assert lines == want

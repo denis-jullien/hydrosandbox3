@@ -172,6 +172,7 @@ def _lag_ms(wall_ms: np.ndarray, dt_ms: float) -> float:
 def run_case(name: str, sea_name: str | None, scale: float, heave_m: float,
              steps: int, store: Path) -> dict[str, Any]:
     """One run of one case: `WARM` warm steps (none for the heave) and `steps` counted steps."""
+    from hydrosandbox.health import texts
     from hydrosandbox.solver.device.compare import RESIDUAL_BAND
     from hydrosandbox.solver.device.step import DeviceStepOutput
     from hydrosandbox.solver.sea_step import sea_steps
@@ -213,7 +214,8 @@ def run_case(name: str, sea_name: str | None, scale: float, heave_m: float,
         if n < warm:
             continue
         wall.append(elapsed)
-        again.append(PRECONDITIONER_LINE in out.health)
+        health = texts(out.health_lines, steps=False)  # frontier: task 7
+        again.append(PRECONDITIONER_LINE in health)
         blocks.append(out.blocks_made > 0)
         outside.append(not out.residual <= RESIDUAL_BAND)
     times = np.asarray(wall)

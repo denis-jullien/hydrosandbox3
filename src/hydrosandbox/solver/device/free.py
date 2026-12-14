@@ -291,11 +291,11 @@ def launch_free(dl: DeviceLayout, form: PatchForm, free: FreeWake, inputs: StepI
 
 
 def launch_wake_fault(free: FreeWake, wake: WakeBuffer, fault: wp.array, device: Any) -> None:
-    """The fault of the phase `wake_free` (rule 8, `free_wake.WAKE_FAULT`): `fault[0]` (1,)
-    int32 becomes 3 when it is 0 and a corner of a live row of `wake` or a value of `free.lead`
-    is not finite. An earlier fault stays. Three launches: `clear_wake_flag` (one thread) clears
-    `free.fault_flag`, `find_wake_flag` (one thread for each wake ring and for each strip) sets
-    it, `merge_wake_fault` (one thread) writes the fault."""
+    """The fault of the phase `wake_free` (rule 8, `reference.step.not_a_number_line` of "the
+    wake"): `fault[0]` (1,) int32 becomes 3 when it is 0 and a corner of a live row of `wake` or
+    a value of `free.lead` is not finite. An earlier fault stays. Three launches:
+    `clear_wake_flag` (one thread) clears `free.fault_flag`, `find_wake_flag` (one thread for each
+    wake ring and for each strip) sets it, `merge_wake_fault` (one thread) writes the fault."""
     if fault.shape[0] != 1:
         raise ValueError(f"launch_wake_fault: fault has {fault.shape[0]} values, not 1")
     if free.lead.shape != (wake.strips, 2):

@@ -12,12 +12,14 @@ from helpers import reference, tee
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.health import texts
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.junction import junction_wake
 from hydrosandbox.solver.reference.kernels import patch_core, straight_wake, straight_wake_core
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import (
     NO_FORWARD_MOTION,
+    NO_WAKE_KIND,
     FlowSettings,
     FlowState,
     StepFault,
@@ -126,7 +128,7 @@ def test_a_fault_leaves_the_state_as_it_was():
     bad[2] = np.nan
     fault = step(LAY, SETTINGS, state, StepInput(bad, {}))
     assert isinstance(fault, StepFault)
-    assert fault.health == ("fault, not a number in nu",)
+    assert texts(fault.health_lines, steps=False) == ("fault, not a number in nu",)
     assert state.steps_done == before.steps_done == 5
     for name in ("wake_rows", "wake_row_gamma", "gamma", "lead", "flap", "inverse"):
         assert np.array_equal(getattr(state, name), getattr(before, name)), name
@@ -164,7 +166,7 @@ def test_a_fault_in_the_loads_leaves_the_state_as_it_was(monkeypatch):
 
     fault = step(LAY, SETTINGS, state, StepInput(faster, {}, gust))
     assert isinstance(fault, StepFault)
-    assert fault.health == ("fault, not a number in the loads",)
+    assert texts(fault.health_lines, steps=False) == ("fault, not a number in the loads",)
     assert fault.time_s == 5 * SETTINGS.dt_s
     assert made == [1]                                      # a new inverse, not kept
     assert state.steps_done == 5
@@ -242,7 +244,7 @@ def test_a_fault_in_a_march_from_a_state_gives_the_absolute_step_number():
     bad = nu[5:].copy()
     bad[1, 2] = np.nan
     second = march(LAY, MarchInput(bad, ({},) * 3, None), SETTINGS, state=first.state)
-    assert second.health == ("step 6: fault, not a number in nu",)
+    assert texts(second.health_lines) == ("step 6: fault, not a number in nu",)
     assert second.time_s.shape == (1,) and second.state.steps_done == 6
 
 
@@ -282,13 +284,14 @@ def test_the_health_of_a_step_has_no_step_number():
     nu = _nu(13)
     state = FlowState.start(LAY)
     outs = [step(LAY, SETTINGS, state, StepInput(nu[n], {})) for n in range(13)]
-    assert outs[10].health == (NO_FORWARD_MOTION,)
+    assert texts(outs[10].health_lines, steps=False) == (NO_FORWARD_MOTION,)
+    assert outs[10].health_lines[0].step is None
     whole = march(LAY, MarchInput(nu, ({},) * 13, None), SETTINGS)
-    assert whole.health == ("steps 10 to 12: no forward motion, no wake shed",)
+    assert texts(whole.health_lines) == ("steps 10 to 12: no forward motion, no wake shed",)
     first = march(LAY, MarchInput(nu[:11], ({},) * 11, None), SETTINGS)
     second = march(LAY, MarchInput(nu[11:], ({},) * 2, None), SETTINGS, state=first.state)
-    assert first.health == ("step 10: no forward motion, no wake shed",)
-    assert second.health == ("steps 11 to 12: no forward motion, no wake shed",)
+    assert texts(first.health_lines) == ("step 10: no forward motion, no wake shed",)
+    assert texts(second.health_lines) == ("steps 11 to 12: no forward motion, no wake shed",)
 
 
 def test_no_wake_is_said_once_for_a_state():
@@ -296,8 +299,8 @@ def test_no_wake_is_said_once_for_a_state():
     nu = np.tile([6.0, 0.0, 0.0, 0.0, 0.0, 0.0], (6, 1))
     first = march(LAY, MarchInput(nu[:3], ({},) * 3, None), short)
     second = march(LAY, MarchInput(nu[3:], ({},) * 3, None), short, state=first.state)
-    assert len(first.health) == 1 and "no wake" in first.health[0]
-    assert second.health == ()
+    assert [line.kind for line in first.health_lines] == [NO_WAKE_KIND]
+    assert second.health_lines == ()
 
 
 @pytest.mark.parametrize(("name", "value"), [("dt_s", 0.0), ("wake_length_m", -1.0),

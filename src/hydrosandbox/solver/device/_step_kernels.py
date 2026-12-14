@@ -122,9 +122,9 @@ def find_wake_flag(
 
 @wp.kernel
 def merge_wake_fault(flag: wp.array(dtype=wp.int32), fault: wp.array(dtype=wp.int32)):
-    """One thread: the fault of the phase `wake_free` (`free_wake.WAKE_FAULT`). When `fault[0]`
-    is 0 and `flag[0]` is set (`find_wake_flag`), `fault[0]` becomes 3. An earlier fault
-    stays."""
+    """One thread: the fault of the phase `wake_free` (`reference.step.not_a_number_line` of
+    "the wake"). When `fault[0]` is 0 and `flag[0]` is set (`find_wake_flag`), `fault[0]` becomes
+    3. An earlier fault stays."""
     if fault[0] == 0 and flag[0] != 0:
         fault[0] = 3
 

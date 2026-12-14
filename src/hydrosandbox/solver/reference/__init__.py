@@ -59,7 +59,7 @@ health line (design 19.21).
 """
 
 from hydrosandbox.solver.reference.drag import section_drag
-from hydrosandbox.solver.reference.free_wake import WAKE_FAULT, wake_free
+from hydrosandbox.solver.reference.free_wake import wake_free
 from hydrosandbox.solver.reference.image import image_matrix, image_velocity, imaged
 from hydrosandbox.solver.reference.junction import SAME_POINT_M, JunctionWake, junction_wake
 from hydrosandbox.solver.reference.kernels import (
@@ -104,7 +104,6 @@ __all__ = [
     "CUTOFF",
     "PAIRS_PER_CHUNK",
     "SAME_POINT_M",
-    "WAKE_FAULT",
     "FlowSettings",
     "FlowState",
     "JunctionWake",

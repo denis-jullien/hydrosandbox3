@@ -156,23 +156,29 @@ solve (`simulator.captive_solve`), only when `free_surface` is not `"none"`.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Sequence
 from typing import NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.lattice import rings_and_collocation
 from hydrosandbox.solver.layout import Geometry, Layout, read_only, side_segments
 from hydrosandbox.solver.surface import Pose, depth
 
 __all__ = [
     "FOIL_CUTS_SURFACE",
+    "FOIL_CUTS_SURFACE_KIND",
+    "PART_SHALLOW_KIND",
     "SHALLOW_PART",
     "STRUT_CUTS_SURFACE",
+    "STRUT_CUTS_SURFACE_KIND",
     "WET_SPAN_FLOOR",
     "Cut",
     "Span",
     "cut",
+    "cut_lines",
     "dry_rows",
     "strut_wet_span",
     "wet_geometry",
@@ -184,11 +190,15 @@ SHALLOW_PART = (
 """The health line of a step or a captive case in which a lifting part that is not a strut has a
 collocation point at a depth below 0.25 of its mean chord (rule 8 of the module docstring).
 `names`: the part names, joined by ", "."""
+PART_SHALLOW_KIND = Kind("part_shallow")
+"""The kind of `SHALLOW_PART`; the subject is the part names."""
 
 FOIL_CUTS_SURFACE = "lifting foil {names} cuts the surface: ventilation is not modelled (stage 8)"
 """The health line of a step or a captive case in which a lifting part that is not a strut has a
 dry ring (design 5.3, rule 3 of the module docstring). `names`: the part names, joined by
 ", "."""
+FOIL_CUTS_SURFACE_KIND = Kind("foil_cuts_surface")
+"""The kind of `FOIL_CUTS_SURFACE`; the subject is the part names."""
 
 STRUT_CUTS_SURFACE = (
     "strut {names} cuts the surface with no single end in the water: its rings above the plane "
@@ -197,6 +207,24 @@ STRUT_CUTS_SURFACE = (
 """The health line of a step or a captive case in which a strut gets the zero form (rule 2 of the
 module docstring) and has a dry ring. `names`: the part names, joined by ", ". The text has no
 source (cost if wrong: none for the flow)."""
+STRUT_CUTS_SURFACE_KIND = Kind("strut_cuts_surface")
+"""The kind of `STRUT_CUTS_SURFACE`; the subject is the strut names."""
+
+
+def cut_lines(foils_cut: Sequence[str], struts_cut: Sequence[str], shallow: Sequence[str]
+              ) -> tuple[HealthLine, ...]:
+    """The health lines of a cut (`Cut.foils_cut`, `Cut.struts_cut`, `Cut.shallow`, or the
+    names that the Warp engine reads from its flags), in this order: `FOIL_CUTS_SURFACE`,
+    `STRUT_CUTS_SURFACE`, `SHALLOW_PART`. A line comes only when it has a name. Its subject is
+    the names in the order given, and the text joins them with ", ". No number."""
+    lines = []
+    for kind, template, names in ((FOIL_CUTS_SURFACE_KIND, FOIL_CUTS_SURFACE, foils_cut),
+                                  (STRUT_CUTS_SURFACE_KIND, STRUT_CUTS_SURFACE, struts_cut),
+                                  (PART_SHALLOW_KIND, SHALLOW_PART, shallow)):
+        if names:
+            lines.append(kind.line(template.format(names=", ".join(names)),
+                                   subject=tuple(names)))
+    return tuple(lines)
 
 
 WET_SPAN_FLOOR = 1e-3

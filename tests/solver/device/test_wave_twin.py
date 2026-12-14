@@ -25,13 +25,14 @@ from built_crafts import typed_tables
 from numpy.typing import NDArray
 from oracle import stored
 
+from hydrosandbox.health import texts
 from hydrosandbox.sim.engines import EngineRun, ReferenceEngine
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
 from hydrosandbox.solver import wave_table
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
 from hydrosandbox.solver.device.step import (
-    RESIDUAL_LINE,
+    SOLVE_RESIDUAL_KIND,
     DeviceEngine,
     DeviceMarchOutput,
     DeviceStepOutput,
@@ -42,7 +43,13 @@ from hydrosandbox.solver.lift_tables import strip_lift
 from hydrosandbox.solver.reference import waves
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import FlowSettings
-from hydrosandbox.solver.surface import PRECONDITIONER_LINE, Pose, depth, pose_of
+from hydrosandbox.solver.surface import (
+    PRECONDITIONER_LINE,
+    PRECONDITIONER_MADE_AGAIN_KIND,
+    Pose,
+    depth,
+    pose_of,
+)
 
 from .cases import craft
 from .runs import without_device_lines
@@ -192,14 +199,14 @@ def test_i4_wave_twin(gpu, case):
             print(f"drag: force {drag[0]:.2e}, moment {drag[1]:.2e}")
             assert drag[0] <= RUN_BAND, drag
             assert drag[1] <= RUN_BAND, drag
-        assert without_device_lines(device.health) == reference.health
+        assert texts(without_device_lines(device.health_lines), steps=False) == reference.health
     else:
         reference, device = _reference_march(case), _device_march(case)
         assert len(device.time_s) == MARCHES[case][0]
         force, moment = _errors(device.part_wrench, reference.part_wrench)
         print(f"I4 {case}: force {force:.2e}, moment {moment:.2e}, largest residual "
               f"{device.residual.max():.2e}")
-        assert without_device_lines(device.health) == reference.health
+        assert without_device_lines(device.health_lines) == reference.health_lines
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
 
@@ -249,13 +256,13 @@ def test_a_crossing_march_with_the_wave_part_and_coupled_lift_runs_again_with_no
     engine, lay = _engine(lift="coupled"), craft("minipoc")[2]
     poses, nus = _crossing()
     device = engine.march(nus, [{}] * CROSS_STEPS, poses=poses)
-    rebuilt = _rebuilt_steps(device.health)
+    rebuilt = _rebuilt_steps(device.health_lines)
     print(f"wave coupled crossing: worst residual {device.residual.max():.1e}, rebuilds "
           f"{rebuilt}")
     assert np.all(np.isfinite(device.part_wrench))
     assert np.all(device.residual <= RESIDUAL_BAND), device.residual
-    assert not any(RESIDUAL_LINE.partition("{")[0] in line for line in device.health)
-    assert rebuilt, device.health
+    assert SOLVE_RESIDUAL_KIND not in [line.kind for line in device.health_lines]
+    assert rebuilt, device.health_lines
 
     at = rebuilt[0]
     state = engine.new_state()
@@ -270,8 +277,11 @@ def test_a_crossing_march_with_the_wave_part_and_coupled_lift_runs_again_with_no
     before.preconditioned_at = state.preconditioned_at
     once = engine.step(before, nus[at], {}, pose=poses[at])
     assert isinstance(again, DeviceStepOutput) and isinstance(once, DeviceStepOutput)
-    assert PRECONDITIONER_LINE in again.health and PRECONDITIONER_LINE not in once.health
-    assert tuple(line for line in again.health if line != PRECONDITIONER_LINE) == once.health
+    assert [line.text for line in again.health_lines
+            if line.kind == PRECONDITIONER_MADE_AGAIN_KIND] == [PRECONDITIONER_LINE]
+    assert PRECONDITIONER_MADE_AGAIN_KIND not in [line.kind for line in once.health_lines]
+    assert tuple(line for line in again.health_lines
+                 if line.kind != PRECONDITIONER_MADE_AGAIN_KIND) == once.health_lines
     assert again.blocks_made >= len(lay.group_frames) and once.blocks_made == 0
     assert again.lift_incidence is not None and once.lift_incidence is not None
     for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm",
@@ -319,11 +329,11 @@ def test_the_lines_of_the_wave_part_are_those_of_the_reference(gpu):
     reference = _reference(min_speed_ms=low).captive(nu, {}, pose=_shallow_pose())
     device = _engine(low).captive(nu, {}, pose=_shallow_pose())
     wave_lines = [line for line in reference.health if line.startswith(waves.WAVE_PREFIX)]
-    print(f"reference {wave_lines}; device {list(device.health)}")
+    print(f"reference {wave_lines}; device {list(device.health_lines)}")
     assert any(line.startswith(waves.WAVE_LOW_SPEED.split("{")[0]) for line in wave_lines)
     assert any("depth floor" in line for line in wave_lines)
     assert any("outside the range" in line for line in wave_lines)
-    assert without_device_lines(device.health) == reference.health
+    assert texts(without_device_lines(device.health_lines), steps=False) == reference.health
     assert np.all(np.isfinite(device.part_wrench))
 
 

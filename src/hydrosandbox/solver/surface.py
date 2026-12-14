@@ -12,9 +12,9 @@ The negative image of the vorticity (design 5.2, `young2003` eq. 19-21) uses the
 velocity of the image of a set of sources at `x` is `-M v(x~)`, with `x~` the mirror point and
 `v` the velocity of the real sources (`solver.reference.image`).
 
-The two engines use this module. It imports NumPy, and the list of the settings
-`FREE_SURFACES` from `hydrosandbox.mesh.solve` (the layer of `hs.Solve`). Body axes: +x forward,
-+y starboard, +z down.
+The two engines use this module. It imports NumPy, the list of the settings `FREE_SURFACES`
+from `hydrosandbox.mesh.solve` (the layer of `hs.Solve`) and `Kind` of `hydrosandbox.health`
+(the kinds of its two health lines). Body axes: +x forward, +y starboard, +z down.
 """
 
 from __future__ import annotations
@@ -24,10 +24,12 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from hydrosandbox.health import Kind
 from hydrosandbox.mesh.solve import FREE_SURFACES
 
-__all__ = ["FREE_SURFACES", "PRECONDITIONER_LINE", "WAKE_ON_PLANE", "Pose", "depth", "mirror",
-           "pose_from", "pose_of", "reflect"]
+__all__ = ["FREE_SURFACES", "PRECONDITIONER_LINE", "PRECONDITIONER_MADE_AGAIN_KIND",
+           "WAKE_ON_PLANE", "WAKE_ON_PLANE_KIND", "Pose", "depth", "mirror", "pose_from",
+           "pose_of", "reflect"]
 
 WAKE_ON_PLANE = ("{count} free wake nodes were above the calm-water plane and were put on the "
                  "plane (rule of free-surface design 5.7, no source)")
@@ -35,13 +37,16 @@ WAKE_ON_PLANE = ("{count} free wake nodes were above the calm-water plane and we
 rule (a node above the plane goes on the plane) is numerical and has no source in the corpus:
 no source gives a rule for a wake node at the plane. Cost if wrong: the wake near the plane,
 so the downwash on an aft foil near the surface, moves."""
+WAKE_ON_PLANE_KIND = Kind("wake_on_plane")
+"""The kind of `WAKE_ON_PLANE`. Its number is the count of the nodes."""
 
 PRECONDITIONER_LINE = ("preconditioner made again at the pose of the step (the residual was above "
                        "1e-05), step ran again (no source)")
 """The health line of a Warp march step with the image whose solve missed the band: the engine
 made the preconditioner again at the pose of the step and ran the step one more time
-(`solver.device.step` module docstring; stage 5 decisions, item 4). The line has no step data,
-so `reference.march.health_lines` gives one line for a run of such steps."""
+(`solver.device.step` module docstring; stage 5 decisions, item 4). The line has no number."""
+PRECONDITIONER_MADE_AGAIN_KIND = Kind("preconditioner_made_again")
+"""The kind of `PRECONDITIONER_LINE`."""
 
 
 

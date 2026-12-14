@@ -46,7 +46,7 @@ its weight times `dt_s` times its velocity, with the geometry, the wake and the 
 that step (`katz1991` Eq. 13.153 and 13.154). One evaluation for each step, at the node (rule
 2). The start corners move as the other nodes. This is true on the first step in forward motion, a
 step that shed no row (rule 6). The circulation of a wake ring does not change. A node that
-is not finite after the move is the fault `WAKE_FAULT` (rule 8).
+is not finite after the move is the fault `step.FAULT_LINE` of `the wake` (rule 8).
 
 The calm-water plane (free-surface design 5.2 and 5.7): with a `Pose`, the velocity at a node
 also has the image of the wake rings, the patch triangles and the bound rings
@@ -76,11 +76,6 @@ from hydrosandbox.solver.surface import Pose, depth
 
 if TYPE_CHECKING:
     from hydrosandbox.solver.reference.step import FlowSettings
-
-WAKE_FAULT = "fault, not a number in the wake"
-"""The fault text of a step with a wake node that is not finite after the move (design 19.31,
-rule 8)."""
-
 
 def node_lines(strip_line: ArrayLike) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
     """`(line_strip, line_side)`, each (L,): the first strip side of each node line of

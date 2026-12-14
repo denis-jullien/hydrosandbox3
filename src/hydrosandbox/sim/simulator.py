@@ -110,6 +110,7 @@ from hydrosandbox.definition.parts import Pod, Propeller
 from hydrosandbox.errors import InvalidDefinition, LooksLikeDegrees, NoDevice, UnknownKeys, nearest
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Quantity, Signal
+from hydrosandbox.health import HealthLine
 from hydrosandbox.mesh.lattice import SAME_ETA
 from hydrosandbox.mesh.mesh import Mesh, check_shape
 from hydrosandbox.mesh.solve import ENGINES, Solve
@@ -487,8 +488,8 @@ class CaptiveSolve(NamedTuple):
     the largest `|cl_t - cl_l|` after the last solve; else zeros and 0.0. `cut`: the cut at the
     calm-water plane (`reference.cut.Cut`, free-surface design 5.3) with a free surface, else
     None; `geometry` is then the wet geometry (`cut.wet_geometry`). `wave_lines`: the health
-    lines of the wave part (`reference.waves.wave_lines`) with `free_surface="wave"`, else
-    empty."""
+    lines of the wave part (`reference.waves.wave_lines`, records) with `free_surface="wave"`,
+    else empty."""
 
     geometry: Geometry
     gamma: NDArray[np.float64]
@@ -499,7 +500,7 @@ class CaptiveSolve(NamedTuple):
     lift_incidence: NDArray[np.float64]
     lift_residual: float
     cut: Cut | None = None
-    wave_lines: tuple[str, ...] = ()
+    wave_lines: tuple[HealthLine, ...] = ()
 
 
 def wave_setup(lay: Layout, solve: Solve) -> WaveSetup | None:
@@ -673,7 +674,8 @@ def captive_solve(
             geometry, lay.te_ring, onset_at(geometry.collocation), wake, point_part=lay.ring_part,
             lift=ring, pose=pose, dry=dry, wave=columns,
         )
-    middle_wave, lines = None, ()
+    middle_wave = None
+    lines: tuple[HealthLine, ...] = ()
     if lag is not None and wave is not None and pose is not None:
         frame, k0, low, sources = lag
         middle_wave, more = wave_velocity(wave.table, sources, gamma, segment_middles(geometry),

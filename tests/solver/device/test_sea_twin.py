@@ -38,6 +38,7 @@ import hydrosandbox as hs
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.handles import Signal
+from hydrosandbox.health import HealthLine
 from hydrosandbox.sea import SeaFrame
 from hydrosandbox.sim.body import quaternion, rotation
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
@@ -52,7 +53,14 @@ from hydrosandbox.solver.reference import waves
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import FlowSettings, FlowState, StepInput, StepOutput, step
 from hydrosandbox.solver.sea_step import SEA_ROWS, SeaStep, fit_points, sea_steps, water_velocity
-from hydrosandbox.solver.surface import PRECONDITIONER_LINE, Pose, depth, pose_of
+from hydrosandbox.solver.surface import (
+    PRECONDITIONER_LINE,
+    PRECONDITIONER_MADE_AGAIN_KIND,
+    WAKE_ON_PLANE_KIND,
+    Pose,
+    depth,
+    pose_of,
+)
 
 from .cases import craft, rows_of
 
@@ -179,8 +187,8 @@ def _errors(device: NDArray[np.float64], reference: NDArray[np.float64]) -> tupl
             float(moment) / float(np.linalg.norm(reference[..., 3:], axis=-1).max()))
 
 
-def _on_plane(health: tuple[str, ...]) -> list[str]:
-    return [line for line in health if "calm-water plane" in line]
+def _on_plane(lines: tuple[HealthLine, ...]) -> list[HealthLine]:
+    return [line for line in lines if line.kind == WAKE_ON_PLANE_KIND]
 
 
 # 1. The twin of the reference.
@@ -195,7 +203,7 @@ def test_a_march_in_a_sea_is_in_the_run_band_of_the_reference(gpu, name):
     print(f"sea twin {name}: force {force:.2e}, moment {moment:.2e}")
     assert force <= RUN_BAND and moment <= RUN_BAND                 # 1e-4
     if name == "free":
-        assert _on_plane(device.health) == _on_plane(reference.health)
+        assert _on_plane(device.health_lines) == _on_plane(reference.health_lines)
 
 
 @pytest.mark.gpu
@@ -652,8 +660,13 @@ def test_a_step_with_a_sea_that_ran_again_ran_the_sea_graph(gpu):
     none = engine.step(calm, nus[at], {}, pose=poses[at])
     assert isinstance(again, DeviceStepOutput) and isinstance(once, DeviceStepOutput)
     assert isinstance(none, DeviceStepOutput)
-    assert PRECONDITIONER_LINE in again.health and PRECONDITIONER_LINE not in once.health
-    assert tuple(line for line in again.health if line != PRECONDITIONER_LINE) == once.health
+    made = [line.kind == PRECONDITIONER_MADE_AGAIN_KIND for line in again.health_lines]
+    assert any(made) and PRECONDITIONER_MADE_AGAIN_KIND not in [
+        line.kind for line in once.health_lines]
+    assert [line.text for line in again.health_lines if line.kind == PRECONDITIONER_MADE_AGAIN_KIND
+            ] == [PRECONDITIONER_LINE]
+    assert tuple(line for line in again.health_lines
+                 if line.kind != PRECONDITIONER_MADE_AGAIN_KIND) == once.health_lines
     assert again.blocks_made >= len(_lay().group_frames) and once.blocks_made == 0
     for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
         assert getattr(again, name).tobytes() == getattr(once, name).tobytes(), name

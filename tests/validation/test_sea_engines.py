@@ -38,8 +38,11 @@ field. Another line with the word "residual" (the line of the lift coupling) is 
 Warp-only line `simulator.FP32_LINE` (the test solve of the build is above its band) is not in
 `LOOSE` on purpose: the reference engine has no such line, so a Warp march that gives it fails
 the comparison."""
-STEP_NUMBER = re.compile(r"^steps? \d+(?: to \d+)?: ")
-"""The step number at the start of a line of the march (`"step n: "` or `"steps a to b: "`)."""
+STEP_NUMBER = re.compile(r"^(?:steps? \d+(?: to \d+)?|\d+ steps from \d+ to \d+)"
+                         r"(?:, (?:worst at|values of) step \d+)?: ")
+"""The step words at the start of a line of the march (`hydrosandbox.health.texts`: `"step n: "`,
+`"steps a to b: "`, `"N steps from a to b: "`, each with `", worst at step k"` or `", values of
+step k"` or neither)."""
 
 
 @cache

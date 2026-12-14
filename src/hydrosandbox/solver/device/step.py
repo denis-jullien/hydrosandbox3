@@ -108,7 +108,7 @@ pivot; a block that it cannot invert is the identity) on one of two triggers:
   more time (the state and the pinned inputs are those of the first run): each block is made
   again. The second run cannot hold (the gate is open), so a step runs at most two times; when
   it still misses, it keeps `RESIDUAL_LINE`. Each step that runs again gives
-  `surface.PRECONDITIONER_LINE` (one line for a run of steps, `reference.march.health_lines`).
+  `surface.PRECONDITIONER_LINE` (one line for each such step).
   A residual that is not finite (with a finite circulation and finite loads) does not hold: the
   step runs one time and keeps `RESIDUAL_LINE` ("nan"). The graph does not hold a step whose
   preconditioner was made at the same pose and the same angles (`DeviceState.preconditioned_at`).
@@ -220,18 +220,20 @@ no array of a march state. Its health: `PATCH_SIGN_LINE`, then `RESIDUAL_LINE` (
 P19 of plan 2026-11-24-stage2b-warp-engine); with part B, `lift_tables.coupling_line` before
 them (as `ReferenceEngine.captive`).
 
-The health texts of a step, in this order: the lines of the cut at the plane (with the
-image), `NO_FORWARD_MOTION`, the "no wake" text of
-`march_wake` (one time for a state), `WAKE_FULL_LINE`, `PATCH_SIGN_LINE`,
-`surface.PRECONDITIONER_LINE` (a step that ran again), `RESIDUAL_LINE`, the
-line of part B (`lift_tables.coupling_line`, above `COUPLING_BAND`), the lines of the wave part
-(not with the fault of `gamma`), `WAKE_ON_PLANE` (a step with no fault), a fault text last. The
-texts of the reference that are not constants there (the "no wake" and the fault texts) are made
-here with the same words; the tests compare them with the reference.
+The health lines of a step (records, `hydrosandbox.health`; run lines with no step: the march
+gives them their step), in this order: the lines of the cut at the plane (with the image),
+`NO_FORWARD_MOTION`, the "no wake" line `NO_WAKE_LINE` (one time for a state),
+`WAKE_FULL_LINE`, `PATCH_SIGN_LINE`, `surface.PRECONDITIONER_LINE` (a step that ran again),
+`RESIDUAL_LINE`, the line of part B (`lift_tables.coupling_line`, above `COUPLING_BAND`), the
+lines of the wave part (not with the fault of `gamma`), `WAKE_ON_PLANE` (a step with no fault),
+and a line of the fault kind `NOT_A_NUMBER_KIND`. Each flag of the packed output is a flag of
+the step, so each line is a line of one step. The twin lines of the reference (no forward
+motion, "no wake", the fault) have one template and one kind there (`reference.step`).
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -245,6 +247,7 @@ from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.errors import MissingKeys
 from hydrosandbox.handles import Signal
+from hydrosandbox.health import HealthLine, Kind, at_step
 from hydrosandbox.sea import rows
 from hydrosandbox.solver.device._step_kernels import (
     FAULT,
@@ -359,28 +362,41 @@ from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Layout, read_only
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripStall, coupling_line
 from hydrosandbox.solver.reference.cut import cut as host_cut
-from hydrosandbox.solver.reference.march import health_lines
-from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION, FlowSettings
+from hydrosandbox.solver.reference.step import (
+    NO_FORWARD_MOTION,
+    NO_FORWARD_MOTION_KIND,
+    NO_WAKE_KIND,
+    NO_WAKE_LINE,
+    FlowSettings,
+    not_a_number_line,
+)
 from hydrosandbox.solver.sea_step import SeaStep
-from hydrosandbox.solver.surface import PRECONDITIONER_LINE, WAKE_ON_PLANE, Pose
+from hydrosandbox.solver.surface import (
+    PRECONDITIONER_LINE,
+    PRECONDITIONER_MADE_AGAIN_KIND,
+    WAKE_ON_PLANE,
+    WAKE_ON_PLANE_KIND,
+    Pose,
+)
 
 RESIDUAL_LINE = "solve residual {value:.1e} above 1e-05"
 """The health line of a step whose relative residual is above `RESIDUAL_BAND` (decision 5), or
 not a number."""
+SOLVE_RESIDUAL_KIND = Kind("solve_residual")
+"""The kind of `RESIDUAL_LINE`. Its number is `residual - RESIDUAL_BAND`, infinity for a
+residual that is not a number."""
 WAKE_FULL_LINE = "wake buffer full ({rows} rows), the oldest row is dropped"
 """The health line of a step that shed a row into a full wake buffer (decision 6)."""
+WAKE_BUFFER_FULL_KIND = Kind("wake_buffer_full")
+"""The kind of `WAKE_FULL_LINE`. No number: `rows` is the size of the buffer."""
 PATCH_SIGN_LINE = "junction patch: an aft corner passed the other one"
 """The health line of a step whose patch has a gap with the other sign than the form (decision
 7): the device then makes no patch on that line, the reference patches the other part."""
-NO_WAKE_LINE = ("no wake, wake_length_m={length:g} m is shorter than one wake row (said once "
-                "for a run)")
-"""The text of `march_wake` when the cut leaves no row (one time for a state)."""
-FAULT_LINE = "fault, not a number in {what}"
-"""The fault texts of `step.step`: `what` is `nu`, `angles`, `gamma`, `the loads` or `the wake`
-(`free_wake.WAKE_FAULT`)."""
+JUNCTION_PATCH_SIGN_KIND = Kind("junction_patch_sign")
+"""The kind of `PATCH_SIGN_LINE`."""
 FAULTS = ("gamma", "the loads", "the wake")
-"""The `what` of the fault text of the device fault flag 1 to 3 (`_step_kernels.find_fault`,
-`_step_kernels.merge_wake_fault`)."""
+"""The `what` of the fault line of the device fault flag 1 to 3 (`_step_kernels.find_fault`,
+`_step_kernels.merge_wake_fault`; `reference.step.not_a_number_line`)."""
 
 OUTPUT_VALUES = 5
 """The last values of the packed output: the residual, the fault, the two wake flags and the
@@ -400,11 +416,11 @@ def step_health(
     fault: int,
     lift_residual: float = 0.0,
     on_plane: int = 0,
-    cut_lines: tuple[str, ...] = (),
-    wave_lines: tuple[str, ...] = (),
+    cut_lines: tuple[HealthLine, ...] = (),
+    wave_lines: tuple[HealthLine, ...] = (),
     rebuilt: bool = False,
-) -> tuple[str, ...]:
-    """The health texts of one device step, with no step number, in the order of the module
+) -> tuple[HealthLine, ...]:
+    """The health lines of one device step (run lines, no step), in the order of the module
     docstring. `forward`: `nu[0] > 0`. `no_wake`: the cut left no row (`WakeBuffer.flags[1]`);
     its text comes when the state has not said it (`no_wake_said`). `wake_full`, `sign_flag`:
     the flags of decisions 6 and 7. A `residual` that is not `<= RESIDUAL_BAND` (also NaN)
@@ -417,27 +433,30 @@ def step_health(
     as `reference.step.step` stops before its wave lines then. `rebuilt`: the step ran again
     with a new preconditioner (module docstring); it gives `PRECONDITIONER_LINE` before the
     residual line."""
-    lines: list[str] = list(cut_lines)
+    lines: list[HealthLine] = list(cut_lines)
     if not forward:
-        lines.append(NO_FORWARD_MOTION)
+        lines.append(NO_FORWARD_MOTION_KIND.line(NO_FORWARD_MOTION))
     if no_wake and not no_wake_said:
-        lines.append(NO_WAKE_LINE.format(length=settings.wake_length_m))
+        lines.append(NO_WAKE_KIND.line(NO_WAKE_LINE.format(length=settings.wake_length_m)))
     if wake_full:
-        lines.append(WAKE_FULL_LINE.format(rows=capacity))
+        lines.append(WAKE_BUFFER_FULL_KIND.line(WAKE_FULL_LINE.format(rows=capacity)))
     if sign_flag:
-        lines.append(PATCH_SIGN_LINE)
+        lines.append(JUNCTION_PATCH_SIGN_KIND.line(PATCH_SIGN_LINE))
     if rebuilt:
-        lines.append(PRECONDITIONER_LINE)
+        lines.append(PRECONDITIONER_MADE_AGAIN_KIND.line(PRECONDITIONER_LINE))
     if not residual <= RESIDUAL_BAND:
-        lines.append(RESIDUAL_LINE.format(value=residual))
+        distance = math.inf if math.isnan(residual) else residual - RESIDUAL_BAND
+        lines.append(SOLVE_RESIDUAL_KIND.line(RESIDUAL_LINE.format(value=residual),
+                                              number=distance))
     if lift_residual > COUPLING_BAND:
         lines.append(coupling_line(lift_residual))
     if fault != 1:
         lines.extend(wave_lines)
     if on_plane > 0 and not fault:
-        lines.append(WAKE_ON_PLANE.format(count=on_plane))
+        lines.append(WAKE_ON_PLANE_KIND.line(WAKE_ON_PLANE.format(count=on_plane),
+                                             number=on_plane))
     if fault:
-        lines.append(FAULT_LINE.format(what=FAULTS[fault - 1]))
+        lines.append(not_a_number_line(FAULTS[fault - 1]))
     return tuple(lines)
 
 
@@ -532,7 +551,7 @@ class DeviceState:
 class DeviceStepOutput:
     """The host values of a step that is done: `time_s` (`steps_done * dt_s` before the step),
     `part_wrench` (parts, 6) N and N m about the body origin, `strip_force_n` (S, 3), the
-    relative `residual` of the solve, the `health` texts (no step number), and the section
+    relative `residual` of the solve, the `health_lines` (run lines, no step), and the section
     `drag` of the strips (design 19.36) when the settings have tables, else None.
     `strip_moment_nm` (S, 3): the moment of the loads of each strip about the body origin
     (`loads.strip_moments`); `strip_drag_moment_nm` (S, 3): the moment of the section drag of
@@ -550,7 +569,7 @@ class DeviceStepOutput:
     part_wrench: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
     residual: float
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     drag: StripDrag | None
     strip_moment_nm: NDArray[np.float64]
     strip_drag_moment_nm: NDArray[np.float64] | None
@@ -564,11 +583,11 @@ class DeviceStepOutput:
 
 @dataclass(frozen=True)
 class DeviceStepFault:
-    """A step with a fault: the state is as it was before the step. `health`: the texts of the
-    step, the fault text last."""
+    """A step with a fault: the state is as it was before the step. `health_lines`: the lines of
+    the step (run lines, no step), with one line of a fault kind."""
 
     time_s: float
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
 
 
 @dataclass(frozen=True, eq=False)
@@ -592,7 +611,7 @@ class DevicePending:
     angles: dict[Signal, float]
     poses: Poses | None
     fault: DeviceStepFault | None
-    wave_low: str | None = None
+    wave_low: HealthLine | None = None
     preconditioner: NDArray[np.float32] | None = None
     preconditioned_at: _PreconditionedAt | None = None
     pose: Pose | None = None
@@ -628,8 +647,9 @@ class DeviceFields:
 @dataclass(frozen=True)
 class DeviceMarchOutput:
     """The result of `DeviceEngine.march`: K steps done in this call. `time_s` (K,),
-    `part_wrench` (K, parts, 6), `strip_force_n` (K, S, 3), `residual` (K,); `health`: one line
-    for each event with its step number (`reference.march.health_lines`); `state`: the state
+    `part_wrench` (K, parts, 6), `strip_force_n` (K, S, 3), `residual` (K,); `health_lines`: the
+    lines of each step done in this call and of a step with a fault, each with its step
+    (`DeviceState.steps_done` before the step; not grouped); `state`: the state
     after the march; `fields`: the fields of that state; `drag`: with section tables the drag
     of the K steps (each array with the axis of the steps first, as `MarchOutput.drag`), else
     None. `strip_moment_nm` (K, S, 3) and `strip_drag_moment_nm` (K, S, 3) or None: as
@@ -640,7 +660,7 @@ class DeviceMarchOutput:
     part_wrench: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
     residual: NDArray[np.float64]
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     state: DeviceState
     fields: DeviceFields
     drag: StripDrag | None
@@ -655,8 +675,9 @@ class DeviceMarchOutput:
 class DeviceCaptive:
     """The result of `DeviceEngine.captive`: `part_wrench` (parts, 6) N and N m about the body
     origin, `strip_force_n` (S, 3), the relative `residual` of the last run of the solve, the
-    `health` texts (`PATCH_SIGN_LINE` when a gap of the patch has not the sign of the build,
-    then `RESIDUAL_LINE` when the residual is not in the band after the last run; or none),
+    `health_lines` (run lines: `PATCH_SIGN_LINE` when a gap of the patch has not the sign of
+    the build, then `RESIDUAL_LINE` when the residual is not in the band after the last run; or
+    none),
     `solve_runs`: the count of runs of the solve (1 to
     `reference.step.CAPTIVE_SOLVES`, ruling P19),
     and the `fields`: the ring corners of the captive geometry (the aft corners of the layout),
@@ -675,7 +696,7 @@ class DeviceCaptive:
     part_wrench: NDArray[np.float64]
     strip_force_n: NDArray[np.float64]
     residual: float
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     solve_runs: int
     fields: DeviceFields
     drag: StripDrag | None
@@ -1279,9 +1300,9 @@ class DeviceEngine:
         values = np.asarray(nu, dtype=np.float64)
         fault = None
         if _not_finite(values):
-            fault = DeviceStepFault(time_s, (FAULT_LINE.format(what="nu"),))
+            fault = DeviceStepFault(time_s, (not_a_number_line("nu"),))
         elif _not_finite([float(v) for v in angles.values()]):
-            fault = DeviceStepFault(time_s, (FAULT_LINE.format(what="angles"),))
+            fault = DeviceStepFault(time_s, (not_a_number_line("angles"),))
         if fault is not None:
             pending = DevicePending(state, time_s, False, {}, None, fault)
         else:
@@ -1405,7 +1426,7 @@ class DeviceEngine:
             strip_force_n=read_only(out[wrench: wrench + strips].reshape(dl.strips, 3),
                                     np.float64),
             residual=residual,
-            health=health,
+            health_lines=health,
             drag=drag,
             strip_moment_nm=read_only(
                 out[wrench + strips: wrench + 2 * strips].reshape(dl.strips, 3), np.float64),
@@ -1496,8 +1517,8 @@ class DeviceEngine:
             # Also when the second run raises: a later step must not make each block again.
             blocks.force.fill_(0)
 
-    def _wave_lines(self, out: NDArray[np.float64], offset: int, low: str | None
-                    ) -> tuple[str, ...]:
+    def _wave_lines(self, out: NDArray[np.float64], offset: int, low: HealthLine | None
+                    ) -> tuple[HealthLine, ...]:
         """The health lines of the wave part of a packed output `out` from `out[offset]`
         (`surface.wave_health`) with the line of the low speed `low`, or `()` with no wave
         part."""
@@ -1506,7 +1527,7 @@ class DeviceEngine:
         return wave_health(out[offset: offset + WAVE_VALUES], low)
 
     def _unpack_cut(self, out: NDArray[np.float64], offset: int | None
-                    ) -> tuple[tuple[str, ...], NDArray[np.float64] | None]:
+                    ) -> tuple[tuple[HealthLine, ...], NDArray[np.float64] | None]:
         """The health lines of the cut and the strip fractions (S,) of a packed output `out`
         from `out[offset]` (`surface.cut_values`), or `((), None)` with no cut."""
         cut = self._cut
@@ -1690,7 +1711,7 @@ class DeviceEngine:
             strip_force_n=read_only(out[wrench: wrench + strips].reshape(dl.strips, 3),
                                     np.float64),
             residual=residual,
-            health=health,
+            health_lines=health,
             solve_runs=runs,
             fields=fields,
             drag=drag,
@@ -1712,9 +1733,9 @@ class DeviceEngine:
         """March the N steps of `nu` (N, 6) and `angles` (N mappings) from `state` (None:
         `new_state()`), with the gust `gust` and the body origin `shift_m` (N, 3) in the water
         axes at each step (None: at the origin). The twin of `reference.march.march`: the health
-        texts get the step number of the state, consecutive steps with no forward motion give one
-        line, a fault stops the march (its texts are the last lines; the state is that after the
-        last step done).
+        lines of each step get the step of the state (`steps_done` before the step,
+        `health.at_step`; not grouped), and a fault stops the march (the lines of that step are
+        the last lines; the state is that after the last step done).
 
         `poses`: the pose of each step against calm water (`start`), or None (needed with the
         image). `seas`: the sea of each step (`start`), or None (no sea); the twin of
@@ -1757,14 +1778,14 @@ class DeviceEngine:
         incidences: list[NDArray[np.float64]] = []
         lift_residuals: list[float] = []
         stalls: list[StripStall] = []
-        health: list[tuple[int, str]] = []
+        health: list[HealthLine] = []
         for n in range(steps):
-            number = state.steps_done
+            number = int(state.steps_done)
             out = self.step(state, values[n], angles[n], gust,
                             None if shift is None else shift[n],
                             pose=None if poses is None else poses[n],
                             sea=None if seas is None else seas[n])
-            health.extend((number, text) for text in out.health)
+            health.extend(at_step(out.health_lines, number))
             if isinstance(out, DeviceStepFault):
                 break
             times.append(out.time_s)
@@ -1788,7 +1809,7 @@ class DeviceEngine:
             part_wrench=read_only(np.reshape(wrenches, (done, dl.parts, 6)), np.float64),
             strip_force_n=read_only(np.reshape(strip_forces, (done, dl.strips, 3)), np.float64),
             residual=read_only(residuals, np.float64),
-            health=health_lines(health),
+            health_lines=tuple(health),
             state=state,
             fields=self.fields(state),
             drag=None if self._drag is None else stacked_drag(drags, dl.strips, dl.parts),

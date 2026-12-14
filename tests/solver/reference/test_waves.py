@@ -7,7 +7,6 @@ The tests read the coarse table of `tests/data` (`pytest_configure`). They check
 the algebra of the lattice; the physics of the table is check W2 of task 9."""
 
 import math
-import re
 import sys
 from pathlib import Path
 from typing import Literal
@@ -19,6 +18,7 @@ from wave_fixture import COARSE_TABLE
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.health import HealthLine, texts
 from hydrosandbox.sim.engines import ReferenceEngine
 from hydrosandbox.sim.simulator import captive_solve, largest_span_m
 from hydrosandbox.solver import wave_kernel, wave_table
@@ -26,9 +26,8 @@ from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference import waves
 from hydrosandbox.solver.reference.cut import cut, wet_geometry
 from hydrosandbox.solver.reference.loads import segment_middles
-from hydrosandbox.solver.reference.march import MarchInput, health_lines, march
+from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import (
-    NO_FORWARD_MOTION,
     FlowSettings,
     FlowState,
     StepInput,
@@ -304,7 +303,7 @@ def test_low_speed_clamps_k0_with_a_line():
                np.array([-0.2, 0.1, 0.05, 0.0, 0.0, 0.0])):
         frame, k0, line = waves.wave_frame(pose, nu, low)
         assert k0 == pytest.approx(wave_table.G_MS2 / low**2, rel=1e-15)
-        assert line == waves.WAVE_LOW_SPEED.format(speed=low)
+        assert line == waves.WAVE_LOW_SPEED_KIND.line(waves.WAVE_LOW_SPEED.format(speed=low))
         assert np.allclose(frame @ frame.T, np.eye(3), atol=1e-14)
         assert np.linalg.det(frame) == pytest.approx(1.0, abs=1e-14)
         assert np.allclose(frame[2], -pose.down, atol=1e-15)             # z up
@@ -333,36 +332,9 @@ def test_depth_floor_counts_and_is_finite():
     out = captive_solve(lay, _wing(4)[3].with_(free_surface="wave"), _nu(pitch=0.0), {},
                         largest_span_m(lay), pose=pose, wave=_setup())
     assert np.all(np.isfinite(out.loads.total_wrench))
-    floor = [line for line in out.wave_lines if "depth floor" in line]
-    assert len(floor) == 1
-    assert re.search(r"\b(\d+) sources or receivers", floor[0])
-
-
-def test_wave_lines_of_one_kind_give_one_line_for_a_run():
-    # Fix round 1: the count is in the text; the run is by kind, with the largest count. A line
-    # of the wave part does not stop a run of NO_FORWARD_MOTION.
-    floor = waves.WAVE_FLOOR.format
-    clamped = waves.WAVE_CLAMPED.format
-    low = waves.WAVE_LOW_SPEED.format(speed=2.0)
-    health = [(3, floor(count=4)), (3, low), (3, NO_FORWARD_MOTION),
-              (4, floor(count=9)), (4, clamped(count=2)), (4, low), (4, NO_FORWARD_MOTION),
-              (5, floor(count=6)), (5, low), (5, NO_FORWARD_MOTION),
-              (7, floor(count=1)), (7, "other line")]
-    assert health_lines(health) == (
-        "steps 3 to 5: " + waves.run_line(*_kind(floor(count=9)), 3),
-        "steps 3 to 5: " + low,
-        "step 4: " + clamped(count=2),
-        "steps 3 to 5: " + NO_FORWARD_MOTION,
-        "step 7: " + floor(count=1),
-        "step 7: other line",
-    )
-    assert "up to 9 sources" in waves.run_line(*_kind(floor(count=9)), 3)
-
-
-def _kind(text: str) -> tuple[str, int | None]:
-    found = waves.line_kind(text)
-    assert found is not None
-    return found
+    floor = [line for line in out.wave_lines if line.kind == waves.WAVE_DEPTH_FLOOR_KIND]
+    assert len(floor) == 1 and floor[0].number is not None and floor[0].number > 0
+    assert floor[0].text == waves.WAVE_FLOOR.format(count=floor[0].number)
 
 
 def test_a_march_with_a_moving_floor_count_gives_one_line(monkeypatch):
@@ -371,22 +343,24 @@ def test_a_march_with_a_moving_floor_count_gives_one_line(monkeypatch):
     _, _, lay, _ = _wing(4)
     pitch = 0.03
     poses = tuple(pose_of(_height(1e-4 + 3e-4 * k), 0.0, pitch) for k in range(5))
-    texts: list[tuple[str, ...]] = []
+    made: list[tuple[HealthLine, ...]] = []
     real = waves.wave_lines
 
     def spy(*args, **kwargs):
-        texts.append(real(*args, **kwargs))
-        return texts[-1]
+        made.append(real(*args, **kwargs))
+        return made[-1]
 
     monkeypatch.setattr(sys.modules["hydrosandbox.solver.reference.step"], "wave_lines", spy)
     out = march(lay, MarchInput(np.array([_nu(pitch=pitch)] * 5), ({},) * 5, None, poses),
                 _wave_settings())
-    counts = [count for lines in texts for _, count in map(_kind, lines)
-              if "floor" in lines[0] and count is not None]
+    counts = [int(line.number) for lines in made for line in lines
+              if line.kind == waves.WAVE_DEPTH_FLOOR_KIND and line.number is not None]
     assert len(counts) >= 3 and len(set(counts)) >= 2     # the count moves in the run
-    wave = [line for line in out.health if waves.WAVE_PREFIX in line]
-    assert wave == [f"steps 0 to {len(counts) - 1}: "
-                    + waves.run_line(_kind(texts[0][0])[0], max(counts), len(counts))]
+    worst = counts.index(max(counts))
+    kinds = (waves.WAVE_DEPTH_FLOOR_KIND, waves.WAVE_TABLE_END_KIND, waves.WAVE_LOW_SPEED_KIND)
+    wave = [line for line in out.health_lines if line.kind in kinds]
+    assert texts(wave) == (f"steps 0 to {len(counts) - 1}, worst at step {worst}: "
+                           + waves.WAVE_FLOOR.format(count=max(counts)),)
 
 
 # 4. The build: the table, the identity, the refusal on Warp

@@ -27,6 +27,7 @@ from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
 from hydrosandbox.solver.device.step import DeviceEngine, DeviceStepOutput
 from hydrosandbox.solver.lift_tables import (
     COUPLING_BAND,
+    LIFT_COUPLING_RESIDUAL_KIND,
     StripLift,
     StripStall,
     effective_incidence,
@@ -169,7 +170,7 @@ def test_twin_march_coupled(gpu):
     expected = march(lay, MarchInput(nu, tuple(angles), None), settings)
     found = coupled_engine("boat").march(nu, angles)
     assert len(found.time_s) == len(expected.time_s) == len(nu)
-    assert found.health == expected.health
+    assert found.health_lines == expected.health_lines
     force, moment = wrench_errors(found.part_wrench, expected.part_wrench)
     assert found.lift_incidence is not None and found.lift_residual is not None
     incidence = incidence_error(found.lift_incidence, expected.lift_incidence)
@@ -255,7 +256,7 @@ def test_c3_march_and_captive_on_the_device(gpu):
           + ", ".join(f"{r:.2e}" for r in residuals[::5])
           + f"; largest {residuals.max():.2e}; D of the last step {incidence:.2e}")
     assert residuals.max() <= COUPLING_BAND
-    assert not any("lift coupling" in line for line in found.health)
+    assert LIFT_COUPLING_RESIDUAL_KIND not in [line.kind for line in found.health_lines]
     middle = _middle(lay)
     alpha_e = (float(found.drag.strip_cl[-1, middle]) / TWO_PI
                - float(found.lift_incidence[-1, middle]))
@@ -285,17 +286,17 @@ def test_residual_line_on_the_device(gpu):
     captive = engine.captive(_nu(math.radians(12.0)), {})
     print(f"\nhard case on the device, captive: residual {captive.lift_residual:.4f}")
     assert captive.lift_residual > COUPLING_BAND
-    assert captive.health[0] == f"lift coupling: residual {captive.lift_residual:.4f} above " \
-                                "0.005 in cl"
+    assert captive.health_lines[0].text == (
+        f"lift coupling: residual {captive.lift_residual:.4f} above 0.005 in cl")
     nu = np.vstack((np.tile(_nu(math.radians(4.0)), (40, 1)),
                     np.tile(_nu(math.radians(14.0)), (10, 1))))
     found = engine.march(nu, [{}] * 50)
     assert found.lift_residual is not None
     above = np.flatnonzero(found.lift_residual > COUPLING_BAND)
     assert len(above) > 0
-    lines = [line for line in found.health if "lift coupling" in line]
-    assert len(lines) == len(above)
-    assert lines[0].startswith(f"step {above[0]}: lift coupling: residual ")
+    lines = [line for line in found.health_lines if line.kind == LIFT_COUPLING_RESIDUAL_KIND]
+    assert [line.step for line in lines] == above.tolist()
+    assert lines[0].text.startswith("lift coupling: residual ")
 
 
 def kernel_keys(engine: DeviceEngine) -> list[list[str]]:
@@ -501,7 +502,7 @@ def test_twin_past_the_flap_axis(gpu):
     angles = [{signal: float(value)} for value in flap]
     expected = march(lay, MarchInput(march_nu, tuple(angles), None), settings)
     found = engine.march(march_nu, angles)
-    assert found.health == expected.health
+    assert found.health_lines == expected.health_lines
     force, moment = wrench_errors(found.part_wrench, expected.part_wrench)
     assert found.lift_incidence is not None
     incidence = incidence_error(found.lift_incidence, expected.lift_incidence)

@@ -4,6 +4,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.errors import LooksLikeDegrees
+from hydrosandbox.health import texts
 from hydrosandbox.solver.device.arrays import device_layout
 from hydrosandbox.solver.device.compare import KERNEL_BAND, band_error
 from hydrosandbox.solver.device.geometry import step_inputs, write_inputs
@@ -58,7 +59,8 @@ def test_the_stop_state_has_no_forward_motion_and_the_manoeuvre_has():
         assert states["stop"].nu[0] == 0.0
         assert states["manoeuvre"].nu[0] > 0.0
         assert not states["stop"].first and not states["manoeuvre"].first
-        assert "no forward motion, no wake shed" in states["stop"].output.health
+        assert "no forward motion, no wake shed" in texts(states["stop"].output.health_lines,
+                                                          steps=False)
 
 
 @pytest.mark.gpu

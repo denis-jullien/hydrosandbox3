@@ -4,6 +4,10 @@ The phases of one step, the wake, the wake core and the junction core are in the
 `step.py`. `march` runs the N steps of a `MarchInput` from a `FlowState` (a new state when none
 is given) and writes that state. A march of N steps and a march of N1 steps followed by a march
 of N - N1 steps from the returned state give the same arrays, bit for bit.
+
+The health of a march is the health lines of each step that was made (and of the step with a
+fault), each a step line with the step of the state before the step (`health.at_step`). The
+march does not group them: `health.grouped` and `health.texts` do (design 19.46).
 """
 
 from __future__ import annotations
@@ -17,22 +21,20 @@ from numpy.typing import NDArray
 from hydrosandbox._checks import refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.handles import Signal
+from hydrosandbox.health import HealthLine, at_step
 from hydrosandbox.solver.drag_tables import StripDrag
 from hydrosandbox.solver.layout import Geometry, Layout, read_only
-from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE, SHALLOW_PART, STRUT_CUTS_SURFACE
 from hydrosandbox.solver.reference.drag import strip_drag_moments
 from hydrosandbox.solver.reference.loads import strip_moments
 from hydrosandbox.solver.reference.step import (
-    NO_FORWARD_MOTION,
     FlowSettings,
     FlowState,
     StepFault,
     StepInput,
     step,
 )
-from hydrosandbox.solver.reference.waves import line_kind, run_line
 from hydrosandbox.solver.sea_step import SeaStep
-from hydrosandbox.solver.surface import PRECONDITIONER_LINE, WAKE_ON_PLANE, Pose
+from hydrosandbox.solver.surface import Pose
 
 
 @dataclass(frozen=True, eq=False)
@@ -77,7 +79,9 @@ class MarchOutput:
       patch or no step.
     - `geometry`: the geometry of the last step done in this call, with the aft corners of the
       trailing-edge rings of the march. If no step was done: `Layout.geometry()` at zero angles.
-    - `health`: one line for each event, in step order.
+    - `health_lines`: the health lines of each step done in this call and of a step with a
+      fault, in step order, each with its step (`FlowState.steps_done` before the step). Not
+      grouped.
     - `state`: the state after the march, the state that `march` got when it got one.
     - `drag`: with `FlowSettings.tables`, the section drag of the K steps (`StepOutput.drag`),
       each array with the axis of the steps first; else None.
@@ -101,7 +105,7 @@ class MarchOutput:
     patch_corners: NDArray[np.float64]
     patch_gamma: NDArray[np.float64]
     geometry: Geometry
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     state: FlowState
     drag: StripDrag | None
     strip_moment_nm: NDArray[np.float64]
@@ -149,111 +153,10 @@ def _checked(inputs: MarchInput, site: str) -> NDArray[np.float64]:
     return nu
 
 
-_NAMED_LINES = (SHALLOW_PART, FOIL_CUTS_SURFACE, STRUT_CUTS_SURFACE)
-"""The lines of the cut with part names (`reference.cut`): the kind of such a line in a run is
-its whole text, so a step with other names starts another run."""
-
-_PLANE_HEAD, _, _PLANE_TAIL = WAKE_ON_PLANE.partition("{count}")
-
-
-def _run_kind(text: str) -> tuple[str, str, int | None] | None:
-    """The family (`"wave"`, `"cut"`, `"plane"` or `"line"`), the kind and the count of a line
-    that `health_lines` groups into runs, or None for another text. The wave part (`"wave"`):
-    `waves.line_kind`. A line of the cut with names (`"cut"`, `_NAMED_LINES`): its whole text,
-    no count. `WAKE_ON_PLANE` (`"plane"`): the text after the count, and the count.
-    `PRECONDITIONER_LINE` (`"line"`, Warp only): its text, no count."""
-    wave = line_kind(text)
-    if wave is not None:
-        return "wave", wave[0], wave[1]
-    for template in _NAMED_LINES:
-        head, _, tail = template.partition("{names}")
-        if len(text) > len(head) + len(tail) and text.startswith(head) and text.endswith(tail):
-            return "cut", text, None
-    if text.startswith(_PLANE_HEAD) and text.endswith(_PLANE_TAIL):
-        count = text[len(_PLANE_HEAD): len(text) - len(_PLANE_TAIL)]
-        if count.isdigit():
-            return "plane", _PLANE_TAIL, int(count)
-    if text == PRECONDITIONER_LINE:
-        return "line", text, None
-    return None
-
-
-@dataclass
-class _Run:
-    """A run of consecutive steps with a line of one family and kind (`_run_kind`): the first
-    and the last step, the family, the kind and the largest count of one step."""
-
-    first: int
-    last: int
-    family: str
-    kind: str
-    count: int | None
-
-    def line(self) -> str:
-        steps = self.last - self.first + 1
-        if self.family == "wave":
-            text = run_line(self.kind, self.count, steps)
-        elif self.family == "plane":
-            text = f"{_PLANE_HEAD}{'' if steps == 1 else 'up to '}{self.count}{self.kind}"
-        else:
-            text = self.kind
-        return f"{steps_text(self.first, self.last)}: {text}"
-
-
-def health_lines(health: Sequence[tuple[int, str]]) -> tuple[str, ...]:
-    """The health lines of a march from the `(step, text)` pairs in step order (both engines:
-    `solver.device.step.DeviceEngine.march` uses this function too). Consecutive steps with the text
-    `NO_FORWARD_MOTION` (with no other line between them) give one line: `"steps <first> to
-    <last>: ..."`. Consecutive steps with a line of the same kind give one line in the same form,
-    at the place of its first step (`_run_kind`): a line of the wave part (the depth floor, the
-    clamped reads, the low speed: `waves.line_kind`, with the largest count of one step,
-    `waves.run_line`), a line of the cut with part names (`SHALLOW_PART`, `FOIL_CUTS_SURFACE`,
-    `STRUT_CUTS_SURFACE`: the same names), `PRECONDITIONER_LINE` (the Warp march) and
-    `WAKE_ON_PLANE` (with `"up to <count>"`, the largest count of one step, for a run of more
-    than one step). Such a line does not stop a
-    run of `NO_FORWARD_MOTION`. Another text gives `"step <n>: <text>"`. The largest count of
-    one step has no source (fix round 1 of task 10); the cost if wrong: the line shows the worst
-    single step, not the sum over the run."""
-    lines: list[str | _Run] = []
-    run: list[int] = []
-    runs: dict[tuple[str, str], _Run] = {}
-
-    def close() -> None:
-        if run:
-            lines.append(f"{steps_text(run[0], run[-1])}: {NO_FORWARD_MOTION}")
-            run.clear()
-
-    for number, text in health:
-        grouped = _run_kind(text)
-        if grouped is not None:
-            if run and number > run[-1] + 1:
-                close()                                    # the run stopped before this step
-            family, kind, count = grouped
-            open_run = runs.get((family, kind))
-            if open_run is not None and number == open_run.last + 1:
-                open_run.last = number
-                if count is not None and open_run.count is not None:
-                    open_run.count = max(open_run.count, count)
-            else:
-                runs[(family, kind)] = _Run(number, number, family, kind, count)
-                lines.append(runs[(family, kind)])
-            continue
-        if text == NO_FORWARD_MOTION and (not run or number == run[-1] + 1):
-            run.append(number)
-            continue
-        close()
-        if text == NO_FORWARD_MOTION:
-            run.append(number)
-        else:
-            lines.append(f"step {number}: {text}")
-    close()
-    return tuple(item.line() if isinstance(item, _Run) else item for item in lines)
-
-
 def step_runs(keys: Sequence[object]) -> tuple[tuple[int, int], ...]:
     """The runs of consecutive steps with equal keys (`keys[n]` of the step `n`), in step order:
-    `(first, last)` for each run, the step number from 0. A health line names a run with
-    `steps_text` (`validity.march_lines`); `sea_report.points_above_sea` counts the runs."""
+    `(first, last)` for each run, the step number from 0. A health line of the host names a run
+    with `steps_text` (`validity.march_lines`); `sea_report.points_above_sea` counts the runs."""
     runs: list[tuple[int, int]] = []
     first = 0
     for number in range(1, len(keys) + 1):
@@ -265,8 +168,8 @@ def step_runs(keys: Sequence[object]) -> tuple[tuple[int, int], ...]:
 
 
 def steps_text(first: int, last: int) -> str:
-    """The steps of a run in a health line: `"step <first>"` for one step, else `"steps <first>
-    to <last>"` (`health_lines`, `validity.march_lines`)."""
+    """The steps of a run in a health line of the host: `"step <first>"` for one step, else
+    `"steps <first> to <last>"` (`validity.march_lines`)."""
     return f"step {first}" if first == last else f"steps {first} to {last}"
 
 
@@ -281,13 +184,11 @@ def march(
     (None: `FlowState.start(layout)`). `march` writes the state and returns it in
     `MarchOutput.state`.
 
-    The health texts of each step get the step number of the state (`steps_done` before the
-    step): `"step <n>: <text>"`. Consecutive steps with no forward motion give one line `"steps
-    <first> to <last>: no forward motion, no wake shed"`; the lines of the wave part, of the cut
-    and of the plane are grouped into runs in the same form (`health_lines`); the lines of each
-    march are made from its own steps. A step with a fault (`step.StepFault`): the march stops,
-    returns the steps before it, and `health` gets the texts of that step, the fault text last
-    (`"step <n>: fault, ..."`). The state is then the state after the last step done.
+    The health lines of each step get the step of the state (`steps_done` before the step,
+    `health.at_step`); the lines of each march are those of its own steps, not grouped. A step
+    with a fault (`step.StepFault`): the march stops, returns the steps before it, and
+    `health_lines` gets the lines of that step, with its line of a fault kind. The state is then
+    the state after the last step done.
 
     A given `state` must come from `layout` (not checked). The state does not keep the settings:
     the time of a step is `steps_done * settings.dt_s`, so a march with another `dt_s` than the
@@ -312,17 +213,17 @@ def march(
     drags: list[StripDrag] = []
     drag_moments: list[NDArray[np.float64]] = []
     incidences: list[NDArray[np.float64]] = []
-    health: list[tuple[int, str]] = []
+    health: list[HealthLine] = []
     geometry = layout.geometry()
     patch_corners = np.zeros((0, 4, 3))
     patch_gamma = np.zeros(0)
 
     for n, angles in enumerate(inputs.angles):
-        number = state.steps_done
+        number = int(state.steps_done)
         pose = None if inputs.poses is None else inputs.poses[n]
         sea = None if inputs.seas is None else inputs.seas[n]
         out = step(layout, settings, state, StepInput(nu_all[n], angles, inputs.gust, pose, sea))
-        health.extend((number, text) for text in out.health)
+        health.extend(at_step(out.health_lines, number))
         if isinstance(out, StepFault):
             break
         times.append(out.time_s)
@@ -366,7 +267,7 @@ def march(
         patch_corners=read_only(patch_corners, np.float64),
         patch_gamma=read_only(patch_gamma, np.float64),
         geometry=geometry,
-        health=health_lines(health),
+        health_lines=tuple(health),
         state=state,
         drag=drag,
         strip_moment_nm=read_only(np.reshape(moments, (done, strips, 3)), np.float64),

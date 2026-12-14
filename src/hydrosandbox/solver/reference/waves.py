@@ -58,26 +58,33 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.solver import wave_table
 from hydrosandbox.solver.layout import Geometry, Layout
 from hydrosandbox.solver.reference.cut import Cut
 from hydrosandbox.solver.surface import Pose, depth
 from hydrosandbox.solver.wave_table import DEPTH_FLOOR_M, G_MS2, WaveGrid, WaveTable
 
-__all__ = ["WAVE_CLAMPED", "WAVE_FLOOR", "WAVE_LOW_SPEED", "WAVE_PREFIX", "WAVE_UNSTEADY",
-           "WaveSetup", "WaveSources", "count_lines", "line_kind", "min_speed_of", "run_line",
-           "wave_frame", "wave_lines", "wave_matrix", "wave_sources", "wave_velocity"]
+__all__ = ["WAVE_CLAMPED", "WAVE_DEPTH_FLOOR_KIND", "WAVE_FLOOR", "WAVE_LOW_SPEED",
+           "WAVE_LOW_SPEED_KIND", "WAVE_PREFIX", "WAVE_TABLE_END_KIND", "WAVE_UNSTEADY",
+           "WaveSetup", "WaveSources", "count_lines", "min_speed_of", "wave_frame", "wave_lines",
+           "wave_matrix", "wave_sources", "wave_velocity"]
 
 WAVE_PREFIX = "wave part: "
-"""The start of each health line of a step of the wave part. A march gives one line for a run of
-consecutive steps with a line of the same kind (`line_kind`, `run_line`, `reference.march`)."""
+"""The start of each health line of a step of the wave part."""
 
 WAVE_FLOOR = (WAVE_PREFIX + "{count} sources or receivers above the depth floor of 1 mm took the "
               "floor (morch1992 §2.5)")
+WAVE_DEPTH_FLOOR_KIND = Kind("wave_depth_floor")
+"""The kind of `WAVE_FLOOR`. Its number is the count."""
 WAVE_CLAMPED = (WAVE_PREFIX + "{count} table reads were outside the range of the wave table and "
                 "were read at its end (free-surface design 5.5)")
+WAVE_TABLE_END_KIND = Kind("wave_table_end")
+"""The kind of `WAVE_CLAMPED`. Its number is the count."""
 WAVE_LOW_SPEED = (WAVE_PREFIX + "the horizontal speed is below wave_min_speed_ms={speed:g} m/s; "
                   "k0 uses that speed (plan ruling P4)")
+WAVE_LOW_SPEED_KIND = Kind("wave_low_speed")
+"""The kind of `WAVE_LOW_SPEED`. No number: the text holds the limit, not the speed."""
 WAVE_UNSTEADY = ("the steady wave part in unsteady motion is a stated limit (free-surface design "
                  "12): the march reads the wave velocity of the circulation of the step before")
 """The build line of each march with `free_surface="wave"` (one line, not one for each step)."""
@@ -159,7 +166,7 @@ def wave_sources(layout: Layout, geometry: Geometry, cut: Cut | None, pose: Pose
 
 
 def wave_frame(pose: Pose, nu: NDArray[np.float64], min_speed_ms: float
-               ) -> tuple[NDArray[np.float64], float, str | None]:
+               ) -> tuple[NDArray[np.float64], float, HealthLine | None]:
     """The rotation (3, 3) from body axes to the `morch1992` frame (rows `x_M`, `y_M`, `z_M` in
     body axes), k0 in 1/m and the health line of the low speed (`WAVE_LOW_SPEED`) or None.
 
@@ -185,7 +192,7 @@ def wave_frame(pose: Pose, nu: NDArray[np.float64], min_speed_ms: float
     line = None
     if speed < min_speed_ms:
         speed = min_speed_ms
-        line = WAVE_LOW_SPEED.format(speed=min_speed_ms)
+        line = WAVE_LOW_SPEED_KIND.line(WAVE_LOW_SPEED.format(speed=min_speed_ms))
     return frame, G_MS2 / (speed * speed), line
 
 
@@ -265,49 +272,27 @@ def wave_matrix(table: WaveTable, sources: WaveSources, collocation: NDArray[np.
     return out
 
 
-def wave_lines(sources: WaveSources, counts: MutableMapping[str, int], low: str | None
-               ) -> tuple[str, ...]:
+def wave_lines(sources: WaveSources, counts: MutableMapping[str, int], low: HealthLine | None
+               ) -> tuple[HealthLine, ...]:
     """The health lines of the wave part of a solve or a step: the low speed (`low`), the depth
     floor (the sources and the receivers of `counts["floor"]`) and the clamped reads
     (`count_lines`)."""
     return count_lines(sources.floor + counts.get("floor", 0), counts.get("clamped", 0), low)
 
 
-def count_lines(floor: int, clamped: int, low: str | None) -> tuple[str, ...]:
+def count_lines(floor: int, clamped: int, low: HealthLine | None) -> tuple[HealthLine, ...]:
     """The health lines of the wave part from the counts: the low speed (`low`, or None),
     `WAVE_FLOOR` with the count of sources and receivers at the depth floor `floor`, and
     `WAVE_CLAMPED` with the count of clamped table reads `clamped` (each line only when its
-    count is above 0). The Warp engine gives its counts through its flags."""
+    count is above 0; the count is the number of the line). The Warp engine gives its counts
+    through its flags."""
     lines = [] if low is None else [low]
     if floor:
-        lines.append(WAVE_FLOOR.format(count=floor))
+        lines.append(WAVE_DEPTH_FLOOR_KIND.line(WAVE_FLOOR.format(count=floor), number=floor))
     if clamped:
-        lines.append(WAVE_CLAMPED.format(count=clamped))
+        lines.append(WAVE_TABLE_END_KIND.line(WAVE_CLAMPED.format(count=clamped),
+                                              number=clamped))
     return tuple(lines)
-
-
-def line_kind(text: str) -> tuple[str, int | None] | None:
-    """The kind and the count of a health line of the wave part, or None for another text. The
-    kind of `WAVE_FLOOR` and `WAVE_CLAMPED` is the text after the count (the count is the first
-    word after `WAVE_PREFIX`); the kind of `WAVE_LOW_SPEED` is its text, with no count."""
-    if not text.startswith(WAVE_PREFIX):
-        return None
-    rest = text[len(WAVE_PREFIX):]
-    head, _, tail = rest.partition(" ")
-    if head.isdigit():
-        return tail, int(head)
-    return rest, None
-
-
-def run_line(kind: str, count: int | None, steps: int) -> str:
-    """The line (without the step numbers) of a run of `steps` consecutive steps with a line of
-    the wave part of the kind `kind` (`line_kind`). `count`: the largest count of one step of
-    the run, given as `"up to <count>"` for a run of more than one step; None for a line with no
-    count. The largest count of one step has no source (fix round 1 of task 10); the cost if
-    wrong: the line shows the worst single step, not the sum over the run."""
-    if count is None:
-        return WAVE_PREFIX + kind
-    return f"{WAVE_PREFIX}{'' if steps == 1 else 'up to '}{count} {kind}"
 
 
 def min_speed_of(layout: Layout, grid: WaveGrid) -> float:

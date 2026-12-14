@@ -25,6 +25,7 @@ from hydrosandbox.solver.reference.free_wake import (
 from hydrosandbox.solver.reference.kernels import induced_velocity
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import (
+    NOT_A_NUMBER_KIND,
     FlowSettings,
     FlowState,
     StepFault,
@@ -457,7 +458,8 @@ def test_a_wake_node_that_is_not_finite_is_a_fault_and_the_state_keeps_its_value
                         lambda *a, **k: np.full((len(a[0]), 3), np.nan))
     out = step(lay, settings, state, StepInput(NU, {}))
     assert isinstance(out, StepFault)
-    assert out.health[-1] == "fault, not a number in the wake" == free_wake.WAKE_FAULT
+    assert [line for line in out.health_lines if line.kind.fault] == [
+        NOT_A_NUMBER_KIND.line("fault, not a number in the wake", subject=("the wake",))]
     assert state.steps_done == before[0]
     assert state.wake_rows is before[1] and state.lead is before[2] and state.gamma is before[3]
 

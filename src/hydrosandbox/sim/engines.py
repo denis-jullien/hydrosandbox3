@@ -64,6 +64,7 @@ from numpy.typing import NDArray
 from hydrosandbox.case.cases import SineGust
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Signal
+from hydrosandbox.health import HealthLine, texts
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.sim.simulator import (
     CAPTIVE_FAULT,
@@ -75,11 +76,7 @@ from hydrosandbox.sim.water import Water, solver_arguments
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables
 from hydrosandbox.solver.layout import Layout
 from hydrosandbox.solver.lift_tables import COUPLING_BAND, StripLift, StripStall, coupling_line
-from hydrosandbox.solver.reference.cut import (
-    FOIL_CUTS_SURFACE,
-    SHALLOW_PART,
-    STRUT_CUTS_SURFACE,
-)
+from hydrosandbox.solver.reference.cut import cut_lines
 from hydrosandbox.solver.reference.drag import strip_drag_moments
 from hydrosandbox.solver.reference.loads import strip_moments
 from hydrosandbox.solver.reference.march import MarchInput, march
@@ -326,12 +323,13 @@ class ReferenceEngine:
         (`simulator.captive_solve`, with the section tables and the lift tables of the
         settings, and the pose `pose` against calm water: needed with `free_surface` not
         `"none"`, not read with `"none"`; required, None for no plane). A circulation that is not
-        a number gives the line `CAPTIVE_FAULT` (the loads are then not a number). With part B
-        of the lift corrections, a residual above `COUPLING_BAND` gives `coupling_line`. A lifting
-        part that is not a strut and cuts the plane gives `cut.FOIL_CUTS_SURFACE`, a strut in the
-        zero form `cut.STRUT_CUTS_SURFACE`, a foil shallower than 0.25 of its chord
-        `cut.SHALLOW_PART` (design 5.3). With `"wave"` the solve has the wave part of the
-        settings (`FlowSettings.wave`) and its lines (`CaptiveSolve.wave_lines`) come first."""
+        a number gives the line `CAPTIVE_FAULT` (the loads are then not a number), last. With
+        part B of the lift corrections, a residual above `COUPLING_BAND` gives `coupling_line`. A
+        lifting part that is not a strut and cuts the plane gives `cut.FOIL_CUTS_SURFACE`, a
+        strut in the zero form `cut.STRUT_CUTS_SURFACE`, a foil shallower than 0.25 of its chord
+        `cut.SHALLOW_PART` (design 5.3; `cut.cut_lines`). With `"wave"` the solve has the wave
+        part of the settings (`FlowSettings.wave`) and its lines (`CaptiveSolve.wave_lines`)
+        come first. The health is the text of these lines."""
         lay = self._layout
         start = time.perf_counter()
         solved = captive_solve(
@@ -341,16 +339,14 @@ class ReferenceEngine:
         elapsed = time.perf_counter() - start
         geometry, gamma, out, junction, drag = (
             solved.geometry, solved.gamma, solved.loads, solved.junction, solved.drag)
-        health: tuple[str, ...] = () if np.all(np.isfinite(gamma)) else (CAPTIVE_FAULT,)
+        lines: list[HealthLine] = list(solved.wave_lines)
+        if solved.cut is not None:
+            lines.extend(cut_lines(solved.cut.foils_cut, solved.cut.struts_cut,
+                                   solved.cut.shallow))
         if solved.lift_residual > COUPLING_BAND:
-            health = (coupling_line(solved.lift_residual), *health)
-        if solved.cut is not None and solved.cut.shallow:
-            health = (SHALLOW_PART.format(names=", ".join(solved.cut.shallow)), *health)
-        if solved.cut is not None and solved.cut.struts_cut:
-            health = (STRUT_CUTS_SURFACE.format(names=", ".join(solved.cut.struts_cut)), *health)
-        if solved.cut is not None and solved.cut.foils_cut:
-            health = (FOIL_CUTS_SURFACE.format(names=", ".join(solved.cut.foils_cut)), *health)
-        health = (*solved.wave_lines, *health)
+            lines.append(coupling_line(solved.lift_residual))
+        fault = () if np.all(np.isfinite(gamma)) else (CAPTIVE_FAULT,)
+        health = (*texts(lines, steps=False), *fault)  # frontier: task 4
         return EngineRun(
             time_s=None,
             part_wrench=out.part_wrench,
@@ -406,7 +402,9 @@ class ReferenceEngine:
                 gamma = np.array(seed.gamma, dtype=np.float64)
                 gamma.setflags(write=False)
                 state.gamma = gamma
-                seed_lines = tuple(SEED_LINE.format(line=line) for line in seed.health)
+                # The text of the wrapper: the flag of the start state comes in task 4.
+                seed_lines = tuple(SEED_LINE.format(line=line)  # frontier: task 4
+                                   for line in seed.health)
         start = time.perf_counter()
         out = march(lay, MarchInput(nu, tuple(angles), water,
                                     None if poses is None else tuple(poses),
@@ -419,7 +417,7 @@ class ReferenceEngine:
             time_s=out.time_s,
             part_wrench=out.part_wrench,
             strip_force_n=out.strip_force_n,
-            health=seed_lines + out.health,
+            health=seed_lines + texts(out.health_lines),  # frontier: task 4
             step_time_s=elapsed,
             corners=out.geometry.corners,
             gamma=gamma,
@@ -464,12 +462,13 @@ class ReferenceEngine:
             pose, sea)
         out = step(self._layout, self._settings, state, inputs)
         if isinstance(out, StepFault):
-            made = EngineStep(None, None, out.health, None)
+            made = EngineStep(None, None, texts(out.health_lines, steps=False),  # frontier: task 4
+                              None)
         else:
             made = EngineStep(
                 np.array(out.loads.part_wrench, dtype=np.float64),
                 np.array(out.loads.strip_force_n, dtype=np.float64),
-                out.health,
+                texts(out.health_lines, steps=False),  # frontier: task 4
                 out.drag,
                 strip_moments(self._layout, out.geometry, out.loads),
                 None if out.drag is None else strip_drag_moments(out.geometry, out.drag),
@@ -568,7 +567,7 @@ class WarpEngine:
             time_s=None,
             part_wrench=out.part_wrench,
             strip_force_n=out.strip_force_n,
-            health=out.health,
+            health=texts(out.health_lines, steps=False),  # frontier: task 4
             step_time_s=elapsed,
             corners=fields.corners,
             gamma=fields.gamma,
@@ -612,7 +611,9 @@ class WarpEngine:
             else:
                 seed = self.captive(nu[0], angles[0], pose=poses[0])
                 state = self._engine.new_state(gamma=seed.gamma)
-                seed_lines = tuple(SEED_LINE.format(line=line) for line in seed.health)
+                # The text of the wrapper: the flag of the start state comes in task 4.
+                seed_lines = tuple(SEED_LINE.format(line=line)  # frontier: task 4
+                                   for line in seed.health)
         start = time.perf_counter()
         out = self._engine.march(nu, angles, gust, shift, state=state, poses=poses,
                                  seas=seas)
@@ -623,7 +624,7 @@ class WarpEngine:
             time_s=out.time_s,
             part_wrench=out.part_wrench,
             strip_force_n=out.strip_force_n,
-            health=seed_lines + out.health,
+            health=seed_lines + texts(out.health_lines),  # frontier: task 4
             step_time_s=elapsed,
             corners=fields.corners,
             gamma=fields.gamma,
@@ -672,8 +673,11 @@ class WarpEngine:
             raise _not_pending_error("WarpEngine")
         out = self._engine.finish(pending.value)
         if isinstance(out, DeviceStepFault):
-            return EngineStep(None, None, out.health, None)
-        return EngineStep(out.part_wrench, out.strip_force_n, out.health, out.drag,
+            return EngineStep(None, None, texts(out.health_lines, steps=False),  # frontier: task 4
+                              None)
+        return EngineStep(out.part_wrench, out.strip_force_n,
+                          texts(out.health_lines, steps=False),  # frontier: task 4
+                          out.drag,
                           out.strip_moment_nm, out.strip_drag_moment_nm, out.flap_moment_nm,
                           out.lift_incidence, out.lift_stall, out.strip_wet)
 

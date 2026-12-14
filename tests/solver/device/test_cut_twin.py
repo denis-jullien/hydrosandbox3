@@ -60,6 +60,7 @@ from built_crafts import typed_minipoc, typed_tables
 from oracle import stored
 
 import hydrosandbox as hs
+from hydrosandbox.health import HealthLine, Kind, texts
 from hydrosandbox.sim.simulator import (
     STRAIGHT_WAKE_SPANS,
     CaptiveSolve,
@@ -74,6 +75,7 @@ from hydrosandbox.solver.device.geometry import _poses as geometry_poses  # pyri
 from hydrosandbox.solver.device.solve import ITERATIONS
 from hydrosandbox.solver.device.step import (
     RESIDUAL_LINE,
+    SOLVE_RESIDUAL_KIND,
     DeviceEngine,
     DeviceStepFault,
     DeviceStepOutput,
@@ -92,7 +94,13 @@ from hydrosandbox.solver.reference.cut import (
 )
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import FlowSettings
-from hydrosandbox.solver.surface import PRECONDITIONER_LINE, Pose, depth, pose_of
+from hydrosandbox.solver.surface import (
+    PRECONDITIONER_LINE,
+    PRECONDITIONER_MADE_AGAIN_KIND,
+    Pose,
+    depth,
+    pose_of,
+)
 
 from .cases import craft
 from .runs import without_device_lines
@@ -202,7 +210,7 @@ def _check_captive(pose: Pose, nu: np.ndarray, name: str) -> CaptiveSolve:
     assert device.strip_wet is not None
     assert np.max(np.abs(device.strip_wet - reference.cut.strip_wet)) <= 1e-6
     lines = _cut_lines(reference.cut)
-    assert device.health[:len(lines)] == lines, device.health
+    assert texts(device.health_lines, steps=False)[:len(lines)] == lines, device.health_lines
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
     return reference
@@ -235,7 +243,7 @@ def test_i4_cut_twin_at_ride_height(gpu, case):
     force, moment = _errors(device.part_wrench, reference.part_wrench)
     print(f"I4 cut march: force {force:.2e}, moment {moment:.2e}, largest residual "
           f"{device.residual.max():.2e}")
-    assert without_device_lines(device.health) == reference.health
+    assert without_device_lines(device.health_lines) == reference.health_lines
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
 
@@ -306,8 +314,9 @@ def test_whole_foil_dry_on_warp(gpu):
     device = _engine().march(np.tile(nu, (5, 1)), [{}] * 5, poses=[pose] * 5)
     assert len(device.time_s) == 5
     line = FOIL_CUTS_SURFACE.format(names="elevator_port, elevator_stbd")
-    assert f"steps 0 to 4: {line}" in device.health  # one line for the run (final wave, item 8)
-    assert without_device_lines(device.health) == reference.health
+    # One line for the run (final wave, item 8).
+    assert f"steps 0 to 4: {line}" in texts(device.health_lines)
+    assert without_device_lines(device.health_lines) == reference.health_lines
     elevators = [lay.part_names.index(name) for name in ("elevator_port", "elevator_stbd")]
     assert np.all(device.part_wrench[:, elevators] == 0.0)
     force, moment = _errors(device.part_wrench, reference.part_wrench)
@@ -349,9 +358,9 @@ def test_s2_residual_in_a_heave_and_a_roll(gpu):
     assert len(device.time_s) == S2_STEPS
     worst = float(device.residual.max())
     print(f"S2: worst residual {worst:.2e} in {S2_STEPS} steps, {ITERATIONS} iterations; "
-          f"health {device.health[:4]}")
+          f"health {device.health_lines[:4]}")
     assert worst <= RESIDUAL_BAND, worst
-    assert not any("solve residual" in line for line in device.health)
+    assert SOLVE_RESIDUAL_KIND not in _kinds(device)
 
 
 # 5. A twin with section tables (lift "factors") and a pose that changes at each step.
@@ -468,7 +477,7 @@ def test_joint_and_flap_angles_twin_at_the_foil_edge(gpu):
     force, moment = _errors(device.part_wrench, reference.part_wrench)
     print(f"angles march: force {force:.2e}, moment {moment:.2e}, largest residual "
           f"{device.residual.max():.2e}, dry {int(made.dry.sum())}")
-    assert without_device_lines(device.health) == reference.health
+    assert without_device_lines(device.health_lines) == reference.health_lines
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
 
@@ -544,7 +553,7 @@ def test_the_ruled_layout_inside_the_model_twin(gpu, case):
     force, moment = _errors(device.part_wrench, reference.part_wrench)
     print(f"ruled layout inside the model, march: force {force:.2e}, moment {moment:.2e}, "
           f"largest residual {device.residual.max():.2e}")
-    assert without_device_lines(device.health) == reference.health
+    assert without_device_lines(device.health_lines) == reference.health_lines
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
 
@@ -604,19 +613,15 @@ def _crossing() -> tuple[list[Pose], np.ndarray]:
     return poses, np.tile(_nu(0.0, PITCH, -CROSS_RISE_MS), (CROSS_STEPS, 1))
 
 
-def _rebuilt_steps(health: tuple[str, ...]) -> list[int]:
-    """The steps of the lines `PRECONDITIONER_LINE` of a march (`step n: ...` or `steps a to b:
-    ...`, `reference.march.health_lines`)."""
-    steps: list[int] = []
-    for line in health:
-        head, _, text = line.partition(": ")
-        if text != PRECONDITIONER_LINE:
-            continue
-        words = head.split()
-        first, last = (int(words[1]), int(words[1])) if words[0] == "step" else (
-            int(words[1]), int(words[3]))
-        steps.extend(range(first, last + 1))
-    return steps
+def _rebuilt_steps(lines: tuple[HealthLine, ...]) -> list[int]:
+    """The steps of the lines of `PRECONDITIONER_MADE_AGAIN_KIND` of a march."""
+    return [line.step for line in lines
+            if line.kind == PRECONDITIONER_MADE_AGAIN_KIND and line.step is not None]
+
+
+def _kinds(out) -> list[Kind]:
+    """The kinds of the health lines of a step or of a march `out`."""
+    return [line.kind for line in out.health_lines]
 
 
 def _recorded(monkeypatch: pytest.MonkeyPatch) -> list[DeviceStepOutput | DeviceStepFault]:
@@ -638,7 +643,8 @@ def _made_steps(outs: list[DeviceStepOutput | DeviceStepFault]) -> list[int]:
     """The steps of `outs` (a march from a new state: step n is `outs[n]`) that made a block of
     the preconditioner again (`blocks_made > 0`) and did not run again."""
     return [n for n, out in enumerate(outs) if isinstance(out, DeviceStepOutput)
-            and out.blocks_made > 0 and PRECONDITIONER_LINE not in out.health]
+            and out.blocks_made > 0
+            and PRECONDITIONER_MADE_AGAIN_KIND not in _kinds(out)]
 
 
 CROSS_REBUILDS = [10]
@@ -668,20 +674,20 @@ def test_a_crossing_march_makes_the_preconditioner_again(gpu, monkeypatch):
     assert dry[0] == 0 and dry[11] == 0 and dry[-1] > 0
     outs = _recorded(monkeypatch)
     device = _engine().march(nus, [{}] * CROSS_STEPS, poses=poses)
-    rebuilt, made = _rebuilt_steps(device.health), _made_steps(outs)
+    rebuilt, made = _rebuilt_steps(device.health_lines), _made_steps(outs)
     print(f"crossing march: dry {dry}, worst residual {device.residual.max():.1e}, rebuilds "
           f"{len(rebuilt)} at steps {rebuilt}, blocks made in the step at {made}, blocks "
-          f"{[getattr(out, 'blocks_made', None) for out in outs]}; health {device.health}")
+          f"{[getattr(out, 'blocks_made', None) for out in outs]}; health {device.health_lines}")
     assert len(device.time_s) == CROSS_STEPS == len(outs)
     first = outs[0]
     assert isinstance(first, DeviceStepOutput) and first.blocks_made == 0
     assert np.all(np.isfinite(device.part_wrench))
     assert np.all(device.residual <= RESIDUAL_BAND), device.residual
-    assert not any("solve residual" in line for line in device.health), device.health
+    assert SOLVE_RESIDUAL_KIND not in _kinds(device), device.health_lines
     assert rebuilt == CROSS_REBUILDS
     assert made == CROSS_MADE
-    # One line for each run of steps (`reference.march.health_lines`).
-    assert [line for line in device.health if PRECONDITIONER_LINE in line] == [
+    # One line for each run of steps (`hydrosandbox.health.texts`).
+    assert [line for line in texts(device.health_lines) if PRECONDITIONER_LINE in line] == [
         f"step 10: {PRECONDITIONER_LINE}"]
     state = device.state
     assert state.preconditioned_at is not None
@@ -722,15 +728,14 @@ def test_a_crossing_march_up_and_down_stays_in_the_band(gpu, monkeypatch):
     assert nus[0, 2] * nus[-1, 2] < 0  # the heave of the two legs has opposite signs
     outs = _recorded(monkeypatch)
     device = _engine().march(nus, [{}] * steps, poses=poses)
-    rebuilt, made = _rebuilt_steps(device.health), _made_steps(outs)
+    rebuilt, made = _rebuilt_steps(device.health_lines), _made_steps(outs)
     print(f"crossing up and down: worst residual {device.residual.max():.1e}, rebuilds "
           f"{len(rebuilt)} at steps {rebuilt}, blocks made in the step at {made}; health "
-          f"{device.health}")
+          f"{device.health_lines}")
     assert len(device.time_s) == steps
     assert np.all(np.isfinite(device.part_wrench))
     assert np.all(device.residual <= RESIDUAL_BAND), device.residual
-    residual_head = RESIDUAL_LINE.partition("{")[0]
-    assert not any(residual_head in line for line in device.health), device.health
+    assert SOLVE_RESIDUAL_KIND not in _kinds(device), device.health_lines
     assert any(s < CROSS_STEPS for s in rebuilt) and any(s >= CROSS_STEPS for s in rebuilt)
     assert rebuilt == CROSS_BACK_REBUILDS
     assert made == CROSS_BACK_MADE
@@ -746,7 +751,7 @@ def test_no_miss_keeps_the_preconditioner_and_the_bits(gpu, monkeypatch):
     state = engine.new_state()
     held = engine.march(nus, [{}] * STEPS, state=state, poses=poses)
     assert np.all(held.residual <= RESIDUAL_BAND)
-    assert not any(PRECONDITIONER_LINE in line for line in held.health), held.health
+    assert PRECONDITIONER_MADE_AGAIN_KIND not in _kinds(held), held.health_lines
     assert state.preconditioned_at is not None and state.preconditioned_at[0] == poses[0].z0_m
 
     real = DeviceEngine._open_gate  # pyright: ignore[reportPrivateUsage]
@@ -755,7 +760,7 @@ def test_no_miss_keeps_the_preconditioner_and_the_bits(gpu, monkeypatch):
     monkeypatch.undo()
     for name in ("part_wrench", "strip_force_n", "residual", "strip_moment_nm"):
         assert getattr(held, name).tobytes() == getattr(free, name).tobytes(), name
-    assert held.health == free.health
+    assert held.health_lines == free.health_lines
 
 
 @pytest.mark.gpu
@@ -786,8 +791,9 @@ def test_a_miss_that_the_rebuild_cannot_fix_runs_again_one_time(gpu, monkeypatch
     for out in outs:
         assert isinstance(out, DeviceStepOutput)
         assert np.all(np.isfinite(out.part_wrench))
-        assert out.health[-1] == RESIDUAL_LINE.format(value=out.residual), out.health
-    assert [PRECONDITIONER_LINE in out.health for out in outs] == [False, True, False]
+        assert out.health_lines[-1].text == RESIDUAL_LINE.format(value=out.residual), (
+            out.health_lines)
+    assert [PRECONDITIONER_MADE_AGAIN_KIND in _kinds(out) for out in outs] == [False, True, False]
     assert runs == [1, 2, 1]
     assert state.steps_done == 3
 
@@ -812,8 +818,9 @@ def test_a_step_that_ran_again_gives_the_bits_of_one_run_with_its_preconditioner
     before.preconditioned_at = state.preconditioned_at
     once = engine.step(before, nus[at], {}, pose=poses[at])
     assert isinstance(again, DeviceStepOutput) and isinstance(once, DeviceStepOutput)
-    assert PRECONDITIONER_LINE in again.health and PRECONDITIONER_LINE not in once.health
-    assert tuple(line for line in again.health if line != PRECONDITIONER_LINE) == once.health
+    assert PRECONDITIONER_MADE_AGAIN_KIND in _kinds(again) and PRECONDITIONER_MADE_AGAIN_KIND not in _kinds(once)
+    assert tuple(line for line in again.health_lines
+                 if line.kind != PRECONDITIONER_MADE_AGAIN_KIND) == once.health_lines
     assert again.blocks_made >= len(_lay().group_frames) and once.blocks_made == 0
     for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
         assert getattr(again, name).tobytes() == getattr(once, name).tobytes(), name
@@ -859,8 +866,8 @@ def test_a_state_read_back_keeps_the_place_of_its_preconditioner(gpu, monkeypatc
     two = engine.step(back, _nu(), {}, pose=_ride())
     assert isinstance(one, DeviceStepOutput) and isinstance(two, DeviceStepOutput)
     assert len(calls) == 1
-    assert one.health == two.health
-    assert one.health[-1] == RESIDUAL_LINE.format(value=one.residual)
+    assert one.health_lines == two.health_lines
+    assert one.health_lines[-1].text == RESIDUAL_LINE.format(value=one.residual)
     assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
     # A host form kept before the key (no flag `preconditioned_at`) gives None, as before.
     old = {key: value for key, value in record.items() if not key.startswith("preconditioned_at")}
@@ -903,7 +910,7 @@ def test_a_state_read_back_after_a_rebuild_steps_to_the_same_bits(gpu):
     first = CROSS_BACK_REBUILDS[1]
     state = engine.new_state()
     before = engine.march(nus[:first], [{}] * first, state=state, poses=poses[:first])
-    assert _rebuilt_steps(before.health) == CROSS_BACK_REBUILDS[:1]
+    assert _rebuilt_steps(before.health_lines) == CROSS_BACK_REBUILDS[:1]
     arrays, record = engine.host_state(state)
     back = engine.state_from_host(arrays, record)
     assert back.preconditioner is not None and state.preconditioner is not None
@@ -913,8 +920,8 @@ def test_a_state_read_back_after_a_rebuild_steps_to_the_same_bits(gpu):
     one = engine.step(state, nus[first], {}, pose=poses[first])
     two = engine.step(back, nus[first], {}, pose=poses[first])
     assert isinstance(one, DeviceStepOutput) and isinstance(two, DeviceStepOutput)
-    assert PRECONDITIONER_LINE in one.health
-    assert one.health == two.health
+    assert PRECONDITIONER_MADE_AGAIN_KIND in _kinds(one)
+    assert one.health_lines == two.health_lines
     assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
     assert one.strip_force_n.tobytes() == two.strip_force_n.tobytes()
     assert state.preconditioner is not None and back.preconditioner is not None
@@ -930,7 +937,7 @@ def test_a_state_read_back_after_a_rebuild_steps_to_the_same_bits(gpu):
     one = engine.step(state, nus[made + 1], {}, pose=poses[made + 1])
     two = engine.step(back, nus[made + 1], {}, pose=poses[made + 1])
     assert isinstance(one, DeviceStepOutput) and isinstance(two, DeviceStepOutput)
-    assert one.health == two.health
+    assert one.health_lines == two.health_lines
     assert one.blocks_made == two.blocks_made
     assert one.part_wrench.tobytes() == two.part_wrench.tobytes()
     assert one.strip_force_n.tobytes() == two.strip_force_n.tobytes()
@@ -957,7 +964,7 @@ def test_a_block_made_in_the_step_keeps_the_solve_in_the_band(gpu):
             continue
         assert out.blocks_made > 0, n
         assert out.residual <= RESIDUAL_BAND, (n, out.residual)
-        assert PRECONDITIONER_LINE not in out.health, (n, out.health)
+        assert PRECONDITIONER_MADE_AGAIN_KIND not in _kinds(out), (n, out.health_lines)
         assert state.preconditioned_at == _place(poses[n]), n
 
 
@@ -973,20 +980,20 @@ def test_a_held_pose_after_a_block_made_in_the_step_stays_in_the_band(gpu):
     # block made.
     engine = _engine()
     poses, nus = _crossing()
-    residual_head = RESIDUAL_LINE.partition("{")[0]
     for made in (CROSS_MADE[0], CROSS_MADE[-1]):
         state = engine.new_state()
         outs = [engine.step(state, nus[n], {}, pose=poses[n]) for n in range(made + 1)]
         last = outs[-1]
         assert all(isinstance(out, DeviceStepOutput) for out in outs), made
         assert isinstance(last, DeviceStepOutput)
-        assert last.blocks_made > 0 and PRECONDITIONER_LINE not in last.health, (made, last.health)
+        assert last.blocks_made > 0, (made, last.blocks_made)
+        assert PRECONDITIONER_MADE_AGAIN_KIND not in _kinds(last), (made, last.health_lines)
         for k in range(HELD_STEPS):
             held = engine.step(state, nus[made], {}, pose=poses[made])
             assert isinstance(held, DeviceStepOutput), (made, k)
             assert held.residual <= RESIDUAL_BAND, (made, k, held.residual)
-            assert not any(residual_head in line for line in held.health), (made, k, held.health)
-            assert PRECONDITIONER_LINE not in held.health, (made, k, held.health)
+            assert SOLVE_RESIDUAL_KIND not in _kinds(held), (made, k, held.health_lines)
+            assert PRECONDITIONER_MADE_AGAIN_KIND not in _kinds(held), (made, k, held.health_lines)
             assert held.blocks_made == 0, (made, k, held.blocks_made)
 
 
@@ -1033,7 +1040,8 @@ def test_a_fault_after_a_block_was_made_changes_nothing(gpu):
     kept = (state.preconditioner, state.preconditioner_dry, state.preconditioned_at)
     fault = engine.step(state, nus[at], {}, HUGE, pose=poses[at])
     assert isinstance(fault, DeviceStepFault)
-    assert fault.health[-1] == "fault, not a number in gamma", fault.health
+    assert [line.text for line in fault.health_lines if line.kind.fault] == [
+        "fault, not a number in gamma"], fault.health_lines
     assert state.preconditioner is kept[0] and state.preconditioner_dry is kept[1]
     assert state.preconditioned_at is kept[2] and state.steps_done == at
     assert engine._preconditioner is None  # pyright: ignore[reportPrivateUsage]
@@ -1041,7 +1049,7 @@ def test_a_fault_after_a_block_was_made_changes_nothing(gpu):
     expected = engine.step(clean, nus[at], {}, pose=poses[at])
     assert isinstance(found, DeviceStepOutput) and isinstance(expected, DeviceStepOutput)
     assert found.blocks_made == expected.blocks_made > 0
-    assert found.health == expected.health
+    assert found.health_lines == expected.health_lines
     for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
         assert getattr(found, name).tobytes() == getattr(expected, name).tobytes(), name
     assert found.residual == expected.residual
@@ -1152,7 +1160,7 @@ def test_a_step_that_raises_leaves_no_preconditioner_of_its_own(gpu, monkeypatch
     found = engine.step(clean, nus[at], {}, pose=poses[at])
     assert isinstance(found, DeviceStepOutput) and isinstance(expected, DeviceStepOutput)
     assert found.blocks_made == expected.blocks_made > 0
-    assert found.health == expected.health
+    assert found.health_lines == expected.health_lines
     for name in ("part_wrench", "strip_force_n", "strip_moment_nm", "flap_moment_nm"):
         assert getattr(found, name).tobytes() == getattr(expected, name).tobytes(), name
     assert found.residual == expected.residual
@@ -1379,7 +1387,7 @@ def test_the_cut_with_the_free_wake_twin(gpu):
     force, moment = _errors(device.part_wrench, reference.part_wrench)
     print(f"free wake march: force {force:.2e}, moment {moment:.2e}, largest residual "
           f"{device.residual.max():.2e}")
-    assert without_device_lines(device.health) == reference.health
+    assert without_device_lines(device.health_lines) == reference.health_lines
     assert force <= RUN_BAND, force
     assert moment <= RUN_BAND, moment
 
@@ -1420,7 +1428,8 @@ def test_a_captive_case_does_not_depend_on_the_cases_before_it(gpu, monkeypatch)
     poses, nus = _crossing()
     outs = _recorded(monkeypatch)
     crossed = engine.march(nus, [{}] * CROSS_STEPS, poses=poses)
-    assert _rebuilt_steps(crossed.health) == CROSS_REBUILDS and _made_steps(outs) == CROSS_MADE
+    assert _rebuilt_steps(crossed.health_lines) == CROSS_REBUILDS
+    assert _made_steps(outs) == CROSS_MADE
     later = engine.captive(_nu(), {}, pose=shallow)
     assert later.part_wrench.tobytes() == alone.part_wrench.tobytes()
     assert later.strip_force_n.tobytes() == alone.strip_force_n.tobytes()
@@ -1466,7 +1475,7 @@ def test_a_march_step_with_a_block_that_cannot_be_inverted_goes_on(gpu, monkeypa
     out = engine.step(state, _nu(), {}, pose=_ride())
     assert isinstance(out, DeviceStepOutput)
     assert np.all(np.isfinite(out.part_wrench))
-    assert any(line.startswith(RESIDUAL_LINE.split("{")[0]) for line in out.health), out.health
+    assert SOLVE_RESIDUAL_KIND in _kinds(out), out.health_lines
     assert state.preconditioner is not None
     assert np.array_equal(state.preconditioner[np.ix_(own, own)], np.eye(len(own)))
     # A step at another pose misses the band and runs again: the repair makes the blocks from
@@ -1474,9 +1483,8 @@ def test_a_march_step_with_a_block_that_cannot_be_inverted_goes_on(gpu, monkeypa
     other = pose_of(_height(ABOVE_M + 0.01), ROLL, PITCH)
     again = engine.step(state, _nu(), {}, pose=other)
     assert isinstance(again, DeviceStepOutput)
-    assert PRECONDITIONER_LINE in again.health, again.health
-    assert not any(line.startswith(RESIDUAL_LINE.split("{")[0]) for line in again.health), (
-        again.health)
+    assert PRECONDITIONER_MADE_AGAIN_KIND in _kinds(again), again.health_lines
+    assert SOLVE_RESIDUAL_KIND not in _kinds(again), again.health_lines
     # A step with a fault (the fault flag of the packed output set after the device wait).
     sync = step.wp.synchronize_device
 

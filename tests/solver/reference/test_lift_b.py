@@ -23,6 +23,7 @@ from hydrosandbox.solver.drag_tables import StripDrag, strip_tables
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.lift_tables import (
     COUPLING_BAND,
+    LIFT_COUPLING_RESIDUAL_KIND,
     _trilinear,
     coupling_line,
     coupling_pass,
@@ -211,7 +212,7 @@ def test_march_reaches_the_band_at_two_passes():
         out = step(lay, settings, state, StepInput(_nu(math.radians(9.0)), {}))
         assert isinstance(out, StepOutput), out
         residuals.append(out.lift_residual)
-        assert not any(line.startswith("lift coupling") for line in out.health)
+        assert LIFT_COUPLING_RESIDUAL_KIND not in [line.kind for line in out.health_lines]
     print("\nC3 B march, K = 2: residuals " + ", ".join(f"{r:.2e}" for r in residuals[::5])
           + f"; largest {max(residuals):.2e}")
     assert max(residuals) <= COUPLING_BAND
@@ -299,11 +300,14 @@ def test_residual_line_above_band():
     for _ in range(10):
         out = step(lay, settings, state, StepInput(_nu(math.radians(14.0)), {}))
         assert isinstance(out, StepOutput), out
-        said = [text for text in out.health if text.startswith("lift coupling")]
+        said = [found for found in out.health_lines
+                if found.kind == LIFT_COUPLING_RESIDUAL_KIND]
         if out.lift_residual > COUPLING_BAND:
             above += 1
             line = f"lift coupling: residual {out.lift_residual:.4f} above 0.005 in cl"
-            assert said == [line] and coupling_line(out.lift_residual) == line
+            assert said == [coupling_line(out.lift_residual)]
+            assert coupling_line(out.lift_residual).text == line
+            assert said[0].number == out.lift_residual - COUPLING_BAND
         else:
             assert said == []
     assert above > 0
@@ -312,7 +316,7 @@ def test_residual_line_above_band():
     print(f"\nhard case, captive: residual {captive.lift_residual:.4f}")
     assert captive.lift_residual > COUPLING_BAND
     run = ReferenceEngine(lay, solve, settings, largest_span_m(lay)).captive(nu, {}, pose=None)
-    assert run.health == (coupling_line(captive.lift_residual),)
+    assert run.health == (coupling_line(captive.lift_residual).text,)
 
 
 def test_factors_setting_gives_no_residual_and_keeps_the_state():

@@ -38,13 +38,21 @@ import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES, SineGust
 from hydrosandbox.case.laws import law_values
 from hydrosandbox.handles import Signal
+from hydrosandbox.health import HealthLine
 from hydrosandbox.sim.engines import gust_velocity  # the gust of the reference run
 from hydrosandbox.sim.simulator import STRAIGHT_WAKE_SPANS, largest_span_m
 from hydrosandbox.solver.device import runtime
 from hydrosandbox.solver.device.compare import RESIDUAL_BAND, RUN_BAND
-from hydrosandbox.solver.device.step import DeviceEngine, DeviceMarchOutput
+from hydrosandbox.solver.device.step import (
+    JUNCTION_PATCH_SIGN_KIND,
+    SOLVE_RESIDUAL_KIND,
+    WAKE_BUFFER_FULL_KIND,
+    DeviceEngine,
+    DeviceMarchOutput,
+)
 from hydrosandbox.solver.reference.march import MarchInput, MarchOutput, march
 from hydrosandbox.solver.reference.step import FlowSettings
+from hydrosandbox.solver.surface import PRECONDITIONER_MADE_AGAIN_KIND
 
 from .cases import craft
 
@@ -227,15 +235,15 @@ def moment_magnitude(reference: MarchOutput) -> float:
     return float(np.max(np.linalg.norm(reference.part_wrench[..., 3:], axis=-1)))
 
 
-DEVICE_LINES = ("solve residual", "wake buffer full", "junction patch",
-                "preconditioner made again")
+DEVICE_KINDS = (SOLVE_RESIDUAL_KIND, WAKE_BUFFER_FULL_KIND, JUNCTION_PATCH_SIGN_KIND,
+                PRECONDITIONER_MADE_AGAIN_KIND)
+"""The kinds of the lines of decisions 5 to 7 and of `PRECONDITIONER_LINE` (Warp only, stage 5
+decisions item 4)."""
 
 
-def without_device_lines(health: Sequence[str]) -> tuple[str, ...]:
-    """`health` with no line of decisions 5 to 7 and no `PRECONDITIONER_LINE` (Warp only, stage 5
-    decisions item 4) (the texts after the step number)."""
-    return tuple(line for line in health
-                 if not line.split(": ", 1)[-1].startswith(DEVICE_LINES))
+def without_device_lines(lines: Sequence[HealthLine]) -> tuple[HealthLine, ...]:
+    """The health lines `lines` with no line of a kind of `DEVICE_KINDS`."""
+    return tuple(line for line in lines if line.kind not in DEVICE_KINDS)
 
 
 def run_errors(name: str, steps: int | None = None) -> tuple[float, float]:
@@ -267,4 +275,4 @@ def check_steps_and_health(name: str, steps: int | None = None) -> None:
     for array in (device.part_wrench, device.strip_force_n, device.residual):
         assert np.all(np.isfinite(array))
     assert device.residual.max() <= RESIDUAL_BAND
-    assert without_device_lines(device.health) == reference.health
+    assert without_device_lines(device.health_lines) == reference.health_lines

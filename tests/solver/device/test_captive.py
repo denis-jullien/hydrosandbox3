@@ -26,6 +26,7 @@ import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES
 from hydrosandbox.errors import InvalidGeometry
 from hydrosandbox.handles import Signal
+from hydrosandbox.health import texts
 from hydrosandbox.sim.simulator import (
     STRAIGHT_WAKE_SPANS,
     CaptiveSolve,
@@ -346,7 +347,7 @@ def test_a_captive_case_is_in_the_run_band_of_the_reference(gpu, name):
     assert band_error(device.fields.gamma, reference.gamma) <= KERNEL_BAND
     # No residual line and no patch-sign line (the packed sign flag is 0; ruling P18), one run
     # of the solve.
-    assert device.health == ()
+    assert device.health_lines == ()
     assert device.solve_runs == 1
 
 
@@ -361,7 +362,7 @@ def test_a_captive_case_far_from_a_straight_run_repeats_the_solve(gpu, name):
     assert moment <= RUN_BAND, moment
     assert device.residual <= RESIDUAL_BAND, device.residual
     assert band_error(device.fields.gamma, reference.gamma) <= KERNEL_BAND
-    assert device.health == ()
+    assert device.health_lines == ()
     assert 1 < device.solve_runs <= CAPTIVE_SOLVES
 
 
@@ -372,7 +373,7 @@ def test_a_flow_from_behind_gives_the_residual_line_after_the_last_run(gpu):
     out = engine_of("boat", craft("boat")[3]).captive(nu_of(REVERSE), {})
     assert out.solve_runs == CAPTIVE_SOLVES
     assert not out.residual <= RESIDUAL_BAND
-    assert out.health == (RESIDUAL_LINE.format(value=out.residual),)
+    assert texts(out.health_lines, steps=False) == (RESIDUAL_LINE.format(value=out.residual),)
 
 
 @pytest.mark.gpu
@@ -397,7 +398,7 @@ def test_a_patch_sign_flag_gives_the_patch_sign_line(gpu, monkeypatch):
     engine = DeviceEngine(lay, settings, plan.speed_range_ms[0], plan.reference_speed_ms, gpu,
                           straight_wake_m=straight_wake_m(lay), graph=False)
     out = engine.captive(nu_of(case), angles_of(case))
-    assert out.health == (PATCH_SIGN_LINE,)
+    assert texts(out.health_lines, steps=False) == (PATCH_SIGN_LINE,)
     assert np.array_equal(out.part_wrench, expected.part_wrench)
 
 
@@ -428,7 +429,7 @@ def same_captive(found: DeviceCaptive, expected: DeviceCaptive) -> None:
     assert np.array_equal(found.part_wrench, expected.part_wrench)
     assert np.array_equal(found.strip_force_n, expected.strip_force_n)
     assert found.residual == expected.residual
-    assert found.health == expected.health
+    assert found.health_lines == expected.health_lines
     for field in dataclasses.fields(found.fields):
         assert np.array_equal(getattr(found.fields, field.name),
                               getattr(expected.fields, field.name)), field.name
@@ -479,7 +480,7 @@ def test_a_captive_solve_does_not_change_a_march_in_progress(gpu, name):
     marched(engine, inputs[:12], state)
     before = engine.state_values(state)
     out = engine.captive(nu_of(case), angles_of(case))
-    assert out.health == ()
+    assert out.health_lines == ()
     assert (out.solve_runs > 1) == (name in FAR)
     after = engine.state_values(state)
     for key in before:
@@ -487,7 +488,7 @@ def test_a_captive_solve_does_not_change_a_march_in_progress(gpu, name):
     found = marched(engine, inputs[12:], state)
     for field in ("time_s", "part_wrench", "strip_force_n", "residual"):
         assert np.array_equal(getattr(found, field), getattr(expected, field)), field
-    assert found.health == expected.health
+    assert found.health_lines == expected.health_lines
     for field in dataclasses.fields(found.fields):
         assert np.array_equal(getattr(found.fields, field.name),
                               getattr(expected.fields, field.name)), field.name
@@ -503,7 +504,7 @@ def test_a_residual_that_is_not_a_number_gives_the_residual_line(gpu):
     engine = engine_for("boat pitch rate")
     out = engine.captive(np.array([6.0, 0.0, 0.0, 0.0, math.nan, 0.0]), {})
     assert math.isnan(out.residual)
-    assert out.health == (RESIDUAL_LINE.format(value=math.nan),)
+    assert texts(out.health_lines, steps=False) == (RESIDUAL_LINE.format(value=math.nan),)
 
 
 @pytest.mark.gpu

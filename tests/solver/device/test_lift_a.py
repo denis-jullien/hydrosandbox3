@@ -147,7 +147,7 @@ def test_twin_march_lift_factors(gpu):
     expected = march(lay, MarchInput(nu, tuple(angles), None), settings)
     found = lift_engine("boat").march(nu, angles)
     assert len(found.time_s) == len(expected.time_s) == MARCH_STEPS
-    assert found.health == expected.health
+    assert found.health_lines == expected.health_lines
     force, moment = wrench_errors(found.part_wrench, expected.part_wrench)
     print(f"\nboat march with part A: force {force:.2e}, moment {moment:.2e}")
     assert force <= RUN_BAND and moment <= RUN_BAND, (force, moment)

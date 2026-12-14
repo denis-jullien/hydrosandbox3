@@ -25,6 +25,7 @@ from numpy.typing import ArrayLike, NDArray
 from hydrosandbox.definition.craft import Craft
 from hydrosandbox.definition.section_table import SETTINGS, SectionTable
 from hydrosandbox.errors import InvalidDefinition
+from hydrosandbox.health import HealthLine, Kind
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.solver.drag_tables import (
     CONFIDENCE_NOTE,
@@ -572,10 +573,17 @@ COUPLING_BAND: Final = 0.005
 whose residual is above it gets the health line `coupling_line`."""
 
 
-def coupling_line(residual: float) -> str:
+LIFT_COUPLING_RESIDUAL_KIND = Kind("lift_coupling_residual")
+"""The kind of `coupling_line`."""
+
+
+def coupling_line(residual: float) -> HealthLine:
     """The health line of a step or a captive case whose part B residual is above
-    `COUPLING_BAND` (part B did not converge)."""
-    return f"lift coupling: residual {residual:.4f} above {COUPLING_BAND:g} in cl"
+    `COUPLING_BAND` (part B did not converge). Its number is the distance past the band,
+    `residual - COUPLING_BAND`, and infinity for a residual that is not a number."""
+    distance = math.inf if math.isnan(residual) else residual - COUPLING_BAND
+    return LIFT_COUPLING_RESIDUAL_KIND.line(
+        f"lift coupling: residual {residual:.4f} above {COUPLING_BAND:g} in cl", number=distance)
 
 
 def lattice_cl(

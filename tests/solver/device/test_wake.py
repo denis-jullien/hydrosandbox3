@@ -23,6 +23,7 @@ from hydrosandbox.solver.device.wake import (
 from hydrosandbox.solver.reference.kernels import straight_wake, straight_wake_core
 from hydrosandbox.solver.reference.march import MarchInput, march
 from hydrosandbox.solver.reference.step import (
+    NO_WAKE_KIND,
     FlowSettings,
     FlowState,
     StepInput,
@@ -205,7 +206,7 @@ def test_a_wake_shorter_than_one_row_sets_the_no_wake_flag(gpu):
     moved = lay.geometry(records[1].angles)
     phase = march_wake(lay, short, state, moved, records[1].nu)
     assert len(phase.rows) == 0
-    assert any(text.startswith("no wake") for text in phase.health)
+    assert NO_WAKE_KIND in [line.kind for line in phase.health_lines]
     found = []
     for record, run in march_on_device(gpu, "boat", 3, settings=short):
         wake = run.wake

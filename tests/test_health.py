@@ -158,6 +158,36 @@ def test_two_subjects_are_two_conditions():
     assert texts(lines) == ("steps 3 to 4: a", "steps 3 to 4: b")
 
 
+def test_lines_of_other_kinds_at_the_same_steps_do_not_break_a_group():
+    # Moved from the tests of the march grouping of `reference.march` (task 2 of the plan of
+    # design 19.46): the cut, plane and wave lines of a march step come between the lines of
+    # `NO_FORWARD_MOTION`; each kind and subject keeps one group for its steps.
+    from hydrosandbox.solver.reference.cut import FOIL_CUTS_SURFACE_KIND
+    from hydrosandbox.solver.reference.step import NO_FORWARD_MOTION, NO_FORWARD_MOTION_KIND
+    from hydrosandbox.solver.reference.waves import WAVE_DEPTH_FLOOR_KIND
+    from hydrosandbox.solver.surface import WAKE_ON_PLANE, WAKE_ON_PLANE_KIND
+
+    def foil(names):
+        return FOIL_CUTS_SURFACE_KIND.line(f"foil {names} cuts", subject=tuple(names.split()))
+
+    def plane(count):
+        return WAKE_ON_PLANE_KIND.line(WAKE_ON_PLANE.format(count=count), number=count)
+
+    stop = NO_FORWARD_MOTION_KIND.line(NO_FORWARD_MOTION)
+    floor = WAVE_DEPTH_FLOOR_KIND.line("floor 4", number=4)
+    lines = (*at_step([foil("elevator"), plane(3), stop], 2),
+             *at_step([foil("elevator"), plane(7), floor, stop], 3),
+             *at_step([foil("elevator front_foil"), stop], 4),
+             *at_step([foil("elevator"), plane(1)], 6))
+    assert texts(lines) == (
+        "3 steps from 2 to 6: foil elevator cuts",
+        "3 steps from 2 to 6, worst at step 3: " + WAKE_ON_PLANE.format(count=7),
+        f"steps 2 to 4: {NO_FORWARD_MOTION}",
+        "step 3: floor 4",
+        "step 4: foil elevator front_foil cuts",
+    )
+
+
 def test_build_notes_are_not_put_together():
     notes = build_notes([K.line("T"), K.line("T")])
     assert [g.count for g in grouped(notes)] == [1, 1]
