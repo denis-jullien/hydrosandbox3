@@ -25,11 +25,13 @@ The words (`GLOSSARY.md`, section "The health of a result"):
 The **number** of a line is the size of its condition, and larger is worse: a count, or the
 distance of a value past the limit that it broke. The number is not part of `==` (ruling H1).
 
-`grouped` gives one `Group` for each condition, with the worst line (the largest number, or the
-first line when no line has a number). `worst_lines` keeps only that line of each condition
-(ruling H17). `texts` gives the text of each group with the step words
-of the table "The text of a group" (design 19.46, D3). No function of this module reads a text
-to find a number or a step. This module imports the standard library only (layer 0).
+`condition` gives the condition of a line. `health_records` is the check of a result that holds
+lines: each item is a `HealthLine`. `grouped` gives one `Group` for each condition, with the
+worst line (the largest number, or the first line when no line has a number). `worst_lines`
+keeps only that line of each condition (ruling H17). `texts` gives the text of each group with
+the step words of the table "The text of a group" (design 19.46, D3). No function of this
+module reads a text to find a number or a step. This module imports the standard library only
+(layer 0).
 """
 
 import math
@@ -40,13 +42,16 @@ from typing import Literal, cast
 
 __all__ = [
     "START_STATE_WORDS",
+    "Condition",
     "Group",
     "HealthLine",
     "Kind",
     "Origin",
     "at_step",
     "build_notes",
+    "condition",
     "grouped",
+    "health_records",
     "of_start_state",
     "texts",
     "worst_lines",
@@ -200,6 +205,29 @@ def _typed[T](record: Mapping[str, object], key: str, kind: type[T]) -> T:
     return value
 
 
+type Condition = tuple[Kind, tuple[str, ...], Origin, bool]
+"""The condition of a line: its kind, its subject, its origin and its start-state flag."""
+
+
+def condition(line: HealthLine) -> Condition:
+    """The condition of `line` (`Condition`): two lines of one condition say the same thing
+    about the same subject. The text, the number and the step are not part of it. `grouped`
+    keys each line that is not a build note by its condition."""
+    return (line.kind, line.subject, line.origin, line.start_state)
+
+
+def health_records(lines: Iterable[HealthLine], owner: str) -> tuple[HealthLine, ...]:
+    """`lines` as a tuple. An item that is not a `HealthLine` raises `TypeError`; `owner` names
+    the result in the message (for example `"a Trim"`). The check of each result that holds
+    health lines (`Result`, `Outputs`, `Trim`, `Jacobian`, `LinearModel`, `Sensitivity`)."""
+    found = tuple(lines)
+    for line in found:
+        if not isinstance(line, HealthLine):
+            raise TypeError(f"each item of the health lines of {owner} is a HealthLine (make one "
+                            f"with `Kind(...).line(text)`), not {type(line).__name__} {line!r}")
+    return found
+
+
 @dataclass(frozen=True)
 class Group:
     """The lines of one condition: the worst line, the first and the last step, the number of
@@ -297,8 +325,7 @@ def _found(lines: Iterable[HealthLine]) -> tuple[_Found, ...]:
     """The groups of `grouped` with the distinct steps of each group."""
     conditions: dict[object, list[HealthLine]] = {}
     for index, line in enumerate(lines):
-        key = (index,) if line.origin == "build" else (
-            line.kind, line.subject, line.origin, line.start_state)
+        key = (index,) if line.origin == "build" else condition(line)
         conditions.setdefault(key, []).append(line)
     found: list[_Found] = []
     for members in conditions.values():

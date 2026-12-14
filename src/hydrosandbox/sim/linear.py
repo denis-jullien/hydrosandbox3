@@ -80,11 +80,11 @@ from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Handle, Signal
-from hydrosandbox.health import HealthLine, texts
+from hydrosandbox.health import HealthLine, health_records, texts
 from hydrosandbox.sim import body
 from hydrosandbox.sim.advance import make_state
 from hydrosandbox.sim.linearize import ATTITUDES, VELOCITIES, Jacobian
-from hydrosandbox.sim.trim import Trim, context_of, health_records, problem_of
+from hydrosandbox.sim.trim import Trim, context_of, problem_of
 
 STATES: Final = (*VELOCITIES, *ATTITUDES)
 """The states of a model with `free_surface` `"none"`, in order. With a free surface the model

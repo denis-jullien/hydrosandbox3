@@ -248,7 +248,8 @@ def test_measure_inertia_refuses_a_state_of_another_simulator_or_a_fault(
     with pytest.raises(hs.InvalidDefinition, match="simulator"):
         minipoc.sim.measure_inertia(state)
     flow_before = _wrench_of_a_step(boat, _flow(state), boat_solved.trim)
-    state._faulted = at_step([advance.FLOW_FAULT_KIND.line("a test fault")], 0)[0]  # pyright: ignore[reportPrivateUsage]
+    fault = at_step([advance.FLOW_FAULT_KIND.line("a test fault")], 0)[0]
+    state._faulted = fault  # pyright: ignore[reportPrivateUsage]
     assert state.faulted
     with pytest.raises(hs.InvalidDefinition, match="a test fault") as error:
         boat.sim.measure_inertia(state)

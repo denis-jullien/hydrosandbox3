@@ -140,7 +140,7 @@ from hydrosandbox.definition.parts import (
 from hydrosandbox.errors import InvalidDefinition, MissingKeys, TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
-from hydrosandbox.health import HealthLine, Kind, at_step, texts
+from hydrosandbox.health import HealthLine, Kind, at_step, health_records, texts
 from hydrosandbox.mesh.loft import LoftClip
 from hydrosandbox.sea import Sea, SeaFrame
 from hydrosandbox.sim import body, statics
@@ -817,11 +817,8 @@ class Outputs:
     _step: _StepLoads | None = field(repr=False)
 
     def __post_init__(self) -> None:
-        for line in self.health_lines:
-            if not isinstance(line, HealthLine):
-                raise TypeError(f"each item of the health lines of an Outputs is a HealthLine "
-                                f"(make one with `Kind(...).line(text)`), not "
-                                f"{type(line).__name__} {line!r}")
+        object.__setattr__(self, "health_lines",
+                           health_records(self.health_lines, "an Outputs"))
 
     @property
     def health(self) -> tuple[str, ...]:

@@ -84,7 +84,7 @@ Internal: `Stage1`, `stage_1` and `straight_jacobian` are not in `hydrosandbox._
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, cast
@@ -109,7 +109,7 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
-from hydrosandbox.health import HealthLine, Kind, texts, worst_lines
+from hydrosandbox.health import HealthLine, Kind, health_records, texts, worst_lines
 from hydrosandbox.sim.appendages import AppendageLoads, StrutLoads, appendage_loads, strut_loads
 from hydrosandbox.sim.propulsion import PropellerItem, propeller_loads
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
@@ -509,18 +509,6 @@ def private_fields_of(
 
 def _text(handles: Any) -> str:
     return ", ".join(str(handle) for handle in handles)
-
-
-def health_records(lines: Iterable[HealthLine], owner: str) -> tuple[HealthLine, ...]:
-    """`lines` as a tuple; an item that is not a `HealthLine` raises `TypeError` (the check of
-    `Result`). `owner` names the result in the message (`"a Trim"`). Internal: for `Trim`,
-    `Jacobian`, `LinearModel` and `Sensitivity`."""
-    found = tuple(lines)
-    for line in found:
-        if not isinstance(line, HealthLine):
-            raise TypeError(f"each item of the health lines of {owner} is a HealthLine (make one "
-                            f"with `Kind(...).line(text)`), not {type(line).__name__} {line!r}")
-    return found
 
 
 def _turned(entry: CommandEntry) -> tuple[Joint | Flap, ...]:

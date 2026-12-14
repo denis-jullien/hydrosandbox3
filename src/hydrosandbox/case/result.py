@@ -19,7 +19,7 @@ from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Foil, LiftingPart, Pod, Propeller, Strut
 from hydrosandbox.definition.shape import Element
 from hydrosandbox.errors import InvalidGeometry, MissingKeys, UnknownKeys, nearest
-from hydrosandbox.health import HealthLine, grouped, texts
+from hydrosandbox.health import HealthLine, grouped, health_records, texts
 from hydrosandbox.wrench import ORIGIN, Wrench
 
 if TYPE_CHECKING:
@@ -513,13 +513,7 @@ class Result:
         )
         object.__setattr__(self, "_part_loads", MappingProxyType(dict(self._part_loads)))
         object.__setattr__(self, "_pod_loads", MappingProxyType(dict(self._pod_loads)))
-        lines = tuple(self.health_lines)
-        for line in lines:
-            if not isinstance(line, HealthLine):
-                raise TypeError(f"each item of the health lines of a Result is a HealthLine "
-                                f"(make one with `Kind(...).line(text)`), not "
-                                f"{type(line).__name__} {line!r}")
-        object.__setattr__(self, "health_lines", lines)
+        object.__setattr__(self, "health_lines", health_records(self.health_lines, "a Result"))
         object.__setattr__(self, "made_by", MappingProxyType(dict(self.made_by)))
         if self._cg_m is not None:
             object.__setattr__(self, "_cg_m", _read_only(self._cg_m, np.float64))

@@ -74,7 +74,7 @@ from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Handle, Quantity, Signal
-from hydrosandbox.health import HealthLine, Kind, texts, worst_lines
+from hydrosandbox.health import HealthLine, Kind, health_records, texts, worst_lines
 from hydrosandbox.sim.statics import (
     G_MS2,
     buoyancy_wrench,
@@ -90,7 +90,6 @@ from hydrosandbox.sim.trim import (
     TrimProblem,
     context_of,
     flow_state_of,
-    health_records,
     problem_of,
     settle,
     with_terms,

@@ -4,6 +4,7 @@
 import ast
 import json
 import math
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -18,7 +19,9 @@ from hydrosandbox.health import (
     Kind,
     at_step,
     build_notes,
+    condition,
     grouped,
+    health_records,
     of_start_state,
     texts,
     worst_lines,
@@ -227,6 +230,31 @@ def test_worst_lines_keeps_the_worst_line_of_each_condition():
     assert texts(found) == texts(lines)
     assert worst_lines(found) == found
     assert worst_lines([]) == ()
+
+
+def test_the_condition_of_a_line_is_its_kind_subject_origin_and_start_state():
+    line = K.line("T", subject=("front_foil", "3, 4"), number=2.0)
+    assert condition(line) == (K, ("front_foil", "3, 4"), "run", False)
+    # The text, the number and the step are not part of the condition.
+    assert condition(K.line("other words", subject=("front_foil", "3, 4"), number=9.0)) == \
+        condition(line)
+    assert condition(at_step([line], 4)[0]) == (K, ("front_foil", "3, 4"), "step", False)
+    assert condition(of_start_state([line])[0])[3] is True
+    assert condition(build_notes([line])[0])[2] == "build"
+    # `grouped` keys the lines (not the build notes) by their condition.
+    lines = (line, K.line("T", subject=("front_foil", "5")), K.line("U", subject=line.subject))
+    assert [condition(group.line) for group in grouped(lines)] == [
+        condition(line), (K, ("front_foil", "5"), "run", False)]
+
+
+def test_health_records_gives_a_tuple_and_refuses_an_item_that_is_not_a_record():
+    line = K.line("T")
+    assert health_records(iter([line]), "a Trim") == (line,)
+    assert health_records([], "a Trim") == ()
+    words = ("each item of the health lines of a Trim is a HealthLine (make one with "
+             "`Kind(...).line(text)`), not str 'T'")
+    with pytest.raises(TypeError, match=re.escape(words)):
+        health_records([line, "T"], "a Trim")  # pyright: ignore[reportArgumentType]
 
 
 # The stored forms (design 19.46, D6).

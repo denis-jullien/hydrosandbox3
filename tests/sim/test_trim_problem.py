@@ -388,11 +388,13 @@ def test_a_captive_health_line_reaches_the_result(boat: Any) -> None:
 class _Steps:
     """An engine seam with no flow: each step gives the wrench `part_wrench` (parts, 6) and the
     lines of `lines_of(count)` (`count` from 0); `None` in place of the wrench at the step
-    `fault_at` (a fault). It counts its steps."""
+    `fault_at` (a fault). With `grow`, the wrench of a step is `part_wrench` times `count + 1`
+    (a march that does not settle). It counts its steps."""
 
     def __init__(self, part_wrench: np.ndarray, lines_of: Callable[[int], tuple[HealthLine, ...]],
-                 fault_at: int | None = None) -> None:
+                 fault_at: int | None = None, grow: bool = False) -> None:
         self._wrench, self._lines_of, self._fault_at = part_wrench, lines_of, fault_at
+        self._grow = grow
         self.steps = 0
 
     def new_state(self) -> None:
@@ -400,7 +402,8 @@ class _Steps:
 
     def step(self, state: Any, nu: Any, angles: Any, water: Any) -> EngineStep:
         count, self.steps = self.steps, self.steps + 1
-        wrench = None if count == self._fault_at else self._wrench
+        wrench = (None if count == self._fault_at
+                  else self._wrench * (count + 1) if self._grow else self._wrench)
         return EngineStep(wrench, None, self._lines_of(count), None)
 
 
@@ -477,8 +480,45 @@ def test_the_error_data_of_a_failed_trim_is_strict_json(boat: Any, stage: trim.S
     data = document["data"]
     assert isinstance(data, dict)
     assert data["health"] == [fault.text, infinite.text, no_number.text]
-    assert data["health_lines"] == [fault.document(), infinite.document(), no_number.document()]
-    assert [line["number"] for line in data["health_lines"]] == [None, "inf", None]
+    # The order of the records is not a contract (question 24, ruling H16): by kind.
+    documents = data["health_lines"]
+    assert isinstance(documents, list)
+    by_kind = {document["kind"]: document for document in documents}
+    assert len(by_kind) == len(documents) == 3
+    assert by_kind == {line.kind.name: line.document() for line in (fault, infinite, no_number)}
+    assert {name: document["number"] for name, document in by_kind.items()} == {
+        TEST_FAULT.name: None, "a_test_line": "inf", "a_test_other_line": None}
+
+
+def test_the_error_data_of_a_march_that_does_not_settle_holds_its_records(
+    boat: Any, stage: trim.Stage1
+) -> None:
+    # Change 14 of design 19.46 and ruling H17: the `TrimFailed` of a march that is not settled
+    # holds the texts in `data["health"]` and, in `data["health_lines"]`, the document of the
+    # worst line of each condition. The fake engine gives a wrench that grows at each step and
+    # a residual line with the number of the step.
+    from hydrosandbox.solver.device.step import RESIDUAL_LINE, SOLVE_RESIDUAL_KIND
+
+    sim, _ = boat
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
+    nu, angles, _ = problem.point(stage.values)
+
+    def residual(count: int) -> tuple[HealthLine, ...]:
+        return (SOLVE_RESIDUAL_KIND.line(RESIDUAL_LINE.format(value=float(count)),
+                                         number=float(count)),)
+
+    engine = _Steps(np.ones((1, 6)), residual, grow=True)
+    broken = TrimProblem(dataclasses.replace(context_of(problem), engine=engine), hs.STRAIGHT,
+                         None)
+    with pytest.raises(hs.TrimFailed, match="is not settled") as error:
+        settle(broken, None, nu, angles)
+    data = error.value.data
+    worst = float(engine.steps - 1)
+    assert data["steps"] == engine.steps
+    assert data["health"] == [RESIDUAL_LINE.format(value=worst)]
+    (record,) = [HealthLine.from_document(document)
+                 for document in data["health_lines"]]  # type: ignore[union-attr]
+    assert record.kind == SOLVE_RESIDUAL_KIND and record.number == worst
 
 
 def test_a_pin_in_degrees_is_refused_at_once(boat: Any) -> None:

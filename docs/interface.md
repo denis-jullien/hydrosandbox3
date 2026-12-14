@@ -491,6 +491,7 @@ and `hs.write_params`).
 ## `hydrosandbox.health`
 
 - `START_STATE_WORDS`: str, `'start state (the steady solve of step 1, plan ruling P7): '`
+- `Condition`: TypeAliasType, `Condition`
 - `class Group(line: HealthLine, first: int | None, last: int | None, count: int, uniform: bool)`
   - `def document(self) -> dict[str, object]`
 - `class HealthLine(kind: Kind, text: str, subject: tuple[str, ...] = (), number: float | None = None, origin: Origin = 'run', step: int | None = None, start_state: bool = False)`
@@ -501,7 +502,9 @@ and `hs.write_params`).
 - `Origin`: TypeAliasType, `Origin`
 - `def at_step(lines: Iterable[HealthLine], step: int) -> tuple[HealthLine, ...]`
 - `def build_notes(lines: Iterable[HealthLine]) -> tuple[HealthLine, ...]`
+- `def condition(line: HealthLine) -> Condition`
 - `def grouped(lines: Iterable[HealthLine]) -> tuple[Group, ...]`
+- `def health_records(lines: Iterable[HealthLine], owner: str) -> tuple[HealthLine, ...]`
 - `def of_start_state(lines: Iterable[HealthLine]) -> tuple[HealthLine, ...]`
 - `def texts(lines: Iterable[HealthLine], *, steps: bool = True) -> tuple[str, ...]`
 - `def worst_lines(lines: Iterable[HealthLine]) -> tuple[HealthLine, ...]`

@@ -30,7 +30,7 @@ from k0 import (
     small_solve,
     with_actuator,
 )
-from trim_craft import Solved, TrimSetup
+from trim_craft import Linear, Solved, TrimSetup
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import command_map_of
@@ -151,7 +151,7 @@ def test_a_linear_model_is_made_one_time_and_read_back_with_the_same_bits(
     assert store.counts[LINEAR_KIND] == 1 and store.counts[TRIM_KIND] == 2
 
 
-def test_the_entry_names_the_craft_and_the_trim_and_the_record_has_no_float(
+def test_the_entry_names_the_craft_and_the_trim_and_the_record_holds_states_inputs_lines(
     boat: TrimSetup, boat_solved: Solved, boat_model: hs.LinearModel, tmp_path: Path
 ) -> None:
     trim = boat_solved.trim
@@ -169,6 +169,17 @@ def test_the_entry_names_the_craft_and_the_trim_and_the_record_has_no_float(
     assert back is not None
     assert_same_model(back, boat_model)
     assert kept_linear(None, trim) is None             # ruling Y18: no store, no read
+
+
+@pytest.mark.parametrize("owner", ["trim", "jacobian", "linear model"])
+def test_a_trim_a_jacobian_and_a_linear_model_refuse_a_text_as_a_health_line(
+    owner: str, boat_solved: Solved, boat_linear: Linear, boat_model: hs.LinearModel
+) -> None:
+    # Design 19.46: the constructors take records (`health.health_records`); a text is a
+    # `TypeError` that says what to give.
+    made = {"trim": boat_solved.trim, "jacobian": boat_linear.jac, "linear model": boat_model}
+    with pytest.raises(TypeError, match=r"is a HealthLine \(make one with"):
+        dataclasses.replace(made[owner], health_lines=("a text",))
 
 
 def test_a_model_with_the_height_state_goes_through_the_disk_with_its_bits(
@@ -204,12 +215,15 @@ def test_a_kept_trim_and_a_kept_model_give_their_records_back(
 ) -> None:
     # Design 19.46, D6: a kept trim and a kept linear model store the document of each health
     # line, and the read makes the records again: the kind, the text, the subject (with a comma
-    # and a quote), the origin and the number (finite, infinite, none). An old kept record with
+    # and a quote), the origin and the number (finite, infinite, nan, none). A nan number is
+    # None in the document (ruling H15), so it reads back as None. `number` is not part of `==`
+    # (ruling H1): the numbers are compared by the text of their line. An old kept record with
     # texts and no records is a miss, not an error.
     trim = boat_solved.trim
     lines = (Kind("a_test_line").line("a finite number", subject=("a, b", 'a "quote"'),
                                       number=0.25),
              Kind("a_test_line").line("an infinite number", subject=("c",), number=math.inf),
+             Kind("a_test_line").line("a nan number", subject=("d",), number=math.nan),
              Kind("a_test_fault", fault=True).line("no number"))
     made = dataclasses.replace(trim, health_lines=lines)
     model = dataclasses.replace(boat_model, health_lines=lines)
@@ -219,7 +233,9 @@ def test_a_kept_trim_and_a_kept_model_give_their_records_back(
     model_back = linear_from(model_arrays, _through_json(model_record), trim)
     for found in (back, model_back):
         assert found.health_lines == lines
-        assert [line.number for line in found.health_lines] == [0.25, math.inf, None]
+        assert {line.text: line.number for line in found.health_lines} == {
+            "a finite number": 0.25, "an infinite number": math.inf, "a nan number": None,
+            "no number": None}
         assert found.health == made.health == model.health
     old = {**{k: v for k, v in record.items() if k != "health_lines"}, "health": list(made.health)}
     assert _read_back(lambda: trim_from(arrays, old, problem_of(trim), trim.case)) is None

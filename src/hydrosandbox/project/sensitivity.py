@@ -106,7 +106,7 @@ from __future__ import annotations
 import gc
 import math
 import os
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Final, cast
@@ -118,7 +118,7 @@ from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import HsError, UnknownKeys, nearest
 from hydrosandbox.flight import FlightQuantities
 from hydrosandbox.handles import Control, Handle, Quantity
-from hydrosandbox.health import HealthLine, Kind, Origin, grouped, texts
+from hydrosandbox.health import HealthLine, condition, grouped, health_records, texts
 from hydrosandbox.mesh.mesh import Mesh, mesh
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.project.load import Loaded, Parameter, load
@@ -131,7 +131,6 @@ from hydrosandbox.sim.trim import (
     Trim,
     TrimCase,
     TrimProblem,
-    health_records,
 )
 from hydrosandbox.store import Store
 
@@ -253,7 +252,8 @@ class Sensitivity:
         origin and the start-state flag; design 19.46, change 13), so a line of a side trim
         that differs from a line of the base trim only by its numbers is not shown again. A
         condition of the base trim that the side trim does not have shows as `without: <line>`.
-        `health` and `document()` hold each line as it is."""
+        `health` holds the text of each condition of each trim; `document()` holds these texts
+        and the groups of each trim (`health.grouped`)."""
         small, large = self.fractions
         out = [(f"derivatives of the trim by central differences, steps {small:g} and "
                 f"{large:g} of the range of each parameter")]
@@ -282,21 +282,22 @@ class Sensitivity:
 
     def _health_lines(self) -> list[str]:
         """The health block of `table()` (its docstring)."""
-        base = _conditions(self.health_lines.get(BASE, ()))
+        base = self.health_lines.get(BASE, ())
         out: list[str] = []
         if base:
             out.append("health lines of the base trim:")
-            out += [f"  {text}" for _, text in base]
-        base_keys = {key for key, _ in base}
+            out += [f"  {text}" for text in texts(base)]
+        base_keys = {condition(line) for line in base}
         sides: list[str] = []
         for name in self.parameters:
             for index, fraction in enumerate(self.fractions):
                 for sign in (+1, -1):
                     label = side_label(name, fraction, sign)
-                    lines = _conditions(self.health_lines.get(label, ()))
-                    keys = {key for key, _ in lines}
-                    new = [text for key, text in lines if key not in base_keys]
-                    new += [f"without: {text}" for key, text in base if key not in keys]
+                    lines = self.health_lines.get(label, ())
+                    keys = {condition(line) for line in lines}
+                    new = list(texts(line for line in lines if condition(line) not in base_keys))
+                    new += [f"without: {text}" for text in
+                            texts(line for line in base if condition(line) not in keys)]
                     if not new:
                         continue
                     at = ""
@@ -349,20 +350,6 @@ def side_label(parameter: str, fraction: float, sign: int) -> str:
     (`sign` +1) of the fraction 0.01 of `mass_kg`, `"mass_kg -0.01"` for the minus side. The
     fraction is written with all its digits (`repr`), so two fractions give two labels."""
     return f"{parameter} {'+' if sign > 0 else '-'}{fraction!r}"
-
-
-type _Condition = tuple[Kind, tuple[str, ...], Origin, bool]
-"""The condition of a health line: its kind, its subject, its origin and its start-state flag
-(design 19.46, "A condition")."""
-
-
-def _conditions(lines: Iterable[HealthLine]) -> list[tuple[_Condition, str]]:
-    """The condition and the text of each group of `lines` (`health.grouped` and `health.texts`,
-    in their order). The key of a build note is its condition too, so a build note of a side
-    trim that the base trim has is not new."""
-    found = tuple(lines)
-    return [((group.line.kind, group.line.subject, group.line.origin, group.line.start_state),
-             text) for group, text in zip(grouped(found), texts(found), strict=True)]
 
 
 def _ratio(output: str, parameter: str) -> str:

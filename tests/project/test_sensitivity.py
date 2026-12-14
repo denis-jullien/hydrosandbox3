@@ -563,7 +563,8 @@ def test_a_base_line_that_a_side_trim_lost_is_shown_as_without():
     base = (COMMAND.line("rake_cmd is 0.25 rad, near its travel 0.26 rad", subject=("rake_cmd",)),
             VISCOUS.line("viscous: Re 1.2e+06"))
     result = _record({"base": base, "mass_kg +0.01": base, "mass_kg -0.01": base,
-                      "mass_kg +0.02": base, "mass_kg -0.02": (VISCOUS.line("viscous: Re 1.3e+06"),)})
+                      "mass_kg +0.02": base,
+                      "mass_kg -0.02": (VISCOUS.line("viscous: Re 1.3e+06"),)})
     assert _health_block(result)[-2:] == [
         "  mass_kg -0.02 (mass_kg=69.6):",
         "    without: rake_cmd is 0.25 rad, near its travel 0.26 rad"]
