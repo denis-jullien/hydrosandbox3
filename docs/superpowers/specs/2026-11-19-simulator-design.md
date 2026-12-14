@@ -9436,8 +9436,9 @@ differ.
 - `studio/web`, the Zed extension and `hs lsp` were searched for the word only, not read.
 
 **Built (2026-12-14).** Branch `health-line`, 25 commits on 38c077b (tasks 0 to 9 of the plan,
-their fix rounds, and the fix wave of the whole-branch review: 4faf3c2, 5ce3561). Status: NOT
-merged; the merge waits for the word of Denis. Records:
+their fix rounds, and the fix wave of the whole-branch review: 4faf3c2, 5ce3561). Status: MERGED
+to `main` on 2026-12-14 on the word of Denis ("yes"), fast-forward to aa83510, not pushed; the
+worktree and the branch are deleted. Records:
 `~/claude-scratch/2026-12-14/health-line-sdd/` (ledger `progress.md`, briefs, reports, reviews,
 `final-review.md`, `gate/`, the tier logs).
 
@@ -9588,4 +9589,4 @@ are in the plan. The others:
     largest count). F1 of the sea record stores `health` beside `health_lines`.
 
 **State.** Built and reviewed (ten tasks, one whole-branch review with no critical point, one
-fix wave). The merge waits for the word of Denis, with the open points 1 to 5.
+fix wave), merged. The open points 1 to 5 wait for Denis.
