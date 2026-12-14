@@ -407,6 +407,8 @@ and `hs.write_params`).
   - `def document(self) -> dict[str, object]`
 - `Vec3`: GenericAlias, `tuple[float, float, float]`
 - `class Vn300(name: str, position_m: Vec3, x_axis: Vec3 = (1.0, 0.0, 0.0), z_axis: Vec3 = (0.0, 0.0, 1.0), on: Joint | Mount | None = None, declared_at: str = <factory>)`
+- `class Vn300Model(name: str, part: str, rate_hz: float = 400.0, delay_s: float = 0.0, filter_window: int = 1, gyro_density_dps_rthz: float = 0.0035, gyro_bandwidth_hz: float = 256.0, accel_density_mg_rthz: float = 0.14, accel_bandwidth_hz: float = 260.0, gyro_bias_stability_dph: float = 10.0, accel_bias_stability_mg: float = 0.04, pitch_roll_accuracy_deg: float = 0.1, heading_accuracy_deg: float = 0.3, velocity_accuracy_ms: float = 0.05, raw_imu: bool = False, attitude_tau_s: float = 10.0, velocity_tau_s: float = 10.0)`
+  - `def make_state(self, craft: Craft, seed: int) -> Vn300State`
 - `class WindSea(significant_height_m: float, peak_period_s: float | None = None, *, from_deg: float, mean_period_s: float | None = None, zero_crossing_period_s: float | None = None, peak_factor: float | None = None, s_max: float | None = 10.0, frequencies: int | None = None, directions: int = 9, declared_at: str = <factory>)`
   - `property toward_rad: float`
   - `def resolved(self) -> Resolved`

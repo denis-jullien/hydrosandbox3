@@ -94,6 +94,7 @@ from hydrosandbox.project.sensitivity import Sensitivity, sensitivity
 from hydrosandbox.project.status import Status, StatusLine, status
 from hydrosandbox.sea import Sea, Swell, WindSea
 from hydrosandbox.sensors.suite import SensorSuite
+from hydrosandbox.sensors.vn300 import Vn300Model
 from hydrosandbox.sim.actuators import Command
 from hydrosandbox.sim.advance import FlapLoad, JointLoad, Outputs, State, WrenchMatrix
 from hydrosandbox.sim.linear import LinearModel
@@ -212,6 +213,7 @@ __all__ = [
     "UnknownKeys",
     "Vec3",
     "Vn300",
+    "Vn300Model",
     "WindSea",
     "Wrench",
     "WrenchMatrix",
