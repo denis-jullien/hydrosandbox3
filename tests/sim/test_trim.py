@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from flight_craft import with_parts
 from trim_craft import (
     SPEED_MS,
     Counting,
@@ -20,6 +21,7 @@ from trim_craft import (
     TrimSetup,
     boat_craft,
     minipoc_craft,
+    propelled_boat,
     values,
 )
 from trim_craft import solve as _solve
@@ -232,6 +234,20 @@ def test_the_health_lines(boat: TrimSetup) -> None:
     line = [x for x in result.health if "outside its limits" in x]
     assert len(line) == 1 and f"{rake:g}" in line[0] and "(-0.005, 0.005)" in line[0]
     assert abs(rake) > 0.005  # the command is not clipped
+
+
+def test_a_trim_with_a_propeller_speed_outside_its_limits_gives_its_line() -> None:
+    """The propelled boat (an open-water record, no tables) with the travel of its propeller
+    speed 0 to 40 rev/s: the trim solves the shaft speed (44.6 rev/s, measured) and gives the
+    line with the value and the limits; it does not clip the speed."""
+    boat = propelled_boat()
+    prop = dataclasses.replace(boat.part("prop", hs.Propeller), limits_revps=(0.0, 40.0))
+    craft = boat_craft(with_parts(boat, prop=prop))
+    result = craft.sim.trim_problem(motion=hs.STRAIGHT).solve(craft.pins)
+    speed = result.speeds[prop.speed]
+    line = [x for x in result.health if "rev/s, outside its limits" in x]
+    assert len(line) == 1 and f"{speed:g} rev/s" in line[0] and "(0, 40) rev/s" in line[0]
+    assert speed > 40.0  # the speed is not clipped
 
 
 def test_a_free_surge_with_the_rake_free(boat: TrimSetup, boat_solved: Solved) -> None:

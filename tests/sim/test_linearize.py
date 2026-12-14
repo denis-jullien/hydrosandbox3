@@ -16,7 +16,16 @@ from typing import Literal, cast
 
 import numpy as np
 import pytest
-from trim_craft import TABLES, Fault, Linear, Solved, TrimSetup, boat_craft, coarse_boat_solve
+from trim_craft import (
+    TABLES,
+    Fault,
+    Linear,
+    Solved,
+    TrimSetup,
+    boat_craft,
+    boat_solve,
+    coarse_boat_solve,
+)
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
@@ -106,6 +115,21 @@ def test_each_spread_is_small(
         largest = np.max(np.abs(jac.matrix[i]))
         assert np.all(np.abs(jac.spread[i]) <= FLAG * largest), f"row {jac.rows[i]}"
     assert jac.health == ()
+
+
+def test_a_spread_above_the_flag_gives_its_line() -> None:
+    """The boat with the tripped tables and its two flap commands pinned at 6.8345 deg, 0.15 deg
+    above the node 6.6845 deg of the flap axis of its NACA 4412 table. The step `h` of a flap
+    column is 0.1 deg: at `h` the two ends stay above the node, at `2 h` one end is below it.
+    Measured: the spread of `force_x` over each flap command is about 1.0, above 0.1 % of the
+    largest entry of the row (0.67)."""
+    craft = boat_craft(settings=boat_solve("tripped"))
+    flap = math.radians(6.68450761 + 0.15)
+    pins = {**craft.pins, craft.craft.thing("flap_port", hs.Flap).command: flap,
+            craft.craft.thing("flap_stbd", hs.Flap).command: flap}
+    trim = craft.sim.trim_problem(motion=hs.STRAIGHT).solve(pins)
+    jac = craft.sim.linearize(trim)
+    assert [line for line in jac.health if line.startswith("the spread of ")]
 
 
 def test_a_lateral_column_agrees_with_a_long_march(

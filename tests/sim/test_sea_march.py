@@ -204,6 +204,19 @@ def test_the_limit_lines_of_the_sea_are_in_the_health_one_time():
     assert not [line for line in health if ABOVE_WORD in line]
 
 
+def test_a_sea_that_is_not_deep_gives_its_line_in_a_march():
+    # The sea `SEA` in water 1 m deep: the peak period 2.5 s gives a length of about 9.8 m
+    # (estimate), so 1 m is less than half the length (dnv2010 3.2.2.6). Two steps: a count of
+    # steps is not a value of the line.
+    shallow = hs.Sea.of(hs.WindSea(0.2, 2.5, from_deg=0.0, frequencies=4, directions=4), seed=2,
+                        depth_m=1.0)
+    health = _sim("reference").prescribed(_case(steps=2, sea=shallow)).health
+    lines = [line for line in health
+             if line.startswith("sea: ")
+             and "is in components that are not in deep water" in line]
+    assert len(lines) == 1
+
+
 ABOVE_WORD = "fit points are above the local sea height"
 """A word of the line `POINT_ABOVE_SEA`."""
 
