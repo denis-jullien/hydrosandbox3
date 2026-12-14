@@ -9087,7 +9087,9 @@ def texts(lines, *, steps: bool = True) -> tuple[str, ...]       # the text of e
   section line, the part and the section of a table note, the command of an actuator line, the
   value that is not a number of a fault. For rows A27 and A28 the subject holds the part AND
   the section, and for A28 the side also: two parts can share one section and one part can
-  have 16 (run 2026-12-14).
+  have 16 (run 2026-12-14). With the side in the subject, and with build notes that are not
+  put together, no frozen count moves; with the side left out, one would (`reference_boat`
+  `sim/result/prescribed/lines`, 8 to 7).
 - *A condition* is `(kind, subject, origin, start_state)`. Two kinds are equal when their
   fields are equal, so a record read from a file gives an equal kind with no table of kinds.
   A test proves that no two kinds of `src` have one name.
@@ -9188,9 +9190,9 @@ A kind marked F is a fault.
 | `rotation_with_straight_wake` | A37 | r | - | - | run, both |
 | `pose_no_effect` | A38 | r | - | - | run, reference |
 | `flow_from_trailing_edge` | A39 | s+r | parts | - | run, both |
-| `section_stall` | A40 to A42 | s+r | part, strips | d | run, both |
-| `section_reynolds` | A43, A44 | s+r | part, strips | d | run, reference |
-| `section_flap` | A45, A46 | s+r | part, strips | d | run, both |
+| `section_stall` | A40 to A42 | s+r | part, strips | d | run (A40 reference, A42 Warp); A41 direct |
+| `section_reynolds` | A43, A44 | s+r | part, strips | d | run, reference (A44); A43 direct |
+| `section_flap` | A45, A46 | s+r | part, strips | d | run, both (A46); A45 direct |
 | `hinge_lift_outside` | A47 | s | part, flap, strips | - | direct |
 | `hinge_borrowed_cell` | A48 | s | part, flap, strips | - | run+p, Warp |
 | `hinge_flap_outside` | A49 | s | part, flap, strips | - | direct |
@@ -9336,9 +9338,9 @@ differ.
    - a line of a march: the runs of the base text (first step, last step, count) are made
      again from the head records and are equal;
    - *not proven by comparison*, each checked by a test of its words only: the rows that fire
-     only by a direct call of the function that makes the text (12 rows: A14, A15, A29, A32 to
-     A35, A47, A49, A50, A52, A53), A10 and A12 on the Warp engine (no device run found), and
-     the kinds with no case (`sea_not_deep` in `health`, a speed
+     only by a direct call of the function that makes the text (15 rows: A14, A15, A29, A32 to
+     A35, A41, A43, A45, A47, A49, A50, A52, A53), A10 and A12 on the Warp engine (no device run
+     found), and the kinds with no case (`sea_not_deep` in `health`, a speed
      of `trim_outside_limits`, `jacobian_spread`). The plan adds a test that fires each of the
      three with no case, or names the reason that it cannot.
 3. *The time.* A/B in one session, base against head, as for candidate 1: a calm flight step is
@@ -9421,7 +9423,7 @@ differ.
   steps with a condition at each step holds 4001 records for it. The memory and the time of
   that are not measured; gate item 3 measures a flight step, and F1 run again gives the time
   of a long march.
-- The comparison of gate item 2 proves the kinds that fire through a run; 12 rows, 2 more
+- The comparison of gate item 2 proves the kinds that fire through a run; 15 rows, 2 more
   on the Warp engine and 3 kinds with no case are proven by a test of their words only.
 - Four validation scripts keep text records; their edited paths may be "compiled and read, not
   run".
