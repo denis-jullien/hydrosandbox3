@@ -12,10 +12,14 @@ record. `scripts/validate_sea.py` makes the file and the page `docs/validation/s
 
 import json
 import math
+from types import SimpleNamespace
 
 import pytest
 
+from hydrosandbox.health import HealthLine, Kind, at_step, build_notes, grouped
+from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND
 from hydrosandbox.solver import wave_table
+from hydrosandbox.solver.surface import PRECONDITIONER_MADE_AGAIN_KIND, WAKE_ON_PLANE_KIND
 from scripts.validate_sea import (
     DATA_FILE,
     P2_BAND,
@@ -25,6 +29,10 @@ from scripts.validate_sea import (
     PAGE,
     PARTS,
     RECORD,
+    _above_sea,
+    _new_lines,
+    _preconditioner,
+    _wake_on_plane,
     page,
 )
 
@@ -145,3 +153,38 @@ def test_f1_the_minipoc_marches_in_a_sea_at_four_headings():
         assert run["steps"] == 4001 and run["fault"] is False
         assert len(run["mean"]) == len(run["rms"]) == 6
         assert run["ran_again"]["steps"] >= 0 and run["wake_on_plane"]["steps"] >= 0
+
+
+def _at(kind: Kind, step: int, number: float | None = None) -> HealthLine:
+    """One step line of `kind` at `step` (the values of a test, not of a run)."""
+    (line,) = at_step((kind.line("a line of the test", number=number),), step)
+    return line
+
+
+def test_the_wake_on_plane_count_is_one_group_with_its_steps_and_largest():
+    lines = (_at(WAKE_ON_PLANE_KIND, 2, 4.0), _at(WAKE_ON_PLANE_KIND, 3, 9.0),
+             _at(WAKE_ON_PLANE_KIND, 7, 1.0))
+    assert _wake_on_plane(grouped(lines)) == {"lines": 1, "steps": 3, "largest": 9}
+    assert _wake_on_plane(()) == {"lines": 0, "steps": 0, "largest": 0}
+
+
+def test_the_preconditioner_count_is_the_groups_and_their_steps():
+    lines = (_at(PRECONDITIONER_MADE_AGAIN_KIND, 3), _at(PRECONDITIONER_MADE_AGAIN_KIND, 4),
+             _at(WAKE_ON_PLANE_KIND, 2, 1.0))
+    assert _preconditioner(grouped(lines)) == (1, 2)
+    assert _preconditioner(()) == (0, 0)
+
+
+def test_the_above_sea_count_is_the_steps_and_the_largest_count():
+    lines = (_at(POINTS_ABOVE_SEA_KIND, 2, 2.0), _at(POINTS_ABOVE_SEA_KIND, 3, 3.0),
+             _at(POINTS_ABOVE_SEA_KIND, 7, 1.0))
+    assert _above_sea(grouped(lines)) == {"steps": 3, "largest": 3}
+    assert _above_sea(()) == {"steps": 0, "largest": 0}
+
+
+def test_new_lines_takes_the_build_notes_off_by_origin():
+    (note,) = build_notes((Kind("a_note").line("a note of the test"),))
+    run_line = Kind("a_run").line("a run line of the test")
+    result = SimpleNamespace(health_lines=(note, run_line))
+    assert _new_lines(result) == (run_line,)
+

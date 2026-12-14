@@ -55,11 +55,10 @@ prescribed march at the velocities, the angles and the pose of the trim) for 20 
 last step). S2 is the columns `ran_again` (the steps that ran again with a new preconditioner) and
 `wake_on_plane` (the free wake nodes put on the plane) of each march: reported, no band.
 
-The script reads two private attributes of `hs.Simulator`: `sim._engine._settings` (the seam
-of P3, `_set_sea_moves_wake`) and `sim._build_notes` (the build notes, whose texts `_new_lines`
-takes out of the health of a run). The check of the seam (`_check_seam`) fails for a change of
-`_engine._settings`. A rename of `_build_notes` stops the script in `_new_lines` with an
-`AttributeError`. A change of its meaning (other lines kept there) is not seen by a check.
+The script reads one private attribute of `hs.Simulator`: `sim._engine._settings` (the seam of
+P3, `_set_sea_moves_wake`). The build notes come off a result by their origin (`"build"`), not
+from a private attribute: `_new_lines` keeps the lines whose origin is not `"build"`. The check
+of the seam (`_check_seam`) fails for a change of `_engine._settings`.
 """
 
 from __future__ import annotations
@@ -71,7 +70,6 @@ import functools
 import importlib.metadata
 import json
 import math
-import re
 import sys
 import textwrap
 import time
@@ -87,11 +85,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import hydrosandbox as hs
-from hydrosandbox.health import texts
+from hydrosandbox.health import Group, HealthLine, Kind, grouped, texts
 from hydrosandbox.sea.spectrum import G_MS2
-from hydrosandbox.sim.sea_report import POINT_ABOVE_SEA
+from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND
 from hydrosandbox.solver import wave_table
-from hydrosandbox.solver.surface import PRECONDITIONER_LINE, WAKE_ON_PLANE
+from hydrosandbox.solver.surface import PRECONDITIONER_MADE_AGAIN_KIND, WAKE_ON_PLANE_KIND
 from hydrosandbox.validation.measure import harmonic
 from hydrosandbox.validation.wings import rectangular
 from scripts.validate_free_surface import (
@@ -160,20 +158,9 @@ start state of the march, the flow state of a new march and the first wake)."""
 KEPT = Path.home() / "claude-scratch" / "2026-12-07" / "step-time" / "kept"
 """The default store folder of the kept drag tables of the MiniPOC for F1 (`--kept`): the store of
 `scripts/measure_step.py` and `scripts/measure_sea_step.py`."""
-RESIDUAL_TEXT = "solve residual"
-"""The text of the line of a step outside the solve band (`solver.device.step.RESIDUAL_LINE`, not
-imported: that module imports Warp, and the record test imports this script)."""
 
 PAGE_WIDTH = 100
 """The longest line of text of the page; a table row and a quoted health line are longer."""
-
-_STEP_RANGE = re.compile(r"^steps? (\d+)(?: to (\d+))?:")
-_WAKE_HEAD, _, _WAKE_TAIL = WAKE_ON_PLANE.partition("{count}")
-_WAKE_LINE = re.compile(r"^steps? (\d+)(?: to (\d+))?: " + re.escape(_WAKE_HEAD)
-                        + r"(?:up to )?(\d+)" + re.escape(_WAKE_TAIL) + "$")
-_ABOVE_LINE = re.compile("^" + r"(\d+)".join(re.escape(part) for part in
-                                               re.split(r"\{\w+\}", POINT_ABOVE_SEA)) + "$")
-"""The line `POINT_ABOVE_SEA`: the groups are `first`, `last`, `runs` and `count`."""
 
 
 # Common
@@ -222,28 +209,21 @@ def _build(froude: float, sea_surface: str, free_surface: str, engine: str,
     return hs.build(craft, hs.mesh(craft, solve), solve)
 
 
-def _new_lines(sim: Any, result: Any) -> list[str]:
-    """The health lines of `result` that are not build notes of `sim` (it reads the private
-    attribute `sim._build_notes`)."""
-    notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
-    return [line for line in result.health if line not in notes]
+def _new_lines(result: Any) -> tuple[HealthLine, ...]:
+    """The health lines of `result` that are not build notes (the origin is not `"build"`)."""
+    return tuple(line for line in result.health_lines if line.origin != "build")
 
 
-def _preconditioner(lines: Sequence[str]) -> tuple[int, int]:
-    """The count of `PRECONDITIONER_LINE` lines and of the steps that they cover (a line is
-    "step n: ..." or "steps a to b: ..." for a run of steps)."""
-    count = steps = 0
-    for line in lines:
-        if PRECONDITIONER_LINE not in line:
-            continue
-        count += 1
-        found = _STEP_RANGE.match(line)
-        if found is None:
-            raise ValueError(f"a preconditioner line with no step: {line!r}")
-        first = int(found.group(1))
-        last = int(found.group(2) or first)
-        steps += last - first + 1
-    return count, steps
+def _of_kind(groups: Sequence[Group], kind: Kind) -> list[Group]:
+    """The groups of `kind` (one for each condition of that kind)."""
+    return [group for group in groups if group.line.kind == kind]
+
+
+def _preconditioner(groups: Sequence[Group]) -> tuple[int, int]:
+    """The count of the groups of `PRECONDITIONER_LINE` and of the steps that they cover (the
+    count of each group)."""
+    found = _of_kind(groups, PRECONDITIONER_MADE_AGAIN_KIND)
+    return len(found), sum(group.count for group in found)
 
 
 def _phase_deg(force: complex, height: complex) -> float:
@@ -315,8 +295,8 @@ def _p2_point(sim: Any, froude: float, k_e: float) -> dict[str, Any]:
     result, wall = _march(sim, speed, sea, 0.0, depth_m, PERIODS / frequency)
     fit = _amplitudes(result, frequency, amplitude_m)
     scale = 0.5 * DENSITY_KGM3 * speed**2 * AREA_M2 * (2.0 * amplitude_m / CHORD_M)
-    lines = _new_lines(sim, result)
-    count, steps = _preconditioner(lines)
+    lines = _new_lines(result)
+    count, steps = _preconditioner(grouped(lines))
     return {"lift": abs(fit["lift"]) / scale, "drag": abs(fit["drag"]) / scale,
             "drag_2": abs(fit["drag_2"]) / scale,
             "phase_deg": _phase_deg(fit["lift"], fit["height"]),
@@ -324,7 +304,7 @@ def _p2_point(sim: Any, froude: float, k_e: float) -> dict[str, Any]:
             "steps": len(result.time_s), "wall_s": wall,
             "plane_miss_m": float(np.max(result.sea.plane_miss_m)),
             "preconditioner_lines": count, "preconditioner_steps": steps,
-            "health": lines}
+            "health": list(texts(lines))}
 
 
 def p2_walree(store: Path, probe: tuple[float, int] | None = None) -> dict[str, Any]:
@@ -443,7 +423,7 @@ def p3_wake(store: Path) -> dict[str, Any]:
         result, wall = _march(sim, speed, sea, P3_HEADING_DEG, P3_DEPTH_C * CHORD_M,
                               PERIODS / frequency)
         fit = _amplitudes(result, frequency, amplitude_m)
-        lines = _new_lines(sim, result)
+        lines = list(texts(_new_lines(result)))
         runs[label] = {"lift_n": abs(fit["lift"]), "drag_n": abs(fit["drag"]),
                        "drag_2_n": abs(fit["drag_2"]),
                        "lift_phase_deg": _phase_deg(fit["lift"], fit["height"]),
@@ -467,44 +447,37 @@ def p3_wake(store: Path) -> dict[str, Any]:
 # F1 and S2
 
 
-def _wake_on_plane(lines: Sequence[str]) -> dict[str, int]:
-    """The `WAKE_ON_PLANE` lines of a march: their count, the steps that they cover and the
-    largest count of nodes of one step. A line with the text of the rule that does not have the
-    form of `reference.march.health_lines` is a fault of the script (`ValueError`)."""
-    count = steps = largest = 0
-    for line in lines:
-        if _WAKE_TAIL not in line:
-            continue
-        found = _WAKE_LINE.match(line)
-        if found is None:
-            raise ValueError(f"a wake-on-plane line with no step or count: {line!r}")
-        first = int(found.group(1))
-        count += 1
-        steps += int(found.group(2) or first) - first + 1
-        largest = max(largest, int(found.group(3)))
-    return {"lines": count, "steps": steps, "largest": largest}
+def _wake_on_plane(groups: Sequence[Group]) -> dict[str, int]:
+    """The groups of `WAKE_ON_PLANE`: their count, the steps that they cover and the largest
+    count of free wake nodes of one step (the number of the worst line)."""
+    found = _of_kind(groups, WAKE_ON_PLANE_KIND)
+    return {"lines": len(found), "steps": sum(group.count for group in found),
+            "largest": max((int(group.line.number) for group in found
+                            if group.line.number is not None), default=0)}
 
 
-# frontier: task 7 (the march text of the points above the sea moved, design 19.46 change 3: no
-# line matches `_ABOVE_LINE` now, so this gives 0 and 0 until task 7 reads the groups).
-def _above_sea(lines: Sequence[str]) -> dict[str, int]:
-    """The line `POINT_ABOVE_SEA` of a march (one line at most): the count of runs of steps and
-    the largest count of fit points of one step (0 and 0 with no line)."""
-    matched = [found for found in map(_ABOVE_LINE.match, lines) if found is not None]
-    if len(matched) > 1:
-        raise ValueError(f"a march with {len(matched)} lines POINT_ABOVE_SEA, not one")
-    if not matched:
-        return {"runs": 0, "largest": 0}
-    return {"runs": int(matched[0].group(3)), "largest": int(matched[0].group(4))}
+def _above_sea(groups: Sequence[Group]) -> dict[str, int]:
+    """The group of `POINT_ABOVE_SEA_STEP` of a march (one condition): the steps that it covers
+    and the largest count of fit points of one step (the number of the worst line); 0 and 0 with
+    no line."""
+    found = _of_kind(groups, POINTS_ABOVE_SEA_KIND)
+    if len(found) > 1:
+        raise ValueError(f"a march with {len(found)} groups of points above the sea, not one")
+    if not found:
+        return {"steps": 0, "largest": 0}
+    group = found[0]
+    return {"steps": group.count, "largest": int(group.line.number or 0)}
 
 
-def _f1_run(sim: Any, result: Any, heading_deg: float, steps: int, wall: float
-            ) -> dict[str, Any]:
-    """The record of one march of F1 at `heading_deg` that has to make `steps` steps. The mean
-    and the rms are for `time_s >= F1_FROM_S`; the rms is that of the value minus its mean."""
+def _f1_run(result: Any, heading_deg: float, steps: int, wall: float) -> dict[str, Any]:
+    """The record of one march of F1 at `heading_deg` that has to make `steps` steps. The health
+    is the document of each group of the lines that are not build notes. The mean and the rms are
+    for `time_s >= F1_FROM_S`; the rms is that of the value minus its mean."""
+    from hydrosandbox.solver.device.step import SOLVE_RESIDUAL_KIND  # imports Warp
+
     time_s = np.zeros(0) if result.time_s is None else np.asarray(result.time_s)
-    lines = _new_lines(sim, result)
-    count, again = _preconditioner(lines)
+    groups = grouped(_new_lines(result))
+    count, again = _preconditioner(groups)
     window = time_s >= F1_FROM_S
     mean = rms = None
     if window.any():
@@ -514,9 +487,10 @@ def _f1_run(sim: Any, result: Any, heading_deg: float, steps: int, wall: float
     miss = (None if result.sea is None or not len(time_s)
             else float(np.max(result.sea.plane_miss_m)))
     return {"heading_deg": heading_deg, "steps": len(time_s), "fault": len(time_s) != steps,
-            "health": lines, "ran_again": {"lines": count, "steps": again},
-            "wake_on_plane": _wake_on_plane(lines), "above_sea": _above_sea(lines),
-            "residual_lines": sum(RESIDUAL_TEXT in line for line in lines),
+            "health_lines": [group.document() for group in groups],
+            "ran_again": {"lines": count, "steps": again},
+            "wake_on_plane": _wake_on_plane(groups), "above_sea": _above_sea(groups),
+            "residual_lines": sum(group.count for group in _of_kind(groups, SOLVE_RESIDUAL_KIND)),
             "mean": mean, "rms": rms, "plane_miss_m": miss,
             "step_time_s": result.step_time_s, "wall_s": wall}
 
@@ -531,9 +505,6 @@ def f1_minipoc(store: Path, kept: Path, duration_s: float = F1_DURATION_S) -> di
     no march is read back from an earlier run. A `duration_s` other than
     `F1_DURATION_S` is for a trial only. A march that stops early is a record (`fault`), not an
     error."""
-    from hydrosandbox.solver.device.step import RESIDUAL_LINE  # imports Warp: not at the top
-
-    assert RESIDUAL_TEXT in RESIDUAL_LINE, "RESIDUAL_TEXT is not a part of RESIDUAL_LINE"
     start = time.perf_counter()
     sim, craft, _, _, problem = _minipoc(kept, "wave", False, lift="factors",
                                          on_disk=("drag_table",), tables=store)
@@ -549,7 +520,7 @@ def f1_minipoc(store: Path, kept: Path, duration_s: float = F1_DURATION_S) -> di
                              heading_deg=heading, pose=pose)
         began = time.perf_counter()
         result = sim.prescribed(case)
-        run = _f1_run(sim, result, heading, steps, time.perf_counter() - began)
+        run = _f1_run(result, heading, steps, time.perf_counter() - began)
         runs.append(run)
         print(f"f1: heading {heading:g} deg: {run['steps']} steps, fault {run['fault']}, ran "
               f"again {run['ran_again']}, wake on plane {run['wake_on_plane']}, above sea "
@@ -742,21 +713,24 @@ def _p3_section(p3: dict[str, Any]) -> list[str]:
                "run of P3 reads a wave table."), ""]
 
 
-_COUNTED = (PRECONDITIONER_LINE, _WAKE_TAIL, RESIDUAL_TEXT)
-"""The texts of the health lines that the columns of F1 count (with `POINT_ABOVE_SEA`);
-`_f1_other_lines` lists the others."""
+_COUNTED_KINDS = frozenset({
+    PRECONDITIONER_MADE_AGAIN_KIND.name, WAKE_ON_PLANE_KIND.name, POINTS_ABOVE_SEA_KIND.name,
+    "solve_residual"})
+"""The names of the kinds that the columns of F1 count; `_f1_other_lines` lists the others.
+The last is `solver.device.step.SOLVE_RESIDUAL_KIND`; its module imports Warp, and this script
+is imported by the record test, so the kind is not imported here."""
 
 
 def _f1_other_lines(runs: Sequence[dict[str, Any]]) -> list[str]:
-    """The health lines of the F1 marches that no column counts: each text one time with the
-    step text taken off, and the headings that have it."""
+    """The health lines of the F1 marches that no column counts: each text one time, and the
+    headings that have it (the groups of the record, read by the name of their kind)."""
     found: dict[str, list[str]] = {}
     for run in runs:
         heading = f"{run['heading_deg']:g}"
-        for line in run["health"]:
-            if any(text in line for text in _COUNTED) or _ABOVE_LINE.match(line):
+        for group in run["health_lines"]:
+            if group["kind"] in _COUNTED_KINDS:
                 continue
-            headings = found.setdefault(_STEP_RANGE.sub("", line).strip(), [])
+            headings = found.setdefault(group["text"], [])
             if heading not in headings:
                 headings.append(heading)
     return [f"- `{text}` (headings {', '.join(headings)})" for text, headings in found.items()]
@@ -768,8 +742,8 @@ def _f1_section(f1: dict[str, Any]) -> list[str]:
     rows = [[f"{run['heading_deg']:g}", str(run["steps"]), "yes" if run["fault"] else "no",
              f"{run['ran_again']['lines']} / {run['ran_again']['steps']}",
              " / ".join(str(run["wake_on_plane"][key]) for key in ("lines", "steps", "largest")),
-             f"{run['above_sea']['runs']} / {run['above_sea']['largest']}",
-             str(run["residual_lines"]), str(len(run["health"])),
+             f"{run['above_sea']['steps']} / {run['above_sea']['largest']}",
+             str(run["residual_lines"]), str(len(run["health_lines"])),
              _f(run["plane_miss_m"], 3), f"{1e3 * run['step_time_s']:.2f}"] for run in runs]
     names = ("Fx (N)", "Fy (N)", "Fz (N)", "Mx (N m)", "My (N m)", "Mz (N m)")
 
@@ -803,10 +777,10 @@ def _f1_section(f1: dict[str, Any]) -> list[str]:
         *_wave_table_lines(f1.get("wave_table")),
         *_wrap("Columns: `ran again`: the lines of the preconditioner / the steps that ran again "
                "with a new preconditioner. `wake on plane`: the lines / the steps / the largest "
-               "count of free wake nodes of one step put on the plane. `above sea`: the runs of "
-               "steps / the largest count of fit points of one step above the local sea and "
-               "below the plane (the one line `POINT_ABOVE_SEA` of a march). `residual`: the "
-               "lines of steps outside the solve band. `lines`: all health lines of the march "
+               "count of free wake nodes of one step put on the plane. `above sea`: the steps / "
+               "the largest count of fit points of one step above the local sea and below the "
+               "plane (the lines `POINT_ABOVE_SEA_STEP` of the march, one group). `residual`: the "
+               "steps with a line outside the solve band. `lines`: all groups of the march "
                "(no build line). `plane miss`: the largest miss of the plane at the fit points. "
                "`step`: the mean wall time of one flow step."), "",
         *_table(["heading (deg)", "steps", "fault", "ran again", "wake on plane", "above sea",

@@ -1,6 +1,6 @@
 {
  "f1": {
-  "build_and_trim_s": 3.54121705005,
+  "build_and_trim_s": 5.04390195792,
   "dt_s": 0.005,
   "duration_s": 20.0,
   "from_s": 2.0,
@@ -12,167 +12,217 @@
    {
     "above_sea": {
      "largest": 8,
-     "runs": 4
+     "steps": 27
     },
     "fault": false,
     "heading_deg": 0.0,
-    "health": [
-     "steps 0 to 18: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 37 to 54: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 80: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 86 to 97: up to 29 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 116 to 119: up to 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 126 to 137: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 154 to 174: up to 33 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 194 to 197: up to 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 214 to 220: up to 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 257 to 278: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 289 to 303: up to 29 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 342 to 350: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 377 to 390: up to 29 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 396 to 410: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 423 to 432: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 482 to 504: up to 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 506 to 528: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 557 to 562: up to 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 583 to 586: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 611 to 620: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 635 to 644: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 668 to 679: up to 28 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 694 to 712: up to 35 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 726 to 734: up to 22 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 797 to 807: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 824 to 832: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 857 to 871: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 902 to 906: up to 6 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 918 to 979: up to 30 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 980: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 986 to 1030: up to 173 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 998: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 1001 to 1002: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "steps 1003 to 1027: elevator_stbd, elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 1003: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 1004 to 1007: lifting foil elevator_port cuts the surface: ventilation is not modelled (stage 8)",
-     "step 1004: wave part: 22 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)",
-     "steps 1008 to 1023: lifting foil elevator_stbd, elevator_port cuts the surface: ventilation is not modelled (stage 8)",
-     "steps 1008 to 1010: wave part: up to 17 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)",
-     "step 1009: strut rudder_stbd cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
-     "steps 1021 to 1023: wave part: up to 2 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)",
-     "step 1023: strut rudder_stbd cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
-     "steps 1024 to 1030: lifting foil elevator_port cuts the surface: ventilation is not modelled (stage 8)",
-     "steps 1028 to 1032: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "steps 1029 to 1030: wave part: up to 5 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)",
-     "step 1030: strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
-     "step 1031: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "step 1044: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 1050 to 1056: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1072 to 1079: up to 11 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1086 to 1098: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1133 to 1153: up to 22 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1186 to 1201: up to 29 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1226 to 1236: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1255 to 1266: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1285 to 1294: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1297 to 1308: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1321 to 1329: up to 30 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1338 to 1345: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1363 to 1376: up to 36 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1417 to 1440: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1477 to 1480: up to 1 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1484 to 1490: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1492 to 1511: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1524 to 1537: up to 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1550 to 1559: up to 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1564 to 1577: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1597 to 1610: up to 32 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1629 to 1641: up to 35 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1661 to 1666: up to 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1672 to 1678: up to 3 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1700 to 1728: up to 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1768 to 1789: up to 35 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1803 to 1824: up to 31 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1849 to 1861: up to 14 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1898 to 1912: up to 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1929 to 1941: up to 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1972 to 1974: up to 1 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1977 to 1997: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2002 to 2005: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2035 to 2046: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2060 to 2092: up to 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 2096: 2 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2105 to 2120: up to 30 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2138 to 2163: up to 120 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2141 to 2143: elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 2142: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 2144 to 2157: lifting foil elevator_stbd cuts the surface: ventilation is not modelled (stage 8)",
-     "steps 2144 to 2161: elevator_stbd, elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "steps 2144 to 2145: wave part: up to 19 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)",
-     "step 2148: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 2153 to 2157: strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
-     "steps 2156 to 2157: wave part: up to 18 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)",
-     "steps 2158 to 2159: strut rudder_stbd, rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
-     "steps 2160 to 2161: strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
-     "steps 2162 to 2163: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 2164: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "step 2179: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 2191 to 2200: up to 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2215 to 2226: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2240 to 2255: up to 22 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2284 to 2295: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2341 to 2358: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2381 to 2392: up to 32 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2399 to 2411: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2420 to 2432: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2451 to 2459: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2486 to 2495: up to 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2512 to 2516: up to 6 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2530 to 2540: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2553 to 2570: up to 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2592 to 2610: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2622 to 2636: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2640 to 2660: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2718 to 2736: up to 33 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2769 to 2778: up to 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2824 to 2845: up to 32 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2861 to 2864: up to 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2878 to 2884: up to 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2903 to 2930: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2958 to 2965: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2968 to 2974: up to 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2980 to 2992: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3011 to 3020: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3050 to 3060: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3089 to 3101: up to 22 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3116 to 3122: up to 11 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3137 to 3143: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3176 to 3187: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3194 to 3210: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3240 to 3245: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3273 to 3291: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3305 to 3308: up to 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3329 to 3346: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3354 to 3370: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3388 to 3397: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3464 to 3469: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3491 to 3510: up to 29 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3539 to 3556: up to 26 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3576 to 3587: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3617 to 3628: up to 31 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3667 to 3682: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3692 to 3707: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3713 to 3728: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3749 to 3773: up to 30 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3804 to 3813: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3821 to 3827: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3849 to 3852: up to 6 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3868 to 3876: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3886 to 3894: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3921 to 3931: up to 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3967 to 3983: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3996 to 4000: up to 11 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-     "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)",
-     "steps 1003 to 2158 (4 runs of steps): up to 8 fit points are above the local sea height and below the plane of the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)"
+    "health_lines": [
+     {
+      "count": 1,
+      "fault": false,
+      "first": null,
+      "kind": "sea_period_range",
+      "last": null,
+      "number": 0.590169943749,
+      "origin": "run",
+      "start_state": false,
+      "step": null,
+      "subject": [
+       "wind sea",
+       "0"
+      ],
+      "text": "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)"
+     },
+     {
+      "count": 1645,
+      "fault": false,
+      "first": 0,
+      "kind": "wake_on_plane",
+      "last": 4000,
+      "number": 173.0,
+      "origin": "step",
+      "start_state": false,
+      "step": 1011,
+      "subject": [],
+      "text": "173 free wake nodes were above the plane and were put on the plane (rule of free-surface design 5.7, no source)"
+     },
+     {
+      "count": 10,
+      "fault": false,
+      "first": 80,
+      "kind": "preconditioner_made_again",
+      "last": 2179,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 80,
+      "subject": [],
+      "text": "preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)"
+     },
+     {
+      "count": 9,
+      "fault": false,
+      "first": 1001,
+      "kind": "part_shallow",
+      "last": 2163,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 1001,
+      "subject": [
+       "elevator_port"
+      ],
+      "text": "elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     },
+     {
+      "count": 43,
+      "fault": false,
+      "first": 1003,
+      "kind": "part_shallow",
+      "last": 2161,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 1003,
+      "subject": [
+       "elevator_stbd",
+       "elevator_port"
+      ],
+      "text": "elevator_stbd, elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     },
+     {
+      "count": 27,
+      "fault": false,
+      "first": 1003,
+      "kind": "points_above_sea",
+      "last": 2158,
+      "number": 8.0,
+      "origin": "step",
+      "start_state": false,
+      "step": 2152,
+      "subject": [],
+      "text": "8 fit points are above the local sea height and below the plane of the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)"
+     },
+     {
+      "count": 11,
+      "fault": false,
+      "first": 1004,
+      "kind": "foil_cuts_surface",
+      "last": 1030,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 1004,
+      "subject": [
+       "elevator_port"
+      ],
+      "text": "lifting foil elevator_port cuts the surface: ventilation is not modelled (stage 8)"
+     },
+     {
+      "count": 13,
+      "fault": false,
+      "first": 1004,
+      "kind": "wave_depth_floor",
+      "last": 2157,
+      "number": 22.0,
+      "origin": "step",
+      "start_state": false,
+      "step": 1004,
+      "subject": [],
+      "text": "wave part: 22 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)"
+     },
+     {
+      "count": 16,
+      "fault": false,
+      "first": 1008,
+      "kind": "foil_cuts_surface",
+      "last": 1023,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 1008,
+      "subject": [
+       "elevator_stbd",
+       "elevator_port"
+      ],
+      "text": "lifting foil elevator_stbd, elevator_port cuts the surface: ventilation is not modelled (stage 8)"
+     },
+     {
+      "count": 2,
+      "fault": false,
+      "first": 1009,
+      "kind": "strut_cuts_surface",
+      "last": 1023,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 1009,
+      "subject": [
+       "rudder_stbd"
+      ],
+      "text": "strut rudder_stbd cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)"
+     },
+     {
+      "count": 8,
+      "fault": false,
+      "first": 1030,
+      "kind": "strut_cuts_surface",
+      "last": 2161,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 1030,
+      "subject": [
+       "rudder_port"
+      ],
+      "text": "strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)"
+     },
+     {
+      "count": 3,
+      "fault": false,
+      "first": 2141,
+      "kind": "part_shallow",
+      "last": 2143,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 2141,
+      "subject": [
+       "elevator_stbd"
+      ],
+      "text": "elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     },
+     {
+      "count": 14,
+      "fault": false,
+      "first": 2144,
+      "kind": "foil_cuts_surface",
+      "last": 2157,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 2144,
+      "subject": [
+       "elevator_stbd"
+      ],
+      "text": "lifting foil elevator_stbd cuts the surface: ventilation is not modelled (stage 8)"
+     },
+     {
+      "count": 2,
+      "fault": false,
+      "first": 2158,
+      "kind": "strut_cuts_surface",
+      "last": 2159,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 2158,
+      "subject": [
+       "rudder_stbd",
+       "rudder_port"
+      ],
+      "text": "strut rudder_stbd, rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)"
+     }
     ],
     "mean": [
      -101.162961017,
@@ -184,7 +234,7 @@
     ],
     "plane_miss_m": 0.0409058270338,
     "ran_again": {
-     "lines": 10,
+     "lines": 1,
      "steps": 10
     },
     "residual_lines": 0,
@@ -196,163 +246,212 @@
      164.648245123,
      13.9530820292
     ],
-    "step_time_s": 0.00287844987429,
+    "step_time_s": 0.00345273373829,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 173,
-     "lines": 121,
+     "lines": 1,
      "steps": 1645
     },
-    "wall_s": 15.687587068
+    "wall_s": 19.9324217211
    },
    {
     "above_sea": {
      "largest": 9,
-     "runs": 3
+     "steps": 24
     },
     "fault": false,
     "heading_deg": 45.0,
-    "health": [
-     "steps 0 to 25: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 87 to 96: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 112 to 118: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 123 to 137: up to 31 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 166 to 168: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 194 to 200: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 223 to 231: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 253 to 259: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 273 to 276: up to 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 296: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 349 to 366: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 391 to 399: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 416 to 421: up to 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 455 to 556: up to 35 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 498: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "step 555: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 583 to 599: up to 28 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 623 to 639: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 681 to 701: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 721 to 725: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 815 to 829: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 841 to 855: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 866 to 897: up to 52 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 889: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 894 to 903: front_foil is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "steps 905 to 914: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 907: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 908 to 924: up to 118 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 913: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 915 to 925: elevator_stbd, elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 917: strut rudder_stbd cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
-     "steps 918 to 923: lifting foil elevator_stbd cuts the surface: ventilation is not modelled (stage 8)",
-     "step 918: wave part: 24 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)",
-     "steps 922 to 923: wave part: up to 11 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)",
-     "step 924: strut rudder_stbd cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
-     "step 926: elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "step 930: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 935 to 939: up to 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 961 to 968: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 984 to 998: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 992: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 1016 to 1027: up to 14 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1077 to 1089: up to 14 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1110 to 1128: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1145 to 1172: up to 39 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1191 to 1206: up to 35 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1230 to 1242: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1262 to 1281: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1297 to 1303: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1309 to 1318: up to 14 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1336 to 1356: up to 22 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1387 to 1430: up to 34 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 1447: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 1447 to 1460: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1451 to 1462: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "steps 1466 to 1477: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1544 to 1551: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1568 to 1588: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1622 to 1631: up to 28 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1653 to 1660: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1675 to 1712: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 1677: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 1727 to 1736: up to 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1749 to 1760: up to 22 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1783 to 1784: up to 3 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1788 to 1798: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1813 to 1830: up to 30 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1864 to 1876: up to 30 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1879 to 1888: up to 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1904 to 1915: up to 22 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1940 to 1965: up to 35 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1986 to 1994: up to 26 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2074 to 2078: up to 6 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2101 to 2117: up to 30 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2138 to 2145: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2173 to 2196: up to 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2224 to 2235: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2269 to 2278: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2290 to 2299: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2369 to 2386: up to 33 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2437 to 2446: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2475 to 2484: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2501 to 2512: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2531 to 2536: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2559 to 2565: up to 11 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2580 to 2594: up to 26 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2618 to 2623: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2644 to 2660: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2700 to 2711: up to 22 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2735 to 2744: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2760 to 2784: up to 35 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2787 to 2809: up to 22 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2819 to 2828: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 2829: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 2834 to 2844: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2860 to 2870: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2893 to 2901: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2915 to 2921: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 2926: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 2928 to 2982: up to 34 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 2989: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 2999 to 3023: up to 61 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 3007: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 3008 to 3025: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "steps 3013 to 3022: lifting foil elevator_port cuts the surface: ventilation is not modelled (stage 8)",
-     "steps 3013 to 3022: wave part: up to 10 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)",
-     "steps 3014 to 3015: strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
-     "steps 3021 to 3022: strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)",
-     "step 3025: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 3045 to 3054: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 3047: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 3072 to 3074: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3099 to 3111: up to 28 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3128 to 3137: up to 31 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3146 to 3161: up to 32 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3180 to 3195: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3225 to 3229: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3252 to 3257: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3326 to 3328: up to 6 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3337 to 3343: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3361 to 3369: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3390 to 3397: up to 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3418 to 3429: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3481 to 3488: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3498 to 3508: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3528 to 3542: up to 30 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3560 to 3589: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3606 to 3615: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3681 to 3698: up to 31 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3719 to 3741: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3759 to 3765: up to 11 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3769 to 3781: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3789 to 3795: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3813 to 3825: up to 34 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3848 to 3877: up to 28 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3894 to 3902: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3909 to 3918: up to 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-     "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)",
-     "steps 908 to 3020 (3 runs of steps): up to 9 fit points are above the local sea height and below the plane of the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)"
+    "health_lines": [
+     {
+      "count": 1,
+      "fault": false,
+      "first": null,
+      "kind": "sea_period_range",
+      "last": null,
+      "number": 0.590169943749,
+      "origin": "run",
+      "start_state": false,
+      "step": null,
+      "subject": [
+       "wind sea",
+       "0"
+      ],
+      "text": "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)"
+     },
+     {
+      "count": 1534,
+      "fault": false,
+      "first": 0,
+      "kind": "wake_on_plane",
+      "last": 3918,
+      "number": 118.0,
+      "origin": "step",
+      "start_state": false,
+      "step": 919,
+      "subject": [],
+      "text": "118 free wake nodes were above the plane and were put on the plane (rule of free-surface design 5.7, no source)"
+     },
+     {
+      "count": 16,
+      "fault": false,
+      "first": 296,
+      "kind": "preconditioner_made_again",
+      "last": 3047,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 296,
+      "subject": [],
+      "text": "preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)"
+     },
+     {
+      "count": 10,
+      "fault": false,
+      "first": 894,
+      "kind": "part_shallow",
+      "last": 903,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 894,
+      "subject": [
+       "front_foil"
+      ],
+      "text": "front_foil is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     },
+     {
+      "count": 40,
+      "fault": false,
+      "first": 905,
+      "kind": "part_shallow",
+      "last": 3025,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 905,
+      "subject": [
+       "elevator_port"
+      ],
+      "text": "elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     },
+     {
+      "count": 24,
+      "fault": false,
+      "first": 908,
+      "kind": "points_above_sea",
+      "last": 3020,
+      "number": 9.0,
+      "origin": "step",
+      "start_state": false,
+      "step": 911,
+      "subject": [],
+      "text": "9 fit points are above the local sea height and below the plane of the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)"
+     },
+     {
+      "count": 11,
+      "fault": false,
+      "first": 915,
+      "kind": "part_shallow",
+      "last": 925,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 915,
+      "subject": [
+       "elevator_stbd",
+       "elevator_port"
+      ],
+      "text": "elevator_stbd, elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     },
+     {
+      "count": 2,
+      "fault": false,
+      "first": 917,
+      "kind": "strut_cuts_surface",
+      "last": 924,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 917,
+      "subject": [
+       "rudder_stbd"
+      ],
+      "text": "strut rudder_stbd cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)"
+     },
+     {
+      "count": 6,
+      "fault": false,
+      "first": 918,
+      "kind": "foil_cuts_surface",
+      "last": 923,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 918,
+      "subject": [
+       "elevator_stbd"
+      ],
+      "text": "lifting foil elevator_stbd cuts the surface: ventilation is not modelled (stage 8)"
+     },
+     {
+      "count": 13,
+      "fault": false,
+      "first": 918,
+      "kind": "wave_depth_floor",
+      "last": 3022,
+      "number": 24.0,
+      "origin": "step",
+      "start_state": false,
+      "step": 918,
+      "subject": [],
+      "text": "wave part: 24 sources or receivers above the depth floor of 1 mm took the floor (morch1992 \u00a72.5)"
+     },
+     {
+      "count": 1,
+      "fault": false,
+      "first": 926,
+      "kind": "part_shallow",
+      "last": 926,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 926,
+      "subject": [
+       "elevator_stbd"
+      ],
+      "text": "elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     },
+     {
+      "count": 10,
+      "fault": false,
+      "first": 3013,
+      "kind": "foil_cuts_surface",
+      "last": 3022,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 3013,
+      "subject": [
+       "elevator_port"
+      ],
+      "text": "lifting foil elevator_port cuts the surface: ventilation is not modelled (stage 8)"
+     },
+     {
+      "count": 4,
+      "fault": false,
+      "first": 3014,
+      "kind": "strut_cuts_surface",
+      "last": 3022,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 3014,
+      "subject": [
+       "rudder_port"
+      ],
+      "text": "strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)"
+     }
     ],
     "mean": [
      -100.886431098,
@@ -364,7 +463,7 @@
     ],
     "plane_miss_m": 0.050568701671,
     "ran_again": {
-     "lines": 16,
+     "lines": 1,
      "steps": 16
     },
     "residual_lines": 0,
@@ -376,129 +475,108 @@
      159.771527979,
      16.5377798589
     ],
-    "step_time_s": 0.00288619440689,
+    "step_time_s": 0.00335152637291,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 118,
-     "lines": 106,
+     "lines": 1,
      "steps": 1534
     },
-    "wall_s": 15.6769764071
+    "wall_s": 18.354165516
    },
    {
     "above_sea": {
      "largest": 3,
-     "runs": 1
+     "steps": 19
     },
     "fault": false,
     "heading_deg": 90.0,
-    "health": [
-     "steps 0 to 1: up to 1 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 24 to 58: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 80 to 82: up to 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 103 to 123: up to 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 177 to 190: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 215 to 232: up to 30 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 266 to 282: up to 46 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 306 to 311: up to 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 328 to 344: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 361 to 372: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 392 to 399: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 467 to 486: up to 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 511 to 514: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 519 to 530: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 538 to 548: up to 28 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 561 to 570: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 617 to 630: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 637 to 670: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 676 to 685: up to 14 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 708 to 722: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 736 to 744: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 758 to 762: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 781 to 798: up to 20 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 896 to 912: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 981 to 1029: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1073 to 1076: up to 1 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1096 to 1126: up to 39 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1156 to 1163: up to 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1167 to 1191: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1212 to 1225: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1247 to 1252: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1274 to 1280: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1284 to 1317: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1337 to 1349: up to 14 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1357 to 1373: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1388 to 1390: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1395 to 1402: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1419 to 1431: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1449 to 1469: up to 22 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1497 to 1516: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 1503: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 1514 to 1532: elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "steps 1635 to 1647: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1678 to 1705: up to 33 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 1699: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 1726 to 1730: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1762 to 1767: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1777 to 1791: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1854 to 1869: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1885 to 1903: up to 35 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1941 to 1946: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "steps 1953 to 1963: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1977 to 1986: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1998 to 2008: up to 11 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2055 to 2084: up to 26 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2098 to 2137: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2139 to 2147: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2165 to 2179: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2192 to 2201: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2221 to 2223: up to 3 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2237 to 2246: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2277 to 2281: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2301 to 2329: up to 26 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2335 to 2374: up to 38 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2429 to 2440: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2469 to 2478: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2488 to 2492: up to 6 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2528 to 2540: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2557 to 2569: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2588 to 2606: up to 28 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2625 to 2639: up to 11 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2671 to 2687: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2706 to 2715: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2772 to 2781: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2799 to 2808: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 2804: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 2854 to 2867: up to 11 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2878 to 2886: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2913 to 2918: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2941 to 2969: up to 33 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2991 to 3008: up to 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2992 to 2996: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "steps 3046 to 3057: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3106 to 3123: up to 29 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3138 to 3152: up to 14 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3166 to 3172: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3201 to 3205: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3212 to 3222: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3237 to 3247: up to 28 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3259 to 3286: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3308 to 3320: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3358 to 3389: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3392 to 3442: up to 30 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3476 to 3492: up to 23 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3495 to 3501: up to 2 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3621 to 3632: up to 22 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3678 to 3685: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3702 to 3806: up to 52 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3767 to 3776: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "steps 3821 to 3828: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3894 to 3902: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3926 to 3953: up to 32 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3974 to 3999: up to 35 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-     "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)",
-     "steps 3765 to 3783 (1 runs of steps): up to 3 fit points are above the local sea height and below the plane of the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)"
+    "health_lines": [
+     {
+      "count": 1,
+      "fault": false,
+      "first": null,
+      "kind": "sea_period_range",
+      "last": null,
+      "number": 0.590169943749,
+      "origin": "run",
+      "start_state": false,
+      "step": null,
+      "subject": [
+       "wind sea",
+       "0"
+      ],
+      "text": "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)"
+     },
+     {
+      "count": 1563,
+      "fault": false,
+      "first": 0,
+      "kind": "wake_on_plane",
+      "last": 3999,
+      "number": 52.0,
+      "origin": "step",
+      "start_state": false,
+      "step": 3764,
+      "subject": [],
+      "text": "52 free wake nodes were above the plane and were put on the plane (rule of free-surface design 5.7, no source)"
+     },
+     {
+      "count": 3,
+      "fault": false,
+      "first": 1503,
+      "kind": "preconditioner_made_again",
+      "last": 2804,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 1503,
+      "subject": [],
+      "text": "preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)"
+     },
+     {
+      "count": 19,
+      "fault": false,
+      "first": 1514,
+      "kind": "part_shallow",
+      "last": 1532,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 1514,
+      "subject": [
+       "elevator_stbd"
+      ],
+      "text": "elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     },
+     {
+      "count": 21,
+      "fault": false,
+      "first": 1941,
+      "kind": "part_shallow",
+      "last": 3776,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 1941,
+      "subject": [
+       "elevator_port"
+      ],
+      "text": "elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     },
+     {
+      "count": 19,
+      "fault": false,
+      "first": 3765,
+      "kind": "points_above_sea",
+      "last": 3783,
+      "number": 3.0,
+      "origin": "step",
+      "start_state": false,
+      "step": 3769,
+      "subject": [],
+      "text": "3 fit points are above the local sea height and below the plane of the free surface: the plane keeps them in the water (ventilation is not modelled, stage 8)"
+     }
     ],
     "mean": [
      -99.5420148782,
@@ -510,7 +588,7 @@
     ],
     "plane_miss_m": 0.05055941633,
     "ran_again": {
-     "lines": 3,
+     "lines": 1,
      "steps": 3
     },
     "residual_lines": 0,
@@ -522,88 +600,80 @@
      196.685604563,
      21.7637585976
     ],
-    "step_time_s": 0.00286936784329,
+    "step_time_s": 0.00324698439917,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 52,
-     "lines": 96,
+     "lines": 1,
      "steps": 1563
     },
-    "wall_s": 15.6091787621
+    "wall_s": 19.121514986
    },
    {
     "above_sea": {
      "largest": 0,
-     "runs": 0
+     "steps": 0
     },
     "fault": false,
     "heading_deg": 180.0,
-    "health": [
-     "steps 1 to 9: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 70 to 95: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "step 335: preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)",
-     "steps 338 to 368: elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)",
-     "steps 375 to 386: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 409 to 429: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 494 to 500: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 527 to 540: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 571 to 580: up to 16 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 620 to 626: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 784 to 794: up to 5 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 839 to 851: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 887 to 897: up to 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 928 to 942: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 977 to 991: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1021 to 1037: up to 21 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1057 to 1078: up to 29 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1096 to 1117: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1179 to 1198: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1211 to 1249: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1285 to 1315: up to 32 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1330 to 1345: up to 14 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1374 to 1387: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1430 to 1436: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1529 to 1539: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1609 to 1646: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1657 to 1680: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1695 to 1719: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1734 to 1789: up to 38 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1839 to 1863: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1875 to 1885: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1936 to 1952: up to 18 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 1968 to 2002: up to 19 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2021 to 2039: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2064 to 2082: up to 27 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2095 to 2126: up to 15 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2141 to 2154: up to 3 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2230 to 2241: up to 13 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2260 to 2269: up to 6 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2281 to 2300: up to 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2391 to 2399: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2467 to 2473: up to 6 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2629 to 2645: up to 12 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2686 to 2693: up to 9 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2831 to 2838: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2878 to 2931: up to 38 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2935 to 2968: up to 26 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 2986 to 2999: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3125 to 3154: up to 37 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3179 to 3198: up to 8 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3201 to 3214: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3224 to 3251: up to 10 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3335 to 3341: up to 2 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3356 to 3368: up to 4 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3400 to 3417: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3440 to 3450: up to 14 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3477 to 3514: up to 25 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3578 to 3599: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3635 to 3650: up to 24 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3672 to 3713: up to 38 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3839 to 3848: up to 7 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3894 to 3948: up to 26 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "steps 3992 to 4000: up to 17 free wake nodes were above the calm-water plane and were put on the plane (rule of free-surface design 5.7, no source)",
-     "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before",
-     "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)"
+    "health_lines": [
+     {
+      "count": 1,
+      "fault": false,
+      "first": null,
+      "kind": "sea_period_range",
+      "last": null,
+      "number": 0.590169943749,
+      "origin": "run",
+      "start_state": false,
+      "step": null,
+      "subject": [
+       "wind sea",
+       "0"
+      ],
+      "text": "sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)"
+     },
+     {
+      "count": 1211,
+      "fault": false,
+      "first": 1,
+      "kind": "wake_on_plane",
+      "last": 4000,
+      "number": 38.0,
+      "origin": "step",
+      "start_state": false,
+      "step": 1753,
+      "subject": [],
+      "text": "38 free wake nodes were above the plane and were put on the plane (rule of free-surface design 5.7, no source)"
+     },
+     {
+      "count": 1,
+      "fault": false,
+      "first": 335,
+      "kind": "preconditioner_made_again",
+      "last": 335,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 335,
+      "subject": [],
+      "text": "preconditioner made again at the pose of the step (the residual was above 1e-05), step ran again (no source)"
+     },
+     {
+      "count": 31,
+      "fault": false,
+      "first": 338,
+      "kind": "part_shallow",
+      "last": 368,
+      "number": null,
+      "origin": "step",
+      "start_state": false,
+      "step": 338,
+      "subject": [
+       "elevator_port"
+      ],
+      "text": "elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)"
+     }
     ],
     "mean": [
      -100.512299685,
@@ -627,14 +697,14 @@
      175.484758915,
      12.5967925795
     ],
-    "step_time_s": 0.00287825946261,
+    "step_time_s": 0.00338313132092,
     "steps": 4001,
     "wake_on_plane": {
      "largest": 38,
-     "lines": 61,
+     "lines": 1,
      "steps": 1211
     },
-    "wall_s": 15.633272102
+    "wall_s": 18.48900235
    }
   ],
   "sea": {
@@ -646,6 +716,9 @@
   },
   "speed_ms": 6.0,
   "trim_health": [
+   "force_y is 0.297791, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
+   "moment_x is 0.187469, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
+   "moment_z is 0.261902, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
    "viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables",
    "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable",
    "viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value",
@@ -654,25 +727,31 @@
    "viscous: part 'elevator_stbd', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
    "viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
    "viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value",
-   "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable",
-   "force_y is 0.297791, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it",
-   "moment_x is 0.187469, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it",
-   "moment_z is 0.261902, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it"
+   "viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable"
   ],
   "version": {
-   "changed": [],
-   "commit": "242a4cf",
-   "date": "2026-12-13 13:10",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12247 MiB",
+   "changed": [
+    "scripts/measure_sea_step.py",
+    "scripts/validate_free_surface.py",
+    "scripts/validate_lift.py",
+    "scripts/validate_sea.py",
+    "scripts/validate_stage2a.py",
+    "src/hydrosandbox/sim/sea_report.py",
+    "src/hydrosandbox/solver/surface.py",
+    "tests/validation/test_sea_record.py"
+   ],
+   "commit": "7f85a7f3",
+   "date": "2026-12-14 17:50",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12360 MiB",
    "load_average": [
-    0.146484375,
-    0.4443359375,
-    0.927734375
+    14.01953125,
+    10.7338867188,
+    10.8403320312
    ],
    "new": [],
    "warp": "1.19.0"
   },
-  "wall_s": 66.152848063,
+  "wall_s": 80.951991386,
   "wave_table": {
    "file": "wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz",
    "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610",
@@ -695,7 +774,7 @@
     "omega_rads": 2.20854049878,
     "runs": {
      "calm/image": {
-      "build_s": 0.067326274002,
+      "build_s": 0.207088591997,
       "drag": 0.000149189554638,
       "drag_2": 0.00645684321589,
       "drag_error": -0.970209753467,
@@ -709,10 +788,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.402194447001
+      "wall_s": 0.548244981095
      },
      "calm/wave": {
-      "build_s": 0.29540140403,
+      "build_s": 0.656127402093,
       "drag": 7.16590757453e-05,
       "drag_2": 0.00427470468501,
       "drag_error": -0.985691079124,
@@ -721,8 +800,7 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 421: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 421: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+       "steps 0 to 421: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
       ],
       "lift": 0.296338128567,
       "lift_error": -0.145507126393,
@@ -732,10 +810,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.512223136029
+      "wall_s": 0.727825005073
      },
      "plane/image": {
-      "build_s": 0.554645537981,
+      "build_s": 1.21636049903,
       "drag": 0.0002705668677,
       "drag_2": 0.00642950725735,
       "drag_error": -0.945973069549,
@@ -749,10 +827,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.46660555806
+      "wall_s": 0.626272889087
      },
      "plane/wave": {
-      "build_s": 0.931796560064,
+      "build_s": 3.27627374697,
       "drag": 0.000230215952298,
       "drag_2": 0.00428915461627,
       "drag_error": -0.954030360963,
@@ -761,8 +839,7 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 421: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 421: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+       "steps 0 to 421: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
       ],
       "lift": 0.29530766155,
       "lift_error": -0.148478484573,
@@ -772,7 +849,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 422,
-      "wall_s": 0.547421245021
+      "wall_s": 0.79388550797
      }
     },
     "speed_ms": 1.70857940173
@@ -787,7 +864,7 @@
     "omega_rads": 2.82997651195,
     "runs": {
      "calm/image": {
-      "build_s": 0.067326274002,
+      "build_s": 0.207088591997,
       "drag": 0.000308589457023,
       "drag_2": 0.00903033044616,
       "drag_error": -0.961746689349,
@@ -801,10 +878,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.28008657007
+      "wall_s": 0.478233525995
      },
      "calm/wave": {
-      "build_s": 0.29540140403,
+      "build_s": 0.656127402093,
       "drag": 0.000149740111505,
       "drag_2": 0.00615975476959,
       "drag_error": -0.981437943287,
@@ -813,8 +890,7 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 304: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 304: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+       "steps 0 to 304: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
       ],
       "lift": 0.359826078937,
       "lift_error": -0.167647284439,
@@ -824,10 +900,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.363804531982
+      "wall_s": 0.419030596036
      },
      "plane/image": {
-      "build_s": 0.554645537981,
+      "build_s": 1.21636049903,
       "drag": 0.000493818791761,
       "drag_2": 0.00897600581403,
       "drag_error": -0.938785323942,
@@ -841,10 +917,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.312926184037
+      "wall_s": 0.464028027025
      },
      "plane/wave": {
-      "build_s": 0.931796560064,
+      "build_s": 3.27627374697,
       "drag": 0.000262525732828,
       "drag_2": 0.00617773688424,
       "drag_error": -0.967456832425,
@@ -853,8 +929,7 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 304: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 304: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+       "steps 0 to 304: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
       ],
       "lift": 0.358413387419,
       "lift_error": -0.170915134354,
@@ -864,7 +939,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 305,
-      "wall_s": 0.402235037065
+      "wall_s": 0.636809339048
      }
     },
     "speed_ms": 1.70857940173
@@ -879,7 +954,7 @@
     "omega_rads": 3.39706723883,
     "runs": {
      "calm/image": {
-      "build_s": 0.067326274002,
+      "build_s": 0.207088591997,
       "drag": 0.000520571607164,
       "drag_2": 0.0111228919247,
       "drag_error": -0.94751773292,
@@ -893,10 +968,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.222549026948
+      "wall_s": 0.351808669977
      },
      "calm/wave": {
-      "build_s": 0.29540140403,
+      "build_s": 0.656127402093,
       "drag": 0.000266266009354,
       "drag_2": 0.00778663585173,
       "drag_error": -0.97315596236,
@@ -905,8 +980,7 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 238: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 238: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+       "steps 0 to 238: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
       ],
       "lift": 0.411209822202,
       "lift_error": -0.1614807867,
@@ -916,10 +990,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.288753789035
+      "wall_s": 0.423931336962
      },
      "plane/image": {
-      "build_s": 0.554645537981,
+      "build_s": 1.21636049903,
       "drag": 0.000781368954451,
       "drag_2": 0.0110331786034,
       "drag_error": -0.921225027276,
@@ -933,10 +1007,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.239968335023
+      "wall_s": 0.37729034794
      },
      "plane/wave": {
-      "build_s": 0.931796560064,
+      "build_s": 3.27627374697,
       "drag": 0.000217000392391,
       "drag_2": 0.00780001844039,
       "drag_error": -0.978122755077,
@@ -945,8 +1019,7 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 238: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 238: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+       "steps 0 to 238: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
       ],
       "lift": 0.409289548114,
       "lift_error": -0.165396516895,
@@ -956,7 +1029,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 239,
-      "wall_s": 0.305081023951
+      "wall_s": 0.56766416505
      }
     },
     "speed_ms": 1.70857940173
@@ -971,7 +1044,7 @@
     "omega_rads": 3.83918595575,
     "runs": {
      "calm/image": {
-      "build_s": 0.067326274002,
+      "build_s": 0.207088591997,
       "drag": 0.000758082457955,
       "drag_2": 0.0125025293177,
       "drag_error": -0.939551673873,
@@ -985,10 +1058,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.20496189699
+      "wall_s": 0.374111403944
      },
      "calm/wave": {
-      "build_s": 0.29540140403,
+      "build_s": 0.656127402093,
       "drag": 0.000418400049711,
       "drag_2": 0.00892340334965,
       "drag_error": -0.966637425268,
@@ -997,8 +1070,7 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 201: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 201: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+       "steps 0 to 201: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
       ],
       "lift": 0.447770817665,
       "lift_error": -0.149533109848,
@@ -1008,10 +1080,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.268288795953
+      "wall_s": 0.483915396966
      },
      "plane/image": {
-      "build_s": 0.554645537981,
+      "build_s": 1.21636049903,
       "drag": 0.00111521191314,
       "drag_2": 0.01237066611,
       "drag_error": -0.911074721861,
@@ -1025,10 +1097,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.207133322023
+      "wall_s": 0.399417469045
      },
      "plane/wave": {
-      "build_s": 0.931796560064,
+      "build_s": 3.27627374697,
       "drag": 0.000286637997256,
       "drag_2": 0.00892564467471,
       "drag_error": -0.977143928135,
@@ -1037,8 +1109,7 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 201: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 201: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+       "steps 0 to 201: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
       ],
       "lift": 0.445356001918,
       "lift_error": -0.154119654478,
@@ -1048,7 +1119,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 202,
-      "wall_s": 0.269807124045
+      "wall_s": 0.522070235922
      }
     },
     "speed_ms": 1.70857940173
@@ -1063,7 +1134,7 @@
     "omega_rads": 4.69781263537,
     "runs": {
      "calm/image": {
-      "build_s": 0.067326274002,
+      "build_s": 0.207088591997,
       "drag": 0.0010742196198,
       "drag_2": 0.014402863864,
       "drag_error": -0.923445009991,
@@ -1077,10 +1148,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.205632393947
+      "wall_s": 0.294273076928
      },
      "calm/wave": {
-      "build_s": 0.29540140403,
+      "build_s": 0.656127402093,
       "drag": 0.000602236217646,
       "drag_2": 0.0106674902255,
       "drag_error": -0.957081227363,
@@ -1089,8 +1160,7 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 150: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+       "steps 0 to 150: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
       ],
       "lift": 0.511929670958,
       "lift_error": -0.0866553595748,
@@ -1100,10 +1170,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.191253722063
+      "wall_s": 0.604085726081
      },
      "plane/image": {
-      "build_s": 0.554645537981,
+      "build_s": 1.21636049903,
       "drag": 0.00166759438519,
       "drag_2": 0.0141296104042,
       "drag_error": -0.881157754761,
@@ -1117,10 +1187,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.159391448949
+      "wall_s": 0.403341031051
      },
      "plane/wave": {
-      "build_s": 0.931796560064,
+      "build_s": 3.27627374697,
       "drag": 0.000626759230672,
       "drag_2": 0.0106201968733,
       "drag_error": -0.955333578202,
@@ -1129,8 +1199,7 @@
        "start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
        "start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
        "steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)",
-       "steps 0 to 150: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)",
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
+       "steps 0 to 150: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)"
       ],
       "lift": 0.508397925328,
       "lift_error": -0.0929564222514,
@@ -1140,7 +1209,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 151,
-      "wall_s": 0.198676415952
+      "wall_s": 0.363849636982
      }
     },
     "speed_ms": 1.70857940173
@@ -1155,7 +1224,7 @@
     "omega_rads": 2.85992871684,
     "runs": {
      "calm/image": {
-      "build_s": 0.0646507740021,
+      "build_s": 0.561968785012,
       "drag": 1.1952928971e-05,
       "drag_2": 0.00118324400755,
       "drag_error": -0.992989484474,
@@ -1169,17 +1238,15 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 0.56657399307
+      "wall_s": 0.838641486946
      },
      "calm/wave": {
-      "build_s": 0.890676363022,
+      "build_s": 0.91654418502,
       "drag": 1.03225436441e-05,
       "drag_2": 0.00108542810783,
       "drag_error": -0.993945722203,
       "drag_n": 0.0146776780621,
-      "health": [
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
-      ],
+      "health": [],
       "lift": 0.151141210441,
       "lift_error": -0.0299023720088,
       "lift_n": 214.908466871,
@@ -1188,10 +1255,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 0.657516815932
+      "wall_s": 1.12968627911
      },
      "plane/image": {
-      "build_s": 0.0643664109521,
+      "build_s": 0.65934476594,
       "drag": 3.21914823434e-05,
       "drag_2": 0.00117507671289,
       "drag_error": -0.981119365194,
@@ -1205,17 +1272,15 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 0.566189419013
+      "wall_s": 0.791916177026
      },
      "plane/wave": {
-      "build_s": 0.296010800987,
+      "build_s": 0.933066427009,
       "drag": 2.55285094571e-05,
       "drag_2": 0.00107890656551,
       "drag_error": -0.985027267181,
       "drag_n": 0.0362991192999,
-      "health": [
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
-      ],
+      "health": [],
       "lift": 0.150298065929,
       "lift_error": -0.0353140826132,
       "lift_n": 213.709595339,
@@ -1224,7 +1289,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 542,
-      "wall_s": 0.700715866056
+      "wall_s": 1.16736660502
      }
     },
     "speed_ms": 5.12573820518
@@ -1239,7 +1304,7 @@
     "omega_rads": 3.42568561601,
     "runs": {
      "calm/image": {
-      "build_s": 0.0646507740021,
+      "build_s": 0.561968785012,
       "drag": 1.99327455429e-05,
       "drag_2": 0.00146024196853,
       "drag_error": -0.988700257629,
@@ -1253,17 +1318,15 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.373031596071
+      "wall_s": 0.77707384096
      },
      "calm/wave": {
-      "build_s": 0.890676363022,
+      "build_s": 0.91654418502,
       "drag": 1.71432601086e-05,
       "drag_2": 0.00134706145725,
       "drag_error": -0.990281598578,
       "drag_n": 0.0243760899914,
-      "health": [
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
-      ],
+      "health": [],
       "lift": 0.169153132455,
       "lift_error": -0.0716073959652,
       "lift_n": 240.519711707,
@@ -1272,10 +1335,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.477579383063
+      "wall_s": 0.858381103957
      },
      "plane/image": {
-      "build_s": 0.0643664109521,
+      "build_s": 0.65934476594,
       "drag": 5.67059115971e-05,
       "drag_2": 0.00144600197507,
       "drag_error": -0.967853791612,
@@ -1289,17 +1352,15 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.391444875044
+      "wall_s": 0.617483407026
      },
      "plane/wave": {
-      "build_s": 0.296010800987,
+      "build_s": 0.933066427009,
       "drag": 4.42967603057e-05,
       "drag_2": 0.00133582983939,
       "drag_error": -0.974888457877,
       "drag_n": 0.0629857920079,
-      "health": [
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
-      ],
+      "health": [],
       "lift": 0.168178190638,
       "lift_error": -0.0769583389801,
       "lift_n": 239.133436908,
@@ -1308,7 +1369,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 405,
-      "wall_s": 0.538836897933
+      "wall_s": 0.902075721999
      }
     },
     "speed_ms": 5.12573820518
@@ -1323,7 +1384,7 @@
     "omega_rads": 3.7493979477,
     "runs": {
      "calm/image": {
-      "build_s": 0.0646507740021,
+      "build_s": 0.561968785012,
       "drag": 3.55645459468e-05,
       "drag_2": 0.00159105328674,
       "drag_error": -0.97886836248,
@@ -1337,17 +1398,15 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 0.320132875
+      "wall_s": 0.570871697972
      },
      "calm/wave": {
-      "build_s": 0.890676363022,
+      "build_s": 0.91654418502,
       "drag": 3.16601374014e-05,
       "drag_2": 0.00147262379405,
       "drag_error": -0.981188272489,
       "drag_n": 0.0450177127073,
-      "health": [
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
-      ],
+      "health": [],
       "lift": 0.177545623271,
       "lift_error": -0.0551057835485,
       "lift_n": 252.453037696,
@@ -1356,10 +1415,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 0.411952928058
+      "wall_s": 0.855014558998
      },
      "plane/image": {
-      "build_s": 0.0643664109521,
+      "build_s": 0.65934476594,
       "drag": 8.78485160066e-05,
       "drag_2": 0.00157148634583,
       "drag_error": -0.947802426615,
@@ -1373,17 +1432,15 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 0.336710623
+      "wall_s": 0.465067948913
      },
      "plane/wave": {
-      "build_s": 0.296010800987,
+      "build_s": 0.933066427009,
       "drag": 7.16727424466e-05,
       "drag_2": 0.0014572378915,
       "drag_error": -0.957413700269,
       "drag_n": 0.101911842248,
-      "health": [
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
-      ],
+      "health": [],
       "lift": 0.176497553151,
       "lift_error": -0.0606835915329,
       "lift_n": 250.962781385,
@@ -1392,7 +1449,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 349,
-      "wall_s": 0.487107131048
+      "wall_s": 1.02535617503
      }
     },
     "speed_ms": 5.12573820518
@@ -1407,7 +1464,7 @@
     "omega_rads": 4.19983495352,
     "runs": {
      "calm/image": {
-      "build_s": 0.0646507740021,
+      "build_s": 0.561968785012,
       "drag": 3.39223983809e-05,
       "drag_2": 0.00173487449151,
       "drag_error": -0.978142784548,
@@ -1421,17 +1478,15 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.264952217927
+      "wall_s": 0.525527322083
      },
      "calm/wave": {
-      "build_s": 0.890676363022,
+      "build_s": 0.91654418502,
       "drag": 2.93451207672e-05,
       "drag_2": 0.00161321866755,
       "drag_error": -0.981092061361,
       "drag_n": 0.0417259786119,
-      "health": [
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
-      ],
+      "health": [],
       "lift": 0.187146672997,
       "lift_error": -0.0670654387012,
       "lift_n": 266.104819833,
@@ -1440,10 +1495,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.360939588048
+      "wall_s": 0.70896923705
      },
      "plane/image": {
-      "build_s": 0.0643664109521,
+      "build_s": 0.65934476594,
       "drag": 0.000102942088876,
       "drag_2": 0.00170793565384,
       "drag_error": -0.933671334487,
@@ -1457,17 +1512,15 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.277547712089
+      "wall_s": 0.498966773041
      },
      "plane/wave": {
-      "build_s": 0.296010800987,
+      "build_s": 0.933066427009,
       "drag": 8.41277303571e-05,
       "drag_2": 0.00159195436971,
       "drag_error": -0.945793988172,
       "drag_n": 0.119621653814,
-      "health": [
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
-      ],
+      "health": [],
       "lift": 0.186001257964,
       "lift_error": -0.0727753840255,
       "lift_n": 264.476148289,
@@ -1476,7 +1529,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 288,
-      "wall_s": 0.372013453976
+      "wall_s": 0.850403720979
      }
     },
     "speed_ms": 5.12573820518
@@ -1491,7 +1544,7 @@
     "omega_rads": 4.72292957413,
     "runs": {
      "calm/image": {
-      "build_s": 0.0646507740021,
+      "build_s": 0.561968785012,
       "drag": 4.99889697124e-05,
       "drag_2": 0.00184397900013,
       "drag_error": -0.950259731629,
@@ -1505,17 +1558,15 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.220656535006
+      "wall_s": 0.403531183023
      },
      "calm/wave": {
-      "build_s": 0.890676363022,
+      "build_s": 0.91654418502,
       "drag": 4.38632270001e-05,
       "drag_2": 0.00172388951525,
       "drag_error": -0.95635499801,
       "drag_n": 0.062369348764,
-      "health": [
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
-      ],
+      "health": [],
       "lift": 0.195658709971,
       "lift_error": -0.024632552487,
       "lift_n": 278.208129121,
@@ -1524,10 +1575,10 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.282703169971
+      "wall_s": 0.815227890969
      },
      "plane/image": {
-      "build_s": 0.0643664109521,
+      "build_s": 0.65934476594,
       "drag": 0.00015455524055,
       "drag_2": 0.00180331494279,
       "drag_error": -0.846213690995,
@@ -1541,17 +1592,15 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.229749048944
+      "wall_s": 0.356396498973
      },
      "plane/wave": {
-      "build_s": 0.296010800987,
+      "build_s": 0.933066427009,
       "drag": 0.000132060092748,
       "drag_2": 0.00169158757805,
       "drag_error": -0.868596922638,
       "drag_n": 0.187776927183,
-      "health": [
-       "the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before"
-      ],
+      "health": [],
       "lift": 0.194415510779,
       "lift_error": -0.0308299562358,
       "lift_n": 276.440417776,
@@ -1560,7 +1609,7 @@
       "preconditioner_lines": 0,
       "preconditioner_steps": 0,
       "steps": 236,
-      "wall_s": 0.297223345027
+      "wall_s": 0.77222093998
      }
     },
     "speed_ms": 5.12573820518
@@ -1599,22 +1648,29 @@
   },
   "version": {
    "changed": [
+    "docs/validation/sea.json",
+    "docs/validation/sea.md",
     "scripts/measure_sea_step.py",
+    "scripts/validate_free_surface.py",
+    "scripts/validate_lift.py",
     "scripts/validate_sea.py",
+    "scripts/validate_stage2a.py",
+    "src/hydrosandbox/sim/sea_report.py",
+    "src/hydrosandbox/solver/surface.py",
     "tests/validation/test_sea_record.py"
    ],
-   "commit": "1282b04",
-   "date": "2026-12-13 12:42",
-   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12248 MiB",
+   "commit": "7f85a7f3",
+   "date": "2026-12-14 17:53",
+   "gpu": "NVIDIA GeForce RTX 5060 Ti, 12303 MiB",
    "load_average": [
-    1.7177734375,
-    0.84375,
-    0.7529296875
+    9.6640625,
+    10.138671875,
+    10.5961914062
    ],
    "new": [],
    "warp": "1.19.0"
   },
-  "wall_s": 17.362538406,
+  "wall_s": 33.255683196,
   "wave_table": {
    "file": "wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz",
    "key": "df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610",

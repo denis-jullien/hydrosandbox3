@@ -78,7 +78,6 @@ ADVANCE_REPORTED = "675"
 # (name, sea or None) of the basis `sim.advance`; the sea names are those of `_seas`.
 ADVANCE_CASES: tuple[tuple[str, str | None], ...] = (
     ("no sea", None), ("225", "225"), ("450", "450"), ("675", "675"))
-RESIDUAL_TEXT = "solve residual"  # the text of `solver.device.step.RESIDUAL_LINE`
 BAND_MEDIAN_MS = 4.0
 BAND_STEP_MS = 10.0
 BAND_LAG_MS = 10.0
@@ -172,11 +171,10 @@ def _lag_ms(wall_ms: np.ndarray, dt_ms: float) -> float:
 def run_case(name: str, sea_name: str | None, scale: float, heave_m: float,
              steps: int, store: Path) -> dict[str, Any]:
     """One run of one case: `WARM` warm steps (none for the heave) and `steps` counted steps."""
-    from hydrosandbox.health import texts
     from hydrosandbox.solver.device.compare import RESIDUAL_BAND
     from hydrosandbox.solver.device.step import DeviceStepOutput
     from hydrosandbox.solver.sea_step import sea_steps
-    from hydrosandbox.solver.surface import PRECONDITIONER_LINE, pose_of
+    from hydrosandbox.solver.surface import PRECONDITIONER_MADE_AGAIN_KIND, pose_of
 
     warm = 0 if heave_m else WARM
     total = warm + steps
@@ -214,8 +212,8 @@ def run_case(name: str, sea_name: str | None, scale: float, heave_m: float,
         if n < warm:
             continue
         wall.append(elapsed)
-        health = texts(out.health_lines, steps=False)  # frontier: task 7
-        again.append(PRECONDITIONER_LINE in health)
+        again.append(any(line.kind == PRECONDITIONER_MADE_AGAIN_KIND
+                         for line in out.health_lines))
         blocks.append(out.blocks_made > 0)
         outside.append(not out.residual <= RESIDUAL_BAND)
     times = np.asarray(wall)
@@ -251,10 +249,9 @@ def run_advance(name: str, sea_name: str | None, sim: Any, trim: Any, steps: int
     """One run of one case on the basis `sim.advance`: a new state of the trim with the six
     velocities held, `WARM` warm steps, then `steps` steps timed around `sim.advance`."""
     import hydrosandbox as hs
-    from hydrosandbox.solver.device.step import RESIDUAL_LINE
-    from hydrosandbox.solver.surface import PRECONDITIONER_LINE
+    from hydrosandbox.solver.device.step import SOLVE_RESIDUAL_KIND
+    from hydrosandbox.solver.surface import PRECONDITIONER_MADE_AGAIN_KIND
 
-    assert RESIDUAL_TEXT in RESIDUAL_LINE, "RESIDUAL_TEXT is not a part of RESIDUAL_LINE"
     sea = None
     if sea_name is not None:
         sea = _seas()[sea_name]
@@ -273,8 +270,8 @@ def run_advance(name: str, sea_name: str | None, sim: Any, trim: Any, steps: int
         started = time.perf_counter()
         out = sim.advance(state, command, sea=sea)
         wall.append(1e3 * (time.perf_counter() - started))
-        again += any(PRECONDITIONER_LINE in line for line in out.health)
-        residual += any(RESIDUAL_TEXT in line for line in out.health)
+        again += any(line.kind == PRECONDITIONER_MADE_AGAIN_KIND for line in out.health_lines)
+        residual += any(line.kind == SOLVE_RESIDUAL_KIND for line in out.health_lines)
         faults += not out.stepped
     times = np.asarray(wall)
     return {

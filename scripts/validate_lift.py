@@ -261,12 +261,11 @@ def _craft(name: str, lift: str, engine: str = "reference") -> tuple[Any, Any]:
     return craft, hs.build(craft, hs.mesh(craft, solve), solve)
 
 
-def _lines(sim: Any, result: Any) -> list[str]:
-    """The health lines of `result` that are not build notes of `sim`."""
+def _lines(result: Any) -> list[str]:
+    """The health texts of `result` that are not build notes (the origin is not `"build"`)."""
     from hydrosandbox.health import texts
 
-    notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
-    return [line for line in result.health if line not in notes]
+    return list(texts(line for line in result.health_lines if line.origin != "build"))
 
 
 def _has(lines: Sequence[str], texts: Sequence[str]) -> bool:
@@ -312,7 +311,7 @@ def c4_a_against_b(coarse: bool) -> dict[str, Any]:
                     "fz_n": float(result.total_wrench_body[2]),
                     "parts_fz_n": {p.name: float(result.loads.of(p).wrench_body[2])
                                    for p in parts},
-                    "health": _lines(sim, result),
+                    "health": _lines(result),
                     "residual": float(solves[-1].lift_residual),
                 }
         for case in found.values():
@@ -366,7 +365,7 @@ def c5_table_slopes() -> dict[str, Any]:
                 "clamped": bool(x < 0.0 or x > branch.n_re - 1),
                 "dcl_dalpha": a_v * per_deg, "dcl_ddelta": a_v * tau_v * per_deg,
                 "tau_v": tau_v, "alpha_0v_deg": math.degrees(alpha_0v),
-                "notes": list(texts(fit.notes, steps=False))}  # frontier: task 7
+                "notes": list(texts(fit.notes, steps=False))}
 
     rows: dict[str, Any] = {}
     for key in rans["owner_checks"]:
@@ -444,15 +443,14 @@ def _fly(setup: Any, trim: Any, steps: int, kick: Callable[[Any], None] | None =
     of part B of each step."""
     import numpy as np
 
-    from hydrosandbox.health import texts
+    from hydrosandbox.health import grouped
 
     sim = setup.sim
     state = sim.state(trim)
     if kick is not None:
         kick(state)
     command, push = sim.command(trim), sim.thrust_of(trim)
-    lines: dict[str, int] = {}
-    notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
+    found: list[Any] = []
     faults, done, worst = 0, 0, np.zeros(6)
     with _step_residuals(sim) as residuals:
         for _ in range(steps):
@@ -461,14 +459,13 @@ def _fly(setup: Any, trim: Any, steps: int, kick: Callable[[Any], None] | None =
                 faults += 1
                 break
             done += 1
-            for line in out.health:
-                if line not in notes:
-                    lines[line] = lines.get(line, 0) + 1
+            found.extend(out.health_lines)
             nu = np.array([out[q] for q in _nu_quantities()])
             worst = np.maximum(worst, np.abs(nu - np.asarray(trim.nu)))
     values = [float(v) for v in residuals]
+    groups = [group for group in grouped(found) if group.line.origin != "build"]
     return {"steps": steps, "steps_done": done, "faults": faults,
-            "health": [f"{line} (steps: {count})" for line, count in lines.items()],
+            "health": [f"{group.line.text} (steps: {group.count})" for group in groups],
             "residual": values,
             "residual_max": max(values) if values else math.nan,
             "residual_median": float(np.median(values)) if values else math.nan,
@@ -519,11 +516,11 @@ def c7_free_flights(coarse: bool) -> dict[str, Any]:
         setup = _setup(name)
         solved = trim_craft.solve(setup)
         trim = solved.trim
-        notes = set(texts(setup.sim._build_notes, steps=False))  # frontier: task 7
         trims[name] = {"pitch_deg": math.degrees(trim[hs.flight.pitch]),
                        "rake_deg": math.degrees(trim[setup.rake]),
                        "solve_s": solved.wall_s,
-                       "health": [line for line in trim.health if line not in notes],
+                       "health": list(texts(line for line in trim.health_lines
+                                            if line.origin != "build")),
                        "viscous_id": setup.sim.solve.viscous_id}
 
         def kick(state: Any, nu: Any = trim.nu) -> None:
@@ -681,7 +678,6 @@ def axis_flap_slope() -> dict[str, Any]:
     nu = np.zeros(6)
     for mode in ("factors", "coupled"):
         sim = hs.build(craft, mesh, solve.with_(tables=tables, lift=mode, engine="warp"))
-        notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
         for speed in AXIS_SPEEDS_MS:
             trim = sim.trim_problem(motion=hs.STRAIGHT, ties={}).solve({hs.flight.speed: speed})
             if mode == "factors" and speed == max(AXIS_SPEEDS_MS):
@@ -689,7 +685,8 @@ def axis_flap_slope() -> dict[str, Any]:
             trims[f"{mode} {speed:g} m/s"] = {
                 "pitch_deg": math.degrees(trim[hs.flight.pitch]),
                 "elevator_deg": math.degrees(trim[elevator.command]),
-                "health": [line for line in trim.health if line not in notes]}
+                "health": list(texts(line for line in trim.health_lines
+                                     if line.origin != "build"))}
     step = math.radians(0.1)
     slopes: dict[str, Any] = {}
     for mode in ("factors", "coupled"):
@@ -711,7 +708,7 @@ def axis_flap_slope() -> dict[str, Any]:
         with _captive_solves() as solves:
             part_wrench, drag, _ = context.captive(nu, {elevator.angle: past}, None)
         incidence = solves[-1].lift_incidence if mode == "coupled" else None
-        lines = ([] if drag is None else list(texts(  # frontier: task 7
+        lines = ([] if drag is None else list(texts(
             context.drag_lines(drag, {elevator.angle: past}, incidence, None), steps=False)))
         found["past"] = {"flap_deg": AXIS_PAST_DEG, "fz_n": float(part_wrench[part, 2]),
                          "lines": lines}
@@ -764,7 +761,7 @@ def _c10_case(sim: Any, speed: float, alpha_deg: float, area: float,
         result = sim.captive(hs.Captive(motion, {}, pose=pose))
     force = result.total_wrench_body
     lift = -float(force[2]) * math.cos(alpha) + float(force[0]) * math.sin(alpha)
-    return (lift / (0.5 * density * speed * speed * area), _lines(sim, result),
+    return (lift / (0.5 * density * speed * speed * area), _lines(result),
             float(solves[-1].lift_residual))
 
 
@@ -914,7 +911,7 @@ def c10_wadlin(store: Path | None) -> dict[str, Any]:
             speeds.append({"speed_fps": fps, "speed_ms": speed, "re": speed * chord / viscosity,
                            "cl": cls, "slope_per_deg": slope, "alpha0_deg": alpha0,
                            "residual_max": max(residuals), "health": lines,
-                           "notes": list(texts(sim._build_notes,  # frontier: task 7
+                           "notes": list(texts(sim._build_notes,
                                                steps=False))})
         runs[name] = {"lift": lift, "transition": transition, "speeds": speeds}
         print(f"c10: {name} done", flush=True)
@@ -1070,7 +1067,7 @@ def _c11_fit(table: Any, setting: str, reynolds: float) -> dict[str, Any]:
     return {"slope_per_deg": a_v * per_deg, "alpha0_deg": math.degrees(alpha_0v), "tau": tau_v,
             "dcl_ddelta_per_deg": a_v * tau_v * per_deg, "cl0": -a_v * alpha_0v,
             "clamped": bool(x < 0.0 or x > branch.n_re - 1),
-            "notes": list(texts(fit.notes, steps=False))}  # frontier: task 7
+            "notes": list(texts(fit.notes, steps=False))}
 
 
 def c11_flap_section(store: Path | None) -> dict[str, Any]:

@@ -25,33 +25,29 @@ _ABOVE_TAIL = (
     "plane keeps them in the water (ventilation is not modelled, stage 8)"
 )
 
-# frontier: task 7 (`scripts/validate_sea.py` imports it; no code of `src` uses it).
-POINT_ABOVE_SEA = "steps {first} to {last} ({runs} runs of steps): up to {count} " + _ABOVE_TAIL
-"""The form of words of before (design 19.46, change 3): the one health line of a march in a sea
-with one or more steps that have fit points above the local sea height and below the plane of the
-step (plan B of stage 6, task 7; one line for a march, decision of Denis, 2026-12-12). No code of
-`src` makes it now: `points_above_sea` gives step lines. `first` is the first step of the first run
-of such steps, `last` the last step of the last run, `runs` the count of runs and `count` the
-largest count of one step. SOURCE `walree1999` section 4.3 (sea design 5.5): ventilation in head
-waves "occurs when the wave amplitude equals or exceeds the foil submergence"; after the line the
-loads are outside the model (stage 8). The line counts fit points on the host, the same for the two
-engines (ruling B9, designer: the cost of the host check); with 48 fit points a strip between two of
-them is not counted. Only with a free surface (`free_surface` not `"none"`; sea design 6.3: no
-health line of the surface with `"none"`): with `"none"` no plane keeps a point in the water, so the
-march has no such line. Only the fit points of the lifting parts that are not a strut count
-(designer, as ruling B9; the rule of `reference.cut` for `FOIL_CUTS_SURFACE` and `SHALLOW_PART`,
-`Layout.strut_parts`): a strut that cuts the surface always has a strip near the waterline between
-the local sea and the plane, which is not the foil submergence of the source. Cost if wrong: a strut
-strip between the sea and the plane gives no line (the miss of the plane at the fit points is still
-in `SeaRecord.plane_miss_m`)."""
-
 POINT_ABOVE_SEA_STEP = "{count} " + _ABOVE_TAIL
 """The health line of one step of a march or of a free flight in a sea with one or more fit
 points above the local sea height and below the plane of the step (plan C of stage 6, ruling C6):
-the count of `above_counts` for the step, with the rule and the source of `POINT_ABOVE_SEA`. A
-march gives it at each such step (`points_above_sea`; the step words come from
-`health.texts`); `advance` gives it as a line of its step (`Outputs.step`), only with a free
-surface."""
+the count of `above_counts` for the step. A march gives it at each such step
+(`points_above_sea`; the step words come from `health.texts`); `advance` gives it as a line of
+its step (`Outputs.step`), only with a free surface.
+
+SOURCE `walree1999` section 4.3 (sea design 5.5): ventilation in head waves "occurs when the
+wave amplitude equals or exceeds the foil submergence"; after the line the loads are outside
+the model (stage 8). The line counts fit points on the host, the same for the two engines
+(ruling B9, designer: the cost of the host check); with 48 fit points a strip between two of
+them is not counted. Only with a free surface (`free_surface` not `"none"`; sea design 6.3: no
+health line of the surface with `"none"`): with `"none"` no plane keeps a point in the water, so
+the march has no such line. Only the fit points of the lifting parts that are not a strut count
+(designer, as ruling B9; the rule of `reference.cut` for `FOIL_CUTS_SURFACE` and `SHALLOW_PART`,
+`Layout.strut_parts`): a strut that cuts the surface always has a strip near the waterline
+between the local sea and the plane, which is not the foil submergence of the source. Cost if
+wrong: a strut strip between the sea and the plane gives no line (the miss of the plane at the
+fit points is still in `SeaRecord.plane_miss_m`).
+
+The march line of before (`steps {first} to {last} ({runs} runs of steps): up to {count} ...`)
+is deleted (design 19.46, change 3: one line for each step now, and the group of the kind keeps
+the steps and the largest count)."""
 POINTS_ABOVE_SEA_KIND = Kind("points_above_sea")
 """The kind of `POINT_ABOVE_SEA_STEP`. No subject. Its number: the count of the fit points."""
 
@@ -83,7 +79,7 @@ def above_counts(seas: Sequence[SeaStep], points_body: NDArray[np.float64],
     (P, 3) in body axes and `foil` (P,): True for a fit point of a lifting part that is not a
     strut (`foil_fit_points`).
 
-    Only a fit point with `foil` True counts (designer, `POINT_ABOVE_SEA`: a strut strip near
+    Only a fit point with `foil` True counts (designer, `POINT_ABOVE_SEA_STEP`: a strut strip near
     the waterline is not the foil submergence of the source). It counts when it is above the
     local sea height (`z_ned + fit.height_m < 0`, with `z_ned` the NED z of the point at the
     frame of the step and `fit.height_m` the sea height at the fit points, positive up) and

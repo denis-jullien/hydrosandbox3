@@ -31,7 +31,7 @@ __all__ = ["FREE_SURFACES", "PRECONDITIONER_LINE", "PRECONDITIONER_MADE_AGAIN_KI
            "WAKE_ON_PLANE", "WAKE_ON_PLANE_KIND", "Pose", "depth", "mirror", "pose_from",
            "pose_of", "reflect"]
 
-WAKE_ON_PLANE = ("{count} free wake nodes were above the calm-water plane and were put on the "
+WAKE_ON_PLANE = ("{count} free wake nodes were above the plane and were put on the "
                  "plane (rule of free-surface design 5.7, no source)")
 """The health line of a step in which free wake nodes ended above the plane (design 5.7). The
 rule (a node above the plane goes on the plane) is numerical and has no source in the corpus:

@@ -135,11 +135,11 @@ def _lift_drag(force: Any, pitch: float) -> tuple[float, float]:
             -sum(f * a for f, a in zip(force[:3], ahead, strict=True)))
 
 
-def _new_lines(sim: Any, result: Any) -> list[str]:
+def _new_lines(result: Any) -> list[str]:
+    """The health texts of `result` that are not build notes (the origin is not `"build"`)."""
     from hydrosandbox.health import texts
 
-    notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
-    return [line for line in result.health if line not in notes]
+    return list(texts(line for line in result.health_lines if line.origin != "build"))
 
 
 def _load(name: str) -> Any:
@@ -284,7 +284,7 @@ def w5_walree(coarse: bool) -> dict[str, Any]:
                                                        pose=_pose(height, pitch)))
                     lift, drag = _lift_drag(result.total_wrench_body, pitch)
                     found[surface] = {"lift_n": lift, "x_n": -drag,
-                                      "health": _new_lines(sim, result)}
+                                      "health": _new_lines(result)}
                 c_zr = found["wave"]["lift_n"] / found["image"]["lift_n"]
                 c_xr = found["wave"]["x_n"] / found["image"]["x_n"]
                 row = {"chord_froude": froude, "speed_ms": speed, "mesh": list(mesh),
@@ -306,7 +306,7 @@ def w5_walree(coarse: bool) -> dict[str, Any]:
                 _, sim = _wing_sim(surface, speed, coarse, W5_MESH, min_speed=0.99 * speed)
                 result = sim.captive(_hs().Captive(_level(speed, pitch), pose=_pose(height, pitch)))
                 lift, drag = _lift_drag(result.total_wrench_body, pitch)
-                found[surface] = {"lift_n": lift, "x_n": -drag, "health": _new_lines(sim, result)}
+                found[surface] = {"lift_n": lift, "x_n": -drag, "health": _new_lines(result)}
             c_zr = found["wave"]["lift_n"] / found["image"]["lift_n"]
             rows.append({"chord_froude": froude, "speed_ms": speed, "mesh": list(W5_MESH),
                          "pitch_deg": W5_PITCH_DEG, "c_zr": c_zr,
@@ -401,7 +401,7 @@ def _slope(sim: Any, speed: float, depth: float, z_c: float, lines: list[str]) -
         height = z_c * math.cos(pitch) - depth
         result = sim.captive(hs.Captive(_level(speed, pitch), pose=_pose(height, pitch)))
         lifts.append(_lift_drag(result.total_wrench_body, pitch)[0])
-        lines += [line for line in _new_lines(sim, result) if line not in lines]
+        lines += [line for line in _new_lines(result) if line not in lines]
     return _line_fit(M1_ALPHA_DEG, lifts)[0]
 
 
@@ -571,7 +571,7 @@ def w4_part_1(store: Path, coarse: bool) -> dict[str, Any]:
         found[surface] = {"steady_lift_n": steady_lift, "march_lift_n": lift[-1], "steps": steps,
                           "dt_s": solve.dt_s, "difference": abs(lift[-1] - steady_lift)
                           / abs(steady_lift), "tail": tail,
-                          "health": _new_lines(sim, march)[:20]}
+                          "health": _new_lines(march)[:20]}
         print(f"w4: {surface} steady {steady_lift:.2f} march {lift[-1]:.2f} "
               f"difference {found[surface]['difference']:.3e} tail {tail:.1e}", flush=True)
     band = found["image"]["difference"] + W4_ADD
@@ -682,7 +682,7 @@ def w4_part_2(coarse: bool) -> dict[str, Any]:
         series[name] = tail
         found[name] = {"mean_n": float(c[0]), "amplitude_n": float(math.hypot(c[1], c[2])),
                        "phase_deg": math.degrees(math.atan2(-c[2], c[1])),
-                       "health": _new_lines(sim, result)[:10]}
+                       "health": _new_lines(result)[:10]}
     span = float(np.max(series["in_step"]) - np.min(series["in_step"]))
     found["largest_difference_over_range"] = float(
         np.max(np.abs(series["lag"] - series["in_step"]))) / span
@@ -814,9 +814,10 @@ def _wu_self_test() -> dict[str, Any]:
 
 def _w3_row(froude: float, coarse: bool, min_speed: float | None) -> dict[str, Any]:
     """One row of W3 at the chord Froude number `froude` (`min_speed`: `_wing_sim`)."""
-    import re
-
     import numpy as np
+
+    from hydrosandbox.solver import wave_table
+    from hydrosandbox.solver.reference import waves
 
     speed = _chord_speed(froude)
     pitch = math.radians(W5_PITCH_DEG)
@@ -824,7 +825,7 @@ def _w3_row(froude: float, coarse: bool, min_speed: float | None) -> dict[str, A
     _, sim = _wing_sim("wave", speed, coarse, min_speed=min_speed)
     with _kj_wave() as found:
         result = sim.captive(_hs().Captive(_level(speed, pitch), pose=_pose(height, pitch)))
-    lines = _new_lines(sim, result)
+    lines = _new_lines(result)
     lay, gamma = found[-1]["layout"], found[-1]["gamma"]
     kj = _lift_drag(found[-1]["wrench"][:3], pitch)[1]
     kj_image = _lift_drag(found[-1]["image_wrench"][:3], pitch)[1]
@@ -832,9 +833,11 @@ def _w3_row(froude: float, coarse: bool, min_speed: float | None) -> dict[str, A
     y, w = lay.strip_point[:, 1], lay.strip_width_m
     h, rho = W5_DEPTH_C * WING_CHORD_M, 1000.0
     # The speed of k0 of the code: the speed of the case, or the low speed of the build (P4).
-    clamp = [float(m.group(1)) for line in lines
-             for m in [re.search(r"wave_min_speed_ms=([0-9.]+)", line)] if m]
-    k0_speed = max([speed, *clamp])
+    low = sim.solve.wave_min_speed_ms
+    if low is None:
+        path = Path(sim.solve.wave_table) if sim.solve.wave_table else wave_table.DEFAULT_FILE
+        low = waves.min_speed_of(sim.layout, wave_table.shared(path).grid)
+    k0_speed = max(speed, low)
     kappa = G / k0_speed**2
     d4 = _wu_d4(y - 0.5 * w, y + 0.5 * w, te, h, kappa, rho)
     d23 = _wu_d23(y - 0.5 * w, y + 0.5 * w, te, h, rho)
@@ -920,7 +923,7 @@ def m2_tandem(coarse: bool) -> dict[str, Any]:
                 sim = hs.build(craft, hs.mesh(craft, solve), solve)
                 result = sim.captive(hs.Captive({hs.flight.surge: speed}, pose=pose))
                 lift, drag = _lift_drag(result.wrench(craft.part("aft")).force_n, 0.0)
-                return lift, drag, _new_lines(sim, result)
+                return lift, drag, _new_lines(result)
             alone_lift, alone_drag, lines = aft(None)
             rows = []
             for k, spacing in enumerate(spacings):
@@ -971,7 +974,7 @@ def m3_moth(coarse: bool) -> dict[str, Any]:
                                  if p["speed_ms"] == speed), None)
                 row[f"flap {flap_deg:g} h {immersion}"] = {
                     "area_m2": area, "measured_m2": measured,
-                    "health": _new_lines(sim, result)}
+                    "health": _new_lines(result)}
         for flap_deg in (0.0, 6.0):
             deep = row[f"flap {flap_deg:g} h 457"]
             ours = row[f"flap {flap_deg:g} h 100"]["area_m2"] / deep["area_m2"]
@@ -1029,7 +1032,7 @@ def m4_kitefoil(coarse: bool) -> dict[str, Any]:
             result = sim.captive(hs.Captive(_level(speed, pitch), pose=_pose(-h_c * chord, pitch)))
             lift, drag = _lift_drag(result.total_wrench_body, pitch)
             q = 0.5 * water["density_kgm3"] * speed**2 * area
-            cache[key] = {"cl": lift / q, "cd": drag / q, "health": _new_lines(sim, result)}
+            cache[key] = {"cl": lift / q, "cd": drag / q, "health": _new_lines(result)}
         return cache[key]
 
     found = []
@@ -1151,7 +1154,7 @@ def s2_residual(store: Path, coarse: bool) -> dict[str, Any]:
         found[name] = {"steps": len(residuals), "largest": max(finite, default=math.nan),
                        "above_band": sum(r > 1e-5 for r in finite),
                        "not_finite": len(residuals) - len(finite),
-                       "health": _new_lines(sim, result)[:20]}
+                       "health": _new_lines(result)[:20]}
         print(f"s2: {name} largest residual {found[name]['largest']:.2e}", flush=True)
     return found
 
@@ -1296,7 +1299,7 @@ def _trim_failure(error: Exception, sim: Any, craft: Any, problem: Any, speed: f
         try:
             _, health = problem.captive_solve({names[k]: v for k, v in values.items()
                                                if k in names})
-            found["health"] = list(texts(health, steps=False))  # frontier: task 7
+            found["health"] = list(texts(health, steps=False))
         except Exception as fault:  # noqa: BLE001 - the iterate is a record
             found["health"] = [f"captive solve at the iterate: {type(fault).__name__}: {fault}"]
         iterates.append(found)

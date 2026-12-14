@@ -58,7 +58,8 @@ Exit band (D2): the lift amplitude of the run plane/wave within 10 % of each mea
 3.66. Largest difference: -7.7 % at k_e 0.1865 (its magnitude is compared with the band). Verdict:
 **PASS**.
 
-Run: commit 1282b04, 2026-12-13 12:42, GPU NVIDIA GeForce RTX 5060 Ti, 12248 MiB, Warp 1.19.0, 17 s.
+Run: commit 7f85a7f3, 2026-12-14 17:53, GPU NVIDIA GeForce RTX 5060 Ti, 12303 MiB, Warp 1.19.0, 33
+s.
 
 Wave table of the `"wave"` runs:
 `wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz`, key
@@ -102,11 +103,11 @@ Health: lines of the preconditioner / steps that ran again / all lines of the ma
 
 | k_e | steps | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
-| 0.179 | 422 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
-| 0.2473 | 305 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
-| 0.3165 | 239 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
-| 0.375 | 202 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
-| 0.5 | 151 | 0 / 0 / 0 | 0 / 0 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
+| 0.179 | 422 | 0 / 0 / 0 | 0 / 0 / 4 | 0 / 0 / 0 | 0 / 0 / 4 |
+| 0.2473 | 305 | 0 / 0 / 0 | 0 / 0 / 4 | 0 / 0 / 0 | 0 / 0 / 4 |
+| 0.3165 | 239 | 0 / 0 / 0 | 0 / 0 / 4 | 0 / 0 / 0 | 0 / 0 / 4 |
+| 0.375 | 202 | 0 / 0 / 0 | 0 / 0 / 4 | 0 / 0 / 0 | 0 / 0 / 4 |
+| 0.5 | 151 | 0 / 0 / 0 | 0 / 0 / 4 | 0 / 0 / 0 | 0 / 0 / 4 |
 
 ### Fn_c 3.66
 
@@ -147,27 +148,26 @@ Health: lines of the preconditioner / steps that ran again / all lines of the ma
 
 | k_e | steps | plane/image | plane/wave | calm/image | calm/wave |
 |---|---|---|---|---|---|
-| 0.1392 | 542 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
-| 0.1865 | 405 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
-| 0.2165 | 349 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
-| 0.2618 | 288 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
-| 0.3196 | 236 | 0 / 0 / 0 | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 1 |
+| 0.1392 | 542 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0.1865 | 405 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0.2165 | 349 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0.2618 | 288 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| 0.3196 | 236 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 
 The texts of the health lines of the P2 runs (each one time):
 
 - `start state (the steady solve of step 1, plan ruling P7): wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
 - `start state (the steady solve of step 1, plan ruling P7): wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
+- `steps 0 to 150: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
 - `steps 0 to 150: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
-- `steps 0 to 150: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
+- `steps 0 to 201: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
 - `steps 0 to 201: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
-- `steps 0 to 201: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
+- `steps 0 to 238: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
 - `steps 0 to 238: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
-- `steps 0 to 238: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
+- `steps 0 to 304: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
 - `steps 0 to 304: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
-- `steps 0 to 304: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
+- `steps 0 to 421: wave part: 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
 - `steps 0 to 421: wave part: the horizontal speed is below wave_min_speed_ms=2.08534 m/s; k0 uses that speed (plan ruling P4)`
-- `steps 0 to 421: wave part: up to 128 table reads were outside the range of the wave table and were read at its end (free-surface design 5.5)`
-- `the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before`
 
 ## P3: the sea moves the wake or not
 
@@ -204,6 +204,9 @@ controller before stage 7.
 The health lines of the calm trim (the record field `trim_health`; the trim is made in calm water,
 before the marches):
 
+- `force_y is 0.297791, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it`
+- `moment_x is 0.187469, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it`
+- `moment_z is 0.261902, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it`
 - `viscous: the tripped setting, viscosity 1.189e-06 m2/s, 4 tables`
 - `viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the confidence of the tripped setting is 0.282 at flap 15.0 deg, Re 3.12e+05, below 0.5; the section drag there is not reliable`
 - `viscous: part 'front_foil', section 'YAN_Minipoc_v6' (8a77d3465f72688d): the incidence sweep is open low in 22 of 24 cells; it does not reach the stall on that side and the drag outside it is the end value`
@@ -213,15 +216,12 @@ before the marches):
 - `viscous: part 'rudder_stbd', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable`
 - `viscous: part 'elevator_port', section 'minipoc_aft_elev_v3_root_top' (39bf66c5503591e8): the incidence sweep is open low in 2 of 7 cells; it does not reach the stall on that side and the drag outside it is the end value`
 - `viscous: part 'rudder_port', section 'RudderSec' (b5998af923752f40): the confidence of the tripped setting is 0.165 at flap 0.0 deg, Re 8.82e+05, below 0.5; the section drag there is not reliable`
-- `force_y is 0.297791, above its tolerance 0.00544661: the craft or its commands are not symmetric; this motion cannot trim it`
-- `moment_x is 0.187469, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it`
-- `moment_z is 0.261902, above its tolerance 0.00563418: the craft or its commands are not symmetric; this motion cannot trim it`
 
 F1 passes when no march has a fault (it ended before its last step). Verdict: **PASS**. S2 is the
 columns `ran again` and `wake on plane`: reported, no band.
 
-Run: commit 242a4cf, 2026-12-13 13:10, GPU NVIDIA GeForce RTX 5060 Ti, 12247 MiB, Warp 1.19.0, 66 s
-(the build and the trim 4 s). Each value and each time of this section is measured, in one run on
+Run: commit 7f85a7f3, 2026-12-14 17:50, GPU NVIDIA GeForce RTX 5060 Ti, 12360 MiB, Warp 1.19.0, 81 s
+(the build and the trim 5 s). Each value and each time of this section is measured, in one run on
 one machine.
 
 Wave table of the `"wave"` runs:
@@ -230,18 +230,18 @@ Wave table of the `"wave"` runs:
 
 Columns: `ran again`: the lines of the preconditioner / the steps that ran again with a new
 preconditioner. `wake on plane`: the lines / the steps / the largest count of free wake nodes of one
-step put on the plane. `above sea`: the runs of steps / the largest count of fit points of one step
-above the local sea and below the plane (the one line `POINT_ABOVE_SEA` of a march). `residual`: the
-lines of steps outside the solve band. `lines`: all health lines of the march (no build line).
-`plane miss`: the largest miss of the plane at the fit points. `step`: the mean wall time of one
-flow step.
+step put on the plane. `above sea`: the steps / the largest count of fit points of one step above
+the local sea and below the plane (the lines `POINT_ABOVE_SEA_STEP` of the march, one group).
+`residual`: the steps with a line outside the solve band. `lines`: all groups of the march (no build
+line). `plane miss`: the largest miss of the plane at the fit points. `step`: the mean wall time of
+one flow step.
 
 | heading (deg) | steps | fault | ran again | wake on plane | above sea | residual | lines | plane miss (m) | step (ms) |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 | 4001 | no | 10 / 10 | 121 / 1645 / 173 | 4 / 8 | 0 | 156 | 0.0409 | 2.88 |
-| 45 | 4001 | no | 16 / 16 | 106 / 1534 / 118 | 3 / 9 | 0 | 140 | 0.0506 | 2.89 |
-| 90 | 4001 | no | 3 / 3 | 96 / 1563 / 52 | 1 / 3 | 0 | 106 | 0.0506 | 2.87 |
-| 180 | 4001 | no | 1 / 1 | 61 / 1211 / 38 | 0 / 0 | 0 | 65 | 0.0484 | 2.88 |
+| 0 | 4001 | no | 1 / 10 | 1 / 1645 / 173 | 27 / 8 | 0 | 14 | 0.0409 | 3.45 |
+| 45 | 4001 | no | 1 / 16 | 1 / 1534 / 118 | 24 / 9 | 0 | 13 | 0.0506 | 3.35 |
+| 90 | 4001 | no | 1 / 3 | 1 / 1563 / 52 | 19 / 3 | 0 | 6 | 0.0506 | 3.25 |
+| 180 | 4001 | no | 1 / 1 | 1 / 1211 / 38 | 0 / 0 | 0 | 4 | 0.0484 | 3.38 |
 
 The total wrench of the body for `time_s >= 2` s (designer: the first 2 s hold the start state of
 the march). The rms is that of the value minus its mean. The total of a prescribed march is the flow
@@ -268,27 +268,19 @@ Rms:
 
 The other health lines of the marches (each text one time, with no step text):
 
+- `sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)` (headings 0, 45, 90, 180)
 - `elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)` (headings 0, 45, 90, 180)
 - `elevator_stbd, elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)` (headings 0, 45)
 - `lifting foil elevator_port cuts the surface: ventilation is not modelled (stage 8)` (headings 0, 45)
 - `wave part: 22 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
 - `lifting foil elevator_stbd, elevator_port cuts the surface: ventilation is not modelled (stage 8)` (headings 0)
-- `wave part: up to 17 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
 - `strut rudder_stbd cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)` (headings 0, 45)
-- `wave part: up to 2 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
-- `wave part: up to 5 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
 - `strut rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)` (headings 0, 45)
 - `elevator_stbd is shallower than 0.25 chord: outside the linear free-surface model (walree1999)` (headings 0, 45, 90)
 - `lifting foil elevator_stbd cuts the surface: ventilation is not modelled (stage 8)` (headings 0, 45)
-- `wave part: up to 19 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
-- `wave part: up to 18 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 0)
 - `strut rudder_stbd, rudder_port cuts the surface with no single end in the water: its rings above the plane are left out (design 5.3)` (headings 0)
-- `the steady wave part in unsteady motion is a stated limit (free-surface design 12): the march reads the wave velocity of the circulation of the step before` (headings 0, 45, 90, 180)
-- `sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)` (headings 0, 45, 90, 180)
 - `front_foil is shallower than 0.25 chord: outside the linear free-surface model (walree1999)` (headings 45)
 - `wave part: 24 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 45)
-- `wave part: up to 11 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 45)
-- `wave part: up to 10 sources or receivers above the depth floor of 1 mm took the floor (morch1992 §2.5)` (headings 45)
 
 ## Stated limits
 

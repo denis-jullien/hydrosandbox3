@@ -51,7 +51,7 @@ import numpy as np
 import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES
 from hydrosandbox.definition.craft import command_map_of, frame_tree_of
-from hydrosandbox.health import texts
+from hydrosandbox.health import grouped, texts
 from hydrosandbox.mesh.gates import step_ratios
 from hydrosandbox.mesh.solve import STRUT_LEAST_STRIPS, TIP_INSET
 from hydrosandbox.sim.simulator import (
@@ -1749,7 +1749,7 @@ def engine_values(group: str, name: str, engine: Engine) -> dict[str, Any]:
     else:
         wrench, total = result.part_wrench, result.part_wrench.sum(axis=-2)
         health = [*texts(result.health_lines, steps=False),
-                  *texts(sim._engine.health_lines, steps=False)]  # frontier: task 7
+                  *texts(sim._engine.health_lines, steps=False)]
     values.update(part_wrench=np.asarray(wrench), health=health)
     if engine == "warp":
         (out,) = outputs
@@ -1896,7 +1896,7 @@ def _step_timing(engine: Any, lay: Layout, speed_ms: float
         start = time.perf_counter()
         out = engine.step(state, nu, {})
         times.append(time.perf_counter() - start)
-        health = texts(out.health_lines, steps=False)  # frontier: task 7
+        health = texts(out.health_lines, steps=False)
         if not hasattr(out, "part_wrench"):
             raise RuntimeError(f"step {n} at {speed_ms:g} m/s has a fault: {health}")
         lines.update(health)
@@ -2173,7 +2173,7 @@ def _free_march(sim: hs.Simulator, nus: np.ndarray
     wrench, lines, speeds = [], set(), []
     for n, nu in enumerate(nus):
         out = engine.step(state, nu, {})
-        health = texts(out.health_lines, steps=False)  # frontier: task 7
+        health = texts(out.health_lines, steps=False)
         if not hasattr(out, "part_wrench"):
             raise RuntimeError(f"step {n} has a fault: {health}")
         wrench.append(out.part_wrench)
@@ -2265,7 +2265,7 @@ def _free_step_time(name: str, free_wake_m: float | None) -> dict[str, Any]:
         times.append(time.perf_counter() - start)
         if not hasattr(out, "part_wrench"):
             raise RuntimeError(f"step {n} of {name} has a fault: "
-                               f"{texts(out.health_lines, steps=False)}")  # frontier: task 7
+                               f"{texts(out.health_lines, steps=False)}")
     steps_ms = np.array(times) * 1e3
     return {"p50_ms": float(np.percentile(steps_ms, 50)),
             "p90_ms": float(np.percentile(steps_ms, 90)), "capacity": engine.capacity,
@@ -2527,6 +2527,15 @@ def force_balance_trim_item() -> dict[str, Any]:
     return item
 
 
+def _counted_lines(lines: Sequence[Any]) -> list[str]:
+    """The text of each condition with the count of its lines ("T (steps: 3)"), and each text of
+    a build note one time (a build note is true at each step: no count), sorted."""
+    notes = {line.text for line in lines if line.origin == "build"}
+    counted = (f"{group.line.text} (steps: {group.count})" for group in
+               grouped(line for line in lines if line.origin != "build"))
+    return sorted([*counted, *notes])
+
+
 def _release_step_time(name: str, transition: str | None) -> dict[str, Any]:
     """Item 19: the step times of a release of the trim of `name` with `advance` (see
     `STEP_TIME_CASES`)."""
@@ -2537,7 +2546,7 @@ def _release_step_time(name: str, transition: str | None) -> dict[str, Any]:
     for _ in range(STEP_TIME_WARM_STEPS):
         sim.advance(state, command, outside=push)
     load_before = os.getloadavg()
-    whole, flow, lines = [], [], set()
+    whole, flow, found = [], [], []
     for _ in range(STEP_TIME_REPEATS):
         wall, part = [], []
         for _ in range(STEP_TIME_STEPS):
@@ -2545,14 +2554,14 @@ def _release_step_time(name: str, transition: str | None) -> dict[str, Any]:
             out = sim.advance(state, command, outside=push)
             wall.append(time.perf_counter() - start)
             part.append(out.flow_step_s)
-            lines.update(out.health)
+            found.extend(out.health_lines)
         whole.append(float(np.median(wall)) * 1e3)
         flow.append(float(np.median(part)) * 1e3)
     return {"whole_ms": whole, "flow_ms": flow,
             "host_ms": [w - f for w, f in zip(whole, flow, strict=True)],
             "load_average_before": list(load_before), "load_average_after":
             list(os.getloadavg()), "free_wake_m": sim.solve.free_wake_m,
-            "health": sorted(lines), **_trim_values(setup, trim)}
+            "health": _counted_lines(found), **_trim_values(setup, trim)}
 
 
 def force_balance_step_time_item() -> dict[str, Any]:
@@ -2594,7 +2603,6 @@ def _kitefoil_case(sim: hs.Simulator, craft: Any, speed_ms: float, alpha_deg: fl
     mast_z = lay.strip_point[lay.strip_part == lay.part_names.index("mast"), 2]
     wet = np.zeros((int(np.sum(mast_z >= -wet_m)), 6))
     wet[:, :3] = mast.strip_drag_n[mast_z >= -wet_m]
-    notes = set(texts(sim._build_notes, steps=False))  # frontier: task 7
     return {
         "cl": float(lift) / q_area,
         "cd": drag_of(result.total_wrench_body),
@@ -2604,7 +2612,7 @@ def _kitefoil_case(sim: hs.Simulator, craft: Any, speed_ms: float, alpha_deg: fl
         "cd_mast_wet": drag_of(wet.sum(axis=0)),
         "wet_m": wet_m,
         "reynolds_mean_chord": speed_ms * KITEFOIL_MEAN_CHORD_M / water["viscosity_m2s"],
-        "health": [line for line in result.health if line not in notes],
+        "health": list(texts(line for line in result.health_lines if line.origin != "build")),
     }
 
 
@@ -2628,7 +2636,7 @@ def kitefoil_drag(transition: Literal["tripped", "free"]) -> dict[str, Any]:
                                 tank["reference_area_m2"], tank_wet_m) for row in tank["rows"]],
         "rans": _kitefoil_case(sim, craft, rans["speed_ms"], rans["alpha_deg"], water,
                                rans["reference_area_m2"], rans["mast_span_m"]),
-        "build_notes": list(texts(sim._build_notes, steps=False)),  # frontier: task 7
+        "build_notes": list(texts(sim._build_notes, steps=False)),
         "confidence": _confidence_of(craft, viscous),
         "made_by_solve": {"flow": viscous.flow_id, "viscous": viscous.viscous_id},
         "mast_span_m": abs(craft.part("mast", hs.Strut).sections[0].le_m[2]
