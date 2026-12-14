@@ -48,8 +48,9 @@ The solve has two stages (`TrimProblem.solve`):
   of a trim are those of the last step of the last march of stage 2, at the final point
   (`Settled.table_lines`). The captive solves of stage 1 have no such lines.
 - The health lines of a trim (design 19.46) are records (`hydrosandbox.health`): run lines with
-  no step, also those of the steps of a settled march (question 23). `Trim.health` gives one
-  text for each condition, the worst line by its number (`health.texts`, change 9).
+  no step, also those of the steps of a settled march (question 23). A trim and a settled
+  march keep one record for each condition, the worst line by its number
+  (`health.worst_lines`, ruling H17); `Trim.health` gives its text (`health.texts`, change 9).
 
 The seam: the engine runs through `captive` (stage 1) and through `new_state`, `copy_state` and
 `step` (the march). `settle`, `with_terms` and the context (`context_of`, `flow_state_of`,
@@ -108,7 +109,7 @@ from hydrosandbox.errors import (
 )
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Control, Frame, Handle, Quantity, Signal
-from hydrosandbox.health import HealthLine, Kind, texts
+from hydrosandbox.health import HealthLine, Kind, texts, worst_lines
 from hydrosandbox.sim.appendages import AppendageLoads, StrutLoads, appendage_loads, strut_loads
 from hydrosandbox.sim.propulsion import PropellerItem, propeller_loads
 from hydrosandbox.sim.statics import G_MS2, buoyancy_wrench, masses, volumes, weight_wrench
@@ -1114,7 +1115,7 @@ class TrimProblem:
             corrections=corrections,
             fall_back=fall_back,
             straight_wake=dict(one.values),
-            health_lines=tuple(health),
+            health_lines=worst_lines(health),
             made_by=dict(self._context.made_by),
             nu=nu,
             angles=angles,
@@ -1468,8 +1469,9 @@ class Settled:
     - `wrench`: (6,) the mean of the last `WINDOW` steps of the sum of the part wrenches of the
       lattice and of the section drag (with section tables; design 19.36).
     - `steps`: the count of steps of this call.
-    - `health_lines`: the lines of the engine at each of those steps, as run lines with no step
-      (design 19.46, question 23): the text of a trim gives one line for each condition.
+    - `health_lines`: the lines of the engine at those steps, as run lines with no step
+      (design 19.46, question 23), one record for each condition: the worst line by its number
+      (`health.worst_lines`, ruling H17).
     - `table_lines`: the lines of the section tables (stall, Reynolds number, flap angle) of
       the last step of the march, the settled step (`TrimContext.drag_lines`); empty with no
       section tables. They are in a field of their own so that `TrimProblem.solve` takes those
@@ -1502,11 +1504,11 @@ def settle(
     of the six rows over the last 2 windows in `data["ranges"]`. A step with no wrench (a fault)
     or a load that is not finite: `TrimFailed` with the step of the fault in `data["step"]` (from
     0, design 19.46, change 12). Each `TrimFailed` of this function holds the texts of the
-    health lines of the march in `data["health"]` and the document of each line in
-    `data["health_lines"]` (change 14); the state is then not to be used. `state` goes on from
-    where it was: a second call at new values is the correction of stage 2. `nu` and `angles`
-    are the point of a trim (`Trim.nu`,
-    `Trim.angles`) or a point near it (`linearize`). The march has the lattice wrench and the
+    health lines of the march in `data["health"]` and in `data["health_lines"]` the document of
+    the worst line of each condition (change 14, ruling H17); the state is then not to be used.
+    `state` goes on from where it was: a second call at new values is the correction of stage 2.
+    `nu` and `angles` are the point of a trim (`Trim.nu`, `Trim.angles`) or a point near it
+    (`linearize`). The march has the lattice wrench and the
     section drag (design 19.36); the junction, pod and propeller terms are added by `with_terms`
     (in `TrimProblem.residual` and `linearize`), so their health lines are not in
     `Settled.health_lines`. The section drag of the last step (the settled step) is checked
@@ -1533,12 +1535,13 @@ def settle(
             reason = "a step of the march has a fault" if total is None else (
                 "a load of the march is not finite"
             )
-            found = texts(lines)
+            kept = worst_lines(lines)
+            found = texts(kept)
             raise TrimFailed(
                 f"trim failed: {reason} at step {count - 1} of this march; health: "
                 f"{'; '.join(found) or 'none'}",
                 data={"step": count - 1, "health": list(found),
-                      "health_lines": [line.document() for line in lines]},
+                      "health_lines": [line.document() for line in kept]},
             )
         sums.append(total)
         if count < first:
@@ -1550,7 +1553,8 @@ def settle(
                 context.drag_lines(out.drag, angles, out.lift_incidence, out.lift_stall)
                 if out.drag is not None else ()
             )
-            return Settled(last, count, tuple(lines), table)
+            return Settled(last, count, worst_lines(lines), table)
+    kept = worst_lines(lines)
     recent = np.array(sums[-2 * WINDOW :])
     ranges = {str(row): float(np.ptp(recent[:, i])) for i, row in enumerate(ROW_ORDER)}
     limits = {str(row): float(t) for row, t in zip(ROW_ORDER, tolerance, strict=True)}
@@ -1562,8 +1566,8 @@ def settle(
             "ranges": ranges,
             "steps": limit,
             "tolerance": limits,
-            "health": list(texts(lines)),
-            "health_lines": [line.document() for line in lines],
+            "health": list(texts(kept)),
+            "health_lines": [line.document() for line in kept],
         },
     )
 
@@ -1572,7 +1576,8 @@ def settled_jacobian(
     problem: TrimProblem, state: Any, values: Mapping[Handle, float], free: tuple[Handle, ...]
 ) -> tuple[NDArray[np.float64], int, tuple[HealthLine, ...]]:
     """The fall back Jacobian (solved rows, n): central differences of `settle` on copies of the
-    running `state`, with the steps of `_step`. Also the count of steps and the health lines."""
+    running `state`, with the steps of `_step`. Also the count of steps and the health lines
+    (the worst line of each condition, ruling H17)."""
     engine = context_of(problem).engine
     solved = [ROW_ORDER.index(row) for row in problem.solved_rows]
     out = np.zeros((len(solved), len(free)))
@@ -1589,7 +1594,7 @@ def settled_jacobian(
             lines.extend(settled.health_lines)
             rows_pm.append(problem.residual(settled.wrench, moved)[solved])
         out[:, column] = (rows_pm[0] - rows_pm[1]) / (2.0 * step)
-    return out, steps, tuple(lines)
+    return out, steps, worst_lines(lines)
 
 
 @dataclass(frozen=True, eq=False)
@@ -1621,12 +1626,13 @@ class Trim:
       at the waterline and of the propellers at the point (`propeller_loads`), of the commands
       outside their limits (`TRIM_OUTSIDE_LIMITS_KIND`), of the rows that are not solved
       (`TRIM_NOT_SYMMETRIC_KIND`), of a pin with no effect (`TRIM_HEIGHT_PINNED_KIND`), and the
-      build notes. Run lines and build notes: no line has a step (question 23). `health` (a
-      property) gives the text of each condition: the worst line by its number, with no step
-      words (`health.texts`). The limits of a command here are the travel of each
-      thing, not the limit of an actuator (design 7.2): a command that the limit of an actuator
-      clips gets no line here, and it moves the state at the first step of a march (the march
-      clips it, with a line).
+      build notes. Run lines and build notes: no line has a step (question 23). One record for
+      each condition, the worst line by its number (`health.worst_lines`, ruling H17); a build
+      note is a record of its own. `health` (a property) gives the text of each condition: the
+      worst line by its number, with no step words (`health.texts`). The limits of a command
+      here are the travel of each thing, not the limit of an actuator (design 7.2): a command
+      that the limit of an actuator clips gets no line here, and it moves the state at the first
+      step of a march (the march clips it, with a line).
     - `made_by`: the ids of what the trim reads (`simulator.TRIM_IDS`: the layers
       of the craft that a trim reads, the three solve ids, the engine, the platform and
       the code id; no id of the simulator, so a simulator with another time constant takes the

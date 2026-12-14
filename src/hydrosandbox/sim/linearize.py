@@ -74,7 +74,7 @@ from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Handle, Quantity, Signal
-from hydrosandbox.health import HealthLine, Kind, texts
+from hydrosandbox.health import HealthLine, Kind, texts, worst_lines
 from hydrosandbox.sim.statics import (
     G_MS2,
     buoyancy_wrench,
@@ -162,11 +162,13 @@ class Jacobian:
       largest entry of their row (`JACOBIAN_SPREAD_KIND`: the row, the column and the two
       values), and the build notes of the simulator (the line of `junction_without_core`, the
       notes of the propellers on a joint frame, the viscous line and the viscous notes). No
-      line has a step (question 23). It has no line of the section tables and no line of the
-      propellers (`propeller_loads`): those of the trim point are in `Trim.health_lines`, and
-      the differences are at points one step from it (`Settled.table_lines` and the lines of
-      `with_terms` are not read). `health` (a property) gives the text of each condition: the
-      worst line by its number, with no step words, the build notes last (`health.texts`).
+      line has a step (question 23). One record for each condition, the worst line by its
+      number (`health.worst_lines`, ruling H17). It has no line of the section tables and no
+      line of the propellers (`propeller_loads`): those of the trim point are in
+      `Trim.health_lines`, and the differences are at points one step from it
+      (`Settled.table_lines` and the lines of `with_terms` are not read). `health` (a
+      property) gives the text of each condition: the worst line by its number, with no step
+      words, the build notes last (`health.texts`).
     - `steps`: the count of steps of all the marches. `made_by`: the ids of its trim
       (`Trim.made_by`, `simulator.TRIM_IDS`).
 
@@ -387,7 +389,7 @@ def linearize(trim: Trim, notes: tuple[HealthLine, ...]) -> Jacobian:
         columns=columns,
         matrix=matrix,
         spread=spread,
-        health_lines=(*health, *notes),
+        health_lines=worst_lines((*health, *notes)),
         steps=count,
         made_by=dict(trim.made_by),
     )

@@ -36,7 +36,7 @@ from hydrosandbox.definition.craft import Craft, command_map_of, laws_of
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys
 from hydrosandbox.handles import Control, Signal
-from hydrosandbox.health import HealthLine, Kind, grouped
+from hydrosandbox.health import HealthLine, Kind, worst_lines
 
 SPEED_UNIT = "rev/s"
 
@@ -219,5 +219,5 @@ def actuator_step(
                     subject=(str(entry.command),),
                     number=abs(value_cmd - min(max(value_cmd, limits[0]), limits[1])),
                 ))
-    lines = tuple(group.line for group in grouped(health)) if health else ()
+    lines = worst_lines(health)
     return ActuatorStep(new_angles, rates, new_speeds, lines)

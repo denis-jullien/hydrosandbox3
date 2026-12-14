@@ -428,10 +428,10 @@ def test_a_residual_line_at_each_step_of_a_trim_march_gives_one_line(
     assert made.corrections == 0 and made.steps == engine.steps >= 3
     assert [line for line in made.health if line.startswith("solve residual")] == [
         RESIDUAL_LINE.format(value=3.0)]
-    (group,) = [group for group in grouped(made.health_lines)
-                if group.line.kind == SOLVE_RESIDUAL_KIND]
-    assert group.line.number == 3.0 and group.line.step is None
-    assert group.count == engine.steps
+    # Ruling H17: the trim keeps one record for each condition, the worst line.
+    (line,) = [line for line in made.health_lines if line.kind == SOLVE_RESIDUAL_KIND]
+    assert line.number == 3.0 and line.step is None
+    assert made.health_lines == tuple(group.line for group in grouped(made.health_lines))
 
 
 def test_trim_failed_counts_its_step_from_0(boat: Any, stage: trim.Stage1) -> None:
@@ -453,6 +453,8 @@ def test_trim_failed_counts_its_step_from_0(boat: Any, stage: trim.Stage1) -> No
                    for document in error.value.data["health_lines"]]  # type: ignore[union-attr]
         assert [line.text for line in records if line.kind == TEST_FAULT] == [
             "the engine had a fault: a test line"]
+        # Ruling H17: one record for each condition of the march.
+        assert len(records) == len(grouped(records))
 
 
 def test_the_error_data_of_a_failed_trim_is_strict_json(boat: Any, stage: trim.Stage1) -> None:

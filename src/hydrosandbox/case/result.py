@@ -661,12 +661,13 @@ def result_arrays(result: Result) -> tuple[dict[str, NDArray[Any]], dict[str, An
       (`parts/<name>/element_eta`, (n, 2)), the loads of each pod (`pods/<name>/wrench_body`),
       and each array of strip moments one time (`strips/<j>`): the parts share one array of a
       run, and the read gives them one array again.
-    - The record holds texts, ints and flags only: the names of the parts, of the pods and of
-      the elements, the index of the strip moments of each part, the health lines (the key
-      `health_lines`: `HealthLine.document()` of each line, not grouped), `made_by`
-      (a list of pairs: a JSON object does not keep its order in a store), `viscous`, and a
-      flag for each value that can be None. No field of the record changes from
-      run to run. `step_time_s` (a wall time) is in the arrays.
+    - The record holds texts, ints and flags, and as floats only the numbers of the health
+      lines: the names of the parts, of the pods and of the elements, the index of the strip
+      moments of each part, the health lines (the key `health_lines`: `HealthLine.document()` of
+      each line, not grouped; a number is a float, the text `"inf"` or `"-inf"`, or None),
+      `made_by` (a list of pairs: a JSON object does not keep its order in a store), `viscous`,
+      and a flag for each value that can be None. No field of the record changes from run to
+      run. `step_time_s` (a wall time) is in the arrays.
     - The record of the sea (`Result.sea`): the arrays `sea/height_m` and `sea/plane_miss_m`
       and the flag `sea` (true), only for a result with a sea. A result with no sea has no
       `sea` key and no `sea/...` array, so its kept form is that of a result of before the sea

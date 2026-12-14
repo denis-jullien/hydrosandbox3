@@ -28,6 +28,7 @@ a small angle (design 19.29).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import ClassVar, Literal, NamedTuple
 
 import numpy as np
@@ -64,8 +65,8 @@ SECTION_FLAP_KIND = Kind("section_flap")
 """The kind of a `DragCheck` line of the event `"flap"` (two forms of words). Subject: as
 `SECTION_STALL_KIND`. Number: the distance past the limit of the flap axis, in rad."""
 
-_SECTION_KINDS = {"stall": SECTION_STALL_KIND, "reynolds": SECTION_REYNOLDS_KIND,
-                  "flap": SECTION_FLAP_KIND}
+_SECTION_KINDS: Mapping[str, Kind] = MappingProxyType({
+    "stall": SECTION_STALL_KIND, "reynolds": SECTION_REYNOLDS_KIND, "flap": SECTION_FLAP_KIND})
 """The kind of each event of `DragEvent.kind`."""
 
 HINGE_LIFT_OUTSIDE_KIND = Kind("hinge_lift_outside")
@@ -81,8 +82,9 @@ HINGE_REYNOLDS_OUTSIDE_KIND = Kind("hinge_reynolds_outside")
 """The kind of a `HingeCheck` line of the cause `"reynolds"`. Subject: as
 `HINGE_LIFT_OUTSIDE_KIND`. No number."""
 
-_HINGE_KINDS = {"lift": HINGE_LIFT_OUTSIDE_KIND, "borrowed": HINGE_BORROWED_CELL_KIND,
-                "flap": HINGE_FLAP_OUTSIDE_KIND, "reynolds": HINGE_REYNOLDS_OUTSIDE_KIND}
+_HINGE_KINDS: Mapping[str, Kind] = MappingProxyType({
+    "lift": HINGE_LIFT_OUTSIDE_KIND, "borrowed": HINGE_BORROWED_CELL_KIND,
+    "flap": HINGE_FLAP_OUTSIDE_KIND, "reynolds": HINGE_REYNOLDS_OUTSIDE_KIND})
 """The kind of each cause of `HingeEvent.cause` (`solver.hinge.HINGE_CAUSES`)."""
 
 type Moved = tuple[NDArray[np.float64], NDArray[np.float64]]

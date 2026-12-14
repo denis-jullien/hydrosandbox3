@@ -21,6 +21,7 @@ from hydrosandbox.health import (
     grouped,
     of_start_state,
     texts,
+    worst_lines,
 )
 
 K = Kind("wake_on_plane")
@@ -208,6 +209,24 @@ def test_a_group_is_uniform_when_each_line_has_the_text_of_its_line():
     assert isinstance(same, Group)
     # Equal texts with numbers that differ give the range with no worst step (H2).
     assert texts(run([1, 2], numbers=[1, 2])) == ("steps 1 to 2: T",)
+
+
+def test_worst_lines_keeps_the_worst_line_of_each_condition():
+    # Ruling H17: one record for each condition, the line of its group; a build note stays.
+    other = Kind("other_kind")
+    note = K.line("note")
+    lines = (K.line("a 1", number=1.0), other.line("o", subject=("x",)), K.line("a 3", number=3.0),
+             *build_notes([note, note]), other.line("o", subject=("y",)),
+             K.line("a nan", number=math.nan), K.line("a 2", number=2.0))
+    found = worst_lines(lines)
+    assert found == tuple(group.line for group in grouped(lines))
+    assert [(line.text, line.number) for line in found] == [
+        ("a 3", 3.0), ("o", None), ("o", None), ("note", None), ("note", None)]
+    assert [line.subject for line in found[1:3]] == [("x",), ("y",)]
+    # For lines with no step, the texts do not change (question 23).
+    assert texts(found) == texts(lines)
+    assert worst_lines(found) == found
+    assert worst_lines([]) == ()
 
 
 # The stored forms (design 19.46, D6).

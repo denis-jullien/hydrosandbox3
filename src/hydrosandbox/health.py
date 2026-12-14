@@ -26,7 +26,8 @@ The **number** of a line is the size of its condition, and larger is worse: a co
 distance of a value past the limit that it broke. The number is not part of `==` (ruling H1).
 
 `grouped` gives one `Group` for each condition, with the worst line (the largest number, or the
-first line when no line has a number). `texts` gives the text of each group with the step words
+first line when no line has a number). `worst_lines` keeps only that line of each condition
+(ruling H17). `texts` gives the text of each group with the step words
 of the table "The text of a group" (design 19.46, D3). No function of this module reads a text
 to find a number or a step. This module imports the standard library only (layer 0).
 """
@@ -34,6 +35,7 @@ to find a number or a step. This module imports the standard library only (layer
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from types import MappingProxyType
 from typing import Literal, cast
 
 __all__ = [
@@ -47,6 +49,7 @@ __all__ = [
     "grouped",
     "of_start_state",
     "texts",
+    "worst_lines",
 ]
 
 type Origin = Literal["build", "run", "step"]
@@ -172,7 +175,7 @@ class HealthLine:
         )
 
 
-_INFINITY_TEXTS: Mapping[str, float] = {"inf": math.inf, "-inf": -math.inf}
+_INFINITY_TEXTS: Mapping[str, float] = MappingProxyType({"inf": math.inf, "-inf": -math.inf})
 """The texts of an infinite `number` in a health document (`HealthLine.document`): those of
 `errors._plain` (`str(float)`), so the document is strict JSON (ruling H15)."""
 
@@ -326,6 +329,15 @@ def grouped(lines: Iterable[HealthLine]) -> tuple[Group, ...]:
     step lines by their first step; the build notes. In each class, the order of the first line
     of each group in `lines`."""
     return tuple(item.group for item in _found(lines))
+
+
+def worst_lines(lines: Iterable[HealthLine]) -> tuple[HealthLine, ...]:
+    """The worst line of each condition: `Group.line` of each group of `grouped`, in its order
+    (ruling H17). A build note stays (it is a group of its own). Use it where lines with no step
+    are gathered (a trim, a settled march, a Jacobian, an actuator step): for such lines the
+    texts do not change (`texts(worst_lines(lines)) == texts(lines)`). For step lines it removes
+    the steps of the other lines of a group, so their step words change."""
+    return tuple(group.line for group in grouped(lines))
 
 
 def _steps_words(steps: tuple[int, ...]) -> str:

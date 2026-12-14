@@ -504,6 +504,7 @@ and `hs.write_params`).
 - `def grouped(lines: Iterable[HealthLine]) -> tuple[Group, ...]`
 - `def of_start_state(lines: Iterable[HealthLine]) -> tuple[HealthLine, ...]`
 - `def texts(lines: Iterable[HealthLine], *, steps: bool = True) -> tuple[str, ...]`
+- `def worst_lines(lines: Iterable[HealthLine]) -> tuple[HealthLine, ...]`
 
 ## `hydrosandbox.importers.gomboc`
 
