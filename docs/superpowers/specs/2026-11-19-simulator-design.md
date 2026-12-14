@@ -9476,7 +9476,10 @@ of the old form is a miss.
    F1 step 2.90 to 2.92 ms (old record 2.87 to 2.89 ms, another day). P3 was not run (over 600
    s); its block is equal byte for byte. `docs/validation/sea_step_time.md` changed in two
    lines by hand (the words that its script writes now); its script was not run.
-5. The whole tiers on the final tree: see the last lines of this block.
+5. The whole tiers, one time on the final tree (5b0362f, 2026-12-14): `test-all` 4110 passed,
+   1 skipped (a package that is not installed), 24 xfailed, in 735 s; `test-reference` 17
+   passed in 775 s (the sea flight on the two engines among them, 625 s); lint clean; type
+   check 0 errors. The commit after it changes these lines only.
 
 *Rulings of the build* (the controller decided; each with its cost if it is wrong). H1 to H6
 are in the plan. The others:
@@ -9555,7 +9558,11 @@ are in the plan. The others:
 7. The word tests of 7 rows ask loose words only (A29, A32 to A35, A52, A53) and of 2 rows a
    typed start and end (A41, A43), as before this change; each test asks the kind too. The
    typed words of A14 to A16 are in tests with the GPU mark only.
-8. `errors._plain` writes not a number as `"nan"`; a health document writes `null`.
+8. `errors._plain` writes not a number as `"nan"`; a health document writes `null`. Minor points
+   left by the re-review of the fix wave: the two guards of the kinds do not see an import
+   under another name; the README list of the fields of a record leaves out `text` and
+   `start_state`; the docstring of `Outputs` does not say that its error data holds the worst
+   line of each condition.
 9. The stored pages `stage2a.md`, `stage3`, `free_surface`, `lift` keep the old step words
    until their scripts run. P3 of the sea record was not run.
 10. The history: commit 1658ca0 is a draft of task 7 by a second program that ran in the build
