@@ -113,15 +113,17 @@ class HealthLine:
             raise ValueError(f"the step of a health line counts from 0, not {self.step}")
 
     def document(self) -> dict[str, object]:
-        """The line as plain JSON values: the name of the kind, `fault`, `text`, `subject` (a
-        list), `number` (a float or None; the JSON of Python keeps infinity as `Infinity`),
-        `origin` (its word), `step` and `start_state`."""
+        """The line as strict JSON values (ruling H15: `json.dumps(document, allow_nan=False)`
+        works): the name of the kind, `fault`, `text`, `subject` (a list), `number`, `origin` (its
+        word), `step` and `start_state`. `number` is a float when it is finite, the text `"inf"`
+        or `"-inf"` for an infinity (`_INFINITY_TEXTS`, the texts of `errors._plain`), and None
+        for None or a `nan` (a `nan` is no number, as in the rule of the worst line)."""
         return {
             "kind": self.kind.name,
             "fault": self.kind.fault,
             "text": self.text,
             "subject": list(self.subject),
-            "number": None if self.number is None else float(self.number),
+            "number": _number_document(self.number),
             "origin": str(self.origin),
             "step": self.step,
             "start_state": self.start_state,
@@ -130,9 +132,10 @@ class HealthLine:
     @classmethod
     def from_document(cls, record: Mapping[str, object]) -> HealthLine:
         """The line of a document of `document()`. Each of the eight keys must be there (the
-        value of `number` and `step` can be None). A key that is not there or a value of the
-        wrong type raises `TypeError`; an origin that is not a word of `Origin` raises
-        `ValueError`."""
+        value of `number` and `step` can be None). The texts `"inf"` and `"-inf"` of `number`
+        give `math.inf` and `-math.inf` (`_INFINITY_TEXTS`). A key that is not there or a value of
+        the wrong type raises `TypeError`; another text of `number` and an origin that is not a
+        word of `Origin` raise `ValueError`."""
         name = _typed(record, "kind", str)
         fault = _typed(record, "fault", bool)
         text = _typed(record, "text", str)
@@ -141,6 +144,11 @@ class HealthLine:
             raise TypeError(f"the subject of a health line document is a list of str, not "
                             f"{subject!r}")
         number = _typed(record, "number", object)
+        if isinstance(number, str):
+            if number not in _INFINITY_TEXTS:
+                raise ValueError(f"the number of a health line document is a number, None or "
+                                 f"one of {tuple(_INFINITY_TEXTS)}, not {number!r}")
+            number = _INFINITY_TEXTS[number]
         if number is not None and (isinstance(number, bool)
                                    or not isinstance(number, int | float)):
             raise TypeError(f"the number of a health line document is a number or None, not "
@@ -162,6 +170,20 @@ class HealthLine:
             step,
             _typed(record, "start_state", bool),
         )
+
+
+_INFINITY_TEXTS: Mapping[str, float] = {"inf": math.inf, "-inf": -math.inf}
+"""The texts of an infinite `number` in a health document (`HealthLine.document`): those of
+`errors._plain` (`str(float)`), so the document is strict JSON (ruling H15)."""
+
+
+def _number_document(number: float | None) -> float | str | None:
+    """The JSON value of the number of a line (`HealthLine.document`)."""
+    if number is None or math.isnan(number):
+        return None
+    if math.isinf(number):
+        return "inf" if number > 0 else "-inf"
+    return float(number)
 
 
 def _typed[T](record: Mapping[str, object], key: str, kind: type[T]) -> T:

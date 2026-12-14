@@ -101,9 +101,11 @@ def test_the_document_of_a_result_has_the_groups():
     """Design 19.46, D6: the document of a result has the texts (`health`) and the document of
     each group of its health lines (`health_lines`: the worst line with `first`, `last` and
     `count`), in the order of the texts. A march of the lone wing of the tests with test lines:
-    a step condition at the steps 1 and 2 (the worst at step 2), a run line, a build note."""
+    a step condition at the steps 1 and 2 (the worst at step 2), a run line, a build note with an
+    infinite number (`"inf"` in the document: strict JSON, ruling H15)."""
     import dataclasses
     import json
+    import math
 
     from helpers import lone_wing
 
@@ -115,7 +117,7 @@ def test_the_document_of_a_result_has_the_groups():
     assert out.time_s is not None and len(out.time_s) == 4
     step = Kind("a_test_step")
     run = Kind("a_test_run").line("a test of a run", subject=("wing",))
-    (note,) = build_notes((Kind("a_test_note").line("a test of a build"),))
+    (note,) = build_notes((Kind("a_test_note").line("a test of a build", number=math.inf),))
     lines = (*at_step((step.line("a test of a step, 0.1", subject=("wing", "2"), number=0.1),), 1),
              *at_step((step.line("a test of a step, 0.3", subject=("wing", "2"), number=0.3),), 2))
     result = dataclasses.replace(out, health_lines=(note, *lines, run))
@@ -132,7 +134,7 @@ def test_the_document_of_a_result_has_the_groups():
          "subject": ["wing", "2"], "number": 0.3, "origin": "step", "step": 2, "first": 1,
          "last": 2, "count": 2},
         {**common, "kind": "a_test_note", "text": "a test of a build", "subject": [],
-         "number": None, "origin": "build", "step": None, "first": None, "last": None,
+         "number": "inf", "origin": "build", "step": None, "first": None, "last": None,
          "count": 1},
     ]
     # A text in place of a record is a fault of the code (review of task 4, Minor 2).

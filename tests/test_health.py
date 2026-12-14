@@ -214,9 +214,28 @@ def test_a_group_is_uniform_when_each_line_has_the_text_of_its_line():
 
 def test_a_document_gives_the_record_back():     # review focus 5
     line = Kind("section_stall").line('a "b", c', subject=("front, foil", "3"), number=math.inf)
-    back = HealthLine.from_document(json.loads(json.dumps(line.document())))
+    document = line.document()
+    assert document["number"] == "inf"                  # ruling H15: strict JSON
+    back = HealthLine.from_document(json.loads(json.dumps(document, allow_nan=False)))
     assert back == line
     assert back.number == math.inf
+    low = Kind("section_stall").line("d", number=-math.inf)
+    assert HealthLine.from_document(json.loads(json.dumps(
+        low.document(), allow_nan=False))).number == -math.inf
+
+
+def test_a_document_of_a_nan_number_has_no_number():  # ruling H15
+    line = Kind("section_stall").line("d", number=math.nan)
+    document = line.document()
+    assert document["number"] is None
+    back = HealthLine.from_document(json.loads(json.dumps(document, allow_nan=False)))
+    assert back == line and back.number is None
+
+
+def test_a_document_with_another_text_as_its_number_is_refused():
+    document = Kind("section_stall").line("d", number=1.0).document()
+    with pytest.raises(ValueError, match="'Infinity'"):
+        HealthLine.from_document({**document, "number": "Infinity"})
 
 
 def test_a_document_of_a_fault_step_line_of_the_start_state_gives_the_record_back():
