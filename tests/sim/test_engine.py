@@ -22,7 +22,6 @@ from oracle import stored
 
 import hydrosandbox as hs
 from hydrosandbox.handles import Quantity
-from hydrosandbox.health import texts
 from hydrosandbox.sim import engines, simulator
 from hydrosandbox.solver.device.compare import KERNEL_BAND, RUN_BAND
 from hydrosandbox.validation import wings
@@ -601,8 +600,8 @@ def test_wake_core_0_with_a_junction_gives_the_line_in_the_trim_and_the_flight(g
     no_core = boat_solve(wake_core=0.0)
     craft = boat_craft(settings=no_core)
     sim = craft.sim
-    (line,) = texts(simulator.junction_without_core(sim.mesh, no_core),  # frontier: task 6
-                    steps=False)
+    (note,) = simulator.junction_without_core(sim.mesh, no_core)
+    line = note.text
     trim = solve(craft).trim
     print(f"\ntrim health: {trim.health}")
     assert trim.health.count(line) == 1

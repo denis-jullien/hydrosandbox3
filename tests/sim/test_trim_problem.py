@@ -6,6 +6,7 @@ stage 1 needs 5 solves for each iteration. The simulator is shared between the t
 """
 
 import dataclasses
+import json
 import math
 import re
 from collections.abc import Callable, Mapping
@@ -13,17 +14,19 @@ from typing import Any
 
 import numpy as np
 import pytest
-from trim_craft import propelled_boat_craft
+from trim_craft import TEST_FAULT, Fault, propelled_boat_craft
 
 import hydrosandbox as hs
-from hydrosandbox.health import Kind
+from hydrosandbox.health import HealthLine, Kind, grouped
 from hydrosandbox.sim import trim
+from hydrosandbox.sim.engines import EngineStep
 from hydrosandbox.sim.trim import (
     ROLE_NO_EFFECT,
     ROLE_PINNED,
     ROLE_SOLVED,
     TrimProblem,
     context_of,
+    settle,
     stage_1,
 )
 
@@ -377,8 +380,103 @@ def test_a_captive_health_line_reaches_the_result(boat: Any) -> None:
 
     wrapped = trim.TrimProblem(dataclasses.replace(context, captive=with_line), hs.STRAIGHT, None)
     result = stage_1(wrapped, _pins(vessel), {})
-    assert result.health[-1] == "test line"
-    assert stage_1(problem, _pins(vessel), {}).health == ()
+    assert [line.text for line in result.health_lines
+            if line.kind == Kind("a_test_line")] == ["test line"]
+    assert stage_1(problem, _pins(vessel), {}).health_lines == ()
+
+
+class _Steps:
+    """An engine seam with no flow: each step gives the wrench `part_wrench` (parts, 6) and the
+    lines of `lines_of(count)` (`count` from 0); `None` in place of the wrench at the step
+    `fault_at` (a fault). It counts its steps."""
+
+    def __init__(self, part_wrench: np.ndarray, lines_of: Callable[[int], tuple[HealthLine, ...]],
+                 fault_at: int | None = None) -> None:
+        self._wrench, self._lines_of, self._fault_at = part_wrench, lines_of, fault_at
+        self.steps = 0
+
+    def new_state(self) -> None:
+        return None
+
+    def step(self, state: Any, nu: Any, angles: Any, water: Any) -> EngineStep:
+        count, self.steps = self.steps, self.steps + 1
+        wrench = None if count == self._fault_at else self._wrench
+        return EngineStep(wrench, None, self._lines_of(count), None)
+
+
+def test_a_residual_line_at_each_step_of_a_trim_march_gives_one_line(
+    boat: Any, stage: trim.Stage1, monkeypatch: Any
+) -> None:
+    # Change 9 of design 19.46 (question 23): a trim gives one line for each condition, the
+    # worst by its number, with no step words. The engine fake gives the flow wrench of the
+    # captive solve at the point of stage 1 (the march settles at once, no correction) and a
+    # residual line at each step with the numbers 1, 3, 2, 1, 3, 2, ... (three texts).
+    from hydrosandbox.solver.device.step import RESIDUAL_LINE, SOLVE_RESIDUAL_KIND
+
+    sim, vessel = boat
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
+    flow, _ = problem.captive_solve(stage.values)
+
+    def residual(count: int) -> tuple[HealthLine, ...]:
+        number = (1.0, 3.0, 2.0)[count % 3]
+        return (SOLVE_RESIDUAL_KIND.line(RESIDUAL_LINE.format(value=number), number=number),)
+
+    engine = _Steps(flow[np.newaxis, :], residual)
+    fake = TrimProblem(dataclasses.replace(context_of(problem), engine=engine), hs.STRAIGHT, None)
+    monkeypatch.setattr(trim, "stage_1", lambda *args: stage)
+    made = fake.solve(_pins(vessel))
+    assert made.corrections == 0 and made.steps == engine.steps >= 3
+    assert [line for line in made.health if line.startswith("solve residual")] == [
+        RESIDUAL_LINE.format(value=3.0)]
+    (group,) = [group for group in grouped(made.health_lines)
+                if group.line.kind == SOLVE_RESIDUAL_KIND]
+    assert group.line.number == 3.0 and group.line.step is None
+    assert group.count == engine.steps
+
+
+def test_trim_failed_counts_its_step_from_0(boat: Any, stage: trim.Stage1) -> None:
+    # Change 12 of design 19.46: `TrimFailed` of `settle` gives the step of the fault from 0, in
+    # its text and in `data["step"]`; `data["steps"]` of a march that does not settle stays a
+    # count. The seam `Fault` gives a fault at its first or its third step.
+    sim, _ = boat
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
+    context = context_of(problem)
+    nu, angles, _ = problem.point(stage.values)
+    for at, step in ((1, 0), (3, 2)):
+        broken = TrimProblem(dataclasses.replace(context, engine=Fault(context.engine, at)),
+                             hs.STRAIGHT, None)
+        with pytest.raises(hs.TrimFailed, match=rf"at step {step} of this march") as error:
+            settle(broken, context.engine.new_state(), nu, angles)
+        assert error.value.data["step"] == step
+        assert error.value.data["health"] == ["the engine had a fault: a test line"]
+        records = [HealthLine.from_document(document)
+                   for document in error.value.data["health_lines"]]  # type: ignore[union-attr]
+        assert [line.text for line in records if line.kind == TEST_FAULT] == [
+            "the engine had a fault: a test line"]
+
+
+def test_the_error_data_of_a_failed_trim_is_strict_json(boat: Any, stage: trim.Stage1) -> None:
+    # Change 14 of design 19.46: `data["health"]` holds the texts and `data["health_lines"]` the
+    # documents of the records. A number that is infinite is the text "inf" in a document (ruling
+    # H15), and a `nan` number is None, so the document of the error is strict JSON.
+    sim, _ = boat
+    problem = sim.trim_problem(motion=hs.STRAIGHT)
+    nu, angles, _ = problem.point(stage.values)
+    infinite = Kind("a_test_line").line("an infinite number", number=math.inf)
+    no_number = Kind("a_test_other_line").line("a nan number", number=math.nan)
+    fault = TEST_FAULT.line("the engine had a fault: a test line")
+    engine = _Steps(np.zeros((1, 6)), lambda count: (fault, infinite, no_number), fault_at=0)
+    broken = TrimProblem(dataclasses.replace(context_of(problem), engine=engine), hs.STRAIGHT,
+                         None)
+    with pytest.raises(hs.TrimFailed) as error:
+        settle(broken, None, nu, angles)
+    document = error.value.document()
+    assert json.loads(json.dumps(document, allow_nan=False)) == document
+    data = document["data"]
+    assert isinstance(data, dict)
+    assert data["health"] == [fault.text, infinite.text, no_number.text]
+    assert data["health_lines"] == [fault.document(), infinite.document(), no_number.document()]
+    assert [line["number"] for line in data["health_lines"]] == [None, "inf", None]
 
 
 def test_a_pin_in_degrees_is_refused_at_once(boat: Any) -> None:

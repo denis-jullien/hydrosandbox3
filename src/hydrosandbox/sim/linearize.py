@@ -42,7 +42,7 @@ columns are handles.
   with the attitude at the trim. A velocity or rate column has the flow part only.
 - Two steps, `h` and `2 h`, also for the terms with no march. `matrix` is at `h`. `spread` is
   the matrix at `h` minus the matrix at `2 h`. An entry whose spread is above 0.1 % of the
-  largest entry of its row is in `health`.
+  largest entry of its row is a health line (`JACOBIAN_SPREAD_KIND`).
 - The steps: 0.1 deg for a command, `U tan(0.1 deg)` for a velocity, `U tan(0.1 deg) / span`
   for a rate. `U` is the speed of the trim, `span` is `largest_span_m`. The numbers have no
   source (design 19.32). The step of a command of a speed is `SPEED_STEP_REVPS` (0.5 rev/s, a call
@@ -74,7 +74,7 @@ from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import TrimFailed, UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Handle, Quantity, Signal
-from hydrosandbox.health import HealthLine, texts
+from hydrosandbox.health import HealthLine, Kind, texts
 from hydrosandbox.sim.statics import (
     G_MS2,
     buoyancy_wrench,
@@ -90,6 +90,7 @@ from hydrosandbox.sim.trim import (
     TrimProblem,
     context_of,
     flow_state_of,
+    health_records,
     problem_of,
     settle,
     with_terms,
@@ -101,8 +102,13 @@ if TYPE_CHECKING:
     from hydrosandbox.definition.craft import CommandEntry, Craft
 
 SPREAD_FLAG: Final = 1e-3
-"""An entry whose spread is above this fraction of the largest entry of its row is in `health`
+"""An entry whose spread is above this fraction of the largest entry of its row is a health line
 (design 19.32; no source)."""
+
+JACOBIAN_SPREAD_KIND = Kind("jacobian_spread")
+"""The kind of the line of an entry whose spread is above `SPREAD_FLAG` of the largest entry of
+its row (design 19.46, row A72). Subject: the row and the column. Number: the size of the spread
+minus `SPREAD_FLAG` times the largest entry."""
 
 VELOCITIES: Final = (
     flight.surge,
@@ -151,13 +157,16 @@ class Jacobian:
       wrench over the pose: flow, terms, weight and the buoyancy below the calm plane).
     - `spread` (6, n): the matrix at `h` minus the matrix at `2 h`. With `"none"` it is 0 in the
       roll and pitch columns.
-    - `health`: the lines of the engine, the entries whose spread is above 0.1 % of the largest
-      entry of their row (the row, the column and the two values), then the build lines of
-      the simulator (the line of `junction_without_core`, the notes of the propellers on a
-      joint frame, the viscous line and the viscous notes). It has no line of the section
-      tables and no line of the propellers (`propeller_loads`): those of the trim point are in
-      `Trim.health`, and the differences are at points one step from it (`Settled.table_health`
-      and the lines of `with_terms` are not read).
+    - `health_lines`: the health lines (design 19.46; records, `hydrosandbox.health`): the lines
+      of the engine at each step of the marches, the entries whose spread is above 0.1 % of the
+      largest entry of their row (`JACOBIAN_SPREAD_KIND`: the row, the column and the two
+      values), and the build notes of the simulator (the line of `junction_without_core`, the
+      notes of the propellers on a joint frame, the viscous line and the viscous notes). No
+      line has a step (question 23). It has no line of the section tables and no line of the
+      propellers (`propeller_loads`): those of the trim point are in `Trim.health_lines`, and
+      the differences are at points one step from it (`Settled.table_lines` and the lines of
+      `with_terms` are not read). `health` (a property) gives the text of each condition: the
+      worst line by its number, with no step words, the build notes last (`health.texts`).
     - `steps`: the count of steps of all the marches. `made_by`: the ids of its trim
       (`Trim.made_by`, `simulator.TRIM_IDS`).
 
@@ -169,7 +178,7 @@ class Jacobian:
     columns: tuple[Handle, ...]
     matrix: NDArray[np.float64]
     spread: NDArray[np.float64]
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
     steps: int
     made_by: Mapping[str, str]
 
@@ -179,6 +188,13 @@ class Jacobian:
             array = np.array(getattr(self, name), dtype=np.float64)
             array.flags.writeable = False
             object.__setattr__(self, name, array)
+        object.__setattr__(self, "health_lines",
+                           health_records(self.health_lines, "a Jacobian"))
+
+    @property
+    def health(self) -> tuple[str, ...]:
+        """The text of each condition of `health_lines` (`health.texts`, class docstring)."""
+        return texts(self.health_lines)
 
     def _index(self, row: Quantity, column: Handle) -> tuple[int, int]:
         missing = [
@@ -266,7 +282,7 @@ def _speed_entries(problem: TrimProblem) -> list[CommandEntry]:
 
 def linearize(trim: Trim, notes: tuple[HealthLine, ...]) -> Jacobian:
     """The `Jacobian` of the six rows at `trim` (module docstring). `notes`: the build notes of
-    the simulator, which `health` gets last.
+    the simulator (the text of `health` gives them last).
 
     A march that does not settle, or a step with a fault, gives `TrimFailed` (see `settle`) that
     names the column: there is no `Jacobian` with a `nan`."""
@@ -298,7 +314,7 @@ def linearize(trim: Trim, notes: tuple[HealthLine, ...]) -> Jacobian:
     )
     matrices = [np.zeros((6, len(columns))), np.zeros((6, len(columns)))]
     count = 0
-    engine_lines: list[str] = []
+    engine_lines: list[HealthLine] = []
     for column, place, base in flow:
         j = columns.index(column)
         for which, size in enumerate((base, 2.0 * base)):
@@ -329,7 +345,7 @@ def linearize(trim: Trim, notes: tuple[HealthLine, ...]) -> Jacobian:
                         data={**error.data, "column": str(column), "sign": sign},
                     ) from None
                 count += settled.steps
-                engine_lines.extend(settled.health)
+                engine_lines.extend(settled.health_lines)
                 wrench.append(with_terms(problem, settled.wrench, nu, angles, trim.speeds, at))
             matrices[which][:, j] = (wrench[0] - wrench[1]) / (2.0 * size)
             if held:
@@ -355,22 +371,23 @@ def linearize(trim: Trim, notes: tuple[HealthLine, ...]) -> Jacobian:
         for matrix in matrices:
             matrix[:, 6:8] = closed  # "none": the closed form only, the bits of before
     matrix, spread = matrices[0], matrices[0] - matrices[1]
-    health = list(dict.fromkeys(engine_lines))
+    health = list(engine_lines)
     for i, row in enumerate(ROW_ORDER):
         largest = float(np.max(np.abs(matrix[i])))
         for j, column in enumerate(columns):
             if abs(spread[i, j]) > SPREAD_FLAG * largest:
-                health.append(
+                health.append(JACOBIAN_SPREAD_KIND.line(
                     f"the spread of {row} over {column} is {spread[i, j]:.4g} (value "
                     f"{matrices[0][i, j]:.6g} at h, {matrices[1][i, j]:.6g} at 2 h), above "
-                    f"0.1 % of the largest entry of the row, {largest:.6g}"
-                )
+                    f"0.1 % of the largest entry of the row, {largest:.6g}",
+                    subject=(str(row), str(column)),
+                    number=float(abs(spread[i, j]) - SPREAD_FLAG * largest)))
     return Jacobian(
         rows=ROW_ORDER,
         columns=columns,
         matrix=matrix,
         spread=spread,
-        health=(*health, *texts(notes, steps=False)),  # frontier: task 6
+        health_lines=(*health, *notes),
         steps=count,
         made_by=dict(trim.made_by),
     )

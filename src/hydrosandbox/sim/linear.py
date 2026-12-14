@@ -80,10 +80,11 @@ from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import UnknownKeys
 from hydrosandbox.flight import flight
 from hydrosandbox.handles import Handle, Signal
+from hydrosandbox.health import HealthLine, texts
 from hydrosandbox.sim import body
 from hydrosandbox.sim.advance import make_state
 from hydrosandbox.sim.linearize import ATTITUDES, VELOCITIES, Jacobian
-from hydrosandbox.sim.trim import Trim, context_of, problem_of
+from hydrosandbox.sim.trim import Trim, context_of, health_records, problem_of
 
 STATES: Final = (*VELOCITIES, *ATTITUDES)
 """The states of a model with `free_surface` `"none"`, in order. With a free surface the model
@@ -115,8 +116,9 @@ class LinearModel:
     - `made_by`: the ids of its trim (`Trim.made_by`, `simulator.TRIM_IDS`). The model reads
       the trim and no law of an actuator, so the actuation id is not in it (design 6.7 names
       it; a kept model has the key of its trim).
-    - `health`: the health lines of the `Jacobian` that the model was made from
-      (`Jacobian.health`).
+    - `health_lines`: the health lines of the `Jacobian` that the model was made from
+      (`Jacobian.health_lines`; records, `hydrosandbox.health`). `health` (a property) gives
+      their texts (`Jacobian.health`).
 
     `a_of(state_row, state_column)` and `b_of(state_row, input_column)` take handles. For
     `b_of`, the signal of one thing of a command of several things also names the column of
@@ -138,7 +140,7 @@ class LinearModel:
     b: NDArray[np.float64]
     eigenvalues: NDArray[np.complex128]
     made_by: Mapping[str, str]
-    health: tuple[str, ...]
+    health_lines: tuple[HealthLine, ...]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "made_by", MappingProxyType(dict(self.made_by)))
@@ -146,6 +148,13 @@ class LinearModel:
             array = np.array(getattr(self, name), dtype=kind)
             array.flags.writeable = False
             object.__setattr__(self, name, array)
+        object.__setattr__(self, "health_lines",
+                           health_records(self.health_lines, "a LinearModel"))
+
+    @property
+    def health(self) -> tuple[str, ...]:
+        """The text of each condition of `health_lines` (`health.texts`, as `Jacobian.health`)."""
+        return texts(self.health_lines)
 
     def _index(
         self, what: str, row: Handle, column: Handle, columns: tuple[Handle, ...]
@@ -244,5 +253,5 @@ def linear_model(trim: Trim, jacobian: Jacobian) -> LinearModel:
         b=b,
         eigenvalues=np.linalg.eigvals(a).astype(np.complex128),
         made_by=dict(trim.made_by),
-        health=jacobian.health,
+        health_lines=jacobian.health_lines,
     )

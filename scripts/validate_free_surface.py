@@ -1292,9 +1292,11 @@ def _trim_failure(error: Exception, sim: Any, craft: Any, problem: Any, speed: f
         height = values.get(str(_hs().flight.height), values.get("height", MINIPOC_HEIGHT_M))
         found["foil_depths"] = _foil_depths(sim, craft, height, pitch)
         try:
+            from hydrosandbox.health import texts
+
             _, health = problem.captive_solve({names[k]: v for k, v in values.items()
                                                if k in names})
-            found["health"] = list(health)
+            found["health"] = list(texts(health, steps=False))  # frontier: task 7
         except Exception as fault:  # noqa: BLE001 - the iterate is a record
             found["health"] = [f"captive solve at the iterate: {type(fault).__name__}: {fault}"]
         iterates.append(found)

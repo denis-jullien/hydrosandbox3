@@ -16,9 +16,11 @@ What is kept: the solution, the loads and the settled state of the flow.
   with `FLOW`).
 - The record holds the plain fields: the text of each handle with its kind
   (`"quantity:pitch"`, `"control:rake_cmd"`, `"signal:rake.angle"`) and its role, the weakest
-  unknown, the count of steps and corrections, the fall back, the health texts, the names of the
+  unknown, the count of steps and corrections, the fall back, the health lines (the key
+  `health_lines`: `HealthLine.document()` of each line, design 19.46, D6), the names of the
   parts with a buoyancy, a flag for a buoyancy point of None, and the record of the flow state.
-  It has no float and no field that changes from run to run (no time, no step time, no device
+  Its only floats are the numbers of the health lines (a float, the text `"inf"` or `"-inf"`, or
+  None); it has no field that changes from run to run (no time, no step time, no device
   name): two processes that keep one key write equal arrays and an equal record. The files are
   not equal byte for byte: the store adds the entry with its time (`made_at`) to the `.json`,
   and the `.npz` holds the time of each zip member.
@@ -43,8 +45,12 @@ the simulator makes it again on its own problem, with the flow state moved throu
 
 The linear model of a trim (`sim.linear_model`) is kept, kind `LINEAR_KIND`, under the key of
 its trim: the arrays `a`, `b` and `eigenvalues`, and a record of the texts of the
-states, of the inputs and of the health lines. A model read back (`linear_from`) has the
-handles of the craft that asks and the `made_by` of its trim.
+states and of the inputs and of the documents of the health lines (`health_lines`). A model read
+back (`linear_from`) has the handles of the craft that asks and the `made_by` of its trim.
+
+A kept trim and a kept linear model read their health lines with `HealthLine.from_document`: a
+kept record of before the records has no key `health_lines` and counts as not kept
+(`_read_back`).
 
 The result of a prescribed case (`sim.prescribed`) is kept, kind `CASE_KIND`, under
 `case_key(made_by, document)`: the ids of the result and the document of the case at full
@@ -77,6 +83,7 @@ from hydrosandbox.definition.craft import Craft, command_map_of
 from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.flight import FlightQuantities
 from hydrosandbox.handles import Control, Handle, Quantity, Signal
+from hydrosandbox.health import HealthLine
 from hydrosandbox.sim.linear import LinearModel
 from hydrosandbox.sim.trim import (
     ROLE_DERIVED,
@@ -180,7 +187,7 @@ def trim_arrays(trim: Trim) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
         "steps": int(trim.steps),
         "corrections": int(trim.corrections),
         "fall_back": bool(trim.fall_back),
-        "health": list(trim.health),
+        "health_lines": [line.document() for line in trim.health_lines],
         "buoyancy_of": list(buoyancy),
         "buoyancy_at": trim.buoyancy_at_m is not None,
         "flow": flow_record,
@@ -257,7 +264,7 @@ def trim_from(arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
         corrections=int(record["corrections"]),
         fall_back=bool(record["fall_back"]),
         straight_wake={h: wake_of[_text(h)] for h in wake},
-        health=tuple(str(line) for line in record["health"]),
+        health_lines=tuple(HealthLine.from_document(line) for line in record["health_lines"]),
         made_by=dict(context.made_by),
         nu=arrays["nu"],
         angles=signals("angles"),
@@ -348,14 +355,14 @@ def _input_text(item: Signal | tuple[Signal, ...]) -> str | list[str]:
 def linear_arrays(model: LinearModel) -> tuple[dict[str, NDArray[Any]], dict[str, Any]]:
     """The arrays and the record of `model`: the arrays `a`, `b` and `eigenvalues` (complex) at
     full precision; the record holds the texts of the states and of the inputs (a list of texts
-    for a command of several things) and the health texts. `made_by` is the `made_by` of the
-    trim that asks (the key holds it)."""
+    for a command of several things) and the document of each health line (`health_lines`).
+    `made_by` is the `made_by` of the trim that asks (the key holds it)."""
     arrays: dict[str, NDArray[Any]] = {"a": model.a, "b": model.b,
                                        "eigenvalues": model.eigenvalues}
     record: dict[str, Any] = {
         "states": [_text(state) for state in model.states],
         "inputs": [_input_text(item) for item in model.inputs],
-        "health": list(model.health),
+        "health_lines": [line.document() for line in model.health_lines],
     }
     return arrays, record
 
@@ -384,7 +391,7 @@ def linear_from(arrays: Mapping[str, NDArray[Any]], record: Mapping[str, Any],
         b=arrays["b"],
         eigenvalues=arrays["eigenvalues"],
         made_by=dict(trim.made_by),
-        health=tuple(str(line) for line in record["health"]),
+        health_lines=tuple(HealthLine.from_document(line) for line in record["health_lines"]),
     )
 
 

@@ -612,8 +612,11 @@ def test_wrong_inputs_make_no_step(
     assert not state.faulted and out.stepped is False and out.made_by == state.made_by
     assert out.time_s == state.time_s and _nu(out).tobytes() == before[2]
     assert out.flow_step_s == 0.0 and not any(out.held_wrench.values())
-    with pytest.raises(hs.UnknownKeys, match=r"no step was made: read `out.stepped`"):
+    with pytest.raises(hs.UnknownKeys, match=r"no step was made: read `out.stepped`") as error:
         out.loads.of(boat.craft.part("elevator", hs.Foil))
+    # Change 14 of design 19.46: the texts and the documents of the records.
+    assert error.value.data == {"health": list(out.health),
+                                "health_lines": [line.document() for line in out.health_lines]}
     with pytest.raises(hs.UnknownKeys, match=r"no step was made: read `out.stepped`"):
         out.joint_load_of(boat.craft.thing("rake", hs.Joint))
     unchanged()
@@ -850,7 +853,7 @@ def test_a_later_call_on_a_state_with_a_fault_gives_the_fault_record(
                          if line.kind == advance.FLOW_FAULT_KIND]
     state._context = context  # pyright: ignore[reportPrivateUsage]
     again = sim.advance(state, command, outside=push)
-    assert again.health_lines[0] == out_fault_line and again.step == out.step == 2
+    assert again.step == out.step == 2
     assert [line for line in again.health_lines if line.kind.fault] == [out_fault_line]
     assert again.stepped is False and state.steps == 2
     assert texts(again.health_lines, steps=False) == again.health

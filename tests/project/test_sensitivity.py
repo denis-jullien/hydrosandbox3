@@ -28,8 +28,10 @@ import pytest
 from k0 import CountingStore, boat_trim
 
 import hydrosandbox as hs
+from hydrosandbox.health import HealthLine, Kind, grouped
 from hydrosandbox.project import sensitivity as sensitivity_module
 from hydrosandbox.sim.trim import TrimProblem, context_of
+from hydrosandbox.sim.validity import SECTION_STALL_KIND
 from hydrosandbox.store import Store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -276,6 +278,9 @@ def test_the_difference_the_table_and_the_document(made):
     assert document["base"] == dict(result.base) and document["steps"] == {"mass_kg": [0.2, 0.4]}
     assert document["values"] == {"mass_kg": 70.0}
     assert document["health"] == {label: list(lines) for label, lines in result.health.items()}
+    assert document["health_lines"] == {
+        label: [group.document() for group in grouped(lines)]
+        for label, lines in result.health_lines.items()}
     # The call: the craft file as given, the trim case and the set of the base values (no
     # params file: None).
     assert document["path"] == str(made.path) and result.path == str(made.path)
@@ -293,10 +298,12 @@ def test_a_health_line_of_a_side_trim_shows_in_health_table_and_document(made, m
     solve = TrimProblem.solve
     heavy = 70.0 + 0.01 * (MASS_RANGE_KG[1] - MASS_RANGE_KG[0])
 
+    test_line = Kind("a_test_line").line("a line of the test")
+
     def with_line(self, pins, guess=None):
         trim = solve(self, pins, guess)
         if context_of(self).craft.body.mass_kg == heavy:
-            return dataclasses.replace(trim, health=(*trim.health, "a line of the test"))
+            return dataclasses.replace(trim, health_lines=(*trim.health_lines, test_line))
         return trim
 
     monkeypatch.setattr(TrimProblem, "solve", with_line)
@@ -304,13 +311,16 @@ def test_a_health_line_of_a_side_trim_shows_in_health_table_and_document(made, m
     result = hs.sensitivity(made.path, OUTPUTS, ("mass_kg",), trim=made.case, store=made.store)
     assert made.store.counts == before
     assert result.derivatives == made.result.derivatives
-    assert result.health["mass_kg +0.01"] == (*made.result.health["base"], "a line of the test")
+    assert sorted(result.health["mass_kg +0.01"]) == sorted(
+        (*made.result.health["base"], "a line of the test"))
+    assert [line for line in result.health_lines["mass_kg +0.01"]
+            if line.kind == test_line.kind] == [test_line]
     assert all(lines == result.health["base"] for label, lines in result.health.items()
                if label != "mass_kg +0.01")
     assert result.table().splitlines()[-3:] == [
         "health lines of the side trims that differ from those of the base trim:",
         "  mass_kg +0.01 (mass_kg=70.2):", "    a line of the test"]
-    assert result.document()["health"]["mass_kg +0.01"][-1] == "a line of the test"
+    assert "a line of the test" in result.document()["health"]["mass_kg +0.01"]
 
 
 # With no GPU
@@ -499,7 +509,7 @@ def test_a_missing_wave_table_names_the_values_of_the_load(tmp_path):
     assert raised.value.__notes__ == [note]
 
 
-def _record(health: dict[str, tuple[str, ...]]) -> hs.Sensitivity:
+def _record(health: dict[str, tuple[HealthLine, ...]]) -> hs.Sensitivity:
     """A made sensitivity of one output and one parameter with the health lines `health`."""
     return hs.Sensitivity(("pitch",), ("mass_kg",), (0.01, 0.02), {"mass_kg": (0.2, 0.4)},
                           {"pitch": 0.01}, {"pitch": {"mass_kg": (1e-3, 1e-3)}},
@@ -523,25 +533,37 @@ def _health_block(result: hs.Sensitivity) -> list[str]:
     return lines[lines.index("health lines of the base trim:"):]
 
 
+VISCOUS = Kind("a_test_viscous")
+COMMAND = Kind("a_test_command")
+
+
 def test_a_side_line_that_differs_from_a_base_line_only_by_its_numbers_is_not_shown_again():
-    # Re-review of Task 9: the lines are compared by their shape (each number as #).
-    base = ("viscous: Re 1.2e+06 at strip 3", "rake_cmd is 0.25 rad, near its travel 0.26 rad")
-    side = ("viscous: Re 1.21e+06 at strip 3", "rake_cmd is 0.2501 rad, near its travel 0.26 rad",
-            "a new line 7")
+    # Re-review of Task 9; change 13 of design 19.46: the lines are compared by their condition
+    # (the kind, the subject, the origin), so a side line of a condition of the base with other
+    # numbers is not shown again.
+    base = (VISCOUS.line("viscous: Re 1.2e+06 at strip 3", subject=("3",)),
+            COMMAND.line("rake_cmd is 0.25 rad, near its travel 0.26 rad", subject=("rake_cmd",)))
+    side = (VISCOUS.line("viscous: Re 1.21e+06 at strip 3", subject=("3",)),
+            COMMAND.line("rake_cmd is 0.2501 rad, near its travel 0.26 rad",
+                         subject=("rake_cmd",)),
+            Kind("a_test_new").line("a new line 7"))
     result = _record({"base": base, "mass_kg +0.01": side, "mass_kg -0.01": base,
                       "mass_kg +0.02": base, "mass_kg -0.02": base})
     assert _health_block(result) == [
-        "health lines of the base trim:", *(f"  {line}" for line in base),
+        "health lines of the base trim:", *(f"  {line.text}" for line in base),
         "health lines of the side trims that differ from those of the base trim:",
         "  mass_kg +0.01 (mass_kg=70.2):", "    a new line 7"]
-    assert result.health["mass_kg +0.01"] == side                # each line as it is
-    assert result.document()["health"]["mass_kg +0.01"] == list(side)
+    texts = [line.text for line in side]
+    assert result.health["mass_kg +0.01"] == tuple(texts)           # each line as it is
+    assert result.document()["health"]["mass_kg +0.01"] == texts
+    assert result.health_lines["mass_kg +0.01"] == side
 
 
 def test_a_base_line_that_a_side_trim_lost_is_shown_as_without():
-    base = ("rake_cmd is 0.25 rad, near its travel 0.26 rad", "viscous: Re 1.2e+06")
+    base = (COMMAND.line("rake_cmd is 0.25 rad, near its travel 0.26 rad", subject=("rake_cmd",)),
+            VISCOUS.line("viscous: Re 1.2e+06"))
     result = _record({"base": base, "mass_kg +0.01": base, "mass_kg -0.01": base,
-                      "mass_kg +0.02": base, "mass_kg -0.02": ("viscous: Re 1.3e+06",)})
+                      "mass_kg +0.02": base, "mass_kg -0.02": (VISCOUS.line("viscous: Re 1.3e+06"),)})
     assert _health_block(result)[-2:] == [
         "  mass_kg -0.02 (mass_kg=69.6):",
         "    without: rake_cmd is 0.25 rad, near its travel 0.26 rad"]
@@ -549,29 +571,60 @@ def test_a_base_line_that_a_side_trim_lost_is_shown_as_without():
     assert "health" not in _record({"base": ()}).table()
 
 
-def test_a_digit_in_a_name_is_not_a_number_of_the_shape_of_a_line():
-    # Review of Task 12, m1: flap_1 and flap_2 are two things, so two shapes; a line that
-    # differs from a base line only by its value is one shape.
-    base = ("the command flap_1_cmd is 0.3 rad, outside its travel",)
-    other = ("the command flap_2_cmd is 0.3 rad, outside its travel",)
-    value = ("the command flap_1_cmd is 0.31 rad, outside its travel",)
+def test_two_things_are_two_conditions_and_another_value_is_one_condition():
+    # Review of Task 12, m1 (change 13 of design 19.46: the condition in place of the shape):
+    # flap_1 and flap_2 are two subjects, so two conditions; a line that differs from a base line
+    # only by its value is one condition.
+    def line(command: str, value: float) -> HealthLine:
+        return COMMAND.line(f"the command {command} is {value:g} rad, outside its travel",
+                            subject=(command,))
+
+    base, other, value = (line("flap_1_cmd", 0.3),), (line("flap_2_cmd", 0.3),), \
+        (line("flap_1_cmd", 0.31),)
     result = _record({"base": base, "mass_kg +0.01": other, "mass_kg -0.01": value,
                       "mass_kg +0.02": base, "mass_kg -0.02": base})
     assert _health_block(result)[-4:] == [
         "health lines of the side trims that differ from those of the base trim:",
-        "  mass_kg +0.01 (mass_kg=70.2):", f"    {other[0]}", f"    without: {base[0]}"]
+        "  mass_kg +0.01 (mass_kg=70.2):", f"    {other[0].text}", f"    without: {base[0].text}"]
 
 
-def test_two_names_that_differ_only_after_their_first_digit_are_two_shapes():
-    # Review of Task 13, m1: flap_12 and flap_13 give one shape when a digit after a digit of a
-    # name is read as a number (`flap_1#`); the class of the shape holds 0-9 for this case.
-    base = ("the command flap_12_cmd is 0.3 rad, outside its travel",)
-    other = ("the command flap_13_cmd is 0.3 rad, outside its travel",)
+def test_two_names_that_differ_only_after_their_first_digit_are_two_conditions():
+    # Review of Task 13, m1: flap_12 and flap_13 are two subjects, so two conditions.
+    base = (COMMAND.line("the command flap_12_cmd is 0.3 rad, outside its travel",
+                         subject=("flap_12_cmd",)),)
+    other = (COMMAND.line("the command flap_13_cmd is 0.3 rad, outside its travel",
+                          subject=("flap_13_cmd",)),)
     result = _record({"base": base, "mass_kg +0.01": other, "mass_kg -0.01": base,
                       "mass_kg +0.02": base, "mass_kg -0.02": base})
     assert _health_block(result)[-4:] == [
         "health lines of the side trims that differ from those of the base trim:",
-        "  mass_kg +0.01 (mass_kg=70.2):", f"    {other[0]}", f"    without: {base[0]}"]
+        "  mass_kg +0.01 (mass_kg=70.2):", f"    {other[0].text}", f"    without: {base[0].text}"]
+
+
+def test_the_sensitivity_table_compares_conditions():
+    # Change 13 of design 19.46: a line of a side trim is new when no line of the base trim has
+    # its condition (the kind, the subject, the origin, the start-state flag). The strips are
+    # part of the subject: the same kind on other strips is another condition, so it is new,
+    # and the base condition that the side trim does not have shows as `without:`. The same
+    # strips with another number are one condition.
+    def stall(strips: str, number: float) -> HealthLine:
+        return SECTION_STALL_KIND.line(
+            f"front_foil strips {strips}: incidence {number:g} deg past the stall of the table",
+            subject=("front_foil", strips), number=number)
+
+    base = (stall("3, 4", 1.0),)
+    other_strips = (stall("5, 6", 1.0),)
+    other_number = (stall("3, 4", 2.0),)
+    result = _record({"base": base, "mass_kg +0.01": other_strips,
+                      "mass_kg -0.01": other_number, "mass_kg +0.02": base,
+                      "mass_kg -0.02": base})
+    assert _health_block(result) == [
+        "health lines of the base trim:", f"  {base[0].text}",
+        "health lines of the side trims that differ from those of the base trim:",
+        "  mass_kg +0.01 (mass_kg=70.2):", f"    {other_strips[0].text}",
+        f"    without: {base[0].text}"]
+    with pytest.raises(TypeError, match="HealthLine"):
+        _record({"base": ("a text",)})  # type: ignore[dict-item]
 
 
 def test_two_fractions_give_two_side_labels():

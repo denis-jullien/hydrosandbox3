@@ -33,7 +33,12 @@ from hydrosandbox.sim import body
 from hydrosandbox.sim.advance import make_state
 from hydrosandbox.sim.kept import linear_arrays, linear_from
 from hydrosandbox.sim.linear import STATES, linear_model
-from hydrosandbox.sim.linearize import HEIGHT_STEP_M, VELOCITIES, _statics_columns
+from hydrosandbox.sim.linearize import (
+    HEIGHT_STEP_M,
+    JACOBIAN_SPREAD_KIND,
+    VELOCITIES,
+    _statics_columns,
+)
 from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
 from hydrosandbox.sim.statics import buoyancy_wrench, masses, volumes, weight_wrench
 from hydrosandbox.sim.trim import (
@@ -130,6 +135,15 @@ def test_a_spread_above_the_flag_gives_its_line() -> None:
     trim = craft.sim.trim_problem(motion=hs.STRAIGHT).solve(pins)
     jac = craft.sim.linearize(trim)
     assert [line for line in jac.health if line.startswith("the spread of ")]
+    # Row A72 of design 19.46: the subject is the row and the column, the number the distance
+    # of the spread past 0.1 % of the largest entry of the row.
+    spread = [line for line in jac.health_lines if line.kind == JACOBIAN_SPREAD_KIND]
+    assert spread
+    for line in spread:
+        i = [str(row) for row in jac.rows].index(line.subject[0])
+        j = [str(column) for column in jac.columns].index(line.subject[1])
+        largest = float(np.max(np.abs(jac.matrix[i])))
+        assert line.number == abs(float(jac.spread[i, j])) - FLAG * largest
 
 
 def test_a_lateral_column_agrees_with_a_long_march(

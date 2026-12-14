@@ -9,10 +9,11 @@ from typing import Any, cast
 
 import numpy as np
 import pytest
-from trim_craft import Fault, Solved, TrimSetup, boat_craft, minipoc_craft
+from trim_craft import TEST_FAULT, Fault, Solved, TrimSetup, boat_craft, minipoc_craft
 from trim_craft import solve as _solve
 
 import hydrosandbox as hs
+from hydrosandbox.health import at_step
 from hydrosandbox.sim import advance, body
 from hydrosandbox.sim.trim import ROW_ORDER, flow_state_of
 from hydrosandbox.sim.water import Calm
@@ -247,7 +248,7 @@ def test_measure_inertia_refuses_a_state_of_another_simulator_or_a_fault(
     with pytest.raises(hs.InvalidDefinition, match="simulator"):
         minipoc.sim.measure_inertia(state)
     flow_before = _wrench_of_a_step(boat, _flow(state), boat_solved.trim)
-    state._faulted = advance.FLOW_FAULT_KIND.line("a test fault")  # pyright: ignore[reportPrivateUsage]
+    state._faulted = at_step([advance.FLOW_FAULT_KIND.line("a test fault")], 0)[0]  # pyright: ignore[reportPrivateUsage]
     assert state.faulted
     with pytest.raises(hs.InvalidDefinition, match="a test fault") as error:
         boat.sim.measure_inertia(state)
@@ -266,6 +267,8 @@ def test_measure_inertia_counts_its_flow_steps_from_0(boat: TrimSetup, boat_solv
         with pytest.raises(hs.TrimFailed, match=rf"flow step {count} of the \+1 step of ") as error:
             boat.sim.measure_inertia(state)
         assert error.value.data["health"] == ["the engine had a fault: a test line"]
+        assert error.value.data["health_lines"] == [  # change 14 of design 19.46
+            TEST_FAULT.line("the engine had a fault: a test line").document()]
 
 
 def test_measure_inertia_refuses_a_state_at_rest(boat: TrimSetup, boat_solved: Solved) -> None:

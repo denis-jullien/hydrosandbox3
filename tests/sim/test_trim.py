@@ -29,7 +29,15 @@ from trim_craft import solve as _solve
 import hydrosandbox as hs
 from hydrosandbox.sim import trim as trim_module
 from hydrosandbox.sim.simulator import TRIM_IDS
-from hydrosandbox.sim.trim import ROW_ORDER, TrimProblem, context_of, settle
+from hydrosandbox.sim.trim import (
+    ROW_ORDER,
+    TRIM_HEIGHT_PINNED_KIND,
+    TRIM_NOT_SYMMETRIC_KIND,
+    TRIM_OUTSIDE_LIMITS_KIND,
+    TrimProblem,
+    context_of,
+    settle,
+)
 
 pytestmark = pytest.mark.gpu
 
@@ -220,6 +228,13 @@ def test_the_health_lines(boat: TrimSetup) -> None:
     assert text.count("not symmetric") == 3
     assert "force_x" not in text  # the thrust needed is not a fault
     assert "outside its limits" not in text
+    # Row A70 of design 19.46: the subject is the row, the number the distance past the
+    # tolerance.
+    rows = [line for line in result.health_lines if line.kind == TRIM_NOT_SYMMETRIC_KIND]
+    assert sorted(line.subject for line in rows) == [("force_y",), ("moment_x",), ("moment_z",)]
+    for line in rows:
+        row = getattr(hs.rows, line.subject[0])
+        assert line.number == abs(result.row_left(row)) - result.tolerance_of(row)
     # The reference boat with the travel of the rake joint 0.005 rad (in its document: the rake
     # joint is the parent of the yaw joint that carries the elevator and the rudder).
     doc = hs.to_document(hs.reference_boat())
@@ -234,6 +249,9 @@ def test_the_health_lines(boat: TrimSetup) -> None:
     line = [x for x in result.health if "outside its limits" in x]
     assert len(line) == 1 and f"{rake:g}" in line[0] and "(-0.005, 0.005)" in line[0]
     assert abs(rake) > 0.005  # the command is not clipped
+    # Row A68: the subject is the thing, the number the distance past the limit.
+    (limit,) = [x for x in result.health_lines if x.kind == TRIM_OUTSIDE_LIMITS_KIND]
+    assert limit.subject == ("rake",) and limit.number == pytest.approx(abs(rake) - 0.005)
 
 
 def test_a_trim_with_a_propeller_speed_outside_its_limits_gives_its_line() -> None:
@@ -248,6 +266,9 @@ def test_a_trim_with_a_propeller_speed_outside_its_limits_gives_its_line() -> No
     line = [x for x in result.health if "rev/s, outside its limits" in x]
     assert len(line) == 1 and f"{speed:g} rev/s" in line[0] and "(0, 40) rev/s" in line[0]
     assert speed > 40.0  # the speed is not clipped
+    # Row A69: the kind of row A68, the subject the propeller.
+    (limit,) = [x for x in result.health_lines if x.kind == TRIM_OUTSIDE_LIMITS_KIND]
+    assert limit.subject == (prop.name,) and limit.number == pytest.approx(speed - 40.0)
 
 
 def test_a_free_surge_with_the_rake_free(boat: TrimSetup, boat_solved: Solved) -> None:
@@ -427,6 +448,8 @@ def test_the_roles_no_effect_and_derived(boat: TrimSetup, minipoc_solved: Solved
     assert result.role(boat.craft.part("prop", hs.Propeller).command) == "no effect"
     assert result.speeds == {boat.craft.part("prop", hs.Propeller).speed: 0.3}  # the pinned value (19.34: `sim.command`)
     assert any("no effect in unbounded water" in line for line in result.health)
+    assert [line.subject for line in result.health_lines
+            if line.kind == TRIM_HEIGHT_PINNED_KIND] == [("height",)]  # row A71
     tied = minipoc_solved.trim
     q = tied.role  # the MiniPOC ties its starboard commands to the port ones
     for handle, target in minipoc_solved.problem.ties.items():

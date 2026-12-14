@@ -24,14 +24,6 @@ One step (design 19.34, "One step", scheme C; the plan of the flight, "Global Co
 1. The checks of the command and of `outside`. Nothing is written before they pass. A value of
    the command or of `outside` that is not finite gives a health line and no step (design
    19.34, "A fault").
-
-The health lines of a step (design 19.46): each line of the step is a record
-(`hydrosandbox.health`) at the step `Outputs.step`, the count of steps that the state had made
-before the step (from 0; `health.at_step`). The texts of the lines hold no step number. The build
-notes of the simulator come as they are. `Outputs.health` makes the texts when it is read
-(`health.texts` with no step words); a step makes no text that the layers below did not make. A
-fault (`Kind.fault`) is one record of its own; the engine lines of that step are records beside
-it, not words in its text. A state with a fault keeps that record (`State._faulted`).
 2. `actuator_step`: the joint and flap angles, the joint and flap rates and the propeller speeds of
    the step.
 3. `M` and `b` at the angles of the step (`fossen2011` Eq. 3.44; `uicker2017` section 12.14);
@@ -75,6 +67,14 @@ it, not words in its text. A state with a fault keeps that record (`State._fault
    (design 19.34).
 7. The state is written; the momentum for the next step is `p_{n+1} = M nu_{n+1} + b` with `M`
    and `b` of THIS step.
+
+The health lines of a step (design 19.46): each line of the step is a record
+(`hydrosandbox.health`) at the step `Outputs.step`, the count of steps that the state had made
+before the step (from 0; `health.at_step`). The texts of the lines hold no step number. The build
+notes of the simulator come as they are. `Outputs.health` makes the texts when it is read
+(`health.texts` with no step words); a step makes no text that the layers below did not make. A
+fault (`Kind.fault`) is one record of its own; the engine lines of that step are records beside
+it, not words in its text. A state with a fault keeps that record (`State._faulted`).
 
 A step in a sea (sea design 5.3, 5.6 and 6.3; plan C of stage 6, rulings C1, C6, C7): a call
 with a sea makes one sea step after the checks of item 1 (a call that makes no step makes no
@@ -846,7 +846,8 @@ class Outputs:
             raise UnknownKeys(
                 f"outputs: no step was made: read `out.stepped` and `out.health`; there are no "
                 f"{what}; health: {'; '.join(self.health)}",
-                data={"health": list(self.health)},
+                data={"health": list(self.health),
+                      "health_lines": [line.document() for line in self.health_lines]},
             )
         return self._step
 
@@ -1061,7 +1062,8 @@ def measure_inertia(state: State) -> None:
     refused (`InvalidDefinition`) and no flow step is made. A linear velocity of size zero is
     refused (`InvalidDefinition`) before a flow step: the step `d` is then zero; the state keeps its
     matrices. A flow step with a fault gives `TrimFailed` with the column, the flow step (0 or
-    1, from 0) and the texts of the health lines of that step: the class name comes from the
+    1, from 0), the texts of the health lines of that step (`data["health"]`) and their
+    documents (`data["health_lines"]`, design 19.46, change 14): the class name comes from the
     trim, and the measurement uses it for a fault of its flow."""
     if state._faulted is not None:
         fault = state._faulted.text
@@ -1095,7 +1097,8 @@ def measure_inertia(state: State) -> None:
                     raise TrimFailed(
                         f"measure_inertia: flow step {count} of the {sign:+.0f} step of {column} "
                         f"has a fault; health: {'; '.join(found) or 'none'}",
-                        data={"column": str(column), "sign": sign, "health": list(found)},
+                        data={"column": str(column), "sign": sign, "health": list(found),
+                              "health_lines": [line.document() for line in out.health_lines]},
                     )
                 made.append(np.asarray(out.part_wrench, dtype=np.float64).sum(axis=0))
             wrench.append(made)

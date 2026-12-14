@@ -39,11 +39,14 @@ deg; the list `_UNITS`). A name with no such end shows no unit, and a name whose
 by chance (`count_n`) shows that unit (N). The numbers do not depend on it.
 
 The health lines. A trim can succeed with health lines (a command outside its travel, a row
-that the motion cannot trim, a line of the section tables). `Sensitivity.health` holds the lines
-of the base trim (label `"base"`) and of each side trim (label `"<parameter> +<fraction>"` or
-`"<parameter> -<fraction>"`, for example `"mass_kg +0.01"`). `table()` shows the lines of the
-base trim, then for each side trim the lines that differ from those of the base trim by more
-than their numbers, and each line of the base trim that the side trim does not have.
+that the motion cannot trim, a line of the section tables). `Sensitivity.health_lines` holds the
+records (`hydrosandbox.health`) of the base trim (label `"base"`) and of each side trim (label
+`"<parameter> +<fraction>"` or `"<parameter> -<fraction>"`, for example `"mass_kg +0.01"`), and
+`Sensitivity.health` their texts. `table()` shows the lines of the base trim, then for each side
+trim the lines of a condition (the kind, the subject, the origin and the start-state flag,
+design 19.46) that the base trim does not have, and each condition of the base trim that the
+side trim does not have (change 13). A line of a condition of the base with other numbers is
+not shown again; the same kind on other strips is another condition.
 
 The kept results. Each trim goes through the store: a trim with the same ids and case is read
 back with no march (`hydrosandbox.sim.kept`), and a mesh with the same shape and mesh settings
@@ -103,8 +106,7 @@ from __future__ import annotations
 import gc
 import math
 import os
-import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Final, cast
@@ -116,6 +118,7 @@ from hydrosandbox.definition.parts import Propeller
 from hydrosandbox.errors import HsError, UnknownKeys, nearest
 from hydrosandbox.flight import FlightQuantities
 from hydrosandbox.handles import Control, Handle, Quantity
+from hydrosandbox.health import HealthLine, Kind, Origin, grouped, texts
 from hydrosandbox.mesh.mesh import Mesh, mesh
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.project.load import Loaded, Parameter, load
@@ -128,6 +131,7 @@ from hydrosandbox.sim.trim import (
     Trim,
     TrimCase,
     TrimProblem,
+    health_records,
 )
 from hydrosandbox.store import Store
 
@@ -172,9 +176,11 @@ class Sensitivity:
       each step, in the order of `fractions`.
     - `units`: for each output, the unit of its handle or row (an empty text: no unit).
     - `values`: for each parameter, its base value (in the unit of the parameter).
-    - `health`: the health lines of each trim, by the label of the trim: `"base"`, then for each
-      parameter and fraction `"<parameter> +<fraction>"` and `"<parameter> -<fraction>"` (for
-      example `"mass_kg +0.01"`; `side_label`). An empty tuple: a trim with no line.
+    - `health_lines`: the health lines of each trim (`Trim.health_lines`, records), by the label
+      of the trim: `"base"`, then for each parameter and fraction `"<parameter> +<fraction>"`
+      and `"<parameter> -<fraction>"` (for example `"mass_kg +0.01"`; `side_label`). An empty
+      tuple: a trim with no line. `health` (a property) gives the texts of each trim by the same
+      labels (`Trim.health`).
     - `path`: the craft file as the call was given it (a text; None: not known).
     - `trim`: the trim case of the call (`hs.TrimCase`; None: not known).
     - `set_name`: the name of the set of the params file that gave the base values; None: no
@@ -192,7 +198,8 @@ class Sensitivity:
     derivatives: Mapping[str, Mapping[str, tuple[float, float]]]
     units: Mapping[str, str] = field(default_factory=dict[str, str])
     values: Mapping[str, float] = field(default_factory=dict[str, float])
-    health: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
+    health_lines: Mapping[str, tuple[HealthLine, ...]] = field(
+        default_factory=dict[str, tuple[HealthLine, ...]])
     path: str | None = None
     trim: TrimCase | None = None
     set_name: str | None = None
@@ -202,10 +209,17 @@ class Sensitivity:
         object.__setattr__(self, "base", MappingProxyType(dict(self.base)))
         object.__setattr__(self, "units", MappingProxyType(dict(self.units)))
         object.__setattr__(self, "values", MappingProxyType(dict(self.values)))
-        object.__setattr__(self, "health", MappingProxyType(
-            {label: tuple(lines) for label, lines in self.health.items()}))
+        object.__setattr__(self, "health_lines", MappingProxyType(
+            {label: health_records(lines, f"the trim {label!r} of a Sensitivity")
+             for label, lines in self.health_lines.items()}))
         object.__setattr__(self, "derivatives", MappingProxyType(
             {name: MappingProxyType(dict(by)) for name, by in self.derivatives.items()}))
+
+    @property
+    def health(self) -> Mapping[str, tuple[str, ...]]:
+        """The texts of the health lines of each trim, by label (`health.texts`; read-only)."""
+        return MappingProxyType({label: texts(lines)
+                                 for label, lines in self.health_lines.items()})
 
     def derivative(self, output: str, parameter: str) -> tuple[float, float]:
         """The two central differences of `output` to `parameter`, one for each step (in the
@@ -235,10 +249,11 @@ class Sensitivity:
         difference over the derivative with the small step (a dash when that derivative is 0)
         and the unit of a derivative); then the health lines of the base trim and, for each
         side trim, the lines that differ from those of the base trim (no such block when there
-        is no line). Two lines are compared by their shape: each number replaced by `#`, so a
-        line of a side trim that differs from a line of the base trim only by its numbers is
-        not shown again. A line of the base trim whose shape the side trim does not have shows
-        as `without: <line>`. `health` and `document()` hold each line as it is."""
+        is no line). Two lines are compared by their condition (the kind, the subject, the
+        origin and the start-state flag; design 19.46, change 13), so a line of a side trim
+        that differs from a line of the base trim only by its numbers is not shown again. A
+        condition of the base trim that the side trim does not have shows as `without: <line>`.
+        `health` and `document()` hold each line as it is."""
         small, large = self.fractions
         out = [(f"derivatives of the trim by central differences, steps {small:g} and "
                 f"{large:g} of the range of each parameter")]
@@ -267,21 +282,21 @@ class Sensitivity:
 
     def _health_lines(self) -> list[str]:
         """The health block of `table()` (its docstring)."""
-        base = self.health.get(BASE, ())
+        base = _conditions(self.health_lines.get(BASE, ()))
         out: list[str] = []
         if base:
             out.append("health lines of the base trim:")
-            out += [f"  {line}" for line in base]
-        base_shapes = {_shape(line) for line in base}
+            out += [f"  {text}" for _, text in base]
+        base_keys = {key for key, _ in base}
         sides: list[str] = []
         for name in self.parameters:
             for index, fraction in enumerate(self.fractions):
                 for sign in (+1, -1):
                     label = side_label(name, fraction, sign)
-                    lines = self.health.get(label, ())
-                    shapes = {_shape(line) for line in lines}
-                    new = [line for line in lines if _shape(line) not in base_shapes]
-                    new += [f"without: {line}" for line in base if _shape(line) not in shapes]
+                    lines = _conditions(self.health_lines.get(label, ()))
+                    keys = {key for key, _ in lines}
+                    new = [text for key, text in lines if key not in base_keys]
+                    new += [f"without: {text}" for key, text in base if key not in keys]
                     if not new:
                         continue
                     at = ""
@@ -301,7 +316,9 @@ class Sensitivity:
         `TrimCase.document()`, or None), the name of the set of the base values (`set`, or None),
         the names, the fractions, the steps and the base value by parameter, the base value and
         the unit of each output, the two derivatives by output and parameter, and the health
-        lines by trim label."""
+        lines by trim label: `health` the texts, `health_lines` the document of each group of
+        `health.grouped` (the document of its worst line with `first`, `last` and `count`;
+        design 19.46, D6)."""
         return {
             "type": "Sensitivity",
             "path": self.path,
@@ -316,29 +333,36 @@ class Sensitivity:
             "values": {name: self.values[name] for name in self.parameters
                        if name in self.values},
             "health": {label: list(lines) for label, lines in self.health.items()},
+            "health_lines": {label: [group.document() for group in grouped(lines)]
+                             for label, lines in self.health_lines.items()},
             "derivatives": {output: {name: list(self.derivatives[output][name])
                                      for name in self.parameters} for output in self.outputs},
         }
 
 
 BASE: Final = "base"
-"""The label of the base trim in `Sensitivity.health`."""
+"""The label of the base trim in `Sensitivity.health_lines` and `Sensitivity.health`."""
 
 
 def side_label(parameter: str, fraction: float, sign: int) -> str:
-    """The label of a side trim in `Sensitivity.health`: `"mass_kg +0.01"` for the plus side
+    """The label of a side trim in `Sensitivity.health_lines`: `"mass_kg +0.01"` for the plus side
     (`sign` +1) of the fraction 0.01 of `mass_kg`, `"mass_kg -0.01"` for the minus side. The
     fraction is written with all its digits (`repr`), so two fractions give two labels."""
     return f"{parameter} {'+' if sign > 0 else '-'}{fraction!r}"
 
 
-_NUMBER: Final = re.compile(r"(?<![A-Za-z0-9_])[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+type _Condition = tuple[Kind, tuple[str, ...], Origin, bool]
+"""The condition of a health line: its kind, its subject, its origin and its start-state flag
+(design 19.46, "A condition")."""
 
 
-def _shape(line: str) -> str:
-    """`line` with each number replaced by `#`: the shape of a health line. A digit that is part
-    of a name (`flap_1`) stays, so two lines about two things are two shapes."""
-    return _NUMBER.sub("#", line)
+def _conditions(lines: Iterable[HealthLine]) -> list[tuple[_Condition, str]]:
+    """The condition and the text of each group of `lines` (`health.grouped` and `health.texts`,
+    in their order). The key of a build note is its condition too, so a build note of a side
+    trim that the base trim has is not new."""
+    found = tuple(lines)
+    return [((group.line.kind, group.line.subject, group.line.origin, group.line.start_state),
+             text) for group, text in zip(grouped(found), texts(found), strict=True)]
 
 
 def _ratio(output: str, parameter: str) -> str:
@@ -394,7 +418,7 @@ def sensitivity(path: str | os.PathLike[str], of: Sequence[str], to: Sequence[st
     kept = Store() if store is None else store
     base_values, units, lines = _outputs((base, "the base values"), outputs, trim, kept, device,
                                          site, check=True)
-    health: dict[str, tuple[str, ...]] = {BASE: lines}
+    health: dict[str, tuple[HealthLine, ...]] = {BASE: lines}
     derivatives: dict[str, dict[str, tuple[float, float]]] = {out: {} for out in outputs}
     for name in names:
         found: list[dict[str, float]] = []
@@ -536,7 +560,7 @@ def _no_id_moved(path: str | os.PathLike[str], values: Mapping[str, float],
 
 def _outputs(side: _Side, outputs: Sequence[str], case: TrimCase, store: Store,
              device: str | None, site: str, *, check: bool
-             ) -> tuple[dict[str, float], dict[str, str], tuple[str, ...]]:
+             ) -> tuple[dict[str, float], dict[str, str], tuple[HealthLine, ...]]:
     """The outputs, their units and the health lines of the trim of `case` for one load of the
     craft file: the mesh and the simulator with `store`, the trim, the values as floats. The
     trim and the mesh are dropped before the return, also on an error (the GPU is shared).
@@ -565,7 +589,7 @@ def _outputs(side: _Side, outputs: Sequence[str], case: TrimCase, store: Store,
                          else solved[by_name[name]]) for name in outputs}
         units = {name: (_ROWS[name].unit if name in _ROWS else by_name[name].unit) or ""
                  for name in outputs}
-        lines = tuple(solved.health)
+        lines = solved.health_lines
     finally:
         del solved, problem, sim, made
         gc.collect()

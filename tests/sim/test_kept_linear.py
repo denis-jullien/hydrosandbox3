@@ -12,6 +12,7 @@ flaps (`tests/sim/test_shared_actuator.py`), and in the slow part the MiniPOC cr
 
 import dataclasses
 import json
+import math
 import time
 from collections.abc import Mapping
 from pathlib import Path
@@ -33,15 +34,28 @@ from trim_craft import Solved, TrimSetup
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import command_map_of
+from hydrosandbox.health import Kind
 from hydrosandbox.sim import linear as linear_module
 from hydrosandbox.sim import linearize as linearize_module
-from hydrosandbox.sim.kept import LINEAR_KIND, TRIM_KIND, keep_linear, kept_linear, trim_key
+from hydrosandbox.sim.kept import (
+    LINEAR_KIND,
+    TRIM_KIND,
+    _read_back,  # pyright: ignore[reportPrivateUsage]
+    keep_linear,
+    kept_linear,
+    linear_arrays,
+    linear_from,
+    trim_arrays,
+    trim_from,
+    trim_key,
+)
 from hydrosandbox.sim.linear import LinearModel
+from hydrosandbox.sim.trim import problem_of
 from hydrosandbox.store import Store
 
 pytestmark = pytest.mark.gpu
 
-FIELDS = ("a", "b", "eigenvalues", "states", "inputs", "health", "made_by")
+FIELDS = ("a", "b", "eigenvalues", "states", "inputs", "health", "health_lines", "made_by")
 
 
 def _bits(value: object) -> object:
@@ -63,7 +77,7 @@ def assert_same_model(one: LinearModel, two: LinearModel) -> None:
         assert _bits(getattr(one, name)) == _bits(getattr(two, name)), name
 
 
-KEPT = {"a", "b", "eigenvalues", "states", "inputs", "health"}
+KEPT = {"a", "b", "eigenvalues", "states", "inputs", "health_lines"}
 """The fields of a linear model that `linear_arrays` keeps."""
 
 NOT_KEPT = {"made_by": "the made_by of the trim that asks (the key holds it)"}
@@ -150,7 +164,7 @@ def test_the_entry_names_the_craft_and_the_trim_and_the_record_has_no_float(
     kept.pop("entry")
     assert kept == {"states": [f"quantity:{state.name}" for state in boat_model.states],
                     "inputs": [f"signal:{item}" for item in boat_model.inputs],
-                    "health": list(boat_model.health)}
+                    "health_lines": [line.document() for line in boat_model.health_lines]}
     back = kept_linear(Store(tmp_path), trim)
     assert back is not None
     assert_same_model(back, boat_model)
@@ -169,7 +183,8 @@ def test_a_model_with_the_height_state_goes_through_the_disk_with_its_bits(
     a, b = rng.normal(size=(9, 9)), rng.normal(size=(9, len(boat_model.inputs)))
     model = LinearModel(states=states, inputs=boat_model.inputs, a=a, b=b,
                         eigenvalues=np.linalg.eigvals(a).astype(np.complex128),
-                        made_by=trim.made_by, health=("one line",))
+                        made_by=trim.made_by,
+                        health_lines=(Kind("a_test_line").line("one line"),))
     keep_linear(Store(tmp_path), trim, model)
     back = kept_linear(Store(tmp_path), trim)
     assert back is not None
@@ -177,6 +192,40 @@ def test_a_model_with_the_height_state_goes_through_the_disk_with_its_bits(
     assert back.states[-1] is hs.flight.height
     assert back.a_of(hs.flight.height, hs.flight.pitch) == model.a_of(hs.flight.height,
                                                                      hs.flight.pitch)
+
+
+def _through_json(record: Mapping[str, object]) -> dict[str, object]:
+    """`record` written as strict JSON and read again (the form of the store on disk)."""
+    return json.loads(json.dumps(record, allow_nan=False))
+
+
+def test_a_kept_trim_and_a_kept_model_give_their_records_back(
+    boat_solved: Solved, boat_model: hs.LinearModel
+) -> None:
+    # Design 19.46, D6: a kept trim and a kept linear model store the document of each health
+    # line, and the read makes the records again: the kind, the text, the subject (with a comma
+    # and a quote), the origin and the number (finite, infinite, none). An old kept record with
+    # texts and no records is a miss, not an error.
+    trim = boat_solved.trim
+    lines = (Kind("a_test_line").line("a finite number", subject=("a, b", 'a "quote"'),
+                                      number=0.25),
+             Kind("a_test_line").line("an infinite number", subject=("c",), number=math.inf),
+             Kind("a_test_fault", fault=True).line("no number"))
+    made = dataclasses.replace(trim, health_lines=lines)
+    model = dataclasses.replace(boat_model, health_lines=lines)
+    arrays, record = trim_arrays(made)
+    model_arrays, model_record = linear_arrays(model)
+    back = trim_from(arrays, _through_json(record), problem_of(trim), trim.case)
+    model_back = linear_from(model_arrays, _through_json(model_record), trim)
+    for found in (back, model_back):
+        assert found.health_lines == lines
+        assert [line.number for line in found.health_lines] == [0.25, math.inf, None]
+        assert found.health == made.health == model.health
+    old = {**{k: v for k, v in record.items() if k != "health_lines"}, "health": list(made.health)}
+    assert _read_back(lambda: trim_from(arrays, old, problem_of(trim), trim.case)) is None
+    old_model = {**{k: v for k, v in model_record.items() if k != "health_lines"},
+                 "health": list(model.health)}
+    assert _read_back(lambda: linear_from(model_arrays, old_model, trim)) is None
 
 
 def test_the_input_of_a_command_of_two_things_comes_back_as_a_tuple(tmp_path: Path) -> None:
@@ -199,7 +248,7 @@ def test_the_input_of_a_command_of_two_things_comes_back_as_a_tuple(tmp_path: Pa
     a, b = rng.normal(size=(8, 8)), rng.normal(size=(8, 2))
     model = LinearModel(states=linear_module.STATES, inputs=inputs, a=a, b=b,
                         eigenvalues=np.linalg.eigvals(a).astype(np.complex128), made_by=trim.made_by,
-                        health=("one line",))
+                        health_lines=(Kind("a_test_line").line("one line"),))
     keep_linear(Store(tmp_path), trim, model)
     back = kept_linear(Store(tmp_path), trim)
     assert back is not None

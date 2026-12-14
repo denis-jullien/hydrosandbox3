@@ -121,7 +121,8 @@ and `hs.write_params`).
 - `class InvalidGeometry(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
-- `class Jacobian(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64], spread: NDArray[np.float64], health: tuple[str, ...], steps: int, made_by: Mapping[str, str])`
+- `class Jacobian(rows: tuple[Quantity, ...], columns: tuple[Handle, ...], matrix: NDArray[np.float64], spread: NDArray[np.float64], health_lines: tuple[HealthLine, ...], steps: int, made_by: Mapping[str, str])`
+  - `property health: tuple[str, ...]`
   - `def of(self, row: Quantity, column: Handle) -> float`
   - `def spread_of(self, row: Quantity, column: Handle) -> float`
 - `class Joint(name: str, at_m: Vec3, axis: Vec3, *, limits_deg: tuple[float, float] | None = None, limits_rad: tuple[float, float] | None = None, parent: Joint | Mount | None = None, declared_at: str | None = None)`
@@ -133,7 +134,8 @@ and `hs.write_params`).
 - `class JunctionWarning(message: str)`
 - `class LatticeMesh(part: str, nodes: NDArray[np.float64], ring_nodes: NDArray[np.float64], collocation: NDArray[np.float64], normals: NDArray[np.float64], flap: NDArray[np.int64], eta: NDArray[np.float64], x_over_c: NDArray[np.float64], hinge_index: int)`
 - `LiftingPart`: Union, `Foil | Strut`
-- `class LinearModel(states: tuple[Handle, ...], inputs: tuple[Signal | tuple[Signal, ...], ...], a: NDArray[np.float64], b: NDArray[np.float64], eigenvalues: NDArray[np.complex128], made_by: Mapping[str, str], health: tuple[str, ...])`
+- `class LinearModel(states: tuple[Handle, ...], inputs: tuple[Signal | tuple[Signal, ...], ...], a: NDArray[np.float64], b: NDArray[np.float64], eigenvalues: NDArray[np.complex128], made_by: Mapping[str, str], health_lines: tuple[HealthLine, ...])`
+  - `property health: tuple[str, ...]`
   - `def a_of(self, state_row: Handle, state_column: Handle) -> float`
   - `def b_of(self, state_row: Handle, input_column: Signal | tuple[Signal, ...]) -> float`
 - `class Loaded(craft: Craft, solve: Solve | None, params: tuple[Parameter, ...], path: Path, set_name: str | None)`
@@ -240,7 +242,8 @@ and `hs.write_params`).
   - `def write(self, path: Path) -> None`
   - `classmethod from_arrays(arrays: Mapping[str, Any], where: str) -> SectionTable`
   - `classmethod read(path: Path) -> SectionTable`
-- `class Sensitivity(outputs: tuple[str, ...], parameters: tuple[str, ...], fractions: tuple[float, float], steps: Mapping[str, tuple[float, float]], base: Mapping[str, float], derivatives: Mapping[str, Mapping[str, tuple[float, float]]], units: Mapping[str, str] = <factory>, values: Mapping[str, float] = <factory>, health: Mapping[str, tuple[str, ...]] = <factory>, path: str | None = None, trim: TrimCase | None = None, set_name: str | None = None)`
+- `class Sensitivity(outputs: tuple[str, ...], parameters: tuple[str, ...], fractions: tuple[float, float], steps: Mapping[str, tuple[float, float]], base: Mapping[str, float], derivatives: Mapping[str, Mapping[str, tuple[float, float]]], units: Mapping[str, str] = <factory>, values: Mapping[str, float] = <factory>, health_lines: Mapping[str, tuple[HealthLine, ...]] = <factory>, path: str | None = None, trim: TrimCase | None = None, set_name: str | None = None)`
+  - `property health: Mapping[str, tuple[str, ...]]`
   - `def derivative(self, output: str, parameter: str) -> tuple[float, float]`
   - `def difference(self, output: str, parameter: str) -> float`
   - `def table(self) -> str`
@@ -346,7 +349,8 @@ and `hs.write_params`).
 - `class TableJob(airfoil: Airfoil, hinge_x_over_c: float | None, flap_range_rad: tuple[float, float] | None, re_range: tuple[float, float], re_grid: tuple[int, int] | None = None, parts: tuple[str, ...] = (), n_crit: float = 9.0, trip_x_over_c: float = 0.05, maker_version: int = 1, hinge_version: int | None = None)`
   - `property section: str`
 - `Thing`: Union, `Joint | Flap | Propeller`
-- `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health: tuple[str, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], speeds: Mapping[Signal, float], case: TrimCase, _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
+- `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health_lines: tuple[HealthLine, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], speeds: Mapping[Signal, float], case: TrimCase, _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
+  - `property health: tuple[str, ...]`
   - `def role(self, handle: Handle) -> Role`
   - `def row_left(self, row: Quantity) -> float`
   - `def tolerance_of(self, row: Quantity) -> float`
@@ -369,7 +373,7 @@ and `hs.write_params`).
   - `property candidates: tuple[Handle, ...]`
   - `def point(self, values: Mapping[Handle, float]) -> tuple[NDArray[np.float64], dict[Signal, float], dict[Signal, float]]`
   - `def pose(self, values: Mapping[Handle, float]) -> Pose | None`
-  - `def captive_solve(self, values: Mapping[Handle, float]) -> tuple[NDArray[np.float64], tuple[str, ...]]`
+  - `def captive_solve(self, values: Mapping[Handle, float]) -> tuple[NDArray[np.float64], tuple[HealthLine, ...]]`
   - `def captive_wrench(self, values: Mapping[Handle, float]) -> NDArray[np.float64]`
   - `def residual(self, wrench_flow: NDArray[np.float64], values: Mapping[Handle, float]) -> NDArray[np.float64]`
   - `def solve(self, pins: Mapping[Handle, float], guess: Mapping[Handle, float] | None = None) -> Trim`
