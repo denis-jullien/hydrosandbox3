@@ -16,8 +16,17 @@ from types import SimpleNamespace
 
 import pytest
 
-from hydrosandbox.health import HealthLine, Kind, at_step, build_notes, grouped
+from hydrosandbox.health import (
+    START_STATE_WORDS,
+    HealthLine,
+    Kind,
+    at_step,
+    build_notes,
+    grouped,
+    of_start_state,
+)
 from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND
+from hydrosandbox.sim.simulator import FP32_DIFFERS_KIND
 from hydrosandbox.solver import wave_table
 from hydrosandbox.solver.reference.waves import WAVE_PART_UNSTEADY_KIND
 from hydrosandbox.solver.surface import PRECONDITIONER_MADE_AGAIN_KIND, WAKE_ON_PLANE_KIND
@@ -31,6 +40,8 @@ from scripts.validate_sea import (
     PARTS,
     RECORD,
     _above_sea,
+    _f1_other_lines,
+    _load_words,
     _new_lines,
     _preconditioner,
     _wake_on_plane,
@@ -183,12 +194,47 @@ def test_the_above_sea_count_is_the_steps_and_the_largest_count():
     assert _above_sea(()) == {"steps": 0, "largest": 0}
 
 
-def test_new_lines_takes_the_build_notes_off_by_origin_but_keeps_the_wave_limit():
-    # Ruling H18: the build note of the steady wave part in unsteady motion is a stated limit of
-    # the wave model; the record of the sea keeps it.
-    note, wave = build_notes((Kind("a_note").line("a note of the test"),
-                              WAVE_PART_UNSTEADY_KIND.line("a wave limit of the test")))
+def test_new_lines_takes_the_build_notes_off_by_origin_but_keeps_the_two_run_limits():
+    # Rulings H18 and H19: the two lines of origin "build" that are stated limits of a run (the
+    # steady wave part in unsteady motion, the fp32 band of the engine) stay in the record.
+    note, wave, fp32 = build_notes((Kind("a_note").line("a note of the test"),
+                                    WAVE_PART_UNSTEADY_KIND.line("a wave limit of the test"),
+                                    FP32_DIFFERS_KIND.line("an fp32 limit of the test")))
     run_line = Kind("a_run").line("a run line of the test")
-    result = SimpleNamespace(health_lines=(note, run_line, wave))
-    assert _new_lines(result) == (run_line, wave)
+    result = SimpleNamespace(health_lines=(note, run_line, wave, fp32))
+    assert _new_lines(result) == (run_line, wave, fp32)
+
+
+def test_the_above_sea_count_refuses_two_conditions():
+    lines = (_at(POINTS_ABOVE_SEA_KIND, 2, 2.0),
+             *of_start_state((_at(POINTS_ABOVE_SEA_KIND, 0, 1.0),)))
+    with pytest.raises(ValueError, match="2 groups of points above the sea"):
+        _above_sea(grouped(lines))
+
+
+def test_the_wake_on_plane_count_of_two_conditions_sums_the_steps():
+    lines = (_at(WAKE_ON_PLANE_KIND, 2, 4.0), _at(WAKE_ON_PLANE_KIND, 3, 9.0),
+             *of_start_state((_at(WAKE_ON_PLANE_KIND, 0, 12.0),)))
+    assert _wake_on_plane(grouped(lines)) == {"lines": 2, "steps": 3, "largest": 12}
+
+
+def test_the_other_lines_of_f1_keep_the_start_state_words():
+    (line,) = of_start_state((_at(Kind("a_test_kind"), 0, 1.0),))
+    (counted,) = grouped((_at(WAKE_ON_PLANE_KIND, 1, 3.0),))
+    run = {"heading_deg": 45.0,
+           "health_lines": [group.document() for group in grouped((line,))]
+           + [counted.document()]}
+    assert _f1_other_lines([run]) == [
+        f"- `{START_STATE_WORDS}a line of the test` (headings 45)"]
+
+
+def test_the_page_gives_the_load_of_the_f1_run_and_the_worst_step_words():
+    assert _load_words({"load_average": [1.0, 2.5, 12.25]}) == (
+        " The load average of the machine at the start of the run (1, 5 and 15 minutes): "
+        "1.00 / 2.50 / 12.25; the times of this section are measured under this load.")
+    assert _load_words({}) == ""
+    text = " ".join(page(_record()).split())
+    assert _load_words(_record()["f1"]["version"]).strip() in text
+    assert ("each text one time, with no step text; a number in a text is that of the worst "
+            "step of its condition") in text
 

@@ -57,10 +57,10 @@ last step). S2 is the columns `ran_again` (the steps that ran again with a new p
 
 The script reads one private attribute of `hs.Simulator`: `sim._engine._settings` (the seam of
 P3, `_set_sea_moves_wake`). The build notes come off a result by their origin (`"build"`), not
-from a private attribute: `_new_lines` keeps the lines whose origin is not `"build"`, and the
-build note of the steady wave part in unsteady motion (`WAVE_PART_UNSTEADY_KIND`, a stated limit
-of the wave model). The check of the seam (`_check_seam`) fails for a change of
-`_engine._settings`.
+from a private attribute: `_new_lines` keeps the lines of `validate_lift.run_lines` (ruling
+H19: the lines whose origin is not `"build"`, and the two stated limits of a run of origin
+`"build"`, the steady wave part in unsteady motion and the fp32 band of the engine). The check of
+the seam (`_check_seam`) fails for a change of `_engine._settings`.
 """
 
 from __future__ import annotations
@@ -87,11 +87,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import hydrosandbox as hs
-from hydrosandbox.health import START_STATE_WORDS, Group, HealthLine, Kind, grouped, texts
+from hydrosandbox.health import Group, HealthLine, Kind, grouped, texts
 from hydrosandbox.sea.spectrum import G_MS2
 from hydrosandbox.sim.sea_report import POINTS_ABOVE_SEA_KIND
 from hydrosandbox.solver import wave_table
-from hydrosandbox.solver.reference.waves import WAVE_PART_UNSTEADY_KIND
 from hydrosandbox.solver.surface import PRECONDITIONER_MADE_AGAIN_KIND, WAKE_ON_PLANE_KIND
 from hydrosandbox.validation.measure import harmonic
 from hydrosandbox.validation.wings import rectangular
@@ -102,7 +101,7 @@ from scripts.validate_free_surface import (
     _pose,
     _trim_motion,
 )
-from scripts.validate_lift import _version, _write
+from scripts.validate_lift import _version, _write, run_lines
 
 RECORD = ROOT / "docs" / "validation" / "sea.json"
 PAGE = ROOT / "docs" / "validation" / "sea.md"
@@ -213,13 +212,10 @@ def _build(froude: float, sea_surface: str, free_surface: str, engine: str,
 
 
 def _new_lines(result: Any) -> tuple[HealthLine, ...]:
-    """The health lines of `result` that are not build notes (the origin is not `"build"`), and
-    the line of `WAVE_PART_UNSTEADY_KIND`."""
-    # The line of the steady wave part in unsteady motion is a build note, but it is a stated
-    # limit of the wave model in each march with "wave": the record of the sea keeps it (ruling
-    # H18; the set difference with the build notes of the simulator kept it too).
-    return tuple(line for line in result.health_lines
-                 if line.origin != "build" or line.kind == WAVE_PART_UNSTEADY_KIND)
+    """The health lines of `result` that `validate_lift.run_lines` keeps (ruling H19): the lines
+    whose origin is not `"build"`, and the lines of `WAVE_PART_UNSTEADY_KIND` and of
+    `FP32_DIFFERS_KIND`."""
+    return run_lines(result.health_lines)
 
 
 def _of_kind(groups: Sequence[Group], kind: Kind) -> list[Group]:
@@ -229,7 +225,8 @@ def _of_kind(groups: Sequence[Group], kind: Kind) -> list[Group]:
 
 def _preconditioner(groups: Sequence[Group]) -> tuple[int, int]:
     """The count of the groups of `PRECONDITIONER_LINE` and of the steps that they cover (the
-    count of each group)."""
+    sum of the `count` of each group). `Group.count` is a count of lines; it is the count of
+    steps because a condition has one line at a step."""
     found = _of_kind(groups, PRECONDITIONER_MADE_AGAIN_KIND)
     return len(found), sum(group.count for group in found)
 
@@ -456,8 +453,10 @@ def p3_wake(store: Path) -> dict[str, Any]:
 
 
 def _wake_on_plane(groups: Sequence[Group]) -> dict[str, int]:
-    """The groups of `WAKE_ON_PLANE`: their count, the steps that they cover and the largest
-    count of free wake nodes of one step (the number of the worst line)."""
+    """The groups of `WAKE_ON_PLANE`: their count, the steps that they cover (the sum of their
+    `count`) and the largest count of free wake nodes of one step (the largest number of the
+    worst lines). `Group.count` is a count of lines; it is the count of steps because a condition
+    has one line at a step."""
     found = _of_kind(groups, WAKE_ON_PLANE_KIND)
     return {"lines": len(found), "steps": sum(group.count for group in found),
             "largest": max((int(group.line.number) for group in found
@@ -467,7 +466,8 @@ def _wake_on_plane(groups: Sequence[Group]) -> dict[str, int]:
 def _above_sea(groups: Sequence[Group]) -> dict[str, int]:
     """The group of `POINT_ABOVE_SEA_STEP` of a march (one condition): the steps that it covers
     and the largest count of fit points of one step (the number of the worst line); 0 and 0 with
-    no line."""
+    no line. `Group.count` is a count of lines; it is the count of steps because a condition has
+    one line at a step."""
     found = _of_kind(groups, POINTS_ABOVE_SEA_KIND)
     if len(found) > 1:
         raise ValueError(f"a march with {len(found)} groups of points above the sea, not one")
@@ -484,6 +484,7 @@ def _f1_run(result: Any, heading_deg: float, steps: int, wall: float) -> dict[st
     and the rms are for `time_s >= F1_FROM_S`; the rms is that of the value minus its mean."""
     from hydrosandbox.solver.device.step import SOLVE_RESIDUAL_KIND  # imports Warp
 
+    assert SOLVE_RESIDUAL_KIND.name in _COUNTED_KINDS, "_COUNTED_KINDS has another residual name"
     time_s = np.zeros(0) if result.time_s is None else np.asarray(result.time_s)
     lines = _new_lines(result)
     groups = grouped(lines)
@@ -733,20 +734,31 @@ is imported by the record test, so the kind is not imported here."""
 
 
 def _f1_other_lines(runs: Sequence[dict[str, Any]]) -> list[str]:
-    """The health lines of the F1 marches that no column counts: each text one time (with no
-    step words), and the headings that have it (the groups of the record, read by the name of
-    their kind)."""
+    """The health lines of the F1 marches that no column counts: each text one time (the text
+    function `texts` with no step words, on the line of each group document of the record), and
+    the headings that have it. The groups are read by the name of their kind."""
     found: dict[str, list[str]] = {}
     for run in runs:
         heading = f"{run['heading_deg']:g}"
         for group in run["health_lines"]:
             if group["kind"] in _COUNTED_KINDS:
                 continue
-            text = (START_STATE_WORDS if group["start_state"] else "") + group["text"]
+            (text,) = texts((HealthLine.from_document(group),), steps=False)
             headings = found.setdefault(text, [])
             if heading not in headings:
                 headings.append(heading)
     return [f"- `{text}` (headings {', '.join(headings)})" for text, headings in found.items()]
+
+
+def _load_words(version: dict[str, Any]) -> str:
+    """The sentence of the load average of the machine at the start of the run (the record field
+    `version.load_average`), or no words when the record has no such field."""
+    load = version.get("load_average")
+    if not load:
+        return ""
+    return (" The load average of the machine at the start of the run (1, 5 and 15 minutes): "
+            f"{' / '.join(f'{value:.2f}' for value in load)}; the times of this section are "
+            "measured under this load.")
 
 
 def _f1_section(f1: dict[str, Any]) -> list[str]:
@@ -786,7 +798,7 @@ def _f1_section(f1: dict[str, Any]) -> list[str]:
         *_wrap(f"Run: commit {version['commit']}, {version['date']}, GPU {version['gpu']}, "
                f"Warp {version['warp']}, {f1['wall_s']:.0f} s (the build and the trim "
                f"{f1['build_and_trim_s']:.0f} s). Each value and each time of this section is "
-               "measured, in one run on one machine."), "",
+               f"measured, in one run on one machine.{_load_words(version)}"), "",
         *_wave_table_lines(f1.get("wave_table")),
         *_wrap("Columns: `ran again`: the groups of the preconditioner lines (one for each "
                "condition) / the steps that ran again with a new preconditioner. `wake on plane`: "
@@ -808,7 +820,8 @@ def _f1_section(f1: dict[str, Any]) -> list[str]:
                "weight, no buoyancy and no thrust, so it is not a balance."), "",
         "Mean:", "", *_table(["heading (deg)", *names], values("mean")),
         "Rms:", "", *_table(["heading (deg)", *names], values("rms")),
-        "The other health lines of the marches (each text one time, with no step text):", "",
+        *_wrap("The other health lines of the marches (each text one time, with no step text; "
+               "a number in a text is that of the worst step of its condition):"), "",
         *_f1_other_lines(runs), ""]
 
 

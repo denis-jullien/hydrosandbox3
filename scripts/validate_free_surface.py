@@ -47,7 +47,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.validate_lift import _module, _version, _write
+from scripts.validate_lift import _module, _version, _write, run_lines
 
 RECORD = ROOT / "docs" / "validation" / "free_surface.json"
 PAGE = ROOT / "docs" / "validation" / "free_surface.md"
@@ -136,10 +136,11 @@ def _lift_drag(force: Any, pitch: float) -> tuple[float, float]:
 
 
 def _new_lines(result: Any) -> list[str]:
-    """The health texts of `result` that are not build notes (the origin is not `"build"`)."""
+    """The health texts of the lines of `result` that `validate_lift.run_lines` keeps (ruling
+    H19)."""
     from hydrosandbox.health import texts
 
-    return list(texts(line for line in result.health_lines if line.origin != "build"))
+    return list(texts(run_lines(result.health_lines)))
 
 
 def _load(name: str) -> Any:
@@ -820,8 +821,7 @@ def _w3_row(froude: float, coarse: bool, min_speed: float | None) -> dict[str, A
     """One row of W3 at the chord Froude number `froude` (`min_speed`: `_wing_sim`)."""
     import numpy as np
 
-    from hydrosandbox.solver import wave_table
-    from hydrosandbox.solver.reference import waves
+    from hydrosandbox.sim.simulator import wave_setup
 
     speed = _chord_speed(froude)
     pitch = math.radians(W5_PITCH_DEG)
@@ -836,12 +836,12 @@ def _w3_row(froude: float, coarse: bool, min_speed: float | None) -> dict[str, A
     te = np.asarray(gamma)[lay.te_ring]
     y, w = lay.strip_point[:, 1], lay.strip_width_m
     h, rho = W5_DEPTH_C * WING_CHORD_M, 1000.0
-    # The speed of k0 of the code: the speed of the case, or the low speed of the build (P4).
-    low = sim.solve.wave_min_speed_ms
-    if low is None:
-        path = Path(sim.solve.wave_table) if sim.solve.wave_table else wave_table.DEFAULT_FILE
-        low = waves.min_speed_of(sim.layout, wave_table.shared(path).grid)
-    k0_speed = max(speed, low)
+    # The speed of k0 of the code: the speed of the case, or the low speed of the build (plan
+    # ruling P4), from the one rule of the build (`wave_setup`).
+    setup = wave_setup(sim.layout, sim.solve)
+    if setup is None:
+        raise ValueError("W3 needs a build with free_surface='wave' (no wave setup)")
+    k0_speed = max(speed, setup.min_speed_ms)
     kappa = G / k0_speed**2
     d4 = _wu_d4(y - 0.5 * w, y + 0.5 * w, te, h, kappa, rho)
     d23 = _wu_d23(y - 0.5 * w, y + 0.5 * w, te, h, rho)

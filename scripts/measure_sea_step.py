@@ -20,10 +20,11 @@ each:
 - `calm heave`: calm water, a heave of 120 mm at 1 Hz of the held pose. 1000 counted steps, no
   warm steps (the held state is warm after the build).
 
-For each run: the steps that ran again (`PRECONDITIONER_LINE` in the health), the steps with a
-block made and no second run (`blocks_made > 0`, no line), the steps left outside
-`RESIDUAL_BAND`, the median, the 99th percentile and the largest step time, and the largest lag
-behind real time (the running sum of step time minus 5 ms, never below 0).
+For each run: the steps that ran again (a line of `PRECONDITIONER_MADE_AGAIN_KIND`, the kind of
+`PRECONDITIONER_LINE`, in the health lines of the step), the steps with a block made and no
+second run (`blocks_made > 0`, no line), the steps left outside `RESIDUAL_BAND`, the median, the
+99th percentile and the largest step time, and the largest lag behind real time (the running
+sum of step time minus 5 ms, never below 0).
 
 The basis `sim.advance` (check S1 of the sea design, the verdict of record of D1; plan C of stage
 6, ruling C10): the state of the trim with the six velocities held (`sim.state(trim,
@@ -31,9 +32,9 @@ held=...)`; the MiniPOC has no controller before stage 7), 100 warm steps, then 
 timed around `sim.advance(state, command, sea=sea)`, with the host work of the sea in series. One
 simulator for each run, a new state for each case. Four cases (`ADVANCE_CASES`): `no sea`, `225`
 (the wind sea alone), `450` (the gate case) and `675`. For each run: the median, the 99th
-percentile and the largest step time, the largest lag, the steps that ran again
-(`PRECONDITIONER_LINE` in `Outputs.health`), the steps with a solve-residual line, and the faults
-(steps with `Outputs.stepped` False, warm steps too).
+percentile and the largest step time, the largest lag, the steps that ran again (a line of
+`PRECONDITIONER_MADE_AGAIN_KIND` in `Outputs.health_lines`), the steps with a line of
+`SOLVE_RESIDUAL_KIND`, and the faults (steps with `Outputs.stepped` False, warm steps too).
 
 `--out FOLDER` also writes `sea_step_time.json` there (the key `advance` holds the basis
 `sim.advance`). `--store FOLDER` is the store of the kept trims of `measure_step` (default
@@ -359,8 +360,9 @@ def advance_section(rows: list[dict[str, Any]], runs: int, steps: int) -> list[s
         f"the three systems of `675 x1`. {WARM} warm steps (not counted, a new state for each "
         f"case), then {steps} timed steps; one simulator for each of the {runs} runs.",
         "",
-        "- `ran again`: steps with `PRECONDITIONER_LINE` in `Outputs.health`. `residual`: steps "
-        "with a line of the solve residual. `faults`: steps with `Outputs.stepped` False, warm "
+        "- `ran again`: steps with a line of the kind `preconditioner_made_again` "
+        "(`PRECONDITIONER_LINE`) in `Outputs.health_lines`. `residual`: steps with a line of the "
+        "kind `solve_residual`. `faults`: steps with `Outputs.stepped` False, warm "
         "steps too.",
         "",
         "| case | run | ran again | residual | faults | median (ms) | p99 (ms) | largest (ms) "
@@ -406,8 +408,9 @@ def page(rows: list[dict[str, Any]], advance: list[dict[str, Any]], info: dict[s
         "- Basis of the time in the sections before the last: `engine.step`, the device step "
         "alone. The verdict of record of D1 (check S1 of the sea design) is on the basis "
         "`sim.advance`, with the host work of the sea in series: the last section.",
-        "- `ran again`: steps with `PRECONDITIONER_LINE` in the health (a second run of the "
-        "graph). `block, no rerun`: steps with a block made again in the first run and no second "
+        "- `ran again`: steps with a line of the kind `preconditioner_made_again` "
+        "(`PRECONDITIONER_LINE`) in the health lines (a second run of the graph). `block, no "
+        "rerun`: steps with a block made again in the first run and no second "
         "run. `outside band`: steps with a residual above `RESIDUAL_BAND` (1e-5) after the step.",
         "- `lag`: the running sum of (step time - 5 ms), never below 0; the largest value. "
         "`no sea` is calm water at the held pose. `calm heave` is calm water, heave of 120 mm at "

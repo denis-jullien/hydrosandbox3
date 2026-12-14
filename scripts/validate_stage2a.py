@@ -48,6 +48,10 @@ from typing import Any, Literal, NamedTuple
 
 import numpy as np
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 import hydrosandbox as hs
 from hydrosandbox.case.cases import BODY_VELOCITIES
 from hydrosandbox.definition.craft import command_map_of, frame_tree_of
@@ -71,8 +75,8 @@ from hydrosandbox.solver.reference.step import FlowSettings
 from hydrosandbox.validation import wings
 from hydrosandbox.validation.analytic import flap_effectiveness, theodorsen_lift, wagner
 from hydrosandbox.validation.measure import harmonic, lift_drag
+from scripts.validate_lift import run_lines
 
-ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "tests" / "validation" / "data" / "stage2a_reference.json"
 
 SPEED_MS = 6.0
@@ -2529,7 +2533,8 @@ def force_balance_trim_item() -> dict[str, Any]:
 
 def _counted_lines(lines: Sequence[Any]) -> list[str]:
     """The text of each condition with the count of its lines ("T (steps: 3)"), and each text of
-    a build note one time (a build note is true at each step: no count), sorted."""
+    a build note one time (a build note is true at each step: no count), sorted. `Group.count` is
+    a count of lines; it is the count of steps because a condition has one line at a step."""
     notes = {line.text for line in lines if line.origin == "build"}
     counted = (f"{group.line.text} (steps: {group.count})" for group in
                grouped(line for line in lines if line.origin != "build"))
@@ -2612,7 +2617,7 @@ def _kitefoil_case(sim: hs.Simulator, craft: Any, speed_ms: float, alpha_deg: fl
         "cd_mast_wet": drag_of(wet.sum(axis=0)),
         "wet_m": wet_m,
         "reynolds_mean_chord": speed_ms * KITEFOIL_MEAN_CHORD_M / water["viscosity_m2s"],
-        "health": list(texts(line for line in result.health_lines if line.origin != "build")),
+        "health": list(texts(run_lines(result.health_lines))),
     }
 
 

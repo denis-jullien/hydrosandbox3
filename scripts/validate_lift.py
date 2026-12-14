@@ -65,7 +65,7 @@ import sys
 import tempfile
 import time
 import traceback
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from types import MappingProxyType
@@ -263,11 +263,28 @@ def _craft(name: str, lift: str, engine: str = "reference") -> tuple[Any, Any]:
     return craft, hs.build(craft, hs.mesh(craft, solve), solve)
 
 
+def run_lines(lines: Iterable[Any]) -> tuple[Any, ...]:
+    """The health lines of a run that a validation record keeps (ruling H19), in their order:
+    each line whose origin is not `"build"`, and the lines of `WAVE_PART_UNSTEADY_KIND` and of
+    `FP32_DIFFERS_KIND`. The one selection of `validate_lift.py`, `validate_sea.py`,
+    `validate_free_surface.py` and `validate_stage2a.py`."""
+    from hydrosandbox.sim.simulator import FP32_DIFFERS_KIND
+    from hydrosandbox.solver.reference.waves import WAVE_PART_UNSTEADY_KIND
+
+    # These two kinds have the origin "build", but they are stated limits of a run, not notes of
+    # the build of the tables: the steady wave part in unsteady motion (the wave model in a march
+    # or a flight step with "wave") and the fp32 test solve of the Warp engine outside its band.
+    # They are the only lines of origin "build" that are not in `Simulator._build_notes`, so this
+    # is the selection of the old set difference with the build notes.
+    stated = (WAVE_PART_UNSTEADY_KIND, FP32_DIFFERS_KIND)
+    return tuple(line for line in lines if line.origin != "build" or line.kind in stated)
+
+
 def _lines(result: Any) -> list[str]:
-    """The health texts of `result` that are not build notes (the origin is not `"build"`)."""
+    """The health texts of the lines of `result` that `run_lines` keeps."""
     from hydrosandbox.health import texts
 
-    return list(texts(line for line in result.health_lines if line.origin != "build"))
+    return list(texts(run_lines(result.health_lines)))
 
 
 def _has(lines: Sequence[str], texts: Sequence[str]) -> bool:
@@ -316,7 +333,7 @@ def c4_a_against_b(coarse: bool) -> dict[str, Any]:
                 label = f"incidence {alpha_deg:g} deg, flap {flap_deg:g} deg"
                 found.setdefault(label, {"alpha_deg": alpha_deg, "flap_deg": flap_deg})
                 kinds.setdefault(label, {})[mode] = frozenset(
-                    line.kind for line in result.health_lines if line.origin != "build")
+                    line.kind for line in run_lines(result.health_lines))
                 found[label][mode] = {
                     "fz_n": float(result.total_wrench_body[2]),
                     "parts_fz_n": {p.name: float(result.loads.of(p).wrench_body[2])
@@ -450,10 +467,16 @@ def _fly(setup: Any, trim: Any, steps: int, kick: Callable[[Any], None] | None =
          controller: Callable[[Any], Any] | None = None) -> dict[str, Any]:
     """`steps` of `advance` from `trim` (`kick` changes the state first; `controller` gives the
     command of each step, else the command of the trim). Faults, health lines and the residual
-    of part B of each step."""
+    of part B of each step.
+
+    The health: the lines of `run_lines` of all steps, one text for each condition with the count
+    of its lines, `"T (steps: N)"`, T the text of the worst line. `Group.count` is a count of
+    lines; it is the count of steps because a condition has one line at a step. A kept line of
+    origin `"build"` (it is in each step) is counted by its condition too (`grouped` makes one
+    group of each build note, so it is not used for these)."""
     import numpy as np
 
-    from hydrosandbox.health import grouped
+    from hydrosandbox.health import condition, grouped
 
     sim = setup.sim
     state = sim.state(trim)
@@ -473,9 +496,15 @@ def _fly(setup: Any, trim: Any, steps: int, kick: Callable[[Any], None] | None =
             nu = np.array([out[q] for q in _nu_quantities()])
             worst = np.maximum(worst, np.abs(nu - np.asarray(trim.nu)))
     values = [float(v) for v in residuals]
-    groups = [group for group in grouped(found) if group.line.origin != "build"]
+    kept = run_lines(found)
+    groups = grouped(line for line in kept if line.origin != "build")
+    stated: dict[Any, list[Any]] = {}
+    for line in kept:
+        if line.origin == "build":
+            stated.setdefault(condition(line), []).append(line)
     return {"steps": steps, "steps_done": done, "faults": faults,
-            "health": [f"{group.line.text} (steps: {group.count})" for group in groups],
+            "health": [*(f"{group.line.text} (steps: {group.count})" for group in groups),
+                       *(f"{lines[0].text} (steps: {len(lines)})" for lines in stated.values())],
             "residual": values,
             "residual_max": max(values) if values else math.nan,
             "residual_median": float(np.median(values)) if values else math.nan,
@@ -529,8 +558,7 @@ def c7_free_flights(coarse: bool) -> dict[str, Any]:
         trims[name] = {"pitch_deg": math.degrees(trim[hs.flight.pitch]),
                        "rake_deg": math.degrees(trim[setup.rake]),
                        "solve_s": solved.wall_s,
-                       "health": list(texts(line for line in trim.health_lines
-                                            if line.origin != "build")),
+                       "health": list(texts(run_lines(trim.health_lines))),
                        "viscous_id": setup.sim.solve.viscous_id}
 
         def kick(state: Any, nu: Any = trim.nu) -> None:
@@ -695,8 +723,7 @@ def axis_flap_slope() -> dict[str, Any]:
             trims[f"{mode} {speed:g} m/s"] = {
                 "pitch_deg": math.degrees(trim[hs.flight.pitch]),
                 "elevator_deg": math.degrees(trim[elevator.command]),
-                "health": list(texts(line for line in trim.health_lines
-                                     if line.origin != "build"))}
+                "health": list(texts(run_lines(trim.health_lines)))}
     step = math.radians(0.1)
     slopes: dict[str, Any] = {}
     for mode in ("factors", "coupled"):

@@ -225,7 +225,8 @@ columns `ran again` and `wake on plane`: reported, no band.
 
 Run: commit 1658ca03, 2026-12-14 18:56, GPU NVIDIA GeForce RTX 5060 Ti, 12314 MiB, Warp 1.19.0, 82 s
 (the build and the trim 9 s). Each value and each time of this section is measured, in one run on
-one machine.
+one machine. The load average of the machine at the start of the run (1, 5 and 15 minutes): 12.34 /
+11.36 / 11.39; the times of this section are measured under this load.
 
 Wave table of the `"wave"` runs:
 `wave-df5ad1921a02c67d40931d2023d4b2dd49f5d8487e91cf705e8206cf6602f610.npz`, key
@@ -270,7 +271,8 @@ Rms:
 | 90 | 10.58 | 32.66 | 238.7 | 22.75 | 196.7 | 21.76 |
 | 180 | 7.504 | 17.35 | 208.2 | 13.25 | 175.5 | 12.6 |
 
-The other health lines of the marches (each text one time, with no step text):
+The other health lines of the marches (each text one time, with no step text; a number in a text is
+that of the worst step of its condition):
 
 - `sea: wind sea: Tp/sqrt(Hs) 5.59 is outside the JONSWAP range of dnv2010 3.5.5.3 (3.6 to 5)` (headings 0, 45, 90, 180)
 - `elevator_port is shallower than 0.25 chord: outside the linear free-surface model (walree1999)` (headings 0, 45, 90, 180)
