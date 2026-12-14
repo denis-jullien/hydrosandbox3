@@ -54,6 +54,7 @@ linear model. A **step line** is made at one step.
 _Avoid_: source (a source is a paper), scope
 
 **Fault**:
-A kind that says that a step or a solve gave no result. A fault is a property of the kind, not
-an origin.
+A kind that says that a step or a solve gave no valid result: the step was not made, or its
+loads are not a number. A fault is a property of the kind, not an origin, and it is not the
+same thing as a state with a fault: a call can refuse a step and leave the state as it was.
 _Avoid_: error (an error is raised; a fault is a health line), failure

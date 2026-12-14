@@ -8966,8 +8966,10 @@ candidate 3 (a health line as data) before the ROS node.
 (report in `~/claude-scratch/2026-12-13/architecture-review/`). Denis chose it after candidate 1
 ("ok continue", 2026-12-14) and answered three rounds of questions the same day: 26 questions,
 each "as recommended", question 1 after his correction (a pinned text is a guard against an
-accident, not a reason to keep a worse text). Status: DESIGN, waits for the word of Denis on
-the eleven items marked **[D1]** to **[D11]**. No plan and no build before that word. Terms:
+accident, not a reason to keep a worse text). Status: DESIGN APPROVED by Denis 2026-12-14
+("yes": the eleven items marked **[D1]** to **[D11]** as written). The plan:
+`docs/superpowers/plans/2026-12-14-health-line-as-data.md`; no build before his word on the
+plan. Terms:
 `GLOSSARY.md` (section "The health of a result"). The decision on the depth:
 `docs/adr/0002-a-health-line-is-data-from-the-solver-up.md`. Facts, read and run on `main` at
 09c84bb and 3dd96f8: `~/claude-scratch/2026-12-14/health-line/facts.md` and `design-facts.md`
@@ -9228,8 +9230,8 @@ A kind marked F is a fault.
   `Result`, whose loads are not a number (`engines.py:328-344`, as today). `command_not_finite`
   and `outside_not_finite` make no step, but the state has no fault: the next call with finite
   values makes a step (as today), so a fault kind is not the same thing as `State.faulted`.
-  Proposed entry: "Fault: a kind that says that a step or a solve gave no valid result: the
-  step was not made, or its loads are not a number."
+  Entry (approved, in `GLOSSARY.md`): "Fault: a kind that says that a step or a solve gave no
+  valid result: the step was not made, or its loads are not a number."
 - The lines of a sea are made in `sea/report.py` with no prefix (`SeaReport.lines` stays text,
   made from them). The simulator adds the words `sea: ` when it puts them in the result of a
   march, at one place, as today.
@@ -9433,5 +9435,5 @@ differ.
   `:1558`, prose at 9 places) are read and corrected by hand; no test checks them.
 - `studio/web`, the Zed extension and `hs lsp` were searched for the word only, not read.
 
-**Waits for Denis.** The items D1 to D11. Then the plan, his word on the plan and on the way to
-build it.
+**Waits for Denis.** His word on the plan. The items D1 to D11 are approved (2026-12-14,
+"yes").
