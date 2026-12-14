@@ -126,7 +126,8 @@ class HealthLine:
 
     @classmethod
     def from_document(cls, record: Mapping[str, object]) -> HealthLine:
-        """The line of a document of `document()`. A key that is not there or a value of the
+        """The line of a document of `document()`. Each of the eight keys must be there (the
+        value of `number` and `step` can be None). A key that is not there or a value of the
         wrong type raises `TypeError`; an origin that is not a word of `Origin` raises
         `ValueError`."""
         name = _typed(record, "kind", str)
@@ -136,7 +137,7 @@ class HealthLine:
         if not all(isinstance(item, str) for item in subject):
             raise TypeError(f"the subject of a health line document is a list of str, not "
                             f"{subject!r}")
-        number = record.get("number")
+        number = _typed(record, "number", object)
         if number is not None and (isinstance(number, bool)
                                    or not isinstance(number, int | float)):
             raise TypeError(f"the number of a health line document is a number or None, not "
@@ -145,7 +146,7 @@ class HealthLine:
         if origin not in _ORIGINS:
             raise ValueError(f"the origin of a health line document is one of {_ORIGINS}, not "
                              f"{origin!r}")
-        step = record.get("step")
+        step = _typed(record, "step", object)
         if step is not None and (isinstance(step, bool) or not isinstance(step, int)):
             raise TypeError(f"the step of a health line document is an int or None, not "
                             f"{step!r}")

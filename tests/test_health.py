@@ -151,6 +151,8 @@ def test_a_group_is_uniform_when_each_line_has_the_text_of_its_line():
     (other,) = grouped(run([1, 2], texts=["a", "b"]))
     assert same.uniform and not other.uniform
     assert isinstance(same, Group)
+    # Equal texts with numbers that differ give the range with no worst step (H2).
+    assert texts(run([1, 2], numbers=[1, 2])) == ("steps 1 to 2: T",)
 
 
 # The stored forms (design 19.46, D6).
@@ -186,8 +188,9 @@ def test_a_document_with_a_wrong_value_is_refused():
         HealthLine.from_document({**good, "origin": "later"})
     with pytest.raises(TypeError, match="subject"):
         HealthLine.from_document({**good, "subject": "front"})
-    with pytest.raises(TypeError, match="kind"):
-        HealthLine.from_document({k: v for k, v in good.items() if k != "kind"})
+    for key in good:
+        with pytest.raises(TypeError, match=key):
+            HealthLine.from_document({k: v for k, v in good.items() if k != key})
 
 
 # The edges of the review focus.
