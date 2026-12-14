@@ -3,7 +3,7 @@ datasheet (sensors design 6.5; numbers and documents in `tests/data/sensors/SOUR
 
 - `Vn300Value`: the value of one sample, the fields of the old ROS contract.
 - `Vn300Model`: the settings (`hs.Vn300Model`), a `SensorModel` of `hs.SensorSuite`.
-- `ImuErrors`: the white noise and the bias walk of the gyro and the accelerometer.
+- `ImuErrors`, `imu_errors`: the white noise and the bias walk of the gyro and the accelerometer.
 
 Axes. The values are in the axes of the case of the unit. The `Vn300` part gives the case axes x
 and z in body axes; the model makes them unit vectors (the part accepts any length), and case
@@ -18,7 +18,8 @@ The read at a sample time `t` (spec 6.2 order: read, filter, then noise):
 
 1. The truth at the lever arm from the step trajectory (`StepTrajectory.at_point`): the rates,
    the inertial acceleration with no gravity, the NED velocity and the attitude.
-2. The window (`filter_window` n, as register 85 of the unit): the mean of the exact IMU
+2. The window (`filter_window` n, a moving average as the plan names register 85; the
+   register was not read): the mean of the exact IMU
    quantities (rates, accelerations, gravity in case axes) at the n internal instants
    `t - k / 400`, k = 0..n-1. The values of earlier steps are kept. At the start of a flight the
    mean uses the values that exist. The quaternion and the velocity are the INS solution: no
@@ -65,8 +66,9 @@ IMU_RATE_HZ: Final = 400.0
 datasheet (UM005, section 3)."""
 
 INS_STATUS_ALIGNED: Final = 0x02
-"""The INS mode "tracking" (aligned) in `Vn300Value.ins_status`. The model has no alignment phase:
-each sample has this status. Origin: datasheet (UM005, INS status)."""
+"""The INS status "aligned" in `Vn300Value.ins_status`. The model has no alignment phase: each
+sample has this status. Origin: the old ROS contract, as the plan (task 5) gives it ("0x02
+aligned"); the INS status register of the unit was not read."""
 
 _WHOLE_TOLERANCE = 1e-9
 """The largest distance of `400 / rate_hz` from a whole number that counts as whole. No source: a
@@ -111,7 +113,7 @@ class Vn300Model:
     | --- | --- | --- |
     | `rate_hz` | 400 Hz; `400 / m` for a whole m | datasheet (UM005, section 3) |
     | `delay_s` | 0 s | no source (bench item 6 of the radar roadmap) |
-    | `filter_window` | 1 sample | datasheet default (register 85, no filter) |
+    | `filter_window` | 1 sample (no window) | a setting; register 85 of the unit not read |
     | `gyro_density_dps_rthz` | 0.0035 deg/s/sqrt(Hz) | datasheet |
     | `gyro_bandwidth_hz` | 256 Hz | datasheet |
     | `accel_density_mg_rthz` | 0.14 mg/sqrt(Hz) | datasheet |
@@ -239,6 +241,21 @@ class ImuErrors:
         return copy.deepcopy(self)
 
 
+def imu_errors(model: Vn300Model, seed: int) -> ImuErrors:
+    """The gyro and accelerometer errors of `model` in SI units, on the stream
+    `NoiseSource(seed, model.name)`: white sigma = density x sqrt(bandwidth) (deg/s to rad/s, mg
+    to m/s^2), walk sigma per sqrt(s) = bias stability / sqrt(3600 s) (deg/h to rad/s)."""
+    return ImuErrors(
+        NoiseSource(seed, model.name),
+        gyro_sigma=math.radians(density_to_sigma(model.gyro_density_dps_rthz,
+                                                 model.gyro_bandwidth_hz)),
+        accel_sigma=density_to_sigma(model.accel_density_mg_rthz,
+                                     model.accel_bandwidth_hz) * 1e-3 * G_MS2,
+        gyro_walk=math.radians(model.gyro_bias_stability_dph / 3600.0) / 60.0,
+        accel_walk=model.accel_bias_stability_mg * 1e-3 * G_MS2 / 60.0,
+    )
+
+
 class _GaussMarkov:
     """A first-order Gauss-Markov process on three axes: stationary sigma `sigma` (3,) and time
     constant `tau_s`. Exact step: x = phi x + sigma sqrt(1 - phi^2) w, phi = exp(-dt / tau). It
@@ -324,15 +341,7 @@ class Vn300State:
         self._queue = DelayQueue()
         self._window: list[NDArray[np.float64]] = []
         self._last_s: float | None = None
-        self._imu = ImuErrors(
-            NoiseSource(seed, model.name),
-            gyro_sigma=math.radians(density_to_sigma(model.gyro_density_dps_rthz,
-                                                     model.gyro_bandwidth_hz)),
-            accel_sigma=density_to_sigma(model.accel_density_mg_rthz,
-                                         model.accel_bandwidth_hz) * 1e-3 * G_MS2,
-            gyro_walk=math.radians(model.gyro_bias_stability_dph / 3600.0) / 60.0,
-            accel_walk=model.accel_bias_stability_mg * 1e-3 * G_MS2 / 60.0,
-        )
+        self._imu = imu_errors(model, seed)
         tilt = math.radians(model.pitch_roll_accuracy_deg)
         self._attitude = _GaussMarkov(
             NoiseSource(seed, model.name + "/attitude"),

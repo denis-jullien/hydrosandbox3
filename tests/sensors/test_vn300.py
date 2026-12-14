@@ -14,9 +14,9 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
-from hydrosandbox.sensors.element import NoiseSource, Sample, Status
+from hydrosandbox.sensors.element import Sample, Status
 from hydrosandbox.sensors.trajectory import StepEnd, trajectory_of
-from hydrosandbox.sensors.vn300 import ImuErrors, Vn300Model, Vn300Value, quaternion_xyzw
+from hydrosandbox.sensors.vn300 import Vn300Model, Vn300Value, imu_errors, quaternion_xyzw
 
 DT_S = 0.005
 G_MS2 = 9.80665
@@ -186,11 +186,12 @@ def test_bias_stability():
     # walk is driven directly at 400 Hz for 3600 s (1.44 M instants; the truth is not needed).
     # Band: 10 seeds x 3 axes give 30 values; the sample sigma is inside a factor 2 of the
     # stability (about 5 sigma of the sample spread).
+    # The errors are those that the state of the model uses (`imu_errors`), with the white
+    # noise off so that the bias is read alone.
+    model = Vn300Model("imu", "imu", gyro_density_dps_rthz=0.0, accel_density_mg_rthz=0.0)
     gyro_end, accel_end = [], []
     for seed in range(10):
-        errors = ImuErrors(NoiseSource(seed, "imu"), gyro_sigma=0.0, accel_sigma=0.0,
-                           gyro_walk=math.radians(10.0 / 3600.0) / 60.0,
-                           accel_walk=0.04e-3 * G_MS2 / 60.0)
+        errors = imu_errors(model, seed)
         for _ in range(10):  # 10 parts of 144000 instants: less memory
             errors.draw(144_000, 1.0 / 400.0)
         gyro_end.append(errors.gyro_bias)
