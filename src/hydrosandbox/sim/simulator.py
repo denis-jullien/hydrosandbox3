@@ -1362,7 +1362,10 @@ class Simulator:
         state before and after it) and the sea of the call, and `Outputs.samples` holds the
         samples that became available in the step, with their health lines after the lines of
         the step. The sensors of the state run, not those of this simulator: a state of a
-        simulator with no suite gives no sample. A call that makes no step runs no sensor."""
+        simulator with no suite gives no sample. A call that makes no step runs no sensor. An
+        error of a sensor comes after the step is made: the samples of that step are lost, the
+        state is marked as faulted with a line (`advance.SENSOR_STEP_ERROR_KIND`, at the step of
+        the error), and the error is raised again; make a new state."""
         from hydrosandbox.sim.advance import State, advance, sensor_start, with_samples
 
         site = caller_site()

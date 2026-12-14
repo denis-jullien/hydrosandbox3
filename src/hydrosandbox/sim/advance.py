@@ -297,6 +297,11 @@ subject, no number."""
 WRENCH_NOT_FINITE_KIND = Kind("wrench_not_finite", fault=True)
 """The kind of the fault of a step whose wrench is not finite. No subject, no number."""
 
+SENSOR_STEP_ERROR_KIND = Kind("sensor_step_error", fault=True)
+"""The kind of the fault of a state when an error stopped the sensors of a step (`with_samples`)
+after the body made the step: the samples of that step are lost and the sensor state is part way.
+No subject, no number."""
+
 
 class _Joint(NamedTuple):
     """A revolute joint for the joint load: its frame, its place and its unit axis in body axes
@@ -809,7 +814,8 @@ class Outputs:
     - `health_lines`: the line that says why no step was made (a fault kind), with the lines of
       the actuators, of the engine and of the speed (`speed_line`) when the step had a fault.
       A call on a state with a fault gives the record of that fault again, and `step` is the
-      step of the fault.
+      step of the fault (after a fault of the sensors, `SENSOR_STEP_ERROR_KIND`, the body made
+      the step of the fault: `step` is the next step, the record has the step of the fault).
     - `flow_step_s`: 0, or the time of a flow step that had a fault.
     - `samples`: empty. No sensor moves its clock or its noise: the next step gives the samples
       that a flight with no such call gives.
@@ -1545,12 +1551,24 @@ def with_samples(state: State, before: StepEnd, out: Outputs, sea: Sea | None) -
     the state before the step. The trajectory of the step is that of `before` and the state
     after the step, with the acceleration `a_n` of the step. A call that made no step
     (`out.stepped` False) runs no sensor: `out` as it is. The sensors only read: the state does
-    not change but for its sensor state."""
+    not change but for its sensor state.
+
+    An error of the sensors (also a `KeyboardInterrupt`) comes after the body made the step: the
+    samples of the step are lost and the sensor state can be part way (some sensors stepped,
+    some not). The state is marked as faulted with a line (`SENSOR_STEP_ERROR_KIND`, at the step
+    `out.step`), and the error is raised again. A faulted state makes no step and runs no
+    sensor, so no sample is given two times or lost without a record."""
     if state._sensors is None or not out.stepped:
         return out
-    trajectory = trajectory_of(before, step_end(state), np.asarray(out._accel))
-    samples = state._sensors.step(trajectory, sea)
+    try:
+        trajectory = trajectory_of(before, step_end(state), np.asarray(out._accel))
+        samples = state._sensors.step(trajectory, sea)
+        lines = sample_lines(samples, out.step)
+    except BaseException:
+        (state._faulted,) = at_step([SENSOR_STEP_ERROR_KIND.line(
+            "an error stopped the sensors after the step; the samples of the step are lost and "
+            "the sensor state is part way; make a new state")], out.step)
+        raise
     if not samples:
         return out
-    lines = sample_lines(samples, out.step)
     return replace(out, samples=samples, health_lines=(*out.health_lines, *lines))

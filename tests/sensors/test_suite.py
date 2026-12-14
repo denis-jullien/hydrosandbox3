@@ -21,6 +21,7 @@ from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.element import Clock, DelayQueue, NoiseSource, Sample, Status
 from hydrosandbox.sensors.suite import SensorSuite, SuiteState, clock_times, sample_lines
 from hydrosandbox.sensors.trajectory import StepEnd, StepTrajectory, trajectory_of
+from hydrosandbox.sim.advance import SENSOR_STEP_ERROR_KIND
 
 DT_S = 0.005
 FAKE_KIND = Kind("a_test_sensor_reason", fault=True)
@@ -65,6 +66,34 @@ class ClockState:
 
     def copy(self) -> ClockState:
         return ClockState(self._model, self._clock, self._queue.copy(), self._noise.copy())
+
+
+@dataclasses.dataclass(frozen=True)
+class FailingSensor:
+    """A fake sensor model whose state raises `RuntimeError` in each step that starts at or
+    after `fail_from_s`, and gives no sample before."""
+
+    name: str
+    part: str
+    fail_from_s: float
+
+    def make_state(self, craft: Any, seed: int) -> FailingState:
+        del craft, seed
+        return FailingState(self.fail_from_s)
+
+
+class FailingState:
+    def __init__(self, fail_from_s: float) -> None:
+        self._fail_from_s = fail_from_s
+
+    def step(self, trajectory: StepTrajectory, sea: Sea | None) -> tuple[Sample, ...]:
+        del sea
+        if trajectory.t_start_s >= self._fail_from_s - 1e-12:
+            raise RuntimeError("a test sensor error")
+        return ()
+
+    def copy(self) -> FailingState:
+        return FailingState(self._fail_from_s)
 
 
 SUITE = SensorSuite((
@@ -230,6 +259,54 @@ def test_state_copy_independent(sensed: hs.Simulator, trim: hs.Trim, boat: TrimS
             (s.sensor, s.t_sample_s, s.value[1]) for s in b.samples]
     assert [s.value[0] for s in source_outs[-1].samples] != [
         s.value[0] for s in turned_outs[-1].samples]
+
+
+@pytest.mark.gpu
+def test_sensor_error_marks_the_state(boat: TrimSetup, trim: hs.Trim) -> None:
+    """An error of a sensor in step 1 (after the body made the step): the error comes out, the
+    state is faulted with a `SENSOR_STEP_ERROR_KIND` line of step 1, and the flight values equal
+    those of a flight with no suite. The `fast` sensor stepped before the error (its samples of
+    step 1 are lost); the faulted state, and a copy of it, make no step and run no sensor, so
+    no later call gives a sample again or skips one without the fault record."""
+    sim = boat.sim
+    suite = SensorSuite((ClockSensor("fast", "front_foil"),
+                         FailingSensor("broken", "elevator", fail_from_s=DT_S)))
+    failing = hs.build(sim.craft, sim.mesh, sim.solve, sensors=suite)
+    command, push = sim.command(trim), sim.thrust_of(trim)
+    state, base = failing.state(trim), sim.state(trim)
+    first = failing.advance(state, command, outside=push)
+    assert first.stepped and len(_of(first.samples, "fast")) == 3
+    with pytest.raises(RuntimeError, match="a test sensor error"):
+        failing.advance(state, command, outside=push)
+    assert state.faulted and state.steps == 2
+    for _ in range(2):
+        sim.advance(base, command, outside=push)
+    assert [state[q] for q in VELOCITIES] == [base[q] for q in VELOCITIES]
+    assert state.position_m.tobytes() == base.position_m.tobytes()
+    assert state.attitude.tobytes() == base.attitude.tobytes()
+    for each in (state, state.copy()):
+        again = failing.advance(each, command, outside=push)
+        assert again.stepped is False and again.samples == () and again.step == 2
+        (line,) = [line for line in again.health_lines if line.kind == SENSOR_STEP_ERROR_KIND]
+        assert line.step == 1 and line.kind.fault
+        assert each.steps == 2
+
+
+def test_added_sensor_keeps_the_stream() -> None:
+    """Sensors design 3: each sensor has its own noise stream from the seed and its name, so the
+    samples of `fast` are equal to the bit with a second sensor added before or after it."""
+    fast = ClockSensor("fast", "front_foil")
+    other = ClockSensor("other", "elevator", period_s=0.0025)
+    craft = hs.reference_boat()
+    states = [SensorSuite(models, seed=7).make_state(craft)
+              for models in ((fast,), (other, fast), (fast, other))]
+    found: list[list[Sample]] = [[], [], []]
+    for k in range(20):
+        trajectory = trajectory_of(_end(k * DT_S), _end((k + 1) * DT_S), np.zeros(6))
+        for index, state in enumerate(states):
+            found[index] += _of(state.step(trajectory, None), "fast")
+    assert len(found[0]) == 50
+    assert found[0] == found[1] == found[2]
 
 
 def test_duplicate_names_refused() -> None:
