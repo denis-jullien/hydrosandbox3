@@ -3,8 +3,9 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to
 > implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status.** WAITS for the word of Denis on this plan. The way to build it is decided (question
-21 of the design: subagents, the whole tiers one time, the merge on his word). Branch
+**Status.** APPROVED by Denis 2026-12-14 ("yes": the plan with the frontier rule and the
+rulings H1 to H6). The way to build it: subagents, the whole tiers one time, the merge on his
+word (question 21 of the design). Branch
 `health-line`, worktree `~/claude-scratch/2026-12-14/health-line-sdd/worktree`, ledger
 `~/claude-scratch/2026-12-14/health-line-sdd/progress.md`.
 

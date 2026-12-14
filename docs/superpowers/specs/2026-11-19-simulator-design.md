@@ -8968,8 +8968,8 @@ candidate 3 (a health line as data) before the ROS node.
 each "as recommended", question 1 after his correction (a pinned text is a guard against an
 accident, not a reason to keep a worse text). Status: DESIGN APPROVED by Denis 2026-12-14
 ("yes": the eleven items marked **[D1]** to **[D11]** as written). The plan:
-`docs/superpowers/plans/2026-12-14-health-line-as-data.md`; no build before his word on the
-plan. Terms:
+`docs/superpowers/plans/2026-12-14-health-line-as-data.md`, approved the same day ("yes").
+Terms:
 `GLOSSARY.md` (section "The health of a result"). The decision on the depth:
 `docs/adr/0002-a-health-line-is-data-from-the-solver-up.md`. Facts, read and run on `main` at
 09c84bb and 3dd96f8: `~/claude-scratch/2026-12-14/health-line/facts.md` and `design-facts.md`
@@ -9435,5 +9435,5 @@ differ.
   `:1558`, prose at 9 places) are read and corrected by hand; no test checks them.
 - `studio/web`, the Zed extension and `hs lsp` were searched for the word only, not read.
 
-**Waits for Denis.** His word on the plan. The items D1 to D11 are approved (2026-12-14,
-"yes").
+**State.** The items D1 to D11 and the plan are approved (Denis, 2026-12-14, "yes" two times).
+The build runs on the branch `health-line`; the merge waits for his word.
