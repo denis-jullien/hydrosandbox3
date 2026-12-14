@@ -135,3 +135,6 @@ def test_the_document_of_a_result_has_the_groups():
          "number": None, "origin": "build", "step": None, "first": None, "last": None,
          "count": 1},
     ]
+    # A text in place of a record is a fault of the code (review of task 4, Minor 2).
+    with pytest.raises(TypeError, match="is a HealthLine"):
+        dataclasses.replace(out, health_lines=("a text",))

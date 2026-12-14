@@ -161,7 +161,7 @@ def scheme_d(
     for _ in range(passes):
         trial = engine.copy_state(s._flow)
         step = engine.step(trial, guess, wired, Calm(None))
-        assert step.part_wrench is not None, step.health
+        assert step.part_wrench is not None, step.health_lines
         flow = step.part_wrench.sum(axis=0)
         if step.drag is not None:
             flow = flow + np.asarray(step.drag.part_wrench).sum(axis=0)
@@ -170,7 +170,7 @@ def scheme_d(
         accel = np.linalg.solve(mass, force - change)
         guess = guess + relax * (nu + dt * accel - guess)
     step = engine.step(s._flow, guess, wired, Calm(None))
-    assert step.part_wrench is not None, step.health
+    assert step.part_wrench is not None, step.health_lines
     accel = (guess - nu) / dt
     s._nu = guess
     s._accel = accel

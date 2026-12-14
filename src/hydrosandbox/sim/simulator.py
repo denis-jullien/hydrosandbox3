@@ -60,8 +60,9 @@ the bands of design 19.27.
   of a strip goes ahead of its leading edge, the flow is more than 90 degrees from the chord,
   with the joint angles counted, and the lattice model does not hold (its wake leaves the
   trailing edge). The result of a captive case then has the health line `"flow from the
-  trailing edge of <parts>: outside the lattice model"`, and a march has it for each run of
-  such steps, on the two engines. The run goes on (design section 6, rule 13). Measured on the
+  trailing edge of <parts>: outside the lattice model"`, and a march has it at each such
+  step: one line for each set of parts, with its steps (design 19.46, D3), on the two engines.
+  The run goes on (design section 6, rule 13). Measured on the
   reference boat at 6 m/s with the aft yaw joint at +0.35 rad (design 19.28, "Limits"): near
   90 degrees the loads are still the normal ones (a captive case to 91.5 degrees, a march to
   91.1). At 95 to 105 degrees a captive case gives loads 16 to 2,200 times those with no joint
@@ -1626,15 +1627,7 @@ class Simulator:
                 lines.extend(check.captive_lines(drag, flap[0], run.lift_incidence,
                                                  run.lift_stall))
             else:
-                incidence, stall = run.lift_incidence, run.lift_stall
-                for k in range(count):
-                    lines.extend(at_step(check.captive_lines(
-                        StripDrag(drag.strip_drag_n[k], drag.part_wrench[k], drag.strip_cl[k],
-                                  drag.strip_speed_ms[k]),
-                        flap[k],
-                        None if incidence is None else np.asarray(incidence)[k],
-                        None if stall is None else StripStall(*(np.asarray(v)[k] for v in stall)),
-                    ), k))
+                lines.extend(check.step_lines(drag, flap, run.lift_incidence, run.lift_stall))
         pods = np.zeros((count, len(items.pods), 6))
         for k in range(count):
             joints = {signal: float(steps[k].get(signal, 0.0)) for signal in lay.joint_signals}

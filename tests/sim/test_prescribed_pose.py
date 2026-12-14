@@ -200,22 +200,32 @@ def test_prescribed_wave_seeds_gamma_from_the_steady_solve(monkeypatch: pytest.M
     assert np.allclose(state.gamma, steady.fields.gamma, rtol=0.0, atol=1e-12)
 
 
-def test_the_start_state_lines_keep_their_kind() -> None:
+def test_the_start_state_lines_keep_their_kind(monkeypatch: pytest.MonkeyPatch) -> None:
     """Design 19.46, change 6: the lines of the steady solve of the start state of a `"wave"`
-    march are run lines of the march with the flag `start_state` and the kinds of the captive
-    solve (no line inside a line). Their texts start with `START_STATE_WORDS`. The coarse boat
-    at `SHALLOW_HEIGHT_M` gives `SHALLOW_PART` in that solve."""
+    march are run lines of the march with the flag `start_state` and the kinds and texts of the
+    lines of that engine captive solve (no line inside a line; the spy keeps the run of the
+    engine). Their texts start with `START_STATE_WORDS`. The coarse boat at `SHALLOW_HEIGHT_M`
+    gives `SHALLOW_PART` in that solve."""
+    from hydrosandbox.sim import engines
     from hydrosandbox.solver.reference.cut import PART_SHALLOW_KIND
 
     boat = boat_craft(engine="reference", settings=coarse_boat_solve("wave"))
+    solves: list[Any] = []
+    captive = engines.ReferenceEngine.captive
+
+    def spy(self: Any, *args: Any, **kwargs: Any) -> Any:
+        solves.append(captive(self, *args, **kwargs))
+        return solves[-1]
+
+    monkeypatch.setattr(engines.ReferenceEngine, "captive", spy)
     level = {hs.flight.surge: 6.0 * math.cos(PITCH), hs.flight.heave: 6.0 * math.sin(PITCH)}
     pose = {hs.flight.height: SHALLOW_HEIGHT_M, hs.flight.pitch: PITCH}
     found = boat.sim.prescribed(hs.Prescribed(level, duration_s=0.03, pose=pose))
-    steady = boat.sim.captive(hs.Captive(level, pose=pose))
+    (seed,) = solves
     seeded = [line for line in found.health_lines if line.start_state]
     assert seeded and all(line.origin == "run" and line.step is None for line in seeded)
-    assert [line.kind for line in seeded] == [line.kind for line in steady.health_lines]
-    assert [line.text for line in seeded] == [line.text for line in steady.health_lines]
+    assert [(line.kind, line.text) for line in seeded] == [
+        (line.kind, line.text) for line in seed.health_lines]
     assert PART_SHALLOW_KIND in {line.kind for line in seeded}
     starts = [text for text in found.health if text.startswith(START_STATE_WORDS)]
     assert starts == [START_STATE_WORDS + line.text for line in seeded]

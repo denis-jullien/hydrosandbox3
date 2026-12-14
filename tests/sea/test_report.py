@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 import hydrosandbox as hs
+from hydrosandbox.health import grouped, texts
 from hydrosandbox.sea.report import SEA_NOT_DEEP_KIND, SEA_PERIOD_RANGE_KIND, SEA_STEEP_KIND
 from hydrosandbox.sea.spectrum import JONSWAP_RANGE
 
@@ -33,12 +34,26 @@ def test_a_very_steep_sea_is_made_and_the_report_says_so():  # Review Focus 4
     # past the limit as the number.
     (system,) = report.systems
     steep, period = report.health_lines
-    assert (steep.kind, steep.subject) == (SEA_STEEP_KIND, ("wind sea",))
+    assert (steep.kind, steep.subject) == (SEA_STEEP_KIND, ("wind sea", "0"))
     assert steep.number == pytest.approx(system.steepness - system.steepness_limit, rel=1e-12)
-    assert (period.kind, period.subject) == (SEA_PERIOD_RANGE_KIND, ("wind sea",))
+    assert (period.kind, period.subject) == (SEA_PERIOD_RANGE_KIND, ("wind sea", "0"))
     assert system.period_over_root_height < JONSWAP_RANGE[0]
     assert period.number == pytest.approx(JONSWAP_RANGE[0] - system.period_over_root_height,
                                           rel=1e-12)
+
+
+def test_two_systems_of_one_kind_past_one_limit_are_two_lines():
+    """Design 19.46, H5 and review item 3 of task 4: the subject of a limit line of a system
+    holds its place in the sea, so two swells that both pass the limits are two conditions: two
+    records and two texts (`texts` gives one text for each condition), as before the records."""
+    sea = hs.Sea.of(hs.Swell(3.0, 4.0, from_deg=0.0), hs.Swell(2.5, 4.0, from_deg=30.0), seed=1)
+    report = sea.describe()
+    steep = [line for line in report.health_lines if line.kind == SEA_STEEP_KIND]
+    assert [line.subject for line in steep] == [("swell", "0"), ("swell", "1")]
+    assert len(grouped(report.health_lines)) == len(report.health_lines) == 4
+    assert texts(report.health_lines, steps=False) == report.lines
+    assert len(set(report.lines)) == 4
+    assert sum("dnv2010 3.5.4" in text for text in report.lines) == 2
 
 
 def test_a_given_peak_factor_and_a_depth():

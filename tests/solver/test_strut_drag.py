@@ -47,19 +47,20 @@ def test_spray_and_wave_drag_values():
     speed_of = lambda froude: froude * math.sqrt(G_MS2 * chord)
     for froude, wave in ((1.0, 1.0), (1.9, 0.1), (0.6, 1.4), (2.0, 0.0), (2.5, 0.0)):
         speed = speed_of(froude)
-        drag, line = strut_waterline_drag(t, speed, chord, RHO)
+        drag, line = strut_waterline_drag(t, speed, chord, RHO, strut="s")
         assert drag == pytest.approx(_q_t2(speed, t) * (0.24 + wave), rel=1e-12), froude
         assert line is None, froude
     assert SPRAY_COEFFICIENT == 0.24
     for froude in (0.3, 0.5):
         speed = speed_of(froude)
-        drag, line = strut_waterline_drag(t, speed, chord, RHO)
+        drag, line = strut_waterline_drag(t, speed, chord, RHO, strut="s")
         assert drag == pytest.approx(_q_t2(speed, t) * 0.24, rel=1e-12)
         assert line is not None and "2.112" in line.text and f"{froude:.3g}" in line.text
         # The number of the record: the distance of the Froude number from the limit 0.5.
-        assert line.kind == STRUT_LOW_FROUDE_KIND
+        assert line.kind == STRUT_LOW_FROUDE_KIND and line.subject == ("s",)
+        assert line.text.startswith("strut s: the chord Froude number")
         assert line.number == pytest.approx(0.5 - froude, abs=1e-12)
-    assert strut_waterline_drag(t, 0.0, chord, RHO) == (0.0, None)
+    assert strut_waterline_drag(t, 0.0, chord, RHO, strut="s") == (0.0, None)
 
 
 def _solve(free_surface: str) -> hs.Solve:
@@ -110,7 +111,8 @@ def test_the_waterline_section_of_a_strut(reference: TrimSetup) -> None:
     joints = {signal: 0.0 for signal in boat.sim._layout.joint_signals}  # pyright: ignore[reportPrivateUsage]
     with_pose = strut_loads(items, boat.sim._layout.frames, nu, joints, RHO, pose)  # pyright: ignore[reportPrivateUsage]
     row = items.index(item)
-    drag, line = strut_waterline_drag(section.thickness_m, 6.0, section.chord_m, RHO)
+    drag, line = strut_waterline_drag(section.thickness_m, 6.0, section.chord_m, RHO,
+                                       strut="front_strut")
     assert line is None  # Fn_c = 6 / sqrt(g 0.1) = 6.06: spray only
     force = with_pose.wrench[row, :3]
     np.testing.assert_allclose(force, [-drag, 0.0, 0.0], rtol=0, atol=1e-12 * drag)

@@ -166,7 +166,7 @@ def test_a_march_gives_one_line_for_each_run_of_steps():
     assert "rudder" in lines[0] and "elevator" in lines[0]
 
 
-def test_the_lines_of_a_march_follow_the_runs_of_equal_parts():
+def test_a_march_gives_one_line_for_each_set_of_parts():
     def march(steps: list[tuple[str, ...]]) -> tuple[str, ...]:
         """The texts of the lines of each step (as `Simulator.prescribed` gives them)."""
         return texts(line for step, parts in enumerate(steps)

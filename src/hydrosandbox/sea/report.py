@@ -22,10 +22,12 @@ def _g3(value: float) -> str:
 
 SEA_STEEP_KIND = Kind("sea_steep")
 """The kind of the line of a system steeper than the limit of dnv2010 3.5.4. Its subject: the
-kind of the system. Its number: the distance of `Sp` past the limit."""
+kind of the system (the word of the text) and the place of the system in `Sea.systems` (as text,
+from 0), so two systems of one kind are two conditions. Its number: the distance of `Sp` past
+the limit."""
 SEA_PERIOD_RANGE_KIND = Kind("sea_period_range")
 """The kind of the line of a system whose `Tp/sqrt(Hs)` is outside the JONSWAP range of dnv2010
-3.5.5.3. Its subject: the kind of the system. Its number: the distance past the end of the
+3.5.5.3. Its subject: as `SEA_STEEP_KIND`. Its number: the distance past the end of the
 range."""
 SEA_NOT_DEEP_KIND = Kind("sea_not_deep")
 """The kind of the line of a sea with energy in components that are not in deep water. No
@@ -145,16 +147,18 @@ def _system_report(item: Resolved, factor: float) -> SystemReport:
     )
 
 
-def _system_lines(report: SystemReport) -> list[HealthLine]:
-    """The limit lines of a system. A system of height 0 (factor 0) is calm water: no line."""
+def _system_lines(report: SystemReport, place: int) -> list[HealthLine]:
+    """The limit lines of a system, the system number `place` of the sea (from 0). A system of
+    height 0 (factor 0) is calm water: no line."""
     lines: list[HealthLine] = []
+    subject = (report.kind, str(place))
     if report.significant_height_m == 0.0:
         return lines
     if report.steepness > report.steepness_limit:
         lines.append(SEA_STEEP_KIND.line(
             f"{report.kind}: Sp {_g3(report.steepness)} is steeper than the limit of "
             f"dnv2010 3.5.4 ({_g3(report.steepness_limit)})",
-            subject=(report.kind,), number=abs(report.steepness - report.steepness_limit),
+            subject=subject, number=abs(report.steepness - report.steepness_limit),
         ))
     low, high = spectrum.JONSWAP_RANGE
     ratio = report.period_over_root_height
@@ -162,7 +166,7 @@ def _system_lines(report: SystemReport) -> list[HealthLine]:
         lines.append(SEA_PERIOD_RANGE_KIND.line(
             f"{report.kind}: Tp/sqrt(Hs) {_g3(ratio)} is outside the JONSWAP range of "
             f"dnv2010 3.5.5.3 ({_g3(low)} to {_g3(high)})",
-            subject=(report.kind,), number=abs(ratio - (high if ratio > high else low)),
+            subject=subject, number=abs(ratio - (high if ratio > high else low)),
         ))
     return lines
 
@@ -171,8 +175,8 @@ def describe(sea: Sea) -> SeaReport:
     """The report of `sea`. See `Sea.describe`."""
     systems = tuple(_system_report(item, sea.factor) for item in sea.systems)
     lines: list[HealthLine] = []
-    for item in systems:
-        lines.extend(_system_lines(item))
+    for place, item in enumerate(systems):
+        lines.extend(_system_lines(item, place))
     share: float | None = None
     if sea.depth_m is not None:
         # Not in deep water: depth < half the length = pi g / w^2 (dnv2010 3.2.2.6)

@@ -34,7 +34,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox.handles import Signal
-from hydrosandbox.health import HealthLine, Kind
+from hydrosandbox.health import HealthLine, Kind, at_step
 from hydrosandbox.solver.drag_tables import StripDrag, StripTables, read_strip_drag
 from hydrosandbox.solver.hinge import HINGE_CAUSES, FlapMoments
 from hydrosandbox.solver.layout import Layout
@@ -388,27 +388,28 @@ class DragCheck:
         event. `flap` (F,) is the angle of each flap in rad, in the order of
         `Layout.flap_signals`. `incidence` (S,): the summed corrections of part B, or `stall`
         (S,) each: the stall test of the Warp graph (one of them is needed with `"coupled"`,
-        else not read). A march gives the lines of each step their step (`health.at_step`)."""
+        else not read). A march gives its lines with `step_lines`."""
         return tuple(self._line(event) for event in self._events(drag, flap, incidence, stall))
 
-    def steps(
+    def step_lines(
         self, drag: StripDrag, flap: NDArray[np.float64],
         incidence: NDArray[np.float64] | None = None, stall: StripStall | None = None,
-    ) -> tuple[tuple[DragEvent, ...], ...]:
-        """The events of each step of a march: `drag` with the axis of the steps first, `flap`
-        (K, F), and `incidence` (K, S) or `stall` (K, S) each (one is needed with `"coupled"`,
-        else not read)."""
+    ) -> tuple[HealthLine, ...]:
+        """The health lines of each step of a march, as step lines of their step
+        (`health.at_step`; the step is the row of the march, ruling H3): `drag` with the axis of
+        the steps first, `flap` (K, F), and `incidence` (K, S) or `stall` (K, S) each (one is
+        needed with `"coupled"`, else not read)."""
         flap = np.asarray(flap, dtype=np.float64).reshape(len(drag.strip_cl), -1)
-        return tuple(
-            self._events(
-                StripDrag(drag.strip_drag_n[k], drag.part_wrench[k], drag.strip_cl[k],
-                          drag.strip_speed_ms[k]),
-                flap[k],
+        lines: list[HealthLine] = []
+        for k in range(len(drag.strip_cl)):
+            step = StripDrag(drag.strip_drag_n[k], drag.part_wrench[k], drag.strip_cl[k],
+                             drag.strip_speed_ms[k])
+            lines.extend(at_step(self.captive_lines(
+                step, flap[k],
                 None if incidence is None else np.asarray(incidence)[k],
                 None if stall is None else StripStall(*(np.asarray(v)[k] for v in stall)),
-            )
-            for k in range(len(drag.strip_cl))
-        )
+            ), k))
+        return tuple(lines)
 
 
 class HingeEvent(NamedTuple):

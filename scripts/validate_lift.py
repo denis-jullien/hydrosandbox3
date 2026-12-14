@@ -711,8 +711,8 @@ def axis_flap_slope() -> dict[str, Any]:
         with _captive_solves() as solves:
             part_wrench, drag, _ = context.captive(nu, {elevator.angle: past}, None)
         incidence = solves[-1].lift_incidence if mode == "coupled" else None
-        lines = ([] if drag is None else
-                 list(context.drag_lines(drag, {elevator.angle: past}, incidence, None)))
+        lines = ([] if drag is None else list(texts(  # frontier: task 7
+            context.drag_lines(drag, {elevator.angle: past}, incidence, None), steps=False)))
         found["past"] = {"flap_deg": AXIS_PAST_DEG, "fz_n": float(part_wrench[part, 2]),
                          "lines": lines}
         slopes[mode] = found

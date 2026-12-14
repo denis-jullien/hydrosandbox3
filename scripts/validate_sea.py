@@ -485,6 +485,8 @@ def _wake_on_plane(lines: Sequence[str]) -> dict[str, int]:
     return {"lines": count, "steps": steps, "largest": largest}
 
 
+# frontier: task 7 (the march text of the points above the sea moved, design 19.46 change 3: no
+# line matches `_ABOVE_LINE` now, so this gives 0 and 0 until task 7 reads the groups).
 def _above_sea(lines: Sequence[str]) -> dict[str, int]:
     """The line `POINT_ABOVE_SEA` of a march (one line at most): the count of runs of steps and
     the largest count of fit points of one step (0 and 0 with no line)."""
