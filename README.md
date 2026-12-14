@@ -1123,24 +1123,38 @@ one-step difference of the elevator load is above 2 % of its amplitude (record i
 entry of the first wake rows still gives a step (see the list below).
 
 **The health of a result** (design 19.46, `GLOSSARY.md`, "The health of a result"). `health` is
-text: a tuple with one line for each condition that puts the result outside the model or
-outside the data (`run.health` above). `health_lines` is the data: a tuple of `hs.HealthLine`
-records, not grouped. A record has a `kind` (`kind.name`, for example
-`"flow_from_trailing_edge"`), a `subject` (the parts, the strips or the command that it is about,
-as text), at most one `number` (the size of the condition: a count, or the distance past the
-limit; larger is worse), an `origin` (`"build"`: a note of the build, true for each result;
-`"run"`: one time for a case, a march, a trim or a model; `"step"`: at one step) and a `step`
-(from 0, only for a step line). A fault is a line whose kind has `fault` true: the step or the
-solve gave no valid result. To find a condition, compare the kind, not the words.
-`hs.health.grouped(lines)` gives one group for each condition, with `first` and `last` (the
-first and the last step, None with no step), `count` (the number of lines) and `line` (the worst
-line: the largest number, or the first line). `hs.health.texts(lines)` gives the text of each
-group, the faults first: a march gives one line for each condition, with its steps (`step 12:
-T`, `steps 12 to 40: T`; `steps 12 to 40, worst at step 31: T` when the texts differ, or
-`steps 12 to 40, values of step 12: T` when they differ and no line has a number;
-`37 steps from 12 to 4000` when the steps have gaps). A flight step gives the lines of its step
-with no step words, and `out.step` is that step ("Free flight" below); a logger that keeps the
-lines of many steps gives them to `hs.health.texts` and gets the form of a march.
+text. It is a tuple with one line for each condition that puts the result outside the model or
+outside the data (`run.health` above). `health_lines` is the data. It is a tuple of
+`hs.HealthLine` records, not grouped. A record has these fields:
+
+- `kind`: what the line says (`kind.name`, for example `"flow_from_trailing_edge"`). To find a
+  condition, compare the kind, not the words.
+- `subject`: the parts, the strips or the command that the line is about, as text.
+- `number`: the size of the condition, or None. It is a count, or the distance past the limit.
+  A larger number is worse.
+- `origin`: `"build"`, `"run"` or `"step"`. A build note (`"build"`) is made when the simulator
+  is built. Most build notes come with each result. Some build notes state a limit of one type
+  of run, and only the results of that type get them. A run line (`"run"`) is made one time for
+  a case, a march, a trim or a model. A step line (`"step"`) is made at one step.
+- `step`: the step of a step line, from 0. None for the other lines.
+
+A fault is a line whose kind has `fault` true: the step or the solve gave no valid result.
+
+`hs.health.grouped(lines)` gives one group for each condition. A group has `first` and `last`
+(the first and the last step; None with no step), `count` (the number of lines) and `line` (the
+worst line: the line with the largest number, or the first line). `hs.health.texts(lines)` gives
+the text of each group, the faults first. In a march, the text of a group starts with its step
+words: the words that give the steps of the group, before the text `T` of its line. The forms:
+
+- `step 12: T`: one step.
+- `steps 12 to 40: T`: more steps, and each line has the same text.
+- `steps 12 to 40, worst at step 31: T`: the texts differ, and `T` is the text of the worst line.
+- `steps 12 to 40, values of step 12: T`: the texts differ, and no line has a number.
+- `37 steps from 12 to 4000` in place of `steps 12 to 40`: the steps have gaps.
+
+A flight step gives the lines of its own step with no step words, and `out.step` is that step
+("Free flight" below). A logger that keeps the lines of many steps gives them to
+`hs.health.texts` and gets the texts of a march.
 
 What stage 2a is and is not:
 
@@ -1874,8 +1888,9 @@ and the MiniPOC with its open-water record and no viscous record):
   10 s for a reference of 1.576 deg: the loop has no integral term. The surge falls from 6.00
   to 5.886 m/s, because the thrust is held. The largest rake is 0.79 deg and the largest flap
   0.16 deg.
-- **A lost flight.** The same flight with the sign of the roll loop reversed, 600 steps. The
-  first health line (a command outside its limits) comes at step 145, with a roll of 8.97
+- **A lost flight.** The same flight with the sign of the roll loop reversed, 600 steps. In
+  this item a step number counts the calls of `advance` from 1, so `out.step` of step 145 is
+  144. The first health line (a command outside its limits) comes at step 145, with a roll of 8.97
   deg. The roll is 57.06 deg at step 223 and 171.65 deg at step 600 (largest 179.79 deg); the
   controller asks the flaps for up to 4.710 rad. The run goes on: each step gives its
   `Outputs` and its health lines, and no numerical fault comes in the 600 steps. From step 455
@@ -1976,7 +1991,8 @@ What the run found:
   for the boat) gives a line ("A speed outside the solve"). The attitude and the incidence
   still give no line: the stall line waits for the section tables of stage 3. (2) the check of
   19.29 would give a line in none of these steps, and in none of the 222 steps of the lost
-  flight that the final review flew (the old code stopped it at step 223). As built, the check
+  flight that the final review flew (the old code stopped it at step 223, a count from 1 as in
+  the item "A lost flight"). As built, the check
   costs 437 to 445 us for each step on the boat.
 - A `Step` law of a joint angle is a joint rate of 10 rad/s for one step (0.05 rad in 5 ms).
   The wake start now answers it. Two stored runs changed: "boat free turn" by 18.7 N in a part
