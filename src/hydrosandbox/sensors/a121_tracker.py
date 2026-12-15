@@ -1,10 +1,12 @@
-"""The A121 tracker: a Python copy of the TRACK mode of the firmware (sensors design 6.4 and 7).
+"""The A121 tracker: a copy of the TRACK mode of the firmware (sensors design 6.4 and 7).
 
 Origin: `fcs-radar-firmware-a121-ethernet`, branch `a121-ethernet`, commit a6ea2a5,
 `drivers/a121/a121_distance.c` (`a121_distance_process`, `a121_tracker_at_period`,
 `a121_tracker_rescale`) and `drivers/a121/peak_select.h` (`peak_tracker_update`,
 `peak_select_nearest`, `peak_select_refine`). The order of the operations follows the C code.
-All values are float32 as in the C code.
+All values are float32 as in the C code. The frame is the compiled kernel `kernels.track`
+(sensors design 10.2); the change of the constants and of the state to another period stays
+here.
 
 What is in: the choice of the peak of an amplitude sweep (global argmax while acquiring, then the
 local maximum nearest to the alpha-beta prediction), the gate, the coast, the median acquisition,
@@ -37,6 +39,7 @@ __all__ = [
     "TrackerResult",
     "TrackerState",
     "a121_distance_process",
+    "tracker_arrays",
     "tracker_at_period",
     "tracker_rescale",
 ]
@@ -125,19 +128,11 @@ class TrackerResult(NamedTuple):
     index: int | None  # pyright: ignore[reportIncompatibleMethodOverride]
 
 
-def _refine(amp: NDArray[np.float32], i: NDArray[np.intp]) -> NDArray[np.float32]:
-    """`peak_select_refine` for the points `i`: the offset of the 3-point parabola, in (-1, 1)."""
-    a0, a1, a2 = amp[i - 1], amp[i], amp[i + 1]
-    den = _F32(2.0) * a0 - _F32(4.0) * a1 + _F32(2.0) * a2
-    safe = np.where(den != 0.0, den, _F32(1.0))
-    return np.where(den != 0.0, (a0 - a2) / safe, _F32(0.0)).astype(np.float32)
-
-
-def _range_of(
-    amp: NDArray[np.float32], i: NDArray[np.intp], start: np.float32, step: np.float32
-) -> NDArray[np.float32]:
-    """`start + (i + offset) * step`, in float32 as the C code."""
-    return (start + (i.astype(np.float32) + _refine(amp, i)) * step).astype(np.float32)
+def tracker_arrays(cfg: TrackerConfig) -> tuple[NDArray[np.float32], NDArray[np.int64]]:
+    """The constants of `cfg` for the compiled kernel (`kernels.track`): float32 (level, gate_m,
+    alpha, beta) and int64 (max_coast, n_acq, skip)."""
+    return (np.array([cfg.level, cfg.gate_m, cfg.alpha, cfg.beta], dtype=np.float32),
+            np.array([cfg.max_coast, cfg.n_acq, cfg.skip], dtype=np.int64))
 
 
 def a121_distance_process(
@@ -153,51 +148,33 @@ def a121_distance_process(
     `start_m + i * step_m`. The depth filter and the IQ step of the C code are not in this
     function. `state` changes in place. Status `ACQUIRING` while the tracker collects the global
     argmax ranges (the median of `n_acq` of them gives the start of the lock), `MEASURED` when a
-    candidate is inside the gate, `COASTING` when none is (the range is the prediction)."""
+    candidate is inside the gate, `COASTING` when none is (the range is the prediction).
+
+    The compiled kernel `kernels.track` runs the frame in float32 as the C code (the A121 sensor
+    calls the same kernel with its state in arrays). Here the state goes to the arrays of the
+    kernel and back: a field that the frame does not set keeps its value."""
+    from hydrosandbox.sensors import kernels
+
     a = np.ascontiguousarray(amp, dtype=np.float32)
     if a.ndim != 1 or a.size < 2 * cfg.skip + 1:
         raise ValueError("amp must be a 1-D sweep with at least 2 * skip + 1 points")
-    start, step = _F32(start_m), _F32(step_m)
-    skip = cfg.skip
-    n = a.size
-    imax = skip + int(np.argmax(a[skip : n - skip]))  # first maximum, as `>` in the C loop
-
-    if not state.locked:
-        z = float(_range_of(a, np.array([imax]), start, step)[0])
-        state.acq.append(z)
-        if len(state.acq) >= cfg.n_acq:
-            state.acq.sort()
-            state.x = state.acq[len(state.acq) // 2]
-            state.v = 0.0
-            state.coast = 0
-            state.acq = []
-            state.locked = True
-        return TrackerResult(z, float(a[imax]), Status.ACQUIRING, imax)
-
-    thr = _F32(cfg.level) * a[imax]
-    pred = _F32(state.x) + _F32(state.v)
-    # the candidates: local maxima at or above the threshold, points 1 to len - 2 as in the C code
-    mid = a[1 : n - 1]
-    ok = (mid >= thr) & (mid >= a[0 : n - 2]) & (mid >= a[2:n])
-    cand = np.flatnonzero(ok) + 1
-    if cand.size:
-        zs = _range_of(a, cand, start, step)
-        d = np.abs(zs - pred)
-        k = int(np.argmin(d))  # the first nearest, as `<` in the C loop
-        if d[k] <= _F32(cfg.gate_m):
-            res = zs[k] - pred
-            state.x = float(pred + _F32(cfg.alpha) * res)
-            state.v = float(_F32(state.v) + _F32(cfg.beta) * res)
-            state.coast = 0
-            i = int(cand[k])
-            return TrackerResult(float(zs[k]), float(a[i]), Status.MEASURED, i)
-
-    state.x = float(pred)
-    state.coast += 1
-    if state.coast >= cfg.max_coast:
-        state.locked = False
-        state.acq = []
-    return TrackerResult(float(pred), 0.0, Status.COASTING, None)
+    xv = np.array([state.x, state.v], dtype=np.float32)
+    flags = np.array([state.coast, int(state.locked), len(state.acq)], dtype=np.int64)
+    acq = np.zeros(MAX_ACQ, dtype=np.float32)
+    acq[: len(state.acq)] = state.acq
+    out = np.empty(4)
+    config, counts = tracker_arrays(cfg)
+    kernels.track(a, np.float32(start_m), np.float32(step_m), config, counts, xv, flags, acq, out)
+    status = Status(int(out[2]))
+    locked_now = not state.locked and bool(flags[1])
+    if status is not Status.ACQUIRING or locked_now:
+        state.x = float(xv[0])
+    if status is Status.MEASURED or locked_now:
+        state.v = float(xv[1])
+    state.coast, state.locked = int(flags[0]), bool(flags[1])
+    state.acq = acq[: flags[2]].tolist()
+    index = int(out[3])
+    return TrackerResult(float(out[0]), float(out[1]), status, None if index < 0 else index)
 
 
 def tracker_at_period(cfg: TrackerConfig, ref_period_s: float, period_s: float) -> TrackerConfig:

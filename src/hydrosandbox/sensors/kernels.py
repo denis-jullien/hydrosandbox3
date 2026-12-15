@@ -7,6 +7,7 @@ statuses and the reasons) and give plain arrays and numbers to these functions:
   (`trajectory.StepTrajectory`; the formulas are in the docstring of that module).
 - `vn300_step`: all the samples of one step of a VN-300 (`vn300.Vn300State`);
   `imu_errors_into` (`vn300.ImuErrors.draw`), `quaternion_xyzw` (`vn300.quaternion_xyzw`).
+- `track`: one frame of the A121 tracker in float32 (`a121_tracker.a121_distance_process`).
 
 The rules of all kernels:
 
@@ -40,7 +41,7 @@ import math
 import numpy as np
 from numba import njit
 
-__all__ = ["imu_errors_into", "point_motion", "quaternion_xyzw", "vn300_step"]
+__all__ = ["imu_errors_into", "point_motion", "quaternion_xyzw", "track", "vn300_step"]
 
 _JIT = {"cache": True, "nogil": True, "fastmath": False, "error_model": "numpy",
         "boundscheck": False}
@@ -336,3 +337,77 @@ def vn300_step(packed, lever, case_to_body, times, outputs, window, window_state
                          + estimate[2, i] * velocity[2])
         _turn(estimate, linear[0], linear[1], linear[2], o, 13)
         k += 1
+
+
+# The A121 tracker --------------------------------------------------------------------------------
+
+_MEASURED, _COASTING, _ACQUIRING = 0, 1, 2
+"""The firmware statuses of the tracker (`element.Status` values 0, 1, 2)."""
+
+
+@njit(**_JIT)
+def _range_at(amp, i, start, step):
+    """`peak_select_refine` and the range of point `i` of the float32 sweep `amp`: `start + (i +
+    offset) * step` with the offset of the 3-point parabola, all float32 as the C code."""
+    a0, a1, a2 = amp[i - 1], amp[i], amp[i + 1]
+    den = np.float32(2.0) * a0 - np.float32(4.0) * a1 + np.float32(2.0) * a2
+    offset = (a0 - a2) / den if den != np.float32(0.0) else np.float32(0.0)
+    return start + (np.float32(i) + offset) * step
+
+
+@njit(**_JIT)
+def _track(amp, start, step, config, counts, xv, flags, acq, out):
+    """One frame of the TRACK mode (`a121_tracker.a121_distance_process`) on the float32 sweep
+    `amp` (N,), all values float32 as the C code: `start`, `step` float32; `config` (4,) float32:
+    level, gate, alpha, beta; `counts` (3,) int64: max_coast, n_acq, skip. The state changes in
+    place: `xv` (2,) float32 the range and the range change per frame, `flags` (3,) int64 the
+    coast, locked (0 or 1) and the count of acquisition ranges, `acq` (64,) float32 the
+    acquisition ranges. `out` (4,): the distance, the amplitude, the status (0 MEASURED,
+    1 COASTING, 2 ACQUIRING), the selected point (-1 while coasting)."""
+    n = amp.shape[0]
+    skip = counts[2]
+    imax = skip
+    for i in range(skip + 1, n - skip):
+        if amp[i] > amp[imax]:  # the first maximum, as `>` in the C loop
+            imax = i
+    if flags[1] == 0:
+        z = _range_at(amp, imax, start, step)
+        acq[flags[2]] = z
+        flags[2] += 1
+        if flags[2] >= counts[1]:
+            taken = np.sort(acq[: flags[2]])
+            xv[0] = taken[flags[2] // 2]
+            xv[1] = np.float32(0.0)
+            flags[0], flags[1], flags[2] = 0, 1, 0
+        out[0], out[1], out[2], out[3] = z, amp[imax], _ACQUIRING, imax
+        return
+    threshold = config[0] * amp[imax]
+    predicted = xv[0] + xv[1]
+    best, best_z, best_d = -1, np.float32(0.0), np.float32(0.0)
+    # The candidates: local maxima at or above the threshold, points 1 to N - 2 as in the C code;
+    # the first nearest to the prediction, as `<` in the C loop.
+    for i in range(1, n - 1):
+        a = amp[i]
+        if a >= threshold and a >= amp[i - 1] and a >= amp[i + 1]:
+            z = _range_at(amp, i, start, step)
+            d = abs(z - predicted)
+            if best < 0 or d < best_d:
+                best, best_z, best_d = i, z, d
+    if best >= 0 and best_d <= config[1]:
+        residual = best_z - predicted
+        xv[0] = predicted + config[2] * residual
+        xv[1] = xv[1] + config[3] * residual
+        flags[0] = 0
+        out[0], out[1], out[2], out[3] = best_z, amp[best], _MEASURED, best
+        return
+    xv[0] = predicted
+    flags[0] += 1
+    if flags[0] >= counts[0]:
+        flags[1], flags[2] = 0, 0
+    out[0], out[1], out[2], out[3] = predicted, 0.0, _COASTING, -1
+
+
+@njit(**_JIT)
+def track(amp, start, step, config, counts, xv, flags, acq, out):
+    """`_track` for a caller in Python (`a121_tracker.a121_distance_process`)."""
+    _track(amp, start, step, config, counts, xv, flags, acq, out)

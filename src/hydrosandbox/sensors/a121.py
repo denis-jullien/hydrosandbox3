@@ -111,9 +111,9 @@ from hydrosandbox.health import Kind
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.a121_tracker import (
     A121_TRACKER_REF_PERIOD_S,
+    MAX_ACQ,
     TrackerConfig,
-    TrackerState,
-    a121_distance_process,
+    tracker_arrays,
     tracker_at_period,
 )
 from hydrosandbox.sensors.element import Clock, DelayQueue, NoiseSource, Sample, Status
@@ -355,13 +355,23 @@ class A121State:
 
     def __init__(self, model: A121Model, lever_m: NDArray[np.float64],
                  boresight_body: NDArray[np.float64], seed: int) -> None:
+        from hydrosandbox.sensors import kernels
+
+        self._kernels = kernels
         self._model = model
         self._lever = lever_m
         self._boresight = boresight_body
         self._clock = Clock(model.frame_period_s, model.frame_measure_s)
-        self._config = tracker_at_period(model.tracker, model.tracker_ref_period_s,
-                                         model.frame_period_s)
-        self._tracker = TrackerState()
+        self._config, self._counts = tracker_arrays(
+            tracker_at_period(model.tracker, model.tracker_ref_period_s, model.frame_period_s))
+        # The tracker state (`a121_tracker.TrackerState` in arrays for `kernels.track`): x and v
+        # (float32), the coast, locked and the count of acquisition ranges, the acquisition
+        # ranges (float32).
+        self._xv = np.zeros(2, dtype=np.float32)
+        self._flags = np.zeros(3, dtype=np.int64)
+        self._acq = np.zeros(MAX_ACQ, dtype=np.float32)
+        self._start_step = (np.float32(model.start_m), np.float32(model.step_m))
+        self._track_out = np.empty(4)
         self._queue = DelayQueue()
         self._kept: tuple[StepTrajectory, ...] = ()
         self._range_noise = NoiseSource(seed, model.name)
@@ -414,7 +424,8 @@ class A121State:
                 self._attempts += 1
                 return RECOVERY_KIND
             self._recovering = False
-            self._tracker = TrackerState()
+            self._xv[:] = 0.0  # the init of the radar software resets the tracker
+            self._flags[:] = 0
             self._recovery_left = model.recovery_frames
             return RECOVERY_KIND
         if self._failed(t_read):
@@ -466,29 +477,31 @@ class A121State:
         model = self._model
         draws = self._sweep_noise.white(model.noise_floor / math.sqrt(2.0), (2, clean.size))
         sweep = np.hypot(clean + draws[0], draws[1])
-        result = a121_distance_process(self._tracker, self._config, model.start_m, model.step_m,
-                                       sweep)
+        out = self._track_out
+        self._kernels.track(sweep.astype(np.float32), *self._start_step, self._config,
+                            self._counts, self._xv, self._flags, self._acq, out)
+        tracked, amplitude, code, index = out.tolist()
+        status = Status(int(code))
         noise = float(self._range_noise.white(model.range_noise_m))
-        distance = result.distance_m
-        if result.status is not Status.COASTING:
+        distance = tracked
+        if status is not Status.COASTING:
             distance += model.range_bias_m + noise
         saturated = float(np.max(sweep)) > model.saturation_amplitude
         reason: Kind | None
-        if (result.status is Status.MEASURED and result.index is not None
-                and self._on_hull(echoes, result.distance_m)):
+        if status is Status.MEASURED and index >= 0 and self._on_hull(echoes, tracked):
             reason = LOCKED_ON_HULL_ECHO_KIND
         elif saturated:
             reason = SATURATED_KIND
         elif late:
             reason = DELAYED_KIND
-        elif result.status is Status.COASTING:
+        elif status is Status.COASTING:
             reason = COASTING_KIND
-        elif result.status is Status.ACQUIRING:
+        elif status is Status.ACQUIRING:
             reason = ACQUIRING_KIND
         else:
             reason = None
-        value = A121Value(distance, result.amplitude, saturated)
-        return Sample(model.name, t_stamp, t_available, value, result.status, reason)
+        value = A121Value(distance, amplitude, saturated)
+        return Sample(model.name, t_stamp, t_available, value, status, reason)
 
     def _on_hull(self, echoes: tuple[Echo, ...], peak_m: float) -> bool:
         """True when the echo nearest to the range `peak_m` of the selected peak (interpolated,
@@ -506,7 +519,9 @@ class A121State:
         changed)."""
         other = copy.copy(self)
         other._queue = self._queue.copy()
-        other._tracker = self._tracker.copy()
+        other._xv = self._xv.copy()
+        other._flags = self._flags.copy()
+        other._acq = self._acq.copy()
         other._range_noise = self._range_noise.copy()
         other._sweep_noise = self._sweep_noise.copy()
         return other
