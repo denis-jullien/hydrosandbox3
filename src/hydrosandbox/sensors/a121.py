@@ -12,12 +12,13 @@ One frame (the order of the steps):
    the flight. The value is read at the start of the frame, `t_read = t_stamp -
    frame_measure_s` (sweep 0 starts there). The sample is available at `t_stamp + bus_delay_s`.
 2. Pose. The place and the boresight of the `HeightRadar` part at `t_read` from the step
-   trajectory (`StepTrajectory.at_point`). The read can fall in an earlier step than the stamp:
-   the state keeps the last `ceil(frame_measure_s / dt) + 1` trajectories. A read time before
-   the oldest kept trajectory (only when the flight starts after its first frame started) reads
-   the start of the oldest trajectory, with the reason `DELAYED_KIND`.
-3. Echoes. `echoes_of` on the sea at `t_read` (the calm water with no sea), with the hull echo of
-   `hull_strength`.
+   trajectory (the motion of `StepTrajectory.at_point`, in `kernels.radar_frame`). The read can
+   fall in an earlier step than the stamp: the state keeps the last
+   `ceil(frame_measure_s / dt) + 1` trajectories. A read time before the oldest kept trajectory
+   (only when the flight starts after its first frame started) reads the start of the oldest
+   trajectory, with the reason `DELAYED_KIND`.
+3. Echoes. Those of `echoes_of` (the same kernel, `kernels.echo_set`) on the sea at `t_read`
+   (the calm water with no sea), with the hull echo of `hull_strength`.
 4. Sweep. On the range grid `start_m + i * step_m`, i = 0 .. `num_points` - 1, the amplitude is
    `sqrt(sum w_j (a_j g(r - R_j))^2)` with `g(x) = exp(-x^2 / (2 echo_width_m^2))` and `w_j` the
    weight of the echo (the quadrature of the cone, `Footprint`): the echoes add in
