@@ -240,17 +240,35 @@ the trim controls. The contract a real controller must keep: subscribe `MpcState
 The layout of the `ros/` workspace, the pixi environment, the exact message fields beyond the
 lists above, the QoS depth values, the launch files, the names of parameters.
 
-## 9. Open points and proposals for the firmware (for Denis)
+## 9. Decisions of Denis on the open points (2026-12-15, "yes") and proposals for the firmware
 
-1. New messages in the firmware `interfaces/` (5.3) need a change in that repo. Until it exists,
-   where do they live?
-2. Named states in `interfaces/vessel/<vessel>.yaml` (5.4).
-3. The fallback command of the stand-in (5.4).
-4. The controller rate: the cell runs at 50 Hz and the solver export at 20 Hz.
-5. A `seq` field in `MpcState` (5.3). The units of `u` in the solver export are not stated.
-6. No target craft flies today: the SiFly needs its craft file, and the `poc` file is a
-   placeholder. The MiniPOC is the test craft of this project.
-7. The real-boat A121 and VN-300 values (the sensors design, section 9).
+Decisions for the simulator:
+1. **Where the new messages live.** `RadarSample`, `Vn300Sample`, `ActuatorCommand` and
+   `ActuatorState` go in `hs_interfaces` of hydrosandbox3 for now. They move to the firmware
+   `interfaces/` when the firmware has its sensor design; the move is a package rename in the
+   nodes. Nothing is written in the firmware repo without the word of Denis.
+2. **Named states.** The run file carries the table from named values to `x[i]` and from `u[i]`
+   to named controls, with a scale for each (the units of `u` in the solver export are not
+   stated). On the wire a command is in rad and rev/s.
+3. **Fallback command.** The stand-in holds the trim command.
+4. **Controller rate.** The stand-in takes `controller_period_s` from the run file. Its default
+   is the sample time of the solver export (50 ms; the MPC task of the Jailhouse cell is set to
+   20 ms in `fw/a55-mpc/Kconfig`, and the M7 stale limit is 50 ms: the three numbers do not fit
+   together yet). The stand-in warns when the stale limit is less than two periods.
+   `tracking_step` has an `interval` argument; how it is used was not read, so a 20 ms run with
+   the 50 ms model is a thing to try, not a stated mode.
+
+Proposals for the firmware (not built here):
+- The period of the MPC task read from the manifest of the export. The stale limit as a number
+  of periods (no source for the number; a decision of Denis).
+- Named states in `interfaces/vessel/<vessel>.yaml`. A `seq` field in `MpcState` (5.3).
+- The sensor and actuator messages defined one time in `interfaces/`, for CAN and ROS.
+- A real fallback controller (today it gives zeros).
+
+Still open:
+- No target craft flies today: the SiFly needs its craft file, and the `poc` file is a
+  placeholder. The MiniPOC is the test craft of this project.
+- The real-boat A121 and VN-300 values (the sensors design, section 9).
 
 ## 10. Calls of the writer after the builder check
 
