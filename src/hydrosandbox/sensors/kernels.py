@@ -5,6 +5,8 @@ statuses and the reasons) and give plain arrays and numbers to these functions:
 
 - `point_motion`: the motion of a point fixed in the body at a time of a step trajectory
   (`trajectory.StepTrajectory`; the formulas are in the docstring of that module).
+- `vn300_step`: all the samples of one step of a VN-300 (`vn300.Vn300State`);
+  `imu_errors_into` (`vn300.ImuErrors.draw`), `quaternion_xyzw` (`vn300.quaternion_xyzw`).
 
 The rules of all kernels:
 
@@ -25,6 +27,10 @@ The rules of all kernels:
 Only the functions of the sensor modules import this module (`import numba` costs about 160 ms;
 `import hydrosandbox` does not import it).
 
+No number with a source is written here: the constants (gravity, the limits of the echoes)
+come in as arguments, so that the disk cache, which sees only this file, cannot keep an old
+value.
+
 The trajectory array `packed` (34,): t0, t1, q0 (4, scalar first, body to NED), q1 (4), nu0 (6:
 u v w p q r), nu1 (6), p0 (3, NED), p1 (3), the acceleration of the step a_n (6).
 """
@@ -34,7 +40,7 @@ import math
 import numpy as np
 from numba import njit
 
-__all__ = ["point_motion"]
+__all__ = ["imu_errors_into", "point_motion", "quaternion_xyzw", "vn300_step"]
 
 _JIT = {"cache": True, "nogil": True, "fastmath": False, "error_model": "numpy",
         "boundscheck": False}
@@ -150,3 +156,183 @@ def point_motion(packed, lever, t, out):
     step."""
     _point_into(packed, lever, t, out, np.empty((3, 3)))
 
+
+# The VN-300 --------------------------------------------------------------------------------------
+
+@njit(**_JIT)
+def _imu_error_row(draws, k, walk, sigma, root_dt, bias, out, at):
+    """One instant of the errors of the gyro and the accelerometer: the bias walks first
+    (`bias += walk sqrt(dt) draws[k, :6]`, in place), then `out[at:at + 6] = bias + sigma
+    draws[k, 6:]`."""
+    for i in range(6):
+        bias[i] = bias[i] + draws[k, i] * (walk[i] * root_dt)
+        out[at + i] = bias[i] + draws[k, 6 + i] * sigma[i]
+
+
+@njit(**_JIT)
+def imu_errors_into(draws, walk, sigma, dt, bias, out):
+    """The errors of the gyro and the accelerometer (`vn300.ImuErrors`) at `len(draws)` instants
+    `dt` apart, in `out` (K, 6): gyro (3), accelerometer (3). `draws` (K, 12) are unit normal
+    draws: the walk (6), then the white noise (6). `walk` (6,) per sqrt(s), `sigma` (6,), `bias`
+    (6,) changes in place."""
+    root = math.sqrt(dt)
+    row = np.empty(6)
+    for k in range(draws.shape[0]):
+        _imu_error_row(draws, k, walk, sigma, root, bias, row, 0)
+        for i in range(6):
+            out[k, i] = row[i]
+
+
+@njit(**_JIT)
+def _quaternion_into(m, out):
+    """The unit quaternion (x y z w, scalar last, scalar >= 0) of the rotation matrix `m` (3, 3)
+    (Shepperd: the largest of the four squares first, so no division by a small number)."""
+    trace = m[0, 0] + m[1, 1] + m[2, 2]
+    largest, best = 0, trace
+    for i in range(3):
+        if m[i, i] > best:
+            largest, best = i + 1, m[i, i]
+    wx, wy, wz = m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1]
+    xy, xz, yz = m[0, 1] + m[1, 0], m[0, 2] + m[2, 0], m[1, 2] + m[2, 1]
+    if largest == 0:
+        s = 2.0 * math.sqrt(1.0 + trace)
+        w, x, y, z = 0.25 * s, wx / s, wy / s, wz / s
+    elif largest == 1:
+        s = 2.0 * math.sqrt(1.0 + 2.0 * m[0, 0] - trace)
+        w, x, y, z = wx / s, 0.25 * s, xy / s, xz / s
+    elif largest == 2:
+        s = 2.0 * math.sqrt(1.0 + 2.0 * m[1, 1] - trace)
+        w, x, y, z = wy / s, xy / s, 0.25 * s, yz / s
+    else:
+        s = 2.0 * math.sqrt(1.0 + 2.0 * m[2, 2] - trace)
+        w, x, y, z = wz / s, xz / s, yz / s, 0.25 * s
+    sign = -1.0 if w < 0.0 else 1.0
+    norm = math.sqrt(w * w + x * x + y * y + z * z)
+    out[0], out[1] = sign * x / norm, sign * y / norm
+    out[2], out[3] = sign * z / norm, sign * w / norm
+
+
+@njit(**_JIT)
+def quaternion_xyzw(m, out):
+    """`_quaternion_into` for a caller in Python: the quaternion of `m` (3, 3) in `out` (4,)."""
+    _quaternion_into(m, out)
+
+
+@njit(**_JIT)
+def _turned_into(e, q, out):
+    """The quaternion (x y z w, scalar >= 0) of the rotation vector `e` (3,) after the rotation
+    `q` (x y z w): the matrix `Exp(e) @ R(q)` (Hamilton product `p q`)."""
+    angle = math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2])
+    pw = math.cos(0.5 * angle)
+    k = 0.5 if angle == 0.0 else math.sin(0.5 * angle) / angle
+    px, py, pz = k * e[0], k * e[1], k * e[2]
+    qx, qy, qz, qw = q[0], q[1], q[2], q[3]
+    w = pw * qw - px * qx - py * qy - pz * qz
+    x = pw * qx + qw * px + py * qz - pz * qy
+    y = pw * qy + qw * py + pz * qx - px * qz
+    z = pw * qz + qw * pz + px * qy - py * qx
+    norm = (-1.0 if w < 0.0 else 1.0) / math.sqrt(w * w + x * x + y * y + z * z)
+    out[0], out[1], out[2], out[3] = x * norm, y * norm, z * norm, w * norm
+
+
+@njit(**_JIT)
+def vn300_step(packed, lever, case_to_body, times, outputs, window, window_state, imu_walk,
+               imu_sigma, imu_bias, errors, params, last, imu_draws, attitude_draws,
+               velocity_draws, out):
+    """The samples of one step of a VN-300 (`vn300` module docstring, "The read"), in `out`
+    (K, 22), one row per output instant: the quaternion x y z w (4), `omega_rad` (3),
+    `vel_ned_ms` (3), `vel_body_ms` (3), `linear_accel_ned_ms2` (3), `linear_accel_body_ms2`
+    (3), the specific force with its errors (3).
+
+    `packed` (34,) the trajectory; `lever` (3,) body axes; `case_to_body` (3, 3); `times` (T,)
+    the internal instants to read, `outputs` (T,) int64, 1 for an output instant (K of them).
+    The window: `window` (W, 6) the kept exact IMU quantities (rates 3, specific force 3, case
+    axes) of the last W instants, `window_state` (2,) int64 the count kept and the next row.
+    The errors: `imu_walk`, `imu_sigma` (6,), `imu_bias` (6,); `errors` (6,) the Gauss-Markov
+    attitude error (rotation vector, NED) and velocity error (NED); `params` (9,) the attitude
+    sigma (3) and time constant, the velocity sigma (3) and time constant, gravity (m/s^2);
+    `last` (1,) the time of the last output, nan before the first. The draws are unit normal:
+    `imu_draws` (K, 12), `attitude_draws` (K, 3), `velocity_draws` (K, 3). The arrays of the
+    state change in place."""
+    motion = np.empty(24)
+    rotation = np.empty((3, 3))
+    case_to_ned = np.empty((3, 3))
+    estimate = np.empty((3, 3))
+    exact = np.empty(6)
+    mean = np.empty(6)
+    imu = np.empty(6)
+    seen = np.empty(4)
+    quaternion = np.empty(4)
+    velocity = np.empty(3)
+    linear = np.empty(3)
+    size = window.shape[0]
+    gravity = params[8]
+    k = 0
+    for n in range(times.shape[0]):
+        t = times[n]
+        _point_into(packed, lever, t, motion, rotation)
+        # The rates and the specific force (gravity in body axes is G times the third row of
+        # the rotation) in case axes: the row vector times `case_to_body`.
+        f0 = motion[9] - gravity * rotation[2, 0]
+        f1 = motion[10] - gravity * rotation[2, 1]
+        f2 = motion[11] - gravity * rotation[2, 2]
+        for j in range(3):
+            exact[j] = (motion[21] * case_to_body[0, j] + motion[22] * case_to_body[1, j]
+                        + motion[23] * case_to_body[2, j])
+            exact[3 + j] = (f0 * case_to_body[0, j] + f1 * case_to_body[1, j]
+                            + f2 * case_to_body[2, j])
+        row = window_state[1]
+        for i in range(6):
+            window[row, i] = exact[i]
+        window_state[1] = (row + 1) % size
+        window_state[0] = min(window_state[0] + 1, size)
+        if outputs[n] == 0:
+            continue
+        # The mean of the window, the oldest first.
+        count = window_state[0]
+        first_row = (window_state[1] - count) % size
+        for i in range(6):
+            mean[i] = 0.0
+        for m in range(count):
+            r = (first_row + m) % size
+            for i in range(6):
+                mean[i] += window[r, i]
+        for i in range(6):
+            mean[i] = mean[i] / count
+        dt = 0.0 if math.isnan(last[0]) else t - last[0]
+        last[0] = t
+        _imu_error_row(imu_draws, k, imu_walk, imu_sigma, math.sqrt(dt), imu_bias, imu, 0)
+        phi_a = math.exp(-dt / params[3])
+        phi_v = math.exp(-dt / params[7])
+        root_a = math.sqrt(1.0 - phi_a * phi_a)
+        root_v = math.sqrt(1.0 - phi_v * phi_v)
+        for i in range(3):
+            errors[i] = phi_a * errors[i] + params[i] * root_a * attitude_draws[k, i]
+            errors[3 + i] = phi_v * errors[3 + i] + params[4 + i] * root_v * velocity_draws[k, i]
+            velocity[i] = motion[6 + i] + errors[3 + i]
+        # The INS output: each frame change uses the attitude with its error.
+        for i in range(3):
+            for j in range(3):
+                case_to_ned[i, j] = (rotation[i, 0] * case_to_body[0, j]
+                                     + rotation[i, 1] * case_to_body[1, j]
+                                     + rotation[i, 2] * case_to_body[2, j])
+        _quaternion_into(case_to_ned, seen)
+        _turned_into(errors[0:3], seen, quaternion)
+        _rotation_into(np.array((quaternion[3], quaternion[0], quaternion[1], quaternion[2])),
+                       estimate)
+        o = out[k]
+        for i in range(4):
+            o[i] = quaternion[i]
+        for i in range(3):
+            omega = mean[i] + imu[i]
+            specific = mean[3 + i] + imu[3 + i]
+            linear[i] = specific + gravity * estimate[2, i]
+            o[4 + i] = omega
+            o[7 + i] = velocity[i]
+            o[16 + i] = linear[i]
+            o[19 + i] = specific
+        for i in range(3):
+            o[10 + i] = (estimate[0, i] * velocity[0] + estimate[1, i] * velocity[1]
+                         + estimate[2, i] * velocity[2])
+        _turn(estimate, linear[0], linear[1], linear[2], o, 13)
+        k += 1

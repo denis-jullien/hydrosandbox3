@@ -219,13 +219,15 @@ def case_to_body(x_axis: Vec3, z_axis: Vec3) -> NDArray[np.float64]:
 class ImuErrors:
     """The errors of the gyro and the accelerometer on three axes each: white noise of sigma
     `gyro_sigma` (rad/s) and `accel_sigma` (m/s^2), plus a bias random walk of `gyro_walk`
-    (rad/s per sqrt(s)) and `accel_walk` (m/s^2 per sqrt(s)). The bias starts at 0."""
+    (rad/s per sqrt(s)) and `accel_walk` (m/s^2 per sqrt(s)). The bias starts at 0. The compiled
+    kernel `kernels.imu_errors_into` makes the errors; `Vn300State` gives the same arrays to
+    `kernels.vn300_step`."""
 
     def __init__(self, noise: NoiseSource, *, gyro_sigma: float, accel_sigma: float,
                  gyro_walk: float, accel_walk: float) -> None:
         self._noise = noise
-        self._sigma = np.repeat([gyro_sigma, accel_sigma], 3)
-        self._walk = np.repeat([gyro_walk, accel_walk], 3)
+        self._sigma = np.repeat([gyro_sigma, accel_sigma], 3).astype(np.float64)
+        self._walk = np.repeat([gyro_walk, accel_walk], 3).astype(np.float64)
         self._bias = np.zeros(6)
 
     @property
@@ -241,13 +243,12 @@ class ImuErrors:
     def draw(self, count: int, dt_s: float) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """The errors of `count` instants `dt_s` apart (the bias walks by `dt_s` before each):
         gyro (count, 3) and accelerometer (count, 3)."""
+        from hydrosandbox.sensors import kernels
+
         draws = self._noise.white(1.0, (count, 12))  # one call: the walk, then the white noise
-        walk = draws[:, :6] * (self._walk * math.sqrt(dt_s))
-        # The sum of one row is the row (bit equal): no `cumsum` (about 2 us) for one instant.
-        path = self._bias + (walk if count == 1 else np.cumsum(walk, axis=0))
-        self._bias = path[-1].copy()
-        total = path + draws[:, 6:] * self._sigma
-        return total[:, :3], total[:, 3:]
+        out = np.empty((count, 6))
+        kernels.imu_errors_into(draws, self._walk, self._sigma, float(dt_s), self._bias, out)
+        return out[:, :3], out[:, 3:]
 
     def copy(self) -> ImuErrors:
         """A copy with the same stream position and bias."""
@@ -270,180 +271,103 @@ def imu_errors(model: Vn300Model, seed: int) -> ImuErrors:
     )
 
 
-class _GaussMarkov:
-    """A first-order Gauss-Markov process on three axes: stationary sigma `sigma` (3,) and time
-    constant `tau_s`. Exact step: x = phi x + sigma sqrt(1 - phi^2) w, phi = exp(-dt / tau). It
-    starts with a draw of the stationary law."""
-
-    def __init__(self, noise: NoiseSource, sigma: NDArray[np.float64], tau_s: float) -> None:
-        self._noise, self._sigma, self._tau_s = noise, sigma, tau_s
-        self.value = noise.white(1.0, 3) * sigma
-
-    def advance(self, dt_s: float) -> NDArray[np.float64]:
-        phi = math.exp(-dt_s / self._tau_s)
-        shock = self._sigma * math.sqrt(1.0 - phi * phi) * self._noise.white(1.0, 3)
-        self.value = phi * self.value + shock
-        return self.value
-
-    def copy(self) -> _GaussMarkov:
-        return copy.deepcopy(self)
-
-
-def _turned_xyzw(rotvec: NDArray[np.float64],
-                 q: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
-    """The quaternion (scalar last, scalar >= 0) of the rotation of the rotation vector `rotvec`
-    after the rotation `q`: the matrix `Exp(rotvec) @ R(q)` (Hamilton product `p q`)."""
-    e0, e1, e2 = rotvec.tolist()
-    angle = math.sqrt(e0 * e0 + e1 * e1 + e2 * e2)
-    pw = math.cos(0.5 * angle)
-    k = 0.5 if angle == 0.0 else math.sin(0.5 * angle) / angle
-    px, py, pz = k * e0, k * e1, k * e2
-    qx, qy, qz, qw = q
-    w = pw * qw - px * qx - py * qy - pz * qz
-    x = pw * qx + qw * px + py * qz - pz * qy
-    y = pw * qy + qw * py + pz * qx - px * qz
-    z = pw * qz + qw * pz + px * qy - py * qx
-    sign = -1.0 if w < 0.0 else 1.0
-    norm = sign / math.sqrt(w * w + x * x + y * y + z * z)
-    return (x * norm, y * norm, z * norm, w * norm)
-
-
 def quaternion_xyzw(matrix: NDArray[np.float64]) -> tuple[float, float, float, float]:
     """The unit quaternion of a rotation matrix, scalar last, with the scalar >= 0 (Shepperd: the
-    largest of the four squares first, so no division by a small number)."""
-    # Python floats: the same IEEE operations as on NumPy scalars (bit equal), with no cost of a
-    # NumPy scalar per operation (sensors design 10.2).
-    (m00, m01, m02), (m10, m11, m12), (m20, m21, m22) = matrix.tolist()
-    trace = m00 + m11 + m22
-    squares = (trace, m00, m11, m22)
-    largest = max(range(4), key=lambda i: squares[i])
-    # The four products 4 w (x, y, z) and 4 (x y, x z, y z) from the matrix.
-    wx, wy, wz = m21 - m12, m02 - m20, m10 - m01
-    xy, xz, yz = m01 + m10, m02 + m20, m12 + m21
-    if largest == 0:
-        s = 2.0 * math.sqrt(1.0 + trace)
-        w, x, y, z = 0.25 * s, wx / s, wy / s, wz / s
-    elif largest == 1:
-        s = 2.0 * math.sqrt(1.0 + 2.0 * squares[1] - trace)
-        w, x, y, z = wx / s, 0.25 * s, xy / s, xz / s
-    elif largest == 2:
-        s = 2.0 * math.sqrt(1.0 + 2.0 * squares[2] - trace)
-        w, x, y, z = wy / s, xy / s, 0.25 * s, yz / s
-    else:
-        s = 2.0 * math.sqrt(1.0 + 2.0 * squares[3] - trace)
-        w, x, y, z = wz / s, xz / s, yz / s, 0.25 * s
-    sign = -1.0 if w < 0.0 else 1.0
-    norm = math.sqrt(w * w + x * x + y * y + z * z)
-    return (sign * x / norm, sign * y / norm, sign * z / norm, sign * w / norm)
+    largest of the four squares first, so no division by a small number; the compiled kernel
+    `kernels.quaternion_xyzw`)."""
+    from hydrosandbox.sensors import kernels
 
-
-def _matrix_xyzw(q: tuple[float, float, float, float]) -> NDArray[np.float64]:
-    """The rotation matrix of a unit quaternion, scalar last."""
-    x, y, z, w = q
-    return np.array((
-        (1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - w * z), 2.0 * (x * z + w * y)),
-        (2.0 * (x * y + w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - w * x)),
-        (2.0 * (x * z - w * y), 2.0 * (y * z + w * x), 1.0 - 2.0 * (x * x + y * y)),
-    ))
-
-
-def _vec(array: NDArray[np.float64]) -> Vec3:
-    x, y, z = array.tolist()
-    return (x, y, z)
+    out = np.empty(4)
+    kernels.quaternion_xyzw(np.ascontiguousarray(matrix, dtype=np.float64), out)
+    x, y, z, w = out.tolist()
+    return (x, y, z, w)
 
 
 class Vn300State:
     """The state of one VN-300 in one flight: the internal clock, the window, the error
-    processes, the delay queue."""
+    processes, the delay queue. The compiled kernel `kernels.vn300_step` makes the samples of
+    one step; this class keeps the clock, the noise draws (NumPy, one call per stream and step),
+    the values and the queue."""
 
     def __init__(self, model: Vn300Model, case_to_body: NDArray[np.float64],
                  lever_m: NDArray[np.float64], seed: int) -> None:
+        from hydrosandbox.sensors import kernels
+
+        self._kernels = kernels
         self._model = model
-        self._case_to_body = case_to_body
-        self._lever = lever_m
+        self._case_to_body = np.ascontiguousarray(case_to_body, dtype=np.float64)
+        self._lever = np.ascontiguousarray(lever_m, dtype=np.float64)
         self._clock = Clock(1.0 / IMU_RATE_HZ)
         self._every = round(IMU_RATE_HZ / model.rate_hz)
         self._queue = DelayQueue()
-        self._window: list[NDArray[np.float64]] = []
-        self._last_s: float | None = None
+        self._window = np.zeros((model.filter_window, 6))
+        self._window_state = np.zeros(2, dtype=np.int64)
+        self._last = np.array([math.nan])
         self._imu = imu_errors(model, seed)
         tilt = math.radians(model.pitch_roll_accuracy_deg)
-        self._attitude = _GaussMarkov(
-            NoiseSource(seed, model.name + ".attitude"),
-            np.array([tilt, tilt, math.radians(model.heading_accuracy_deg)]), model.attitude_tau_s)
-        self._velocity = _GaussMarkov(
-            NoiseSource(seed, model.name + ".velocity"),
-            np.full(3, model.velocity_accuracy_ms), model.velocity_tau_s)
+        attitude_sigma = np.array([tilt, tilt, math.radians(model.heading_accuracy_deg)])
+        velocity_sigma = np.full(3, model.velocity_accuracy_ms)
+        self._attitude_noise = NoiseSource(seed, model.name + ".attitude")
+        self._velocity_noise = NoiseSource(seed, model.name + ".velocity")
+        # The two first-order Gauss-Markov errors (attitude, velocity) start with a draw of the
+        # stationary law. Exact step in the kernel: x = phi x + sigma sqrt(1 - phi^2) w,
+        # phi = exp(-dt / tau).
+        self._errors = np.concatenate((self._attitude_noise.white(1.0, 3) * attitude_sigma,
+                                       self._velocity_noise.white(1.0, 3) * velocity_sigma))
+        self._params = np.array([*attitude_sigma.tolist(), model.attitude_tau_s,
+                                 *velocity_sigma.tolist(), model.velocity_tau_s, G_MS2])
 
     def step(self, trajectory: StepTrajectory, sea: Sea | None) -> tuple[Sample, ...]:
         """Sample the step at the instants of the 400 Hz clock that are output instants, and give
         the samples that become available in the step."""
         del sea
-        window = self._model.filter_window
-        period = self._clock.period_s
-        for t in clock_times(self._clock, trajectory):
-            output = round(t / period) % self._every == 0
-            if not output and window == 1:
-                continue
-            exact, case_to_ned, velocity_ned = self._truth(trajectory, t)
-            self._window.append(exact)
-            del self._window[:-window]
-            if output:
-                self._queue.push(self._sample(t, case_to_ned, velocity_ned))
+        model = self._model
+        period, every = self._clock.period_s, self._every
+        times = clock_times(self._clock, trajectory)
+        outputs = [round(t / period) % every == 0 for t in times]
+        if model.filter_window == 1:  # only the output instants are read
+            times = tuple(t for t, output in zip(times, outputs, strict=True) if output)
+            outputs = [True] * len(times)
+        if times:
+            first = math.isnan(self._last[0])
+            count = sum(outputs)
+            out = np.empty((count, 22))
+            self._kernels.vn300_step(
+                trajectory.packed, self._lever, self._case_to_body, np.array(times),
+                np.array(outputs, dtype=np.int64), self._window, self._window_state,
+                self._imu._walk, self._imu._sigma, self._imu._bias, self._errors, self._params,
+                self._last, self._imu._noise.white(1.0, (count, 12)),
+                self._attitude_noise.white(1.0, (count, 3)),
+                self._velocity_noise.white(1.0, (count, 3)), out)
+            stamps = (t for t, output in zip(times, outputs, strict=True) if output)
+            raw = model.raw_imu
+            for t, row in zip(stamps, out.tolist(), strict=True):
+                omega = (row[4], row[5], row[6])
+                value = Vn300Value(
+                    quaternion_xyzw=(row[0], row[1], row[2], row[3]),
+                    omega_rad=omega,
+                    vel_ned_ms=(row[7], row[8], row[9]),
+                    vel_body_ms=(row[10], row[11], row[12]),
+                    linear_accel_ned_ms2=(row[13], row[14], row[15]),
+                    linear_accel_body_ms2=(row[16], row[17], row[18]),
+                    ins_status=INS_STATUS_ALIGNED,
+                    acceleration_valid=not first,
+                    imu_accel_body_ms2=(row[19], row[20], row[21]) if raw else None,
+                    imu_gyro_rad=omega if raw else None,
+                )
+                first = False
+                self._queue.push(Sample(model.name, t, t + model.delay_s, value, Status.OK))
         return self._queue.release(trajectory.t_start_s, trajectory.t_end_s)
 
-    def _truth(self, trajectory: StepTrajectory, t: float) -> tuple[
-            NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-        """The exact IMU quantities at `t` in case axes (2, 3): the rates and the specific force
-        (the inertial acceleration minus gravity); the rotation case to NED; the NED velocity."""
-        point = trajectory.at_point(self._lever, t)
-        body_to_ned = point.body_to_ned
-        # Rows v^T C are the case components C^T v. Gravity in body axes is G times the third
-        # row of the body to NED rotation.
-        in_body = np.array((point.rates, point.acceleration_body - G_MS2 * body_to_ned[2]))
-        return in_body @ self._case_to_body, body_to_ned @ self._case_to_body, point.velocity_ned
-
-    def _sample(self, t: float, case_to_ned: NDArray[np.float64],
-                velocity_ned: NDArray[np.float64]) -> Sample:
-        model = self._model
-        first = self._last_s is None
-        dt = 0.0 if self._last_s is None else t - self._last_s
-        self._last_s = t
-        window = self._window
-        mean = window[0] if len(window) == 1 else np.mean(window, axis=0)
-        gyro_error, accel_error = self._imu.draw(1, dt)
-        attitude_error = self._attitude.advance(dt)
-        velocity = velocity_ned + self._velocity.advance(dt)
-        omega = mean[0] + gyro_error[0]
-        specific = mean[1] + accel_error[0]
-        # The INS output: each frame change uses the attitude with its error (`estimate`, case to
-        # NED). Gravity is removed with it too, so a tilt error d leaks g d into the linear
-        # acceleration, as in an INS.
-        quaternion = _turned_xyzw(attitude_error, quaternion_xyzw(case_to_ned))
-        estimate = _matrix_xyzw(quaternion)
-        linear = specific + G_MS2 * estimate[2]
-        raw = model.raw_imu
-        value = Vn300Value(
-            quaternion_xyzw=quaternion,
-            omega_rad=_vec(omega),
-            vel_ned_ms=_vec(velocity),
-            vel_body_ms=_vec(estimate.T @ velocity),
-            linear_accel_ned_ms2=_vec(estimate @ linear),
-            linear_accel_body_ms2=_vec(linear),
-            ins_status=INS_STATUS_ALIGNED,
-            acceleration_valid=not first,
-            imu_accel_body_ms2=_vec(specific) if raw else None,
-            imu_gyro_rad=_vec(omega) if raw else None,
-        )
-        return Sample(model.name, t, t + model.delay_s, value, Status.OK)
-
     def copy(self) -> Vn300State:
-        """A copy that shares no changing value with this state (the window arrays are not
-        changed in place)."""
+        """A copy that shares no changing value with this state."""
         other = copy.copy(self)
         other._queue = self._queue.copy()
-        other._window = list(self._window)
+        other._window = self._window.copy()
+        other._window_state = self._window_state.copy()
+        other._last = self._last.copy()
+        other._errors = self._errors.copy()
         other._imu = self._imu.copy()
-        other._attitude = self._attitude.copy()
-        other._velocity = self._velocity.copy()
+        other._attitude_noise = self._attitude_noise.copy()
+        other._velocity_noise = self._velocity_noise.copy()
         return other
