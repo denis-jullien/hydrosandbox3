@@ -54,8 +54,10 @@ calls the same kernel in its frame (`kernels.radar_frame`).
 """
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from itertools import repeat
+from types import MappingProxyType
 from typing import Final
 
 import numpy as np
@@ -209,7 +211,8 @@ _CALM: SeaArrays = (_read_only(np.zeros((2, 0))), _read_only(np.zeros(0)),
 """The sea arguments of the kernels with no sea (calm water): no component. Read-only, as the
 arrays of a `Sea`, so that the kernels see one type of argument."""
 
-REASONS: Final[dict[int, Kind]] = {1: HOUSING_UNDER_WATER_KIND, 2: RADAR_POINTS_AWAY_KIND}
+REASONS: Final[Mapping[int, Kind]] = MappingProxyType(
+    {1: HOUSING_UNDER_WATER_KIND, 2: RADAR_POINTS_AWAY_KIND})
 """The health kinds of the reason codes of `kernels.echo_set` (0: no reason)."""
 
 

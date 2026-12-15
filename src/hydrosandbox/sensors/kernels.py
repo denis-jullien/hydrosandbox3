@@ -54,14 +54,16 @@ from numba.extending import intrinsic
 __all__ = ["echo_set", "imu_errors_into", "point_motion", "quaternion_xyzw", "radar_frame",
            "radar_measure", "track", "vn300_step"]
 
-_JIT = {"cache": True, "nogil": True, "fastmath": False, "error_model": "numpy",
-        "boundscheck": False}
+def _jit(function):
+    """Compile with the settings of this module: no fast-math, NumPy error model, disk cache."""
+    return njit(cache=True, nogil=True, fastmath=False, error_model="numpy",
+                boundscheck=False)(function)
 
 _SLERP_LINEAR = 1.0 - 1e-12
 """Above this dot product of the two quaternions the slerp is linear (then normalized)."""
 
 
-@njit(**_JIT)
+@_jit
 def _rotation_into(q, out):
     """The rotation matrix (3, 3), body to NED, of the quaternion `q` (4, scalar first), made a
     unit quaternion first."""
@@ -78,14 +80,14 @@ def _rotation_into(q, out):
     out[2, 2] = 1 - 2 * (x * x + y * y)
 
 
-@njit(**_JIT)
+@_jit
 def _turn(m, x, y, z, out, at):
     """`out[at:at + 3] = m @ (x, y, z)`, each row the plain sum from column 0."""
     for i in range(3):
         out[at + i] = m[i, 0] * x + m[i, 1] * y + m[i, 2] * z
 
 
-@njit(**_JIT)
+@_jit
 def _slerp_into(packed, s, out):
     """The spherical linear interpolation of q0 and q1 of `packed` at the fraction `s`, on the
     short arc (4, not normalized after the sine form)."""
@@ -109,13 +111,13 @@ def _slerp_into(packed, s, out):
         out[i] = (a * packed[2 + i] + b * (sign * packed[6 + i])) / c
 
 
-@njit(**_JIT)
+@_jit
 def _fraction(packed, t):
     """The fraction of the step at the time `t`, clamped to [0, 1]."""
     return min(max((t - packed[0]) / (packed[1] - packed[0]), 0.0), 1.0)
 
 
-@njit(**_JIT)
+@_jit
 def _point_into(packed, lever, t, out, rotation):
     """`point_motion` with the rotation (3, 3) at `t` written in `rotation`."""
     s = _fraction(packed, t)
@@ -159,7 +161,7 @@ def _point_into(packed, lever, t, out, rotation):
     out[21], out[22], out[23] = p, q, r
 
 
-@njit(**_JIT)
+@_jit
 def point_motion(packed, lever, t, out):
     """The motion of the point at `lever` (3, body axes from the body origin, m) at the time `t`
     (s) of the trajectory `packed` (34,), in `out` (24,): the NED position (3), the body velocity
@@ -171,7 +173,7 @@ def point_motion(packed, lever, t, out):
 
 # The VN-300 --------------------------------------------------------------------------------------
 
-@njit(**_JIT)
+@_jit
 def _imu_error_row(draws, k, walk, sigma, root_dt, bias, out, at):
     """One instant of the errors of the gyro and the accelerometer: the bias walks first
     (`bias += walk sqrt(dt) draws[k, :6]`, in place), then `out[at:at + 6] = bias + sigma
@@ -181,7 +183,7 @@ def _imu_error_row(draws, k, walk, sigma, root_dt, bias, out, at):
         out[at + i] = bias[i] + draws[k, 6 + i] * sigma[i]
 
 
-@njit(**_JIT)
+@_jit
 def imu_errors_into(draws, walk, sigma, dt, bias, out):
     """The errors of the gyro and the accelerometer (`vn300.ImuErrors`) at `len(draws)` instants
     `dt` apart, in `out` (K, 6): gyro (3), accelerometer (3). `draws` (K, 12) are unit normal
@@ -195,7 +197,7 @@ def imu_errors_into(draws, walk, sigma, dt, bias, out):
             out[k, i] = row[i]
 
 
-@njit(**_JIT)
+@_jit
 def _quaternion_into(m, out):
     """The unit quaternion (x y z w, scalar last, scalar >= 0) of the rotation matrix `m` (3, 3)
     (Shepperd: the largest of the four squares first, so no division by a small number)."""
@@ -224,13 +226,13 @@ def _quaternion_into(m, out):
     out[2], out[3] = sign * z / norm, sign * w / norm
 
 
-@njit(**_JIT)
+@_jit
 def quaternion_xyzw(m, out):
     """`_quaternion_into` for a caller in Python: the quaternion of `m` (3, 3) in `out` (4,)."""
     _quaternion_into(m, out)
 
 
-@njit(**_JIT)
+@_jit
 def _turned_into(e, q, out):
     """The quaternion (x y z w, scalar >= 0) of the rotation vector `e` (3,) after the rotation
     `q` (x y z w): the matrix `Exp(e) @ R(q)` (Hamilton product `p q`)."""
@@ -247,7 +249,7 @@ def _turned_into(e, q, out):
     out[0], out[1], out[2], out[3] = x * norm, y * norm, z * norm, w * norm
 
 
-@njit(**_JIT)
+@_jit
 def vn300_step(packed, lever, case_to_body, times, outputs, window, window_state, imu_walk,
                imu_sigma, imu_bias, errors, params, last, imu_draws, attitude_draws,
                velocity_draws, out):
@@ -356,7 +358,7 @@ _MEASURED, _COASTING, _ACQUIRING = 0, 1, 2
 """The firmware statuses of the tracker (`element.Status` values 0, 1, 2)."""
 
 
-@njit(**_JIT)
+@_jit
 def _range_at(amp, i, start, step):
     """`peak_select_refine` and the range of point `i` of the float32 sweep `amp`: `start + (i +
     offset) * step` with the offset of the 3-point parabola, all float32 as the C code."""
@@ -366,7 +368,7 @@ def _range_at(amp, i, start, step):
     return start + (np.float32(i) + offset) * step
 
 
-@njit(**_JIT)
+@_jit
 def _track(amp, start, step, config, counts, xv, flags, acq, out):
     """One frame of the TRACK mode (`a121_tracker.a121_distance_process`) on the float32 sweep
     `amp` (N,), all values float32 as the C code: `start`, `step` float32; `config` (4,) float32:
@@ -418,7 +420,7 @@ def _track(amp, start, step, config, counts, xv, flags, acq, out):
     out[0], out[1], out[2], out[3] = predicted, 0.0, _COASTING, -1
 
 
-@njit(**_JIT)
+@_jit
 def track(amp, start, step, config, counts, xv, flags, acq, out):
     """`_track` for a caller in Python (`a121_tracker.a121_distance_process`)."""
     _track(amp, start, step, config, counts, xv, flags, acq, out)
@@ -469,7 +471,7 @@ _TRIG_RANGE = float.fromhex("0x1p23")
 scalar libm function, and so does `_cos_sin_row` (for the whole row)."""
 
 
-@njit(**_JIT)
+@_jit
 def _cos_sin_row(psi, c, s, with_sin):
     """`c = cos(psi)` and, when `with_sin`, `s = sin(psi)` (all (N,)). Each loop has no branch and
     no call, so LLVM makes it a SIMD loop (AVX2: 4 values per instruction). The error measured
@@ -523,7 +525,7 @@ def _cos_sin_row(psi, c, s, with_sin):
                 s[j] = math.sin(psi[j])
 
 
-@njit(**_JIT)
+@_jit
 def _sea_read(north, east, waves, timed, amplitude, slope_weight, psi, c, s, with_slope):
     """The sea height at (north, east) and, when `with_slope`, the two slope sums: `psi = (north
     kn + east ke) + timed` (`timed = phase - omega t`), `eta = sum a cos(psi)`, `sn = sum
@@ -565,7 +567,7 @@ def _sea_read(north, east, waves, timed, amplitude, slope_weight, psi, c, s, wit
     return eta, sn, se
 
 
-@njit(**_JIT)
+@_jit
 def _echo_set(origin, boresight, has_sea, waves, phase, omega, amplitude, slope_weight, t, cone,
               weights, params, ranges, amps, echo_weights):
     """The echoes of one frame (`radar_echoes` module docstring). `origin` (3,) NED; `boresight`
@@ -681,7 +683,7 @@ def _echo_set(origin, boresight, has_sea, waves, phase, omega, amplitude, slope_
     return _NO_REASON, found
 
 
-@njit(**_JIT)
+@_jit
 def echo_set(origin, boresight, has_sea, waves, phase, omega, amplitude, slope_weight, t, cone,
              weights, params, ranges, amps, echo_weights):
     """`_echo_set` for a caller in Python (`radar_echoes.echoes_of`)."""
@@ -691,7 +693,7 @@ def echo_set(origin, boresight, has_sea, waves, phase, omega, amplitude, slope_w
 
 # The A121 frame ----------------------------------------------------------------------------------
 
-@njit(**_JIT)
+@_jit
 def radar_frame(packed, lever, boresight, t, has_sea, waves, phase, omega, amplitude,
                 slope_weight, cone, weights, echo_params, grid, sweep_params, ranges, amps,
                 echo_weights, clean):
@@ -732,7 +734,7 @@ def radar_frame(packed, lever, boresight, t, has_sea, waves, phase, omega, ampli
     return _NO_REASON, total
 
 
-@njit(**_JIT)
+@_jit
 def radar_measure(clean, draws, range_noise, ranges, total, hull, params, config, counts, xv,
                   flags, acq, out):
     """The second part of one valid A121 frame (`a121` module docstring, items 4 to 6): the

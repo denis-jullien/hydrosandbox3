@@ -98,7 +98,9 @@ from __future__ import annotations
 
 import copy
 import math
+from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass, field
+from types import MappingProxyType
 from typing import Final
 
 import numpy as np
@@ -356,7 +358,8 @@ class A121Model:
                          boresight / np.linalg.norm(boresight), seed)
 
 
-_REASONS: Final[dict[int, Kind]] = {**REASONS, 3: OUT_OF_RANGE_KIND, 4: NO_ECHO_KIND}
+_REASONS: Final[Mapping[int, Kind]] = MappingProxyType(
+    {**REASONS, 3: OUT_OF_RANGE_KIND, 4: NO_ECHO_KIND})
 """The health kinds of the reason codes of `kernels.radar_frame` (0: no reason)."""
 
 
