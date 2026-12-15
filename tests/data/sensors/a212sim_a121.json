@@ -1,0 +1,12 @@
+{
+ "clr_rmse_m": 0.016644196066636207,
+ "clr_bias_m": 0.007638407524145202,
+ "clr_rmse_debiased_m": 0.01478796785226794,
+ "frame_rate_hz": 329.0,
+ "sensor_height_m": 1.0,
+ "mss": 0.02,
+ "slope_geometry_bias_m": 0.004,
+ "profile3_fwhm_m": 0.080,
+ "snr_ref_db": 25.0,
+ "hwaas": 40
+}

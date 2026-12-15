@@ -73,3 +73,31 @@ times (in the file) on the calm water (no sea), one regular wave (height 0.4 m, 
 30 deg) and the JONSWAP sea of 225 components (`Sea.jonswap(significant_height_m=1.0,
 peak_period_s=3.0, from_deg=0.0, seed=1)`), footprint half angle 26.5 deg, `hull_strength` 0.3.
 The script that made it is in the task 8 report of the sensors build (not in the repository).
+
+## A121 numbers of a212sim (task 8), origin `a212sim`
+
+`a212sim_a121.json` holds numbers copied on 2026-12-15 from the radar repository
+`/home/denis/chGit/radar-workspace/fcs-radar-firmware`, branch `A212`, commit c4df049 (Wed Oct 21
+2026). The A121 reference of a212sim is the emulation of the firmware (`experiments/a121_firmware.py`:
+one channel, profile 3, HWAAS 40, one sweep per frame at 329 Hz) in the reference scenario of
+`doc/a212/simulation.rst` (head seas, Hs 0.6 m, Tp 4 s, mss 0.02, craft at 12 m/s, sensor 1.0 m
+above the mean water, +-10 cm heave, +-2 deg pitch, +-4 deg roll).
+
+| Key | Value | Where | What |
+| --- | --- | --- | --- |
+| `clr_rmse_m` | 0.016644 | `tools/a212sim/results/a121_firmware.json`, `clr_rmse` | RMS of the per-frame clearance error (with the bias) |
+| `clr_bias_m` | 0.007638 | same file, `clr_bias` | mean of the per-frame clearance error |
+| `clr_rmse_debiased_m` | 0.014788 | same file, `clr_rmse_debiased` | standard deviation of the per-frame clearance error: the range noise of the tests |
+| `frame_rate_hz` | 329 | same file, `frame_rate` | frame rate of the emulation |
+| `sensor_height_m` | 1.0 | `doc/a212/simulation.rst`, "Reference scenario" | mean sensor height |
+| `mss` | 0.02 | same section | mean square slope of the roughness (`ECHO_MSS` of the echoes) |
+| `slope_geometry_bias_m` | 0.004 | `doc/a212/simulation.rst`, after the table: "about 4 mm of the A121 bias is slope geometry (h <s^2> / 2) ... The rest is the offset between peak and leading edge" | the slope part of the bias, "by estimate" |
+| `profile3_fwhm_m` | 0.080 | `tools/a212sim/a212sim/radar.py`, `PROFILE_FWHM_MM[3]` ("measured amplitude FWHM of the range response per profile (SDK docs)") | width of the echo envelope, profile 3 |
+| `snr_ref_db` | 25.0 | `tools/a212sim/a212sim/radar.py`, `RadarConfig.snr_ref_db` ("per-channel peak SNR at HWAAS=1: flat water, mss 0.02, 1 m, nadir") | SNR at HWAAS 1; the SNR grows by 10 log10(HWAAS) (`RadarConfig.snr_db`) |
+| `hwaas` | 40 | the golden configuration (`gen_golden.py`, `RadarConfig(hwaas=40)`), and `simulation.rst` ("HWAAS 40") | hardware averaging of the emulation |
+
+The band of `test_tilted_slope_bias_matches_a212sim` is `[slope_geometry_bias_m, clr_bias_m]`:
+the edges are a212sim numbers, the band is a reading of the test (no source): in this model the
+whole bias comes from the echoes of the cone, so it must be at least the slope part and not more
+than the whole bias of the emulation. The a212sim per-frame error has spikes to +100 mm (later
+glints win the peak, `simulation.rst`); the range noise of the model is Gaussian.

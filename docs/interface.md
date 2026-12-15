@@ -26,6 +26,8 @@ and `hs.write_params`).
 
 - `CONVENTIONS`: Conventions, `Conventions(body_axes='forward-starboard-down', world_axes='north-east-down',...`
 - `STRAIGHT`: Motion, `Motion(name='straight')`
+- `class A121Model(name: str, part: str, *, frame_period_s: float, frame_measure_s: float, footprint: Footprint, start_m: float, step_m: float, num_points: int, range_noise_m: float, echo_width_m: float, noise_floor: float, saturation_amplitude: float, tracker: TrackerConfig = <factory>, tracker_ref_period_s: float = 0.00303951367781155, bus_delay_s: float = 0.0, range_bias_m: float = 0.0, hull_strength: float = 0.0, recovery_frames: int = 10)`
+  - `def make_state(self, craft: Craft, seed: int) -> A121State`
 - `class Airfoil(name: str, upper: Points, lower: Points)`
   - `classmethod naca4(code: str, n: int = 81) -> Airfoil`
   - `classmethod from_dat(path: str | Path) -> Airfoil`
@@ -94,6 +96,7 @@ and `hs.write_params`).
   - `property elements: tuple[str, ...]`
   - `def foil(self, name: str, elements: str | Sequence[str], *, incidence_deg: float = 0.0, flaps: Sequence[Flap] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None) -> Foil`
   - `def strut(self, name: str, elements: str | Sequence[str], *, on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None) -> Strut`
+- `class Footprint(half_angle_deg: float, rays: int = 12, iterations: int = 4, max_from_vertical_deg: float = 50.0)`
 - `class GateFailed(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`

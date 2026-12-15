@@ -1,0 +1,378 @@
+"""The A121 height radar: its frames on the step trajectory and the sea, with the tracker of the
+firmware (sensors design 6.4 and 6.7; plan task 8).
+
+- `A121Value`: the value of one valid sample.
+- `A121Model`: the settings (`hs.A121Model`), a `SensorModel` of `hs.SensorSuite`.
+- `RECOVERY_AFTER_INVALID`: the invalid frames in a row that start a recovery.
+
+One frame (the order of the steps):
+
+1. Time. The stamp `t_stamp` is the end of the frame (the data-ready interrupt of the firmware).
+   The stamps are `frame_measure_s + k * frame_period_s`: the first frame starts at the start of
+   the flight. The value is read at the start of the frame, `t_read = t_stamp -
+   frame_measure_s` (sweep 0 starts there). The sample is available at `t_stamp + bus_delay_s`.
+2. Pose. The place and the boresight of the `HeightRadar` part at `t_read` from the step
+   trajectory (`StepTrajectory.at_point`). The read can fall in an earlier step than the stamp:
+   the state keeps the last `ceil(frame_measure_s / dt) + 1` trajectories. A read time before
+   the oldest kept trajectory (only when the flight starts after its first frame started) reads
+   the start of the oldest trajectory, with the reason `DELAYED_KIND`.
+3. Echoes. `echoes_of` on the sea at `t_read` (the calm water with no sea), with the hull echo of
+   `hull_strength`.
+4. Sweep. On the range grid `start_m + i * step_m`, i = 0 .. `num_points` - 1, the amplitude is
+   `sqrt(sum (a_j g(r - R_j))^2)` with `g(x) = exp(-x^2 / (2 echo_width_m^2))`: the echoes add in
+   power. Origin a212sim (`a212sim/radar.py`, `_facets` and `_frame_iq`: each facet has a
+   unit-power complex Gaussian gain, so the mean power of a sum is the sum of the powers; the
+   envelope is a Gaussian of the profile width). Then the noise: a complex Gaussian of RMS
+   amplitude `noise_floor` on each point (`|clean + n|`), white over the points.
+5. Tracker. `a121_distance_process` with the constants of `tracker` changed to the frame period
+   (`tracker_at_period`, once at `make_state`).
+6. Value. The distance of the tracker plus `range_bias_m` and the range noise (`range_noise_m`,
+   one draw per frame) when the tracker measured or acquired a peak; a COASTING value is the
+   prediction of the tracker and gets no noise. `saturated` when the largest amplitude of the
+   sweep (with its noise) is above `saturation_amplitude`.
+
+Invalid frames (status `INVALID`, value None; the tracker does not run, so its state does not
+change). The reasons, the first that holds:
+
+1. `HOUSING_UNDER_WATER_KIND`, `RADAR_POINTS_AWAY_KIND` (from `echoes_of`);
+2. `OUT_OF_RANGE_KIND`: the nearest direct echo is outside the window, from `start_m` to the last
+   point of the grid (a truth check: the firmware sees only the tail of the echo);
+3. `NO_ECHO_KIND`: the sweep with no noise is below `noise_floor` at each point;
+4. `RECOVERY_KIND`: the sensor is in recovery. `RECOVERY_AFTER_INVALID` invalid frames in a row
+   start a recovery of `recovery_frames` frames. A frame in recovery is INVALID; when a reason 1
+   to 3 holds it is the reason (the water explains more than the recovery). The frames in
+   recovery do not count for the next one. The tracker state is kept through a recovery (the
+   firmware carries it, `a121_stream.rst`, "Frame rate").
+
+The reason of a valid sample, the first that holds: `LOCKED_ON_HULL_ECHO_KIND` (a fault; the
+echo nearest to the peak that the tracker selected, at its interpolated range, is the hull echo,
+inside one `echo_width_m` of it), `SATURATED_KIND`, `DELAYED_KIND`, then the tracker status
+(`COASTING_KIND`, `ACQUIRING_KIND`; none for MEASURED). A sample has one reason, so a frame with
+two conditions gives the line of the first only.
+
+Units of the amplitudes (`hull_strength`, `noise_floor`, `saturation_amplitude`,
+`A121Value.amplitude`): the amplitude of one echo at normal incidence (`Echo.amplitude` 1). The
+sweep of calm water at normal incidence has a peak of about 1.27 (the rays of the cone add).
+
+Not modelled (stated): the amplitude does not change with the range (no `1 / R` law), so the
+saturation and the noise floor do not depend on the height; the phases of the echoes (no speckle:
+the range noise stands for the per-frame scatter); the correlation of the noise over the points
+by the depth filter; the flags `delayed`, `calibration needed`, `recalibrated` of the firmware and
+the temperature; a joint angle of a `HeightRadar` on a joint (the part is read at zero joint
+angles).
+
+Each noise stream is a `NoiseSource(seed, ...)`: `name` (the range noise) and `name + ".sweep"`
+(the sweep noise). A sensor name cannot hold ".", so no other sensor has these streams.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+from dataclasses import KW_ONLY, dataclass, field
+from typing import Final
+
+import numpy as np
+from numpy.typing import NDArray
+
+from hydrosandbox._checks import check_name, check_positive, check_real, owner_text, refused
+from hydrosandbox._site import caller_site
+from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.parts import HeightRadar
+from hydrosandbox.health import Kind
+from hydrosandbox.sea import Sea
+from hydrosandbox.sensors.a121_tracker import (
+    A121_TRACKER_REF_PERIOD_S,
+    TrackerConfig,
+    TrackerState,
+    a121_distance_process,
+    tracker_at_period,
+)
+from hydrosandbox.sensors.element import Clock, DelayQueue, NoiseSource, Sample, Status
+from hydrosandbox.sensors.kinds import (
+    ACQUIRING_KIND,
+    COASTING_KIND,
+    DELAYED_KIND,
+    LOCKED_ON_HULL_ECHO_KIND,
+    NO_ECHO_KIND,
+    OUT_OF_RANGE_KIND,
+    RECOVERY_KIND,
+    SATURATED_KIND,
+)
+from hydrosandbox.sensors.radar_echoes import Echo, Footprint, echoes_of
+from hydrosandbox.sensors.suite import clock_times
+from hydrosandbox.sensors.trajectory import StepTrajectory
+
+__all__ = ["RECOVERY_AFTER_INVALID", "A121Model", "A121State", "A121Value"]
+
+RECOVERY_AFTER_INVALID: Final = 5
+"""The invalid frames in a row that start a recovery. Origin: firmware (`a121_stream.rst` of
+`fcs-radar-firmware-a121-ethernet`, "the recovery starts after five in a row"). The firmware
+counts failed frames of the sensor (errors of the radar software); the model counts the frames
+with no value."""
+
+_TIME_TOLERANCE_S = 1e-12
+"""The tolerance of a read time on the edge of a kept trajectory. No source: a setting (the
+tolerance of `StepTrajectory`)."""
+
+
+@dataclass(frozen=True)
+class A121Value:
+    """The value of one valid A121 sample (the frame record of the firmware, `a121_stream.rst`).
+
+    - `distance_m`: the distance of the tracker (the prediction while COASTING), m.
+    - `amplitude`: the amplitude of the sweep at the selected point (0 while COASTING), in units
+      of one echo at normal incidence.
+    - `saturated`: the largest amplitude of the sweep is above the saturation amplitude.
+    - `temperature_c`: not modelled, None.
+
+    The flags `delayed`, `cal_needed` and `recalibrated` of the firmware are not modelled and
+    are not in the value."""
+
+    distance_m: float
+    amplitude: float
+    saturated: bool
+    temperature_c: float | None = None
+
+
+@dataclass(frozen=True)
+class A121Model:
+    """The settings of one A121 radar (`hs.A121Model`). `name`: the sensor name of its samples;
+    `part`: the name of the `HeightRadar` part of the craft that gives its place and its
+    boresight. The other settings are keywords. The module docstring gives the frame.
+
+    No default (the values of the real boat). Where the real value is:
+
+    - `frame_period_s`: the firmware measures it at the start (the median of 16 periods less
+      5 %; `a121_stream.rst`, "Frame rate"; 380 Hz on the bench).
+    - `frame_measure_s`: the time from the start of sweep 0 to the interrupt. It depends on the
+      sweeps per frame, the subsweeps, the profile and HWAAS (`a121_stream.rst`, "Frame Time").
+    - `footprint`: the beam. A121 datasheet table 8 (half power beam width 53 deg E-plane,
+      65 deg H-plane); a lens changes it.
+    - `start_m`, `step_m`, `num_points`: the production configuration of the firmware
+      (`a121_production.c`, `example_processing_peak_interpolation.c`); the step is 2.5 mm times
+      the step length.
+    - `range_noise_m`: the standard deviation of the per-frame error. a212sim gives 14.8 mm for
+      the A121 emulation at 1 m (`clr_rmse_debiased` of `a121_firmware.json`, branch `A212`).
+    - `echo_width_m`: the standard deviation of the echo after the depth filter: the profile
+      width (FWHM 80 mm for profile 3, a212sim `PROFILE_FWHM_MM`, SDK docs) and the triangle
+      filter of `a121_distance_init`.
+    - `noise_floor`: the RMS noise amplitude of the sweep. a212sim `snr_ref_db` (25 dB at HWAAS
+      1, flat water, 1 m), plus 10 log10(HWAAS).
+    - `saturation_amplitude`: no source. The amplitude of the saturation flag of the radar
+      software in these units is not known.
+
+    With a default (default, origin):
+
+    - `tracker`: `TrackerConfig()`, firmware (`Kconfig`, `a121_production.c`).
+    - `tracker_ref_period_s`: 1 / 329 s, firmware (`A121_TRACKER_REF_PERIOD_S`).
+    - `bus_delay_s`: 0 s, no source (the delay of the bus to the reader).
+    - `range_bias_m`: 0 m. The a212sim bias (7.6 mm at 1 m) comes from the echoes of the cone
+      in this model (the slope geometry and the offset of the peak); a bench value goes here.
+    - `hull_strength`: 0 (no hull echo), no source (`echoes_of`).
+    - `recovery_frames`: 10, no source (the firmware recovery waits on a back-off schedule).
+
+    Refused (`InvalidDefinition`): a name that is empty or has '.', a part that is not a text, a
+    period, a reference period, a grid step, an echo width or a saturation amplitude that is not
+    above 0; a measurement time that is not in [0, frame_period_s]; a negative or not finite
+    delay, noise, strength or noise floor; a bias that is not finite; a footprint that is not a
+    `Footprint`, a tracker that is not a `TrackerConfig`; a point count that is not a whole number
+    of at least `2 tracker.skip + 1`; a recovery count that is not a whole number of 0 or more.
+    `make_state` refuses a part of the craft that is not a `HeightRadar`.
+    """
+
+    name: str
+    part: str
+    _: KW_ONLY
+    frame_period_s: float
+    frame_measure_s: float
+    footprint: Footprint
+    start_m: float
+    step_m: float
+    num_points: int
+    range_noise_m: float
+    echo_width_m: float
+    noise_floor: float
+    saturation_amplitude: float
+    tracker: TrackerConfig = field(default_factory=TrackerConfig)
+    tracker_ref_period_s: float = A121_TRACKER_REF_PERIOD_S
+    bus_delay_s: float = 0.0
+    range_bias_m: float = 0.0
+    hull_strength: float = 0.0
+    recovery_frames: int = 10
+
+    def __post_init__(self) -> None:
+        site = caller_site()
+        check_name("A121 model", self.name, site)
+        owner = owner_text("A121 model", self.name)
+        if not isinstance(self.part, str):
+            raise refused(owner, f"part={self.part!r} is not a text; give the name of a "
+                          "HeightRadar part", site, field="part")
+        if not isinstance(self.footprint, Footprint):
+            raise refused(owner, f"footprint={self.footprint!r} is not a Footprint; give "
+                          "Footprint(half_angle_deg=...)", site, field="footprint")
+        if not isinstance(self.tracker, TrackerConfig):
+            raise refused(owner, f"tracker={self.tracker!r} is not a TrackerConfig", site,
+                          field="tracker")
+        for label in ("frame_period_s", "tracker_ref_period_s", "step_m", "echo_width_m",
+                      "saturation_amplitude"):
+            object.__setattr__(self, label, check_positive(owner, label, getattr(self, label),
+                                                           site))
+        for label in ("frame_measure_s", "bus_delay_s", "range_noise_m", "hull_strength",
+                      "noise_floor"):
+            number = check_real(owner, label, getattr(self, label), site)
+            if number < 0.0:
+                raise refused(owner, f"{label}={number:g} must be >= 0", site, field=label,
+                              value=number)
+            object.__setattr__(self, label, number)
+        for label in ("start_m", "range_bias_m"):
+            object.__setattr__(self, label, check_real(owner, label, getattr(self, label), site))
+        if self.frame_measure_s > self.frame_period_s:
+            raise refused(owner, f"frame_measure_s={self.frame_measure_s:g} is longer than "
+                          f"frame_period_s={self.frame_period_s:g}; the measurement is a part of "
+                          "the frame", site, field="frame_measure_s")
+        least = 2 * self.tracker.skip + 1
+        if type(self.num_points) is not int or self.num_points < least:
+            raise refused(owner, f"num_points={self.num_points!r} is not a whole number of "
+                          f"{least} or more", site, field="num_points")
+        if type(self.recovery_frames) is not int or self.recovery_frames < 0:
+            raise refused(owner, f"recovery_frames={self.recovery_frames!r} is not a whole "
+                          "number of 0 or more", site, field="recovery_frames")
+
+    def make_state(self, craft: Craft, seed: int) -> A121State:
+        """The state of the sensor at the start of a flight of `craft`."""
+        part = craft.part(self.part, HeightRadar)
+        boresight = np.array(part.boresight, dtype=np.float64)
+        return A121State(self, np.array(part.position_m, dtype=np.float64),
+                         boresight / np.linalg.norm(boresight), seed)
+
+
+class A121State:
+    """The state of one A121 in one flight: the frame clock, the kept trajectories, the tracker,
+    the recovery count, the noise streams and the delay queue."""
+
+    def __init__(self, model: A121Model, lever_m: NDArray[np.float64],
+                 boresight_body: NDArray[np.float64], seed: int) -> None:
+        self._model = model
+        self._lever = lever_m
+        self._boresight = boresight_body
+        self._clock = Clock(model.frame_period_s, model.frame_measure_s)
+        self._config = tracker_at_period(model.tracker, model.tracker_ref_period_s,
+                                         model.frame_period_s)
+        self._tracker = TrackerState()
+        self._queue = DelayQueue()
+        self._kept: tuple[StepTrajectory, ...] = ()
+        self._range_noise = NoiseSource(seed, model.name)
+        self._sweep_noise = NoiseSource(seed, model.name + ".sweep")
+        self._invalid_run = 0
+        self._recovery_left = 0
+        self._grid = model.start_m + model.step_m * np.arange(model.num_points)
+        self._window = (model.start_m, float(self._grid[-1]))
+
+    def step(self, trajectory: StepTrajectory, sea: Sea | None) -> tuple[Sample, ...]:
+        """Make the frames whose stamps are in the step, and give the samples that become
+        available in the step."""
+        kept = math.ceil(self._model.frame_measure_s
+                         / (trajectory.t_end_s - trajectory.t_start_s) - 1e-9) + 1
+        self._kept = (*self._kept, trajectory)[-kept:]
+        for t_stamp in clock_times(self._clock, trajectory):
+            self._queue.push(self._frame(t_stamp, sea))
+        return self._queue.release(trajectory.t_start_s, trajectory.t_end_s)
+
+    def _at(self, t_s: float) -> tuple[StepTrajectory, float, bool]:
+        """The kept trajectory of the time `t_s`, the time clamped to it, and True when `t_s` is
+        before the oldest kept trajectory (then the time is its start)."""
+        for trajectory in reversed(self._kept):
+            if t_s >= trajectory.t_start_s - _TIME_TOLERANCE_S:
+                return trajectory, min(max(t_s, trajectory.t_start_s), trajectory.t_end_s), False
+        oldest = self._kept[0]
+        return oldest, oldest.t_start_s, True
+
+    def _frame(self, t_stamp: float, sea: Sea | None) -> Sample:
+        model = self._model
+        trajectory, t_read, late = self._at(t_stamp - model.frame_measure_s)
+        in_recovery = self._recovery_left > 0
+        if in_recovery:
+            self._recovery_left -= 1
+        point = trajectory.at_point(self._lever, t_read)
+        echoes, reason = echoes_of(point.position_ned, point.body_to_ned @ self._boresight, sea,
+                                   t_read, model.footprint, hull_strength=model.hull_strength)
+        clean = None
+        if reason is None:
+            nearest = min(echo.range_m for echo in echoes if not echo.hull)
+            if not self._window[0] <= nearest <= self._window[1]:
+                reason = OUT_OF_RANGE_KIND
+            else:
+                clean = self._sweep(echoes)
+                if float(np.max(clean)) < model.noise_floor:
+                    reason = NO_ECHO_KIND
+        t_available = t_stamp + model.bus_delay_s
+        if reason is not None or clean is None:
+            if not in_recovery:
+                self._invalid_run += 1
+                if self._invalid_run >= RECOVERY_AFTER_INVALID:
+                    self._recovery_left = model.recovery_frames
+                    self._invalid_run = 0
+            return Sample(model.name, t_stamp, t_available, None, Status.INVALID, reason)
+        if in_recovery:
+            return Sample(model.name, t_stamp, t_available, None, Status.INVALID, RECOVERY_KIND)
+        self._invalid_run = 0
+        return self._measure(t_stamp, t_available, echoes, clean, late)
+
+    def _sweep(self, echoes: tuple[Echo, ...]) -> NDArray[np.float64]:
+        """The amplitude of the echoes on the range grid, with no noise (module docstring)."""
+        count = len(echoes)
+        ranges = np.fromiter((echo.range_m for echo in echoes), np.float64, count)
+        amplitudes = np.fromiter((echo.amplitude for echo in echoes), np.float64, count)
+        z = (self._grid[:, None] - ranges[None, :]) / self._model.echo_width_m
+        return np.sqrt(np.exp(-z * z) @ (amplitudes * amplitudes))
+
+    def _measure(self, t_stamp: float, t_available: float, echoes: tuple[Echo, ...],
+                 clean: NDArray[np.float64], late: bool) -> Sample:
+        """The sample of a valid frame: the noise, the tracker, the value and its reason."""
+        model = self._model
+        draws = self._sweep_noise.white(model.noise_floor / math.sqrt(2.0), (2, clean.size))
+        sweep = np.hypot(clean + draws[0], draws[1])
+        result = a121_distance_process(self._tracker, self._config, model.start_m, model.step_m,
+                                       sweep)
+        noise = float(self._range_noise.white(model.range_noise_m))
+        distance = result.distance_m
+        if result.status is not Status.COASTING:
+            distance += model.range_bias_m + noise
+        saturated = float(np.max(sweep)) > model.saturation_amplitude
+        reason: Kind | None
+        if result.index is not None and self._on_hull(echoes, result.distance_m):
+            reason = LOCKED_ON_HULL_ECHO_KIND
+        elif saturated:
+            reason = SATURATED_KIND
+        elif late:
+            reason = DELAYED_KIND
+        elif result.status is Status.COASTING:
+            reason = COASTING_KIND
+        elif result.status is Status.ACQUIRING:
+            reason = ACQUIRING_KIND
+        else:
+            reason = None
+        value = A121Value(distance, result.amplitude, saturated)
+        return Sample(model.name, t_stamp, t_available, value, result.status, reason)
+
+    def _on_hull(self, echoes: tuple[Echo, ...], peak_m: float) -> bool:
+        """True when the echo nearest to the range `peak_m` of the selected peak (interpolated,
+        with no range noise) is the hull echo and is inside one `echo_width_m` of it (a truth
+        check: only the simulator knows the echoes). `echoes_of` gives a hull echo only with a
+        direct echo, and only as the last echo. Not the range of the grid point: with an echo
+        of 66 mm the noise of the sweep moves the largest point by one or two steps."""
+        if not echoes[-1].hull:
+            return False
+        nearest = min(echoes, key=lambda echo: abs(echo.range_m - peak_m))
+        return nearest.hull and abs(nearest.range_m - peak_m) <= self._model.echo_width_m
+
+    def copy(self) -> A121State:
+        """A copy that shares no changing value with this state (the kept trajectories are not
+        changed)."""
+        other = copy.copy(self)
+        other._queue = self._queue.copy()
+        other._tracker = self._tracker.copy()
+        other._range_noise = self._range_noise.copy()
+        other._sweep_noise = self._sweep_noise.copy()
+        return other
