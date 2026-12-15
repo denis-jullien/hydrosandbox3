@@ -541,6 +541,8 @@ and `hs.write_params`).
 
 - `MAX_CONTROLS`: int, `8`
 - `MAX_STATES`: int, `32`
+- `RECOVER_COUNT`: int, `5`
+- `STALE_S`: float, `0.05`
 - `TRUTH_NAMES`: tuple, `('north_m', 'east_m', 'down_m', 'qw', 'qx', 'qy', 'qz', 'u_ms', 'v_ms', 'w_ms...`
 - `class CommandMessage(stamp_s: float, epoch: int, sequence: int, answers_step: int, names: tuple[str, ...], values: tuple[float, ...])`
 - `class ControlEntry(control: str, scale: float = 1.0)`
@@ -559,7 +561,14 @@ and `hs.write_params`).
   - `def reset(self) -> StepRecord`
 - `class Refusal(*values)`
 - `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.05, states: tuple[StateEntry, ...] = (), controls: tuple[ControlEntry, ...] = ())`
+- `class StandIn(run: Run)`
+  - `property warning: str | None`
+  - `property in_fallback: bool`
+  - `def state_due(self, record: StepRecord) -> StateOut | None`
+  - `def setpoint(self, *, state_seq: int, u: Sequence[float], n_u: int, status: int, now_s: float) -> None`
+  - `def command(self, record: StepRecord) -> CommandMessage`
 - `class StateEntry(source: str, scale: float = 1.0)`
+- `class StateOut(seq: int, t_ns: int, x: tuple[float, ...])`
 - `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...])`
 - `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
   - `def named(self) -> Mapping[str, float]`
