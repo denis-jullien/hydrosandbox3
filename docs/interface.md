@@ -68,6 +68,7 @@ and `hs.write_params`).
   - `def part(self, name: str, kind: type[Part] | None = None) -> Part`
   - `def thing(self, name: str, kind: type[Thing] | None = None) -> Thing`
   - `def own(self, item: K) -> K`
+  - `def with_parts(self, *added: Part) -> Craft`
   - `def resolve(self, text: str) -> Handle`
 - `class CraftIds(shape: str, mechanism: str, mass: str, propulsion: str, sensors: str, actuation: str, references: str, whole: str)`
 - `class Description(content: dict[str, Any])`

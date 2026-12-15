@@ -507,6 +507,35 @@ class Craft:
             data={"owner": owner, "unknown": [item.name], "site": self._declared_at},
         )
 
+    def with_parts(self, *added: Part) -> Craft:
+        """A new craft: the parts of this craft, then `added`; the same name, body, axes and
+        references; the actuators made again on the things of the new part list (a part that
+        `added` gives has to be in body axes, as `craft.parts` are, so give a sensor part, which
+        has no turn). Refused (`InvalidDefinition`, field `parts`): no part given, or a part
+        name that this craft has."""
+        site = caller_site()
+        if not added:
+            raise refused(
+                owner_text("craft", self._name), "give at least one part to add", site,
+                field="parts",
+            )
+        taken = sorted({part.name for part in added} & set(self.part_names()))
+        if taken:
+            raise refused(
+                owner_text("craft", self._name),
+                f"the craft has the part name {', '.join(map(repr, taken))} already; give "
+                "each added part a new name",
+                site,
+                field="parts",
+                names=taken,
+            )
+        parts = (*self._parts, *added)
+        return craft_of_document(
+            self._name, parts, body=self._body, axes=self._axes,
+            actuators=rebound_actuators(self, parts), references=self._references,
+            declared_at=self._declared_at,
+        )
+
     def resolve(self, text: str) -> Handle:
         """The handle with the text `text`: a control, then a signal, then a flight quantity."""
         for control in self._controls:
@@ -786,6 +815,17 @@ def craft_of_document(
     craft._axes = _file_axes(owner_text("craft", name), axes, declared_at)
     craft._axes_given = True  # a document holds the axes of its file
     return craft
+
+
+def rebound_actuators(craft: Craft, parts: Sequence[Part]) -> tuple[FirstOrder, ...]:
+    """The actuators of `craft`, each made again on the things of `parts` that have the same
+    names as the things that it drives (a changed propeller or flap keeps its actuator)."""
+    _, things = walk(craft.name, parts, craft.declared_at)
+    return tuple(
+        FirstOrder(a.name, tuple(things.get(t.name, t) for t in a.drives), a.time_constant_s,
+                   limits=a.limits, declared_at=a.declared_at)
+        for a in craft.actuators
+    )
 
 
 def axes_given(craft: Craft) -> bool:

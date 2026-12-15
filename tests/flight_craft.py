@@ -10,7 +10,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 import hydrosandbox as hs
-from hydrosandbox.definition.craft import walk
+from hydrosandbox.definition.craft import rebound_actuators
 from hydrosandbox.sim import body, statics
 from hydrosandbox.sim.actuators import actuator_step
 from hydrosandbox.sim.trim import terms_of
@@ -30,17 +30,14 @@ def with_parts(
     again on the things of the new parts with the same names (a changed propeller or flap keeps
     its actuator), then `actuators`. The `ends_on` of each foil and strut is made again on the
     new parts with the same names (a strut on a changed foil stands on the changed foil)."""
+    if not (changed or body or name or actuators):
+        return craft.with_parts(*added)
     unknown = sorted(set(changed) - set(craft.part_names()))
     assert not unknown, f"{craft.name} has no part {', '.join(unknown)}"
     parts = _rebound([changed.get(part.name, part) for part in craft.parts])
-    _, things = walk(craft.name, [*parts, *added], craft.declared_at)
-    kept = [
-        hs.FirstOrder(a.name, tuple(things.get(t.name, t) for t in a.drives), a.time_constant_s,
-                      limits=a.limits, declared_at=a.declared_at)
-        for a in craft.actuators
-    ]
     return hs.Craft(craft.name if name is None else name, [*parts, *added],
-                    body=craft.body if body is None else body, actuators=[*kept, *actuators])
+                    body=craft.body if body is None else body,
+                    actuators=[*rebound_actuators(craft, [*parts, *added]), *actuators])
 
 
 def _rebound(parts: list[hs.Part]) -> list[hs.Part]:
