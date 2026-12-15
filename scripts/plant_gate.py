@@ -95,8 +95,9 @@ def _hex(value: Any) -> Any:
         return {f.name: _hex(getattr(value, f.name)) for f in dataclasses.fields(value)}
     if isinstance(value, tuple | list):
         return [_hex(v) for v in value]
-    if hasattr(value, "name"):  # an enum (status) or a health kind
-        return str(value.name)
+    name = getattr(value, "name", None)  # an enum (status) or a health kind
+    if name is not None:
+        return str(name)
     return repr(value)
 
 
@@ -173,7 +174,7 @@ def gate_digest(run: Any) -> dict[str, Any]:
             differ += (_record_digest(record, names, record.samples)
                        != _state_digest(state, things, out.samples))
         result[name] = {"steps": STEPS, "differ": differ, "faults": faults,
-                        "samples_last_step": len(record.samples)}
+                        "samples_last_step": len(plant.record.samples)}
         if name == "calm":
             # The control: the same plant flight against `sim.advance` with the first control
             # of the command + 1e-12 (rad or rev/s): the digest must see the change.
