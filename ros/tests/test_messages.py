@@ -50,7 +50,7 @@ EXPECTED = {
     },
     SeaTable: {
         "amplitude_m": "sequence<double>", "omega_rads": "sequence<double>",
-        "toward_rad": "sequence<double>", "phase_rad": "sequence<double>",
+        "toward_rad": "sequence<double>", "phase_rad": "sequence<double>", "depth_m": "double",
     },
 }
 
