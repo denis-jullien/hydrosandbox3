@@ -49,6 +49,7 @@ from hydrosandbox.definition.parts import (
     Propeller,
     Strut,
     Thing,
+    Vn300,
 )
 from hydrosandbox.sim import simulator as simulator_module
 from hydrosandbox.store import Store
@@ -202,6 +203,10 @@ class _Rebuild:
         elif isinstance(source, HeightRadar):
             made = dataclasses.replace(source, position_m=self.change.place(source.position_m),
                                        boresight=self._direction(source.boresight), on=on)
+        elif isinstance(source, Vn300):
+            made = dataclasses.replace(source, position_m=self.change.place(source.position_m),
+                                       x_axis=self._direction(source.x_axis),
+                                       z_axis=self._direction(source.z_axis), on=on)
         else:
             raise TypeError(f"report: no rule for the part kind {type(source).__name__}")
         self.done[key] = made

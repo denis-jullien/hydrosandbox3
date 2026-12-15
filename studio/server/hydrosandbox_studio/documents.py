@@ -39,12 +39,12 @@ from hydrosandbox_studio import sources
 Row = tuple[str, str]
 KIND_OF_PART: Mapping[type, str] = {hs.Foil: "foil", hs.Strut: "strut", hs.Pod: "pod",
                                     hs.Propeller: "propeller", hs.PointMass: "point_mass",
-                                    hs.HeightRadar: "radar"}
+                                    hs.HeightRadar: "radar", hs.Vn300: "imu"}
 """The kind of a part, by its class."""
 GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("mass", "Mass", ("body", "point_mass")), ("foils", "Foils", ("foil",)),
     ("struts", "Struts", ("strut",)), ("pods", "Pods", ("pod",)),
-    ("propulsion", "Propulsion", ("propeller",)), ("sensors", "Sensors", ("radar",)))
+    ("propulsion", "Propulsion", ("propeller",)), ("sensors", "Sensors", ("radar", "imu")))
 """The groups of CRAFT that list things by kind (id, label, kinds), in their order. The groups
 `joints` and `actuators` come after them."""
 FILE_KINDS = {"foil_file": "foil file", "solid_file": "solid file", "reference": "reference file"}
@@ -533,6 +533,9 @@ def _part_rows(part: hs.Part, row: Mapping[str, Any], file: str | None) -> list[
                 ("open-water curve", "none" if part.open_water is None else "given")]
     if isinstance(part, hs.PointMass):
         return [on, ("mass", _unit(part.mass_kg, "kg")), ("place", _place(part.position_m))]
+    if isinstance(part, hs.Vn300):
+        return [on, ("place", _place(part.position_m)), ("x axis", _direction(part.x_axis)),
+                ("z axis", _direction(part.z_axis))]
     return [on, ("place", _place(part.position_m)), ("boresight", _direction(part.boresight))]
 
 

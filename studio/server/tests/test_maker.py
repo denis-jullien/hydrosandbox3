@@ -432,6 +432,27 @@ def test_the_rows_of_a_pod_and_of_an_actuator_have_their_units(small):
     assert rows(things["actuators.rake"])["command limits"] == "-5 to 5 deg"
 
 
+def test_a_vn300_is_a_sensor_with_its_place_and_axes(small):
+    # a craft with a VN-300 part: its thing, its rows and its row in the group sensors
+    small.write_text(small.read_text().replace(
+        '    radar = hs.HeightRadar("radar", (0.5, 0.0, -0.1))\n',
+        '    radar = hs.HeightRadar("radar", (0.5, 0.0, -0.1))\n'
+        '    ins = hs.Vn300("ins", (0.2, 0.0, -0.15))\n').replace(
+        "ballast, radar],", "ballast, radar, ins],"))
+    maker, sent = made(small)
+    messages = picture(maker, sent, 1)
+    things = one(messages, "craft")["things"]
+    assert set(things) == KEYS | {"ins"}
+    assert things["ins"]["kind"] == "imu"
+    assert things["ins"]["line"] == line_of(small, "hs.Vn300(")
+    assert rows(things["ins"]) == {"on": "body", "place": "(0.2, 0, -0.15) m, body axes",
+                                   "x axis": "(1, 0, 0), body axes",
+                                   "z axis": "(0, 0, 1), body axes"}
+    nodes = one(shape_part(messages), "tree")["nodes"]
+    assert [(each["thing"], each["icon"]) for each in node(nodes, "sensors")["children"]] == [
+        ("radar", "radar"), ("ins", "imu")]
+
+
 def test_a_failure_of_the_drawn_surface_sends_no_document_of_the_failed_picture(
         small, monkeypatch):
     maker, sent = made(small)

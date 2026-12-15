@@ -115,6 +115,18 @@ def test_a_craft_made_again_with_no_change_has_the_same_ids():
     assert rebuilt(craft, Change()).ids == craft.ids
 
 
+def test_a_vn300_is_made_again_and_moved_with_its_place_and_axes():
+    craft, _ = small_reference_boat()
+    ins = hs.Vn300("ins", (0.2, 0.0, -0.15), x_axis=(0.0, 1.0, 0.0))
+    craft = hs.Craft(craft.name, [*craft.parts, ins], body=craft.body,
+                     actuators=list(craft.actuators))
+    assert rebuilt(craft, Change()).ids == craft.ids
+    moved = next(part for part in moved_craft(craft, DR, AXES).parts if part.name == "ins")
+    assert isinstance(moved, hs.Vn300)
+    assert moved.position_m == pytest.approx((0.2 - DR[0], 0.0, -0.15 - DR[2]), abs=1e-15)
+    assert (moved.x_axis, moved.z_axis) == ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+
+
 def test_compared_is_a_bit_compare_and_gives_the_paths_of_one_run(tmp_path):
     # Task 11 re-review N9: +0.0 and -0.0 differ; a NaN equals a NaN; a number path that only
     # one run has inside a common record is reported, not dropped.
