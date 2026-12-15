@@ -171,12 +171,14 @@ def test_acceleration_valid_after_the_first_sample():
 def test_noise_matches_datasheet():
     # 20000 samples (50 s) at zero motion. Gyro white noise: 0.0035 deg/s/sqrt(Hz) in 256 Hz
     # (datasheet): 0.056 deg/s. The bias walk adds about 3e-4 deg/s in 50 s: below the band.
-    (samples,) = _run(Vn300Model("imu", "imu"), [_rest(50.0)], seed=3)
+    # The accelerometer is read on the raw IMU: the INS linear acceleration also has the tilt
+    # leak of the attitude error (g times 0.1 deg, about 0.017 m/s^2).
+    (samples,) = _run(Vn300Model("imu", "imu", raw_imu=True), [_rest(50.0)], seed=3)
     gyro = np.degrees(np.array([s.value.omega_rad for s in samples]))
     assert len(samples) == 20000
     expected = 0.0035 * math.sqrt(256.0)
     assert np.std(gyro, axis=0) == pytest.approx([expected] * 3, rel=0.03)
-    accel = np.array([s.value.linear_accel_body_ms2 for s in samples])
+    accel = np.array([s.value.imu_accel_body_ms2 for s in samples])
     expected_accel = 0.14e-3 * G_MS2 * math.sqrt(260.0)
     assert np.std(accel, axis=0) == pytest.approx([expected_accel] * 3, rel=0.03)
 
@@ -232,7 +234,7 @@ def test_filter_window_average():
     assert [s.t_sample_s for s in window] == [s.t_sample_s for s in exact]
     for i, sample in enumerate(window):
         used = exact[max(0, i - 3): i + 1]
-        for field in ("omega_rad", "linear_accel_body_ms2", "linear_accel_ned_ms2"):
+        for field in ("omega_rad", "linear_accel_body_ms2"):
             mean = np.mean([getattr(s.value, field) for s in used], axis=0)
             assert np.allclose(getattr(sample.value, field), mean, atol=1e-12), (i, field)
         # The INS solution is not filtered.
@@ -240,6 +242,42 @@ def test_filter_window_average():
         assert sample.value.vel_ned_ms == exact[i].value.vel_ned_ms
     assert not np.allclose(window[-1].value.linear_accel_body_ms2,
                            exact[-1].value.linear_accel_body_ms2)
+
+
+def test_ins_outputs_use_the_attitude_with_its_error():
+    # One rule for the INS output: each frame change uses the output attitude (with its error).
+    # So the case-axes velocity and the NED linear acceleration follow from the output
+    # quaternion and the other output values. All errors on, a turn with a lever arm.
+    craft = _craft(position=(1.0, 0.5, -0.2))
+    model = Vn300Model("imu", "imu", attitude_tau_s=0.01)
+    samples = _flat(_run(model, _yaw_steps(4, rate0=0.5, alpha=2.0), seed=4, craft=craft))
+    for sample in samples:
+        value = sample.value
+        case_to_ned = _matrix_xyzw(value.quaternion_xyzw)
+        assert np.allclose(value.vel_body_ms, case_to_ned.T @ value.vel_ned_ms, atol=1e-9)
+        assert np.allclose(value.linear_accel_ned_ms2,
+                           case_to_ned @ value.linear_accel_body_ms2, atol=1e-9)
+
+
+def test_tilt_error_leaks_gravity_into_the_linear_acceleration():
+    # A level unit at rest with an attitude error d (a long time constant: d is about constant).
+    # The INS removes gravity with its own attitude, so the linear acceleration in case axes is
+    # g (-d_y, d_x, 0) to first order (a pitch error d_y > 0 makes the INS expect gravity on -x).
+    # Here 1 deg tilt sigmas give |d| of about 0.02 rad: a leak of about 0.2 m/s^2. No heading
+    # error: with d_z = 0 the next term of the case x and y leak is of third order.
+    errors_only = {**QUIET, "pitch_roll_accuracy_deg": 1.0}
+    model = Vn300Model("imu", "imu", attitude_tau_s=1e6, raw_imu=True, **errors_only)
+    for seed in range(3):
+        (first, _), = _run(model, [_rest(DT_S)], seed=seed)
+        value = first.value
+        case_to_ned = _matrix_xyzw(value.quaternion_xyzw)
+        d = _rotvec(case_to_ned)  # the truth is the identity
+        assert np.linalg.norm(d[:2]) > 1e-3
+        assert np.allclose(value.linear_accel_body_ms2,
+                           G_MS2 * case_to_ned[2] - np.array([0.0, 0.0, G_MS2]), atol=1e-12)
+        assert np.allclose(value.linear_accel_body_ms2[:2], G_MS2 * np.array([-d[1], d[0]]),
+                           rtol=2e-3, atol=1e-6)
+        assert value.imu_accel_body_ms2 == (0.0, 0.0, -G_MS2)  # the raw IMU has no INS frame
 
 
 def test_seed_repeats_and_copy_is_independent():

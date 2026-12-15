@@ -17,10 +17,11 @@ joint angle.
 The read at a sample time `t` (spec 6.2 order: read, filter, then noise):
 
 1. The truth at the lever arm from the step trajectory (`StepTrajectory.at_point`): the rates,
-   the inertial acceleration with no gravity, the NED velocity and the attitude.
+   the specific force (the inertial acceleration minus gravity), the NED velocity and the
+   attitude.
 2. The window (`filter_window` n, a moving average as the plan names register 85; the
    register was not read): the mean of the exact IMU
-   quantities (rates, accelerations, gravity in case axes) at the n internal instants
+   quantities (the rates and the specific force in case axes) at the n internal instants
    `t - k / 400`, k = 0..n-1. The values of earlier steps are kept. At the start of a flight the
    mean uses the values that exist. The quaternion and the velocity are the INS solution: no
    window. The default window is 1 (no window).
@@ -29,11 +30,15 @@ The read at a sample time `t` (spec 6.2 order: read, filter, then noise):
    NED velocity, with a stationary start. Limit (stated): the noise comes after the window, so
    with `filter_window` n > 1 the output white noise is the datasheet value, not divided by
    sqrt(n) as it is when the unit filters its noisy samples.
+4. The INS output: each frame change uses the attitude with its error (the output quaternion).
+   The velocity in case axes is `R(q)^T` times the NED velocity with its error; the linear
+   acceleration is the specific force plus gravity turned by `R(q)^T`, so a tilt error d puts
+   about g d in it; its NED value is `R(q)` times it.
 
 Each error stream is a `NoiseSource(seed, ...)`: `name` (gyro and accelerometer), `name +
 "/attitude"` and `name + "/velocity"`. The raw IMU (`raw_imu`) has the same errors as the INS
-rates and accelerations: `imu_accel_body_ms2` is the specific force (the linear acceleration
-minus gravity), `imu_gyro_rad` equals `omega_rad`.
+rates and accelerations: `imu_accel_body_ms2` is the specific force with its errors (no INS frame
+change), `imu_gyro_rad` equals `omega_rad`.
 """
 
 from __future__ import annotations
@@ -328,6 +333,16 @@ def quaternion_xyzw(matrix: NDArray[np.float64]) -> tuple[float, float, float, f
             sign * float(w) / norm)
 
 
+def _matrix_xyzw(q: tuple[float, float, float, float]) -> NDArray[np.float64]:
+    """The rotation matrix of a unit quaternion, scalar last."""
+    x, y, z, w = q
+    return np.array((
+        (1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - w * z), 2.0 * (x * z + w * y)),
+        (2.0 * (x * y + w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - w * x)),
+        (2.0 * (x * z - w * y), 2.0 * (y * z + w * x), 1.0 - 2.0 * (x * x + y * y)),
+    ))
+
+
 def _vec(array: NDArray[np.float64]) -> Vec3:
     x, y, z = array.tolist()
     return (x, y, z)
@@ -375,17 +390,15 @@ class Vn300State:
 
     def _truth(self, trajectory: StepTrajectory, t: float) -> tuple[
             NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-        """The exact IMU quantities at `t` (4, 3): the rates, the linear acceleration and gravity
-        in case axes, the linear acceleration in NED; the rotation case to NED; the NED
-        velocity."""
+        """The exact IMU quantities at `t` in case axes (2, 3): the rates and the specific force
+        (the inertial acceleration minus gravity); the rotation case to NED; the NED velocity."""
         point = trajectory.at_point(self._lever, t)
         body_to_ned = point.body_to_ned
-        acceleration = point.acceleration_body
         # Rows v^T C are the case components C^T v. Gravity in body axes is G times the third
         # row of the body to NED rotation.
-        in_case = np.array((trajectory.nu(t)[3:], acceleration, G_MS2 * body_to_ned[2]))
-        exact = np.vstack((in_case @ self._case_to_body, body_to_ned @ acceleration))
-        return exact, body_to_ned @ self._case_to_body, point.velocity_ned
+        in_body = np.array((trajectory.nu(t)[3:],
+                            point.acceleration_body - G_MS2 * body_to_ned[2]))
+        return in_body @ self._case_to_body, body_to_ned @ self._case_to_body, point.velocity_ned
 
     def _sample(self, t: float, case_to_ned: NDArray[np.float64],
                 velocity_ned: NDArray[np.float64]) -> Sample:
@@ -399,18 +412,24 @@ class Vn300State:
         attitude_error = self._attitude.advance(dt)
         velocity = velocity_ned + self._velocity.advance(dt)
         omega = mean[0] + gyro_error[0]
-        linear = mean[1] + accel_error[0]
+        specific = mean[1] + accel_error[0]
+        # The INS output: each frame change uses the attitude with its error (`estimate`, case to
+        # NED). Gravity is removed with it too, so a tilt error d leaks g d into the linear
+        # acceleration, as in an INS.
+        quaternion = _turned_xyzw(attitude_error, quaternion_xyzw(case_to_ned))
+        estimate = _matrix_xyzw(quaternion)
+        linear = specific + G_MS2 * estimate[2]
         raw = model.raw_imu
         value = Vn300Value(
-            quaternion_xyzw=_turned_xyzw(attitude_error, quaternion_xyzw(case_to_ned)),
+            quaternion_xyzw=quaternion,
             omega_rad=_vec(omega),
             vel_ned_ms=_vec(velocity),
-            vel_body_ms=_vec(case_to_ned.T @ velocity),
-            linear_accel_ned_ms2=_vec(mean[3] + case_to_ned @ accel_error[0]),
+            vel_body_ms=_vec(estimate.T @ velocity),
+            linear_accel_ned_ms2=_vec(estimate @ linear),
             linear_accel_body_ms2=_vec(linear),
             ins_status=INS_STATUS_ALIGNED,
             acceleration_valid=not first,
-            imu_accel_body_ms2=_vec(linear - mean[2]) if raw else None,
+            imu_accel_body_ms2=_vec(specific) if raw else None,
             imu_gyro_rad=_vec(omega) if raw else None,
         )
         return Sample(model.name, t, t + model.delay_s, value, Status.OK)
