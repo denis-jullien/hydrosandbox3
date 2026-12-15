@@ -38,7 +38,9 @@ markers = [
 ]
 
 [tool.basedpyright]
-exclude = ["references", "studio", "tests/typing", "**/.*", "**/__pycache__", "**/node_modules"]
+# gen_golden.py: a byte copy of the firmware script; it runs in the a212sim environment.
+exclude = ["references", "studio", "tests/typing", "**/.*", "**/__pycache__", "**/node_modules",
+           "tests/data/sensors/a121_golden/gen_golden.py"]
 typeCheckingMode = "standard"
 strict = ["examples", "tests/typing"]
 extraPaths = ["src", "tests"]
@@ -46,6 +48,8 @@ pythonVersion = "3.14"
 
 [tool.ruff]
 line-length = 100
+# A byte copy of the firmware script (tests/data/sensors/SOURCE.md); not our code.
+extend-exclude = ["tests/data/sensors/a121_golden/gen_golden.py"]
 
 [tool.ruff.lint]
 extend-select = ["E501"]
