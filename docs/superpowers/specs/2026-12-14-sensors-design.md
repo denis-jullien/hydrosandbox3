@@ -583,6 +583,94 @@ set (`tests/test_import_boundary.py`, `tests/test_readme.py`,
 `tests/definition/test_station_rule.py`, `tests/baseline`, not `reference_slow`, not `tables`)
 316 passed, 14 skipped (the `radar_c` tests: no `HS_RADAR_C_SRC`). The mark `radar_c` (14
 tests) is not in `test-all`. `test-reference` was not run (the engines do not change).
+
+The compiled kernels (2026-12-15, branch `sensors-cost` from 3515b56f; scripts and results
+`~/claude-scratch/2026-12-15/sensors-numba/`). Denis: bit equality with the old output does not
+matter; a new dependency is accepted if it is the right tool; the tests keep their tolerances.
+The numeric parts of the sensors are Numba kernels in one module, `sensors/kernels.py` (numba
+0.68.1 from conda-forge; nopython, no fast math, `error_model="numpy"`, the machine code kept
+on disk in `src/hydrosandbox/sensors/__pycache__`, the default of Numba, not in git and not in
+the key of the test store; the sensor modules import the module inside their functions, so
+`import hydrosandbox` does not import numba, which costs about 160 ms). The sensor modules keep
+the objects: `Sample`, the values, `DelayQueue`, `NoiseSource` (the draws stay NumPy: a Numba
+call that takes a `numpy.random.Generator` costs 5.5 us, a call with 6 arrays 0.3 us), the
+clocks, the failed frames and the recovery, the reasons. The calls per step: the VN-300 one
+(`vn300_step`, all its samples) and three draws; the A121 two per valid frame (`radar_frame`:
+the pose, the echoes, the window and the clean sweep; then Python draws the noise, only for a
+valid frame, as before; `radar_measure`: the noisy sweep, the tracker in float32 and the flags).
+`echoes_of`, `a121_distance_process`, `ImuErrors.draw`, `quaternion_xyzw` and
+`StepTrajectory.at_point` wrap the same kernels; the NumPy paths are deleted, also
+`Sea._matrix_height` and `Sea._matrix_height_and_slope` (step 2 of the cuts above: no reader is
+left; `Sea._wave_vectors` stays for the kernel). The kernels add their sums in their own fixed
+order (plain sums from index 0), not the order of BLAS. The constants (gravity, the limits of
+the echoes) come in as arguments, so the disk cache, which sees only `kernels.py`, cannot keep
+an old value.
+
+| Step (commit) | VN-300 calm | VN-300 sea | A121 calm | A121 sea | A121 and VN-300 calm | A121 and VN-300 sea |
+| --- | --- | --- | --- | --- | --- | --- |
+| before, measured again (3515b56f) | +164 | +161 | +329 | +748 | +453 | +871 |
+| 1. trajectory kernel, `StepTrajectory.packed` (68ac1318) | +128 | +129 | +294 | +704 | +403 | +816 |
+| 2. VN-300 step kernel (6434d917) | +54 | +51 | +299 | +720 | +330 | +750 |
+| 3. tracker kernel, float32 (a20bfbe2) | +52 | +51 | +221 | +640 | +252 | +669 |
+| 4. echo, frame and measure kernels (af5bf759) | +57 | +46 | +79 | +347 | +107 | +384 |
+
+The case and the harness are those of "The cuts built" (`time_gate.py`, 2 processes, 3 rounds,
+6 medians, us per step against the craft with the sensor parts and no suite). The step with no
+suite: 3059 to 3068 us calm, 3485 to 3499 us on the 225 sea. One A121 and a VN-300 now add
+107 us calm (4.3 % of 2.5 ms; 3.5 % of the 3.06 ms step): the target of section 7 (125 us) is
+met in calm water. On the 225 sea they add 384 us (15.4 % of 2.5 ms): missed.
+
+Where the time is after step 4 (profile with `perf_counter` wrappers, one A121 and a VN-300,
+us per step; a wrapper costs 0.2 us per call, 44 calls per step): calm, `radar_frame` 22 (the
+sweep: 120 x 12 `exp` per frame), `radar_measure` 6, `vn300_step` 3, the noise draws 16
+(6.8 NumPy calls), the objects (`Sample`, values, queue, clocks, `_at`, `_down`) about 25, the
+wiring (`trajectory_of` 5, `replace` of `Outputs` 8, `step_end` 7, `sample_lines` 1) about 21.
+On the 225 sea `radar_frame` takes 297 (156 us per frame): the libm `cos` and `sin` of the sea
+reads, 49 x 225 `cos` and 12 x 225 `sin` per frame (13 725 calls, about 7 to 11 ns each). The
+rest is object handling and the libm floor, so the port stops here. Below this floor: a
+vectorized trig (a new library, values move by about 1 ulp) or a cut that changes the model
+(fewer rays, iterations or sea components for the radar: the cut table above). Both are
+Denis's choice.
+
+What moved (the values move by the rounding only; the records of 3515b56f against the final
+tree):
+
+- A121 samples: 0 of 1900 differ in the gate case (`samples.py`, two A121 and a VN-300, 250
+  steps calm and 250 on the 225 sea), 0 of 4419 in the branch record (`gate/branches.py`: three
+  A121 settings on turning steps, calm, 225 sea and past 90 deg, with a hull echo, dropouts,
+  recovery and late reads). The tracker kernel is bit equal to the Python tracker on the 3400
+  golden frames and on 20 000 random frames at four frame periods (each result and the state
+  after each frame); `radar_c` (the firmware C code, 14 tests) passes.
+- Echoes: on the 4179 `echoes_of` calls of the branch record, 6732 of 38 909 ranges differ, by
+  up to 1.8e-15 m, amplitudes up to 1.1e-14; reasons and counts equal. The 12 pinned echoes of
+  `echoes_at_0eb4d58c.json`: ranges up to 1.3e-15 m (was 8.9e-16 m), amplitudes 8.5e-14; the
+  test keeps its 1e-14 m and 1e-12 bands.
+- VN-300 samples: all differ in the last bits. Gate case: 1000 of 1000, up to 2.8e-16 m/s^2
+  and 2.2e-16 m/s. Branch record (case axes not the body axes, windows 1, 3 and 4, 400 and
+  100 Hz, rates to 3 rad/s): `linear_accel_ned_ms2` up to 6.8e-13 m/s^2, the raw and body
+  accelerations 1.1e-13, `vel_body_ms` 2.8e-14 m/s, `omega_rad` 3.6e-15 rad/s, the quaternion
+  3.3e-16. The bias walk is now a running sum (it was a `cumsum` then the bias).
+- The test that held `at_point` to the bit against the NumPy form holds it to 1e-12 relative
+  and absolute (`test_point_motion_is_the_numpy_vector_form_to_the_rounding`, with the
+  position too). The spy of `test_time_dependence` (the private sea calls) is gone: the test
+  checks the ranges at two times. `test_the_matrix_path_is_the_height_and_slope_to_the_rounding`
+  is deleted with the matrix path.
+- The values no longer follow the BLAS build (the NumPy products did); they follow the libm
+  of the environment and the machine code that Numba makes for the CPU (no fast math, so no
+  change of the order of operations).
+
+Gates on the final tree (af5bf759): the digest gate of this section (480 steps): 0 steps differ (the spoil control differs as it must); the
+unchanged `flight_digest.py` of 19.46 against its result on 5ce35612: 0 of 480 differ, the trims equal. Tests:
+`tests/sensors`, `tests/sea`, `tests/definition/test_vn300_part.py`,
+`tests/test_import_boundary.py` 360 passed (two new boundary tests: only `sensors.kernels`
+imports numba and only the sensor modules import it, inside functions; `import hydrosandbox`
+does not import numba); `radar_c` 14 passed; `pixi run lint` and `pixi run typecheck` no
+finding. `test-all` was not run. `pixi.lock` and `src` are in the key of the test store, so the
+next default-tier run computes the stored references again. The compile time: the first run on a machine with an empty cache
+compiles the three step kernels (`radar_frame`, `radar_measure`, `vn300_step`) in about 3.6 s
+(the record of `gate/branches.py`: 4.8 s cold, 1.2 s with the cache); later runs load the
+machine code (1.3 MB) from the cache.
+
 ### 10.3 Calls of the builders
 
 Each call: what was chosen, its origin, and what it costs if it is wrong. "Ruling" means that
@@ -678,7 +766,8 @@ A121 echoes and sweep
 26. `Sea.height_and_slope` keeps the central difference of half base 10 mm (the old definition),
     not the analytic gradient (they differ by up to 2e-3 relative at small slopes on the 225
     sea). Cost: none (ranges bit equal to the old code, amplitudes to 9e-14; since the matrix
-    phase of 10.2, step 2, ranges to 9e-16 m).
+    phase of 10.2, step 2, ranges to 9e-16 m; since the compiled echo kernel of 10.2, to
+    1.3e-15 m).
 
 A121 tracker, values and faults
 
@@ -749,10 +838,12 @@ A121 tracker, values and faults
    add 830 us and 2229 us. The target was below 5 % of the 2.5 ms step (125 us) for a radar and
    a VN-300. After the three cuts of 10.2 that change no setting (2026-12-15, "The cuts built"):
    the VN-300 160 us, one A121 328 us calm and 739 us on the 225 sea, one A121 and a VN-300
-   452 us and 862 us (18.1 % and 34.5 %). The model was not cut: the choice between the other
-   cuts of the table in 10.2 (a compiled kernel for the echoes, fewer rays, 3 iterations, fewer
-   sea components or frames for the radar, the matrix products on Python floats, or a higher
-   target) is yours.
+   452 us and 862 us (18.1 % and 34.5 %). After the compiled kernels of 10.2 (numba, your
+   decision of 2026-12-15): the VN-300 57 us calm and 46 us on the sea, one A121 79 us and
+   347 us, one A121 and a VN-300 107 us calm (4.3 %, the target met) and 384 us on the 225 sea
+   (15.4 %, missed). The sea part is the libm `cos` and `sin` (13 725 per frame). Below it: a
+   vectorized trig library (values move by about 1 ulp) or a cut of the model (fewer rays,
+   3 iterations, fewer sea components or frames for the radar); your choice.
 2. The bias. The converged model (192 rays) gives 9.6 mm at 1 m (`h mss / 2` = 10 mm), 2 mm
    above the a212sim A121 bias of 7.6 mm. The default of 12 rays gives 7.7 to 11.5 mm over a roll
    of 0 to 10 deg, so the height reads change with the roll by about 4 mm (24 rays: 8.6 to 9.3
