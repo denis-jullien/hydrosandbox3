@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from hydrosandbox.sensors.trajectory import StepEnd, trajectory_of
+from hydrosandbox.sensors.trajectory import StepEnd, _cross, trajectory_of
 
 
 def _yaw_q(angle):
@@ -119,3 +119,10 @@ def test_steady_turn_acceleration_has_the_transport_term():
         assert np.allclose(point.acceleration_body, traj.rotation(t).T @ rate, atol=1e-6)
     assert np.allclose(traj.at_point([0.0, 0.0, 0.0], t).acceleration_body, [0.0, u * r, 0.0],
                        atol=1e-12)
+
+
+def test_cross_is_bit_equal_to_numpy_cross():
+    rng = np.random.default_rng(20261215)
+    for a, b in zip(rng.normal(size=(1000, 3)) * 10.0, rng.normal(size=(1000, 3)) * 10.0,
+                    strict=True):
+        assert np.array_equal(_cross(a, b), np.cross(a, b))
