@@ -342,22 +342,24 @@ from `gate450` to the same systems with seed 2 (900 components). The brief named
 components for the realtime gate; the caller of task 10 asked for the gate sea of the sea design:
 the realtime gate uses `gate450`, the core gates report both.
 
-| Gate | Result |
-| --- | --- |
-| Digest (design 7, brief step 1): 480 steps of `Plant` against `sim.advance`, calm, `jonswap225`, `gate450` | 0 of 480 differ in each; control (command + 1e-12): 480 of 480 differ |
-| The core (brief step 2): `Plant.step` minus `sim.advance`, medians of 3 rounds of 480 steps | +235 us calm (3467 against 3232 us), +231 us `jonswap225`, +234 us `gate450`: 4.7 % of the 5 ms period; cause: 14 reads through `State.__getitem__` per record |
-| A step during a sea fade (5.1) | free `Plant.step` 5120 us against 4301 us with `gate450` alone (+819 us, +19 %), above the 5 ms period; held: +632 us for the 450 more components, +222 us for a new table at each step (103 us of it to make the table) |
-| a. Real time, calm, 3 x 60 s, period 50 ms | 2, 8, 21 late steps of about 12,100; step 3.31 ms + publication 0.19 ms; in flight `Plant.step` 3.55 ms against 3.47 ms in the core; the stand-in left the fallback at step 40 in each run and went back to it 1 time in 1 run (44.0 s, out again after 0.195 s) |
-| a. Same at the MPC period of the firmware, 20 ms | 6, 12, 13 late steps; left the fallback at step 16, never went back |
-| a. The first step after the reset in the node | 161 to 170 ms in 6 of 9 runs, about 5 ms in 3; in the core 3.7 ms (the reset itself 78 ms): the cause in the node was not found |
-| b. Real time, `gate450`, fade at 20 s, 3 x 60 s | 1065 to 1171 late steps of about 12,180; during the fade the step is 4.37 to 4.39 ms against 3.89 ms before, and 725 to 745 of about 990 steps are late: real time is not kept during the fade |
-| c. Lockstep, three processes, 2 x (10 s, reset, 10 s) | truth (2000 steps) and samples (3798, 3798, 3999 per run) bit equal; 1.30 to 1.31 sim s per wall s |
-| d. The two environments (P10), the core loop with no ROS, 2 s | not bit equal from step 1: position 3.1e-7 m, velocity 2.2e-7 m/s, rate 2.1e-7 rad/s; sample counts, statuses and times equal; radar distance 1.3e-6 m |
-| e. Start of the three processes | warm 5.4 and 6.2 s; no kept trim 38.3 s; no Warp kernel 11.2 s; both 44.4 s. Cause: the key of a kept trim holds the code id and the Warp version, and three processes solve the same trim at the same time (+32 s; one alone +1.5 s); the Warp kernel cache is per version (+5 s) |
-| Open loop (all realtime runs) | the craft leaves its trim height after 7.1 s in calm water and at once in the gate sea, then dives with no fault: the numbers after that are of a craft under water |
+| Gate | Result | Verdict |
+| --- | --- | --- |
+| Digest (design 7, brief step 1): 480 steps of `Plant` against `sim.advance`, calm, `jonswap225`, `gate450` | 0 of 480 differ in each; control (command + 1e-12): 480 of 480 differ | pass |
+| The core (brief step 2): `Plant.step` minus `sim.advance`, medians of 3 rounds of 480 steps | default environment: +235 us calm (3467 against 3232 us), +231 us `jonswap225`, +234 us `gate450`; `ros`: +232, +254, +239 us; 4.7 to 5.1 % of the 5 ms period; cause: 14 reads through `State.__getitem__` per record | no target |
+| A step during a sea fade (5.1) | free `Plant.step` 5120 us against 4301 us with `gate450` alone (+819 us, +19 %; `ros` +835 us), above the 5 ms period; held: +632 us for the 450 more components, +222 us for a new table at each step (103 us of it to make the table) | no target; above the period |
+| a. Real time, calm, 3 x 60 s, period 50 ms | 2, 8, 21 late steps of about 12,100; step 3.31 ms + publication 0.19 ms; in flight `Plant.step` 3.55 ms against 3.50 ms in the core (`ros`), so the node adds about 0.48 ms per step to `sim.advance`; the stand-in left the fallback at step 40 in each run and went back to it 1 time in 1 run (44.0 s, out again after 0.195 s). The craft was in flight only for the first 7.1 s of the 60 s | no pass rule |
+| a. Same at the MPC period of the firmware, 20 ms | 6, 12, 13 late steps; left the fallback at step 16, never went back | no pass rule |
+| a. The first step after the reset in the node | 161 to 170 ms in 7 of 9 runs, not seen in 2; in the core 3.7 to 4.4 ms in both environments (the reset itself 78 ms): the cause in the node was not found | no pass rule |
+| b. Real time, `gate450`, fade at about 20 s, 3 x 60 s | 1065 to 1171 late steps of about 12,180; in the fade window the step is 4.37 to 4.39 ms against 3.89 ms before, and 725 to 745 of about 990 steps are late | FAILED: real time (goal 4) is not kept in the gate sea, and not during a fade |
+| c. Lockstep, three processes, 2 x (10 s, reset, 10 s) | truth (2000 steps) and samples (3798, 3798, 3999 per run) bit equal; 1.30 to 1.31 sim s per wall s | pass |
+| d. The two environments (P10), the core loop with no ROS, 2 s | not bit equal from step 1: position 3.1e-7 m, velocity 2.2e-7 m/s, rate 2.1e-7 rad/s; sample counts, statuses and times equal; radar distance 1.3e-6 m | no pass rule |
+| e. Start of the three processes | warm 5.4 and 6.2 s; no kept trim 38.3 s; no Warp kernel 11.2 s; both 44.4 s. Cause: the key of a kept trim holds the code id and the Warp version, and three processes solve the same trim at the same time (+32 s; one alone +1.5 s); the Warp kernel cache is per version (+5 s) | no pass rule; cause found, 59 s of the 103 s not found |
+| Open loop (all realtime runs) | the craft leaves its trim height after 7.1 s in calm water and at once in the gate sea, then dives with no fault: the numbers after that are of a craft under water | a limit (open point 1) |
 
-The whole tier ran one time on the final tree of this branch, after this text (the counts are in
-the report of task 10).
+The whole tier on the final tree (2026-12-15): `pixi run test-all` 4372 passed, 1 skipped, 24
+xfailed, 0 failed (13 min 6 s; 82 stored results computed again, `pixi.lock` changed);
+`pixi run -e ros test-ros` 43 passed; `pixi run lint` clean; `pixi run typecheck` 0 errors after
+a fix of two errors in `scripts/plant_gate.py`; `pixi run -e ros typecheck-ros` 0 errors.
 
 ### 11.3 Corrections of this text and of the plan
 
@@ -495,9 +497,9 @@ by the review.
   count; in lockstep the result is a wait with no visible cause.
 - Ctrl+C during `load_run` at the start of a node gives a traceback.
 - The gate of the plant accepts a command stamp in the future (`now_s < stamp_s`).
-- In the node the first step after a reset took 161 to 170 ms in 6 of 9 realtime runs (11.2;
-  not in the core alone): in real time the sim time then falls behind the wall time by that
-  amount (no step is skipped).
+- In the node the first step after a reset took 161 to 170 ms in 7 of 9 realtime runs (11.2;
+  not in the core alone, in either environment): in real time the sim time then falls behind the
+  wall time by that amount (no step is skipped).
 
 ### 11.6 Parked Minors of the reviews
 
@@ -557,12 +559,13 @@ None changes a flight value. The final review of the branch decides which to fix
    0.195 s). At 20 ms (the MPC period of the firmware): no fall back in 3
    runs. The firmware numbers do not fit together yet; your decision (and the firmware proposal
    of section 9: the stale limit as a count of periods).
-4. The core adds about 235 us per step to `sim.advance` (4.7 % of the 5 ms period; 11.2). The
+4. The core adds about 235 us per step to `sim.advance` (232 to 254 us; 4.7 to 5.1 % of the
+   5 ms period; 11.2). The
    cause is 14 reads through `State.__getitem__`, each of which builds the whole value table of
    the state. A small fix (one read of the table per record) can go in the final review, with
    your OK.
-5. In the node the first step after a reset took 161 to 170 ms in 6 of 9 realtime runs; in the
-   core alone it is 3.7 ms (and `Plant.reset` 78 ms). In real time the sim time falls behind the
+5. In the node the first step after a reset took 161 to 170 ms in 7 of 9 realtime runs; in the
+   core alone it is 3.7 to 4.4 ms in both environments (and `Plant.reset` 78 ms). In real time the sim time falls behind the
    wall time by that amount at each reset. The cause was not found; a search is your choice.
 6. The environment `ros` is not bit equal to the default environment (ruling P10; 11.2, gate d:
    up to 3.1e-7 m in 2 s). To keep it: a stated limit. To remove it: pin Warp 1.19.0 (and

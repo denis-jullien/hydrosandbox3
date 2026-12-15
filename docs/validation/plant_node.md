@@ -27,11 +27,23 @@ Commands (from the worktree, `HS_STORE` set):
 systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
     pixi run python scripts/plant_gate.py digest|time|fade|reset|flight --out <file>
 systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
-    pixi run -e ros python scripts/plant_gate.py flight|load --out <file>
+    pixi run -e ros python scripts/plant_gate.py time|fade|reset|flight|load --out <file>
 pixi run python scripts/plant_gate.py compare <default flight> <ros flight>
 systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
     pixi run -e ros python ros/scripts/loop_gate.py realtime|lockstep|start --folder <gate folder> ...
 ```
+
+## Verdicts
+
+| Gate | Verdict |
+| --- | --- |
+| Digest (section 1) | pass: 0 of 480 differ in each sea |
+| Lockstep, gate c (section 5) | pass: truth and samples bit equal in 2 gate runs |
+| Real time in calm water, gate a (section 4) | no pass rule; the craft is in flight only for the first 7.1 s of the 60 s |
+| Real time in the gate sea and during a fade, gate b (section 4) | FAILED: 1065 to 1171 late steps in 60 s; 725 to 745 of about 990 steps late in the fade window |
+| The two environments, gate d (section 6) | no pass rule; not bit equal (3.1e-7 m in 2 s) |
+| The start, gate e (section 7) | no pass rule; part of the cause found |
+| The core time and the fade cost (sections 2, 3) | no target; the free step during a fade is above 5 ms |
 
 ## 1. The digest: the core changes no bit (brief step 1, design 7)
 
@@ -53,6 +65,11 @@ The closed loop through the three nodes equals the core alone bit for bit (1 s, 
 
 ## 2. The time of the core (brief step 2)
 
+Environment: the table below is the default environment (Warp 1.19.0). The same gate in the
+environment `ros` (Warp 1.20.1, the environment of the nodes): `Plant.step` 3495.4 against
+`sim.advance` 3263.5 us calm (+232 us), 3936.0 against 3682.5 us `jonswap225` (+254 us), 4328.0
+against 4089.3 us `gate450` (+239 us).
+
 The wall time of one `Plant.step()` and of one `sim.advance` alone: the same free flight from the
 trim (the plant cannot hold the body), 50 warm steps, then 480 timed steps; the median of each
 round; 3 rounds in one process, the cases in turn (the method of the sensors time gate). The
@@ -71,6 +88,10 @@ again (`State._values`: roll and pitch from the quaternion, the speed, the signa
 reads the table one time per record is small; not made (a measured task).
 
 ## 3. The cost of a step during a sea fade (design 5.1)
+
+Environment: the table below is the default environment. In `ros`: held `gate450` 4088.1 us, one
+joined table 4724.6 (+636), the fade 4948.9 (+861), `Fade.at` 104.3; free `Plant.step` 4331.5
+against 5166.4 us during the fade (+835 us).
 
 During a fade the sea of a step is one `Sea.from_table` of the two scaled tables (`Fade.at`), a
 new table of 900 components at each step. Held: the six body velocities held (`sim.state(trim,
@@ -139,17 +160,20 @@ to `other450`; the craft is under water by then):
 
 What the tables say:
 
-- The overhead of the node. In flight (run 3, no slow first step) `Plant.step` in the node is
-  3.54 to 3.55 ms against 3.47 ms in the core alone (section 2: +0.08 ms with the other two
-  processes on the machine), and the publication adds 0.19 ms per step (0.19 to 0.20 ms in each
-  case). Against `sim.advance` alone (3.23 ms) the node adds about 0.51 ms per step in flight. The
-  time of the other callbacks of the node (the commands, two per step) is not in these numbers.
+- The overhead of the node, against the core in the same environment `ros` (section 2). In
+  flight (run 3, no slow first step) `Plant.step` in the node is 3.54 to 3.55 ms against 3.50 ms
+  in the core alone (+0.05 ms, with the other two processes on the machine), and the publication
+  adds 0.19 ms per step (0.19 to 0.20 ms in each case). Against `sim.advance` alone (3.26 ms in
+  `ros`) the node adds about 0.48 ms per step in flight. The time of the other callbacks of the
+  node (the commands, two per step) is not in these numbers.
 - Calm water, real time: 2 to 21 late steps of about 12,100 at 50 ms, 6 to 13 at 20 ms. The sim
   time falls behind the wall time by 0 to 0.16 s in 60 s.
-- The first step after the reset took 161 to 170 ms in 6 of the 9 runs (runs 1 and 2 of each
-  case), and about 5 ms in the other 3. In the core alone (`plant_gate.py reset`, 5 resets) the
-  first step after a reset is 3.7 ms and `Plant.reset` itself 77 to 78 ms. The cause in the node
-  was not found.
+- The first step after the reset took 161 to 170 ms in 7 of the 9 runs (runs 1 and 2 of the calm
+  cases, the three runs of the sea case). It was not seen in run 3 of the two calm cases; there
+  the wall time is equal to the sim time (60.52 s), which agrees with a fast first step. In the
+  core alone (`plant_gate.py reset`, 5 resets) the first step after a reset is 3.7 to 4.4 ms and
+  `Plant.reset` itself 77 to 79 ms, in the default environment and in `ros` alike. So it comes
+  from the node or the loop, not from the environment; the cause was not found.
 - The stand-in at the period 50 ms (equal to the stale limit, the warning of design 9.4): it left
   the fallback at step 40 (the 5th setpoint) in each run, and in 1 of the 3 calm runs it went to
   the fallback again (at 43.96 s; out again 39 steps later, after 5 fresh setpoints). At 20 ms it
@@ -159,10 +183,15 @@ What the tables say:
   once (0.3 s: the waves move the craft by more than 0.05 m). After that the step is of a craft
   under water: 3.27 ms against 3.55 to 3.65 ms in flight.
 - The gate sea: 1065 to 1171 late steps of about 12,180 in 60 s; the sim time falls behind by
-  0.25 to 0.35 s. During the fade the step is 4.37 to 4.39 ms against 3.89 to 3.90 ms before
-  (+0.48 to +0.50 ms; the core gives +0.82 ms with the craft near the surface, section 3), and
-  725 to 745 of about 990 steps are late: the step, the publication and the callbacks of the node
-  do not fit in 5 ms. Real time is not kept during a fade between two seas of 450 components.
+  0.25 to 0.35 s. During the fade window the step is 4.37 to 4.39 ms against 3.89 to 3.90 ms
+  before (+0.48 to +0.50 ms), and 725 to 745 of about 990 steps are late: the step, the
+  publication and the callbacks of the node do not fit in 5 ms. Real time is not kept during a
+  fade between two seas of 450 components. The windows are approximate: the gate sees the sim
+  time through the 1 Hz `/diagnostics`, so the fade starts between 20 s and about 21 s. The
+  "during" window can hold up to 1 s with no fade (its mean is a lower bound), and the "after"
+  window up to 1 s of the fade (that agrees with its 234 to 251 late steps). The answer for design
+  5.1 is the core number of section 3 (+0.82 ms, +0.83 ms in `ros`); here the craft is under
+  water.
 
 ## 5. Lockstep: two runs are bit equal (gate c, design 7)
 
