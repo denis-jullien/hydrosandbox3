@@ -111,6 +111,11 @@ RECOVERY_AFTER_INVALID: Final = 5
 counts failed frames of the sensor (errors of the radar software); the model counts the frames
 with no value."""
 
+_KEEP_TOLERANCE = 1e-9
+"""The tolerance on the ratio of `frame_measure_s` to the step length in the count of the kept
+trajectories: a ratio that is a whole number to a float error keeps no extra trajectory. No
+source: a setting."""
+
 _TIME_TOLERANCE_S = 1e-12
 """The tolerance of a read time on the edge of a kept trajectory. No source: a setting (the
 tolerance of `StepTrajectory`)."""
@@ -273,7 +278,7 @@ class A121State:
         """Make the frames whose stamps are in the step, and give the samples that become
         available in the step."""
         kept = math.ceil(self._model.frame_measure_s
-                         / (trajectory.t_end_s - trajectory.t_start_s) - 1e-9) + 1
+                         / (trajectory.t_end_s - trajectory.t_start_s) - _KEEP_TOLERANCE) + 1
         self._kept = (*self._kept, trajectory)[-kept:]
         for t_stamp in clock_times(self._clock, trajectory):
             self._queue.push(self._frame(t_stamp, sea))
