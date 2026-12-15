@@ -36,7 +36,8 @@ The read at a sample time `t` (spec 6.2 order: read, filter, then noise):
    about g d in it; its NED value is `R(q)` times it.
 
 Each error stream is a `NoiseSource(seed, ...)`: `name` (gyro and accelerometer), `name +
-"/attitude"` and `name + "/velocity"`. The raw IMU (`raw_imu`) has the same errors as the INS
+".attitude"` and `name + ".velocity"`. A sensor name cannot hold ".", so no other sensor has the
+stream of these two. The raw IMU (`raw_imu`) has the same errors as the INS
 rates and accelerations: `imu_accel_body_ms2` is the specific force with its errors (no INS frame
 change), `imu_gyro_rad` equals `omega_rad`.
 """
@@ -365,10 +366,10 @@ class Vn300State:
         self._imu = imu_errors(model, seed)
         tilt = math.radians(model.pitch_roll_accuracy_deg)
         self._attitude = _GaussMarkov(
-            NoiseSource(seed, model.name + "/attitude"),
+            NoiseSource(seed, model.name + ".attitude"),
             np.array([tilt, tilt, math.radians(model.heading_accuracy_deg)]), model.attitude_tau_s)
         self._velocity = _GaussMarkov(
-            NoiseSource(seed, model.name + "/velocity"),
+            NoiseSource(seed, model.name + ".velocity"),
             np.full(3, model.velocity_accuracy_ms), model.velocity_tau_s)
 
     def step(self, trajectory: StepTrajectory, sea: Sea | None) -> tuple[Sample, ...]:

@@ -14,7 +14,7 @@ import pytest
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
-from hydrosandbox.sensors.element import Sample, Status
+from hydrosandbox.sensors.element import NoiseSource, Sample, Status
 from hydrosandbox.sensors.trajectory import StepEnd, trajectory_of
 from hydrosandbox.sensors.vn300 import Vn300Model, Vn300Value, imu_errors, quaternion_xyzw
 
@@ -293,6 +293,22 @@ def test_seed_repeats_and_copy_is_independent():
     ahead = [state.step(trajectory, None) for trajectory in steps[1:]]
     assert [twin.step(trajectory, None) for trajectory in steps[1:]] == ahead
     assert _flat([first[:2], *ahead]) == first
+
+
+def test_error_streams_cannot_collide_with_another_sensor():
+    # The attitude error of the sensor "imu" uses the stream "imu.attitude". A sensor name cannot
+    # hold ".", so no other sensor has that stream. The pair that collided with the old
+    # separator "/": the sensor "imu/attitude" (a valid name) and the attitude stream of "imu".
+    attitude_only = {**QUIET, "pitch_roll_accuracy_deg": 1.0, "heading_accuracy_deg": 1.0}
+    model = Vn300Model("imu", "imu", attitude_tau_s=1e6, **attitude_only)
+    (first, _), = _run(model, [_rest(DT_S)], seed=9)
+    drawn = np.degrees(_rotvec(_matrix_xyzw(first.value.quaternion_xyzw)))
+    assert np.allclose(drawn, NoiseSource(9, "imu.attitude").white(1.0, 3), rtol=1e-3)
+    # The first draws of the stream of the sensor "imu/attitude" (its gyro and accelerometer
+    # stream) are not the attitude error of "imu".
+    assert not np.allclose(drawn, NoiseSource(9, "imu/attitude").white(1.0, 3), rtol=0.1)
+    with pytest.raises(InvalidDefinition, match="name"):
+        Vn300Model("imu.attitude", "imu")
 
 
 def test_field_set_equals_ros_contract():
