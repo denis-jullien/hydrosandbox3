@@ -148,9 +148,10 @@ def test_no_setpoint_for_more_than_50_ms_gives_the_trim_command(made, start):
     _recovered(stand, start, changed)  # the last fresh setpoint at 0.2 s
     exact = stand.command(_record(start, 50))  # 0.25 s: exactly 50 ms
     assert not stand.in_fallback and exact.values != _trim_values(run)
+    assert (exact.answers_step, exact.stamp_s) == (40, 40 * DT_S)  # the state of the setpoint
     late = stand.command(_record(start, 51))  # 0.255 s: 55 ms
     assert stand.in_fallback and late.values == _trim_values(run)
-    assert (late.answers_step, late.stamp_s) == (40, 40 * DT_S)
+    assert (late.answers_step, late.stamp_s) == (40, 51 * DT_S)  # P8: the time of the record
     # The count starts again: a setpoint 55 ms after the last fresh one is the first of five.
     stand = StandIn(run)
     _recovered(stand, start, changed)
@@ -180,8 +181,8 @@ def test_a_setpoint_with_an_unknown_or_old_state_seq_is_not_fresh(made, start):
     assert not stand.in_fallback
 
 
-@pytest.mark.parametrize("bad", ["nan", "inf", "n_u", "short"])
-def test_a_setpoint_with_nan_or_a_wrong_n_u_is_not_fresh(made, start, bad):
+@pytest.mark.parametrize("bad", [math.nan, math.inf])
+def test_a_setpoint_with_a_value_that_is_not_finite_is_not_fresh(made, start, bad):
     run = _run(made)
     stand = StandIn(run)
     u = _u(run)
@@ -190,29 +191,71 @@ def test_a_setpoint_with_nan_or_a_wrong_n_u_is_not_fresh(made, start, bad):
     record = _record(start, 40)
     out = stand.state_due(record)
     assert out is not None
-    given, n_u = {
-        "nan": ((math.nan, *u[1:]), len(u)),
-        "inf": ((*u[:-1], math.inf), len(u)),
-        "n_u": ((*u, 0.0), len(u) + 1),
-        "short": (u[:-1], len(u)),
-    }[bad]
-    stand.setpoint(state_seq=out.seq, u=given, n_u=n_u, status=0, now_s=record.time_s)
+    stand.setpoint(state_seq=out.seq, u=(*u[:-1], bad), n_u=len(u), status=0,
+                   now_s=record.time_s)
     assert stand.in_fallback
     stand.setpoint(state_seq=out.seq, u=u, n_u=len(u), status=0, now_s=record.time_s)
     assert not stand.in_fallback
 
 
-def test_a_setpoint_with_a_status_that_is_not_0_is_used_and_counted(made, start):
+def _out_of_fallback_after(run: Run, start: StepRecord, *, u: Sequence[float],
+                           n_u: int, status: int) -> None:
+    """Four fresh setpoints, then a setpoint with `u`, `n_u` and `status` for the state of step
+    40: it is the fifth of the row (ruling P7) but its values are not used. A good setpoint for
+    the state of step 50 then ends the fallback at once."""
+    stand = StandIn(run)
+    good = _u(run)
+    for k in range(RECOVER_COUNT - 1):
+        _answer(stand, _record(start, 10 * k), good)
+    out = stand.state_due(_record(start, 40))
+    assert out is not None
+    stand.setpoint(state_seq=out.seq, u=u, n_u=n_u, status=status, now_s=40 * DT_S)
+    assert stand.in_fallback
+    command = stand.command(_record(start, 40))
+    assert command.values == _trim_values(run)
+    assert command.answers_step == 40
+    out = stand.state_due(_record(start, 50))
+    assert out is not None
+    stand.setpoint(state_seq=out.seq, u=good, n_u=len(good), status=0, now_s=50 * DT_S)
+    assert not stand.in_fallback
+
+
+@pytest.mark.parametrize("bad", ["n_u", "short"])
+def test_a_setpoint_with_a_wrong_n_u_counts_but_gives_the_trim_command(made, start, bad):
+    run = _run(made)
+    u = _u(run)
+    if bad == "n_u":
+        _out_of_fallback_after(run, start, u=(*u, 0.0), n_u=len(u) + 1, status=0)
+    else:
+        _out_of_fallback_after(run, start, u=u[:-1], n_u=len(u), status=0)
+
+
+def test_a_setpoint_with_status_not_0_gives_the_trim_command_for_that_tick(made, start):
     run = _run(made)
     stand = StandIn(run)
     changed = tuple(1.5 * v for v in _u(run))
-    for k in range(RECOVER_COUNT):
-        out = stand.state_due(_record(start, 10 * k))
-        assert out is not None
-        stand.setpoint(state_seq=out.seq, u=changed, n_u=len(changed), status=3,
-                       now_s=10 * k * DT_S)
+    used = _recovered(stand, start, changed)
+    assert used.values != _trim_values(run)
+    out = stand.state_due(_record(start, 50))
+    assert out is not None
+    stand.setpoint(state_seq=out.seq, u=changed, n_u=len(changed), status=3, now_s=50 * DT_S)
+    assert stand.in_fallback
+    tick = stand.command(_record(start, 50))
+    assert tick.values == _trim_values(run)
+    assert (tick.answers_step, tick.stamp_s) == (50, 50 * DT_S)
+    # It resets the stale timer: 50 ms after it the stand-in does not recover.
+    out = stand.state_due(_record(start, 60))
+    assert out is not None
+    assert stand.command(_record(start, 60)).values == _trim_values(run)
+    stand.setpoint(state_seq=out.seq, u=changed, n_u=len(changed), status=0, now_s=60 * DT_S)
     assert not stand.in_fallback
-    assert stand.command(_record(start, 40)).values != _trim_values(run)
+    assert stand.command(_record(start, 60)).values == used.values
+
+
+def test_a_setpoint_with_status_not_0_counts_for_the_recover_count(made, start):
+    run = _run(made)
+    u = _u(run)
+    _out_of_fallback_after(run, start, u=u, n_u=len(u), status=3)
 
 
 def test_u_goes_to_the_named_controls_with_its_scales(made, start):
@@ -268,7 +311,7 @@ def test_in_fallback_the_command_does_not_answer_a_state_that_no_setpoint_answer
     out = stand.state_due(_record(start, 10))  # sent, no setpoint yet
     assert out is not None
     waiting = stand.command(_record(start, 10))
-    assert (waiting.answers_step, waiting.stamp_s, waiting.sequence) == (0, 0.0, 2)
+    assert (waiting.answers_step, waiting.stamp_s, waiting.sequence) == (0, 10 * DT_S, 2)
     assert stand.in_fallback and waiting.values == _trim_values(run)
     # A setpoint that is not fresh still answers its state; the values stay the trim command.
     stand.setpoint(state_seq=out.seq, u=(math.nan, *u[1:]), n_u=len(u), status=0, now_s=0.05)
@@ -313,3 +356,32 @@ def test_core_and_stand_in_in_lockstep_with_a_trim_controller_fly_2_s(made):
     assert plant.record.step == steps
     assert plant.record.time_s == pytest.approx(2.0, abs=1e-12)
     assert fallback == [True] * (RECOVER_COUNT - 1) + [False] * (steps // 10 - RECOVER_COUNT + 1)
+
+
+def test_a_stopped_controller_gives_fallback_commands_that_the_plant_accepts(made):
+    run = _run(made)
+    plant = Plant(run)
+    stand = StandIn(run)
+    u = _u(run)
+    stop_step = 100  # the controller answers the instants before 0.5 s, then stops
+    steps = stop_step + round(0.4 / plant.dt_s)  # 0.4 s after the stop: more than the timeout
+    fallback: list[bool] = []
+    commands: list[CommandMessage] = []
+    for i in range(steps):
+        record = plant.record
+        out = stand.state_due(record)
+        if out is not None and record.step < stop_step:
+            stand.setpoint(state_seq=out.seq, u=u, n_u=len(u), status=0, now_s=record.time_s)
+        commands.append(stand.command(record))
+        assert plant.offer(commands[-1]) is None
+        fallback.append(stand.in_fallback)
+        after = plant.step()
+        assert after.step == i + 1
+        assert after.command_active and after.notes == (), after.notes
+    assert fallback[40] is False  # out of fallback at the fifth setpoint (step 40)
+    # The last setpoint is at step 90 (0.45 s); more than 50 ms after it is the step 101.
+    assert fallback[100] is False and all(fallback[101:])
+    last = commands[-1]
+    assert last.values == _trim_values(run)
+    assert last.stamp_s == (steps - 1) * plant.dt_s  # P8: the time of the record
+    assert last.answers_step == 90

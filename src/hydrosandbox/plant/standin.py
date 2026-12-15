@@ -15,34 +15,44 @@ The rules:
   of the states starts at 0 in each epoch and goes up by one for each state (the ROS `MpcState`
   has no sequence; design 5.3). A record of a step that has a state already gives None (a
   plant that waits gives the record of one step again).
-- Fresh setpoint: its `state_seq` is the sequence of a state sent in this epoch and larger than
-  that of the last fresh setpoint, `n_u` is the count of `run.controls`, `u` has `n_u` values
-  or more and the first `n_u` values are finite. A setpoint with `status` not 0 is used and
-  counted: no source. (The firmware counts it, because its monitor sees only the sequence, but
-  sends its fallback for that tick: `fw/m7-rt/src/main.c` uses the MPC only when `status == 0`
-  and `n_u == N_U`.)
+- Fresh setpoint (an advance of the firmware monitor): its `state_seq` is the sequence of a
+  state sent in this epoch and larger than that of the last fresh setpoint, and the values
+  `u[:n_u]` are finite. A fresh setpoint resets the stale timer and counts in the row of
+  `RECOVER_COUNT`. It is used only when, also, `status == 0`, `n_u` is the count of
+  `run.controls` and `u` has `n_u` values or more. A fresh setpoint that is not used gives the
+  fallback command until the next fresh setpoint. This mirrors the firmware (repository
+  `fcs-poc-software` at 86d15a9): the monitor `fw/common/src/setpoint_monitor.c` lines 15-38
+  sees only the sequence, so a setpoint with `status` not 0 or another `n_u` resets its timer
+  and counts in its row; `fw/m7-rt/src/main.c` lines 99-113 use the setpoint only when
+  `fresh && sp.status == 0 && sp.n_u == N_U`, else `fallback_compute`. The firmware does not
+  check that the values are finite; the stand-in does not count a setpoint with a value that
+  is not finite (the rule of the plan, no source in the firmware).
 - Stale: when the time from the last fresh setpoint is more than `STALE_S`. The stand-in checks
   it at each `command` (time of the record) and at each setpoint before it counts it (`now_s`).
   The times are compared in whole nanoseconds, so a gap of exactly 50 ms between two states
   of a 50 ms period is not stale.
-- Fallback: at the start and when stale. It ends at the `RECOVER_COUNT`-th fresh setpoint in a
-  row: each one not more than `STALE_S` after the one before it (the rule of the firmware
-  monitor, `fw/common/include/fcs/setpoint_monitor.h`). A setpoint that is not fresh does not
-  break the row. The fallback command is the command of the trim (`sim.command(trim)`; design
-  9.3), because the firmware fallback gives zeros today.
+- Recovery: at the start and when stale, the stand-in recovers. The recovery ends at the
+  `RECOVER_COUNT`-th fresh setpoint in a row: each one not more than `STALE_S` after the one
+  before it (`setpoint_monitor.c` lines 23-38). A setpoint that is not fresh does not break
+  the row.
+- Fallback (`in_fallback`, the mode of the firmware): while the stand-in recovers, or when the
+  last fresh setpoint is not used. The fallback command is the command of the trim
+  (`sim.command(trim)`; design 9.3), because the firmware fallback gives zeros today.
 - Command: out of fallback, the command of the trim with the value `scale * u[i]` for each
-  entry of `run.controls`, from the last fresh setpoint; in fallback, the command of the trim.
-  `answers_step` is the step of the newest state that a setpoint answered in this epoch, fresh
-  or not (a `state_seq` that names no state of this epoch does not count); -1 before the first
-  one. `stamp_s` is the time of that state (before the first one: the time of the record). So
-  in lockstep the plant goes on only after the controller answered the instant (ruling P1).
-  `epoch` is the epoch of the record; `sequence` starts at 0 in each epoch and goes up by one
-  for each call.
+  entry of `run.controls`, from the last fresh setpoint; `stamp_s` is the time of the state
+  that this setpoint answers. In fallback, the command of the trim; `stamp_s` is the time of
+  the record (a new decision of the stand-in, ruling P8). `answers_step` is the step of the
+  newest state that a setpoint answered in this epoch, fresh or not (a `state_seq` that names
+  no state of this epoch does not count); -1 before the first one (ruling P1). So in lockstep
+  the plant goes on only after the controller answered the instant. `epoch` is the epoch of
+  the record; `sequence` starts at 0 in each epoch and goes up by one for each call.
 - A record of a new epoch clears the stand-in: no state sent, no setpoint, fallback.
 
 Limits: the ROS `MpcSetpoint` has no epoch, so a late setpoint of the old epoch whose
 `state_seq` names a state of the new epoch is taken as an answer to that state. The states that
 a fresh setpoint can still answer stay in memory until a fresh setpoint answers a newer state.
+The first value that the firmware monitor reads is not an advance (it can be left from before a
+reset); the stand-in knows each state that it sent, so its first fresh setpoint counts.
 """
 
 from __future__ import annotations
@@ -114,12 +124,13 @@ class StandIn:
         self._sent: dict[int, _Sent] = {}
         self._next_seq = 0
         self._last_step = -1
-        self._used: _Sent | None = None
+        self._fresh: _Sent | None = None  # the state of the last fresh setpoint
+        self._used = False  # the last fresh setpoint is used
         self._values = self._trim_values
         self._answered: _Sent | None = None
         self._last_fresh_ns: int | None = None
         self._row = 0
-        self._fallback = True
+        self._recovers = True
         self._sequence = 0
 
     @property
@@ -129,8 +140,9 @@ class StandIn:
 
     @property
     def in_fallback(self) -> bool:
-        """True when `command` gives the command of the trim (module docstring)."""
-        return self._fallback
+        """True when `command` gives the command of the trim: the stand-in recovers, or the last
+        fresh setpoint is not used (module docstring)."""
+        return self._recovers or not self._used
 
     def state_due(self, record: StepRecord) -> StateOut | None:
         """The state of `record` at a controller instant that has no state yet, else None."""
@@ -151,9 +163,7 @@ class StandIn:
 
     def setpoint(self, *, state_seq: int, u: Sequence[float], n_u: int, status: int,
                  now_s: float) -> None:
-        """One `MpcSetpoint` that arrived at the time `now_s` (module docstring). `status` is not
-        read: a setpoint with `status` not 0 is used (no source)."""
-        del status
+        """One `MpcSetpoint` that arrived at the time `now_s` (module docstring)."""
         sent = self._sent.get(state_seq)
         if sent is None:
             return
@@ -161,35 +171,40 @@ class StandIn:
             self._answered = sent
         now_ns = _ns(now_s)
         self._age(now_ns)
-        controls = self._run.controls
-        fresh = ((self._used is None or sent.seq > self._used.seq)
-                 and n_u == len(controls) and len(u) >= n_u
-                 and all(math.isfinite(value) for value in u[:n_u]))
-        if not fresh:
+        if self._fresh is not None and sent.seq <= self._fresh.seq:
             return
-        command = self._trim
-        for entry, value in zip(controls, u[:n_u], strict=True):
-            command = command.with_(Control(entry.control), entry.scale * float(value))
-        self._values = tuple(command.values.values())
-        self._used = sent
+        if not all(math.isfinite(value) for value in u[:n_u]):
+            return
+        controls = self._run.controls
+        self._used = status == 0 and n_u == len(controls) and len(u) >= n_u
+        if self._used:
+            command = self._trim
+            for entry, value in zip(controls, u[:n_u], strict=True):
+                command = command.with_(Control(entry.control), entry.scale * float(value))
+            self._values = tuple(command.values.values())
+        self._fresh = sent
         self._sent = {seq: kept for seq, kept in self._sent.items() if seq > sent.seq}
         self._last_fresh_ns = now_ns
         self._row += 1
         if self._row >= RECOVER_COUNT:
-            self._fallback = False
+            self._recovers = False
 
     def command(self, record: StepRecord) -> CommandMessage:
         """The command for the plant at the time of `record` (module docstring)."""
         self._follow(record.epoch)
         self._age(_ns(record.time_s))
-        answered = self._answered
+        answered, fresh = self._answered, self._fresh
+        if fresh is None or self.in_fallback:
+            stamp_s, values = record.time_s, self._trim_values
+        else:
+            stamp_s, values = fresh.time_s, self._values
         message = CommandMessage(
-            stamp_s=record.time_s if answered is None else answered.time_s,
+            stamp_s=stamp_s,
             epoch=record.epoch,
             sequence=self._sequence,
             answers_step=-1 if answered is None else answered.step,
             names=self._names,
-            values=self._trim_values if self._fallback else self._values,
+            values=values,
         )
         self._sequence += 1
         return message
@@ -200,7 +215,7 @@ class StandIn:
             self._clear(epoch)
 
     def _age(self, now_ns: int) -> None:
-        """Go to fallback, with no fresh setpoint in the row, when stale at `now_ns`."""
+        """Start the recovery, with no fresh setpoint in the row, when stale at `now_ns`."""
         if self._last_fresh_ns is not None and now_ns - self._last_fresh_ns > self._stale_ns:
-            self._fallback = True
+            self._recovers = True
             self._row = 0
