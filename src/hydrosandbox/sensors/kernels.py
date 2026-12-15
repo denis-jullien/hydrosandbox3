@@ -18,7 +18,8 @@ The rules of all kernels:
 - nopython, no fast math: the operations are in the order of the source, and LLVM gets no flag
   that lets it join a multiply and an add or change the order of a sum. The only fused
   multiply-adds are the explicit `_fma` calls of the sea sine and cosine (`_cos_sin_row`). The
-  sums are plain sums from index 0, in the order written here. They are not the order of BLAS,
+  sums are plain sums from index 0, in the order written here, except the sums over the sea
+  components (`_sea_read`: four part sums, then their sum). They are not the order of BLAS,
   so a value differs from the NumPy form by the rounding (sensors design 10.2). The same source
   gives the same bits on each x86-64 machine with the same libm (`cos`, `sin` of the turns,
   `exp`, `sqrt`, `acos`); the sea sine and cosine do not use libm (below 2^23 rad). The NumPy
@@ -526,20 +527,41 @@ def _cos_sin_row(psi, c, s, with_sin):
 def _sea_read(north, east, waves, timed, amplitude, slope_weight, psi, c, s, with_slope):
     """The sea height at (north, east) and, when `with_slope`, the two slope sums: `psi = (north
     kn + east ke) + timed` (`timed = phase - omega t`), `eta = sum a cos(psi)`, `sn = sum
-    sin(psi) w_n`, `se = sum sin(psi) w_e`, plain sums from component 0. `psi`, `c`, `s` (N,) are
-    work rows."""
+    sin(psi) w_n`, `se = sum sin(psi) w_e`. Each sum in a fixed order: four part sums (part p
+    takes the components j = p mod 4 below the largest multiple of 4, part 0 then the rest), then
+    (p0 + p1) + (p2 + p3); four chains of additions in place of one, so that the sum does not
+    wait for each addition. `psi`, `c`, `s` (N,) are work rows."""
     n = timed.shape[0]
     for j in range(n):
         psi[j] = (north * waves[0, j] + east * waves[1, j]) + timed[j]
     _cos_sin_row(psi, c, s, with_slope)
-    eta = 0.0
-    for j in range(n):
-        eta += amplitude[j] * c[j]
+    e0, e1, e2, e3 = 0.0, 0.0, 0.0, 0.0
+    q = n - n % 4
+    for j in range(0, q, 4):
+        e0 += amplitude[j] * c[j]
+        e1 += amplitude[j + 1] * c[j + 1]
+        e2 += amplitude[j + 2] * c[j + 2]
+        e3 += amplitude[j + 3] * c[j + 3]
+    for j in range(q, n):
+        e0 += amplitude[j] * c[j]
+    eta = (e0 + e1) + (e2 + e3)
     sn, se = 0.0, 0.0
     if with_slope:
-        for j in range(n):
-            sn += s[j] * slope_weight[j, 0]
-            se += s[j] * slope_weight[j, 1]
+        n0, n1, n2, n3 = 0.0, 0.0, 0.0, 0.0
+        f0, f1, f2, f3 = 0.0, 0.0, 0.0, 0.0
+        for j in range(0, q, 4):
+            n0 += s[j] * slope_weight[j, 0]
+            n1 += s[j + 1] * slope_weight[j + 1, 0]
+            n2 += s[j + 2] * slope_weight[j + 2, 0]
+            n3 += s[j + 3] * slope_weight[j + 3, 0]
+            f0 += s[j] * slope_weight[j, 1]
+            f1 += s[j + 1] * slope_weight[j + 1, 1]
+            f2 += s[j + 2] * slope_weight[j + 2, 1]
+            f3 += s[j + 3] * slope_weight[j + 3, 1]
+        for j in range(q, n):
+            n0 += s[j] * slope_weight[j, 0]
+            f0 += s[j] * slope_weight[j, 1]
+        sn, se = (n0 + n1) + (n2 + n3), (f0 + f1) + (f2 + f3)
     return eta, sn, se
 
 

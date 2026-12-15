@@ -338,9 +338,9 @@ def test_echoes_equal_those_of_the_central_differences():
     """The echoes equal those of commit 0eb4d58c, where the gradient of the last iteration was
     four extra height points around each hit (central differences, step 0.01 m). Now the
     compiled kernel `kernels.echo_set` reads the sea with the same central difference in its
-    own order of the sums and its own sine and cosine (sensors design 10.2): the ranges are equal
-    to 1e-14 m (no source, the rounding: the largest difference on these 12 cases is 8.9e-16 m),
-    the amplitudes to 1e-12 (largest 8.5e-14)."""
+    own fixed order of the sums and its own sine and cosine (sensors design 10.2): the ranges
+    are equal to 1e-14 m (no source, the rounding: the largest difference on these 12 cases is
+    6.7e-16 m), the amplitudes to 1e-12 (largest 8.5e-14)."""
     pinned = json.loads(PINNED_PATH.read_text())
     assert pinned["commit"] == "0eb4d58c" and len(pinned["cases"]) == 12
     footprint = Footprint(half_angle_deg=26.5)

@@ -48,8 +48,8 @@ iteration (the origin too in the first; the last gives the height and the centra
 from one evaluation of each phase); no read with no sea. The compiled kernel `kernels.echo_set`
 does the work (sensors design 10.2): the phase `psi = (north k cos chi + east k sin chi) +
 (phase - w t)`, its own sine and cosine (Arm Optimized Routines, at most 3.5 ulp; not libm) and
-the sums from component 0 in its own order, so its heights differ from those of `Sea.height_m`
-by the rounding; the radar only reads, so the flight does not change. The A121
+its own fixed order of the sums (four part sums), so its heights differ from those of
+`Sea.height_m` by the rounding; the radar only reads, so the flight does not change. The A121
 calls the same kernel in its frame (`kernels.radar_frame`).
 """
 
