@@ -90,14 +90,14 @@ above the mean water, +-10 cm heave, +-2 deg pitch, +-4 deg roll).
 | `clr_rmse_debiased_m` | 0.014788 | same file, `clr_rmse_debiased` | standard deviation of the per-frame clearance error: the range noise of the tests |
 | `frame_rate_hz` | 329 | same file, `frame_rate` | frame rate of the emulation |
 | `sensor_height_m` | 1.0 | `doc/a212/simulation.rst`, "Reference scenario" | mean sensor height |
-| `mss` | 0.02 | same section | mean square slope of the roughness (`ECHO_MSS` of the echoes) |
-| `slope_geometry_bias_m` | 0.004 | `doc/a212/simulation.rst`, after the table: "about 4 mm of the A121 bias is slope geometry (h <s^2> / 2) ... The rest is the offset between peak and leading edge" | the slope part of the bias, "by estimate" |
+| `mss` | 0.02 | same section | mean square slope of the roughness (`ECHO_MSS` of the echoes); the converged cone bias of the model is `sensor_height_m * mss / 2` (`doc/a212/physics.rst`: "about 1 cm at 1 m") |
 | `profile3_fwhm_m` | 0.080 | `tools/a212sim/a212sim/radar.py`, `PROFILE_FWHM_MM[3]` ("measured amplitude FWHM of the range response per profile (SDK docs)") | width of the echo envelope, profile 3 |
 | `snr_ref_db` | 25.0 | `tools/a212sim/a212sim/radar.py`, `RadarConfig.snr_ref_db` ("per-channel peak SNR at HWAAS=1: flat water, mss 0.02, 1 m, nadir") | SNR at HWAAS 1; the SNR grows by 10 log10(HWAAS) (`RadarConfig.snr_db`) |
 | `hwaas` | 40 | the golden configuration (`gen_golden.py`, `RadarConfig(hwaas=40)`), and `simulation.rst` ("HWAAS 40") | hardware averaging of the emulation |
 
-The band of `test_tilted_slope_bias_matches_a212sim` is `[slope_geometry_bias_m, clr_bias_m]`:
-the edges are a212sim numbers, the band is a reading of the test (no source): in this model the
-whole bias comes from the echoes of the cone, so it must be at least the slope part and not more
-than the whole bias of the emulation. The a212sim per-frame error has spikes to +100 mm (later
-glints win the peak, `simulation.rst`); the range noise of the model is Gaussian.
+`test_converged_bias_is_the_glistening_zone` asserts the converged bias of the model against
+`sensor_height_m * mss / 2` (10 mm); `clr_bias_m` (7.6 mm) is only a stated comparison. The
+"about 4 mm of slope geometry" of `simulation.rst` is `h <s^2> / 2` of the long waves of its
+reference sea, not of the roughness `mss`, so the tests do not use it (fix round 1 of task 8).
+The a212sim per-frame error has spikes to +100 mm (later glints win the peak, `simulation.rst`);
+the range noise of the model is Gaussian.

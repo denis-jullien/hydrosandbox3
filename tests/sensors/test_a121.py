@@ -27,13 +27,20 @@ from trim_craft import boat_craft, coarse_boat_solve
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.sea import Sea
-from hydrosandbox.sensors.a121 import RECOVERY_AFTER_INVALID, A121Model, A121Value
+from hydrosandbox.sensors.a121 import (
+    RECOVERY_BACKOFF_MAX_S,
+    RECOVERY_BACKOFF_MIN_S,
+    A121Model,
+    A121Value,
+    recovery_backoff_s,
+)
 from hydrosandbox.sensors.a121_tracker import TrackerConfig, tracker_at_period
 from hydrosandbox.sensors.element import Sample, Status
 from hydrosandbox.sensors.kinds import (
     ACQUIRING_KIND,
     COASTING_KIND,
     DELAYED_KIND,
+    FRAME_FAILED_KIND,
     HOUSING_UNDER_WATER_KIND,
     LOCKED_ON_HULL_ECHO_KIND,
     NO_ECHO_KIND,
@@ -66,8 +73,8 @@ def _echo_width_m() -> float:
 ECHO_WIDTH_M = _echo_width_m()
 NOISE_FLOOR = 10.0 ** (-(A212SIM["snr_ref_db"] + 10.0 * math.log10(A212SIM["hwaas"])) / 20.0)
 """The SNR of the golden configuration (a212sim: 25 dB at HWAAS 1 plus 10 log10(40)) as an
-amplitude below one echo at normal incidence (a212sim refers it to the peak of calm water at
-1 m, about 1.27 of these units: 2 dB, not corrected)."""
+amplitude below the peak of calm water at normal incidence (the unit of the amplitudes; a212sim
+refers its SNR to the same peak at 1 m)."""
 
 
 def _model(**changes: Any) -> A121Model:
@@ -179,30 +186,40 @@ def test_read_time_is_frame_start():
         assert abs(s.value.distance_m - (0.4 + climb * s.t_sample_s)) > 0.0045
 
 
-def test_tilted_slope_bias_matches_a212sim():
-    """A long wave (0.3 m high, 4 s: 25 m long) and a radar 1.0 m above calm water with the roll
-    and pitch of the a212sim reference (4 deg, 2 deg). The mean of the distance minus the
-    vertical clearance under the radar at the read time is inside the band of
-    `a212sim_a121.json`: from the slope geometry part of the a212sim bias (about 4 mm) to the
-    whole bias of the A121 emulation (7.6 mm) at 1.0 m and mss 0.02. No bias is added
-    (`range_bias_m` 0): in this model both parts come from the echoes of the cone. The range
-    noise is off: it has a zero mean, but its mean over these 1283 frames has a standard error
-    of 0.4 mm (seed 0 gives -0.95 mm), so it would test the seed, not the geometry."""
-    sea = Sea.regular(height_m=0.3, period_s=4.0, from_deg=0.0)
-    model = _model(frame_period_s=1.0 / A212SIM["frame_rate_hz"], range_noise_m=0.0)
-    attitude = _attitude(math.radians(4.0), math.radians(2.0))
-    steps = _steps(800, A212SIM["sensor_height_m"], attitude=attitude)
-    samples = _flat(_run(model, steps, sea=sea, craft=_craft()))
-    good = [s for s in samples if s.status is Status.MEASURED]
-    assert len(good) > 1200
-    errors = []
-    for s in good:
-        t_read = s.t_sample_s - model.frame_measure_s
-        eta = float(sea.height_m(np.zeros((1, 2)), t_read)[0])
-        errors.append(s.value.distance_m - (A212SIM["sensor_height_m"] - eta))
-    mean = float(np.mean(errors))
-    low, high = A212SIM["slope_geometry_bias_m"], A212SIM["clr_bias_m"]
-    assert low <= mean <= high, f"mean error {mean * 1e3:.2f} mm outside [{low}, {high}] m"
+def _calm_bias_m(rays: int, roll_deg: float, height_m: float = 1.0) -> float:
+    """The mean of the distance minus the height over calm water: no range noise and no sweep
+    noise (the geometry only), one acquisition frame, the radar at `height_m` rolled `roll_deg`
+    (the boresight is not the normal of the water, as in a craft that heels)."""
+    model = _model(footprint=Footprint(half_angle_deg=26.5, rays=rays), range_noise_m=0.0,
+                   noise_floor=0.0, tracker=TrackerConfig(n_acq=1))
+    steps = _steps(20, height_m, attitude=_attitude(math.radians(roll_deg)))
+    good = [s.value.distance_m for s in _flat(_run(model, steps))
+            if s.status is Status.MEASURED]
+    assert len(good) > 30
+    return float(np.mean(good)) - height_m
+
+
+def test_converged_bias_is_the_glistening_zone():
+    """Fix round 1 (I1b, c). The peak of the sweep of calm water is at the power-weighted range
+    of the glistening zone: a bias of about `h * mss / 2` (sensors design 6.4 item 5; a212sim
+    `physics.rst`: "L = r0 mss / 2, about 1 cm at 1 m"), 10 mm at 1 m with mss 0.02. No bias is
+    added (`range_bias_m` 0) and the range noise is off.
+
+    - The converged cone (192 rays, a test setting only) gives the law to 1 mm (the stated
+      tolerance, no source: the law is of first order in mss; measured 9.5 to 9.6 mm) at a roll
+      of 0, 4 and 10 deg, and it does not move with the roll by more than 0.5 mm (no source).
+    - The default cone (12 rays, a cost choice) gives 7 to 12 mm over the same roll (measured
+      8.3, 7.7 and 11.5 mm), the numbers of the `A121Model` docstring.
+    - a212sim gives 7.6 mm (`clr_bias_m`) for its A121 emulation at 1 m. This is a stated
+      comparison, not a pass band: the difference of the converged model from it (about 2 mm)
+      is a note for Denis."""
+    law = A212SIM["sensor_height_m"] * A212SIM["mss"] / 2.0
+    converged = [_calm_bias_m(192, roll) for roll in (0.0, 4.0, 10.0)]
+    assert all(abs(bias - law) < 0.001 for bias in converged), converged
+    assert max(converged) - min(converged) < 0.0005
+    default = [_calm_bias_m(12, roll) for roll in (0.0, 4.0, 10.0)]
+    assert all(0.007 < bias < 0.012 for bias in default), default
+    assert A212SIM["clr_bias_m"] < min(converged)  # the stated comparison: model above a212sim
 
 
 def test_acquiring_first_frames():
@@ -217,9 +234,10 @@ def test_acquiring_first_frames():
 def test_hull_echo_fault():
     """A strong water, hull, water echo (`hull_strength` 1) and a faded direct echo: the radar is
     rolled 45 deg, so the ray nearest the vertical is about 18.5 deg from it and the amplitude
-    law gives the direct echoes less than 0.05. The tracker acquires the hull echo: the distance is about two times
-    the range to the water, and each sample has the fault reason `LOCKED_ON_HULL_ECHO_KIND`
-    (the step lines have it, with the count of the samples)."""
+    law gives the direct echoes less than 0.05. The tracker acquires the hull echo: the distance
+    is about two times the range to the water. Each locked (MEASURED) sample has the fault
+    reason `LOCKED_ON_HULL_ECHO_KIND` (the step lines have it, with the count of the samples);
+    an ACQUIRING sample has no lock yet and keeps `ACQUIRING_KIND` (fix round 1, M2)."""
     model = _model(hull_strength=1.0, range_noise_m=0.0)
     steps = _steps(30, 0.5, attitude=_attitude(math.radians(45.0)))
     per_step = _run(model, steps)
@@ -230,21 +248,55 @@ def test_hull_echo_fault():
     direct = min(e.range_m for e in echoes if not e.hull)
     assert 0.5 < direct < 0.5 / math.cos(math.radians(45.0 - 26.5)) + 0.01
     assert max(e.amplitude for e in echoes if not e.hull) < 0.05
-    assert all(s.reason is LOCKED_ON_HULL_ECHO_KIND for s in samples)
-    assert all(s.value.distance_m == pytest.approx(2.0 * direct, abs=0.01) for s in samples)
     assert {s.status for s in samples} == {Status.ACQUIRING, Status.MEASURED}
-    lines = sample_lines(per_step[10], 10)
+    assert all(s.reason is (LOCKED_ON_HULL_ECHO_KIND if s.status is Status.MEASURED
+                            else ACQUIRING_KIND) for s in samples)
+    assert all(s.value.distance_m == pytest.approx(2.0 * direct, abs=0.01) for s in samples)
+    assert all(s.status is Status.MEASURED for s in per_step[-1])
+    lines = sample_lines(per_step[-1], len(per_step) - 1)
     assert [line.kind for line in lines] == [LOCKED_ON_HULL_ECHO_KIND]
-    assert LOCKED_ON_HULL_ECHO_KIND.fault and lines[0].number == len(per_step[10]) >= 1
+    assert LOCKED_ON_HULL_ECHO_KIND.fault and lines[0].number == len(per_step[-1]) >= 1
     level = _flat(_run(model, _steps(30, 0.5)))
     assert not any(s.reason is LOCKED_ON_HULL_ECHO_KIND for s in level)
 
 
+SEA_225 = Sea.jonswap(significant_height_m=1.0, peak_period_s=3.0, from_deg=0.0, seed=1)
+"""The 225-component sea of the pinned echoes (`test_radar_echoes.py`)."""
+
+
+def _sea_steps(count, height_m, speed_ms=8.0):
+    """`count` level steps over the sea at `height_m`, forward at `speed_ms` (a test value)."""
+    q, nu = _attitude(), np.array([speed_ms, 0.0, 0.0, 0.0, 0.0, 0.0])
+
+    def end(k):
+        return StepEnd(k * DT_S, np.array([speed_ms * k * DT_S, 0.0, -height_m]), q, nu)
+
+    return [trajectory_of(end(k), end(k + 1), np.zeros(6)) for k in range(count)]
+
+
+def test_no_hull_fault_with_a_direct_echo_on_a_sea():
+    """Fix round 1 (M2), the negative control on a sea. A level radar 1.0 m above the
+    225-component sea (Hs 1 m) for 4 s, with a window to 2.19 m (200 points): 1520 frames, each
+    with a direct echo in the window. With
+    `hull_strength` 0.3 and 1.0 no sample has `LOCKED_ON_HULL_ECHO_KIND`, and no step has its
+    line. (With 1.0 the largest point of a sweep is the hull echo on some ACQUIRING frames; the
+    median of the acquisition frames then locks on the direct echo.)"""
+    steps = _sea_steps(800, 1.0)
+    for strength in (0.3, 1.0):
+        per_step = _run(_model(hull_strength=strength, num_points=200), steps, sea=SEA_225)
+        samples = _flat(per_step)
+        assert len(samples) == 1520
+        assert all(s.status is not Status.INVALID for s in samples)
+        assert not any(s.reason is LOCKED_ON_HULL_ECHO_KIND for s in samples)
+        assert not any(line.kind is LOCKED_ON_HULL_ECHO_KIND
+                       for k, step in enumerate(per_step) for line in sample_lines(step, k))
+
+
 def test_under_water_start():
     """Review Focus 5: a craft at rest with the housing 5 cm under the calm surface gives only
-    INVALID samples with `HOUSING_UNDER_WATER_KIND` (a reason of the water wins over the
-    recovery). After the craft rises to 0.5 m the status goes ACQUIRING (n_acq frames), then
-    MEASURED to the end."""
+    INVALID samples with `HOUSING_UNDER_WATER_KIND`. These are frames that the firmware measures,
+    so they never start a recovery (fix round 1, I3). After the craft rises to 0.5 m the status
+    goes ACQUIRING (n_acq frames), then MEASURED to the end."""
     model = _model(range_noise_m=0.0)
     under = _steps(40, -0.05)
     rise = _steps(10, -0.05, climb_ms=11.0, first=40)  # to 0.5 m at the end of step 49
@@ -260,7 +312,8 @@ def test_under_water_start():
     after = [s.status for s in samples[last + 1:]]
     assert after[:n_acq] == [Status.ACQUIRING] * n_acq
     assert set(after[n_acq:]) == {Status.MEASURED}
-    assert samples[last].t_sample_s < 0.25 + (model.recovery_frames + 6) * model.frame_period_s
+    assert not any(s.reason in (RECOVERY_KIND, FRAME_FAILED_KIND) for s in samples)
+    assert samples[last].t_sample_s < 0.25
 
 
 def _jump(high_frames):
@@ -280,25 +333,86 @@ def test_out_of_window():
 
 def test_no_echo_above_the_noise_floor():
     """The sweep with no noise below `noise_floor` at each point gives INVALID samples with
-    `NO_ECHO_KIND` (the peak of calm water at normal incidence is about 1.27)."""
-    samples = _flat(_run(_model(noise_floor=1.5), _steps(10, 0.5)))
+    `NO_ECHO_KIND` (the peak of calm water at normal incidence is about 1.03 with 12 rays)."""
+    samples = _flat(_run(_model(noise_floor=1.1), _steps(10, 0.5)))
     assert samples and all(s.status is Status.INVALID and s.reason is NO_ECHO_KIND
                            for s in samples)
-    assert all(s.status is not Status.INVALID for s in _flat(_run(_model(noise_floor=1.2),
+    assert all(s.status is not Status.INVALID for s in _flat(_run(_model(noise_floor=0.95),
                                                                    _steps(10, 0.5))))
 
 
-def test_recovery_after_five_invalid():
-    """Five INVALID frames in a row start a recovery: the next `recovery_frames` frames are
-    INVALID with `RECOVERY_KIND`, then the tracker acquires. Four INVALID frames do not."""
-    model = _model(frame_period_s=DT_S, frame_measure_s=0.001, recovery_frames=7)
-    assert RECOVERY_AFTER_INVALID == 5
-    reasons = [s.reason for s in _flat(_run(model, _jump(5)))]
-    assert reasons[:5] == [OUT_OF_RANGE_KIND] * 5
-    assert reasons[5:12] == [RECOVERY_KIND] * 7
-    assert reasons[12] is ACQUIRING_KIND
-    reasons = [s.reason for s in _flat(_run(model, _jump(4)))]
-    assert reasons[:4] == [OUT_OF_RANGE_KIND] * 4 and reasons[4] is ACQUIRING_KIND
+def test_frames_of_the_water_never_recover():
+    """Fix round 1 (I3). The firmware recovers only after failed frames (`frame_failed`); a frame
+    out of the window is a measured frame. 5 and 20 OUT_OF_RANGE frames in a row are followed by
+    ACQUIRING, with no RECOVERY frame. On the 225-component sea at 0.6 m for 4 s (137 frames out
+    of the window; the old rule gave 13 RECOVERY frames) no frame has `RECOVERY_KIND`."""
+    model = _model(frame_period_s=DT_S, frame_measure_s=0.001)
+    for high in (5, 20):
+        reasons = [s.reason for s in _flat(_run(model, _jump(high)))]
+        assert reasons[:high] == [OUT_OF_RANGE_KIND] * high
+        assert reasons[high] is ACQUIRING_KIND
+    samples = _flat(_run(_model(num_points=200), _sea_steps(800, 0.6), sea=SEA_225))
+    assert sum(s.reason is OUT_OF_RANGE_KIND for s in samples) > 100
+    assert not any(s.reason in (RECOVERY_KIND, FRAME_FAILED_KIND) for s in samples)
+
+
+def test_recovery_backoff():
+    """The waits between recovery attempts of the firmware (`a121_policy.c`): 0.1 s, two times
+    larger for each failed attempt, not above 1 s."""
+    assert (RECOVERY_BACKOFF_MIN_S, RECOVERY_BACKOFF_MAX_S) == (0.1, 1.0)
+    waits = [recovery_backoff_s(n) for n in range(7)]
+    assert waits == pytest.approx([0.1, 0.2, 0.4, 0.8, 1.0, 1.0, 1.0])
+    assert recovery_backoff_s(10_000) == 1.0
+
+
+def _recovered_at(samples, start_s, duration_s, failed):
+    """Check the frames from the dropout on: `failed` FRAME_FAILED, then RECOVERY. The firmware
+    tries a recovery at the frame after the last failed frame, and after a failed attempt n at
+    the first frame `recovery_backoff_s(n)` later; an attempt in the dropout fails. The frame of
+    the first attempt out of the dropout and the next `recovery_frames` (10) are RECOVERY too.
+    Gives the index of the frame of that attempt."""
+    reads = np.array([s.t_sample_s for s in samples]) - 0.001
+    first = int(np.argmax(reads >= start_s))
+    attempt, n = first + failed, 0
+    while reads[attempt] < start_s + duration_s:
+        attempt = int(np.argmax(reads >= reads[attempt] + recovery_backoff_s(n) - 1e-12))
+        n += 1
+    reasons = [s.reason for s in samples]
+    assert all(s.status is Status.MEASURED for s in samples[first - 50:first])
+    assert reasons[first:first + failed] == [FRAME_FAILED_KIND] * failed
+    back = attempt + 11
+    assert reasons[first + failed:back] == [RECOVERY_KIND] * (back - first - failed)
+    assert all(s.value is None and s.status is Status.INVALID for s in samples[first:back])
+    return attempt
+
+
+def test_dropout_gives_failed_then_recovery_then_acquiring():
+    """Fix round 1 (I2, I3). A dropout of 1 s from 1.0 s, on calm water and on the
+    225-component sea (radar at 1.0 m; the tracker is locked before it): 5 frames with
+    `FRAME_FAILED_KIND` (`recovery_failed_frames`), then `RECOVERY_KIND` frames while the
+    attempts in the dropout fail (at about 1.01, 1.11, 1.32 and 1.72 s: the back-off is 0.1, 0.2,
+    0.4 and 0.8 s, so the first attempt out of the dropout is at about 2.52 s), and
+    `recovery_frames` (10) more. Then the tracker starts again from its
+    reset state: n_acq frames ACQUIRING, then MEASURED (the firmware `recover` runs the init, and
+    `a121_distance_init` resets the tracker). A dropout of 4 frames gives 4 FRAME_FAILED frames
+    and no recovery: the tracker keeps its lock (MEASURED at once)."""
+    model = _model(dropouts=((1.0, 1.0),), num_points=200)
+    n_acq = tracker_at_period(TrackerConfig(), 1.0 / 329.0, model.frame_period_s).n_acq
+    for sea, steps in ((None, _steps(600, 1.0)), (SEA_225, _sea_steps(600, 1.0))):
+        samples = _flat(_run(model, steps, sea=sea))
+        attempt = _recovered_at(samples, 1.0, 1.0, 5)
+        assert 2.51 < samples[attempt].t_sample_s < 2.54
+        back = attempt + 11
+        assert [s.status for s in samples[back:back + n_acq + 1]] == (
+            [Status.ACQUIRING] * n_acq + [Status.MEASURED])
+        assert all(s.status is not Status.INVALID for s in samples[back:])
+    period = model.frame_period_s
+    short = _model(dropouts=((1.0 - 0.5 * period, 4.0 * period),))  # four reads, k / 380
+    samples = _flat(_run(short, _steps(300, 1.0)))
+    reasons = [s.reason for s in samples]
+    first = reasons.index(FRAME_FAILED_KIND)
+    assert reasons[first:first + 5] == [FRAME_FAILED_KIND] * 4 + [None]
+    assert RECOVERY_KIND not in reasons
 
 
 def test_period_not_multiple_of_step():
@@ -327,7 +441,7 @@ def test_delay_and_late_read():
     late = _model(frame_measure_s=0.003, frame_period_s=0.0045, range_noise_m=0.0)
     first = _run(late, _steps(3, 0.5, first=200))[0]
     assert first[0].reason is DELAYED_KIND and first[0].t_sample_s == pytest.approx(1.002)
-    assert first[0].value.distance_m == pytest.approx(0.5, abs=0.006)
+    assert first[0].value.distance_m == pytest.approx(0.5, abs=0.01)  # the cone bias, 4 mm
 
 
 def test_saturated():
@@ -342,7 +456,8 @@ def test_saturated():
 def test_points_away_and_coasting_reasons():
     """A radar that points up gives INVALID samples with `RADAR_POINTS_AWAY_KIND`. A tracker that
     loses its echo (the water drops by 0.3 m, more than the gate, in one step) COASTS with
-    `COASTING_KIND`, and the value is the prediction."""
+    `COASTING_KIND`, and the value is the prediction (near the last locked value, far from
+    0.8 m)."""
     up = _flat(_run(_model(), _steps(10, 0.5), craft=_craft(boresight=(0.0, 0.0, -1.0))))
     assert up and all(s.reason is RADAR_POINTS_AWAY_KIND and s.value is None for s in up)
     model = _model(range_noise_m=0.0, frame_period_s=1.0 / 329.0)
@@ -350,7 +465,9 @@ def test_points_away_and_coasting_reasons():
     samples = _flat(_run(model, near + _steps(5, 0.8, first=30)))
     coasting = [s for s in samples if s.status is Status.COASTING]
     assert coasting and all(s.reason is COASTING_KIND for s in coasting)
-    assert all(s.value.distance_m == pytest.approx(0.5, abs=0.01) for s in coasting)
+    locked = [s.value.distance_m for s in samples
+              if s.status is Status.MEASURED and s.t_sample_s < coasting[0].t_sample_s]
+    assert all(s.value.distance_m == pytest.approx(locked[-1], abs=0.01) for s in coasting)
 
 
 def test_seed_repeats_and_copy_is_independent():
@@ -376,7 +493,10 @@ def test_model_settings_refused():
         {"tracker": "track"}, {"tracker_ref_period_s": 0.0}, {"bus_delay_s": -1.0},
         {"range_noise_m": -0.01}, {"range_bias_m": math.inf}, {"hull_strength": -1.0},
         {"echo_width_m": 0.0}, {"noise_floor": -1.0}, {"saturation_amplitude": 0.0},
-        {"recovery_frames": -1}, {"recovery_frames": 1.5})
+        {"recovery_frames": -1}, {"recovery_frames": 1.5}, {"recovery_failed_frames": 0},
+        {"recovery_failed_frames": 256}, {"recovery_failed_frames": 5.0}, {"dropouts": "x"},
+        {"dropouts": ((-1.0, 1.0),)}, {"dropouts": ((0.0, 0.0),)}, {"dropouts": ((0.0,),)},
+        {"dropouts": ((0.0, math.inf),)}, {"dropouts": (("a", 1.0),)})
     for bad in bads:
         with pytest.raises(InvalidDefinition):
             _model(**bad)

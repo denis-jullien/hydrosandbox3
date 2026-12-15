@@ -25,6 +25,7 @@ from hydrosandbox.sensors.kinds import (
     ACQUIRING_KIND,
     COASTING_KIND,
     DELAYED_KIND,
+    FRAME_FAILED_KIND,
     HOUSING_UNDER_WATER_KIND,
     LOCKED_ON_HULL_ECHO_KIND,
     NO_ECHO_KIND,
@@ -329,8 +330,8 @@ def test_bad_call_values():
 
 def test_radar_kinds():
     kinds = (HOUSING_UNDER_WATER_KIND, RADAR_POINTS_AWAY_KIND, OUT_OF_RANGE_KIND, NO_ECHO_KIND,
-             RECOVERY_KIND, LOCKED_ON_HULL_ECHO_KIND, SATURATED_KIND, DELAYED_KIND,
-             COASTING_KIND, ACQUIRING_KIND)
+             FRAME_FAILED_KIND, RECOVERY_KIND, LOCKED_ON_HULL_ECHO_KIND, SATURATED_KIND,
+             DELAYED_KIND, COASTING_KIND, ACQUIRING_KIND)
     assert all(isinstance(kind, Kind) for kind in kinds)
     assert len({kind.name for kind in kinds}) == len(kinds)
     assert [kind for kind in kinds if kind.fault] == [LOCKED_ON_HULL_ECHO_KIND]
@@ -363,3 +364,21 @@ def test_echoes_equal_those_of_the_central_differences():
         assert [e.hull for e in echoes] == case["hull"]
         assert np.max(np.abs(np.array([e.amplitude for e in echoes])
                              - np.array(case["amplitude"]))) <= 1e-12
+
+
+def test_weights_make_the_calm_scale_free_of_the_ray_count():
+    """Fix round 1 (I1a): each ray has the weight of its solid angle over `pi ECHO_MSS`, so the
+    return of calm water at normal incidence (the root of the sum of `weight * amplitude^2`) is
+    about 1 for any ray count from 12 up: inside 5 % of that of 192 rays (the stated tolerance,
+    no source; measured 3.5 % at 12 rays) and inside 5 % of 1. One ray has the weight 1."""
+    def scale(rays):
+        echoes, _ = echoes_of((0.0, 0.0, -1.0), DOWN, None, 0.0, Footprint(26.5, rays=rays))
+        assert all(echo.weight > 0.0 for echo in echoes)
+        return math.sqrt(sum(echo.weight * echo.amplitude**2 for echo in echoes))
+
+    converged = scale(192)
+    assert converged == pytest.approx(1.0, rel=0.05)
+    for rays in (12, 24, 48, 96):
+        assert scale(rays) == pytest.approx(converged, rel=0.05)
+    echoes, _ = echoes_of((0.0, 0.0, -1.0), DOWN, None, 0.0, Footprint(0.0, rays=1))
+    assert [echo.weight for echo in echoes] == [1.0]

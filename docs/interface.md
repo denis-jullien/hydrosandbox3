@@ -26,7 +26,7 @@ and `hs.write_params`).
 
 - `CONVENTIONS`: Conventions, `Conventions(body_axes='forward-starboard-down', world_axes='north-east-down',...`
 - `STRAIGHT`: Motion, `Motion(name='straight')`
-- `class A121Model(name: str, part: str, *, frame_period_s: float, frame_measure_s: float, footprint: Footprint, start_m: float, step_m: float, num_points: int, range_noise_m: float, echo_width_m: float, noise_floor: float, saturation_amplitude: float, tracker: TrackerConfig = <factory>, tracker_ref_period_s: float = 0.00303951367781155, bus_delay_s: float = 0.0, range_bias_m: float = 0.0, hull_strength: float = 0.0, recovery_frames: int = 10)`
+- `class A121Model(name: str, part: str, *, frame_period_s: float, frame_measure_s: float, footprint: Footprint, start_m: float, step_m: float, num_points: int, range_noise_m: float, echo_width_m: float, noise_floor: float, saturation_amplitude: float, tracker: TrackerConfig = <factory>, tracker_ref_period_s: float = 0.00303951367781155, bus_delay_s: float = 0.0, range_bias_m: float = 0.0, hull_strength: float = 0.0, dropouts: tuple[tuple[float, float], ...] = (), recovery_failed_frames: int = 5, recovery_frames: int = 10)`
   - `def make_state(self, craft: Craft, seed: int) -> A121State`
 - `class Airfoil(name: str, upper: Points, lower: Points)`
   - `classmethod naca4(code: str, n: int = 81) -> Airfoil`

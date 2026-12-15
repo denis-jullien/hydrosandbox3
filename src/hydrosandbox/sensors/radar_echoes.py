@@ -38,8 +38,9 @@ normal incidence:
 
 No number is fitted. The shape and `ECHO_MSS` are those of `a212sim`. The closest-point bias then
 comes from the geometry (design 6.4, item 5: it is not added a second time). The amplitude is 1 at
-normal incidence. The model has no antenna gain in the cone (each ray has the same weight) and no
-range spread `1 / R^2`; the A121 sensor (task 8) makes the sweep from these echoes.
+normal incidence. Each echo of a ray has the weight of its solid angle (`Footprint`, "The
+weights"). The model has no antenna gain in the cone and no range spread `1 / R^2`; the A121
+sensor (task 8) makes the sweep from these echoes.
 
 The time: the sea is read at `t_s` exactly. The cost: one call of the sea for each iteration,
 with all the rays in it (the origin is in the first call; the last call is
@@ -87,12 +88,15 @@ _NORTH_LIMIT: Final = 0.9
 
 @dataclass(frozen=True)
 class Echo:
-    """One echo of a frame: its range from the radar (m), its amplitude (1 at normal incidence)
-    and the hull flag (True: the water, hull, water echo)."""
+    """One echo of a frame: its range from the radar (m), its amplitude (1 at normal incidence),
+    the hull flag (True: the water, hull, water echo) and its weight: the share of the return
+    that the ray stands for (`Footprint` docstring, "The weights"). The power of the echo in a
+    sweep is `weight * amplitude^2`. The hull echo has the weight 1."""
 
     range_m: float
     amplitude: float
     hull: bool
+    weight: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -111,6 +115,16 @@ class Footprint:
     no echo, so a radar that points to the side gives no echo. Origin: a212sim (the facet bound
     `max_incidence_deg = 50.0` of `RadarConfig` in `a212sim/radar.py`, "facets considered": the
     simulator makes no facet farther from the nadir than this angle). Range: above 0, below 90.
+
+    The weights (a quadrature of the cone). The rays are at equal steps `dc` of `cos(th)`, so
+    each ray stands for the solid angle `2 pi dc` (the trapezoid rule: half of it for ray 0 and
+    ray N - 1). The weight of a ray is its solid angle divided by `pi ECHO_MSS`: the integral of
+    the squared amplitude law over the solid angle, on calm water at normal incidence, is
+    `pi ECHO_MSS` to first order in `ECHO_MSS` (a212sim `physics.rst`, the glistening zone of
+    angular radius `sqrt(mss / 2)` per axis). So the sum of `weight * amplitude^2` on calm water
+    at normal incidence is about 1 for any ray count, when the cone holds the glistening zone
+    (12 rays: 1.08, an amplitude of 1.04; 192 rays: 1.01). One ray, or a half angle of 0, has
+    the total weight 1.
     """
 
     half_angle_deg: float
@@ -121,6 +135,8 @@ class Footprint:
     """(3, rays): cos(th_i), sin(th_i) cos(ph_i), sin(th_i) sin(ph_i). Read-only."""
     _cos_vertical: float = field(init=False, repr=False, compare=False)
     """The cosine of `max_from_vertical_deg`: the smallest NED z of a ray that can echo."""
+    _weights: NDArray[np.float64] = field(init=False, repr=False, compare=False)
+    """(rays,): the weight of each ray (the docstring, "The weights"). Read-only."""
 
     def __post_init__(self) -> None:
         site, owner = caller_site(), "radar footprint"
@@ -152,6 +168,14 @@ class Footprint:
         cone = np.stack((cos_t, sin_t * np.cos(phi), sin_t * np.sin(phi)))
         cone.flags.writeable = False
         object.__setattr__(self, "_cone", cone)
+        step = 0.0 if self.rays == 1 else (1.0 - math.cos(math.radians(half))) / (self.rays - 1)
+        if step == 0.0:
+            weights = np.full(self.rays, 1.0 / self.rays)
+        else:
+            weights = np.full(self.rays, 2.0 * math.pi * step / (math.pi * ECHO_MSS))
+            weights[[0, -1]] *= 0.5
+        weights.flags.writeable = False
+        object.__setattr__(self, "_weights", weights)
 
 
 def _directions(bx: float, by: float, bz: float, footprint: Footprint) -> NDArray[np.float64]:
@@ -230,8 +254,9 @@ def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, 
     more than `Footprint.max_from_vertical_deg` from the vertical does not), else None.
 
     The hull echo: with `hull_strength > 0` and at least one direct echo, one echo with
-    `hull=True` at `hull_factor` times the nearest range, with the amplitude `hull_strength` (in
-    units of the direct echo at normal incidence; it does not fall with the direct echo). No
+    `hull=True` at `hull_factor` times the nearest range, with the amplitude `hull_strength` and
+    the weight 1 (in units of the return of calm water at normal incidence, the sum of
+    `weight * amplitude^2` of the rays, about 1; it does not fall with the direct echo). No
     source for the range factor 2 and the strength (design 6.4, item 2: the minipoc log gives
     only the rate of the fault); strength 0 (the default) means no hull echo.
     """
@@ -249,7 +274,8 @@ def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, 
         raise ValueError(f"hull_factor is a finite number above 1 (the hull echo is farther "
                          f"than the direct echo), not {hull_factor!r}")
     rays = _directions(bx / length, by / length, bz / length, footprint)
-    rays = rays[rays[:, 2] >= footprint._cos_vertical]
+    down = rays[:, 2] >= footprint._cos_vertical
+    rays, weights = rays[down], footprint._weights[down]
     z = origin[2]
     if sea is None:
         if z >= 0.0:
@@ -270,7 +296,7 @@ def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, 
         return (), RADAR_POINTS_AWAY_KIND
     ranges = rng[reach]
     echoes = tuple(map(Echo, ranges.tolist(), _amplitude(cos_incidence[reach]).tolist(),
-                       repeat(False)))
+                       repeat(False), weights[reach].tolist()))
     if hull_strength > 0.0:
         echoes += (Echo(hull_factor * float(np.min(ranges)), float(hull_strength), True),)
     return echoes, None

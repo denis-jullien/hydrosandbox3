@@ -17,6 +17,7 @@ __all__ = [
     "ACQUIRING_KIND",
     "COASTING_KIND",
     "DELAYED_KIND",
+    "FRAME_FAILED_KIND",
     "HOUSING_UNDER_WATER_KIND",
     "LOCKED_ON_HULL_ECHO_KIND",
     "NO_ECHO_KIND",
@@ -39,8 +40,13 @@ OUT_OF_RANGE_KIND = Kind("radar_out_of_range")
 NO_ECHO_KIND = Kind("radar_no_echo")
 """All echoes are below the noise floor. No value."""
 
+FRAME_FAILED_KIND = Kind("radar_frame_failed")
+"""The radar software gave no frame (a failed measurement; in the model, a frame inside a
+scheduled dropout of `A121Model.dropouts`). No value."""
+
 RECOVERY_KIND = Kind("radar_recovery")
-"""The radar is in recovery after a series of frames with no value. No value."""
+"""The radar is in recovery after a series of failed frames (the init of the radar software
+runs again). No value."""
 
 LOCKED_ON_HULL_ECHO_KIND = Kind("radar_locked_on_hull_echo", fault=True)
 """The tracker follows the water, hull, water echo, not the direct echo: the value is about two
