@@ -30,5 +30,10 @@ No source (settings with a default in `hs.Vn300Model`):
 - the output delay (default 0 s; bench item 6 of the radar roadmap, target < 0.2 ms);
 - the time constants of the attitude and velocity errors (default 10 s);
 - the start value of the gyro and accelerometer bias (0; the walk starts at power on).
+- the horizon of the bias walk: the 1-sigma growth of the walk in 3600 s equals the bias
+  stability (sigma per sqrt(s) = stability / 60); origin: the plan (task 5), no source. The
+  datasheet gives a stability, not a horizon;
+- the rule that `rate_hz` is `400 / m` for a whole m: a rule of this simulator (ruling R4), no
+  source. Only the 400 Hz rate comes from UM005.
 
 Standard gravity 9.80665 m/s^2: the value of the project (`hydrosandbox.sea.spectrum.G_MS2`).

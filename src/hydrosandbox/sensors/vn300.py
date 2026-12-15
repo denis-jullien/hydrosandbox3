@@ -23,10 +23,12 @@ The read at a sample time `t` (spec 6.2 order: read, filter, then noise):
    quantities (rates, accelerations, gravity in case axes) at the n internal instants
    `t - k / 400`, k = 0..n-1. The values of earlier steps are kept. At the start of a flight the
    mean uses the values that exist. The quaternion and the velocity are the INS solution: no
-   window.
+   window. The default window is 1 (no window).
 3. The errors: white noise (`density_to_sigma` of the density and the bandwidth) and a bias walk
    on the rates and the accelerations; a first-order Gauss-Markov process on the attitude and the
-   NED velocity, with a stationary start.
+   NED velocity, with a stationary start. Limit (stated): the noise comes after the window, so
+   with `filter_window` n > 1 the output white noise is the datasheet value, not divided by
+   sqrt(n) as it is when the unit filters its noisy samples.
 
 Each error stream is a `NoiseSource(seed, ...)`: `name` (gyro and accelerometer), `name +
 "/attitude"` and `name + "/velocity"`. The raw IMU (`raw_imu`) has the same errors as the INS
@@ -111,7 +113,8 @@ class Vn300Model:
 
     | Setting | Default | Origin |
     | --- | --- | --- |
-    | `rate_hz` | 400 Hz; `400 / m` for a whole m | datasheet (UM005, section 3) |
+    | `rate_hz` | 400 Hz | datasheet (UM005, section 3); the rule `400 / m` for a whole m: a
+      rule of this simulator (ruling R4), no source |
     | `delay_s` | 0 s | no source (bench item 6 of the radar roadmap) |
     | `filter_window` | 1 sample (no window) | a setting; register 85 of the unit not read |
     | `gyro_density_dps_rthz` | 0.0035 deg/s/sqrt(Hz) | datasheet |
@@ -129,10 +132,12 @@ class Vn300Model:
 
     The white noise sigma is the density times the square root of the bandwidth. The bias walk
     grows by the bias stability (1 sigma) in 3600 s: its sigma per sqrt(s) is the stability
-    divided by 60. The bias starts at 0 (no source). The attitude error is a rotation vector in
-    NED axes, sigmas (pitch and roll, pitch and roll, heading): the two horizontal sigmas are
-    equal, so the tilt error is the same in each heading. The velocity error is in NED axes,
-    sigma `velocity_accuracy_ms` on each axis.
+    divided by 60. The 3600 s horizon is a setting; origin: the plan (task 5), no source (the
+    datasheet gives a stability, not a horizon). The bias starts at 0 (no source). The attitude
+    error is a rotation vector in NED axes, sigmas (pitch and roll, pitch and roll, heading):
+    a heading error about the vertical for any mount. The two horizontal sigmas are equal, so
+    the tilt error is the same in each heading. The velocity error is in NED axes, sigma
+    `velocity_accuracy_ms` on each axis.
 
     Refused (`InvalidDefinition`): a name that is empty or has '.', a part that is not a text, a
     rate that is not `400 / m`, a negative or not finite number, a bandwidth or a time constant
@@ -244,7 +249,8 @@ class ImuErrors:
 def imu_errors(model: Vn300Model, seed: int) -> ImuErrors:
     """The gyro and accelerometer errors of `model` in SI units, on the stream
     `NoiseSource(seed, model.name)`: white sigma = density x sqrt(bandwidth) (deg/s to rad/s, mg
-    to m/s^2), walk sigma per sqrt(s) = bias stability / sqrt(3600 s) (deg/h to rad/s)."""
+    to m/s^2), walk sigma per sqrt(s) = bias stability / sqrt(3600 s) (deg/h to rad/s; the
+    3600 s horizon: plan, no source)."""
     return ImuErrors(
         NoiseSource(seed, model.name),
         gyro_sigma=math.radians(density_to_sigma(model.gyro_density_dps_rthz,

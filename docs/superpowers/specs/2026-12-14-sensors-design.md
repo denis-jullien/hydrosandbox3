@@ -199,8 +199,9 @@ mount. The sensor gives, at the IMU rate (400 Hz) and with the datasheet filter:
 Truth values come from the trajectory at the lever arm: velocity `v + omega x r`,
 acceleration `a + alpha x r + omega x (omega x r)`. Errors: white noise from the density
 times the bandwidth (a bias walk from the stability; the attitude error from the stated
-accuracy as a slow random process). No Kalman filter: the INS error is a stated process,
-not an estimate. The VN-300 delay is "no source" and its default is zero, with a setting.
+accuracy as a slow random process). The attitude error is a heading and tilt error about NED
+axes, a heading error about the vertical for any mount. No Kalman filter: the INS error is a
+stated process, not an estimate. The VN-300 delay is "no source" and its default is zero, with a setting.
 
 ### 6.6 Sensors inside a hydraulic block (later)
 
