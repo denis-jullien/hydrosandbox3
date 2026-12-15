@@ -384,6 +384,12 @@ xfailed, 0 failed (13 min 6 s; 82 stored results computed again, `pixi.lock` cha
 `pixi run -e ros test-ros` 43 passed; `pixi run lint` clean; `pixi run typecheck` 0 errors after
 a fix of two errors in `scripts/plant_gate.py`; `pixi run -e ros typecheck-ros` 0 errors.
 
+The whole tier after the fix wave, one time on 159d6021 (2026-12-15): `pixi run test-all` 4381
+passed, 1 skipped, 24 xfailed, 0 failed (12 min 48 s; 82 stored results computed again, because
+the code id changed); `pixi run -e ros build-ros` 3 packages; `pixi run -e ros test-ros` 45
+passed; `pixi run lint` clean; `pixi run typecheck` and `pixi run -e ros typecheck-ros` 0
+errors.
+
 ### 11.3 Corrections of this text and of the plan
 
 The build found these faults. The sentences are corrected where they stand (sections 5.2 to
