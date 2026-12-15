@@ -669,7 +669,8 @@ finding. `test-all` was not run. `pixi.lock` and `src` are in the key of the tes
 next default-tier run computes the stored references again. The compile time: the first run on a machine with an empty cache
 compiles the three step kernels (`radar_frame`, `radar_measure`, `vn300_step`) in about 3.6 s
 (the record of `gate/branches.py`: 4.8 s cold, 1.2 s with the cache); later runs load the
-machine code (1.3 MB) from the cache.
+machine code (1.3 MB) from the cache. numba 0.68 needs numpy below 2.6 (the lock has 2.5.5):
+a numpy upgrade past 2.5 waits for a numba release that supports it.
 
 ### 10.3 Calls of the builders
 
