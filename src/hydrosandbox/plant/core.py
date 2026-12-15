@@ -188,7 +188,10 @@ class Plant:
         return self._command is not None and not self._faulted and self._waits_for() is None
 
     def step(self) -> StepRecord:
-        """One step when `ready()`, else the present record with its note."""
+        """One step when `ready()`, else the present record with its note. A call with no step
+        gives back the present record with the samples and the health lines of the last real
+        step (none at step 0): a caller that publishes samples uses the record of a call only
+        when `ready()` was True before the call."""
         command = self._command
         if command is None or not self.ready():
             self._record = self._remade()

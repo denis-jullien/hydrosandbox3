@@ -1,0 +1,314 @@
+"""The plant node (ROS node design 5.2): a thin layer on the plant core (`hydrosandbox.plant`).
+It turns messages into calls of the core and records of the core into messages, and it paces the
+core.
+
+    ros2 run hs_plant plant --ros-args -p run:=<run file> [-p mode:=lockstep]
+
+Parameters: `run` (the path of the run file; necessary), `mode` (`"realtime"` or `"lockstep"`),
+`realtime_factor` (1.0), `command_timeout_s` (0.2) and `sea_fade_s` (5.0) of `Plant`. The run
+file is loaded in the constructor: a run file or a parameter that is not valid stops the node at
+start with the reason (`main` writes it and gives the exit code 1).
+
+Pacing:
+
+- `realtime`: a timer on the steady clock with the period `dt_s / realtime_factor` makes one step
+  of the core and publishes its record. A step that ends after its period is late: it is counted
+  and goes on `/diagnostics`. No step is skipped and no step is added to catch up, so the sim time
+  falls behind the wall time.
+- `lockstep`: no timer makes steps. After each accepted command (and after the pause ends) the
+  node makes steps while `Plant.ready()`, and publishes each record. Then the core waits for the
+  answer of the next controller instant.
+- In the two modes, while the plant waits at step 0, the timer publishes the record of step 0
+  again at the step period (with no sensor sample), so a controller that starts later gets a
+  state. The node publishes the record that `Plant.step()` gives only when `Plant.ready()` was
+  True before the call: the record of a fault keeps the step number of the record before it.
+- `/diagnostics`: at once when the health kinds or the notes of the record change, and one time
+  per second of wall time.
+
+Topics: `/clock`; `/fcs/sensors/<sensor name>` (a sample in the step that gives it, stamped with
+its `t_sample_s`); `/fcs/plant/truth`; `/fcs/actuators/state`; `/fcs/actuators/command` (in);
+`/fcs/sea` (in, transient local); `/diagnostics`; `/tf` (`map` ENU to `base_link` FLU);
+`/joint_states`. Services: `/fcs/plant/reset`, `/fcs/plant/pause`, `/fcs/plant/step` (only while
+paused).
+"""
+
+import math
+from dataclasses import replace
+from typing import Any
+
+import rclpy
+from diagnostic_msgs.msg import DiagnosticArray
+from hs_interfaces.msg import ActuatorCommand, ActuatorState, PlantTruth, SeaTable
+from hs_interfaces.srv import Step
+from rclpy.clock import Clock as SteadyClock
+from rclpy.clock_type import ClockType
+from rclpy.executors import ExternalShutdownException
+from rclpy.logging import get_logger
+from rclpy.node import Node
+from rclpy.publisher import Publisher
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.timer import TimerInfo
+from rosgraph_msgs.msg import Clock
+from sensor_msgs.msg import JointState
+from std_srvs.srv import SetBool, Trigger
+from tf2_msgs.msg import TFMessage
+
+from hs_plant.convert import (
+    Timing,
+    actuator_state_msg,
+    command_of,
+    diagnostics_of,
+    joint_state_msg,
+    sample_msg,
+    sea_of,
+    sensor_publication,
+    stamp,
+    tf_of,
+    truth_msg,
+)
+from hydrosandbox.errors import HsError, InvalidDefinition
+from hydrosandbox.plant import Plant, StepRecord, load_run
+
+__all__ = ["PlantNode", "StartFailure", "main"]
+
+FAST_PERIOD_S = 0.010
+"""A sensor with a period below this value is published best effort with depth 1 (the brief of
+task 8 of the plan: a 400 Hz sensor; no source for the limit)."""
+
+DIAGNOSTICS_PERIOD_NS = 1_000_000_000
+"""The period of the repeat of `/diagnostics`: 1 s of wall time (design 5.2, "1 Hz")."""
+
+_FAST = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+_RELIABLE = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
+_CLOCK = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+"""The QoS of the subscription of `rclpy` to `/clock` (rclpy/time_source.py)."""
+_COMMAND = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+_LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                      durability=DurabilityPolicy.TRANSIENT_LOCAL)
+_MODES = ("realtime", "lockstep")
+
+
+class StartFailure(Exception):
+    """A parameter of the node that is not valid: the node stops at start with this reason."""
+
+
+class PlantNode(Node):
+    """The plant node `hs_plant` (module docstring). `node_options`: the keywords of `Node`
+    (for example `parameter_overrides`). Refused at start: `StartFailure` for a parameter, the
+    `HsError` of `load_run` or `Plant` for the run."""
+
+    def __init__(self, **node_options: Any) -> None:
+        super().__init__("hs_plant", **node_options)
+        try:
+            self._start()
+        except BaseException:
+            self.destroy_node()
+            raise
+
+    def _start(self) -> None:
+        path = str(self.declare_parameter("run", "").value)
+        mode = str(self.declare_parameter("mode", "realtime").value)
+        factor = float(self.declare_parameter("realtime_factor", 1.0).value)
+        timeout_s = float(self.declare_parameter("command_timeout_s", 0.2).value)
+        fade_s = float(self.declare_parameter("sea_fade_s", 5.0).value)
+        if not path:
+            raise StartFailure("give the parameter run: the path of a run file")
+        if mode not in _MODES:
+            raise StartFailure(f"mode={mode!r}; give one of {', '.join(_MODES)}")
+        if not (math.isfinite(factor) and factor > 0.0):
+            raise StartFailure(f"realtime_factor={factor!r}; give a finite value above 0")
+        run = load_run(path)
+        self._lockstep = mode == "lockstep"
+        self._plant = Plant(run, command_timeout_s=timeout_s, sea_fade_s=fade_s,
+                            lockstep=self._lockstep)
+
+        self._sensors: dict[str, Publisher[Any]] = {}
+        suite = run.simulator.sensors
+        for model in suite.models if suite is not None else ():
+            try:
+                kind, period_s = sensor_publication(model)
+            except TypeError as error:
+                raise StartFailure(str(error)) from error
+            qos = _FAST if period_s < FAST_PERIOD_S else _RELIABLE
+            self._sensors[model.name] = self.create_publisher(
+                kind, f"/fcs/sensors/{model.name}", qos)
+        self._clock = self.create_publisher(Clock, "/clock", _CLOCK)
+        self._truth = self.create_publisher(PlantTruth, "/fcs/plant/truth", _RELIABLE)
+        self._actuators = self.create_publisher(ActuatorState, "/fcs/actuators/state", _RELIABLE)
+        self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", _RELIABLE)
+        self._tf = self.create_publisher(TFMessage, "/tf", _RELIABLE)
+        self._joints = self.create_publisher(JointState, "/joint_states", _RELIABLE)
+        self.create_subscription(ActuatorCommand, "/fcs/actuators/command", self._on_command,
+                                 _COMMAND)
+        self.create_subscription(SeaTable, "/fcs/sea", self._on_sea, _LATCHED)
+        self.create_service(Trigger, "/fcs/plant/reset", self._on_reset)
+        self.create_service(SetBool, "/fcs/plant/pause", self._on_pause)
+        self.create_service(Step, "/fcs/plant/step", self._on_step)
+
+        self._paused = False
+        self._steps = 0
+        self._late_steps = 0
+        self._step_ns = 0
+        self._publish_ns = 0
+        self._late_since_publish = False
+        self._diagnostics_key: object = None
+        self._diagnostics_ns = 0
+        self._steady = SteadyClock(clock_type=ClockType.STEADY_TIME)
+        self._period_ns = round(self._plant.dt_s / factor * 1e9)
+        self.create_timer(self._period_ns / 1e9, self._on_tick, clock=self._steady)
+        self._publish_diagnostics(self._plant.record)
+
+    @property
+    def plant(self) -> Plant:
+        """The plant core of the node."""
+        return self._plant
+
+    # pacing ------------------------------------------------------------------------------------
+
+    def _on_tick(self, info: TimerInfo) -> None:
+        plant = self._plant
+        if not self._lockstep and not self._paused and plant.ready():
+            self._step_and_publish(info.expected_call_time.nanoseconds + self._period_ns)
+        elif _waits_at_step_0(plant):
+            self._publish(plant.record, samples=False)
+        if self._now_ns() - self._diagnostics_ns >= DIAGNOSTICS_PERIOD_NS:
+            self._publish_diagnostics(plant.record)
+
+    def _step_and_publish(self, deadline_ns: int | None = None) -> bool:
+        """One step and its publication when `Plant.ready()`; False when the plant makes no step.
+        `deadline_ns`: the steady time at which the step must end (realtime), else None."""
+        if not self._plant.ready():
+            return False
+        start_ns = self._now_ns()
+        record = self._plant.step()
+        stepped_ns = self._now_ns()
+        self._publish(record, samples=True)
+        end_ns = self._now_ns()
+        late = deadline_ns is not None and end_ns > deadline_ns
+        self._steps += 1
+        self._late_steps += late
+        self._step_ns += stepped_ns - start_ns
+        self._publish_ns += end_ns - stepped_ns
+        self._late_since_publish = self._late_since_publish or late
+        self._diagnostics_on_change(record)
+        return True
+
+    def _run_lockstep(self) -> None:
+        while self._step_and_publish():
+            pass
+
+    def _now_ns(self) -> int:
+        return self._steady.now().nanoseconds
+
+    # publication -------------------------------------------------------------------------------
+
+    def _publish(self, record: StepRecord, *, samples: bool) -> None:
+        self._clock.publish(Clock(clock=stamp(record.time_s)))
+        self._truth.publish(truth_msg(record))
+        self._actuators.publish(actuator_state_msg(record))
+        if samples:
+            for sample in record.samples:
+                self._sensors[sample.sensor].publish(sample_msg(sample))
+        self._tf.publish(TFMessage(transforms=[tf_of(record)]))
+        self._joints.publish(joint_state_msg(record))
+
+    def _diagnostics_on_change(self, record: StepRecord) -> None:
+        if _diagnostics_key(record) != self._diagnostics_key:
+            self._publish_diagnostics(record)
+
+    def _publish_diagnostics(self, record: StepRecord) -> None:
+        timing = Timing(self._steps, self._late_steps, self._step_ns / 1e9,
+                        self._publish_ns / 1e9)
+        self._diagnostics.publish(diagnostics_of(record, self._late_since_publish, timing))
+        self._diagnostics_key = _diagnostics_key(record)
+        self._diagnostics_ns = self._now_ns()
+        self._late_since_publish = False
+
+    # inputs ------------------------------------------------------------------------------------
+
+    def _on_command(self, message: ActuatorCommand) -> None:
+        refusal = self._plant.offer(command_of(message))
+        if refusal is not None:
+            self.get_logger().warning(
+                f"command refused ({refusal.value}): epoch {message.epoch}, sequence "
+                f"{message.sequence}", throttle_duration_sec=1.0)
+        self._diagnostics_on_change(self._plant.record)
+        if self._lockstep and not self._paused:
+            self._run_lockstep()
+
+    def _on_sea(self, message: SeaTable) -> None:
+        try:
+            sea = sea_of(message)
+        except InvalidDefinition as error:
+            # The core does not see a table that is not a sea: the note is the node's.
+            record = self._plant.record
+            self._publish_diagnostics(
+                replace(record, notes=(*record.notes, f"sea refused: {error.message}")))
+            return
+        self._plant.set_sea(sea)
+        self._diagnostics_on_change(self._plant.record)
+
+    def _on_reset(self, request: Trigger.Request, response: Trigger.Response
+                  ) -> Trigger.Response:
+        record = self._plant.reset()
+        self._publish(record, samples=False)
+        self._diagnostics_on_change(record)
+        response.success = True
+        response.message = f"epoch {record.epoch}: the plant waits at step 0 for a command"
+        return response
+
+    def _on_pause(self, request: SetBool.Request, response: SetBool.Response
+                  ) -> SetBool.Response:
+        self._paused = bool(request.data)
+        response.success = True
+        response.message = "paused" if self._paused else "running"
+        if self._lockstep and not self._paused:
+            self._run_lockstep()
+        return response
+
+    def _on_step(self, request: Step.Request, response: Step.Response) -> Step.Response:
+        if not self._paused:
+            response.success = False
+            response.message = "the plant is not paused: pause it first (/fcs/plant/pause)"
+            return response
+        made = 0
+        while made < request.steps and self._step_and_publish():
+            made += 1
+        response.success = made == request.steps
+        response.message = f"{made} of {request.steps} steps"
+        if not response.success:
+            response.message += f"; {'; '.join(self._plant.record.notes)}"
+        return response
+
+
+def _waits_at_step_0(plant: Plant) -> bool:
+    """True while the plant waits at step 0 with no fault (the record of step 0 is repeated)."""
+    record = plant.record
+    return (record.step == 0 and not plant.ready()
+            and not any(line.kind.fault for line in record.health_lines))
+
+
+def _diagnostics_key(record: StepRecord) -> object:
+    """The health kinds and the notes of a record: a change of them sends `/diagnostics` at once."""
+    kinds = tuple(dict.fromkeys((line.kind.name, line.kind.fault) for line in record.health_lines))
+    return kinds, record.notes
+
+
+def main(args: list[str] | None = None) -> int:
+    """The entry point `plant`: 0 after a normal stop, 1 when the node stops at start."""
+    rclpy.init(args=args)
+    try:
+        try:
+            node = PlantNode()
+        except (HsError, StartFailure) as error:
+            get_logger("hs_plant").fatal(f"the plant node stops at start: {error}")
+            return 1
+        try:
+            rclpy.spin(node)
+        except (KeyboardInterrupt, ExternalShutdownException):
+            pass
+        finally:
+            node.destroy_node()
+        return 0
+    finally:
+        rclpy.try_shutdown()

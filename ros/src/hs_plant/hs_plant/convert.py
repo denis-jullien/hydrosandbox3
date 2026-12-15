@@ -1,0 +1,243 @@
+"""The conversions of the plant node (ROS node design 5.2): from the records of the plant core to
+messages, and from messages to the inputs of the core. Pure functions: no node, no clock.
+
+The loop topics keep the axes of the simulator: body forward, starboard, down and world NED.
+Only `/tf` uses the axes of ROS (REP 103): the frame `map` is east, north, up (ENU) and the frame
+`base_link` is forward, left, up (FLU).
+
+The None values of the models go on the wire as the comments of the messages of `hs_interfaces`
+tell: NaN for `RadarSample.temperature_c` and for the distance and the amplitude of a radar sample
+with no value; an empty array for a raw IMU vector of the VN-300.
+"""
+
+import math
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from builtin_interfaces.msg import Time
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
+from geometry_msgs.msg import TransformStamped
+from hs_interfaces.msg import (
+    ActuatorCommand,
+    ActuatorState,
+    PlantTruth,
+    RadarSample,
+    SeaTable,
+    Vn300Sample,
+)
+from sensor_msgs.msg import JointState
+
+from hydrosandbox.health import HealthLine
+from hydrosandbox.plant import CommandMessage, StepRecord
+from hydrosandbox.sea import Sea
+from hydrosandbox.sensors.a121 import A121Model, A121Value
+from hydrosandbox.sensors.element import Sample
+from hydrosandbox.sensors.vn300 import Vn300Model, Vn300Value
+
+__all__ = [
+    "Timing",
+    "actuator_state_msg",
+    "command_of",
+    "diagnostics_of",
+    "joint_state_msg",
+    "sample_msg",
+    "sea_of",
+    "seconds",
+    "sensor_publication",
+    "stamp",
+    "tf_of",
+    "truth_msg",
+]
+
+_NS_PER_S = 1_000_000_000
+_HARDWARE_ID = "hs_plant"
+_ANGLE = ".angle"
+
+_HALF = math.sqrt(0.5)
+_ENU_FROM_NED = (0.0, _HALF, _HALF, 0.0)
+"""The quaternion (w, x, y, z) that turns NED axes into ENU axes: a half turn about the axis
+(north + east) / sqrt(2). It changes north and east, and it turns down into up."""
+_FRD_FROM_FLU = (0.0, 1.0, 0.0, 0.0)
+"""The quaternion (w, x, y, z) that turns FLU axes into FRD axes: a half turn about forward."""
+
+
+@dataclass(frozen=True)
+class Timing:
+    """The wall times of the steps of the node: the count of steps, the count of late steps, and
+    the sums of the wall time of `Plant.step` and of the publication of its record (s)."""
+
+    steps: int
+    late_steps: int
+    step_total_s: float
+    publish_total_s: float
+
+
+def stamp(time_s: float) -> Time:
+    """The stamp of the sim time `time_s` (s), in whole nanoseconds."""
+    sec, nanosec = divmod(round(time_s * _NS_PER_S), _NS_PER_S)
+    return Time(sec=sec, nanosec=nanosec)
+
+
+def seconds(time: Time) -> float:
+    """The time of a stamp in s."""
+    return time.sec + time.nanosec / _NS_PER_S
+
+
+def truth_msg(record: StepRecord) -> PlantTruth:
+    """The true state of the record (world NED; body forward, starboard, down)."""
+    truth = record.truth
+    return PlantTruth(
+        stamp=stamp(record.time_s), epoch=record.epoch, step=record.step,
+        command_active=record.command_active, position_ned_m=truth.position_ned_m,
+        quaternion_wxyz=truth.quaternion_wxyz, velocity_body_ms=truth.velocity_body_ms,
+        rate_body_rads=truth.rate_body_rads)
+
+
+def actuator_state_msg(record: StepRecord) -> ActuatorState:
+    """The angle (rad) of each joint and flap and the speed (rev/s) of each propeller."""
+    return ActuatorState(stamp=stamp(record.time_s), epoch=record.epoch,
+                         names=list(record.actuators),
+                         values=[float(v) for v in record.actuators.values()])
+
+
+def joint_state_msg(record: StepRecord) -> JointState:
+    """The angle (rad) of each joint and flap, by the name of its thing. A propeller is not in
+    it: its speed is on `/fcs/actuators/state`."""
+    angles = [(name.removesuffix(_ANGLE), float(value))
+              for name, value in record.actuators.items() if name.endswith(_ANGLE)]
+    message = JointState(name=[name for name, _ in angles],
+                         position=[value for _, value in angles])
+    message.header.stamp = stamp(record.time_s)
+    return message
+
+
+def tf_of(record: StepRecord) -> TransformStamped:
+    """The transform from `map` (ENU) to `base_link` (FLU) of the body origin of the record."""
+    north, east, down = record.truth.position_ned_m
+    w, x, y, z = _product(_product(_ENU_FROM_NED, record.truth.quaternion_wxyz), _FRD_FROM_FLU)
+    message = TransformStamped()
+    message.header.stamp = stamp(record.time_s)
+    message.header.frame_id = "map"
+    message.child_frame_id = "base_link"
+    t = message.transform.translation
+    t.x, t.y, t.z = float(east), float(north), -float(down)
+    r = message.transform.rotation
+    r.x, r.y, r.z, r.w = x, y, z, w
+    return message
+
+
+def _product(a: tuple[float, float, float, float], b: tuple[float, float, float, float]
+             ) -> tuple[float, float, float, float]:
+    """The Hamilton product of two quaternions (w, x, y, z)."""
+    aw, ax, ay, az = a
+    bw, bx, by, bz = b
+    return (aw * bw - ax * bx - ay * by - az * bz,
+            aw * bx + ax * bw + ay * bz - az * by,
+            aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw)
+
+
+def sample_msg(sample: Sample) -> RadarSample | Vn300Sample:
+    """The message of one sample, stamped with its `t_sample_s`. A `Vn300Value` gives a
+    `Vn300Sample`. An `A121Value`, or no value, gives a `RadarSample` (only a radar sample with
+    the status INVALID has no value: the VN-300 always gives one). Another value: `TypeError`."""
+    reason = sample.reason.name if sample.reason is not None else ""
+    value = sample.value
+    if isinstance(value, Vn300Value):
+        return Vn300Sample(
+            stamp=stamp(sample.t_sample_s), quaternion_xyzw=value.quaternion_xyzw,
+            omega_rad=value.omega_rad, vel_ned_ms=value.vel_ned_ms, vel_body_ms=value.vel_body_ms,
+            linear_accel_ned_ms2=value.linear_accel_ned_ms2,
+            linear_accel_body_ms2=value.linear_accel_body_ms2, ins_status=value.ins_status,
+            acceleration_valid=value.acceleration_valid,
+            imu_accel_body_ms2=_optional(value.imu_accel_body_ms2),
+            imu_gyro_rad=_optional(value.imu_gyro_rad),
+            status=sample.status.value, reason=reason)
+    if value is None:
+        return RadarSample(stamp=stamp(sample.t_sample_s), distance_m=math.nan,
+                           amplitude=math.nan, status=sample.status.value, saturated=False,
+                           reason=reason, temperature_c=math.nan)
+    if isinstance(value, A121Value):
+        temperature = math.nan if value.temperature_c is None else value.temperature_c
+        return RadarSample(stamp=stamp(sample.t_sample_s), distance_m=value.distance_m,
+                           amplitude=value.amplitude, status=sample.status.value,
+                           saturated=value.saturated, reason=reason, temperature_c=temperature)
+    raise TypeError(f"sample_msg: the sample of {sample.sensor!r} has a value of type "
+                    f"{type(value).__name__}; the plant node publishes A121 and VN-300 samples")
+
+
+def _optional(vector: tuple[float, float, float] | None) -> list[float]:
+    return [] if vector is None else [float(v) for v in vector]
+
+
+def sensor_publication(model: object) -> tuple[type[RadarSample | Vn300Sample], float]:
+    """The message type and the period (s) of the samples of a sensor model. A model that is not
+    an `A121Model` or a `Vn300Model`: `TypeError`."""
+    if isinstance(model, A121Model):
+        return RadarSample, model.frame_period_s
+    if isinstance(model, Vn300Model):
+        return Vn300Sample, 1.0 / model.rate_hz
+    raise TypeError(f"the sensor model {type(model).__name__} has no message; the plant node "
+                    "publishes the samples of A121Model and Vn300Model")
+
+
+def command_of(message: ActuatorCommand) -> CommandMessage:
+    """The command for the gate of the core from an `ActuatorCommand`."""
+    return CommandMessage(
+        stamp_s=seconds(message.stamp), epoch=int(message.epoch), sequence=int(message.sequence),
+        answers_step=int(message.answers_step), names=tuple(message.names),
+        values=tuple(float(v) for v in message.values))
+
+
+def sea_of(message: SeaTable) -> Sea | None:
+    """The sea of a `SeaTable` (`Sea.from_table`; `depth_m` NaN: deep water), or None (calm water)
+    when the four arrays are empty. `Sea.from_table` refuses a table that is not valid
+    (`InvalidDefinition`)."""
+    arrays = (message.amplitude_m, message.omega_rads, message.toward_rad, message.phase_rad)
+    if all(len(array) == 0 for array in arrays):
+        return None
+    depth = None if math.isnan(message.depth_m) else float(message.depth_m)
+    return Sea.from_table(*(list(array) for array in arrays), depth_m=depth)
+
+
+def diagnostics_of(record: StepRecord, late: bool, timing: Timing) -> DiagnosticArray:
+    """The diagnostics of a record: one status for each health kind of its lines (ERROR for a
+    fault kind, else WARN; the message is the texts of the lines), one for its notes (WARN when
+    it has notes, else OK), and one "timing" (WARN when the step was `late`; the counts and the
+    mean wall times of `timing`)."""
+    statuses = [_kind_status(lines) for lines in _by_kind(record.health_lines)]
+    statuses.append(DiagnosticStatus(
+        level=DiagnosticStatus.WARN if record.notes else DiagnosticStatus.OK,
+        name="hs_plant: notes", message="; ".join(record.notes) or "no note",
+        hardware_id=_HARDWARE_ID))
+    statuses.append(DiagnosticStatus(
+        level=DiagnosticStatus.WARN if late else DiagnosticStatus.OK, name="hs_plant: timing",
+        message="the last step was late" if late else "in time", hardware_id=_HARDWARE_ID,
+        values=[KeyValue(key="steps", value=str(timing.steps)),
+                KeyValue(key="late_steps", value=str(timing.late_steps)),
+                KeyValue(key="mean_step_ms", value=_mean_ms(timing.step_total_s, timing.steps)),
+                KeyValue(key="mean_publish_ms",
+                         value=_mean_ms(timing.publish_total_s, timing.steps))]))
+    message = DiagnosticArray(status=statuses)
+    message.header.stamp = stamp(record.time_s)
+    return message
+
+
+def _by_kind(lines: Iterable[HealthLine]) -> tuple[tuple[HealthLine, ...], ...]:
+    """The lines in groups of one kind name, in the order of the first line of each kind."""
+    groups: dict[str, list[HealthLine]] = {}
+    for line in lines:
+        groups.setdefault(line.kind.name, []).append(line)
+    return tuple(tuple(group) for group in groups.values())
+
+
+def _kind_status(lines: tuple[HealthLine, ...]) -> DiagnosticStatus:
+    fault = any(line.kind.fault for line in lines)
+    return DiagnosticStatus(
+        level=DiagnosticStatus.ERROR if fault else DiagnosticStatus.WARN,
+        name=f"hs_plant: {lines[0].kind.name}", message="; ".join(line.text for line in lines),
+        hardware_id=_HARDWARE_ID)
+
+
+def _mean_ms(total_s: float, count: int) -> str:
+    return f"{1000.0 * total_s / count:.3f}" if count else "nan"

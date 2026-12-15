@@ -1,0 +1,13 @@
+{
+  // The type check of ros/ (`pixi run -e ros typecheck-ros`). It runs in the environment `ros`:
+  // basedpyright reads the search paths of its Python, so rclpy and the message packages that
+  // `build-ros` makes (PYTHONPATH of the colcon overlay) are found. The root configuration
+  // (pyproject.toml) excludes ros/, because the default environment has no ROS package.
+  "include": ["src/hs_plant", "tests"],
+  "typeCheckingMode": "standard",
+  "pythonVersion": "3.14",
+  "pythonPlatform": "Linux",
+  // ../tests: built_crafts and trim_craft of ros/tests/ros_minipoc.py (pytest finds them through
+  // `pythonpath` of pyproject.toml); src/hs_plant: the package without the overlay.
+  "extraPaths": ["../tests", "src/hs_plant"]
+}

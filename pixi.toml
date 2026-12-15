@@ -212,6 +212,8 @@ build-ros = "colcon --log-base .cache/ros/log build --base-paths ros/src $FCS_IN
 # The ROS tests (ros/tests). The default runs and `test-all` do not collect them (testpaths of
 # pyproject.toml; `test-all` names tests/).
 test-ros = { cmd = "pytest -q ros/tests", depends-on = ["build-ros"] }
+# The type check of ros/ (ros/pyrightconfig.json). It needs the messages of `build-ros` (run it first).
+typecheck-ros = "basedpyright -p ros"
 
 [environments]
 ros = ["ros"]

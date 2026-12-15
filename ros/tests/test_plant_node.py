@@ -1,0 +1,295 @@
+"""The plant node (`hs_plant.plant_node`; ROS node design 5.2): the start, the step 0 wait, the
+real time and lockstep pacing, reset, pause and step, the sea, the sensor topics.
+
+One process: `rclpy` with the zenoh router of the session (conftest), the plant node and a test
+node on one `SingleThreadedExecutor`. The run is the typed MiniPOC of `ros_minipoc.py` through a
+run file in `tmp_path`; its simulator and trim are made one time for the session. Each test
+spins until a condition, with a time limit; a `realtime_factor` above 1 keeps the tests short.
+"""
+
+import math
+import os
+import subprocess
+import time
+from collections.abc import Callable, Iterator
+from typing import Any
+
+import pytest
+from diagnostic_msgs.msg import DiagnosticArray
+from hs_interfaces.msg import ActuatorCommand, PlantTruth, RadarSample, SeaTable, Vn300Sample
+from hs_interfaces.srv import Step
+from hs_plant.convert import seconds, stamp
+from hs_plant.plant_node import PlantNode, StartFailure
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.node import Node
+from rclpy.parameter import Parameter
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from ros_minipoc import made, run_file, trim_command
+from rosgraph_msgs.msg import Clock
+from std_srvs.srv import SetBool, Trigger
+
+import hydrosandbox as hs
+from hydrosandbox.errors import HsError
+from hydrosandbox.solver.sea_step import SEA_ROWS
+
+pytestmark = pytest.mark.usefixtures("ros_context")
+
+TIMEOUT_S = 30.0
+"""The longest wait for a condition (no source: a test setting; the first node of a session also
+waits for the trim, some seconds)."""
+
+BEST_EFFORT = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+"""The QoS of the subscription of `rclpy` to `/clock` (rclpy/time_source.py)."""
+SENSOR = QoSProfile(depth=50, reliability=ReliabilityPolicy.BEST_EFFORT)
+"""Best effort, as the publisher of a fast sensor; a depth above 1, because a step gives two
+samples of the VN-300 (400 Hz, 5 ms steps)."""
+RELIABLE = QoSProfile(depth=100, reliability=ReliabilityPolicy.RELIABLE)
+LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                     durability=DurabilityPolicy.TRANSIENT_LOCAL)
+
+
+class Loop:
+    """The plant node, a test node with its subscriptions and publishers, and the executor."""
+
+    def __init__(self, plant: PlantNode) -> None:
+        self.plant = plant
+        self.node = Node("hs_plant_test")
+        self.executor = SingleThreadedExecutor()
+        self.executor.add_node(plant)
+        self.executor.add_node(self.node)
+        self.got: dict[str, list[Any]] = {}
+        self._listen(PlantTruth, "/fcs/plant/truth", RELIABLE)
+        self._listen(Clock, "/clock", BEST_EFFORT)
+        self._listen(DiagnosticArray, "/diagnostics", RELIABLE)
+        self._listen(RadarSample, "/fcs/sensors/radar_port", SENSOR)
+        self._listen(Vn300Sample, "/fcs/sensors/imu", SENSOR)
+        self.commands = self.node.create_publisher(ActuatorCommand, "/fcs/actuators/command",
+                                                   QoSProfile(depth=10))
+        self.seas = self.node.create_publisher(SeaTable, "/fcs/sea", LATCHED)
+        self.sequence = 0
+
+    def _listen(self, kind: type, topic: str, qos: QoSProfile) -> None:
+        self.got[topic] = []
+        self.node.create_subscription(kind, topic, self.got[topic].append, qos)
+
+    @property
+    def truths(self) -> list[PlantTruth]:
+        return self.got["/fcs/plant/truth"]
+
+    def notes(self) -> list[str]:
+        """The messages of the status "notes" of each diagnostics array received."""
+        return [status.message for array in self.got["/diagnostics"] for status in array.status
+                if status.name == "hs_plant: notes"]
+
+    def spin_until(self, condition: Callable[[], bool], timeout_s: float = TIMEOUT_S) -> None:
+        end = time.monotonic() + timeout_s
+        while not condition():
+            assert time.monotonic() < end, "the condition did not come in time"
+            self.executor.spin_once(timeout_sec=0.01)
+
+    def spin_for(self, wall_s: float) -> None:
+        end = time.monotonic() + wall_s
+        while time.monotonic() < end:
+            self.executor.spin_once(timeout_sec=0.01)
+
+    def command(self, *, epoch: int = 0, answers_step: int = -1) -> None:
+        """Send the command of the trim, stamped with the time of the last true state."""
+        names, values = trim_command()
+        stamp_s = seconds(self.truths[-1].stamp) if self.truths else 0.0
+        self.commands.publish(ActuatorCommand(
+            stamp=stamp(stamp_s), epoch=epoch, sequence=self.sequence, answers_step=answers_step,
+            names=list(names), values=list(values)))
+        self.sequence += 1
+
+    def call(self, kind: type, name: str, request: Any) -> Any:
+        client = self.node.create_client(kind, name)
+        assert client.wait_for_service(timeout_sec=TIMEOUT_S)
+        future = client.call_async(request)
+        self.spin_until(future.done)
+        return future.result()
+
+    def close(self) -> None:
+        self.executor.shutdown()
+        self.plant.destroy_node()
+        self.node.destroy_node()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def simulator() -> None:
+    """Make the simulator and its trim before the first test (some seconds on the GPU)."""
+    made()
+
+
+@pytest.fixture
+def loop(tmp_path) -> Iterator[Callable[..., Loop]]:
+    made_loops: list[Loop] = []
+
+    def make(**parameters: Any) -> Loop:
+        given = {"run": str(run_file(tmp_path)), **parameters}
+        plant = PlantNode(parameter_overrides=[Parameter(k, value=v) for k, v in given.items()])
+        made_loops.append(Loop(plant))
+        return made_loops[-1]
+
+    yield make
+    for each in made_loops:
+        each.close()
+
+
+def test_the_node_stops_at_start_with_the_reason_when_the_run_file_is_wrong(tmp_path):
+    wrong = tmp_path / "wrong.py"
+    wrong.write_text("run = 3\n")
+    done = subprocess.run(["ros2", "run", "hs_plant", "plant", "--ros-args", "-p",
+                           f"run:={wrong}"], check=False, capture_output=True, text=True,
+                          timeout=120, env=os.environ)
+    assert done.returncode != 0
+    assert "the plant node stops at start" in done.stderr
+    assert str(wrong) in done.stderr  # the reason of load_run names the file
+    with pytest.raises(StartFailure, match="give the parameter run"):
+        PlantNode()
+    with pytest.raises(HsError, match="there is no file"):
+        PlantNode(parameter_overrides=[Parameter("run", value=str(tmp_path / "none.py"))])
+    with pytest.raises(StartFailure, match="mode"):
+        PlantNode(parameter_overrides=[Parameter("run", value=str(run_file(tmp_path))),
+                                       Parameter("mode", value="fast")])
+
+
+def test_it_publishes_step_0_until_a_command_arrives_then_the_clock_runs(loop):
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 3)
+    assert {(t.epoch, t.step, seconds(t.stamp), t.command_active) for t in lp.truths} == {
+        (0, 0, 0.0, False)}
+    assert {seconds(c.clock) for c in lp.got["/clock"]} <= {0.0}
+    assert lp.got["/fcs/sensors/imu"] == [] and lp.got["/fcs/sensors/radar_port"] == []
+    lp.spin_until(lambda: "waits for the first command" in lp.notes())
+    waiting = len(lp.truths)
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 20)
+    steps = [t.step for t in lp.truths[waiting:] if t.step > 0]
+    assert steps == list(range(1, steps[-1] + 1))  # no step skipped, none added
+    assert all(t.command_active for t in lp.truths[waiting:] if t.step > 0)
+    lp.spin_until(lambda: seconds(lp.got["/clock"][-1].clock) > 0.0)
+    clocks = [seconds(c.clock) for c in lp.got["/clock"]]
+    assert clocks == sorted(clocks)
+
+
+def test_lockstep_publishes_exactly_one_controller_period_per_answer(loop):
+    lp = loop(mode="lockstep", realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 2)
+    assert {t.step for t in lp.truths} == {0}
+    waiting = len(lp.truths)
+    lp.command(answers_step=0)  # the plant waits at step 0 for the answer of step 0
+    lp.spin_until(lambda: lp.truths[-1].step == 10)  # 0.05 s / 5 ms
+    lp.spin_until(lambda: "waits for the answer of step 10" in lp.notes())
+    lp.spin_for(0.2)
+    # The repeats of step 0 that were on the way when the command came are left out.
+    assert [t.step for t in lp.truths[waiting:] if t.step > 0] == list(range(1, 11))
+    first = len(lp.truths)
+    lp.command(answers_step=10)
+    lp.spin_until(lambda: lp.truths[-1].step == 20)
+    lp.spin_until(lambda: "waits for the answer of step 20" in lp.notes())
+    lp.spin_for(0.2)
+    assert [t.step for t in lp.truths[first:]] == list(range(11, 21))
+    # Review Focus 4: an answer that never comes. The plant waits, says so one time per second
+    # of wall time, and reset still works.
+    before = lp.notes().count("waits for the answer of step 20")
+    lp.spin_for(1.5)
+    assert lp.notes().count("waits for the answer of step 20") >= before + 1
+    assert lp.truths[-1].step == 20
+    reply = lp.call(Trigger, "/fcs/plant/reset", Trigger.Request())
+    assert reply.success
+    lp.spin_until(lambda: (lp.truths[-1].epoch, lp.truths[-1].step) == (1, 0))
+
+
+def test_reset_raises_the_epoch_and_pause_then_step_makes_n_steps(loop):
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 5)
+    reply = lp.call(Trigger, "/fcs/plant/reset", Trigger.Request())
+    assert reply.success and "epoch 1" in reply.message
+    lp.spin_until(lambda: (lp.truths[-1].epoch, lp.truths[-1].step) == (1, 0))
+    lp.command(epoch=0)  # Review Focus 1: the old epoch is refused, the plant keeps waiting
+    lp.spin_for(0.2)
+    assert {(t.epoch, t.step) for t in lp.truths[-3:]} == {(1, 0)}
+    reply = lp.call(Step, "/fcs/plant/step", Step.Request(steps=3))
+    assert not reply.success and "not paused" in reply.message
+    lp.command(epoch=1)
+    lp.spin_until(lambda: lp.truths[-1].step >= 5)
+    assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=True)).success
+    lp.spin_for(0.1)
+    paused_at = lp.truths[-1].step
+    lp.spin_for(0.2)
+    assert lp.truths[-1].step == paused_at
+    seen = len(lp.truths)
+    reply = lp.call(Step, "/fcs/plant/step", Step.Request(steps=4))
+    assert reply.success
+    lp.spin_until(lambda: len(lp.truths) >= seen + 4)
+    lp.spin_for(0.1)
+    assert [t.step for t in lp.truths[seen:]] == [paused_at + i for i in range(1, 5)]
+    assert {t.epoch for t in lp.truths[seen:]} == {1}
+    assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=False)).success
+    lp.spin_until(lambda: lp.truths[-1].step > paused_at + 4)
+
+
+def test_a_sea_message_is_applied_and_a_too_large_one_is_on_diagnostics(loop, monkeypatch):
+    lp = loop(realtime_factor=2.0)
+    given: list[tuple[Any, Any]] = []
+    real = lp.plant.plant.set_sea
+
+    def set_sea(sea: Any) -> Any:
+        reason = real(sea)
+        given.append((sea, reason))
+        return reason
+
+    monkeypatch.setattr(lp.plant.plant, "set_sea", set_sea)
+    lp.seas.publish(SeaTable(amplitude_m=[0.05], omega_rads=[3.0], toward_rad=[0.0],
+                             phase_rad=[0.0], depth_m=math.nan))
+    lp.spin_until(lambda: len(given) == 1)
+    assert given[0] == (hs.Sea.from_table([0.05], [3.0], [0.0], [0.0]), None)
+    n = SEA_ROWS + 1
+    lp.seas.publish(SeaTable(amplitude_m=[0.001] * n, omega_rads=[2.0] * n, toward_rad=[0.0] * n,
+                             phase_rad=[0.0] * n, depth_m=math.nan))
+    lp.spin_until(lambda: len(given) == 2)
+    assert given[1][1] is not None and str(SEA_ROWS) in given[1][1]
+    lp.spin_until(lambda: any("sea refused: " in note for note in lp.notes()))
+    bad = SeaTable(amplitude_m=[0.05, 0.01], omega_rads=[3.0], toward_rad=[0.0], phase_rad=[0.0],
+                   depth_m=math.nan)  # arrays of different lengths: Sea.from_table refuses it
+    lp.seas.publish(bad)
+    lp.spin_until(lambda: any("one same length" in note for note in lp.notes()))
+    assert len(given) == 2  # the core does not see a table that is not a sea
+
+
+def test_each_sensor_of_the_suite_has_its_topic_and_the_stamp_is_the_sample_time(loop,
+                                                                                monkeypatch):
+    lp = loop(realtime_factor=2.0)
+    for topic in ("/fcs/sensors/radar_port", "/fcs/sensors/imu"):
+        (info,) = lp.node.get_publishers_info_by_topic(topic)
+        assert info.node_name == "hs_plant"
+        assert info.qos_profile.reliability == ReliabilityPolicy.BEST_EFFORT  # period < 10 ms
+    records: list[Any] = []
+    real = lp.plant.plant.step
+
+    def step() -> Any:
+        record = real()
+        records.append(record)
+        return record
+
+    monkeypatch.setattr(lp.plant.plant, "step", step)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: len(lp.got["/fcs/sensors/imu"]) >= 20
+                  and len(lp.got["/fcs/sensors/radar_port"]) >= 20)
+    lp.spin_for(0.1)
+    for name in ("radar_port", "imu"):
+        sampled = {_ns(stamp(s.t_sample_s)) for r in records for s in r.samples
+                   if s.sensor == name}
+        got = [_ns(m.stamp) for m in lp.got[f"/fcs/sensors/{name}"]]
+        assert set(got) <= sampled
+        assert got == sorted(got)
+    step_times = {_ns(stamp(r.time_s)) for r in records}
+    radar = {_ns(m.stamp) for m in lp.got["/fcs/sensors/radar_port"]}
+    assert radar - step_times  # the stamp is the sample time, not the time of the step
+
+
+def _ns(time_stamp: Any) -> int:
+    return time_stamp.sec * 10**9 + time_stamp.nanosec

@@ -7,6 +7,7 @@ section 5). The pixi environment `ros` holds ROS 2 Lyrical from robostack, the m
 | Folder | Contents |
 | --- | --- |
 | `src/hs_interfaces` | The messages and the services of the plant (`ament_cmake`) |
+| `src/hs_plant` | The plant node (`ament_python`): `convert.py` (records to messages, messages to inputs of the core) and `plant_node.py` (the node and its entry point `plant`) |
 | `tests` | The ROS tests. Only `pixi run -e ros test-ros` runs them |
 
 The firmware messages `MpcState` and `MpcSetpoint` come from the package `product_interfaces`
@@ -25,6 +26,7 @@ FCS_INTERFACES_SRC=/path/to/fcs-poc-software/interfaces/product_interfaces pixi 
 pixi install -e ros
 pixi run -e ros build-ros   # the colcon build into .cache/ros/{build,install,log}
 pixi run -e ros test-ros    # build-ros, then pytest -q ros/tests
+pixi run -e ros typecheck-ros   # basedpyright on ros/ (ros/pyrightconfig.json), after build-ros
 ```
 
 The activation of the environment sources `.cache/ros/install/setup.bash`. Before the first
@@ -50,4 +52,22 @@ pixi run -e ros ros2 run rmw_zenoh_cpp rmw_zenohd
 ```
 
 The router listens on TCP port 7447 of each network interface (its default configuration).
-Stop it with Ctrl+C after the nodes. The message tests (`test-ros`) need no router.
+Stop it with Ctrl+C after the nodes.
+
+The node tests (`ros/tests/test_plant_node.py`) start their own router for the test session
+(`ros/tests/conftest.py`): on a free TCP port of 127.0.0.1 that the system gives, not on 7447, so
+a router of another session stays apart. The tests connect only to that port
+(`ZENOH_CONFIG_OVERRIDE`), and the router stops at the end of the session. The message and the
+conversion tests need no router.
+
+## The plant node
+
+```sh
+pixi run -e ros ros2 run hs_plant plant --ros-args -p run:=vessels/minipoc/plant.py
+```
+
+The parameters are `run` (the path of a run file; necessary), `mode` (`realtime` or `lockstep`),
+`realtime_factor` (1.0), `command_timeout_s` (0.2) and `sea_fade_s` (5.0). A run file that is not
+valid stops the node at start with the reason. The docstring of `hs_plant/plant_node.py` gives the
+topics, the services and the pacing rules. The run file of the MiniPOC needs `HS_STORE`
+(`vessels/minipoc/plant.py`).

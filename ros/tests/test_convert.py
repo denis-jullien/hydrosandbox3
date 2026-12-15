@@ -1,0 +1,211 @@
+"""The conversions of the plant node (`hs_plant.convert`): the time stamps, the axes of `/tf`,
+the command, the sea, the samples and the diagnostics. No node and no router: pure functions."""
+
+import math
+from types import MappingProxyType
+
+import numpy as np
+import pytest
+from builtin_interfaces.msg import Time
+from diagnostic_msgs.msg import DiagnosticStatus
+from hs_interfaces.msg import ActuatorCommand, RadarSample, SeaTable, Vn300Sample
+from hs_plant.convert import (
+    Timing,
+    actuator_state_msg,
+    command_of,
+    diagnostics_of,
+    joint_state_msg,
+    sample_msg,
+    sea_of,
+    seconds,
+    stamp,
+    tf_of,
+    truth_msg,
+)
+
+import hydrosandbox as hs
+from hydrosandbox.health import Kind
+from hydrosandbox.plant import CommandMessage, StepRecord, Truth
+from hydrosandbox.sensors.a121 import A121Value
+from hydrosandbox.sensors.element import Sample, Status
+from hydrosandbox.sensors.vn300 import Vn300Value
+
+S = math.sqrt(0.5)
+
+
+def _record(*, position=(0.0, 0.0, 0.0), quaternion=(1.0, 0.0, 0.0, 0.0), health=(),
+            notes=(), step=7, time_s=0.035) -> StepRecord:
+    return StepRecord(
+        epoch=2, step=step, time_s=time_s,
+        truth=Truth(position, quaternion, (6.0, 0.1, -0.2), (0.01, 0.02, 0.03)),
+        actuators=MappingProxyType({"flap_port.angle": 0.05, "prop_port.speed": 40.0}),
+        samples=(), health_lines=health, command_active=True, notes=notes)
+
+
+def _yaw(deg: float) -> tuple[float, float, float, float]:
+    """The quaternion (w, x, y, z) of a turn of `deg` about the z axis."""
+    half = math.radians(deg) / 2.0
+    return (math.cos(half), 0.0, 0.0, math.sin(half))
+
+
+def _xyzw(rotation) -> np.ndarray:
+    return np.array([rotation.x, rotation.y, rotation.z, rotation.w])
+
+
+def _turn(q_wxyz, v) -> np.ndarray:
+    """The vector `v` turned by the unit quaternion (w, x, y, z)."""
+    w, x, y, z = q_wxyz
+    m = np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+        [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+        [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+    ])
+    return m @ np.asarray(v, dtype=float)
+
+
+def test_stamp_is_whole_nanoseconds_and_seconds_gives_the_time_back():
+    assert (stamp(1.5).sec, stamp(1.5).nanosec) == (1, 500_000_000)
+    assert (stamp(0.005).sec, stamp(0.005).nanosec) == (0, 5_000_000)
+    assert (stamp(0.9999999999).sec, stamp(0.9999999999).nanosec) == (1, 0)
+    assert seconds(Time(sec=2, nanosec=250_000_000)) == 2.25
+    assert abs(seconds(stamp(12.345)) - 12.345) < 1e-12
+
+
+@pytest.mark.parametrize(("ned", "enu"), [
+    ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),   # north 1 m: map y = 1
+    ((0.0, 1.0, 0.0), (1.0, 0.0, 0.0)),   # east 1 m: map x = 1
+    ((0.0, 0.0, 1.0), (0.0, 0.0, -1.0)),  # down 1 m: map z = -1
+])
+def test_tf_position_is_ned_to_enu(ned, enu):
+    tf = tf_of(_record(position=ned))
+    t = tf.transform.translation
+    assert (t.x, t.y, t.z) == enu
+    assert (tf.header.frame_id, tf.child_frame_id) == ("map", "base_link")
+    assert (tf.header.stamp.sec, tf.header.stamp.nanosec) == (0, 35_000_000)
+
+
+@pytest.mark.parametrize(("ned_yaw_deg", "enu_yaw_deg"), [
+    # Heading east (yaw +90 deg in NED): forward is map x (east), left is map y (north): the
+    # rotation of /tf is the identity (yaw 0 deg in ENU).
+    (90.0, 0.0),
+    # Heading north (yaw 0 deg in NED): forward is map y, left is map -x: yaw +90 deg in ENU.
+    (0.0, 90.0),
+    # Heading west (yaw -90 deg in NED): forward is map -x: yaw 180 deg in ENU.
+    (-90.0, 180.0),
+])
+def test_tf_rotation_of_three_headings(ned_yaw_deg, enu_yaw_deg):
+    got = _xyzw(tf_of(_record(quaternion=_yaw(ned_yaw_deg))).transform.rotation)
+    w, x, y, z = _yaw(enu_yaw_deg)
+    want = np.array([x, y, z, w])
+    assert min(np.abs(got - want).max(), np.abs(got + want).max()) < 1e-12
+
+
+def test_tf_rotation_turns_flu_axes_as_the_attitude_turns_frd_axes():
+    rng = np.random.default_rng(3)  # any attitude; the seed has no meaning
+    q = rng.normal(size=4)
+    q /= np.linalg.norm(q)
+    got = _xyzw(tf_of(_record(quaternion=tuple(q))).transform.rotation)
+    enu_flu = (got[3], got[0], got[1], got[2])
+    for v_flu in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)):
+        v_frd = (v_flu[0], -v_flu[1], -v_flu[2])
+        n, e, d = _turn(q, v_frd)
+        assert np.allclose(_turn(enu_flu, v_flu), (e, n, -d), atol=1e-12)
+
+
+def test_the_round_trip_of_a_command():
+    msg = ActuatorCommand(stamp=Time(sec=1, nanosec=500_000_000), epoch=3, sequence=17,
+                          answers_step=40, names=["flap_port_cmd", "prop_port_cmd"],
+                          values=[0.05, 40.0])
+    assert command_of(msg) == CommandMessage(1.5, 3, 17, 40, ("flap_port_cmd", "prop_port_cmd"),
+                                             (0.05, 40.0))
+
+
+def test_sea_of_empty_arrays_is_none_and_a_table_is_a_sea():
+    assert sea_of(SeaTable(depth_m=math.nan)) is None
+    table = SeaTable(amplitude_m=[0.1, 0.05], omega_rads=[3.0, 2.0], toward_rad=[0.0, 1.0],
+                     phase_rad=[0.0, 0.5], depth_m=math.nan)
+    sea = sea_of(table)
+    assert sea == hs.Sea.from_table([0.1, 0.05], [3.0, 2.0], [0.0, 1.0], [0.0, 0.5])
+    assert sea is not None and sea.depth_m is None
+    deep = sea_of(SeaTable(amplitude_m=[0.1], omega_rads=[3.0], toward_rad=[0.0],
+                           phase_rad=[0.0], depth_m=20.0))
+    assert deep is not None and deep.depth_m == 20.0
+
+
+def test_a_radar_sample_keeps_its_status_code_and_reason():
+    coasting = Kind("radar_coasting")
+    msg = sample_msg(Sample("radar_port", 0.1234, 0.125, A121Value(0.26, 0.0, False),
+                            Status.COASTING, coasting))
+    assert isinstance(msg, RadarSample)
+    assert (msg.status, msg.reason) == (Status.COASTING.value, "radar_coasting")
+    assert (msg.distance_m, msg.amplitude, msg.saturated) == (0.26, 0.0, False)
+    assert math.isnan(msg.temperature_c)
+    assert (msg.stamp.sec, msg.stamp.nanosec) == (0, 123_400_000)
+    invalid = sample_msg(Sample("radar_port", 0.2, 0.2, None, Status.INVALID, Kind("no_echo")))
+    assert isinstance(invalid, RadarSample)
+    assert (invalid.status, invalid.reason, invalid.saturated) == (4, "no_echo", False)
+    assert math.isnan(invalid.distance_m) and math.isnan(invalid.amplitude)
+    good = sample_msg(Sample("radar_port", 0.2, 0.2, A121Value(0.3, 1.0, True, 25.0),
+                             Status.MEASURED))
+    assert isinstance(good, RadarSample)
+    assert (good.status, good.reason, good.saturated, good.temperature_c) == (0, "", True, 25.0)
+
+
+def test_a_vn300_sample_keeps_the_order_of_its_fields():
+    value = Vn300Value((0.1, 0.2, 0.3, 0.9), (1.0, 2.0, 3.0), (4.0, 5.0, 6.0), (7.0, 8.0, 9.0),
+                       (0.1, 0.2, 0.3), (0.4, 0.5, 0.6), 2, True)
+    msg = sample_msg(Sample("imu", 0.0025, 0.0025, value, Status.OK))
+    assert isinstance(msg, Vn300Sample)
+    assert list(msg.quaternion_xyzw) == [0.1, 0.2, 0.3, 0.9]  # scalar last, as the value
+    assert list(msg.omega_rad) == [1.0, 2.0, 3.0]
+    assert list(msg.vel_body_ms) == [7.0, 8.0, 9.0]
+    assert (msg.ins_status, msg.acceleration_valid, msg.status, msg.reason) == (2, True, 3, "")
+    assert list(msg.imu_accel_body_ms2) == [] and list(msg.imu_gyro_rad) == []  # None
+    raw = Vn300Value(value.quaternion_xyzw, value.omega_rad, value.vel_ned_ms, value.vel_body_ms,
+                     value.linear_accel_ned_ms2, value.linear_accel_body_ms2, 2, True,
+                     (0.0, 0.0, -9.8), (0.1, 0.0, 0.0))
+    with_raw = sample_msg(Sample("imu", 0.0025, 0.0025, raw, Status.OK))
+    assert isinstance(with_raw, Vn300Sample)
+    assert list(with_raw.imu_accel_body_ms2) == [0.0, 0.0, -9.8]
+    assert list(with_raw.imu_gyro_rad) == [0.1, 0.0, 0.0]
+
+
+def test_truth_and_actuator_state_carry_the_record():
+    record = _record(position=(1.0, 2.0, -0.5), quaternion=(1.0, 0.0, 0.0, 0.0))
+    truth = truth_msg(record)
+    assert (truth.epoch, truth.step, truth.command_active) == (2, 7, True)
+    assert list(truth.position_ned_m) == [1.0, 2.0, -0.5]
+    assert list(truth.quaternion_wxyz) == [1.0, 0.0, 0.0, 0.0]  # scalar first
+    assert list(truth.velocity_body_ms) == [6.0, 0.1, -0.2]
+    assert list(truth.rate_body_rads) == [0.01, 0.02, 0.03]
+    assert (truth.stamp.sec, truth.stamp.nanosec) == (0, 35_000_000)
+    state = actuator_state_msg(record)
+    assert (state.epoch, list(state.names), list(state.values)) == (
+        2, ["flap_port.angle", "prop_port.speed"], [0.05, 40.0])
+    joints = joint_state_msg(record)
+    assert (list(joints.name), list(joints.position)) == (["flap_port"], [0.05])
+
+
+def test_diagnostics_have_one_status_per_health_kind_one_for_the_notes_and_the_timing():
+    limited, failed = Kind("command_limited"), Kind("step_failed", fault=True)
+    record = _record(health=(limited.line("flap clipped"), limited.line("rake clipped"),
+                             failed.line("no step")), notes=("command stale",))
+    timing = Timing(steps=10, late_steps=2, step_total_s=0.030, publish_total_s=0.002)
+    array = diagnostics_of(record, True, timing)
+    by_name = {status.name: status for status in array.status}
+    assert set(by_name) == {"hs_plant: command_limited", "hs_plant: step_failed",
+                            "hs_plant: notes", "hs_plant: timing"}
+    assert by_name["hs_plant: command_limited"].level == DiagnosticStatus.WARN
+    assert by_name["hs_plant: command_limited"].message == "flap clipped; rake clipped"
+    assert by_name["hs_plant: step_failed"].level == DiagnosticStatus.ERROR
+    assert by_name["hs_plant: notes"].level == DiagnosticStatus.WARN
+    assert by_name["hs_plant: notes"].message == "command stale"
+    timing_status = by_name["hs_plant: timing"]
+    assert timing_status.level == DiagnosticStatus.WARN  # this step was late
+    values = {kv.key: kv.value for kv in timing_status.values}
+    assert values == {"steps": "10", "late_steps": "2", "mean_step_ms": "3.000",
+                      "mean_publish_ms": "0.200"}
+    calm = diagnostics_of(_record(), False, Timing(0, 0, 0.0, 0.0))
+    levels = {status.name: status.level for status in calm.status}
+    assert levels == {"hs_plant: notes": DiagnosticStatus.OK,
+                      "hs_plant: timing": DiagnosticStatus.OK}
