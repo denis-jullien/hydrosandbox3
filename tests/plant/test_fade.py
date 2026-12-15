@@ -1,5 +1,5 @@
-"""The sea fade of the plant (`hydrosandbox.plant.fade`; ROS node design 5.5): a change of sea
-is a weighted sum of the old and the new sea, so the surface has no jump."""
+"""The sea fade of the plant (`hydrosandbox.plant.fade`; ROS node design 5.1, "Sea change"): a
+change of sea is a weighted sum of the old and the new sea, so the surface has no jump."""
 
 import numpy as np
 import pytest

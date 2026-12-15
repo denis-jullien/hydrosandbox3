@@ -1,4 +1,4 @@
-"""The command gate of the plant (`hydrosandbox.plant.gate`; ROS node design 5.4).
+"""The command gate of the plant (`hydrosandbox.plant.gate`; ROS node design 5.1, "Command gate").
 
 A real `Command` comes from the frozen typed MiniPOC and one trim of it, built one time.
 """

@@ -3,7 +3,7 @@
 Date: 2026-12-15. State: approved (the decisions of Denis are in section 9); built on the branch
 `ros-node` (plan `docs/superpowers/plans/2026-12-15-ros-node.md`). Section 11 ("Built") gives
 what was built, the gates, the corrections of this text, the calls of the build, the limits and
-the open points for Denis.
+the open points for Denis, also after the fix wave of the final review.
 
 Words: "plant" is the simulated craft with its sensors. "Proposal" marks a call of the writer that
 Denis did not state himself. "Firmware" is `fcs-poc-software`
@@ -369,11 +369,11 @@ the realtime gate uses `gate450`, the core gates report both.
 | --- | --- | --- |
 | Digest (design 7, brief step 1): 480 steps of `Plant` against `sim.advance`, calm, `jonswap225`, `gate450` | 0 of 480 differ in each; control (command + 1e-12): 480 of 480 differ; again after the read fix of the fix wave (28c42ab2): 0 of 480, control 480. The plant gets one command at time 0, so from step 41 the steps are in the "command stale" path (the same command is used). The control changes the truth half of the digest only (no sample on either side) | pass |
 | The core (brief step 2): `Plant.step` minus `sim.advance`, medians of 3 rounds of 480 steps (in the "command stale" path, as the digest) | task 10 (7420b547), default environment: +235 us calm (3467 against 3232 us), +231 us `jonswap225`, +234 us `gate450`; `ros`: +232, +254, +239 us; 4.6 to 5.1 % of the 5 ms period; cause: 14 reads through `State.__getitem__` per record, each of which built the whole value table. Fix wave, the same day, before (434ccc01) and after (28c42ab2) the direct read: default +241, +270, +241 us before, +25, +44, +37 us after; `ros` +243, +248, +236 us before, +28, +1, +21 us after (0.0 to 0.9 % of the period). The flights of gate d are bit equal before and after in each environment | no target |
-| A step during a sea fade (5.1) | free `Plant.step` 5120 us against 4301 us with `gate450` alone (+819 us, +19 %; `ros` +835 us), above the 5 ms period; held: +632 us for the 450 more components, +222 us for a new table at each step (103 us of it to make the table) | no target; above the period |
+| A step during a sea fade (5.1) | task 10 (7420b547): free `Plant.step` 5120 us against 4301 us with `gate450` alone (+819 us, +19 %; `ros` +835 us), above the 5 ms period; held: +632 us for the 450 more components, +222 us for a new table at each step (103 us of it to make the table). Fix wave, after the read fix (28c42ab2): free `Plant.step` 4895 us during the fade against 4087 us (`ros`: 4917 against 4101 us), 0.08 to 0.10 ms below the 5 ms period; the node adds 0.19 ms of publication and the command callbacks to it (section 4 of the record), so a fade step in the node still does not fit in 5 ms (not run again in the node) | no target; the core step is just below the period, the node step above it |
 | a. Real time, calm, 3 x 60 s, period 50 ms (task 10, 7420b547, before the read fix) | 2, 8, 21 late steps of about 12,100; step 3.31 ms + publication 0.19 ms; in flight `Plant.step` 3.55 ms against 3.50 ms in the core (`ros`), so the node adds about 0.48 ms per step to `sim.advance`; the stand-in left the fallback at step 40 in each run and went back to it 1 time in 1 run (44.0 s, out again after 0.195 s). The craft was in flight only for the first 7.1 s of the 60 s. Fix wave, 3 x 20 s (28c42ab2): 2, 5, 6 late of 4065, 0 of 1400 in flight; step 3.27 to 3.28 ms + publication 0.19 ms, in flight 3.33 to 3.34 ms | no pass rule |
 | a. Same at the MPC period of the firmware, 20 ms | 6, 12, 13 late steps; left the fallback at step 16, never went back | no pass rule |
 | a. The slow first step in the node | 161 to 170 ms in 7 of 9 runs of task 10. It is the first step of the plant process, not of the reset (final review I1): in the core alone the first `Plant.step` of a new process is 156 ms (default) and 163 ms (`ros`), and after `Plant.reset` (78 to 80 ms) the first step is 3.9 to 4.0 ms. The gate called the reset as soon as the node names existed, before the plant had made a step, so the first step of the process fell in the measured epoch. Fix wave: the gate waits for a `PlantTruth` with `step > 0` before the reset; 3 runs of 20 s (calm, 50 ms, 28c42ab2): the largest step 4.87 to 5.01 ms, no slow step | no pass rule; cause found |
-| b. Real time, `gate450`, fade at about 20 s, 3 x 60 s (one run with the steady sea and the fade; the brief asked for two cases, 11.4 call 18) | 1065, 1078, 1171 late steps of about 12,180. Of these, the fade window (20 to 25 s) has 745, 725, 733 of about 990 (step 4.37 to 4.39 ms against 3.89 ms before) and the window after it (25 to 30 s) 235, 251, 234 of about 1000. Outside these two windows: 85, 102, 204 of about 10,190; before the fade (15 to 20 s): 0, 6, 2 of 1004. The craft leaves the band at 0.3 s and is about 70 m under water from about 12 s (open loop; the core flight with no ROS: +0.3 m at 3 s, +50 m at 10 s, +73 m at 15 s), where a step costs less than in flight (calm: 3.27 against 3.55 ms). So the counts are lower bounds, and no realtime number exists for a craft in flight in the gate sea | FAILED: real time (goal 4) is not kept during a fade; the steady gate sea in flight was not measured |
+| b. Real time, `gate450`, fade at about 20 s, 3 x 60 s (one run with the steady sea and the fade; the brief asked for two cases, 11.4 call 18; task 10, 7420b547, before the read fix, not run again) | 1065, 1078, 1171 late steps of about 12,180. Of these, the fade window (20 to 25 s) has 745, 725, 733 of about 990 (step 4.37 to 4.39 ms against 3.89 ms before) and the window after it (25 to 30 s) 235, 251, 234 of about 1000. Outside these two windows: 85, 102, 204 of about 10,190; before the fade (15 to 20 s): 0, 6, 2 of 1004. The craft leaves the band at 0.3 s and is about 70 m under water from about 12 s (open loop; the core flight with no ROS: +0.3 m at 3 s, +50 m at 10 s, +73 m at 15 s), where a step costs less than in flight (calm: 3.27 against 3.55 ms). So the counts are lower bounds, and no realtime number exists for a craft in flight in the gate sea | FAILED: real time (goal 4) is not kept during a fade; the steady gate sea in flight was not measured |
 | c. Lockstep, three processes, 2 x (10 s, reset, 10 s) | truth (2000 steps) and samples (3798, 3798, 3999 per run) bit equal; 1.30 to 1.31 sim s per wall s | pass |
 | d. The two environments (P10), the core loop with no ROS, 2 s | not bit equal from step 1: position 3.1e-7 m, velocity 2.2e-7 m/s, rate 2.1e-7 rad/s; sample counts, statuses and times equal; radar distance 1.3e-6 m | no pass rule |
 | e. Start of the three processes | warm 5.4 and 6.2 s; no kept trim 38.3 s; no Warp kernel 11.2 s; both 44.4 s. Cause: the key of a kept trim holds the code id and the Warp version, and three processes solve the same trim at the same time (+32 s; one alone +1.5 s); the Warp kernel cache is per version (+5 s) | no pass rule; cause found, 59 s of the 103 s not found |
@@ -503,7 +503,9 @@ by the review.
 19. Task 10: each realtime gate calls `/fcs/plant/reset` when the three nodes are up and measures
     that epoch (else the start race: the plant steps on the fallback before the controller is
     up, and the controller counts from 0 against a later sequence of the stand-in). Cost: the
-    first start of a realtime run is not measured.
+    first start of a realtime run is not measured. (Fix wave: the gate also waits for a
+    `PlantTruth` with `step > 0` before the reset, so the first step of the plant process is not
+    in the measured epoch; 11.2.)
 20. Task 10: the status "timing" of the plant gets four more values (11.1). Cost: a reader of
     the old four keys sees four more.
 21. P15 (fix wave; final review I4): the stand-in node starts again (a new `StandIn`: no state,
@@ -666,8 +668,10 @@ items marked "(fixed)". The other items wait (after the merge, or for the word o
    of fcs-apps, a non-goal of this design). Your choice.
 2. Real time in a sea and during a sea change (goal 4) is NOT met, and the branch says so: a
    merge needs your word that "goal 4 not met, stated" is accepted. What the data says (11.2,
-   gate b): during a fade to a second sea of 450 components 725 to 745 of about 990 steps are
-   late (the core step during the fade is 5.12 ms near the surface, above the 5 ms period), and
+   gate b, task 10 on 7420b547, before the read fix; not run again): during a fade to a second
+   sea of 450 components 725 to 745 of about 990 steps are late (the core step during the fade
+   was 5.12 ms near the surface; after the read fix 4.90 ms, just below the 5 ms period, but the
+   node adds about 0.19 ms of publication and the command callbacks), and
    the 5 s after the fade window have 234 to 251 late of about 1000. Outside these two windows
    85 to 204 of about 10,190 steps are late, and 0 to 6 of 1004 before the fade; but these are
    steps of a craft about 70 m under water (open loop), so they are lower bounds, and the steady

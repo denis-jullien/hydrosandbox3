@@ -43,11 +43,11 @@ systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
 | Digest (section 1) | pass: 0 of 480 differ in each sea (7420b547, 05c88dff and 28c42ab2) |
 | Lockstep, gate c (section 5) | pass: truth and samples bit equal in 2 gate runs |
 | Real time in calm water, gate a (section 4) | no pass rule; the craft is in flight only for the first 7.1 s of the 60 s |
-| Real time in the gate sea and during a fade, gate b (section 4) | FAILED: real time is not kept during a fade (725 to 745 of about 990 steps late in the fade window, 234 to 251 of about 1000 in the 5 s after it); the steady gate sea in flight was not measured (outside the two windows 85 to 204 of about 10,190 late, of a craft under water: lower bounds) |
+| Real time in the gate sea and during a fade, gate b (section 4; 7420b547, not run again) | FAILED: real time is not kept during a fade (725 to 745 of about 990 steps late in the fade window, 234 to 251 of about 1000 in the 5 s after it); the steady gate sea in flight was not measured (outside the two windows 85 to 204 of about 10,190 late, of a craft under water: lower bounds) |
 | The slow first step of the node (section 4) | cause found: the first step of the plant process (about 160 ms), not of a reset; no slow step in 3 runs of the corrected gate |
 | The two environments, gate d (section 6) | no pass rule; not bit equal (3.1e-7 m in 2 s) |
 | The start, gate e (section 7) | no pass rule; part of the cause found |
-| The core time and the fade cost (sections 2, 3) | no target; the core cost +231 to +254 us per step on 7420b547, +1 to +44 us on 28c42ab2; the free step during a fade is above 5 ms |
+| The core time and the fade cost (sections 2, 3) | no target; the core cost +231 to +254 us per step on 7420b547, +1 to +44 us on 28c42ab2; the free step during a fade 5.12 ms on 7420b547, 4.90 ms on 28c42ab2 (just below 5 ms; the node adds about 0.19 ms) |
 
 ## 1. The digest: the core changes no bit (brief step 1, design 7)
 
@@ -157,6 +157,14 @@ So a step during a fade costs about two seas: +632 us for the 450 more component
 new table at each step (of it 103 us to make the table). During a fade between two seas of 450
 components the core step is 5.12 ms, above the 5 ms period: real time is not kept during such a
 fade (section 4 gives the late steps).
+
+The fix wave ran this gate again after the read fix of section 2 (28c42ab2; `gate/fix/fade_after.json`,
+`fade_ros_after.json`): free `Plant.step` 4087.0 us with `gate450` and 4895.3 us during the fade
+(+808 us); `ros` 4101.1 and 4917.2 us (+816 us); held: `gate450` 4038.8, one joined table 4687.1
+(+648), the fade 4901.2 (+862), `Fade.at` 104.9 us. So the core step during the fade is now 0.08
+to 0.10 ms below the 5 ms period; in the node the publication (about 0.19 ms) and the command
+callbacks come on top, so a fade step in the node still does not fit in 5 ms. The realtime run of
+section 4 was not made again.
 
 ## 4. Real time: three processes (gates a and b)
 
