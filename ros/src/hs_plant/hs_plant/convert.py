@@ -32,7 +32,7 @@ from product_interfaces.msg import MpcState
 from sensor_msgs.msg import JointState
 
 from hydrosandbox.health import HealthLine
-from hydrosandbox.plant import CommandMessage, StateOut, StepRecord, Truth
+from hydrosandbox.plant import MAX_STATES, CommandMessage, StateOut, StepRecord, Truth
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.a121 import A121Model, A121Value
 from hydrosandbox.sensors.element import Sample
@@ -58,8 +58,6 @@ __all__ = [
 ]
 
 _NS_PER_S = 1_000_000_000
-_MPC_X = 32
-"""The length of `MpcState.x` (`float32[32]`, the firmware message)."""
 _HARDWARE_ID = "hs_plant"
 _ANGLE = ".angle"
 
@@ -150,7 +148,7 @@ def _four(values: Iterable[float]) -> tuple[float, float, float, float]:
 
 def mpc_state_msg(state: StateOut) -> MpcState:
     """The `MpcState` of a state of the stand-in: `n_x` values of `x`, then zeros (float32)."""
-    x = [*state.x, *(0.0,) * (_MPC_X - len(state.x))]
+    x = [*state.x, *(0.0,) * (MAX_STATES - len(state.x))]  # MpcState.x is float32[MAX_STATES]
     return MpcState(n_x=len(state.x), t_ns=state.t_ns, x=x)
 
 
@@ -265,7 +263,8 @@ def sea_of(message: SeaTable) -> Sea | None:
 def diagnostics_of(record: StepRecord, late: bool, timing: Timing) -> DiagnosticArray:
     """The diagnostics of a record: one status for each health kind of its lines (ERROR for a
     fault kind, else WARN; the message is the texts of the lines), one for its notes (WARN when
-    it has notes, else OK), and one "timing" (WARN when the step was `late`; the counts, the
+    it has notes, else OK), and one "timing" (WARN when `late`: a step was late since the last
+    report; the counts, the
     mean wall times, the sums in s with 9 decimals, so that a reader can make the mean of an
     interval from two messages, and the largest wall times since the last message, of
     `timing`)."""
@@ -276,7 +275,8 @@ def diagnostics_of(record: StepRecord, late: bool, timing: Timing) -> Diagnostic
         hardware_id=_HARDWARE_ID))
     statuses.append(DiagnosticStatus(
         level=DiagnosticStatus.WARN if late else DiagnosticStatus.OK, name="hs_plant: timing",
-        message="the last step was late" if late else "in time", hardware_id=_HARDWARE_ID,
+        message="a step was late since the last report" if late else "in time",
+        hardware_id=_HARDWARE_ID,
         values=[KeyValue(key="steps", value=str(timing.steps)),
                 KeyValue(key="late_steps", value=str(timing.late_steps)),
                 KeyValue(key="mean_step_ms", value=_mean_ms(timing.step_total_s, timing.steps)),

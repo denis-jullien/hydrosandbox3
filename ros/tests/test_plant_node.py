@@ -19,7 +19,7 @@ from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from hs_interfaces.msg import ActuatorCommand, PlantTruth, RadarSample, SeaTable, Vn300Sample
 from hs_interfaces.srv import Step
 from hs_plant.convert import seconds, stamp
-from hs_plant.plant_node import PlantNode, StartFailure
+from hs_plant.plant_node import MAX_STEPS_PER_CALL, PlantNode, StartFailure
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
@@ -236,6 +236,26 @@ def test_reset_raises_the_epoch_and_pause_then_step_makes_n_steps(loop):
     assert {t.epoch for t in lp.truths[seen:]} == {1}
     assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=False)).success
     lp.spin_until(lambda: lp.truths[-1].step > paused_at + 4)
+
+
+def test_step_refuses_more_steps_than_the_largest_count_of_one_call(loop):
+    # Ruling P16: one call of /fcs/plant/step runs in one callback, so a large count blocks the
+    # node (no pause, reset or command is read). Above MAX_STEPS_PER_CALL it makes no step.
+    assert MAX_STEPS_PER_CALL == 2000
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 5)
+    assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=True)).success
+    lp.spin_for(0.1)
+    paused_at = lp.plant.plant.record.step
+    reply = lp.call(Step, "/fcs/plant/step", Step.Request(steps=MAX_STEPS_PER_CALL + 1))
+    assert not reply.success
+    assert reply.message == ("2001 steps is more than 2000, the largest count of one call; give "
+                             "2000 or less")
+    assert lp.plant.plant.record.step == paused_at
+    reply = lp.call(Step, "/fcs/plant/step", Step.Request(steps=2))
+    assert reply.success and lp.plant.plant.record.step == paused_at + 2
 
 
 def test_a_sea_message_is_applied_and_a_too_large_one_is_on_diagnostics(loop, monkeypatch):

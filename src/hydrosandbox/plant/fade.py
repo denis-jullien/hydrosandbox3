@@ -1,5 +1,5 @@
-"""The sea fade of the plant (ROS node design 5.5): a change of sea is a weighted sum of the old
-and the new sea, so the surface of the water has no jump.
+"""The sea fade of the plant (ROS node design 5.1, "Sea change"): a change of sea is a weighted
+sum of the old and the new sea, so the surface of the water has no jump.
 
 `joined` makes one `Sea` from seas with weights: the table of each sea, scaled by its weight, in
 one table. `Fade` is the change from an old sea to a new sea, with a linear weight over

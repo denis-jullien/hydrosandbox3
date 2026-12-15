@@ -1,8 +1,10 @@
 """The M7 stand-in node (ROS node design 5.4): a thin layer on the stand-in rule of the core
 (`hydrosandbox.plant.StandIn`). It stands for the M7 processor of the boat between the plant node
-and the controller. The node adds no rule of its own: the module docstring of
-`hydrosandbox.plant.standin` gives the rules (the state, the fresh setpoint, the stale limit, the
-fallback, the command).
+and the controller. The module docstring of `hydrosandbox.plant.standin` gives the rules of the
+M7 (the state, the fresh setpoint, the stale limit, the fallback, the command). The node adds
+the rules of the transport: it pairs the two messages of one plant step and drops a truth that
+lost its actuator state, it sends the same state again (ruling P14), and it starts again for a
+new plant process (ruling P15). The steps below give them.
 
     ros2 run hs_plant standin --ros-args -p run:=<run file>
 
@@ -15,7 +17,17 @@ Steps:
 - The node pairs the `PlantTruth` and the `ActuatorState` of one plant step (the same epoch and
   the same stamp) and makes the record of that step. For each record, in the order of the steps:
   the `MpcState` when the record is at a controller instant that has no state yet, then one
-  `ActuatorCommand`. So the plant has a new command after each step.
+  `ActuatorCommand`. So the plant has a new command after each step. A truth whose actuator
+  state did not come (a later actuator state is there) is dropped, with a warning in the log (at
+  most one each second).
+- A new plant process (ruling P15): the key (epoch, stamp) of the messages of one plant process
+  does not go back (one publisher keeps its order, a reset makes the epoch larger, a repeat of
+  step 0 has the same key). So a truth or an actuator state with a key below that of the last
+  record used comes from a new plant process (it starts at epoch 0, time 0). Then the node
+  starts again: a new `StandIn` (no state sent, no setpoint, fallback, command sequence from 0),
+  and it forgets the messages and the last state of the old process. It writes a warning in the
+  log. A restart of the stand-in or of the controller is not found by this rule: then call
+  `/fcs/plant/reset` (`ros/README.md`).
 - For each `MpcSetpoint`: `StandIn.setpoint`, then one `ActuatorCommand` for the last record. So
   in lockstep the plant gets the command that answers its controller instant as soon as the
   controller answers.
@@ -85,12 +97,14 @@ class StandInNode(Node):
         path = str(self.declare_parameter("run", "").value)
         if not path:
             raise StartFailure("give the parameter run: the path of a run file")
-        self._standin = StandIn(load_run(path))
+        self._run = load_run(path)
+        self._standin = StandIn(self._run)
         if self._standin.warning is not None:
             self.get_logger().warning(self._standin.warning)
         self._truths: deque[PlantTruth] = deque()
         self._actuators: dict[tuple[int, int], ActuatorState] = {}
         self._record: StepRecord | None = None
+        self._used_key: tuple[int, int] | None = None  # (epoch, ns) of the last record used
         self._last_state: tuple[int, int, int, MpcState] | None = None  # epoch, step, seq, message
         self._last_state_answered = False
         self._diagnostics_key: object = None
@@ -116,11 +130,14 @@ class StandInNode(Node):
     # inputs ------------------------------------------------------------------------------------
 
     def _on_truth(self, message: PlantTruth) -> None:
+        self._start_again_if_back((message.epoch, nanoseconds(message.stamp)))
         self._truths.append(message)
         self._pair()
 
     def _on_actuators(self, message: ActuatorState) -> None:
-        self._actuators[(message.epoch, nanoseconds(message.stamp))] = message
+        key = (message.epoch, nanoseconds(message.stamp))
+        self._start_again_if_back(key)
+        self._actuators[key] = message
         while len(self._actuators) > _KEPT_ACTUATORS:
             del self._actuators[next(iter(self._actuators))]
         self._pair()
@@ -136,11 +153,34 @@ class StandInNode(Node):
                 if not any(other > key for other in self._actuators):
                     return
                 self._truths.popleft()
+                self.get_logger().warning(
+                    f"truth of epoch {truth.epoch}, step {truth.step} dropped: its actuator "
+                    "state did not come", throttle_duration_sec=1.0)
                 continue
             self._truths.popleft()
             for old in [other for other in self._actuators if other < key]:
                 del self._actuators[old]
+            self._used_key = key
             self._use(record_of(truth, actuators))
+
+    def _start_again_if_back(self, key: tuple[int, int]) -> None:
+        """Start again for a new plant process when `key` is below the key of the last record
+        used (module docstring, ruling P15)."""
+        used = self._used_key
+        if used is None or key >= used:
+            return
+        self.get_logger().warning(
+            f"a plant message of epoch {key[0]} at {key[1] / 1e9:.3f} s came after the record of "
+            f"epoch {used[0]} at {used[1] / 1e9:.3f} s: a new plant process; the stand-in starts "
+            "again (fallback, command sequence from 0)")
+        self._standin = StandIn(self._run)
+        self._truths = deque(t for t in self._truths
+                             if (t.epoch, nanoseconds(t.stamp)) <= key)
+        self._actuators = {k: v for k, v in self._actuators.items() if k <= key}
+        self._record = None
+        self._used_key = None
+        self._last_state = None
+        self._last_state_answered = False
 
     def _use(self, record: StepRecord) -> None:
         self._record = record

@@ -171,8 +171,8 @@ class StandIn:
             self._answered = sent
         now_ns = _ns(now_s)
         self._age(now_ns)
-        if self._fresh is not None and sent.seq <= self._fresh.seq:
-            return
+        # `_sent` holds only the states after the last fresh setpoint (below), so `sent` is
+        # newer than the state of the last fresh setpoint.
         if not all(math.isfinite(value) for value in u[:n_u]):
             return
         controls = self._run.controls

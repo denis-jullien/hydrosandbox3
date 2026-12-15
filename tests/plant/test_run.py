@@ -90,6 +90,21 @@ def test_run_refuses_an_unknown_source(made, source):
         Run(sim, trim, states=(StateEntry("north_m"), StateEntry(source)))
 
 
+@pytest.mark.parametrize("scale", [0.0, math.nan, math.inf, -math.inf, "2"])
+def test_run_refuses_a_scale_that_is_not_a_finite_number_or_is_0(made, scale):
+    # Final review of the ROS node: a control scale 0 gave a ZeroDivisionError in the trim
+    # controller, a NaN scale NaN values and a fallback with no end and no message.
+    sim, trim = made
+    with pytest.raises(InvalidDefinition, match="scale") as caught:
+        Run(sim, trim, states=(StateEntry("north_m", scale),))  # pyright: ignore[reportArgumentType]
+    assert caught.value.data["field"] == "states"
+    controls = _controls(sim)
+    bad = (dataclasses.replace(controls[0], scale=scale), *controls[1:])
+    with pytest.raises(InvalidDefinition, match="scale") as caught:
+        Run(sim, trim, controls=bad)
+    assert caught.value.data["field"] == "controls"
+
+
 def test_run_refuses_an_unknown_control(made):
     sim, trim = made
     with pytest.raises(InvalidDefinition, match="control 'flap_cmd'"):

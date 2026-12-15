@@ -201,6 +201,24 @@ def craft(p):
     assert hs.load(given).craft.axes == hs.Axes.BODY
 
 
+def test_with_parts_keeps_the_default_axes_so_load_still_refuses_the_craft(tmp_path):
+    # Ruling W9 after `Craft.with_parts` (final review of the ROS node, Minor 1): the craft with
+    # more parts keeps the record of the given axes of the craft that it comes from.
+    path = write(tmp_path, HEAD + """
+def craft(p):
+    return hs.Craft("small", [wing(0.4)], body=BODY).with_parts(hs.Vn300("imu", (0.0, 0.0, 0.0)))
+""")
+    with pytest.raises(hs.InvalidDefinition, match="has the default axes") as caught:
+        hs.load(path)
+    assert caught.value.data["field"] == "axes"
+    given = write(tmp_path, HEAD + """
+def craft(p):
+    return hs.Craft("small", [wing(0.4)], body=BODY, axes=hs.Axes.BODY).with_parts(
+        hs.Vn300("imu", (0.0, 0.0, 0.0)))
+""", "given.py")
+    assert hs.load(given).craft.part_names() == ("wing", "imu")
+
+
 def test_load_takes_values_of_the_parameters_from_outside_the_file(tmp_path):
     # Stage 4 (ruling Y12): a mapping, a set by name and the set in use of the params file give
     # values (the stage 3 refusals of these are deleted; tests/project/test_params.py has the

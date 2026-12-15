@@ -108,8 +108,9 @@ class Plant:
     of the old node (fcs-sandbox2 `fcs_apps/ros/simulator.py`, parameter `command_timeout`);
     `sea_fade_s` 5.0 s has no source.
 
-    Refused (`InvalidDefinition`): a `command_timeout_s` that is not finite or not above 0, and a
-    `sea_fade_s` or a sea of the run that `Fade` refuses (field `sea`)."""
+    Refused (`InvalidDefinition`): a `command_timeout_s` that is not finite or not above 0, a
+    `sea_fade_s` that is not finite or is below 0 (field of the parameter), and a sea of the run
+    that `Fade` refuses (field `sea`)."""
 
     def __init__(self, run: Run, *, command_timeout_s: float = 0.2, sea_fade_s: float = 5.0,
                  lockstep: bool = False) -> None:
@@ -117,6 +118,9 @@ class Plant:
         if not (math.isfinite(command_timeout_s) and command_timeout_s > 0.0):
             raise refused("plant", f"command_timeout_s={command_timeout_s!r}; give a finite "
                           "value above 0", site, field="command_timeout_s")
+        if not (math.isfinite(sea_fade_s) and sea_fade_s >= 0.0):
+            raise refused("plant", f"sea_fade_s={sea_fade_s!r}; give a finite value of 0 or "
+                          "more", site, field="sea_fade_s")
         self._run = run
         self._sim = run.simulator
         self._timeout_s = float(command_timeout_s)

@@ -275,12 +275,17 @@ def test_a_sea_change_fades_and_a_too_large_sea_is_refused_with_the_reason(made,
 @pytest.mark.parametrize(("fields", "match"), [
     ({"command_timeout_s": 0.0}, "command_timeout_s"),
     ({"command_timeout_s": math.nan}, "command_timeout_s"),
-    ({"sea_fade_s": -1.0}, "length_s"),
+    ({"sea_fade_s": -1.0}, "sea_fade_s=-1.0"),
+    ({"sea_fade_s": math.inf}, "sea_fade_s=inf"),
+    ({"sea_fade_s": math.nan}, "sea_fade_s=nan"),
 ])
 def test_the_plant_refuses_a_timeout_or_a_fade_length_that_is_not_valid(made, fields, match):
+    # A fade length is a parameter of the plant: the refusal names it (final review of the ROS
+    # node; before, the text was that of `Fade`, "length_s", with the field `sea`).
     sim, trim = made
-    with pytest.raises(InvalidDefinition, match=match):
+    with pytest.raises(InvalidDefinition, match=match) as caught:
         Plant(Run(sim, trim), **fields)
+    assert caught.value.data["field"] == next(iter(fields))
 
 
 def test_a_fault_of_the_step_stops_the_plant_until_reset(made, monkeypatch):

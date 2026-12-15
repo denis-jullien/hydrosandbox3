@@ -508,11 +508,12 @@ class Craft:
         )
 
     def with_parts(self, *added: Part) -> Craft:
-        """A new craft: the parts of this craft, then `added`; the same name, body, axes and
-        references; the actuators made again on the things of the new part list (a part that
-        `added` gives has to be in body axes, as `craft.parts` are, so give a sensor part, which
-        has no turn). Refused (`InvalidDefinition`, field `parts`): no part given, or a part
-        name that this craft has."""
+        """A new craft: the parts of this craft, then `added`; the same name, body, axes,
+        references and record of the given axes (a craft made with the default axes stays one,
+        so `hs.load` still refuses it: ruling W9); the actuators made again on the things of the
+        new part list (a part that `added` gives has to be in body axes, as `craft.parts` are, so
+        give a sensor part, which has no turn). Refused (`InvalidDefinition`, field `parts`): no
+        part given, or a part name that this craft has."""
         site = caller_site()
         if not added:
             raise refused(
@@ -530,11 +531,13 @@ class Craft:
                 names=taken,
             )
         parts = (*self._parts, *added)
-        return craft_of_document(
+        made = craft_of_document(
             self._name, parts, body=self._body, axes=self._axes,
             actuators=rebound_actuators(self, parts), references=self._references,
             declared_at=self._declared_at,
         )
+        made._axes_given = self._axes_given
+        return made
 
     def resolve(self, text: str) -> Handle:
         """The handle with the text `text`: a control, then a signal, then a flight quantity."""

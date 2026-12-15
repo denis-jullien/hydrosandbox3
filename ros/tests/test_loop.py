@@ -43,6 +43,9 @@ TIMEOUT_S = 60.0
 LAUNCH_TIMEOUT_S = 300.0
 """The longest wait for the first steps of the launch file: each of its three processes makes its
 own simulator and trim (no source: a test setting)."""
+RESTART_TIMEOUT_S = 30.0
+"""The longest wait for 30 steps of a new plant node: its simulator is made again from the run
+file (some seconds; no source: a test setting)."""
 STOP_S = 20.0
 """The longest wait for the processes of the launch file after SIGINT (no source)."""
 
@@ -60,10 +63,12 @@ class Loop:
     """The plant node, the stand-in node, the controller node (or None, until `add_controller`),
     a test node with its subscriptions, and the executor."""
 
-    def __init__(self, plant: PlantNode, standin: StandInNode,
+    def __init__(self, make_plant: Callable[[], PlantNode], standin: StandInNode,
                  make_controller: Callable[[], TrimController], controller: bool,
                  listen_states: bool) -> None:
+        plant = make_plant()
         self.plant, self.standin = plant, standin
+        self._make_plant = make_plant
         self._make_controller = make_controller
         self.controller: TrimController | None = None
         self.node = Node("hs_loop_test")
@@ -82,6 +87,14 @@ class Loop:
         self._listen(DiagnosticArray, "/diagnostics", RELIABLE)
         for topic, kind in SENSORS:
             self._listen(kind, topic, SENSOR)
+
+    def restart_plant(self) -> PlantNode:
+        """Stop the plant node and start a new one (a new plant process: epoch 0, time 0)."""
+        self.executor.remove_node(self.plant)
+        self.plant.destroy_node()
+        self.plant = self._make_plant()
+        self.executor.add_node(self.plant)
+        return self.plant
 
     def add_controller(self) -> TrimController:
         self.controller = self._make_controller()
@@ -153,7 +166,7 @@ def loop(tmp_path) -> Iterator[Callable[..., Loop]]:
             return [Parameter(k, value=v) for k, v in {"run": path, **given}.items()]
 
         made_loops.append(Loop(
-            PlantNode(parameter_overrides=overrides(**plant_parameters)),
+            lambda: PlantNode(parameter_overrides=overrides(**plant_parameters)),
             StandInNode(parameter_overrides=overrides()),
             lambda: TrimController(parameter_overrides=overrides()), controller, listen_states))
         return made_loops[-1]
@@ -350,6 +363,37 @@ def test_a_reset_in_the_closed_loop_starts_a_new_epoch_and_the_loop_goes_on(loop
 def _no_repeats(values: list[int]) -> list[int]:
     """`values` with each value that is equal to the value before it left out."""
     return [v for i, v in enumerate(values) if i == 0 or v != values[i - 1]]
+
+
+def test_a_new_plant_process_clears_the_stand_in_and_the_loop_goes_on(loop, capfd):
+    # Ruling P15 (final review I4): a new plant process starts again at epoch 0 and time 0, so the
+    # key (epoch, stamp) of its records goes back. The stand-in clears itself (a new state of the
+    # rule, the command sequence from 0) and the lockstep loop goes on. Before, the stand-in kept
+    # the answer of the old run and the new plant waited at step 0 with no end.
+    lp = loop(mode="lockstep")
+    lp.spin_until(lambda: lp.at(0, 30))
+    lp.restart_plant()
+    restarted, commands = len(lp.truths), len(lp.commands)
+
+    def new_plant() -> list[PlantTruth]:
+        """The true states of the new plant: from its first step 0 (a true state of the old
+        plant that was on the way can arrive after the restart; the old plant was past step
+        0)."""
+        got = lp.truths[restarted:]
+        first = next((i for i, t in enumerate(got) if t.step == 0), len(got))
+        return got[first:]
+
+    lp.spin_until(lambda: any(t.step >= 30 for t in new_plant()), RESTART_TIMEOUT_S)
+    steps = [t.step for t in new_plant() if t.step > 0]
+    assert steps == list(range(1, steps[-1] + 1))
+    assert {t.epoch for t in new_plant()} == {0}
+    # The commands of the new state of the stand-in: the sequence from 0, and the first answer
+    # is step 0 of the new plant.
+    after = lp.commands[commands:]
+    new = after[next(i for i, c in enumerate(after) if c.sequence == 0):]
+    assert [c.sequence for c in new] == list(range(len(new)))
+    assert min(c.answers_step for c in new if c.answers_step >= 0) == 0
+    assert "a new plant process; the stand-in starts again" in capfd.readouterr().err
 
 
 def test_a_controller_that_starts_after_the_plant_and_the_stand_in_still_gets_the_first_state(

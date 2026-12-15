@@ -231,7 +231,8 @@ def test_diagnostics_have_one_status_per_health_kind_one_for_the_notes_and_the_t
     assert by_name["hs_plant: notes"].level == DiagnosticStatus.WARN
     assert by_name["hs_plant: notes"].message == "command stale"
     timing_status = by_name["hs_plant: timing"]
-    assert timing_status.level == DiagnosticStatus.WARN  # this step was late
+    assert timing_status.level == DiagnosticStatus.WARN  # a step was late since the last report
+    assert timing_status.message == "a step was late since the last report"
     values = {kv.key: kv.value for kv in timing_status.values}
     assert values == {"steps": "10", "late_steps": "2", "mean_step_ms": "3.000",
                       "mean_publish_ms": "0.200", "step_total_s": "0.030000000",

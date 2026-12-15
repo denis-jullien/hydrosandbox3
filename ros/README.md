@@ -7,8 +7,16 @@ section 5). The pixi environment `ros` holds ROS 2 Lyrical from robostack, the m
 | Folder | Contents |
 | --- | --- |
 | `src/hs_interfaces` | The messages and the services of the plant (`ament_cmake`) |
-| `src/hs_plant` | The nodes (`ament_python`): `convert.py` (records to messages, messages to inputs of the core), `plant_node.py` (the plant node, entry point `plant`), `standin_node.py` (the M7 stand-in node, entry point `standin`), `trim_controller.py` (the trim controller, entry point `trim_controller`) and `launch/loop.launch.py` (the three nodes) |
+| `src/hs_plant` | The nodes (`ament_python`); the list is below the table |
 | `tests` | The ROS tests. Only `pixi run -e ros test-ros` runs them |
+
+The files of `src/hs_plant`:
+
+- `convert.py`: records to messages, and messages to inputs of the core.
+- `plant_node.py`: the plant node, entry point `plant`.
+- `standin_node.py`: the M7 stand-in node, entry point `standin`.
+- `trim_controller.py`: the trim controller, entry point `trim_controller`.
+- `launch/loop.launch.py`: the three nodes.
 
 The firmware messages `MpcState` and `MpcSetpoint` come from the package `product_interfaces`
 of the firmware checkout. colcon builds it from that folder; it writes its build and install
@@ -54,11 +62,12 @@ pixi run -e ros ros2 run rmw_zenoh_cpp rmw_zenohd
 The router listens on TCP port 7447 of each network interface (its default configuration).
 Stop it with Ctrl+C after the nodes.
 
-The node tests (`ros/tests/test_plant_node.py`, `ros/tests/test_loop.py`) start their own router for the test session
-(`ros/tests/conftest.py`): on a free TCP port of 127.0.0.1 that the system gives, not on 7447, so
-a router of another session stays apart. The tests connect only to that port
+The node tests (`ros/tests/test_plant_node.py`, `ros/tests/test_loop.py`) start their own router
+for the test session (`ros/tests/conftest.py`): on a free TCP port of 127.0.0.1 that the system
+gives, not on 7447, so a router of another session stays apart. The tests connect only to that port
 (`ZENOH_CONFIG_OVERRIDE`), and the router stops at the end of the session. The message and the
-conversion tests need no router.
+conversion tests need no router. The node tests fly the run of `ros/tests/ros_minipoc.py` (the
+typed MiniPOC of the tests, one radar, no store), not the run file of `vessels/minipoc/`.
 
 ## The plant node
 
@@ -71,6 +80,41 @@ The parameters are `run` (the path of a run file; necessary), `mode` (`realtime`
 valid stops the node at start with the reason. The docstring of `hs_plant/plant_node.py` gives the
 topics, the services and the pacing rules. The run file of the MiniPOC needs `HS_STORE`
 (`vessels/minipoc/plant.py`).
+
+The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
+
+| Topic | Direction of the plant | QoS of the plant |
+| --- | --- | --- |
+| `/clock` | out | best effort, depth 1 |
+| `/fcs/sensors/<sensor name>` | out | best effort, depth 1, for a period below 10 ms (1) |
+| `/fcs/sensors/<sensor name>` | out | reliable, depth 10, for a period of 10 ms or more |
+| `/fcs/plant/truth`, `/fcs/actuators/state` | out | reliable, depth 10 |
+| `/diagnostics`, `/tf`, `/joint_states` | out | reliable, depth 10 |
+| `/fcs/actuators/command` | in | reliable, depth 1 (only the newest command counts) |
+| `/fcs/sea` | in | reliable, depth 1, transient local (2) |
+
+(1) The A121 at 380 Hz and the VN-300 at 400 Hz of the MiniPOC run file. (2) Publish the sea
+with a transient-local publisher.
+
+A step gives up to two VN-300 samples, and in lockstep the plant sends the steps of one
+controller period at once (20 VN-300 samples at 50 ms). So a subscriber of a fast sensor needs
+a deep queue: the loop test uses best effort with depth 10000 (`ros/tests/test_loop.py`).
+
+- A first step of each plant process takes about 160 ms (measured on 2026-12-15:
+  156 and 163 ms; a reset then costs about 78 ms and its first step about 4 ms;
+  `docs/validation/plant_node.md`). In real time the sim time then falls behind the wall time by
+  that amount one time.
+- `/fcs/plant/step` (only while paused) refuses a count above 2000 steps (10 s of sim time at
+  5 ms; no source) with the reason in the response: the steps of one call run in one callback,
+  so the node reads no pause, reset or command until the call ends. In real time all the steps
+  of one call use the command that the plant held at the call (after 0.2 s, "command stale").
+- A sea change starts at the sim time of its arrival. In lockstep that time depends on the wall
+  time, so a lockstep run with a sea change in flight is not repeatable; a latched sea fades in
+  from time 0 only when it arrives before the first step. A reset keeps the sea. When a sea makes
+  the step fault, publish a new sea, then call `/fcs/plant/reset`.
+- In lockstep each controller instant gives the note "waits for the answer of step N" (WARN on
+  `/diagnostics`) and then clears it: two `/diagnostics` messages for each controller period,
+  and `command_active` is false on the `PlantTruth` of each controller instant.
 
 ## The closed loop
 
@@ -102,9 +146,25 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
 - The `MpcState` has no sequence (design 5.3): the stand-in and the controller count the states,
   from 0 in each epoch. The controller starts its count again at a state whose `t_ns` is smaller
   than that of the state before it (a reset: the time of the plant starts again at 0). The same
-  `t_ns` is the same state sent again: the controller answers it with the same `state_seq`. A controller that starts in the middle of an epoch counts wrong until the next
-  reset. In lockstep this does not occur (the plant waits at step 0 for the first answer). In real
-  time, when the controller starts after the plant, call `/fcs/plant/reset` after it is up.
+  `t_ns` is the same state sent again: the controller answers it with the same `state_seq`.
+- The restart rules (one process stops and starts again while the others run):
+  - A new plant process: it starts at epoch 0 and time 0, so the key (epoch, stamp) of its
+    messages goes back. The stand-in starts again by itself (a new state of its rule, the
+    fallback, the command sequence from 0) and writes a warning in its log (ruling P15). The
+    trim controller sees `t_ns` go back and starts its count again. No call is necessary.
+  - A new stand-in process: its command sequence starts at 0, but the plant holds the larger
+    sequence of the old stand-in, so the plant refuses each command (`OLD_SEQUENCE`; a warning
+    in the log of the plant). In lockstep the plant waits with no end; in real time it holds the
+    last accepted command ("command stale" after 0.2 s). Call `/fcs/plant/reset`.
+  - A new controller process, or a controller that starts after step 0 of an epoch: it counts
+    the states from 0 while the stand-in is at a later sequence, so its answers name old states.
+    In real time the stand-in stays in the fallback. In lockstep the plant sends again only the
+    record of step 0, so the new controller gets no state and the plant waits with no end. Call
+    `/fcs/plant/reset` after the controller is up. A controller that is up before the first
+    answer of an epoch counts right (the stand-in sends the state of step 0 again while the
+    plant waits).
+  - The stand-in drops a truth whose actuator state did not come, with a warning in its log (at
+    most one each second).
 - The diagnostics of the stand-in are on `/diagnostics`: `hs_m7_standin: mode` (fallback or
   setpoints used) and `hs_m7_standin: periods` (the warning when the stale limit is less than two
   controller periods; so with the 50 ms period of the MiniPOC run file).

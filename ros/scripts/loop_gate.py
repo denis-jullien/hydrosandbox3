@@ -15,13 +15,17 @@ or the sea (`dataclasses.replace`). The seas are those of `scripts/plant_gate.py
 Gates:
 
 - `realtime --period S [--sea gate450] [--change-at T]`: `mode:=realtime`, factor 1. When the
-  three nodes are up, the gate calls `/fcs/plant/reset` (so the controller counts the states from
-  the start of the epoch, and the stand-in starts in fallback with the controller up), then
-  measures `--seconds` of sim time of that epoch. The numbers come from the status "timing" of
-  the plant on `/diagnostics` (counts, sums, the largest step since the message before) and from
-  the status "mode" of the stand-in. The height of the body comes from `/fcs/mpc/state` (`x[2]`,
-  the down position, float32): the gate does not subscribe to the topics of the plant, so the
-  publish time has the subscribers of the loop only. `--change-at T`: at sim time T the gate
+  three nodes are up and the plant made a step (a `PlantTruth` with `step > 0`), the gate calls
+  `/fcs/plant/reset` (so the controller counts the states from the start of the epoch, and the
+  stand-in starts in fallback with the controller up), then measures `--seconds` of sim time of
+  that epoch. The wait for a step keeps the first step of the plant process (about 160 ms, a
+  cost of the first step of a process, not of a reset) out of the measured epoch. The gate
+  subscribes to `/fcs/plant/truth` only for that wait and deletes the subscription before the
+  reset. The numbers come from the status "timing" of the plant on `/diagnostics` (counts,
+  sums, the largest step since the message before) and from the status "mode" of the stand-in.
+  The height of the body comes from `/fcs/mpc/state` (`x[2]`, the down position, float32): in
+  the measured epoch the gate subscribes to no topic of the plant other than `/diagnostics`, so
+  the publish time has the subscribers of the loop only. `--change-at T`: at sim time T the gate
   publishes the sea `other450` on `/fcs/sea` (a fade of 5 s from the sea of that instant).
 - `lockstep --seconds S`: `mode:=lockstep`; `S` of sim time in epoch 0, `/fcs/plant/reset`, `S`
   in epoch 1. The true state of each step and each sample of each sensor topic up to one step
@@ -55,6 +59,13 @@ STOP_S = 20.0  # the longest wait for the processes after SIGINT (no source)
 START_LIMIT_S = 400.0  # the longest wait for the first step (no source; a cold start was 103 s)
 BAND_M = 0.05  # "in flight": the down position within 0.05 m of the trim (no source)
 TRIM_DOWN_M = -0.15  # the height of the trim of the run file, 0.15 m (vessels/minipoc/plant.py)
+DT_S = 0.005  # the step of the solve of the run file (vessels/minipoc/minipoc.py, `dt_s`)
+FADE_S = 5.0  # the default `sea_fade_s` of the plant node (hs_plant/plant_node.py)
+DEPTH = 10000  # the queue of a probe subscription in real time (no source: holds all messages)
+DEEP_DEPTH = 50000  # the queue of a probe subscription in lockstep (no source: as DEPTH)
+START_DEPTH = 1000  # the queue of the probe of the start gate (no source: as DEPTH)
+ROUTER_WAIT_S = 10.0  # the longest wait for the zenoh router (no source)
+SERVICE_WAIT_S = 30.0  # the longest wait for a service, its answer, a message (no source)
 
 
 def _free_port() -> int:
@@ -74,7 +85,7 @@ def router() -> Iterator[str]:
         env=dict(os.environ, ZENOH_CONFIG_OVERRIDE=f'listen/endpoints=["{endpoint}"]'),
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        end = time.monotonic() + 10.0
+        end = time.monotonic() + ROUTER_WAIT_S
         while True:
             try:
                 socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
@@ -88,7 +99,7 @@ def router() -> Iterator[str]:
     finally:
         process.terminate()
         try:
-            process.wait(timeout=5.0)
+            process.wait(timeout=5.0)  # no source
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
@@ -177,10 +188,10 @@ class Probe:
         from std_srvs.srv import Trigger
 
         client = self.node.create_client(Trigger, "/fcs/plant/reset")
-        if not client.wait_for_service(timeout_sec=30.0):
+        if not client.wait_for_service(timeout_sec=SERVICE_WAIT_S):
             raise RuntimeError("no /fcs/plant/reset service")
         future = client.call_async(Trigger.Request())
-        self.spin_until(future.done, 30.0, "answer of /fcs/plant/reset")
+        self.spin_until(future.done, SERVICE_WAIT_S, "answer of /fcs/plant/reset")
 
     def close(self) -> None:
         self.executor.shutdown()
@@ -196,6 +207,9 @@ def _seconds(stamp: Any) -> float:
 
 
 def _nodes_up(probe: Probe) -> bool:
+    """True when the three node names exist and the controller subscribes to `/fcs/mpc/state`.
+    A node name exists before the `load_run` of its node ends, so the plant can have made no step
+    yet (the realtime gate then waits for a step)."""
     names = set(probe.node.get_node_names())
     return ({"hs_plant", "hs_m7_standin", "hs_trim_controller"} <= names
             and probe.node.count_subscribers("/fcs/mpc/state") >= 2)  # controller and probe
@@ -203,14 +217,14 @@ def _nodes_up(probe: Probe) -> bool:
 
 def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
     from diagnostic_msgs.msg import DiagnosticArray
-    from hs_interfaces.msg import SeaTable
+    from hs_interfaces.msg import PlantTruth, SeaTable
     from product_interfaces.msg import MpcState
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
     sys.path.insert(0, str(ROOT / "scripts"))
     import plant_gate
 
-    deep = QoSProfile(depth=10000, reliability=ReliabilityPolicy.RELIABLE)
+    deep = QoSProfile(depth=DEPTH, reliability=ReliabilityPolicy.RELIABLE)
     name = f"realtime_{a.label}"
     path = run_file(a.folder, f"run_{a.label}", period_s=a.period, sea=a.sea)
     log = a.folder / f"{name}.launch.log"
@@ -222,8 +236,19 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
         with launched(log, f"run:={path}", "mode:=realtime", "realtime_factor:=1.0") as process:
             up_s = probe.spin_until(lambda: _nodes_up(probe), START_LIMIT_S, "three nodes",
                                     process, log)
-            probe.spin_until(lambda: bool(probe.got["/diagnostics"]), 30.0, "diagnostics",
-                             process, log)
+            probe.spin_until(lambda: bool(probe.got["/diagnostics"]), SERVICE_WAIT_S,
+                             "diagnostics", process, log)
+            # A step of the plant before the reset: the first step of the process is slow.
+            stepped = [False]
+
+            def on_truth(message: Any) -> None:
+                stepped[0] = stepped[0] or message.step > 0
+
+            truths = probe.node.create_subscription(  # depth 10: one true state is enough
+                PlantTruth, "/fcs/plant/truth", on_truth, 10)
+            first_step_s = probe.spin_until(lambda: stepped[0], START_LIMIT_S,
+                                            "a step of the plant", process, log)
+            probe.node.destroy_subscription(truths)
             probe.reset()
             reset_index = len(probe.got["/diagnostics"])
             reset_state_index = len(probe.got["/fcs/mpc/state"])
@@ -247,6 +272,8 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
                     changed = True
                 return now >= a.seconds
 
+            # No source: four times the sim time and one minute, far above the 61 s of wall
+            # time of a 60 s run.
             wall_s = probe.spin_until(done, a.seconds * 4 + 60, f"{a.seconds} s of sim time",
                                       process, log)
             gpu = subprocess.run(
@@ -254,7 +281,9 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
                 check=False, capture_output=True, text=True).stdout
     finally:
         probe.close()
-    return _realtime_result(a, probe, reset_index, reset_state_index, up_s, wall_s, gpu)
+    result = _realtime_result(a, probe, reset_index, reset_state_index, up_s, wall_s, gpu)
+    result["first_step_before_reset_after_s"] = first_step_s
+    return result
 
 
 def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
@@ -304,7 +333,9 @@ def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
         }
 
     states = [m for _, m in probe.got["/fcs/mpc/state"][reset_state_index:]]
-    start = next(i for i, m in enumerate(states) if m.t_ns == 0)
+    start = next((i for i, m in enumerate(states) if m.t_ns == 0), None)
+    if start is None:
+        raise RuntimeError("no MpcState of step 0 of the measured epoch arrived at the probe")
     left_s = next((m.t_ns / 1e9 for m in states[start:] if abs(m.x[2] - TRIM_DOWN_M) > BAND_M),
                   None)
     end_s = timing[-1][0]
@@ -325,9 +356,9 @@ def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
         result["out_of_band"] = window(left_s, end_s)
     if a.change_at is not None:
         t = a.change_at
-        result["before_fade"] = window(max(0.0, t - 5.0), t)
-        result["during_fade"] = window(t, t + 5.0)
-        result["after_fade"] = window(t + 5.0, min(end_s, t + 10.0))
+        result["before_fade"] = window(max(0.0, t - FADE_S), t)
+        result["during_fade"] = window(t, t + FADE_S)
+        result["after_fade"] = window(t + FADE_S, min(end_s, t + 2 * FADE_S))
     return result
 
 
@@ -345,10 +376,10 @@ def gate_lockstep(a: argparse.Namespace) -> dict[str, Any]:
     from rclpy.qos import QoSProfile, ReliabilityPolicy
     from rclpy.serialization import serialize_message
 
-    steps = round(a.seconds / 0.005)
-    cut_s = a.seconds - 0.005
-    deep = QoSProfile(depth=50000, reliability=ReliabilityPolicy.RELIABLE)
-    fast = QoSProfile(depth=50000, reliability=ReliabilityPolicy.BEST_EFFORT)
+    steps = round(a.seconds / DT_S)
+    cut_s = a.seconds - DT_S
+    deep = QoSProfile(depth=DEEP_DEPTH, reliability=ReliabilityPolicy.RELIABLE)
+    fast = QoSProfile(depth=DEEP_DEPTH, reliability=ReliabilityPolicy.BEST_EFFORT)
     sensors = {"/fcs/sensors/radar_port": (RadarSample, fast),
                "/fcs/sensors/radar_stbd": (RadarSample, fast),
                "/fcs/sensors/imu": (Vn300Sample, fast)}
@@ -362,17 +393,19 @@ def gate_lockstep(a: argparse.Namespace) -> dict[str, Any]:
     try:
         with launched(log, f"run:={RUN_FILE}", "mode:=lockstep") as process:
             probe.spin_until(lambda: at(0, 1), START_LIMIT_S, "first step", process, log)
+            # No source: ten times the sim time and one minute (lockstep is 1.3 sim s per wall s).
             walls = [probe.spin_until(lambda: at(0, steps), a.seconds * 10 + 60, "epoch 0",
                                       process, log)]
-            end = time.monotonic() + 2.0  # the samples of the last steps
+            end = time.monotonic() + 2.0  # the samples of the last steps (no source)
             while time.monotonic() < end:
                 probe.executor.spin_once(timeout_sec=0.01)
             marks = {topic: len(probe.got[topic]) for topic in sensors}
             probe.reset()
-            probe.spin_until(lambda: at(1, 1), 60.0, "first step of epoch 1", process, log)
+            probe.spin_until(lambda: at(1, 1), 2 * SERVICE_WAIT_S, "first step of epoch 1",
+                             process, log)
             walls.append(probe.spin_until(lambda: at(1, steps), a.seconds * 10 + 60, "epoch 1",
                                           process, log))
-            end = time.monotonic() + 2.0
+            end = time.monotonic() + 2.0  # as above
             while time.monotonic() < end:
                 probe.executor.spin_once(timeout_sec=0.01)
     finally:
@@ -397,7 +430,7 @@ def gate_lockstep(a: argparse.Namespace) -> dict[str, Any]:
         "seconds": a.seconds, "steps": steps, "truth_missing": missing,
         "truth_bit_equal": equal_truth,
         # From the arrival at the probe of step 1 to that of the last step of each epoch.
-        "sim_s_per_wall_s": [(steps - 1) * 0.005 / wall for wall in walls],
+        "sim_s_per_wall_s": [(steps - 1) * DT_S / wall for wall in walls],
         "sensors": {},
     }
     for topic in sensors:
@@ -419,7 +452,7 @@ def gate_start(a: argparse.Namespace) -> dict[str, Any]:
     if a.store is not None:
         env["HS_STORE"] = str(a.store)
     probe = Probe({"/fcs/plant/truth": (PlantTruth, QoSProfile(
-        depth=1000, reliability=ReliabilityPolicy.RELIABLE))})
+        depth=START_DEPTH, reliability=ReliabilityPolicy.RELIABLE))})
     log = a.folder / f"start_{a.label}.launch.log"
     entries_before = len(list(a.cache.iterdir())) if a.cache is not None else None
     try:

@@ -73,6 +73,7 @@ from hydrosandbox.plant import Plant, StepRecord, load_run
 __all__ = [
     "COMMAND_QOS",
     "DIAGNOSTICS_PERIOD_NS",
+    "MAX_STEPS_PER_CALL",
     "RELIABLE_QOS",
     "PlantNode",
     "StartFailure",
@@ -82,6 +83,11 @@ __all__ = [
 FAST_PERIOD_S = 0.010
 """A sensor with a period below this value is published best effort with depth 1 (the brief of
 task 8 of the plan: a 400 Hz sensor; no source for the limit)."""
+
+MAX_STEPS_PER_CALL = 2000
+"""The largest count of steps of one call of `/fcs/plant/step` (ruling P16): 10 s of sim time at
+5 ms (no source). The steps of one call run in one callback, so the node reads no pause, reset or
+command until the call ends; a call with more steps is refused and makes no step."""
 
 DIAGNOSTICS_PERIOD_NS = 1_000_000_000
 """The period of the repeat of `/diagnostics`: 1 s of wall time (design 5.2, "1 Hz")."""
@@ -287,6 +293,11 @@ class PlantNode(Node):
         if not self._paused:
             response.success = False
             response.message = "the plant is not paused: pause it first (/fcs/plant/pause)"
+            return response
+        if request.steps > MAX_STEPS_PER_CALL:
+            response.success = False
+            response.message = (f"{request.steps} steps is more than {MAX_STEPS_PER_CALL}, the "
+                                f"largest count of one call; give {MAX_STEPS_PER_CALL} or less")
             return response
         made = 0
         while made < request.steps and self._step_and_publish():

@@ -1,5 +1,5 @@
-"""The command gate of the plant (ROS node design 5.4): the checks of one command message
-before the plant uses it.
+"""The command gate of the plant (ROS node design 5.1, "Command gate"): the checks of one
+command message before the plant uses it.
 
 `checked` gives the command that the message makes, or the first refusal. The refusals are in
 the order of `Refusal`: the epoch, the sequence, the names, the finite values, the age. A value
@@ -22,7 +22,8 @@ __all__ = ["CommandMessage", "Refusal", "checked"]
 class CommandMessage:
     """One command from the controller.
 
-    - `stamp_s`: the sim time of the data that the command answers.
+    - `stamp_s`: the sim time of the data that the command answers; a command of the fallback
+      of the M7 stand-in has the time of the record that the stand-in used (ruling P8).
     - `epoch`: the epoch of the run that the command is for (a reset makes it larger).
     - `sequence`: the number of the message; it grows with each message of one epoch.
     - `answers_step`: the plant step that the command answers (lockstep); -1: none.

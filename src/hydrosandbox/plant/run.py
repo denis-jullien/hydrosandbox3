@@ -9,9 +9,9 @@ section 9: the units of `u` in the solver export are not stated).
 A run file is a Python file, in the style of a craft file, with a module-level name `run`: a
 `Run`, or a function with no argument that gives one. `load_run(path)` runs the file and gives
 that run. The code of the file is compiled with the real path of the file and runs as a module
-whose name is outside the package (`hydrosandbox._python_file`), so the declaration site of each
-object is a line of the run file. The module is in `sys.modules` only while the file and its
-`run` run.
+whose name is outside the package (`hs_run_file_<stem>`; the loader is in
+`hydrosandbox._python_file`), so the declaration site of each object is a line of the run file.
+The module is in `sys.modules` only while the file and its `run` run.
 `load_run` does not change `sys.path` or the current folder: a relative path in the file is
 from the current folder, so a run file gives its paths from `__file__`.
 
@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, cast
 
-from hydrosandbox._checks import refused
+from hydrosandbox._checks import is_real, refused
 from hydrosandbox._python_file import compiled, located, module_while_running
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Propeller
@@ -101,8 +101,9 @@ class Run:
     Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
     `controller_period_s` that is not a whole count (1 or more) of `simulator.solve.dt_s`
     (tolerance 1e-9 s), more than 32 states or 8 controls, a source or a control that the
-    craft does not have, a control named two times, and `controls` that is not empty and does
-    not name each control of the craft."""
+    craft does not have, a control named two times, `controls` that is not empty and does
+    not name each control of the craft, and a `scale` of a state or of a control that is not a
+    finite real number or is 0."""
 
     simulator: Simulator
     trim: Trim
@@ -152,6 +153,7 @@ class Run:
                     "run", f"the state source {entry.source!r} is not a source of the craft "
                     f"{self.simulator.craft.name!r}; give one of {', '.join(known)}", site,
                     field="states", source=entry.source)
+            _check_scale(entry.scale, f"the state source {entry.source!r}", "states", site)
 
     def _check_controls(self, site: str) -> None:
         names = tuple(control.name for control in self.simulator.craft.controls())
@@ -166,6 +168,7 @@ class Run:
                 raise refused("run", f"the control {entry.control!r} is named two times; name "
                               "each control one time", site, field="controls",
                               control=entry.control)
+            _check_scale(entry.scale, f"the control {entry.control!r}", "controls", site)
             given.append(entry.control)
         missing = [name for name in names if name not in given]
         if given and missing:
@@ -173,6 +176,16 @@ class Run:
                 "run", f"the controls do not name each control of the craft "
                 f"{self.simulator.craft.name!r}: no {', '.join(missing)}; name each control one "
                 "time, or give no control", site, field="controls", missing=missing)
+
+
+def _check_scale(scale: object, what: str, field: str, site: str) -> None:
+    """Refuse a scale that is not a finite real number or is 0: a control scale 0 divides by 0
+    in the controller (`u = value / scale`), and a scale that is not finite gives values that
+    are not finite."""
+    if not (is_real(scale) and math.isfinite(float(cast(float, scale))) and scale != 0):
+        raise refused("run", f"the scale {scale!r} of {what} is not a finite number that is not "
+                      "0; give a finite number that is not 0", site, field=field,
+                      scale=repr(scale))
 
 
 def load_run(path: str | os.PathLike[str]) -> Run:

@@ -23,11 +23,19 @@ is smaller starts the count at 0 again: the M7 stand-in starts its sequence at 0
 and the time of the plant starts at 0 at a reset. This is a rule of this node until the firmware
 message has a `seq` (the proposal of design 9).
 
-Limit: a controller that starts in the middle of an epoch counts from 0, so its `state_seq` names
-older states of the stand-in until the next reset. In lockstep the plant waits at step 0 for the
-first answer, so this does not occur. In real time the plant flies on the fallback of the stand-in
-from the start: when the controller starts after the plant, call `/fcs/plant/reset` after the
-controller is up.
+The restart rules (`ros/README.md`):
+
+- A controller that is up before the first answer of an epoch counts right: the plant sends the
+  record of step 0 again while it waits for that answer, and the stand-in sends the state of
+  step 0 again (ruling P14).
+- A controller that starts, or starts again, after step 0 of an epoch counts from 0 while the
+  stand-in is at a later sequence: its `state_seq` names old states, which the stand-in does not
+  take. In real time the stand-in stays in the fallback. In lockstep the plant sends again only
+  the record of step 0, so the new controller gets no state and the plant waits with no end. In
+  the two modes, call `/fcs/plant/reset` after the controller is up: the time of the plant goes
+  back to 0 and this node starts its count again.
+- A new plant process gives a `t_ns` that goes back, so this node starts its count again; the
+  stand-in starts again by itself (ruling P15).
 """
 
 from typing import Any
@@ -41,13 +49,9 @@ from rclpy.node import Node
 
 from hs_plant.plant_node import RELIABLE_QOS, StartFailure
 from hydrosandbox.errors import HsError
-from hydrosandbox.plant import Run, load_run
+from hydrosandbox.plant import MAX_CONTROLS, Run, load_run
 
 __all__ = ["TrimController", "main", "trim_u"]
-
-_MPC_U = 8
-"""The length of `MpcSetpoint.u` (`float32[8]`, the firmware message)."""
-
 
 def trim_u(run: Run) -> tuple[float, ...]:
     """The `n_u` values of `u` that give the command of the trim: `value / scale` for each entry
@@ -73,7 +77,7 @@ class TrimController(Node):
             self.destroy_node()
             raise
         self._n_u = len(u)
-        self._u = np.zeros(_MPC_U, dtype=np.float32)
+        self._u = np.zeros(MAX_CONTROLS, dtype=np.float32)  # the length of MpcSetpoint.u
         self._u[: self._n_u] = u
         self._seq = 0  # the sequence of the last state
         self._last_t_ns: int | None = None
