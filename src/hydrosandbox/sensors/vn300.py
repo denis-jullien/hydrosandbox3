@@ -242,7 +242,9 @@ class ImuErrors:
         """The errors of `count` instants `dt_s` apart (the bias walks by `dt_s` before each):
         gyro (count, 3) and accelerometer (count, 3)."""
         draws = self._noise.white(1.0, (count, 12))  # one call: the walk, then the white noise
-        path = self._bias + np.cumsum(draws[:, :6] * (self._walk * math.sqrt(dt_s)), axis=0)
+        walk = draws[:, :6] * (self._walk * math.sqrt(dt_s))
+        # The sum of one row is the row (bit equal): no `cumsum` (about 2 us) for one instant.
+        path = self._bias + (walk if count == 1 else np.cumsum(walk, axis=0))
         self._bias = path[-1].copy()
         total = path + draws[:, 6:] * self._sigma
         return total[:, :3], total[:, 3:]
@@ -309,13 +311,15 @@ def _turned_xyzw(rotvec: NDArray[np.float64],
 def quaternion_xyzw(matrix: NDArray[np.float64]) -> tuple[float, float, float, float]:
     """The unit quaternion of a rotation matrix, scalar last, with the scalar >= 0 (Shepperd: the
     largest of the four squares first, so no division by a small number)."""
-    m = matrix
-    trace = float(m[0, 0] + m[1, 1] + m[2, 2])
-    squares = (trace, float(m[0, 0]), float(m[1, 1]), float(m[2, 2]))
+    # Python floats: the same IEEE operations as on NumPy scalars (bit equal), with no cost of a
+    # NumPy scalar per operation (sensors design 10.2).
+    (m00, m01, m02), (m10, m11, m12), (m20, m21, m22) = matrix.tolist()
+    trace = m00 + m11 + m22
+    squares = (trace, m00, m11, m22)
     largest = max(range(4), key=lambda i: squares[i])
     # The four products 4 w (x, y, z) and 4 (x y, x z, y z) from the matrix.
-    wx, wy, wz = m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1]
-    xy, xz, yz = m[0, 1] + m[1, 0], m[0, 2] + m[2, 0], m[1, 2] + m[2, 1]
+    wx, wy, wz = m21 - m12, m02 - m20, m10 - m01
+    xy, xz, yz = m01 + m10, m02 + m20, m12 + m21
     if largest == 0:
         s = 2.0 * math.sqrt(1.0 + trace)
         w, x, y, z = 0.25 * s, wx / s, wy / s, wz / s
@@ -330,8 +334,7 @@ def quaternion_xyzw(matrix: NDArray[np.float64]) -> tuple[float, float, float, f
         w, x, y, z = wz / s, xz / s, yz / s, 0.25 * s
     sign = -1.0 if w < 0.0 else 1.0
     norm = math.sqrt(w * w + x * x + y * y + z * z)
-    return (sign * float(x) / norm, sign * float(y) / norm, sign * float(z) / norm,
-            sign * float(w) / norm)
+    return (sign * x / norm, sign * y / norm, sign * z / norm, sign * w / norm)
 
 
 def _matrix_xyzw(q: tuple[float, float, float, float]) -> NDArray[np.float64]:
@@ -397,8 +400,7 @@ class Vn300State:
         body_to_ned = point.body_to_ned
         # Rows v^T C are the case components C^T v. Gravity in body axes is G times the third
         # row of the body to NED rotation.
-        in_body = np.array((trajectory.nu(t)[3:],
-                            point.acceleration_body - G_MS2 * body_to_ned[2]))
+        in_body = np.array((point.rates, point.acceleration_body - G_MS2 * body_to_ned[2]))
         return in_body @ self._case_to_body, body_to_ned @ self._case_to_body, point.velocity_ned
 
     def _sample(self, t: float, case_to_ned: NDArray[np.float64],

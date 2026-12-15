@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from hydrosandbox.sensors.trajectory import StepEnd, _cross, trajectory_of
+from hydrosandbox.sensors.trajectory import StepEnd, trajectory_of
 
 
 def _yaw_q(angle):
@@ -121,8 +121,46 @@ def test_steady_turn_acceleration_has_the_transport_term():
                        atol=1e-12)
 
 
-def test_cross_is_bit_equal_to_numpy_cross():
+def _numpy_rotation(q0, q1, s):
+    """The slerp and the matrix of the trajectory in their NumPy form (`np.arccos`, `np.sin`,
+    `np.linalg.norm`, NumPy scalars), before the Python floats of sensors design 10.2."""
+    dot = float(q0 @ q1)
+    if dot < 0.0:
+        q1, dot = -q1, -dot
+    angle = np.arccos(dot)
+    q = (np.sin((1 - s) * angle) * q0 + np.sin(s * angle) * q1) / np.sin(angle)
+    w, x, y, z = q / np.linalg.norm(q)
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+        [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+        [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+    ])
+
+
+def test_point_motion_is_bit_equal_to_the_numpy_vector_form():
+    """`at_point` computes on Python floats (sensors design 10.2). Its values are bit equal to
+    the vector form with `np.cross`, `np.arccos`, `np.sin`, `np.linalg.norm` and NumPy arrays,
+    on random steps, levers and times."""
     rng = np.random.default_rng(20261215)
-    for a, b in zip(rng.normal(size=(1000, 3)) * 10.0, rng.normal(size=(1000, 3)) * 10.0,
-                    strict=True):
-        assert np.array_equal(_cross(a, b), np.cross(a, b))
+    for _ in range(200):
+        q0, q1 = rng.normal(size=4), rng.normal(size=4)
+        nu0, nu1, acc = rng.normal(size=6) * 3.0, rng.normal(size=6) * 3.0, rng.normal(size=6)
+        p0, p1 = rng.normal(size=3) * 10.0, rng.normal(size=3) * 10.0
+        h = 0.0025
+        traj = trajectory_of(StepEnd(1.0, p0, q0 / np.linalg.norm(q0), nu0),
+                             StepEnd(1.0 + h, p1, q1 / np.linalg.norm(q1), nu1), acc)
+        lever, t = rng.normal(size=3), 1.0 + h * float(rng.uniform())
+        length = traj.t_end_s - traj.t_start_s
+        s = (t - traj.t_start_s) / length
+        nu = (1 - s) * nu0 + s * nu1
+        rates, alpha = nu[3:], (nu1[3:] - nu0[3:]) / length
+        point = traj.at_point(lever, t)
+        assert np.array_equal(point.velocity_body, nu[:3] + np.cross(rates, lever))
+        assert np.array_equal(point.acceleration_body,
+                              acc[:3] + np.cross(rates, nu[:3]) + np.cross(alpha, lever)
+                              + np.cross(rates, np.cross(rates, lever)))
+        assert np.array_equal(point.rates, rates) and np.array_equal(traj.nu(t), nu)
+        assert np.array_equal(point.body_to_ned, traj.rotation(t))
+        assert np.array_equal(point.body_to_ned, _numpy_rotation(
+            q0 / np.linalg.norm(q0), q1 / np.linalg.norm(q1), s))
+        assert np.array_equal(point.velocity_ned, traj.rotation(t) @ point.velocity_body)
