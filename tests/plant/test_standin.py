@@ -275,9 +275,13 @@ def test_in_fallback_the_command_does_not_answer_a_state_that_no_setpoint_answer
     bad = stand.command(_record(start, 10))
     assert (bad.answers_step, bad.stamp_s, bad.sequence) == (10, 10 * DT_S, 3)
     assert bad.values == _trim_values(run)
-    # An older state answered later does not move the answer back.
-    stand.setpoint(state_seq=0, u=u, n_u=len(u), status=0, now_s=0.05)
-    assert stand.command(_record(start, 10)).answers_step == 10
+    # A fresh setpoint of an older state, after a newer state was answered, does not move the
+    # answer back.
+    older, newer = stand.state_due(_record(start, 20)), stand.state_due(_record(start, 30))
+    assert older is not None and newer is not None
+    stand.setpoint(state_seq=newer.seq, u=(math.nan, *u[1:]), n_u=len(u), status=0, now_s=0.15)
+    stand.setpoint(state_seq=older.seq, u=u, n_u=len(u), status=0, now_s=0.15)
+    assert stand.command(_record(start, 30)).answers_step == 30
 
 
 def test_the_warning_when_the_stale_limit_is_less_than_two_periods(made):
