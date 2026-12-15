@@ -548,9 +548,21 @@ and `hs.write_params`).
   - `def at(self, time_s: float) -> Sea | None`
   - `def done(self, time_s: float) -> bool`
   - `def changed(self, new: Sea | None, time_s: float) -> Fade`
+- `class Plant(run: Run, *, command_timeout_s: float = 0.2, sea_fade_s: float = 5.0, lockstep: bool = False)`
+  - `property record: StepRecord`
+  - `property control_names: tuple[str, ...]`
+  - `property dt_s: float`
+  - `def offer(self, message: CommandMessage) -> Refusal | None`
+  - `def set_sea(self, sea: Sea | None) -> str | None`
+  - `def ready(self) -> bool`
+  - `def step(self) -> StepRecord`
+  - `def reset(self) -> StepRecord`
 - `class Refusal(*values)`
 - `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.05, states: tuple[StateEntry, ...] = (), controls: tuple[ControlEntry, ...] = ())`
 - `class StateEntry(source: str, scale: float = 1.0)`
+- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...])`
+- `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
+  - `def named(self) -> Mapping[str, float]`
 - `def checked(message: CommandMessage, *, epoch: int, last_sequence: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`
 - `def joined(parts: Sequence[tuple[Sea | None, float]]) -> Sea | None`
 - `def load_run(path: str | os.PathLike[str]) -> Run`
