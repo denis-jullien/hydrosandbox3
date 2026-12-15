@@ -465,8 +465,8 @@ counts of the profile, the cut not built in the model; "estimate": not built, no
 | 24 rays, measured | 379 | 1415 | bias 9.3, 8.6, 9.0 mm (better) |
 | 3 iterations, measured | 361 | 947 | range error on the 225 sea against 12 iterations: max 0.026 mm, RMS 0.0025 mm (4 iterations: 0.0016 mm max); 2 iterations lose echoes in 277 of 400 frames |
 | 6 rays and 3 iterations, measured | 344 | 784 | the two above |
-| an unchecked internal sea path for the radar (wave numbers, directions and slope weights kept per `Sea`; the same arithmetic), measured alone | 0 | -125 (checks 30, kept constants 95) | none (bit equal to the public calls) |
-| that path with the phase as one matrix product (`points @ (k cos chi, k sin chi)`, then `cos(psi) @ a`), measured alone | 0 | -203 | the ranges are not bit equal to `echoes_at_0eb4d58c.json` (height differs by up to 6e-17 m, the rounding) |
+| an unchecked internal sea path for the radar (wave numbers, directions and slope weights kept per `Sea`; the same arithmetic), measured alone (built: step 1 of "The cuts built" below, -185 in the flight) | 0 | -125 (checks 30, kept constants 95) | none (bit equal to the public calls) |
+| that path with the phase as one matrix product (`points @ (k cos chi, k sin chi)`, then `cos(psi) @ a`), measured alone (built: step 2 below, -288 with step 1 in the flight) | 0 | -203 | the ranges are not bit equal to `echoes_at_0eb4d58c.json` (height differs by up to 6e-17 m, the rounding) |
 | one sea call for all the frames of a step (rows with their own times), estimate from the call of 1 point | 0 | -90 (about -35 after the internal path) | none |
 | `at_point` of all the frames of a step in one call; arrays in place of `Echo` objects; a tracker on Python floats, estimate | -100 to -150 | -100 to -150 | none |
 | the radar reads a sea of its 150 largest components, measured alone | 0 | -93 | height RMS error 8.6 mm, 25 % of the slope variance lost (computed on this sea) |
@@ -481,6 +481,93 @@ internal sea path, one sea call per step, the `at_point` row, the VN-300 cut), o
 VN-300 are still about 330 us calm and 870 us on the 225 sea (estimate; the "measured alone"
 rows were not checked in the flight): the 125 us target needs a compiled kernel or a cut that
 changes values.
+
+The cuts built (2026-12-15, branch `sensors-cost` from 889faaa4; scripts and results
+`~/claude-scratch/2026-12-15/sensors-cost/gate/`). Three cuts that change no model setting (the
+same sea components, rays, iterations and rates). The time case is the case above (`time_gate.py`,
+2 processes, 3 rounds, 6 medians); the added time is against the craft with the sensor parts and
+no suite, us per step:
+
+| Step (commit) | VN-300 calm | VN-300 sea | A121 calm | A121 sea | A121 and VN-300 calm | A121 and VN-300 sea |
+| --- | --- | --- | --- | --- | --- | --- |
+| before, measured again (889faaa4) | +206 | +207 | +357 | +1062 | +525 | +1230 |
+| 1. kept constants, no checks (090326ec) | +209 | +209 | +357 | +877 | +532 | +1058 |
+| 2. matrix phase for the radar (cb4e4cf0) | +210 | +208 | +359 | +774 | +530 | +946 |
+| 3. Python floats in the trajectory and the VN-300 (6a27866a) | +160 | +156 | +328 | +739 | +452 | +862 |
+
+The step with no suite stays at 3054 to 3064 us calm and 3487 to 3495 us on the sea (the spread
+of one median is about 10 to 30 us, so a change below about 10 us is not measured).
+
+1. Kept constants (`Sea._wave`: the wavenumbers and the cos and sin of the directions;
+   `Sea._slope_weight`: the slope weights per half base, at most 8 kept), used by each
+   evaluation of `Sea` with the same arithmetic, and the radar calls with no check. One A121 on
+   the 225 sea: -185 us per step, not the -125 us of the calls timed alone. The cause of the
+   difference is not measured (a guess: in the flight a call is slower than alone, as each part
+   in the profile is; it is part of the 154 us not explained above). Bit equal: the samples of
+   the gate case (two A121 and a VN-300, 250 steps calm and 250 on the 225 sea, 2900 samples)
+   are equal to the bit, and a test holds the formula of the sea to the bit.
+2. The radar reads the sea by its own path (`Sea._matrix_height`,
+   `Sea._matrix_height_and_slope`: the phase `points @ (k cos chi, k sin chi) + (phase - w t)`,
+   the height `cos(psi) @ a`). The engines and `frame` keep the order of `_phase`, so a flight
+   does not change. One A121 on the 225 sea: -103 us more (steps 1 and 2: -288 us; the calls
+   timed alone gave -203 us). What moved: the heights of this path differ from those of
+   `Sea.height_m` by the rounding, which grows with the phase (measured on the 225 sea of
+   Hs 0.3 m: 1.4e-16 m at 0.5 m from the origin, 1.6e-15 m at 30 m, 6e-14 m at 1000 m and 170 s).
+   The echoes of `echoes_at_0eb4d58c.json` were bit equal in range; now they differ by up to
+   8.9e-16 m in range and 8.5e-14 in amplitude, and the test holds the ranges to 1e-14 m (no
+   source, the rounding; call 26 of 10.3 says "bit equal": that is now "to 9e-16 m"). The 2900
+   samples of the gate case are still equal to the bit. A probable cause (read in the code, not
+   measured): the tracker takes the sweep in float32 (`a121_tracker.py`, as the C code), whose
+   step is about 6e-8 of the value, so a change of 1e-15 m in a range almost never changes a
+   float32 point of the sweep. That is not a rule for each flight. Also moved: `echoes_of`
+   refuses a time that is not finite with `ValueError` (951eb627); before, `Sea.height_m`
+   refused it with `InvalidDefinition`, and only with a sea.
+3. The VN-300 (+197 us on 889faaa4 in the profile script, +207 in the time case). There is no
+   single hot spot. The profile (`perf_counter` wrappers, us per step, 2 samples; the cost of a
+   wrapper itself is in its row and is not measured) gave: the suite wiring 41 (`trajectory_of` 23, the `replace` of
+   `Outputs` 7, `clock_times` 4, `sensor_start`, `release`, `sample_lines`), `at_point` 70 (the
+   matrix of a quaternion 7 per call, the slerp 7, the spline 5, five cross products), the rest
+   of the truth 19, the errors and the value 98 (the walk and white noise 30, the two
+   Gauss-Markov processes 18, the quaternion of a matrix 10, the value and sample objects 6).
+   The cause is the many NumPy operations of each sample on arrays of 3 or 4 values and on
+   NumPy scalars: each costs 0.3 to 2 us alone (measured: an addition of two 3-vectors 0.3 us,
+   a 3 x 3 product with a vector 0.7 us, a `cumsum` of one row 2.2 us), and more in the flight
+   (the matrix of a quaternion after the cut: 2.3 us alone, 4.1 us per call in the profile; the
+   walk and white noise of one sample before the cut: 6.7 us alone, 15 us in the profile). The cut moves the arithmetic of the elements to Python
+   floats where it is the same IEEE operation in the same order (the matrix of a quaternion,
+   the slerp, the spline, `nu`, the cross products and sums of `at_point`, the quaternion of a
+   matrix, `np.linalg.norm` as `sqrt(q . q)` (its formula for a 1-D vector), no `cumsum` for one
+   row), and gives `PointMotion.rates` so that the VN-300 does not compute `nu` two times.
+   Bit equal: the 2900 samples of the gate case (that flight holds the six velocities of a
+   straight trim, so its attitude does not change: it does not test the turning parts); the
+   samples of a VN-300 (case axes not the body axes, `raw_imu`) and an A121 on 900 turning
+   steps without a simulator, the code before and after the cut (`gate/turning.py`: rates to
+   0.5 rad/s with echoes, calm and the 225 sea, and rates to 3 rad/s with attitudes past 90
+   deg; three of the four branches of the quaternion of a matrix): 0 of 3510 samples differ;
+   and a test that holds `at_point` to the bit against the NumPy form (`np.cross`, `np.arccos`,
+   `np.sin`, `np.linalg.norm`) on 200 random steps. Kept in NumPy: the matrix products
+   (`rotation @ vector`, 3 x 3 products, `q0 @ q1`, `q . q`): on 20 000 random 3 x 3 cases a
+   Python sum in the same order differs in the last bit from the NumPy product in 70 to 97 % of
+   the cases (OpenBLAS; another order or a fused multiply-add, the cause is not measured), so
+   moving them changes values.
+   The VN-300: -50 us (about 24 %); the A121 also gets -31 us calm from the shared trajectory.
+   After the cut (profile, us per step): the suite wiring 40, `at_point` 40, the rest of the
+   truth 13, the errors and the value 82 (the walk and white noise 20, the Gauss-Markov
+   processes 17, the six noise draws 10 of these). What is left is mostly the NumPy calls of
+   the noise (three streams, two samples), the matrix products and the objects; a larger cut
+   needs a value that moves (the products on Python floats) or a compiled kernel.
+
+With the three cuts, one A121 and a VN-300 add 452 us calm (18.1 % of 2.5 ms) and 862 us on the
+225 sea (34.5 %), against 525 and 1230 us before. The 125 us target is still missed.
+
+Gates on the tree of the three cuts (6a27866a; the check of the time of 951eb627 came later, it
+changes no flight): the digest gate of this section (480 steps, the craft as it
+is against the craft with two A121 and a VN-300): 0 steps differ, trims equal, the control
+(flap command + 1e-12 rad) differs; the unchanged `flight_digest.py` of 19.46 against its result
+on the health-line head 5ce35612: 0 of 480 steps differ, 3 trims equal (the kept constants of
+step 1 are also in the host sea calls of the engines). Tests: `tests/sea`, `tests/sensors`,
+`tests/definition/test_vn300_part.py`, `tests/test_import_boundary.py` 361 passed, 14 deselected
+(`radar_c`); `pixi run lint` and `pixi run typecheck` no finding. `test-all` was not run.
 
 Tiers. `pixi run test-all` ran one time, on eb8a3cf1 with the edits of `GLOSSARY.md`,
 `README.md` and this design that were not yet committed (later 575369b6 and afbd2cad): 4280
@@ -590,7 +677,8 @@ A121 echoes and sweep
     off-axis rays have too much weight (part of the 2 mm above a212sim, open point).
 26. `Sea.height_and_slope` keeps the central difference of half base 10 mm (the old definition),
     not the analytic gradient (they differ by up to 2e-3 relative at small slopes on the 225
-    sea). Cost: none (ranges bit equal to the old code, amplitudes to 9e-14).
+    sea). Cost: none (ranges bit equal to the old code, amplitudes to 9e-14; since the matrix
+    phase of 10.2, step 2, ranges to 9e-16 m).
 
 A121 tracker, values and faults
 
@@ -659,9 +747,12 @@ A121 tracker, values and faults
    207 us per step; one A121 adds 359 us in calm water and 1059 us on the 225-component sea; one
    A121 and a VN-300 add 524 us and 1232 us (21.0 % and 49.3 % of 2.5 ms); two A121 and a VN-300
    add 830 us and 2229 us. The target was below 5 % of the 2.5 ms step (125 us) for a radar and
-   a VN-300. The model was not cut: the choice between the cuts of the table in 10.2 (the cuts
-   that change no value, a compiled kernel for the echoes, fewer rays, 3 iterations, fewer sea
-   components or frames for the radar, or a higher target) is yours.
+   a VN-300. After the three cuts of 10.2 that change no setting (2026-12-15, "The cuts built"):
+   the VN-300 160 us, one A121 328 us calm and 739 us on the 225 sea, one A121 and a VN-300
+   452 us and 862 us (18.1 % and 34.5 %). The model was not cut: the choice between the other
+   cuts of the table in 10.2 (a compiled kernel for the echoes, fewer rays, 3 iterations, fewer
+   sea components or frames for the radar, the matrix products on Python floats, or a higher
+   target) is yours.
 2. The bias. The converged model (192 rays) gives 9.6 mm at 1 m (`h mss / 2` = 10 mm), 2 mm
    above the a212sim A121 bias of 7.6 mm. The default of 12 rays gives 7.7 to 11.5 mm over a roll
    of 0 to 10 deg, so the height reads change with the roll by about 4 mm (24 rays: 8.6 to 9.3
