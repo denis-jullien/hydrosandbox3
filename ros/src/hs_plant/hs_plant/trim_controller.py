@@ -16,13 +16,18 @@ of `run.controls`; `status = 0`; `solve_time_us = 0`; `t_ns` = the `t_ns` of the
 node has no clock of its own).
 
 The sequence: the ROS `MpcState` has no sequence and no epoch (design 5.3). The node counts the
-states: 0 for the first. A state whose `t_ns` is not larger than that of the state before it
-starts the count at 0 again: the M7 stand-in starts its sequence at 0 in each epoch, and the time
-of the plant starts at 0 at a reset. This is a rule of this node until the firmware message has a
-`seq` (the proposal of design 9). Limit: a controller that starts in the middle of an epoch counts
-from 0, so its `state_seq` names older states of the stand-in until the next reset. Start the
-controller before the plant has its first command (the launch file and the stand-in do that: the
-stand-in uses no record before a controller subscribes).
+states: 0 for the first, + 1 for a state whose `t_ns` is larger than that of the state before it.
+A state with the same `t_ns` is the same state sent again (the stand-in does that while the plant
+waits for an answer): the node answers it again with the same `state_seq`. A state whose `t_ns`
+is smaller starts the count at 0 again: the M7 stand-in starts its sequence at 0 in each epoch,
+and the time of the plant starts at 0 at a reset. This is a rule of this node until the firmware
+message has a `seq` (the proposal of design 9).
+
+Limit: a controller that starts in the middle of an epoch counts from 0, so its `state_seq` names
+older states of the stand-in until the next reset. In lockstep the plant waits at step 0 for the
+first answer, so this does not occur. In real time the plant flies on the fallback of the stand-in
+from the start: when the controller starts after the plant, call `/fcs/plant/reset` after the
+controller is up.
 """
 
 from typing import Any
@@ -70,19 +75,21 @@ class TrimController(Node):
         self._n_u = len(u)
         self._u = np.zeros(_MPC_U, dtype=np.float32)
         self._u[: self._n_u] = u
-        self._count = 0
+        self._seq = 0  # the sequence of the last state
         self._last_t_ns: int | None = None
         self._setpoints = self.create_publisher(MpcSetpoint, "/fcs/mpc/setpoint", RELIABLE_QOS)
         self.create_subscription(MpcState, "/fcs/mpc/state", self._on_state, RELIABLE_QOS)
 
     def _on_state(self, state: MpcState) -> None:
         t_ns = int(state.t_ns)
-        if self._last_t_ns is None or t_ns <= self._last_t_ns:
-            self._count = 0
+        last = self._last_t_ns
+        if last is None or t_ns < last:
+            self._seq = 0
+        elif t_ns > last:
+            self._seq += 1
         self._last_t_ns = t_ns
-        self._setpoints.publish(MpcSetpoint(status=0, state_seq=self._count, solve_time_us=0,
+        self._setpoints.publish(MpcSetpoint(status=0, state_seq=self._seq, solve_time_us=0,
                                             n_u=self._n_u, t_ns=t_ns, u=self._u))
-        self._count += 1
 
 
 def main(args: list[str] | None = None) -> int:

@@ -20,12 +20,15 @@ Steps:
   in lockstep the plant gets the command that answers its controller instant as soon as the
   controller answers.
 - The time of the stand-in is the sim time of the last record (the `now_s` of a setpoint).
-- Start (a rule of this node, not of the firmware): the node uses no record until a controller
-  subscribes to `/fcs/mpc/state`. The state of step 0 is sent one time only, and it must not be
-  lost while the controller starts: a plant in lockstep waits for its answer. After the first
-  controller, the node uses each record, also when the controller stops (then it gives the
-  fallback command). Limit: each subscriber of `/fcs/mpc/state` (also `ros2 topic echo` or a bag
-  recorder) opens this gate.
+- With no controller the node also sends a command after each record: the fallback command (the
+  trim), so a plant in real time flies on it.
+- The same state again (ruling P14): `StandIn` gives one state for each controller instant. A
+  controller that starts after the stand-in can lose the first state, and a plant in lockstep then
+  waits for its answer. While the plant waits it sends the record of that step again (the repeat
+  of step 0). For each record of the step of the last state, when no setpoint for that state has
+  arrived, the node publishes the last state message again (the same `t_ns` and `x`). It needs no
+  knowledge of who listens. A controller answers the same `t_ns` with the same `state_seq`
+  (`hs_plant.trim_controller`); `StandIn` does not count a second setpoint of one state.
 - `/diagnostics`: the status `hs_m7_standin: mode` (WARN "fallback ..." or OK "setpoints used
   ..."), and the status `hs_m7_standin: periods` with the warning of `StandIn.warning` when it
   has one. At once when the mode or the epoch changes, and one time per second of wall time.
@@ -88,7 +91,8 @@ class StandInNode(Node):
         self._truths: deque[PlantTruth] = deque()
         self._actuators: dict[tuple[int, int], ActuatorState] = {}
         self._record: StepRecord | None = None
-        self._controller_seen = False
+        self._last_state: tuple[int, int, int, MpcState] | None = None  # epoch, step, seq, message
+        self._last_state_answered = False
         self._diagnostics_key: object = None
         self._diagnostics_ns = 0
         self._steady = SteadyClock(clock_type=ClockType.STEADY_TIME)
@@ -139,20 +143,26 @@ class StandInNode(Node):
             self._use(record_of(truth, actuators))
 
     def _use(self, record: StepRecord) -> None:
-        if not self._controller_seen:
-            if self._states.get_subscription_count() == 0:
-                return
-            self._controller_seen = True
         self._record = record
         state = self._standin.state_due(record)
+        last = self._last_state
         if state is not None:
-            self._states.publish(mpc_state_msg(state))
+            message = mpc_state_msg(state)
+            self._last_state = (record.epoch, record.step, state.seq, message)
+            self._last_state_answered = False
+            self._states.publish(message)
+        elif (last is not None and not self._last_state_answered
+              and (last[0], last[1]) == (record.epoch, record.step)):
+            self._states.publish(last[3])
         self._publish_command(record)
 
     def _on_setpoint(self, message: MpcSetpoint) -> None:
         record = self._record
         if record is None:
             return
+        last = self._last_state
+        if last is not None and int(message.state_seq) == last[2]:
+            self._last_state_answered = True
         self._standin.setpoint(state_seq=int(message.state_seq),
                                u=[float(value) for value in message.u], n_u=int(message.n_u),
                                status=int(message.status), now_s=record.time_s)

@@ -87,17 +87,20 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
   `/fcs/plant/truth` and `/fcs/actuators/state`, takes the `MpcSetpoint` of the controller, and
   publishes an `ActuatorCommand` after each plant step and after each setpoint. The rules are
   those of `hydrosandbox.plant.StandIn`: the stale limit 50 ms, 5 fresh setpoints to leave the
-  fallback, the command of the trim as the fallback. It uses no record until a controller
-  subscribes to `/fcs/mpc/state`, so the state of step 0 is not lost while the controller starts
-  (each subscriber of that topic, also `ros2 topic echo`, opens this gate).
+  fallback, the command of the trim as the fallback. With no controller it sends the fallback
+  command after each record, so a plant in real time flies on the trim. While the plant waits at
+  step 0 with no answer, the stand-in sends the same state again for each repeat of step 0, so a
+  controller that starts later still gets the first state.
 - The trim controller (design 5.5) answers each `MpcState` with one `MpcSetpoint`: the command
   of the trim in the order and the scale of `run.controls`, `status` 0. It is the example of the
   contract. A real controller replaces it: subscribe `/fcs/mpc/state` and publish one
   `/fcs/mpc/setpoint` for each state, with its `state_seq`.
 - The `MpcState` has no sequence (design 5.3): the stand-in and the controller count the states,
-  from 0 in each epoch. The controller starts its count again at a state whose `t_ns` is not
-  larger than that of the state before it (a reset: the time of the plant starts again at 0).
-  A controller that starts in the middle of an epoch counts wrong until the next reset.
+  from 0 in each epoch. The controller starts its count again at a state whose `t_ns` is smaller
+  than that of the state before it (a reset: the time of the plant starts again at 0). The same
+  `t_ns` is the same state sent again: the controller answers it with the same `state_seq`. A controller that starts in the middle of an epoch counts wrong until the next
+  reset. In lockstep this does not occur (the plant waits at step 0 for the first answer). In real
+  time, when the controller starts after the plant, call `/fcs/plant/reset` after it is up.
 - The diagnostics of the stand-in are on `/diagnostics`: `hs_m7_standin: mode` (fallback or
   setpoints used) and `hs_m7_standin: periods` (the warning when the stale limit is less than two
   controller periods; so with the 50 ms period of the MiniPOC run file).

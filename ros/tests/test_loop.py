@@ -14,6 +14,7 @@ import signal
 import subprocess
 import time
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -56,22 +57,36 @@ rate of `hs.Vn300Model`, 400 Hz)."""
 
 
 class Loop:
-    """The three nodes, a test node with its subscriptions, and the executor."""
+    """The plant node, the stand-in node, the controller node (or None, until `add_controller`),
+    a test node with its subscriptions, and the executor."""
 
-    def __init__(self, nodes: tuple[PlantNode, StandInNode, TrimController]) -> None:
-        self.plant, self.standin, self.controller = nodes
+    def __init__(self, plant: PlantNode, standin: StandInNode,
+                 make_controller: Callable[[], TrimController], controller: bool,
+                 listen_states: bool) -> None:
+        self.plant, self.standin = plant, standin
+        self._make_controller = make_controller
+        self.controller: TrimController | None = None
         self.node = Node("hs_loop_test")
         self.executor = SingleThreadedExecutor()
-        for node in (*nodes, self.node):
+        for node in (plant, standin, self.node):
             self.executor.add_node(node)
+        if controller:
+            self.add_controller()
         self.got: dict[str, list[Any]] = {}
         self._listen(PlantTruth, "/fcs/plant/truth", RELIABLE)
         self._listen(ActuatorCommand, "/fcs/actuators/command", RELIABLE)
-        self._listen(MpcState, "/fcs/mpc/state", RELIABLE)
+        self.got["/fcs/mpc/state"] = []
+        if listen_states:
+            self._listen(MpcState, "/fcs/mpc/state", RELIABLE)
         self._listen(MpcSetpoint, "/fcs/mpc/setpoint", RELIABLE)
         self._listen(DiagnosticArray, "/diagnostics", RELIABLE)
         for topic, kind in SENSORS:
             self._listen(kind, topic, SENSOR)
+
+    def add_controller(self) -> TrimController:
+        self.controller = self._make_controller()
+        self.executor.add_node(self.controller)
+        return self.controller
 
     def _listen(self, kind: type, topic: str, qos: QoSProfile) -> None:
         self.got[topic] = []
@@ -116,7 +131,7 @@ class Loop:
     def close(self) -> None:
         self.executor.shutdown()
         for node in (self.plant, self.standin, self.controller, self.node):
-            if node.handle is not None:
+            if node is not None and node.handle is not None:
                 node.destroy_node()
 
 
@@ -130,16 +145,17 @@ def simulator() -> None:
 def loop(tmp_path) -> Iterator[Callable[..., Loop]]:
     made_loops: list[Loop] = []
 
-    def make(controller_period_s: float = 0.05, **plant_parameters: Any) -> Loop:
+    def make(controller_period_s: float = 0.05, controller: bool = True,
+             listen_states: bool = True, **plant_parameters: Any) -> Loop:
         path = str(run_file(tmp_path, controller_period_s))
 
         def overrides(**given: Any) -> list[Parameter]:
             return [Parameter(k, value=v) for k, v in {"run": path, **given}.items()]
 
-        nodes = (PlantNode(parameter_overrides=overrides(**plant_parameters)),
-                 StandInNode(parameter_overrides=overrides()),
-                 TrimController(parameter_overrides=overrides()))
-        made_loops.append(Loop(nodes))
+        made_loops.append(Loop(
+            PlantNode(parameter_overrides=overrides(**plant_parameters)),
+            StandInNode(parameter_overrides=overrides()),
+            lambda: TrimController(parameter_overrides=overrides()), controller, listen_states))
         return made_loops[-1]
 
     yield make
@@ -306,9 +322,15 @@ def test_a_reset_in_the_closed_loop_starts_a_new_epoch_and_the_loop_goes_on(loop
     setpoints_before = len(lp.got["/fcs/mpc/setpoint"])
     assert lp.call_reset().success
 
+    def new_epoch() -> tuple[list[int], list[int]]:
+        """The `t_ns` of the states and the `state_seq` of the setpoints after the reset, with
+        each repeat of one state (and of its answer) one after another left out."""
+        t_ns = _no_repeats([s.t_ns for s in lp.got["/fcs/mpc/state"][states_before:]])
+        seqs = _no_repeats([s.state_seq for s in lp.got["/fcs/mpc/setpoint"][setpoints_before:]])
+        return t_ns, seqs
+
     def new_epoch_answered(count: int) -> bool:
-        t_ns = [s.t_ns for s in lp.got["/fcs/mpc/state"][states_before:]]
-        seqs = [s.state_seq for s in lp.got["/fcs/mpc/setpoint"][setpoints_before:]]
+        t_ns, seqs = new_epoch()
         return (0 in t_ns and len(t_ns) - t_ns.index(0) >= count
                 and 0 in seqs and len(seqs) - seqs.index(0) >= count)
 
@@ -319,11 +341,46 @@ def test_a_reset_in_the_closed_loop_starts_a_new_epoch_and_the_loop_goes_on(loop
     # The stand-in starts its states again (t_ns 0 is step 0 of the new epoch), and the controller
     # starts its count again: its first setpoint of the new epoch answers state 0.
     # (A state or a setpoint of the old epoch can arrive after the reset.)
-    t_ns = [s.t_ns for s in lp.got["/fcs/mpc/state"][states_before:]]
+    t_ns, seqs = new_epoch()
     assert t_ns[t_ns.index(0):t_ns.index(0) + 4] == [0, 50_000_000, 100_000_000, 150_000_000]
-    seqs = [s.state_seq for s in lp.got["/fcs/mpc/setpoint"][setpoints_before:]]
     assert seqs[seqs.index(0):seqs.index(0) + 4] == [0, 1, 2, 3]
     assert all(t.command_active for t in lp.truths if t.epoch == 1 and t.step % 10)
+
+
+def _no_repeats(values: list[int]) -> list[int]:
+    """`values` with each value that is equal to the value before it left out."""
+    return [v for i, v in enumerate(values) if i == 0 or v != values[i - 1]]
+
+
+def test_a_controller_that_starts_after_the_plant_and_the_stand_in_still_gets_the_first_state(
+        loop):
+    # The test node subscribes to /fcs/mpc/state from the start (as an echo or a bag recorder),
+    # so the first state of the stand-in goes to it only. The controller node comes later.
+    lp = loop(mode="lockstep", controller=False)
+    lp.spin_until(lambda: len(lp.got["/fcs/mpc/state"]) >= 1 and len(lp.truths) >= 5)
+    assert {t.step for t in lp.truths} == {0}  # lockstep: the plant waits for the answer of 0
+    lp.add_controller()
+    lp.spin_until(lambda: lp.at(0, 30))
+    # The stand-in sends the same state again while the plant repeats step 0 with no answer.
+    states = lp.got["/fcs/mpc/state"]
+    assert len({(s.t_ns, bytes(s.x)) for s in states if s.t_ns == 0}) == 1
+    assert sum(s.t_ns == 0 for s in states) >= 2
+    seqs = [s.state_seq for s in lp.got["/fcs/mpc/setpoint"]]
+    assert seqs[0] == 0 and sorted(set(seqs)) == list(range(max(seqs) + 1))
+
+
+def test_with_no_controller_a_realtime_plant_flies_on_the_trim_fallback(loop):
+    lp = loop(controller=False, listen_states=False, realtime_factor=2.0)
+    lp.spin_until(lambda: lp.at(0, 40))
+    flown = [t for t in lp.truths if t.step > 0]
+    assert [t.step for t in flown] == list(range(1, flown[-1].step + 1))
+    assert all(t.command_active for t in flown)
+    assert all(tuple(c.values) == _trim_values() for c in lp.commands)
+    notes = [status.message for array in lp.got["/diagnostics"] for status in array.status
+             if status.name == "hs_plant: notes"]
+    assert not any("command stale" in note for note in notes)
+    lp.spin_until(lambda: lp.standin_modes() != [])
+    assert all(mode.startswith("fallback") for mode in lp.standin_modes())
 
 
 def _pgrep(pattern: str) -> set[int]:
@@ -331,21 +388,58 @@ def _pgrep(pattern: str) -> set[int]:
     return {int(pid) for pid in done.stdout.split()}
 
 
-def test_the_launch_file_starts_the_three_nodes_in_three_processes_and_the_loop_flies(tmp_path):
-    path = run_file(tmp_path)
+@pytest.fixture
+def launched(tmp_path) -> Iterator[tuple[Callable[..., subprocess.Popen[bytes]], Path]]:
+    """A function that starts `ros2 launch hs_plant loop.launch.py <arguments>` in a new process
+    group, and its log file. At the end, also when the test fails: SIGINT to `ros2 launch` (it
+    sends SIGINT to each of its processes), SIGKILL to the group after `STOP_S` in each case, then
+    the checks that no node process and no new router stays."""
     nodes_before = _pgrep("lib/hs_plant/")
     routers_before = _pgrep("rmw_zenohd")
     log = tmp_path / "launch.log"
+    started: list[subprocess.Popen[bytes]] = []
+
+    def start(*arguments: str) -> subprocess.Popen[bytes]:
+        with log.open("w") as out:
+            started.append(subprocess.Popen(
+                ["ros2", "launch", "hs_plant", "loop.launch.py", *arguments], env=os.environ,
+                stdout=out, stderr=subprocess.STDOUT, start_new_session=True))
+        return started[-1]
+
+    yield start, log
+    for launch in started:
+        launch.send_signal(signal.SIGINT)
+        try:
+            launch.wait(timeout=STOP_S)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            os.killpg(launch.pid, signal.SIGKILL)  # a process of the group that is still there
+        except ProcessLookupError:
+            pass
+        launch.wait()
+    text = log.read_text() if log.exists() else ""
+    pids = {int(pid) for pid in re.findall(r"process started with pid \[(\d+)\]", text)}
+    gone_by = time.monotonic() + STOP_S
+    while pids & _pgrep("lib/hs_plant/") and time.monotonic() < gone_by:
+        time.sleep(0.1)
+    assert not pids & _pgrep("lib/hs_plant/"), text
+    assert _pgrep("lib/hs_plant/") <= nodes_before
+    assert _pgrep("rmw_zenohd") == routers_before  # the launch file starts no router
+    assert text.count("process has finished cleanly") == len(pids) == 3 * len(started), text
+
+
+def test_the_launch_file_starts_the_three_nodes_in_three_processes_and_the_loop_flies(
+        tmp_path, launched):
+    start_launch, log = launched
+    path = run_file(tmp_path)
     node = Node("hs_launch_test")
     truths: list[PlantTruth] = []
     node.create_subscription(PlantTruth, "/fcs/plant/truth", truths.append, RELIABLE)
     executor = SingleThreadedExecutor()
     executor.add_node(node)
     start = time.monotonic()
-    with log.open("w") as out:
-        launch = subprocess.Popen(
-            ["ros2", "launch", "hs_plant", "loop.launch.py", f"run:={path}", "mode:=lockstep"],
-            env=os.environ, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+    launch = start_launch(f"run:={path}", "mode:=lockstep")
     try:
         end = start + LAUNCH_TIMEOUT_S
         while not any(t.step > 0 for t in truths):
@@ -360,25 +454,8 @@ def test_the_launch_file_starts_the_three_nodes_in_three_processes_and_the_loop_
             ["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader"],
             check=False, capture_output=True, text=True).stdout
     finally:
-        launch.send_signal(signal.SIGINT)  # ros2 launch sends SIGINT to each of its processes
-        try:
-            launch.wait(timeout=STOP_S)
-        except subprocess.TimeoutExpired:
-            os.killpg(launch.pid, signal.SIGKILL)
-            launch.wait()
-            pytest.fail(f"the launch did not stop in {STOP_S} s:\n{log.read_text()}")
         executor.shutdown()
         node.destroy_node()
-    text = log.read_text()
-    pids = {int(pid) for pid in re.findall(r"process started with pid \[(\d+)\]", text)}
-    assert len(pids) == 3, text
-    assert text.count("process has finished cleanly") == 3, text
-    gone_by = time.monotonic() + STOP_S
-    while pids & _pgrep("lib/hs_plant/") and time.monotonic() < gone_by:
-        time.sleep(0.1)
-    assert not pids & _pgrep("lib/hs_plant/"), text
-    assert _pgrep("lib/hs_plant/") <= nodes_before
-    assert _pgrep("rmw_zenohd") == routers_before  # the launch file starts no router
     steps = [t.step for t in truths if t.step > 0]
     assert steps == list(range(1, steps[-1] + 1))
     print(f"launch: first step after {first_step_s:.1f} s; GPU (pid, MiB):\n{gpu}")  # pytest -s
