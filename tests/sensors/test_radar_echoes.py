@@ -326,6 +326,9 @@ def test_bad_call_values():
         echoes_of((0.0, 0.0, -0.6), DOWN, None, 0.0, footprint, hull_strength=-0.1)
     with pytest.raises(ValueError, match="hull_factor"):
         echoes_of((0.0, 0.0, -0.6), DOWN, None, 0.0, footprint, hull_factor=0.5)
+    for bad in (float("nan"), float("inf")):  # the matrix path of the sea has no check
+        with pytest.raises(ValueError, match="t_s"):
+            echoes_of((0.0, 0.0, -0.6), DOWN, _long_wave(0.4, 30.0), bad, footprint)
 
 
 def test_radar_kinds():

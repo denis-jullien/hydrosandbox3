@@ -28,7 +28,8 @@ update shrinks the error by about `|slope| tan(angle of the ray from the vertica
 
 The amplitude (origin a212sim). The amplitude is a function of the angle `th` between the ray and
 the surface normal (the normal from the sea height gradient by central differences at the
-hit: `Sea.height_and_slope` with the half base `_DIFFERENCE_STEP_M`). It is the square root of
+hit: the slope of `Sea.height_and_slope` with the half base `_DIFFERENCE_STEP_M`, read by the
+matrix path `Sea._matrix_height_and_slope`). It is the square root of
 the geometric-optics backscatter of `a212sim`
 (`doc/a212/physics.rst`, section 1; `a212sim/radar.py`, `_sigma0`, isotropic roughness; the
 simulator also takes the square root of `sigma0` for the amplitude), divided by its value at
@@ -46,8 +47,9 @@ The time: the sea is read at `t_s` exactly. The cost: one call of the sea for ea
 with all the rays in it (the origin is in the first call; the last call gives the height and the
 central differences in one evaluation of the phases, as `Sea.height_and_slope`); no call with no
 sea. The calls are the matrix path of `Sea` (`Sea._matrix_height`,
-`Sea._matrix_height_and_slope`): no check (the origin is checked finite here and the points are
-made from it, so they are finite fp64), and the phase as one matrix product. Its values differ
+`Sea._matrix_height_and_slope`): no check (the origin and the time are checked finite here and
+the points are made from the origin, so they are finite fp64), and the phase as one matrix
+product. Its values differ
 from those of `Sea.height_m` by the rounding (sensors design 10.2); the radar only reads, so the
 flight does not change.
 """
@@ -275,6 +277,8 @@ def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, 
     if not (math.isfinite(hull_strength) and hull_strength >= 0.0):
         raise ValueError(f"hull_strength is a finite number >= 0 (0: no hull echo), not "
                          f"{hull_strength!r}")
+    if not math.isfinite(t_s):
+        raise ValueError(f"t_s is a finite time in s, not {t_s!r}")
     if not (math.isfinite(hull_factor) and hull_factor > 1.0):
         raise ValueError(f"hull_factor is a finite number above 1 (the hull echo is farther "
                          f"than the direct echo), not {hull_factor!r}")
