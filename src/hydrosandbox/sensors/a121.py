@@ -128,7 +128,13 @@ from hydrosandbox.sensors.kinds import (
     RECOVERY_KIND,
     SATURATED_KIND,
 )
-from hydrosandbox.sensors.radar_echoes import Echo, Footprint, echoes_of
+from hydrosandbox.sensors.radar_echoes import (
+    REASONS,
+    Footprint,
+    SeaArrays,
+    footprint_arrays,
+    sea_arrays,
+)
 from hydrosandbox.sensors.suite import clock_times
 from hydrosandbox.sensors.trajectory import StepTrajectory
 
@@ -349,9 +355,19 @@ class A121Model:
                          boresight / np.linalg.norm(boresight), seed)
 
 
+_REASONS: Final[dict[int, Kind]] = {**REASONS, 3: OUT_OF_RANGE_KIND, 4: NO_ECHO_KIND}
+"""The health kinds of the reason codes of `kernels.radar_frame` (0: no reason)."""
+
+
 class A121State:
     """The state of one A121 in one flight: the frame clock, the kept trajectories, the tracker,
-    the count of failed frames, the recovery, the noise streams and the delay queue."""
+    the count of failed frames, the recovery, the noise streams and the delay queue.
+
+    The compiled kernels make the numbers of a frame (sensors design 10.2): `kernels.radar_frame`
+    the pose, the echoes, the window check and the sweep with no noise; `kernels.radar_measure`
+    the noise of the sweep, the tracker (float32, its state in arrays here) and the flags. This
+    class keeps the clock, the trajectories, the failed frames and the recovery, the noise draws
+    (NumPy; only a valid frame draws), the values and the queue."""
 
     def __init__(self, model: A121Model, lever_m: NDArray[np.float64],
                  boresight_body: NDArray[np.float64], seed: int) -> None:
@@ -359,19 +375,16 @@ class A121State:
 
         self._kernels = kernels
         self._model = model
-        self._lever = lever_m
-        self._boresight = boresight_body
+        self._lever = np.ascontiguousarray(lever_m, dtype=np.float64)
+        self._boresight = np.ascontiguousarray(boresight_body, dtype=np.float64)
         self._clock = Clock(model.frame_period_s, model.frame_measure_s)
         self._config, self._counts = tracker_arrays(
             tracker_at_period(model.tracker, model.tracker_ref_period_s, model.frame_period_s))
-        # The tracker state (`a121_tracker.TrackerState` in arrays for `kernels.track`): x and v
-        # (float32), the coast, locked and the count of acquisition ranges, the acquisition
-        # ranges (float32).
+        # The tracker state (`a121_tracker.TrackerState` in arrays): x and v (float32), the coast,
+        # locked and the count of acquisition ranges, the acquisition ranges (float32).
         self._xv = np.zeros(2, dtype=np.float32)
         self._flags = np.zeros(3, dtype=np.int64)
         self._acq = np.zeros(MAX_ACQ, dtype=np.float32)
-        self._start_step = (np.float32(model.start_m), np.float32(model.step_m))
-        self._track_out = np.empty(4)
         self._queue = DelayQueue()
         self._kept: tuple[StepTrajectory, ...] = ()
         self._range_noise = NoiseSource(seed, model.name)
@@ -382,7 +395,15 @@ class A121State:
         self._retry_at_s = 0.0
         self._recovery_left = 0
         self._grid = model.start_m + model.step_m * np.arange(model.num_points)
-        self._window = (model.start_m, float(self._grid[-1]))
+        self._footprint = footprint_arrays(model.footprint, model.hull_strength)
+        self._sweep_params = np.array([model.start_m, float(self._grid[-1]), model.echo_width_m,
+                                       model.noise_floor])
+        self._measure_params = np.array([model.start_m, model.step_m, model.range_bias_m,
+                                         model.saturation_amplitude, model.echo_width_m])
+        size = model.footprint.rays + 1
+        self._ranges, self._amps, self._weights = np.empty(size), np.empty(size), np.empty(size)
+        self._clean = np.empty(model.num_points)
+        self._out = np.empty(5)
 
     def step(self, trajectory: StepTrajectory, sea: Sea | None) -> tuple[Sample, ...]:
         """Make the frames whose stamps are in the step, and give the samples that become
@@ -390,8 +411,11 @@ class A121State:
         kept = math.ceil(self._model.frame_measure_s
                          / (trajectory.t_end_s - trajectory.t_start_s) - _KEEP_TOLERANCE) + 1
         self._kept = (*self._kept, trajectory)[-kept:]
-        for t_stamp in clock_times(self._clock, trajectory):
-            self._queue.push(self._frame(t_stamp, sea))
+        stamps = clock_times(self._clock, trajectory)
+        if stamps:
+            waves = sea_arrays(sea)
+            for t_stamp in stamps:
+                self._queue.push(self._frame(t_stamp, sea is not None, waves))
         return self._queue.release(trajectory.t_start_s, trajectory.t_end_s)
 
     def _at(self, t_s: float) -> tuple[StepTrajectory, float, bool]:
@@ -439,56 +463,34 @@ class A121State:
         self._failed_run = 0
         return None
 
-    def _frame(self, t_stamp: float, sea: Sea | None) -> Sample:
+    def _frame(self, t_stamp: float, has_sea: bool, waves: SeaArrays) -> Sample:
         model = self._model
         trajectory, t_read, late = self._at(t_stamp - model.frame_measure_s)
         t_available = t_stamp + model.bus_delay_s
         down = self._down(t_stamp - model.frame_measure_s)
         if down is not None:
             return Sample(model.name, t_stamp, t_available, None, Status.INVALID, down)
-        point = trajectory.at_point(self._lever, t_read)
-        echoes, reason = echoes_of(point.position_ned, point.body_to_ned @ self._boresight, sea,
-                                   t_read, model.footprint, hull_strength=model.hull_strength)
-        clean = None
-        if reason is None:
-            nearest = min(echo.range_m for echo in echoes if not echo.hull)
-            if not self._window[0] <= nearest <= self._window[1]:
-                reason = OUT_OF_RANGE_KIND
-            else:
-                clean = self._sweep(echoes)
-                if float(np.max(clean)) < model.noise_floor:
-                    reason = NO_ECHO_KIND
-        if reason is not None or clean is None:
-            return Sample(model.name, t_stamp, t_available, None, Status.INVALID, reason)
-        return self._measure(t_stamp, t_available, echoes, clean, late)
-
-    def _sweep(self, echoes: tuple[Echo, ...]) -> NDArray[np.float64]:
-        """The amplitude of the echoes on the range grid, with no noise (module docstring)."""
-        count = len(echoes)
-        ranges = np.fromiter((echo.range_m for echo in echoes), np.float64, count)
-        power = np.fromiter((echo.weight * echo.amplitude * echo.amplitude for echo in echoes),
-                            np.float64, count)
-        z = (self._grid[:, None] - ranges[None, :]) / self._model.echo_width_m
-        return np.sqrt(np.exp(-z * z) @ power)
-
-    def _measure(self, t_stamp: float, t_available: float, echoes: tuple[Echo, ...],
-                 clean: NDArray[np.float64], late: bool) -> Sample:
-        """The sample of a valid frame: the noise, the tracker, the value and its reason."""
-        model = self._model
-        draws = self._sweep_noise.white(model.noise_floor / math.sqrt(2.0), (2, clean.size))
-        sweep = np.hypot(clean + draws[0], draws[1])
-        out = self._track_out
-        self._kernels.track(sweep.astype(np.float32), *self._start_step, self._config,
-                            self._counts, self._xv, self._flags, self._acq, out)
-        tracked, amplitude, code, index = out.tolist()
-        status = Status(int(code))
+        kernels = self._kernels
+        code, total = kernels.radar_frame(
+            trajectory.packed, self._lever, self._boresight, t_read, int(has_sea), *waves,
+            *self._footprint, self._grid, self._sweep_params, self._ranges, self._amps,
+            self._weights, self._clean)
+        if code != 0:
+            if code < 0:
+                raise ValueError(f"the A121 {model.name!r} has a pose that is not finite at "
+                                 f"{t_read} s: the trajectory of the step is not finite")
+            return Sample(model.name, t_stamp, t_available, None, Status.INVALID,
+                          _REASONS[code])
+        draws = self._sweep_noise.white(model.noise_floor / math.sqrt(2.0), (2, model.num_points))
         noise = float(self._range_noise.white(model.range_noise_m))
-        distance = tracked
-        if status is not Status.COASTING:
-            distance += model.range_bias_m + noise
-        saturated = float(np.max(sweep)) > model.saturation_amplitude
+        out = self._out
+        kernels.radar_measure(self._clean, draws, noise, self._ranges, total,
+                              int(model.hull_strength > 0.0), self._measure_params, self._config,
+                              self._counts, self._xv, self._flags, self._acq, out)
+        distance, amplitude, code, saturated, locked = out.tolist()
+        status = Status(int(code))
         reason: Kind | None
-        if status is Status.MEASURED and index >= 0 and self._on_hull(echoes, tracked):
+        if locked:
             reason = LOCKED_ON_HULL_ECHO_KIND
         elif saturated:
             reason = SATURATED_KIND
@@ -500,19 +502,8 @@ class A121State:
             reason = ACQUIRING_KIND
         else:
             reason = None
-        value = A121Value(distance, amplitude, saturated)
+        value = A121Value(distance, amplitude, bool(saturated))
         return Sample(model.name, t_stamp, t_available, value, status, reason)
-
-    def _on_hull(self, echoes: tuple[Echo, ...], peak_m: float) -> bool:
-        """True when the echo nearest to the range `peak_m` of the selected peak (interpolated,
-        with no range noise) is the hull echo and is inside one `echo_width_m` of it (a truth
-        check: only the simulator knows the echoes). `echoes_of` gives a hull echo only with a
-        direct echo, and only as the last echo. Not the range of the grid point: with an echo
-        of 66 mm the noise of the sweep moves the largest point by one or two steps."""
-        if not echoes[-1].hull:
-            return False
-        nearest = min(echoes, key=lambda echo: abs(echo.range_m - peak_m))
-        return nearest.hull and abs(nearest.range_m - peak_m) <= self._model.echo_width_m
 
     def copy(self) -> A121State:
         """A copy that shares no changing value with this state (the kept trajectories are not
@@ -524,4 +515,7 @@ class A121State:
         other._acq = self._acq.copy()
         other._range_noise = self._range_noise.copy()
         other._sweep_noise = self._sweep_noise.copy()
+        other._ranges, other._amps = self._ranges.copy(), self._amps.copy()
+        other._weights, other._clean = self._weights.copy(), self._clean.copy()
+        other._out = self._out.copy()
         return other

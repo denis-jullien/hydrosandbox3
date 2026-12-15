@@ -485,51 +485,17 @@ class Sea:
             slope[block] = np.sin(psi) @ weight
         return height, slope
 
-    # the matrix path of a reader (no check) ----------------------------------------------------
-    #
-    # The same sums with the phase as one matrix product, `points @ (k cos chi, k sin chi) +
-    # (phase - w t)`, and the height as `cos(psi) @ a`. The operations are in another order, so a
-    # value differs from that of `_height` and `height_and_slope` by the rounding, which grows
-    # with the phase (225-component sea of Hs 0.3 m, measured: largest height difference
-    # 1.4e-16 m at 0.5 m from the origin, 1.6e-15 m at 30 m, 6e-14 m at 1000 m and 170 s;
-    # sensors design 10.2). Only a reader whose
-    # value does not go back into the step uses it (the sensors): the engines and `frame` use
-    # the order of `_phase`, so a flight does not change.
+    # the arrays of a reader (the compiled echo kernel of the sensors) ----------------------------
 
     @cached_property
     def _wave_vectors(self) -> NDArray[np.float64]:
-        """The wave vectors (2, N), rad/m: k cos chi (north) and k sin chi (east). Kept."""
+        """The wave vectors (2, N), rad/m: k cos chi (north) and k sin chi (east). Kept. The echo
+        kernel of the sensors (`sensors.kernels.echo_set`) reads the sea with them, the phases,
+        the angular frequencies, the amplitudes and `_slope_weight`, in its own order of the
+        sums: its heights differ from those of `height_m` by the rounding, which grows with the
+        phase (sensors design 10.2). The engines and `frame` use `_phase`."""
         wave = self._wave
         return _read_only(np.vstack((wave.k * wave.cos_chi, wave.k * wave.sin_chi)))
-
-    def _matrix_phase(self, points: NDArray[np.float64], time_s: float) -> NDArray[np.float64]:
-        """psi (P, N) of `_phase` as one matrix product (the comment above)."""
-        psi = points @ self._wave_vectors
-        psi += self.phase_rad - self.omega_rads * time_s
-        return psi
-
-    def _matrix_height(self, points: NDArray[np.float64], time_s: float) -> NDArray[np.float64]:
-        """The height (P,) at the points (P, 2) fp64 by the matrix path, with no check."""
-        out = np.empty(len(points))
-        for start in range(0, len(points), _BLOCK):
-            block = slice(start, start + _BLOCK)
-            out[block] = np.cos(self._matrix_phase(points[block], time_s)) @ self.amplitude_m
-        return out
-
-    def _matrix_height_and_slope(
-        self, points: NDArray[np.float64], time_s: float, half_base_m: float
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-        """The height (P,) and the slope (P, 2) of `height_and_slope` at the points (P, 2) fp64
-        by the matrix path, with no check (a half base >= 0)."""
-        weight = self._slope_weight(half_base_m)
-        height = np.empty(len(points))
-        slope = np.empty((len(points), 2))
-        for start in range(0, len(points), _BLOCK):
-            block = slice(start, start + _BLOCK)
-            psi = self._matrix_phase(points[block], time_s)
-            height[block] = np.cos(psi) @ self.amplitude_m
-            slope[block] = np.sin(psi) @ weight
-        return height, slope
 
     def velocity_ms(
         self, points_ne: ArrayLike, depth_m: ArrayLike, time_s: float

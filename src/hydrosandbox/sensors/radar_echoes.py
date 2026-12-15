@@ -28,8 +28,8 @@ update shrinks the error by about `|slope| tan(angle of the ray from the vertica
 
 The amplitude (origin a212sim). The amplitude is a function of the angle `th` between the ray and
 the surface normal (the normal from the sea height gradient by central differences at the
-hit: the slope of `Sea.height_and_slope` with the half base `_DIFFERENCE_STEP_M`, read by the
-matrix path `Sea._matrix_height_and_slope`). It is the square root of
+hit: the slope of `Sea.height_and_slope` with the half base `_DIFFERENCE_STEP_M`, in its closed
+form with the slope weights `Sea._slope_weight`). It is the square root of
 the geometric-optics backscatter of `a212sim`
 (`doc/a212/physics.rst`, section 1; `a212sim/radar.py`, `_sigma0`, isotropic roughness; the
 simulator also takes the square root of `sigma0` for the amplitude), divided by its value at
@@ -43,15 +43,13 @@ normal incidence. Each echo of a ray has the weight of its solid angle (`Footpri
 weights"). The model has no antenna gain in the cone and no range spread `1 / R^2`; the A121
 sensor (task 8) makes the sweep from these echoes.
 
-The time: the sea is read at `t_s` exactly. The cost: one call of the sea for each iteration,
-with all the rays in it (the origin is in the first call; the last call gives the height and the
-central differences in one evaluation of the phases, as `Sea.height_and_slope`); no call with no
-sea. The calls are the matrix path of `Sea` (`Sea._matrix_height`,
-`Sea._matrix_height_and_slope`): no check (the origin and the time are checked finite here and
-the points are made from the origin, so they are finite fp64), and the phase as one matrix
-product. Its values differ
-from those of `Sea.height_m` by the rounding (sensors design 10.2); the radar only reads, so the
-flight does not change.
+The time: the sea is read at `t_s` exactly. The cost: one read of the sea at each hit for each
+iteration (the origin too in the first; the last gives the height and the central differences
+from one evaluation of each phase); no read with no sea. The compiled kernel `kernels.echo_set`
+does the work (sensors design 10.2): the phase `psi = (north k cos chi + east k sin chi) +
+(phase - w t)` and the sums from component 0 in its own order, so its heights differ from those
+of `Sea.height_m` by the rounding; the radar only reads, so the flight does not change. The A121
+calls the same kernel in its frame (`kernels.radar_frame`).
 """
 
 import math
@@ -68,7 +66,8 @@ from hydrosandbox.health import Kind
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.kinds import HOUSING_UNDER_WATER_KIND, RADAR_POINTS_AWAY_KIND
 
-__all__ = ["ECHO_MSS", "REACH_TOLERANCE_M", "Echo", "Footprint", "echoes_of"]
+__all__ = ["ECHO_MSS", "REACH_TOLERANCE_M", "REASONS", "Echo", "Footprint", "SeaArrays",
+           "echoes_of", "footprint_arrays", "sea_arrays"]
 
 ECHO_MSS: Final = 0.02
 """The mean square slope of the roughness that the sea does not resolve, in the amplitude law.
@@ -185,18 +184,6 @@ class Footprint:
         object.__setattr__(self, "_weights", weights)
 
 
-def _directions(bx: float, by: float, bz: float, footprint: Footprint) -> NDArray[np.float64]:
-    """The unit ray directions (rays, 3) in NED about the unit boresight (bx, by, bz)."""
-    rx, ry = (1.0, 0.0) if abs(bx) <= _NORTH_LIMIT else (0.0, 1.0)
-    dot = rx * bx + ry * by
-    ex, ey, ez = rx - dot * bx, ry - dot * by, -dot * bz
-    size = math.sqrt(ex * ex + ey * ey + ez * ez)
-    ex, ey, ez = ex / size, ey / size, ez / size
-    frame = np.array(((bx, by, bz), (ex, ey, ez),
-                      (by * ez - bz * ey, bz * ex - bx * ez, bx * ey - by * ex)))
-    return footprint._cone.T @ frame
-
-
 def _vector(label: str, value: ArrayLike, what: str) -> tuple[float, float, float]:
     """The three finite numbers of `value`, or `ValueError` that says what to give."""
     array = np.asarray(value, dtype=np.float64)
@@ -206,46 +193,45 @@ def _vector(label: str, value: ArrayLike, what: str) -> tuple[float, float, floa
     return x, y, z
 
 
-def _amplitude(cos_incidence: NDArray[np.float64]) -> NDArray[np.float64]:
-    """The amplitude law of the module docstring (origin a212sim)."""
-    c2 = np.clip(cos_incidence, _COS_FLOOR, 1.0) ** 2
-    return np.exp(-(1.0 - c2) / c2 / (2.0 * ECHO_MSS)) / c2
+def _read_only(array: NDArray[np.float64]) -> NDArray[np.float64]:
+    array.flags.writeable = False
+    return array
 
 
-def _sea_hits(origin: tuple[float, float, float], rays: NDArray[np.float64], sea: Sea,
-              t_s: float, iterations: int) -> tuple[bool, NDArray[np.float64],
-                                                    NDArray[np.float64], NDArray[np.bool_]]:
-    """The fixed-point hits of the down rays (R, 3) on the sea. Returns: the origin is under the
-    water; the ranges (R,); the cosines of incidence (R,); the rays that meet the water (R,)."""
-    count = len(rays)
-    north, east, z = origin
-    rate = rays[:, 2]
-    rng = max(-z, 0.0) / rate
-    last = rng
-    slope_n = slope_e = rng
-    for k in range(iterations):
-        first, final = k == 0, k == iterations - 1
-        points = np.empty((count + first, 2))
-        hits = points[first:]
-        np.multiply(rng[:, None], rays[:, :2], out=hits)
-        hits += (north, east)
-        if first:
-            points[0] = (north, east)
-        if final:
-            eta, slope = sea._matrix_height_and_slope(points, t_s, _DIFFERENCE_STEP_M)
-            slope_n, slope_e = slope[first:, 0], slope[first:, 1]
-        else:
-            eta = sea._matrix_height(points, t_s)
-        if first:
-            if z + float(eta[0]) >= 0.0:
-                return True, rng, rng, np.zeros(count, dtype=np.bool_)
-            eta = eta[1:]
-        last = rng
-        rng = (-eta - z) / rate
-    reach = (np.abs(rng - last) <= REACH_TOLERANCE_M) & (rng > 0.0)
-    cos_incidence = (rays[:, 0] * slope_n + rays[:, 1] * slope_e + rate) / np.sqrt(
-        1.0 + slope_n * slope_n + slope_e * slope_e)
-    return False, rng, cos_incidence, reach
+SeaArrays = tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64],
+                  NDArray[np.float64], NDArray[np.float64]]
+"""The sea arguments of the echo kernels (`sea_arrays`)."""
+
+_CALM: SeaArrays = (_read_only(np.zeros((2, 0))), _read_only(np.zeros(0)),
+                    _read_only(np.zeros(0)), _read_only(np.zeros(0)),
+                    _read_only(np.zeros((0, 2))))
+"""The sea arguments of the kernels with no sea (calm water): no component. Read-only, as the
+arrays of a `Sea`, so that the kernels see one type of argument."""
+
+REASONS: Final[dict[int, Kind]] = {1: HOUSING_UNDER_WATER_KIND, 2: RADAR_POINTS_AWAY_KIND}
+"""The health kinds of the reason codes of `kernels.echo_set` (0: no reason)."""
+
+
+def sea_arrays(sea: Sea | None) -> SeaArrays:
+    """The sea arguments of the echo kernels (`kernels.echo_set`, `kernels.radar_frame`): the
+    wave vectors (2, N), the phases, the angular frequencies and the amplitudes (N,), and the
+    slope weights (N, 2) of the half base `_DIFFERENCE_STEP_M`; no component with no sea."""
+    if sea is None:
+        return _CALM
+    return (sea._wave_vectors, sea.phase_rad, sea.omega_rads, sea.amplitude_m,
+            sea._slope_weight(_DIFFERENCE_STEP_M))
+
+
+def footprint_arrays(footprint: Footprint, hull_strength: float,
+                     hull_factor: float = 2.0
+                     ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """The footprint arguments of the echo kernels (`kernels.echo_set`, `kernels.radar_frame`):
+    the cone (3, R), the weights (R,), and the numbers (8,): the cosine of the largest angle of a
+    ray from the vertical, the iterations, the hull strength, the hull factor, `ECHO_MSS`,
+    `REACH_TOLERANCE_M`, the cosine floor and the north limit of this module."""
+    return (footprint._cone, footprint._weights,
+            np.array([footprint._cos_vertical, float(footprint.iterations), float(hull_strength),
+                      float(hull_factor), ECHO_MSS, REACH_TOLERANCE_M, _COS_FLOOR, _NORTH_LIMIT]))
 
 
 def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, t_s: float,
@@ -266,12 +252,16 @@ def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, 
     `weight * amplitude^2` of the rays, about 1; it does not fall with the direct echo). No
     source for the range factor 2 and the strength (design 6.4, item 2: the minipoc log gives
     only the rate of the fault); strength 0 (the default) means no hull echo.
+
+    The compiled kernel `kernels.echo_set` computes the echoes (the A121 sensor calls the same
+    kernel in its frame); this function checks the arguments and makes the `Echo` objects.
     """
-    origin = _vector("origin_ned", origin_ned, "a finite NED point (3,)")
-    bx, by, bz = _vector("boresight_ned", boresight_ned,
-                         "a finite NED vector (3,) of length above 0")
-    length = math.sqrt(bx * bx + by * by + bz * bz)
-    if not length > 0.0:
+    from hydrosandbox.sensors import kernels
+
+    origin = np.array(_vector("origin_ned", origin_ned, "a finite NED point (3,)"))
+    boresight = np.array(_vector("boresight_ned", boresight_ned,
+                                 "a finite NED vector (3,) of length above 0"))
+    if not float(np.sqrt(boresight @ boresight)) > 0.0:
         raise ValueError(f"boresight_ned is a finite NED vector (3,) of length above 0, not "
                          f"{boresight_ned!r}")
     if not (math.isfinite(hull_strength) and hull_strength >= 0.0):
@@ -282,30 +272,15 @@ def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, 
     if not (math.isfinite(hull_factor) and hull_factor > 1.0):
         raise ValueError(f"hull_factor is a finite number above 1 (the hull echo is farther "
                          f"than the direct echo), not {hull_factor!r}")
-    rays = _directions(bx / length, by / length, bz / length, footprint)
-    down = rays[:, 2] >= footprint._cos_vertical
-    rays, weights = rays[down], footprint._weights[down]
-    z = origin[2]
-    if sea is None:
-        if z >= 0.0:
-            return (), HOUSING_UNDER_WATER_KIND
-        rng = -z / rays[:, 2]
-        cos_incidence = rays[:, 2]
-        reach = np.ones(len(rays), dtype=np.bool_)
-    elif len(rays) == 0:
-        if z + float(sea._matrix_height(np.array([origin[:2]]), t_s)[0]) >= 0.0:
-            return (), HOUSING_UNDER_WATER_KIND
-        return (), RADAR_POINTS_AWAY_KIND
-    else:
-        under, rng, cos_incidence, reach = _sea_hits(origin, rays, sea, t_s,
-                                                     footprint.iterations)
-        if under:
-            return (), HOUSING_UNDER_WATER_KIND
-    if not np.any(reach):
-        return (), RADAR_POINTS_AWAY_KIND
-    ranges = rng[reach]
-    echoes = tuple(map(Echo, ranges.tolist(), _amplitude(cos_incidence[reach]).tolist(),
-                       repeat(False), weights[reach].tolist()))
+    size = footprint.rays + 1
+    ranges, amps, weights = np.empty(size), np.empty(size), np.empty(size)
+    reason, count = kernels.echo_set(
+        origin, boresight, 0 if sea is None else 1, *sea_arrays(sea), float(t_s),
+        *footprint_arrays(footprint, hull_strength, hull_factor), ranges, amps, weights)
+    if reason != 0:
+        return (), REASONS[reason]
+    echoes = tuple(map(Echo, ranges[:count].tolist(), amps[:count].tolist(), repeat(False),
+                       weights[:count].tolist()))
     if hull_strength > 0.0:
-        echoes += (Echo(hull_factor * float(np.min(ranges)), float(hull_strength), True),)
+        echoes += (Echo(float(ranges[count]), float(hull_strength), True),)
     return echoes, None

@@ -278,29 +278,14 @@ def test_hull_echo_added():
     assert not any(e.hull for e in plain)
 
 
-def test_time_dependence(monkeypatch):
+def test_time_dependence():
+    """The sea is read at the time of the frame: the range of the central ray is the height of
+    the sea under the radar at that time (two times, one long wave)."""
     sea = _long_wave(0.4, 30.0)
-    times = []
-    original, original_slope = Sea._matrix_height, Sea._matrix_height_and_slope
-
-    def spy(self, points, time_s):
-        times.append(time_s)
-        return original(self, points, time_s)
-
-    def spy_slope(self, points, time_s, half_base_m):
-        times.append(time_s)
-        return original_slope(self, points, time_s, half_base_m)
-
-    monkeypatch.setattr(Sea, "_matrix_height", spy)
-    monkeypatch.setattr(Sea, "_matrix_height_and_slope", spy_slope)
     footprint = Footprint(half_angle_deg=HALF_ANGLE_DEG, rays=1)
     origin = np.array([0.0, 0.0, -0.8])
     first, _ = echoes_of(origin, DOWN, sea, 0.25, footprint)
-    assert times and set(times) == {0.25}
-    assert len(times) == footprint.iterations  # one read of the sea per iteration
-    times.clear()
     second, _ = echoes_of(origin, DOWN, sea, 1.9, footprint)
-    assert set(times) == {1.9}
     assert first[0].range_m == pytest.approx(0.8 - _eta(sea, 0.0, 0.0, 0.25), abs=1e-9)
     assert second[0].range_m == pytest.approx(0.8 - _eta(sea, 0.0, 0.0, 1.9), abs=1e-9)
     assert abs(first[0].range_m - second[0].range_m) > 0.01
@@ -351,11 +336,11 @@ PINNED_SEAS: dict[str, Sea | None] = {
 
 def test_echoes_equal_those_of_the_central_differences():
     """The echoes equal those of commit 0eb4d58c, where the gradient of the last iteration was
-    four extra height points around each hit (central differences, step 0.01 m). Now one call of
-    the matrix path of `Sea` gives the same central difference, with the phase as one matrix
-    product (sensors design 10.2): the ranges are equal to 1e-14 m (no source, the rounding: the
-    largest difference on these 12 cases is 8.9e-16 m; they were bit equal before the matrix
-    path), the amplitudes to 1e-12 (largest 8.5e-14)."""
+    four extra height points around each hit (central differences, step 0.01 m). Now the
+    compiled kernel `kernels.echo_set` reads the sea with the same central difference in its
+    own order of the sums (sensors design 10.2): the ranges are equal to 1e-14 m (no source, the
+    rounding: the largest difference on these 12 cases is 1.3e-15 m), the amplitudes to 1e-12
+    (largest 8.5e-14)."""
     pinned = json.loads(PINNED_PATH.read_text())
     assert pinned["commit"] == "0eb4d58c" and len(pinned["cases"]) == 12
     footprint = Footprint(half_angle_deg=26.5)

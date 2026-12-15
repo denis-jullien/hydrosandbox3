@@ -313,18 +313,3 @@ def test_the_kept_constants_change_no_value_and_no_digest():
     height, slope = formula(sea, 0.5)
     got = half.height_and_slope(p, t, d)
     assert np.array_equal(got[0], height) and np.array_equal(got[1], slope)
-
-
-@pytest.mark.parametrize("sea", SLOPE_SEAS, ids=("one_wave", "jonswap_225", "two_systems_450"))
-def test_the_matrix_path_is_the_height_and_slope_to_the_rounding(sea):
-    """The matrix path of a reader (`Sea._matrix_height`, `Sea._matrix_height_and_slope`;
-    sensors design 10.2) gives the height and slope of `height_and_slope` to the rounding of the
-    phase in another order: 1e-13 m and 1e-13 at points inside 20 m at 6.1 s (no source, the
-    rounding; measured largest below 1e-14). Its two heights are bit equal."""
-    rng = np.random.default_rng(5)
-    p, t, d = rng.uniform(-20.0, 20.0, (37, 2)), 6.1, 0.01
-    height, slope = sea.height_and_slope(p, t, d)
-    matrix_height, matrix_slope = sea._matrix_height_and_slope(p, t, d)
-    assert np.array_equal(matrix_height, sea._matrix_height(p, t))
-    assert np.max(np.abs(matrix_height - height)) <= 1e-13
-    assert np.max(np.abs(matrix_slope - slope)) <= 1e-13

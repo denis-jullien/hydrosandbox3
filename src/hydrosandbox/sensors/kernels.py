@@ -8,6 +8,10 @@ statuses and the reasons) and give plain arrays and numbers to these functions:
 - `vn300_step`: all the samples of one step of a VN-300 (`vn300.Vn300State`);
   `imu_errors_into` (`vn300.ImuErrors.draw`), `quaternion_xyzw` (`vn300.quaternion_xyzw`).
 - `track`: one frame of the A121 tracker in float32 (`a121_tracker.a121_distance_process`).
+- `echo_set`: the echoes of one radar frame on the sea (`radar_echoes.echoes_of`).
+- `radar_frame`, `radar_measure`: the two parts of one A121 frame (`a121.A121State`): the pose,
+  the echoes and the sweep with no noise; then the noise of the sweep, the tracker and the
+  flags. Python draws the noise between the two calls, only for a valid frame.
 
 The rules of all kernels:
 
@@ -41,7 +45,8 @@ import math
 import numpy as np
 from numba import njit
 
-__all__ = ["imu_errors_into", "point_motion", "quaternion_xyzw", "track", "vn300_step"]
+__all__ = ["echo_set", "imu_errors_into", "point_motion", "quaternion_xyzw", "radar_frame",
+           "radar_measure", "track", "vn300_step"]
 
 _JIT = {"cache": True, "nogil": True, "fastmath": False, "error_model": "numpy",
         "boundscheck": False}
@@ -411,3 +416,231 @@ def _track(amp, start, step, config, counts, xv, flags, acq, out):
 def track(amp, start, step, config, counts, xv, flags, acq, out):
     """`_track` for a caller in Python (`a121_tracker.a121_distance_process`)."""
     _track(amp, start, step, config, counts, xv, flags, acq, out)
+
+
+# The echoes of a height radar --------------------------------------------------------------------
+
+_NO_REASON, _BAD_INPUT, _HOUSING_UNDER_WATER, _POINTS_AWAY = 0, -1, 1, 2
+_OUT_OF_RANGE, _NO_ECHO = 3, 4
+"""The reason codes of `echo_set`, `radar_echoes` and `radar_frame` (the sensor modules map them
+to their health kinds; -1: a pose that is not finite or a boresight of length 0)."""
+
+
+@njit(**_JIT)
+def _sea_height(north, east, waves, phase, omega, amplitude, t):
+    """The sea height at (north, east) at the time `t`: `sum a cos(psi)` with `psi = (north kn +
+    east ke) + (phase - omega t)`, the plain sum from component 0."""
+    eta = 0.0
+    for j in range(amplitude.shape[0]):
+        psi = (north * waves[0, j] + east * waves[1, j]) + (phase[j] - omega[j] * t)
+        eta += amplitude[j] * math.cos(psi)
+    return eta
+
+
+@njit(**_JIT)
+def _echo_set(origin, boresight, has_sea, waves, phase, omega, amplitude, slope_weight, t, cone,
+              weights, params, ranges, amps, echo_weights):
+    """The echoes of one frame (`radar_echoes` module docstring). `origin` (3,) NED; `boresight`
+    (3,) NED, any length; the sea (`has_sea` 0: the calm water): `waves` (2, N) the wave vectors
+    k cos chi and k sin chi, `phase`, `omega`, `amplitude` (N,), `slope_weight` (N, 2) the weights
+    of the central differences of the slope (`Sea._slope_weight`); `t` the time; the footprint:
+    `cone` (3, R), `weights` (R,); `params` (8,): the cosine of the largest angle from the
+    vertical, the iterations, the hull strength, the hull factor, ECHO_MSS, REACH_TOLERANCE_M,
+    the cosine floor, the north limit. The echoes go in `ranges`, `amps` and `echo_weights` (the
+    weight of the ray; 1 for the hull echo), at most R + 1 each: the direct echoes in the order
+    of the rays, then the hull echo. Returns (the reason code, the count of direct echoes); with
+    a hull strength above 0 and the reason 0 the hull echo is at the index of that count."""
+    ox, oy, oz = origin[0], origin[1], origin[2]
+    bx, by, bz = boresight[0], boresight[1], boresight[2]
+    length = math.sqrt(bx * bx + by * by + bz * bz)
+    if not (math.isfinite(ox) and math.isfinite(oy) and math.isfinite(oz)
+            and math.isfinite(length) and length > 0.0):
+        return _BAD_INPUT, 0
+    bx, by, bz = bx / length, by / length, bz / length
+    # The rays: d_i = cos(th_i) b + sin(th_i) (cos(ph_i) e1 + sin(ph_i) e2) (cone (3, R)).
+    rx, ry = (1.0, 0.0) if abs(bx) <= params[7] else (0.0, 1.0)
+    dot = rx * bx + ry * by
+    ex, ey, ez = rx - dot * bx, ry - dot * by, -dot * bz
+    size = math.sqrt(ex * ex + ey * ey + ez * ez)
+    ex, ey, ez = ex / size, ey / size, ez / size
+    fx, fy, fz = by * ez - bz * ey, bz * ex - bx * ez, bx * ey - by * ex
+    count = cone.shape[1]
+    rays = np.empty((count, 3))
+    ray_weights = np.empty(count)
+    down = 0
+    for i in range(count):
+        c0, c1, c2 = cone[0, i], cone[1, i], cone[2, i]
+        dz = c0 * bz + c1 * ez + c2 * fz
+        if dz >= params[0]:
+            rays[down, 0] = c0 * bx + c1 * ex + c2 * fx
+            rays[down, 1] = c0 * by + c1 * ey + c2 * fy
+            rays[down, 2] = dz
+            ray_weights[down] = weights[i]
+            down += 1
+    rng = np.empty(down)
+    cos_incidence = np.empty(down)
+    reach = np.ones(down, dtype=np.bool_)
+    if has_sea == 0:
+        if oz >= 0.0:
+            return _HOUSING_UNDER_WATER, 0
+        for i in range(down):
+            rng[i] = -oz / rays[i, 2]
+            cos_incidence[i] = rays[i, 2]
+    elif down == 0:
+        if oz + _sea_height(ox, oy, waves, phase, omega, amplitude, t) >= 0.0:
+            return _HOUSING_UNDER_WATER, 0
+        return _POINTS_AWAY, 0
+    else:
+        # The fixed-point hits: each ray starts at the calm plane (at the origin when it is below
+        # the plane); each update reads the sea at the hit and puts the hit on the ray where
+        # z = -eta. The first update reads the origin too; the last reads the slope too.
+        n = amplitude.shape[0]
+        timed = np.empty(n)
+        for j in range(n):
+            timed[j] = phase[j] - omega[j] * t
+        start = max(-oz, 0.0)
+        for i in range(down):
+            rng[i] = start / rays[i, 2]
+        last = rng.copy()
+        slope_n = np.zeros(down)
+        slope_e = np.zeros(down)
+        iterations = int(params[1])
+        for k in range(iterations):
+            if k == 0:
+                eta0 = 0.0
+                for j in range(n):
+                    psi = (ox * waves[0, j] + oy * waves[1, j]) + timed[j]
+                    eta0 += amplitude[j] * math.cos(psi)
+                if oz + eta0 >= 0.0:
+                    return _HOUSING_UNDER_WATER, 0
+            final = k == iterations - 1
+            for i in range(down):
+                hn = rng[i] * rays[i, 0] + ox
+                he = rng[i] * rays[i, 1] + oy
+                eta, sn, se = 0.0, 0.0, 0.0
+                for j in range(n):
+                    psi = (hn * waves[0, j] + he * waves[1, j]) + timed[j]
+                    eta += amplitude[j] * math.cos(psi)
+                    if final:
+                        sine = math.sin(psi)
+                        sn += sine * slope_weight[j, 0]
+                        se += sine * slope_weight[j, 1]
+                if final:
+                    slope_n[i], slope_e[i] = sn, se
+                last[i] = rng[i]
+                rng[i] = (-eta - oz) / rays[i, 2]
+        for i in range(down):
+            sn, se = slope_n[i], slope_e[i]
+            reach[i] = abs(rng[i] - last[i]) <= params[5] and rng[i] > 0.0
+            cos_incidence[i] = (rays[i, 0] * sn + rays[i, 1] * se + rays[i, 2]) / math.sqrt(
+                1.0 + sn * sn + se * se)
+    found = 0
+    nearest = math.inf
+    for i in range(down):
+        if not reach[i]:
+            continue
+        # The amplitude law (origin a212sim): sec(th)^2 exp(-tan(th)^2 / (2 ECHO_MSS)).
+        c = min(max(cos_incidence[i], params[6]), 1.0)
+        c2 = c * c
+        amplitude_i = math.exp(-(1.0 - c2) / c2 / (2.0 * params[4])) / c2
+        ranges[found] = rng[i]
+        amps[found] = amplitude_i
+        echo_weights[found] = ray_weights[i]
+        nearest = min(nearest, rng[i])
+        found += 1
+    if found == 0:
+        return _POINTS_AWAY, 0
+    if params[2] > 0.0:
+        ranges[found] = params[3] * nearest
+        amps[found] = params[2]
+        echo_weights[found] = 1.0
+    return _NO_REASON, found
+
+
+@njit(**_JIT)
+def echo_set(origin, boresight, has_sea, waves, phase, omega, amplitude, slope_weight, t, cone,
+             weights, params, ranges, amps, echo_weights):
+    """`_echo_set` for a caller in Python (`radar_echoes.echoes_of`)."""
+    return _echo_set(origin, boresight, has_sea, waves, phase, omega, amplitude, slope_weight, t,
+                     cone, weights, params, ranges, amps, echo_weights)
+
+
+# The A121 frame ----------------------------------------------------------------------------------
+
+@njit(**_JIT)
+def radar_frame(packed, lever, boresight, t, has_sea, waves, phase, omega, amplitude,
+                slope_weight, cone, weights, echo_params, grid, sweep_params, ranges, amps,
+                echo_weights, clean):
+    """The first part of one A121 frame read at `t` (`a121` module docstring, items 2 to 4): the
+    pose of the radar on the trajectory `packed`, the echoes (`_echo_set`; `boresight` (3,) body
+    axes, unit), the window check and the sweep with no noise in `clean` (P,) on the range grid
+    `grid` (P,): `sqrt(sum_j w_j a_j^2 exp(-((r - R_j) / width)^2))` (w_j the weight, a_j the
+    amplitude of echo j), the plain sum over the echoes in their order. `sweep_params` (4,): the
+    start and the end of the window, the echo width, the noise floor. Returns (the reason code,
+    the count of echoes with the hull echo)."""
+    motion = np.empty(24)
+    rotation = np.empty((3, 3))
+    _point_into(packed, lever, t, motion, rotation)
+    pointing = np.empty(3)
+    _turn(rotation, boresight[0], boresight[1], boresight[2], pointing, 0)
+    reason, direct = _echo_set(motion[0:3], pointing, has_sea, waves, phase, omega, amplitude,
+                               slope_weight, t, cone, weights, echo_params, ranges, amps,
+                               echo_weights)
+    if reason != _NO_REASON:
+        return reason, 0
+    nearest = math.inf
+    for j in range(direct):
+        nearest = min(nearest, ranges[j])
+    if not sweep_params[0] <= nearest <= sweep_params[1]:
+        return _OUT_OF_RANGE, 0
+    total = direct + 1 if echo_params[2] > 0.0 else direct
+    width = sweep_params[2]
+    largest = -math.inf
+    for i in range(grid.shape[0]):
+        power = 0.0
+        for j in range(total):
+            z = (grid[i] - ranges[j]) / width
+            power += echo_weights[j] * amps[j] * amps[j] * math.exp(-z * z)
+        clean[i] = math.sqrt(power)
+        largest = max(largest, clean[i])
+    if largest < sweep_params[3]:
+        return _NO_ECHO, 0
+    return _NO_REASON, total
+
+
+@njit(**_JIT)
+def radar_measure(clean, draws, range_noise, ranges, total, hull, params, config, counts, xv,
+                  flags, acq, out):
+    """The second part of one valid A121 frame (`a121` module docstring, items 4 to 6): the
+    sweep with its noise `|clean + draws[0] + i draws[1]|` (`draws` (2, P), the noise of the
+    floor), the tracker (`_track`, float32), the value and the flags. `ranges` holds the `total`
+    echoes of `radar_frame`, the hull echo last when `hull` is 1. `params` (5,): start_m,
+    step_m, range_bias_m, saturation_amplitude, echo_width_m. `out` (5,): the distance (the
+    tracker distance plus the bias and `range_noise` unless COASTING), the amplitude, the status,
+    saturated (0 or 1), locked on the hull echo (0 or 1)."""
+    count = clean.shape[0]
+    sweep = np.empty(count, dtype=np.float32)
+    largest = -math.inf
+    for i in range(count):
+        value = math.hypot(clean[i] + draws[0, i], draws[1, i])
+        largest = max(largest, value)
+        sweep[i] = np.float32(value)
+    result = np.empty(4)
+    _track(sweep, np.float32(params[0]), np.float32(params[1]), config, counts, xv, flags, acq,
+           result)
+    distance, status, index = result[0], int(result[2]), int(result[3])
+    out[0] = distance if status == _COASTING else distance + (params[2] + range_noise)
+    out[1] = result[1]
+    out[2] = status
+    out[3] = 1.0 if largest > params[3] else 0.0
+    # The lock on the hull echo (a truth check): the echo nearest to the range of the selected
+    # peak (the first nearest) is the hull echo and is inside one echo width of it.
+    out[4] = 0.0
+    if status == _MEASURED and index >= 0 and hull == 1:
+        near, gap = 0, abs(ranges[0] - distance)
+        for j in range(1, total):
+            d = abs(ranges[j] - distance)
+            if d < gap:
+                near, gap = j, d
+        if near == total - 1 and gap <= params[4]:
+            out[4] = 1.0
