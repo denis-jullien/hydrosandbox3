@@ -66,18 +66,17 @@ range, the written value and the line of the craft file. `low` and `high` are ke
 from __future__ import annotations
 
 import os
-import sys
 import types
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
 from hydrosandbox._checks import check_name, check_range, check_real, owner_text, refused
+from hydrosandbox._python_file import compiled, located, module_while_running
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft, axes_given
-from hydrosandbox.errors import DuplicateName, HsError, InvalidDefinition, UnknownKeys, nearest
+from hydrosandbox.errors import DuplicateName, InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.mesh.solve import Solve
 from hydrosandbox.project.params import checked_values, params_path, read_params
 
@@ -198,8 +197,8 @@ def load(path: str | os.PathLike[str],
                       "a Python file: its name ends with .py", site, field="path",
                       path=os.fspath(path), file=str(file))
     values, set_name, source = _values(params, file, site)
-    module, code = _compiled(file)
-    with _module_while_running(module):
+    module, code = compiled(file, MODULE_PREFIX, "craft file")
+    with module_while_running(module):
         return _loaded(file, module, code, Params(values, source=source), set_name)
 
 
@@ -210,7 +209,7 @@ def _loaded(file: Path, module: types.ModuleType, code: types.CodeType, p: Param
     try:
         exec(code, module.__dict__)  # noqa: S102 (to run the craft file is the task of hs.load)
     except Exception as error:
-        raise _located(error, file) from error
+        raise located(error, file, "craft file") from error
     namespace = module.__dict__
     made_at_import = [name for name, value in namespace.items() if isinstance(value, Craft)]
     if made_at_import:
@@ -294,77 +293,13 @@ def _values(params: object, file: Path, site: str) -> tuple[dict[str, float], st
     return dict(sets.sets[name]), name, f"the set {name!r} of the params file {where}"
 
 
-def _compiled(file: Path) -> tuple[types.ModuleType, types.CodeType]:
-    """The module of `file` (a name outside the package) and its code, compiled with the real
-    path of the file."""
-    try:
-        code = compile(file.read_text(encoding="utf-8"), str(file), "exec", dont_inherit=True)
-    except (OSError, SyntaxError, ValueError) as error:
-        raise _located(error, file) from error
-    module = types.ModuleType(f"{MODULE_PREFIX}_{file.stem}")
-    module.__file__ = str(file)
-    return module, code
-
-
 def _call(file: Path, function: Callable[[Params], object], p: Params) -> object:
     """`function(p)`; an error with the line of the craft file and, when `p` has values from
     outside the file, where they come from (`Params.source`)."""
     try:
         return function(p)
     except Exception as error:
-        raise _located(error, file, p.source if p._values else None) from error
-
-
-@contextmanager
-def _module_while_running(module: types.ModuleType) -> Iterator[None]:
-    """Put `module` in `sys.modules` under its name, and put back what was there after."""
-    before = sys.modules.get(module.__name__)
-    sys.modules[module.__name__] = module
-    try:
-        yield
-    finally:
-        if before is None:
-            sys.modules.pop(module.__name__, None)
-        else:
-            sys.modules[module.__name__] = before
-
-
-def _line_of(error: BaseException, file: Path) -> int | None:
-    """The last line of `file` in the traceback of `error` (the line of a syntax error)."""
-    if isinstance(error, SyntaxError) and error.filename == str(file):
-        return error.lineno
-    line: int | None = None
-    trace = error.__traceback__
-    while trace is not None:
-        if trace.tb_frame.f_code.co_filename == str(file):
-            line = trace.tb_lineno
-        trace = trace.tb_next
-    return line
-
-
-def _located(error: Exception, file: Path, source: str | None = None) -> HsError:
-    """`error` with the path and the line of the craft file in its message and its data; with
-    `source`, also where the values from outside come from (not for an error that names its
-    source already: a value outside its range)."""
-    if isinstance(error, HsError) and "source" in error.data:
-        source = None
-    line = _line_of(error, file)
-    where = f"craft file {file}" + ("" if line is None else f", line {line}")
-    extra: dict[str, object] = {}
-    if source is not None:
-        where += f" (with the values of {source})"
-        extra["source"] = source
-    if isinstance(error, HsError):
-        data = {**error.data, "file": str(file), "line": line, **extra}
-        try:
-            return type(error)(f"{where}: {error.message}", data=data)
-        except TypeError:  # a class with another constructor: the error as it is, in one class
-            return InvalidDefinition(f"{where}: {error.message}",
-                                     data={**data, "error": error.kind})
-    text = error.msg if isinstance(error, SyntaxError) else str(error)
-    return InvalidDefinition(f"{where}: {type(error).__name__}: {text}",
-                             data={"file": str(file), "line": line,
-                                   "error": type(error).__name__, **extra})
+        raise located(error, file, "craft file", p.source if p._values else None) from error
 
 
 def _refused(file: Path, problem: str, **data: object) -> InvalidDefinition:

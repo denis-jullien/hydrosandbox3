@@ -221,6 +221,7 @@ LAYERS = {
     "_checks": 0, "_site": 0, "_version": 0, "conventions": 0, "errors": 0, "flight": 0,
     "handles": 0, "health": 0, "units": 0, "wrench": 0, "axes": 0, "placement": 0,
     "store": 0,                         # the kept results; Shape.sampled names its type
+    "_python_file": 0,                  # runs a craft file or a run file (hs.load, hs.plant.load_run)
     "definition": 1,
     "sea": 1,                           # the sea on the host; imports layer 0 only
     "rhino": 1,                         # the one module that imports rhino3dm; imports layer 0 only

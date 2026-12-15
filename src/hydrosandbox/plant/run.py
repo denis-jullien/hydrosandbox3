@@ -9,8 +9,9 @@ section 9: the units of `u` in the solver export are not stated).
 A run file is a Python file, in the style of a craft file, with a module-level name `run`: a
 `Run`, or a function with no argument that gives one. `load_run(path)` runs the file and gives
 that run. The code of the file is compiled with the real path of the file and runs as a module
-whose name is outside the package (`MODULE_PREFIX`), so the declaration site of each object is a
-line of the run file. The module is in `sys.modules` only while the file and its `run` run.
+whose name is outside the package (`hydrosandbox._python_file`), so the declaration site of each
+object is a line of the run file. The module is in `sys.modules` only while the file and its
+`run` run.
 `load_run` does not change `sys.path` or the current folder: a relative path in the file is
 from the current folder, so a run file gives its paths from `__file__`.
 
@@ -27,18 +28,16 @@ from __future__ import annotations
 
 import math
 import os
-import sys
-import types
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, cast
 
 from hydrosandbox._checks import refused
+from hydrosandbox._python_file import compiled, located, module_while_running
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.parts import Propeller
-from hydrosandbox.errors import HsError, InvalidDefinition
+from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.sea import Sea
 from hydrosandbox.sim.simulator import Simulator
 from hydrosandbox.sim.trim import Trim
@@ -46,7 +45,6 @@ from hydrosandbox.sim.trim import Trim
 __all__ = [
     "MAX_CONTROLS",
     "MAX_STATES",
-    "MODULE_PREFIX",
     "TRUTH_NAMES",
     "ControlEntry",
     "Run",
@@ -66,11 +64,12 @@ MAX_STATES: Final = 32
 MAX_CONTROLS: Final = 8
 """The largest count of controls of a run (the size of `u` in the controller contract)."""
 
-MODULE_PREFIX: Final = "hs_run_file"
+_MODULE_PREFIX: Final = "hs_run_file"
 """The start of the module name of a run file while it runs (a name outside the package)."""
 
 _PERIOD_TOLERANCE_S: Final = 1e-9
-"""The tolerance of `controller_period_s` against a whole count of steps of the solve."""
+"""The tolerance of `controller_period_s` against a whole count of steps of the solve (the
+value of the plan, task 2; no source)."""
 
 
 @dataclass(frozen=True)
@@ -186,17 +185,12 @@ def load_run(path: str | os.PathLike[str]) -> Run:
         raise _refused(file, f"there is no file at {os.fspath(path)!r}")
     if file.suffix != ".py":
         raise _refused(file, "is not a Python file: the name of a run file ends with .py")
-    try:
-        code = compile(file.read_text(encoding="utf-8"), str(file), "exec", dont_inherit=True)
-    except (OSError, SyntaxError, ValueError) as error:
-        raise _located(error, file) from error
-    module = types.ModuleType(f"{MODULE_PREFIX}_{file.stem}")
-    module.__file__ = str(file)
-    with _module_while_running(module):
+    module, code = compiled(file, _MODULE_PREFIX, "run file")
+    with module_while_running(module):
         try:
             exec(code, module.__dict__)  # noqa: S102 (to run the run file is the task of load_run)
         except Exception as error:
-            raise _located(error, file) from error
+            raise located(error, file, "run file") from error
         if "run" not in module.__dict__:
             raise _refused(file, "the run file has no name `run`; give `run = Run(...)` or "
                            "`def run() -> Run`")
@@ -209,54 +203,10 @@ def load_run(path: str | os.PathLike[str]) -> Run:
         try:
             made = cast(Callable[[], object], value)()
         except Exception as error:
-            raise _located(error, file) from error
+            raise located(error, file, "run file") from error
     if not isinstance(made, Run):
         raise _refused(file, f"run() gives a {type(made).__name__}, not a Run")
     return made
-
-
-@contextmanager
-def _module_while_running(module: types.ModuleType) -> Iterator[None]:
-    """Put `module` in `sys.modules` under its name, and put back what was there after."""
-    before = sys.modules.get(module.__name__)
-    sys.modules[module.__name__] = module
-    try:
-        yield
-    finally:
-        if before is None:
-            sys.modules.pop(module.__name__, None)
-        else:
-            sys.modules[module.__name__] = before
-
-
-def _line_of(error: BaseException, file: Path) -> int | None:
-    """The last line of `file` in the traceback of `error` (the line of a syntax error)."""
-    if isinstance(error, SyntaxError) and error.filename == str(file):
-        return error.lineno
-    line: int | None = None
-    trace = error.__traceback__
-    while trace is not None:
-        if trace.tb_frame.f_code.co_filename == str(file):
-            line = trace.tb_lineno
-        trace = trace.tb_next
-    return line
-
-
-def _located(error: Exception, file: Path) -> HsError:
-    """`error` with the path and the line of the run file in its text and its data."""
-    line = _line_of(error, file)
-    where = f"run file {file}" + ("" if line is None else f", line {line}")
-    if isinstance(error, HsError):
-        data = {**error.data, "file": str(file), "line": line}
-        try:
-            return type(error)(f"{where}: {error.message}", data=data)
-        except TypeError:  # a class with another constructor: the error in one class
-            return InvalidDefinition(f"{where}: {error.message}",
-                                     data={**data, "error": error.kind})
-    text = error.msg if isinstance(error, SyntaxError) else str(error)
-    return InvalidDefinition(f"{where}: {type(error).__name__}: {text}",
-                             data={"file": str(file), "line": line,
-                                   "error": type(error).__name__})
 
 
 def _refused(file: Path, problem: str) -> InvalidDefinition:

@@ -102,7 +102,8 @@ craft = loaded.craft.with_parts(hs.Vn300("imu", (1.7901, 0.0, -0.3)))
 # UM005, section 3 (sensors design, section 4); the defaults with no source are listed in
 # tests/data/sensors/SOURCE.md.
 suite = hs.SensorSuite(
-    (a121("radar_port"), a121("radar_stbd"), hs.Vn300Model("imu", "imu")), seed=1)
+    (a121("radar_port"), a121("radar_stbd"), hs.Vn300Model("imu", "imu")),
+    seed=1)  # the seed of the sensors gate of 2026-12-15; no source
 sim = hs.build(craft, hs.mesh(craft, solve), solve, store=hs.Store(Path(store_folder)),
                sensors=suite)
 
