@@ -338,9 +338,9 @@ def test_echoes_equal_those_of_the_central_differences():
     """The echoes equal those of commit 0eb4d58c, where the gradient of the last iteration was
     four extra height points around each hit (central differences, step 0.01 m). Now the
     compiled kernel `kernels.echo_set` reads the sea with the same central difference in its
-    own order of the sums (sensors design 10.2): the ranges are equal to 1e-14 m (no source, the
-    rounding: the largest difference on these 12 cases is 1.3e-15 m), the amplitudes to 1e-12
-    (largest 8.5e-14)."""
+    own order of the sums and its own sine and cosine (sensors design 10.2): the ranges are equal
+    to 1e-14 m (no source, the rounding: the largest difference on these 12 cases is 8.9e-16 m),
+    the amplitudes to 1e-12 (largest 8.5e-14)."""
     pinned = json.loads(PINNED_PATH.read_text())
     assert pinned["commit"] == "0eb4d58c" and len(pinned["cases"]) == 12
     footprint = Footprint(half_angle_deg=26.5)
@@ -375,3 +375,30 @@ def test_weights_make_the_calm_scale_free_of_the_ray_count():
         assert scale(rays) == pytest.approx(converged, rel=0.05)
     echoes, _ = echoes_of((0.0, 0.0, -1.0), DOWN, None, 0.0, Footprint(0.0, rays=1))
     assert [echo.weight for echo in echoes] == [1.0]
+
+
+def test_sea_sine_and_cosine_are_those_of_libm_to_the_stated_error():
+    """The echo kernel reads the sea with the sine and cosine of Arm Optimized Routines v20.02
+    (`kernels._cos_sin_row`, sensors design 10.2), not libm. Arm states a worst-case error of
+    3.5 ulp; with libm inside 0.5 ulp of the exact value (glibc; measured 0.51), the two differ by
+    at most 4 ulp of the value (measured against the exact value: 3.3 ulp). The values: the
+    phases of the sea reads up to 1000 m and 3600 s (|psi| to 4e4 rad), the doubles nearest to
+    multiples of pi/2 (the reduction), a row length with a scalar tail (1003). A row with a value
+    at or above 2^23 rad is made again with libm: equal to the bit."""
+    from hydrosandbox.sensors import kernels
+
+    rng = np.random.default_rng(11)
+    near = rng.integers(0, 5_000_000, 1003) * (math.pi / 2)
+    for psi in (rng.uniform(-4e4, 4e4, 1003), near, rng.uniform(-math.pi, math.pi, 1003)):
+        cosines, sines = np.empty_like(psi), np.empty_like(psi)
+        kernels._cos_sin_row(psi, cosines, sines, True)
+        libm_cos = np.array([math.cos(v) for v in psi])  # not np.cos: it may take SIMD forms
+        libm_sin = np.array([math.sin(v) for v in psi])
+        for values, exact in ((cosines, libm_cos), (sines, libm_sin)):
+            assert np.all(np.abs(values - exact) <= 4.0 * np.spacing(np.abs(exact)))
+    psi = rng.uniform(-4e4, 4e4, 225)
+    psi[100] = 2.0**23
+    cosines, sines = np.empty_like(psi), np.empty_like(psi)
+    kernels._cos_sin_row(psi, cosines, sines, True)
+    assert cosines.tolist() == [math.cos(v) for v in psi]
+    assert sines.tolist() == [math.sin(v) for v in psi]

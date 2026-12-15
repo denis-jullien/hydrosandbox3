@@ -16,11 +16,13 @@ statuses and the reasons) and give plain arrays and numbers to these functions:
 The rules of all kernels:
 
 - nopython, no fast math: the operations are in the order of the source, and LLVM gets no flag
-  that lets it join a multiply and an add (no fused multiply-add) or change the order of a sum.
-  The sums are plain sums from index 0, in the order written here. They are not the order of
-  BLAS, so a value differs from the NumPy form by the rounding (sensors design 10.2). The same
-  source gives the same bits on each x86-64 machine with the same libm (`cos`, `sin`, `exp`,
-  `sqrt`, `acos`); the NumPy form did not (its products follow the BLAS build and the CPU).
+  that lets it join a multiply and an add or change the order of a sum. The only fused
+  multiply-adds are the explicit `_fma` calls of the sea sine and cosine (`_cos_sin_row`). The
+  sums are plain sums from index 0, in the order written here. They are not the order of BLAS,
+  so a value differs from the NumPy form by the rounding (sensors design 10.2). The same source
+  gives the same bits on each x86-64 machine with the same libm (`cos`, `sin` of the turns,
+  `exp`, `sqrt`, `acos`); the sea sine and cosine do not use libm (below 2^23 rad). The NumPy
+  form did not (its products follow the BLAS build and the CPU).
 - `error_model="numpy"`: a division by zero gives inf or nan (IEEE), as in NumPy.
 - `cache=True`: the machine code is kept on disk, in the `__pycache__` folder next to this file
   (the default of Numba; the user cache folder of Numba when that folder is not writable;
@@ -32,18 +34,21 @@ The rules of all kernels:
 Only the functions of the sensor modules import this module (`import numba` costs about 160 ms;
 `import hydrosandbox` does not import it).
 
-No number with a source is written here: the constants (gravity, the limits of the echoes)
-come in as arguments, so that the disk cache, which sees only this file, cannot keep an old
-value.
+No number with a source in another file is written here: the constants (gravity, the limits of
+the echoes) come in as arguments, so that the disk cache, which sees only this file, cannot keep
+an old value. The constants of the sea sine and cosine (`_cos_sin_row`) have their source here.
 
 The trajectory array `packed` (34,): t0, t1, q0 (4, scalar first, body to NED), q1 (4), nu0 (6:
 u v w p q r), nu1 (6), p0 (3, NED), p1 (3), the acceleration of the step a_n (6).
 """
 
 import math
+from collections.abc import Callable
+from typing import cast
 
 import numpy as np
-from numba import njit
+from numba import njit, types
+from numba.extending import intrinsic
 
 __all__ = ["echo_set", "imu_errors_into", "point_motion", "quaternion_xyzw", "radar_frame",
            "radar_measure", "track", "vn300_step"]
@@ -426,15 +431,116 @@ _OUT_OF_RANGE, _NO_ECHO = 3, 4
 to their health kinds; -1: a pose that is not finite or a boresight of length 0)."""
 
 
+@intrinsic
+def _fma_intrinsic(typingctx, a, b, c):
+    """`a * b + c` with one rounding (`llvm.fma.f64`; IEEE 754 fusedMultiplyAdd): the same bits
+    on each CPU (one instruction where the CPU has it, else the libm `fma`)."""
+    signature = types.float64(types.float64, types.float64, types.float64)
+
+    def codegen(context, builder, sig, args):
+        return builder.fma(*args)
+    return signature, codegen
+
+
+_fma = cast("Callable[[float, float, float], float]", _fma_intrinsic)
+"""`_fma_intrinsic` with the type of its call in a kernel (for the type checker)."""
+
+
+# The sine and cosine of the sea reads: Arm Optimized Routines v20.02, `math/v_sin.c` and
+# `math/v_cos.c` (Arm Limited, contributed to LLVM in https://reviews.llvm.org/D75355; Apache-2.0
+# WITH LLVM-exception), the same polynomial for both, its worst-case error stated there as
+# 3.5 ulp ("abs error: 0x1.be222a58p-53 in [-pi/2, pi/2]"). The constants are those of the files,
+# bit for bit (hexadecimal); the operations are those of the files in the same order, with the
+# same fused multiply-adds, and the sign as a product by +1 or -1 in place of the sign bit.
+_TRIG_POLY = tuple(float.fromhex(h) for h in (
+    "-0x1.9f4a9c8b21dc9p-41", "0x1.60e88a10163f2p-33", "-0x1.ae6361b7254e7p-26",
+    "0x1.71de382e8d62bp-19", "-0x1.a01a019aeb4ffp-13", "0x1.111111110b25ep-7",
+    "-0x1.55555555554c3p-3"))
+_C7, _C6, _C5, _C4, _C3, _C2, _C1 = _TRIG_POLY
+_INV_PI = float.fromhex("0x1.45f306dc9c883p-2")
+_HALF_PI = float.fromhex("0x1.921fb54442d18p+0")
+_PI1 = float.fromhex("0x1.921fb54442d18p+1")
+_PI2 = float.fromhex("0x1.1a62633145c06p-53")
+_PI3 = float.fromhex("0x1.c1cd129024e09p-106")
+_SHIFT = float.fromhex("0x1.8p52")
+_TRIG_RANGE = float.fromhex("0x1p23")
+"""Below this |x| the reduction of the files holds; at or above it (or nan) the files call the
+scalar libm function, and so does `_cos_sin_row` (for the whole row)."""
+
+
 @njit(**_JIT)
-def _sea_height(north, east, waves, phase, omega, amplitude, t):
-    """The sea height at (north, east) at the time `t`: `sum a cos(psi)` with `psi = (north kn +
-    east ke) + (phase - omega t)`, the plain sum from component 0."""
+def _cos_sin_row(psi, c, s, with_sin):
+    """`c = cos(psi)` and, when `with_sin`, `s = sin(psi)` (all (N,)). Each loop has no branch and
+    no call, so LLVM makes it a SIMD loop (AVX2: 4 values per instruction). The error measured
+    against the exact value (mpmath, 200 bits; sensors design 10.2): at most 3.3 ulp, 3.7e-16
+    absolute, for |x| below 2^23. A row with a value at or above 2^23 rad (or not finite) is made
+    again with the libm `cos` and `sin`."""
+    n = psi.shape[0]
+    bad = 0
+    for j in range(n):
+        r = abs(psi[j])
+        bad |= not (r < _TRIG_RANGE)
+        # m = rint((|x| + pi/2) / pi); cos x = (-1)^m sin(|x| - (m - 0.5) pi).
+        m = _fma(_INV_PI, r + _HALF_PI, _SHIFT) - _SHIFT
+        half = 0.5 * m
+        sign = 1.0 - 4.0 * (half - math.floor(half))
+        m -= 0.5
+        r = _fma(-_PI1, m, r)
+        r = _fma(-_PI2, m, r)
+        r = _fma(-_PI3, m, r)
+        r2 = r * r
+        y = _fma(_C7, r2, _C6)
+        y = _fma(y, r2, _C5)
+        y = _fma(y, r2, _C4)
+        y = _fma(y, r2, _C3)
+        y = _fma(y, r2, _C2)
+        y = _fma(y, r2, _C1)
+        c[j] = _fma(y * r2, r, r) * sign
+    if with_sin:
+        for j in range(n):
+            x = psi[j]
+            r = abs(x)
+            # m = rint(|x| / pi); sin x = sign(x) (-1)^m sin(|x| - m pi).
+            m = _fma(_INV_PI, r, _SHIFT) - _SHIFT
+            half = 0.5 * m
+            sign = math.copysign(1.0, x) * (1.0 - 4.0 * (half - math.floor(half)))
+            r = _fma(-_PI1, m, r)
+            r = _fma(-_PI2, m, r)
+            r = _fma(-_PI3, m, r)
+            r2 = r * r
+            y = _fma(_C7, r2, _C6)
+            y = _fma(y, r2, _C5)
+            y = _fma(y, r2, _C4)
+            y = _fma(y, r2, _C3)
+            y = _fma(y, r2, _C2)
+            y = _fma(y, r2, _C1)
+            s[j] = _fma(y * r2, r, r) * sign
+    if bad:
+        for j in range(n):
+            c[j] = math.cos(psi[j])
+            if with_sin:
+                s[j] = math.sin(psi[j])
+
+
+@njit(**_JIT)
+def _sea_read(north, east, waves, timed, amplitude, slope_weight, psi, c, s, with_slope):
+    """The sea height at (north, east) and, when `with_slope`, the two slope sums: `psi = (north
+    kn + east ke) + timed` (`timed = phase - omega t`), `eta = sum a cos(psi)`, `sn = sum
+    sin(psi) w_n`, `se = sum sin(psi) w_e`, plain sums from component 0. `psi`, `c`, `s` (N,) are
+    work rows."""
+    n = timed.shape[0]
+    for j in range(n):
+        psi[j] = (north * waves[0, j] + east * waves[1, j]) + timed[j]
+    _cos_sin_row(psi, c, s, with_slope)
     eta = 0.0
-    for j in range(amplitude.shape[0]):
-        psi = (north * waves[0, j] + east * waves[1, j]) + (phase[j] - omega[j] * t)
-        eta += amplitude[j] * math.cos(psi)
-    return eta
+    for j in range(n):
+        eta += amplitude[j] * c[j]
+    sn, se = 0.0, 0.0
+    if with_slope:
+        for j in range(n):
+            sn += s[j] * slope_weight[j, 0]
+            se += s[j] * slope_weight[j, 1]
+    return eta, sn, se
 
 
 @njit(**_JIT)
@@ -486,18 +592,22 @@ def _echo_set(origin, boresight, has_sea, waves, phase, omega, amplitude, slope_
         for i in range(down):
             rng[i] = -oz / rays[i, 2]
             cos_incidence[i] = rays[i, 2]
-    elif down == 0:
-        if oz + _sea_height(ox, oy, waves, phase, omega, amplitude, t) >= 0.0:
-            return _HOUSING_UNDER_WATER, 0
-        return _POINTS_AWAY, 0
     else:
-        # The fixed-point hits: each ray starts at the calm plane (at the origin when it is below
-        # the plane); each update reads the sea at the hit and puts the hit on the ray where
-        # z = -eta. The first update reads the origin too; the last reads the slope too.
+        # The sea reads: the timed phases once, three work rows for all the reads of the frame.
         n = amplitude.shape[0]
         timed = np.empty(n)
         for j in range(n):
             timed[j] = phase[j] - omega[j] * t
+        psi, cosines, sines = np.empty(n), np.empty(n), np.empty(n)
+        if down == 0:
+            eta0 = _sea_read(ox, oy, waves, timed, amplitude, slope_weight, psi, cosines,
+                             sines, False)[0]
+            if oz + eta0 >= 0.0:
+                return _HOUSING_UNDER_WATER, 0
+            return _POINTS_AWAY, 0
+        # The fixed-point hits: each ray starts at the calm plane (at the origin when it is below
+        # the plane); each update reads the sea at the hit and puts the hit on the ray where
+        # z = -eta. The first update reads the origin too; the last reads the slope too.
         start = max(-oz, 0.0)
         for i in range(down):
             rng[i] = start / rays[i, 2]
@@ -507,24 +617,16 @@ def _echo_set(origin, boresight, has_sea, waves, phase, omega, amplitude, slope_
         iterations = int(params[1])
         for k in range(iterations):
             if k == 0:
-                eta0 = 0.0
-                for j in range(n):
-                    psi = (ox * waves[0, j] + oy * waves[1, j]) + timed[j]
-                    eta0 += amplitude[j] * math.cos(psi)
+                eta0 = _sea_read(ox, oy, waves, timed, amplitude, slope_weight, psi, cosines,
+                                 sines, False)[0]
                 if oz + eta0 >= 0.0:
                     return _HOUSING_UNDER_WATER, 0
             final = k == iterations - 1
             for i in range(down):
                 hn = rng[i] * rays[i, 0] + ox
                 he = rng[i] * rays[i, 1] + oy
-                eta, sn, se = 0.0, 0.0, 0.0
-                for j in range(n):
-                    psi = (hn * waves[0, j] + he * waves[1, j]) + timed[j]
-                    eta += amplitude[j] * math.cos(psi)
-                    if final:
-                        sine = math.sin(psi)
-                        sn += sine * slope_weight[j, 0]
-                        se += sine * slope_weight[j, 1]
+                eta, sn, se = _sea_read(hn, he, waves, timed, amplitude, slope_weight, psi,
+                                        cosines, sines, final)
                 if final:
                     slope_n[i], slope_e[i] = sn, se
                 last[i] = rng[i]
