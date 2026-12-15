@@ -225,6 +225,30 @@ def test_wrong_trims_and_wrong_held_keys_are_refused(
     assert state[hs.flight.heave] == trim.nu[2]
 
 
+def test_each_read_of_a_state_gives_the_value_of_its_whole_table(
+    minipoc: TrimSetup, minipoc_solved: Solved
+) -> None:
+    # The final review of the ROS node (I3): `state[handle]` reads a velocity or a signal at once,
+    # with no table. Each handle gives the same float as the whole table of the state, also after
+    # steps, and the text of a refusal does not change.
+    sim, trim = minipoc.sim, minipoc_solved.trim
+    state = sim.state(trim)
+    command = sim.command(trim)
+    for _ in range(5):
+        sim.advance(state, command)
+    table = state._values()  # pyright: ignore[reportPrivateUsage]
+    assert set(VELOCITIES) < set(table) and hs.flight.roll in table
+    assert any(isinstance(handle, hs.Signal) for handle in table)
+    for handle, value in table.items():
+        got = state[handle]
+        assert type(got) is type(value) and float(got).hex() == float(value).hex(), handle
+    with pytest.raises(hs.UnknownKeys) as caught:
+        state[hs.Control("no_control")]
+    assert caught.value.message == (
+        "state: no_control is not a handle of this state; known: "
+        + ", ".join(str(handle) for handle in table))
+
+
 def test_held_quantities_are_kept_once_in_the_order_of_the_velocities(
     boat: TrimSetup, boat_solved: Solved
 ) -> None:

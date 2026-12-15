@@ -508,6 +508,11 @@ class StepTable:
         return statics.buoyancy_wrench((load,), roll, pitch, self.density_kgm3)
 
 
+_VELOCITY_PLACE: Mapping[Handle, int] = MappingProxyType(
+    {quantity: place for place, quantity in enumerate(VELOCITIES)})
+"""The place of each body velocity in `nu` (the order of `VELOCITIES`)."""
+
+
 class State:
     """A craft in flight (design 19.34). `Simulator.state(trim)` makes it; its constructor is
     internal.
@@ -647,6 +652,15 @@ class State:
         return values
 
     def __getitem__(self, handle: Handle) -> float:
+        # A direct read of a signal or a body velocity, with no table: the same floats as
+        # `_values` (in which a signal comes last, so it is read first here). Any other handle
+        # (roll, pitch, height, speed, an unknown handle) goes through the whole table.
+        for signals in (self._speeds, self._rates, self._angles):
+            if handle in signals:
+                return signals[handle]
+        place = _VELOCITY_PLACE.get(handle)
+        if place is not None:
+            return float(self._nu[place])
         return _value_of("state", self._values(), handle)
 
     def __setitem__(self, handle: Quantity, value: float) -> None:
