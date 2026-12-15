@@ -628,9 +628,9 @@ wiring (`trajectory_of` 5, `replace` of `Outputs` 8, `step_end` 7, `sample_lines
 On the 225 sea `radar_frame` takes 297 (156 us per frame): the libm `cos` and `sin` of the sea
 reads, 49 x 225 `cos` and 12 x 225 `sin` per frame (13 725 calls, about 7 to 11 ns each). The
 rest is object handling and the libm floor, so the port stops here. Below this floor: a
-vectorized trig (a new library, values move by about 1 ulp) or a cut that changes the model
-(fewer rays, iterations or sea components for the radar: the cut table above). Both are
-Denis's choice.
+vectorized trig or a cut that changes the model (fewer rays, iterations or sea components for
+the radar: the cut table above). Denis chose the vectorized trig ("The vector sine and cosine"
+below: no new library; the values move by up to 3.3 ulp, not "about 1 ulp").
 
 What moved (the values move by the rounding only; the records of 3515b56f against the final
 tree):
@@ -671,6 +671,112 @@ compiles the three step kernels (`radar_frame`, `radar_measure`, `vn300_step`) i
 (the record of `gate/branches.py`: 4.8 s cold, 1.2 s with the cache); later runs load the
 machine code (1.3 MB) from the cache. numba 0.68 needs numpy below 2.6 (the lock has 2.5.5):
 a numpy upgrade past 2.5 waits for a numba release that supports it.
+
+The vector sine and cosine (2026-12-15, branch `sensors-cost`; scripts and results
+`~/claude-scratch/2026-12-15/vtrig/`). Denis: bit equality does not matter; a new dependency
+is accepted if it is the right tool; the NumPy reference engine stays valid; the tests keep
+their tolerances. The machine: Zen 3, AVX2, no AVX-512; numba 0.68.1, llvmlite 0.50.0
+(LLVM 22.1.8), conda-forge.
+
+| Option | Result here | Time | Error against the exact value (mpmath, 200 bits) | Needs |
+| --- | --- | --- | --- | --- |
+| 1. Numba with SVML (LLVM calls `__svml_cos4` in a SIMD loop) | does not work | not measured | not measured; which SVML form (accuracy) Numba would take could not be checked, as SVML does not load | an llvmlite with the SVML patch: `numba -s` gives "llvmlite Using SVML Patched LLVM: False", "SVML Operational: False" (the conda-forge build has no patch), and `intel-cmplr-lib-rt` (27 MiB, Intel proprietary licence). The LLVM option `-vector-library=SVML` (or `LIBMVEC`) is not in libllvmlite: `set_option` takes it with no error, the IR keeps `llvm.cos.v4f64` and has no `__svml_` or `_ZGV` symbol |
+| 1b. glibc libmvec (`_ZGVdN4v_cos`, AVX2) | does not work (the same LLVM option) | not measured | not measured | a call written by hand to the vector symbol: an ABI for each CPU and a fallback with no AVX2; not done |
+| 2. The loop shape only: for each read the phase row, then the cosine row (libm), then the sum | LLVM makes the cosine loop `llvm.cos.v4f64`, and the machine code calls the scalar libm `cos` four times for each vector (four `callq` through the address of `cos`) | `echo_set` 147.8 us per call (before: 141.2): no gain | bit equal to before | nothing |
+| 2b. One reduction for the sine and the cosine of a phase | not built | the sine is in 12 of the 61 reads of a frame; all the sines of a frame cost 3.4 us (option 3), so the gain is less than that | | |
+| 3. The sine and cosine of Arm Optimized Routines v20.02 (`math/v_sin.c`, `math/v_cos.c`), in the loop shape of 2, with explicit fused multiply-adds | works: the loops are SIMD (`vfmadd...pd` and `vroundpd` on `ymm`) | 1.20 ns per cosine, 1.25 ns per sine (libm 6.90 and 6.93 ns); `echo_set` 30.2 us per call | at most 3.29 ulp, 3.65e-16 (libm 0.51 ulp, 5.6e-17) | nothing: 40 lines in `kernels.py` |
+| 3'. Option 3 with a multiply then an add (no fused operation) | works | 1.61 ns per cosine | the reduction is not exact: 2.7e-12 on the sea phases to 1000 m and 3600 s, 4.6e-10 near 2^23 rad | refused |
+| 3 and four part sums | works | `echo_set` 24.9 us per call | the sums move by the rounding | nothing |
+
+The choice: option 3 with the four part sums. It is the only option that runs on this stack
+with no new package, its error is stated by its source and measured here, and it gives the same
+bits on each CPU (the fused multiply-add is one rounding by IEEE 754 on each CPU; the other
+operations are plain IEEE operations, with no fast math). The origin: Arm Optimized Routines
+v20.02, as Arm contributed it to LLVM (https://reviews.llvm.org/D75355, `libc/AOR_v20.02`;
+Apache-2.0 WITH LLVM-exception); the files state "worst-case error is 3.5 ulp", and the
+absolute error 0x1.be222a58p-53 on [-pi/2, pi/2] for the polynomial. The constants are those of
+the files, bit for bit; the operations are those of the files in the same order; the sign is a
+product by +1 or -1 in place of the sign bit, and the parity of the multiple of pi is
+`m / 2 - floor(m / 2)` in float (AVX2 has no packed conversion of a double to a 64-bit
+integer). The files are good for |x| below 2^23 rad; at or above it (or for a value that is not
+finite) `kernels._cos_sin_row` makes the whole row again with libm, as the files call the scalar
+function. On the sea the phase is far below this limit: on the 225 sea the largest wave number is
+6.6 rad/m and the largest frequency 8.1 rad/s, so |psi| is about 3.6e4 rad at 1000 m and
+3600 s. The phase grows with the time and with the distance from the NED origin: a craft at
+6 m/s into the waves adds about 6.6 x 6 + 8.1 = 48 rad/s, so it reaches 2^23 rad after about
+2 days of flight (sooner when faster). After that the values stay correct (the libm rows) but
+the time goes back to the libm floor. No gate case uses the libm path; a test does.
+
+The error (40 000 values per set, `vtrig/acc_gen.py`, `vtrig/acc_ref.py`, the values made by
+the compiled rows of length 225 with the scalar tail; max over the set):
+
+| Set | Cosine: ulp, absolute | Sine: ulp, absolute | libm cos, sin: ulp | Half the spacing of psi (the rounding already in psi) |
+| --- | --- | --- | --- | --- |
+| uniform in [-pi, pi] | 2.96, 3.3e-16 | 3.11, 3.5e-16 | 0.51, 0.51 | 2.2e-16 |
+| log-uniform to 2^23 | 3.29, 3.6e-16 | 3.06, 3.4e-16 | 0.51, 0.51 | 4.7e-10 |
+| the doubles nearest to multiples of pi/2, to 2^23 | 1.50, 3.3e-16 | 1.50, 3.3e-16 | 0.50, 0.50 | 4.7e-10 |
+| sea phases, hits to 30 m, t to 10 s (|psi| to 314) | 3.07, 3.4e-16 | 3.15, 3.5e-16 | 0.51, 0.51 | 2.8e-14 |
+| sea phases, hits to 1000 m, t to 3600 s (|psi| to 3.6e4) | 2.92, 3.2e-16 | 3.06, 3.4e-16 | 0.51, 0.51 | 3.6e-12 |
+
+So the error of the sine and cosine (3.7e-16 at most) is less than the error that the rounding of
+psi itself gives (`|d cos / d psi|` times half the spacing of psi) for all |psi| above about 2:
+100 times less at the gate phases, 10 000 times less at 1000 m and 3600 s. In the height it is
+at most `sum a_j` x 3.7e-16.
+
+Time (the case and harness of "The cuts built": one `time2.sh` run of 2 processes x 3 rounds,
+6 medians, us per step added against the no-suite case of the same run; the commits measured in
+one session, interleaved, as the machine was shared; the rows are the runs in which no process
+was disturbed, that is the no-suite rounds of each process inside about 40 us):
+
+| Step (commit) | VN-300 calm | VN-300 sea | A121 calm | A121 sea | A121 and VN-300 calm | A121 and VN-300 sea |
+| --- | --- | --- | --- | --- | --- | --- |
+| before, measured again (c416cd31) | +54 | +50 | +84 | +341 | +112 | +378 |
+| 1. Arm sine and cosine, rows per read (e1d8f4b1) | +54 | +50 | +78 | +146 | +110 | +172 |
+| 2. four part sums (475b76c3) | +53 | +51 | +79 | +137 | +109 | +162 |
+
+The step with no suite in these runs: 3077 to 3081 us calm, 3509 to 3530 us on the 225 sea. The
+other undisturbed processes of the session give, for one A121 and a VN-300 on the 225 sea:
+170 to 176 us after step 1 and 151 to 172 us after step 2; HEAD 360 to 384 us. So the
+four part sums take off 0 to 20 us in the flight (about 10 us for the A121 alone), near the
+noise; the gain timed alone (below) is firm. One A121 and a VN-300 now add 109 us calm (4.4 % of
+2.5 ms; the target of section 7 met) and about 162 us on the 225 sea (6.5 % of 2.5 ms; 5.3 % of
+the measured 3.06 ms step; 12 us above 150 us); before 378 us. The
+sea part of one A121 frame (`echo_set` timed alone, 400 frames on the 225 sea, 12 rays,
+4 iterations): 141 us before, 25 us now.
+
+The new floor. Of the 25 us per frame on the sea, the 13 725 sines and cosines take about 17 us
+(1.2 ns each, measured alone); the phases, the sums, the rays and the rest take the other 8 us
+(estimate, not measured one by one; the four part sums took 4.8 us off).
+A loop that makes the phase and the cosine in one pass was measured slower (29.3 us against
+24.5 us). Below this floor are only cuts of the model (fewer rays, iterations or sea components
+for the radar; the cut table above). In calm water the floor is that of the port: the objects
+and the wiring about 45 us, the NumPy noise draws about 16 us.
+
+What moved (against c416cd31):
+
+- Echoes, the 4179 `echoes_of` calls of the branch record (1393 on the 225 sea): 5672 of
+  38 909 ranges differ, by up to 5.6e-16 m; 1432 amplitudes, by up to 1.1e-14; reasons, counts
+  and weights equal. The 12 pinned echoes of `echoes_at_0eb4d58c.json`: ranges up to 6.7e-16 m
+  (was 1.3e-15 m), amplitudes 8.5e-14 (was 8.5e-14); the test keeps its 1e-14 m and 1e-12
+  bands, its docstring gives the new largest value.
+- A121 and VN-300 samples: 0 of 2900 differ in the gate case (`samples.py`), 0 of 8469 in the
+  branch record (`branches.py`).
+- No test band changed. One test added: the sea sine and cosine within 4 ulp of libm (3.5 ulp
+  of Arm plus 0.5 ulp of libm) on the sea phases to 4e4 rad, the multiples of pi/2 and
+  [-pi, pi], and a row with a value of 2^23 rad equal to libm to the bit.
+- The sea values of the echo kernel no longer follow the libm of the environment: the same
+  bits on each machine (below 2^23 rad). The turns of the trajectory and the VN-300 keep libm
+  (`sin`, `cos`, `acos`), the sweep keeps libm `exp`.
+- The compile time: `gate/branches.py` with an empty cache 5.7 s (before 4.8 s), with the cache
+  1.1 s (before 1.2 s); the cache 1.7 MB (before 1.3 MB).
+
+No new dependency: `pixi.toml`, `pixi.lock` and CI do not change.
+
+Gates on the final tree (475b76c3): the digest gate of this section (480 steps, the craft as it
+is against the craft with the sensor parts and against two A121 and a VN-300): 0 steps
+differ, trims equal; the spoil control (flap command + 1e-12 rad) differs as it must. Tests: `tests/sensors`, `tests/sea`,
+`tests/definition/test_vn300_part.py`, `tests/test_import_boundary.py` 361 passed; `radar_c`
+14 passed; `pixi run lint` and `pixi run typecheck` no finding. `test-all` was not run.
 
 ### 10.3 Calls of the builders
 
@@ -768,7 +874,7 @@ A121 echoes and sweep
     not the analytic gradient (they differ by up to 2e-3 relative at small slopes on the 225
     sea). Cost: none (ranges bit equal to the old code, amplitudes to 9e-14; since the matrix
     phase of 10.2, step 2, ranges to 9e-16 m; since the compiled echo kernel of 10.2, to
-    1.3e-15 m).
+    1.3e-15 m; since the vector sine and cosine of 10.2, to 6.7e-16 m).
 
 A121 tracker, values and faults
 
@@ -842,9 +948,14 @@ A121 tracker, values and faults
    452 us and 862 us (18.1 % and 34.5 %). After the compiled kernels of 10.2 (numba, your
    decision of 2026-12-15): the VN-300 57 us calm and 46 us on the sea, one A121 79 us and
    347 us, one A121 and a VN-300 107 us calm (4.3 %, the target met) and 384 us on the 225 sea
-   (15.4 %, missed). The sea part is the libm `cos` and `sin` (13 725 per frame). Below it: a
-   vectorized trig library (values move by about 1 ulp) or a cut of the model (fewer rays,
-   3 iterations, fewer sea components or frames for the radar); your choice.
+   (15.4 %, missed). After the vector sine and cosine of 10.2 (your decision of 2026-12-15;
+   Arm Optimized Routines in the kernel, no new package, values move by up to 3.3 ulp of a sine
+   or cosine): one A121 137 us on the 225 sea, one A121 and a VN-300 109 us calm and about
+   162 us on the 225 sea (6.5 % of 2.5 ms; 5.3 % of the 3.06 ms step; 151 to 172 us over the
+   undisturbed processes), against 378 us measured again in the same session. The target
+   (125 us) is met in calm water and missed by about 37 us on the 225 sea. The sea floor is now the sines and cosines themselves (about 17 us per frame, 1.2 ns
+   each); below it only a cut of the model (fewer rays, 3 iterations, fewer sea components or
+   frames for the radar); your choice.
 2. The bias. The converged model (192 rays) gives 9.6 mm at 1 m (`h mss / 2` = 10 mm), 2 mm
    above the a212sim A121 bias of 7.6 mm. The default of 12 rays gives 7.7 to 11.5 mm over a roll
    of 0 to 10 deg, so the height reads change with the roll by about 4 mm (24 rays: 8.6 to 9.3
