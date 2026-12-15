@@ -65,7 +65,7 @@ lint = "ruff check ."
 # `--no-loadscope-reorder`: the work units go out in the order of tests/conftest.py (long tests
 # first, short tests behind the first round); the default of pytest-xdist puts the units with
 # more tests first.
-test-all = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup --no-loadscope-reorder --oracle stored -m \"not tables and not reference_slow\" tests"
+test-all = "systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 pytest -q -n $HS_TEST_WORKERS --dist loadgroup --no-loadscope-reorder --oracle stored -m \"not tables and not reference_slow and not radar_c\" tests"
 # The reference tier on 4 workers (not HS_TEST_WORKERS): the reference engine gains x2.2 from 4
 # processes and little more from 8 (x2.4). After the cuts of 2026-12-04 (the owner's decision,
 # the test diet: README, "Known limits") the tier has 16 tests, 1001 s on one process; the

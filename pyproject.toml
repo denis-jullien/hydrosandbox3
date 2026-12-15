@@ -23,7 +23,7 @@ packages = ["src/hydrosandbox"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
-addopts = '-m "not cad_slow and not validation_slow and not reference_slow and not tables"'
+addopts = '-m "not cad_slow and not validation_slow and not reference_slow and not tables and not radar_c"'
 # A test craft with an end near another part and no ends_on fails; a test that expects the
 # warning reads it with pytest.warns.
 filterwarnings = ["error::hydrosandbox.errors.JunctionWarning"]
@@ -33,6 +33,7 @@ markers = [
     "reference_slow: the reference tier: long marches of the fp64 reference solver that the full pass leaves out (the full pass also marches the reference); run by `pixi run test-reference`, by hand, at the end of a stage and before a merge",
     "gpu: needs a CUDA device (the Warp engine); part of `pixi run test`, fails with no device",
     "record_blas_threads: runs at 24 OpenBLAS threads, the count at which its stored bits were recorded (tests/conftest.py); the other tests run at 1",
+    "radar_c: compiles the C code of the A121 firmware with gcc and compares it with the Python tracker; skipped unless `HS_RADAR_C_SRC` names the folder `drivers/a121` of the firmware: `HS_RADAR_C_SRC=<folder> pixi run pytest -m radar_c tests/sensors/test_a121_tracker_c.py`",
     "tables: runs the table maker (NeuralFoil); only in the pixi environment `tables`: `pixi run -e tables pytest -m tables tests/solver/test_make_tables.py` (`pixi run -e tables test-tables`); its MiniPOC end-to-end test also needs a CUDA device",
 ]
 
