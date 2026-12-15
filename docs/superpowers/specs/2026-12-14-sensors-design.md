@@ -1,8 +1,9 @@
 # Sensors design (stage 6, second design)
 
 Date: 2026-12-14. Status: approved by Denis 2026-12-14 ("ok"); built 2026-12-15 on the branch
-`sensors` (section 10, "Built"). The text of sections 3 to 7 is made equal to the build where
-the build changed it; section 10 gives each change.
+`sensors` (section 10, "Built"). Where the build changed the design, the text of sections 3 to
+7 now says what was built (the main changes: 6.3, 6.4 items 2, 3 and 6, 6.5, 6.7, 7); section 10
+gives the calls and the gates.
 Follows the sea design (`2026-12-11-sea-design.md`) and the health line (design 19.46).
 Hydraulics and the ROS node are other designs; this one only prepares their seams.
 
@@ -83,7 +84,7 @@ Anti-goals (the work fails even if tests pass)
 | Wave radar footprint and peak picking, tangent-plane approximation | corpus `ewans2014` | corpus |
 | Wetted ultrasonic altitude sensor fails in small waves on a foil craft | corpus `wehrli2025` | corpus |
 | IMU noise and bias model | corpus `rogne2018`, `fossen2011` | corpus |
-| A121 beam width, range window, mount, HWAAS, frame measurement time | A121 datasheet in `radar-workspace/docs`, firmware config; the builder reads them | to read |
+| A121 beam width, range window, mount, HWAAS, frame measurement time | A121 datasheet table 8 (beam: 53 deg E-plane, 65 deg H-plane); the others from the firmware config of the real boat | datasheet (beam); the others are settings with no default (section 9) |
 
 fcs-sandbox2 sensors (`fcs_sim/sensors`) were read for design ideas only. None of their
 numbers is used (they have no source, and the gyro noise looks like a unit slip).
@@ -118,9 +119,9 @@ Sample(sensor: str, t_sample_s: float, t_available_s: float,
        value: <per sensor>, status: Status)
 ```
 
-`status` is a small enum per sensor. The A121 has `MEASURED`, `COASTING`, `ACQUIRING`
-(the firmware values 0, 1, 2) and `INVALID` with a reason. The VN-300 has `OK` and
-`INVALID` with a reason. A reason is a health-line `Kind`.
+`status` is one enum for all the sensors (as built: `Status`). The A121 gives `MEASURED`,
+`COASTING`, `ACQUIRING` (the firmware values 0, 1, 2) and `INVALID` with a reason. The VN-300
+gives `OK` (as built it never gives `INVALID`). A reason is a health-line `Kind`.
 
 `Outputs.samples` is a tuple of the samples that became available during the step, in
 order of `t_available_s`. It is empty when no sensor is defined.
@@ -136,6 +137,10 @@ An object made once per sensor with its settings and a seed. For each sample tim
    bias stability;
 5. the quantization and the range limits;
 6. the delay: `t_available = t_sample + delay`.
+
+As built, the element gives the clock, the noise (white and a bias walk), `quantize` and the
+delay queue. The window filter is in the VN-300 model. No sensor uses a low-pass, the
+quantization or range limits yet.
 
 The sensor keeps a short list of samples that are not yet available. At each step it
 returns the ones whose `t_available_s` is inside the step.
@@ -246,9 +251,9 @@ density times the bandwidth (a bias walk from the stability; the attitude error 
 stated accuracy as a slow random process; the velocity error as a slow random process of
 sigma 0.05 m/s per NED axis, time constant 10 s, no source). The attitude error is a heading
 and tilt error about NED axes, a heading error about the vertical for any mount. Each frame
-change of the INS output uses the attitude with its error, as a real INS does: the body
-velocity is `R(q)^T` times the NED velocity, and gravity is removed with `R(q)`, so a tilt
-error `d` leaks `g d` into the linear acceleration. No Kalman filter: the INS error is a stated
+change of the INS output uses the attitude with its error (no source; a ruling of the build):
+the body velocity is `R(q)^T` times the NED velocity, and gravity is removed with `R(q)`, so a
+tilt error `d` leaks `g d` into the linear acceleration. No Kalman filter: the INS error is a stated
 process, not an estimate. The VN-300 delay is "no source" and its default is zero, with a
 setting. The window filter is applied before the noise, so with a window of n > 1 the white
 noise is not divided by `sqrt(n)` as in the unit (stated limit; the default window is 1).
@@ -279,8 +284,9 @@ missing part at `hs.build`; they are not build notes.
 
 A new package for sensors above the sea and the craft frame, and below the simulator that
 owns it. The simulator calls the sensors at the end of `advance` with the step trajectory
-and puts the samples in `Outputs.samples`. `SIMULATOR_LAYERS` and its statement that no code
-reads a radar must be changed. Both engines (NumPy and Warp) give the same trajectory data,
+and puts the samples in `Outputs.samples`. As built, the tuple `SIMULATOR_LAYERS` does not
+change (the suite is in no id) and its text says that the suite reads the parts of the
+`sensors` layer. Both engines (NumPy and Warp) give the same trajectory data,
 so the sensors do not depend on the engine.
 
 ## 7. Tests and gates
@@ -411,13 +417,16 @@ components (Hs 0.3 m, Tp 3 s). Median wall time of `Simulator.advance`, 50 steps
 | this branch, sensor parts, no suite | 3058.9 (3054.0 to 3065.0) | 0 | 3499.1 (3494.5 to 3504.1) | 0 |
 | VN-300 | 3266.2 | +207 us (8.3 % of 2.5 ms) | 3705.2 | +206 us (8.2 %) |
 | one A121 | 3417.7 | +359 us (14.4 %) | 4558.5 | +1059 us (42.4 %) |
+| one A121 and a VN-300 (third run: 3 medians, against its own no-suite 3056.4 and 3488.0) | 3580.2 | +524 us (21.0 %) | 4720.3 | +1232 us (49.3 %) |
 | two A121 and a VN-300 | 3889.3 | +830 us (33.2 %) | 5728.0 | +2229 us (89.2 %) |
 
 With no sensor the step is inside the spread of `main` (calm 3058.9 against 3059.6 us, sea
 3497.4 against 3499.7 us). The target of section 7 (below 5 % of 2.5 ms, 125 us, for a radar
-and a VN-300) is missed: one A121 and a VN-300 add about 566 us calm (22.6 %) and 1265 us on the
-225 sea (50.6 %). The measured MiniPOC step here is 3.06 ms calm, not 2.5 ms; against it the
-same costs are 18.5 % and 36.2 %. The model was not cut (open point 1).
+and a VN-300) is missed: one A121 and a VN-300 (measured in one more run of the same case, 3
+rounds) add 524 us calm (21.0 % of 2.5 ms) and 1232 us on the 225 sea (49.3 %). The measured
+MiniPOC step here is 3.06 ms calm, not 2.5 ms; against it the same costs are 17.1 % and 35.3 %.
+The rows add less than their sum (two A121 and a VN-300: 830 us, not 925 us) because the wiring
+of the suite (about 45 us per step) is paid once. The model was not cut (open point 1).
 
 Where the time of one A121 goes (`perf_counter` wrappers on the named functions, no cProfile;
 us per step, 1.9 frames per step; nested rows are in their callers too):
@@ -473,8 +482,8 @@ change).
 
 Each call: what was chosen, its origin, and what it costs if it is wrong. "Ruling" means that
 the controller of the build decided it; the others are calls of the task that built them,
-accepted by the review. The task reports and reviews are in the folder
-`.superpowers/sdd/2026-12-14-sensors/` of the worktree (not in the repository).
+accepted by the review. The task reports and reviews are in
+`~/claude-scratch/2026-12-14/sensors-sdd/sdd-records/` (not in the repository).
 
 Layout and wiring
 
@@ -627,7 +636,7 @@ A121 tracker, values and faults
 
 1. The cost (10.2). With the 12-ray default, on the MiniPOC step of 3.06 ms: the VN-300 adds
    207 us per step; one A121 adds 359 us in calm water and 1059 us on the 225-component sea; one
-   A121 and a VN-300 add 566 us and 1265 us (22.6 % and 50.6 % of 2.5 ms); two A121 and a VN-300
+   A121 and a VN-300 add 524 us and 1232 us (21.0 % and 49.3 % of 2.5 ms); two A121 and a VN-300
    add 830 us and 2229 us. The target was below 5 % of the 2.5 ms step (125 us) for a radar and
    a VN-300. The model was not cut: the choice between the cuts of the table in 10.2 (the cuts
    that change no value, a compiled kernel for the echoes, fewer rays, 3 iterations, fewer sea
@@ -658,7 +667,7 @@ A121 tracker, values and faults
    is your choice.
 8. "sample delayed" (`DELAYED_KIND`) means a read before the oldest kept trajectory, not a
    delay above a stated limit (section 6.7 of the first text). No sample is late by a limit.
-9. The parked Minors of the reviews (none changes a flight value) are listed in the
-   ledger `.superpowers/sdd/2026-12-14-sensors/progress.md` of the worktree, task by task, with
+9. The parked Minors of the reviews (none changes a flight value) are listed in the ledger
+   `progress.md` of `~/claude-scratch/2026-12-14/sensors-sdd/sdd-records/`, task by task, with
    the reviews `task-N-review.md` beside it. The final review of the branch decides which to
    fix.
