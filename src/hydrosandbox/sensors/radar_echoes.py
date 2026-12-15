@@ -21,8 +21,9 @@ when `|b . north| > 0.9`), and `e2 = b x e1`.
 
 The hit (design 6.4, item 2). Each ray starts at the calm plane (`z = 0`; at the origin when the
 origin is below the calm plane) and does `iterations` fixed-point updates: read the sea height at
-the hit, put the hit on the ray where `z = -eta`. A ray meets the water when it points down, the
-last update moved the hit by not more than `REACH_TOLERANCE_M`, and the range is above 0. The
+the hit, put the hit on the ray where `z = -eta`. A ray meets the water when its angle from the
+downward vertical (in NED) is not more than `Footprint.max_from_vertical_deg`, the last update
+moved the hit by not more than `REACH_TOLERANCE_M`, and the range is above 0. The
 update shrinks the error by about `|slope| tan(angle of the ray from the vertical)` each time.
 
 The amplitude (origin a212sim). The amplitude is a function of the angle `th` between the ray and
@@ -107,13 +108,20 @@ class Footprint:
     the calls of the sea height (origin: the plan, 4; on the wave of 0.2 m amplitude and 30 m
     length of the tests, the largest range error is 3e-7 m after three updates and 5e-9 m after
     four).
+    `max_from_vertical_deg`: a ray at a larger angle from the downward vertical (in NED) gives
+    no echo, so a radar that points to the side gives no echo. Origin: a212sim (the facet bound
+    `max_incidence_deg = 50.0` of `RadarConfig` in `a212sim/radar.py`, "facets considered": the
+    simulator makes no facet farther from the nadir than this angle). Range: above 0, below 90.
     """
 
     half_angle_deg: float
     rays: int = 12
     iterations: int = 4
+    max_from_vertical_deg: float = 50.0
     _cone: NDArray[np.float64] = field(init=False, repr=False, compare=False)
     """(3, rays): cos(th_i), sin(th_i) cos(ph_i), sin(th_i) sin(ph_i). Read-only."""
+    _cos_vertical: float = field(init=False, repr=False, compare=False)
+    """The cosine of `max_from_vertical_deg`: the smallest NED z of a ray that can echo."""
 
     def __post_init__(self) -> None:
         site, owner = caller_site(), "radar footprint"
@@ -127,7 +135,14 @@ class Footprint:
             if type(count) is not int or count < 1:
                 raise refused(owner, f"{label}={count!r} is not a whole number of 1 or more",
                               site, field=label)
+        bound = check_real(owner, "max_from_vertical_deg", self.max_from_vertical_deg, site)
+        if not 0.0 < bound < 90.0:
+            raise refused(owner, f"max_from_vertical_deg={bound:g} is outside (0, 90); give the "
+                          "largest angle of a ray from the vertical in degrees", site,
+                          field="max_from_vertical_deg", value=bound)
         object.__setattr__(self, "half_angle_deg", half)
+        object.__setattr__(self, "max_from_vertical_deg", bound)
+        object.__setattr__(self, "_cos_vertical", math.cos(math.radians(bound)))
         index = np.arange(self.rays, dtype=np.float64)
         if self.rays == 1:
             cos_t = np.ones(1)
@@ -215,14 +230,14 @@ def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, 
     Returns the echoes and the reason when there is no echo. The echoes are in the order of the
     rays (the rays that do not meet the water give none), then the hull echo. The reason is
     `HOUSING_UNDER_WATER_KIND` when the origin is at or below the surface (the sea height at the
-    north and east of the origin), `RADAR_POINTS_AWAY_KIND` when no ray meets the water, else
-    None.
+    north and east of the origin), `RADAR_POINTS_AWAY_KIND` when no ray meets the water (a ray
+    more than `Footprint.max_from_vertical_deg` from the vertical does not), else None.
 
-    The hull echo: with `hull_strength > 0` one echo with `hull=True` at `hull_factor` times the
-    nearest range, with the amplitude `hull_strength` (in units of the direct echo at normal
-    incidence; it does not fall with the direct echo). No source for the range factor 2 and the
-    strength (design 6.4, item 2: the minipoc log gives only the rate of the fault); strength 0
-    (the default) means no hull echo.
+    The hull echo: with `hull_strength > 0` and at least one direct echo, one echo with
+    `hull=True` at `hull_factor` times the nearest range, with the amplitude `hull_strength` (in
+    units of the direct echo at normal incidence; it does not fall with the direct echo). No
+    source for the range factor 2 and the strength (design 6.4, item 2: the minipoc log gives
+    only the rate of the fault); strength 0 (the default) means no hull echo.
     """
     origin = _vector("origin_ned", origin_ned, "a finite NED point (3,)")
     bx, by, bz = _vector("boresight_ned", boresight_ned,
@@ -238,7 +253,7 @@ def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, 
         raise ValueError(f"hull_factor is a finite number above 1 (the hull echo is farther "
                          f"than the direct echo), not {hull_factor!r}")
     rays = _directions(bx / length, by / length, bz / length, footprint)
-    rays = rays[rays[:, 2] > 0.0]
+    rays = rays[rays[:, 2] >= footprint._cos_vertical]
     z = origin[2]
     if sea is None:
         if z >= 0.0:

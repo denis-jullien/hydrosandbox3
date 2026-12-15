@@ -35,6 +35,8 @@ from hydrosandbox.sensors.radar_echoes import ECHO_MSS, Footprint, echoes_of
 
 HALF_ANGLE_DEG = 26.5
 """Half of the A121 TX HPBW in the E-plane (typical 53 deg; A121 datasheet table 8)."""
+H_PLANE_HALF_ANGLE_DEG = 32.5
+"""Half of the A121 TX HPBW in the H-plane (typical 65 deg; A121 datasheet table 8)."""
 DOWN = np.array([0.0, 0.0, 1.0])
 
 
@@ -208,17 +210,51 @@ def test_under_water_reason():
 
 
 def test_points_up_and_roll_past_90():
+    """Review Focus 1. Both datasheet half angles: with 32.5 deg (H-plane) the edge rays of the
+    120 deg roll point 2.5 deg below the horizon; the vertical bound of the footprint removes
+    them, so no hull echo is made either."""
     roll = math.radians(120.0)
     rolled = np.array([0.0, -math.sin(roll), math.cos(roll)])  # body z of a craft rolled 120 deg
-    footprint = Footprint(half_angle_deg=HALF_ANGLE_DEG)
+    east = np.array([0.0, 1.0, 0.0])  # a radar that points to the side
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        for sea in (None, _long_wave(0.4, 30.0)):
-            for boresight in (-DOWN, rolled):
-                echoes, reason = echoes_of((0.0, 0.0, -0.6), boresight, sea, 0.2, footprint,
-                                           hull_strength=0.5)
-                assert echoes == ()
-                assert reason == RADAR_POINTS_AWAY_KIND
+        for half_angle in (HALF_ANGLE_DEG, H_PLANE_HALF_ANGLE_DEG):
+            footprint = Footprint(half_angle_deg=half_angle)
+            for sea in (None, _long_wave(0.4, 30.0)):
+                for boresight in (-DOWN, rolled, east):
+                    echoes, reason = echoes_of((0.0, 0.0, -0.6), boresight, sea, 0.2,
+                                               footprint, hull_strength=0.5)
+                    assert echoes == ()
+                    assert reason == RADAR_POINTS_AWAY_KIND
+
+
+def test_sideways_radar_gives_no_echo():
+    """A radar that points east (to the side), on calm water and on one wave: no echo, no hull
+    echo, `RADAR_POINTS_AWAY_KIND`."""
+    footprint = Footprint(half_angle_deg=H_PLANE_HALF_ANGLE_DEG)
+    for sea in (None, _long_wave(0.4, 30.0)):
+        echoes, reason = echoes_of((0.0, 0.0, -0.6), (0.0, 1.0, 0.0), sea, 0.2, footprint,
+                                   hull_strength=0.3)
+        assert echoes == ()
+        assert reason == RADAR_POINTS_AWAY_KIND
+
+
+def test_vertical_bound_49_and_51_deg():
+    """The bound `max_from_vertical_deg` (default 50 deg, a212sim): a pencil beam 49 deg from the
+    vertical meets flat water, 51 deg does not (and makes no hull echo)."""
+    footprint = Footprint(half_angle_deg=0.0, rays=1)
+    assert footprint.max_from_vertical_deg == 50.0
+    for sea in (None, Sea.regular(height_m=1e-9, period_s=4.0, from_deg=0.0)):
+        angle = math.radians(49.0)
+        echoes, reason = echoes_of((0.0, 0.0, -0.6), (math.sin(angle), 0.0, math.cos(angle)),
+                                   sea, 0.0, footprint, hull_strength=0.3)
+        assert reason is None and len(echoes) == 2
+        assert echoes[0].range_m == pytest.approx(0.6 / math.cos(angle), abs=1e-8)
+        angle = math.radians(51.0)
+        echoes, reason = echoes_of((0.0, 0.0, -0.6), (math.sin(angle), 0.0, math.cos(angle)),
+                                   sea, 0.0, footprint, hull_strength=0.3)
+        assert echoes == ()
+        assert reason == RADAR_POINTS_AWAY_KIND
 
 
 def test_hull_echo_added():
@@ -266,7 +302,9 @@ def test_footprint_settings_refused():
     bads: tuple[dict[str, Any], ...] = (
         {"half_angle_deg": -1.0}, {"half_angle_deg": 90.0}, {"half_angle_deg": "wide"},
         {"half_angle_deg": 20.0, "rays": 0}, {"half_angle_deg": 20.0, "rays": 2.0},
-        {"half_angle_deg": 20.0, "iterations": 0})
+        {"half_angle_deg": 20.0, "iterations": 0},
+        {"half_angle_deg": 20.0, "max_from_vertical_deg": 0.0},
+        {"half_angle_deg": 20.0, "max_from_vertical_deg": 90.0})
     for bad in bads:
         with pytest.raises(InvalidDefinition):
             Footprint(**bad)

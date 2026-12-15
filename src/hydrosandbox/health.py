@@ -21,9 +21,9 @@ The words (`GLOSSARY.md`, section "The health of a result"):
   made one time for a case, a march, a trim or a linear model. A step line (`"step"`) is made
   at one step, and only a step line has a step (from 0, the count of steps that the flow state
   had made before the step).
-- A **fault** is a kind (`Kind.fault`) that says that a step or a solve gave no valid result:
-  the step was not made, or its loads are not a number. A fault is a property of the kind, not
-  an origin.
+- A **fault** is a kind (`Kind.fault`) that says that a step or a solve gave no valid result
+  (the step was not made, or its loads are not a number), or that a value is known wrong (a
+  truth check). A fault is a property of the kind, not an origin.
 
 The **number** of a line is the size of its condition, and larger is worse: a count, or the
 distance of a value past the limit that it broke. The number is not part of `==` (ruling H1).
