@@ -7,7 +7,7 @@ section 5). The pixi environment `ros` holds ROS 2 Lyrical from robostack, the m
 | Folder | Contents |
 | --- | --- |
 | `src/hs_interfaces` | The messages and the services of the plant (`ament_cmake`) |
-| `src/hs_plant` | The plant node (`ament_python`): `convert.py` (records to messages, messages to inputs of the core) and `plant_node.py` (the node and its entry point `plant`) |
+| `src/hs_plant` | The nodes (`ament_python`): `convert.py` (records to messages, messages to inputs of the core), `plant_node.py` (the plant node, entry point `plant`), `standin_node.py` (the M7 stand-in node, entry point `standin`), `trim_controller.py` (the trim controller, entry point `trim_controller`) and `launch/loop.launch.py` (the three nodes) |
 | `tests` | The ROS tests. Only `pixi run -e ros test-ros` runs them |
 
 The firmware messages `MpcState` and `MpcSetpoint` come from the package `product_interfaces`
@@ -54,7 +54,7 @@ pixi run -e ros ros2 run rmw_zenoh_cpp rmw_zenohd
 The router listens on TCP port 7447 of each network interface (its default configuration).
 Stop it with Ctrl+C after the nodes.
 
-The node tests (`ros/tests/test_plant_node.py`) start their own router for the test session
+The node tests (`ros/tests/test_plant_node.py`, `ros/tests/test_loop.py`) start their own router for the test session
 (`ros/tests/conftest.py`): on a free TCP port of 127.0.0.1 that the system gives, not on 7447, so
 a router of another session stays apart. The tests connect only to that port
 (`ZENOH_CONFIG_OVERRIDE`), and the router stops at the end of the session. The message and the
@@ -71,3 +71,37 @@ The parameters are `run` (the path of a run file; necessary), `mode` (`realtime`
 valid stops the node at start with the reason. The docstring of `hs_plant/plant_node.py` gives the
 topics, the services and the pacing rules. The run file of the MiniPOC needs `HS_STORE`
 (`vessels/minipoc/plant.py`).
+
+## The closed loop
+
+```sh
+pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py
+```
+
+The launch file starts three nodes, each in its own process: the plant node, the M7 stand-in
+node `hs_m7_standin` and the trim controller `hs_trim_controller`. All three load the run file of
+the argument `run`. The arguments `mode` (`realtime` or `lockstep`) and `realtime_factor` go to
+the plant node. The launch file starts no zenoh router: start one before it (above).
+
+- The stand-in node (design 5.4) makes the `MpcState` of each controller instant from
+  `/fcs/plant/truth` and `/fcs/actuators/state`, takes the `MpcSetpoint` of the controller, and
+  publishes an `ActuatorCommand` after each plant step and after each setpoint. The rules are
+  those of `hydrosandbox.plant.StandIn`: the stale limit 50 ms, 5 fresh setpoints to leave the
+  fallback, the command of the trim as the fallback. It uses no record until a controller
+  subscribes to `/fcs/mpc/state`, so the state of step 0 is not lost while the controller starts.
+- The trim controller (design 5.5) answers each `MpcState` with one `MpcSetpoint`: the command
+  of the trim in the order and the scale of `run.controls`, `status` 0. It is the example of the
+  contract. A real controller replaces it: subscribe `/fcs/mpc/state` and publish one
+  `/fcs/mpc/setpoint` for each state, with its `state_seq`.
+- The `MpcState` has no sequence (design 5.3): the stand-in and the controller count the states,
+  from 0 in each epoch. The controller starts its count again at a state whose `t_ns` is not
+  larger than that of the state before it (a reset: the time of the plant starts again at 0).
+- The diagnostics of the stand-in are on `/diagnostics`: `hs_m7_standin: mode` (fallback or
+  setpoints used) and `hs_m7_standin: periods` (the warning when the stale limit is less than two
+  controller periods; so with the 50 ms period of the MiniPOC run file).
+
+Each process makes its own simulator and its own trim, and holds its own GPU memory. Measured
+on 2026-12-15 with the MiniPOC run file in lockstep: 776 MiB of GPU memory for each process
+(2.3 GB for the three); from `ros2 launch` to the first step about 7 s, but 103 s on the first
+start after a build (the caches of the compiled kernels were empty); then 1 s of sim time in
+0.8 s of wall time.

@@ -1,6 +1,7 @@
 """The conversions of the plant node (`hs_plant.convert`): the time stamps, the axes of `/tf`,
 the command, the sea, the samples and the diagnostics. No node and no router: pure functions."""
 
+import dataclasses
 import math
 from types import MappingProxyType
 
@@ -12,9 +13,12 @@ from hs_interfaces.msg import ActuatorCommand, RadarSample, SeaTable, Vn300Sampl
 from hs_plant.convert import (
     Timing,
     actuator_state_msg,
+    command_msg,
     command_of,
     diagnostics_of,
     joint_state_msg,
+    mpc_state_msg,
+    record_of,
     sample_msg,
     sea_of,
     seconds,
@@ -25,7 +29,7 @@ from hs_plant.convert import (
 
 import hydrosandbox as hs
 from hydrosandbox.health import Kind
-from hydrosandbox.plant import CommandMessage, StepRecord, Truth
+from hydrosandbox.plant import CommandMessage, StateOut, StepRecord, Truth
 from hydrosandbox.sensors.a121 import A121Value
 from hydrosandbox.sensors.element import Sample, Status
 from hydrosandbox.sensors.vn300 import Vn300Value
@@ -118,6 +122,31 @@ def test_the_round_trip_of_a_command():
                           values=[0.05, 40.0])
     assert command_of(msg) == CommandMessage(1.5, 3, 17, 40, ("flap_port_cmd", "prop_port_cmd"),
                                              (0.05, 40.0))
+
+
+def test_a_command_of_the_stand_in_goes_on_the_wire_and_back():
+    command = CommandMessage(0.035, 2, 9, 30, ("prop_port_cmd", "flap_port_cmd"), (40.0, 0.05))
+    msg = command_msg(command)
+    assert (msg.stamp.sec, msg.stamp.nanosec) == (0, 35_000_000)
+    assert command_of(msg) == command
+
+
+def test_record_of_the_two_messages_of_a_step_gives_the_record_back():
+    record = _record(position=(1.0, 2.0, -0.15), quaternion=(S, 0.0, S, 0.0))
+    got = record_of(truth_msg(record), actuator_state_msg(record))
+    assert got == dataclasses.replace(record, health_lines=(), notes=())
+    with pytest.raises(ValueError, match="epoch"):
+        record_of(truth_msg(record), actuator_state_msg(dataclasses.replace(record, epoch=3)))
+    with pytest.raises(ValueError, match="stamp"):
+        record_of(truth_msg(record), actuator_state_msg(dataclasses.replace(record, time_s=0.04)))
+
+
+def test_an_mpc_state_has_n_x_values_then_zeros_in_float32():
+    msg = mpc_state_msg(StateOut(seq=4, t_ns=200_000_000, x=(0.1, -2.5, 40.0)))
+    assert (msg.n_x, msg.t_ns, msg.reserved) == (3, 200_000_000, 0)
+    assert msg.x.dtype == np.float32 and len(msg.x) == 32
+    assert list(msg.x[:3]) == [np.float32(0.1), np.float32(-2.5), np.float32(40.0)]
+    assert not msg.x[3:].any()
 
 
 def test_sea_of_empty_arrays_is_none_and_a_table_is_a_sea():

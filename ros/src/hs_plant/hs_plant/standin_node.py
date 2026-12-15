@@ -1,0 +1,217 @@
+"""The M7 stand-in node (ROS node design 5.4): a thin layer on the stand-in rule of the core
+(`hydrosandbox.plant.StandIn`). It stands for the M7 processor of the boat between the plant node
+and the controller. The node adds no rule of its own: the module docstring of
+`hydrosandbox.plant.standin` gives the rules (the state, the fresh setpoint, the stale limit, the
+fallback, the command).
+
+    ros2 run hs_plant standin --ros-args -p run:=<run file>
+
+Parameter: `run` (the path of the run file; the same file as the plant node; necessary). The run
+file is loaded in the constructor: a run file that is not valid stops the node at start with the
+reason (`main` writes it and gives the exit code 1).
+
+Steps:
+
+- The node pairs the `PlantTruth` and the `ActuatorState` of one plant step (the same epoch and
+  the same stamp) and makes the record of that step. For each record, in the order of the steps:
+  the `MpcState` when the record is at a controller instant that has no state yet, then one
+  `ActuatorCommand`. So the plant has a new command after each step.
+- For each `MpcSetpoint`: `StandIn.setpoint`, then one `ActuatorCommand` for the last record. So
+  in lockstep the plant gets the command that answers its controller instant as soon as the
+  controller answers.
+- The time of the stand-in is the sim time of the last record (the `now_s` of a setpoint).
+- Start (a rule of this node, not of the firmware): the node uses no record until a controller
+  subscribes to `/fcs/mpc/state`. The state of step 0 is sent one time only, and it must not be
+  lost while the controller starts: a plant in lockstep waits for its answer. After the first
+  controller, the node uses each record, also when the controller stops (then it gives the
+  fallback command).
+- `/diagnostics`: the status `hs_m7_standin: mode` (WARN "fallback ..." or OK "setpoints used
+  ..."), and the status `hs_m7_standin: periods` with the warning of `StandIn.warning` when it
+  has one. At once when the mode or the epoch changes, and one time per second of wall time.
+
+Topics: `/fcs/plant/truth`, `/fcs/actuators/state` and `/fcs/mpc/setpoint` (in);
+`/fcs/mpc/state`, `/fcs/actuators/command` and `/diagnostics` (out). The command publisher has the
+QoS of the command subscription of the plant node (`COMMAND_QOS`).
+"""
+
+from collections import deque
+from typing import Any
+
+import rclpy
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
+from hs_interfaces.msg import ActuatorCommand, ActuatorState, PlantTruth
+from product_interfaces.msg import MpcSetpoint, MpcState
+from rclpy.clock import Clock as SteadyClock
+from rclpy.clock_type import ClockType
+from rclpy.executors import ExternalShutdownException
+from rclpy.logging import get_logger
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
+
+from hs_plant.convert import command_msg, mpc_state_msg, nanoseconds, record_of, stamp
+from hs_plant.plant_node import COMMAND_QOS, DIAGNOSTICS_PERIOD_NS, RELIABLE_QOS, StartFailure
+from hydrosandbox.errors import HsError
+from hydrosandbox.plant import StandIn, StepRecord, load_run
+
+__all__ = ["StandInNode", "main"]
+
+_RECORDS = QoSProfile(depth=50, reliability=ReliabilityPolicy.RELIABLE)
+"""The QoS of the subscriptions to the truth and the actuator state. In lockstep the plant sends
+the records of one controller period (10 steps at 50 ms and 5 ms) at once; a depth of 50 holds
+five periods (no source: a setting of this node)."""
+_KEPT_ACTUATORS = 50
+"""The count of actuator states that wait for their truth (no source: as `_RECORDS`)."""
+_HARDWARE_ID = "hs_m7_standin"
+
+
+class StandInNode(Node):
+    """The M7 stand-in node `hs_m7_standin` (module docstring). `node_options`: the keywords of
+    `Node` (for example `parameter_overrides`). Refused at start: `StartFailure` for a
+    parameter, the `HsError` of `load_run` for the run."""
+
+    def __init__(self, **node_options: Any) -> None:
+        super().__init__("hs_m7_standin", **node_options)
+        try:
+            self._start()
+        except BaseException:
+            self.destroy_node()
+            raise
+
+    def _start(self) -> None:
+        path = str(self.declare_parameter("run", "").value)
+        if not path:
+            raise StartFailure("give the parameter run: the path of a run file")
+        self._standin = StandIn(load_run(path))
+        if self._standin.warning is not None:
+            self.get_logger().warning(self._standin.warning)
+        self._truths: deque[PlantTruth] = deque()
+        self._actuators: dict[tuple[int, int], ActuatorState] = {}
+        self._record: StepRecord | None = None
+        self._controller_seen = False
+        self._diagnostics_key: object = None
+        self._diagnostics_ns = 0
+        self._steady = SteadyClock(clock_type=ClockType.STEADY_TIME)
+
+        self._states = self.create_publisher(MpcState, "/fcs/mpc/state", RELIABLE_QOS)
+        self._commands = self.create_publisher(ActuatorCommand, "/fcs/actuators/command",
+                                               COMMAND_QOS)
+        self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", RELIABLE_QOS)
+        self.create_subscription(PlantTruth, "/fcs/plant/truth", self._on_truth, _RECORDS)
+        self.create_subscription(ActuatorState, "/fcs/actuators/state", self._on_actuators,
+                                 _RECORDS)
+        self.create_subscription(MpcSetpoint, "/fcs/mpc/setpoint", self._on_setpoint,
+                                 RELIABLE_QOS)
+        self.create_timer(DIAGNOSTICS_PERIOD_NS / 1e9, self._on_tick, clock=self._steady)
+
+    @property
+    def standin(self) -> StandIn:
+        """The stand-in rule of the node."""
+        return self._standin
+
+    # inputs ------------------------------------------------------------------------------------
+
+    def _on_truth(self, message: PlantTruth) -> None:
+        self._truths.append(message)
+        self._pair()
+
+    def _on_actuators(self, message: ActuatorState) -> None:
+        self._actuators[(message.epoch, nanoseconds(message.stamp))] = message
+        while len(self._actuators) > _KEPT_ACTUATORS:
+            del self._actuators[next(iter(self._actuators))]
+        self._pair()
+
+    def _pair(self) -> None:
+        """Use each truth, in order, that has its actuator state. A truth whose actuator state
+        is not there when a later one is there lost its actuator state: it is dropped."""
+        while self._truths:
+            truth = self._truths[0]
+            key = (truth.epoch, nanoseconds(truth.stamp))
+            actuators = self._actuators.get(key)
+            if actuators is None:
+                if not any(other > key for other in self._actuators):
+                    return
+                self._truths.popleft()
+                continue
+            self._truths.popleft()
+            for old in [other for other in self._actuators if other < key]:
+                del self._actuators[old]
+            self._use(record_of(truth, actuators))
+
+    def _use(self, record: StepRecord) -> None:
+        if not self._controller_seen:
+            if self._states.get_subscription_count() == 0:
+                return
+            self._controller_seen = True
+        self._record = record
+        state = self._standin.state_due(record)
+        if state is not None:
+            self._states.publish(mpc_state_msg(state))
+        self._publish_command(record)
+
+    def _on_setpoint(self, message: MpcSetpoint) -> None:
+        record = self._record
+        if record is None:
+            return
+        self._standin.setpoint(state_seq=int(message.state_seq),
+                               u=[float(value) for value in message.u], n_u=int(message.n_u),
+                               status=int(message.status), now_s=record.time_s)
+        self._publish_command(record)
+
+    # outputs -----------------------------------------------------------------------------------
+
+    def _publish_command(self, record: StepRecord) -> None:
+        self._commands.publish(command_msg(self._standin.command(record)))
+        if self._key(record) != self._diagnostics_key:
+            self._publish_diagnostics(record)
+
+    def _on_tick(self) -> None:
+        if self._now_ns() - self._diagnostics_ns >= DIAGNOSTICS_PERIOD_NS:
+            self._publish_diagnostics(self._record)
+
+    def _key(self, record: StepRecord | None) -> object:
+        return self._standin.in_fallback, None if record is None else record.epoch
+
+    def _publish_diagnostics(self, record: StepRecord | None) -> None:
+        standin = self._standin
+        if standin.in_fallback:
+            mode = DiagnosticStatus(level=DiagnosticStatus.WARN, name=f"{_HARDWARE_ID}: mode",
+                                    message="fallback: the command of the trim")
+        else:
+            mode = DiagnosticStatus(level=DiagnosticStatus.OK, name=f"{_HARDWARE_ID}: mode",
+                                    message="setpoints used: the command of the controller")
+        mode.hardware_id = _HARDWARE_ID
+        mode.values = [KeyValue(key="epoch", value="" if record is None else str(record.epoch)),
+                       KeyValue(key="step", value="" if record is None else str(record.step))]
+        statuses = [mode]
+        if standin.warning is not None:
+            statuses.append(DiagnosticStatus(
+                level=DiagnosticStatus.WARN, name=f"{_HARDWARE_ID}: periods",
+                message=standin.warning, hardware_id=_HARDWARE_ID))
+        message = DiagnosticArray(status=statuses)
+        message.header.stamp = stamp(0.0 if record is None else record.time_s)
+        self._diagnostics.publish(message)
+        self._diagnostics_key = self._key(record)
+        self._diagnostics_ns = self._now_ns()
+
+    def _now_ns(self) -> int:
+        return self._steady.now().nanoseconds
+
+
+def main(args: list[str] | None = None) -> int:
+    """The entry point `standin`: 0 after a normal stop, 1 when the node stops at start."""
+    rclpy.init(args=args)
+    try:
+        try:
+            node = StandInNode()
+        except (HsError, StartFailure) as error:
+            get_logger("hs_m7_standin").fatal(f"the stand-in node stops at start: {error}")
+            return 1
+        try:
+            rclpy.spin(node)
+        except (KeyboardInterrupt, ExternalShutdownException):
+            pass
+        finally:
+            node.destroy_node()
+        return 0
+    finally:
+        rclpy.try_shutdown()

@@ -2,7 +2,7 @@
 <package format="3">
   <name>hs_plant</name>
   <version>0.1.0</version>
-  <description>The plant node of hydrosandbox3: it steps the plant core of a run file and publishes the clock, the sensor samples, the true state, the actuator state, the diagnostics and the transforms.</description>
+  <description>The plant node of hydrosandbox3 (it steps the plant core of a run file and publishes the clock, the sensor samples, the true state, the actuator state, the diagnostics and the transforms), the M7 stand-in node, the trim controller and the launch file of the loop.</description>
   <maintainer email="7610482+denis-jullien@users.noreply.github.com">Denis</maintainer>
   <!-- hydrosandbox3 states no license (pyproject.toml has none). -->
   <license>Not stated</license>
@@ -16,6 +16,9 @@
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>diagnostic_msgs</exec_depend>
   <exec_depend>tf2_msgs</exec_depend>
+  <exec_depend>product_interfaces</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
 
   <export>
     <build_type>ament_python</build_type>

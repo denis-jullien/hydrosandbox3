@@ -69,7 +69,14 @@ from hs_plant.convert import (
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import Plant, StepRecord, load_run
 
-__all__ = ["PlantNode", "StartFailure", "main"]
+__all__ = [
+    "COMMAND_QOS",
+    "DIAGNOSTICS_PERIOD_NS",
+    "RELIABLE_QOS",
+    "PlantNode",
+    "StartFailure",
+    "main",
+]
 
 FAST_PERIOD_S = 0.010
 """A sensor with a period below this value is published best effort with depth 1 (the brief of
@@ -79,10 +86,12 @@ DIAGNOSTICS_PERIOD_NS = 1_000_000_000
 """The period of the repeat of `/diagnostics`: 1 s of wall time (design 5.2, "1 Hz")."""
 
 _FAST = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
-_RELIABLE = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
+RELIABLE_QOS = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
 _CLOCK = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
 """The QoS of the subscription of `rclpy` to `/clock` (rclpy/time_source.py)."""
-_COMMAND = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+COMMAND_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+"""The QoS of `/fcs/actuators/command`: the subscription of the plant and the publisher of the M7
+stand-in. Depth 1: only the newest command counts."""
 _LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
 _MODES = ("realtime", "lockstep")
@@ -129,17 +138,18 @@ class PlantNode(Node):
                 kind, period_s = sensor_publication(model)
             except TypeError as error:
                 raise StartFailure(str(error)) from error
-            qos = _FAST if period_s < FAST_PERIOD_S else _RELIABLE
+            qos = _FAST if period_s < FAST_PERIOD_S else RELIABLE_QOS
             self._sensors[model.name] = self.create_publisher(
                 kind, f"/fcs/sensors/{model.name}", qos)
         self._clock = self.create_publisher(Clock, "/clock", _CLOCK)
-        self._truth = self.create_publisher(PlantTruth, "/fcs/plant/truth", _RELIABLE)
-        self._actuators = self.create_publisher(ActuatorState, "/fcs/actuators/state", _RELIABLE)
-        self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", _RELIABLE)
-        self._tf = self.create_publisher(TFMessage, "/tf", _RELIABLE)
-        self._joints = self.create_publisher(JointState, "/joint_states", _RELIABLE)
+        self._truth = self.create_publisher(PlantTruth, "/fcs/plant/truth", RELIABLE_QOS)
+        self._actuators = self.create_publisher(ActuatorState, "/fcs/actuators/state",
+                                                RELIABLE_QOS)
+        self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", RELIABLE_QOS)
+        self._tf = self.create_publisher(TFMessage, "/tf", RELIABLE_QOS)
+        self._joints = self.create_publisher(JointState, "/joint_states", RELIABLE_QOS)
         self.create_subscription(ActuatorCommand, "/fcs/actuators/command", self._on_command,
-                                 _COMMAND)
+                                 COMMAND_QOS)
         self.create_subscription(SeaTable, "/fcs/sea", self._on_sea, _LATCHED)
         self.create_service(Trigger, "/fcs/plant/reset", self._on_reset)
         self.create_service(SetBool, "/fcs/plant/pause", self._on_pause)

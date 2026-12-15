@@ -1,5 +1,7 @@
-"""The conversions of the plant node (ROS node design 5.2): from the records of the plant core to
-messages, and from messages to the inputs of the core. Pure functions: no node, no clock.
+"""The conversions of the nodes of `hs_plant` (ROS node design 5.2 to 5.4): from the records of
+the plant core to messages, and from messages to the inputs of the core; for the M7 stand-in, from
+the two messages of a step back to a record, and from its states and commands to messages. Pure
+functions: no node, no clock.
 
 The loop topics keep the axes of the simulator: body forward, starboard, down and world NED.
 Only `/tf` uses the axes of ROS (REP 103): the frame `map` is east, north, up (ENU) and the frame
@@ -13,6 +15,7 @@ with no value; an empty array for a raw IMU vector of the VN-300.
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from builtin_interfaces.msg import Time
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
@@ -25,10 +28,11 @@ from hs_interfaces.msg import (
     SeaTable,
     Vn300Sample,
 )
+from product_interfaces.msg import MpcState
 from sensor_msgs.msg import JointState
 
 from hydrosandbox.health import HealthLine
-from hydrosandbox.plant import CommandMessage, StepRecord
+from hydrosandbox.plant import CommandMessage, StateOut, StepRecord, Truth
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.a121 import A121Model, A121Value
 from hydrosandbox.sensors.element import Sample
@@ -37,9 +41,13 @@ from hydrosandbox.sensors.vn300 import Vn300Model, Vn300Value
 __all__ = [
     "Timing",
     "actuator_state_msg",
+    "command_msg",
     "command_of",
     "diagnostics_of",
     "joint_state_msg",
+    "mpc_state_msg",
+    "nanoseconds",
+    "record_of",
     "sample_msg",
     "sea_of",
     "seconds",
@@ -50,6 +58,8 @@ __all__ = [
 ]
 
 _NS_PER_S = 1_000_000_000
+_MPC_X = 32
+"""The length of `MpcState.x` (`float32[32]`, the firmware message)."""
 _HARDWARE_ID = "hs_plant"
 _ANGLE = ".angle"
 
@@ -83,6 +93,11 @@ def seconds(time: Time) -> float:
     return time.sec + time.nanosec / _NS_PER_S
 
 
+def nanoseconds(time: Time) -> int:
+    """The time of a stamp in whole nanoseconds."""
+    return time.sec * _NS_PER_S + time.nanosec
+
+
 def truth_msg(record: StepRecord) -> PlantTruth:
     """The true state of the record (world NED; body forward, starboard, down)."""
     truth = record.truth
@@ -98,6 +113,49 @@ def actuator_state_msg(record: StepRecord) -> ActuatorState:
     return ActuatorState(stamp=stamp(record.time_s), epoch=record.epoch,
                          names=list(record.actuators),
                          values=[float(v) for v in record.actuators.values()])
+
+
+def record_of(truth: PlantTruth, actuators: ActuatorState) -> StepRecord:
+    """The record of one plant step from its `PlantTruth` and its `ActuatorState` (the M7
+    stand-in). The record has no samples, no health lines and no notes; `time_s` is the time of
+    the stamp. Two messages of different epochs or stamps: `ValueError`."""
+    if truth.epoch != actuators.epoch:
+        raise ValueError(f"record_of: the epoch of the truth ({truth.epoch}) is not the epoch of "
+                         f"the actuator state ({actuators.epoch})")
+    if nanoseconds(truth.stamp) != nanoseconds(actuators.stamp):
+        raise ValueError(f"record_of: the stamp of the truth ({seconds(truth.stamp)} s) is not "
+                         f"the stamp of the actuator state ({seconds(actuators.stamp)} s)")
+    return StepRecord(
+        epoch=int(truth.epoch), step=int(truth.step), time_s=seconds(truth.stamp),
+        truth=Truth(_three(truth.position_ned_m), _four(truth.quaternion_wxyz),
+                    _three(truth.velocity_body_ms), _three(truth.rate_body_rads)),
+        actuators=MappingProxyType(dict(zip(actuators.names,
+                                            (float(v) for v in actuators.values), strict=True))),
+        samples=(), health_lines=(), command_active=bool(truth.command_active), notes=())
+
+
+def _three(values: Iterable[float]) -> tuple[float, float, float]:
+    x, y, z = (float(v) for v in values)
+    return x, y, z
+
+
+def _four(values: Iterable[float]) -> tuple[float, float, float, float]:
+    w, x, y, z = (float(v) for v in values)
+    return w, x, y, z
+
+
+def mpc_state_msg(state: StateOut) -> MpcState:
+    """The `MpcState` of a state of the stand-in: `n_x` values of `x`, then zeros (float32)."""
+    x = [*state.x, *(0.0,) * (_MPC_X - len(state.x))]
+    return MpcState(n_x=len(state.x), t_ns=state.t_ns, x=x)
+
+
+def command_msg(command: CommandMessage) -> ActuatorCommand:
+    """The `ActuatorCommand` of a command of the stand-in (the inverse of `command_of`)."""
+    return ActuatorCommand(
+        stamp=stamp(command.stamp_s), epoch=command.epoch, sequence=command.sequence,
+        answers_step=command.answers_step, names=list(command.names),
+        values=list(command.values))
 
 
 def joint_state_msg(record: StepRecord) -> JointState:

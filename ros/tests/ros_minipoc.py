@@ -3,10 +3,11 @@ VN-300 part and a suite of one A121 (on `radar_port`) and one VN-300, and its tr
 `tests/plant/test_core.py`). The simulator and the trim are made one time for the process (a trim
 on the GPU engine takes some seconds); `run()` gives a new `Run` of them each time.
 
-A run file of the tests (`run_file`) imports `run` from here. `load_run` runs the run file again
-for each node, but Python imports this module one time, so each node of a test session flies the
-same simulator. The nodes of the tests do not run at the same time, and each `Plant` makes its own
-state of the trim.
+A run file of the tests (`run_file`) gives `run()` of this module. `load_run` runs the run file
+again for each node, but Python imports this module one time, so each node of a test session flies
+the same simulator. In one test only one plant node steps it, and each `Plant` makes its own state
+of the trim; the stand-in and the controller only read the command of the trim. A node in another
+process (the launch test) makes its own simulator and trim.
 """
 
 import functools
@@ -16,7 +17,7 @@ from built_crafts import typed_project
 from trim_craft import TrimSetup, solve
 
 import hydrosandbox as hs
-from hydrosandbox.plant import Run
+from hydrosandbox.plant import TRUTH_NAMES, ControlEntry, Run, StateEntry
 
 HERE = Path(__file__).resolve().parent
 REPO_TESTS = HERE.parents[1] / "tests"
@@ -56,10 +57,27 @@ def _a121(part: str) -> hs.A121Model:
         saturation_amplitude=100.0)
 
 
-def run() -> Run:
-    """A run of the simulator and the trim of `made()` (controller period 0.05 s)."""
+CONTROL_SCALE = 2.0
+"""The scale of each control of the test run (no source: a test value). A power of two, so
+`value / scale` is exact: only the float32 of `MpcSetpoint.u` changes a value. With the controls
+in the reverse order of the craft, a loop test sees a wrong order or a missing scale."""
+
+
+def run(controller_period_s: float = 0.05) -> Run:
+    """A run of the simulator and the trim of `made()`, with the tables of the controller contract:
+    the true state, then the angle of each joint and flap and the speed of each propeller (scale
+    1); each control of the craft in the reverse order of the craft, scale `CONTROL_SCALE`."""
     sim, trim = made()
-    return Run(sim, trim)
+    things = tuple(
+        StateEntry(str(thing.speed if isinstance(thing, hs.Propeller) else thing.angle))
+        for thing in sim.craft.things()
+    )
+    return Run(
+        sim, trim, controller_period_s=controller_period_s,
+        states=(*(StateEntry(name) for name in TRUTH_NAMES), *things),
+        controls=tuple(ControlEntry(control.name, CONTROL_SCALE)
+                       for control in reversed(sim.craft.controls())),
+    )
 
 
 def trim_command() -> tuple[tuple[str, ...], tuple[float, ...]]:
@@ -70,8 +88,8 @@ def trim_command() -> tuple[tuple[str, ...], tuple[float, ...]]:
             tuple(float(v) for v in command.values.values()))
 
 
-def run_file(folder: Path) -> Path:
-    """A run file in `folder` that gives `run` of this module."""
+def run_file(folder: Path, controller_period_s: float = 0.05) -> Path:
+    """A run file in `folder` that gives `run(controller_period_s)` of this module."""
     path = folder / "run_minipoc.py"
     path.write_text(
         '"""The run file of the plant node tests (ros/tests/ros_minipoc.py)."""\n'
@@ -79,6 +97,10 @@ def run_file(folder: Path) -> Path:
         f"for folder in ({str(REPO_TESTS)!r}, {str(HERE)!r}):\n"
         "    if folder not in sys.path:\n"
         "        sys.path.insert(0, folder)\n"
-        "from ros_minipoc import run  # noqa: E402\n")
+        "import ros_minipoc  # noqa: E402\n"
+        "\n"
+        "\n"
+        "def run():\n"
+        f"    return ros_minipoc.run({controller_period_s!r})\n")
     return path
 

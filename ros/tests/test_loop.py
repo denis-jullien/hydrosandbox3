@@ -1,0 +1,375 @@
+"""The closed loop (ROS node design 5.3 to 5.5 and 7): the plant node, the M7 stand-in node
+(`hs_plant.standin_node`) and the trim controller (`hs_plant.trim_controller`).
+
+All tests but the last: one process, the three nodes and a test node on one
+`SingleThreadedExecutor`, with the zenoh router of the session (conftest). The run is the typed
+MiniPOC of `ros_minipoc.py` (controls in the reverse order of the craft, scale 2) through a run
+file in `tmp_path`. The last test starts the launch file `loop.launch.py`: the three nodes in
+three processes. Each test spins until a condition, with a time limit.
+"""
+
+import os
+import re
+import signal
+import subprocess
+import time
+from collections.abc import Callable, Iterator
+from typing import Any
+
+import numpy as np
+import pytest
+from diagnostic_msgs.msg import DiagnosticArray
+from hs_interfaces.msg import ActuatorCommand, PlantTruth, RadarSample, Vn300Sample
+from hs_plant.convert import nanoseconds, seconds
+from hs_plant.plant_node import COMMAND_QOS, PlantNode
+from hs_plant.standin_node import StandInNode
+from hs_plant.trim_controller import TrimController
+from product_interfaces.msg import MpcSetpoint, MpcState
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.node import Node
+from rclpy.parameter import Parameter
+from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rclpy.serialization import serialize_message
+from ros_minipoc import made, run, run_file, trim_command
+from std_srvs.srv import Trigger
+
+from hydrosandbox.plant import Plant, StandIn
+
+pytestmark = pytest.mark.usefixtures("ros_context")
+
+TIMEOUT_S = 60.0
+"""The longest wait for a condition in one process (no source: a test setting)."""
+LAUNCH_TIMEOUT_S = 300.0
+"""The longest wait for the first steps of the launch file: each of its three processes makes its
+own simulator and trim (no source: a test setting)."""
+STOP_S = 20.0
+"""The longest wait for the processes of the launch file after SIGINT (no source)."""
+
+RELIABLE = QoSProfile(depth=1000, reliability=ReliabilityPolicy.RELIABLE)
+SENSOR = QoSProfile(depth=1000, reliability=ReliabilityPolicy.BEST_EFFORT)
+SENSORS = (("/fcs/sensors/radar_port", RadarSample), ("/fcs/sensors/imu", Vn300Sample))
+SENSORS_HZ = (("/fcs/sensors/radar_port", 380.0), ("/fcs/sensors/imu", 400.0))
+"""The rates of the sensors of the test run (ros_minipoc.py: frame period 1/380 s; the default
+rate of `hs.Vn300Model`, 400 Hz)."""
+
+
+class Loop:
+    """The three nodes, a test node with its subscriptions, and the executor."""
+
+    def __init__(self, nodes: tuple[PlantNode, StandInNode, TrimController]) -> None:
+        self.plant, self.standin, self.controller = nodes
+        self.node = Node("hs_loop_test")
+        self.executor = SingleThreadedExecutor()
+        for node in (*nodes, self.node):
+            self.executor.add_node(node)
+        self.got: dict[str, list[Any]] = {}
+        self._listen(PlantTruth, "/fcs/plant/truth", RELIABLE)
+        self._listen(ActuatorCommand, "/fcs/actuators/command", RELIABLE)
+        self._listen(MpcState, "/fcs/mpc/state", RELIABLE)
+        self._listen(MpcSetpoint, "/fcs/mpc/setpoint", RELIABLE)
+        self._listen(DiagnosticArray, "/diagnostics", RELIABLE)
+        for topic, kind in SENSORS:
+            self._listen(kind, topic, SENSOR)
+
+    def _listen(self, kind: type, topic: str, qos: QoSProfile) -> None:
+        self.got[topic] = []
+        self.node.create_subscription(kind, topic, self.got[topic].append, qos)
+
+    @property
+    def truths(self) -> list[PlantTruth]:
+        return self.got["/fcs/plant/truth"]
+
+    @property
+    def commands(self) -> list[ActuatorCommand]:
+        return self.got["/fcs/actuators/command"]
+
+    def at(self, epoch: int, step: int) -> bool:
+        """True when a true state of `epoch` with `step` or more has arrived."""
+        return any(t.epoch == epoch and t.step >= step for t in self.truths)
+
+    def standin_modes(self) -> list[str]:
+        """The messages of the status "mode" of the stand-in, in order."""
+        return [status.message for array in self.got["/diagnostics"] for status in array.status
+                if status.name == "hs_m7_standin: mode"]
+
+    def spin_until(self, condition: Callable[[], bool], timeout_s: float = TIMEOUT_S) -> None:
+        end = time.monotonic() + timeout_s
+        while not condition():
+            assert time.monotonic() < end, "the condition did not come in time"
+            self.executor.spin_once(timeout_sec=0.01)
+
+    def call_reset(self) -> Trigger.Response:
+        client = self.node.create_client(Trigger, "/fcs/plant/reset")
+        assert client.wait_for_service(timeout_sec=TIMEOUT_S)
+        future = client.call_async(Trigger.Request())
+        self.spin_until(future.done)
+        result = future.result()
+        assert result is not None
+        return result
+
+    def close(self) -> None:
+        self.executor.shutdown()
+        for node in (self.plant, self.standin, self.controller, self.node):
+            if node.handle is not None:
+                node.destroy_node()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def simulator() -> None:
+    """Make the simulator and its trim before the first test (some seconds on the GPU)."""
+    made()
+
+
+@pytest.fixture
+def loop(tmp_path) -> Iterator[Callable[..., Loop]]:
+    made_loops: list[Loop] = []
+
+    def make(controller_period_s: float = 0.05, **plant_parameters: Any) -> Loop:
+        path = str(run_file(tmp_path, controller_period_s))
+
+        def overrides(**given: Any) -> list[Parameter]:
+            return [Parameter(k, value=v) for k, v in {"run": path, **given}.items()]
+
+        nodes = (PlantNode(parameter_overrides=overrides(**plant_parameters)),
+                 StandInNode(parameter_overrides=overrides()),
+                 TrimController(parameter_overrides=overrides()))
+        made_loops.append(Loop(nodes))
+        return made_loops[-1]
+
+    yield make
+    for each in made_loops:
+        each.close()
+
+
+def _trim_values() -> tuple[float, ...]:
+    """The values of the command of the trim, in the order of the craft (float64)."""
+    return trim_command()[1]
+
+
+def _answered_values() -> tuple[float, ...]:
+    """The values of the command that a setpoint of the trim controller gives, in the order of the
+    craft: `scale * float32(value / scale)` (the float32 of `MpcSetpoint.u`)."""
+    names, values = trim_command()
+    scales = {entry.control: entry.scale for entry in run().controls}
+    return tuple(scales[name] * float(np.float32(value / scales[name]))
+                 for name, value in zip(names, values, strict=True))
+
+
+def _truth_key(truth: PlantTruth) -> tuple[Any, ...]:
+    """The true state of a message, with no stamp, epoch or step."""
+    return (tuple(truth.position_ned_m), tuple(truth.quaternion_wxyz),
+            tuple(truth.velocity_body_ms), tuple(truth.rate_body_rads))
+
+
+def _steps(truths: list[PlantTruth], epoch: int, last: int) -> list[PlantTruth]:
+    """The true states of `epoch` of steps 1 to `last`, one for each step (the repeats of step 0
+    are left out: their count depends on the wall time)."""
+    got = [t for t in truths if t.epoch == epoch and 1 <= t.step <= last]
+    assert [t.step for t in got] == list(range(1, last + 1))
+    return got
+
+
+def _by_epoch(messages: list[Any]) -> list[list[Any]]:
+    """The messages of one sensor topic in groups of one epoch: the stamp goes back at a reset."""
+    groups: list[list[Any]] = []
+    last = None
+    for message in messages:
+        now = seconds(message.stamp)
+        if last is None or now < last:
+            groups.append([])
+        groups[-1].append(message)
+        last = now
+    return groups
+
+
+def test_lockstep_loop_flies_2_s_and_two_runs_give_the_same_truth_and_samples(loop):
+    lp = loop(mode="lockstep")
+    steps = 400  # 2.0 s of sim time at dt 5 ms
+    end_s = steps * 0.005
+
+    def samples_to_the_end(runs: int) -> bool:
+        """The samples of the sensors come after the true state of their step."""
+        return all(len(g := _by_epoch(lp.got[topic])) == runs
+                   and seconds(g[-1][-1].stamp) > end_s - 0.005 for topic, _ in SENSORS)
+
+    lp.spin_until(lambda: lp.at(0, steps) and samples_to_the_end(1))
+    assert lp.call_reset().success
+    lp.spin_until(lambda: lp.at(1, steps) and samples_to_the_end(2))
+    first, second = _steps(lp.truths, 0, steps), _steps(lp.truths, 1, steps)
+    assert [serialize_message(_no_epoch(t)) for t in first] == [
+        serialize_message(_no_epoch(t)) for t in second]
+    # In lockstep the record of a controller instant waits for its answer: not active.
+    assert [t.step for t in first if not t.command_active] == list(range(10, steps + 1, 10))
+    # The sensor topics are best effort (design 5.2): the transport can drop a sample (seen: 77
+    # of 800 VN-300 samples in one run). Each sample that came in the two runs is bit equal.
+    for topic, rate_hz in SENSORS_HZ:
+        a, b = ({nanoseconds(m.stamp): serialize_message(m) for m in group
+                 if seconds(m.stamp) <= end_s} for group in _by_epoch(lp.got[topic]))
+        both = a.keys() & b.keys()
+        assert len(both) > 0.5 * end_s * rate_hz, topic
+        assert {k: a[k] for k in both} == {k: b[k] for k in both}, topic
+
+
+def _no_epoch(truth: PlantTruth) -> PlantTruth:
+    copy = PlantTruth()
+    for name in truth.get_fields_and_field_types():
+        setattr(copy, name, getattr(truth, name))
+    copy.epoch = 0
+    return copy
+
+
+def test_the_stand_in_leaves_the_fallback_after_5_setpoints_and_returns_to_it_when_the_controller_stops(loop):  # noqa: E501 (the name of the brief)
+    # A controller period of 25 ms: the stale limit (50 ms) is two periods, so the jitter of the
+    # answers in real time does not break the row of 5 (with 50 ms it does; the warning of design
+    # 9.4).
+    lp = loop(controller_period_s=0.025)
+    period = 5  # steps of 5 ms
+    lp.spin_until(lambda: any(c.answers_step >= 12 * period for c in lp.commands))
+    trim, answered = _trim_values(), _answered_values()
+    assert trim != answered  # the float32 of u changes at least one value
+    for command in lp.commands:
+        names = tuple(command.names)
+        assert names == trim_command()[0]
+        if 0 <= command.answers_step < 4 * period:  # the answers of states 0 to 3
+            assert tuple(command.values) == trim
+        elif command.answers_step >= 4 * period:  # from the 5th setpoint
+            assert tuple(command.values) == answered
+    assert lp.standin_modes()[-1].startswith("setpoints used")
+
+    lp.executor.remove_node(lp.controller)
+    lp.controller.destroy_node()
+    last_state_s = lp.got["/fcs/mpc/setpoint"][-1].t_ns / 1e9
+    stopped = len(lp.commands)
+    lp.spin_until(lambda: any(tuple(c.values) == trim for c in lp.commands[stopped:]))
+    (fallback, *_) = [c for c in lp.commands[stopped:] if tuple(c.values) == trim]
+    gap_s = seconds(fallback.stamp) - last_state_s
+    assert 0.05 < gap_s <= 0.1  # stale after 50 ms of sim time from the last fresh setpoint
+    # In real time the plant goes on, with the fallback command of the stand-in.
+    lp.spin_until(lambda: lp.truths[-1].step * 0.005 > seconds(fallback.stamp) + 0.1)
+    assert all(t.command_active for t in lp.truths[-10:])
+    lp.spin_until(lambda: lp.standin_modes()[-1].startswith("fallback"))
+
+
+def test_a_flight_through_the_three_nodes_equals_the_core_alone(loop):
+    lp = loop(mode="lockstep")
+    steps = 200  # 1.0 s of sim time
+    lp.spin_until(lambda: lp.at(0, steps))
+    through_nodes = [_truth_key(t) for t in _steps(lp.truths, 0, steps)]
+
+    # The same loop with no ROS: the calls of the stand-in node in the same order, and the trim
+    # controller in float32. The values of u are found here from the run, not from the node.
+    the_run = run()
+    plant, standin = Plant(the_run, lockstep=True), StandIn(the_run)
+    names, values = trim_command()
+    trim = dict(zip(names, values, strict=True))
+    u = [float(np.float32(trim[entry.control] / entry.scale)) for entry in the_run.controls]
+    u += [0.0] * (8 - len(u))
+    record = plant.record
+    alone = []
+    while record.step < steps:
+        state = standin.state_due(record)
+        plant.offer(standin.command(record))
+        if state is not None:
+            standin.setpoint(state_seq=state.seq, u=u, n_u=len(the_run.controls), status=0,
+                             now_s=record.time_s)
+            plant.offer(standin.command(record))
+        assert plant.ready()
+        record = plant.step()
+        truth = record.truth
+        alone.append((truth.position_ned_m, truth.quaternion_wxyz, truth.velocity_body_ms,
+                      truth.rate_body_rads))
+    assert through_nodes == alone  # float64 on the wire: bit for bit
+    # So the commands of the stand-in reach the plant (from step 41 they have the float32 values
+    # of u): its publisher has the QoS of the command subscription of the plant node.
+    (publisher,) = lp.node.get_publishers_info_by_topic("/fcs/actuators/command")
+    (subscription,) = [info for info in lp.node.get_subscriptions_info_by_topic(
+        "/fcs/actuators/command") if info.node_name == "hs_plant"]
+    assert publisher.node_name == "hs_m7_standin"
+    for info in (publisher, subscription):
+        qos = info.qos_profile
+        assert (qos.reliability, qos.depth) == (COMMAND_QOS.reliability, COMMAND_QOS.depth)
+
+
+def test_a_reset_in_the_closed_loop_starts_a_new_epoch_and_the_loop_goes_on(loop):
+    lp = loop(mode="lockstep")
+    lp.spin_until(lambda: lp.at(0, 30))
+    states_before = len(lp.got["/fcs/mpc/state"])
+    setpoints_before = len(lp.got["/fcs/mpc/setpoint"])
+    assert lp.call_reset().success
+
+    def new_epoch_answered(count: int) -> bool:
+        t_ns = [s.t_ns for s in lp.got["/fcs/mpc/state"][states_before:]]
+        seqs = [s.state_seq for s in lp.got["/fcs/mpc/setpoint"][setpoints_before:]]
+        return (0 in t_ns and len(t_ns) - t_ns.index(0) >= count
+                and 0 in seqs and len(seqs) - seqs.index(0) >= count)
+
+    lp.spin_until(lambda: lp.at(1, 30) and new_epoch_answered(4))
+    new_commands = [c for c in lp.commands if c.epoch == 1]
+    assert new_commands[0].sequence == 0
+    assert [c.sequence for c in new_commands] == list(range(len(new_commands)))
+    # The stand-in starts its states again (t_ns 0 is step 0 of the new epoch), and the controller
+    # starts its count again: its first setpoint of the new epoch answers state 0.
+    # (A state or a setpoint of the old epoch can arrive after the reset.)
+    t_ns = [s.t_ns for s in lp.got["/fcs/mpc/state"][states_before:]]
+    assert t_ns[t_ns.index(0):t_ns.index(0) + 4] == [0, 50_000_000, 100_000_000, 150_000_000]
+    seqs = [s.state_seq for s in lp.got["/fcs/mpc/setpoint"][setpoints_before:]]
+    assert seqs[seqs.index(0):seqs.index(0) + 4] == [0, 1, 2, 3]
+    assert all(t.command_active for t in lp.truths if t.epoch == 1 and t.step % 10)
+
+
+def _pgrep(pattern: str) -> set[int]:
+    done = subprocess.run(["pgrep", "-f", pattern], check=False, capture_output=True, text=True)
+    return {int(pid) for pid in done.stdout.split()}
+
+
+def test_the_launch_file_starts_the_three_nodes_in_three_processes_and_the_loop_flies(tmp_path):
+    path = run_file(tmp_path)
+    nodes_before = _pgrep("lib/hs_plant/")
+    routers_before = _pgrep("rmw_zenohd")
+    log = tmp_path / "launch.log"
+    node = Node("hs_launch_test")
+    truths: list[PlantTruth] = []
+    node.create_subscription(PlantTruth, "/fcs/plant/truth", truths.append, RELIABLE)
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    start = time.monotonic()
+    with log.open("w") as out:
+        launch = subprocess.Popen(
+            ["ros2", "launch", "hs_plant", "loop.launch.py", f"run:={path}", "mode:=lockstep"],
+            env=os.environ, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        end = start + LAUNCH_TIMEOUT_S
+        while not any(t.step > 0 for t in truths):
+            assert launch.poll() is None, log.read_text()
+            assert time.monotonic() < end, log.read_text()
+            executor.spin_once(timeout_sec=0.05)
+        first_step_s = time.monotonic() - start
+        while not any(t.step >= 30 for t in truths):  # three answered controller instants
+            assert time.monotonic() < end, log.read_text()
+            executor.spin_once(timeout_sec=0.05)
+        gpu = subprocess.run(
+            ["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader"],
+            check=False, capture_output=True, text=True).stdout
+    finally:
+        launch.send_signal(signal.SIGINT)  # ros2 launch sends SIGINT to each of its processes
+        try:
+            launch.wait(timeout=STOP_S)
+        except subprocess.TimeoutExpired:
+            os.killpg(launch.pid, signal.SIGKILL)
+            launch.wait()
+            pytest.fail(f"the launch did not stop in {STOP_S} s:\n{log.read_text()}")
+        executor.shutdown()
+        node.destroy_node()
+    text = log.read_text()
+    pids = {int(pid) for pid in re.findall(r"process started with pid \[(\d+)\]", text)}
+    assert len(pids) == 3, text
+    assert text.count("process has finished cleanly") == 3, text
+    gone_by = time.monotonic() + STOP_S
+    while pids & _pgrep("lib/hs_plant/") and time.monotonic() < gone_by:
+        time.sleep(0.1)
+    assert not pids & _pgrep("lib/hs_plant/"), text
+    assert _pgrep("lib/hs_plant/") <= nodes_before
+    assert _pgrep("rmw_zenohd") == routers_before  # the launch file starts no router
+    steps = [t.step for t in truths if t.step > 0]
+    assert steps == list(range(1, steps[-1] + 1))
+    print(f"launch: first step after {first_step_s:.1f} s; GPU (pid, MiB):\n{gpu}")  # pytest -s
