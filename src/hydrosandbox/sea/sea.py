@@ -406,6 +406,40 @@ class Sea:
         points = self._points(owner, points_ne, site)
         return self._height(points, float(check_real(owner, "time_s", time_s, site)))
 
+    def height_and_slope(
+        self, points_ne: ArrayLike, time_s: float, half_base_m: float = 0.0
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """The height of the surface (P,) in m, positive up, and its slope (P, 2) (d eta / d
+        north, d eta / d east, no unit) at the points (P, 2) (north, east), in one call.
+
+        The height is that of `height_m` (bit equal). The slope with `half_base_m` d > 0 is the
+        central difference `(eta(x + d) - eta(x - d)) / (2 d)` along north and along east, in its
+        closed form: `-sum a sin(psi) sin(k_i d) / d`, with `k_i` the wavenumber times `cos chi`
+        (north) or `sin chi` (east). It is equal to the difference of four `height_m` points to
+        the rounding of the difference. With d = 0 (the default) the slope is the gradient
+        `-sum a k_i sin(psi)` (the derivative of walree1999 eq. 4.23). The two differ by about
+        `(k_i d)^2 / 6` of each component. `half_base_m` must be finite and >= 0
+        (`InvalidDefinition`)."""
+        site, owner = caller_site(), "Sea.height_and_slope"
+        points = self._points(owner, points_ne, site)
+        time = float(check_real(owner, "time_s", time_s, site))
+        half = check_real(owner, "half_base_m", half_base_m, site)
+        if half < 0.0:
+            raise refused(owner, f"half_base_m={half:g} must be >= 0", site, field="half_base_m")
+        along = self._wavenumber()[:, None] * np.column_stack(
+            (np.cos(self.toward_rad), np.sin(self.toward_rad)))  # (N, 2)
+        if half > 0.0:
+            along = np.sin(along * half) / half
+        weight = -self.amplitude_m[:, None] * along
+        height = np.empty(len(points))
+        slope = np.empty((len(points), 2))
+        for start in range(0, len(points), _BLOCK):
+            block = slice(start, start + _BLOCK)
+            psi = self._phase(points[block], time)
+            height[block] = np.sum(self.amplitude_m[None, :] * np.cos(psi), axis=1)
+            slope[block] = np.sin(psi) @ weight
+        return height, slope
+
     def velocity_ms(
         self, points_ne: ArrayLike, depth_m: ArrayLike, time_s: float
     ) -> NDArray[np.float64]:

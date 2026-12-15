@@ -234,6 +234,7 @@ and `hs.write_params`).
   - `def write(self, path: str | Path) -> None`
   - `classmethod read(path: str | Path) -> Sea`
   - `def height_m(self, points_ne: ArrayLike, time_s: float) -> NDArray[np.float64]`
+  - `def height_and_slope(self, points_ne: ArrayLike, time_s: float, half_base_m: float = 0.0) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
   - `def velocity_ms(self, points_ne: ArrayLike, depth_m: ArrayLike, time_s: float) -> NDArray[np.float64]`
 - `class Section(le_m: Vec3, chord_m: float, airfoil: Airfoil, twist_rad: float = 0.0, declared_at: str = <factory>)`
 - `class SectionTable(section: str, name: str, hinge_x_over_c: float | None, tool: str, n_crit: float, trip_x_over_c: float, alpha_deg: NDArray[np.float64], re: NDArray[np.float64], flap_rad: NDArray[np.float64], cl: NDArray[np.float64], cd: NDArray[np.float64], cm: NDArray[np.float64], confidence: NDArray[np.float64], ch: NDArray[np.float64] | None = None, ch_cl: NDArray[np.float64] | None = None, hinge_tool: str | None = None, ch_filled: int | None = None, ch_empty: int | None = None, ch_cl_gap: float | None = None)`
@@ -575,6 +576,7 @@ and `hs.write_params`).
   - `def write(self, path: str | Path) -> None`
   - `classmethod read(path: str | Path) -> Sea`
   - `def height_m(self, points_ne: ArrayLike, time_s: float) -> NDArray[np.float64]`
+  - `def height_and_slope(self, points_ne: ArrayLike, time_s: float, half_base_m: float = 0.0) -> tuple[NDArray[np.float64], NDArray[np.float64]]`
   - `def velocity_ms(self, points_ne: ArrayLike, depth_m: ArrayLike, time_s: float) -> NDArray[np.float64]`
 - `class SeaFrame(position_ned: NDArray[np.float64], rotation: NDArray[np.float64], time_s: float)`
 - `class SeaReport(significant_height_m: float, components: int, digest: str, seed: int | None, factor: float, depth_m: float | None, shallow_energy_share: float | None, note: str, systems: tuple[SystemReport, ...], health_lines: tuple[HealthLine, ...])`

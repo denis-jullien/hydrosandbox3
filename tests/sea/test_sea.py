@@ -232,3 +232,51 @@ def test_height_and_velocity_do_not_change_with_a_shift_of_2_pi():
     assert other.height_m(p, t) == pytest.approx(sea.height_m(p, t), rel=1e-12)
     assert other.velocity_ms(p, h, t) == pytest.approx(sea.velocity_ms(p, h, t), rel=1e-12,
                                                        abs=1e-15)
+
+
+SLOPE_SEAS = (
+    hs.Sea.regular(height_m=0.4, period_s=4.0, from_deg=30.0, phase_rad=0.4),
+    hs.Sea.jonswap(significant_height_m=1.0, peak_period_s=3.0, from_deg=0.0, seed=1),
+    hs.Sea.of(hs.WindSea(1.5, 5.5, from_deg=60.0), hs.Swell(0.6, 8.0, from_deg=110.0), seed=1),
+)
+"""One wave, the 225 components of a JONSWAP sea and the 450 of a wind sea and a swell."""
+
+
+@pytest.mark.parametrize("sea", SLOPE_SEAS, ids=("one_wave", "jonswap_225", "two_systems_450"))
+def test_height_and_slope_is_the_height_and_its_central_difference(sea):
+    """The height of `height_and_slope` is that of `height_m` (bit equal). With a half base d
+    the slope is the central difference (eta(x + d) - eta(x - d)) / (2 d) of `height_m`, to the
+    rounding of the difference (1e-12 of the size of the slope)."""
+    rng = np.random.default_rng(5)
+    p, t, d = rng.uniform(-20.0, 20.0, (37, 2)), 6.1, 0.01
+    height, slope = sea.height_and_slope(p, t, d)
+    assert height.shape == (37,) and slope.shape == (37, 2)
+    assert np.array_equal(height, sea.height_m(p, t))
+    step = np.array([[d, 0.0], [0.0, d]])
+    difference = np.column_stack([(sea.height_m(p + s, t) - sea.height_m(p - s, t)) / (2.0 * d)
+                                  for s in step])
+    scale = float(np.max(np.abs(difference)))
+    assert np.max(np.abs(slope - difference)) <= 1e-12 * scale
+
+
+@pytest.mark.parametrize("sea", SLOPE_SEAS, ids=("one_wave", "jonswap_225", "two_systems_450"))
+def test_height_and_slope_with_no_base_is_the_gradient(sea):
+    """With a half base 0 (the default) the slope is the gradient of the height: -sum a k (cos
+    chi, sin chi) sin psi (walree1999 eq. 4.23, the derivative of the height)."""
+    p, t = np.array([[3.0, -2.0], [0.0, 0.0], [-7.5, 11.0]]), 4.2
+    _, slope = sea.height_and_slope(p, t)
+    k = sea.omega_rads**2 / G
+    psi = (k * (p[:, :1] * np.cos(sea.toward_rad) + p[:, 1:] * np.sin(sea.toward_rad))
+           - sea.omega_rads * t + sea.phase_rad)
+    expected = -np.column_stack([np.sum(sea.amplitude_m * k * np.cos(sea.toward_rad)
+                                        * np.sin(psi), axis=1),
+                                 np.sum(sea.amplitude_m * k * np.sin(sea.toward_rad)
+                                        * np.sin(psi), axis=1)])
+    assert slope == pytest.approx(expected, rel=1e-10, abs=1e-13)
+
+
+def test_height_and_slope_refuses_a_bad_base():
+    sea = SLOPE_SEAS[0]
+    for bad in (-0.01, float("nan"), float("inf")):
+        with pytest.raises(hs.InvalidDefinition, match="half_base_m"):
+            sea.height_and_slope(np.zeros((1, 2)), 0.0, bad)

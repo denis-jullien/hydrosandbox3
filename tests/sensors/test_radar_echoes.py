@@ -8,8 +8,10 @@ The half angle 26.5 deg is half of the TX HPBW of the A121 in the E-plane (typic
 datasheet table 8).
 """
 
+import json
 import math
 import warnings
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -278,13 +280,18 @@ def test_hull_echo_added():
 def test_time_dependence(monkeypatch):
     sea = _long_wave(0.4, 30.0)
     times = []
-    original = Sea.height_m
+    original, original_slope = Sea.height_m, Sea.height_and_slope
 
     def spy(self, points_ne, time_s):
         times.append(time_s)
         return original(self, points_ne, time_s)
 
+    def spy_slope(self, points_ne, time_s, half_base_m=0.0):
+        times.append(time_s)
+        return original_slope(self, points_ne, time_s, half_base_m)
+
     monkeypatch.setattr(Sea, "height_m", spy)
+    monkeypatch.setattr(Sea, "height_and_slope", spy_slope)
     footprint = Footprint(half_angle_deg=HALF_ANGLE_DEG, rays=1)
     origin = np.array([0.0, 0.0, -0.8])
     first, _ = echoes_of(origin, DOWN, sea, 0.25, footprint)
@@ -327,3 +334,32 @@ def test_radar_kinds():
     assert all(isinstance(kind, Kind) for kind in kinds)
     assert len({kind.name for kind in kinds}) == len(kinds)
     assert [kind for kind in kinds if kind.fault] == [LOCKED_ON_HULL_ECHO_KIND]
+
+
+PINNED_PATH = Path(__file__).parents[1] / "data" / "sensors" / "echoes_at_0eb4d58c.json"
+PINNED_SEAS: dict[str, Sea | None] = {
+    "calm": None,
+    "one_wave": Sea.regular(height_m=0.4, period_s=4.0, from_deg=30.0),
+    "jonswap_225": Sea.jonswap(significant_height_m=1.0, peak_period_s=3.0, from_deg=0.0, seed=1),
+}
+"""The seas of the pinned echoes (`tests/data/sensors/SOURCE.md`)."""
+
+
+def test_echoes_equal_those_of_the_central_differences():
+    """The echoes equal those of commit 0eb4d58c, where the gradient of the last iteration was
+    four extra height points around each hit (central differences, step 0.01 m). Now one call of
+    `Sea.height_and_slope` gives the same central difference: the ranges are bit equal, the
+    amplitudes are equal to 1e-12."""
+    pinned = json.loads(PINNED_PATH.read_text())
+    assert pinned["commit"] == "0eb4d58c" and len(pinned["cases"]) == 12
+    footprint = Footprint(half_angle_deg=26.5)
+    for case in pinned["cases"]:
+        sea = PINNED_SEAS[case["sea"]]
+        assert sea is None or len(sea) in (1, 225)
+        echoes, reason = echoes_of(np.array(case["origin"]), np.array(case["boresight"]), sea,
+                                   case["time_s"], footprint, hull_strength=0.3)
+        assert (None if reason is None else reason.name) == case["reason"]
+        assert [e.range_m for e in echoes] == case["range_m"]
+        assert [e.hull for e in echoes] == case["hull"]
+        assert np.max(np.abs(np.array([e.amplitude for e in echoes])
+                             - np.array(case["amplitude"]))) <= 1e-12

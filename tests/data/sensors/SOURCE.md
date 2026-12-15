@@ -63,3 +63,13 @@ max_coast 20, n_acq 33 (the same file); the firmware defaults are in `Kconfig` a
 The numbers of `tracker_at_period` in `tests/sensors/test_a121_tracker.py` are the output of
 `a121_tracker_at_period` of `a121_distance.c` (built with gcc, `-O2 -std=c99
 -ffp-contract=off`, called through ctypes) on 2026-12-15.
+
+## Pinned echoes of the radar (task 8), origin: this repository
+
+`echoes_at_0eb4d58c.json` holds the outputs of `echoes_of` (ranges, amplitudes, hull flags,
+reason) at commit 0eb4d58c of this repository (branch `sensors`, 2026-12-15), before the gradient
+of the last iteration moved to `Sea.height_and_slope`. Twelve calls: four origins, boresights and
+times (in the file) on the calm water (no sea), one regular wave (height 0.4 m, period 4 s, from
+30 deg) and the JONSWAP sea of 225 components (`Sea.jonswap(significant_height_m=1.0,
+peak_period_s=3.0, from_deg=0.0, seed=1)`), footprint half angle 26.5 deg, `hull_strength` 0.3.
+The script that made it is in the task 8 report of the sensors build (not in the repository).

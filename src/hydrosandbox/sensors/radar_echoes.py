@@ -28,7 +28,8 @@ update shrinks the error by about `|slope| tan(angle of the ray from the vertica
 
 The amplitude (origin a212sim). The amplitude is a function of the angle `th` between the ray and
 the surface normal (the normal from the sea height gradient by central differences at the
-hit). It is the square root of the geometric-optics backscatter of `a212sim`
+hit: `Sea.height_and_slope` with the half base `_DIFFERENCE_STEP_M`). It is the square root of
+the geometric-optics backscatter of `a212sim`
 (`doc/a212/physics.rst`, section 1; `a212sim/radar.py`, `_sigma0`, isotropic roughness; the
 simulator also takes the square root of `sigma0` for the amplitude), divided by its value at
 normal incidence:
@@ -40,9 +41,10 @@ comes from the geometry (design 6.4, item 5: it is not added a second time). The
 normal incidence. The model has no antenna gain in the cone (each ray has the same weight) and no
 range spread `1 / R^2`; the A121 sensor (task 8) makes the sweep from these echoes.
 
-The time: the sea is read at `t_s` exactly. The cost: one call of `Sea.height_m` for each
-iteration, with all the rays in it (the origin is in the first call, the gradient points are in
-the last call); no call with no sea.
+The time: the sea is read at `t_s` exactly. The cost: one call of the sea for each iteration,
+with all the rays in it (the origin is in the first call; the last call is
+`Sea.height_and_slope`, which gives the height and the central differences in one evaluation of
+the phases); no call with no sea.
 """
 
 import math
@@ -78,9 +80,6 @@ _COS_FLOOR: Final = 1e-6
 """The smallest cosine of the angle of incidence in the amplitude law. No source (numerics): it
 keeps `sec^2` finite at grazing incidence, where the amplitude is 0 in float64."""
 
-_OFFSETS: Final = np.array(((_DIFFERENCE_STEP_M, 0.0), (-_DIFFERENCE_STEP_M, 0.0),
-                            (0.0, _DIFFERENCE_STEP_M), (0.0, -_DIFFERENCE_STEP_M)))
-_OFFSETS.flags.writeable = False
 _GOLDEN_ANGLE_RAD: Final = math.pi * (3.0 - math.sqrt(5.0))
 _NORTH_LIMIT: Final = 0.9
 """Above this `|b . north|` the azimuth reference of the rays is east (any value well below 1)."""
@@ -195,26 +194,23 @@ def _sea_hits(origin: tuple[float, float, float], rays: NDArray[np.float64], sea
     slope_n = slope_e = rng
     for k in range(iterations):
         first, final = k == 0, k == iterations - 1
-        points = np.empty((count * (5 if final else 1) + first, 2))
-        hits = points[first:first + count]
+        points = np.empty((count + first, 2))
+        hits = points[first:]
         np.multiply(rng[:, None], rays[:, :2], out=hits)
         hits += (north, east)
         if first:
             points[0] = (north, east)
         if final:
-            around = points[first + count:].reshape(count, 4, 2)
-            around[:] = hits[:, None, :] + _OFFSETS
-        eta = sea.height_m(points, t_s)
+            eta, slope = sea.height_and_slope(points, t_s, _DIFFERENCE_STEP_M)
+            slope_n, slope_e = slope[first:, 0], slope[first:, 1]
+        else:
+            eta = sea.height_m(points, t_s)
         if first:
             if z + float(eta[0]) >= 0.0:
                 return True, rng, rng, np.zeros(count, dtype=np.bool_)
             eta = eta[1:]
-        if final:
-            side = eta[count:].reshape(count, 4)
-            slope_n = (side[:, 0] - side[:, 1]) / (2.0 * _DIFFERENCE_STEP_M)
-            slope_e = (side[:, 2] - side[:, 3]) / (2.0 * _DIFFERENCE_STEP_M)
         last = rng
-        rng = (-eta[:count] - z) / rate
+        rng = (-eta - z) / rate
     reach = (np.abs(rng - last) <= REACH_TOLERANCE_M) & (rng > 0.0)
     cos_incidence = (rays[:, 0] * slope_n + rays[:, 1] * slope_e + rate) / np.sqrt(
         1.0 + slope_n * slope_n + slope_e * slope_e)
