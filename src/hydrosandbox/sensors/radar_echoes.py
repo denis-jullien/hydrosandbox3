@@ -45,9 +45,11 @@ sensor (task 8) makes the sweep from these echoes.
 The time: the sea is read at `t_s` exactly. The cost: one call of the sea for each iteration,
 with all the rays in it (the origin is in the first call; the last call gives the height and the
 central differences in one evaluation of the phases, as `Sea.height_and_slope`); no call with no
-sea. The calls are the paths of `Sea` with no check (`Sea._height`, `Sea._height_and_slope`):
-the origin is checked finite here and the points are made from it, so they are finite fp64
-(sensors design 10.2).
+sea. The calls are the matrix path of `Sea` (`Sea._matrix_height`,
+`Sea._matrix_height_and_slope`): no check (the origin is checked finite here and the points are
+made from it, so they are finite fp64), and the phase as one matrix product. Its values differ
+from those of `Sea.height_m` by the rounding (sensors design 10.2); the radar only reads, so the
+flight does not change.
 """
 
 import math
@@ -228,10 +230,10 @@ def _sea_hits(origin: tuple[float, float, float], rays: NDArray[np.float64], sea
         if first:
             points[0] = (north, east)
         if final:
-            eta, slope = sea._height_and_slope(points, t_s, _DIFFERENCE_STEP_M)
+            eta, slope = sea._matrix_height_and_slope(points, t_s, _DIFFERENCE_STEP_M)
             slope_n, slope_e = slope[first:, 0], slope[first:, 1]
         else:
-            eta = sea._height(points, t_s)
+            eta = sea._matrix_height(points, t_s)
         if first:
             if z + float(eta[0]) >= 0.0:
                 return True, rng, rng, np.zeros(count, dtype=np.bool_)
@@ -287,7 +289,7 @@ def echoes_of(origin_ned: ArrayLike, boresight_ned: ArrayLike, sea: Sea | None, 
         cos_incidence = rays[:, 2]
         reach = np.ones(len(rays), dtype=np.bool_)
     elif len(rays) == 0:
-        if z + float(sea._height(np.array([origin[:2]]), t_s)[0]) >= 0.0:
+        if z + float(sea._matrix_height(np.array([origin[:2]]), t_s)[0]) >= 0.0:
             return (), HOUSING_UNDER_WATER_KIND
         return (), RADAR_POINTS_AWAY_KIND
     else:

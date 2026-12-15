@@ -281,7 +281,7 @@ def test_hull_echo_added():
 def test_time_dependence(monkeypatch):
     sea = _long_wave(0.4, 30.0)
     times = []
-    original, original_slope = Sea._height, Sea._height_and_slope
+    original, original_slope = Sea._matrix_height, Sea._matrix_height_and_slope
 
     def spy(self, points, time_s):
         times.append(time_s)
@@ -291,8 +291,8 @@ def test_time_dependence(monkeypatch):
         times.append(time_s)
         return original_slope(self, points, time_s, half_base_m)
 
-    monkeypatch.setattr(Sea, "_height", spy)
-    monkeypatch.setattr(Sea, "_height_and_slope", spy_slope)
+    monkeypatch.setattr(Sea, "_matrix_height", spy)
+    monkeypatch.setattr(Sea, "_matrix_height_and_slope", spy_slope)
     footprint = Footprint(half_angle_deg=HALF_ANGLE_DEG, rays=1)
     origin = np.array([0.0, 0.0, -0.8])
     first, _ = echoes_of(origin, DOWN, sea, 0.25, footprint)
@@ -349,8 +349,10 @@ PINNED_SEAS: dict[str, Sea | None] = {
 def test_echoes_equal_those_of_the_central_differences():
     """The echoes equal those of commit 0eb4d58c, where the gradient of the last iteration was
     four extra height points around each hit (central differences, step 0.01 m). Now one call of
-    `Sea.height_and_slope` gives the same central difference: the ranges are bit equal, the
-    amplitudes are equal to 1e-12."""
+    the matrix path of `Sea` gives the same central difference, with the phase as one matrix
+    product (sensors design 10.2): the ranges are equal to 1e-14 m (no source, the rounding: the
+    largest difference on these 12 cases is 8.9e-16 m; they were bit equal before the matrix
+    path), the amplitudes to 1e-12 (largest 8.5e-14)."""
     pinned = json.loads(PINNED_PATH.read_text())
     assert pinned["commit"] == "0eb4d58c" and len(pinned["cases"]) == 12
     footprint = Footprint(half_angle_deg=26.5)
@@ -360,7 +362,10 @@ def test_echoes_equal_those_of_the_central_differences():
         echoes, reason = echoes_of(np.array(case["origin"]), np.array(case["boresight"]), sea,
                                    case["time_s"], footprint, hull_strength=0.3)
         assert (None if reason is None else reason.name) == case["reason"]
-        assert [e.range_m for e in echoes] == case["range_m"]
+        assert len(echoes) == len(case["range_m"])
+        if echoes:
+            assert np.max(np.abs(np.array([e.range_m for e in echoes])
+                                 - np.array(case["range_m"]))) <= 1e-14
         assert [e.hull for e in echoes] == case["hull"]
         assert np.max(np.abs(np.array([e.amplitude for e in echoes])
                              - np.array(case["amplitude"]))) <= 1e-12
