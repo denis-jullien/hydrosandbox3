@@ -83,6 +83,17 @@ def test_rescale_matches_c_values(ratio, n_acq, coast, alpha, beta) -> None:
     assert (out.gate_m, out.level, out.skip) == (0.06, 0.3, 1)
 
 
+@pytest.mark.parametrize(
+    ("ratio", "n_acq", "coast"),
+    [(1.1, 31, 18), (0.55, 61, 36), (1.0 + 1e-3, 33, 20), (1.25, 27, 16), (1.5, 23, 13)],
+)
+def test_counts_equal_c_at_float32_boundaries(ratio, n_acq, coast) -> None:
+    """The float32 floor and round of the C code: ratio 1.1 gives 31 (float64 gives 29) and
+    0.55 gives 61 (float64 gives 59). Values from `a121_tracker_at_period` built with gcc."""
+    out = tracker_at_period(TrackerConfig(), T0, ratio * T0)
+    assert (out.n_acq, out.max_coast) == (n_acq, coast)
+
+
 def test_real_poles_match_c() -> None:
     cfg = TrackerConfig(alpha=0.5, beta=0.05)  # two positive real poles
     out = tracker_at_period(cfg, T0, 2 * T0)
@@ -159,6 +170,28 @@ def test_acquire_then_measure_then_coast() -> None:
     assert status[20:] == [Status.ACQUIRING] * 5
     assert all(r.index is None and r.amplitude == 0.0 for r in far[:20])
     assert not s.locked and len(s.acq) == 5
+
+
+def test_gate_edge() -> None:
+    """A jump of exactly the gate is MEASURED, one step more is not. The values are exact in
+    float32: start 0.25, step 1/32, gate 1/16 (two steps), prediction 0.5, and a sweep with one
+    point (the neighbours are 0, so the parabola offset is 0). So `z - pred` is 1/16 or 3/32
+    with no rounding and `best_d <= gate` is decided exactly."""
+    cfg = TrackerConfig(gate_m=0.0625)
+    start, step = 0.25, 0.03125
+
+    def locked() -> TrackerState:
+        return TrackerState(x=0.5, v=0.0, locked=True)
+
+    def sweep(i: int) -> np.ndarray:
+        a = np.zeros(20)
+        a[i] = 1.0
+        return a
+
+    on_edge = a121_distance_process(locked(), cfg, start, step, sweep(10))  # 0.5625
+    assert on_edge.status is Status.MEASURED and on_edge.distance_m == 0.5625
+    beyond = a121_distance_process(locked(), cfg, start, step, sweep(11))  # 0.59375
+    assert beyond.status is Status.COASTING and beyond.distance_m == 0.5
 
 
 def test_hull_echo_pick_when_acquired_on_it() -> None:

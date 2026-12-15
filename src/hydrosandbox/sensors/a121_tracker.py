@@ -200,11 +200,6 @@ def a121_distance_process(
     return TrackerResult(float(pred), 0.0, Status.COASTING, None)
 
 
-def _round_half_away(x: float) -> float:
-    """`roundf` of C for a value that is not negative."""
-    return math.floor(x + 0.5)
-
-
 def tracker_at_period(cfg: TrackerConfig, ref_period_s: float, period_s: float) -> TrackerConfig:
     """The constants at frame period `period_s` from per-frame constants at `ref_period_s`
     (`a121_tracker_at_period`).
@@ -216,47 +211,59 @@ def tracker_at_period(cfg: TrackerConfig, ref_period_s: float, period_s: float) 
     `beta' = 1 - (1 - beta)**k`. Both gains are limited to [0, 1]. `gate_m`, `level` and `skip`
     do not change. When a period is not finite and positive, or the two periods are equal, the
     result has the values of `cfg`."""
+    f = _F32
+    ref_f, per_f = f(ref_period_s), f(period_s)  # the C arguments are float
     if (
-        not (math.isfinite(ref_period_s) and math.isfinite(period_s))
-        or ref_period_s <= 0.0
-        or period_s <= 0.0
-        or period_s == ref_period_s
+        not (np.isfinite(ref_f) and np.isfinite(per_f))
+        or ref_f <= 0.0
+        or per_f <= 0.0
+        or per_f == ref_f
     ):
         return cfg
-    k = float(_F32(period_s) / _F32(ref_period_s))
-    n = math.floor(cfg.n_acq / k / 2.0)
-    coast = _round_half_away(cfg.max_coast / k)
-    n = min(max(n, 0), (MAX_ACQ - 2) // 2)
-    coast = min(max(coast, 1.0), 65535.0)
+    with np.errstate(all="ignore"):
+        return _at_period(cfg, float(ref_f), float(per_f))
 
-    alpha0, beta0 = float(_F32(cfg.alpha)), float(_F32(cfg.beta))
-    p = 1.0 - alpha0
-    total = 2.0 - alpha0 - beta0
-    disc = total * total - 4.0 * p
-    alpha = 1.0 - p**k
+
+def _at_period(cfg: TrackerConfig, ref_period_s: float, period_s: float) -> TrackerConfig:
+    """The body of `tracker_at_period` for valid periods, in float32 as the C code."""
+    f = _F32
+    k = f(period_s) / f(ref_period_s)
+    n = np.floor(f(cfg.n_acq) / k / f(2.0))
+    c0 = f(cfg.max_coast) / k
+    coast = np.floor(c0) + (f(1.0) if c0 - np.floor(c0) >= f(0.5) else f(0.0))  # `roundf`
+    n = min(max(n, f(0.0)), f((MAX_ACQ - 2) / 2.0))
+    coast = min(max(coast, f(1.0)), f(65535.0))
+
+    alpha0, beta0 = f(cfg.alpha), f(cfg.beta)
+    p = f(1.0) - alpha0
+    total = f(2.0) - alpha0 - beta0
+    disc = total * total - f(4.0) * p
+    alpha = f(1.0) - np.power(p, k)
     fallback = False
-    sum_k = 0.0
+    sum_k = f(0.0)
     if disc <= 0.0:
-        r = math.sqrt(p)
-        theta = math.atan2(math.sqrt(-disc) / 2.0, total / 2.0)
-        sum_k = 2.0 * r**k * math.cos(k * theta)
+        r = np.sqrt(p)
+        theta = np.arctan2(np.sqrt(-disc) / f(2.0), total / f(2.0))
+        sum_k = f(2.0) * np.power(r, k) * np.cos(k * theta)
     else:
-        z1 = (total + math.sqrt(disc)) / 2.0
-        z2 = (total - math.sqrt(disc)) / 2.0
-        if (z1 < 0.0 or z2 < 0.0) and k != math.floor(k):
+        z1 = (total + np.sqrt(disc)) / f(2.0)
+        z2 = (total - np.sqrt(disc)) / f(2.0)
+        if (z1 < 0.0 or z2 < 0.0) and k != np.floor(k):
             fallback = True
         else:
-            sum_k = z1**k + z2**k
-    beta = 2.0 - alpha - sum_k
-    if fallback or not math.isfinite(beta):
-        beta = 1.0 - (1.0 - beta0) ** k
+            sum_k = np.power(z1, k) + np.power(z2, k)
+    beta = f(2.0) - alpha - sum_k
+    if fallback or not np.isfinite(beta):
+        beta = f(1.0) - np.power(f(1.0) - beta0, k)
+    alpha = float(alpha)
+    beta = float(beta)
     alpha = min(max(alpha if math.isfinite(alpha) else 0.0, 0.0), 1.0)
     beta = min(max(beta if math.isfinite(beta) else 0.0, 0.0), 1.0)
     return TrackerConfig(
         level=cfg.level,
         gate_m=cfg.gate_m,
         max_coast=int(coast),
-        n_acq=int(2 * n + 1),
+        n_acq=int(f(2.0) * n + f(1.0)),
         alpha=float(_F32(alpha)),
         beta=float(_F32(beta)),
         skip=cfg.skip,
@@ -269,17 +276,14 @@ def tracker_rescale(state: TrackerState, cfg: TrackerConfig, from_s: float, to_s
     samples do not change. `v` (m per frame) is multiplied by `to_s / from_s`. The coast (frames)
     is multiplied by `from_s / to_s` and rounded; a coast that reaches `cfg.max_coast` starts a
     new acquisition. No change when the periods are equal or one is not finite and positive."""
-    if (
-        not (math.isfinite(from_s) and math.isfinite(to_s))
-        or from_s <= 0.0
-        or to_s <= 0.0
-        or from_s == to_s
-    ):
+    fr, to = _F32(from_s), _F32(to_s)  # the C arguments are float
+    if not (np.isfinite(fr) and np.isfinite(to)) or fr <= 0.0 or to <= 0.0 or fr == to:
         return
-    state.v = float(_F32(state.v) * (_F32(to_s) / _F32(from_s)))
+    state.v = float(_F32(state.v) * (to / fr))
     if not state.locked:
         return
-    coast = _round_half_away(float(_F32(state.coast) * _F32(from_s) / _F32(to_s)))
+    c0 = _F32(state.coast) * fr / to
+    coast = float(np.floor(c0) + (1.0 if c0 - np.floor(c0) >= _F32(0.5) else 0.0))
     state.coast = int(min(coast, 65535.0))
     if state.coast >= cfg.max_coast:
         state.locked = False

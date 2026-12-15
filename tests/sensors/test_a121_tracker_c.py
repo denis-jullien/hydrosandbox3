@@ -220,3 +220,18 @@ def test_c_rescale_equal(lib, from_k, to_k, coast) -> None:
     tracker_rescale(s, cfg, from_k * t0, to_k * t0)
     assert (s.coast, s.locked) == (ct.coast, bool(ct.locked))
     assert s.v == pytest.approx(ct.v, rel=1e-6)
+
+
+def test_c_at_period_dense_ratios(lib) -> None:
+    """3239 ratios from 0.5 to 2.0 (step 0.00046, with 1.1 and 0.55 added): every constant."""
+    t0 = A121_TRACKER_REF_PERIOD_S
+    ref = TrackerConfig()
+    c = _TrackerCfg(ref.gate_m, ref.level, ref.alpha, ref.beta, ref.max_coast, ref.n_acq)
+    ratios = [*np.linspace(0.5, 2.0, 3237), 1.1, 0.55]
+    for ratio in ratios:
+        out = _TrackerCfg()
+        lib.a121_tracker_at_period(C.byref(out), C.byref(c), t0, float(ratio) * t0)
+        p = tracker_at_period(ref, t0, float(ratio) * t0)
+        assert (p.n_acq, p.max_coast) == (out.n_acq, out.max_coast), ratio
+        assert abs(p.alpha - out.alpha) < 2e-6 and abs(p.beta - out.beta) < 2e-6, ratio
+        assert (p.gate_m, p.level) == pytest.approx((out.gate, out.level), abs=1e-7)
