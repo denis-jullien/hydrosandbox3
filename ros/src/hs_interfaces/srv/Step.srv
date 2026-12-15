@@ -1,0 +1,5 @@
+# Advance the paused plant by a number of plant steps (spec 5.2, /fcs/plant/step).
+uint32 steps
+---
+bool success
+string message

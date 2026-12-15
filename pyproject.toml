@@ -40,7 +40,8 @@ markers = [
 
 [tool.basedpyright]
 # gen_golden.py: a byte copy of the firmware script; it runs in the a212sim environment.
-exclude = ["references", "studio", "tests/typing", "**/.*", "**/__pycache__", "**/node_modules",
+# ros: it imports the ROS packages of the environment `ros`, which the default environment has not.
+exclude = ["references", "studio", "ros", "tests/typing", "**/.*", "**/__pycache__", "**/node_modules",
            "tests/data/sensors/a121_golden/gen_golden.py"]
 typeCheckingMode = "standard"
 strict = ["examples", "tests/typing"]

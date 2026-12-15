@@ -164,7 +164,57 @@ websockets = ">=17.4, <18"
 httpx2 = ">=2.16.2, <3"   # the test client of Starlette (BSD-3-Clause; it brings httpcore2)
 hydrosandbox-studio = { path = "studio/server", editable = true }
 
+# The ROS plant node (ros/, design 2026-12-15-ros-node, section 5.2): ROS 2 Lyrical from
+# robostack, as the `ros-sim` branch of fcs-sandbox2. The environment `ros` is the default feature
+# (hydrosandbox and its dependencies) plus this feature. No file of src/ imports a ROS package
+# (tests/test_import_boundary.py). ros/README.md tells how to build and run.
+[feature.ros]
+channels = ["https://prefix.dev/robostack-lyrical"]
+
+[feature.ros.dependencies]
+ros-lyrical-rclpy = "*"
+ros-lyrical-std-msgs = "*"
+ros-lyrical-std-srvs = "*"
+ros-lyrical-rosgraph-msgs = "*"
+ros-lyrical-sensor-msgs = "*"
+ros-lyrical-geometry-msgs = "*"
+ros-lyrical-diagnostic-msgs = "*"
+ros-lyrical-tf2-msgs = "*"
+ros-lyrical-tf2-ros-py = "*"
+ros-lyrical-rmw-zenoh-cpp = "*"   # the middleware, as the firmware bridge (design 5.2)
+ros-lyrical-ros2run = "*"
+ros-lyrical-ros2topic = "*"
+ros-lyrical-ros2launch = "*"
+ros-lyrical-launch-ros = "*"
+ros-lyrical-ament-cmake = "*"
+ros-lyrical-rosidl-default-generators = "*"
+colcon-common-extensions = "*"
+cmake = "*"
+ninja = "*"
+c-compiler = "*"
+cxx-compiler = "*"
+
+# The colcon overlay (`build-ros` writes it). Before the first build the file does not exist:
+# ros/README.md tells what pixi does then.
+[feature.ros.activation]
+scripts = [".cache/ros/install/setup.bash"]
+
+# The value of the shell wins for FCS_INTERFACES_SRC (the form of HS_TEST_WORKERS above). The
+# default is the firmware checkout of this machine: colcon builds `product_interfaces` from
+# there, with its build and install folders under .cache/ros (no copy, no file written there).
+[feature.ros.activation.env]
+RMW_IMPLEMENTATION = "rmw_zenoh_cpp"
+ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"
+FCS_INTERFACES_SRC = "${FCS_INTERFACES_SRC:-/home/denis/chGit/fcs-poc-software-workspace/fcs-poc-software/interfaces/product_interfaces}"
+
+[feature.ros.tasks]
+build-ros = "colcon --log-base .cache/ros/log build --base-paths ros/src $FCS_INTERFACES_SRC --build-base .cache/ros/build --install-base .cache/ros/install --symlink-install"
+# The ROS tests (ros/tests). The default runs and `test-all` do not collect them (testpaths of
+# pyproject.toml; `test-all` names tests/).
+test-ros = { cmd = "pytest -q ros/tests", depends-on = ["build-ros"] }
+
 [environments]
+ros = ["ros"]
 crosscheck = ["crosscheck"]
 tables = ["tables"]
 cfd = ["tables", "cfd"]

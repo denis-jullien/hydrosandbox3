@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>hs_interfaces</name>
+  <version>0.1.0</version>
+  <description>The messages and services of the hydrosandbox3 plant node: actuator commands and state, sensor samples, the true state, the sea table, the step service.</description>
+  <maintainer email="7610482+denis-jullien@users.noreply.github.com">Denis</maintainer>
+  <!-- hydrosandbox3 states no license (pyproject.toml has none). -->
+  <license>Not stated</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>rosidl_default_generators</buildtool_depend>
+  <depend>builtin_interfaces</depend>
+  <exec_depend>rosidl_default_runtime</exec_depend>
+  <member_of_group>rosidl_interface_packages</member_of_group>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

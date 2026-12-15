@@ -90,6 +90,10 @@ OUTSIDE_ALLOWED = {
     "vessels": set(),
     "examples": set(),  # the examples and the crafts of the guide docs/write-a-craft.md
     "studio/server": set(),  # the studio server (environment `studio`)
+    # ros/: the ROS nodes and their tests (environment `ros`). rclpy is the one name of FORBIDDEN
+    # that they use; the message packages are not in FORBIDDEN. The scan reads the text only, so
+    # it passes in the default environment, where rclpy is not installed.
+    "ros": {"rclpy"},
 }
 
 
