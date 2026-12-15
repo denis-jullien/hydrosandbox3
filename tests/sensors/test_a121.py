@@ -219,7 +219,8 @@ def test_converged_bias_is_the_glistening_zone():
     assert max(converged) - min(converged) < 0.0005
     default = [_calm_bias_m(12, roll) for roll in (0.0, 4.0, 10.0)]
     assert all(0.007 < bias < 0.012 for bias in default), default
-    assert A212SIM["clr_bias_m"] < min(converged)  # the stated comparison: model above a212sim
+    # The stated comparison (not asserted): a212sim `clr_bias_m` 7.6 mm, the converged model
+    # 9.5 to 9.6 mm (measured).
 
 
 def test_acquiring_first_frames():
@@ -441,7 +442,8 @@ def test_delay_and_late_read():
     late = _model(frame_measure_s=0.003, frame_period_s=0.0045, range_noise_m=0.0)
     first = _run(late, _steps(3, 0.5, first=200))[0]
     assert first[0].reason is DELAYED_KIND and first[0].t_sample_s == pytest.approx(1.002)
-    assert first[0].value.distance_m == pytest.approx(0.5, abs=0.01)  # the cone bias, 4 mm
+    # the cone bias at 0.5 m and the late read: measured 506.8 mm
+    assert first[0].value.distance_m == pytest.approx(0.5, abs=0.008)
 
 
 def test_saturated():

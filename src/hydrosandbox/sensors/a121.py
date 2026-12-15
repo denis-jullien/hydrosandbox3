@@ -74,16 +74,20 @@ two conditions gives the line of the first only.
 
 Units of the amplitudes (`hull_strength`, `noise_floor`, `saturation_amplitude`,
 `A121Value.amplitude`): the peak of the sweep of calm water at normal incidence, with a cone that
-holds the glistening zone (about 1 for any ray count: 1.03 with 12 rays, 0.995 with 192; the
-weights of `Footprint`). The a212sim SNR is given against the same peak (flat water, 1 m,
-nadir).
+holds the glistening zone (about 1 from 12 rays: 1.03 with 12 rays, 0.995 with 192; the
+weights of `Footprint`; larger with fewer rays, see `Footprint`). The a212sim SNR is given
+against the same peak (flat water, 1 m, nadir).
 
 Not modelled (stated): the amplitude does not change with the range (no `1 / R` law), so the
 saturation and the noise floor do not depend on the height; the phases of the echoes (no speckle:
 the range noise stands for the per-frame scatter); the correlation of the noise over the points
 by the depth filter; the flags `delayed`, `calibration needed`, `recalibrated` of the firmware and
 the temperature; a joint angle of a `HeightRadar` on a joint (the part is read at zero joint
-angles).
+angles); the time of a failed fetch. The firmware bench (`doc/a121_stream.rst` lines 603 to 624
+of `fcs-radar-firmware-a121-ethernet`) records that a failed fetch blocks about 0.6 s (a failed
+recalibration) or 1.02 s (the measure wait runs out), and that a failing recovery attempt takes
+30 ms to 0.6 s. The model puts the failed frames on the frame clock and a failed attempt takes
+no time, so a short dropout can start a recovery that the firmware would never start.
 
 Each noise stream is a `NoiseSource(seed, ...)`: `name` (the range noise) and `name + ".sweep"`
 (the sweep noise). A sensor name cannot hold ".", so no other sensor has these streams.

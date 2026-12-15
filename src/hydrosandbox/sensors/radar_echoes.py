@@ -122,9 +122,10 @@ class Footprint:
     the squared amplitude law over the solid angle, on calm water at normal incidence, is
     `pi ECHO_MSS` to first order in `ECHO_MSS` (a212sim `physics.rst`, the glistening zone of
     angular radius `sqrt(mss / 2)` per axis). So the sum of `weight * amplitude^2` on calm water
-    at normal incidence is about 1 for any ray count, when the cone holds the glistening zone
-    (12 rays: 1.08, an amplitude of 1.04; 192 rays: 1.01). One ray, or a half angle of 0, has
-    the total weight 1.
+    at normal incidence is about 1 from 12 rays, when the cone holds the glistening zone
+    (12 rays: 1.08, an amplitude of 1.04; 192 rays: 1.01). With fewer rays the sum is larger
+    (6 rays: 1.34, an amplitude of 1.16; 2 rays: 5.25, an amplitude of 2.29; half angle
+    26.5 deg, 1 m). One ray, or a half angle of 0, has the total weight 1.
     """
 
     half_angle_deg: float

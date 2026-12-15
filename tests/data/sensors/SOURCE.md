@@ -78,10 +78,11 @@ The script that made it is in the task 8 report of the sensors build (not in the
 
 `a212sim_a121.json` holds numbers copied on 2026-12-15 from the radar repository
 `/home/denis/chGit/radar-workspace/fcs-radar-firmware`, branch `A212`, commit c4df049 (Wed Oct 21
-2026). The A121 reference of a212sim is the emulation of the firmware (`experiments/a121_firmware.py`:
-one channel, profile 3, HWAAS 40, one sweep per frame at 329 Hz) in the reference scenario of
-`doc/a212/simulation.rst` (head seas, Hs 0.6 m, Tp 4 s, mss 0.02, craft at 12 m/s, sensor 1.0 m
-above the mean water, +-10 cm heave, +-2 deg pitch, +-4 deg roll).
+2026). The A121 reference of a212sim is the emulation of the firmware
+(`experiments/a121_firmware.py`: one channel, profile 3, HWAAS 40, one sweep per frame at
+329 Hz) in the reference scenario of `doc/a212/simulation.rst` (head seas, Hs 0.6 m, Tp 4 s,
+mss 0.02, craft at 12 m/s, sensor 1.0 m above the mean water, +-10 cm heave, +-2 deg pitch,
++-4 deg roll).
 
 | Key | Value | Where | What |
 | --- | --- | --- | --- |
