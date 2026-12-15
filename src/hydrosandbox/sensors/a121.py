@@ -241,7 +241,7 @@ class A121Model:
     at the power-weighted range of the glistening zone, so the value has a bias of about
     `h * ECHO_MSS / 2` (10 mm at 1 m; sensors design 6.4 item 5, a212sim `physics.rst`). With
     the default of `Footprint` (12 rays) the bias at 1 m on calm water is 8.3 mm at a roll of
-    0 deg and 7.6 to 11.5 mm over a roll of 0 to 10 deg; with 192 rays (the converged value) it
+    0 deg and 7.7 to 11.5 mm over a roll of 0 to 10 deg; with 192 rays (the converged value) it
     is 9.6 mm, flat to 0.1 mm over the same roll (measured, `tests/sensors/test_a121.py`). The
     cost of an echo set goes up with the ray count (`echoes_of`). a212sim gives 7.6 mm
     (`clr_bias_m`) for its A121 emulation at 1 m: a stated comparison, not a target.

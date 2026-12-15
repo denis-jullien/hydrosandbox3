@@ -78,7 +78,8 @@ class Kind:
     name: str
     """The name that a test, a script or a node compares (for example `"wake_on_plane"`)."""
     fault: bool = False
-    """True: a line of this kind says that the step or the solve gave no valid result."""
+    """True: a line of this kind says that the step or the solve gave no valid result, or that
+    a value is known wrong (a truth check)."""
 
     def line(self, text: str, *, subject: tuple[str, ...] = (),
              number: float | None = None) -> HealthLine:

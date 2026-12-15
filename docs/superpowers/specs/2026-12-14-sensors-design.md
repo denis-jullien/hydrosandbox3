@@ -443,12 +443,19 @@ us per step, 1.9 frames per step; nested rows are in their callers too):
 | the rest of the frame (reasons, value, sample, queue) | 44 | 44 |
 | the rest of the step (`trajectory_of` 21, `step_end` 4, the kept trajectories, `sample_lines`, `replace` of `Outputs`) | 45 | 45 |
 
-On the 225 sea the sea calls are 58 % of the radar. About 30 us of each sea call is fixed
-(the checks of the public method, `caller_site`, the wave numbers made again; estimate from the
-one-wave time of `echoes_of` in task 8): about 230 us of the 598 us per step.
+On the 225 sea the sea calls are 58 % of the radar. The sea calls timed alone (measured,
+`gate/sea_calls.py`, 3000 calls, median of 7 rounds, 12 and 13 points, two runs agree to 3 us per
+step): `height_m` 47.3 us (12 points) and 49.8 us (13), `Sea._height` (no check) 42.2 and 44.1
+us, `height_and_slope` 89.2 us (12). With the call counts of the profile that is 444 us per step,
+not 598 us: the wrappers and the flight loop add the rest. The checks of `height_m` cost about
+5 us per call (30 us per step). The larger fixed part is work that a kept constant removes: the
+wave numbers and the `cos` and `sin` of the 225 directions in each call, and in
+`height_and_slope` also the 450 `sin(k_i d) / d` weights (a call of 1 point: `height_m` 19.8 us,
+`height_and_slope` 41.4 us; with kept constants 9.1 and 12.5 us).
 
 The cuts (one A121, added us per step; "measured": a setting that exists, run in the same
-case; "estimate": not built, not run):
+case; "measured alone": the sea calls of the cut timed alone (`gate/sea_calls.py`) times the call
+counts of the profile, the cut not built in the model; "estimate": not built, not run):
 
 | Cut | Calm | 225 sea | Accuracy cost |
 | --- | --- | --- | --- |
@@ -457,27 +464,37 @@ case; "estimate": not built, not run):
 | 24 rays, measured | 379 | 1415 | bias 9.3, 8.6, 9.0 mm (better) |
 | 3 iterations, measured | 361 | 947 | range error on the 225 sea against 12 iterations: max 0.026 mm, RMS 0.0025 mm (4 iterations: 0.0016 mm max); 2 iterations lose echoes in 277 of 400 frames |
 | 6 rays and 3 iterations, measured | 344 | 784 | the two above |
-| an unchecked internal sea path for the radar (constants kept per `Sea`), estimate | 0 | -200 | none (the same arithmetic) |
-| one sea call for all the frames of a step (rows with their own times), estimate | 0 | -120 | none |
+| an unchecked internal sea path for the radar (wave numbers, directions and slope weights kept per `Sea`; the same arithmetic), measured alone | 0 | -125 (checks 30, kept constants 95) | none (bit equal to the public calls) |
+| that path with the phase as one matrix product (`points @ (k cos chi, k sin chi)`, then `cos(psi) @ a`), measured alone | 0 | -203 | the ranges are not bit equal to `echoes_at_0eb4d58c.json` (height differs by up to 6e-17 m, the rounding) |
+| one sea call for all the frames of a step (rows with their own times), estimate from the call of 1 point | 0 | -90 (about -35 after the internal path) | none |
 | `at_point` of all the frames of a step in one call; arrays in place of `Echo` objects; a tracker on Python floats, estimate | -100 to -150 | -100 to -150 | none |
-| the radar reads a sea of its 150 largest components, estimate | 0 | -120 | height RMS error 8.6 mm, 25 % of the slope variance lost (computed on this sea) |
-| the radar reads 56 components, estimate | 0 | -270 | height RMS error 28 mm, 64 % of the slope variance lost |
+| the radar reads a sea of its 150 largest components, measured alone | 0 | -93 | height RMS error 8.6 mm, 25 % of the slope variance lost (computed on this sea) |
+| the radar reads 56 components, measured alone | 0 | -214 | height RMS error 28 mm, 64 % of the slope variance lost |
 | half the frame rate (190 Hz), estimate | -165 | -520 | not the firmware rate: the tracker constants are rescaled to 190 Hz and the latency doubles |
 | a compiled kernel for the echoes (about 10 800 cos and sin per frame), estimate | -60 | -700 | none |
 
 The VN-300 (207 us, about 100 us per sample): the review of task 5 estimates 60 to 100 us per
 step with the two samples of a step in one vector read and 3-vectors on Python floats, and half
-with `rate_hz` 200 (not the datasheet output rate). With all the cuts that change no value, one
-A121 and a VN-300 are still about 330 us calm and 700 us on the 225 sea (estimate): the 125 us
+with `rate_hz` 200 (not the datasheet output rate). With all the cuts that change no value (the
+internal sea path, one sea call per step, the `at_point` row, the VN-300 cut), one A121 and a
+VN-300 are still about 330 us calm and 870 us on the 225 sea (estimate; the "measured alone"
+rows can be larger in the flight, where the sea calls take 598 us and not 444 us): the 125 us
 target needs a compiled kernel or a cut that changes values.
 
-Tiers on the final tree: `pixi run test-all` 4280 passed, 1 skipped, 24 xfailed (the same skip
-and xfails as the health line: 4110, 1, 24), 0 failed, in 12 min 47 s. `pixi run lint` and
-`pixi run typecheck` found the copied firmware script `tests/data/sensors/a121_golden/
-gen_golden.py` (import order; the imports of a212sim cannot resolve here): both tools now leave
-out that byte copy (`pyproject.toml`); then lint and typecheck pass with no finding. The mark
-`radar_c` (14 tests) is not in `test-all`. `test-reference` was not run (the engines do not
-change).
+Tiers. `pixi run test-all` ran one time, on eb8a3cf1 with the edits of `GLOSSARY.md`,
+`README.md` and this design that were not yet committed (later 575369b6 and afbd2cad): 4280
+passed, 1 skipped, 24 xfailed (the same skip and xfails as the health line: 4110, 1, 24), 0
+failed, in 12 min 47 s. `pixi run lint` and `pixi run typecheck` then found the copied firmware
+script `tests/data/sensors/a121_golden/gen_golden.py` (import order; the imports of a212sim
+cannot resolve here): both tools now leave out that byte copy (550a720f, `pyproject.toml`). The
+fixes of the final review (the studio and the report script read a `Vn300`, the suite refuses a
+negative seed, text) came after it. `test-all` was not run again on them. On the final tree:
+`pixi run lint`, `pixi run typecheck` and `pixi run typecheck-studio` pass with no finding;
+`pixi run test-studio` 254 passed; `tests/sensors`, `tests/test_report_stage3.py` and the guard
+set (`tests/test_import_boundary.py`, `tests/test_readme.py`,
+`tests/definition/test_station_rule.py`, `tests/baseline`, not `reference_slow`, not `tables`)
+316 passed, 14 skipped (the `radar_c` tests: no `HS_RADAR_C_SRC`). The mark `radar_c` (14
+tests) is not in `test-all`. `test-reference` was not run (the engines do not change).
 ### 10.3 Calls of the builders
 
 Each call: what was chosen, its origin, and what it costs if it is wrong. "Ruling" means that
@@ -552,7 +569,7 @@ A121 echoes and sweep
 
 19. Rays: ray 0 on the boresight, equal steps of `cos` of the angle, the golden angle in
     azimuth; 12 rays and 4 iterations (the plan). Cost: see 10.2 (the bias moves with the ray
-    count; 12 rays: 7.6 to 11.5 mm over a roll of 0 to 10 deg, converged 9.6 mm).
+    count; 12 rays: 7.7 to 11.5 mm over a roll of 0 to 10 deg, converged 9.6 mm).
 20. Rays more than 50 deg from the vertical give no echo (ruling; a212sim `max_incidence_deg`).
     Cost: a setting.
 21. The amplitude law `sec(th)^2 exp(-tan(th)^2 / (2 mss))` with the angle to the local tilted
@@ -631,6 +648,9 @@ A121 tracker, values and faults
 - The A212 (the seam is open: the value of a sample can be a record with more fields).
 - The joint angles of a sensor part on a joint (read at zero joint angles).
 - Sensors inside a hydraulic block (section 6.6: the element is ready, the block is not).
+- A mark of a `Vn300` in the view: the studio lists it in CRAFT, group Sensors, kind `imu`,
+  with its place and axes, but the scene (`export/scene.py`) draws only the `HeightRadar`
+  parts, and the page has no `imu` drawing (it shows its plain dot for a name it does not know).
 
 ### 10.5 Open points for Denis
 
@@ -642,7 +662,7 @@ A121 tracker, values and faults
    that change no value, a compiled kernel for the echoes, fewer rays, 3 iterations, fewer sea
    components or frames for the radar, or a higher target) is yours.
 2. The bias. The converged model (192 rays) gives 9.6 mm at 1 m (`h mss / 2` = 10 mm), 2 mm
-   above the a212sim A121 bias of 7.6 mm. The default of 12 rays gives 7.6 to 11.5 mm over a roll
+   above the a212sim A121 bias of 7.6 mm. The default of 12 rays gives 7.7 to 11.5 mm over a roll
    of 0 to 10 deg, so the height reads change with the roll by about 4 mm (24 rays: 8.6 to 9.3
    mm). Two questions: keep 12 rays as the default; and add the antenna pattern and `1 / R^2` of
    a212sim (they lower the weight of the off-axis rays and may close the 2 mm), or accept the
