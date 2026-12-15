@@ -1,7 +1,10 @@
 # The gates of the ROS plant node (stage 7)
 
 Design: `docs/superpowers/specs/2026-12-15-ros-node-design.md`, section 11 ("Built"). Branch
-`ros-node`, base `main` 7c3f5e9b. The scripts are `scripts/plant_gate.py` (the core with no ROS)
+`ros-node`, base `main` 7c3f5e9b. The measured commits: the gates of task 10 ran on 7420b547
+(the digest again on 05c88dff, a change of the gate script only); the fix wave after the final
+review measured on 434ccc01 (before its changes) and on 28c42ab2 (after; the results are in
+`~/claude-scratch/2026-12-15/ros-node/gate/fix/`). Each section names its commit. The scripts are `scripts/plant_gate.py` (the core with no ROS)
 and `ros/scripts/loop_gate.py` (the three processes of `loop.launch.py`). This page is written by
 hand from their JSON results in `~/claude-scratch/2026-12-15/ros-node/gate/` (not in the
 repository). Each number is measured on one machine, unless the text says otherwise.
@@ -37,18 +40,23 @@ systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
 
 | Gate | Verdict |
 | --- | --- |
-| Digest (section 1) | pass: 0 of 480 differ in each sea |
+| Digest (section 1) | pass: 0 of 480 differ in each sea (7420b547, 05c88dff and 28c42ab2) |
 | Lockstep, gate c (section 5) | pass: truth and samples bit equal in 2 gate runs |
 | Real time in calm water, gate a (section 4) | no pass rule; the craft is in flight only for the first 7.1 s of the 60 s |
-| Real time in the gate sea and during a fade, gate b (section 4) | FAILED: 1065 to 1171 late steps in 60 s; 725 to 745 of about 990 steps late in the fade window |
+| Real time in the gate sea and during a fade, gate b (section 4) | FAILED: real time is not kept during a fade (725 to 745 of about 990 steps late in the fade window, 234 to 251 of about 1000 in the 5 s after it); the steady gate sea in flight was not measured (outside the two windows 85 to 204 of about 10,190 late, of a craft under water: lower bounds) |
+| The slow first step of the node (section 4) | cause found: the first step of the plant process (about 160 ms), not of a reset; no slow step in 3 runs of the corrected gate |
 | The two environments, gate d (section 6) | no pass rule; not bit equal (3.1e-7 m in 2 s) |
 | The start, gate e (section 7) | no pass rule; part of the cause found |
-| The core time and the fade cost (sections 2, 3) | no target; the free step during a fade is above 5 ms |
+| The core time and the fade cost (sections 2, 3) | no target; the core cost +231 to +254 us per step on 7420b547, +1 to +44 us on 28c42ab2; the free step during a fade is above 5 ms |
 
 ## 1. The digest: the core changes no bit (brief step 1, design 7)
 
+Commit 7420b547 (again on 05c88dff; the fix wave on 28c42ab2, below).
+
 480 steps through `Plant` (realtime, the command of the trim) against 480 calls of `sim.advance`
-with the command of the trim, from the same trim. The digest of a step: the position, the
+with the command of the trim, from the same trim. The plant gets one command, stamped 0.0, so
+from step 41 (0.2 s, `command_timeout_s`) its steps are in the "command stale" path: the step
+still uses the held command, so the digest compares the same command. The digest of a step: the position, the
 attitude, the six body velocities, the angle of each joint and flap and the speed of each
 propeller, and each sample with its times, value, status and reason (all floats as hex).
 
@@ -59,11 +67,24 @@ propeller, and each sample with its times, value, status and reason (all floats 
 | `gate450` | 480 | 0 | 0 |
 | control: calm, `sim.advance` with the first control of the command + 1e-12 | 480 | 480 | 0 |
 
+The control gives no sample on either side (`()`), so it proves that the truth half of the digest
+sees a change of 1e-12; it does not prove the sample half.
+
+The fix wave (28c42ab2, after the direct read of `State.__getitem__`, section 2): the digest gate
+again gives 0 of 480 in each sea and 480 of 480 for the control. Both sides of the digest read
+the state through `state[...]`, so a wrong read could give 0 of 480 too; two more checks cover
+it: the test `test_each_read_of_a_state_gives_the_value_of_its_whole_table`
+(`tests/sim/test_state.py`: each handle gives the same float as the whole table, after 5 steps)
+and the flight of gate d (section 6) in each environment, bit equal before (task 10) and after
+(truth and samples; `gate/fix/flight_compare_*_before_after.json`).
+
 The closed loop through the three nodes equals the core alone bit for bit (1 s, lockstep;
 `ros/tests/test_loop.py`, `test_a_flight_through_the_three_nodes_equals_the_core_alone`, in
 `test-ros`).
 
 ## 2. The time of the core (brief step 2)
+
+Commit 7420b547 (the fix wave: 434ccc01 and 28c42ab2, at the end of this section).
 
 Environment: the table below is the default environment (Warp 1.19.0). The same gate in the
 environment `ros` (Warp 1.20.1, the environment of the nodes): `Plant.step` 3495.4 against
@@ -81,13 +102,37 @@ craft is near its trim in these 2.65 s (calm: the height moves by less than 1 mm
 | `jonswap225` | 3845.6 (3841.7 to 3873.8) | 3614.2 (3603.0 to 3617.5) | +231 us | 4.6 % |
 | `gate450` | 4284.4 (4276.0 to 4286.2) | 4050.0 (4046.4 to 4055.2) | +234 us | 4.7 % |
 
+These timed steps come after 50 warm steps, so they are in the "command stale" path (section 1);
+the node in flight gets a fresh command at each step. The comparison "node against core" of
+section 4 mixes the two paths (the path changes no physics; the cost of the status check is the
+same).
+
 There is no target in the design for this number. Cause, from one profile (cProfile, 300 calm
 steps): `Plant._made` reads 14 values of the state through `State.__getitem__` (6 velocities and
-8 joint, flap and propeller values), and each read builds the whole value table of the state
-again (`State._values`: roll and pitch from the quaternion, the speed, the signals). A fix that
-reads the table one time per record is small; not made (a measured task).
+8 joint, flap and propeller values), and each read built the whole value table of the state
+again (`State._values`: roll and pitch from the quaternion, the speed, the signals).
+
+The fix wave: `State.__getitem__` reads a signal or a body velocity at once, with no table (the
+same floats; any other handle goes through the table as before). The same gate, the same day,
+before (434ccc01) and after (28c42ab2), in each environment (`gate/fix/time*_before.json`,
+`time*_after.json`):
+
+| Environment, case | Before: `Plant.step` / `sim.advance`, us | Added | After: `Plant.step` / `sim.advance`, us | Added |
+| --- | --- | --- | --- | --- |
+| default, calm | 3484.9 / 3244.3 | +241 | 3269.9 / 3244.7 | +25 |
+| default, `jonswap225` | 3934.7 / 3664.7 | +270 | 3671.0 / 3627.3 | +44 |
+| default, `gate450` | 4318.4 / 4076.9 | +241 | 4102.7 / 4066.0 | +37 |
+| `ros`, calm | 3503.1 / 3260.5 | +243 | 3294.2 / 3266.4 | +28 |
+| `ros`, `jonswap225` | 3939.5 / 3691.6 | +248 | 3681.9 / 3681.2 | +1 |
+| `ros`, `gate450` | 4340.1 / 4104.2 | +236 | 4149.4 / 4128.7 | +21 |
+
+Medians of 3 rounds. The +1 us of `ros` `jonswap225` has one slow round of `sim.advance`
+(3799 us; the other two 3648 and 3681 us). So the core now adds 0.0 to 0.9 % of the 5 ms period.
 
 ## 3. The cost of a step during a sea fade (design 5.1)
+
+Commit 7420b547, before the read fix of section 2 (the free `Plant.step` numbers hold the old
+core cost of about 0.24 ms; the held numbers do not use `Plant`).
 
 Environment: the table below is the default environment. In `ros`: held `gate450` 4088.1 us, one
 joined table 4724.6 (+636), the fade 4948.9 (+861), `Fade.at` 104.3; free `Plant.step` 4331.5
@@ -115,16 +160,20 @@ fade (section 4 gives the late steps).
 
 ## 4. Real time: three processes (gates a and b)
 
-`ros2 launch hs_plant loop.launch.py mode:=realtime realtime_factor:=1.0` with a run file of the
-gate folder that loads `vessels/minipoc/plant.py` and changes only the controller period or the
-sea. When the three nodes are up the gate calls `/fcs/plant/reset`, then measures 60 s of sim time
-of that epoch (else the start race: the plant steps on the fallback before the controller is up).
+The runs of task 10 (7420b547, before the read fix of section 2). `ros2 launch hs_plant
+loop.launch.py mode:=realtime realtime_factor:=1.0` with a run file of the gate folder that loads
+`vessels/minipoc/plant.py` and changes only the controller period or the sea. When the three
+nodes are up the gate calls `/fcs/plant/reset`, then measures 60 s of sim time of that epoch
+(else the start race: the plant steps on the fallback before the controller is up). (The fix
+wave changed the gate: it waits for a step of the plant before the reset; see "The slow first
+step" below.)
 The numbers come from the status "timing" of the plant on `/diagnostics`: the step is the wall
 time of `Plant.step` in the node, the publication that of all the messages of the step; "late" is
 a step that ends after the end of its timer period. The stand-in modes come from its status
 "mode". The height comes from `/fcs/mpc/state` (`x[2]`); "in flight" is the time before the down
-position leaves the trim value by more than 0.05 m (no source: a gate setting). The gate
-subscribes to no topic of the plant. 3 runs of each case, one at a time.
+position leaves the trim value by more than 0.05 m (no source: a gate setting). In these runs the
+gate subscribed to no topic of the plant other than `/diagnostics`. 3 runs of each case, one at a
+time.
 
 Each run (the steps of the epoch, about 12,100):
 
@@ -132,7 +181,7 @@ Each run (the steps of the epoch, about 12,100):
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | calm, period 50 ms | 1 | 21 | 3.307 | 0.190 | 163.3 / 5.58 | 0.531 | 60.68 / 60.52 | 7.1 | out of fallback at step 40; fallback again at step 8791 (44.0 s), out at step 8830 |
 | calm, period 50 ms | 2 | 2 | 3.319 | 0.191 | 160.9 / 4.38 | 0.721 | 60.67 / 60.51 | 7.1 | out at step 40, no fallback again |
-| calm, period 50 ms | 3 | 8 | 3.311 | 0.192 | 4.86 (no slow first step) | 0.479 | 60.52 / 60.52 | 7.1 | out at step 40, no fallback again |
+| calm, period 50 ms | 3 | 8 | 3.311 | 0.192 | 4.955 (no slow first step) | 0.479 | 60.52 / 60.52 | 7.1 | out at step 40, no fallback again |
 | calm, period 20 ms | 1 | 12 | 3.312 | 0.198 | 164.1 / 4.62 | 0.515 | 60.66 / 60.51 | 7.08 | out at step 16, no fallback again |
 | calm, period 20 ms | 2 | 6 | 3.316 | 0.198 | 162.2 / 4.53 | 0.540 | 60.67 / 60.51 | 7.08 | out at step 16, no fallback again |
 | calm, period 20 ms | 3 | 13 | 3.303 | 0.189 | 4.9 (no slow first step) | 0.463 | 60.52 / 60.52 | 7.08 | out at step 16, no fallback again |
@@ -147,7 +196,8 @@ In flight and after (calm; the mean step of the steps before and after the heigh
 | calm, 50 ms | 1, 2, 3 | 1400, 5 / 2 / 1, 3.647 / 3.660 / 3.552 | 10,704, 16 / 0 / 7, 3.263 / 3.275 / 3.279 |
 | calm, 20 ms | 1, 2, 3 | 1400, 7 / 4 / 0, 3.666 / 3.650 / 3.540 | 10,701, 5 / 2 / 13, 3.266 / 3.272 / 3.272 |
 
-(The in-flight means of runs 1 and 2 hold the slow first step: 160 ms / 1400 = 0.11 ms.)
+(The in-flight means of runs 1 and 2 hold the slow first step: 160 ms / 1400 = 0.11 ms. The clean
+in-flight values are those of run 3: 3.54 to 3.55 ms.)
 
 The sea change (the windows of 5 s of sim time before, during and after the fade from `gate450`
 to `other450`; the craft is under water by then):
@@ -168,12 +218,11 @@ What the tables say:
   node (the commands, two per step) is not in these numbers.
 - Calm water, real time: 2 to 21 late steps of about 12,100 at 50 ms, 6 to 13 at 20 ms. The sim
   time falls behind the wall time by 0 to 0.16 s in 60 s.
-- The first step after the reset took 161 to 170 ms in 7 of the 9 runs (runs 1 and 2 of the calm
-  cases, the three runs of the sea case). It was not seen in run 3 of the two calm cases; there
-  the wall time is equal to the sim time (60.52 s), which agrees with a fast first step. In the
-  core alone (`plant_gate.py reset`, 5 resets) the first step after a reset is 3.7 to 4.4 ms and
-  `Plant.reset` itself 77 to 79 ms, in the default environment and in `ros` alike. So it comes
-  from the node or the loop, not from the environment; the cause was not found.
+- The slow first step of the measured epoch: 161 to 170 ms in 7 of the 9 runs (runs 1 and 2 of
+  the calm cases, the three runs of the sea case); not seen in run 3 of the two calm cases (there
+  the wall time is equal to the sim time, 60.52 s). It is the first step of the plant PROCESS,
+  not a cost of the reset (the final review of the branch, I1; the record of task 10 said "the
+  cause was not found" and put it on the reset). See "The slow first step" below.
 - The stand-in at the period 50 ms (equal to the stale limit, the warning of design 9.4): it left
   the fallback at step 40 (the 5th setpoint) in each run, and in 1 of the 3 calm runs it went to
   the fallback again (at 43.96 s; out again 39 steps later, after 5 fresh setpoints). At 20 ms it
@@ -181,19 +230,61 @@ What the tables say:
 - The open loop: with the command of the trim and no feedback the craft leaves its trim height
   after 7.1 s in calm water (in each run) and dives; in the gate sea the height leaves the band at
   once (0.3 s: the waves move the craft by more than 0.05 m). After that the step is of a craft
-  under water: 3.27 ms against 3.55 to 3.65 ms in flight.
-- The gate sea: 1065 to 1171 late steps of about 12,180 in 60 s; the sim time falls behind by
-  0.25 to 0.35 s. During the fade window the step is 4.37 to 4.39 ms against 3.89 to 3.90 ms
-  before (+0.48 to +0.50 ms), and 725 to 745 of about 990 steps are late: the step, the
-  publication and the callbacks of the node do not fit in 5 ms. Real time is not kept during a
-  fade between two seas of 450 components. The windows are approximate: the gate sees the sim
-  time through the 1 Hz `/diagnostics`, so the fade starts between 20 s and about 21 s. The
-  "during" window can hold up to 1 s with no fade (its mean is a lower bound), and the "after"
-  window up to 1 s of the fade (that agrees with its 234 to 251 late steps). The answer for design
-  5.1 is the core number of section 3 (+0.82 ms, +0.83 ms in `ros`); here the craft is under
-  water.
+  under water: 3.27 ms against 3.54 to 3.55 ms in flight (run 3; the means of runs 1 and 2,
+  3.65 to 3.67 ms, hold the slow first step).
+- The gate sea (gate b). One run holds the steady gate sea and the fade; the brief asked for
+  the two cases apart (design 11.4, call 18). The whole run has 1065, 1078, 1171 late steps of
+  about 12,180 (the sim time falls behind by 0.25 to 0.35 s). Most of them are in two windows:
+  the fade window (20 to 25 s) has 745, 725, 733 of 994, 986, 991, and the window after it (25 to
+  30 s) 235, 251, 234 of about 1000: 980, 976, 967 in about 10 s. Outside these two windows only
+  85, 102, 204 of 10,187, 10,189, 10,188 steps are late, and before the fade (15 to 20 s) 0, 6, 2
+  of 1004.
+- During the fade window the step is 4.37 to 4.39 ms against 3.89 to 3.90 ms before (+0.48 to
+  +0.50 ms): the step, the publication and the callbacks of the node do not fit in 5 ms. Real
+  time is not kept during a fade between two seas of 450 components. The windows are
+  approximate: the gate sees the sim time through the 1 Hz `/diagnostics`, so the fade starts
+  between 20 s and about 21 s, and the "during" window can hold up to 1 s with no fade (its mean
+  is a lower bound). The "after" window can hold at most about 1 s of the fade (about 200
+  steps), so its 234 to 251 late steps are not all of the fade; its step is 4.00 to 4.02 ms
+  against 3.89 to 3.90 ms before the fade. That cause was not measured.
+- The craft of gate b is under water. It leaves the band at 0.3 s; the core flight with the same
+  sea and command and no ROS (`gate/probe_flight.log`) is +0.3 m at 3 s, +50 m at 10 s, +73 m
+  at 15 s and +76 m at 20 s. Under water a step costs less than in flight (calm: 3.27 ms against
+  3.54 to 3.55 ms), and the node step with the steady sea (3.89 ms) is below the core step near
+  the surface (4.33 ms in `ros`, section 2). So all counts of gate b are lower bounds, and no
+  realtime number exists for a craft in flight in the gate sea. The answer for design 5.1 is the
+  core number of section 3 (+0.82 ms, +0.83 ms in `ros`).
+
+### The slow first step (fix wave)
+
+The cause, measured in the core alone with no ROS (`gate/fix/first_step.py`, the script of the
+final review; `gate/fix/first_step_before.log`, on 434ccc01): the first `Plant.step` of a new
+process takes 156.2 ms (default environment) and 163.4 ms (`ros`), then 3.9, 3.6, 3.5 ms;
+`Plant.reset` takes 78.1 and 79.9 ms, and the first step after it 3.9 and 4.0 ms. The gate called
+`/fcs/plant/reset` as soon as the three node names existed and the controller subscribed; a node
+name exists before the `load_run` of that node ends, so in 7 runs the plant had made no step
+before the reset, and the first step of the process was in the measured epoch. (In
+`plant_gate.py reset` each reset comes after 50 warm steps, so that gate could not see it.)
+
+The fix wave changed the gate: it subscribes to `/fcs/plant/truth` until a `PlantTruth` with
+`step > 0` arrives, deletes that subscription, then calls the reset. 3 runs of 20 s, calm, period
+50 ms, on 28c42ab2 (after the read fix; the store had no kept trim of this code at run 1, so its
+start took 39.8 s):
+
+| Run | Late steps of the epoch | Mean step + publication, ms | Largest step, ms | In flight (to 7.1 s): late of steps, mean step ms | Wall s for the sim s |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 5 of 4065 | 3.278 + 0.195 | 4.958 | 0 of 1400, 3.337 | 20.33 / 20.32 |
+| 2 | 6 of 4065 | 3.267 + 0.194 | 4.866 | 0 of 1400, 3.333 | 20.32 / 20.32 |
+| 3 | 2 of 4065 | 3.272 + 0.191 | 5.014 | 0 of 1400, 3.339 | 20.32 / 20.32 |
+
+No slow first step in any of the 3 runs: the inference of the final review holds. Each plant
+process is late by about 160 ms one time, at its first step; a reset costs about 78 ms and a
+normal step. In flight the node step is now 3.33 to 3.34 ms against 3.54 to 3.55 ms in the runs
+of task 10 (the read fix of section 2).
 
 ## 5. Lockstep: two runs are bit equal (gate c, design 7)
+
+Commit 7420b547.
 
 `ros2 launch hs_plant loop.launch.py mode:=lockstep` with `vessels/minipoc/plant.py`: 10 s of sim
 time (2000 steps) in epoch 0, `/fcs/plant/reset`, 10 s in epoch 1. The gate keeps `/fcs/plant/truth`
@@ -211,6 +302,9 @@ time is from the arrival at the gate of step 1 to that of step 2000.
 
 ## 6. The two environments (gate d, ruling P10)
 
+Commit 7420b547. The fix wave flew it again on 28c42ab2 in each environment: bit equal to the
+flight of 7420b547 of the same environment (truth and samples).
+
 The closed loop of the core with no ROS (`Plant` in lockstep, `StandIn`, the answer of the trim
 controller in float32), 400 steps (2 s), in the default environment and in the environment `ros`.
 No pass rule: a number for Denis.
@@ -226,6 +320,8 @@ No pass rule: a number for Denis.
   in both. Which difference moves the bits was not measured.
 
 ## 7. The start of the three processes (gate e)
+
+Commit 7420b547.
 
 From `ros2 launch` (lockstep) to the first step of the plant; and one `load_run` alone in one
 process (environment `ros`).

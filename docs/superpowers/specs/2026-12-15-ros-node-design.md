@@ -148,7 +148,8 @@ logic that does not depend on the transport:
 - **Reset**: back to the trim, epoch + 1, the sea kept, wait for a command.
 - **Pause, step**: stop the pacing; advance N steps.
 - **Health**: the health lines of each step, the stale command, and "late" when a step takes
-  longer than its period.
+  longer than its period. (Built: the core gives the health lines and the note "command stale";
+  the plant node counts the late steps, because only the node has a clock.)
 
 The core has no clock of its own: the caller asks it to step. So the same core serves real
 time, lockstep and tests.
@@ -251,7 +252,10 @@ the trim controls. The contract a real controller must keep: subscribe `MpcState
 ## 7. Tests
 
 - The core without ROS: gate (each refusal), stale command, start wait, reset and epoch, sea
-  fade, pause and step, release of samples at `t_available_s`.
+  fade, pause and step, release of samples at `t_available_s`. (Built: pause and step is a test
+  of the node, `ros/tests/test_plant_node.py`, because the core has no pause; the release of
+  samples at `t_available_s` is a rule of the sensors layer, `Outputs.samples`, and has no test
+  in `tests/plant`.)
 - Lockstep with the trivial controller: two runs give the same samples and states, bit for bit.
 - Real time: a run of 60 s reports its late steps and the overhead of the node per step.
 - A flight digest with the node equals the digest of the same commands with no node.
@@ -300,11 +304,14 @@ The run file (5.1); the age check of a command (5.1); the fade as one joined tab
 ## 11. Built (2026-12-15)
 
 The build of the plan `docs/superpowers/plans/2026-12-15-ros-node.md` (10 tasks) on the branch
-`ros-node`, from `main` 7c3f5e9b. The task reports, the reviews and the ledger
-(`progress.md`, rulings P1 to P14) are in `~/claude-scratch/2026-12-15/ros-node/sdd-records/`
+`ros-node`, from `main` 7c3f5e9b, then one fix wave after the final review of the branch (the
+review findings I1 and I3 to I5, its list "fix before the merge", the Important finding and the
+Minors of the task 10 review; rulings P15 to P17). The task reports, the reviews and the ledger
+(`progress.md`, rulings P1 to P17) are in `~/claude-scratch/2026-12-15/ros-node/sdd-records/`
 (not in the repository). The gate results (JSON and logs) are in
-`~/claude-scratch/2026-12-15/ros-node/gate/`. The record of the gates is
-`docs/validation/plant_node.md`.
+`~/claude-scratch/2026-12-15/ros-node/gate/` (the fix wave: its folder `fix/`). The record of
+the gates is `docs/validation/plant_node.md`. The gates of task 10 ran on 7420b547 (the digest
+again on 05c88dff); the gates of the fix wave on 434ccc01 (before) and 28c42ab2 (after).
 
 ### 11.1 What is built
 
@@ -312,8 +319,15 @@ The build of the plan `docs/superpowers/plans/2026-12-15-ros-node.md` (10 tasks)
   `StateEntry`, `ControlEntry`, `load_run`, `TRUTH_NAMES`), `gate.py` (`CommandMessage`,
   `checked`, `Refusal`), `fade.py` (`joined`, `Fade`), `core.py` (`Plant`, `StepRecord`,
   `Truth`), `standin.py` (`StandIn`, `StateOut`, `STALE_S`, `RECOVER_COUNT`). Also
-  `Craft.with_parts` (`definition/craft.py`) and the layer-0 module `hydrosandbox._python_file`
-  (the loader of a Python file, shared by `project/load.py` and `load_run`).
+  `Craft.with_parts` and the public function `rebound_actuators(craft, parts)` that it shares
+  with a test helper (`definition/craft.py`; `with_parts` keeps the record of the given axes of
+  the source craft, so `hs.load` still refuses a craft with the default axes, ruling W9), and
+  the layer-0 module `hydrosandbox._python_file` (the loader of a Python file, shared by
+  `project/load.py` and `load_run`).
+- The fix wave: `State.__getitem__` (`sim/advance.py`) reads a signal or a body velocity with no
+  table (the same floats; 11.2); `Run` refuses a `scale` that is not a finite real number or is
+  0; `Plant` refuses a `sea_fade_s` that is not finite or is below 0 with the name of the
+  parameter.
 - `vessels/minipoc/plant.py`: the run file of the MiniPOC (the test craft; it needs
   `HS_STORE`). It uses the two radars of the craft file and adds a VN-300 part.
 - `ros/`: the pixi environment `ros` (ROS 2 Lyrical from robostack, `rmw_zenoh_cpp`); the
@@ -328,9 +342,18 @@ The build of the plan `docs/superpowers/plans/2026-12-15-ros-node.md` (10 tasks)
   type check of the default environment has no `rclpy`.
 - The status "timing" of the plant on `/diagnostics` has also the sums of the wall times (9
   decimals) and the largest step and publication since the message before (task 10: the gates
-  need the worst step, and the mean of an interval).
-- Tests: 62 test functions in `tests/plant` (the mark `plant_run` for the run file of the
-  MiniPOC; it skips with no `HS_STORE`), 34 in `ros/tests` (only `pixi run -e ros test-ros` runs
+  need the worst step, and the mean of an interval). Its WARN text is "a step was late since
+  the last report" (fix wave).
+- The fix wave in the nodes: the stand-in node starts again for a new plant process (ruling
+  P15) and writes a warning for a dropped truth; `/fcs/plant/step` refuses a count above
+  `MAX_STEPS_PER_CALL` (2000; ruling P16); `ros/README.md` states the restart rules and the QoS
+  of each topic.
+- The wire: an empty `float64[<=3]` is "no value" for the two raw IMU vectors of
+  `Vn300Sample`, and NaN for `RadarSample.temperature_c` and for the distance and the amplitude
+  of an INVALID radar sample (task 7). A command stamp that is not finite counts as `TOO_OLD`
+  (task 3).
+- Tests: 63 test functions in `tests/plant` (the mark `plant_run` for the run file of the
+  MiniPOC; it skips with no `HS_STORE`), 36 in `ros/tests` (only `pixi run -e ros test-ros` runs
   them).
 
 ### 11.2 The gates
@@ -344,13 +367,13 @@ the realtime gate uses `gate450`, the core gates report both.
 
 | Gate | Result | Verdict |
 | --- | --- | --- |
-| Digest (design 7, brief step 1): 480 steps of `Plant` against `sim.advance`, calm, `jonswap225`, `gate450` | 0 of 480 differ in each; control (command + 1e-12): 480 of 480 differ | pass |
-| The core (brief step 2): `Plant.step` minus `sim.advance`, medians of 3 rounds of 480 steps | default environment: +235 us calm (3467 against 3232 us), +231 us `jonswap225`, +234 us `gate450`; `ros`: +232, +254, +239 us; 4.7 to 5.1 % of the 5 ms period; cause: 14 reads through `State.__getitem__` per record | no target |
+| Digest (design 7, brief step 1): 480 steps of `Plant` against `sim.advance`, calm, `jonswap225`, `gate450` | 0 of 480 differ in each; control (command + 1e-12): 480 of 480 differ; again after the read fix of the fix wave (28c42ab2): 0 of 480, control 480. The plant gets one command at time 0, so from step 41 the steps are in the "command stale" path (the same command is used). The control changes the truth half of the digest only (no sample on either side) | pass |
+| The core (brief step 2): `Plant.step` minus `sim.advance`, medians of 3 rounds of 480 steps (in the "command stale" path, as the digest) | task 10 (7420b547), default environment: +235 us calm (3467 against 3232 us), +231 us `jonswap225`, +234 us `gate450`; `ros`: +232, +254, +239 us; 4.6 to 5.1 % of the 5 ms period; cause: 14 reads through `State.__getitem__` per record, each of which built the whole value table. Fix wave, the same day, before (434ccc01) and after (28c42ab2) the direct read: default +241, +270, +241 us before, +25, +44, +37 us after; `ros` +243, +248, +236 us before, +28, +1, +21 us after (0.0 to 0.9 % of the period). The flights of gate d are bit equal before and after in each environment | no target |
 | A step during a sea fade (5.1) | free `Plant.step` 5120 us against 4301 us with `gate450` alone (+819 us, +19 %; `ros` +835 us), above the 5 ms period; held: +632 us for the 450 more components, +222 us for a new table at each step (103 us of it to make the table) | no target; above the period |
-| a. Real time, calm, 3 x 60 s, period 50 ms | 2, 8, 21 late steps of about 12,100; step 3.31 ms + publication 0.19 ms; in flight `Plant.step` 3.55 ms against 3.50 ms in the core (`ros`), so the node adds about 0.48 ms per step to `sim.advance`; the stand-in left the fallback at step 40 in each run and went back to it 1 time in 1 run (44.0 s, out again after 0.195 s). The craft was in flight only for the first 7.1 s of the 60 s | no pass rule |
+| a. Real time, calm, 3 x 60 s, period 50 ms (task 10, 7420b547, before the read fix) | 2, 8, 21 late steps of about 12,100; step 3.31 ms + publication 0.19 ms; in flight `Plant.step` 3.55 ms against 3.50 ms in the core (`ros`), so the node adds about 0.48 ms per step to `sim.advance`; the stand-in left the fallback at step 40 in each run and went back to it 1 time in 1 run (44.0 s, out again after 0.195 s). The craft was in flight only for the first 7.1 s of the 60 s. Fix wave, 3 x 20 s (28c42ab2): 2, 5, 6 late of 4065, 0 of 1400 in flight; step 3.27 to 3.28 ms + publication 0.19 ms, in flight 3.33 to 3.34 ms | no pass rule |
 | a. Same at the MPC period of the firmware, 20 ms | 6, 12, 13 late steps; left the fallback at step 16, never went back | no pass rule |
-| a. The first step after the reset in the node | 161 to 170 ms in 7 of 9 runs, not seen in 2; in the core 3.7 to 4.4 ms in both environments (the reset itself 78 ms): the cause in the node was not found | no pass rule |
-| b. Real time, `gate450`, fade at about 20 s, 3 x 60 s | 1065 to 1171 late steps of about 12,180; in the fade window the step is 4.37 to 4.39 ms against 3.89 ms before, and 725 to 745 of about 990 steps are late | FAILED: real time (goal 4) is not kept in the gate sea, and not during a fade |
+| a. The slow first step in the node | 161 to 170 ms in 7 of 9 runs of task 10. It is the first step of the plant process, not of the reset (final review I1): in the core alone the first `Plant.step` of a new process is 156 ms (default) and 163 ms (`ros`), and after `Plant.reset` (78 to 80 ms) the first step is 3.9 to 4.0 ms. The gate called the reset as soon as the node names existed, before the plant had made a step, so the first step of the process fell in the measured epoch. Fix wave: the gate waits for a `PlantTruth` with `step > 0` before the reset; 3 runs of 20 s (calm, 50 ms, 28c42ab2): the largest step 4.87 to 5.01 ms, no slow step | no pass rule; cause found |
+| b. Real time, `gate450`, fade at about 20 s, 3 x 60 s (one run with the steady sea and the fade; the brief asked for two cases, 11.4 call 18) | 1065, 1078, 1171 late steps of about 12,180. Of these, the fade window (20 to 25 s) has 745, 725, 733 of about 990 (step 4.37 to 4.39 ms against 3.89 ms before) and the window after it (25 to 30 s) 235, 251, 234 of about 1000. Outside these two windows: 85, 102, 204 of about 10,190; before the fade (15 to 20 s): 0, 6, 2 of 1004. The craft leaves the band at 0.3 s and is about 70 m under water from about 12 s (open loop; the core flight with no ROS: +0.3 m at 3 s, +50 m at 10 s, +73 m at 15 s), where a step costs less than in flight (calm: 3.27 against 3.55 ms). So the counts are lower bounds, and no realtime number exists for a craft in flight in the gate sea | FAILED: real time (goal 4) is not kept during a fade; the steady gate sea in flight was not measured |
 | c. Lockstep, three processes, 2 x (10 s, reset, 10 s) | truth (2000 steps) and samples (3798, 3798, 3999 per run) bit equal; 1.30 to 1.31 sim s per wall s | pass |
 | d. The two environments (P10), the core loop with no ROS, 2 s | not bit equal from step 1: position 3.1e-7 m, velocity 2.2e-7 m/s, rate 2.1e-7 rad/s; sample counts, statuses and times equal; radar distance 1.3e-6 m | no pass rule |
 | e. Start of the three processes | warm 5.4 and 6.2 s; no kept trim 38.3 s; no Warp kernel 11.2 s; both 44.4 s. Cause: the key of a kept trim holds the code id and the Warp version, and three processes solve the same trim at the same time (+32 s; one alone +1.5 s); the Warp kernel cache is per version (+5 s) | no pass rule; cause found, 59 s of the 103 s not found |
@@ -377,7 +400,8 @@ The build found these faults. The sentences are corrected where they stand (sect
    see only the sequence) but uses it only when `fresh && sp.status == 0 && sp.n_u == N_U`, else
    `fallback_compute` (`fw/m7-rt/src/main.c` lines 99-113). The stand-in does the same (ruling
    P7). The plan text of task 10 that lists "`status != 0` setpoints are used" as a limit is
-   wrong for the same reason.
+   wrong for the same reason (corrected in the plan in the fix wave, with the plan text of task 6
+   that made `n_u == len(run.controls)` a condition of a fresh setpoint: it is not, 5.4).
 3. `answers_step` (ruling P1): the plan said "the fallback answers the newest state", and the
    stand-in node sent a command only after each truth message. Then a fallback command freed
    the plant in lockstep before the controller answered, and a lockstep run depended on wall
@@ -400,6 +424,12 @@ The build found these faults. The sentences are corrected where they stand (sect
    `craft`, `speed_ms`, `height_m`, `seed`; the stand-in is a node of the package `hs_plant`.
 9. `ros/README.md` said that with no controller "a plant in real time flies on the trim". It
    steps on the command of the trim, which does not hold the craft (11.2): corrected.
+10. The fix wave corrected these sentences of this block: the slow first step "after the reset"
+    is the first step of the plant process (11.2, 11.5, 11.7 item 5); the record of gate b gave
+    the late counts of the fade windows to the steady gate sea (11.2, 11.7 item 2); "In lockstep
+    this does not occur" (`ros/README.md`, `trim_controller.py`) was true only at the start (the
+    restart rules, 11.5); section 7 named two core tests that do not exist (corrected there);
+    5.1 "Health" did not say that the node counts the late steps.
 
 ### 11.4 Calls of the build
 
@@ -421,8 +451,10 @@ by the review.
 5. P5 tasks 3 (gate) and 4 (fade) had one implementer and one review. Cost: a review that mixes
    two briefs.
 6. P6 the plant node publishes the return value of `Plant.step()` only when `Plant.ready()` was
-   True before the call (a fault record keeps the step number of the record before it). Cost:
-   lost fault lines on `/diagnostics`.
+   True before the call (a fault record keeps the step number of the record before it); the
+   repeat of step 0 while the plant waits carries no samples. Task 8 also added to the docstring
+   of `step()` that a call with no step gives back the samples and the health lines of the last
+   real step. Cost: lost fault lines on `/diagnostics`.
 7. P7 a setpoint with `status` not 0 or another `n_u` counts but is not used (11.3, item 2).
    Cost: one condition.
 8. P8 the stamp of a fallback command is the time of the record (11.3, item 4). Cost: one field.
@@ -432,7 +464,7 @@ by the review.
     numba, llvmlite, scipy equal), accepted as a stated limit (`ros/README.md`). A pin
     (solve-group) could move the default lock. Cost if wrong: a flight in ROS differs from the
     default environment in the last digits (measured in 11.2: up to 3.1e-7 m in 2 s); open
-    point 2.
+    point 6.
 11. P11 `SeaTable.depth_m` (11.3, item 6). Cost: one field.
 12. P12 `ros/` is out of the type check of the default environment (no `rclpy` there); the task
     `typecheck-ros` checks it in the environment `ros`. Cost: one task line.
@@ -458,13 +490,39 @@ by the review.
 18. Task 10: the gates use the gate sea of the sea design (450 components) in place of the
     225-component sea of the brief for the realtime gate, and report both seas for the core
     gates; the fade is between the gate sea and the same systems with seed 2 (900 components,
-    below 1024). Cost: none; the numbers of both seas are in 11.2.
+    below 1024). The brief asked for a realtime case "with the sea" and a case "during a sea
+    fade"; the build made one run with the steady gate sea and a fade at about 20 s, and read
+    the windows from it. Cost: the steady gate sea has no run of its own (11.2, gate b: only the
+    counts outside the fade windows, of a craft under water).
 19. Task 10: each realtime gate calls `/fcs/plant/reset` when the three nodes are up and measures
     that epoch (else the start race: the plant steps on the fallback before the controller is
     up, and the controller counts from 0 against a later sequence of the stand-in). Cost: the
     first start of a realtime run is not measured.
 20. Task 10: the status "timing" of the plant gets four more values (11.1). Cost: a reader of
     the old four keys sees four more.
+21. P15 (fix wave; final review I4): the stand-in node starts again (a new `StandIn`: no state,
+    no setpoint, fallback, command sequence from 0; it forgets the kept messages and the last
+    state) when the key (epoch, stamp) of a truth or of an actuator state is below the key of
+    the last record used: one plant publisher keeps its order, a reset makes the epoch larger
+    and a repeat of step 0 has the same key, so a lower key comes only from a new plant process.
+    It writes a warning in the log, and one warning (at most one each second) for a dropped
+    truth. Test: `ros/tests/test_loop.py`, a new plant node in a lockstep loop goes on to step
+    30 with the command sequence from 0. Cost if wrong: about 10 lines of the node.
+22. P16 (fix wave; final review I5): `/fcs/plant/step` refuses a count above
+    `MAX_STEPS_PER_CALL` = 2000 (10 s of sim time at 5 ms; no source) with the reason in the
+    response, and makes no step. Test: `ros/tests/test_plant_node.py`. Cost if wrong: one
+    constant.
+23. P17 (fix wave): NOT built, for Denis, because each changes the contract: a refusal of a
+    command stamp later than the time of the plant (a rule of the gate); a warm step at the
+    start of the plant node (the first step of a process costs about 160 ms); a smaller set of
+    public names of `hs.plant` (`checked`, `joined`, `Fade`, `STALE_S`, `RECOVER_COUNT`,
+    `Plant.control_names`). Cost: open points 16 to 18 of 11.7.
+24. Fix wave: `Run` refuses a `scale` that is not a finite real number or is 0 (a control
+    scale 0 divided by 0 in the trim controller, a NaN scale gave a fallback with no end and no
+    message); `Plant` refuses a bad `sea_fade_s` with the name of the parameter (before: the
+    text of `Fade`, field `sea`); the dead guard of `StandIn.setpoint` is deleted (it
+    could not be reached). Cost: none found; the two refusals have tests
+    (`tests/plant/test_run.py`, `test_core.py`).
 
 ### 11.5 Stated limits
 
@@ -493,51 +551,103 @@ by the review.
 - The map `_sent` of the stand-in (the states that a setpoint can still answer) has no bound:
   with a stopped controller about 20 entries per second at 50 ms (72,000 per hour).
 - `/joint_states` has no propeller (its speed is on `/fcs/actuators/state`).
-- The stand-in node drops a truth message whose actuator state was lost, with no log and no
-  count; in lockstep the result is a wait with no visible cause.
+- The stand-in node drops a truth message whose actuator state was lost, with a warning in its
+  log (at most one each second) and no count; in lockstep the result is a wait.
 - Ctrl+C during `load_run` at the start of a node gives a traceback.
-- The gate of the plant accepts a command stamp in the future (`now_s < stamp_s`).
-- In the node the first step after a reset took 161 to 170 ms in 7 of 9 realtime runs (11.2;
-  not in the core alone, in either environment): in real time the sim time then falls behind the
-  wall time by that amount (no step is skipped).
+- The gate of the plant accepts a command stamp in the future (`now_s < stamp_s`; ruling P17):
+  the held command is then never "stale". One command with a large `sequence` makes the gate
+  refuse each later command of the epoch (in lockstep the plant waits with no end; in real
+  time it holds that command). A reset ends both.
+- The first step of each plant process takes about 160 ms (156 ms in the default environment,
+  163 ms in `ros`, core alone; 11.2): in real time the sim time falls behind the wall time by
+  that amount one time (no step is skipped). A reset costs 78 to 80 ms and its first step
+  about 4 ms. No warm step is made at the start of the node (ruling P17).
+- The restart rules (`ros/README.md`): a new plant process is found by the stand-in, which
+  starts again by itself (ruling P15); the trim controller starts its count again at a lower
+  `t_ns`. A new stand-in process starts its command sequence at 0 while the plant holds a
+  larger sequence: the plant refuses its commands until `/fcs/plant/reset`. A controller that
+  starts, or starts again, after step 0 of an epoch names old states: in real time the
+  stand-in stays in the fallback, and in lockstep the plant waits with no end (the plant sends
+  again only the record of step 0). After a restart of the stand-in or of the controller, call
+  `/fcs/plant/reset`.
+- `/fcs/plant/step` makes at most 2000 steps in one call (ruling P16); in real time all the
+  steps of one call use the command that the plant held at the call ("command stale" after
+  0.2 s).
+- In lockstep each controller instant gives the note "waits for the answer of step N" and then
+  clears it: two `/diagnostics` messages for each controller period (40 per sim second at 50 ms)
+  and `command_active` false on the `PlantTruth` of each controller instant.
+- A sea change starts at the sim time of its arrival. In lockstep that time depends on the wall
+  time, so a lockstep run with a sea change in flight is not repeatable; a latched sea fades in
+  from time 0 only when it arrives before the first step. A reset keeps the sea: when a sea
+  makes the step fault, publish a new sea, then reset.
+- Lockstep after step 0 needs each record, state, setpoint and command to arrive (no repeat;
+  reliable publishers with KEEP_LAST). Whether `rmw_zenoh` drops a message of a KEEP_LAST
+  publisher under congestion was not checked: a lost message would be a wait with no end.
+- An `ActuatorState` with unequal counts of names and values, or a plant of another run file,
+  stops the stand-in node with a traceback (`ValueError`, `KeyError`). An exception of
+  `sim.advance` in the timer of the plant node stops the node (no reachable case found).
 
 ### 11.6 Parked Minors of the reviews
 
-None changes a flight value. The final review of the branch decides which to fix.
+None changes a flight value. The final review of the branch sorted them; the fix wave fixed the
+items marked "(fixed)". The other items wait (after the merge, or for the word of Denis).
 
 - Task 1: `tests/flight_craft.py:196` tests `body` and `name` by truthiness; the refusal test of
   `with_parts` does not assert `field == "parts"`; the docstring `definition/craft.py:57-60` is
   not clear.
-- Task 2: `StateEntry.scale` and `ControlEntry.scale` are not checked (NaN, inf, 0);
+- Task 2: `StateEntry.scale` and `ControlEntry.scale` are not checked (fixed: 11.4, call 24);
   `tests/plant/test_run.py` computes the golden echo width a third time; the words
   "H / cos(pitch)" (0.3 mm); the mark `gpu` on tests that need no device; the docstring of
   `run.py` names the module `hydrosandbox._python_file` where the name of the module of a run
-  file is `hs_run_file_<stem>`; the docstring of `_python_file.py` names `hs.plant.load_run`.
-- Task 3: a stamp in the future is accepted (11.5); no test says that `checked` does not read
-  `answers_step`.
+  file is `hs_run_file_<stem>` (fixed). (The docstring of `_python_file.py` names
+  `hs.plant.load_run`: that name is right, `hydrosandbox` exports `plant`.)
+- Task 3: a stamp in the future is accepted (11.5; ruling P17); no test says that `checked` does
+  not read `answers_step` (a test of an absence: no action).
 - Task 4: the refusal site of `Fade` points into `fade.py`; the depth rule was not in the text
-  (11.4, call 15); no test of a `length_s` that is not finite or is negative; a test uses
-  `A.__class__.regular`; the docstring of `fade.py` names design 5.5 for the fade (it is 5.1).
-- Task 5 (8 items of `task-5-review.md`): a bad `sea_fade_s` gives the text of `Fade`; the
-  equality test does not compare `velocity_body_ms` and has no sea (the digest gate of 11.2 now
-  covers the sea); `Truth.named()` values not tested; the notes "sea refused" pile up while the
-  plant waits; `StepRecord` is not hashable; numbers of the tests with no origin words.
-- Task 6: a dead guard (`standin.py:295`); `_sent` has no bound (11.5); the stale `>` against
-  `>=` (11.5) is not in the docstring; a negative `n_u` from a direct caller slices from the end.
+  (it is in 11.4, call 15: closed); no test of a `length_s` that is not finite (a negative
+  `length_s` has a test through `Plant`, `tests/plant/test_core.py`); a test uses
+  `A.__class__.regular`; the docstring of `fade.py` names design 5.5 for the fade (fixed: 5.1).
+- Task 5 (8 items of `task-5-review.md`): a bad `sea_fade_s` gives the text of `Fade` (fixed);
+  the equality test does not compare `velocity_body_ms` and has no sea (the digest gate of 11.2
+  covers the sea, but it is a script); `Truth.named()` values not tested; the notes "sea
+  refused" pile up while the plant waits; `StepRecord` is not hashable (no caller hashes it: no
+  action); numbers of the tests with no origin words; the publish rule (closed: ruling P6);
+  "the last accepted command" of the brief (closed: the docstring of `core.py`).
+- Task 6: a dead guard (`standin.py:174`; fixed: deleted); `_sent` has no bound (11.5); the
+  stale `>` against `>=` (11.5) is not in the docstring; a negative `n_u` from a direct caller
+  slices from the end.
 - Task 7: `test-ros` on a clean tree fails the first time (run `build-ros` first; the README
   says so); `RadarSample.status` has no named constants; the warning filter of the conftest must
-  stay narrow.
+  stay narrow (a note).
 - Task 8 (7 items of `task-8-review.md`): no rate limit "on change" (11.5); the node note "sea
-  refused" lives one message; the timing text "the last step was late" means "a step was late
-  since the last report"; no node test of the late count, of `/tf`, `/joint_states`,
+  refused" lives one message; the timing text "the last step was late" (fixed: "a step was late
+  since the last report"); no node test of the late count, of `/tf`, `/joint_states`,
   `/fcs/actuators/state` or of the reliable sensor QoS; the depths 10 and 1 of the QoS have no
-  origin comment; the 200 Hz wall timer in lockstep; two WARN lines of the default zenoh
-  configuration.
-- Task 9 (9 items of `task-9-review.md` and one of the re-review): `_MPC_X` and `_MPC_U` copy
-  `MAX_STATES` and `MAX_CONTROLS`; a dropped truth has no log (11.5); the 1 Hz repeat of the
-  stand-in can come at about 2 s; numbers of the tests with no origin; `pgrep` over the whole
-  machine in the launch test; the stand-in and the controller import `plant_node` for the QoS
-  profiles; a README line of about 170 characters.
+  origin comment; the 200 Hz wall timer in lockstep (needed: no action); two WARN lines of the
+  default zenoh configuration.
+- Task 9 (10 items of `task-9-review.md` and one of the re-review): `_MPC_X` and `_MPC_U` copy
+  `MAX_STATES` and `MAX_CONTROLS` (fixed: imported); a dropped truth has no log (fixed: a
+  warning, ruling P15); the 1 Hz repeat of the stand-in can come at about 2 s; numbers of the
+  tests with no origin; `pgrep` over the whole machine in the launch test; the stand-in and the
+  controller import `plant_node` for the QoS profiles; a README line of about 170 characters
+  (fixed); the floor in the comment at `test_loop.py:213` is 757/797, not 758/798 (the check
+  itself is `a == b`: no action); the launch argument `realtime_factor` is more than the brief
+  asked (useful, in the README); a commit message with a wrong cause (a note).
+- Task 10 (14 items of `task-10-review.md`; all fixed in the fix wave): the cross reference of
+  P10, "4.6 to 5.1 %", the largest step 4.955 ms of a calm run, 3.54 to 3.55 ms in flight, the
+  source of the free disk value, P6 in full, two plan sentences, the item lists of this section,
+  the ledger notes of 11.1, the "command stale" path of the core gates, the half of the digest
+  that the control proves, the origins of the numbers of `loop_gate.py`, the measured commits,
+  and a clear error in `loop_gate.py` when the state of step 0 did not arrive.
+- The final review (14 Minors): fixed: 1 (`with_parts` keeps the record of the given axes), 2
+  and 3 (stated, 11.5), 5 (the text drift), 9 (the QoS table of `ros/README.md`), 11 (the
+  docstring of `_nodes_up`), 12 (the README says that the node tests fly
+  `ros/tests/ros_minipoc.py`), and of 4 the copies of `MAX_STATES` and `MAX_CONTROLS`. Stated,
+  not fixed: 7 and 8 (11.5), 10 (11.5 and 11.7 item 21). Waits: the rest of 4 (the rule
+  `round(controller_period_s / dt_s)` in two places, "speed for a propeller, else angle" in
+  four, `_last_state_answered` next to `StandIn._answered`), 6 (public names: ruling P17, 11.7
+  item 18), 13 (no test of the late count of the node or of a command with a stamp in the
+  future; a restart of one node has a test now), 14 (open point 7).
 
 ### 11.7 Open points for Denis
 
@@ -545,28 +655,38 @@ None changes a flight value. The final review of the branch decides which to fix
    trim with no feedback: the MiniPOC leaves its trim height after about 7 s in calm water and
    dives (to about 70 m in 20 s) with no fault, and in the gate sea it leaves the band at once.
    So the realtime numbers after about 7 s are of a craft under water (calm step 3.27 ms against
-   3.65 ms in flight, 11.2). A test of the loop in flight needs a controller with feedback (for
+   3.54 to 3.55 ms in flight, the runs with no slow first step of task 10; 11.2). A test of the loop in flight needs a controller with feedback (for
    example a simple height and pitch controller as the test controller, or the controller node
    of fcs-apps, a non-goal of this design). Your choice.
-2. Real time in a sea and during a sea change (goal 4). With the gate sea the realtime run has
-   1065 to 1171 late steps in 60 s, and during a fade to a second sea of 450 components 725 to
-   745 of about 990 steps are late (the core step during the fade is 5.12 ms near the surface,
-   above the 5 ms period). Ways (none built): one joined table on the device with weights that
-   change (no new table at each step: -222 us), a fade with fewer components, the overhead of
-   the core (open point 4). Your choice.
+2. Real time in a sea and during a sea change (goal 4) is NOT met, and the branch says so: a
+   merge needs your word that "goal 4 not met, stated" is accepted. What the data says (11.2,
+   gate b): during a fade to a second sea of 450 components 725 to 745 of about 990 steps are
+   late (the core step during the fade is 5.12 ms near the surface, above the 5 ms period), and
+   the 5 s after the fade window have 234 to 251 late of about 1000. Outside these two windows
+   85 to 204 of about 10,190 steps are late, and 0 to 6 of 1004 before the fade; but these are
+   steps of a craft about 70 m under water (open loop), so they are lower bounds, and the steady
+   gate sea in flight was not measured. A run with the steady gate sea alone needs a controller
+   that holds the craft (open point 1) to give a number in flight. Ways for the fade (none
+   built): one joined table on the device with weights that change (no new table at each step:
+   -222 us), a fade with fewer components. The core overhead is now 0.0 to 0.9 % of the period
+   (open point 4). Your choice.
 3. The controller period 50 ms is equal to the stale limit 50 ms (9.4). Measured in 3 runs of
    60 s at 50 ms: the stand-in went back to the fallback 1 time in 1 run (at 44.0 s, for
    0.195 s). At 20 ms (the MPC period of the firmware): no fall back in 3
    runs. The firmware numbers do not fit together yet; your decision (and the firmware proposal
    of section 9: the stale limit as a count of periods).
-4. The core adds about 235 us per step to `sim.advance` (232 to 254 us; 4.7 to 5.1 % of the
-   5 ms period; 11.2). The
-   cause is 14 reads through `State.__getitem__`, each of which builds the whole value table of
-   the state. A small fix (one read of the table per record) can go in the final review, with
-   your OK.
-5. In the node the first step after a reset took 161 to 170 ms in 7 of 9 realtime runs; in the
-   core alone it is 3.7 to 4.4 ms in both environments (and `Plant.reset` 78 ms). In real time the sim time falls behind the
-   wall time by that amount at each reset. The cause was not found; a search is your choice.
+4. The core added about 235 us per step to `sim.advance` (232 to 254 us; 4.6 to 5.1 % of the
+   5 ms period; 11.2): 14 reads through `State.__getitem__`, each of which built the whole value
+   table of the state. Fixed in the fix wave on the word of the final review: a direct read of a
+   signal or a body velocity (the same floats; digests 0 of 480; the flights of gate d bit equal
+   before and after). Now +1 to +44 us per step. Closed, unless you want the change back.
+5. The slow first step (161 to 170 ms in 7 of 9 realtime runs) is the first step of each plant
+   process (core alone: 156 ms, 163 ms in `ros`), not a cost of a reset (78 to 80 ms, then a
+   first step of about 4 ms). The gate measured it because it called the reset before the plant
+   had made a step; with the gate fixed, 3 runs show no slow step (11.2). In real time each plant
+   process is late by about 160 ms one time. A warm step at the end of the start of the node
+   (one step on a copy of the state, so the first real step is in time) is not built and not
+   tested (ruling P17): your choice.
 6. The environment `ros` is not bit equal to the default environment (ruling P10; 11.2, gate d:
    up to 3.1e-7 m in 2 s). To keep it: a stated limit. To remove it: pin Warp 1.19.0 (and
    Python) in the environment `ros`, or move the default environment to Warp 1.20.1 (that moves
@@ -590,5 +710,25 @@ None changes a flight value. The final review of the branch decides which to fix
 13. A consumer must not use the value of an ACQUIRING sample (sensors design 10.5, item 4): the
     messages carry the status code of the model with each value, so a controller can keep the
     rule; confirm it.
-14. The disk of this machine had 50 GB free (98 % full) during the build.
-15. The parked Minors of 11.6: the final review of the branch decides which to fix.
+14. The disk of this machine had 52 GB free (98 % full) at the start of task 7 (the ledger,
+    2026-12-15).
+15. The parked Minors of 11.6 that wait: after the merge, or your word.
+16. A command stamp in the future (ruling P17): the gate accepts it, and the held command is
+    then never "stale"; a controller side that stamps with wall time gives exactly this. A
+    refusal of a stamp later than the time of the plant is a rule of the gate (the stand-in
+    never sends one). Your decision.
+17. A warm step at the start of the plant node (ruling P17; item 5). Your decision.
+18. The public names of `hs.plant` (ruling P17): `checked`, `joined`, `Fade`, `STALE_S`,
+    `RECOVER_COUNT` (now in `docs/interface.md`) and `Plant.control_names` have no caller outside
+    the package and its tests; `StandInNode.standin` has no caller; `FAST_PERIOD_S` of the plant
+    node is public and not in `__all__`. A name is hard to take back after the merge: which are
+    the interface? Your decision.
+19. Goal 4 is not met (item 2): a merge with "goal 4 not met, stated" needs your word.
+20. The restart rules (11.5): a new plant process is handled (ruling P15), but after a restart
+    of the stand-in or of the controller the loop needs `/fcs/plant/reset`. Ways (none built):
+    the plant sends again the record of each controller instant while it waits in lockstep (not
+    only step 0); a `seq` in `MpcState` and an epoch in `MpcSetpoint` (the firmware proposals of
+    section 9). Your decision.
+21. `rmw_zenoh` under congestion in lockstep (11.5): whether a KEEP_LAST reliable publisher can
+    drop a message was not checked; a lost message is a wait with no end. A read of the
+    congestion rule of `rmw_zenoh` is the next step; your OK.
