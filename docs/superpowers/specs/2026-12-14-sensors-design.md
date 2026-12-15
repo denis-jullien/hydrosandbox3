@@ -447,11 +447,12 @@ On the 225 sea the sea calls are 58 % of the radar. The sea calls timed alone (m
 `gate/sea_calls.py`, 3000 calls, median of 7 rounds, 12 and 13 points, two runs agree to 3 us per
 step): `height_m` 47.3 us (12 points) and 49.8 us (13), `Sea._height` (no check) 42.2 and 44.1
 us, `height_and_slope` 89.2 us (12). With the call counts of the profile that is 444 us per step,
-not 598 us: the wrappers and the flight loop add the rest. The checks of `height_m` cost about
-5 us per call (30 us per step). The larger fixed part is work that a kept constant removes: the
-wave numbers and the `cos` and `sin` of the 225 directions in each call, and in
-`height_and_slope` also the 450 `sin(k_i d) / d` weights (a call of 1 point: `height_m` 19.8 us,
-`height_and_slope` 41.4 us; with kept constants 9.1 and 12.5 us).
+not the 598 us of the profile: the cause of the other 154 us is not measured. The checks of
+`height_m` cost about 5 us per call (30 us per step). The larger fixed part is work that a kept
+constant removes: the wave numbers and the `cos` and `sin` of the 225 directions in each call,
+and in `height_and_slope` also the 450 `sin(k_i d) / d` weights (kept per `Sea` and half base
+`d`). A call of 1 point: `height_m` 19.8 us, `height_and_slope` 41.4 us; with kept constants 9.1
+and 12.5 us.
 
 The cuts (one A121, added us per step; "measured": a setting that exists, run in the same
 case; "measured alone": the sea calls of the cut timed alone (`gate/sea_calls.py`) times the call
@@ -478,8 +479,8 @@ step with the two samples of a step in one vector read and 3-vectors on Python f
 with `rate_hz` 200 (not the datasheet output rate). With all the cuts that change no value (the
 internal sea path, one sea call per step, the `at_point` row, the VN-300 cut), one A121 and a
 VN-300 are still about 330 us calm and 870 us on the 225 sea (estimate; the "measured alone"
-rows can be larger in the flight, where the sea calls take 598 us and not 444 us): the 125 us
-target needs a compiled kernel or a cut that changes values.
+rows were not checked in the flight): the 125 us target needs a compiled kernel or a cut that
+changes values.
 
 Tiers. `pixi run test-all` ran one time, on eb8a3cf1 with the edits of `GLOSSARY.md`,
 `README.md` and this design that were not yet committed (later 575369b6 and afbd2cad): 4280

@@ -38,8 +38,9 @@ got, with no copy. What a person must know:
   for "upper side up" (a foil listed from port to starboard), and the refusal of a segment along
   body x (at the first use of the station rule: the frames, the mesh, the named points; as for a
   craft in body axes).
-- A default direction (a propeller with no `axis`: forward; a radar with no `boresight`: down)
-  is a body direction in each file. A given direction is in the axes of the file.
+- A default direction (a propeller with no `axis`: forward; a radar with no `boresight`: down;
+  a `Vn300` with no `x_axis` and `z_axis`: forward and down) is a body direction in each file. A
+  given direction is in the axes of the file.
 - The objects that the person made are not the objects of the craft. `craft.own(item)` gives the
   object of the craft for a part or a thing: the object itself, an equal object, or the object
   of the file (its turn by `craft.axes` is equal to the object of the craft). `result.loads.of`,
