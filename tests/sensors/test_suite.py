@@ -309,6 +309,12 @@ def test_added_sensor_keeps_the_stream() -> None:
     assert found[0] == found[1] == found[2]
 
 
+def test_negative_seed_refused() -> None:
+    with pytest.raises(hs.InvalidDefinition, match="seed=-1"):
+        SensorSuite((ClockSensor("fast", "front_foil"),), seed=-1)
+    assert SensorSuite((ClockSensor("fast", "front_foil"),), seed=0).seed == 0
+
+
 def test_duplicate_names_refused() -> None:
     with pytest.raises(hs.InvalidDefinition, match="'fast'"):
         SensorSuite((ClockSensor("fast", "front_foil"), ClockSensor("fast", "elevator")))

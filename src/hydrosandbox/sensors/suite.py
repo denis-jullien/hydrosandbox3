@@ -62,8 +62,9 @@ class SensorModel(Protocol):
 @dataclass(frozen=True)
 class SensorSuite:
     """The sensor models of a simulator (`hs.build(..., sensors=suite)`) and the seed of their
-    noise. Refused (`InvalidDefinition`): a seed that is not an `int`, a sensor name given two
-    times. `hs.build` refuses a suite with a model whose part is not a part of the craft."""
+    noise. Refused (`InvalidDefinition`): a seed that is not an `int` or is less than 0 (NumPy
+    `SeedSequence` takes no negative entropy; as `hs.Sea`), a sensor name given two times.
+    `hs.build` refuses a suite with a model whose part is not a part of the craft."""
 
     models: tuple[SensorModel, ...]
     seed: int = 0
@@ -73,6 +74,9 @@ class SensorSuite:
         object.__setattr__(self, "models", tuple(self.models))
         if type(self.seed) is not int:
             raise refused("sensor suite", f"seed={self.seed!r} is not an int; give an int",
+                          site, field="seed", value=self.seed)
+        if self.seed < 0:
+            raise refused("sensor suite", f"seed={self.seed!r} is less than 0; give an int >= 0",
                           site, field="seed", value=self.seed)
         names: set[str] = set()
         for model in self.models:
