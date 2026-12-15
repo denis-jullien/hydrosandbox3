@@ -24,7 +24,8 @@ Steps:
   subscribes to `/fcs/mpc/state`. The state of step 0 is sent one time only, and it must not be
   lost while the controller starts: a plant in lockstep waits for its answer. After the first
   controller, the node uses each record, also when the controller stops (then it gives the
-  fallback command).
+  fallback command). Limit: each subscriber of `/fcs/mpc/state` (also `ros2 topic echo` or a bag
+  recorder) opens this gate.
 - `/diagnostics`: the status `hs_m7_standin: mode` (WARN "fallback ..." or OK "setpoints used
   ..."), and the status `hs_m7_standin: periods` with the warning of `StandIn.warning` when it
   has one. At once when the mode or the epoch changes, and one time per second of wall time.

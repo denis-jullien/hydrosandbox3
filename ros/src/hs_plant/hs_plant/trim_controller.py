@@ -19,7 +19,10 @@ The sequence: the ROS `MpcState` has no sequence and no epoch (design 5.3). The 
 states: 0 for the first. A state whose `t_ns` is not larger than that of the state before it
 starts the count at 0 again: the M7 stand-in starts its sequence at 0 in each epoch, and the time
 of the plant starts at 0 at a reset. This is a rule of this node until the firmware message has a
-`seq` (the proposal of design 9).
+`seq` (the proposal of design 9). Limit: a controller that starts in the middle of an epoch counts
+from 0, so its `state_seq` names older states of the stand-in until the next reset. Start the
+controller before the plant has its first command (the launch file and the stand-in do that: the
+stand-in uses no record before a controller subscribes).
 """
 
 from typing import Any

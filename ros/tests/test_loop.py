@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 from diagnostic_msgs.msg import DiagnosticArray
 from hs_interfaces.msg import ActuatorCommand, PlantTruth, RadarSample, Vn300Sample
-from hs_plant.convert import nanoseconds, seconds
+from hs_plant.convert import seconds
 from hs_plant.plant_node import COMMAND_QOS, PlantNode
 from hs_plant.standin_node import StandInNode
 from hs_plant.trim_controller import TrimController
@@ -46,7 +46,9 @@ STOP_S = 20.0
 """The longest wait for the processes of the launch file after SIGINT (no source)."""
 
 RELIABLE = QoSProfile(depth=1000, reliability=ReliabilityPolicy.RELIABLE)
-SENSOR = QoSProfile(depth=1000, reliability=ReliabilityPolicy.BEST_EFFORT)
+SENSOR = QoSProfile(depth=10000, reliability=ReliabilityPolicy.BEST_EFFORT)
+"""Deep enough for all samples of a test: with depth 1000 the queue of the test node was full in
+lockstep (7 of the 20 VN-300 samples of each controller period were lost)."""
 SENSORS = (("/fcs/sensors/radar_port", RadarSample), ("/fcs/sensors/imu", Vn300Sample))
 SENSORS_HZ = (("/fcs/sensors/radar_port", 380.0), ("/fcs/sensors/imu", 400.0))
 """The rates of the sensors of the test run (ros_minipoc.py: frame period 1/380 s; the default
@@ -89,8 +91,12 @@ class Loop:
 
     def standin_modes(self) -> list[str]:
         """The messages of the status "mode" of the stand-in, in order."""
+        return self.standin_status("hs_m7_standin: mode")
+
+    def standin_status(self, name: str) -> list[str]:
+        """The messages of the status `name` of the stand-in, in order."""
         return [status.message for array in self.got["/diagnostics"] for status in array.status
-                if status.name == "hs_m7_standin: mode"]
+                if status.name == name]
 
     def spin_until(self, condition: Callable[[], bool], timeout_s: float = TIMEOUT_S) -> None:
         end = time.monotonic() + timeout_s
@@ -185,12 +191,13 @@ def _by_epoch(messages: list[Any]) -> list[list[Any]]:
 def test_lockstep_loop_flies_2_s_and_two_runs_give_the_same_truth_and_samples(loop):
     lp = loop(mode="lockstep")
     steps = 400  # 2.0 s of sim time at dt 5 ms
-    end_s = steps * 0.005
+    cut_s = steps * 0.005 - 0.005  # the samples to compare: up to one step before the end
 
     def samples_to_the_end(runs: int) -> bool:
-        """The samples of the sensors come after the true state of their step."""
+        """The samples of a sensor come in order and after the true state of their step: when
+        one later than `cut_s` is there, each one up to `cut_s` is there."""
         return all(len(g := _by_epoch(lp.got[topic])) == runs
-                   and seconds(g[-1][-1].stamp) > end_s - 0.005 for topic, _ in SENSORS)
+                   and seconds(g[-1][-1].stamp) > cut_s for topic, _ in SENSORS)
 
     lp.spin_until(lambda: lp.at(0, steps) and samples_to_the_end(1))
     assert lp.call_reset().success
@@ -200,14 +207,11 @@ def test_lockstep_loop_flies_2_s_and_two_runs_give_the_same_truth_and_samples(lo
         serialize_message(_no_epoch(t)) for t in second]
     # In lockstep the record of a controller instant waits for its answer: not active.
     assert [t.step for t in first if not t.command_active] == list(range(10, steps + 1, 10))
-    # The sensor topics are best effort (design 5.2): the transport can drop a sample (seen: 77
-    # of 800 VN-300 samples in one run). Each sample that came in the two runs is bit equal.
     for topic, rate_hz in SENSORS_HZ:
-        a, b = ({nanoseconds(m.stamp): serialize_message(m) for m in group
-                 if seconds(m.stamp) <= end_s} for group in _by_epoch(lp.got[topic]))
-        both = a.keys() & b.keys()
-        assert len(both) > 0.5 * end_s * rate_hz, topic
-        assert {k: a[k] for k in both} == {k: b[k] for k in both}, topic
+        a, b = ([serialize_message(m) for m in group if seconds(m.stamp) <= cut_s]
+                for group in _by_epoch(lp.got[topic]))
+        assert len(a) >= int(cut_s * rate_hz) - 1, topic  # one sample per period: none lost
+        assert a == b, topic
 
 
 def _no_epoch(truth: PlantTruth) -> PlantTruth:
@@ -219,9 +223,11 @@ def _no_epoch(truth: PlantTruth) -> PlantTruth:
 
 
 def test_the_stand_in_leaves_the_fallback_after_5_setpoints_and_returns_to_it_when_the_controller_stops(loop):  # noqa: E501 (the name of the brief)
-    # A controller period of 25 ms: the stale limit (50 ms) is two periods, so the jitter of the
-    # answers in real time does not break the row of 5 (with 50 ms it does; the warning of design
-    # 9.4).
+    # A controller period of 25 ms: the stale limit (50 ms) is two periods, so one late answer in
+    # real time does not break the row of 5. With 50 ms one answer one step late makes a gap of
+    # 55 ms (the warning of design 9.4). Measured in one process at 50 ms: the stand-in left the
+    # fallback one time and stayed out for 3 s of wall time (factor 1 and 2); no margin, so not
+    # used here.
     lp = loop(controller_period_s=0.025)
     period = 5  # steps of 5 ms
     lp.spin_until(lambda: any(c.answers_step >= 12 * period for c in lp.commands))
@@ -235,6 +241,7 @@ def test_the_stand_in_leaves_the_fallback_after_5_setpoints_and_returns_to_it_wh
         elif command.answers_step >= 4 * period:  # from the 5th setpoint
             assert tuple(command.values) == answered
     assert lp.standin_modes()[-1].startswith("setpoints used")
+    assert lp.standin_status("hs_m7_standin: periods") == []  # 50 ms is two periods of 25 ms
 
     lp.executor.remove_node(lp.controller)
     lp.controller.destroy_node()
@@ -285,6 +292,8 @@ def test_a_flight_through_the_three_nodes_equals_the_core_alone(loop):
     (subscription,) = [info for info in lp.node.get_subscriptions_info_by_topic(
         "/fcs/actuators/command") if info.node_name == "hs_plant"]
     assert publisher.node_name == "hs_m7_standin"
+    # The warning of the stand-in: the stale limit 50 ms is less than two periods of 50 ms.
+    assert "less than two periods" in lp.standin_status("hs_m7_standin: periods")[0]
     for info in (publisher, subscription):
         qos = info.qos_profile
         assert (qos.reliability, qos.depth) == (COMMAND_QOS.reliability, COMMAND_QOS.depth)

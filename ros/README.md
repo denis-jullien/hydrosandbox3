@@ -88,7 +88,8 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
   publishes an `ActuatorCommand` after each plant step and after each setpoint. The rules are
   those of `hydrosandbox.plant.StandIn`: the stale limit 50 ms, 5 fresh setpoints to leave the
   fallback, the command of the trim as the fallback. It uses no record until a controller
-  subscribes to `/fcs/mpc/state`, so the state of step 0 is not lost while the controller starts.
+  subscribes to `/fcs/mpc/state`, so the state of step 0 is not lost while the controller starts
+  (each subscriber of that topic, also `ros2 topic echo`, opens this gate).
 - The trim controller (design 5.5) answers each `MpcState` with one `MpcSetpoint`: the command
   of the trim in the order and the scale of `run.controls`, `status` 0. It is the example of the
   contract. A real controller replaces it: subscribe `/fcs/mpc/state` and publish one
@@ -96,6 +97,7 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
 - The `MpcState` has no sequence (design 5.3): the stand-in and the controller count the states,
   from 0 in each epoch. The controller starts its count again at a state whose `t_ns` is not
   larger than that of the state before it (a reset: the time of the plant starts again at 0).
+  A controller that starts in the middle of an epoch counts wrong until the next reset.
 - The diagnostics of the stand-in are on `/diagnostics`: `hs_m7_standin: mode` (fallback or
   setpoints used) and `hs_m7_standin: periods` (the warning when the stale limit is less than two
   controller periods; so with the 50 ms period of the MiniPOC run file).
@@ -103,5 +105,4 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
 Each process makes its own simulator and its own trim, and holds its own GPU memory. Measured
 on 2026-12-15 with the MiniPOC run file in lockstep: 776 MiB of GPU memory for each process
 (2.3 GB for the three); from `ros2 launch` to the first step about 7 s, but 103 s on the first
-start after a build (the caches of the compiled kernels were empty); then 1 s of sim time in
-0.8 s of wall time.
+start after a build (the cause was not found); then 1 s of sim time in 0.8 s of wall time.
