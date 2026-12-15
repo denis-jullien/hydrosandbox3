@@ -3111,5 +3111,8 @@ The ParaView files use display axes, z up. `index.json` names this frame.
   `docs/superpowers/specs/2026-12-05-editor-link-design.md`. The look and the layout come from
   `docs/superpowers/specs/2026-11-29-studio-page-redesign-design.md`. The workbench design
   `docs/superpowers/specs/2026-11-28-studio-workbench-design.md` is history.
+- The ROS plant node (stage 7; `hydrosandbox.plant` and `ros/`): `ros/README.md`; design
+  `docs/superpowers/specs/2026-12-15-ros-node-design.md` (section 11, "Built"); the record of its
+  gates `docs/validation/plant_node.md`.
 - Interface summary, one line for each public name: `docs/interface.md`. Make it again with
   `pixi run python scripts/interface_summary.py`.

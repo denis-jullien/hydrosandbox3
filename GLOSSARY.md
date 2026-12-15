@@ -77,3 +77,47 @@ sensor reads, its rate, its delay, its noise and its other errors. The part tell
 sensor is; the sensor model tells how it reads. A sensor model is not part of the craft, so it
 does not change the identity of the craft.
 _Avoid_: sensor (the real unit, or the part), sensor configuration
+
+### The controller loop
+
+**Plant**:
+The simulated craft with its sensors, as a controller sees it: it takes a command for the
+controls of the craft and gives the samples of its sensors and its true state. One plant flies
+one run.
+_Avoid_: simulator (the tool that steps the craft), model, vehicle
+
+**Run file**:
+A Python file that tells what a plant flies: the craft with its sensor models, the trim at the
+start, the sea at the start, the controller period, and the tables between the named values of
+the craft and the vectors of the controller contract.
+_Avoid_: configuration, launch file (a launch file starts processes), craft file (a craft file
+tells what the craft is)
+
+**Controller instant**:
+A plant step at which the controller gets a state: step 0 and each step whose count is a whole
+number of controller periods.
+_Avoid_: controller step, tick (a tick is one period of the M7 processor)
+
+**M7 stand-in**:
+The part of the loop that does the work of the M7 processor of the boat between the plant and
+the controller: it makes the state of each controller instant, takes the setpoints of the
+controller and gives the command to the plant. When the setpoints are stale or not usable, it
+gives the fallback command.
+_Avoid_: bridge, estimator (the stand-in passes the true state through; an estimator comes
+later)
+
+**Fallback command**:
+The command that the M7 stand-in gives while it has no usable setpoint: at the start, after the
+setpoints stop for longer than the stale limit, and until enough fresh setpoints arrive in a row.
+_Avoid_: safe mode, zero command
+
+**Epoch**:
+The count of the resets of a run. A reset starts the plant again from the trim with the next
+epoch, and a command for another epoch is refused.
+_Avoid_: session, run (a run is what a plant flies)
+
+**Lockstep**:
+A pacing of the plant: it steps to the next controller instant, then waits for the command that
+answers that instant, so that a run gives the same result each time. The other pacing is real
+time, where a wall clock paces the steps and no step waits for the controller.
+_Avoid_: synchronous mode, simulated time

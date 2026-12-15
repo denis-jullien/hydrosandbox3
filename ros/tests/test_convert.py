@@ -219,7 +219,8 @@ def test_diagnostics_have_one_status_per_health_kind_one_for_the_notes_and_the_t
     limited, failed = Kind("command_limited"), Kind("step_failed", fault=True)
     record = _record(health=(limited.line("flap clipped"), limited.line("rake clipped"),
                              failed.line("no step")), notes=("command stale",))
-    timing = Timing(steps=10, late_steps=2, step_total_s=0.030, publish_total_s=0.002)
+    timing = Timing(steps=10, late_steps=2, step_total_s=0.030, publish_total_s=0.002,
+                    worst_step_s=0.0045, worst_publish_s=0.00025)
     array = diagnostics_of(record, True, timing)
     by_name = {status.name: status for status in array.status}
     assert set(by_name) == {"hs_plant: command_limited", "hs_plant: step_failed",
@@ -233,8 +234,13 @@ def test_diagnostics_have_one_status_per_health_kind_one_for_the_notes_and_the_t
     assert timing_status.level == DiagnosticStatus.WARN  # this step was late
     values = {kv.key: kv.value for kv in timing_status.values}
     assert values == {"steps": "10", "late_steps": "2", "mean_step_ms": "3.000",
-                      "mean_publish_ms": "0.200"}
+                      "mean_publish_ms": "0.200", "step_total_s": "0.030000000",
+                      "publish_total_s": "0.002000000", "worst_step_ms": "4.500",
+                      "worst_publish_ms": "0.250"}
     calm = diagnostics_of(_record(), False, Timing(0, 0, 0.0, 0.0))
+    calm_timing = {kv.key: kv.value for status in calm.status for kv in status.values
+                   if status.name == "hs_plant: timing"}
+    assert (calm_timing["mean_step_ms"], calm_timing["worst_step_ms"]) == ("nan", "nan")
     levels = {status.name: status.level for status in calm.status}
     assert levels == {"hs_plant: notes": DiagnosticStatus.OK,
                       "hs_plant: timing": DiagnosticStatus.OK}

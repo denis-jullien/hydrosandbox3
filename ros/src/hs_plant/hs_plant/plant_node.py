@@ -23,7 +23,8 @@ Pacing:
   state. The node publishes the record that `Plant.step()` gives only when `Plant.ready()` was
   True before the call: the record of a fault keeps the step number of the record before it.
 - `/diagnostics`: at once when the health kinds or the notes of the record change, and one time
-  per second of wall time.
+  per second of wall time. The status "timing" has the counts and the sums of the wall times of
+  the steps from the start, and the largest wall time of one step since the message before.
 
 Topics: `/clock`; `/fcs/sensors/<sensor name>` (a sample in the step that gives it, stamped with
 its `t_sample_s`); `/fcs/plant/truth`; `/fcs/actuators/state`; `/fcs/actuators/command` (in);
@@ -160,6 +161,8 @@ class PlantNode(Node):
         self._late_steps = 0
         self._step_ns = 0
         self._publish_ns = 0
+        self._worst_step_ns: int | None = None  # since the last /diagnostics
+        self._worst_publish_ns: int | None = None
         self._late_since_publish = False
         self._diagnostics_key: object = None
         self._diagnostics_ns = 0
@@ -199,6 +202,8 @@ class PlantNode(Node):
         self._late_steps += late
         self._step_ns += stepped_ns - start_ns
         self._publish_ns += end_ns - stepped_ns
+        self._worst_step_ns = max(self._worst_step_ns or 0, stepped_ns - start_ns)
+        self._worst_publish_ns = max(self._worst_publish_ns or 0, end_ns - stepped_ns)
         self._late_since_publish = self._late_since_publish or late
         self._diagnostics_on_change(record)
         return True
@@ -228,11 +233,13 @@ class PlantNode(Node):
 
     def _publish_diagnostics(self, record: StepRecord) -> None:
         timing = Timing(self._steps, self._late_steps, self._step_ns / 1e9,
-                        self._publish_ns / 1e9)
+                        self._publish_ns / 1e9, _seconds(self._worst_step_ns),
+                        _seconds(self._worst_publish_ns))
         self._diagnostics.publish(diagnostics_of(record, self._late_since_publish, timing))
         self._diagnostics_key = _diagnostics_key(record)
         self._diagnostics_ns = self._now_ns()
         self._late_since_publish = False
+        self._worst_step_ns = self._worst_publish_ns = None
 
     # inputs ------------------------------------------------------------------------------------
 
@@ -289,6 +296,11 @@ class PlantNode(Node):
         if not response.success:
             response.message += f"; {'; '.join(self._plant.record.notes)}"
         return response
+
+
+def _seconds(nanoseconds: int | None) -> float:
+    """A wall time in ns as s; None (no step) as NaN."""
+    return math.nan if nanoseconds is None else nanoseconds / 1e9
 
 
 def _waits_at_step_0(plant: Plant) -> bool:

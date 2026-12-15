@@ -73,13 +73,17 @@ _FRD_FROM_FLU = (0.0, 1.0, 0.0, 0.0)
 
 @dataclass(frozen=True)
 class Timing:
-    """The wall times of the steps of the node: the count of steps, the count of late steps, and
-    the sums of the wall time of `Plant.step` and of the publication of its record (s)."""
+    """The wall times of the steps of the node: the count of steps, the count of late steps, the
+    sums of the wall time of `Plant.step` and of the publication of its record (s), and the
+    largest wall time of one `Plant.step` and of one publication since the last `/diagnostics`
+    of the node (s; NaN when no step was made since then)."""
 
     steps: int
     late_steps: int
     step_total_s: float
     publish_total_s: float
+    worst_step_s: float = math.nan
+    worst_publish_s: float = math.nan
 
 
 def stamp(time_s: float) -> Time:
@@ -261,8 +265,10 @@ def sea_of(message: SeaTable) -> Sea | None:
 def diagnostics_of(record: StepRecord, late: bool, timing: Timing) -> DiagnosticArray:
     """The diagnostics of a record: one status for each health kind of its lines (ERROR for a
     fault kind, else WARN; the message is the texts of the lines), one for its notes (WARN when
-    it has notes, else OK), and one "timing" (WARN when the step was `late`; the counts and the
-    mean wall times of `timing`)."""
+    it has notes, else OK), and one "timing" (WARN when the step was `late`; the counts, the
+    mean wall times, the sums in s with 9 decimals, so that a reader can make the mean of an
+    interval from two messages, and the largest wall times since the last message, of
+    `timing`)."""
     statuses = [_kind_status(lines) for lines in _by_kind(record.health_lines)]
     statuses.append(DiagnosticStatus(
         level=DiagnosticStatus.WARN if record.notes else DiagnosticStatus.OK,
@@ -275,7 +281,12 @@ def diagnostics_of(record: StepRecord, late: bool, timing: Timing) -> Diagnostic
                 KeyValue(key="late_steps", value=str(timing.late_steps)),
                 KeyValue(key="mean_step_ms", value=_mean_ms(timing.step_total_s, timing.steps)),
                 KeyValue(key="mean_publish_ms",
-                         value=_mean_ms(timing.publish_total_s, timing.steps))]))
+                         value=_mean_ms(timing.publish_total_s, timing.steps)),
+                KeyValue(key="step_total_s", value=f"{timing.step_total_s:.9f}"),
+                KeyValue(key="publish_total_s", value=f"{timing.publish_total_s:.9f}"),
+                KeyValue(key="worst_step_ms", value=f"{1000.0 * timing.worst_step_s:.3f}"),
+                KeyValue(key="worst_publish_ms",
+                         value=f"{1000.0 * timing.worst_publish_s:.3f}")]))
     message = DiagnosticArray(status=statuses)
     message.header.stamp = stamp(record.time_s)
     return message

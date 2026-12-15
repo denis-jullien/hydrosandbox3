@@ -88,7 +88,11 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
   publishes an `ActuatorCommand` after each plant step and after each setpoint. The rules are
   those of `hydrosandbox.plant.StandIn`: the stale limit 50 ms, 5 fresh setpoints to leave the
   fallback, the command of the trim as the fallback. With no controller it sends the fallback
-  command after each record, so a plant in real time flies on the trim. While the plant waits at
+  command after each record, so a plant in real time steps on the command of the trim. That
+  command does not hold the craft: the trim controller and the fallback have no feedback, and
+  the MiniPOC leaves its trim height (by more than 0.05 m) after about 7 s in calm water and
+  at once in the gate sea, then dives (measured 2026-12-15,
+  `docs/validation/plant_node.md`). While the plant waits at
   step 0 with no answer, the stand-in sends the same state again for each repeat of step 0, so a
   controller that starts later still gets the first state.
 - The trim controller (design 5.5) answers each `MpcState` with one `MpcSetpoint`: the command
@@ -106,6 +110,39 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
   controller periods; so with the 50 ms period of the MiniPOC run file).
 
 Each process makes its own simulator and its own trim, and holds its own GPU memory. Measured
-on 2026-12-15 with the MiniPOC run file in lockstep: 776 MiB of GPU memory for each process
-(2.3 GB for the three); from `ros2 launch` to the first step about 7 s, but 103 s on the first
-start after a build (the cause was not found); then 1 s of sim time in 0.8 s of wall time.
+on 2026-12-15 with the MiniPOC run file (`docs/validation/plant_node.md`): 776 MiB of GPU memory
+for each process (2.3 GB for the three); from `ros2 launch` to the first step 5 to 6 s. The
+first start is longer when the store (`HS_STORE`) has no kept trim for this code and this Warp
+version: the key of a kept trim holds the code id (all `.py` files of `src/hydrosandbox`) and
+the Warp version, so this occurs at the first start in the environment `ros` and after each
+change of the source of the package. Then each of the three processes solves the same trim at
+the same time on the GPU: 38 s to the first step (1.5 s for one process alone). With no kernel
+in the Warp kernel cache of that Warp version, the three processes also compile the kernels:
+11 s; the two together 44 s. The 103 s of the first start of 2026-12-15 had the two causes; the
+rest of that time was not found.
+
+## The environment `ros` and the default environment
+
+pixi solves the environment `ros` apart from the default environment, so some versions differ
+(ruling P10 of the build, a stated limit; 2026-12-15):
+
+| Package | default | `ros` |
+| --- | --- | --- |
+| python | 3.14.10 | 3.14.11 |
+| warp-lang | 1.19.0 | 1.20.1 |
+| rhino3dm | 8.35.0 | 9.2.0 |
+| numpy, numba, llvmlite, scipy, libigl, cadquery-ocp-novtk | equal | equal |
+
+So a flight in the environment `ros` is not bit equal to the same flight in the default
+environment. Measured on the closed loop of the core with no ROS (MiniPOC run file, 2 s): the
+true state differs from the first step, by up to 3.1e-7 m in position and 2.2e-7 m/s in velocity
+at 2 s; the sample counts and statuses are equal (`docs/validation/plant_node.md`). A kept trim
+of one environment does not serve the other (the Warp version is in its key).
+
+## The gates
+
+`scripts/plant_gate.py` measures the core with no ROS (the digest against `sim.advance`, the time
+of a step, the cost of a sea fade, a reset, the flight of the two environments, one `load_run`).
+`ros/scripts/loop_gate.py` measures the three processes of `loop.launch.py` (real time, lockstep,
+the start). The docstrings give the commands; the results of 2026-12-15 are in
+`docs/validation/plant_node.md`.

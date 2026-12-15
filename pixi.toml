@@ -166,8 +166,10 @@ hydrosandbox-studio = { path = "studio/server", editable = true }
 
 # The ROS plant node (ros/, design 2026-12-15-ros-node, section 5.2): ROS 2 Lyrical from
 # robostack, as the `ros-sim` branch of fcs-sandbox2. The environment `ros` is the default feature
-# (hydrosandbox and its dependencies) plus this feature. No file of src/ imports a ROS package
-# (tests/test_import_boundary.py). ros/README.md tells how to build and run.
+# (hydrosandbox and its dependencies) plus this feature. pixi solves it apart from the default
+# environment, so some versions differ (Warp, Python, rhino3dm; the table of ros/README.md). No
+# file of src/ imports a ROS package (tests/test_import_boundary.py). ros/README.md tells how to
+# build and run.
 [feature.ros]
 channels = ["https://prefix.dev/robostack-lyrical"]
 
