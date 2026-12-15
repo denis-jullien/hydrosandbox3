@@ -66,7 +66,7 @@ from hs_plant.convert import (
     tf_of,
     truth_msg,
 )
-from hydrosandbox.errors import HsError, InvalidDefinition
+from hydrosandbox.errors import HsError
 from hydrosandbox.plant import Plant, StepRecord, load_run
 
 __all__ = ["PlantNode", "StartFailure", "main"]
@@ -239,7 +239,7 @@ class PlantNode(Node):
     def _on_sea(self, message: SeaTable) -> None:
         try:
             sea = sea_of(message)
-        except InvalidDefinition as error:
+        except HsError as error:
             # The core does not see a table that is not a sea: the note is the node's.
             record = self._plant.record
             self._publish_diagnostics(

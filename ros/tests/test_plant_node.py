@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
-from diagnostic_msgs.msg import DiagnosticArray
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from hs_interfaces.msg import ActuatorCommand, PlantTruth, RadarSample, SeaTable, Vn300Sample
 from hs_interfaces.srv import Step
 from hs_plant.convert import seconds, stamp
@@ -76,6 +76,10 @@ class Loop:
     def truths(self) -> list[PlantTruth]:
         return self.got["/fcs/plant/truth"]
 
+    def statuses(self) -> list[Any]:
+        """Each status of each diagnostics array received."""
+        return [status for array in self.got["/diagnostics"] for status in array.status]
+
     def notes(self) -> list[str]:
         """The messages of the status "notes" of each diagnostics array received."""
         return [status.message for array in self.got["/diagnostics"] for status in array.status
@@ -92,9 +96,12 @@ class Loop:
         while time.monotonic() < end:
             self.executor.spin_once(timeout_sec=0.01)
 
-    def command(self, *, epoch: int = 0, answers_step: int = -1) -> None:
-        """Send the command of the trim, stamped with the time of the last true state."""
-        names, values = trim_command()
+    def command(self, *, epoch: int = 0, answers_step: int = -1,
+                values: tuple[float, ...] | None = None) -> None:
+        """Send the command of the trim (or `values`), stamped with the time of the last true
+        state."""
+        names, trim_values = trim_command()
+        values = trim_values if values is None else values
         stamp_s = seconds(self.truths[-1].stamp) if self.truths else 0.0
         self.commands.publish(ActuatorCommand(
             stamp=stamp(stamp_s), epoch=epoch, sequence=self.sequence, answers_step=answers_step,
@@ -293,3 +300,42 @@ def test_each_sensor_of_the_suite_has_its_topic_and_the_stamp_is_the_sample_time
 
 def _ns(time_stamp: Any) -> int:
     return time_stamp.sec * 10**9 + time_stamp.nanosec
+
+
+def test_a_clipped_command_value_is_a_health_line_on_diagnostics(loop):
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    names, values = trim_command()
+    rake = made()[0].craft.thing("rake_port", hs.Joint).command
+    clipped = list(values)
+    # 3 rad: outside the limits of each joint (a limit is below 1.6 rad, sim/actuators.py).
+    clipped[names.index(rake.name)] = 3.0
+    lp.command(values=tuple(clipped))
+    lp.spin_until(lambda: any(s.name == "hs_plant: command_limited" for s in lp.statuses()))
+    (first, *_) = [s for s in lp.statuses() if s.name == "hs_plant: command_limited"]
+    assert first.level == DiagnosticStatus.WARN
+
+
+def test_a_fault_record_goes_out_one_time_and_the_steps_stop(loop, monkeypatch):
+    sim, _ = made()
+    real = sim.advance
+    rake = sim.craft.thing("rake_port", hs.Joint).command
+    calls: list[int] = []
+
+    def advance(state: Any, command: hs.Command, **kwargs: Any) -> Any:
+        calls.append(len(calls) + 1)
+        if len(calls) == 3:  # a value that is not finite: the gate cannot let it through
+            command = command.with_(rake, math.nan)
+        return real(state, command, **kwargs)
+
+    monkeypatch.setattr(sim, "advance", advance)
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: "faulted" in lp.notes())
+    lp.spin_until(lambda: any(s.level == DiagnosticStatus.ERROR for s in lp.statuses()))
+    lp.spin_for(0.2)
+    assert len(calls) == 3
+    # P6: the record of the fault keeps step 2 and goes out one time, with its health lines.
+    assert [t.step for t in lp.truths if t.step > 0] == [1, 2, 2]
+    assert not lp.truths[-1].command_active
