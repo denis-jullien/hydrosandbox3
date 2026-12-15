@@ -2,7 +2,7 @@
 
     run = hs.plant.load_run("vessels/minipoc/plant.py")   # needs HS_STORE
 
-It loads the craft file `minipoc.py` beside it, adds three test sensors, builds the simulator
+It loads the craft file `minipoc.py` beside it, adds a VN-300 part, builds the simulator
 with a sensor suite and the kept drag tables, and trims the craft in straight flight at 6 m/s
 and a height of 0.15 m. The environment variable `HS_STORE` gives the folder of the store with
 the kept drag tables of the MiniPOC (the solve of the craft file has `tables="kept"`).
@@ -23,7 +23,6 @@ import hydrosandbox as hs
 HERE = Path(__file__).resolve().parent
 SPEED_MS = 6.0  # the reference speed of the solve of minipoc.py (physical.py:43, the design speed)
 HEIGHT_M = 0.15  # the ride height of stage 5 plan task 11 (scripts/measure_step.py); no source
-SENSOR_X_M = 1.7901  # the station of the radars of minipoc.py
 
 
 def echo_width_m() -> float:
@@ -90,19 +89,20 @@ if not store_folder:
         "the run file of the MiniPOC needs the kept drag tables: set the environment variable "
         "HS_STORE to the folder of a store that has them (scripts/make_tables.py makes them)")
 
-# The test sensors, in body axes (forward, starboard, down), at the station of the radars of
-# minipoc.py. These places have no source: they are the places of the sensors gate
-# (sensors build of 2026-12-15), whose samples and step times are measured. The radars of
-# minipoc.py (radar_port, radar_stbd, body z = -0.2019 m) are not used by this file.
-craft = loaded.craft.with_parts(
-    hs.Vn300("imu", (SENSOR_X_M, 0.0, -0.3)),
-    hs.HeightRadar("radar_a", (SENSOR_X_M, 0.145, -0.8)),
-    hs.HeightRadar("radar_b", (SENSOR_X_M, -0.145, -0.8)),
-)
+# The VN-300 part "imu", in body axes (forward, starboard, down): minipoc.py has no VN-300. Its
+# place has no source (the place of the sensors gate of 2026-12-15, at the station of the radars).
+craft = loaded.craft.with_parts(hs.Vn300("imu", (1.7901, 0.0, -0.3)))
+# The two A121 radars are those of minipoc.py, radar_port and radar_stbd. minipoc.py writes
+# z = +0.2019 m in its own axes (z up), so the radars are at body z = -0.2019 m (x 1.7901 m),
+# 0.2019 m above the body origin. At the trim (height 0.15 m, pitch -0.0500 rad) a radar is
+# 0.15 + 1.7901 sin(-0.05) + 0.2019 cos(-0.05) = 0.262 m above calm water: in the range window
+# (from 0.2 m). Checked 2026-12-15 (tests/plant/test_run.py): after 0.5 s each radar gives
+# MEASURED samples with a mean distance of 0.264 m (151 samples, 39 ACQUIRING before them).
 # The VN-300 settings are the defaults of hs.Vn300Model: the VN-300 datasheet and user manual
 # UM005, section 3 (sensors design, section 4); the defaults with no source are listed in
 # tests/data/sensors/SOURCE.md.
-suite = hs.SensorSuite((a121("radar_a"), a121("radar_b"), hs.Vn300Model("imu", "imu")), seed=1)
+suite = hs.SensorSuite(
+    (a121("radar_port"), a121("radar_stbd"), hs.Vn300Model("imu", "imu")), seed=1)
 sim = hs.build(craft, hs.mesh(craft, solve), solve, store=hs.Store(Path(store_folder)),
                sensors=suite)
 

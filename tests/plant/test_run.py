@@ -20,6 +20,7 @@ from trim_craft import minipoc_craft, solve
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.plant import TRUTH_NAMES, ControlEntry, Run, StateEntry, load_run
+from hydrosandbox.sensors.element import Status
 
 pytestmark = pytest.mark.gpu
 
@@ -168,7 +169,7 @@ def test_the_minipoc_run_file_refuses_with_no_store(monkeypatch):
 @pytest.mark.plant_run
 @pytest.mark.skipif("HS_STORE" not in os.environ,
                     reason="needs HS_STORE: the folder of a store with the kept drag tables")
-def test_the_minipoc_run_file_loads_and_its_trim_holds_10_steps():
+def test_the_minipoc_run_file_loads_and_its_trim_holds_100_steps():
     run = load_run(RUN_FILE)
     sim = run.simulator
     assert len(run.states) == 13 + len(sim.craft.things())
@@ -183,8 +184,29 @@ def test_the_minipoc_run_file_loads_and_its_trim_holds_10_steps():
     assert width == golden  # the run file computes the width of tests/sensors/test_a121.py
     state, command = sim.state(run.trim), sim.command(run.trim)
     names: set[str] = set()
-    for _ in range(10):
+    measured: dict[str, list[float]] = {"radar_port": [], "radar_stbd": []}
+    for _ in range(100):  # 0.5 s: the tracker leaves ACQUIRING after 39 frames (about 0.1 s)
         out = sim.advance(state, command)
         assert out.stepped, out.health
         names.update(sample.sensor for sample in out.samples)
-    assert names == {"radar_a", "radar_b", "imu"}
+        for sample in out.samples:
+            if sample.sensor in measured and sample.status is Status.MEASURED:
+                measured[sample.sensor].append(sample.value.distance_m)
+    assert names == {"radar_port", "radar_stbd", "imu"}
+    # The expected range of each radar of minipoc.py at the trim (roll 0, no sea): the radar at
+    # body (x, y, z) = (1.7901, +-0.145, -0.2019) is H = h + x sin(pitch) - z cos(pitch) above
+    # calm water, with h = 0.15 m (the pin) and the trim pitch (-0.0500 rad): H = 0.2621 m. Its
+    # boresight is body +z, so the slant range to the flat water along it is H / cos(pitch) =
+    # 0.2624 m. Measured on 2026-12-15: 151 MEASURED samples of each radar, mean 0.2639 m (port)
+    # and 0.2645 m (starboard), standard deviation 15 mm (the range noise 14.79 mm), extremes
+    # 0.222 m and 0.314 m. So each sample is checked against 5 range noises (0.074 m) and the
+    # mean against 0.01 m (the converged cone bias of the model is about H mss / 2 = 2.6 mm).
+    pitch = run.trim[hs.flight.pitch]
+    for name, distances in measured.items():
+        x, _, z = sim.craft.part(name, hs.HeightRadar).position_m
+        expected = (run.trim[hs.flight.height] + x * math.sin(pitch) - z * math.cos(pitch)) \
+            / math.cos(pitch)
+        assert expected == pytest.approx(0.2624, abs=1e-4), name
+        assert len(distances) > 100, (name, len(distances))
+        assert abs(float(np.mean(distances)) - expected) < 0.01, (name, np.mean(distances))
+        assert max(abs(d - expected) for d in distances) < 5 * 0.01479, name
