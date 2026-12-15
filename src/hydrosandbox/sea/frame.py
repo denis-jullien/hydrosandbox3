@@ -60,8 +60,7 @@ def rows(sea: Sea, frame: SeaFrame) -> NDArray[np.float64]:
     """The table of rows (N, ROW_VALUES) of `sea` seen from `frame` (spec 5.1, 7)."""
     turn = frame.rotation.T
     omega, chi = sea.omega_rads, sea.toward_rad
-    k = sea._wavenumber()  # deep water
-    cos_chi, sin_chi = np.cos(chi), np.sin(chi)
+    k, cos_chi, sin_chi = sea._wave  # deep water
     x0, y0 = float(frame.position_ned[0]), float(frame.position_ned[1])
     # reduced modulo 2 pi in fp64, as the gust does today (spec 7)
     phase = np.mod(

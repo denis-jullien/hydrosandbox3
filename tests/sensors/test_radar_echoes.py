@@ -281,18 +281,18 @@ def test_hull_echo_added():
 def test_time_dependence(monkeypatch):
     sea = _long_wave(0.4, 30.0)
     times = []
-    original, original_slope = Sea.height_m, Sea.height_and_slope
+    original, original_slope = Sea._height, Sea._height_and_slope
 
-    def spy(self, points_ne, time_s):
+    def spy(self, points, time_s):
         times.append(time_s)
-        return original(self, points_ne, time_s)
+        return original(self, points, time_s)
 
-    def spy_slope(self, points_ne, time_s, half_base_m=0.0):
+    def spy_slope(self, points, time_s, half_base_m):
         times.append(time_s)
-        return original_slope(self, points_ne, time_s, half_base_m)
+        return original_slope(self, points, time_s, half_base_m)
 
-    monkeypatch.setattr(Sea, "height_m", spy)
-    monkeypatch.setattr(Sea, "height_and_slope", spy_slope)
+    monkeypatch.setattr(Sea, "_height", spy)
+    monkeypatch.setattr(Sea, "_height_and_slope", spy_slope)
     footprint = Footprint(half_angle_deg=HALF_ANGLE_DEG, rays=1)
     origin = np.array([0.0, 0.0, -0.8])
     first, _ = echoes_of(origin, DOWN, sea, 0.25, footprint)

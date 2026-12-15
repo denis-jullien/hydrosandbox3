@@ -16,8 +16,9 @@ import math
 import operator
 import struct
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, SupportsIndex
+from typing import TYPE_CHECKING, Any, NamedTuple, SupportsIndex
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -39,6 +40,22 @@ if TYPE_CHECKING:
 
 _BLOCK = 4096  # most points in one block of the private evaluators
 _ARRAY_NAMES = ("amplitude_m", "omega_rads", "toward_rad", "phase_rad")
+_KEPT_HALF_BASES = 8  # most slope weights that one sea keeps (one per half base)
+
+
+class _Wave(NamedTuple):
+    """The constants of the components that each evaluation uses, kept per sea (read-only, (N,)):
+    the wavenumber k = w^2 / g (deep water; walree1999 eq. 4.23 to 4.25) and the cosine and sine
+    of the direction `toward_rad`."""
+
+    k: NDArray[np.float64]
+    cos_chi: NDArray[np.float64]
+    sin_chi: NDArray[np.float64]
+
+
+def _read_only(array: NDArray[np.float64]) -> NDArray[np.float64]:
+    array.flags.writeable = False
+    return array
 
 
 def _check_seed(owner: str, seed: object, site: str) -> int:
@@ -120,6 +137,11 @@ class Sea:
     (each maker, `from_table` and `read`). So two tables that differ by 2 pi in a direction are
     one sea, with one digest. A shift that you compute in fp64 (`t + 2 pi`) can differ from it by
     one fp64 step, and then the digest differs. The phases are not reduced.
+
+    The sea keeps the constants of its components after the first evaluation (`_wave`, and the
+    slope weights of each half base). They are made from the four arrays with the same
+    arithmetic as before, so a value does not change. They are not in the digest, and
+    `scaled()` makes a new sea that keeps its own.
     """
 
     amplitude_m: NDArray[np.float64]
@@ -355,20 +377,46 @@ class Sea:
             )
         return points
 
-    def _wavenumber(self) -> NDArray[np.float64]:
-        """The wavenumber of each component (N,), rad/m: k = w^2 / g (deep water; walree1999
-        eq. 4.23 to 4.25). `_phase`, `_velocity` and `frame.rows` use it."""
-        return self.omega_rads**2 / G_MS2
+    @cached_property
+    def _wave(self) -> _Wave:
+        """The kept constants of the components (`_Wave`). `_phase`, `_velocity`, the slope
+        weights and `frame.rows` use them. Kept, so that a call does not compute them again
+        (the time of each call: sensors design 10.2)."""
+        return _Wave(
+            _read_only(self.omega_rads**2 / G_MS2),
+            _read_only(np.cos(self.toward_rad)),
+            _read_only(np.sin(self.toward_rad)),
+        )
+
+    @cached_property
+    def _slope_weights(self) -> dict[float, NDArray[np.float64]]:
+        """The kept slope weights (N, 2) by half base (`_slope_weight`)."""
+        return {}
+
+    def _slope_weight(self, half_base_m: float) -> NDArray[np.float64]:
+        """The weights (N, 2) of the slope of `height_and_slope` for the half base d (>= 0):
+        `-a k_i` (d = 0) or `-a sin(k_i d) / d` (d > 0), with `k_i` the wavenumber times
+        `cos chi` (north) or `sin chi` (east). Kept per half base (at most `_KEPT_HALF_BASES`,
+        then the store starts again)."""
+        kept = self._slope_weights
+        weight = kept.get(half_base_m)
+        if weight is None:
+            wave = self._wave
+            along = wave.k[:, None] * np.column_stack((wave.cos_chi, wave.sin_chi))  # (N, 2)
+            if half_base_m > 0.0:
+                along = np.sin(along * half_base_m) / half_base_m
+            weight = _read_only(-self.amplitude_m[:, None] * along)
+            if len(kept) >= _KEPT_HALF_BASES:
+                kept.clear()
+            kept[half_base_m] = weight
+        return weight
 
     def _phase(self, points: NDArray[np.float64], time_s: float) -> NDArray[np.float64]:
         """psi = k (x cos chi + y sin chi) - w t + phase, shape (P, N). walree1999 eq. 4.23 to
-        4.25; k = w^2 / g (deep water, `_wavenumber`)."""
-        k = self._wavenumber()
-        along = (
-            points[:, 0:1] * np.cos(self.toward_rad)[None, :]
-            + points[:, 1:2] * np.sin(self.toward_rad)[None, :]
-        )
-        return k[None, :] * along - self.omega_rads[None, :] * time_s + self.phase_rad[None, :]
+        4.25; k = w^2 / g (deep water, `_wave`)."""
+        wave = self._wave
+        along = points[:, 0:1] * wave.cos_chi[None, :] + points[:, 1:2] * wave.sin_chi[None, :]
+        return wave.k[None, :] * along - self.omega_rads[None, :] * time_s + self.phase_rad[None, :]
 
     def _height(self, points: NDArray[np.float64], time_s: float) -> NDArray[np.float64]:
         """The height (P,) at the points (P, 2), with no check. Blocks of at most `_BLOCK` points
@@ -386,7 +434,8 @@ class Sea:
         below 0 is read as 0 (designer, design 5.3: the decay depth is not less than 0)."""
         depth = np.asarray(depth_m, dtype=np.float64)
         depth = np.maximum(np.broadcast_to(depth, (len(points),)), 0.0)
-        k = self._wavenumber()
+        wave = self._wave
+        k = wave.k
         out = np.empty((len(points), 3))
         for start in range(0, len(points), _BLOCK):
             block = slice(start, start + _BLOCK)
@@ -395,8 +444,8 @@ class Sea:
                 -k[None, :] * depth[block, None]
             )
             horizontal = speed * np.cos(psi)
-            out[block, 0] = np.sum(horizontal * np.cos(self.toward_rad)[None, :], axis=1)
-            out[block, 1] = np.sum(horizontal * np.sin(self.toward_rad)[None, :], axis=1)
+            out[block, 0] = np.sum(horizontal * wave.cos_chi[None, :], axis=1)
+            out[block, 1] = np.sum(horizontal * wave.sin_chi[None, :], axis=1)
             out[block, 2] = -np.sum(speed * np.sin(psi), axis=1)
         return out
 
@@ -426,16 +475,19 @@ class Sea:
         half = check_real(owner, "half_base_m", half_base_m, site)
         if half < 0.0:
             raise refused(owner, f"half_base_m={half:g} must be >= 0", site, field="half_base_m")
-        along = self._wavenumber()[:, None] * np.column_stack(
-            (np.cos(self.toward_rad), np.sin(self.toward_rad)))  # (N, 2)
-        if half > 0.0:
-            along = np.sin(along * half) / half
-        weight = -self.amplitude_m[:, None] * along
+        return self._height_and_slope(points, time, half)
+
+    def _height_and_slope(
+        self, points: NDArray[np.float64], time_s: float, half_base_m: float
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """`height_and_slope` with no check: the points (P, 2) fp64, a float time, a half base
+        >= 0. The sensors call it (sensors design 10.2: the checks cost about 5 us per call)."""
+        weight = self._slope_weight(half_base_m)
         height = np.empty(len(points))
         slope = np.empty((len(points), 2))
         for start in range(0, len(points), _BLOCK):
             block = slice(start, start + _BLOCK)
-            psi = self._phase(points[block], time)
+            psi = self._phase(points[block], time_s)
             height[block] = np.sum(self.amplitude_m[None, :] * np.cos(psi), axis=1)
             slope[block] = np.sin(psi) @ weight
         return height, slope

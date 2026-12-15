@@ -280,3 +280,36 @@ def test_height_and_slope_refuses_a_bad_base():
     for bad in (-0.01, float("nan"), float("inf")):
         with pytest.raises(hs.InvalidDefinition, match="half_base_m"):
             sea.height_and_slope(np.zeros((1, 2)), 0.0, bad)
+
+
+def test_the_kept_constants_change_no_value_and_no_digest():
+    """The sea keeps its wavenumbers, the cos and sin of its directions and its slope weights
+    after the first call (sensors design 10.2). A value is bit equal to the formula with no kept
+    constant (walree1999 eq. 4.23, the order of `_phase`), in each call; the digest does not
+    change; a scaled sea keeps its own weights (they hold the amplitude)."""
+    sea = SLOPE_SEAS[1]
+    digest = sea.digest
+    p, t, d = np.random.default_rng(6).uniform(-20.0, 20.0, (13, 2)), 2.7, 0.01
+
+    def formula(table, factor):
+        k = table.omega_rads**2 / G
+        along = p[:, 0:1] * np.cos(table.toward_rad)[None, :] + p[:, 1:2] * np.sin(
+            table.toward_rad)[None, :]
+        psi = k[None, :] * along - table.omega_rads[None, :] * t + table.phase_rad[None, :]
+        a = table.amplitude_m * factor
+        weight = -a[:, None] * (np.sin(k[:, None] * np.column_stack(
+            (np.cos(table.toward_rad), np.sin(table.toward_rad))) * d) / d)
+        return np.sum(a[None, :] * np.cos(psi), axis=1), np.sin(psi) @ weight
+
+    height, slope = formula(sea, 1.0)
+    for _ in range(2):
+        assert np.array_equal(sea.height_m(p, t), height)
+        got = sea.height_and_slope(p, t, d)
+        assert np.array_equal(got[0], height) and np.array_equal(got[1], slope)
+    sea.height_and_slope(p, t)  # a second half base is kept apart
+    assert np.array_equal(sea.height_and_slope(p, t, d)[1], slope)
+    assert sea.digest == digest
+    half = sea.scaled(0.5)
+    height, slope = formula(sea, 0.5)
+    got = half.height_and_slope(p, t, d)
+    assert np.array_equal(got[0], height) and np.array_equal(got[1], slope)
