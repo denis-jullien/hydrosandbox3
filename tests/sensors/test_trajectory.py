@@ -123,7 +123,7 @@ def test_steady_turn_acceleration_has_the_transport_term():
 
 def _numpy_rotation(q0, q1, s):
     """The slerp and the matrix of the trajectory in their NumPy form (`np.arccos`, `np.sin`,
-    `np.linalg.norm`, NumPy scalars), before the Python floats of sensors design 10.2."""
+    `np.linalg.norm`, NumPy arrays)."""
     dot = float(q0 @ q1)
     if dot < 0.0:
         q1, dot = -q1, -dot
@@ -137,30 +137,42 @@ def _numpy_rotation(q0, q1, s):
     ])
 
 
-def test_point_motion_is_bit_equal_to_the_numpy_vector_form():
-    """`at_point` computes on Python floats (sensors design 10.2). Its values are bit equal to
-    the vector form with `np.cross`, `np.arccos`, `np.sin`, `np.linalg.norm` and NumPy arrays,
-    on random steps, levers and times."""
+BAND = 1e-12
+"""The relative and absolute band of `test_point_motion_is_the_numpy_vector_form_to_the_rounding`."""
+
+
+def test_point_motion_is_the_numpy_vector_form_to_the_rounding():
+    """`at_point` is the compiled kernel `kernels.point_motion` (sensors design 10.2): its own
+    order of the sums, so its values are the vector form with `np.cross`, `np.arccos`, `np.sin`,
+    `np.linalg.norm` and NumPy arrays to the rounding (a few units of 1e-16 of the size of each
+    term; the band 1e-12 relative and 1e-12 absolute), on random steps, levers and times."""
     rng = np.random.default_rng(20261215)
     for _ in range(200):
         q0, q1 = rng.normal(size=4), rng.normal(size=4)
         nu0, nu1, acc = rng.normal(size=6) * 3.0, rng.normal(size=6) * 3.0, rng.normal(size=6)
         p0, p1 = rng.normal(size=3) * 10.0, rng.normal(size=3) * 10.0
         h = 0.0025
-        traj = trajectory_of(StepEnd(1.0, p0, q0 / np.linalg.norm(q0), nu0),
-                             StepEnd(1.0 + h, p1, q1 / np.linalg.norm(q1), nu1), acc)
+        q0, q1 = q0 / np.linalg.norm(q0), q1 / np.linalg.norm(q1)
+        traj = trajectory_of(StepEnd(1.0, p0, q0, nu0), StepEnd(1.0 + h, p1, q1, nu1), acc)
         lever, t = rng.normal(size=3), 1.0 + h * float(rng.uniform())
         length = traj.t_end_s - traj.t_start_s
         s = (t - traj.t_start_s) / length
         nu = (1 - s) * nu0 + s * nu1
         rates, alpha = nu[3:], (nu1[3:] - nu0[3:]) / length
+        rotation = _numpy_rotation(q0, q1, s)
+        v0 = _numpy_rotation(q0, q1, 0.0) @ nu0[:3]
+        v1 = _numpy_rotation(q0, q1, 1.0) @ nu1[:3]
+        h00, h10 = 2 * s**3 - 3 * s**2 + 1, s**3 - 2 * s**2 + s
+        h01, h11 = -2 * s**3 + 3 * s**2, s**3 - s**2
+        place = h00 * p0 + h10 * length * v0 + h01 * p1 + h11 * length * v1 + rotation @ lever
         point = traj.at_point(lever, t)
-        assert np.array_equal(point.velocity_body, nu[:3] + np.cross(rates, lever))
-        assert np.array_equal(point.acceleration_body,
-                              acc[:3] + np.cross(rates, nu[:3]) + np.cross(alpha, lever)
-                              + np.cross(rates, np.cross(rates, lever)))
-        assert np.array_equal(point.rates, rates) and np.array_equal(traj.nu(t), nu)
+        assert np.allclose(point.position_ned, place, rtol=BAND, atol=BAND)
+        assert np.allclose(point.velocity_body, nu[:3] + np.cross(rates, lever), rtol=BAND, atol=BAND)
+        assert np.allclose(point.acceleration_body,
+                           acc[:3] + np.cross(rates, nu[:3]) + np.cross(alpha, lever)
+                           + np.cross(rates, np.cross(rates, lever)), rtol=BAND, atol=BAND)
+        assert np.allclose(point.rates, rates, rtol=BAND, atol=BAND)
+        assert np.allclose(traj.nu(t), nu, rtol=BAND, atol=BAND)
         assert np.array_equal(point.body_to_ned, traj.rotation(t))
-        assert np.array_equal(point.body_to_ned, _numpy_rotation(
-            q0 / np.linalg.norm(q0), q1 / np.linalg.norm(q1), s))
-        assert np.array_equal(point.velocity_ned, traj.rotation(t) @ point.velocity_body)
+        assert np.allclose(point.body_to_ned, rotation, rtol=BAND, atol=BAND)
+        assert np.allclose(point.velocity_ned, rotation @ point.velocity_body, rtol=BAND, atol=BAND)

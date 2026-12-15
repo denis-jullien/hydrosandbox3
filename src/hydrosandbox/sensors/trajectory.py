@@ -20,18 +20,22 @@ Formulas (one place):
 
 No source for the interpolation choice: it is a setting. Cost if wrong: an error of order h^2 in
 the sampled pose inside one step.
+
+The compiled kernel `kernels.point_motion` computes these formulas (sensors design 10.2): the
+sensors call it with `StepTrajectory.packed`, the methods here call it for one read.
 """
 
 from __future__ import annotations
 
-import math
 from typing import NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 _TIME_TOLERANCE_S = 1e-12
-_SLERP_LINEAR = 1.0 - 1e-12
+
+_PACKED_SIZE = 34
+"""The length of `StepTrajectory.packed` (the layout: `kernels` docstring)."""
 
 
 class StepEnd(NamedTuple):
@@ -57,131 +61,65 @@ class PointMotion(NamedTuple):
     rates: NDArray[np.float64]
 
 
-def _norm(q: NDArray[np.float64]) -> float:
-    """The length of a vector: the formula of `np.linalg.norm` for a 1-D float vector,
-    `sqrt(q . q)` (bit equal), without its cost of about 2 us per call (sensors design 10.2)."""
-    return math.sqrt(float(q.dot(q)))
-
-
-def _matrix(q: NDArray[np.float64]) -> NDArray[np.float64]:
-    """Rotation matrix (body to NED) of a unit quaternion, scalar first. The products are on
-    Python floats: the same IEEE operations as on NumPy scalars (bit equal), with no cost of a
-    NumPy scalar per operation (sensors design 10.2)."""
-    size = _norm(q)
-    w, x, y, z = (part / size for part in q.tolist())
-    return np.array([
-        [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
-        [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
-        [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
-    ])
-
-
-def _slerp(q0: NDArray[np.float64], q1: NDArray[np.float64], s: float) -> NDArray[np.float64]:
-    dot = float(q0 @ q1)
-    if dot < 0.0:
-        q1, dot = -q1, -dot
-    if dot > _SLERP_LINEAR:
-        q = q0 + s * (q1 - q0)
-        return q / _norm(q)
-    angle = math.acos(dot)
-    # `(sin((1 - s) angle) q0 + sin(s angle) q1) / sin(angle)` per part on Python floats (bit
-    # equal to the NumPy form).
-    a, b, c = math.sin((1 - s) * angle), math.sin(s * angle), math.sin(angle)
-    return np.array([(a * p0 + b * p1) / c for p0, p1 in zip(q0.tolist(), q1.tolist(),
-                                                              strict=True)])
-
-
 class StepTrajectory:
-    """Pose, velocity and acceleration at any time in `[t_start_s, t_end_s]`."""
+    """Pose, velocity and acceleration at any time in `[t_start_s, t_end_s]`.
+
+    `packed` (34,) holds the two ends and the acceleration of the step as one float64 array for
+    the compiled kernels (`kernels.point_motion`; its layout is in the `kernels` docstring). The
+    sensors read it with times that they keep inside the step; the methods here check the
+    time."""
 
     def __init__(self, start: StepEnd, end: StepEnd, acceleration: NDArray[np.float64]) -> None:
         if not end.time_s > start.time_s:
             raise ValueError("The end of a step must be after its start: give two different times.")
-        acceleration = np.asarray(acceleration, dtype=np.float64)
-        if acceleration.shape != (6,):
+        if np.shape(acceleration) != (6,):
             raise ValueError("The acceleration of a step has shape (6,): give u v w p q r rates.")
         self.t_start_s = float(start.time_s)
         self.t_end_s = float(end.time_s)
-        self._start, self._end = start, end
-        self._q0 = np.asarray(start.attitude, dtype=np.float64)
-        self._q1 = np.asarray(end.attitude, dtype=np.float64)
-        self._nu0 = np.asarray(start.nu, dtype=np.float64)
-        self._nu1 = np.asarray(end.nu, dtype=np.float64)
-        self._p0 = np.asarray(start.position_ned, dtype=np.float64)
-        self._p1 = np.asarray(end.position_ned, dtype=np.float64)
-        self._v0 = _matrix(self._q0) @ self._nu0[:3]
-        self._v1 = _matrix(self._q1) @ self._nu1[:3]
-        # The four vectors of the spline as Python floats (`_position`).
-        self._hermite = tuple(zip(self._p0.tolist(), self._v0.tolist(), self._p1.tolist(),
-                                  self._v1.tolist(), strict=True))
-        self._h = self.t_end_s - self.t_start_s
-        self._acceleration = acceleration
-        self._alpha = (self._nu1[3:] - self._nu0[3:]) / self._h
-        # The terms of `at_point` as Python floats: the pairs of `nu` and (a_n[:3], alpha).
-        self._nu_pairs = tuple(zip(self._nu0.tolist(), self._nu1.tolist(), strict=True))
-        self._point_terms = (*acceleration[:3].tolist(), *self._alpha.tolist())
+        self.packed = np.concatenate(((self.t_start_s, self.t_end_s), start.attitude,
+                                      end.attitude, start.nu, end.nu, start.position_ned,
+                                      end.position_ned, acceleration), dtype=np.float64)
+        if self.packed.shape != (_PACKED_SIZE,):
+            raise ValueError("A step end has a quaternion (4,), nu (6,) and a position (3,).")
 
     def _fraction(self, t_s: float) -> float:
         if not self.t_start_s - _TIME_TOLERANCE_S <= t_s <= self.t_end_s + _TIME_TOLERANCE_S:
             raise ValueError(f"Give a time inside the step [{self.t_start_s}, {self.t_end_s}] s: "
                              f"got {t_s} s.")
-        return min(max((t_s - self.t_start_s) / self._h, 0.0), 1.0)
-
-    def _position(self, s: float) -> NDArray[np.float64]:
-        """The spline at the fraction `s`, on Python floats per axis: the operations and their
-        order of the NumPy form `c0 p0 + (c1 h) v0 + c2 p1 + (c3 h) v1` (bit equal)."""
-        s2, s3 = s * s, s * s * s
-        h = self._h
-        c0, c1, c2, c3 = 2 * s3 - 3 * s2 + 1, (s3 - 2 * s2 + s) * h, -2 * s3 + 3 * s2, (s3 - s2) * h
-        return np.array([c0 * p0 + c1 * v0 + c2 * p1 + c3 * v1
-                         for p0, v0, p1, v1 in self._hermite])
-
-    def _nu(self, s: float) -> list[float]:
-        """`nu` at the fraction `s`: `(1 - s) nu0 + s nu1` on Python floats (bit equal)."""
-        return [(1 - s) * a + s * b for a, b in self._nu_pairs]
+        return min(max((t_s - self.t_start_s) / (self.t_end_s - self.t_start_s), 0.0), 1.0)
 
     def position_ned(self, t_s: float) -> NDArray[np.float64]:
-        return self._position(self._fraction(t_s))
+        return self.at_point((0.0, 0.0, 0.0), t_s).position_ned
 
     def rotation(self, t_s: float) -> NDArray[np.float64]:
         """Body to NED, (3, 3)."""
-        return _matrix(_slerp(self._q0, self._q1, self._fraction(t_s)))
+        return self.at_point((0.0, 0.0, 0.0), t_s).body_to_ned
 
     def nu(self, t_s: float) -> NDArray[np.float64]:
-        return np.array(self._nu(self._fraction(t_s)))
+        """`nu` (6,) at `t_s`: `(1 - s) nu0 + s nu1` (s the fraction of the step)."""
+        s = self._fraction(t_s)
+        return (1 - s) * self.packed[10:16] + s * self.packed[16:22]
 
     def acceleration_body(self, t_s: float) -> NDArray[np.float64]:
         """`a_n` (6,): the mean `d(nu)/dt` of the step. It is not the inertial acceleration of
         the body origin: `at_point` gives that."""
         self._fraction(t_s)
-        return self._acceleration.copy()
+        return self.packed[28:34].copy()
 
     def at_point(self, lever_m: ArrayLike, t_s: float) -> PointMotion:
         """Motion of the point at `lever_m` (3,) in the body axes from the body origin. The
-        acceleration is the inertial one, with the term w x v0 (module docstring).
+        acceleration is the inertial one, with the term w x v0 (module docstring). The compiled
+        kernel `kernels.point_motion` computes it."""
+        from hydrosandbox.sensors import kernels
 
-        The velocity and the acceleration are on Python floats: each cross product is the formula
-        of `np.cross`, `a x b = (a1 b2 - a2 b1, a2 b0 - a0 b2, a0 b1 - a1 b0)`, and the sums are
-        in the order of the vector form `v0 + w x r` and `a_n + w x v0 + alpha x r + w x (w x r)`
-        (bit equal to the NumPy form, with no cost of a small array per operation; sensors design
-        10.2). The two rotations of vectors stay `rotation @ vector` (NumPy)."""
-        lever = np.asarray(lever_m, dtype=np.float64)
+        lever = np.array(lever_m, dtype=np.float64)
         if lever.shape != (3,):
             raise ValueError("The lever arm has shape (3,): give x y z in the body axes, m.")
-        s = self._fraction(t_s)
-        u, v, w, p, q, r = self._nu(s)
-        lx, ly, lz = lever.tolist()
-        ax, ay, az, alx, aly, alz = self._point_terms
-        tx, ty, tz = q * lz - r * ly, r * lx - p * lz, p * ly - q * lx  # w x r
-        velocity = np.array((u + tx, v + ty, w + tz))
-        acceleration = np.array((
-            ax + (q * w - r * v) + (aly * lz - alz * ly) + (q * tz - r * ty),
-            ay + (r * u - p * w) + (alz * lx - alx * lz) + (r * tx - p * tz),
-            az + (p * v - q * u) + (alx * ly - aly * lx) + (p * ty - q * tx),
-        ))
-        rotation = _matrix(_slerp(self._q0, self._q1, s))
-        return PointMotion(self._position(s) + rotation @ lever, velocity, rotation @ velocity,
-                           acceleration, rotation, np.array((p, q, r)))
+        self._fraction(t_s)
+        out = np.empty(24)
+        kernels.point_motion(self.packed, lever, float(t_s), out)
+        return PointMotion(out[0:3], out[3:6], out[6:9], out[9:12], out[12:21].reshape(3, 3),
+                           out[21:24])
 
 
 def trajectory_of(start: StepEnd, end: StepEnd,

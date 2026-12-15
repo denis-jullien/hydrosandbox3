@@ -7,7 +7,7 @@ name = "hydrosandbox"
 version = "0.1.0"
 description = "Real-time hydrofoil-craft simulator: definition side."
 requires-python = ">=3.14"
-dependencies = ["numpy>=2", "warp-lang>=1.19"]  # warp: imported by hydrosandbox/solver/device only
+dependencies = ["numpy>=2", "numba>=0.68", "warp-lang>=1.19"]  # warp: imported by hydrosandbox/solver/device only; numba: by hydrosandbox/sensors/_kernels.py only
 
 [project.optional-dependencies]
 cad = ["cadquery-ocp-novtk>=8.0.1,<9"]  # the CAD kernel OCP (Apache-2.0), imported by hydrosandbox/cad/kernel.py only

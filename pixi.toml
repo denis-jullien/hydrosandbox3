@@ -6,6 +6,7 @@ platforms = ["linux-64"]
 [dependencies]
 python = "3.14.*"
 numpy = ">=2"                  # one numpy: conda-forge, also for the PyPI requirement of hydrosandbox
+numba = ">=0.68"               # the compiled kernels of the sensors (hydrosandbox/sensors/_kernels.py), conda-forge
 
 [pypi-dependencies]
 hydrosandbox = { path = ".", editable = true }
