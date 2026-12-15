@@ -1,0 +1,133 @@
+"""The run file of the MiniPOC: the test craft of the ROS plant node (ROS node design 5.1 and 9).
+
+    run = hs.plant.load_run("vessels/minipoc/plant.py")   # needs HS_STORE
+
+It loads the craft file `minipoc.py` beside it, adds three test sensors, builds the simulator
+with a sensor suite and the kept drag tables, and trims the craft in straight flight at 6 m/s
+and a height of 0.15 m. The environment variable `HS_STORE` gives the folder of the store with
+the kept drag tables of the MiniPOC (the solve of the craft file has `tables="kept"`).
+
+This is a test craft only: no target craft flies today (design 9, "Still open"). The A121 and
+VN-300 values of the real boat are open (sensors design, section 9). Each value below has its
+origin, or the words "no source".
+"""
+
+import math
+import os
+from pathlib import Path
+
+import numpy as np
+
+import hydrosandbox as hs
+
+HERE = Path(__file__).resolve().parent
+SPEED_MS = 6.0  # the reference speed of the solve of minipoc.py (physical.py:43, the design speed)
+HEIGHT_M = 0.15  # the ride height of stage 5 plan task 11 (scripts/measure_step.py); no source
+SENSOR_X_M = 1.7901  # the station of the radars of minipoc.py
+
+
+def echo_width_m() -> float:
+    """The standard deviation of the echo after the depth filter, as `tests/sensors/test_a121.py`
+    computes it: the profile 3 envelope (FWHM of a212sim, SDK docs) and the triangle of the depth
+    filter of the golden run (27 taps of 10 mm), added as variances (a Gaussian approximation of
+    the filtered echo). The two numbers are written here: a file of `vessels/` does not read
+    `tests/data`."""
+    # FWHM 0.080 m: `profile3_fwhm_m` of tests/data/sensors/a212sim_a121.json (a212sim
+    # radar.py, PROFILE_FWHM_MM[3], "measured amplitude FWHM of the range response per profile
+    # (SDK docs)").
+    envelope = 0.080 / (2.0 * math.sqrt(2.0 * math.log(2.0)))
+    # The weights of `a121_distance_init` with step_length_points 4 and peak_width_points 104
+    # (firmware drivers/a121/a121_distance.c; tests/a121_golden.py `depth_filter`): a triangle of
+    # (104 // 4) | 1 = 27 taps that sums to 1, in float32 and in the order of the sums of the C
+    # code, so that the width has the bits of the test value.
+    taps = (104 // 4) | 1
+    mid = (taps + 1) // 2
+    w = np.array([i + 1 if i < mid else taps - i for i in range(taps)], dtype=np.float32)
+    total = np.float32(0.0)
+    for v in w:
+        total = np.float32(total + v)
+    weights = (w / total).astype(np.float32).astype(np.float64)
+    offsets = (np.arange(taps) - taps // 2) * 0.01  # the range step 10 mm of the golden run
+    return math.sqrt(envelope**2 + float(np.sum(weights * offsets**2)))
+
+
+def a121(name: str) -> hs.A121Model:
+    """The A121 model of the radar part `name`, with the settings of the A121 tests and of the
+    sensors gate (`tests/sensors/test_a121.py`; sensors design 10.3, call 36: test values, the
+    model has no default for them)."""
+    return hs.A121Model(
+        name, name,
+        # About 380 Hz: the firmware measures the frame period over 16 frames and runs 5 % under
+        # it (sensors design 6.4, step 1; the value of the real boat is open, design 9).
+        frame_period_s=1 / 380,
+        frame_measure_s=0.001,  # a frame measurement time of 1 ms: a test value, no source
+        # The E-plane half angle 26.5 deg: the beam 53 deg E-plane of the A121 datasheet, table 8.
+        footprint=hs.Footprint(half_angle_deg=26.5),
+        # The range grid: the window of the golden run of the tracker is 10 mm x 120 points
+        # (tests/data/sensors/SOURCE.md); the start 0.2 m is a test value, no source.
+        start_m=0.2,
+        step_m=0.01,
+        num_points=120,
+        # The standard deviation of the per-frame clearance error of the A121 emulation
+        # (a212sim, `clr_rmse_debiased` 0.014788 m), rounded.
+        range_noise_m=0.01479,
+        echo_width_m=echo_width_m(),
+        # The SNR of the golden configuration (a212sim: 25 dB at HWAAS 1 plus 10 log10(40),
+        # 41.02 dB, rounded to 41 dB) as an amplitude below the peak of calm water at normal
+        # incidence. It leaves out the gain of the depth filter (sensors design 10.3, call 36).
+        noise_floor=10 ** (-41 / 20),
+        saturation_amplitude=100.0,  # no source: the echoes never reach it (never saturated)
+    )
+
+
+loaded = hs.load(HERE / "minipoc.py", params={})
+if loaded.solve is None:
+    raise hs.InvalidDefinition(f"{HERE / 'minipoc.py'} has no solve settings")
+solve = loaded.solve
+store_folder = os.environ.get("HS_STORE")
+if not store_folder:
+    raise hs.InvalidDefinition(
+        "the run file of the MiniPOC needs the kept drag tables: set the environment variable "
+        "HS_STORE to the folder of a store that has them (scripts/make_tables.py makes them)")
+
+# The test sensors, in body axes (forward, starboard, down), at the station of the radars of
+# minipoc.py. These places have no source: they are the places of the sensors gate
+# (sensors build of 2026-12-15), whose samples and step times are measured. The radars of
+# minipoc.py (radar_port, radar_stbd, body z = -0.2019 m) are not used by this file.
+craft = loaded.craft.with_parts(
+    hs.Vn300("imu", (SENSOR_X_M, 0.0, -0.3)),
+    hs.HeightRadar("radar_a", (SENSOR_X_M, 0.145, -0.8)),
+    hs.HeightRadar("radar_b", (SENSOR_X_M, -0.145, -0.8)),
+)
+# The VN-300 settings are the defaults of hs.Vn300Model: the VN-300 datasheet and user manual
+# UM005, section 3 (sensors design, section 4); the defaults with no source are listed in
+# tests/data/sensors/SOURCE.md.
+suite = hs.SensorSuite((a121("radar_a"), a121("radar_b"), hs.Vn300Model("imu", "imu")), seed=1)
+sim = hs.build(craft, hs.mesh(craft, solve), solve, store=hs.Store(Path(store_folder)),
+               sensors=suite)
+
+# The trim: the recipe of tests/trim_craft.py (the two sides tied, the port flap and yaw at 0),
+# with the height pin that the free surface "wave" of the solve needs.
+flap, yaw = craft.thing("flap_port", hs.Flap), craft.thing("yaw_port", hs.Joint)
+ties = {
+    craft.thing("flap_stbd", hs.Flap).command: flap.command,
+    craft.thing("yaw_stbd", hs.Joint).command: yaw.command,
+    craft.thing("rake_stbd", hs.Joint).command: craft.thing("rake_port", hs.Joint).command,
+    craft.thing("prop_stbd", hs.Propeller).command:
+        craft.thing("prop_port", hs.Propeller).command,
+}
+trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(
+    {hs.flight.speed: SPEED_MS, hs.flight.height: HEIGHT_M, flap.command: 0.0, yaw.command: 0.0})
+
+# The controller contract (design 9, decisions 2 and 4): the true state, then the angle of each
+# joint and flap and the speed of each propeller; each control of the craft with scale 1 (rad and
+# rev/s); the period of the solver export.
+things = tuple(
+    hs.plant.StateEntry(str(t.speed if isinstance(t, hs.Propeller) else t.angle))
+    for t in craft.things()
+)
+run = hs.plant.Run(
+    sim, trim, controller_period_s=0.05,
+    states=(*(hs.plant.StateEntry(name) for name in hs.plant.TRUTH_NAMES), *things),
+    controls=tuple(hs.plant.ControlEntry(control.name, 1.0) for control in craft.controls()),
+)

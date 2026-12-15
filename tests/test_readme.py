@@ -58,13 +58,15 @@ def test_interface_summary_is_one_stable_line_per_public_name():
     text = summary()
     assert text == summary()
     # The names of hydrosandbox, then a section for each public subpackage or module (fix wave
-    # of 1b; `hydrosandbox.health`, design 19.46).
+    # of 1b; `hydrosandbox.health`, design 19.46; `hydrosandbox.plant`, ROS node design 5.1).
     from hydrosandbox.importers import gomboc
     parts = text.split("\n## ")
     assert [part.splitlines()[0] for part in parts[1:]] == [
         "`hydrosandbox.cad`", "`hydrosandbox.export`", "`hydrosandbox.health`",
-        "`hydrosandbox.importers.gomboc`", "`hydrosandbox.reference`", "`hydrosandbox.sea`"]
-    for part, module in zip(parts, (hs, hs.cad, hs.export, hs.health, gomboc, hs.reference, hs.sea), strict=True):
+        "`hydrosandbox.importers.gomboc`", "`hydrosandbox.plant`", "`hydrosandbox.reference`",
+        "`hydrosandbox.sea`"]
+    modules = (hs, hs.cad, hs.export, hs.health, gomboc, hs.plant, hs.reference, hs.sea)
+    for part, module in zip(parts, modules, strict=True):
         lines = [line for line in part.splitlines() if line.startswith("- ")]
         assert len(lines) == len(module.__all__)
         for line, name in zip(lines, module.__all__, strict=True):

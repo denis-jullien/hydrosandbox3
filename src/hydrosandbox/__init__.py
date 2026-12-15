@@ -1,6 +1,6 @@
 """hydrosandbox: definition side of a real-time hydrofoil-craft simulator."""
 
-from hydrosandbox import cad, export, health, importers, reference, sea, store
+from hydrosandbox import cad, export, health, importers, plant, reference, sea, store
 from hydrosandbox._version import __version__, code_id
 from hydrosandbox.axes import Axes, site_line
 from hydrosandbox.cad.solid_file import SolidFile
@@ -238,6 +238,7 @@ __all__ = [
     "mesh_unchecked",
     "outside_files",
     "part_shape_id",
+    "plant",
     "read_params",
     "read_section_tables",
     "reference",

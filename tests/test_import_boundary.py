@@ -233,6 +233,7 @@ LAYERS = {
     "importers": 5,                     # reads source files; may import definition, mesh and cad
     "reference": 5,                     # reads a reference file; may import definition, mesh, cad and rhino
     "validation": 5,
+    "plant": 5,                         # the core of the ROS plant node; may import sim, sensors and sea
     "describe": 6,
     "cli": 7,
     "": 8,                              # hydrosandbox/__init__.py: the public surface

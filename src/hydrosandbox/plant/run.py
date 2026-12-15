@@ -1,0 +1,264 @@
+"""The run record of the plant and the loader of a run file (ROS node design 5.1 and 9).
+
+A run is what the plant flies: the simulator (the craft with its sensor suite, the mesh and the
+solve settings), the trim at the start, the sea at the start, the period of the controller, and
+the two tables of the controller contract: from named values to the state vector `x` and from
+the control vector `u` to the named controls of the craft, each with a scale (decision 2 of
+section 9: the units of `u` in the solver export are not stated).
+
+A run file is a Python file, in the style of a craft file, with a module-level name `run`: a
+`Run`, or a function with no argument that gives one. `load_run(path)` runs the file and gives
+that run. The code of the file is compiled with the real path of the file and runs as a module
+whose name is outside the package (`MODULE_PREFIX`), so the declaration site of each object is a
+line of the run file. The module is in `sys.modules` only while the file and its `run` run.
+`load_run` does not change `sys.path` or the current folder: a relative path in the file is
+from the current folder, so a run file gives its paths from `__file__`.
+
+The refusals of `load_run` (`InvalidDefinition`, the text names the file): a path that is not a
+file, a file whose name does not end with `.py`, a file with no name `run`, a `run` that is not
+a `Run` or a function, and a function `run` that does not give a `Run`. An error of the file
+itself (also a syntax error, or a trim that does not converge) comes back with the path and the
+line of the run file in its text: an `HsError` keeps its class, another error becomes an
+`InvalidDefinition`. The data of the error has `file` and `line` (None when no line of the file
+is in the traceback).
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import sys
+import types
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final, cast
+
+from hydrosandbox._checks import refused
+from hydrosandbox._site import caller_site
+from hydrosandbox.definition.parts import Propeller
+from hydrosandbox.errors import HsError, InvalidDefinition
+from hydrosandbox.sea import Sea
+from hydrosandbox.sim.simulator import Simulator
+from hydrosandbox.sim.trim import Trim
+
+__all__ = [
+    "MAX_CONTROLS",
+    "MAX_STATES",
+    "MODULE_PREFIX",
+    "TRUTH_NAMES",
+    "ControlEntry",
+    "Run",
+    "StateEntry",
+    "load_run",
+]
+
+TRUTH_NAMES: Final = ("north_m", "east_m", "down_m", "qw", "qx", "qy", "qz",
+                      "u_ms", "v_ms", "w_ms", "p_rads", "q_rads", "r_rads")
+"""The names of the true state of the body: the position of the body origin in NED (m), the
+attitude (the unit quaternion, scalar first, body to NED), the body velocities (m/s) and the body
+rates (rad/s)."""
+
+MAX_STATES: Final = 32
+"""The largest count of states of a run (the size of `x` in the controller contract)."""
+
+MAX_CONTROLS: Final = 8
+"""The largest count of controls of a run (the size of `u` in the controller contract)."""
+
+MODULE_PREFIX: Final = "hs_run_file"
+"""The start of the module name of a run file while it runs (a name outside the package)."""
+
+_PERIOD_TOLERANCE_S: Final = 1e-9
+"""The tolerance of `controller_period_s` against a whole count of steps of the solve."""
+
+
+@dataclass(frozen=True)
+class StateEntry:
+    """One entry of the state vector: `x[i] = scale * value of source`. `source` is a name of
+    `TRUTH_NAMES`, `"<thing>.angle"` for a joint or a flap of the craft, or `"<thing>.speed"`
+    for a propeller of the craft."""
+
+    source: str
+    scale: float = 1.0
+
+
+@dataclass(frozen=True)
+class ControlEntry:
+    """One entry of the control vector: the value of the control = `scale * u[i]`. `control` is
+    the name of a control of the craft (for example `"flap_port_cmd"`)."""
+
+    control: str
+    scale: float = 1.0
+
+
+@dataclass(frozen=True)
+class Run:
+    """What the plant flies (module docstring). `sea`: the sea at the start (None: calm water).
+    `controller_period_s`: the period of the controller, a whole count of steps of the solve;
+    the default 0.05 s is the sample time of the solver export (design 9.4). `states`: at most
+    32 entries. `controls`: at most 8 entries, each control of the craft one time, or empty.
+
+    Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
+    `controller_period_s` that is not a whole count (1 or more) of `simulator.solve.dt_s`
+    (tolerance 1e-9 s), more than 32 states or 8 controls, a source or a control that the
+    craft does not have, a control named two times, and `controls` that is not empty and does
+    not name each control of the craft."""
+
+    simulator: Simulator
+    trim: Trim
+    sea: Sea | None = None
+    controller_period_s: float = 0.05
+    states: tuple[StateEntry, ...] = ()
+    controls: tuple[ControlEntry, ...] = ()
+
+    def __post_init__(self) -> None:
+        site = caller_site()
+        object.__setattr__(self, "states", tuple(self.states))
+        object.__setattr__(self, "controls", tuple(self.controls))
+        try:
+            self.simulator.command(self.trim)  # refuses a trim of another simulator
+        except InvalidDefinition as error:
+            raise refused("run", f"the trim is not a trim of this simulator ({error.message})",
+                          site, field="trim") from error
+        self._check_period(site)
+        if len(self.states) > MAX_STATES:
+            raise refused("run", f"{len(self.states)} states; give at most {MAX_STATES}", site,
+                          field="states", count=len(self.states))
+        if len(self.controls) > MAX_CONTROLS:
+            raise refused("run", f"{len(self.controls)} controls; give at most {MAX_CONTROLS}",
+                          site, field="controls", count=len(self.controls))
+        self._check_states(site)
+        self._check_controls(site)
+
+    def _check_period(self, site: str) -> None:
+        dt_s = self.simulator.solve.dt_s
+        period_s = self.controller_period_s
+        count = round(period_s / dt_s) if math.isfinite(period_s) else 0
+        if count < 1 or abs(period_s - count * dt_s) > _PERIOD_TOLERANCE_S:
+            raise refused(
+                "run", f"controller_period_s={period_s!r} is not a whole count of steps of "
+                f"dt_s={dt_s!r}; give n * {dt_s!r} s with n = 1, 2, ...", site,
+                field="controller_period_s", value=period_s, dt_s=dt_s)
+
+    def _check_states(self, site: str) -> None:
+        things = tuple(
+            str(thing.speed if isinstance(thing, Propeller) else thing.angle)
+            for thing in self.simulator.craft.things()
+        )
+        known = (*TRUTH_NAMES, *things)
+        for entry in self.states:
+            if entry.source not in known:
+                raise refused(
+                    "run", f"the state source {entry.source!r} is not a source of the craft "
+                    f"{self.simulator.craft.name!r}; give one of {', '.join(known)}", site,
+                    field="states", source=entry.source)
+
+    def _check_controls(self, site: str) -> None:
+        names = tuple(control.name for control in self.simulator.craft.controls())
+        given: list[str] = []
+        for entry in self.controls:
+            if entry.control not in names:
+                raise refused(
+                    "run", f"the control {entry.control!r} is not a control of the craft "
+                    f"{self.simulator.craft.name!r}; give one of {', '.join(names)}", site,
+                    field="controls", control=entry.control)
+            if entry.control in given:
+                raise refused("run", f"the control {entry.control!r} is named two times; name "
+                              "each control one time", site, field="controls",
+                              control=entry.control)
+            given.append(entry.control)
+        missing = [name for name in names if name not in given]
+        if given and missing:
+            raise refused(
+                "run", f"the controls do not name each control of the craft "
+                f"{self.simulator.craft.name!r}: no {', '.join(missing)}; name each control one "
+                "time, or give no control", site, field="controls", missing=missing)
+
+
+def load_run(path: str | os.PathLike[str]) -> Run:
+    """The run of the run file `path` (module docstring)."""
+    if not isinstance(path, str | os.PathLike) or not os.fspath(path):
+        raise InvalidDefinition(f"load_run: path={path!r} is not a path",
+                                data={"owner": "load_run", "path": repr(path), "file": None})
+    file = Path(os.fspath(path)).expanduser().resolve()
+    if not file.is_file():
+        raise _refused(file, f"there is no file at {os.fspath(path)!r}")
+    if file.suffix != ".py":
+        raise _refused(file, "is not a Python file: the name of a run file ends with .py")
+    try:
+        code = compile(file.read_text(encoding="utf-8"), str(file), "exec", dont_inherit=True)
+    except (OSError, SyntaxError, ValueError) as error:
+        raise _located(error, file) from error
+    module = types.ModuleType(f"{MODULE_PREFIX}_{file.stem}")
+    module.__file__ = str(file)
+    with _module_while_running(module):
+        try:
+            exec(code, module.__dict__)  # noqa: S102 (to run the run file is the task of load_run)
+        except Exception as error:
+            raise _located(error, file) from error
+        if "run" not in module.__dict__:
+            raise _refused(file, "the run file has no name `run`; give `run = Run(...)` or "
+                           "`def run() -> Run`")
+        value = module.__dict__["run"]
+        if isinstance(value, Run):
+            return value
+        if not callable(value):
+            raise _refused(file, f"`run` is a {type(value).__name__}, not a Run or a function "
+                           "with no argument that gives a Run")
+        try:
+            made = cast(Callable[[], object], value)()
+        except Exception as error:
+            raise _located(error, file) from error
+    if not isinstance(made, Run):
+        raise _refused(file, f"run() gives a {type(made).__name__}, not a Run")
+    return made
+
+
+@contextmanager
+def _module_while_running(module: types.ModuleType) -> Iterator[None]:
+    """Put `module` in `sys.modules` under its name, and put back what was there after."""
+    before = sys.modules.get(module.__name__)
+    sys.modules[module.__name__] = module
+    try:
+        yield
+    finally:
+        if before is None:
+            sys.modules.pop(module.__name__, None)
+        else:
+            sys.modules[module.__name__] = before
+
+
+def _line_of(error: BaseException, file: Path) -> int | None:
+    """The last line of `file` in the traceback of `error` (the line of a syntax error)."""
+    if isinstance(error, SyntaxError) and error.filename == str(file):
+        return error.lineno
+    line: int | None = None
+    trace = error.__traceback__
+    while trace is not None:
+        if trace.tb_frame.f_code.co_filename == str(file):
+            line = trace.tb_lineno
+        trace = trace.tb_next
+    return line
+
+
+def _located(error: Exception, file: Path) -> HsError:
+    """`error` with the path and the line of the run file in its text and its data."""
+    line = _line_of(error, file)
+    where = f"run file {file}" + ("" if line is None else f", line {line}")
+    if isinstance(error, HsError):
+        data = {**error.data, "file": str(file), "line": line}
+        try:
+            return type(error)(f"{where}: {error.message}", data=data)
+        except TypeError:  # a class with another constructor: the error in one class
+            return InvalidDefinition(f"{where}: {error.message}",
+                                     data={**data, "error": error.kind})
+    text = error.msg if isinstance(error, SyntaxError) else str(error)
+    return InvalidDefinition(f"{where}: {type(error).__name__}: {text}",
+                             data={"file": str(file), "line": line,
+                                   "error": type(error).__name__})
+
+
+def _refused(file: Path, problem: str) -> InvalidDefinition:
+    return InvalidDefinition(f"run file {file}: {problem}",
+                             data={"owner": "load_run", "file": str(file)})
