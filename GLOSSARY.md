@@ -61,3 +61,19 @@ loads are not a number), or that a value is known wrong (a truth check). A fault
 of the kind, not an origin, and it is not the same thing as a state with a fault: a call can
 refuse a step and leave the state as it was.
 _Avoid_: error (an error is raised; a fault is a health line), failure
+
+### The sensors
+
+**Sample**:
+One time-stamped reading of one sensor: the time when the sensor read the value, the time when
+a reader can have it, the value, and a status that tells if the value is valid. A sample that
+is not valid has no value and has a reason. A step gives the samples that become available in
+that step, so a late sample comes in a later step.
+_Avoid_: measurement (the work of the real sensor), message (the form of a sample on a bus)
+
+**Sensor model**:
+The settings of one sensor that are given to the simulator: the part of the craft that the
+sensor reads, its rate, its delay, its noise and its other errors. The part tells where the
+sensor is; the sensor model tells how it reads. A sensor model is not part of the craft, so it
+does not change the identity of the craft.
+_Avoid_: sensor (the real unit, or the part), sensor configuration

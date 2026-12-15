@@ -168,9 +168,9 @@ of the foils, the struts and the pods, the place and the hinge of each flap, the
 declarations, the joint or mount of each foil, strut and pod, in body axes), `mechanism` (the
 joints, the mounts, the travel of each flap and of each propeller speed, which command drives which
 thing), `mass` (the body and the point masses), `propulsion` (the propellers and their open-water
-records), `sensors` (the radars), `actuation` (the time constant and the limits of each actuator)
-and `whole` (the whole craft with the axes of its file: `craft.id`, the craft id that the id of a
-saved project holds; `Project.id` is made from `craft.id` and the three ids of the solve). The
+records), `sensors` (the radars and the VN-300 units), `actuation` (the time constant and the
+limits of each actuator) and `whole` (the whole craft with the axes of its file: `craft.id`, the
+craft id that the id of a saved project holds; `Project.id` is made from `craft.id` and the three ids of the solve). The
 craft makes the whole id and the ids of the layers each at its first ask, and keeps them: `craft.id`
 alone does not make the ids of the layers. A mesh records the shape id (`mesh.shape_id`), the mesh
 id of its solve and the code id (`mesh.made_by`): it is good for each craft with that shape.

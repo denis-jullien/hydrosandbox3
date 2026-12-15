@@ -1,6 +1,8 @@
 # Sensors design (stage 6, second design)
 
-Date: 2026-12-14. Status: draft, waits for approval by Denis.
+Date: 2026-12-14. Status: approved by Denis 2026-12-14 ("ok"); built 2026-12-15 on the branch
+`sensors` (section 10, "Built"). The text of sections 3 to 7 is made equal to the build where
+the build changed it; section 10 gives each change.
 Follows the sea design (`2026-12-11-sea-design.md`) and the health line (design 19.46).
 Hydraulics and the ROS node are other designs; this one only prepares their seams.
 
@@ -55,8 +57,10 @@ Anti-goals (the work fails even if tests pass)
   seed gives the same samples, also if another sensor is added.
 - Sensors use the health line (design 19.46): a fault is a `Kind` with a record, not a
   new text path.
-- The sea is read only through `sea.height_m(points_ne, time_s)`, `sea.velocity_ms(...)`
-  and the frame helpers in `sea/frame.py`. They are analytic in time.
+- The sea is read only through `sea.height_m(points_ne, time_s)`, `sea.velocity_ms(...)`,
+  `sea.height_and_slope(points_ne, time_s, half_base_m)` (the height and the slope from one
+  evaluation of the phases; added by the build for the cost of the radar) and the frame helpers
+  in `sea/frame.py`. They are analytic in time.
 - The craft trajectory in a step is given by the `State` before and after the step
   (`position_m` in NED, `attitude` as a quaternion, both already integrated by `pose_step`
   in `sim/advance.py`) and by the velocities and accelerations that `Outputs` already holds.
@@ -144,6 +148,12 @@ position uses a cubic Hermite curve; the attitude uses the rotation between the 
 the angular rate at both ends. The sea is read at the exact time. The sensor never reads
 the plant state of a later step.
 
+The acceleration of a point is the inertial acceleration in body axes, with no gravity:
+`a_n + omega x v + alpha x r + omega x (omega x r)`, where `a_n` is the mean `d(nu)/dt` of the
+step (body components), `v` the velocity of the body origin and `r` the lever arm. The term
+`omega x v` is the transport term of body axes (in a steady turn at 6 m/s and 0.2 rad/s it is
+1.2 m/s^2). One formula for all the sensors.
+
 The sample times of a step are those in `[t_start, t_end)`. A sensor whose period is longer
 than the step gives no sample in most steps.
 
@@ -161,30 +171,62 @@ Per frame:
    frames and runs 5 % under it (about 380 Hz on the bench; the builder reads the value
    of the real boat).
 2. Echoes. The beam cone (half width from the A121 datasheet) is sampled with a small fixed
-   set of rays. Each ray meets the sea surface by a few fixed-point iterations on the sea
-   height at the hit point. Each hit is an echo with a range and an amplitude (the
-   amplitude falls with the angle between the surface normal and the ray: no source for
-   the law; the builder uses the simplest shape that gives the closest-point bias of
-   `a212sim` and marks it "a212sim"). A second echo is added at twice the height: the water,
-   hull, water path (range window and strength are "no source"; the minipoc log gives only
-   the rate of the fault).
+   set of rays (default 12, at equal steps of `cos` of the angle from the boresight). Each ray
+   meets the sea surface by a few fixed-point iterations on the sea height at the hit point
+   (default 4). A ray more than 50 deg from the downward vertical gives no echo (the facet
+   bound `max_incidence_deg` of `a212sim`), so a radar that points to the side gives no echo.
+   Each hit is an echo with a range, an amplitude and a weight. The amplitude falls with the
+   angle `th` between the surface normal and the ray: `sec(th)^2 exp(-tan(th)^2 / (2 mss))`,
+   the square root of the geometric-optics backscatter of `a212sim`, with `mss` 0.02 of its
+   reference scenario. The weight of a ray is its solid angle divided by `pi mss` (a quadrature
+   of the cone): the sum of `weight * amplitude^2` on calm water at normal incidence is about 1
+   from 12 rays, so the unit of the amplitudes does not change with the ray count. A second
+   echo is added at twice the nearest range: the water, hull, water path (range factor and
+   strength are "no source"; the minipoc log gives only the rate of the fault). It is added
+   only when a direct echo exists, and it does not fall with the direct echo.
 3. Sweep. The echoes become an amplitude sweep on the range grid of the firmware
-   (`start_m`, `step_m`, `num_points`) with a Gaussian echo shape and the depth filter.
+   (`start_m`, `step_m`, `num_points`) with a Gaussian echo shape of the profile width and the
+   depth filter. The echoes add in power (`sqrt(sum w_j a_j^2 g_j^2)`; origin `a212sim`: each
+   facet has a unit-power random complex gain, so the mean power of a sum is the sum of the
+   powers). Then a complex noise of RMS `noise_floor` on each point.
 4. Tracker. A Python copy of `a121_distance_process` in `TRACK` mode: peaks above the level
    (30 % of the maximum), the one nearest to the alpha-beta prediction, gate, coast, acquire,
    parabolic interpolation. Its constants are given at 329 Hz and rescaled to the frame
    period as in `a121_tracker_at_period`.
 5. Errors. The range noise and bias come from the `a212sim` results for the A121 (a bias of
    about `h * mss / 2` is a result of the geometry and must not be added a second time).
-6. Invalid. No sample value when: the housing is under the surface, the range is outside
-   the window (the firmware window), all echoes are below the noise, or the sensor is in
-   recovery (5 failed frames). The reason is a `Kind` on the health line.
+6. Invalid. No sample value when: the housing is under the surface, the radar points away
+   (no ray meets the water), the nearest direct echo is outside the window (the firmware
+   window; a truth check), all echoes are below the noise, the frame failed, or the sensor is
+   in recovery. The reason is a `Kind` on the health line. The tracker does not run on an
+   invalid frame (stated limit: the firmware runs it on each frame it measures, also on noise).
+
+   Failed frames and the recovery follow the firmware (`example_processing_peak_interpolation.c`:
+   `frame_failed`, `recovery_step`, `recover`). Only a failed frame counts: a frame fails only
+   when its read time is in a dropout (the setting `dropouts`, a list of start and duration;
+   no source: a scheduled loss for a test or a bench replay; the model has no other cause of a
+   failed measurement). A failed frame is INVALID with the kind `radar_frame_failed`. A frame
+   with no value because of the water is a frame that the firmware measured: it never counts,
+   and it sets the count of failed frames to 0. After 5 failed frames in a row
+   (`A121_RECOVERY_FAILURES`, `Kconfig`, a setting) the sensor recovers: the first attempt at
+   the next frame; an attempt in a dropout fails and the next one waits 0.1 s, doubling to
+   1 s (`a121_policy.h`, `a121_policy.c`). The first attempt out of the dropout succeeds; the
+   tracker starts again from its reset state (`recover` runs the init, which calls
+   `peak_tracker_reset`), and that frame and `recovery_frames` more (default 10, no source: the
+   time of the init) are INVALID with the kind `radar_recovery`. Then ACQUIRING.
 
 The status of the sample is the tracker status. The amplitude is a second value.
 
+The hull-echo fault (a truth check): a MEASURED frame whose selected peak, at its
+interpolated range, is nearest to the hull echo and inside one echo width of it. An ACQUIRING
+frame carries no hull fault: its value is the largest point of one sweep and the lock comes
+from the median of the acquisition frames. A consumer must not use the value of an ACQUIRING
+sample.
+
 The A121 has its own flags: saturated, delayed, calibration needed, recalibrated, and the
-temperature. The first build gives only `saturated` (from the amplitude) and leaves the
-others as fields that are always false. Mark them "not modelled".
+temperature. The first build gives only `saturated` (from the amplitude) and a temperature that
+is always None. The flags `delayed`, `calibration needed` and `recalibrated` are not modelled
+and are not in the value (the plan; the ROS node of stage 7 must give them as false).
 
 ### 6.5 The VN-300
 
@@ -197,11 +239,19 @@ mount. The sensor gives, at the IMU rate (400 Hz) and with the datasheet filter:
 - an option for the raw IMU (acceleration with gravity, angular rate), at the same rate.
 
 Truth values come from the trajectory at the lever arm: velocity `v + omega x r`,
-acceleration `a + alpha x r + omega x (omega x r)`. Errors: white noise from the density
-times the bandwidth (a bias walk from the stability; the attitude error from the stated
-accuracy as a slow random process). The attitude error is a heading and tilt error about NED
-axes, a heading error about the vertical for any mount. No Kalman filter: the INS error is a
-stated process, not an estimate. The VN-300 delay is "no source" and its default is zero, with a setting.
+acceleration `a + alpha x r + omega x (omega x r)`, where `a = a_n + omega x v` is the inertial
+acceleration of the body origin (section 6.3). The values are in the axes of the sensor (the
+`x_axis` and `z_axis` of the part; default: the body axes). Errors: white noise from the
+density times the bandwidth (a bias walk from the stability; the attitude error from the
+stated accuracy as a slow random process; the velocity error as a slow random process of
+sigma 0.05 m/s per NED axis, time constant 10 s, no source). The attitude error is a heading
+and tilt error about NED axes, a heading error about the vertical for any mount. Each frame
+change of the INS output uses the attitude with its error, as a real INS does: the body
+velocity is `R(q)^T` times the NED velocity, and gravity is removed with `R(q)`, so a tilt
+error `d` leaks `g d` into the linear acceleration. No Kalman filter: the INS error is a stated
+process, not an estimate. The VN-300 delay is "no source" and its default is zero, with a
+setting. The window filter is applied before the noise, so with a window of n > 1 the white
+noise is not divided by `sqrt(n)` as in the unit (stated limit; the default window is 1).
 
 ### 6.6 Sensors inside a hydraulic block (later)
 
@@ -213,10 +263,17 @@ with the flow step and its cost belong to the hydraulics design.
 ### 6.7 Health line
 
 New kinds (names are the builder's; each has a record with the sensor name and the step):
-radar housing under water, radar out of range, radar no echo, radar coasting (a note, not
-a fault), radar acquiring, radar locked on hull echo (known only to the sim: a truth check,
-shown as a fault), sample delayed beyond a stated limit, sensor saturated. Run limits of
-the sensors (for example a seed or period not valid) are build notes.
+radar housing under water, radar points away, radar out of range, radar no echo, radar frame
+failed, radar recovery, radar coasting (a note, not a fault), radar acquiring, radar locked
+on hull echo (known only to the sim: a truth check, shown as a fault), sample delayed, sensor
+saturated (`sensors/kinds.py`), and `sensor_step_error` (a fault: an error of the sensor code
+after the step marks the state; `sim/advance.py`). As built, "sample delayed" means a read
+time before the oldest kept trajectory (a flight that starts after its first frame started),
+not a delay beyond a stated limit. The hull lock is the only sensor kind with `fault` True on a
+step that is valid: the definition of a fault in `health.py` and `GLOSSARY.md` is widened to
+"or a value is known wrong (a truth check)" (section 10, open point). Settings of the sensors
+that are not valid are refused (`InvalidDefinition`) when the model or the suite is made, and a
+missing part at `hs.build`; they are not build notes.
 
 ### 6.8 Where it lives
 
@@ -235,12 +292,18 @@ so the sensors do not depend on the engine.
 - Trajectory: a constant velocity and a constant rate give exact values; the sea read at
   `t_sample` equals the analytic sea.
 - Radar geometry: flat sea and a tilted craft give the exact vertical clearance
-  (perpendicular range / cos); a plane wave of known slope gives the closest-point bias that
-  `a212sim` states (a stated band); the housing under the surface is invalid.
-- Tracker: the Python tracker equals `a121_distance_process` (cffi) on the golden data of the
-  radar repository; the rescale of the constants equals `a121_tracker_at_period`; with a
-  strong 2h echo and the tracker acquired on it, the fault appears and the health line
-  shows it.
+  (perpendicular range / cos); the housing under the surface is invalid. The bias test (as
+  built): calm water at 1 m with a roll of 0, 4 and 10 deg, no noise; the converged cone
+  (192 rays) gives the glistening-zone bias `h * mss / 2` (10 mm) to 1 mm, and the default
+  cone (12 rays) gives 7 to 12 mm. The `a212sim` bias (7.6 mm) is a stated comparison, not a
+  pass band. The plane wave of known slope of the first text was replaced by calm water with
+  roll (fix round 1 of plan task 8): no test of the bias on a sloped sea remains.
+- Tracker: the Python tracker equals `a121_distance_process` on the golden data of the radar
+  repository; the C code itself is built and called with `ctypes` (not cffi, which is not in
+  the environment) in a test of the mark `radar_c` that runs only when the C source path is
+  given; the rescale of the constants equals `a121_tracker_at_period` (in float32, as the C
+  code); with a strong 2h echo and the tracker locked (MEASURED) on it, the fault appears and
+  the health line shows it.
 - VN-300: lever arm velocity and acceleration; gravity removed; noise and bias from the
   datasheet values; the field set equals the ROS contract.
 - No change when no sensor is defined: the flight digest over 480 steps is equal, the step
@@ -260,9 +323,9 @@ so the sensors do not depend on the engine.
 2. Outside sources. The default test tier must not read another repository. The golden data of
    the C tracker and the `a212sim` error numbers are copied into `tests/data/sensors/` with
    their origin, commit and date (radar repository, branch `a121-ethernet` for the C code and
-   branch `A212` for `tools/a212sim`). The cffi test of the C function is marked as a tier
-   that runs only when the C source path is given; the default tier compares the Python
-   tracker with the copied golden data.
+   branch `A212` for `tools/a212sim`). The test of the C function (built: `ctypes`, not cffi)
+   is marked as a tier that runs only when the C source path is given; the default tier
+   compares the Python tracker with the copied golden data.
 3. Filter input. A moving average or low-pass of the sensor is run on the trajectory at the
    internal rate of the sensor (400 Hz for the VN-300; the Hermite curve is read at the points
    of the window), not on the flow step. Cost is a few reads per sample.
@@ -291,3 +354,311 @@ so the sensors do not depend on the engine.
    mount and delay. The bench measurement of the time offset is open.
 2. Where the hydraulic block lives and its exchange interval (hydraulics design).
 3. A datasheet of the A212 when it is available.
+
+## 10. Built (2026-12-15)
+
+The build of the plan `docs/superpowers/plans/2026-12-14-sensors.md` (9 tasks) on the branch
+`sensors`, from `main` bda41891. Gate scripts and results (not in the repository):
+`~/claude-scratch/2026-12-14/sensors-sdd/gate/`.
+
+### 10.1 What is built
+
+- `src/hydrosandbox/sensors/`: `element.py` (the sample, the clock, the delay queue, the noise
+  streams), `trajectory.py` (the trajectory of a step), `suite.py` (`hs.SensorSuite`, the
+  protocol of a sensor model, the health lines of the samples), `vn300.py` (`hs.Vn300Model`),
+  `radar_echoes.py` (the cone rays on the sea, `hs.Footprint`), `a121_tracker.py` (the port of
+  the firmware tracker), `a121.py` (`hs.A121Model`), `kinds.py` (the 11 kinds of the sensors).
+- `hs.Vn300` (a part of the `sensors` layer, like `HeightRadar`); `Sea.height_and_slope`;
+  `hs.build(..., sensors=)`, `Simulator.sensors`, `Outputs.samples`; the state keeps the sensor
+  state and `State.copy` copies it.
+- Tests: 177 in `tests/sensors` and `tests/definition/test_vn300_part.py` (14 of them in the
+  mark `radar_c`). Copied fixtures with their origin in `tests/data/sensors/` (`SOURCE.md`):
+  the golden frames of the tracker (firmware `a121-ethernet` a6ea2a5), the a212sim numbers
+  (branch `A212` c4df049), the echoes of the code before `height_and_slope`.
+
+### 10.2 The gates
+
+Digest (design section 7: the sensors only read). The 480 steps of the health-line gate
+(`flight_digest.py` of design 19.46): the MiniPOC on Warp, held, 200 steps in the 450-component
+sea and 200 calm; the reference boat on Warp ("none"), held, 20 + 20; the reference boat on the
+reference engine, free (pitch and roll controller), 20 in a regular sea and 20 calm. Each flight
+three times: the craft as it is; the craft with a `Vn300` and two `HeightRadar` 0.8 m above the
+body origin, no suite; that craft with two A121 and a VN-300. The digest of each step holds the
+loads of each part, the values of `Outputs`, the accelerations, the sea record, the position,
+the attitude and the six velocities.
+
+| Comparison | Steps | Steps that differ |
+| --- | --- | --- |
+| craft as it is / craft with the sensor parts, no suite | 480 | 0 (trims equal) |
+| craft as it is / two A121 and a VN-300 | 480 | 0 |
+| control: the suite and the flap command + 1e-12 rad | 480 | 480 (all 40 steps of the free flight in loads and pose) |
+| the unchanged `flight_digest.py` of 19.46 on this branch / its result on `main` | 480 | 0 (3 trims equal) |
+
+With the suite the MiniPOC runs give 400 VN-300 samples and, for each radar, 39 ACQUIRING then
+341 MEASURED samples per run; the boat runs (0.1 s) give only ACQUIRING samples.
+
+Time. The case of the health-line time gate: the MiniPOC on Warp, lift "factors", free surface
+"wave", 6 m/s, height 0.15 m, the six velocities held; calm, and a JONSWAP sea of 225
+components (Hs 0.3 m, Tp 3 s). Median wall time of `Simulator.advance`, 50 steps of warm-up then
+480 timed steps, 3 rounds per process, 2 processes (6 medians per case). The A121: 380 Hz
+(1.9 frames per step), 12 rays, 4 iterations; all timed frames MEASURED. The VN-300: 400 Hz
+(2 samples per step). The added time is against the craft with the sensor parts and no suite.
+
+| Case | Calm, us | Added | 225 sea, us | Added |
+| --- | --- | --- | --- | --- |
+| `main` (bda41891), no sensor | 3059.6 (3052.5 to 3063.2) | | 3499.7 (3493.3 to 3510.9) | |
+| this branch, craft as it is, no suite | 3058.9 (3053.8 to 3066.9) | | 3497.4 (3495.0 to 3511.1) | |
+| this branch, sensor parts, no suite | 3058.9 (3054.0 to 3065.0) | 0 | 3499.1 (3494.5 to 3504.1) | 0 |
+| VN-300 | 3266.2 | +207 us (8.3 % of 2.5 ms) | 3705.2 | +206 us (8.2 %) |
+| one A121 | 3417.7 | +359 us (14.4 %) | 4558.5 | +1059 us (42.4 %) |
+| two A121 and a VN-300 | 3889.3 | +830 us (33.2 %) | 5728.0 | +2229 us (89.2 %) |
+
+With no sensor the step is inside the spread of `main` (calm 3058.9 against 3059.6 us, sea
+3497.4 against 3499.7 us). The target of section 7 (below 5 % of 2.5 ms, 125 us, for a radar
+and a VN-300) is missed: one A121 and a VN-300 add about 566 us calm (22.6 %) and 1265 us on the
+225 sea (50.6 %). The measured MiniPOC step here is 3.06 ms calm, not 2.5 ms; against it the
+same costs are 18.5 % and 36.2 %. The model was not cut (open point 1).
+
+Where the time of one A121 goes (`perf_counter` wrappers on the named functions, no cProfile;
+us per step, 1.9 frames per step; nested rows are in their callers too):
+
+| Part | Calm | 225 sea |
+| --- | --- | --- |
+| all the sensor work after the step (`with_samples`) | 363 | 1037 |
+| the sea calls in `echoes_of` (4 per frame: 3 `height_m`, 1 `height_and_slope`) | 0 | 598 |
+| `echoes_of` without its sea calls (rays, hits, normals, `Echo` objects) | 81 | 158 |
+| tracker (`a121_distance_process`) | 76 | 78 |
+| `at_point` (the pose of the radar at the read time) | 64 | 64 |
+| clean sweep | 38 | 36 |
+| sweep and range noise | 15 | 14 |
+| the rest of the frame (reasons, value, sample, queue) | 44 | 44 |
+| the rest of the step (`trajectory_of` 21, `step_end` 4, the kept trajectories, `sample_lines`, `replace` of `Outputs`) | 45 | 45 |
+
+On the 225 sea the sea calls are 58 % of the radar. About 30 us of each sea call is fixed
+(the checks of the public method, `caller_site`, the wave numbers made again; estimate from the
+one-wave time of `echoes_of` in task 8): about 230 us of the 598 us per step.
+
+The cuts (one A121, added us per step; "measured": a setting that exists, run in the same
+case; "estimate": not built, not run):
+
+| Cut | Calm | 225 sea | Accuracy cost |
+| --- | --- | --- | --- |
+| none (12 rays, 4 iterations), measured | 365 | 1069 | the bias of 10.2 below |
+| 6 rays, measured | 347 | 876 | calm bias at 1 m 4.7, 7.4, 14.8 mm at a roll of 0, 4, 10 deg (12 rays: 8.3, 7.7, 11.5; converged 9.6): the height read changes 10 mm with the roll |
+| 24 rays, measured | 379 | 1415 | bias 9.3, 8.6, 9.0 mm (better) |
+| 3 iterations, measured | 361 | 947 | range error on the 225 sea against 12 iterations: max 0.026 mm, RMS 0.0025 mm (4 iterations: 0.0016 mm max); 2 iterations lose echoes in 277 of 400 frames |
+| 6 rays and 3 iterations, measured | 344 | 784 | the two above |
+| an unchecked internal sea path for the radar (constants kept per `Sea`), estimate | 0 | -200 | none (the same arithmetic) |
+| one sea call for all the frames of a step (rows with their own times), estimate | 0 | -120 | none |
+| `at_point` of all the frames of a step in one call; arrays in place of `Echo` objects; a tracker on Python floats, estimate | -100 to -150 | -100 to -150 | none |
+| the radar reads a sea of its 150 largest components, estimate | 0 | -120 | height RMS error 8.6 mm, 25 % of the slope variance lost (computed on this sea) |
+| the radar reads 56 components, estimate | 0 | -270 | height RMS error 28 mm, 64 % of the slope variance lost |
+| half the frame rate (190 Hz), estimate | -165 | -520 | not the firmware rate: the tracker constants are rescaled to 190 Hz and the latency doubles |
+| a compiled kernel for the echoes (about 10 800 cos and sin per frame), estimate | -60 | -700 | none |
+
+The VN-300 (207 us, about 100 us per sample): the review of task 5 estimates 60 to 100 us per
+step with the two samples of a step in one vector read and 3-vectors on Python floats, and half
+with `rate_hz` 200 (not the datasheet output rate). With all the cuts that change no value, one
+A121 and a VN-300 are still about 330 us calm and 700 us on the 225 sea (estimate): the 125 us
+target needs a compiled kernel or a cut that changes values.
+
+Tiers on the final tree: `pixi run test-all` 4280 passed, 1 skipped, 24 xfailed (the same skip
+and xfails as the health line: 4110, 1, 24), 0 failed, in 12 min 47 s. `pixi run lint` and
+`pixi run typecheck` found the copied firmware script `tests/data/sensors/a121_golden/
+gen_golden.py` (import order; the imports of a212sim cannot resolve here): both tools now leave
+out that byte copy (`pyproject.toml`); then lint and typecheck pass with no finding. The mark
+`radar_c` (14 tests) is not in `test-all`. `test-reference` was not run (the engines do not
+change).
+### 10.3 Calls of the builders
+
+Each call: what was chosen, its origin, and what it costs if it is wrong. "Ruling" means that
+the controller of the build decided it; the others are calls of the task that built them,
+accepted by the review. The task reports and reviews are in the folder
+`.superpowers/sdd/2026-12-14-sensors/` of the worktree (not in the repository).
+
+Layout and wiring
+
+1. `step_end` lives in `sim/advance.py`, not in `sensors` (ruling: else `sensors` imports `sim`,
+   a cycle). Cost if wrong: one function to move.
+2. `sensors` is layer 3 of the import table (above `health`, `sea`, `definition`, `case`;
+   below `sim`). Cost: none; `sim` imports `sensors`, never the reverse.
+3. `SensorModel` has `name`, `part` and `make_state(craft, seed)`; `hs.build` refuses a missing
+   part by name; a part of the wrong kind is refused by the model at `Simulator.state`, not at
+   the build. Cost: a wrong kind is found after a trim, not before.
+4. The sensors run on the sensor state of the `State`, not on the suite of the simulator that
+   steps it. A state made by a simulator with no suite gives no sample on any simulator (a trim
+   can be used across simulators with equal ids; the suite is in no id). Cost: a user who
+   makes the state with the wrong simulator gets no sample, with no line.
+5. The clock instants of a step are clamped to the step (`clock_times`): a float error of an
+   instant far from t = 0 cannot fall outside the step. Cost: none measured (0 instants outside
+   in scans to 100 000 s).
+6. `sample_lines`: one line per step, sensor and reason, with the count in `number`; also for
+   the notes of valid samples (coasting, acquiring). An INVALID sample with no reason is a
+   fault of the sensor code (`ValueError`). Cost: none.
+7. An error of the sensor code after the step marks the state faulted with
+   `sensor_step_error` (a fault kind) and is raised again (ruling: the loss of the samples of
+   the step must leave a record). Cost: a bug of a sensor stops the flight of that state.
+8. `Status.OK = 3`, `Status.INVALID = 4`: values of this simulator, no source (the firmware
+   gives 0, 1, 2 for MEASURED, COASTING, ACQUIRING). Cost: none, no outside use.
+
+Trajectory
+
+9. Position: cubic Hermite with the velocities at the two ends; attitude: slerp between the
+   ends; the angular acceleration `alpha` = the change of the rates over the step; the linear
+   acceleration = the mean `d(nu)/dt` of the step. No source for the order of the error inside
+   a step. Cost: the values between the ends of a step are interpolated, not integrated.
+10. The point acceleration is inertial: `a_n + omega x v + alpha x r + omega x (omega x r)`
+    (ruling; the first build had no `omega x v`: 1.2 m/s^2 missing in a steady turn at 6 m/s and
+    0.2 rad/s). Cost: one term in a read-only path.
+
+VN-300
+
+11. The values are in the axes of the sensor (`x_axis`, `z_axis` of the part; default the body
+    axes) (ruling). Cost: one rotation if Denis wants craft axes.
+12. Velocity error: first-order Gauss-Markov per NED axis, sigma 0.05 m/s (datasheet), time
+    constant 10 s (no source) (ruling). Attitude error: the same process about NED axes, sigmas
+    0.1, 0.1, 0.3 deg (datasheet), time constant 10 s (no source) (ruling). Both start from a
+    stationary draw. Cost: the time constants set how slow the INS errors move.
+13. Each frame change of the INS output uses the attitude with its error (ruling): the body
+    velocity is consistent with the quaternion and a tilt error `d` leaks `g d` into the linear
+    acceleration (0.017 m/s^2 at 0.1 deg). Cost: none if the unit does the same.
+14. The window filter (`filter_window`, default 1) averages the IMU quantities on the internal
+    400 Hz grid before the noise (spec 6.2 order); the quaternion and the velocities are not
+    filtered. With a window n > 1 the white noise is not divided by `sqrt(n)` as in the unit
+    (stated limit). Cost: at window 1, none.
+15. `rate_hz` must be 400 / m for a whole m (a rule of this simulator, no source). The bias walks
+    start at 0 (no turn-on bias) and use a walk horizon of 3600 s (the plan, no source: the
+    datasheet gives a stability, not a horizon). `ins_status` is always `0x02` (aligned) and the
+    status always OK: no alignment phase. The 16 g range is not checked (no saturation kind).
+    Cost: no alignment or saturation case can be tested.
+16. Noise streams `name`, `name.attitude`, `name.velocity` (ruling: "." because a sensor name
+    cannot hold "."; "/" collided). Cost: none.
+17. The quaternion has scalar >= 0, so its sign flips when the rotation passes 180 deg (for
+    example a heading through 180 deg). Cost: a reader that differences quaternions must align
+    the signs.
+18. A `Vn300` or `HeightRadar` on a joint is read at zero joint angles. Cost: a sensor on a
+    moving part reads the wrong place.
+
+A121 echoes and sweep
+
+19. Rays: ray 0 on the boresight, equal steps of `cos` of the angle, the golden angle in
+    azimuth; 12 rays and 4 iterations (the plan). Cost: see 10.2 (the bias moves with the ray
+    count; 12 rays: 7.6 to 11.5 mm over a roll of 0 to 10 deg, converged 9.6 mm).
+20. Rays more than 50 deg from the vertical give no echo (ruling; a212sim `max_incidence_deg`).
+    Cost: a setting.
+21. The amplitude law `sec(th)^2 exp(-tan(th)^2 / (2 mss))` with the angle to the local tilted
+    normal; `a212sim` uses the slope difference in the vertical frame (equal on a level surface;
+    1.02 inside the glistening zone, 1.06 to 1.09 at its edge). `mss` = `ECHO_MSS` = 0.02, a
+    module constant (a212sim reference scenario). Cost: the bias `h mss / 2` is fixed to one
+    roughness; real water is 0.005 to 0.04.
+22. Quadrature weights per ray (ruling): the solid angle over `pi mss`, so the unit of the
+    amplitudes does not move with the ray count (1.03 at 12 rays, 0.995 at 192). Cost: none.
+23. The echoes add in power (a212sim: unit-power random gains per facet). Cost: an amplitude
+    sum gives a bias 2 to 3 times larger.
+24. The hull echo: at 2 times the nearest range (`hull_factor`, no source), with the amplitude
+    `hull_strength` (no source, default 0), only with a direct echo, not scaled with the direct
+    echo (ruling). Cost: a faded direct echo lets the hull echo win, as the minipoc log says.
+25. No range law (no `1 / R^2`), no antenna pattern in the cone, no speckle (the range noise
+    stands for the scatter). Cost: saturation and no-echo do not depend on the height; the
+    off-axis rays have too much weight (part of the 2 mm above a212sim, open point).
+26. `Sea.height_and_slope` keeps the central difference of half base 10 mm (the old definition),
+    not the analytic gradient (they differ by up to 2e-3 relative at small slopes on the 225
+    sea). Cost: none (ranges bit equal to the old code, amplitudes to 9e-14).
+
+A121 tracker, values and faults
+
+27. The tracker is a port of `a121_distance_process` (TRACK) in float32 as the C code; the
+    rescale `tracker_at_period` in float32 too (ruling: ratio 1.1 gives `n_acq` 31 in C, 29 in
+    float64). `TrackerConfig` is stricter than C (`n_acq` odd, 1 to 63, the Kconfig range).
+    Cost: none found (3239 ratios and 3400 golden frames equal).
+28. The C comparison uses `ctypes` and `gcc`, not cffi (cffi is not in the environment), in the
+    mark `radar_c`, which `addopts` and `test-all` leave out; it runs only with
+    `HS_RADAR_C_SRC`. Cost: the C equality is checked only by hand before a merge.
+29. Range noise 14.8 mm (`clr_rmse_debiased` of a212sim), not 17 mm (that is the RMS with the
+    7.6 mm bias); `range_bias_m` 0 (the bias comes from the cone). Cost: none if a212sim is
+    right.
+30. The hull fault is a truth check: the echo nearest to the interpolated distance of the
+    selected peak is the hull echo, inside one `echo_width_m`; only on MEASURED frames (an
+    ACQUIRING frame has no lock) (ruling, accepted). Cost: an ACQUIRING sample near 2h has no
+    fault line; consumers must not use ACQUIRING values.
+31. One reason per sample, in an order: failed, recovery, then the water reasons, then hull
+    lock, saturated, delayed, coasting, acquiring. Cost: a frame with two conditions shows the
+    first only.
+32. Recovery only from failed frames (ruling, firmware): `dropouts` (no source), 5 failed
+    frames (`Kconfig`), the back-off 0.1 s doubling to 1 s (`a121_policy`), the tracker reset
+    at the recovery (ruling, firmware `recover`), `recovery_frames` 10 (no source). Cost: a
+    dropout is the only cause of a failed frame; the time of a failed fetch is not modelled
+    (10.4).
+33. Invalid frames do not run the tracker, and draw no noise (stated limit; the firmware runs
+    its tracker on each frame it measures). Cost: after a gap the COASTING and ACQUIRING path
+    differs from the firmware.
+34. OUT_OF_RANGE is a truth check on the nearest direct echo; NO_ECHO when the sweep with no
+    noise is below `noise_floor` at each point. Cost: the firmware sees only the tail of the
+    echo and never says "out of range" itself.
+35. The first frame starts at t = 0 (stamps at `frame_measure_s + k period`). With
+    `frame_measure_s` equal to the period the first frame is DELAYED (parked Minor). Cost: one
+    sample.
+36. The values of the tests (echo width 66.4 mm from profile 3 and the depth filter, noise
+    floor 41 dB below the calm peak from a212sim, window 0.2 m + 120 x 10 mm, half angle 26.5
+    deg) are test values; the model has no default for them. The noise floor leaves out the
+    gain of the depth filter (about 5 to 7 dB too much noise; parked Minor). Cost: the values
+    of the real boat are open (section 9).
+### 10.4 Not modelled
+
+- GNSS: no position output of the VN-300, no GNSS rate or outage. The VN-300 has no alignment
+  phase (status always OK, `ins_status` always aligned), no saturation (16 g not checked), and
+  the window filter does not lower the white noise.
+- The A121 flags `delayed`, `calibration needed`, `recalibrated` and the temperature (not in
+  `A121Value`; the temperature is always None). Only `saturated` is modelled.
+- The time of a failed fetch of the A121: the firmware bench records about 0.6 s or 1.02 s for
+  a failed fetch and 30 ms to 0.6 s for a failing recovery attempt; the model puts failed frames
+  on the frame clock and a failed attempt takes no time. A dropout (`dropouts`) is the only
+  cause of a failed frame.
+- The tracker on invalid frames (the firmware runs it on noise and on the tail of an echo).
+- The range law `1 / R^2`, the antenna pattern in the cone, the phases of the echoes (speckle),
+  the correlation of the sweep noise by the depth filter.
+- Spray, foam, a breaking wave, a wet housing that still reads (no source; the sea design keeps
+  them out too).
+- The A212 (the seam is open: the value of a sample can be a record with more fields).
+- The joint angles of a sensor part on a joint (read at zero joint angles).
+- Sensors inside a hydraulic block (section 6.6: the element is ready, the block is not).
+
+### 10.5 Open points for Denis
+
+1. The cost (10.2). With the 12-ray default, on the MiniPOC step of 3.06 ms: the VN-300 adds
+   207 us per step; one A121 adds 359 us in calm water and 1059 us on the 225-component sea; one
+   A121 and a VN-300 add 566 us and 1265 us (22.6 % and 50.6 % of 2.5 ms); two A121 and a VN-300
+   add 830 us and 2229 us. The target was below 5 % of the 2.5 ms step (125 us) for a radar and
+   a VN-300. The model was not cut: the choice between the cuts of the table in 10.2 (the cuts
+   that change no value, a compiled kernel for the echoes, fewer rays, 3 iterations, fewer sea
+   components or frames for the radar, or a higher target) is yours.
+2. The bias. The converged model (192 rays) gives 9.6 mm at 1 m (`h mss / 2` = 10 mm), 2 mm
+   above the a212sim A121 bias of 7.6 mm. The default of 12 rays gives 7.6 to 11.5 mm over a roll
+   of 0 to 10 deg, so the height reads change with the roll by about 4 mm (24 rays: 8.6 to 9.3
+   mm). Two questions: keep 12 rays as the default; and add the antenna pattern and `1 / R^2` of
+   a212sim (they lower the weight of the off-axis rays and may close the 2 mm), or accept the
+   difference. Also `ECHO_MSS` (0.02) is a module constant: a setting of the radar model would
+   let the roughness of the water change.
+3. The definition of a fault is wider. `health.py` and `GLOSSARY.md` now say that a fault is
+   also "a value known wrong (a truth check)", for the hull lock on a step that is valid. This
+   changes a definition of design 19.46 that you approved. The docstring of the field
+   `Kind.fault` in `health.py` still has the narrow words (parked Minor).
+4. A consumer must not use the value of an ACQUIRING sample: the hull fault is given only on
+   MEASURED frames (an ACQUIRING value is the largest point of one sweep, with no lock).
+   Confirm the rule; stage 7 (the ROS node) must keep the status with each value.
+5. The values of the real boat (section 9, item 1): the A121 range window, beam width, mount,
+   frame period and frame time, the noise floor and the echo width; the VN-300 mount and delay;
+   the time offset of the bench. The model has no default for the A121 values.
+6. cffi is not in the environment: the C test of the tracker uses `ctypes` and `gcc`. Adding
+   cffi is a new dependency (your choice); `ctypes` works now.
+7. The mark `radar_c` is in `pyproject.toml` (`addopts`) and in the `test-all` task of
+   `pixi.toml`: the C comparison does not run in any tier, only by hand with
+   `HS_RADAR_C_SRC=<folder drivers/a121> pixi run pytest -m radar_c
+   tests/sensors/test_a121_tracker_c.py` (14 tests). A tier for it, or a run before each merge,
+   is your choice.
+8. "sample delayed" (`DELAYED_KIND`) means a read before the oldest kept trajectory, not a
+   delay above a stated limit (section 6.7 of the first text). No sample is late by a limit.
+9. The parked Minors of the reviews (none changes a flight value) are listed in the
+   ledger `.superpowers/sdd/2026-12-14-sensors/progress.md` of the worktree, task by task, with
+   the reviews `task-N-review.md` beside it. The final review of the branch decides which to
+   fix.
