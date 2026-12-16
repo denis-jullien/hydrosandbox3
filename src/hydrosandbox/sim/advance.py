@@ -133,6 +133,7 @@ from hydrosandbox.definition.parts import (
     Flap,
     Joint,
     LiftingPart,
+    MovingPanel,
     Pod,
     Propeller,
     frame_of,
@@ -359,9 +360,15 @@ class StepTable:
         self.speed_range_ms = (float(low), float(high))
         self.surface = context.free_surface != "none"
         self.wired = frozenset((*lay.joint_signals, *lay.flap_signals))
-        self.flaps = frozenset(lay.flap_signals)
-        by_signal = {t.angle: t for t in craft.things() if isinstance(t, Flap)}
-        self.flap_things: tuple[Flap, ...] = tuple(by_signal[s] for s in lay.flap_signals)
+        # The flap signals with no moving panel: the text of `joint_load_of` sends a flap to
+        # `flap_load_of`, which takes a flap only.
+        self.flaps = frozenset(
+            s for s, whole in zip(lay.flap_signals, lay.flap_whole, strict=True) if not whole)
+        # The thing of each row of `Layout.flap_signals`: a flap or a moving panel (SiFly design
+        # 8.3), so that the index of a flap is its row of the flap values of a step.
+        by_signal = {t.angle: t for t in craft.things() if isinstance(t, Flap | MovingPanel)}
+        self.flap_things: tuple[Flap | MovingPanel, ...] = tuple(
+            by_signal[s] for s in lay.flap_signals)
         self.controls: tuple[Control, ...] = tuple(craft.controls())
         rigid = craft.body
         self.rigid = statics.PointLoad(BODY_NAME, rigid.mass_kg, np.array(rigid.cg_m, float))
@@ -1003,9 +1010,9 @@ class Outputs:
         hinge axis, from the section tables, and the check value of the lattice (`FlapLoad`).
 
         `flap` is a flap of the craft (`craft.thing(name)`), an equal flap, or the flap as the
-        craft file writes it (`Craft.own`: a craft in other axes). A joint, a propeller, a flap
-        of another craft and a craft with no flap: `UnknownKeys`, with the flaps of the craft in
-        the text."""
+        craft file writes it (`Craft.own`: a craft in other axes). A joint, a propeller, a moving
+        panel (it has no hinge table; SiFly design F10), a flap of another craft and a craft with
+        no flap: `UnknownKeys`, with the flaps of the craft in the text."""
         step = self._made("flap loads")
         table = step.table
         own: Flap | None = None
@@ -1016,10 +1023,8 @@ class Outputs:
                 found = None
             own = found if isinstance(found, Flap) and found in table.flap_things else None
         if own is None:
-            flaps = (
-                f"the flaps are {', '.join(f.name for f in table.flap_things)}"
-                if table.flap_things else "the craft has no flap"
-            )
+            names = [f.name for f in table.flap_things if isinstance(f, Flap)]
+            flaps = f"the flaps are {', '.join(names)}" if names else "the craft has no flap"
             raise UnknownKeys(
                 f"outputs: flap_load_of takes a flap of the craft; not "
                 f"{getattr(flap, 'name', flap)!r}; {flaps}",
