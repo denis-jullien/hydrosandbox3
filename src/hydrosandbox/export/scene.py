@@ -12,13 +12,14 @@ geometry.
 - `shape_scene(craft, solve)`: the same picture with no mesh: the drawn surface of each part,
   for the eye only (design 6.2). No lattice, no layout and no gate. No number of a result is read
   from it.
-- `pose(scene, angles)`: the motion for a set of joint and flap angles. The rotation `R` and the
-  position `p` of each frame are `FrameTree.motion`: a point `x0` (3,) of a thing of that frame,
-  in body axes at zero joint angles, moves to `x = R @ x0 + p`; rows of points `P0` (n, 3) move
-  to `P0 @ R.T + p`. A flap does not move a panel in the simulator: the simulator turns the
-  normals of the rings behind the hinge in its boundary condition and does not move their
-  corners (`hydrosandbox.solver.layout`). For display, `pose` also gives those rings turned
-  about the hinge line of the layout.
+- `pose(scene, angles)`: the motion for a set of joint, flap and moving panel angles. The
+  rotation `R` and the position `p` of each frame are `FrameTree.motion`: a point `x0` (3,) of a
+  thing of that frame, in body axes at zero joint angles, moves to `x = R @ x0 + p`; rows of
+  points `P0` (n, 3) move to `P0 @ R.T + p`. A flap does not move a panel in the simulator: the
+  simulator turns the normals of the rings behind the hinge in its boundary condition and does
+  not move their corners (`hydrosandbox.solver.layout`). For display, `pose` also gives those
+  rings turned about the hinge line of the layout. A moving panel (`MovingPanel`) is the same
+  with all the rings of its strips, turned about its pivot line (SiFly design 8.6).
 - `mass_totals(scene, angles)`: the totals of the mass of the craft of `scene` or of a shape
   scene (`hydrosandbox.sim.body.totals_of` of the mass matrix of the simulator).
 - `display_solve()`: the solve settings for display of a craft that has no solve (the values
@@ -49,6 +50,7 @@ from hydrosandbox.definition.parts import (
     Foil,
     HeightRadar,
     Joint,
+    MovingPanel,
     Pod,
     Propeller,
     Strut,
@@ -59,6 +61,7 @@ from hydrosandbox.definition.parts import (
 from hydrosandbox.definition.shape import Shape
 from hydrosandbox.errors import InvalidDefinition, InvalidGeometry, UnknownKeys, nearest
 from hydrosandbox.handles import BODY, Frame, Signal
+from hydrosandbox.mesh.lattice import panel_places
 from hydrosandbox.mesh.loft import Loft, loft, loop_points, tolerance_eta
 from hydrosandbox.mesh.mesh import Mesh, check_shape, sampled_shapes
 from hydrosandbox.mesh.solve import Solve
@@ -113,19 +116,25 @@ def _read_only(values: object, dtype: type = np.float64) -> NDArray[Any]:
 
 @dataclass(frozen=True, eq=False)
 class FlapScene:
-    """A flap of a foil, body axes at zero joint angles.
+    """A flap or a moving panel of a foil (a piece that turns), body axes at zero joint angles.
 
-    - `signal`: the name of its angle signal (the angle of the flap), as `flap_port.angle`.
+    - `signal`: the name of its angle signal (the angle of the flap or of the panel), as
+      `flap_port.angle`.
     - `hinge_a`, `hinge_b` (3,): the two ends of the hinge line: the hinge nodes of the lattice
       at the two span ends of the strips of the flap. `hinge_a` is `Layout.hinge_point`. In a
       shape scene (`shape_scene`): the points of the mean surface at the hinge (`flap_hinge`) at
-      the two ends of `eta` (`Shape.mean_surface`).
-    - `eta`: `(eta_from, eta_to)` of the flap, fractions of the span length.
+      the two ends of `eta` (`Shape.mean_surface`). For a panel, the two ends of its pivot line
+      (`LatticeMesh.pivot`; in a shape scene `Shape.chord_line` at the two ends of `eta`, the
+      call of the lattice).
+    - `eta`: `(eta_from, eta_to)` of the flap, fractions of the span length. For a panel, the
+      `eta` of its first and of its last section (`hydrosandbox.mesh.lattice.panel_places`).
     - `rings` (r,): the indices of the lattice rings behind the hinge, in
-      `PartScene.lattice_corners`. Empty in a shape scene.
+      `PartScene.lattice_corners`; for a panel, all the rings of its strips, from the leading
+      edge to the trailing edge. Empty in a shape scene.
     - `trailing_edge` (s + 1, 3): the lattice nodes on the trailing edge at the span ends of the
-      `s` strips of the flap (`LatticeMesh.nodes[:, -1]`, chord fraction 1). In a shape scene
-      (2, 3): the points of the mean surface at chord fraction 1 at the two ends of `eta`.
+      `s` strips of the flap or the panel (`LatticeMesh.nodes[:, -1]`, chord fraction 1). In a
+      shape scene (2, 3): the points of the mean surface at chord fraction 1 at the two ends of
+      `eta`.
 
     After a motion the hinge moves with the frame of its part, as the other points of the part.
     """
@@ -164,7 +173,9 @@ class PartScene:
       each part of a shape scene (`shape_scene`).
     - `outlines`: one closed outline for each span station of a lifting part, the loop of loft
       points of that station (the last point joins the first); `()` for a pod.
-    - `flaps`: the flaps of a foil, in the order of `Foil.flaps`.
+    - `flaps`: the pieces that turn of a foil: its flaps in the order of `Foil.flaps`, then its
+      moving panels in the order of `Foil.panels` (a foil has flaps or panels, not both). The
+      order is that of the marks of `LatticeMesh.flap`.
 
     After a motion, with `rotation, position = Poses.frames[frame]`, the points of the part
     (`loft_points`, `lattice_corners`, `outlines`, the hinge ends) move to
@@ -327,10 +338,11 @@ class ShapeScene:
 @dataclass(frozen=True, eq=False)
 class FlapPose:
     """The rings behind the hinge of a flap and its trailing edge, turned about the hinge line
-    by the flap angle, for display. In the frame of the part at zero joint angles: with
-    `rotation, position = Poses.frames[frame of the part]`, the points move to
-    `points @ rotation.T + position` and the normals to `normals @ rotation.T`, as the other
-    things of that frame.
+    by the flap angle, for display. For a moving panel: all the rings of its strips and its
+    trailing edge, turned about its pivot line by the panel angle. In the frame of the part at
+    zero joint angles: with `rotation, position = Poses.frames[frame of the part]`, the points
+    move to `points @ rotation.T + position` and the normals to `normals @ rotation.T`, as the
+    other things of that frame.
 
     - `corners` (r, 4, 3): the corners of the rings of `FlapScene.rings`, turned. The aft
       corners of the last ring row are a quarter of a ring chord behind the trailing edge
@@ -355,10 +367,10 @@ class Poses:
       `FrameTree.motion(frame, angles)`. A point `x0` (3,) of a thing of that frame, in body
       axes at zero joint angles, moves to `x = R @ x0 + p`; rows of points `P0` (n, 3) move to
       `P0 @ R.T + p`. A direction `d0` turns to `R @ d0`.
-    - `flaps`: for each flap, by `"<part>.flaps[<k>]"` (`k` in the order of `Foil.flaps`), its
-      turned rings (`FlapPose`).
-    - `outside`: the angle signals whose value is outside the travel of their joint or flap, in
-      the order of the things of the craft. The motion shows them all the same.
+    - `flaps`: for each flap and moving panel, by `"<part>.flaps[<k>]"` (`k` its index in
+      `PartScene.flaps`: the flaps of the foil, then its panels), its turned rings (`FlapPose`).
+    - `outside`: the angle signals whose value is outside the travel of their joint, flap or
+      panel, in the order of the things of the craft. The motion shows them all the same.
     """
 
     frames: Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]]
@@ -468,7 +480,7 @@ def shape_scene(
                 "solid_tolerance": sampling.solid_tolerance}
     ids = {part.name: identity({"part": part_shape_id(part)} if isinstance(part, Pod) else {
         "part": part_shape_id(part), "sampling": settings,
-        "flaps": [str(flap.angle) for flap in part.flaps] if isinstance(part, Foil) else []})
+        "flaps": [str(thing.angle) for thing in _pieces(part)]})
         for part in drawn}
     held: Mapping[str, PartScene] = {} if kept is None else kept
     new = [part for part in drawn
@@ -516,6 +528,19 @@ def _drawn(part: Foil | Strut, shape: Shape, tolerance: float) -> PartScene:
             rings=_read_only((), np.int64),
             trailing_edge=_read_only(edge),
         ))
+    panels = part.panels if isinstance(part, Foil) else ()
+    for panel, place in zip(panels, panel_places(panels, shape), strict=True):
+        ends = np.array(place, dtype=np.float64)
+        pivot = shape.chord_line(ends, panel.pivot_x_over_c)
+        edge = shape.mean_surface(ends, [1.0])[0][:, 0]
+        flaps.append(FlapScene(
+            signal=str(panel.angle),
+            hinge_a=_read_only(pivot[0]),
+            hinge_b=_read_only(pivot[1]),
+            eta=place,
+            rings=_read_only((), np.int64),
+            trailing_edge=_read_only(edge),
+        ))
     return _lofted(part, made, None, tuple(flaps))
 
 
@@ -557,6 +582,22 @@ def _lifting(part: Foil | Strut, mesh: Mesh, lay: Layout) -> PartScene:
             hinge_b=_read_only(lattice.nodes[strips[-1] + 1, lattice.hinge_index]),
             eta=flap_range(part, flap),
             rings=_read_only(np.flatnonzero(behind.reshape(-1)), np.int64),
+            trailing_edge=_read_only(lattice.nodes[strips[0]:strips[-1] + 2, -1]),
+        ))
+    # A moving panel: its mark follows the marks of the flaps, and all the rings of its strips
+    # turn (`LatticeMesh.flap`); its hinge line is its pivot line (SiFly design 8.6).
+    panels = part.panels if isinstance(part, Foil) else ()
+    places = panel_places(panels, mesh.shape_of(part))
+    first = len(flaps)
+    for k, (panel, place) in enumerate(zip(panels, places, strict=True)):
+        turned = lattice.flap == first + k
+        strips = np.flatnonzero(turned.any(axis=1))
+        flaps.append(FlapScene(
+            signal=str(panel.angle),
+            hinge_a=_read_only(lattice.pivot[k, 0]),
+            hinge_b=_read_only(lattice.pivot[k, 1]),
+            eta=place,
+            rings=_read_only(np.flatnonzero(turned.reshape(-1)), np.int64),
             trailing_edge=_read_only(lattice.nodes[strips[0]:strips[-1] + 2, -1]),
         ))
     return _lofted(part, made, lay.corners[first_ring:first_ring + len(rings)], tuple(flaps))
@@ -684,10 +725,11 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     """The motion of the craft of `scene` for the joint and flap angles `angles`, for display
     (`Poses`).
 
-    `angles` maps the name of an angle signal (the angle of a joint or a flap, as `yaw.angle`)
-    to its value in rad. A signal that is not given is 0. A name that is not the angle of a
-    joint or a flap of the craft raises `UnknownKeys` with the nearest name. A value outside the
-    travel of its joint or flap is used, and `Poses.outside` names it. The
+    `angles` maps the name of an angle signal (the angle of a joint, a flap or a moving panel,
+    as `yaw.angle`) to its value in rad. A signal that is not given is 0. A name that is not the
+    angle of a joint, a flap or a moving panel of the craft raises `UnknownKeys` with the
+    nearest name. A value outside the travel of its joint, flap or panel is used, and
+    `Poses.outside` names it. The
     rules of `FrameTree.pose` apply to each value (a real number; `LooksLikeDegrees` above 1.6
     rad).
 
@@ -697,7 +739,9 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     (`Layout.hinge_point`,
     `Layout.hinge_axis`) by the flap angle, with the rotation of a revolute joint on that line
     (`FrameJoint.pose`). The simulator turns the normals of the rings behind a hinge in the boundary
-    condition and does not move their corners; the turned corners are for display.
+    condition and does not move their corners; the turned corners are for display. A moving
+    panel is the same: its rings are all the rings of its strips, its hinge line is its pivot
+    line, and its angle is the panel angle.
 
     `pose` reads the craft and the layout that `scene` made, so the mesh and the craft always
     belong together. It takes a `Scene` only: a `ShapeScene` has no layout.
@@ -719,8 +763,9 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     flaps: dict[str, FlapPose] = {}
     pictures = {item.name: item for item in scene.parts}
     for part in craft.lifting_parts():
-        for k, flap in enumerate(part.flaps if isinstance(part, Foil) else ()):
-            # The row of the flap in the layout: a moving panel of an earlier part has a row too.
+        for k, flap in enumerate(_pieces(part)):
+            # The row of the flap or the panel in the layout: a moving panel of an earlier part
+            # has a row too.
             number = lay.flap_signals.index(flap.angle)
             rings = np.flatnonzero(lay.ring_flap == number)
             hinge = lay.hinge_point[number]
@@ -743,10 +788,11 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
 def _thing_angles(
     craft: Craft, angles: Mapping[str, float], caller: str, site: str
 ) -> dict[Signal, float]:
-    """The angle of each joint and flap of `craft` from `angles` by signal name; 0 for a signal
-    that is not given. The rules of `pose`: a name that is not the angle of a joint or a flap
-    raises `UnknownKeys` with the nearest name; a value that is not a real number raises
-    `InvalidDefinition`; each value follows `angle_rad` (`LooksLikeDegrees` above 1.6 rad)."""
+    """The angle of each joint, flap and moving panel of `craft` from `angles` by signal name; 0
+    for a signal that is not given. The rules of `pose`: a name that is not the angle of a joint,
+    a flap or a moving panel raises `UnknownKeys` with the nearest name; a value that is not a
+    real number raises `InvalidDefinition`; each value follows `angle_rad` (`LooksLikeDegrees`
+    above 1.6 rad)."""
     things = _turned(craft)
     by_name = {str(thing.angle): thing for thing in things}
     for name, value in angles.items():
@@ -754,8 +800,8 @@ def _thing_angles(
             near = nearest(str(name), by_name)
             hint = f"; did you mean {near}?" if near is not None else ""
             raise UnknownKeys(
-                f"{caller} of craft {craft.name!r}: {name} is not the angle of a joint or a "
-                f"flap{hint}",
+                f"{caller} of craft {craft.name!r}: {name} is not the angle of a joint, a flap "
+                f"or a moving panel{hint}",
                 data={"unknown": [str(name)], "nearest": near, "known": list(by_name),
                       "site": site},
             )
@@ -769,9 +815,15 @@ def _thing_angles(
     return {thing.angle: float(angles.get(str(thing.angle), 0.0)) for thing in things}
 
 
-def _turned(craft: Craft) -> list[Joint | Flap]:
-    """The joints and the flaps of `craft`, in the order of its things."""
-    return [thing for thing in craft.things() if isinstance(thing, Joint | Flap)]
+def _turned(craft: Craft) -> list[Joint | Flap | MovingPanel]:
+    """The joints, the flaps and the moving panels of `craft`, in the order of its things."""
+    return [thing for thing in craft.things() if isinstance(thing, Joint | Flap | MovingPanel)]
+
+
+def _pieces(part: Foil | Strut) -> tuple[Flap | MovingPanel, ...]:
+    """The pieces that turn of the lifting part `part`, in the order of `PartScene.flaps`: the
+    flaps of a foil, then its moving panels. None for a strut."""
+    return (*part.flaps, *part.panels) if isinstance(part, Foil) else ()
 
 
 # The totals of the mass

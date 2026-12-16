@@ -255,7 +255,7 @@ def lattice(
                 field="airfoils",
                 eta=value,
             )
-    places = _panel_places(panels, shape)
+    places = panel_places(panels, shape)
     for item, (start, end), sections in zip(panels, places, map(panel_range, panels), strict=True):
         for value, section in ((start, sections[0]), (end, sections[1])):
             if any(abs(out - value) <= SAME_ETA for out in left_out):
@@ -386,7 +386,7 @@ def hard_points(
     points = [0.0, 1.0]
     places = [flap_range(part, item) for item in flaps]
     panels = part.panels if isinstance(part, Foil) else ()
-    places += _panel_places(panels, shape)
+    places += panel_places(panels, shape)
     ends = [value for place in places for value in (place[0], place[1])]
     breaks = [item.eta for item in shape.breaks]
     for value in (*ends, *_kinks(shape), *values, *breaks, *step_places(shape)):
@@ -395,7 +395,7 @@ def hard_points(
     return tuple(sorted(points))
 
 
-def _panel_places(
+def panel_places(
     panels: Sequence[MovingPanel], shape: Shape
 ) -> list[tuple[float, float]]:
     """The `eta` range of each panel of `panels`: the `eta` of its first and of its last section in

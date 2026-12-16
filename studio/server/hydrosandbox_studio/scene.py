@@ -31,10 +31,12 @@ def scene_message(picture: int, scene: hs.export.ShapeScene) -> dict[str, Any]:
     it, the principal axes (row `k` is the axis `k`) and the radius of gyration about each.
     A matrix is three rows of three numbers. Places are in body axes at zero joint angles.
     Each flap has the name of the flap of the craft (its thing is `flaps.<name>`): the flaps of
-    a part come in the order of the flaps of the foil."""
+    a part come in the order of the flaps of the foil. A moving panel is a flap of the message
+    with the name of the panel, after the flaps of its foil (`hs.export.PartScene.flaps`): its
+    hinge line is its pivot line."""
     body = scene.body
     total = hs.export.mass_totals(scene)
-    names = {part.name: [flap.name for flap in part.flaps]
+    names = {part.name: [thing.name for thing in (*part.flaps, *part.panels)]
              for part in scene.craft.parts if isinstance(part, hs.Foil)}
     return {
         "type": "scene", "picture": picture, "solve_is_display": bool(scene.solve_is_display),

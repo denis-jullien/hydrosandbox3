@@ -842,6 +842,20 @@ def test_an_actuator_names_what_it_moves_and_a_scene_flap_has_its_name(small):
     assert [flap["name"] for flap in wing["flaps"]] == ["flap"]
 
 
+def test_a_moving_panel_is_a_scene_flap_with_the_name_of_the_panel():
+    # Ruling PR8 of the SiFly plan: the scene gives a panel as a flap piece after the flaps of
+    # its foil, with the pivot line as its hinge line. The page draws that line.
+    from hydrosandbox_studio.scene import scene_message
+    from panel_wing import panel_craft, panel_solve
+
+    drawn = hs.export.shape_scene(panel_craft(flapped_tail=True), panel_solve())
+    parts = {part["name"]: part for part in scene_message(1, drawn)["parts"]}
+    assert [flap["name"] for flap in parts["wing"]["flaps"]] == ["panel_p", "panel_s"]
+    assert [flap["signal"] for flap in parts["wing"]["flaps"]] == ["panel_p.angle",
+                                                                    "panel_s.angle"]
+    assert [flap["name"] for flap in parts["tail"]["flaps"]] == ["tail_flap"]
+
+
 def test_a_read_that_was_stopped_runs_again_also_for_the_key_of_an_earlier_read(small):
     # the page holds the stopped read, not the earlier one: the earlier key must read again
     maker, sent = made(small)

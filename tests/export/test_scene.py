@@ -587,7 +587,8 @@ def test_a_flap_moved_with_the_joint_of_its_frame(twin):
 def test_the_pose_of_a_flap_after_a_moving_panel_reads_the_row_of_the_flap():
     # `panel_craft(flapped_tail=True)`: the two panels of the wing have the rows 0 and 1 of the
     # flap arrays, the tail flap the row 2. The pose of the tail flap turns the rings of row 2
-    # about the hinge of row 2 (the drawn panel is a later task).
+    # about the hinge of row 2. The panels of the wing are its pieces 0 and 1
+    # (`tests/export/test_panel_scene.py`).
     craft = panel_craft(flapped_tail=True)
     mesh = hs.mesh_unchecked(craft, panel_solve())
     lay = layout(craft, mesh)
@@ -596,7 +597,7 @@ def test_the_pose_of_a_flap_after_a_moving_panel_reads_the_row_of_the_flap():
     assert row == 2
     beta = 0.1
     p = pose(scene(craft, mesh), {"tail_flap.angle": beta})
-    assert list(p.flaps) == ["tail.flaps[0]"]
+    assert list(p.flaps) == ["wing.flaps[0]", "wing.flaps[1]", "tail.flaps[0]"]
     turned = p.flaps["tail.flaps[0]"]
     rings = np.flatnonzero(lay.ring_flap == row)
     assert np.all(lay.ring_part[rings] == lay.part_names.index("tail"))

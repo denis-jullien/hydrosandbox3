@@ -24,7 +24,8 @@ Layers and names (a person browses them in the layer panel of Rhino):
   outline of each station as a closed curve `<part> station <k>` (k from 1, in the order of the
   built sections); each named point of that part that the caller gives (a point object with
   the name of the point, as `rudder.first.le` of `hs.export.points`); for each flap its hinge line
-  `<part> flap <n> hinge` (n from 1, in the order of the flaps of the foil).
+  `<part> flap <n> hinge` (n from 1, in the order of the flaps of the foil); for each moving panel
+  its pivot line `<part> panel <n> pivot` (n from 1, in the order of the panels of the foil).
 - `built::<propeller>` for each propeller: a point `<propeller> centre`, a line
   `<propeller> axis` along its thrust direction with the length of its radius, and its disc as a
   closed curve `<propeller> disc` (a circle of `DISC_POINTS` points).
@@ -51,6 +52,7 @@ from numpy.typing import ArrayLike, NDArray
 from hydrosandbox._version import code_id
 from hydrosandbox.axes import Axes, has_mark
 from hydrosandbox.definition.craft import Craft
+from hydrosandbox.definition.parts import Foil, LiftingPart
 from hydrosandbox.errors import InvalidDefinition
 from hydrosandbox.export.scene import scene
 from hydrosandbox.mesh.mesh import Mesh
@@ -110,6 +112,7 @@ def write(craft: Craft, mesh: Mesh, path: str | Path, *, placement: Placement | 
     unit = "m" if placed_file is None else placed_file.unit
     out = new_file(unit)
     picture = scene(craft, mesh)
+    lifting = {part.name: part for part in craft.lifting_parts()}
     owners = {part.name for part in picture.parts if part.kind != "pod"}
     placed: dict[str, list[tuple[str, NDArray[np.float64]]]] = {}
     for name, value in (points or {}).items():
@@ -140,9 +143,9 @@ def write(craft: Craft, mesh: Mesh, path: str | Path, *, placement: Placement | 
                           closed=True)
         for name, value in placed.get(part.name, []):
             out.add_point(to_file(value)[0], name=name, layer=layer)
-        for n, flap in enumerate(part.flaps, start=1):
+        for k, flap in enumerate(part.flaps):
             a, b = to_file([flap.hinge_a, flap.hinge_b])
-            out.add_line(a, b, name=f"{part.name} flap {n} hinge", layer=layer)
+            out.add_line(a, b, name=_piece_name(lifting[part.name], k), layer=layer)
     for propeller in picture.propellers:
         layer = (TOP_LAYER, propeller.name)
         out.layer(layer, next(colours))
@@ -183,6 +186,15 @@ def axes_text(placement: Placement | None) -> str:
         directions.append(f"{letter} {_AXIS_WORDS[body][words[body][0] == '-']}")
     at = ", ".join(_number(value, AT_DECIMALS) for value in placement.at_m)
     return f"file {', '.join(directions)}; file origin at body ({at}) m"
+
+
+def _piece_name(part: LiftingPart, k: int) -> str:
+    """The name of the line of the piece `k` of `PartScene.flaps` of `part`: the hinge line of a
+    flap, then the pivot line of a moving panel (module docstring)."""
+    flaps = part.flaps if isinstance(part, Foil) else ()
+    if k < len(flaps):
+        return f"{part.name} flap {k + 1} hinge"
+    return f"{part.name} panel {k - len(flaps) + 1} pivot"
 
 
 def _number(value: float, decimals: int) -> str:

@@ -1095,7 +1095,8 @@ def test_pose_errors(tmp_path, capsys, monkeypatch):
     for name in ("rudder", "flap_port_cmd"):  # a part, not a thing; no actuator of one flap
         code, _, err = run_all(capsys, "pose", path, "--set", f"{name}=5deg")
         assert code == 2 and err.startswith(f"UnknownKeys: --set {name}=5deg: {name} is not a "
-                                            "command, a joint or a flap of the craft 'boat'")
+                                            "command, a joint, a flap or a moving panel of the "
+                                            "craft 'boat'")
     code, _, err = run_all(capsys, "pose", path, "--set", "prop_cmd=5deg")
     assert code == 2 and err == (
         "InvalidDefinition: --set prop_cmd=5deg: prop_cmd is the command of a propeller (a speed "
@@ -1155,6 +1156,49 @@ def test_pose_of_a_flap_moves_its_trailing_edge_down(tmp_path, capsys, monkeypat
     assert line.startswith("flap front_foil.flaps[1] (flap_stbd.angle 10.000 deg): the mean of "
                            "its trailing-edge nodes moved (")
     assert len([line for line in out.splitlines() if line.startswith("flap ")]) == 1
+
+
+PANEL_WING = """\
+import hydrosandbox as hs
+
+AF = hs.Airfoil.naca4("0012")
+
+
+def craft(p):
+    panel_p = hs.MovingPanel("panel_p", 0.25, sections=(0, 1), limits_deg=(-20.0, 20.0))
+    panel_s = hs.MovingPanel("panel_s", 0.25, sections=(2, 3), limits_deg=(-20.0, 20.0))
+    wing = hs.Foil("wing", sections=tuple(hs.Section((0.05, y, 0.0), 0.2, AF)
+                                          for y in (-1.0, -0.4, 0.4, 1.0)),
+                   panels=(panel_p, panel_s))
+    body = hs.Body(mass_kg=70.0, cg_m=(0.0, 0.0, 0.0), gyradius_m=(0.5, 0.6, 0.7))
+    return hs.Craft("panel_wing", [wing], body=body, axes=hs.Axes.BODY,
+                    actuators=[hs.FirstOrder("servo_p", panel_p, 0.02),
+                               hs.FirstOrder("servo_s", panel_s, 0.02)])
+
+
+def solve(p):
+    part = hs.PartMesh(chordwise=4, max_ring_aspect=2.0 * (1.0 + 1e-9), tip_inset=0.0,
+                       least_strips=1)
+    return hs.Solve(dt_s=0.2 / 24.0, reference_speed_ms=6.0,
+                    speed_range_ms=(6.0 * (1.0 - 1e-6), 6.0 * (1.0 + 1e-6)),
+                    parts={"wing": part}, engine="reference")
+"""
+"""The panel wing of `tests/panel_wing.py` (`panel_craft()`, `panel_solve()`) as a craft file."""
+
+
+def test_pose_of_a_moving_panel_moves_its_trailing_edge(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("wing.py").write_text(PANEL_WING)
+    code, doc, err = _pose(capsys, "wing.py", "panel_p=5deg", "panel_s_cmd=-5deg")
+    assert (code, err) == (0, "")
+    assert doc["angles"] == {"panel_p.angle": 0.087266, "panel_s.angle": -0.087266}
+    assert list(doc["flaps"]) == ["wing.flaps[0]", "wing.flaps[1]"]
+    port, stbd = (doc["flaps"][f"wing.flaps[{k}]"] for k in (0, 1))
+    assert (port["signal"], stbd["signal"]) == ("panel_p.angle", "panel_s.angle")
+    # Down (+z) for a positive angle; the panel turns about its quarter chord, so the trailing
+    # edge moves 0.75 * 0.2 m * sin(5 deg) = 0.0131 m.
+    assert port["trailing_edge_moved_m"][2] == pytest.approx(0.0131, abs=1e-4)
+    assert stbd["trailing_edge_moved_m"][2] == pytest.approx(-0.0131, abs=1e-4)
 
 
 def test_pose_help_says_that_a_failed_gate_gives_0(capsys):

@@ -1,16 +1,18 @@
-"""`hs pose <path> [--set NAME=VALUE ...]`: move the joints and the flaps of a craft and print
-the frames, the named points and the move of each flap (`hs.export.pose`).
+"""`hs pose <path> [--set NAME=VALUE ...]`: move the joints, the flaps and the moving panels of a
+craft and print the frames, the named points and the move of each flap and panel
+(`hs.export.pose`). A moving panel is a flap piece of the scene (`hs.export.PartScene.flaps`: the
+flaps of a foil, then its panels), so its move has the key `<part>.flaps[<k>]`.
 
 `NAME` of `--set` is one of:
 
 - a command of the command map (`rake_cmd`, or the command of an actuator that drives several
-  things, as `flaps_cmd`): each joint and flap that it drives gets the value;
-- a joint or a flap by its name (`rake`) or by its angle signal (`rake.angle`).
+  things, as `flaps_cmd`): each joint, flap and moving panel that it drives gets the value;
+- a joint, a flap or a moving panel by its name (`rake`) or by its angle signal (`rake.angle`).
 
 `VALUE` is `<number>deg` or `<number>rad`. A later `--set` of a thing replaces an earlier one. A
 thing that no `--set` names is at 0. A propeller (its name or its command) is refused: a pose
-moves joints and flaps only. A name that is not one of these is refused with the names that
-exist.
+moves joints, flaps and moving panels only. A name that is not one of these is refused with the
+names that exist.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from hydrosandbox.cli.target import (
     solve_line,
 )
 from hydrosandbox.definition.craft import Craft, command_map_of, frame_tree_of
-from hydrosandbox.definition.parts import Flap, Joint, Propeller
+from hydrosandbox.definition.parts import Flap, Joint, MovingPanel, Propeller
 from hydrosandbox.errors import InvalidDefinition, UnknownKeys, nearest
 from hydrosandbox.export.points import points as craft_points
 from hydrosandbox.export.scene import pose, scene
@@ -39,9 +41,10 @@ from hydrosandbox.handles import Frame
 from hydrosandbox.mesh.mesh import mesh_unchecked
 
 POSE_HELP = (
-    "Move the joints and the flaps and print, in body axes, the position and the axes of each "
-    "frame, the leading and trailing edges of the first and the last section of each foil and "
-    "strut (hs.export.points), and the move of the trailing edge of each flap that is not at 0. "
+    "Move the joints, the flaps and the moving panels and print, in body axes, the position and "
+    "the axes of each frame, the leading and trailing edges of the first and the last section of "
+    "each foil and strut (hs.export.points), and the move of the trailing edge of each flap and "
+    "moving panel that is not at 0. "
     "A thing that no --set names is at 0. A craft file with no solve(p) is meshed with the "
     "display solve, and a line says so. A craft that fails a gate is shown all the same and the "
     "exit code is 0: a pose is a picture of the craft, `hs check` is the gate.")
@@ -49,9 +52,10 @@ POSE_HELP = (
 
 SET_HELP = (
     "an angle, as rake=2deg or yaw=-0.05rad. NAME is a command (rake_cmd, or flaps_cmd of an "
-    "actuator that drives two flaps: each thing that it drives) or a joint or a flap by its "
-    "name (rake) or its angle signal (flap_stbd.angle). VALUE is <number>deg or <number>rad. A "
-    "propeller is refused. A later --set of a thing replaces an earlier one")
+    "actuator that drives two flaps: each thing that it drives) or a joint, a flap or a "
+    "moving panel by its name (rake) or its angle signal (flap_stbd.angle). VALUE is "
+    "<number>deg or <number>rad. A propeller is refused. A later --set of a thing replaces an "
+    "earlier one")
 """The help text of `--set` of `hs pose`."""
 
 _SET = re.compile(r"(?P<name>[^=\s]+)=(?P<number>[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"
@@ -70,7 +74,8 @@ def run_pose(args: argparse.Namespace) -> int:
     picture = scene(craft, made, solve_is_display=display)
     moved = pose(picture, angles)
     tree = frame_tree_of(craft)
-    signals = [str(thing.angle) for thing in craft.things() if isinstance(thing, Joint | Flap)]
+    signals = [str(thing.angle) for thing in craft.things()
+               if isinstance(thing, Joint | Flap | MovingPanel)]
     frames: dict[str, Any] = {}
     for item in picture.frames:
         rotation, position = moved.frames[item.name]
@@ -141,10 +146,11 @@ def run_pose(args: argparse.Namespace) -> int:
 
 
 def pose_angles(craft: Craft, items: Sequence[str]) -> dict[str, float]:
-    """The angle of each joint and flap that `--set` names, in rad, by the name of its angle
-    signal (module docstring). A later item of a thing replaces an earlier one."""
+    """The angle of each joint, flap and moving panel that `--set` names, in rad, by the name of
+    its angle signal (module docstring). A later item of a thing replaces an earlier one."""
     commands = {str(entry.command): entry.things for entry in command_map_of(craft)}
-    turned = {thing.name: thing for thing in craft.things() if isinstance(thing, Joint | Flap)}
+    turned = {thing.name: thing for thing in craft.things()
+              if isinstance(thing, Joint | Flap | MovingPanel)}
     spun = {thing.name for thing in craft.things() if isinstance(thing, Propeller)}
     angles: dict[str, float] = {}
     for item in items:
@@ -182,11 +188,11 @@ def pose_angles(craft: Craft, items: Sequence[str]) -> dict[str, float]:
             near = nearest(name, known)
             hint = f"; did you mean {near}?" if near is not None else ""
             raise UnknownKeys(
-                f"--set {item}: {name} is not a command, a joint or a flap of the craft "
-                f"{craft.name!r}{hint} (the names: {', '.join(known)})",
+                f"--set {item}: {name} is not a command, a joint, a flap or a moving panel "
+                f"of the craft {craft.name!r}{hint} (the names: {', '.join(known)})",
                 data={"field": "--set", "unknown": [name], "nearest": near, "known": known})
         for thing in things:
-            assert isinstance(thing, Joint | Flap)
+            assert isinstance(thing, Joint | Flap | MovingPanel)
             angles[str(thing.angle)] = value
     return angles
 
