@@ -212,14 +212,15 @@ def test_describe_lists_the_panels():
 
 @pytest.mark.parametrize("given", [{}, {"flapped_tail": True}, {"on_joint": True}])
 def test_the_mesh_and_the_layout_of_a_panel_wing_run(given):
-    # The lattice marks the panel rings (SiFly plan, Task 2); the layout reads no panel yet
-    # (Task 3): a panel ring is a ring with no flap, and its mark does not take the number of a
-    # flap of another part. The later tasks call both on each form of the panel wing.
+    # The lattice marks the panel rings (SiFly plan, Task 2); the layout gives each panel a row
+    # of the flap arrays after the flaps of its part, in part order (Task 3). The later tasks
+    # call both on each form of the panel wing.
     craft = panel_craft(**given)
     mesh = hs.mesh_unchecked(craft, panel_solve())
     assert mesh.of(craft.part("wing", hs.Foil)).flap.shape[1] == 4
     lay = layout(craft, mesh)
+    panels = [craft.thing(name, hs.MovingPanel).angle for name in ("panel_p", "panel_s")]
     tail = [craft.thing("tail_flap", hs.Flap).angle] if given.get("flapped_tail") else []
-    assert list(lay.flap_signals) == tail
+    assert list(lay.flap_signals) == panels + tail
     wing = lay.part_names.index("wing")
-    assert set(lay.ring_flap[lay.ring_part == wing].tolist()) == {-1}
+    assert set(lay.ring_flap[lay.ring_part == wing].tolist()) == {-1, 0, 1}

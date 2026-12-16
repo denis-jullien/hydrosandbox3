@@ -403,10 +403,13 @@ def match_strips(
     `strip_table (S, 2)`, `strip_mix (S,)` and the used pairs `(part, table)` in order of first
     use."""
     parts = craft.lifting_parts()
-    # The flaps are in the order of the layout: by part, then in the order of `Foil.flaps`.
-    hinges = [
-        flap_hinge(part, flap) for part in parts if isinstance(part, Foil) for flap in part.flaps
-    ]
+    # The hinge of each row of `Layout.flap_signals`: by part, the flaps in the order of
+    # `Foil.flaps`, then the moving panels (no hinge; `strip_flap` of their strips is -1).
+    hinges: list[float | None] = []
+    for part in parts:
+        if isinstance(part, Foil):
+            hinges += [flap_hinge(part, flap) for flap in part.flaps]
+            hinges += [None] * len(part.panels)
     count = len(lay.strip_part)
     strip_table = np.zeros((count, 2), dtype=np.int64)
     strip_mix = np.zeros(count)

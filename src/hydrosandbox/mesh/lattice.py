@@ -173,7 +173,8 @@ class LatticeMesh:
     - `pivot` (P, 2, 3): the two ends of the pivot line of each panel of `part.panels`, in that
       order: the points at `pivot_x_over_c` of the chord (`Shape.chord_line`) of the first and of
       the last section of the panel, in the axes of `nodes`. (0, 2, 3) for a part with no
-      panel.
+      panel. The pivot is on the sections of the foil: a junction snap moves end nodes, not the
+      pivot.
 
     Index `i` is along the span, index `j` along the chord. Ring winding: the corner order
     `[i, j] -> [i, j + 1] -> [i + 1, j + 1] -> [i + 1, j]` (aft along the chord, then along the
@@ -203,7 +204,12 @@ class LatticeMesh:
             object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
         object.__setattr__(self, "flap", _read_only(self.flap, np.int64))
         object.__setattr__(self, "hinge_index", int(self.hinge_index))
-        pivot = np.array(self.pivot, dtype=np.float64).reshape(-1, 2, 3)
+        pivot = np.array(self.pivot, dtype=np.float64)
+        if pivot.ndim != 3 or pivot.shape[1:] != (2, 3):
+            raise ValueError(
+                f"lattice: pivot has the shape {pivot.shape}; give (P, 2, 3), the two ends of the "
+                "pivot line of each panel"
+            )
         object.__setattr__(self, "pivot", _read_only(pivot, np.float64))
 
 
@@ -285,11 +291,9 @@ def lattice(
     # The panel numbers follow the flap numbers; all rings of a panel strip turn (design 8.1).
     for index, (start, end) in enumerate(places, start=len(flaps)):
         flap[(mid_eta > start) & (mid_eta < end), :] = index
-    pivot = np.array(
-        [shape.chord_line([start, end], item.pivot_x_over_c)
-         for item, (start, end) in zip(panels, places, strict=True)],
-        dtype=np.float64,
-    ).reshape(-1, 2, 3)
+    pivot = np.zeros((len(panels), 2, 3))
+    for index, (item, (start, end)) in enumerate(zip(panels, places, strict=True)):
+        pivot[index] = shape.chord_line([start, end], item.pivot_x_over_c)
 
     return LatticeMesh(
         part=part.name,

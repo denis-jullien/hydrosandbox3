@@ -162,3 +162,10 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - prefixes: `mesh/lattice/*/pivot`
 - keys added: 52, one for each lattice (file_minipoc_gomboc 7, saved_minipoc 7, mass_on_joint 4, reference_boat 4, small_reference_boat 4, twin_elevators 4, user_boat 4, file_kitefoil 3, saved_kitefoil 3, tip_plates 3, hard_part 2, tee 2, two_masses 2, elliptic 1, rectangular 1, tilted_propeller 1)
 - ruling: PR3 of the SiFly craft plan (designs approved by Denis 2026-12-16): the new field `LatticeMesh.pivot` (SiFly design 8.3, Task 2) adds one key for each lattice; no baseline craft has a moving panel, so each new value is the digest of the empty (0, 2, 3) array (55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280); one run of `pixi run python -m tests.baseline.record --add --no-flight`: changed 0, new 52, gone 0; that run does not compare the slow keys (`sim/trim`, `sim/advance`, `sim/warp`); the Warp keys are compared by `test_typed_crafts.py` in the guard set of the task
+
+## 2026-12-16: elliptic, file_kitefoil, file_minipoc_gomboc, hard_part, mass_on_joint, rectangular, reference_boat, saved_kitefoil, saved_minipoc, small_reference_boat, tee, tilted_propeller, tip_plates, twin_elevators, two_masses, user_boat
+
+- kind: add
+- prefixes: `layout/flap_whole`, `layout/ring_arm_sign`
+- keys added: 32, two for each craft (one of each prefix)
+- ruling: PR3 of the SiFly craft plan (designs approved by Denis 2026-12-16): the new fields `Layout.flap_whole` (F,) and `Layout.ring_arm_sign` (R,) (SiFly design 8.3, Task 3) add one key each to each craft; no baseline craft has a moving panel, so each `flap_whole` is all False and each `ring_arm_sign` is all 1.0; `Geometry.flap_arm_m` is `ring_arm_sign * |arm|`, so the keys `captive/*/geometry/flap_arm_m` of each craft keep their digests (1.0 times a value is the same bits); one run of `pixi run python -m tests.baseline.record --add --no-flight`: changed 0, new 32, gone 0; that run does not compare the slow keys (`sim/trim`, `sim/advance`, `sim/warp`); the Warp keys are compared by `test_typed_crafts.py` in the guard set of the task

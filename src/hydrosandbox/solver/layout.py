@@ -30,6 +30,13 @@ a part is the node row `LatticeMesh.nodes[i]`.
 `FrameTree.motion(frame, angles)`. A flap angle turns the normals of the rings behind the hinge
 in the kinematic boundary condition only (design 9.1; `walree1999` §5.3): the corners, the
 collocation points and the normals of the matrix do not move.
+
+A moving panel (`MovingPanel`, SiFly design 8.1 and 8.3) is a flap row of the arrays with two
+differences: all rings of its strips turn, and its hinge line is its pivot line
+(`LatticeMesh.pivot`), not a ring edge. `flap_whole` marks its row. A ring of a panel ahead of
+the pivot has a negative arm (`ring_arm_sign`): a positive panel angle moves it toward the upper
+side. No source for this rate term ahead of the pivot: it is the kinematics of a rigid turn
+(SiFly design 8.5; the corpus tests cover trailing-edge flaps only).
 """
 
 from __future__ import annotations
@@ -42,7 +49,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox.definition.craft import Craft, frame_tree_of
 from hydrosandbox.definition.frames import FrameTree
-from hydrosandbox.definition.parts import Flap, Foil, Strut, frame_of
+from hydrosandbox.definition.parts import Flap, Foil, MovingPanel, Strut, frame_of
 from hydrosandbox.definition.shape import Shape
 from hydrosandbox.handles import Frame, Signal
 from hydrosandbox.mesh.lattice import LatticeMesh
@@ -64,9 +71,12 @@ class Geometry:
     - `corners` (R, 4, 3), `collocation` (R, 3), `te_nodes` (S, 2, 3): moved by the joints.
     - `normals` (R, 3): the surface normals, moved by the joints. The matrix uses them.
     - `normals_kinematic` (R, 3): `normals` turned by the flap angle about the hinge axis for a
-      ring behind a hinge; equal to `normals` for the other rings.
-    - `flap_arm_m` (R,): the distance of the collocation point from its hinge line, 0 for a
-      ring with no flap.
+      ring behind a hinge and for each ring of a moving panel; equal to `normals` for the other
+      rings.
+    - `flap_arm_m` (R,): `Layout.ring_arm_sign` times the distance of the collocation point from
+      its hinge line (the pivot line of a panel), 0 for a ring with no flap. So it is negative
+      for a ring of a panel ahead of the pivot, and it is never negative for a craft with no
+      panel.
     - `seg_start`, `seg_end` (M, 3): the bound segments, moved by the joints.
     - `strip_point` (S, 3): `Layout.strip_point` moved by the joints with the rigid group of the
       strip.
@@ -95,12 +105,16 @@ class Layout:
     """Flat arrays of the lifting parts of a craft, body axes at zero joint angles.
 
     R rings, S strips, T trailing-edge rings (T == S), G rigid groups (one for each frame that
-    holds a lifting part), F flaps.
+    holds a lifting part), F flaps and moving panels (a row of the flap arrays for each).
 
     - `part_names`: in the order of `craft.lifting_parts()`.
     - `ring_part`, `ring_strip`, `ring_group` (R,): index in `part_names`, of the strip, in
       `group_frames`. `ring_chord_index` (R,): 0 at the leading edge. `ring_flap` (R,): index
-      in `flap_signals`, or -1.
+      in `flap_signals`, or -1. `ring_arm_sign` (R,): -1.0 for a ring of a moving panel whose
+      collocation point is ahead of the pivot (its chord fraction, read from
+      `LatticeMesh.x_over_c`, is less than `MovingPanel.pivot_x_over_c`); 1.0 for each other
+      ring, also for a ring of a flap and a ring with no flap. It is a value of the lattice, not
+      of the pose: a ring and its pivot are in one rigid group.
     - `corners` (R, 4, 3): `[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]` of
       `LatticeMesh.ring_nodes`: the leading corners at span index i and i + 1, then the aft
       corners at i + 1 and i (the order of `katz1991` §12.3). Right-hand normal: `-normals`.
@@ -115,18 +129,22 @@ class Layout:
       joint angles: the point on the line from the middle of the two leading-edge nodes of the
       strip to the middle of its two trailing-edge nodes, at 0.25 of that line. The section drag
       of the strip acts there (design 19.36). `strip_flap` (S,): the flap of the strip
-      (`ring_flap` of `te_ring`: the last ring is behind the hinge), or -1. `strip_hinge_cos`
-      (S,): for a strip of a flap, the scalar product of the unit direction between its two hinge
-      nodes (from span index i to i + 1) and `hinge_axis` of its flap; 0.0 for a strip with no
-      flap. The strip direction is oriented like `hinge_axis` (the sign of the whole hinge line
-      against the axis), so it is 1 for a straight hinge line in each span direction, and the
-      cosine of the angle to the flap axis for a strip across a break. `strip_eta` (S,):
-      the place of the middle of the strip along the span of its part, 0 to 1 (the mean of the
-      two `LatticeMesh.eta` at the ends of the strip).
-    - `group_frames` (G,); `flap_signals` (F,): the angle signal of each flap, in part order
-      and then in the order of `Foil.flaps`.
-    - `hinge_point` (F, 3): a point of the hinge line. `hinge_axis` (F, 3): unit; a positive
-      angle about it (right-hand rule) moves the trailing edge toward the lower side.
+      (`ring_flap` of `te_ring`: the last ring is behind the hinge), or -1; -1 also for a strip
+      of a moving panel: the section tables read it as a strip with no flap (SiFly design 8.4).
+      `strip_hinge_cos` (S,): for a strip of a flap, the scalar product of the unit direction
+      between its two hinge nodes (from span index i to i + 1) and `hinge_axis` of its flap; 0.0
+      for a strip with no flap. The strip direction is oriented like `hinge_axis` (the sign of
+      the whole hinge line against the axis), so it is 1 for a straight hinge line in each span
+      direction, and the cosine of the angle to the flap axis for a strip across a break.
+      `strip_eta` (S,): the place of the middle of the strip along the span of its part, 0 to 1
+      (the mean of the two `LatticeMesh.eta` at the ends of the strip).
+    - `group_frames` (G,); `flap_signals` (F,): the angle signal of each flap and of each
+      moving panel, in part order; in a part, the flaps in the order of `Foil.flaps`, then the
+      panels in the order of `Foil.panels`. `flap_whole` (F,): True for the row of a moving
+      panel.
+    - `hinge_point` (F, 3): a point of the hinge line (of a panel: the first end of its pivot
+      line). `hinge_axis` (F, 3): unit; a positive angle about it (right-hand rule) moves the
+      trailing edge toward the lower side.
     - `seg_start`, `seg_end` (M, 3): the bound segments (module docstring), M = R + the sum
       over the parts of `(n_span + 1) * n_chord`. `seg_plus` (M,): the ring whose `gamma`
       counts with +; the segment runs in its loop direction. `seg_minus` (M,): the ring whose
@@ -166,6 +184,7 @@ class Layout:
     ring_chord_index: NDArray[np.int64]
     ring_group: NDArray[np.int64]
     ring_flap: NDArray[np.int64]
+    ring_arm_sign: NDArray[np.float64]
     corners: NDArray[np.float64]
     collocation: NDArray[np.float64]
     normals: NDArray[np.float64]
@@ -181,6 +200,7 @@ class Layout:
     strip_eta: NDArray[np.float64]
     group_frames: tuple[Frame, ...]
     flap_signals: tuple[Signal, ...]
+    flap_whole: NDArray[np.bool_]
     hinge_point: NDArray[np.float64]
     hinge_axis: NDArray[np.float64]
     seg_start: NDArray[np.float64]
@@ -295,7 +315,9 @@ class Layout:
         )
         arm = collocation - point
         arm -= np.sum(arm * axis, axis=1, keepdims=True) * axis
-        flap_arm = np.where(self.ring_flap >= 0, np.linalg.norm(arm, axis=1), 0.0)
+        # The sign is 1.0 for each ring of a craft with no panel: the same bits as `|arm|`.
+        flap_arm = self.ring_arm_sign * np.where(self.ring_flap >= 0, np.linalg.norm(arm, axis=1),
+                                                 0.0)
 
         # The hinge of each flap at the pose: the rings of one flap are of one rigid group.
         flap_group = self.ring_group[
@@ -337,10 +359,11 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         name: []
         for name in (
             "corners", "collocation", "normals", "area", "te_nodes", "width", "chord",
-            "side_start", "side_end", "point", "eta", "hinge_cos",
+            "side_start", "side_end", "point", "eta", "hinge_cos", "arm_sign",
         )
     }
     flap_signals: list[Signal] = []
+    flap_whole: list[bool] = []
     hinges: list[tuple[NDArray[np.float64], NDArray[np.float64]]] = []
     rings = strips = lines = 0
     first_line: dict[str, int] = {}
@@ -362,12 +385,9 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         ints["chord"].append(np.tile(np.arange(n_chord, dtype=np.int64), n_span))
         group = group_frames.index(frame_of(part))
         ints["group"].append(np.full(n_span * n_chord, group, dtype=np.int64))
-        # A mark from `len(part.flaps)` on is a ring of a moving panel (`LatticeMesh.flap`). The
-        # layout has no panel signal yet (SiFly plan, Task 3): a panel ring is a ring with no
-        # flap until then.
-        own = len(part.flaps) if isinstance(part, Foil) else 0
-        flap = np.where((lattice.flap >= 0) & (lattice.flap < own),
-                        lattice.flap + len(flap_signals), -1)
+        # The lattice numbers the flaps of the part, then its panels (`LatticeMesh.flap`): the
+        # order of their rows in `flap_signals`.
+        flap = np.where(lattice.flap >= 0, lattice.flap + len(flap_signals), -1)
         ints["flap"].append(flap.reshape(-1))
         ints["te_ring"].append(rings + np.arange(n_span, dtype=np.int64) * n_chord + n_chord - 1)
         ints["strip_part"].append(np.full(n_span, index, dtype=np.int64))
@@ -394,9 +414,11 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
             ints[name].append(values)
 
         flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
+        panels: tuple[MovingPanel, ...] = part.panels if isinstance(part, Foil) else ()
         hinge_cos = np.zeros(n_span)
         for number, item in enumerate(flaps):
             flap_signals.append(item.angle)
+            flap_whole.append(False)
             hinges.append(_hinge(lattice, number))
             rows = np.flatnonzero(lattice.flap[:, -1] == number)
             line = lattice.nodes[:, lattice.hinge_index]
@@ -406,6 +428,17 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
             sign = 1.0 if float((line[rows[-1] + 1] - line[rows[0]]) @ axis) >= 0.0 else -1.0
             hinge_cos[rows] = sign * ((along / np.linalg.norm(along, axis=1)[:, None]) @ axis)
         floats["hinge_cos"].append(hinge_cos)
+        # The chord fraction of each collocation point: the three-quarter-chord line of each
+        # panel (`mesh.lattice.rings_and_collocation`).
+        fraction = lattice.x_over_c[:-1] + 0.75 * np.diff(lattice.x_over_c)
+        arm_sign = np.ones((n_span, n_chord))
+        for index_in_part, item in enumerate(panels):
+            number = len(flaps) + index_in_part
+            flap_signals.append(item.angle)
+            flap_whole.append(True)
+            hinges.append(_pivot_hinge(lattice, number, index_in_part))
+            arm_sign[(lattice.flap == number) & (fraction < item.pivot_x_over_c)] = -1.0
+        floats["arm_sign"].append(arm_sign.reshape(-1))
         first_line[part.name] = lines
         span_count[part.name] = n_span
         rings += n_span * n_chord
@@ -421,6 +454,10 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
     corners_all = joined("corners", (0, 4, 3))
     ring_flap = joined_ints("flap")
     te_ring = joined_ints("te_ring")
+    whole = read_only(np.array(flap_whole, dtype=np.bool_), np.bool_)
+    # The strip of a moving panel has no flap for the section tables (SiFly design 8.4). One
+    # False after the rows: the index -1 of a strip with no flap reads it.
+    strip_flap = np.where(np.append(whole, False)[ring_flap[te_ring]], -1, ring_flap[te_ring])
     ring_strip = joined_ints("strip")
     ring_group = joined_ints("group")
     ring_index = np.arange(len(corners_all), dtype=np.int64)
@@ -447,6 +484,7 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         ring_chord_index=joined_ints("chord"),
         ring_group=ring_group,
         ring_flap=ring_flap,
+        ring_arm_sign=joined("arm_sign", (0,)),
         corners=corners_all,
         collocation=joined("collocation", (0, 3)),
         normals=joined("normals", (0, 3)),
@@ -457,11 +495,12 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         strip_width_m=joined("width", (0,)),
         strip_chord_m=joined("chord", (0,)),
         strip_point=joined("point", (0, 3)),
-        strip_flap=read_only(ring_flap[te_ring], np.int64),
+        strip_flap=read_only(strip_flap, np.int64),
         strip_hinge_cos=joined("hinge_cos", (0,)),
         strip_eta=joined("eta", (0,)),
         group_frames=group_frames,
         flap_signals=tuple(flap_signals),
+        flap_whole=whole,
         hinge_point=read_only(np.array([p for p, _ in hinges]).reshape(-1, 3), np.float64),
         hinge_axis=read_only(np.array([a for _, a in hinges]).reshape(-1, 3), np.float64),
         seg_start=read_only(np.concatenate((corners_all[:, 0], joined("side_start", (0, 3)))),
@@ -504,6 +543,30 @@ def _hinge(lattice: LatticeMesh, number: int) -> tuple[NDArray[np.float64], NDAr
     axis /= np.linalg.norm(axis)
     aft = lattice.collocation[behind] - point
     if float(np.sum(np.cross(lattice.normals[behind], aft) @ axis)) < 0.0:
+        axis = -axis
+    return point, axis
+
+
+def _pivot_hinge(
+    lattice: LatticeMesh, number: int, panel: int
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The hinge point and the unit hinge axis of the moving panel `panel` (its index in
+    `Foil.panels`) of `lattice`, whose rings have the mark `number` (`LatticeMesh.flap`).
+
+    The hinge line is the pivot line `LatticeMesh.pivot[panel]`; the point is its first end. The
+    axis has the sign for which a positive angle about it moves the trailing edge toward the
+    lower side (SiFly design 8.3): it is on the side of `normal x aft`, with aft from the
+    point to the middle of the trailing-edge nodes of each strip of the panel and the normal of
+    its last ring. The trailing edge is aft of the pivot; a ring ahead of the pivot would give
+    the wrong sign.
+    """
+    strips = np.flatnonzero((lattice.flap == number).any(axis=1))
+    point = lattice.pivot[panel, 0].copy()
+    axis = lattice.pivot[panel, 1] - point
+    axis /= np.linalg.norm(axis)
+    edge = 0.5 * (lattice.nodes[strips, -1] + lattice.nodes[strips + 1, -1])
+    aft = edge - point
+    if float(np.sum(np.cross(lattice.normals[strips, -1], aft) @ axis)) < 0.0:
         axis = -axis
     return point, axis
 
