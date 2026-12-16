@@ -856,6 +856,46 @@ def test_a_moving_panel_is_a_scene_flap_with_the_name_of_the_panel():
     assert [flap["name"] for flap in parts["tail"]["flaps"]] == ["tail_flap"]
 
 
+PANEL = Path(__file__).resolve().parent / "data" / "panel" / "panel.py"
+"""The panel wing with two moving panels (`tests/panel_wing.py` as a craft file)."""
+
+PANEL_ROWS = [("kind", "moving panel"), ("foil", "wing"), ("pivot", "0.25 of the chord"),
+              ("sections", "0 to 1"), ("travel", "-20 to 20 deg"), ("command", "panel_p_cmd")]
+"""The rows of the thing `flaps.panel_p` of `PANEL` (ruling T5-a of the SiFly plan)."""
+
+
+def test_a_moving_panel_is_a_flap_thing_of_the_craft_message(tmp_path):
+    # Ruling T5-a: a moving panel is a thing with the key `flaps.<name>` and the kind `flap`;
+    # its rows say that it is a moving panel; an actuator of a panel moves that thing.
+    found = documents.things(hs.load(copied(PANEL, tmp_path), params={}), ())
+    for name in ("panel_p", "panel_s"):
+        assert (found[f"flaps.{name}"]["kind"], found[f"flaps.{name}"]["label"]) == ("flap", name)
+        assert found[f"actuators.servo_{name[-1]}"]["moves"] == [f"flaps.{name}"]
+    assert [(row["label"], row["text"]) for row in found["flaps.panel_p"]["rows"]] == PANEL_ROWS
+    rows = {row["label"]: row["text"] for row in found["wing"]["rows"]}
+    assert (rows["flaps"], rows["moving panels"]) == ("none", "panel_p, panel_s")
+
+
+def test_a_craft_with_moving_panels_opens(tmp_path):
+    # The whole picture of a craft file with moving panels: before ruling T5-a the craft
+    # message raised `KeyError: 'panel_p'` (the actuator of a panel moved no known thing).
+    maker, sent = made(copied(PANEL, tmp_path))
+    messages = picture(maker, sent, 1)
+    assert "error" not in types(messages)
+    states = [header["state"] for header, _ in messages if header["type"] == "picture"]
+    assert states[-1] != "failed"
+    things = one(messages, "craft")["things"]
+    assert things["actuators.servo_p"]["moves"] == ["flaps.panel_p"]
+    nodes = one(shape_part(messages), "tree")["nodes"]
+    wing = node(nodes, "foils/wing")
+    assert [(each["id"], each["thing"], each["icon"], each["inside"])
+            for each in wing["children"]] == [
+        ("foils/wing/flaps/panel_p", "flaps.panel_p", "flap", "flaps.panel_p"),
+        ("foils/wing/flaps/panel_s", "flaps.panel_s", "flap", "flaps.panel_s")]
+    scene = next(part for part in one(messages, "scene")["parts"] if part["name"] == "wing")
+    assert [flap["name"] for flap in scene["flaps"]] == ["panel_p", "panel_s"]
+
+
 def test_a_read_that_was_stopped_runs_again_also_for_the_key_of_an_earlier_read(small):
     # the page holds the stopped read, not the earlier one: the earlier key must read again
     maker, sent = made(small)

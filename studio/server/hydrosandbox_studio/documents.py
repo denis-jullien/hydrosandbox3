@@ -5,17 +5,19 @@ A thing is `{kind, label, line, rows, moves}`: `line` is the line of the craft f
 declares it (`hs.site_line` of its declaration site), or None; each row is `{label, text}`, a
 value as a text with its unit; `moves` holds the keys of the things that an actuator moves (the
 things that its command drives, `hs.describe(craft).document()["controls"]`: a joint gives
-`frames.<name>`, a flap `flaps.<name>`, a propeller its part name), and is empty for each other
-thing. The values come from the objects of the craft and from `hs.describe(craft).document()`.
-Places and directions are in body axes at zero joint angles (the craft holds its objects in
-body axes). The page computes no number.
+`frames.<name>`, a flap or a moving panel `flaps.<name>`, a propeller its part name), and is
+empty for each other thing. The values come from the objects of the craft and from
+`hs.describe(craft).document()`. Places and directions are in body axes at zero joint angles
+(the craft holds its objects in body axes). The page computes no number.
 
 The section SOLVE of the tree and the `solve` message come from one `SolveState`: what the
 worker knows now of the mesh, its checks, its warnings and the drag tables. The section RESULTS
 and the `results` message come from one `ResultsState`: what the worker knows now of the kept
 results of the craft (`hs.status`).
 
-The keys of the things: `body`; the name of each part; `flaps.<name>`; `frames.<name>` (a joint
+The keys of the things: `body`; the name of each part; `flaps.<name>` (a flap or a moving panel:
+a moving panel is a thing of the kind `flap`, and its first row says "moving panel"; the flaps
+and the panels have one name space, ruling T5-a of the SiFly plan); `frames.<name>` (a joint
 or a mount); `actuators.<name>`; `references.<name>`; `files.<shown>` (an outside file, by its
 path from the folder of the craft file); `solve`.
 """
@@ -32,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 import hydrosandbox as hs
-from hydrosandbox.definition.parts import flap_range
+from hydrosandbox.definition.parts import flap_range, panel_range
 from hydrosandbox.project.params import params_of, params_path
 from hydrosandbox_studio import sources
 
@@ -177,6 +179,9 @@ def things(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile]) -> dict[str, di
             for flap in part.flaps:
                 found[f"flaps.{flap.name}"] = _thing("flap", flap.name, flap.declared_at, file,
                                                      _flap_rows(part, flap))
+            for panel in part.panels:
+                found[f"flaps.{panel.name}"] = _thing("flap", panel.name, panel.declared_at,
+                                                      file, _panel_rows(part, panel))
     for item in craft.mechanism:
         found[f"frames.{item.name}"] = _thing(frames[item.name]["kind"], item.name,
                                               item.declared_at, file, _frame_rows(item))
@@ -231,7 +236,7 @@ def tree(loaded: hs.Loaded, outside: Sequence[hs.OutsideFile], solve: SolveState
     for part in craft.parts:
         kind = KIND_OF_PART[type(part)]
         group = next(id for id, _, kinds in GROUPS if kind in kinds)
-        flaps = part.flaps if isinstance(part, hs.Foil) else ()
+        flaps = (*part.flaps, *part.panels) if isinstance(part, hs.Foil) else ()
         rows[kind].append(node(f"{group}/{part.name}", part.name, thing=part.name, icon=kind,
                                children=[node(f"{group}/{part.name}/flaps/{flap.name}",
                                               flap.name, thing=f"flaps.{flap.name}",
@@ -495,11 +500,12 @@ def _thing(kind: str, label: str, site: str | None, file: Path, rows: Sequence[R
 
 def _keys_of_driven(craft: hs.Craft) -> dict[str, str]:
     """The key of the thing of each name that a command can drive: the joints, the mounts, the
-    flaps and the propellers have one name space (`hs.Craft`)."""
+    flaps, the moving panels and the propellers have one name space (`hs.Craft`)."""
     keys = {item.name: f"frames.{item.name}" for item in craft.mechanism}
     for part in craft.parts:
         if isinstance(part, hs.Foil):
-            keys.update((flap.name, f"flaps.{flap.name}") for flap in part.flaps)
+            keys.update((thing.name, f"flaps.{thing.name}")
+                        for thing in (*part.flaps, *part.panels))
         elif isinstance(part, hs.Propeller):
             keys[part.name] = part.name
     return keys
@@ -519,6 +525,8 @@ def _part_rows(part: hs.Part, row: Mapping[str, Any], file: str | None) -> list[
                  else f"from {file}")]
         if isinstance(part, hs.Foil):
             rows.append(("flaps", _names(flap.name for flap in part.flaps)))
+            if part.panels:
+                rows.append(("moving panels", _names(panel.name for panel in part.panels)))
         return rows
     if isinstance(part, hs.Pod):
         return [on, ("nose", _place(part.nose_m)),
@@ -557,6 +565,19 @@ def _flap_rows(part: hs.Foil, flap: hs.Flap) -> list[Row]:
         start, end = flap_range(part, flap)
         rows.append(("place on the span", f"{_n(start)} to {_n(end)} of the span"))
     return [*rows, ("command", str(flap.command))]
+
+
+def _panel_rows(part: hs.Foil, panel: hs.MovingPanel) -> list[Row]:
+    """The rows of the moving panel `panel` of `part`, in the style of `_flap_rows`: a first row
+    that says what it is, then the foil, the pivot, the section range (`panel_range`), the
+    travel and the command."""
+    low, high = panel.limits_rad
+    first, last = panel_range(panel)
+    return [("kind", "moving panel"), ("foil", part.name),
+            ("pivot", f"{_n(panel.pivot_x_over_c)} of the chord"),
+            ("sections", f"{first} to {last}"),
+            ("travel", f"{_n(math.degrees(low))} to {_n(math.degrees(high))} deg"),
+            ("command", str(panel.command))]
 
 
 def _frame_rows(item: hs.Joint | hs.Mount) -> list[Row]:
