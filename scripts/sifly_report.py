@@ -223,8 +223,31 @@ def report_trim() -> dict[str, Any]:
     print(f"\nHealth lines of the {TRIM_STEPS} steps from the trim (count of steps):\n")
     for text, count in result["step_health"]:
         print(f"- {count} x `{text}`")
+    result["tables"] = _table_confidences(sim)
+    print("\nThe smallest NeuralFoil confidence of each kept drag table (`branch_of(table, "
+          "setting).confidence_min`; the build gives a health line below 0.5, "
+          "`drag_tables.CONFIDENCE_NOTE`):\n")
+    print(_table(("Band", "Section", "Re nodes", "free", "tripped", "open low (tripped)"),
+                 [(r["band"], r["section"], r["re_nodes"], r["free"], r["tripped"],
+                   r["open_low"]) for r in result["tables"]]))
     print()
     return result
+
+
+def _table_confidences(t1_sim: Any) -> list[dict[str, Any]]:
+    """The smallest confidence of the free and the tripped setting of each kept table of T1 (the
+    run file) and T2 (`full_band = 1`)."""
+    from hydrosandbox.solver.drag_tables import branch_of
+
+    rows = []
+    for band, sim in (("T1", t1_sim), ("T2", built({"full_band": 1})[1])):
+        for table in sim.solve.tables:
+            free, tripped = branch_of(table, "free"), branch_of(table, "tripped")
+            rows.append({"band": band, "section": table.name, "re_nodes": len(table.re),
+                         "free": round(free.confidence_min, 3),
+                         "tripped": round(tripped.confidence_min, 3),
+                         "open_low": f"{int(tripped.open_low.sum())}/{tripped.open_low.size}"})
+    return rows
 
 
 # ways (R-3)
@@ -462,12 +485,13 @@ def report_ways() -> dict[str, Any]:
         (name, diff[name]["roll_moment_cg_nm"], diff[name]["pitch_moment_cg_nm"],
          diff[name]["yaw_moment_cg_nm"]) for name in ("C", "A")]))
     print("\nStrip lift beside each sliver (way C) or at the joint ends (way A), N/m (strip "
-          "lift / strip width). Each cell: C; A; (C - A) / |A|.\n")
+          "lift / strip width). Each cell: C; A; C - A; (C - A) / |A|.\n")
     labels = ("port centre", "port panel", "stbd centre", "stbd panel")
 
     def strip_cell(row: dict[str, Any], strip: str) -> str:
         c, a = row["C"]["strips"][strip]["lift_npm"], row["A"]["strips"][strip]["lift_npm"]
-        return f"{c:.5g}; {a:.5g}; {_difference(c, a)[1]:+.3g}"
+        difference, relative = _difference(c, a)
+        return f"{c:.5g}; {a:.5g}; {difference:+.4g}; {relative:+.3g}"
 
     print(_table(("Panels, deg", *labels),
                  [(label, *(strip_cell(row, s) for s in labels)) for label, row in rows.items()]))
