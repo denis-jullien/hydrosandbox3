@@ -1019,3 +1019,131 @@ Open for the owner:
 14. A121 settings from MiniPOC except `start_m`; board STL as a display reference.
 15. Report-only rules where no source gives a band (R-2 to R-6, 8.7).
 16. The status word "measured (owner)" for D and Z.
+
+---
+
+## Built (2026-12-16, branch `sifly-craft`, plan Tasks 1 to 8)
+
+The plan `docs/superpowers/plans/2026-12-16-sifly-craft.md` is built on the branch `sifly-craft`
+(base `main` c96704ca). The measurements are in `docs/validation/sifly.md`, with the commit and
+the command of each table.
+
+Whole tier: <to be filled by the controller>
+
+### Results
+
+- `hs.MovingPanel` is built through all layers: definition (ac3a96d0), lattice (ded850d0),
+  layout and reference engine (ff4a4f64, 0b498ce2), `flap_load_of` (aecf1120), Warp engine
+  (000f6c0a), drawn panel, pose and studio message (d8f767c3, 02cad505).
+- The craft file `vessels/sifly/sifly.py` (way C; way A by `elevator_way_a = 1`), its assets and
+  its saved project (e922afb0, e9e89457, 3623b49a). The run file `vessels/sifly/plant.py` with
+  16 states (b76cfaef). The baseline craft `file_sifly` (8ccd4a9f). The report script and E-1
+  (b06ed330). The gate `loop` of `ros/scripts/loop_gate.py` with `--run` (33fb8efe).
+- R-1, the trim at 6 m/s and 0.20 m: pitch 1.35253 deg, panels -3.81759 deg, shaft 36.6015
+  rev/s; 324 steps, 2 corrections; hydrodynamic `F_body[0]` -65.58 N. R-2: the S2 values
+  (1.1297 deg, -3.0347 deg, 36.432 rev/s) are for comparison only; S2 is another solver.
+- E-1 (bands of Task 4): the largest part force error 6.7e-7, moment 4.8e-7 (`RUN_BAND` 1e-4);
+  panel moments 8.8e-6 (`ENGINE_BAND` 2e-4).
+- R-3, way C against way A (report only, O1): at +10 deg the elevator lift is 371.9 N against
+  253.3 N (+47 %), the panel moment 0.456 N m against 0.385 N m (+18 %); at -10 deg -337.4 N
+  against -227.0 N (+49 %), -0.448 N m against -0.388 N m (+16 %).
+- B14: the core radius of the trailing lines of each 1.9 mm sliver strip is 12.3 mm (the rule
+  of design 19.15 takes the width of the wake ring, 24.7 mm with the trailing-edge step).
+- R-4: T1 1.69 ms per step (10 steps: 0.34 of the 50 ms period); T2 2.98 ms (20 steps: 1.19 of
+  the period; 1.17 in an earlier run). O6 stays open.
+- R-5 (lockstep, 10 s, trim controller): largest panel rate 3.5e-8 rad/s (L9: 462 deg/s),
+  largest `2 pi n Q` 575.1 W (L6: 5 kW), largest shaft acceleration 1.8e-5 rev/s2 (L6: 100
+  rev/s2), 1 fallback command of 3267 (step 0; the stale limit is still 50 ms, PR1); at 10 s
+  height 0.200233 m, pitch 1.35327 deg.
+- R-6: at 5 deg sideslip the mast F_y is -384.5 N (lattice -382.9 N).
+- The record lists five results that need a look (`docs/validation/sifly.md`): the sign change
+  of the way A centre end strip at +-20 deg, the sign of the two-step panel moments of E-1
+  against the settled ones, the captive against settled lift offset, the sliver core, and T2
+  above the period.
+
+### Corrections to this design
+
+| Place | The design said | The truth is |
+| --- | --- | --- |
+| 5.3 (line 250) | `hs describe` lists the controls as `shaft_cmd`, `elevator_p_cmd`, `elevator_s_cmd` (measured on the sketch) | `hs describe` lists the controls in the contract order: `elevator_p_cmd`, `elevator_s_cmd`, `shaft_cmd` (the actuator order of the craft file). The run file still writes its tuples in contract order. |
+| 8.6 | the studio shows the turned panel | the studio turns no piece (also no flap); it draws the pivot as a hinge mark. Only `hs.export.pose` and `hs pose` turn a piece. |
+| 5.11, G7 | the run file has 19 states | the run file has 16 states and 3 controls (PR1); the states x16 to x18 and `Run.stale_periods` come with the controller plan. |
+| 5.9, T2 | T2: all pass, panels 0.505 at 4.2 m/s | all pass, but the smallest `step_ratio` of T2 is that of the mast: 0.5104 at 4.2 m/s (limit 0.5), with the mast at chordwise 6 (Task 6, `hs check`). |
+| 8.2, 8.3 (the pivot) | each panel turns about its own quarter chord line | the pivot is the line of the sections (the chord line) at the pivot fraction; a junction snap does not move it (T2-c). The sign of the arm of a ring comes from the chord fraction; the size of the arm comes from the straight pivot line between the two panel ends. On a panel with a kink the two can disagree. The SiFly panels have no kink. |
+
+### Rulings
+
+The rulings of the plan (PR1 to PR10):
+
+| # | Ruling | State |
+| --- | --- | --- |
+| PR1 | The run file has 16 states here, 19 with the controller plan; `stale_periods` there | built (b76cfaef); the stale limit is 50 ms (one period) |
+| PR2 | A document writes `panels` only when the foil has a panel | built (ac3a96d0); the saved projects stay byte-equal |
+| PR3 | New baseline keys are added keys, not changed keys (`update.py`, a section in `rulings.md`) | built; 0 existing keys changed |
+| PR4 | A121 `start_m` 0.10 m for SiFly (no source) | built; O5 open |
+| PR5 | No board STL, no `hs.Reference` | built; O7 open |
+| PR6 | The run-file tests use the mark `plant_run` | built |
+| PR7 | The panel tests use a small typed wing (`tests/panel_wing.py`) | built |
+| PR8 | The display reuses `FlapScene` with the pivot ends | built; the page needs no change |
+| PR9 | "No hull force below height 0" is text, not a health line | built (docstring of `sifly.py`, the record) |
+| PR10 | SiFly joins the baseline as `file_sifly` with no tables | built (8ccd4a9f); `test_typed_crafts.py` 53.6 s before, 51.8 s after (wall, parallel workers) |
+
+The rulings made in the run:
+
+| # | Ruling |
+| --- | --- |
+| L1 | Task 1 asserts that no existing foil document has `panels`, and runs `tests/vessels/test_projects.py` and `tests/vessels/test_saved_craft.py` as the byte-equal guard (the plan named the wrong pair of files). |
+| T1-a | A panel name clash raises `hs.DuplicateName` (the existing pattern), not `InvalidDefinition`. |
+| T1-b | `panel_range(panel)` is the one reader of the section range of a panel outside `parts.py`. |
+| T2-a | The mesh refuses a panel end that the short end rule leaves out (the rule of a break and an airfoil step). |
+| T2-b | The rulings kind `add` of `tests/baseline/update.py` (it excuses no key) is the form of PR3. |
+| T3-a | `flap_load_of` accepts a `MovingPanel`: `FlapLoad(section_nm=None, lattice_nm=<pivot moment>)`. |
+| T4-a | The panel moment pair of the engines uses `ENGINE_BAND` 2e-4 (`tests/sim/test_advance_flap_load.py:39`). |
+| T4-b | The captive panel moments of the engine pair come from two seam steps; the slow march uses the same inputs on both engines. |
+| T5-a | In the studio craft message a panel is a thing `flaps.<name>` of kind `flap`; its rows say "moving panel". |
+| T5-b | Pose key `<part>.flaps[k]`; `hs pose` names a panel as a flap row; Rhino name `<part> panel <n> pivot`. |
+| T8-a | The whole tier runs one time, by the controller, on the final tree after the final review; Task 8 runs the focused tests and the guard set only. |
+
+Calls of Task 8 (implementer calls; the owner must check):
+
+- The panel moments of R-3 come from a settled Warp march (the settle rule of the trim), not
+  from the two seam steps of E-1: the two-step values have the other sign at +10 and -20 deg.
+- The way A panel moment of R-3 is the lattice part of the joint moment, `(M_o - a x F) . e`,
+  so that it is the same quantity as `lattice_nm` of way C.
+- "Lattice drag" in R-3 is the lattice force of the elevator along the opposite of the onset
+  (induced and wave parts; no section drag).
+- The strip loads of R-3 are per strip width (N/m), because the strips of the two ways have
+  different widths. A sliver is a strip narrower than 5 mm (`SLIVER_WIDTH_M`, no source).
+- T2 of R-4 has its own trim with the pins and the tie of the run file, and the sensor suite of
+  the run file.
+- The rates and the power of R-5 are made after the run from the published values: no topic
+  gives a rate or a torque.
+- `file_sifly` has a `MOVED` case (`elevator_p` 0.1 rad, `elevator_s` -0.07 rad) and no trim
+  case (the baseline trims have no drag tables; the SiFly trim needs the propeller row).
+
+### What moved on purpose
+
+- New baseline keys (added, none changed or gone; counts from the `add` sections of
+  `tests/baseline/rulings.md`): 52 `mesh/lattice/*/pivot` keys (Task 2), 32 `layout/flap_whole`
+  and `layout/ring_arm_sign` keys (Task 3), 573 keys of the new craft `file_sifly` (Task 8).
+- The studio craft message has a panel as a thing (T5-a).
+- `Outputs.flap_load_of` accepts a panel (T3-a).
+- The refusal of `hs pose` names the moving panels ("a pose moves the joints, the flaps and the
+  moving panels only").
+
+### Open points O1 to O12
+
+| # | State |
+| --- | --- |
+| O1 | Open. All rows of R-2 to R-6, B14 and the table of 8.7 are report only. |
+| O2 | Open; the controller plan builds `<control>.applied` (PR1). |
+| O3 | Open; 30 kg assumed, inertia with no origin. |
+| O4 | Open; the craft uses `shaft_cmd`. |
+| O5 | Open; `start_m` 0.10 m (PR4). In the 100 steps after the trim (R-1) each radar reports `radar_acquiring` in 21 steps. |
+| O6 | Open; measured: T2 20 steps take 1.17 to 1.20 of the 50 ms period (R-4). |
+| O7 | Open; no board STL (PR5). |
+| O8 | Open; R-6 gives the mast side force. |
+| O9 | Open. |
+| O10 | Open. |
+| O11 | Built as proposed (drawn places 0.1425 and 0.1444 m, a sliver strip on each side). B14 measured; the error of the sliver has no source. |
+| O12 | Built: the differential row (P +10, S -10 deg) is in R-3 with the roll, pitch and yaw moments. |

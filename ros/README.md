@@ -130,7 +130,14 @@ sensor needs a deep queue: the loop test uses best effort with depth 10000
 
 ```sh
 pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py
+pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py
 ```
+
+The run file of the SiFly (`vessels/sifly/plant.py`, SiFly design 5.11) also needs `HS_STORE`:
+the folder of a store with the kept drag tables of the SiFly. It gives the controller period
+50 ms (10 steps of 5 ms), so the stand-in gives the warning `hs_m7_standin: periods` (below) until
+the controller plan brings `Run.stale_periods`. `ros/scripts/loop_gate.py loop --run
+vessels/sifly/plant.py --seconds 10` is the lockstep run of the record `docs/validation/sifly.md`.
 
 The launch file starts three nodes, each in its own process: the plant node, the M7 stand-in
 node `hs_m7_standin` and the trim controller `hs_trim_controller`. All three load the run file of
