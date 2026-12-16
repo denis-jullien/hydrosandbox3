@@ -56,6 +56,7 @@ def ring_geometry(
     base_normals: wp.array(dtype=wp.vec3),
     ring_group: wp.array(dtype=wp.int32),
     ring_flap: wp.array(dtype=wp.int32),
+    ring_arm_sign: wp.array(dtype=wp.float32),
     hinge_point: wp.array(dtype=wp.vec3),
     hinge_axis: wp.array(dtype=wp.vec3),
     rotation: wp.array(dtype=wp.mat33),
@@ -75,7 +76,9 @@ def ring_geometry(
     onset: wp.array(dtype=wp.vec3),
 ):
     """One thread for each ring: its corners, collocation point and normals moved by its group,
-    the flap rotation of its kinematic normal (Rodrigues) and its flap arm (`Layout.geometry`);
+    the flap rotation of its kinematic normal (Rodrigues) and its flap arm (`Layout.geometry`:
+    `ring_arm_sign` times the distance from the hinge line, so negative for a ring of a moving
+    panel ahead of its pivot; with the sign 1.0 the fp32 product has the bits of the distance);
     the velocity of its collocation point (module docstring; zero at the first step); and
     `collocation_onset` with the onset of the body and the gust at the point."""
     r = wp.tid()
@@ -102,7 +105,7 @@ def ring_geometry(
     arm = arm - wp.dot(arm, axis) * axis
     length = 0.0
     if f >= 0:
-        length = wp.length(arm)
+        length = ring_arm_sign[r] * wp.length(arm)
 
     velocity = wp.mul(rotation_rate[g], base) + position_rate[g]
 

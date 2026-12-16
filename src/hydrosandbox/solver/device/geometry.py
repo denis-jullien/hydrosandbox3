@@ -137,7 +137,8 @@ class StepGeometry:
 
     - `corners` (R, 4) vec3: moved by the joints, with the aft corners of the step in corners 2
       and 3 of each trailing-edge ring (`march_wake`).
-    - `collocation`, `normals`, `normals_kinematic` (R,) vec3; `flap_arm_m` (R,) fp32.
+    - `collocation`, `normals`, `normals_kinematic` (R,) vec3; `flap_arm_m` (R,) fp32 (signed:
+      negative for a ring of a moving panel ahead of its pivot, `DeviceLayout.ring_arm_sign`).
     - `te_nodes` (S, 2) vec3; `aft` (S, 2) vec3: the aft corners `[side 0, side 1]`.
     - `seg_start`, `seg_end`, `seg_middle` (M,) vec3.
     - `onset` (R,) vec3: `collocation_onset`, with the gust. With part A of the lift
@@ -337,9 +338,9 @@ def launch_geometry(dl: DeviceLayout, inputs: StepInputs, out: StepGeometry,
     wp.launch(
         ring_geometry, dim=dl.rings, device=device,
         inputs=[dl.corners, dl.collocation, dl.normals, dl.ring_group, dl.ring_flap,
-                dl.hinge_point, dl.hinge_axis, inputs.rotation, inputs.position, inputs.flap,
-                inputs.flap_rate, inputs.rotation_rate, inputs.position_rate, inputs.nu,
-                inputs.gust],
+                dl.ring_arm_sign, dl.hinge_point, dl.hinge_axis, inputs.rotation,
+                inputs.position, inputs.flap, inputs.flap_rate, inputs.rotation_rate,
+                inputs.position_rate, inputs.nu, inputs.gust],
         outputs=[out.corners, out.collocation, out.normals, out.normals_kinematic,
                  out.flap_arm_m, out.point_velocity, out.onset],
     )

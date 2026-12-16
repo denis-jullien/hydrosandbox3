@@ -3,9 +3,9 @@ the roll of the panel angles in captive cases, the moment of a panel about its p
 term of the signed arm, and a free-flight march with a step of the panel commands.
 
 The craft is the panel wing of `tests/panel_wing.py` (flat, chord 0.2 m, the quarter chord at
-x = 0); the march adds a tail with no flap. The section table is the formula table of
-`tests/baseline/crafts.py` (`_formula_table`: `tests/table_fixture.py` with no hinge). Unbounded
-water (`free_surface="none"`). The march has the mark `reference_slow` (its time is in the test).
+x = 0); the march adds a tail with no flap (`panel_wing.tail_craft`). The section table is
+the formula table of `tests/baseline/crafts.py` (`panel_wing.formula_table`). Unbounded water
+(`free_surface="none"`). The march has the mark `reference_slow` (its time is in the test).
 Body axes: +x forward, +y starboard, +z down."""
 
 from __future__ import annotations
@@ -15,8 +15,15 @@ from functools import cache
 
 import numpy as np
 import pytest
-from panel_wing import AF, BODY, CHORD_M, PIVOT, SPEED_MS, panel_craft, panel_solve
-from table_fixture import make_table
+from panel_wing import (
+    CHORD_M,
+    PIVOT,
+    SPEED_MS,
+    formula_table,
+    panel_craft,
+    panel_solve,
+    tail_craft,
+)
 
 import hydrosandbox as hs
 from hydrosandbox.health import Kind
@@ -52,13 +59,8 @@ HINGE_KINDS = frozenset((
 """The kinds of the health lines of the hinge value (`sim.validity`, `solver.hinge`)."""
 
 
-def _formula_table() -> hs.SectionTable:
-    """The formula table of `tests/baseline/crafts._formula_table` for the NACA 0012 of the wing."""
-    return dataclasses.replace(make_table(hinge=None), section=hs.section_id(AF), name=AF.name)
-
-
 def _solve() -> hs.Solve:
-    return panel_solve().with_(tables=(_formula_table(),), free_surface="none",
+    return panel_solve().with_(tables=(formula_table(),), free_surface="none",
                                engine="reference")
 
 
@@ -192,18 +194,6 @@ def test_the_flap_rows_of_a_step_are_the_rows_of_the_layout():
     assert table.flaps == frozenset(sim.layout.flap_signals)
 
 
-def _tail_craft() -> hs.Craft:
-    """The panel wing with a tail of chord 0.2 m and span 1 m with no flap, 1 m aft: the pitch
-    moment of the tail lets the trim solve the pitch and the panel command (a plain value of the
-    test, no source)."""
-    wing = panel_craft()
-    x = PIVOT * CHORD_M - 1.0
-    tail = hs.Foil("tail", sections=(hs.Section((x, -0.5, 0.0), CHORD_M, AF),
-                                     hs.Section((x, 0.5, 0.0), CHORD_M, AF)))
-    return hs.Craft("panel_tail", [*wing.parts, tail], body=BODY, axes=hs.Axes.BODY,
-                    actuators=list(wing.actuators))
-
-
 def test_the_load_of_a_panel_is_its_pivot_moment():
     # Ruling T3-a: `flap_load_of` takes a moving panel: `section_nm` None (no hinge table; SiFly
     # design F10, L14), `lattice_nm` the moment of all its rings about its pivot line. The
@@ -211,8 +201,8 @@ def test_the_load_of_a_panel_is_its_pivot_moment():
     # 3 s). One step from the trim with both panel commands 0.02 rad above the trim value, so
     # the panels turn in the step (a rate, an unsteady force). The step again on a copy of the
     # flow state of the trim gives the loads of the step (the engine is deterministic).
-    craft = _tail_craft()
-    solve = panel_solve(2).with_(tables=(_formula_table(),), free_surface="none",
+    craft = tail_craft()
+    solve = panel_solve(2).with_(tables=(formula_table(),), free_surface="none",
                                  engine="reference")
     mesh = hs.mesh_unchecked(craft, solve)
     sim = hs.build(craft, mesh, solve)
@@ -270,7 +260,7 @@ def test_a_march_with_a_panel_step_is_finite():
     # The trim at 6 m/s (the starboard panel command tied to the port one), then 200 steps with
     # the body velocities held; the two panel commands step from the trim value to 0.1 rad at
     # step 20.
-    craft = _tail_craft()
+    craft = tail_craft()
     sim = hs.build(craft, hs.mesh(craft, _solve()), _solve())
     port = craft.thing("panel_p", hs.MovingPanel)
     stbd = craft.thing("panel_s", hs.MovingPanel)

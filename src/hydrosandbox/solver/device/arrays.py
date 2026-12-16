@@ -29,6 +29,9 @@ class DeviceLayout:
 
     - `corners` (R, 4) vec3; `collocation`, `normals` (R,) vec3; `area_m2` (R,) fp32.
     - `ring_part`, `ring_strip`, `ring_group`, `ring_flap` (R,) int32 (`ring_flap` -1: no flap).
+    - `ring_arm_sign` (R,) fp32: `Layout.ring_arm_sign` (-1.0 for a ring of a moving panel
+      ahead of its pivot, 1.0 for each other ring): the sign of the flap arm of the geometry
+      kernel.
     - `te_ring` (S,) int32; `te_nodes` (S, 2) vec3; `strip_part` (S,) int32.
     - `strip_point` (S,) vec3, `strip_flap` (S,) int32 (-1: no flap), `strip_chord_m`,
       `strip_width_m` (S,) fp32: the values of `Layout` that the section drag reads
@@ -53,6 +56,7 @@ class DeviceLayout:
     ring_strip: wp.array
     ring_group: wp.array
     ring_flap: wp.array
+    ring_arm_sign: wp.array
     te_ring: wp.array
     te_nodes: wp.array
     strip_part: wp.array
@@ -108,6 +112,7 @@ def device_layout(layout: Layout, device: Any) -> DeviceLayout:
         ring_strip=ints(layout.ring_strip, device),
         ring_group=ints(layout.ring_group, device),
         ring_flap=ints(layout.ring_flap, device),
+        ring_arm_sign=floats(layout.ring_arm_sign, device),
         te_ring=ints(layout.te_ring, device),
         te_nodes=vec3s(layout.te_nodes, device),
         strip_part=ints(layout.strip_part, device),

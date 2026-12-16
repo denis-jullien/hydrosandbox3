@@ -12,9 +12,16 @@ travel of -20 to 20 degrees. The values are plain values for the tests, with no 
 
 `panel_solve` gives the settings of `tests/lattice_hinge.flap_wing`: `chordwise` rings along
 the chord, no tip inset, strips of at most 0.1 m, the step of one ring at `SPEED_MS`.
+
+`tail_craft` is the panel wing with a tail with no flap (the craft of the marches), and
+`formula_table` the section table of the NACA 0012 of the wing with no hinge.
 """
 
 from __future__ import annotations
+
+import dataclasses
+
+from table_fixture import make_table
 
 import hydrosandbox as hs
 
@@ -63,3 +70,21 @@ def panel_solve(chordwise: int = 4) -> hs.Solve:
     return hs.Solve(dt_s=CHORD_M / (chordwise * SPEED_MS), reference_speed_ms=SPEED_MS,
                     speed_range_ms=(SPEED_MS * (1.0 - 1e-6), SPEED_MS * (1.0 + 1e-6)),
                     parts={"wing": part})
+
+
+def tail_craft() -> hs.Craft:
+    """The panel wing with a tail of chord 0.2 m and span 1 m with no flap, 1 m aft: the pitch
+    moment of the tail lets the trim solve the pitch and the panel command (a plain value of the
+    test, no source)."""
+    wing = panel_craft()
+    x = PIVOT * CHORD_M - 1.0
+    tail = hs.Foil("tail", sections=(hs.Section((x, -0.5, 0.0), CHORD_M, AF),
+                                     hs.Section((x, 0.5, 0.0), CHORD_M, AF)))
+    return hs.Craft("panel_tail", [*wing.parts, tail], body=BODY, axes=hs.Axes.BODY,
+                    actuators=list(wing.actuators))
+
+
+def formula_table() -> hs.SectionTable:
+    """The formula table of `tests/baseline/crafts._formula_table` for the NACA 0012 of the wing
+    (`tests/table_fixture.py` with no hinge)."""
+    return dataclasses.replace(make_table(hinge=None), section=hs.section_id(AF), name=AF.name)
