@@ -718,9 +718,10 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
 
     flaps: dict[str, FlapPose] = {}
     pictures = {item.name: item for item in scene.parts}
-    number = 0
     for part in craft.lifting_parts():
         for k, flap in enumerate(part.flaps if isinstance(part, Foil) else ()):
+            # The row of the flap in the layout: a moving panel of an earlier part has a row too.
+            number = lay.flap_signals.index(flap.angle)
             rings = np.flatnonzero(lay.ring_flap == number)
             hinge = lay.hinge_point[number]
             turn = FrameJoint(Frame("hinge"), BODY, _vec(hinge), _IDENTITY,
@@ -732,7 +733,6 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
                 trailing_edge=_read_only(
                     turn.apply(pictures[part.name].flaps[k].trailing_edge - hinge)),
             )
-            number += 1
     return Poses(
         frames=MappingProxyType(frames),
         flaps=MappingProxyType(flaps),

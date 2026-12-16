@@ -5,6 +5,7 @@ import math
 import numpy as np
 import pytest
 from built_crafts import twin_elevators, two_masses, typed_minipoc
+from panel_wing import panel_craft, panel_solve
 
 import hydrosandbox as hs
 from hydrosandbox.definition.craft import frame_tree_of
@@ -581,3 +582,31 @@ def test_a_flap_moved_with_the_joint_of_its_frame(twin):
     axis = rotation @ s.layout.hinge_axis[number]
     expected = (geometry.corners[rings] - hinge) @ _rodrigues(axis, 0.12).T + hinge
     assert np.abs(turned.corners @ rotation.T + position - expected).max() <= 2.2e-15
+
+
+def test_the_pose_of_a_flap_after_a_moving_panel_reads_the_row_of_the_flap():
+    # `panel_craft(flapped_tail=True)`: the two panels of the wing have the rows 0 and 1 of the
+    # flap arrays, the tail flap the row 2. The pose of the tail flap turns the rings of row 2
+    # about the hinge of row 2 (the drawn panel is a later task).
+    craft = panel_craft(flapped_tail=True)
+    mesh = hs.mesh_unchecked(craft, panel_solve())
+    lay = layout(craft, mesh)
+    flap = craft.thing("tail_flap", hs.Flap)
+    row = lay.flap_signals.index(flap.angle)
+    assert row == 2
+    beta = 0.1
+    p = pose(scene(craft, mesh), {"tail_flap.angle": beta})
+    assert list(p.flaps) == ["tail.flaps[0]"]
+    turned = p.flaps["tail.flaps[0]"]
+    rings = np.flatnonzero(lay.ring_flap == row)
+    assert np.all(lay.ring_part[rings] == lay.part_names.index("tail"))
+    assert turned.corners.shape == (len(rings), 4, 3)
+    kinematic = lay.geometry({flap.angle: beta}).normals_kinematic
+    # The bound of `test_the_turned_rings_of_a_flap_have_the_kinematic_normals`.
+    assert np.abs(turned.normals - kinematic[rings]).max() <= 1.1e-15
+    axis, hinge = lay.hinge_axis[row], lay.hinge_point[row]
+    arm = turned.corners - hinge
+    rest = lay.corners[rings] - hinge
+    np.testing.assert_allclose(np.linalg.norm(arm - (arm @ axis)[..., None] * axis, axis=-1),
+                               np.linalg.norm(rest - (rest @ axis)[..., None] * axis, axis=-1),
+                               atol=1e-15)
