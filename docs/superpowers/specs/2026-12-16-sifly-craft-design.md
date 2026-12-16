@@ -1038,7 +1038,8 @@ Whole tier: <to be filled by the controller>
 - The craft file `vessels/sifly/sifly.py` (way C; way A by `elevator_way_a = 1`), its assets and
   its saved project (e922afb0, e9e89457, 3623b49a). The run file `vessels/sifly/plant.py` with
   16 states (b76cfaef). The baseline craft `file_sifly` (8ccd4a9f). The report script and E-1
-  (b06ed330). The gate `loop` of `ros/scripts/loop_gate.py` with `--run` (33fb8efe).
+  (b06ed330). The gate `loop` of `ros/scripts/loop_gate.py` with `--run` (33fb8efe; the
+  fallback count 123d1d87).
 - R-1, the trim at 6 m/s and 0.20 m: pitch 1.35253 deg, panels -3.81759 deg, shaft 36.6015
   rev/s; 324 steps, 2 corrections; hydrodynamic `F_body[0]` -65.58 N. R-2: the S2 values
   (1.1297 deg, -3.0347 deg, 36.432 rev/s) are for comparison only; S2 is another solver.
@@ -1053,13 +1054,13 @@ Whole tier: <to be filled by the controller>
   the period; 1.17 in an earlier run). O6 stays open.
 - R-5 (lockstep, 10 s, trim controller): largest panel rate 3.5e-8 rad/s (L9: 462 deg/s),
   largest `2 pi n Q` 575.1 W (L6: 5 kW), largest shaft acceleration 1.8e-5 rev/s2 (L6: 100
-  rev/s2), 1 fallback command of 3267 (step 0; the stale limit is still 50 ms, PR1); at 10 s
-  height 0.200233 m, pitch 1.35327 deg.
+  rev/s2); 45 fallback commands of 3280, the last at step 40 (5 fresh setpoints end the
+  fallback; the stale limit is still 50 ms, PR1); at 10 s height 0.200233 m, pitch 1.35327 deg.
 - R-6: at 5 deg sideslip the mast F_y is -384.5 N (lattice -382.9 N).
-- The record lists five results that need a look (`docs/validation/sifly.md`): the sign change
+- The record lists six results that need a look (`docs/validation/sifly.md`): the sign change
   of the way A centre end strip at +-20 deg, the sign of the two-step panel moments of E-1
-  against the settled ones, the captive against settled lift offset, the sliver core, and T2
-  above the period.
+  against the settled ones, the captive against settled lift offset, the sliver core, the count
+  of commands of R-5 that changes from run to run, and T2 above the period.
 
 ### Corrections to this design
 
@@ -1097,6 +1098,7 @@ The rulings made in the run:
 | T1-b | `panel_range(panel)` is the one reader of the section range of a panel outside `parts.py`. |
 | T2-a | The mesh refuses a panel end that the short end rule leaves out (the rule of a break and an airfoil step). |
 | T2-b | The rulings kind `add` of `tests/baseline/update.py` (it excuses no key) is the form of PR3. |
+| T2-c | The pivot is the line of the sections (the chord line); a junction snap does not move it (stated in the docstring). |
 | T3-a | `flap_load_of` accepts a `MovingPanel`: `FlapLoad(section_nm=None, lattice_nm=<pivot moment>)`. |
 | T4-a | The panel moment pair of the engines uses `ENGINE_BAND` 2e-4 (`tests/sim/test_advance_flap_load.py:39`). |
 | T4-b | The captive panel moments of the engine pair come from two seam steps; the slow march uses the same inputs on both engines. |
@@ -1117,7 +1119,8 @@ Calls of Task 8 (implementer calls; the owner must check):
 - T2 of R-4 has its own trim with the pins and the tie of the run file, and the sensor suite of
   the run file.
 - The rates and the power of R-5 are made after the run from the published values: no topic
-  gives a rate or a torque.
+  gives a rate or a torque. A fallback command of R-5 is a command with the values of the
+  command of the trim (float64); a command with `answers_step` -1 is counted apart.
 - `file_sifly` has a `MOVED` case (`elevator_p` 0.1 rad, `elevator_s` -0.07 rad) and no trim
   case (the baseline trims have no drag tables; the SiFly trim needs the propeller row).
 

@@ -7,9 +7,10 @@ Design: `docs/superpowers/specs/2026-12-16-sifly-craft-design.md` (block "Built"
   no change after it). Command, from the worktree:
   `HS_STORE=<SiFly store> systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0
   pixi run python scripts/sifly_report.py --json <file>`. One process, about 32 s.
-- R-5 ran on 33fb8efe in the environment `ros`: `HS_STORE=<SiFly store> systemd-run --user
-  --scope -q -p MemoryMax=12G -p MemorySwapMax=0 pixi run -e ros python ros/scripts/loop_gate.py
-  loop --run vessels/sifly/plant.py --seconds 10 --folder <folder> --label sifly`.
+- R-5 ran on 123d1d87 (`loop_gate.py` with the fallback count) in the environment `ros`:
+  `HS_STORE=<SiFly store> systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0
+  pixi run -e ros python ros/scripts/loop_gate.py loop --run vessels/sifly/plant.py --seconds 10
+  --folder <folder> --label sifly`.
 - E-1 is the test `tests/vessels/test_sifly_engines.py` (commit b06ed330; marks `gpu` and
   `plant_run`): `HS_STORE_SIFLY=<SiFly store> pixi run pytest -m plant_run tests/vessels`.
 - The store of the SiFly (not in the repository): `~/claude-scratch/2026-12-16/sifly/store`, the
@@ -22,7 +23,7 @@ Design: `docs/superpowers/specs/2026-12-16-sifly-craft-design.md` (block "Built"
   So the numbers of E-1 and of the `plant_run` tests use the coarse table, and all other
   numbers of this page use the full table.
 - The JSON results and the logs are in `~/claude-scratch/2026-12-16/sifly/task8/`
-  (`report_all.json`, `r5b/loop_sifly.json`).
+  (`report_all.json`, `r5c/loop_sifly.json`).
 
 Body axes: +x forward, +y starboard, +z down. A positive pitch moment is nose up. A positive
 panel angle, and a positive panel or joint moment, turn the trailing edge down.
@@ -209,8 +210,9 @@ What the tables say (facts, no verdict):
   and 10 deg, +60 % to +62 % at 20 deg. Way C at 0 deg is the welded elevator, so the 0 deg row
   is also the draft-1 measure of way A against one whole elevator (design 8.7).
 - Next to the joint, the centre strip of way C carries 4 times (5 deg) and 16 times (10 deg) the
-  lift per width of the centre end strip of way A; at 20 deg the way A strip has the other sign: the welded lattice (stated limit L1) carries the circulation of
-  the panel into the centre. In way A the centre end is a free tip.
+  lift per width of the centre end strip of way A; at 20 deg the way A strip has the other
+  sign. My guess (not examined): the welded lattice (stated limit L1) carries the circulation of
+  the panel into the centre, and in way A the centre end is a free tip.
 - The panel moments of way C are 9 % to 47 % larger than those of way A at 5 to 20 deg.
 
 ## B14: the 1.9 mm sliver strip
@@ -267,10 +269,11 @@ controller answers each state with the command of the trim (float32); it has no 
 | largest panel rate, `elevator_p` and `elevator_s` | 3.45e-8 rad/s (2.0e-6 deg/s), step 41 | 462 deg/s (L9) |
 | largest shaft power `2 pi n Q` | 575.120 W, step 602 (575.119 W at step 0) | 5 kW (L6) |
 | largest shaft acceleration | 1.78e-5 rev/s2, step 41 | 100 rev/s2 (L6) |
-| fallback commands | 1 of 3267 commands (the command of step 0, before the first answer of the controller) | - |
+| fallback commands (the mode of the firmware) | 45 of 3280 commands, the last at step 40 | - |
+| commands with no answer (`answers_step` -1) | 1 (before the first setpoint) | - |
 | height at 10 s (trim 0.20 m) | 0.200233 m | - |
 | pitch at 10 s (trim 1.35253 deg) | 1.35327 deg | - |
-| wall time of the 10 s | 4.21 s (first step 5.3 s after the launch) | - |
+| wall time of the 10 s | 4.15 s (first step 5.1 s after the launch) | - |
 
 - The rates: the published angles and speeds of the steps give two rules. The mean rate of a
   step is `(v_k - v_(k-1)) / dt`. The rate at the start of a step (the largest rate of the step
@@ -281,16 +284,23 @@ controller answers each state with the command of the trim (float32); it has no 
 - The power: no topic gives the torque. After the run a new process loads the run file and
   calls `sim.propulsion.propeller_loads` (the function of the simulator) with the true body
   velocity and the published shaft speed of each step.
-- The fallback: the stand-in sent 1 command with `answers_step` -1. Its status `mode` on
-  `/diagnostics` was "fallback" from the start and "setpoints used" from its message at step 64
-  (the messages are paced, at most 10 per second, so the change step is not exact). The stale
-  limit is still 50 ms, one controller period: `Run.stale_periods` comes with the controller plan
-  (ruling PR1).
-- A second run (before the deferred-minors commit; the same code of the simulator) gave the same
-  truth values (height 0.20023307232353757 m, pitch 1.35326613070038 deg at 10 s, the same
-  largest values) and 3289 commands.
+- The fallback: the stand-in leaves the fallback after 5 fresh setpoints in a row
+  (`RECOVER_COUNT`, the firmware rule); at one setpoint each 50 ms that is the setpoint of step
+  40. In the fallback the stand-in sends the command of the trim (float64); out of it, the
+  float32 values of the trim controller. So the gate counts as fallback commands those with the
+  values of the first command: 45, the last with the stamp of step 40. The status `mode` on
+  `/diagnostics` was "fallback" from step 0 and "setpoints used" from its message at step 46
+  (the messages are paced, at most 10 per second). The stale limit is still 50 ms, one
+  controller period: `Run.stale_periods` comes with the controller plan (ruling PR1).
+- The largest rates are at step 41, the first step on the float32 command: the change of the
+  command is the float32 rounding of the trim values.
+- Two earlier runs (on b06ed330 and on 33fb8efe, the same code of the simulator; their gate
+  counted only the commands with `answers_step` -1) gave the same truth values (height
+  0.20023307232353757 m, pitch 1.35326613070038 deg at 10 s) and the same largest values, with
+  3289 and 3267 commands.
 - After the runs: no process of `ros2`, `hs_plant` or the zenoh router was left, and the GPU free
-  memory was back at its value before the run (11462 MiB, other sessions included).
+  memory was back at its value before the run (11697 MiB before, 11696 MiB after the last run,
+  other sessions included).
 
 ## R-6: the side force of the mast
 
@@ -340,40 +350,35 @@ there.
 | L13 | B-series at its own Reynolds number; no correction for the blade Re of about 6e5 | none |
 | L14 | Panel hinge moment from the potential lattice only | R-3 (the panel moments) |
 
-## The values and their status (design section 10)
+## The values with the status "assumed" or "no origin" (design section 10)
 
-Status words: "assumed" (the source says that the value is not measured), "no origin" (the
-source gives no origin), and the measured statuses of the design.
+Status words of the design (Q3): "assumed" (the source says that the value is not measured),
+"no origin" (the source gives no origin). The source is a line of S2 `P/` (fcs-sandbox2
+e19fdcbf). The values measured on the scan, from the owner's CAD and measured by the owner are
+in design section 10.
 
-| Value | Used value | Status |
-| --- | --- | --- |
-| Main foil planform, twist, depth | design 5.4.1 | measured on the scan |
-| Main foil section E837 | `e837.dat` | assumed |
-| Mast stations, chord | design 5.4 | measured on the scan |
-| Mast to the pod axis | foot z 0.769 m | assumed |
-| Mast section NACA 0016 | t/c 0.16 | measured on the scan |
-| Pod stations, nose | design 5.4.2 | no origin |
-| Elevator geometry | design 5.4.3 | owner's CAD |
-| Elevator travel | +-20 deg | assumed |
-| Servo tau | 0.02 s | assumed |
-| Propeller position | (-0.6587, 0, 0.7682) m | measured on the scan |
-| Propeller D, Z | 0.140 m, 3 | measured (owner) |
-| P/D | 1.4 | assumed |
-| AE/A0 | 0.50 | assumed |
-| B-series as the propeller | design 9.2 | assumed |
-| Wake fraction | 0 | no origin |
-| Shaft limits | 0 to 90 rev/s | assumed |
-| ESC tau | 0.1 s | assumed |
-| Shaft ramp | 100 rev/s2 (not modelled) | assumed |
-| Motor power | 5 kW (not modelled) | assumed |
-| Platform mass | 30 kg | assumed |
-| Platform CG | (-0.1515, 0, 0.13) m | measured on the scan |
-| Platform inertia | diag(2.461, 7.331, 6.164) kg m2 | no origin |
-| Ballast | 7 kg at (0.7, 0, -0.1471) m | assumed |
-| VN300 mount | (-0.1515, 0, -0.06355) m | assumed |
-| A121 mounts | (0, -+0.15, 0) m, beam down | assumed |
-| A121 settings | MiniPOC values, `start_m` 0.10 m (ruling PR4) | no origin |
-| Water density | 1025 kg/m3 | no origin (the S2 value is the same, B4) |
+| Value | Used value | Source | Status |
+| --- | --- | --- | --- |
+| Main foil section E837 | `e837.dat` | `cad/wings.py:64-66`, assets README:12 | assumed |
+| Mast to the pod axis | foot z 0.769 m | `definition.py:174-187` | assumed |
+| Pod stations, nose | design 5.4.2 | `definition.py:123-171` | no origin |
+| Elevator travel | +-20 deg | `definition.py:65` | assumed |
+| Servo tau | 0.02 s | `definition.py:67` | assumed |
+| P/D | 1.4 | `definition.py:103` | assumed |
+| AE/A0 | 0.50 | `definition.py:103` | assumed |
+| B-series as the propeller | design 9.2 | `definition.py:98-103` | assumed |
+| Wake fraction | 0 | - | no origin |
+| Shaft limits | 0 to 90 rev/s | `definition.py:113` | assumed |
+| ESC tau | 0.1 s | `definition.py:120` | assumed |
+| Shaft ramp | 100 rev/s2 (not modelled) | `definition.py:121` | assumed |
+| Motor power | 5 kW (not modelled) | `definition.py:117` | assumed |
+| Platform mass | 30 kg | `definition.py:22` | assumed |
+| Platform inertia | diag(2.461, 7.331, 6.164) kg m2 | `definition.py:26` | no origin |
+| Ballast | 7 kg at (0.7, 0, -0.1471) m | `definition.py:30-31` | assumed |
+| VN300 mount | (-0.1515, 0, -0.06355) m | `definition.py:51-59` | assumed |
+| A121 mounts | (0, -+0.15, 0) m, beam down | `definition.py:51-59` | assumed |
+| A121 settings | MiniPOC values, `start_m` 0.10 m (ruling PR4) | `vessels/minipoc/plant.py` | no origin |
+| Water density | 1025 kg/m3 | the hs3 default (S2 has the same value, B4) | no origin |
 
 ## What has no source
 
@@ -395,10 +400,10 @@ source gives no origin), and the measured statuses of the design.
 1. **The centre end strip of way A changes its sign at +-20 deg.** The lift per width of the
    centre end strip (|y| 0.13045 m, 17.4 mm wide) next to the turned panel foil is +34.4 N/m at
    +10 deg and -77.2 N/m at +20 deg; -31.1 N/m at -10 deg and +68.4 N/m at -20 deg. The panel
-   root strip has the sign of the panel angle in all rows (+1056 N/m at +20 deg). In way A the
-   panel foil turns its lattice, so its root side edge moves up ahead of the joint and down
-   behind it, close to the collocation points of the centre end (the two strips are 9.5 mm and
-   17.4 mm wide). No cause was examined; nothing was tuned.
+   root strip has the sign of the panel angle in all rows (+1056 N/m at +20 deg). My guess (not
+   examined): in way A the panel foil turns its lattice, so its root side edge moves up ahead of
+   the joint and down behind it, close to the collocation points of the centre end (the two
+   strips are 9.5 mm and 17.4 mm wide). Nothing was tuned.
 2. **The two-step panel moments of E-1 have the other sign than the settled panel moments.** At
    +10 deg the second seam step of a new state gives -0.807 N m; the settled march of R-3 gives
    +0.456 N m. At -20 deg: +1.137 N m against -0.898 N m. The two-step values of the two engines
@@ -413,7 +418,12 @@ source gives no origin), and the measured statuses of the design.
    `|c1 - c0|` of the wake ring, which holds the 22.7 mm trailing-edge step. This is the rule of
    design 19.15 applied as written; the design text of B14 compares the core with the 1.9 mm
    span width.
-5. **T2 takes more than the 50 ms period** for its 20 steps (ratio 1.17 to 1.20 in two runs).
+5. **The count of commands of R-5 is not the same in each run** (3289, 3267, 3280 for 2000
+   steps and 201 controller instants, in three runs on the same code). The stand-in sends a
+   command after each record of the plant and after each setpoint (`ros/README.md`): about 2200.
+   The cause of the other commands was not examined; the truth values of the three runs are
+   the same to the last digit.
+6. **T2 takes more than the 50 ms period** for its 20 steps (ratio 1.17 to 1.20 in two runs).
    No target exists (O6).
 
 ## Whole tier
