@@ -445,6 +445,12 @@ def test_each_ruled_remove_matches_no_key_of_the_baseline_of_today():
     for section in sections:
         assert section.crafts and section.prefixes, section
         assert len(section.ruling) > len("- ruling: "), section
+    # An add section: each of its prefixes matches a key of each of its crafts today.
+    for section in sections:
+        if section.kind == "add":
+            for craft in section.crafts:
+                assert all(any(under(key, [prefix]) for key in baseline[craft])
+                           for prefix in section.prefixes), (craft, section.heading)
     removes = [(craft, prefix, section.ruling) for section in sections
                if section.kind == "remove" for craft in section.crafts for prefix in section.prefixes]
     for craft, prefix, ruling in removes:
@@ -569,6 +575,14 @@ def test_change_refuses_the_add_mode_and_writes_nothing(tmp_path, capsys):
     assert apply(path, found, prefixes=None, change=("sim/warp",), ruling="K1") == 1
     assert path.read_text() == before and not (tmp_path / "rulings.md").exists()
     assert "a change cannot be used with --add" in capsys.readouterr().out
+
+
+def test_ruled_sections_read_an_add_section():
+    text = ("## 2026-12-16: boat, wing\n\n- kind: add\n- prefixes: `mesh/lattice/*/pivot`\n"
+            "- keys added: 3\n- ruling: c\n")
+    (added,) = ruled_sections(text)
+    assert (added.kind, added.crafts, added.prefixes, added.digests) == (
+        "add", ("boat", "wing"), ("mesh/lattice/*/pivot",), ())
 
 
 def test_ruled_sections_refuse_an_unknown_kind():

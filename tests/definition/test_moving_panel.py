@@ -1,7 +1,7 @@
 """`hs.MovingPanel` in the definition (SiFly design 8.1, 8.2, T-9): a span range of a typed foil
 that turns as one piece about a pivot line. Only the definition surface: the thing, its
-refusals, the document, the reflection and the description. The mesh ignores the panels
-here."""
+refusals, the document, the reflection and the description. The lattice of a panel is tested in
+`tests/mesh/test_panel_lattice.py`."""
 
 from __future__ import annotations
 
@@ -212,11 +212,14 @@ def test_describe_lists_the_panels():
 
 @pytest.mark.parametrize("given", [{}, {"flapped_tail": True}, {"on_joint": True}])
 def test_the_mesh_and_the_layout_of_a_panel_wing_run(given):
-    # The mesh and the layout read no panel yet: a foil with panels meshes as a foil with no
-    # flap. The later tasks call both on each form of the panel wing.
+    # The lattice marks the panel rings (SiFly plan, Task 2); the layout reads no panel yet
+    # (Task 3): a panel ring is a ring with no flap, and its mark does not take the number of a
+    # flap of another part. The later tasks call both on each form of the panel wing.
     craft = panel_craft(**given)
     mesh = hs.mesh_unchecked(craft, panel_solve())
     assert mesh.of(craft.part("wing", hs.Foil)).flap.shape[1] == 4
     lay = layout(craft, mesh)
     tail = [craft.thing("tail_flap", hs.Flap).angle] if given.get("flapped_tail") else []
     assert list(lay.flap_signals) == tail
+    wing = lay.part_names.index("wing")
+    assert set(lay.ring_flap[lay.ring_part == wing].tolist()) == {-1}

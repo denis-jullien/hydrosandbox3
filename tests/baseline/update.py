@@ -14,7 +14,8 @@ of the plan writes them again. (The one exception of before, the gate `source_po
 with the import report in stage 3, Task 9.)
 
 - Add mode (`prefixes` None): the new keys are written. An old key that differs or is gone is a
-  fault.
+  fault. The add mode writes no record; a section `- kind: add` in `rulings.md`, written by hand,
+  records the new keys (`Ruled`).
 - Update mode (`prefixes` given): a key below a prefix is written again (changed or new) or
   deleted (gone). A key outside the prefixes that differs, is new or is gone is a fault.
 - Remove mode (`remove=(craft, prefixes)` with a `ruling` text; alone or with the update
@@ -314,9 +315,12 @@ def digest(values: Mapping[str, object], prefixes: Sequence[str]) -> str:
 @dataclass(frozen=True)
 class Ruled:
     """One section of `rulings.md` (`_ruling_record`): its heading `<day>: <crafts>`, the
-    crafts, the prefixes, the line `- ruling: ...`, the kind (`"remove"`, or `"change"` with
-    the line `- kind: change`) and the digests of a change (`(craft, hex)` of each line
-    `- digest <craft>: <hex>`; `digest`)."""
+    crafts, the prefixes, the line `- ruling: ...`, the kind (`"remove"`, `"change"` with the
+    line `- kind: change`, or `"add"` with the line `- kind: add`) and the digests of a change
+    (`(craft, hex)` of each line `- digest <craft>: <hex>`; `digest`). An add section is the
+    record of new keys of the add mode, written by hand (the add mode writes no section): it
+    excuses no key (`test_frozen_keys.lost_keys` reads the remove and the change sections
+    only)."""
 
     heading: str
     crafts: tuple[str, ...]
@@ -342,9 +346,9 @@ def ruled_sections(text: str) -> list[Ruled]:
         ruling = next((x for x in lines if x.startswith("- ruling: ")), "")
         kinds = [x[len("- kind:"):].strip() for x in lines if x.startswith("- kind:")]
         kind = kinds[0] if kinds else "remove"
-        if kind not in ("remove", "change"):
+        if kind not in ("remove", "change", "add"):
             raise ValueError(f"rulings: the section `{heading}` has the kind `{kind}`; "
-                             "the kinds are `remove` and `change`")
+                             "the kinds are `remove`, `change` and `add`")
         digests = tuple((match[1], match[2]) for x in lines
                         if (match := re.fullmatch(r"- digest (\S+): ([0-9a-f]{64})", x.strip())))
         found.append(Ruled(heading, crafts, tuple(re.findall(r"`([^`]+)`", listed)), ruling,

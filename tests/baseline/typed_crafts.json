@@ -1,5 +1,12 @@
 {
  "file_minipoc_gomboc": {
+  "mesh/lattice/front_foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/front_strut_port/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/front_strut_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/elevator_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/rudder_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/elevator_port/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/rudder_port/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "sim/warp/trim/flight/height": "0.15",
   "sim/warp/trim/role/flight/height": "pinned",
   "sim/warp/trim/straight_wake/flight/height": "0.15",
@@ -1231,6 +1238,9 @@
   "sim/warp/trim/lines": 3
  },
  "file_kitefoil": {
+  "mesh/lattice/front_wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/stabiliser/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/mast/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "6abefebecb90b4e9431f2bf1c62418963ec576dc9bef9ed3701a2d4bd2b89a4d",
   "captive/plain/geometry/hinge_axis": "364c16e5f4aac7d6f9acc812413de567cc9dfd7e5f4bf204b4b840bf742a7942",
   "captive/plain/loads/flap_moment_nm": "f60c260399530489f1ff54917a2fc5b4e9681908cc19cf887d8d2ee738c6b567",
@@ -1707,6 +1717,7 @@
   "captive/moved/wrench/mast": "e1f9a6445a71e4fa62eb61781f7cb1706e31f9d91b4b47c160f2367268a2f230"
  },
  "tilted_propeller": {
+  "mesh/lattice/mast/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/geometry/hinge_axis": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/loads/flap_moment_nm": "64578373a8a80ad1966c3cce7de4dc481c80ff42d854a1a792f6a18e306e028b",
@@ -2019,6 +2030,10 @@
   "captive/moved/wrench/mast": "4ddddbc6e97dcd0d19532ca186af446df159fc7a97d0575325079d4c7c80c42d"
  },
  "mass_on_joint": {
+  "mesh/lattice/front_foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/front_strut/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/elevator/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/rudder/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "sim/warp/linear/states/8": "flight/height",
   "sim/warp/trim/flight/height": "0.3",
   "sim/warp/trim/role/flight/height": "pinned",
@@ -3141,6 +3156,10 @@
   "captive/plain/wrench/rudder": "8631eb7de34d2b307ecd361af3e2cf733a1f5bbaebca91ca540186ee5b42017a"
  },
  "reference_boat": {
+  "mesh/lattice/front_foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/front_strut/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/elevator/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/rudder/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "sim/warp/linear/states/8": "flight/height",
   "sim/trim/flight/height": "0.3",
   "sim/trim/role/flight/height": "pinned",
@@ -4508,6 +4527,10 @@
   "captive/tables/wrench/rudder": "a96cf35b1e5bcf6cf97229f4e9c3c195851ca5d2d4876cb6d421dfd2e644bded"
  },
  "small_reference_boat": {
+  "mesh/lattice/front_foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/front_strut/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/elevator/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/rudder/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "a2657a27cbab2ac1361244f245bcdd8fd15680b973016b5c7cef61f533d0d38a",
   "captive/plain/geometry/hinge_axis": "0cf95197e01173c19f1c7acc28c29d0ef22388b700fb3f405996d2cb731f569e",
   "captive/plain/loads/flap_moment_nm": "59c9db480889032988796c187984eae610bfb0b8645c9f22f773d96dac2a43a9",
@@ -5212,6 +5235,10 @@
   "captive/plain/wrench/rudder": "950f1f50c008d6e7c3d407ce7b4a5abf5b71d15bac4e3772f6836c6146ef1a04"
  },
  "user_boat": {
+  "mesh/lattice/main_foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/mast/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/elevator/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/rudder/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "sim/warp/linear/states/8": "flight/height",
   "sim/warp/trim/flight/height": "0.45",
   "sim/warp/trim/role/flight/height": "pinned",
@@ -6383,6 +6410,8 @@
   "captive/tables/wrench/rudder": "11d935dff308b926e1753d707f8417198d6df732b32e319809f6b3644b396f7a"
  },
  "tee": {
+  "mesh/lattice/foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/strut/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/geometry/hinge_axis": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/loads/flap_moment_nm": "64578373a8a80ad1966c3cce7de4dc481c80ff42d854a1a792f6a18e306e028b",
@@ -6710,6 +6739,9 @@
   "captive/plain/wrench/strut": "dcdf85d7d85dec0f2c65706d9a449821191179b46e7f3b004a2c3a1ceff31b49"
  },
  "tip_plates": {
+  "mesh/lattice/wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/plate_port/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/plate_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/geometry/hinge_axis": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/loads/flap_moment_nm": "64578373a8a80ad1966c3cce7de4dc481c80ff42d854a1a792f6a18e306e028b",
@@ -7145,6 +7177,8 @@
   "captive/plain/wrench/plate_stbd": "7da0ec57c7c1ee77610897d9fedb52201ca6a42ede370e0e5bb3c1cffb12a778"
  },
  "two_masses": {
+  "mesh/lattice/rudder_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/rudder_port/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/geometry/hinge_axis": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/loads/flap_moment_nm": "64578373a8a80ad1966c3cce7de4dc481c80ff42d854a1a792f6a18e306e028b",
@@ -7743,6 +7777,10 @@
   "captive/plain/wrench/rudder_port": "f12d0ab8a3456d2a8cc8c16c4c5dacc0b6d104319d1d8f3a143e2569243b3b26"
  },
  "twin_elevators": {
+  "mesh/lattice/rudder_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/elevator_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/rudder_port/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/elevator_port/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "55f2f1240bceea1d79da197cc48fe5239c0c744c58d9dfaaa943d2fe2e3225bb",
   "captive/plain/geometry/hinge_axis": "0238746019f974b988f3fea6e491bcf1a688ab5047179a64bb403155145d5b2e",
   "captive/plain/loads/flap_moment_nm": "40b86d14b3b024feab3692511402a4cf8045ff592225ca2d4252dd189064bb2f",
@@ -8618,6 +8656,13 @@
   "captive/plain/wrench/elevator_port": "9d5fa2f369728fe23774450082ba03a7cb127acc8c921fbf0f47e18f7bb85a87"
  },
  "saved_minipoc": {
+  "mesh/lattice/front_foil/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/front_strut_port/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/front_strut_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/rudder_port/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/rudder_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/elevator_port/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/elevator_stbd/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "77a83aef58be2447a0226df2c611b270b9c4ab8473fc942023934e7b4e684342",
   "captive/plain/geometry/hinge_axis": "cfeb985558eb8c3b917345b64b5dc338b8100c3006948af4fc64319c4d8684ee",
   "captive/plain/loads/flap_moment_nm": "11416c68c1e65e6ba8ba5c292d400280984d9c66b3b63bb3045c063980fb4db4",
@@ -11126,6 +11171,9 @@
   "captive/tables/wrench/elevator_stbd": "5a9c440a4a871e6cf29ec103dc8ed2492776fc43a1f72bf66f6303123ca9e244"
  },
  "saved_kitefoil": {
+  "mesh/lattice/front_wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/stabiliser/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/mast/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "3fad76df342165ed0aac3f6c90d7217c3b01d2422560238f664e380609aa7132",
   "captive/plain/geometry/hinge_axis": "7cbcd629153bb94f57e4a212921eebec1fa11e012b90c194023d7c21209865dd",
   "captive/plain/loads/flap_moment_nm": "d641e59efba62da543baad0b6f183538bdc17a63dd3bc110a867c0d14eb94b84",
@@ -12064,6 +12112,7 @@
   "captive/tables/wrench/mast": "e44d6b2d5cb8fd16e9595d77718e42f62343059228f048df4d1d6abb8b1eb26f"
  },
  "rectangular": {
+  "mesh/lattice/wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/geometry/hinge_axis": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/loads/flap_moment_nm": "64578373a8a80ad1966c3cce7de4dc481c80ff42d854a1a792f6a18e306e028b",
@@ -12273,6 +12322,7 @@
   "captive/plain/wrench/wing": "09d4c228fdb6318ad35f1fc36e12eef93e69c5c72a376e1eb70b45409c919867"
  },
  "elliptic": {
+  "mesh/lattice/wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/geometry/hinge_axis": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/loads/flap_moment_nm": "64578373a8a80ad1966c3cce7de4dc481c80ff42d854a1a792f6a18e306e028b",
@@ -12482,6 +12532,8 @@
   "captive/plain/wrench/wing": "9ad04f1ab400b1c516ef2d36ee66a9fd8573e5ecec04e189485d09bc4dcf45db"
  },
  "hard_part": {
+  "mesh/lattice/wing/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
+  "mesh/lattice/mast/pivot": "55bc2b4dc593f5690442d766ff5c07627e7ca723aa6387d0bba4e9661f351280",
   "captive/plain/geometry/hinge_point": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/geometry/hinge_axis": "f566ab0b6fa61eef6c4a6a5ed6d676e9d2ddc2625bc92d5fad293ede51303d10",
   "captive/plain/loads/flap_moment_nm": "64578373a8a80ad1966c3cce7de4dc481c80ff42d854a1a792f6a18e306e028b",

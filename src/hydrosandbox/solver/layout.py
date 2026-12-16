@@ -362,7 +362,12 @@ def layout(craft: Craft, mesh: Mesh) -> Layout:
         ints["chord"].append(np.tile(np.arange(n_chord, dtype=np.int64), n_span))
         group = group_frames.index(frame_of(part))
         ints["group"].append(np.full(n_span * n_chord, group, dtype=np.int64))
-        flap = np.where(lattice.flap >= 0, lattice.flap + len(flap_signals), -1)
+        # A mark from `len(part.flaps)` on is a ring of a moving panel (`LatticeMesh.flap`). The
+        # layout has no panel signal yet (SiFly plan, Task 3): a panel ring is a ring with no
+        # flap until then.
+        own = len(part.flaps) if isinstance(part, Foil) else 0
+        flap = np.where((lattice.flap >= 0) & (lattice.flap < own),
+                        lattice.flap + len(flap_signals), -1)
         ints["flap"].append(flap.reshape(-1))
         ints["te_ring"].append(rings + np.arange(n_span, dtype=np.int64) * n_chord + n_chord - 1)
         ints["strip_part"].append(np.full(n_span, index, dtype=np.int64))

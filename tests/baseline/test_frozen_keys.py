@@ -108,6 +108,13 @@ def _change(new: Mapping[str, Mapping[str, object]], *crafts: str, prefix: str =
             f"- keys changed: 1\n{marks}- ruling: a test\n\n")
 
 
+def test_an_add_section_excuses_no_key():
+    old = {"boat": {"mesh/a": "1", "mesh/b": "2"}}
+    rulings = ruled_sections("# Rulings\n\n## 2026-12-16: boat\n\n- kind: add\n"
+                             "- prefixes: `mesh`\n- keys added: 1\n- ruling: a test\n")
+    assert lost_keys(old, {"boat": {"mesh/a": "9"}}, rulings) == ["boat: mesh/a", "boat: mesh/b"]
+
+
 def test_a_change_section_excuses_a_changed_value():
     old = {"boat": {"sim/warp/a": 1.0, "sim/other": 2.0}, "wing": {"sim/warp/a": 3.0}}
     new = {"boat": {"sim/warp/a": 1.5, "sim/other": 2.0}, "wing": {"sim/warp/a": 3.0}}

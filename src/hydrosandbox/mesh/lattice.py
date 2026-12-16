@@ -23,19 +23,22 @@ the unsteady force term `rho dGamma/dt A n` (design 9.2).
 
 Chordwise edges: uniform, as `walree1999` §5.2 ties the time step to the chordwise panel. With
 flaps, the hinge is an edge: `n_fore` uniform panels from the leading edge to the hinge and
-`N - n_fore` uniform panels from the hinge to the trailing edge.
+`N - n_fore` uniform panels from the hinge to the trailing edge. A moving panel (`MovingPanel`)
+has no hinge edge: a foil with panels keeps the uniform edges (SiFly design 8.3).
 
-Spanwise edges (design 19.13, items 1 to 4). The own stations of the shape (`Shape.stations`)
-are not ring edges. A ring edge is kept at each hard point (`hard_points`) only: the two ends
-of the part, each flap end, each kink, each junction place and each break. A kink is a corner of
-the shape (`Shape.corners`) where the leading-edge line turns by more than `KINK_RAD`. A junction
-place is the place on the part of an end of another lifting part that is declared on it
-(`ends_on`, design 6.3; `hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`).
-A break is the place where one element of the shape ends and the next starts (`Shape.breaks`,
-design 6.4): no strip crosses a break. A shape that is not ruled also has a hard point at each step
-of its airfoil (`step_places`; ruling X7 of the stage 3 plan): a strip takes the drag table of one
-airfoil run (design 6.2), so no strip crosses a step. A typed shape has none. Two hard points
-nearer than `SAME_ETA` are one.
+Spanwise edges (design 19.13, items 1 to 4). The own stations of the shape (`Shape.stations`) are
+not ring edges. A ring edge is kept at each hard point (`hard_points`) only: the two ends of the
+part, each flap end, each panel end, each kink, each junction place and each break. The `eta` of a
+panel end is the `eta` of its section in the own stations of the shape (`Shape.stations`): the same
+number that a kink at that section has, never a value computed again from metres (SiFly design 8.2:
+a value 1.2e-7 off the station gave a strip of 1.19e-7 m). A kink is a corner of the shape
+(`Shape.corners`) where the leading-edge line turns by more than `KINK_RAD`. A junction place is the
+place on the part of an end of another lifting part that is declared on it (`ends_on`, design 6.3;
+`hydrosandbox.mesh.junctions`; the mesh gives the values to `lattice`). A break is the place where
+one element of the shape ends and the next starts (`Shape.breaks`, design 6.4): no strip crosses a
+break. A shape that is not ruled also has a hard point at each step of its airfoil (`step_places`;
+ruling X7 of the stage 3 plan): a strip takes the drag table of one airfoil run (design 6.2), so no
+strip crosses a step. A typed shape has none. Two hard points nearer than `SAME_ETA` are one.
 
 Between two hard points the strips have one width: `walree1999` §2.5, after Hough 1976, vortex
 elements of a constant width. A segment of length `L` has the strip width
@@ -61,7 +64,7 @@ times the mean ring chord), the hard point is left out: the end segment and the 
 one segment, and the counts are made again. The rule does not act at a junction end. The rule
 looks at the next segment only, and it tests the two ends against the same layout (so the layout
 does not depend on the order of the sections). A flap that gets no strip is refused, and so is a
-break or a step of the airfoil that the rule leaves out (a strip would cross it).
+break, a step of the airfoil or a panel end that the rule leaves out (a strip would cross it).
 
 The two mesh guards of the layout, `KINK_RAD` and `MIN_WIDTH_FRACTION`, have no source.
 `WIDTH_TOLERANCE` is a numerical guard against round-off when a width is compared with a limit.
@@ -78,7 +81,15 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from hydrosandbox._checks import check_real, refused
-from hydrosandbox.definition.parts import Flap, Foil, LiftingPart, flap_hinge, flap_range
+from hydrosandbox.definition.parts import (
+    Flap,
+    Foil,
+    LiftingPart,
+    MovingPanel,
+    flap_hinge,
+    flap_range,
+    panel_range,
+)
 from hydrosandbox.definition.shape import Shape
 from hydrosandbox.mesh.solve import PartMesh
 
@@ -150,13 +161,19 @@ class LatticeMesh:
       `walree1999` eq. 2.53; module docstring). It is also the direction of the unsteady force
       term. For a parabolic camber line it differs from the flat-panel normal by
       `2 (f/c) / N` radians at most, with `N` chordwise rings.
-    - `flap` (n_span, n_chord): -1, or the index of the flap in `part.flaps`.
+    - `flap` (n_span, n_chord): -1, or the index of the flap in `part.flaps` for the rings
+      behind its hinge edge, or `len(part.flaps) + k` for each ring (from chord index 0) of the
+      strips of panel `k` of `part.panels` (SiFly design 8.3).
     - `eta` (n_span + 1,): span stations of the ring edges, fractions of the span length. With
       a `tip_inset` above 0 the first is above 0 at a free tip and the last is below 1 at a free
       tip; at a junction end it is exactly 0 or 1 (module docstring).
     - `x_over_c` (n_chord + 1,): chordwise stations, fractions of the chord.
     - `hinge_index`: the chordwise node index of the hinge line (`x_over_c[hinge_index]` is the
-      hinge), or -1 for a part with no flap.
+      hinge), or -1 for a part with no flap (also a foil with panels and no flap).
+    - `pivot` (P, 2, 3): the two ends of the pivot line of each panel of `part.panels`, in that
+      order: the points at `pivot_x_over_c` of the chord (`Shape.chord_line`) of the first and of
+      the last section of the panel, in the axes of `nodes`. (0, 2, 3) for a part with no
+      panel.
 
     Index `i` is along the span, index `j` along the chord. Ring winding: the corner order
     `[i, j] -> [i, j + 1] -> [i + 1, j + 1] -> [i + 1, j]` (aft along the chord, then along the
@@ -179,12 +196,15 @@ class LatticeMesh:
     eta: NDArray[np.float64]
     x_over_c: NDArray[np.float64]
     hinge_index: int
+    pivot: NDArray[np.float64]
 
     def __post_init__(self) -> None:
         for name in ("nodes", "ring_nodes", "collocation", "normals", "eta", "x_over_c"):
             object.__setattr__(self, name, _read_only(getattr(self, name), np.float64))
         object.__setattr__(self, "flap", _read_only(self.flap, np.int64))
         object.__setattr__(self, "hinge_index", int(self.hinge_index))
+        pivot = np.array(self.pivot, dtype=np.float64).reshape(-1, 2, 3)
+        object.__setattr__(self, "pivot", _read_only(pivot, np.float64))
 
 
 def lattice(
@@ -200,9 +220,11 @@ def lattice(
     layout. `joined_ends` tells whether the first and the last end of the part is a junction
     end: it gets no free tip width and no short end rule (module docstring). `shape` is the shape
     to read: the mesh gives the shape that it reads (`Shape.sampled`, `Mesh.shape_of`); None
-    reads `part.shape`. The flaps are read on the part (`flap_range`, `flap_hinge`)."""
+    reads `part.shape`. The flaps are read on the part (`flap_range`, `flap_hinge`), and so are
+    the panels (`panel_range`, with the `eta` of `shape.stations`)."""
     shape = part.shape if shape is None else shape
     flaps: tuple[Flap, ...] = part.flaps if isinstance(part, Foil) else ()
+    panels: tuple[MovingPanel, ...] = part.panels if isinstance(part, Foil) else ()
     x_over_c, hinge_index = _chordwise(part, shape, part_mesh, flaps)
     eta, left_out = _spanwise(part, shape, part_mesh, flaps, junctions, joined_ends)
     for item in shape.breaks:
@@ -227,6 +249,20 @@ def lattice(
                 field="airfoils",
                 eta=value,
             )
+    places = _panel_places(panels, shape)
+    for item, (start, end), sections in zip(panels, places, map(panel_range, panels), strict=True):
+        for value, section in ((start, sections[0]), (end, sections[1])):
+            if any(abs(out - value) <= SAME_ETA for out in left_out):
+                raise refused(
+                    shape.owner,
+                    f"the end of the panel {item.name!r} at section {section} (eta {value:g}) "
+                    "is too near a free tip: the short end segment rule leaves it out, so a "
+                    "strip would cross it; give a smaller tip_inset or a larger least_strips",
+                    part.declared_at,
+                    field="panels",
+                    panel=item.name,
+                    eta=value,
+                )
     nodes, upper = shape.mean_surface(eta, x_over_c)
     ring_nodes, collocation = rings_and_collocation(nodes)
 
@@ -246,6 +282,14 @@ def lattice(
         if strips.size == 0:
             raise _no_strip(part, shape, index, item, eta, left_out)
         flap[strips, hinge_index:] = index
+    # The panel numbers follow the flap numbers; all rings of a panel strip turn (design 8.1).
+    for index, (start, end) in enumerate(places, start=len(flaps)):
+        flap[(mid_eta > start) & (mid_eta < end), :] = index
+    pivot = np.array(
+        [shape.chord_line([start, end], item.pivot_x_over_c)
+         for item, (start, end) in zip(panels, places, strict=True)],
+        dtype=np.float64,
+    ).reshape(-1, 2, 3)
 
     return LatticeMesh(
         part=part.name,
@@ -257,6 +301,7 @@ def lattice(
         eta=eta,
         x_over_c=x_over_c,
         hinge_index=hinge_index,
+        pivot=pivot,
     )
 
 
@@ -306,7 +351,8 @@ def hard_points(
     shape: Shape | None = None,
 ) -> tuple[float, ...]:
     """The hard points of the strip layout of `part`, in `eta`, increasing, from 0.0 to 1.0: the
-    two ends, each flap end, each kink (`KINK_RAD`), each value of `junctions`, each break of
+    two ends, each flap end, each end of a panel of `part.panels` (the `eta` of its section in
+    `shape.stations`), each kink (`KINK_RAD`), each value of `junctions`, each break of
     the shape (`Shape.breaks`) and each step of the airfoil of a shape that is not ruled
     (`step_places`). Two values nearer than `SAME_ETA` are one (the first in that order is
     kept). The short end segment rule can leave out a hard point of this tuple in the lattice
@@ -335,12 +381,23 @@ def hard_points(
         values.append(number)
     points = [0.0, 1.0]
     places = [flap_range(part, item) for item in flaps]
+    panels = part.panels if isinstance(part, Foil) else ()
+    places += _panel_places(panels, shape)
     ends = [value for place in places for value in (place[0], place[1])]
     breaks = [item.eta for item in shape.breaks]
     for value in (*ends, *_kinks(shape), *values, *breaks, *step_places(shape)):
         if min(abs(value - known) for known in points) > SAME_ETA:
             points.append(float(value))
     return tuple(sorted(points))
+
+
+def _panel_places(
+    panels: Sequence[MovingPanel], shape: Shape
+) -> list[tuple[float, float]]:
+    """The `eta` range of each panel of `panels`: the `eta` of its first and of its last section in
+    the own stations of the typed shape (`Shape.stations`), the same numbers as the kinks."""
+    stations = shape.stations
+    return [(float(stations[i]), float(stations[j])) for i, j in map(panel_range, panels)]
 
 
 def step_places(shape: Shape) -> tuple[float, ...]:

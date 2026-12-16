@@ -48,6 +48,14 @@ BODY = hs.Body(mass_kg=70.0, cg_m=(0.0, 0.0, 0.0),
 
 def flap_wing(chordwise: int):
     """`(layout, flap signal)` of the flat wing with `chordwise` rings along the chord."""
+    craft, made, signal = flap_wing_mesh(chordwise)
+    lay = layout(craft, made)
+    assert len(lay.te_ring) == STRIPS and len(lay.ring_part) == STRIPS * chordwise
+    return lay, signal
+
+
+def flap_wing_mesh(chordwise: int):
+    """`(craft, mesh, flap signal)` of the flat wing with `chordwise` rings along the chord."""
     half = 0.5 * ASPECT * CHORD_M
     flap = hs.Flap("flap", HINGE, limits_rad=(-0.35, 0.35))
     foil = hs.Foil("wing", sections=(hs.Section((0.25 * CHORD_M, -half, 0.0), CHORD_M, AF),
@@ -61,9 +69,7 @@ def flap_wing(chordwise: int):
     solve = hs.Solve(dt_s=CHORD_M / (chordwise * SPEED_MS), reference_speed_ms=SPEED_MS,
                      speed_range_ms=(SPEED_MS * (1.0 - 1e-6), SPEED_MS * (1.0 + 1e-6)),
                      parts={"wing": part})
-    lay = layout(craft, hs.mesh_unchecked(craft, solve))
-    assert len(lay.te_ring) == STRIPS and len(lay.ring_part) == STRIPS * chordwise
-    return lay, flap.angle
+    return craft, hs.mesh_unchecked(craft, solve), flap.angle
 
 
 def strip_hinge_moment(lay, geo, out, strip: int) -> float:
