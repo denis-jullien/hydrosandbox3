@@ -7,12 +7,15 @@ Design: `docs/superpowers/specs/2026-12-16-sifly-craft-design.md` (block "Built"
   no change after it). Command, from the worktree:
   `HS_STORE=<SiFly store> systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0
   pixi run python scripts/sifly_report.py --json <file>`. One process, about 32 s.
-- R-5 ran on 123d1d87 (`loop_gate.py` with the fallback count) in the environment `ros`:
+- R-5 ran on a1119a22 (`loop_gate.py` with the cut at the last step; the change after the run
+  is a comment) in the environment `ros`:
   `HS_STORE=<SiFly store> systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0
   pixi run -e ros python ros/scripts/loop_gate.py loop --run vessels/sifly/plant.py --seconds 10
   --folder <folder> --label sifly`.
 - E-1 is the test `tests/vessels/test_sifly_engines.py` (commit b06ed330; marks `gpu` and
-  `plant_run`): `HS_STORE_SIFLY=<SiFly store> pixi run pytest -m plant_run tests/vessels`.
+  `plant_run`): `HS_STORE_SIFLY=<SiFly store> pixi run pytest -q -s -p no:randomly -m plant_run
+  tests/vessels/test_sifly_engines.py` (`-s`: the numbers come from `print`; log
+  `~/claude-scratch/2026-12-16/sifly/task8/e1.log`).
 - The store of the SiFly (not in the repository): `~/claude-scratch/2026-12-16/sifly/store`, the
   kept drag tables of T1 and T2 of Task 7 and the kept trims.
 - Machine: NVIDIA GeForce RTX 5060 Ti (16.3 GB), one GPU that other sessions share (about 11.4 GB
@@ -23,7 +26,8 @@ Design: `docs/superpowers/specs/2026-12-16-sifly-craft-design.md` (block "Built"
   So the numbers of E-1 and of the `plant_run` tests use the coarse table, and all other
   numbers of this page use the full table.
 - The JSON results and the logs are in `~/claude-scratch/2026-12-16/sifly/task8/`
-  (`report_all.json`, `r5c/loop_sifly.json`).
+  (`report_all.json`; the confidence table and the strip table with C - A: `fix1_trim.md`,
+  `fix1_ways.md`, `--only trim` and `--only ways` on e9b8794d; R-5: `r5f/loop_sifly.json`).
 
 Body axes: +x forward, +y starboard, +z down. A positive pitch moment is nose up. A positive
 panel angle, and a positive panel or joint moment, turn the trailing edge down.
@@ -99,8 +103,19 @@ Health lines of the 100 steps from the trim (count of steps with the line):
 - 18 x `the sensor 'a121_left' gave 2 samples for the reason radar_acquiring in this step`, and 3 x the same with `1 samples`;
 - 18 x `the sensor 'a121_right' gave 2 samples for the reason radar_acquiring in this step`, and 3 x the same with `1 samples`.
 
-The E837 table has a low confidence of NeuralFoil on the tripped setting (smallest 0.570 for T1,
-0.564 for T2; the record of Task 7). No health line gives it.
+The smallest NeuralFoil confidence of each kept drag table (`sifly_report.py --only trim` on
+e9b8794d; `branch_of(table, setting).confidence_min`). The build
+gives a health line only below 0.5 (`drag_tables.CONFIDENCE_NOTE`), so no health line gives
+these values.
+
+| Band | Section | Re nodes | free | tripped | open low (tripped) |
+| --- | --- | --- | --- | --- | --- |
+| T1 | NACA 0016 | 5 | 0.955 | 0.768 | 5/5 |
+| T1 | NACA 0018 | 7 | 0.950 | 0.674 | 7/7 |
+| T1 | EPPLER E837 | 7 | 0.822 | 0.570 | 2/7 |
+| T2 | NACA 0016 | 6 | 0.955 | 0.720 | 6/6 |
+| T2 | NACA 0018 | 7 | 0.946 | 0.600 | 7/7 |
+| T2 | EPPLER E837 | 8 | 0.818 | 0.564 | 3/8 |
 
 ## E-1: the reference engine against the Warp engine
 
@@ -115,8 +130,8 @@ pair, not a settled panel load (see R-3 and "Results that need a look").
 | +10 | 6.71e-7 | 4.80e-7 | -0.806919 / -0.806924 | 7.00e-6 |
 | -20 | 6.29e-7 | 3.73e-7 | +1.137251 / +1.137261 | 8.80e-6 |
 
-The health lines of the two engines are the same in each case. Test time: 4.4 s for the three
-cases (on 33fb8efe).
+The health lines of the two engines are the same in each case. Test time: 3.9 s for the three
+cases.
 
 ## R-3: way C against way A (design 8.7, O12)
 
@@ -181,7 +196,7 @@ The strip loads beside each 1.9 mm sliver. Way C: the wide strip of the centre a
 strip of the panel on each side of the sliver (the sliver strip itself is not a sure place,
 design 5.4.3). Way A has no sliver: the end strip of the centre and the root strip of the panel
 foil at |y| 0.1435 m. The strips have different widths, so the value is the strip lift over the
-strip width, N/m. Each cell: C; A; (C - A) / |A|.
+strip width, N/m. Each cell: C; A; C - A; (C - A) / |A|.
 
 | Strip | C: y; width, m | A: y; width, m |
 | --- | --- | --- |
@@ -192,21 +207,21 @@ strip width, N/m. Each cell: C; A; (C - A) / |A|.
 
 | Panels, deg | port centre | port panel | stbd centre | stbd panel |
 | --- | --- | --- | --- | --- |
-| 0 | 32.179; 17.189; +0.872 | 30.435; 15.6; +0.951 | 32.179; 17.189; +0.872 | 30.435; 15.6; +0.951 |
-| +5 | 292.43; 72.301; +3.04 | 464.18; 280.37; +0.656 | 292.43; 72.301; +3.04 | 464.18; 280.37; +0.656 |
-| -5 | -228.64; -55.067; -3.15 | -404.79; -233.39; -0.734 | -228.64; -55.067; -3.15 | -404.79; -233.39; -0.734 |
-| +10 | 550.12; 34.419; +15 | 893.14; 566.56; +0.576 | 550.12; 34.419; +15 | 893.14; 566.56; +0.576 |
-| -10 | -488.04; -31.062; -14.7 | -838.19; -508.85; -0.647 | -488.04; -31.062; -14.7 | -838.19; -508.85; -0.647 |
-| +20 | 1050.1; -77.243; +14.6 | 1723.8; 1056.4; +0.632 | 1050.1; -77.243; +14.6 | 1723.8; 1056.4; +0.632 |
-| -20 | -994.73; 68.413; -15.5 | -1686.3; -995.88; -0.693 | -994.73; 68.413; -15.5 | -1686.3; -995.88; -0.693 |
-| +10 / -10 | 418.18; 27.686; +14.1 | 799.57; 503.88; +0.587 | -356.34; -21.411; -15.6 | -744.24; -450.17; -0.653 |
+| 0 | 32.179; 17.189; +14.99; +0.872 | 30.435; 15.6; +14.83; +0.951 | 32.179; 17.189; +14.99; +0.872 | 30.435; 15.6; +14.83; +0.951 |
+| +5 | 292.43; 72.301; +220.1; +3.04 | 464.18; 280.37; +183.8; +0.656 | 292.43; 72.301; +220.1; +3.04 | 464.18; 280.37; +183.8; +0.656 |
+| -5 | -228.64; -55.067; -173.6; -3.15 | -404.79; -233.39; -171.4; -0.734 | -228.64; -55.067; -173.6; -3.15 | -404.79; -233.39; -171.4; -0.734 |
+| +10 | 550.12; 34.419; +515.7; +15 | 893.14; 566.56; +326.6; +0.576 | 550.12; 34.419; +515.7; +15 | 893.14; 566.56; +326.6; +0.576 |
+| -10 | -488.04; -31.062; -457; -14.7 | -838.19; -508.85; -329.3; -0.647 | -488.04; -31.062; -457; -14.7 | -838.19; -508.85; -329.3; -0.647 |
+| +20 | 1050.1; -77.243; +1127; +14.6 | 1723.8; 1056.4; +667.5; +0.632 | 1050.1; -77.243; +1127; +14.6 | 1723.8; 1056.4; +667.5; +0.632 |
+| -20 | -994.73; 68.413; -1063; -15.5 | -1686.3; -995.88; -690.4; -0.693 | -994.73; 68.413; -1063; -15.5 | -1686.3; -995.88; -690.4; -0.693 |
+| +10 / -10 | 418.18; 27.686; +390.5; +14.1 | 799.57; 503.88; +295.7; +0.587 | -356.34; -21.411; -334.9; -15.6 | -744.24; -450.17; -294.1; -0.653 |
 
 Health lines of the 16 captive cases: the four viscous lines of the trim in each case (for way A,
 the elevator line once for each of its three parts). No other line.
 
 What the tables say (facts, no verdict):
 
-- Way C gives more elevator lift than way A at each angle: +29 % at 0 deg, +40 % to +49 % at 5
+- Way C gives a larger elevator lift magnitude than way A at each angle: +29 % at 0 deg, +40 % to +49 % at 5
   and 10 deg, +60 % to +62 % at 20 deg. Way C at 0 deg is the welded elevator, so the 0 deg row
   is also the draft-1 measure of way A against one whole elevator (design 8.7).
 - Next to the joint, the centre strip of way C carries 4 times (5 deg) and 16 times (10 deg) the
@@ -221,9 +236,9 @@ What the tables say (facts, no verdict):
 the straight wake is `delta_v / 2` times the width `|c1 - c0|` of its wake ring, the smaller
 width on a line that two strips of one part share (`straight_wake_core`, design 19.15, item 5
 has no source). The width of the wake ring is the distance between the two trailing-edge corners
-of the strip. For the sliver that distance holds the 22.7 mm trailing-edge step of the chord
-step (design 7.1), so it is 24.7 mm, not 1.9 mm. Captive at the trim pose, panels at 0 deg; the
-core from the reference captive solve (the Warp result holds no core).
+of the strip (`|c1 - c0|` of the straight wake). For the sliver the script gives 24.692 mm; its
+span width is 1.9 mm. Captive at the trim pose, panels at 0 deg; the core from the reference
+captive solve (the Warp result holds no core).
 
 | Strip of `elevator` | role | y, m | span width, m | wake ring width, m | core radius, trailing segment 1, m | core radius, trailing segment 3, m | strip lift, N | N/m |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -234,8 +249,8 @@ core from the reference captive solve (the Warp result holds no core).
 | 13 | sliver | 0.14345 | 0.0019 | 0.024692 | 0.012346 | 0.012346 | 0.0589332 | 31.018 |
 | 14 | neighbour | 0.162706 | 0.0366118 | 0.0370206 | 0.0185103 | 0.012346 | 1.11428 | 30.435 |
 
-So the core radius of the two trailing lines of each sliver is 12.3 mm, 6.5 times its span
-width of 1.9 mm. The strip lift per width of the sliver (31.0 N/m) is between those of its two
+The core radius of the two trailing lines of each sliver is 12.3 mm, 6.5 times its span width
+of 1.9 mm. The strip lift per width of the sliver (31.0 N/m) is between those of its two
 neighbours (30.4 and 32.2 N/m).
 
 ## R-4: the step time
@@ -258,22 +273,31 @@ An earlier run of the same script on the same source (b06ed330, 6 minutes before
 and 2.1 %; the GPU is shared. In both runs the 20 steps of T2 take more than the 50 ms period.
 The design has no target (O6).
 
+The ratio is that of the step of the core only. The plant node adds the publication of each
+step (0.19 ms per step for the MiniPOC, `docs/validation/plant_node.md:229-231`) and the
+callbacks of the commands. With all costs, R-5 (T1, lockstep, the three processes, zenoh, the
+trim controller) takes 4.19 s of wall time for 2000 steps: 2.10 ms per step, 21 ms of each 50 ms
+period.
+
 ## R-5: the lockstep run, 10 s
 
 `ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py mode:=lockstep` with the
 stand-in and the trim controller (the gate `loop`), one epoch, 2000 steps of 5 ms. The trim
-controller answers each state with the command of the trim (float32); it has no feedback.
+controller answers each state with the command of the trim (float32); it has no feedback. The
+gate counts only the commands and the statuses with a stamp to step 2000 (the loop goes on in
+the 2 s after it).
 
 | Value | Result | Reference value (no pass rule) |
 | --- | --- | --- |
 | largest panel rate, `elevator_p` and `elevator_s` | 3.45e-8 rad/s (2.0e-6 deg/s), step 41 | 462 deg/s (L9) |
 | largest shaft power `2 pi n Q` | 575.120 W, step 602 (575.119 W at step 0) | 5 kW (L6) |
 | largest shaft acceleration | 1.78e-5 rev/s2, step 41 | 100 rev/s2 (L6) |
-| fallback commands (the mode of the firmware) | 45 of 3280 commands, the last at step 40 | - |
-| commands with no answer (`answers_step` -1) | 1 (before the first setpoint) | - |
+| commands with a stamp to step 2000 | 2239 | - |
+| commands with the stamp of step 0 | 29 (28 with `answers_step` -1) | - |
+| fallback commands (the mode of the firmware) | 72, the last with the stamp of step 40 | - |
 | height at 10 s (trim 0.20 m) | 0.200233 m | - |
 | pitch at 10 s (trim 1.35253 deg) | 1.35327 deg | - |
-| wall time of the 10 s | 4.15 s (first step 5.1 s after the launch) | - |
+| wall time of the 10 s | 4.19 s (first step 4.9 s after the launch) | - |
 
 - The rates: the published angles and speeds of the steps give two rules. The mean rate of a
   step is `(v_k - v_(k-1)) / dt`. The rate at the start of a step (the largest rate of the step
@@ -281,26 +305,46 @@ controller answers each state with the command of the trim (float32); it has no 
   `(v_k - v_(k-1)) / (tau (1 - exp(-dt / tau)))`. The table gives the larger (the start rate);
   the mean rates are 3.06e-8 rad/s and 1.74e-5 rev/s2. No topic gives a rate: these are made
   after the run from the published values.
+- The largest rates are at step 41, the first step on the float32 command: the change of the
+  command is the float32 rounding of the trim values.
 - The power: no topic gives the torque. After the run a new process loads the run file and
   calls `sim.propulsion.propeller_loads` (the function of the simulator) with the true body
   velocity and the published shaft speed of each step.
+- The commands, from the rules of `hydrosandbox.plant.standin` (module docstring): the stand-in
+  sends one command after each record of the plant and one after each setpoint. The stamp of a
+  command is the time of the record in the fallback, else the time of the state that its
+  setpoint answers. While the plant waits at step 0 for its first command, it sends the record
+  of step 0 again, and the stand-in answers each one. The count of commands at each stamp step
+  (`commands_per_step` of the gate):
+  - step 0: 29 (28 records of step 0 before the first setpoint, then the setpoint of step 0);
+  - steps 1 to 39: 42 (one for each record; one more at steps 10, 20 and 30 for the setpoint);
+  - step 40: 12 (the record of step 40 in the fallback, the fifth fresh setpoint, then the
+    records 41 to 50 with the stamp of the setpoint of step 40);
+  - steps 50 to 2000, each 10 steps: 11 (the setpoint, then the next 10 records), 196 times.
+
+  The sum is 29 + 42 + 12 + 2156 = 2239, the measured count. The cut at the stamp of step 2000
+  keeps the 10 commands of the records 2001 to 2010; the commands of the steps 0 to 2000 are
+  2229.
 - The fallback: the stand-in leaves the fallback after 5 fresh setpoints in a row
-  (`RECOVER_COUNT`, the firmware rule); at one setpoint each 50 ms that is the setpoint of step
-  40. In the fallback the stand-in sends the command of the trim (float64); out of it, the
-  float32 values of the trim controller. So the gate counts as fallback commands those with the
-  values of the first command: 45, the last with the stamp of step 40. The status `mode` on
-  `/diagnostics` was "fallback" from step 0 and "setpoints used" from its message at step 46
-  (the messages are paced, at most 10 per second). The stale limit is still 50 ms, one
-  controller period: `Run.stale_periods` comes with the controller plan (ruling PR1).
-- The largest rates are at step 41, the first step on the float32 command: the change of the
-  command is the float32 rounding of the trim values.
-- Two earlier runs (on b06ed330 and on 33fb8efe, the same code of the simulator; their gate
-  counted only the commands with `answers_step` -1) gave the same truth values (height
-  0.20023307232353757 m, pitch 1.35326613070038 deg at 10 s) and the same largest values, with
-  3289 and 3267 commands.
-- After the runs: no process of `ros2`, `hs_plant` or the zenoh router was left, and the GPU free
-  memory was back at its value before the run (11697 MiB before, 11696 MiB after the last run,
-  other sessions included).
+  (`RECOVER_COUNT`, the firmware rule): the setpoint of step 40. In the fallback the stand-in
+  sends the command of the trim (float64); out of it, the float32 values of the trim
+  controller. No message gives the mode of each command, so the gate counts as fallback
+  commands those with the values of the first command (sent with no setpoint): 72 = 29 + 42 +
+  1. A stated limit of the gate: a controller that sends values equal to those of the trim
+  (exact in float32) makes this count too large. The status `mode` on `/diagnostics` was
+  "fallback" from step 0 and "setpoints used" from its message at step 40. The stale limit is
+  still 50 ms, one controller period: `Run.stale_periods` comes with the controller plan
+  (ruling PR1).
+- The message of commit 9d2303fe says "1 fallback": that was the count of the commands with
+  `answers_step` -1 and with no cut. The values of this section replace it.
+- Other runs on the same code of the simulator gave the same truth values (height
+  0.20023307232353757 m, pitch 1.35326613070038 deg at 10 s) and the same largest values. With
+  the same cut: 2213 and 2212 commands, 46 and 45 fallback commands (1 record of step 0 before the
+  first setpoint in the run of 2212). The count of records of step 0 before the first setpoint
+  changes from run to run (1 and 28), and the two counts change with it.
+- After each run: no process of `ros2`, `hs_plant`, the stand-in, the trim controller or the
+  zenoh router was left, and the GPU free memory was back at its value before the run (11704
+  MiB before, 11700 MiB after the last run, other sessions included).
 
 ## R-6: the side force of the mast
 
@@ -408,21 +452,26 @@ in design section 10.
    +10 deg the second seam step of a new state gives -0.807 N m; the settled march of R-3 gives
    +0.456 N m. At -20 deg: +1.137 N m against -0.898 N m. The two-step values of the two engines
    differ by 8.8e-6 at most (E-1 band 2e-4); but the two-step value is a start value, not a
-   panel load. My guess (not examined): the unsteady force of the rings at the start of a march.
+   panel load. The code: both engines set the panel rate to 0 in the two steps (step 1 has no
+   state before it, `solver/reference/step.py:1095`, `solver/device/geometry.py:306`; at step 2
+   the angle is that of step 1, `step.py:1101` with `:1262`, `geometry.py:312`), and the panel
+   moment of `flap_moments` holds the ring force of `rho dGamma/dt` (`solver/reference/loads.py:328`,
+   `:409`). So the second step holds the start change of the circulation and no rate term; the
+   settled march holds neither (dGamma/dt goes to 0). The split of the two-step moment into
+   these terms was not measured.
 3. **The settled lattice lift of the elevator is lower than the captive lattice lift in each
    row**: by 3.67 to 3.98 N in way C at 0 to 10 deg (3.84 N at 0 deg, 21 %), 2.23 and 5.31 N at
    +20 and -20 deg; by 2.44 to 2.99 N in way A at 0 to 10 deg, 1.84 and 3.50 N at +-20 deg. The captive case has the straight wake; the settled march has the free wake. The
    panel moments of R-3 come from the march, the other values from the captive case. The cause
    was not examined.
 4. **The wake core of the sliver is 6.5 times its span width** (B14): the core takes the width
-   `|c1 - c0|` of the wake ring, which holds the 22.7 mm trailing-edge step. This is the rule of
-   design 19.15 applied as written; the design text of B14 compares the core with the 1.9 mm
-   span width.
-5. **The count of commands of R-5 is not the same in each run** (3289, 3267, 3280 for 2000
-   steps and 201 controller instants, in three runs on the same code). The stand-in sends a
-   command after each record of the plant and after each setpoint (`ros/README.md`): about 2200.
-   The cause of the other commands was not examined; the truth values of the three runs are
-   the same to the last digit.
+   `|c1 - c0|` of the wake ring, 24.692 mm for the sliver against its span width of 1.9 mm. This
+   is the rule of design 19.15 applied as written; the design text of B14 compares the core with
+   the 1.9 mm span width. Why the trailing-edge corners of the sliver are 24.7 mm apart was not
+   examined.
+5. **The count of records of step 0 before the first setpoint changes from run to run** (R-5:
+   1 and 28 in two runs on the same code). The counts of commands and of fallback commands
+   change with it. The truth values do not change. The cause was not examined.
 6. **T2 takes more than the 50 ms period** for its 20 steps (ratio 1.17 to 1.20 in two runs).
    No target exists (O6).
 
