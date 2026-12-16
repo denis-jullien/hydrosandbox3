@@ -79,7 +79,8 @@ The parameters are `run` (the path of a run file; necessary), `mode` (`realtime`
 `realtime_factor` (1.0), `command_timeout_s` (0.2) and `sea_fade_s` (5.0). A run file that is not
 valid stops the node at start with the reason. The docstring of `hs_plant/plant_node.py` gives the
 topics, the services and the pacing rules. The run file of the MiniPOC needs `HS_STORE`
-(`vessels/minipoc/plant.py`).
+(`vessels/minipoc/plant.py`). The controller period of a run file is 20 ms when the file gives
+none (`Run.controller_period_s`, the MPC period of the firmware; the MiniPOC run file uses it).
 
 The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 
@@ -97,13 +98,20 @@ The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 with a transient-local publisher.
 
 A step gives up to two VN-300 samples, and in lockstep the plant sends the steps of one
-controller period at once (20 VN-300 samples at 50 ms). So a subscriber of a fast sensor needs
-a deep queue: the loop test uses best effort with depth 10000 (`ros/tests/test_loop.py`).
+controller period at once (8 VN-300 samples at 20 ms, 20 at 50 ms). So a subscriber of a fast
+sensor needs a deep queue: the loop test uses best effort with depth 10000
+(`ros/tests/test_loop.py`).
 
-- A first step of each plant process takes about 160 ms (measured on 2026-12-15:
-  156 and 163 ms; a reset then costs about 78 ms and its first step about 4 ms;
-  `docs/validation/plant_node.md`). In real time the sim time then falls behind the wall time by
-  that amount one time.
+- The first step of a process costs about 150 to 165 ms. The node makes it as a warm step at the
+  end of its start (`Plant.warm`: one step on a copy of the state, the run does not change), so
+  the start is that much longer and the first real step takes about 4 ms (measured on
+  2026-12-16: 4.06 to 4.29 ms in 5 of 6 runs, 8.31 ms in 1; `docs/validation/plant_node.md`).
+  The log of the node gives the time of the warm step. A reset costs about 78 ms and its first
+  step about 4 ms.
+- `/diagnostics` of the plant: at most 10 messages per second. A change inside 0.1 s of the last
+  message goes out when the 0.1 s are done, with the newest record (a change that lasts less
+  can thus not be seen); a fault (ERROR) goes out at once; with no change, one message per
+  second.
 - `/fcs/plant/step` (only while paused) refuses a count above 2000 steps (10 s of sim time at
   5 ms; no source) with the reason in the response: the steps of one call run in one callback,
   so the node reads no pause, reset or command until the call ends. In real time all the steps
@@ -113,8 +121,9 @@ a deep queue: the loop test uses best effort with depth 10000 (`ros/tests/test_l
   from time 0 only when it arrives before the first step. A reset keeps the sea. When a sea makes
   the step fault, publish a new sea, then call `/fcs/plant/reset`.
 - In lockstep each controller instant gives the note "waits for the answer of step N" (WARN on
-  `/diagnostics`) and then clears it: two `/diagnostics` messages for each controller period,
-  and `command_active` is false on the `PlantTruth` of each controller instant.
+  `/diagnostics`) and then clears it: two changes of `/diagnostics` for each controller period
+  (at most 10 messages per second go out), and `command_active` is false on the `PlantTruth` of
+  each controller instant.
 
 ## The closed loop
 
@@ -152,6 +161,9 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
     messages goes back. The stand-in starts again by itself (a new state of its rule, the
     fallback, the command sequence from 0) and writes a warning in its log (ruling P15). The
     trim controller sees `t_ns` go back and starts its count again. No call is necessary.
+    A limit: a message of the old plant process that arrives after the first message of the new
+    one makes the stand-in drop or hold back the truths of the new process (in lockstep a wait
+    with no end; design 11.5). Then restart the stand-in, or call `/fcs/plant/reset`.
   - A new stand-in process: its command sequence starts at 0, but the plant holds the larger
     sequence of the old stand-in, so the plant refuses each command (`OLD_SEQUENCE`; a warning
     in the log of the plant). In lockstep the plant waits with no end; in real time it holds the
@@ -167,7 +179,8 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
     most one each second).
 - The diagnostics of the stand-in are on `/diagnostics`: `hs_m7_standin: mode` (fallback or
   setpoints used) and `hs_m7_standin: periods` (the warning when the stale limit is less than two
-  controller periods; so with the 50 ms period of the MiniPOC run file).
+  controller periods: for example at 50 ms, not at the default 20 ms). They have no rate limit:
+  they change when the mode or the epoch changes.
 
 Each process makes its own simulator and its own trim, and holds its own GPU memory. Measured
 on 2026-12-15 with the MiniPOC run file (`docs/validation/plant_node.md`): 776 MiB of GPU memory

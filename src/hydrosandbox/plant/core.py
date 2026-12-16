@@ -30,7 +30,7 @@ The rules:
   (the time starts again at 0, so a fade in progress does not go on).
 - `warm` (ruling P19): one throwaway step on a copy of the state (`State.copy`: its own flow
   state and its own sensor state), so that the costly work of the first step of a process
-  (about 150 to 160 ms: compilation and first loads) is not in the first real step. It changes
+  (about 150 to 165 ms; its parts were not measured) is not in the first real step. It changes
   no value of the run: the state, the epoch, the step count, the sensor state and its noise,
   the command, the sea and the record are as before.
 """
@@ -216,7 +216,7 @@ class Plant:
         accepted command (the command of the trim when there is none) in the sea of the next
         step. The result and the copy are not kept, so the run does not change (module
         docstring). Call it before the first real step, for example at the end of the start of
-        a node: the first step of a process costs about 150 to 160 ms (the record of the gates,
+        a node: the first step of a process costs about 150 to 165 ms (the record of the gates,
         `docs/validation/plant_node.md`), and the next steps about 3 to 4 ms."""
         command = self._base if self._command is None else self._command
         self._sim.advance(self._state.copy(), command, sea=self._sea_now())

@@ -4,7 +4,9 @@ Design: `docs/superpowers/specs/2026-12-15-ros-node-design.md`, section 11 ("Bui
 `ros-node`, base `main` 7c3f5e9b. The measured commits: the gates of task 10 ran on 7420b547
 (the digest again on 05c88dff, a change of the gate script only); the fix wave after the final
 review measured on 434ccc01 (before its changes) and on 28c42ab2 (after; the results are in
-`~/claude-scratch/2026-12-15/ros-node/gate/fix/`). Each section names its commit. The scripts are `scripts/plant_gate.py` (the core with no ROS)
+`~/claude-scratch/2026-12-15/ros-node/gate/fix/`); the second fix wave (2026-12-16, the warm
+step) measured on 93c74f63 and d47fe7be (`gate/fix2/`, section 4, "The warm step"). Each section
+names its commit. The scripts are `scripts/plant_gate.py` (the core with no ROS)
 and `ros/scripts/loop_gate.py` (the three processes of `loop.launch.py`). This page is written by
 hand from their JSON results in `~/claude-scratch/2026-12-15/ros-node/gate/` (not in the
 repository). Each number is measured on one machine, unless the text says otherwise.
@@ -14,7 +16,10 @@ repository). Each number is measured on one machine, unless the text says otherw
   and Python 3.14.11 (ruling P10, `ros/README.md`).
 - The run: `vessels/minipoc/plant.py` (the MiniPOC on Warp, lift "factors", free surface "wave",
   6 m/s, trim height 0.15 m, step 5 ms, two A121 at 380 Hz and a VN-300 at 400 Hz), the store of
-  `HS_STORE=~/claude-scratch/2026-12-15/ros-node/store`.
+  `HS_STORE=~/claude-scratch/2026-12-15/ros-node/store`. Up to d47fe7be the run file gave the
+  controller period 50 ms; from afd4913e (ruling P18, 2026-12-16) it takes the default of `Run`,
+  20 ms. The numbers of this page are of the run file of their commit: a gate with no
+  `--period` is at 50 ms.
 - The seas (no source for a sea of the plant; the seas of earlier gates, so that the numbers
   compare): `jonswap225` is `Sea.jonswap(0.3 m, 3 s, from 0 deg, seed 1)`, 225 components (the
   sea of the sensors time gate); `gate450` is the gate sea of the sea design, a wind sea (0.2 m,
@@ -28,12 +33,13 @@ Commands (from the worktree, `HS_STORE` set):
 
 ```
 systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
-    pixi run python scripts/plant_gate.py digest|time|fade|reset|flight --out <file>
+    pixi run python scripts/plant_gate.py digest|time|fade|reset|flight|first-step --out <file>
 systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
     pixi run -e ros python scripts/plant_gate.py time|fade|reset|flight|load --out <file>
 pixi run python scripts/plant_gate.py compare <default flight> <ros flight>
 systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
-    pixi run -e ros python ros/scripts/loop_gate.py realtime|lockstep|start --folder <gate folder> ...
+    pixi run -e ros python ros/scripts/loop_gate.py realtime|lockstep|start|first-step \
+    --folder <gate folder> ...
 ```
 
 ## Verdicts
@@ -43,8 +49,8 @@ systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0 \
 | Digest (section 1) | pass: 0 of 480 differ in each sea (7420b547, 05c88dff and 28c42ab2) |
 | Lockstep, gate c (section 5) | pass: truth and samples bit equal in 2 gate runs |
 | Real time in calm water, gate a (section 4) | no pass rule; the craft is in flight only for the first 7.1 s of the 60 s |
-| Real time in the gate sea and during a fade, gate b (section 4; 7420b547, not run again) | FAILED: real time is not kept during a fade (725 to 745 of about 990 steps late in the fade window, 234 to 251 of about 1000 in the 5 s after it); the steady gate sea in flight was not measured (outside the two windows 85 to 204 of about 10,190 late, of a craft under water: lower bounds) |
-| The slow first step of the node (section 4) | cause found: the first step of the plant process (about 160 ms), not of a reset; no slow step in 3 runs of the corrected gate |
+| Real time in the gate sea and during a fade, gate b (section 4; 7420b547, not run again) | FAILED: real time is not kept during a fade (725 to 745 of about 990 steps late in the fade window, 234 to 251 of about 1000 in the 5 s after it); the steady gate sea in flight was not measured (outside the two windows 85 to 204 of about 10,190 late, of a craft under water: lower bounds). Denis accepted "goal 4 not met, stated" on 2026-12-16 |
+| The slow first step of the node (section 4) | cause found: the first step of the plant process (about 160 ms), not of a reset. Removed by the warm step (ruling P19, d47fe7be): the first real step of the node 4.06 to 4.29 ms in 5 of 6 runs and 8.31 ms in 1, against 166 to 181 ms in 3 runs with no warm step; the core 3.83 to 3.89 ms against 152 to 165 ms |
 | The two environments, gate d (section 6) | no pass rule; not bit equal (3.1e-7 m in 2 s) |
 | The start, gate e (section 7) | no pass rule; part of the cause found |
 | The core time and the fade cost (sections 2, 3) | no target; the core cost +231 to +254 us per step on 7420b547, +1 to +44 us on 28c42ab2; the free step during a fade 5.12 ms on 7420b547, 4.90 ms on 28c42ab2 (just below 5 ms; the node adds about 0.19 ms) |
@@ -288,7 +294,50 @@ start took 39.8 s):
 No slow first step in any of the 3 runs: the inference of the final review holds. Each plant
 process is late by about 160 ms one time, at its first step; a reset costs about 78 ms and a
 normal step. In flight the node step is now 3.33 to 3.34 ms against 3.54 to 3.55 ms in the runs
-of task 10 (the read fix of section 2).
+of task 10 (the read fix of section 2). (Since d47fe7be the warm step removes that one slow
+step: below.)
+
+### The warm step (second fix wave, 2026-12-16)
+
+Ruling P19 (Denis, 2026-12-16): at the end of its start the plant node calls `Plant.warm()`. It
+makes one `sim.advance` on a copy of the state (`State.copy`: its own flow state and its own
+sensor state) with the command of the trim and the sea of step 1, and keeps nothing of it. The
+results are in `~/claude-scratch/2026-12-15/ros-node/gate/fix2/`.
+
+The run does not change (fresh processes, one per flight; `flights.sh`, `flights.log`,
+`compare_*_warm.json`): `plant_gate.py flight` (the closed loop of the core, lockstep, 400 steps)
+with and with no `--warm`, in calm water and in `gate450`, in each environment, on d47fe7be
+(run file at 50 ms): truth and samples bit equal in the 4 pairs (each with 800 VN-300 samples and
+760 samples of each radar, also ACQUIRING, COASTING and INVALID in `gate450`). The flights with no
+warm step are also bit equal to the flights of the fix wave (28c42ab2) in each environment
+(`compare_*_fix_vs_fix2_nowarm.json`). The tests `tests/plant/test_core.py` (the typed MiniPOC
+with a VN-300 in the sea A, and the run file of the MiniPOC with its two radars) assert the same
+in one process, and that `warm` makes one call of `advance` and changes no record.
+
+The first real step of a process, the core alone (`plant_gate.py first-step [--warm]`, 3
+processes each, `first_step.sh`, `first_step.log`; on 93c74f63 the same numbers with the script of
+the fix wave, `first_step_before.log`: 152.1 to 152.3 ms default, 159.8 to 162.5 ms `ros`):
+
+| Environment | No warm step: first steps, ms | Warm step: `warm` ms | Warm step: first steps, ms |
+| --- | --- | --- | --- |
+| default | 151.8 to 152.3, then 3.61 to 3.64, 3.27 to 3.33 | 152.0 to 154.1 | 3.83 to 3.84, then 3.25 to 3.31 |
+| `ros` | 159.5 to 165.1, then 3.59 to 3.70, 3.29 to 3.31 | 160.6 to 162.7 | 3.85 to 3.89, then 3.33 to 3.38 |
+
+The first real step of the plant node (`loop_gate.py first-step`: the three processes in real
+time, factor 1, no reset; `worst_step_ms` of the first `/diagnostics` timing after step 1, which
+holds step 1 only; run file at 50 ms; `node_first_step.sh`, `node_first_step.log`,
+`first-step_*.json`). With no warm step: the node file of 93c74f63 put back for the 3 runs only.
+
+| Node | Runs | First real step, ms | Largest step to step 200, ms | Late steps to step about 222 | Warm step in the log, ms |
+| --- | --- | --- | --- | --- | --- |
+| no warm step (93c74f63) | 3 | 166.4, 167.8, 180.6 | the same | 3, 4, 3 | - |
+| warm step (d47fe7be) | 6 | 4.06, 8.31, 4.14, 4.16, 4.29, 4.29 | 4.77, 8.31, 4.14, 4.16, 4.29, 4.44 | 5, 4, 0, 0, 1, 0 | 223.5, 196.4, 262.1, 164.4, 253.7, 356.7 |
+
+So the first real step is in time in 5 of 6 node runs. Run 2 had a first step of 8.31 ms (its
+cause was not measured; the other two processes start at the same time). In the node the warm
+step takes 164 to 357 ms of the start (the other two processes load their run files at the same
+time), against 152 to 163 ms in the core alone. A reset still costs about 78 ms (a new state of
+the trim), and its first step about 4 ms.
 
 ## 5. Lockstep: two runs are bit equal (gate c, design 7)
 

@@ -221,7 +221,7 @@ class PlantNode(Node):
         self._node_notes: tuple[str, ...] = ()  # notes of the node for the next message
         self._steady = SteadyClock(clock_type=ClockType.STEADY_TIME)
         # The warm step (ruling P19): the costly work of the first step of a process (about
-        # 150 to 160 ms) is done here, before the timer, so the first real step is in time.
+        # 150 to 165 ms) is done here, before the timer, so the first real step is in time.
         start_ns = self._now_ns()
         self._plant.warm()
         self.get_logger().info(f"warm step: {(self._now_ns() - start_ns) / 1e6:.1f} ms")
