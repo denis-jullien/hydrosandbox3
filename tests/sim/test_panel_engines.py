@@ -12,12 +12,12 @@ unbounded water (`free_surface="none"`).
 
 The bands (design E-1: the bands of the existing engine-pair tests, no new number):
 
-- Part forces and moments: `RUN_BAND` (1e-4, `solver/device/compare.py:18`) by the rule of
-  `_same_form` (`tests/sim/test_engine.py:155-159`): the largest difference of a force (moment)
+- Part forces and moments: `RUN_BAND` (1e-4, `solver/device/compare.py:17`) by the rule of
+  `_same_form` (`tests/sim/test_engine.py:157-159`): the largest difference of a force (moment)
   component of a part over the largest force (moment) magnitude of a part in the run.
 - Panel and flap moments (`flap_moment_nm`, the check value of the lattice): `ENGINE_BAND`
   (2e-4, `tests/sim/test_advance_flap_load.py:39`) by the rule of
-  `test_the_two_engines_agree` (`tests/sim/test_advance_flap_load.py:268`): the largest
+  `test_the_two_engines_agree` (`tests/sim/test_advance_flap_load.py:257`): the largest
   difference over the largest absolute value of the reference.
 
 A captive case gives no flap moment on either engine (`EngineRun` has none), so the panel
@@ -75,7 +75,7 @@ FL = hs.flight
 VELOCITIES = (FL.surge, FL.sway, FL.heave, FL.roll_rate, FL.pitch_rate, FL.yaw_rate)
 INCIDENCE_RAD = math.radians(2.0)
 """The incidence of the captive cases and the seam steps (the case of
-`tests/sim/test_advance_flap_load.py:243`): with no incidence the wing at 0 deg has no lift, and
+`tests/sim/test_advance_flap_load.py:239`): with no incidence the wing at 0 deg has no lift, and
 the band of a run is relative to its largest load."""
 NU_CASE = np.array([SPEED_MS, 0.0, SPEED_MS * math.sin(INCIDENCE_RAD), 0.0, 0.0, 0.0])
 CAPTIVE_DEG = {"0": (0.0, 0.0), "+10": (10.0, 10.0), "-20": (-20.0, -20.0),
@@ -112,7 +112,7 @@ def _flap_wing_arm(gpu: Any) -> np.ndarray:
 
 @pytest.mark.gpu
 def test_the_device_geometry_has_the_signed_arm(gpu):
-    # The rule of `tests/solver/device/test_geometry.py:74-75` for the field `flap_arm_m`:
+    # The rule of `tests/solver/device/test_geometry.py:73-74` for the field `flap_arm_m`:
     # `band_error <= KERNEL_BAND` against the reference geometry.
     craft = panel_craft()
     mesh = hs.mesh_unchecked(craft, panel_solve())
@@ -173,7 +173,7 @@ def _panel_angles(craft: hs.Craft, port_rad: float, stbd_rad: float) -> dict[Sig
 
 
 def _run_errors(device: np.ndarray, reference: np.ndarray) -> tuple[float, float]:
-    """The errors of the rule of `_same_form` (`tests/sim/test_engine.py:155-159`) of the part
+    """The errors of the rule of `_same_form` (`tests/sim/test_engine.py:157-159`) of the part
     wrenches (..., parts, 6) of the two engines: (force, moment)."""
     out = []
     for cut in (slice(0, 3), slice(3, 6)):
@@ -183,7 +183,7 @@ def _run_errors(device: np.ndarray, reference: np.ndarray) -> tuple[float, float
 
 
 def _moment_error(device: np.ndarray, reference: np.ndarray) -> float:
-    """The error of the rule of `tests/sim/test_advance_flap_load.py:268` of the flap moments."""
+    """The error of the rule of `tests/sim/test_advance_flap_load.py:257` of the flap moments."""
     assert np.all(np.isfinite(device)) and np.any(reference != 0.0)
     return float(np.abs(device - reference).max()) / float(np.abs(reference).max())
 
