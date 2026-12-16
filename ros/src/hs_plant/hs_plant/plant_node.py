@@ -24,7 +24,10 @@ Pacing:
   again at the step period (with no sensor sample), so a controller that starts later gets a
   state. The node publishes the record that `Plant.step()` gives only when `Plant.ready()` was
   True before the call: the record of a fault keeps the step number of the record before it.
-- `/diagnostics`: at once when the health kinds or the notes of the record change, and one time
+- `/diagnostics`: when the health kinds or the notes of the record change, at most 10 messages
+  per second (`DiagnosticsPace`, ruling P20): a change inside 0.1 s of the message before is
+  held and goes out with the newest record when the 0.1 s are done (a change that lasts less
+  can thus not be seen); a fault (an ERROR status) goes out at once. With no change, one time
   per second of wall time. The status "timing" has the counts and the sums of the wall times of
   the steps from the start, and the largest wall time of one step since the message before.
 
@@ -74,9 +77,11 @@ from hydrosandbox.plant import Plant, StepRecord, load_run
 
 __all__ = [
     "COMMAND_QOS",
+    "DIAGNOSTICS_MIN_INTERVAL_NS",
     "DIAGNOSTICS_PERIOD_NS",
     "MAX_STEPS_PER_CALL",
     "RELIABLE_QOS",
+    "DiagnosticsPace",
     "PlantNode",
     "StartFailure",
     "main",
@@ -94,6 +99,11 @@ command until the call ends; a call with more steps is refused and makes no step
 DIAGNOSTICS_PERIOD_NS = 1_000_000_000
 """The period of the repeat of `/diagnostics`: 1 s of wall time (design 5.2, "1 Hz")."""
 
+DIAGNOSTICS_MIN_INTERVAL_NS = 100_000_000
+"""The shortest wall time between two `/diagnostics` messages of the plant: at most 10 messages
+per second (ruling P20; no source, a number of Denis's session of 2026-12-16). A fault goes out
+at once (`DiagnosticsPace`)."""
+
 _FAST = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
 RELIABLE_QOS = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
 _CLOCK = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
@@ -104,6 +114,40 @@ stand-in. Depth 1: only the newest command counts."""
 _LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
 _MODES = ("realtime", "lockstep")
+
+
+class DiagnosticsPace:
+    """When the plant node sends `/diagnostics` (ruling P20). The times are steady wall times in
+    ns. A change of the health kinds or of the notes goes out at once when it is a fault (an
+    ERROR status) or when the last message is `DIAGNOSTICS_MIN_INTERVAL_NS` or more before it;
+    else it is held, and goes out (with the newest record) as soon as the interval allows. With
+    no change a message goes out `DIAGNOSTICS_PERIOD_NS` after the last one."""
+
+    def __init__(self) -> None:
+        self._sent_ns: int | None = None
+        self._held = False
+
+    def change(self, now_ns: int, *, fault: bool) -> bool:
+        """A change at `now_ns`: True when it goes out now, else False (the change is held)."""
+        if (fault or self._sent_ns is None
+                or now_ns - self._sent_ns >= DIAGNOSTICS_MIN_INTERVAL_NS):
+            return True
+        self._held = True
+        return False
+
+    def due(self, now_ns: int) -> bool:
+        """True when a message goes out at `now_ns` with no new change: nothing sent yet, a held
+        change after the interval, or the repeat."""
+        if self._sent_ns is None:
+            return True
+        since_ns = now_ns - self._sent_ns
+        return (since_ns >= DIAGNOSTICS_PERIOD_NS
+                or (self._held and since_ns >= DIAGNOSTICS_MIN_INTERVAL_NS))
+
+    def sent(self, now_ns: int) -> None:
+        """A message went out at `now_ns`: nothing is held."""
+        self._sent_ns = now_ns
+        self._held = False
 
 
 class StartFailure(Exception):
@@ -173,7 +217,8 @@ class PlantNode(Node):
         self._worst_publish_ns: int | None = None
         self._late_since_publish = False
         self._diagnostics_key: object = None
-        self._diagnostics_ns = 0
+        self._pace = DiagnosticsPace()
+        self._node_notes: tuple[str, ...] = ()  # notes of the node for the next message
         self._steady = SteadyClock(clock_type=ClockType.STEADY_TIME)
         # The warm step (ruling P19): the costly work of the first step of a process (about
         # 150 to 160 ms) is done here, before the timer, so the first real step is in time.
@@ -197,7 +242,7 @@ class PlantNode(Node):
             self._step_and_publish(info.expected_call_time.nanoseconds + self._period_ns)
         elif _waits_at_step_0(plant):
             self._publish(plant.record, samples=False)
-        if self._now_ns() - self._diagnostics_ns >= DIAGNOSTICS_PERIOD_NS:
+        if self._pace.due(self._now_ns()):
             self._publish_diagnostics(plant.record)
 
     def _step_and_publish(self, deadline_ns: int | None = None) -> bool:
@@ -241,16 +286,20 @@ class PlantNode(Node):
         self._joints.publish(joint_state_msg(record))
 
     def _diagnostics_on_change(self, record: StepRecord) -> None:
-        if _diagnostics_key(record) != self._diagnostics_key:
+        if (_diagnostics_key(record) != self._diagnostics_key
+                and self._pace.change(self._now_ns(), fault=_has_fault(record))):
             self._publish_diagnostics(record)
 
     def _publish_diagnostics(self, record: StepRecord) -> None:
+        if self._node_notes:
+            record = replace(record, notes=(*record.notes, *self._node_notes))
+            self._node_notes = ()
         timing = Timing(self._steps, self._late_steps, self._step_ns / 1e9,
                         self._publish_ns / 1e9, _seconds(self._worst_step_ns),
                         _seconds(self._worst_publish_ns))
         self._diagnostics.publish(diagnostics_of(record, self._late_since_publish, timing))
         self._diagnostics_key = _diagnostics_key(record)
-        self._diagnostics_ns = self._now_ns()
+        self._pace.sent(self._now_ns())
         self._late_since_publish = False
         self._worst_step_ns = self._worst_publish_ns = None
 
@@ -270,10 +319,11 @@ class PlantNode(Node):
         try:
             sea = sea_of(message)
         except HsError as error:
-            # The core does not see a table that is not a sea: the note is the node's.
-            record = self._plant.record
-            self._publish_diagnostics(
-                replace(record, notes=(*record.notes, f"sea refused: {error.message}")))
+            # The core does not see a table that is not a sea: the note is the node's. It goes
+            # out with the next message (at once when the pace allows it).
+            self._node_notes = (*self._node_notes, f"sea refused: {error.message}")
+            if self._pace.change(self._now_ns(), fault=False):
+                self._publish_diagnostics(self._plant.record)
             return
         self._plant.set_sea(sea)
         self._diagnostics_on_change(self._plant.record)
@@ -321,11 +371,15 @@ def _seconds(nanoseconds: int | None) -> float:
     return math.nan if nanoseconds is None else nanoseconds / 1e9
 
 
+def _has_fault(record: StepRecord) -> bool:
+    """True when a health line of `record` is of a fault kind (an ERROR status)."""
+    return any(line.kind.fault for line in record.health_lines)
+
+
 def _waits_at_step_0(plant: Plant) -> bool:
     """True while the plant waits at step 0 with no fault (the record of step 0 is repeated)."""
     record = plant.record
-    return (record.step == 0 and not plant.ready()
-            and not any(line.kind.fault for line in record.health_lines))
+    return record.step == 0 and not plant.ready() and not _has_fault(record)
 
 
 def _diagnostics_key(record: StepRecord) -> object:

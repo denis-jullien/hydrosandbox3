@@ -19,7 +19,14 @@ from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from hs_interfaces.msg import ActuatorCommand, PlantTruth, RadarSample, SeaTable, Vn300Sample
 from hs_interfaces.srv import Step
 from hs_plant.convert import seconds, stamp
-from hs_plant.plant_node import MAX_STEPS_PER_CALL, PlantNode, StartFailure
+from hs_plant.plant_node import (
+    DIAGNOSTICS_MIN_INTERVAL_NS,
+    DIAGNOSTICS_PERIOD_NS,
+    MAX_STEPS_PER_CALL,
+    DiagnosticsPace,
+    PlantNode,
+    StartFailure,
+)
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
@@ -385,3 +392,52 @@ def test_a_fault_record_goes_out_one_time_and_the_steps_stop(loop, monkeypatch):
     # P6: the record of the fault keeps step 2 and goes out one time, with its health lines.
     assert [t.step for t in lp.truths if t.step > 0] == [1, 2, 2]
     assert not lp.truths[-1].command_active
+
+
+def test_the_pace_of_diagnostics_holds_a_change_inside_the_interval_and_not_a_fault():
+    # Ruling P20 (Denis, 2026-12-16): at most 10 messages per second; a held change goes out when
+    # the interval allows (the node sends the newest record then); a fault goes out at once; the
+    # repeat of 1 s stays.
+    assert DIAGNOSTICS_MIN_INTERVAL_NS == 100_000_000
+    pace = DiagnosticsPace()
+    assert pace.due(0)  # nothing sent yet
+    pace.sent(0)
+    assert not pace.due(50_000_000)
+    assert not pace.change(50_000_000, fault=False)  # held: 50 ms after the last message
+    assert not pace.change(80_000_000, fault=False)
+    assert not pace.due(99_999_999)
+    assert pace.due(100_000_000)  # the held change goes out at the end of the interval
+    pace.sent(100_000_000)
+    assert not pace.due(150_000_000)  # nothing held
+    assert pace.change(150_000_000, fault=True)  # a fault goes out at once
+    pace.sent(150_000_000)
+    assert pace.change(250_000_000, fault=False)  # a change after the interval goes out at once
+    pace.sent(250_000_000)
+    assert not pace.due(250_000_000 + DIAGNOSTICS_PERIOD_NS - 1)
+    assert pace.due(250_000_000 + DIAGNOSTICS_PERIOD_NS)  # the repeat of 1 s
+
+
+def test_diagnostics_go_out_at_most_10_times_per_second_and_the_newest_change_is_not_lost(loop):
+    # Lockstep: each answer gives 10 steps and the note "waits for the answer of step N", so with
+    # a fast answer the notes change some hundred times per second.
+    lp = loop(mode="lockstep", realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 2)
+    arrivals: list[float] = []
+    lp.node.create_subscription(DiagnosticArray, "/diagnostics",
+                                lambda _: arrivals.append(time.monotonic()), RELIABLE)
+    answered = -1
+    start = time.monotonic()
+    while answered < 300:
+        step = lp.truths[-1].step if lp.truths else 0
+        if step % 10 == 0 and step > answered:
+            lp.command(answers_step=step)
+            answered = step
+        lp.executor.spin_once(timeout_sec=0.001)
+        assert time.monotonic() - start < TIMEOUT_S
+    last_change = time.monotonic()
+    lp.spin_until(lambda: lp.truths[-1].step == 310)
+    final = "waits for the answer of step 310"
+    lp.spin_until(lambda: final in lp.notes(), 0.5)  # the held change, not the repeat of 1 s
+    burst = [t for t in arrivals if start <= t <= last_change]
+    # The messages of the plant (the arrival can bunch them; a margin of 2 messages).
+    assert len(burst) <= 10 * (last_change - start) + 2, (len(burst), last_change - start)
