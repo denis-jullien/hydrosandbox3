@@ -3,12 +3,17 @@
 Design: `docs/superpowers/specs/2026-12-16-sifly-craft-design.md` (block "Built"). Plan:
 `docs/superpowers/plans/2026-12-16-sifly-craft.md`. Branch `sifly-craft`, base `main` c96704ca.
 
-- The reports R-1 to R-4, R-6 and B14 ran on 33fb8efe (`scripts/sifly_report.py` of b06ed330,
-  no change after it). Command, from the worktree:
+- The reports R-1 to R-4, R-6 and B14 ran on 33fb8efe (`scripts/sifly_report.py` of b06ed330;
+  the script has no change between b06ed330 and 33fb8efe). Two tables come from e9b8794d
+  (`--only trim`, `--only ways`): the confidence table of R-1 and R-2 (a print that e9b8794d
+  adds) and the strip table of R-3 again, with the C - A cell (e9b8794d adds it to each cell).
+  e9b8794d changes no other number. Command, from the worktree:
   `HS_STORE=<SiFly store> systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0
   pixi run python scripts/sifly_report.py --json <file>`. One process, about 32 s.
-- R-5 ran on a1119a22 (`loop_gate.py` with the cut at the last step; the change after the run
-  is a comment) in the environment `ros`:
+- R-5 ran on a1119a22 (`loop_gate.py` with the cut at the last step) in the environment `ros`.
+  After the run, 2ab7d3f4 changes the docstring and the rates of a thing with no actuator (the
+  first rule only, no `KeyError`); the two rates of a thing with an actuator have the same
+  expressions. Each thing of the SiFly has an actuator. R-5 did not run again. Command:
   `HS_STORE=<SiFly store> systemd-run --user --scope -q -p MemoryMax=12G -p MemorySwapMax=0
   pixi run -e ros python ros/scripts/loop_gate.py loop --run vessels/sifly/plant.py --seconds 10
   --folder <folder> --label sifly`.
@@ -17,7 +22,18 @@ Design: `docs/superpowers/specs/2026-12-16-sifly-craft-design.md` (block "Built"
   tests/vessels/test_sifly_engines.py` (`-s`: the numbers come from `print`; log
   `~/claude-scratch/2026-12-16/sifly/task8/e1.log`).
 - The store of the SiFly (not in the repository): `~/claude-scratch/2026-12-16/sifly/store`, the
-  kept drag tables of T1 and T2 of Task 7 and the kept trims.
+  kept drag tables of T1 and T2 of Task 7 and the kept trims (624 kB after Task 7; 1.9 MB on
+  2026-12-16 after Task 8, measured). It is the only copy: a clean-up of the scratch folder
+  deletes it. To keep it outside the scratch folder is the decision of the owner. To make it
+  again (Task 7), from the worktree, for `full_band` 0 and then 1:
+  `loaded = hs.load("vessels/sifly/sifly.py", params={"full_band": band})` (Task 7 gave
+  `params={}` for T1; on this store `params={}`, `{"full_band": 0}` and `{"full_band": 1}` each
+  give 0 jobs, so the keys are the same), then
+  `hydrosandbox.solver.table_jobs.write_jobs(hs.tables_needed(loaded.craft, loaded.solve,
+  store=hs.Store(<store>)), <store>)` writes `<store>/jobs/drag_table-<key>.json`; then for each
+  file, one at a time: `systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0
+  pixi run -e tables make-tables <store>/jobs/<file>` (NeuralFoil, no XFOIL: a panel has no
+  hinge job). The first load of the run file with `HS_STORE=<store>` keeps the trim again.
 - Machine: NVIDIA GeForce RTX 5060 Ti (16.3 GB), one GPU that other sessions share (about 11.4 GB
   free before these runs). Default environment: Warp 1.19.0; environment `ros`:
   Warp 1.20.1.
@@ -339,9 +355,13 @@ the 2 s after it).
   `answers_step` -1 and with no cut. The values of this section replace it.
 - Other runs on the same code of the simulator gave the same truth values (height
   0.20023307232353757 m, pitch 1.35326613070038 deg at 10 s) and the same largest values. With
-  the same cut: 2213 and 2212 commands, 46 and 45 fallback commands (1 record of step 0 before the
-  first setpoint in the run of 2212). The count of records of step 0 before the first setpoint
-  changes from run to run (1 and 28), and the two counts change with it.
+  the same cut: 2213 and 2212 commands, 46 and 45 fallback commands. The run of 2212 measured 2
+  commands at step 0 (1 record of step 0 before the first setpoint, then the setpoint); the run
+  of 2213 did not measure the commands at step 0. The count of records of step 0 before the
+  first setpoint changes from run to run (1 and 28, measured), and from 2212 to 2239 the two
+  counts change by the same 27. The difference of 1 command and 1 fallback command between the
+  runs of 2213 and 2212 is the value that one more record of step 0 gives by the sum above, but
+  no run measured it: that difference is not explained.
 - After each run: no process of `ros2`, `hs_plant`, the stand-in, the trim controller or the
   zenoh router was left, and the GPU free memory was back at its value before the run (11704
   MiB before, 11700 MiB after the last run, other sessions included).

@@ -1092,7 +1092,7 @@ The rulings of the plan (PR1 to PR10):
 | PR7 | The panel tests use a small typed wing (`tests/panel_wing.py`) | built |
 | PR8 | The display reuses `FlapScene` with the pivot ends | built; the page needs no change |
 | PR9 | "No hull force below height 0" is text, not a health line | built (docstring of `sifly.py`, the record) |
-| PR10 | SiFly joins the baseline as `file_sifly` with no tables | built (8ccd4a9f); `test_typed_crafts.py` 53.6 s before, 51.8 s after (wall, parallel workers) |
+| PR10 | SiFly joins the baseline as `file_sifly` with no tables | built (8ccd4a9f); `test_typed_crafts.py` 53.6 s before, 51.8 s after (wall, parallel workers). `file_sifly` is loaded with no tables, so it has no `sim/warp`, `sim/trim` or `sim/advance` key: no frozen key guards the Warp panel path. The engine-pair tests guard it (`tests/sim/test_panel_engines.py`, `tests/vessels/test_sifly_engines.py`). |
 
 The rulings made in the run:
 
@@ -1143,6 +1143,30 @@ Calls of Task 8 (implementer calls; the owner must check):
 - `Outputs.flap_load_of` accepts a panel (T3-a).
 - The refusal of `hs pose` names the moving panels ("a pose moves the joints, the flaps and the
   moving panels only").
+- Other texts that name the panel now: `Craft.own`, `FirstOrder` ("hs.Joint, hs.Flap,
+  hs.MovingPanel or hs.Propeller"), `Craft.thing(kind=...)`, the kinds of `ruled_sections`; and
+  after the final review the gate `ring_min_width` ("a panel end"), the refusal of
+  `limits_deg`, the unknown angle signal of a case and the hint of `joint_load_of`. No baseline
+  value holds one of these texts.
+
+### Notes of the final review
+
+- Open for the owner (M6): `GLOSSARY.md` says "avoid: flap" for a moving panel, but five public
+  names call a panel a flap: `flap_load_of(panel)` (T3-a), the studio key `flaps.<name>` and the
+  kind `flap` (T5-a), the pose key `<part>.flaps[k]` and the `hs pose` line (T5-b), and the layout
+  arrays `flap_*`. Keep the names, or rename them later.
+- The order "the flaps, then the panels of each part, in part order" is written in 8 places
+  (`definition/craft.py:895`, `mesh/lattice.py:286`, `solver/layout.py:416-446`,
+  `solver/drag_tables.py:408-412`, `export/scene.py:826` `_pieces`, `export/rhino.py:192`
+  `_piece_name`, studio `scene.py:39`, studio `documents.py:239,508`). They cannot disagree today,
+  because a foil has flaps or panels, not both (section 15 item 8). If that rule goes, one helper
+  must give the order to the 8 places (M7).
+- Two engine pairs have no test (triage 9): part A of the lift corrections on a flapped strip
+  next to panel strips, and part B on panel strips. Both were checked by a reading of the code
+  of the two engines. A test needs a section table with a flap effect.
+- The SiFly store with the kept drag tables is in the scratch folder only
+  (`~/claude-scratch/2026-12-16/sifly/store`; 624 kB after Task 7). The commands that make it
+  again are in `docs/validation/sifly.md` (M10). To keep it elsewhere is the owner's decision.
 
 ### Open points O1 to O12
 
