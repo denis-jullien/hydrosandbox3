@@ -17,7 +17,7 @@ The bands (design E-1: the bands of the existing engine-pair tests, no new numbe
   component of a part over the largest force (moment) magnitude of a part in the run.
 - Panel and flap moments (`flap_moment_nm`, the check value of the lattice): `ENGINE_BAND`
   (2e-4, `tests/sim/test_advance_flap_load.py:39`) by the rule of
-  `test_the_two_engines_agree` (`tests/sim/test_advance_flap_load.py:257`): the largest
+  `test_the_two_engines_agree` (`tests/sim/test_advance_flap_load.py:256-257`): the largest
   difference over the largest absolute value of the reference.
 
 A captive case gives no flap moment on either engine (`EngineRun` has none), so the panel
@@ -42,6 +42,7 @@ import numpy as np
 import pytest
 from lattice_hinge import flap_wing_mesh
 from panel_wing import SPEED_MS, formula_table, panel_craft, panel_solve, tail_craft
+from sim.test_advance_flap_load import ENGINE_BAND
 from table_fixture import make_table
 
 import hydrosandbox as hs
@@ -68,9 +69,6 @@ NU = np.array([6.0, 0.2, 0.3, 0.1, 0.2, 0.05])
 """The body velocities of the geometry cases (m/s, rad/s): plain values of the tests."""
 ANGLE_RAD = 0.05
 """The flap or panel angle of the geometry cases: a plain value of the tests."""
-ENGINE_BAND = 2e-4
-"""The band of the flap moments of the two engines (`tests/sim/test_advance_flap_load.py:39`;
-module docstring)."""
 FL = hs.flight
 VELOCITIES = (FL.surge, FL.sway, FL.heave, FL.roll_rate, FL.pitch_rate, FL.yaw_rate)
 INCIDENCE_RAD = math.radians(2.0)
@@ -183,8 +181,9 @@ def _run_errors(device: np.ndarray, reference: np.ndarray) -> tuple[float, float
 
 
 def _moment_error(device: np.ndarray, reference: np.ndarray) -> float:
-    """The error of the rule of `tests/sim/test_advance_flap_load.py:257` of the flap moments."""
-    assert np.all(np.isfinite(device)) and np.any(reference != 0.0)
+    """The error of the rule of `tests/sim/test_advance_flap_load.py:256-257` of the flap
+    moments."""
+    assert np.all(np.isfinite(device)) and np.all(reference != 0.0)
     return float(np.abs(device - reference).max()) / float(np.abs(reference).max())
 
 

@@ -28,8 +28,9 @@ def paraview(mesh: Mesh, folder: str | Path) -> list[Path]:
 
     For each part, in the order of the craft:
 
-    - `lattice_<part>.vtp`: the panel quads on the lattice nodes. Cell data: `flap` (-1, or the
-      index of the flap in `part.flaps`), `strip` (the span index), `chord_index`, `normal`.
+    - `lattice_<part>.vtp`: the panel quads on the lattice nodes. Cell data: `flap` (the mark of
+      `LatticeMesh.flap`: -1, the index of the flap in `part.flaps`, or `len(part.flaps) + k` for
+      the moving panel `k` of `part.panels`), `strip` (the span index), `chord_index`, `normal`.
     - `rings_<part>.vtp`: the vortex-ring quads on the ring nodes, a quarter panel aft. Cell data:
       `flap`, `strip`, `chord_index`.
     - `collocation_<part>.vtp`: the collocation points as vertex cells. Point data: `normal`,
