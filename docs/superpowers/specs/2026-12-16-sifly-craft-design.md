@@ -1,6 +1,6 @@
-# SiFly craft file, all-moving elevator panels and plant run file: design (DRAFT 2)
+# SiFly craft file, all-moving elevator panels and plant run file: design (APPROVED 2026-12-16)
 
-Status: DRAFT 2 for the owner, 2026-12-16. Nothing of this design is in a repository.
+Status: APPROVED by the owner 2026-12-16 ("yes"). Plan: `docs/superpowers/plans/2026-12-16-sifly-craft.md`. Not built yet.
 Base: hydrosandbox3 `main` fd782a02. Source of the geometry: fcs-sandbox2 `ros-sim` e19fdcbf
 (read with `git show`, never changed). In this text, `S2` is fcs-sandbox2 and
 `P` is `packages/fcs-vessels/src/fcs_vessels/sifly/` in S2. File:line references to hydrosandbox3
