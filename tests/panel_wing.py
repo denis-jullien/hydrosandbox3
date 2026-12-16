@@ -55,7 +55,8 @@ def panel_craft(*, flapped_tail: bool = False, on_joint: bool = False) -> hs.Cra
 
 
 def panel_solve(chordwise: int = 4) -> hs.Solve:
-    """The solve of the panel wing (module docstring): the same `PartMesh` for each part."""
+    """The solve of the panel wing (module docstring): the `PartMesh` of the wing only. The tail
+    of `flapped_tail=True` takes the default `PartMesh`."""
     aspect = STRIP_M / (CHORD_M / chordwise) * (1.0 + 1e-9)
     part = hs.PartMesh(chordwise=chordwise, max_ring_aspect=aspect, tip_inset=0.0,
                        least_strips=1)

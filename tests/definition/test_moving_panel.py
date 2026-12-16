@@ -18,6 +18,7 @@ from panel_wing import AF, BODY, CHORD_M, LIMITS_DEG, panel_craft, panel_solve
 
 import hydrosandbox as hs
 from hydrosandbox.definition.parts import travel_of, unit_of
+from hydrosandbox.solver.layout import layout
 
 ROOT = Path(__file__).parents[2]
 
@@ -209,8 +210,13 @@ def test_describe_lists_the_panels():
     assert "panels" not in plain.text()
 
 
-def test_the_mesh_of_a_panel_wing_runs():
-    # The mesh reads no panel yet: a foil with panels meshes as a foil with no flap.
-    craft = panel_craft()
-    lat = hs.mesh_unchecked(craft, panel_solve()).of(craft.part("wing", hs.Foil))
-    assert lat.flap.shape[1] == 4
+@pytest.mark.parametrize("given", [{}, {"flapped_tail": True}, {"on_joint": True}])
+def test_the_mesh_and_the_layout_of_a_panel_wing_run(given):
+    # The mesh and the layout read no panel yet: a foil with panels meshes as a foil with no
+    # flap. The later tasks call both on each form of the panel wing.
+    craft = panel_craft(**given)
+    mesh = hs.mesh_unchecked(craft, panel_solve())
+    assert mesh.of(craft.part("wing", hs.Foil)).flap.shape[1] == 4
+    lay = layout(craft, mesh)
+    tail = [craft.thing("tail_flap", hs.Flap).angle] if given.get("flapped_tail") else []
+    assert list(lay.flap_signals) == tail
