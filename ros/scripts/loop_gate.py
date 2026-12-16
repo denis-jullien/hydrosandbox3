@@ -46,8 +46,9 @@ Gates:
   largest panel (turned thing) rate and shaft acceleration, each by two rules from the published
   angles and speeds of the steps (`_first_order_rates`), the largest shaft power `2 pi n Q` (Q
   from the open-water record of the craft by `sim.propulsion.propeller_loads`, computed after the
-  run in a new process, `_powers`), the count of fallback commands (`answers_step` -1) and the
-  height and the pitch at the end.
+  run in a new process, `_powers`), the count of commands with no answer (`answers_step` -1),
+  the count of fallback commands (the values of the command of the trim) and the step of the
+  last one, and the height and the pitch at the end.
 - `first-step [--period S]`: `mode:=realtime`, factor 1, no reset: the first real steps of the
   plant process (the warm step of ruling P19 is before them). From the status "timing" of the
   plant on `/diagnostics`: `worst_step_ms` of the first message after step 1 (the change of the
@@ -607,6 +608,7 @@ def gate_loop(a: argparse.Namespace) -> dict[str, Any]:
     if missing:
         raise RuntimeError(f"no truth or actuator state for {len(missing)} steps: {missing[:10]}")
     commands = [m for _, m in probe.got["/fcs/actuators/command"] if m.epoch == 0]
+    fallback = [m for m in commands if commands and list(m.values) == list(commands[0].values)]
     modes = [(int(_values(st)["step"]), st.message) for _, array in probe.got["/diagnostics"]
              for st in array.status if st.name == "hs_m7_standin: mode"
              and _values(st).get("epoch") == "0"]
@@ -645,8 +647,15 @@ def gate_loop(a: argparse.Namespace) -> dict[str, Any]:
         "power_at_step0": powers[0],
         "largest_power": largest,
         "commands": len(commands),
-        "fallback_commands": sum(m.answers_step == -1 for m in commands),
+        # `answers_step` -1: no setpoint answered a state of the epoch yet (ruling P1).
+        "unanswered_commands": sum(m.answers_step == -1 for m in commands),
         "answered_commands": sum(m.answers_step >= 0 for m in commands),
+        # The fallback (the mode of the firmware, `StandIn.in_fallback`) sends the command of the
+        # trim; out of it the stand-in sends the float32 values of the setpoint. So a command
+        # with the values of the first command (sent with no setpoint) is a fallback command.
+        "fallback_commands": len(fallback),
+        "last_fallback_step": max((round(_seconds(m.stamp) / dt_s) for m in fallback),
+                                  default=None),
         "stand_in_modes": _changes(modes),
         # The notes of the plant on `/diagnostics` (at most 10 messages per second, ruling P20,
         # so a short note can be missed), the step numbers written as N: the count of messages.
