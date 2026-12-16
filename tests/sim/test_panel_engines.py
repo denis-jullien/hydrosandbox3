@@ -321,7 +321,7 @@ def _lift_n(craft: hs.Craft, out: hs.Outputs) -> float:
 
 @pytest.mark.gpu
 def test_a_warp_march_with_a_panel_step(gpu):
-    craft, _, trim, outs, seconds = _warp_march()
+    craft, sim, trim, outs, seconds = _warp_march()
     port = craft.thing("panel_p", hs.MovingPanel)
     stbd = craft.thing("panel_s", hs.MovingPanel)
     first = trim.angles[port.angle]
@@ -341,10 +341,18 @@ def test_a_warp_march_with_a_panel_step(gpu):
           f"{angles[STEP_AT + 5]:.6g} {angles[-1]:.9g}; lift {_lift_n(craft, outs[STEP_AT - 1]):.6g}"
           f" -> {_lift_n(craft, outs[-1]):.6g} N ({seconds:.1f} s)")
     assert first < COMMAND_RAD
-    # The first-order servo: the angle goes up to the command with no overshoot.
-    assert np.all(np.diff(angles[STEP_AT - 1:]) >= 0.0)
-    assert np.all(angles <= COMMAND_RAD)
-    assert abs(angles[-1] - COMMAND_RAD) < 1e-3
+    # The first-order servo at each step: the law of `hs.FirstOrder`
+    # (`sim.actuators.first_order`), `c + (v - c) exp(-dt / tau)` from the angle before the step
+    # (the trim angle before step 0), with the tolerance of the servo test
+    # `tests/sim/test_advance.py:680` (abs 1e-15).
+    dt = sim.solve.dt_s
+    tau = next(a.time_constant_s for a in craft.actuators if a.name == "servo_p")
+    before = first
+    for n, angle in enumerate(angles):
+        command = COMMAND_RAD if n >= STEP_AT else first
+        assert angle == pytest.approx(command + (before - command) * math.exp(-dt / tau),
+                                      abs=1e-15), n
+        before = angle
     assert np.array_equal(angles, [out[stbd.angle] for out in outs])
     # More panel angle: more lift up, a force toward -z.
     assert _lift_n(craft, outs[-1]) < _lift_n(craft, outs[STEP_AT - 1])

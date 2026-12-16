@@ -76,32 +76,41 @@ def _craft_with(panel_name: str) -> hs.Craft:
     return hs.Craft("c", [_foil((_panel(panel_name),), on=tilt), tail], body=BODY)
 
 
-REFUSALS: dict[str, Callable[[], object]] = {
-    "sections (1, 1)": lambda: _panel(sections=(1, 1)),
-    "sections (2, 1)": lambda: _panel(sections=(2, 1)),
-    "sections (-1, 1)": lambda: _panel(sections=(-1, 1)),
-    "sections of floats": lambda: _panel(sections=(0.0, 1.0)),  # pyright: ignore[reportArgumentType]
-    "sections of three": lambda: _panel(sections=(0, 1, 2)),  # pyright: ignore[reportArgumentType]
-    "sections (0, 4) on 4 sections": lambda: _foil((_panel(sections=(0, 4)),)),
-    "overlap (0, 2) and (1, 3)": lambda: _foil((_panel("a", (0, 2)), _panel("b", (1, 3)))),
-    "flaps and panels": lambda: _foil(
+REFUSALS: dict[str, tuple[Callable[[], object], str]] = {
+    "sections (1, 1)": (lambda: _panel(sections=(1, 1)), r"give 0 <= i < j"),
+    "sections (2, 1)": (lambda: _panel(sections=(2, 1)), r"give 0 <= i < j"),
+    "sections (-1, 1)": (lambda: _panel(sections=(-1, 1)), r"give 0 <= i < j"),
+    "sections of floats": (lambda: _panel(sections=(0.0, 1.0)),  # pyright: ignore[reportArgumentType]
+                           r"a float; give two section indices"),
+    "sections of three": (lambda: _panel(sections=(0, 1, 2)),  # pyright: ignore[reportArgumentType]
+                          r"has 3 items, give 2"),
+    "sections (0, 4) on 4 sections": (lambda: _foil((_panel(sections=(0, 4)),)),
+                                      r"the foil has 4 sections, give j <= 3"),
+    "overlap (0, 2) and (1, 3)": (lambda: _foil((_panel("a", (0, 2)), _panel("b", (1, 3)))),
+                                  r"overlap"),
+    "flaps and panels": (lambda: _foil(
         (_panel(),), flaps=(hs.Flap("wing_f", 0.7, limits_rad=(-0.3, 0.3)),)),
-    "a source and a panel": lambda: hs.Foil(
+        r"has flaps and moving panels"),
+    "a source and a panel": (lambda: hs.Foil(
         "wing", source=MadeSource(_sections()), panels=(_panel(),)),
-    "a panel that is not a MovingPanel": lambda: _foil(
-        (hs.Flap("wing_f", 0.7, limits_rad=(-0.3, 0.3)),)),
-    "pivot -0.01": lambda: _panel(pivot_x_over_c=-0.01),
-    "pivot 1.01": lambda: _panel(pivot_x_over_c=1.01),
-    "both limits": lambda: _panel(limits_rad=(-0.3, 0.3)),
-    "no limits": lambda: hs.MovingPanel("wing_p", sections=(0, 1)),
-    "a name with a dot": lambda: _panel("wing.p"),
+        r"a shape source takes no moving panel"),
+    "a panel that is not a MovingPanel": (lambda: _foil(
+        (hs.Flap("wing_f", 0.7, limits_rad=(-0.3, 0.3)),)), r"a panel is Flap, give MovingPanel"),
+    "pivot -0.01": (lambda: _panel(pivot_x_over_c=-0.01), r"must be in \[0, 1\]"),
+    "pivot 1.01": (lambda: _panel(pivot_x_over_c=1.01), r"must be in \[0, 1\]"),
+    "both limits": (lambda: _panel(limits_rad=(-0.3, 0.3)), r"\(both given\)"),
+    "no limits": (lambda: hs.MovingPanel("wing_p", sections=(0, 1)), r"\(none given\)"),
+    "a name with a dot": (lambda: _panel("wing.p"), r"must not contain '\.'"),
 }
+"""Each refused panel or foil and a short part of the text of its refusal (a regular
+expression)."""
 
 
 @pytest.mark.parametrize("case", list(REFUSALS))
 def test_refusals(case):
-    with pytest.raises(hs.InvalidDefinition):
-        REFUSALS[case]()
+    call, text = REFUSALS[case]
+    with pytest.raises(hs.InvalidDefinition, match=text):
+        call()
 
 
 @pytest.mark.parametrize("name", ["tilt", "tail_flap"])

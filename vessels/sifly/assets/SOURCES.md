@@ -60,6 +60,8 @@ the literals of the craft file and compares the digest with the line above.
 | licence | MIT (package metadata: `License: MIT`, `Classifier: License :: OSI Approved :: MIT License`; `LICENSE.txt`: "MIT License, Copyright (c) 2019-2023 Peter Sharpe") |
 
 - The file is a byte copy. Do not edit it.
+- The copy came from the `tables` environment of the main checkout of hydrosandbox3, installed
+  from the same `pixi.lock` line as above; its SHA-256 is the digest above.
 - The package metadata gives the licence of the whole package. The airfoil database folder has
   no licence file of its own.
 - The file has the format of the UIUC airfoil database. The UIUC origin is not confirmed.

@@ -174,14 +174,15 @@ def pose_angles(craft: Craft, items: Sequence[str]) -> dict[str, float]:
             if any(isinstance(thing, Propeller) for thing in things):
                 raise InvalidDefinition(
                     f"--set {item}: {name} is the command of a propeller (a speed in rev/s); a "
-                    "pose moves the joints and the flaps only",
+                    "pose moves the joints, the flaps and the moving panels only",
                     data={"field": "--set", "value": item, "command": name})
         elif thing_name in turned:
             things = (turned[thing_name],)
         elif thing_name in spun:
             raise InvalidDefinition(
-                f"--set {item}: {thing_name} is a propeller; a pose moves the joints and the "
-                "flaps only", data={"field": "--set", "value": item, "thing": thing_name})
+                f"--set {item}: {thing_name} is a propeller; a pose moves the joints, the "
+                "flaps and the moving panels only",
+                data={"field": "--set", "value": item, "thing": thing_name})
         else:
             known = [*(command for command, things in commands.items()
                        if not any(isinstance(thing, Propeller) for thing in things)), *turned]

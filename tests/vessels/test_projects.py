@@ -66,6 +66,15 @@ def test_a_saved_project_read_from_another_folder_finds_its_files(name, tmp_path
         assert reference.file == assets / Path(reference.path).name and reference.file.is_file()
 
 
+@pytest.mark.parametrize("name", [name for name in CRAFTS if name not in FILE_CRAFTS])
+def test_a_craft_out_of_file_crafts_reads_no_outside_file(name):
+    # A new craft with an outside shape file or a reference must be in FILE_CRAFTS, so that it
+    # does not leave out the test above with no word.
+    saved = hs.Project.load(ROOT / "vessels" / name / "project")
+    assert [part.name for part in saved.craft.lifting_parts() if part.source is not None] == []
+    assert list(saved.craft.references) == []
+
+
 def test_a_saved_project_elsewhere_reads_its_files_from_the_folder_it_is_given(tmp_path,
                                                                                monkeypatch):
     # A project folder that is not beside its craft file: `files_from` gives the folder of the

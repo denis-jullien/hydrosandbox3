@@ -1100,9 +1100,11 @@ def test_pose_errors(tmp_path, capsys, monkeypatch):
     code, _, err = run_all(capsys, "pose", path, "--set", "prop_cmd=5deg")
     assert code == 2 and err == (
         "InvalidDefinition: --set prop_cmd=5deg: prop_cmd is the command of a propeller (a speed "
-        "in rev/s); a pose moves the joints and the flaps only\n")
+        "in rev/s); a pose moves the joints, the flaps and the moving panels only\n")
     code, _, err = run_all(capsys, "pose", path, "--set", "prop=5deg")
-    assert code == 2 and err.startswith("InvalidDefinition: --set prop=5deg: prop is a propeller")
+    assert code == 2 and err == (
+        "InvalidDefinition: --set prop=5deg: prop is a propeller; a pose moves the joints, the "
+        "flaps and the moving panels only\n")
     code, _, err = run_all(capsys, "pose", str(tmp_path))
     assert code == 2 and err.startswith("MissingKeys: project folder ")
 

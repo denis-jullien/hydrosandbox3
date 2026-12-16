@@ -5,10 +5,10 @@ the SiFly (`vessels/sifly/plant.py`; SiFly design 5.11 and 5.12).
 The tests of `Run` use the frozen typed MiniPOC of `tests/trim_craft.py` (no store) and one trim
 of it for the whole module. The files of `load_run` build the coarse reference boat. The tests
 of the run files need the kept drag tables of their craft (mark `plant_run`). Each craft has its
-own variable: the MiniPOC test runs only when `HS_STORE` names the folder of a store with the
-tables of the MiniPOC; the SiFly tests run only when `HS_STORE_SIFLY` names the folder of a
-store with the tables of the SiFly, and they load the run file with `HS_STORE` set to that
-folder (the run file reads `HS_STORE`).
+own variable, and the skip depends only on that variable: the MiniPOC test is skipped when
+`HS_STORE` is not set; the SiFly tests are skipped when `HS_STORE_SIFLY` is not set, and they
+load the run file with `HS_STORE` set to that folder (the run file reads `HS_STORE`). A variable
+that names a store with no tables of the craft fails the test; it does not skip it.
 """
 
 import dataclasses

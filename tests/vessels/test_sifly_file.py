@@ -174,6 +174,8 @@ def test_the_parts_of_table_5_4(loaded, module):
     craft = loaded.craft
     main = craft.part("main_foil", hs.Foil)
     assert len(main.sections) == 15
+    # The wiring only: each section is made from its row of MAIN_STATIONS. The values of the
+    # rows are pinned by the digest of `test_the_station_digest`.
     for section, (y, chord, x_le, z_le, twist_deg) in zip(main.sections, module.MAIN_STATIONS,
                                                           strict=True):
         assert section.le_m == (x_le, y, z_le) and section.chord_m == chord
