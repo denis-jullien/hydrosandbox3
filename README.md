@@ -2,14 +2,16 @@
 
 `hydrosandbox` (import as `hs`) is the definition and mesh side of a simulator for hydrofoil
 craft. You define a craft (`hs.Craft`) as a list of typed parts, a rigid body (`hs.Body`) and its
-actuators. The parts are point masses, foils with named flaps (`hs.Flap`), struts, pods,
-propellers and height radars. Every part is given at zero joint angles, in body axes or in the axes
-of the CAD model of the craft (see "A craft written in the axes of its CAD model"). A part is on
-a revolute joint (`hs.Joint`) or a fixed mount (`hs.Mount`) by `on=`; the craft makes its frame
-tree from them. The tree moves the parts; it does not place them. A joint, a flap and a propeller
-own their signals (`joint.angle`, `flap.angle`, `propeller.speed`) and their command
-(`<name>_cmd`); a first-order actuator (`hs.FirstOrder`) names what it drives. A solve sets the
-vortex-lattice size of each lifting part. `hs.mesh` makes the lattices and the lofts and runs the
+actuators. The parts are point masses, foils with named flaps (`hs.Flap`) or named moving
+panels (`hs.MovingPanel`, a span range of a foil that turns as one piece about a pivot line),
+struts, pods, propellers and height radars. Every part is given at zero joint angles, in body
+axes or in the axes of the CAD model of the craft (see "A craft written in the axes of its CAD
+model"). A part is on a revolute joint (`hs.Joint`) or a fixed mount (`hs.Mount`) by `on=`; the
+craft makes its frame tree from them. The tree moves the parts; it does not place them. A joint,
+a flap, a moving panel and a propeller own their signals (`joint.angle`, `flap.angle`,
+`panel.angle`, `propeller.speed`) and their command (`<name>_cmd`); a first-order actuator
+(`hs.FirstOrder`) names what it drives. A solve sets the vortex-lattice size of each lifting
+part. `hs.mesh` makes the lattices and the lofts and runs the
 build gates. A gate reports a fault; it does not repair the
 mesh. The mesh goes to ParaView files.
 
@@ -2005,8 +2007,10 @@ What the run found:
 
 `out.flap_load_of(flap)` gives the moment of the water on a flap about its hinge axis, in N m, for
 one step. It is a `hs.FlapLoad` with two values. `flap` is a flap of the craft
-(`craft.thing("flap_port", hs.Flap)`). A joint, a propeller or a flap of another craft raises
-`hs.UnknownKeys`.
+(`craft.thing("flap_port", hs.Flap)`) or a moving panel of the craft. A joint, a propeller or a
+flap of another craft raises `hs.UnknownKeys`. For a moving panel the axis is its pivot line,
+`section_nm` is None (a panel has no hinge table), and `lattice_nm` is the moment of all the
+rings of the panel about its pivot line: a potential value only, with no viscosity.
 
 - **`section_nm`**: the value from the section tables. XFOIL made the hinge value with the
   tripped setting only (the transition is forced at `trip_x_over_c`). Each strip of the flap reads
@@ -2944,6 +2948,13 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
 - `vessels/kitefoil/`: a kitefoil with 3 lifting parts (front wing, stabiliser, mast) cut from
   the solids of one STEP file at the origin of the file, and a fuselage by numbers; its mass data
   comes from an earlier project (`vessels/kitefoil/kitefoil.py`).
+- `vessels/sifly/`: the SiFly, an eFoil board with one mast, a T main foil, a pod with a
+  propeller and an elevator with two moving panels (`vessels/sifly/sifly.py`). Foilborne only:
+  the craft has no hull force. The parameter `elevator_way_a` chooses the elevator (0, the
+  default: one welded foil with the moving panels `elevator_p` and `elevator_s`; 1: three foils
+  not joined, the panels on joints), and `full_band` chooses the solve (0: 5 ms, 4.0 to
+  11.2 m/s; 1: 2.5 ms, 4.2 to 15 m/s). The run file `vessels/sifly/plant.py` needs `HS_STORE`,
+  a store with the kept drag tables of the SiFly.
 
 ```bash
 pixi run python -m vessels.projects            # write vessels/*/project/ from the craft files
@@ -2982,6 +2993,13 @@ of the values stay):
 
 Other limits:
 
+- A moving panel (`hs.MovingPanel`) turns the normals of its rings only (a small-angle rule).
+  Its corners, its trailing edge and the start of its wake stay at 0 degrees, and the panel
+  stays welded to the fixed part of the foil at each angle. At 20 degrees the trailing edge of
+  a panel root is about a quarter of its chord from its real place. No source gives the error
+  (SiFly design 8.5, limit L1).
+- The hinge moment of a moving panel is the potential moment of the lattice about the pivot
+  line only; no viscous table gives it (SiFly design F10, limit L14).
 - A captive case with a rotation rate depends on where the body origin is: its straight wake
   runs along the velocity of the body origin (both engines, by a reading of the code; measured
   on the reference engine only). A move of the origin of the MiniPOC by 0.86 m moves the loads
