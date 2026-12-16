@@ -8,14 +8,16 @@ and `ros2 launch hs_plant loop.launch.py` in a new process group: the plant node
 node and the trim controller, each in its own process. At the end: SIGINT to `ros2 launch`,
 SIGKILL to the group after 20 s, then the router stops. The result is JSON in `--folder`.
 
-The run file: `--run FILE` (default: the run file of the MiniPOC, `vessels/minipoc/plant.py`; a
-run file of `vessels/` needs `HS_STORE`). The gates `realtime` and `first-step` write small run
-files in `--folder` that load it and change only the controller period or the sea
-(`dataclasses.replace`). The seas are those of `scripts/plant_gate.py`. The gates `realtime`,
-`lockstep` and `loop` first load the run one time in a new process of this environment
-(`_run_facts`): it gives the step, the trim height, the sensor names and the time constants of
-the actuators, and it compiles the Warp kernels and keeps the trim in the store before the three
-processes start (so they do not compile and write the trim at the same time).
+The run file: the run file of the MiniPOC (`vessels/minipoc/plant.py`, it needs `HS_STORE`).
+The gates `loop`, `start` and `first-step` take another one with `--run FILE`; the gates
+`realtime` and `lockstep` refuse it (their constants are those of the MiniPOC). The gates
+`realtime` and `first-step` write small run files in `--folder` that load the run file and change
+only the controller period or the sea (`dataclasses.replace`). The seas are those of
+`scripts/plant_gate.py`. The gate `loop` first loads the run one time in a new process of this
+environment (`_run_facts`): it gives the step, the trim height, the sensor names and the time
+constants of the actuators. That load also compiles the Warp kernels and keeps the trim in the
+store before the three processes start, so the start times of `loop` are not those of a cold
+start (the gate `loop` gives no start time for a comparison).
 
 Gates:
 
@@ -48,7 +50,10 @@ Gates:
   from the open-water record of the craft by `sim.propulsion.propeller_loads`, computed after the
   run in a new process, `_powers`), the count of commands with no answer (`answers_step` -1),
   the count of fallback commands (the values of the command of the trim) and the step of the
-  last one, and the height and the pitch at the end.
+  last one, and the height and the pitch at the end. The commands and the statuses count only
+  to step `S / dt` (by their stamps). A stated limit: no message gives the mode of the stand-in
+  for each command, so a fallback command is found by its values; a controller that sends the
+  values of the trim exactly (in float32) is counted as a fallback.
 - `first-step [--period S]`: `mode:=realtime`, factor 1, no reset: the first real steps of the
   plant process (the warm step of ruling P19 is before them). From the status "timing" of the
   plant on `/diagnostics`: `worst_step_ms` of the first message after step 1 (the change of the
@@ -78,7 +83,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN_FILE = ROOT / "vessels" / "minipoc" / "plant.py"
-"""The default of `--run`."""
+"""The default of `--run`, and the run file of the gates `realtime` and `lockstep`."""
+TRIM_DOWN_M = -0.15  # the height of the trim of the run file, 0.15 m (vessels/minipoc/plant.py)
+DT_S = 0.005  # the step of the solve of the run file (vessels/minipoc/minipoc.py, `dt_s`)
 STOP_S = 20.0  # the longest wait for the processes after SIGINT (no source)
 START_LIMIT_S = 400.0  # the longest wait for the first step (no source; a cold start was 103 s)
 BAND_M = 0.05  # "in flight": the down position within 0.05 m of the trim (no source)
@@ -99,11 +106,8 @@ run = load_run(sys.argv[1])
 sim = run.simulator
 craft = sim.craft
 taus = {thing.name: act.time_constant_s for act in craft.actuators for thing in act.drives}
-models = () if sim.sensors is None else sim.sensors.models
 print("FACTS " + json.dumps({
     "dt_s": sim.solve.dt_s, "height_m": float(run.trim[hs.flight.height]),
-    "sensors": [m.name for m in models],
-    "vn300": [m.name for m in models if isinstance(m, hs.Vn300Model)],
     "time_constants_s": taus}))
 """
 """The code of `_run_facts` (a new process of this environment)."""
@@ -145,9 +149,8 @@ def _in_new_process(code: str, mark: str, *arguments: str) -> Any:
 
 
 def _run_facts(run: Path) -> dict[str, Any]:
-    """The step `dt_s`, the trim height `height_m` (m), the sensor names (`sensors`; the VN-300
-    models in `vn300`) and the time constant of the actuator of each moved thing
-    (`time_constants_s`) of the run file `run`."""
+    """The step `dt_s`, the trim height `height_m` (m) and the time constant of the actuator of
+    each moved thing (`time_constants_s`) of the run file `run`."""
     return _in_new_process(_FACTS, "FACTS", str(run))
 
 
@@ -309,8 +312,7 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
 
     deep = QoSProfile(depth=DEPTH, reliability=ReliabilityPolicy.RELIABLE)
     name = f"realtime_{a.label}"
-    facts = _run_facts(a.run)
-    path = run_file(a.folder, f"run_{a.label}", a.run, period_s=a.period, sea=a.sea)
+    path = run_file(a.folder, f"run_{a.label}", RUN_FILE, period_s=a.period, sea=a.sea)
     log = a.folder / f"{name}.launch.log"
     probe = Probe({"/diagnostics": (DiagnosticArray, deep), "/fcs/mpc/state": (MpcState, deep)})
     seas_pub = probe.node.create_publisher(
@@ -365,17 +367,14 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
                 check=False, capture_output=True, text=True).stdout
     finally:
         probe.close()
-    result = _realtime_result(a, probe, reset_index, reset_state_index, up_s, wall_s, gpu,
-                              -facts["height_m"])
+    result = _realtime_result(a, probe, reset_index, reset_state_index, up_s, wall_s, gpu)
     result["first_step_before_reset_after_s"] = first_step_s
     return result
 
 
 def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
-                     reset_state_index: int, up_s: float, wall_s: float, gpu: str,
-                     trim_down_m: float) -> dict[str, Any]:
-    """The result of the gate `realtime`; `trim_down_m` is the down position of the trim (minus
-    the trim height of the run)."""
+                     reset_state_index: int, up_s: float, wall_s: float, gpu: str
+                     ) -> dict[str, Any]:
     timing: list[tuple[float, dict[str, str]]] = []  # (sim time, values), epoch 1
     modes: list[tuple[int, str]] = []  # (step, message) of the stand-in, epoch 1
     notes: list[tuple[float, str]] = []
@@ -423,7 +422,7 @@ def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
     start = next((i for i, m in enumerate(states) if m.t_ns == 0), None)
     if start is None:
         raise RuntimeError("no MpcState of step 0 of the measured epoch arrived at the probe")
-    left_s = next((m.t_ns / 1e9 for m in states[start:] if abs(m.x[2] - trim_down_m) > BAND_M),
+    left_s = next((m.t_ns / 1e9 for m in states[start:] if abs(m.x[2] - TRIM_DOWN_M) > BAND_M),
                   None)
     end_s = timing[-1][0]
     result: dict[str, Any] = {
@@ -463,15 +462,13 @@ def gate_lockstep(a: argparse.Namespace) -> dict[str, Any]:
     from rclpy.qos import QoSProfile, ReliabilityPolicy
     from rclpy.serialization import serialize_message
 
-    facts = _run_facts(a.run)
-    dt_s = facts["dt_s"]
-    steps = round(a.seconds / dt_s)
-    cut_s = a.seconds - dt_s
+    steps = round(a.seconds / DT_S)
+    cut_s = a.seconds - DT_S
     deep = QoSProfile(depth=DEEP_DEPTH, reliability=ReliabilityPolicy.RELIABLE)
     fast = QoSProfile(depth=DEEP_DEPTH, reliability=ReliabilityPolicy.BEST_EFFORT)
-    # The message of a sensor by the kind of its model: the A121 radars and the VN-300.
-    sensors = {f"/fcs/sensors/{name}": (Vn300Sample if name in facts["vn300"] else RadarSample,
-                                        fast) for name in facts["sensors"]}
+    sensors = {"/fcs/sensors/radar_port": (RadarSample, fast),
+               "/fcs/sensors/radar_stbd": (RadarSample, fast),
+               "/fcs/sensors/imu": (Vn300Sample, fast)}
     probe = Probe({"/fcs/plant/truth": (PlantTruth, deep), **sensors})
     log = a.folder / f"lockstep_{a.label}.launch.log"
     truths = probe.got["/fcs/plant/truth"]
@@ -480,7 +477,7 @@ def gate_lockstep(a: argparse.Namespace) -> dict[str, Any]:
         return any(m.epoch == epoch and m.step >= step for _, m in truths)
 
     try:
-        with launched(log, f"run:={a.run}", "mode:=lockstep") as process:
+        with launched(log, f"run:={RUN_FILE}", "mode:=lockstep") as process:
             probe.spin_until(lambda: at(0, 1), START_LIMIT_S, "first step", process, log)
             # No source: ten times the sim time and one minute (lockstep is 1.3 sim s per wall s).
             walls = [probe.spin_until(lambda: at(0, steps), a.seconds * 10 + 60, "epoch 0",
@@ -519,7 +516,7 @@ def gate_lockstep(a: argparse.Namespace) -> dict[str, Any]:
         "seconds": a.seconds, "steps": steps, "truth_missing": missing,
         "truth_bit_equal": equal_truth,
         # From the arrival at the probe of step 1 to that of the last step of each epoch.
-        "sim_s_per_wall_s": [(steps - 1) * dt_s / wall for wall in walls],
+        "sim_s_per_wall_s": [(steps - 1) * DT_S / wall for wall in walls],
         "sensors": {},
     }
     for topic in sensors:
@@ -607,9 +604,20 @@ def gate_loop(a: argparse.Namespace) -> dict[str, Any]:
     missing = [s for s in range(steps + 1) if s not in by_step or s not in states]
     if missing:
         raise RuntimeError(f"no truth or actuator state for {len(missing)} steps: {missing[:10]}")
-    commands = [m for _, m in probe.got["/fcs/actuators/command"] if m.epoch == 0]
-    fallback = [m for m in commands if commands and list(m.values) == list(commands[0].values)]
-    modes = [(int(_values(st)["step"]), st.message) for _, array in probe.got["/diagnostics"]
+    # The lockstep loop goes on in the 2 s after step `steps`: only the messages with a stamp
+    # to step `steps` count (a status by the stamp of its array: the time of the record of the
+    # plant). The stamp of a command is the time of the record in the fallback, else the time of
+    # the state that its setpoint answers (`hydrosandbox.plant.standin`): so the commands after
+    # the records of the steps after the last controller instant, up to the next setpoint, have
+    # the stamp of that instant and count (`commands_per_step` shows them).
+    def kept(stamp: Any) -> bool:
+        return round(_seconds(stamp) / dt_s) <= steps
+
+    commands = [m for _, m in probe.got["/fcs/actuators/command"]
+                if m.epoch == 0 and kept(m.stamp)]
+    fallback = [m for m in commands if list(m.values) == list(commands[0].values)]
+    arrays = [array for _, array in probe.got["/diagnostics"] if kept(array.header.stamp)]
+    modes = [(int(_values(st)["step"]), st.message) for array in arrays
              for st in array.status if st.name == "hs_m7_standin: mode"
              and _values(st).get("epoch") == "0"]
     things: dict[str, Any] = {}
@@ -647,12 +655,23 @@ def gate_loop(a: argparse.Namespace) -> dict[str, Any]:
         "power_at_step0": powers[0],
         "largest_power": largest,
         "commands": len(commands),
+        # The plant sends the record of step 0 again while it waits for the first command, and
+        # the stand-in answers each record: the commands with the stamp of step 0.
+        "commands_at_step0": sum(round(_seconds(m.stamp) / dt_s) == 0 for m in commands),
+        # The count of commands at each stamp step: {commands at one step: steps}, and the steps
+        # with more than two commands (the first 20).
+        "commands_per_step": dict(Counter(Counter(round(_seconds(m.stamp) / dt_s)
+                                                  for m in commands).values())),
+        "steps_with_more": sorted(k for k, n in Counter(round(_seconds(m.stamp) / dt_s)
+                                                        for m in commands).items() if n > 2)[:20],
         # `answers_step` -1: no setpoint answered a state of the epoch yet (ruling P1).
         "unanswered_commands": sum(m.answers_step == -1 for m in commands),
         "answered_commands": sum(m.answers_step >= 0 for m in commands),
         # The fallback (the mode of the firmware, `StandIn.in_fallback`) sends the command of the
         # trim; out of it the stand-in sends the float32 values of the setpoint. So a command
         # with the values of the first command (sent with no setpoint) is a fallback command.
+        # A stated limit: no message gives the mode of each command, so a controller that sends
+        # values equal to those of the trim (exact in float32) makes this count too large.
         "fallback_commands": len(fallback),
         "last_fallback_step": max((round(_seconds(m.stamp) / dt_s) for m in fallback),
                                   default=None),
@@ -660,7 +679,7 @@ def gate_loop(a: argparse.Namespace) -> dict[str, Any]:
         # The notes of the plant on `/diagnostics` (at most 10 messages per second, ruling P20,
         # so a short note can be missed), the step numbers written as N: the count of messages.
         "plant_notes": dict(Counter(re.sub(r"\d+", "N", st.message)
-                                    for _, array in probe.got["/diagnostics"]
+                                    for array in arrays
                                     for st in array.status if st.name == "hs_plant: notes")),
         "truth_series": [[s, -float(by_step[s].position_ned_m[2]),
                           math.degrees(_pitch_rad(by_step[s].quaternion_wxyz))]
@@ -744,6 +763,8 @@ def main() -> int:
     ap.add_argument("--store", type=Path, default=None)
     a = ap.parse_args()
     a.run = a.run.resolve()
+    if a.gate in ("realtime", "lockstep") and a.run != RUN_FILE.resolve():
+        ap.error(f"the gate {a.gate} runs the run file of the MiniPOC only (its constants)")
     a.folder.mkdir(parents=True, exist_ok=True)
     import rclpy
 
