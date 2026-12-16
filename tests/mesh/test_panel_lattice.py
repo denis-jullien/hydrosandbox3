@@ -3,6 +3,8 @@ the panel strips, no hinge edge, the panel ends on strip edges and the pivot lin
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pytest
 from lattice_hinge import flap_wing_mesh
@@ -154,3 +156,11 @@ def test_a_panel_end_that_the_short_end_rule_leaves_out_is_refused():
                      parts={"wing": part})
     with pytest.raises(hs.InvalidDefinition, match="the end of the panel 'panel_p' at section 1 "):
         _wing(craft, inset)
+
+
+@pytest.mark.parametrize("bad", [np.zeros(6), np.zeros((2, 3)), np.zeros((1, 3, 3))])
+def test_a_pivot_that_is_not_p_by_2_by_3_is_refused(bad):
+    # The pivot array is (P, 2, 3): no reshape takes another shape in silence.
+    lat, _ = _wing(panel_craft())
+    with pytest.raises(ValueError, match=r"pivot has the shape .*give \(P, 2, 3\)"):
+        dataclasses.replace(lat, pivot=bad)

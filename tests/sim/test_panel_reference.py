@@ -98,6 +98,13 @@ def test_differential_panels_roll_the_craft():
     assert abs(one[2] - other[2]) <= 1e-9 * lift
 
 
+def test_a_panel_angle_outside_its_travel_is_refused():
+    # The travel of the panels (-20 to 20 deg) bounds a captive angle, as for a flap
+    # (`Simulator._check_angles`; the travel comes from the command map).
+    with pytest.raises(hs.InvalidDefinition, match="panel_p"):
+        _captive(0.5, 0.0)
+
+
 def test_the_panel_moment_is_about_the_pivot():
     # A steady solve with `panel_p` at +0.05 rad; the moment of the rings of `panel_p` about
     # the pivot line, by hand, against `Loads.flap_moment_nm` of the panel.
