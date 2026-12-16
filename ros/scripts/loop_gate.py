@@ -14,8 +14,8 @@ The gates `loop`, `start` and `first-step` take another one with `--run FILE`; t
 `realtime` and `first-step` write small run files in `--folder` that load the run file and change
 only the controller period or the sea (`dataclasses.replace`). The seas are those of
 `scripts/plant_gate.py`. The gate `loop` first loads the run one time in a new process of this
-environment (`_run_facts`): it gives the step, the trim height, the sensor names and the time
-constants of the actuators. That load also compiles the Warp kernels and keeps the trim in the
+environment (`_run_facts`): it gives the step, the trim height and the time constants of the
+actuators. That load also compiles the Warp kernels and keeps the trim in the
 store before the three processes start, so the start times of `loop` are not those of a cold
 start (the gate `loop` gives no start time for a comparison).
 
@@ -46,7 +46,8 @@ Gates:
   each step: the true state (`/fcs/plant/truth`) and the actuator state (`/fcs/actuators/state`);
   each command (`/fcs/actuators/command`) and the status "mode" of the stand-in. Result: the
   largest panel (turned thing) rate and shaft acceleration, each by two rules from the published
-  angles and speeds of the steps (`_first_order_rates`), the largest shaft power `2 pi n Q` (Q
+  angles and speeds of the steps (`_first_order_rates`; a thing with no actuator moves at once
+  and gets the first rule only), the largest shaft power `2 pi n Q` (Q
   from the open-water record of the craft by `sim.propulsion.propeller_loads`, computed after the
   run in a new process, `_powers`), the count of commands with no answer (`answers_step` -1),
   the count of fallback commands (the values of the command of the trim) and the step of the
@@ -527,7 +528,7 @@ def gate_lockstep(a: argparse.Namespace) -> dict[str, Any]:
     return result
 
 
-def _first_order_rates(values: list[float], dt_s: float, tau_s: float
+def _first_order_rates(values: list[float], dt_s: float, tau_s: float | None
                        ) -> tuple[list[float], list[float]]:
     """Two rates of each step from the values at the steps (a published angle or speed, the
     value at step 0 first): the mean over the step, `(v_k - v_(k-1)) / dt`, and the rate at
@@ -535,13 +536,14 @@ def _first_order_rates(values: list[float], dt_s: float, tau_s: float
     `hs.FirstOrder` with a command `c` that is constant over the step,
     `v_k = c + (v_(k-1) - c) exp(-dt / tau)`, so `c - v_(k-1) = (v_k - v_(k-1)) / (1 - exp(-dt
     / tau))`: the largest rate of the step. A command clipped to the limits is the `c` of the
-    law; the values hold it."""
-    mean, start = [], []
+    law; the values hold it. `tau_s` None (a thing with no actuator, it moves at once): the
+    second list is empty."""
+    mean: list[float] = [(after - before) / dt_s for before, after in itertools.pairwise(values)]
+    if tau_s is None:
+        return mean, []
     gain = 1.0 - math.exp(-dt_s / tau_s)
-    for before, after in itertools.pairwise(values):
-        mean.append((after - before) / dt_s)
-        start.append((after - before) / (gain * tau_s))
-    return mean, start
+    return mean, [(after - before) / (gain * tau_s)
+                  for before, after in itertools.pairwise(values)]
 
 
 def _powers(run: Path, folder: Path, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -624,14 +626,17 @@ def gate_loop(a: argparse.Namespace) -> dict[str, Any]:
     for key in states[0]:
         name, kind = key.rsplit(".", 1)
         series = [states[s][key] for s in range(steps + 1)]
-        mean, start = _first_order_rates(series, dt_s, facts["time_constants_s"][name])
+        # A thing with no actuator has no time constant (it moves at once).
+        mean, start = _first_order_rates(series, dt_s, facts["time_constants_s"].get(name))
         at_mean = max(range(steps), key=lambda k: abs(mean[k]))
-        at_start = max(range(steps), key=lambda k: abs(start[k]))
         things[name] = {
             "kind": kind, "first": series[0], "last": series[-1],
             "largest_mean_rate": [abs(mean[at_mean]), at_mean + 1],
-            "largest_start_rate": [abs(start[at_start]), at_start + 1],
+            "largest_start_rate": None,
         }
+        if start:
+            at_start = max(range(steps), key=lambda k: abs(start[k]))
+            things[name]["largest_start_rate"] = [abs(start[at_start]), at_start + 1]
     rows = [{"nu": [*by_step[s].velocity_body_ms, *by_step[s].rate_body_rads],
              "speeds": {key.rsplit(".", 1)[0]: value for key, value in states[s].items()
                         if key.endswith(".speed")}} for s in range(steps + 1)]

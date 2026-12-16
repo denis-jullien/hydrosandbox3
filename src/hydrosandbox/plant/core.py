@@ -88,8 +88,8 @@ class StepRecord:
     - `epoch`: the epoch of the run (0 at the start, + 1 for each reset).
     - `step`: the count of steps made (0 at the start and after a reset); `time_s` the time.
     - `truth`: the true state after the step (`Truth`).
-    - `actuators`: `"<thing>.angle"` (rad) of each joint and flap and `"<thing>.speed"` (rev/s)
-      of each propeller, a read-only mapping.
+    - `actuators`: `"<thing>.angle"` (rad) of each joint, flap and moving panel and
+      `"<thing>.speed"` (rev/s) of each propeller, a read-only mapping.
     - `samples`: the samples that the sensor suite gives in the step.
     - `health_lines`: the health lines of the call of `advance` (also those of a fault).
     - `command_active`: False while the plant waits, after a fault, or when the command is stale.

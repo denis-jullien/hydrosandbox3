@@ -442,7 +442,7 @@ def test_the_joint_load_of_the_flow_and_the_buoyancy(boat: TrimSetup, boat_solve
     # The yaw joint carries the same parts; the flaps have no joint load.
     yaw = out.joint_load_of(vessel.thing("yaw", hs.Joint))
     assert yaw.total_nm == yaw.flow_nm + yaw.buoyancy_nm
-    with pytest.raises(hs.UnknownKeys, match="flap_port'; a flap has no joint load"):
+    with pytest.raises(hs.UnknownKeys, match="flap_port'; a flap or a moving panel has no joint load"):
         out.joint_load_of(vessel.thing("flap_port", hs.Flap))  # type: ignore[arg-type]
     with pytest.raises(hs.UnknownKeys, match="joint_load_of takes a joint of the craft; not 'prop'"):
         out.joint_load_of(vessel.part("prop", hs.Propeller))  # type: ignore[arg-type]

@@ -188,6 +188,15 @@ def test_the_minipoc_run_file_refuses_with_no_store(monkeypatch):
     assert str(RUN_FILE) in caught.value.message
 
 
+def golden_echo_width_m() -> float:
+    """The echo width of the A121 model that `tests/sensors/test_a121.py` computes; each run
+    file computes it again (`echo_width_m`)."""
+    weights = depth_filter().astype(np.float64)
+    offsets = (np.arange(weights.size) - weights.size // 2) * 0.01
+    return math.sqrt((0.080 / (2.0 * math.sqrt(2.0 * math.log(2.0)))) ** 2
+                     + float(np.sum(weights * offsets**2)))
+
+
 @pytest.mark.plant_run
 @pytest.mark.skipif("HS_STORE" not in os.environ,
                     reason="needs HS_STORE: the folder of a store with the kept drag tables")
@@ -199,11 +208,7 @@ def test_the_minipoc_run_file_loads_and_its_trim_holds_100_steps():
     assert sim.sensors is not None
     width = next(model.echo_width_m for model in sim.sensors.models
                  if isinstance(model, hs.A121Model))
-    weights = depth_filter().astype(np.float64)
-    offsets = (np.arange(weights.size) - weights.size // 2) * 0.01
-    golden = math.sqrt((0.080 / (2.0 * math.sqrt(2.0 * math.log(2.0)))) ** 2
-                       + float(np.sum(weights * offsets**2)))
-    assert width == golden  # the run file computes the width of tests/sensors/test_a121.py
+    assert width == golden_echo_width_m()  # the run file computes the width of the golden
     state, command = sim.state(run.trim), sim.command(run.trim)
     names: set[str] = set()
     measured: dict[str, list[float]] = {"radar_port": [], "radar_stbd": []}
@@ -272,6 +277,8 @@ def test_the_sifly_run_file_loads_in_contract_order(sifly_run):
     radars = [m for m in sim.sensors.models if isinstance(m, hs.A121Model)]
     assert len(radars) == 2
     assert all(m.start_m == 0.10 for m in radars)  # ruling PR4, no source
+    # The copy of `echo_width_m` in the SiFly run file (a run file imports no other run file).
+    assert all(m.echo_width_m == golden_echo_width_m() for m in radars)
 
 
 @pytest.mark.plant_run

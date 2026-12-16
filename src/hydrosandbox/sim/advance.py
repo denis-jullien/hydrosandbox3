@@ -958,7 +958,8 @@ class Outputs:
                 own = None
         if own is None:
             reason = (
-                "; a flap has no joint load in this design (19.34): ask `flap_load_of`"
+                "; a flap or a moving panel has no joint load in this design (19.34): ask "
+                "`flap_load_of`"
                 if getattr(joint, "angle", None) in table.flaps else ""
             )
             joints = (

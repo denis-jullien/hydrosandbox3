@@ -75,8 +75,8 @@ value of the plan, task 2; no source)."""
 @dataclass(frozen=True)
 class StateEntry:
     """One entry of the state vector: `x[i] = scale * value of source`. `source` is a name of
-    `TRUTH_NAMES`, `"<thing>.angle"` for a joint or a flap of the craft, or `"<thing>.speed"`
-    for a propeller of the craft."""
+    `TRUTH_NAMES`, `"<thing>.angle"` for a joint, a flap or a moving panel of the craft, or
+    `"<thing>.speed"` for a propeller of the craft."""
 
     source: str
     scale: float = 1.0

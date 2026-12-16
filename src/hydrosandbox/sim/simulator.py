@@ -1787,8 +1787,8 @@ class Simulator:
                 for key, hint in zip(unknown, near, strict=True)
             )
             raise UnknownKeys(
-                f"case: unknown angle signal(s) {shown} (give a joint or a flap angle signal of "
-                f"the craft {self._craft.name!r}), declared at {site}",
+                f"case: unknown angle signal(s) {shown} (give a joint, a flap or a moving panel "
+                f"angle signal of the craft {self._craft.name!r}), declared at {site}",
                 data={"keys": unknown, "nearest": near, "known": known, "site": site},
             )
         looks, reasons = self._looks_like_degrees(values)

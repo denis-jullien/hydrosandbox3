@@ -44,7 +44,7 @@ def test_a_sliver_strip_fails_its_gate():
     report = hs.mesh_unchecked(v, hs.Solve(**PLAN)).report
     bad = [g for g in report.failed() if g.name == "ring_min_width"]
     assert bad and bad[0].part == "foil"
-    assert bad[0].message.startswith("the hard points (an end, a flap end, a kink, a break, a step of the airfoil or a junction) at eta 0.5 and "
+    assert bad[0].message.startswith("the hard points (an end, a flap end, a panel end, a kink, a break, a step of the airfoil or a junction) at eta 0.5 and "
                                      "eta 0.501 are too close")
 
 def test_a_declared_foot_with_no_section_under_it_gets_a_ring_edge_and_passes_the_junction_gate():
@@ -287,7 +287,7 @@ def test_a_hard_point_near_a_free_tip_is_left_out_and_with_no_inset_names_the_tw
     no_inset = hs.mesh_unchecked(v, plan.with_part(foil.name, tip_inset=0.0)).report.failed()
     bad = [g for g in no_inset if g.name == "ring_min_width"]
     assert bad and bad[0].message.startswith(
-        "the hard points (an end, a flap end, a kink, a break, a step of the airfoil or a junction) at eta 0.998 and eta 1 are too close")
+        "the hard points (an end, a flap end, a panel end, a kink, a break, a step of the airfoil or a junction) at eta 0.998 and eta 1 are too close")
     assert "move or merge them in the definition" in bad[0].message
     assert "max_ring_aspect" not in bad[0].message and "uniform spacing" not in bad[0].message
 

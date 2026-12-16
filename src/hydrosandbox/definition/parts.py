@@ -181,7 +181,7 @@ def _limits_rad(
         raise refused(
             owner,
             f"limits_deg=({degrees[0]:g}, {degrees[1]:g}) is more than 1.6 rad in size; an "
-            "angle of a joint or a flap is at most 1.6 rad",
+            "angle of a joint, a flap or a moving panel is at most 1.6 rad",
             site,
             field="limits_deg",
         )
