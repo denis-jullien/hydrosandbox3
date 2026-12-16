@@ -31,14 +31,20 @@ Gates:
   `Fade(gate450, other450).at(t)` of each step (a new table in each step); and the time of
   `Fade.at` alone. Free: `Plant.step` of a plant with `gate450`, against a plant that starts a
   fade to `other450` at time 0, over the same steps.
-- `flight`: the closed loop of the core with no ROS (`Plant` in lockstep, `StandIn`, the answer
-  of the trim controller in float32), 400 steps (2 s); the true state of each step and each
-  sample, as hex. Run it in each environment, then `compare`.
+- `flight [--sea NAME] [--warm]`: the closed loop of the core with no ROS (`Plant` in lockstep,
+  `StandIn`, the answer of the trim controller in float32), 400 steps (2 s), in calm water or in
+  the sea `NAME` from the start; with `--warm`, `Plant.warm()` before the first step (ruling
+  P19). The true state of each step and each sample, as hex. Run it in each environment, or
+  with and with no `--warm` in two processes, then `compare`.
 - `compare A B`: the two `flight` files: bit equal, or the largest difference of each quantity.
 - `load`: the wall time of one `load_run` of the run file in this process, and the Warp kernel
   cache folder (`WARP_CACHE_PATH` moves it).
 - `reset`: 5 times: 50 steps, `Plant.reset()`, the command of the trim for the new epoch, then
   the wall time of `reset` and of the first 5 steps of the new epoch.
+- `first-step [--warm]`: in a new process, the wall time of the first 5 steps of a new plant
+  (realtime, the command of the trim); with `--warm`, after `Plant.warm()` (ruling P19), and
+  the wall time of `warm`. Run each case in its own process: the first step of a process is
+  the costly one.
 """
 
 from __future__ import annotations
@@ -262,12 +268,16 @@ def gate_fade(run: Any) -> dict[str, Any]:
     return _medians(medians)
 
 
-def gate_flight(run: Any) -> dict[str, Any]:
+def gate_flight(run: Any, sea: str | None = None, warm: bool = False) -> dict[str, Any]:
     import warp as wp
 
     from hydrosandbox.plant import Plant, StandIn
 
+    if sea is not None:
+        run = dataclasses.replace(run, sea=seas()[sea])
     plant, standin = Plant(run, lockstep=True), StandIn(run)
+    if warm:
+        plant.warm()
     message = _trim_message(run.simulator, run.trim)
     trim = dict(zip(message.names, message.values, strict=True))
     u = [float(np.float32(trim[e.control] / e.scale)) for e in run.controls]
@@ -289,7 +299,7 @@ def gate_flight(run: Any) -> dict[str, Any]:
         samples.extend(_sample(s) for s in record.samples)
     return {"python": sys.version.split()[0], "numpy": np.__version__,
             "warp": wp.config.version, "numba": _version("numba"), "steps": FLIGHT_STEPS,
-            "truths": truths, "samples": samples}
+            "sea": sea, "warm": warm, "truths": truths, "samples": samples}
 
 
 def _version(name: str) -> str:
@@ -387,6 +397,23 @@ def gate_reset(run: Any) -> dict[str, Any]:
     return {"rows": rows}
 
 
+def gate_first_step(run: Any, warm: bool) -> dict[str, Any]:
+    plant = _plant(run, None)
+    warm_ms = None
+    if warm:
+        started = time.perf_counter()
+        plant.warm()
+        warm_ms = 1e3 * (time.perf_counter() - started)
+    first = []
+    for _ in range(5):
+        started = time.perf_counter()
+        plant.step()
+        first.append(1e3 * (time.perf_counter() - started))
+    print(f"warm {warm}: warm step {warm_ms} ms, first steps "
+          + ", ".join(f"{v:.2f}" for v in first) + " ms", flush=True)
+    return {"warm": warm, "warm_ms": warm_ms, "first_steps_ms": first}
+
+
 def gate_load() -> dict[str, Any]:
     started = time.perf_counter()
     import warp as wp
@@ -403,9 +430,13 @@ def gate_load() -> dict[str, Any]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("gate", choices=("digest", "time", "fade", "flight", "compare", "load",
-                                     "reset"))
+                                     "reset", "first-step"))
     ap.add_argument("files", nargs="*", type=Path, help="compare: the two flight files")
     ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--sea", choices=("jonswap225", "gate450", "other450"), default=None,
+                    help="flight: the sea from the start (default: calm water)")
+    ap.add_argument("--warm", action="store_true",
+                    help="flight, first-step: Plant.warm() before the first step")
     a = ap.parse_args()
     if a.gate == "compare":
         result = compare(*a.files)
@@ -415,8 +446,13 @@ def main() -> int:
         from hydrosandbox.plant import load_run
 
         run = load_run(RUN_FILE)
-        result = {"digest": gate_digest, "time": gate_time, "fade": gate_fade,
-                  "flight": gate_flight, "reset": gate_reset}[a.gate](run)
+        if a.gate == "flight":
+            result = gate_flight(run, a.sea, a.warm)
+        elif a.gate == "first-step":
+            result = gate_first_step(run, a.warm)
+        else:
+            result = {"digest": gate_digest, "time": gate_time, "fade": gate_fade,
+                      "reset": gate_reset}[a.gate](run)
     text = json.dumps(result, indent=1)
     if a.out is not None:
         a.out.write_text(text)

@@ -35,6 +35,10 @@ Gates:
   step; with `--cache`, `WARP_CACHE_PATH=DIR` for the three processes (an empty folder: the
   start with no kernel in the Warp cache); with `--store`, `HS_STORE=DIR` (a store with the drag
   tables and no kept trim: each process solves the trim).
+- `first-step [--period S]`: `mode:=realtime`, factor 1, no reset: the first real steps of the
+  plant process (the warm step of ruling P19 is before them). From the status "timing" of the
+  plant on `/diagnostics`: `worst_step_ms` of the first message after step 1 (the change of the
+  notes at step 1 sends it), and the largest `worst_step_ms` up to step `FIRST_STEPS`.
 """
 
 from __future__ import annotations
@@ -66,6 +70,7 @@ DEEP_DEPTH = 50000  # the queue of a probe subscription in lockstep (no source: 
 START_DEPTH = 1000  # the queue of the probe of the start gate (no source: as DEPTH)
 ROUTER_WAIT_S = 10.0  # the longest wait for the zenoh router (no source)
 SERVICE_WAIT_S = 30.0  # the longest wait for a service, its answer, a message (no source)
+FIRST_STEPS = 200  # the steps of the gate `first-step`: 1 s of sim time at 5 ms (no source)
 
 
 def _free_port() -> int:
@@ -470,9 +475,40 @@ def gate_start(a: argparse.Namespace) -> dict[str, Any]:
             "first_step_after_s": first_step_s}
 
 
+def gate_first_step(a: argparse.Namespace) -> dict[str, Any]:
+    from diagnostic_msgs.msg import DiagnosticArray
+    from rclpy.qos import QoSProfile, ReliabilityPolicy
+
+    deep = QoSProfile(depth=DEPTH, reliability=ReliabilityPolicy.RELIABLE)
+    path = run_file(a.folder, f"run_{a.label}", period_s=a.period)
+    log = a.folder / f"first_step_{a.label}.launch.log"
+    probe = Probe({"/diagnostics": (DiagnosticArray, deep)})
+
+    def timings() -> list[dict[str, str]]:
+        return [_values(status) for _, array in probe.got["/diagnostics"]
+                for status in array.status if status.name == "hs_plant: timing"]
+
+    try:
+        with launched(log, f"run:={path}", "mode:=realtime", "realtime_factor:=1.0") as process:
+            probe.spin_until(lambda: any(int(v["steps"]) >= FIRST_STEPS for v in timings()),
+                             START_LIMIT_S, f"{FIRST_STEPS} steps", process, log)
+    finally:
+        probe.close()
+    stepped = [v for v in timings() if int(v["steps"]) >= 1]
+    first = stepped[0]
+    warm = [line for line in log.read_text().splitlines() if "warm step:" in line]
+    return {"label": a.label, "period_s": a.period,
+            "first_message_steps": int(first["steps"]),
+            "first_message_worst_step_ms": float(first["worst_step_ms"]),
+            "largest_worst_step_ms": max(float(v["worst_step_ms"]) for v in stepped
+                                         if v["worst_step_ms"] != "nan"),
+            "messages": len(stepped), "late_steps": int(stepped[-1]["late_steps"]),
+            "steps": int(stepped[-1]["steps"]), "warm_log": warm}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
-    ap.add_argument("gate", choices=("realtime", "lockstep", "start"))
+    ap.add_argument("gate", choices=("realtime", "lockstep", "start", "first-step"))
     ap.add_argument("--folder", type=Path, required=True)
     ap.add_argument("--label", default="run")
     ap.add_argument("--seconds", type=float, default=60.0)
@@ -485,7 +521,8 @@ def main() -> int:
     a.folder.mkdir(parents=True, exist_ok=True)
     import rclpy
 
-    gates = {"realtime": gate_realtime, "lockstep": gate_lockstep, "start": gate_start}
+    gates = {"realtime": gate_realtime, "lockstep": gate_lockstep, "start": gate_start,
+             "first-step": gate_first_step}
     with router():
         rclpy.init()
         try:

@@ -7,7 +7,9 @@ core.
 Parameters: `run` (the path of the run file; necessary), `mode` (`"realtime"` or `"lockstep"`),
 `realtime_factor` (1.0), `command_timeout_s` (0.2) and `sea_fade_s` (5.0) of `Plant`. The run
 file is loaded in the constructor: a run file or a parameter that is not valid stops the node at
-start with the reason (`main` writes it and gives the exit code 1).
+start with the reason (`main` writes it and gives the exit code 1). At the end of the start the
+node makes the warm step of the core (`Plant.warm`, ruling P19): one throwaway step, so that the
+first real step of the process is in time; its wall time goes to the log.
 
 Pacing:
 
@@ -173,6 +175,11 @@ class PlantNode(Node):
         self._diagnostics_key: object = None
         self._diagnostics_ns = 0
         self._steady = SteadyClock(clock_type=ClockType.STEADY_TIME)
+        # The warm step (ruling P19): the costly work of the first step of a process (about
+        # 150 to 160 ms) is done here, before the timer, so the first real step is in time.
+        start_ns = self._now_ns()
+        self._plant.warm()
+        self.get_logger().info(f"warm step: {(self._now_ns() - start_ns) / 1e6:.1f} ms")
         self._period_ns = round(self._plant.dt_s / factor * 1e9)
         self.create_timer(self._period_ns / 1e9, self._on_tick, clock=self._steady)
         self._publish_diagnostics(self._plant.record)

@@ -8,8 +8,11 @@ puts a value that is not finite into the command of one step (the gate refuses s
 it cannot come through `Plant.offer`).
 """
 
+import dataclasses
 import math
+import os
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -19,7 +22,16 @@ from trim_craft import TrimSetup, solve
 
 import hydrosandbox as hs
 from hydrosandbox.errors import InvalidDefinition
-from hydrosandbox.plant import TRUTH_NAMES, CommandMessage, Fade, Plant, Refusal, Run
+from hydrosandbox.plant import (
+    TRUTH_NAMES,
+    CommandMessage,
+    Fade,
+    Plant,
+    Refusal,
+    Run,
+    StepRecord,
+    load_run,
+)
 
 pytestmark = pytest.mark.gpu
 
@@ -308,3 +320,72 @@ def test_a_fault_of_the_step_stops_the_plant_until_reset(made, monkeypatch):
     plant.reset()
     assert plant.offer(_message(base, 0, epoch=1)) is None and plant.ready()
     assert plant.step().step == 1
+
+
+def _lockstep_flight(plant: Plant, base: hs.Command, steps: int) -> list[StepRecord]:
+    """`steps` steps of `plant` in lockstep: at each controller instant the command of the trim
+    that answers it (a new sequence, stamped with the time of the record)."""
+    records: list[StepRecord] = []
+    sequence = 0
+    while len(records) < steps:
+        if not plant.ready():
+            record = plant.record
+            assert plant.offer(_message(base, sequence, stamp_s=record.time_s,
+                                        answers_step=record.step)) is None
+            sequence += 1
+        records.append(plant.step())
+    return records
+
+
+def _bits(records: list[StepRecord]) -> list[tuple[Any, ...]]:
+    """The values of the records as `float.hex` (bit for bit), with the epoch and the step."""
+    out = []
+    for r in records:
+        t = r.truth
+        floats = (*t.position_ned_m, *t.quaternion_wxyz, *t.velocity_body_ms, *t.rate_body_rads,
+                  *r.actuators.values(), r.time_s)
+        out.append((r.epoch, r.step, tuple(float(v).hex() for v in floats)))
+    return out
+
+
+def _warm_and_compare(run: Run, monkeypatch: pytest.MonkeyPatch, steps: int) -> None:
+    """A lockstep flight of `steps` steps of a new plant of `run` with no warm step, then of a
+    new plant of `run` after `warm()`: the two flights and the seas of their steps are equal,
+    bit for bit; `warm` makes one call of `advance`, in the sea of the first step, and changes
+    no record."""
+    sim = run.simulator
+    base = sim.command(run.trim)
+    seas = _spy(monkeypatch, sim)
+    without = _lockstep_flight(Plant(run, lockstep=True), base, steps)
+    seas_without = list(seas)
+    warmed = Plant(run, lockstep=True)
+    start = warmed.record
+    seas.clear()
+    warmed.warm()
+    assert len(seas) == 1 and seas[0] == run.sea  # one throwaway step in the sea of step 1
+    assert warmed.record == start and not warmed.ready()
+    seas.clear()
+    with_warm = _lockstep_flight(warmed, base, steps)
+    assert seas == seas_without  # the kept sea
+    assert sum(len(r.samples) for r in without) > 0
+    assert _bits(with_warm) == _bits(without)
+    assert with_warm == without  # also the samples (the noise streams) and the health lines
+
+
+def test_the_warm_step_changes_no_value_of_a_run(made, monkeypatch):
+    # Ruling P19 (Denis, 2026-12-16): the plant node makes one throwaway step at its start, so
+    # the first real step of the process is in time. The step is on a copy of the state: the
+    # state, the epoch, the step count, the sensor state and its noise, and the sea of the run
+    # are as with no warm step.
+    sim, trim = made
+    _warm_and_compare(Run(sim, trim, sea=A, controller_period_s=0.025), monkeypatch, 40)
+
+
+@pytest.mark.plant_run
+@pytest.mark.skipif("HS_STORE" not in os.environ,
+                    reason="needs HS_STORE: the folder of a store with the kept drag tables")
+def test_the_warm_step_changes_no_value_of_the_minipoc_run_file(monkeypatch):
+    # The run of the plant node: the two A121 radars (their trackers leave ACQUIRING after about
+    # 0.1 s) and the VN-300, in the small sea A.
+    run = load_run(Path(__file__).parents[2] / "vessels" / "minipoc" / "plant.py")
+    _warm_and_compare(dataclasses.replace(run, sea=A), monkeypatch, 100)

@@ -336,6 +336,29 @@ def test_a_clipped_command_value_is_a_health_line_on_diagnostics(loop):
     assert first.level == DiagnosticStatus.WARN
 
 
+def test_the_node_makes_one_warm_step_at_its_start_and_publishes_no_value_of_it(loop,
+                                                                                 monkeypatch):
+    # Ruling P19 (Denis, 2026-12-16): `Plant.warm()` at the end of the start of the node, so the
+    # first real step of the process is in time. The warm step is on a copy of the state: the
+    # plant still waits at step 0, and no sample of the warm step goes out.
+    sim, _ = made()
+    real = sim.advance
+    calls: list[int] = []
+
+    def advance(state: Any, command: hs.Command, **kwargs: Any) -> Any:
+        calls.append(state.steps)
+        return real(state, command, **kwargs)
+
+    monkeypatch.setattr(sim, "advance", advance)
+    lp = loop(realtime_factor=2.0)
+    assert calls == [0]  # one call in the constructor, before the first command
+    lp.spin_until(lambda: len(lp.truths) >= 3)
+    assert {(t.epoch, t.step) for t in lp.truths} == {(0, 0)}
+    assert lp.plant.plant.record.step == 0 and not lp.plant.plant.ready()
+    assert lp.got["/fcs/sensors/imu"] == [] and lp.got["/fcs/sensors/radar_port"] == []
+    assert calls == [0]
+
+
 def test_a_fault_record_goes_out_one_time_and_the_steps_stop(loop, monkeypatch):
     sim, _ = made()
     real = sim.advance
@@ -344,7 +367,10 @@ def test_a_fault_record_goes_out_one_time_and_the_steps_stop(loop, monkeypatch):
 
     def advance(state: Any, command: hs.Command, **kwargs: Any) -> Any:
         calls.append(len(calls) + 1)
-        if len(calls) == 3:  # a value that is not finite: the gate cannot let it through
+        # Call 1 is the warm step of the start of the node (ruling P19); calls 2 and 3 are the
+        # real steps 1 and 2. A value that is not finite in call 4 (the gate cannot let it
+        # through): no step 3.
+        if len(calls) == 4:
             command = command.with_(rake, math.nan)
         return real(state, command, **kwargs)
 
@@ -355,7 +381,7 @@ def test_a_fault_record_goes_out_one_time_and_the_steps_stop(loop, monkeypatch):
     lp.spin_until(lambda: "faulted" in lp.notes())
     lp.spin_until(lambda: any(s.level == DiagnosticStatus.ERROR for s in lp.statuses()))
     lp.spin_for(0.2)
-    assert len(calls) == 3
+    assert len(calls) == 4
     # P6: the record of the fault keeps step 2 and goes out one time, with its health lines.
     assert [t.step for t in lp.truths if t.step > 0] == [1, 2, 2]
     assert not lp.truths[-1].command_active

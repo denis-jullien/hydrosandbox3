@@ -28,6 +28,11 @@ The rules:
 - `reset`: epoch + 1, a new state of the trim (`sim.state`, so the sensor noise starts again from
   the seed), step 0, the plant waits. The sea is kept: the new sea of the last `set_sea`, at once
   (the time starts again at 0, so a fade in progress does not go on).
+- `warm` (ruling P19): one throwaway step on a copy of the state (`State.copy`: its own flow
+  state and its own sensor state), so that the costly work of the first step of a process
+  (about 150 to 160 ms: compilation and first loads) is not in the first real step. It changes
+  no value of the run: the state, the epoch, the step count, the sensor state and its noise,
+  the command, the sea and the record are as before.
 """
 
 from __future__ import annotations
@@ -200,13 +205,21 @@ class Plant:
         if command is None or not self.ready():
             self._record = self._remade()
             return self._record
-        start_s = self._state.time_s
-        sea = self._fade.new if self._fade.done(start_s) else self._fade.at(start_s)
-        out = self._sim.advance(self._state, command, sea=sea)
+        out = self._sim.advance(self._state, command, sea=self._sea_now())
         self._faulted = not out.stepped
         self._record = self._made(out.samples, out.health_lines)
         self._events = ()
         return self._record
+
+    def warm(self) -> None:
+        """One throwaway step (ruling P19): `advance` of a copy of the state with the last
+        accepted command (the command of the trim when there is none) in the sea of the next
+        step. The result and the copy are not kept, so the run does not change (module
+        docstring). Call it before the first real step, for example at the end of the start of
+        a node: the first step of a process costs about 150 to 160 ms (the record of the gates,
+        `docs/validation/plant_node.md`), and the next steps about 3 to 4 ms."""
+        command = self._base if self._command is None else self._command
+        self._sim.advance(self._state.copy(), command, sea=self._sea_now())
 
     def reset(self) -> StepRecord:
         """Epoch + 1, step 0, the state of the trim, the sea kept, the plant waits."""
@@ -215,6 +228,12 @@ class Plant:
         self._fade = Fade(None, self._fade.new, -length_s, length_s)
         self._start()
         return self._record
+
+    def _sea_now(self) -> Sea | None:
+        """The sea of the next step: that of the fade at the time of the state (module
+        docstring)."""
+        start_s = self._state.time_s
+        return self._fade.new if self._fade.done(start_s) else self._fade.at(start_s)
 
     def _waits_for(self) -> int | None:
         """In lockstep, the step whose answer the plant waits for; else None."""
