@@ -497,4 +497,4 @@ in design section 10.
 
 ## Whole tier
 
-Whole tier: <to be filled by the controller>
+Whole tier on d4b52e2e (2026-12-16, one run): `lint` clean; `typecheck` and `typecheck-ros` 0 errors; `test-all` 4510 passed, 1 skipped, 24 xfailed, 0 failed (883 s); the `plant_run` tests with `HS_STORE` and `HS_STORE_SIFLY` 7 passed; `test-studio` 257 passed; `test-ros` 49 passed; `test-reference` 19 passed (1017 s; it holds the reference flight keys of the baseline and the two panel marches). The page tiers did not run (no page code changed).

@@ -1,6 +1,6 @@
 # SiFly craft file, all-moving elevator panels and plant run file: design (APPROVED 2026-12-16)
 
-Status: APPROVED by the owner 2026-12-16 ("yes"). Plan: `docs/superpowers/plans/2026-12-16-sifly-craft.md`. Not built yet.
+Status: APPROVED by the owner 2026-12-16 ("yes"). BUILT on the branch `sifly-craft` (2026-12-16; block "Built" at the end). Plan: `docs/superpowers/plans/2026-12-16-sifly-craft.md`.
 Base: hydrosandbox3 `main` fd782a02. Source of the geometry: fcs-sandbox2 `ros-sim` e19fdcbf
 (read with `git show`, never changed). In this text, `S2` is fcs-sandbox2 and
 `P` is `packages/fcs-vessels/src/fcs_vessels/sifly/` in S2. File:line references to hydrosandbox3
@@ -1028,7 +1028,7 @@ The plan `docs/superpowers/plans/2026-12-16-sifly-craft.md` is built on the bran
 (base `main` c96704ca). The measurements are in `docs/validation/sifly.md`, with the commit and
 the command of each table.
 
-Whole tier: <to be filled by the controller>
+Whole tier on d4b52e2e (2026-12-16, one run): `lint` clean; `typecheck` and `typecheck-ros` 0 errors; `test-all` 4510 passed, 1 skipped, 24 xfailed, 0 failed (883 s); the `plant_run` tests with `HS_STORE` and `HS_STORE_SIFLY` 7 passed; `test-studio` 257 passed; `test-ros` 49 passed; `test-reference` 19 passed (1017 s; it holds the reference flight keys of the baseline and the two panel marches). The page tiers did not run (no page code changed).
 
 ### Results
 
