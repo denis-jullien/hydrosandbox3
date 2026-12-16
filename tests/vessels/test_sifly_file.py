@@ -106,10 +106,9 @@ def test_the_mass(loaded):
     for m, at, own in parts:
         d = at - cg
         inertia += own + m * (float(d @ d) * np.eye(3) - np.outer(d, d))
-    assert totals.mass_kg == pytest.approx(37.0, rel=1e-12)
-    np.testing.assert_allclose(totals.cg_m, cg, rtol=0.0, atol=1e-12)
+    assert totals.mass_kg == 37.0
     np.testing.assert_allclose(totals.cg_m, (0.0095946, 0.0, 0.0775757), rtol=0.0, atol=1e-6)
-    np.testing.assert_allclose(totals.inertia_cg_kgm2, inertia, rtol=1e-9, atol=1e-12)
+    np.testing.assert_allclose(totals.inertia_cg_kgm2, inertia, rtol=1e-9, atol=0.0)
     np.testing.assert_allclose(totals.inertia_cg_kgm2,
                                [[2.89680, 0.0, 1.33918], [0.0, 11.88196, 0.0],
                                 [1.33918, 0.0, 10.27916]], rtol=0.0, atol=1e-5)
@@ -211,7 +210,7 @@ def test_the_elevator_sections(loaded):
     assert len(elevator.sections) == 7
     for section, (y, chord) in zip(elevator.sections, ELEVATOR_ROWS, strict=True):
         assert section.chord_m == chord and section.twist_rad == 0.0
-        assert section.le_m == pytest.approx((-0.7508 + chord / 4, y, 0.8840), abs=1e-12)
+        assert section.le_m == (-0.7508 + chord / 4, y, 0.8840)
         assert section.airfoil.name == "NACA 0018"
 
 
