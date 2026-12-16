@@ -8,9 +8,14 @@ and `ros2 launch hs_plant loop.launch.py` in a new process group: the plant node
 node and the trim controller, each in its own process. At the end: SIGINT to `ros2 launch`,
 SIGKILL to the group after 20 s, then the router stops. The result is JSON in `--folder`.
 
-The run files: the gate writes small run files in `--folder` that load the run file of the
-MiniPOC (`vessels/minipoc/plant.py`, it needs `HS_STORE`) and change only the controller period
-or the sea (`dataclasses.replace`). The seas are those of `scripts/plant_gate.py`.
+The run file: `--run FILE` (default: the run file of the MiniPOC, `vessels/minipoc/plant.py`; a
+run file of `vessels/` needs `HS_STORE`). The gates `realtime` and `first-step` write small run
+files in `--folder` that load it and change only the controller period or the sea
+(`dataclasses.replace`). The seas are those of `scripts/plant_gate.py`. The gates `realtime`,
+`lockstep` and `loop` first load the run one time in a new process of this environment
+(`_run_facts`): it gives the step, the trim height, the sensor names and the time constants of
+the actuators, and it compiles the Warp kernels and keeps the trim in the store before the three
+processes start (so they do not compile and write the trim at the same time).
 
 Gates:
 
@@ -35,6 +40,14 @@ Gates:
   step; with `--cache`, `WARP_CACHE_PATH=DIR` for the three processes (an empty folder: the
   start with no kernel in the Warp cache); with `--store`, `HS_STORE=DIR` (a store with the drag
   tables and no kept trim: each process solves the trim).
+- `loop --seconds S`: `mode:=lockstep`, one epoch of `S` of sim time (SiFly design R-5). For
+  each step: the true state (`/fcs/plant/truth`) and the actuator state (`/fcs/actuators/state`);
+  each command (`/fcs/actuators/command`) and the status "mode" of the stand-in. Result: the
+  largest panel (turned thing) rate and shaft acceleration, each by two rules from the published
+  angles and speeds of the steps (`_first_order_rates`), the largest shaft power `2 pi n Q` (Q
+  from the open-water record of the craft by `sim.propulsion.propeller_loads`, computed after the
+  run in a new process, `_powers`), the count of fallback commands (`answers_step` -1) and the
+  height and the pitch at the end.
 - `first-step [--period S]`: `mode:=realtime`, factor 1, no reset: the first real steps of the
   plant process (the warm step of ruling P19 is before them). From the status "timing" of the
   plant on `/diagnostics`: `worst_step_ms` of the first message after step 1 (the change of the
@@ -46,14 +59,17 @@ Gates:
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
 import os
+import re
 import signal
 import socket
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -61,11 +77,10 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN_FILE = ROOT / "vessels" / "minipoc" / "plant.py"
+"""The default of `--run`."""
 STOP_S = 20.0  # the longest wait for the processes after SIGINT (no source)
 START_LIMIT_S = 400.0  # the longest wait for the first step (no source; a cold start was 103 s)
 BAND_M = 0.05  # "in flight": the down position within 0.05 m of the trim (no source)
-TRIM_DOWN_M = -0.15  # the height of the trim of the run file, 0.15 m (vessels/minipoc/plant.py)
-DT_S = 0.005  # the step of the solve of the run file (vessels/minipoc/minipoc.py, `dt_s`)
 FADE_S = 5.0  # the default `sea_fade_s` of the plant node (hs_plant/plant_node.py)
 DEPTH = 10000  # the queue of a probe subscription in real time (no source: holds all messages)
 DEEP_DEPTH = 50000  # the queue of a probe subscription in lockstep (no source: as DEPTH)
@@ -73,6 +88,66 @@ START_DEPTH = 1000  # the queue of the probe of the start gate (no source: as DE
 ROUTER_WAIT_S = 10.0  # the longest wait for the zenoh router (no source)
 SERVICE_WAIT_S = 30.0  # the longest wait for a service, its answer, a message (no source)
 FIRST_STEPS = 200  # the steps of the gate `first-step`: 1 s of sim time at 5 ms (no source)
+
+
+_FACTS = """
+import json, sys
+import hydrosandbox as hs
+from hydrosandbox.plant import load_run
+run = load_run(sys.argv[1])
+sim = run.simulator
+craft = sim.craft
+taus = {thing.name: act.time_constant_s for act in craft.actuators for thing in act.drives}
+models = () if sim.sensors is None else sim.sensors.models
+print("FACTS " + json.dumps({
+    "dt_s": sim.solve.dt_s, "height_m": float(run.trim[hs.flight.height]),
+    "sensors": [m.name for m in models],
+    "vn300": [m.name for m in models if isinstance(m, hs.Vn300Model)],
+    "time_constants_s": taus}))
+"""
+"""The code of `_run_facts` (a new process of this environment)."""
+
+_POWERS = """
+import json, sys
+import numpy as np
+from hydrosandbox.definition.craft import frame_tree_of
+from hydrosandbox.plant import load_run
+from hydrosandbox.sim.propulsion import propeller_items, propeller_loads
+run = load_run(sys.argv[1])
+craft = run.simulator.craft
+items = propeller_items(craft)
+frames = frame_tree_of(craft)
+density = run.simulator.solve.density_kgm3
+rows = json.load(open(sys.argv[2]))
+out = []
+for row in rows:
+    speeds = {item.prop.speed: row["speeds"][item.prop.name] for item in items}
+    loads, _ = propeller_loads(items, frames, np.array(row["nu"]), {}, speeds, density)
+    out.append({load.propeller: [load.thrust_n, load.torque_nm, load.power_w,
+                                 load.advance_ratio] for load in loads})
+print("POWERS " + json.dumps(out))
+"""
+"""The code of `_powers` (a new process of this environment). The joint angles are empty: the
+loads of a propeller on a joint frame are not made here (the SiFly propeller is on the body)."""
+
+
+def _in_new_process(code: str, mark: str, *arguments: str) -> Any:
+    """Run `code` with `arguments` in a new Python process of this environment and give the JSON
+    of its output line that starts with `mark`. The process ends before the gate goes on, so it
+    holds no GPU memory after it."""
+    done = subprocess.run([sys.executable, "-c", code, *arguments], check=False,
+                          capture_output=True, text=True)
+    for line in done.stdout.splitlines():
+        if line.startswith(mark + " "):
+            return json.loads(line[len(mark) + 1:])
+    raise RuntimeError(f"no {mark} line (exit {done.returncode}):\n{done.stdout}\n{done.stderr}")
+
+
+def _run_facts(run: Path) -> dict[str, Any]:
+    """The step `dt_s`, the trim height `height_m` (m), the sensor names (`sensors`; the VN-300
+    models in `vn300`) and the time constant of the actuator of each moved thing
+    (`time_constants_s`) of the run file `run`."""
+    return _in_new_process(_FACTS, "FACTS", str(run))
 
 
 def _free_port() -> int:
@@ -136,9 +211,9 @@ def launched(log: Path, *arguments: str, env: dict[str, str] | None = None
         process.wait()
 
 
-def run_file(folder: Path, name: str, period_s: float | None = None, sea: str | None = None
-             ) -> Path:
-    """A run file in `folder` (module docstring)."""
+def run_file(folder: Path, name: str, run: Path, period_s: float | None = None,
+             sea: str | None = None) -> Path:
+    """A run file in `folder` that loads `run` (module docstring)."""
     changes = []
     if period_s is not None:
         changes.append(f"controller_period_s={period_s!r}")
@@ -146,13 +221,13 @@ def run_file(folder: Path, name: str, period_s: float | None = None, sea: str | 
         changes.append(f"sea=plant_gate.seas()[{sea!r}]")
     path = folder / f"{name}.py"
     path.write_text(
-        f'"""A run of the plant gates (ros/scripts/loop_gate.py): {RUN_FILE.name} with '
+        f'"""A run of the plant gates (ros/scripts/loop_gate.py): {run.name} with '
         f'{", ".join(changes) or "no change"}."""\n'
         "import dataclasses\nimport sys\n\n"
         f"sys.path.insert(0, {str(ROOT / 'scripts')!r})\n"
         "import plant_gate  # noqa: E402\n\n"
         "from hydrosandbox.plant import load_run  # noqa: E402\n\n"
-        f"run = dataclasses.replace(load_run({str(RUN_FILE)!r}), {', '.join(changes)})\n")
+        f"run = dataclasses.replace(load_run({str(run)!r}), {', '.join(changes)})\n")
     return path
 
 
@@ -233,7 +308,8 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
 
     deep = QoSProfile(depth=DEPTH, reliability=ReliabilityPolicy.RELIABLE)
     name = f"realtime_{a.label}"
-    path = run_file(a.folder, f"run_{a.label}", period_s=a.period, sea=a.sea)
+    facts = _run_facts(a.run)
+    path = run_file(a.folder, f"run_{a.label}", a.run, period_s=a.period, sea=a.sea)
     log = a.folder / f"{name}.launch.log"
     probe = Probe({"/diagnostics": (DiagnosticArray, deep), "/fcs/mpc/state": (MpcState, deep)})
     seas_pub = probe.node.create_publisher(
@@ -288,14 +364,17 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
                 check=False, capture_output=True, text=True).stdout
     finally:
         probe.close()
-    result = _realtime_result(a, probe, reset_index, reset_state_index, up_s, wall_s, gpu)
+    result = _realtime_result(a, probe, reset_index, reset_state_index, up_s, wall_s, gpu,
+                              -facts["height_m"])
     result["first_step_before_reset_after_s"] = first_step_s
     return result
 
 
 def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
-                     reset_state_index: int, up_s: float, wall_s: float, gpu: str
-                     ) -> dict[str, Any]:
+                     reset_state_index: int, up_s: float, wall_s: float, gpu: str,
+                     trim_down_m: float) -> dict[str, Any]:
+    """The result of the gate `realtime`; `trim_down_m` is the down position of the trim (minus
+    the trim height of the run)."""
     timing: list[tuple[float, dict[str, str]]] = []  # (sim time, values), epoch 1
     modes: list[tuple[int, str]] = []  # (step, message) of the stand-in, epoch 1
     notes: list[tuple[float, str]] = []
@@ -343,7 +422,7 @@ def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
     start = next((i for i, m in enumerate(states) if m.t_ns == 0), None)
     if start is None:
         raise RuntimeError("no MpcState of step 0 of the measured epoch arrived at the probe")
-    left_s = next((m.t_ns / 1e9 for m in states[start:] if abs(m.x[2] - TRIM_DOWN_M) > BAND_M),
+    left_s = next((m.t_ns / 1e9 for m in states[start:] if abs(m.x[2] - trim_down_m) > BAND_M),
                   None)
     end_s = timing[-1][0]
     result: dict[str, Any] = {
@@ -383,13 +462,15 @@ def gate_lockstep(a: argparse.Namespace) -> dict[str, Any]:
     from rclpy.qos import QoSProfile, ReliabilityPolicy
     from rclpy.serialization import serialize_message
 
-    steps = round(a.seconds / DT_S)
-    cut_s = a.seconds - DT_S
+    facts = _run_facts(a.run)
+    dt_s = facts["dt_s"]
+    steps = round(a.seconds / dt_s)
+    cut_s = a.seconds - dt_s
     deep = QoSProfile(depth=DEEP_DEPTH, reliability=ReliabilityPolicy.RELIABLE)
     fast = QoSProfile(depth=DEEP_DEPTH, reliability=ReliabilityPolicy.BEST_EFFORT)
-    sensors = {"/fcs/sensors/radar_port": (RadarSample, fast),
-               "/fcs/sensors/radar_stbd": (RadarSample, fast),
-               "/fcs/sensors/imu": (Vn300Sample, fast)}
+    # The message of a sensor by the kind of its model: the A121 radars and the VN-300.
+    sensors = {f"/fcs/sensors/{name}": (Vn300Sample if name in facts["vn300"] else RadarSample,
+                                        fast) for name in facts["sensors"]}
     probe = Probe({"/fcs/plant/truth": (PlantTruth, deep), **sensors})
     log = a.folder / f"lockstep_{a.label}.launch.log"
     truths = probe.got["/fcs/plant/truth"]
@@ -398,7 +479,7 @@ def gate_lockstep(a: argparse.Namespace) -> dict[str, Any]:
         return any(m.epoch == epoch and m.step >= step for _, m in truths)
 
     try:
-        with launched(log, f"run:={RUN_FILE}", "mode:=lockstep") as process:
+        with launched(log, f"run:={a.run}", "mode:=lockstep") as process:
             probe.spin_until(lambda: at(0, 1), START_LIMIT_S, "first step", process, log)
             # No source: ten times the sim time and one minute (lockstep is 1.3 sim s per wall s).
             walls = [probe.spin_until(lambda: at(0, steps), a.seconds * 10 + 60, "epoch 0",
@@ -437,7 +518,7 @@ def gate_lockstep(a: argparse.Namespace) -> dict[str, Any]:
         "seconds": a.seconds, "steps": steps, "truth_missing": missing,
         "truth_bit_equal": equal_truth,
         # From the arrival at the probe of step 1 to that of the last step of each epoch.
-        "sim_s_per_wall_s": [(steps - 1) * DT_S / wall for wall in walls],
+        "sim_s_per_wall_s": [(steps - 1) * dt_s / wall for wall in walls],
         "sensors": {},
     }
     for topic in sensors:
@@ -446,6 +527,137 @@ def gate_lockstep(a: argparse.Namespace) -> dict[str, Any]:
         a_, b_ = ([serialize_message(m) for m in g if _seconds(m.stamp) <= cut_s] for g in groups)
         result["sensors"][topic] = {"samples": [len(a_), len(b_)], "bit_equal": a_ == b_}
     return result
+
+
+def _first_order_rates(values: list[float], dt_s: float, tau_s: float
+                       ) -> tuple[list[float], list[float]]:
+    """Two rates of each step from the values at the steps (a published angle or speed, the
+    value at step 0 first): the mean over the step, `(v_k - v_(k-1)) / dt`, and the rate at
+    the start of the step, `(c - v_(k-1)) / tau`. The second holds for the law of
+    `hs.FirstOrder` with a command `c` that is constant over the step,
+    `v_k = c + (v_(k-1) - c) exp(-dt / tau)`, so `c - v_(k-1) = (v_k - v_(k-1)) / (1 - exp(-dt
+    / tau))`: the largest rate of the step. A command clipped to the limits is the `c` of the
+    law; the values hold it."""
+    mean, start = [], []
+    gain = 1.0 - math.exp(-dt_s / tau_s)
+    for before, after in itertools.pairwise(values):
+        mean.append((after - before) / dt_s)
+        start.append((after - before) / (gain * tau_s))
+    return mean, start
+
+
+def _powers(run: Path, folder: Path, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The loads `[thrust_n, torque_nm, power_w, advance_ratio]` of each propeller for each row
+    (`nu`, the body velocity (6,), and `speeds`, rev/s by propeller name), in a new process
+    (`_POWERS`)."""
+    path = folder / "powers_in.json"
+    path.write_text(json.dumps(rows))
+    return _in_new_process(_POWERS, "POWERS", str(run), str(path))
+
+
+def _pitch_rad(quaternion_wxyz: Any) -> float:
+    """The pitch of a body-to-NED quaternion (zyx Euler angles, `fossen2011` Eq. 2.40)."""
+    w, x, y, z = (float(v) for v in quaternion_wxyz)
+    return math.asin(max(-1.0, min(1.0, 2.0 * (w * y - x * z))))
+
+
+def gate_loop(a: argparse.Namespace) -> dict[str, Any]:
+    from diagnostic_msgs.msg import DiagnosticArray
+    from hs_interfaces.msg import ActuatorCommand, ActuatorState, PlantTruth
+    from rclpy.qos import QoSProfile, ReliabilityPolicy
+
+    facts = _run_facts(a.run)
+    dt_s = facts["dt_s"]
+    steps = round(a.seconds / dt_s)
+    deep = QoSProfile(depth=DEEP_DEPTH, reliability=ReliabilityPolicy.RELIABLE)
+    probe = Probe({"/fcs/plant/truth": (PlantTruth, deep),
+                   "/fcs/actuators/state": (ActuatorState, deep),
+                   "/fcs/actuators/command": (ActuatorCommand, deep),
+                   "/diagnostics": (DiagnosticArray, deep)})
+    log = a.folder / f"loop_{a.label}.launch.log"
+    truths = probe.got["/fcs/plant/truth"]
+
+    def at(step: int) -> bool:
+        return any(m.epoch == 0 and m.step >= step for _, m in truths)
+
+    try:
+        with launched(log, f"run:={a.run}", "mode:=lockstep") as process:
+            up_s = probe.spin_until(lambda: at(1), START_LIMIT_S, "first step", process, log)
+            # No source: ten times the sim time and one minute (as the gate `lockstep`).
+            wall_s = probe.spin_until(lambda: at(steps), a.seconds * 10 + 60, f"{steps} steps",
+                                      process, log)
+            end = time.monotonic() + 2.0  # the messages of the last steps (no source)
+            while time.monotonic() < end:
+                probe.executor.spin_once(timeout_sec=0.01)
+            gpu = subprocess.run(
+                ["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader"],
+                check=False, capture_output=True, text=True).stdout
+    finally:
+        probe.close()
+    by_step: dict[int, Any] = {}
+    for _, m in truths:
+        if m.epoch == 0 and m.step <= steps:
+            by_step.setdefault(m.step, m)
+    states: dict[int, dict[str, float]] = {}
+    for _, m in probe.got["/fcs/actuators/state"]:
+        step = round(_seconds(m.stamp) / dt_s)
+        if m.epoch == 0 and step <= steps:
+            states.setdefault(step, dict(zip(m.names, m.values, strict=True)))
+    missing = [s for s in range(steps + 1) if s not in by_step or s not in states]
+    if missing:
+        raise RuntimeError(f"no truth or actuator state for {len(missing)} steps: {missing[:10]}")
+    commands = [m for _, m in probe.got["/fcs/actuators/command"] if m.epoch == 0]
+    modes = [(int(_values(st)["step"]), st.message) for _, array in probe.got["/diagnostics"]
+             for st in array.status if st.name == "hs_m7_standin: mode"
+             and _values(st).get("epoch") == "0"]
+    things: dict[str, Any] = {}
+    for key in states[0]:
+        name, kind = key.rsplit(".", 1)
+        series = [states[s][key] for s in range(steps + 1)]
+        mean, start = _first_order_rates(series, dt_s, facts["time_constants_s"][name])
+        at_mean = max(range(steps), key=lambda k: abs(mean[k]))
+        at_start = max(range(steps), key=lambda k: abs(start[k]))
+        things[name] = {
+            "kind": kind, "first": series[0], "last": series[-1],
+            "largest_mean_rate": [abs(mean[at_mean]), at_mean + 1],
+            "largest_start_rate": [abs(start[at_start]), at_start + 1],
+        }
+    rows = [{"nu": [*by_step[s].velocity_body_ms, *by_step[s].rate_body_rads],
+             "speeds": {key.rsplit(".", 1)[0]: value for key, value in states[s].items()
+                        if key.endswith(".speed")}} for s in range(steps + 1)]
+    powers = _powers(a.run, a.folder, rows)
+    largest: dict[str, Any] = {}
+    for s, loads in enumerate(powers):
+        for name, (thrust, torque, power, ratio) in loads.items():
+            if name not in largest or power > largest[name]["power_w"]:
+                largest[name] = {"power_w": power, "step": s, "thrust_n": thrust,
+                                 "torque_nm": torque, "advance_ratio": ratio}
+    last = by_step[steps]
+    return {
+        "run": str(a.run), "seconds": a.seconds, "steps": steps, "dt_s": dt_s,
+        "first_step_after_s": up_s, "wall_s": wall_s,
+        "trim_height_m": facts["height_m"],
+        "height_end_m": -float(last.position_ned_m[2]),
+        "pitch_end_deg": math.degrees(_pitch_rad(last.quaternion_wxyz)),
+        "height_step0_m": -float(by_step[0].position_ned_m[2]),
+        "pitch_step0_deg": math.degrees(_pitch_rad(by_step[0].quaternion_wxyz)),
+        "things": things,
+        "power_at_step0": powers[0],
+        "largest_power": largest,
+        "commands": len(commands),
+        "fallback_commands": sum(m.answers_step == -1 for m in commands),
+        "answered_commands": sum(m.answers_step >= 0 for m in commands),
+        "stand_in_modes": _changes(modes),
+        # The notes of the plant on `/diagnostics` (at most 10 messages per second, ruling P20,
+        # so a short note can be missed), the step numbers written as N: the count of messages.
+        "plant_notes": dict(Counter(re.sub(r"\d+", "N", st.message)
+                                    for _, array in probe.got["/diagnostics"]
+                                    for st in array.status if st.name == "hs_plant: notes")),
+        "truth_series": [[s, -float(by_step[s].position_ned_m[2]),
+                          math.degrees(_pitch_rad(by_step[s].quaternion_wxyz))]
+                         for s in range(0, steps + 1, max(1, steps // 50))],
+        "gpu": gpu,
+    }
 
 
 def gate_start(a: argparse.Namespace) -> dict[str, Any]:
@@ -464,7 +676,7 @@ def gate_start(a: argparse.Namespace) -> dict[str, Any]:
     entries_before = len(list(a.cache.iterdir())) if a.cache is not None else None
     try:
         started = time.monotonic()
-        with launched(log, f"run:={RUN_FILE}", "mode:=lockstep", env=env) as process:
+        with launched(log, f"run:={a.run}", "mode:=lockstep", env=env) as process:
             probe.spin_until(lambda: any(m.step > 0 for _, m in probe.got["/fcs/plant/truth"]),
                              START_LIMIT_S, "first step", process, log)
             first_step_s = time.monotonic() - started
@@ -482,7 +694,7 @@ def gate_first_step(a: argparse.Namespace) -> dict[str, Any]:
     from rclpy.qos import QoSProfile, ReliabilityPolicy
 
     deep = QoSProfile(depth=DEPTH, reliability=ReliabilityPolicy.RELIABLE)
-    path = run_file(a.folder, f"run_{a.label}", period_s=a.period)
+    path = run_file(a.folder, f"run_{a.label}", a.run, period_s=a.period)
     log = a.folder / f"first_step_{a.label}.launch.log"
     probe = Probe({"/diagnostics": (DiagnosticArray, deep)})
 
@@ -510,8 +722,10 @@ def gate_first_step(a: argparse.Namespace) -> dict[str, Any]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
-    ap.add_argument("gate", choices=("realtime", "lockstep", "start", "first-step"))
+    ap.add_argument("gate", choices=("realtime", "lockstep", "loop", "start", "first-step"))
     ap.add_argument("--folder", type=Path, required=True)
+    ap.add_argument("--run", type=Path, default=RUN_FILE,
+                    help="the run file (default: the run file of the MiniPOC)")
     ap.add_argument("--label", default="run")
     ap.add_argument("--seconds", type=float, default=60.0)
     ap.add_argument("--period", type=float, default=None)
@@ -520,11 +734,12 @@ def main() -> int:
     ap.add_argument("--cache", type=Path, default=None)
     ap.add_argument("--store", type=Path, default=None)
     a = ap.parse_args()
+    a.run = a.run.resolve()
     a.folder.mkdir(parents=True, exist_ok=True)
     import rclpy
 
-    gates = {"realtime": gate_realtime, "lockstep": gate_lockstep, "start": gate_start,
-             "first-step": gate_first_step}
+    gates = {"realtime": gate_realtime, "lockstep": gate_lockstep, "loop": gate_loop,
+             "start": gate_start, "first-step": gate_first_step}
     with router():
         rclpy.init()
         try:
@@ -533,7 +748,8 @@ def main() -> int:
             rclpy.try_shutdown()
     out = a.folder / f"{a.gate}_{a.label}.json"
     out.write_text(json.dumps(result, indent=1))
-    print(json.dumps({k: v for k, v in result.items() if k != "gpu"}, indent=1))
+    print(json.dumps({k: v for k, v in result.items() if k not in ("gpu", "truth_series")},
+                     indent=1))
     return 0
 
 
