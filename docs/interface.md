@@ -137,7 +137,7 @@ and `hs.write_params`).
 - `class JointLoad(flow_nm: float, buoyancy_nm: float, weight_nm: float, inertia_nm: float, total_nm: float)`
 - `class Junction(part: str, end: int, other: str, line: int, moved_m: float, lean_rad: float)`
 - `class JunctionWarning(message: str)`
-- `class LatticeMesh(part: str, nodes: NDArray[np.float64], ring_nodes: NDArray[np.float64], collocation: NDArray[np.float64], normals: NDArray[np.float64], flap: NDArray[np.int64], eta: NDArray[np.float64], x_over_c: NDArray[np.float64], hinge_index: int)`
+- `class LatticeMesh(part: str, nodes: NDArray[np.float64], ring_nodes: NDArray[np.float64], collocation: NDArray[np.float64], normals: NDArray[np.float64], flap: NDArray[np.int64], eta: NDArray[np.float64], x_over_c: NDArray[np.float64], hinge_index: int, pivot: NDArray[np.float64])`
 - `LiftingPart`: Union, `Foil | Strut`
 - `class LinearModel(states: tuple[Handle, ...], inputs: tuple[Signal | tuple[Signal, ...], ...], a: NDArray[np.float64], b: NDArray[np.float64], eigenvalues: NDArray[np.complex128], made_by: Mapping[str, str], health_lines: tuple[HealthLine, ...])`
   - `property health: tuple[str, ...]`
@@ -182,7 +182,7 @@ and `hs.write_params`).
   - `def acceleration_of(self, quantity: Quantity) -> float`
   - `property loads: LoadsView`
   - `def joint_load_of(self, joint: Joint) -> JointLoad`
-  - `def flap_load_of(self, flap: Flap) -> FlapLoad`
+  - `def flap_load_of(self, flap: Flap | MovingPanel) -> FlapLoad`
 - `class OutsideFile(path: Path, sha256: str, kind: Literal['foil_file', 'solid_file', 'reference'], parts: tuple[str, ...], references: tuple[str, ...])`
 - `class OverBudget(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`

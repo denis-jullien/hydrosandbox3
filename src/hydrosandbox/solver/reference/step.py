@@ -688,7 +688,9 @@ def collocation_onset(
     Flap rule: a growing positive flap angle moves the surface behind the hinge toward the lower
     side (`-normals`) at `flap_rate * flap_arm_m`. The water then meets the surface as if it
     came from the lower side: the onset gets `+flap_rate * flap_arm_m` along
-    `normals_kinematic`, and the lift grows while the flap moves.
+    `normals_kinematic`, and the lift grows while the flap moves. The same rule holds for all
+    rings of a moving panel, about its pivot: `flap_arm_m` is negative ahead of the pivot
+    (`Layout.ring_arm_sign`), where the surface moves toward the upper side.
 
     With a `RingLift` (part A, lift-corrections design 6.2) the flap turns by `f_d` times its
     angle, so the rate is `lift.flap_factor * flap_rate` along `lift.normals_kinematic`: the flap

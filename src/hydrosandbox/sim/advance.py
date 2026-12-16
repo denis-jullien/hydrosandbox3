@@ -246,17 +246,20 @@ class JointLoad:
 
 @dataclass(frozen=True)
 class FlapLoad:
-    """The load of a flap over one step (design "The output"), in N m.
+    """The load of a flap or of a moving panel over one step (design "The output"), in N m.
 
     - `section_nm`: the moment of the water on the flap about its hinge axis, positive in the
       direction of a positive flap angle (the trailing edge toward the lower side). It comes from
       the hinge value of the section tables (`solver.hinge`) at the flap angle of the step. It is
       None when the solve has no section tables. It is quasi-steady: the value of the tables
       for the lift coefficient and the speed of each strip at this step, with no part from the
-      rate of the flap or from the added mass.
+      rate of the flap or from the added mass. It is always None for a moving panel: a panel has
+      no hinge table and no section value (SiFly design F10, stated limit L14: the potential
+      value only).
     - `lattice_nm`: the check value of the lattice, with the same sign: the moment about the
       hinge axis of the lattice forces of the rings behind the hinge, at the points where the
-      engine applies them (`solver.reference.loads.flap_moments`). The engine of the solve gives
+      engine applies them (`solver.reference.loads.flap_moments`); for a moving panel, of all
+      the rings of the panel about its pivot line. The engine of the solve gives
       it at each step, also with no section tables. It has no viscous part, and at the ring
       counts of a flight a flap is one or two rows of rings, so the arm of the load comes from
       the mesh. Nothing but this output reads it.
@@ -360,10 +363,7 @@ class StepTable:
         self.speed_range_ms = (float(low), float(high))
         self.surface = context.free_surface != "none"
         self.wired = frozenset((*lay.joint_signals, *lay.flap_signals))
-        # The flap signals with no moving panel: the text of `joint_load_of` sends a flap to
-        # `flap_load_of`, which takes a flap only.
-        self.flaps = frozenset(
-            s for s, whole in zip(lay.flap_signals, lay.flap_whole, strict=True) if not whole)
+        self.flaps = frozenset(lay.flap_signals)
         # The thing of each row of `Layout.flap_signals`: a flap or a moving panel (SiFly design
         # 8.3), so that the index of a flap is its row of the flap values of a step.
         by_signal = {t.angle: t for t in craft.things() if isinstance(t, Flap | MovingPanel)}
@@ -1005,28 +1005,35 @@ class Outputs:
             flow_nm + buoyancy_nm + weight_nm + inertia_nm,
         )
 
-    def flap_load_of(self, flap: Flap) -> FlapLoad:
-        """The `FlapLoad` of the flap `flap` over the step: the moment of the water about its
-        hinge axis, from the section tables, and the check value of the lattice (`FlapLoad`).
+    def flap_load_of(self, flap: Flap | MovingPanel) -> FlapLoad:
+        """The `FlapLoad` of the flap or the moving panel `flap` over the step: the moment of
+        the water about its hinge axis (the pivot line of a panel), from the section tables, and
+        the check value of the lattice (`FlapLoad`). For a panel `section_nm` is None (it has no
+        hinge table; SiFly design F10, stated limit L14) and `lattice_nm` is the moment of all
+        its rings about its pivot line.
 
-        `flap` is a flap of the craft (`craft.thing(name)`), an equal flap, or the flap as the
-        craft file writes it (`Craft.own`: a craft in other axes). A joint, a propeller, a moving
-        panel (it has no hinge table; SiFly design F10), a flap of another craft and a craft with
-        no flap: `UnknownKeys`, with the flaps of the craft in the text."""
+        `flap` is a flap or a panel of the craft (`craft.thing(name)`), an equal one, or the one
+        that the craft file writes (`Craft.own`: a craft in other axes). A joint, a propeller, a
+        flap or a panel of another craft and a craft with no flap and no panel: `UnknownKeys`,
+        with the flaps and the panels of the craft in the text."""
         step = self._made("flap loads")
         table = step.table
-        own: Flap | None = None
-        if isinstance(flap, Flap):
+        own: Flap | MovingPanel | None = None
+        if isinstance(flap, Flap | MovingPanel):
             try:
                 found = table.craft.own(flap)
             except UnknownKeys:
                 found = None
-            own = found if isinstance(found, Flap) and found in table.flap_things else None
+            own = (found if isinstance(found, Flap | MovingPanel) and found in table.flap_things
+                   else None)
         if own is None:
             names = [f.name for f in table.flap_things if isinstance(f, Flap)]
+            panels = [f.name for f in table.flap_things if isinstance(f, MovingPanel)]
             flaps = f"the flaps are {', '.join(names)}" if names else "the craft has no flap"
+            if panels:
+                flaps += f"; the panels are {', '.join(panels)}"
             raise UnknownKeys(
-                f"outputs: flap_load_of takes a flap of the craft; not "
+                f"outputs: flap_load_of takes a flap of the craft or a moving panel; not "
                 f"{getattr(flap, 'name', flap)!r}; {flaps}",
                 data={"keys": [str(getattr(flap, "name", flap))]},
             )
@@ -1039,8 +1046,11 @@ class Outputs:
                 data={"keys": [own.name]},
             )
         section = step.flap_section_nm
+        # A panel row of `flap_section_nm` holds 0.0 (`solver.hinge.flap_section_moments`): a
+        # panel has no section value, so it gives None, never that 0.0.
         return FlapLoad(
-            section_nm=None if section is None else float(section[index]),
+            section_nm=(None if section is None or isinstance(own, MovingPanel)
+                        else float(section[index])),
             lattice_nm=float(lattice[index]),
         )
 

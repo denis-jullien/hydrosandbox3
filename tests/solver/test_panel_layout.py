@@ -190,6 +190,33 @@ def test_flaps_then_panels_in_part_order():
     assert np.all(geo.flap_arm_m[tail_rings & (lay.ring_flap == 2)] > 0.0)
 
 
+def test_a_flapped_part_before_a_panel_part():
+    # The flapped tail first, then the panel wing: the row of the flap first, then the panels.
+    given = panel_craft(flapped_tail=True)
+    wing, tail = given.part("wing", hs.Foil), given.part("tail", hs.Foil)
+    craft = hs.Craft("tail_first", [tail, wing], body=given.body, axes=hs.Axes.BODY,
+                     actuators=list(given.actuators))
+    mesh = hs.mesh_unchecked(craft, panel_solve())
+    lay = layout(craft, mesh)
+    assert lay.part_names == ("tail", "wing")
+    assert lay.flap_signals == (craft.thing("tail_flap", hs.Flap).angle,
+                                craft.thing("panel_p", hs.MovingPanel).angle,
+                                craft.thing("panel_s", hs.MovingPanel).angle)
+    assert lay.flap_whole.tolist() == [False, True, True]
+    on_tail = lay.ring_part == 0
+    assert set(lay.ring_flap[on_tail].tolist()) == {-1, 0}
+    assert set(lay.ring_flap[~on_tail].tolist()) == {-1, 1, 2}
+    assert np.all(lay.strip_flap[lay.strip_part == 0] == 0)
+    assert np.all(lay.strip_flap[lay.strip_part == 1] == -1)
+    np.testing.assert_allclose(lay.hinge_point[1:], mesh.of(wing).pivot[:, 0], rtol=0.0,
+                               atol=1e-15)
+    tables, _ = strip_tables(craft, lay, panel_solve().with_(
+        tables=(dataclasses.replace(make_table(hinge=None), section=hs.section_id(AF),
+                                    name=AF.name), make_table())))
+    assert np.all(tables.strip_table[lay.strip_part == 0] == 1)
+    assert np.all(tables.strip_table[lay.strip_part == 1] == 0)
+
+
 def test_a_panel_on_a_joint():
     # The wing on the joint "tilt" (+y, at the origin) at 0.2 rad: the pivot moves with the
     # wing; the sign of each arm is that of the 0-angle case.

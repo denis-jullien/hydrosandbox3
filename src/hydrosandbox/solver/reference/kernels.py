@@ -791,8 +791,9 @@ def ring_lift(
     rad, in the order of `Layout.flap_signals`.
 
     The flap (`walree1999` eq. 2.83, `f_d` is `f_delta`; with `f_s` from the scale this gives
-    eq. 2.88, `delta_e = f_a f_t f_delta delta`): the normal of a ring behind a hinge
-    turns by `f_d * delta` about `geometry.hinge_axis` of its flap, by the Rodrigues rule of
+    eq. 2.88, `delta_e = f_a f_t f_delta delta`): the normal of a ring behind a hinge, or of
+    any ring of a moving panel (about its pivot; its `f_d` is 1, SiFly design 8.4), turns by
+    `f_d * delta` about `geometry.hinge_axis` of its flap, by the Rodrigues rule of
     `Layout.geometry`. A ring with no flap keeps `geometry.normals_kinematic`."""
     strip = layout.ring_strip
     flap_factor = np.asarray(factors.f_d, dtype=np.float64)[strip]

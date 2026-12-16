@@ -191,7 +191,8 @@ class EngineStep(NamedTuple):
       the section drag of each strip, with `drag` only. None when the step has a fault. The loads
       of an element read them (design 6.4).
     - `flap_moment_nm`: (F,), N m, the moment of the lattice loads behind the hinge of each flap
-      about its hinge axis, positive toward a positive flap angle, in the order of
+      about its hinge axis, or of all rings of a moving panel about its pivot, positive toward
+      a positive flap angle, in the order of
       `Layout.flap_signals` (`reference.loads.flap_moments`; the check value of the lattice).
       None when the step has a fault.
     - `lift_incidence`: (S,), rad, the summed corrections of part B of the lift corrections that

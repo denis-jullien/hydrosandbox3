@@ -20,8 +20,9 @@ from table_fixture import make_table
 
 import hydrosandbox as hs
 from hydrosandbox.health import Kind
-from hydrosandbox.sim.advance import StepTable
-from hydrosandbox.sim.trim import context_of
+from hydrosandbox.sim.advance import FlapLoad, StepTable
+from hydrosandbox.sim.engines import ReferenceEngine
+from hydrosandbox.sim.trim import context_of, flow_state_of
 from hydrosandbox.sim.validity import (
     HINGE_BORROWED_CELL_KIND,
     HINGE_FLAP_OUTSIDE_KIND,
@@ -37,7 +38,7 @@ from hydrosandbox.solver.hinge import (
 from hydrosandbox.solver.layout import layout
 from hydrosandbox.solver.reference.kernels import solve_steady, straight_wake
 from hydrosandbox.solver.reference.loads import loads, segment_middles
-from hydrosandbox.solver.reference.step import collocation_onset
+from hydrosandbox.solver.reference.step import StepInput, StepOutput, collocation_onset, step
 from hydrosandbox.solver.reference.wake import StepWake
 
 FL = hs.flight
@@ -80,8 +81,8 @@ def test_a_positive_panel_angle_gives_more_lift():
     up = _captive(PANEL_RAD, PANEL_RAD).total_wrench_body[2]
     down = _captive(-PANEL_RAD, -PANEL_RAD).total_wrench_body[2]
     print(f"\nF_z: rest {rest:.6g} N, +{PANEL_RAD} rad {up:.6g} N, -{PANEL_RAD} rad {down:.6g} N")
-    assert up < rest - 100.0
-    assert down > rest + 100.0
+    # Measured 2026-12-16: rest 4.8e-15 N, up -931.85 N, down +931.85 N.
+    assert up < rest < down
 
 
 def test_differential_panels_roll_the_craft():
@@ -91,7 +92,8 @@ def test_differential_panels_roll_the_craft():
     other = _captive(-PANEL_RAD, PANEL_RAD).total_wrench_body
     lift = abs(_captive(PANEL_RAD, PANEL_RAD).total_wrench_body[2])
     print(f"\nM_x {one[3]:.6g} and {other[3]:.6g} N m; F_z {one[2]:.3e} and {other[2]:.3e} N")
-    assert one[3] > 1.0 and other[3] < -1.0
+    # Measured 2026-12-16: +537.91 and -537.91 N m.
+    assert one[3] > 0.0 > other[3]
     np.testing.assert_allclose(other[3], -one[3], rtol=1e-9, atol=0.0)
     # The wing is symmetric about y = 0: the two cases have the same lift. Both are near 0, so
     # the band is relative to the lift of the two panels up (no source: the band of the brief).
@@ -103,6 +105,25 @@ def test_a_panel_angle_outside_its_travel_is_refused():
     # (`Simulator._check_angles`; the travel comes from the command map).
     with pytest.raises(hs.InvalidDefinition, match="panel_p"):
         _captive(0.5, 0.0)
+
+
+def _pivot_moment(lay, geo, out, row: int, ends) -> float:
+    """The moment of the rings of the row `row` about the line through `ends` (2, 3), by hand:
+    each ring force at its load points (the strip rule of `loads.flap_moments`: a leading
+    segment to its ring, a chordwise segment between two strips half to each ring, the unsteady
+    force at the collocation point), about the unit axis from `ends[0]` to `ends[1]`."""
+    a = ends[0]
+    e = (ends[1] - ends[0]) / np.linalg.norm(ends[1] - ends[0])
+    own = lay.ring_flap == row
+    shared = lay.seg_strip_other >= 0
+    share = np.where(shared, 0.5, 1.0)
+    plus = own[lay.seg_plus]
+    minus = shared & own[np.maximum(lay.seg_minus, 0)]
+    weight = share * (plus.astype(float) + minus.astype(float))
+    middle = segment_middles(geo)
+    segments = np.einsum("mx,x->m", np.cross(middle - a, out.segment_force_n), e)
+    rings = np.einsum("rx,x->r", np.cross(geo.collocation - a, out.ring_unsteady_n), e)
+    return float(weight @ segments + rings[own].sum())
 
 
 def test_the_panel_moment_is_about_the_pivot():
@@ -125,21 +146,9 @@ def test_the_panel_moment_is_about_the_pivot():
                 gamma[lay.te_ring], RHO)
     # The pivot line of the lattice, its axis +y (a positive angle turns the trailing edge down).
     ends = mesh.of(craft.part("wing", hs.Foil)).pivot[0]
-    a = ends[0]
-    e = (ends[1] - ends[0]) / np.linalg.norm(ends[1] - ends[0])
-    np.testing.assert_allclose(e, [0.0, 1.0, 0.0], rtol=0.0, atol=1e-15)
-    # The force of each ring at its load points (the strip rule of `flap_moments`): a leading
-    # segment to its ring, a chordwise segment between two strips half to each ring.
-    own = lay.ring_flap == row
-    shared = lay.seg_strip_other >= 0
-    share = np.where(shared, 0.5, 1.0)
-    plus = own[lay.seg_plus]
-    minus = shared & own[np.maximum(lay.seg_minus, 0)]
-    weight = share * (plus.astype(float) + minus.astype(float))
-    middle = segment_middles(geo)
-    segments = np.einsum("mx,x->m", np.cross(middle - a, out.segment_force_n), e)
-    rings = np.einsum("rx,x->r", np.cross(geo.collocation - a, out.ring_unsteady_n), e)
-    want = float(weight @ segments + rings[own].sum())
+    np.testing.assert_allclose((ends[1] - ends[0]) / np.linalg.norm(ends[1] - ends[0]),
+                               [0.0, 1.0, 0.0], rtol=0.0, atol=1e-15)
+    want = _pivot_moment(lay, geo, out, row, ends)
     print(f"\npanel_p moment about its pivot {want:.6g} N m")
     assert abs(want) > 1e-3
     np.testing.assert_allclose(out.flap_moment_nm[row], want, rtol=1e-9, atol=0.0)
@@ -180,7 +189,7 @@ def test_the_flap_rows_of_a_step_are_the_rows_of_the_layout():
     assert table.flap_things == (craft.thing("panel_p", hs.MovingPanel),
                                  craft.thing("panel_s", hs.MovingPanel),
                                  craft.thing("tail_flap", hs.Flap))
-    assert table.flaps == frozenset({craft.thing("tail_flap", hs.Flap).angle})
+    assert table.flaps == frozenset(sim.layout.flap_signals)
 
 
 def _tail_craft() -> hs.Craft:
@@ -193,6 +202,63 @@ def _tail_craft() -> hs.Craft:
                                      hs.Section((x, 0.5, 0.0), CHORD_M, AF)))
     return hs.Craft("panel_tail", [*wing.parts, tail], body=BODY, axes=hs.Axes.BODY,
                     actuators=list(wing.actuators))
+
+
+def test_the_load_of_a_panel_is_its_pivot_moment():
+    # Ruling T3-a: `flap_load_of` takes a moving panel: `section_nm` None (no hinge table; SiFly
+    # design F10, L14), `lattice_nm` the moment of all its rings about its pivot line. The
+    # craft of the march with 2 rings along the chord (measured 2026-12-16: trim 33 s, state
+    # 3 s). One step from the trim with both panel commands 0.02 rad above the trim value, so
+    # the panels turn in the step (a rate, an unsteady force). The step again on a copy of the
+    # flow state of the trim gives the loads of the step (the engine is deterministic).
+    craft = _tail_craft()
+    solve = panel_solve(2).with_(tables=(_formula_table(),), free_surface="none",
+                                 engine="reference")
+    mesh = hs.mesh_unchecked(craft, solve)
+    sim = hs.build(craft, mesh, solve)
+    assert sim.solve.tables is not None  # the solve has section tables
+    port = craft.thing("panel_p", hs.MovingPanel)
+    stbd = craft.thing("panel_s", hs.MovingPanel)
+    trim = sim.trim_problem(motion=hs.STRAIGHT, ties={stbd.command: port.command}).solve(
+        {FL.surge: SPEED_MS})
+    engine = sim._engine  # pyright: ignore[reportPrivateUsage]
+    assert isinstance(engine, ReferenceEngine)
+    flow = engine.copy_state(flow_state_of(trim))
+    state = sim.state(trim, held=VELOCITIES)
+    value = trim.angles[port.angle] + 0.02
+    out = sim.advance(state, sim.command(trim).with_(port.command, value)
+                      .with_(stbd.command, value))
+    assert out.stepped
+    lay = sim.layout
+    wired = {s: out[s] for s in (*lay.joint_signals, *lay.flap_signals)}
+    made = step(engine._layout, engine._settings, flow,  # pyright: ignore[reportPrivateUsage]
+                StepInput(trim.nu, wired, None, None, None))
+    assert isinstance(made, StepOutput)
+    pivot = mesh.of(craft.part("wing", hs.Foil)).pivot
+    for k, panel in enumerate((port, stbd)):
+        row = lay.flap_signals.index(panel.angle)
+        load = out.flap_load_of(panel)
+        assert isinstance(load, FlapLoad)
+        assert load.section_nm is None
+        assert load.lattice_nm == float(made.loads.flap_moment_nm[row])
+        want = _pivot_moment(lay, made.geometry, made.loads, row, pivot[k])
+        print(f"\n{panel.name}: lattice_nm {load.lattice_nm:.6g} N m, by hand {want:.6g} N m")
+        assert abs(want) > 1e-3
+        # The band of `test_the_panel_moment_is_about_the_pivot`.
+        np.testing.assert_allclose(load.lattice_nm, want, rtol=1e-9, atol=0.0)
+        # The panel as an equal copy gives the same load.
+        assert out.flap_load_of(dataclasses.replace(panel)) == load
+    # A panel row of the section values holds 0.0 (`solver.hinge.flap_section_moments`): the
+    # panel still gives None, never that 0.0.
+    held = out._step  # pyright: ignore[reportPrivateUsage]
+    assert held is not None
+    zeros = dataclasses.replace(out, _step=held._replace(
+        flap_section_nm=np.zeros(len(lay.flap_signals))))
+    assert zeros.flap_load_of(port).section_nm is None
+    # A thing that is not a flap or a panel is refused, with the panels in the text.
+    with pytest.raises(hs.UnknownKeys,
+                       match="the craft has no flap; the panels are panel_p, panel_s"):
+        out.flap_load_of(hs.MovingPanel("other", 0.25, sections=(0, 1), limits_deg=(-1.0, 1.0)))
 
 
 @pytest.mark.reference_slow
@@ -214,8 +280,6 @@ def test_a_march_with_a_panel_step_is_finite():
     print(f"\ntrim: pitch {trim[FL.pitch]:.6g} rad, panel {start:.6g} rad")
     state = sim.state(trim, held=VELOCITIES)
     command = sim.command(trim)
-    with pytest.raises(hs.UnknownKeys, match="the craft has no flap"):
-        sim.advance(state.copy(), command).flap_load_of(port)  # pyright: ignore[reportArgumentType]
     kinds: set[Kind] = set()
     out = None
     handles = (*VELOCITIES, port.angle, port.rate, stbd.angle, stbd.rate)

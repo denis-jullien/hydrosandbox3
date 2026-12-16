@@ -78,8 +78,8 @@ class Loads:
     - `part_wrench` (parts, 6): force and moment about the body origin of each part, in the
       order of `Layout.part_names`. `total_wrench` (6,): their sum.
     - `flap_moment_nm` (F,): the moment of the rings behind the hinge of each flap about its
-      hinge axis, positive toward a positive flap angle, in the order of
-      `Layout.flap_signals` (`flap_moments`).
+      hinge axis, or of all rings of a moving panel about its pivot, positive toward a positive
+      flap angle, in the order of `Layout.flap_signals` (`flap_moments`).
 
     The arrays are read-only. A loads record is a computed value: it compares and hashes by
     identity.
@@ -378,7 +378,8 @@ def flap_moments(
     3. The moment of flap f is the sum, over the rings with `Layout.ring_flap` f, of
        `((r - a) x F) . e`, with `a` and `e` the hinge point and the hinge axis of the flap at
        the pose (`Geometry.hinge_point`, `Geometry.hinge_axis`). The axis has the sign of a
-       positive flap angle (`Layout.hinge_axis`). A chordwise segment on a spanwise edge of a
+       positive flap angle (`Layout.hinge_axis`). For a moving panel the rings are all rings of
+       the panel and the line is its pivot line. A chordwise segment on a spanwise edge of a
        flap counts half, on each edge.
     4. The sums: the segments by `seg_plus`, then the segments by `seg_minus`, then the rings,
        each in index order.
