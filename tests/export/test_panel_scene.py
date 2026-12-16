@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from panel_wing import panel_craft, panel_solve
+from panel_wing import AF, BODY, CHORD_M, LIMITS_DEG, PIVOT, WING_Y_M, panel_craft, panel_solve
 
 import hydrosandbox as hs
 from hydrosandbox import rhino
@@ -198,3 +198,26 @@ def test_the_rhino_file_has_the_pivot_line_of_each_panel(wing, tmp_path):
         assert line is not None
         np.testing.assert_allclose(line,
                                    np.stack((piece.hinge_a, piece.hinge_b)), rtol=0.0, atol=1e-12)
+
+
+def _named_wing(first: str, second: str) -> hs.Craft:
+    """The wing of `panel_craft()` with the panels `first` and `second`, made from its sections
+    (`tests/panel_wing.py`), with no actuator."""
+    panels = (hs.MovingPanel(first, PIVOT, sections=(0, 1), limits_deg=LIMITS_DEG),
+              hs.MovingPanel(second, PIVOT, sections=(2, 3), limits_deg=LIMITS_DEG))
+    wing = hs.Foil("wing", sections=tuple(hs.Section((PIVOT * CHORD_M, y, 0.0), CHORD_M, AF)
+                                          for y in WING_Y_M), panels=panels)
+    return hs.Craft("panel_wing", [wing], body=BODY, axes=hs.Axes.BODY)
+
+
+def test_the_id_of_a_drawn_part_holds_the_panel_names():
+    # The id of a drawn part holds the signal of each piece (`FlapScene.signal`): a new panel
+    # name gives a new id and a new picture; the same names keep the picture.
+    first = shape_scene(_named_wing("panel_p", "panel_s"), panel_solve())
+    kept = {first.part_ids[p.name]: p for p in first.parts}
+    again = shape_scene(_named_wing("panel_p", "panel_s"), panel_solve(), kept=kept)
+    assert again.parts[0] is first.parts[0]
+    renamed = shape_scene(_named_wing("left", "right"), panel_solve(), kept=kept)
+    assert renamed.part_ids["wing"] != first.part_ids["wing"]
+    assert renamed.parts[0] is not first.parts[0]
+    assert [piece.signal for piece in renamed.parts[0].flaps] == ["left.angle", "right.angle"]
