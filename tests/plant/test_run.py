@@ -1,10 +1,14 @@
 """The run record of the plant (`hydrosandbox.plant.run`): the refusals of `Run`, `load_run`
-and the run file of the MiniPOC (`vessels/minipoc/plant.py`; ROS node design 5.1 and 9).
+and the run files of the MiniPOC (`vessels/minipoc/plant.py`; ROS node design 5.1 and 9) and of
+the SiFly (`vessels/sifly/plant.py`; SiFly design 5.11 and 5.12).
 
 The tests of `Run` use the frozen typed MiniPOC of `tests/trim_craft.py` (no store) and one trim
-of it for the whole module. The files of `load_run` build the coarse reference boat. The test
-of the run file of the MiniPOC needs the kept drag tables: it runs only when `HS_STORE` names the
-folder of a store that has them (mark `plant_run`).
+of it for the whole module. The files of `load_run` build the coarse reference boat. The tests
+of the run files need the kept drag tables of their craft (mark `plant_run`). Each craft has its
+own variable: the MiniPOC test runs only when `HS_STORE` names the folder of a store with the
+tables of the MiniPOC; the SiFly tests run only when `HS_STORE_SIFLY` names the folder of a
+store with the tables of the SiFly, and they load the run file with `HS_STORE` set to that
+folder (the run file reads `HS_STORE`).
 """
 
 import dataclasses
@@ -26,6 +30,7 @@ pytestmark = pytest.mark.gpu
 
 ROOT = Path(__file__).parents[2]
 RUN_FILE = ROOT / "vessels" / "minipoc" / "plant.py"
+SIFLY_RUN_FILE = ROOT / "vessels" / "sifly" / "plant.py"
 
 
 @pytest.fixture(scope="module")
@@ -224,6 +229,100 @@ def test_the_minipoc_run_file_loads_and_its_trim_holds_100_steps():
         expected = (run.trim[hs.flight.height] + x * math.sin(pitch) - z * math.cos(pitch)) \
             / math.cos(pitch)
         assert expected == pytest.approx(0.2624, abs=1e-4), name
+        assert len(distances) > 100, (name, len(distances))
+        assert abs(float(np.mean(distances)) - expected) < 0.01, (name, np.mean(distances))
+        assert max(abs(d - expected) for d in distances) < 5 * 0.01479, name
+
+
+def test_the_sifly_run_file_refuses_with_no_store(monkeypatch):
+    monkeypatch.delenv("HS_STORE", raising=False)
+    with pytest.raises(InvalidDefinition, match="set the environment variable HS_STORE") as caught:
+        load_run(SIFLY_RUN_FILE)
+    assert str(SIFLY_RUN_FILE) in caught.value.message
+
+
+@pytest.fixture(scope="module")
+def sifly_run() -> Run:
+    """The run of the SiFly run file, loaded one time for the module with `HS_STORE` set to the
+    folder of `HS_STORE_SIFLY`."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("HS_STORE", os.environ["HS_STORE_SIFLY"])
+        return load_run(SIFLY_RUN_FILE)
+
+
+needs_sifly_store = pytest.mark.skipif(
+    "HS_STORE_SIFLY" not in os.environ,
+    reason="needs HS_STORE_SIFLY: the folder of a store with the kept drag tables of the SiFly")
+
+
+@pytest.mark.plant_run
+@needs_sifly_store
+def test_the_sifly_run_file_loads_in_contract_order(sifly_run):
+    run = sifly_run
+    sim = run.simulator
+    # 16 states in this plan (ruling PR1): the applied commands x16 to x18 come with the
+    # controller plan.
+    assert [e.source for e in run.states] == [
+        *TRUTH_NAMES, "elevator_p.angle", "elevator_s.angle", "shaft.speed"]
+    assert [e.control for e in run.controls] == ["elevator_p_cmd", "elevator_s_cmd", "shaft_cmd"]
+    assert all(e.scale == 1.0 for e in (*run.states, *run.controls))
+    assert run.controller_period_s == 0.05
+    assert round(0.05 / sim.solve.dt_s) == 10  # T1: dt 5 ms (sifly.py solve)
+    assert sim.sensors is not None
+    radars = [m for m in sim.sensors.models if isinstance(m, hs.A121Model)]
+    assert len(radars) == 2
+    assert all(m.start_m == 0.10 for m in radars)  # ruling PR4, no source
+
+
+@pytest.mark.plant_run
+@needs_sifly_store
+def test_the_sifly_trim(sifly_run):
+    run = sifly_run
+    sim, trim = run.simulator, run.trim
+    craft = sim.craft
+    panel_p = craft.thing("elevator_p", hs.MovingPanel)
+    panel_s = craft.thing("elevator_s", hs.MovingPanel)
+    shaft = craft.thing("shaft", hs.Propeller)
+    # The pins and the tie of design 5.12.
+    assert trim[hs.flight.speed] == 6.0
+    assert trim[hs.flight.height] == 0.20
+    assert trim[panel_s.command] == trim[panel_p.command]
+    # The limits of the craft (sifly.py: PANEL_LIMITS_DEG, SHAFT_LIMITS_REVPS), not a pass band
+    # of the model.
+    assert -math.radians(20.0) <= trim[panel_p.command] <= math.radians(20.0)
+    assert 0.0 <= trim[shaft.command] <= 90.0
+    state, command = sim.state(trim), sim.command(trim)
+    names: set[str] = set()
+    measured: dict[str, list[float]] = {"a121_left": [], "a121_right": []}
+    for number in range(100):  # 0.5 s at dt 5 ms
+        out = sim.advance(state, command)
+        assert out.stepped, out.health
+        if number == 0:
+            # The hydrodynamic load without the thrust (the pattern of
+            # tests/sim/test_advance_force_balance.py:302-304): the lattice and the section and
+            # junction drag of each lifting part, and the pod drag. Drag opposes the motion.
+            lifting = sum((out.loads.of(part).wrench_body
+                           + out.loads.of(part).viscous_wrench_body
+                           for part in craft.lifting_parts()), np.zeros(6))
+            pod = out.loads.of(craft.part("pod", hs.Pod)).wrench_body
+            assert (lifting + pod)[0] < 0.0, (lifting + pod)
+        names.update(sample.sensor for sample in out.samples)
+        for sample in out.samples:
+            if sample.sensor in measured and sample.status is Status.MEASURED:
+                measured[sample.sensor].append(sample.value.distance_m)
+    assert names == {"a121_left", "a121_right", "vn300"}
+    # The expected range of each radar at the trim (roll 0, no sea), the formula of the MiniPOC
+    # test above: the radar at body (x, y, z) is H = h + x sin(pitch) - z cos(pitch) above calm
+    # water and the slant range along its boresight (body +z) is H / cos(pitch). The radars of
+    # sifly.py are at x = 0, z = 0, so H is the pin 0.20 m. The tolerances are those of the
+    # MiniPOC test: more than 100 MEASURED samples, the mean within 0.01 m, each sample within
+    # 5 range noises.
+    pitch = trim[hs.flight.pitch]
+    for name, distances in measured.items():
+        x, _, z = craft.part(name, hs.HeightRadar).position_m
+        height = trim[hs.flight.height] + x * math.sin(pitch) - z * math.cos(pitch)
+        assert height == 0.20, name
+        expected = height / math.cos(pitch)
         assert len(distances) > 100, (name, len(distances))
         assert abs(float(np.mean(distances)) - expected) < 0.01, (name, np.mean(distances))
         assert max(abs(d - expected) for d in distances) < 5 * 0.01479, name
