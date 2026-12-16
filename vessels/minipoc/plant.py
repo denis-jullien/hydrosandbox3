@@ -122,13 +122,14 @@ trim = sim.trim_problem(motion=hs.STRAIGHT, ties=ties).solve(
 
 # The controller contract (design 9, decisions 2 and 4): the true state, then the angle of each
 # joint and flap and the speed of each propeller; each control of the craft with scale 1 (rad and
-# rev/s); the period of the solver export.
+# rev/s); the default controller period of a run, 0.02 s, the period of the MPC task of the
+# firmware (`fw/a55-mpc/Kconfig`, FCS_MPC_PERIOD_MS, at 86d15a9; ruling P18).
 things = tuple(
     hs.plant.StateEntry(str(t.speed if isinstance(t, hs.Propeller) else t.angle))
     for t in craft.things()
 )
 run = hs.plant.Run(
-    sim, trim, controller_period_s=0.05,
+    sim, trim,
     states=(*(hs.plant.StateEntry(name) for name in hs.plant.TRUTH_NAMES), *things),
     controls=tuple(hs.plant.ControlEntry(control.name, 1.0) for control in craft.controls()),
 )

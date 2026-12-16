@@ -558,9 +558,10 @@ and `hs.write_params`).
   - `def set_sea(self, sea: Sea | None) -> str | None`
   - `def ready(self) -> bool`
   - `def step(self) -> StepRecord`
+  - `def warm(self) -> None`
   - `def reset(self) -> StepRecord`
 - `class Refusal(*values)`
-- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.05, states: tuple[StateEntry, ...] = (), controls: tuple[ControlEntry, ...] = ())`
+- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, states: tuple[StateEntry, ...] = (), controls: tuple[ControlEntry, ...] = ())`
 - `class StandIn(run: Run)`
   - `property warning: str | None`
   - `property in_fallback: bool`

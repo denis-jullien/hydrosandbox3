@@ -57,13 +57,18 @@ def _a121(part: str) -> hs.A121Model:
         saturation_amplitude=100.0)
 
 
+TEST_PERIOD_S = 0.05
+"""The controller period of the test runs (a test value, not the default 0.02 s of `Run`): 10
+steps of 5 ms per period, and equal to the stale limit 50 ms, so the loop tests see the warning
+of design 9.4. The step counts of the tests are written for it."""
+
 CONTROL_SCALE = 2.0
 """The scale of each control of the test run (no source: a test value). A power of two, so
 `value / scale` is exact: only the float32 of `MpcSetpoint.u` changes a value. With the controls
 in the reverse order of the craft, a loop test sees a wrong order or a missing scale."""
 
 
-def run(controller_period_s: float = 0.05) -> Run:
+def run(controller_period_s: float = TEST_PERIOD_S) -> Run:
     """A run of the simulator and the trim of `made()`, with the tables of the controller contract:
     the true state, then the angle of each joint and flap and the speed of each propeller (scale
     1); each control of the craft in the reverse order of the craft, scale `CONTROL_SCALE`."""
@@ -88,7 +93,7 @@ def trim_command() -> tuple[tuple[str, ...], tuple[float, ...]]:
             tuple(float(v) for v in command.values.values()))
 
 
-def run_file(folder: Path, controller_period_s: float = 0.05) -> Path:
+def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S) -> Path:
     """A run file in `folder` that gives `run(controller_period_s)` of this module."""
     path = folder / "run_minipoc.py"
     path.write_text(

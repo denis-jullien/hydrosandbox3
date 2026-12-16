@@ -73,8 +73,9 @@ __all__ = ["StandInNode", "main"]
 
 _RECORDS = QoSProfile(depth=50, reliability=ReliabilityPolicy.RELIABLE)
 """The QoS of the subscriptions to the truth and the actuator state. In lockstep the plant sends
-the records of one controller period (10 steps at 50 ms and 5 ms) at once; a depth of 50 holds
-five periods (no source: a setting of this node)."""
+the records of one controller period at once (with steps of 5 ms: 4 steps at the default period
+20 ms, 10 steps at 50 ms); a depth of 50 holds five periods of 50 ms (no source: a setting of
+this node)."""
 _KEPT_ACTUATORS = 50
 """The count of actuator states that wait for their truth (no source: as `_RECORDS`)."""
 _HARDWARE_ID = "hs_m7_standin"

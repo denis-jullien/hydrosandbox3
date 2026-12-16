@@ -185,7 +185,7 @@ def test_lockstep_publishes_exactly_one_controller_period_per_answer(loop):
     assert {t.step for t in lp.truths} == {0}
     waiting = len(lp.truths)
     lp.command(answers_step=0)  # the plant waits at step 0 for the answer of step 0
-    lp.spin_until(lambda: lp.truths[-1].step == 10)  # 0.05 s / 5 ms
+    lp.spin_until(lambda: lp.truths[-1].step == 10)  # TEST_PERIOD_S 0.05 s / 5 ms
     lp.spin_until(lambda: "waits for the answer of step 10" in lp.notes())
     lp.spin_for(0.2)
     # The repeats of step 0 that were on the way when the command came are left out.

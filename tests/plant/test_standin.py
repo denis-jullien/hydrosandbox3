@@ -46,13 +46,21 @@ def _controls(sim: hs.Simulator) -> tuple[ControlEntry, ...]:
     return tuple(ControlEntry(name, 2.0 + i) for i, name in enumerate(reversed(names)))
 
 
+TEST_PERIOD_S = 0.05
+"""The controller period of the runs of these tests (a test value, not the default 0.02 s of
+`Run`): 10 steps of 5 ms per period, and equal to the stale limit, so the tests see the warning
+of design 9.4. The step counts of the tests are written for it."""
+
+
 def _run(made: tuple[hs.Simulator, hs.Trim], **fields: object) -> Run:
     sim, trim = made
     flap = str(sim.craft.thing("flap_port", hs.Flap).angle)
     prop = str(sim.craft.thing("prop_port", hs.Propeller).speed)
     states = (StateEntry("down_m", 2.0), StateEntry("qw"), StateEntry(flap, -1.0),
               StateEntry(prop, 0.5), StateEntry("p_rads", 3.0))
-    return Run(sim, trim, **{"states": states, "controls": _controls(sim), **fields})  # pyright: ignore[reportArgumentType]
+    given = {"states": states, "controls": _controls(sim), "controller_period_s": TEST_PERIOD_S,
+             **fields}
+    return Run(sim, trim, **given)  # pyright: ignore[reportArgumentType]
 
 
 @pytest.fixture(scope="module")
@@ -331,6 +339,8 @@ def test_the_warning_when_the_stale_limit_is_less_than_two_periods(made):
     assert StandIn(_run(made)).warning == (
         "the stale limit 0.05 s is less than two periods (0.05 s)")
     assert StandIn(_run(made, controller_period_s=0.02)).warning is None
+    # The default period of a run, 20 ms (ruling P18): 50 ms is 2.5 periods, no warning.
+    assert StandIn(Run(*made)).warning is None
 
 
 def test_core_and_stand_in_in_lockstep_with_a_trim_controller_fly_2_s(made):

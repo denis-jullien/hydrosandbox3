@@ -95,7 +95,8 @@ class ControlEntry:
 class Run:
     """What the plant flies (module docstring). `sea`: the sea at the start (None: calm water).
     `controller_period_s`: the period of the controller, a whole count of steps of the solve;
-    the default 0.05 s is the sample time of the solver export (design 9.4). `states`: at most
+    the default 0.02 s is the period of the MPC task of the firmware (`FCS_MPC_PERIOD_MS` in
+    `fw/a55-mpc/Kconfig` at 86d15a9; design 9.4, ruling P18 of 2026-12-16). `states`: at most
     32 entries. `controls`: at most 8 entries, each control of the craft one time, or empty.
 
     Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
@@ -108,7 +109,7 @@ class Run:
     simulator: Simulator
     trim: Trim
     sea: Sea | None = None
-    controller_period_s: float = 0.05
+    controller_period_s: float = 0.02
     states: tuple[StateEntry, ...] = ()
     controls: tuple[ControlEntry, ...] = ()
 

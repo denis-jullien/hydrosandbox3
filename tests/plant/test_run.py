@@ -46,7 +46,9 @@ def test_run_takes_the_truth_the_things_and_each_control(made):
     run = Run(sim, trim, states=(*(StateEntry(name) for name in TRUTH_NAMES), *things),
               controls=_controls(sim))
     assert len(run.states) == 13 + len(things)
-    assert run.controller_period_s == 0.05
+    # The default period: the MPC period of the firmware, 20 ms (ruling P18, Denis 2026-12-16;
+    # `fw/a55-mpc/Kconfig` FCS_MPC_PERIOD_MS at 86d15a9).
+    assert run.controller_period_s == 0.02
     assert run.sea is None
     assert Run(sim, trim).controls == ()
 

@@ -31,7 +31,7 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.serialization import serialize_message
-from ros_minipoc import made, run, run_file, trim_command
+from ros_minipoc import TEST_PERIOD_S, made, run, run_file, trim_command
 from std_srvs.srv import Trigger
 
 from hydrosandbox.plant import Plant, StandIn
@@ -158,7 +158,7 @@ def simulator() -> None:
 def loop(tmp_path) -> Iterator[Callable[..., Loop]]:
     made_loops: list[Loop] = []
 
-    def make(controller_period_s: float = 0.05, controller: bool = True,
+    def make(controller_period_s: float = TEST_PERIOD_S, controller: bool = True,
              listen_states: bool = True, **plant_parameters: Any) -> Loop:
         path = str(run_file(tmp_path, controller_period_s))
 
@@ -390,7 +390,9 @@ def test_a_new_plant_process_clears_the_stand_in_and_the_loop_goes_on(loop, capf
     # The commands of the new state of the stand-in: the sequence from 0, and the first answer
     # is step 0 of the new plant.
     after = lp.commands[commands:]
-    new = after[next(i for i, c in enumerate(after) if c.sequence == 0):]
+    start = next((i for i, c in enumerate(after) if c.sequence == 0), None)
+    assert start is not None, "no command of sequence 0 after the restart of the plant"
+    new = after[start:]
     assert [c.sequence for c in new] == list(range(len(new)))
     assert min(c.answers_step for c in new if c.answers_step >= 0) == 0
     assert "a new plant process; the stand-in starts again" in capfd.readouterr().err
