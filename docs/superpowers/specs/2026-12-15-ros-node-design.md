@@ -411,6 +411,12 @@ the code id changed); `pixi run -e ros build-ros` 3 packages; `pixi run -e ros t
 passed; `pixi run lint` clean; `pixi run typecheck` and `pixi run -e ros typecheck-ros` 0
 errors.
 
+The whole tier after the second fix wave, one time on e434ffc5 (2026-12-16): `pixi run test-all`
+4383 passed, 1 skipped, 24 xfailed, 0 failed (12 min 44 s; 82 stored results computed again);
+`pixi run -e ros build-ros` 3 packages; `pixi run -e ros test-ros` 48 passed; `pixi run lint`
+clean; `pixi run typecheck` and `pixi run -e ros typecheck-ros` 0 errors. No node or router
+process stayed alive.
+
 ### 11.3 Corrections of this text and of the plan
 
 The build found these faults. The sentences are corrected where they stand (sections 5.2 to
