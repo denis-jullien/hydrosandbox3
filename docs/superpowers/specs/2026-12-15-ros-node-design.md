@@ -363,8 +363,9 @@ and 28c42ab2 (after); those of the second fix wave on 93c74f63 (before) and d47f
   of each topic.
 - The second fix wave (2026-12-16): `Plant.warm()` and its call at the end of the start of the
   plant node (ruling P19); the default `Run.controller_period_s` 0.02 s and the MiniPOC run file
-  on that default (ruling P18); the rate limit of `/diagnostics` of the plant node,
-  `DiagnosticsPace` and `DIAGNOSTICS_MIN_INTERVAL_NS` (ruling P20); the gates `first-step` of
+  on that default (ruling P18); the rate limit of `/diagnostics` of the plant node and of the
+  stand-in node, `hs_plant/diagnostics.py` (`DiagnosticsPace`, `DIAGNOSTICS_MIN_INTERVAL_NS`,
+  `DIAGNOSTICS_PERIOD_NS`; ruling P20); the gates `first-step` of
   `scripts/plant_gate.py` and of `ros/scripts/loop_gate.py`, and `flight --warm --sea` of
   `scripts/plant_gate.py`.
 - The wire: an empty `float64[<=3]` is "no value" for the two raw IMU vectors of
@@ -372,7 +373,7 @@ and 28c42ab2 (after); those of the second fix wave on 93c74f63 (before) and d47f
   of an INVALID radar sample (task 7). A command stamp that is not finite counts as `TOO_OLD`
   (task 3).
 - Tests: 65 test functions in `tests/plant` (the mark `plant_run` for the run file of the
-  MiniPOC; it skips with no `HS_STORE`), 39 in `ros/tests` (only `pixi run -e ros test-ros` runs
+  MiniPOC; it skips with no `HS_STORE`), 40 in `ros/tests` (only `pixi run -e ros test-ros` runs
   them). The unit and ROS tests of the stand-in and the loop use the period 50 ms
   (`TEST_PERIOD_S`, a test value) and not the default 20 ms.
 
@@ -587,15 +588,19 @@ by the review.
     and the flight gate would show it).
 27. P20 (second fix wave; decision of Denis, 2026-12-16, as the brief of the wave gives it: at
     most 10 messages per second; a change inside the limit is not lost; an ERROR goes out at once;
-    the 1 Hz repeat stays): `DiagnosticsPace` of
-    the plant node and `DIAGNOSTICS_MIN_INTERVAL_NS` = 100 ms ("no source, a number of Denis's
-    session of 2026-12-16"). A change inside 0.1 s of the last message is held and goes out
-    with the newest record when the 0.1 s are done (at the next step or timer tick); a record
-    with a fault-kind line goes out at once; a node note ("sea refused" for a table that is not
-    a sea) is kept until a message carries it. This build limits the plant node only (11.7
-    item 8 was about the plant); the stand-in node also publishes on `/diagnostics` and is not
-    limited (11.5): whether it must be, is open for Denis. Cost if wrong: a change that lasts less than 0.1 s is not seen on
-    `/diagnostics` (11.5); one class and one constant.
+    the 1 Hz repeat stays; the limit is for the topic, so for each node that publishes on it):
+    one class, `DiagnosticsPace` of `hs_plant/diagnostics.py`, with
+    `DIAGNOSTICS_MIN_INTERVAL_NS` = 100 ms ("no source, a number of Denis's session of
+    2026-12-16"), used by the plant node and by the stand-in node. A change inside 0.1 s of the
+    last message of the node is held and goes out with the newest content when the 0.1 s are
+    done (the plant: at the next step or timer tick, 5 ms; the stand-in: at the next command or
+    at its timer, 10 ms, no source); a record with a fault-kind line goes out at once (the
+    stand-in has no ERROR status); a node note of the plant ("sea refused" for a table that is
+    not a sea) is kept until a message carries it. Tests: `ros/tests/test_plant_node.py` (the
+    class, and the plant in a fast lockstep loop) and `ros/tests/test_loop.py` (the stand-in
+    with a test controller whose `status` changes at each state: 296 messages in 1.19 s before,
+    the bound of 10 per second after). Cost if wrong: a change that lasts less than 0.1 s is not
+    seen on `/diagnostics` (11.5); one module.
 
 ### 11.5 Stated limits
 
@@ -624,10 +629,8 @@ by the review.
   kind or a note that lasts less than that time (for example one step of "command limited", or
   the note "waits for the answer of step N" of a fast lockstep loop) can be lost; the "timing"
   status still says when a step was late. A fault goes out at once. The `/diagnostics` of the
-  stand-in node are not limited: they go out when its mode or the epoch changes (the mode is
-  read after each command), so a controller whose setpoints change between `status` 0 and not
-  0 at each period gives one message per period (50 per second at 20 ms; from the code, not
-  measured).
+  stand-in node have the same limit: a mode that lasts less than 0.1 s (for example one
+  setpoint with `status` not 0) can be lost.
 - The map `_sent` of the stand-in (the states that a setpoint can still answer) has no bound:
   with a stopped controller about 50 entries per second at the default 20 ms (180,000 per
   hour; 20 per second at 50 ms).
@@ -812,7 +815,7 @@ The numbers of the items do not change.
 8. `/diagnostics` "on change" has no rate limit (11.5). A minimum interval between two change
    messages is a decision for you; the code was not changed.
    CLOSED 2026-12-16: at most 10 messages per second, a fault at once, the 1 Hz repeat kept
-   (ruling P20; the limit of the stand-in node and a change shorter than 0.1 s: 11.5).
+   (ruling P20, for the plant node and the stand-in node; a change shorter than 0.1 s: 11.5).
 9. The radars of the MiniPOC are 0.262 m above calm water at the trim: only 6 cm above the start
    of the A121 range window (`start_m` 0.2 m, a test value with no source). A small loss of
    height puts the water in front of the window.
@@ -839,9 +842,10 @@ The numbers of the items do not change.
     the package and its tests; `StandInNode.standin` has no caller; `FAST_PERIOD_S` of the plant
     node is public and not in `__all__`. A name is hard to take back after the merge: which are
     the interface? Your decision.
-    The second fix wave added `Plant.warm` (the plant node calls it) and, in the plant node,
-    `DiagnosticsPace` and `DIAGNOSTICS_MIN_INTERVAL_NS` (in `__all__` of the node module; the
-    tests use them).
+    The second fix wave added `Plant.warm` (the plant node calls it) and the module
+    `hs_plant.diagnostics` (`DiagnosticsPace`, `DIAGNOSTICS_MIN_INTERVAL_NS`,
+    `DIAGNOSTICS_PERIOD_NS`, which moved there from `plant_node`; the two nodes and the tests use
+    them).
 19. Goal 4 is not met (item 2): a merge with "goal 4 not met, stated" needs your word.
     CLOSED 2026-12-16: accepted (item 2).
 20. The restart rules (11.5): a new plant process is handled (ruling P15), but after a restart

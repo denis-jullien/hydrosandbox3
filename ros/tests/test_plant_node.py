@@ -19,14 +19,8 @@ from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from hs_interfaces.msg import ActuatorCommand, PlantTruth, RadarSample, SeaTable, Vn300Sample
 from hs_interfaces.srv import Step
 from hs_plant.convert import seconds, stamp
-from hs_plant.plant_node import (
-    DIAGNOSTICS_MIN_INTERVAL_NS,
-    DIAGNOSTICS_PERIOD_NS,
-    MAX_STEPS_PER_CALL,
-    DiagnosticsPace,
-    PlantNode,
-    StartFailure,
-)
+from hs_plant.diagnostics import DIAGNOSTICS_MIN_INTERVAL_NS, DIAGNOSTICS_PERIOD_NS, DiagnosticsPace
+from hs_plant.plant_node import MAX_STEPS_PER_CALL, PlantNode, StartFailure
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter

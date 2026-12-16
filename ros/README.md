@@ -13,6 +13,7 @@ section 5). The pixi environment `ros` holds ROS 2 Lyrical from robostack, the m
 The files of `src/hs_plant`:
 
 - `convert.py`: records to messages, and messages to inputs of the core.
+- `diagnostics.py`: the pace of `/diagnostics` that the two nodes use (ruling P20).
 - `plant_node.py`: the plant node, entry point `plant`.
 - `standin_node.py`: the M7 stand-in node, entry point `standin`.
 - `trim_controller.py`: the trim controller, entry point `trim_controller`.
@@ -179,8 +180,9 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
     most one each second).
 - The diagnostics of the stand-in are on `/diagnostics`: `hs_m7_standin: mode` (fallback or
   setpoints used) and `hs_m7_standin: periods` (the warning when the stale limit is less than two
-  controller periods: for example at 50 ms, not at the default 20 ms). They have no rate limit:
-  they change when the mode or the epoch changes.
+  controller periods: for example at 50 ms, not at the default 20 ms). They go out when the mode
+  or the epoch changes, with the same limit as those of the plant: at most 10 messages per
+  second, the newest state when the limit allows, one message per second with no change.
 
 Each process makes its own simulator and its own trim, and holds its own GPU memory. Measured
 on 2026-12-15 with the MiniPOC run file (`docs/validation/plant_node.md`): 776 MiB of GPU memory

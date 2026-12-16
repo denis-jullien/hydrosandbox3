@@ -43,7 +43,10 @@ Steps:
   (`hs_plant.trim_controller`); `StandIn` does not count a second setpoint of one state.
 - `/diagnostics`: the status `hs_m7_standin: mode` (WARN "fallback ..." or OK "setpoints used
   ..."), and the status `hs_m7_standin: periods` with the warning of `StandIn.warning` when it
-  has one. At once when the mode or the epoch changes, and one time per second of wall time.
+  has one. When the mode or the epoch changes, at most 10 messages per second
+  (`hs_plant.diagnostics.DiagnosticsPace`, ruling P20): a change inside 0.1 s of the message
+  before goes out with the newest state of the stand-in when the 0.1 s are done. With no change,
+  one time per second of wall time. The stand-in has no ERROR status.
 
 Topics: `/fcs/plant/truth`, `/fcs/actuators/state` and `/fcs/mpc/setpoint` (in);
 `/fcs/mpc/state`, `/fcs/actuators/command` and `/diagnostics` (out). The command publisher has the
@@ -65,7 +68,8 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 
 from hs_plant.convert import command_msg, mpc_state_msg, nanoseconds, record_of, stamp
-from hs_plant.plant_node import COMMAND_QOS, DIAGNOSTICS_PERIOD_NS, RELIABLE_QOS, StartFailure
+from hs_plant.diagnostics import DiagnosticsPace
+from hs_plant.plant_node import COMMAND_QOS, RELIABLE_QOS, StartFailure
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import StandIn, StepRecord, load_run
 
@@ -79,6 +83,9 @@ this node)."""
 _KEPT_ACTUATORS = 50
 """The count of actuator states that wait for their truth (no source: as `_RECORDS`)."""
 _HARDWARE_ID = "hs_m7_standin"
+_TICK_S = 0.010
+"""The period of the timer that checks the pace of `/diagnostics` (no source: a tenth of
+`DIAGNOSTICS_MIN_INTERVAL_NS`, so a held change goes out at most 10 ms after the interval)."""
 
 
 class StandInNode(Node):
@@ -109,7 +116,7 @@ class StandInNode(Node):
         self._last_state: tuple[int, int, int, MpcState] | None = None  # epoch, step, seq, message
         self._last_state_answered = False
         self._diagnostics_key: object = None
-        self._diagnostics_ns = 0
+        self._pace = DiagnosticsPace()
         self._steady = SteadyClock(clock_type=ClockType.STEADY_TIME)
 
         self._states = self.create_publisher(MpcState, "/fcs/mpc/state", RELIABLE_QOS)
@@ -121,7 +128,7 @@ class StandInNode(Node):
                                  _RECORDS)
         self.create_subscription(MpcSetpoint, "/fcs/mpc/setpoint", self._on_setpoint,
                                  RELIABLE_QOS)
-        self.create_timer(DIAGNOSTICS_PERIOD_NS / 1e9, self._on_tick, clock=self._steady)
+        self.create_timer(_TICK_S, self._on_tick, clock=self._steady)
 
     @property
     def standin(self) -> StandIn:
@@ -213,11 +220,12 @@ class StandInNode(Node):
 
     def _publish_command(self, record: StepRecord) -> None:
         self._commands.publish(command_msg(self._standin.command(record)))
-        if self._key(record) != self._diagnostics_key:
+        if (self._key(record) != self._diagnostics_key
+                and self._pace.change(self._now_ns(), fault=False)):
             self._publish_diagnostics(record)
 
     def _on_tick(self) -> None:
-        if self._now_ns() - self._diagnostics_ns >= DIAGNOSTICS_PERIOD_NS:
+        if self._pace.due(self._now_ns()):
             self._publish_diagnostics(self._record)
 
     def _key(self, record: StepRecord | None) -> object:
@@ -243,7 +251,7 @@ class StandInNode(Node):
         message.header.stamp = stamp(0.0 if record is None else record.time_s)
         self._diagnostics.publish(message)
         self._diagnostics_key = self._key(record)
-        self._diagnostics_ns = self._now_ns()
+        self._pace.sent(self._now_ns())
 
     def _now_ns(self) -> int:
         return self._steady.now().nanoseconds

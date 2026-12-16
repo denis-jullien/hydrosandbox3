@@ -72,16 +72,14 @@ from hs_plant.convert import (
     tf_of,
     truth_msg,
 )
+from hs_plant.diagnostics import DiagnosticsPace
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import Plant, StepRecord, load_run
 
 __all__ = [
     "COMMAND_QOS",
-    "DIAGNOSTICS_MIN_INTERVAL_NS",
-    "DIAGNOSTICS_PERIOD_NS",
     "MAX_STEPS_PER_CALL",
     "RELIABLE_QOS",
-    "DiagnosticsPace",
     "PlantNode",
     "StartFailure",
     "main",
@@ -96,14 +94,6 @@ MAX_STEPS_PER_CALL = 2000
 5 ms (no source). The steps of one call run in one callback, so the node reads no pause, reset or
 command until the call ends; a call with more steps is refused and makes no step."""
 
-DIAGNOSTICS_PERIOD_NS = 1_000_000_000
-"""The period of the repeat of `/diagnostics`: 1 s of wall time (design 5.2, "1 Hz")."""
-
-DIAGNOSTICS_MIN_INTERVAL_NS = 100_000_000
-"""The shortest wall time between two `/diagnostics` messages of the plant: at most 10 messages
-per second (ruling P20; no source, a number of Denis's session of 2026-12-16). A fault goes out
-at once (`DiagnosticsPace`)."""
-
 _FAST = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
 RELIABLE_QOS = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
 _CLOCK = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
@@ -114,40 +104,6 @@ stand-in. Depth 1: only the newest command counts."""
 _LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
 _MODES = ("realtime", "lockstep")
-
-
-class DiagnosticsPace:
-    """When the plant node sends `/diagnostics` (ruling P20). The times are steady wall times in
-    ns. A change of the health kinds or of the notes goes out at once when it is a fault (an
-    ERROR status) or when the last message is `DIAGNOSTICS_MIN_INTERVAL_NS` or more before it;
-    else it is held, and goes out (with the newest record) as soon as the interval allows. With
-    no change a message goes out `DIAGNOSTICS_PERIOD_NS` after the last one."""
-
-    def __init__(self) -> None:
-        self._sent_ns: int | None = None
-        self._held = False
-
-    def change(self, now_ns: int, *, fault: bool) -> bool:
-        """A change at `now_ns`: True when it goes out now, else False (the change is held)."""
-        if (fault or self._sent_ns is None
-                or now_ns - self._sent_ns >= DIAGNOSTICS_MIN_INTERVAL_NS):
-            return True
-        self._held = True
-        return False
-
-    def due(self, now_ns: int) -> bool:
-        """True when a message goes out at `now_ns` with no new change: nothing sent yet, a held
-        change after the interval, or the repeat."""
-        if self._sent_ns is None:
-            return True
-        since_ns = now_ns - self._sent_ns
-        return (since_ns >= DIAGNOSTICS_PERIOD_NS
-                or (self._held and since_ns >= DIAGNOSTICS_MIN_INTERVAL_NS))
-
-    def sent(self, now_ns: int) -> None:
-        """A message went out at `now_ns`: nothing is held."""
-        self._sent_ns = now_ns
-        self._held = False
 
 
 class StartFailure(Exception):

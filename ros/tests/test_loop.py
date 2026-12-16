@@ -429,6 +429,48 @@ def test_with_no_controller_a_realtime_plant_flies_on_the_trim_fallback(loop):
     assert all(mode.startswith("fallback") for mode in lp.standin_modes())
 
 
+def test_the_diagnostics_of_the_stand_in_go_out_at_most_10_times_per_second(loop):
+    # Ruling P20 (Denis, 2026-12-16): the limit is for /diagnostics, so also for the stand-in. A
+    # test controller answers each state with `status` 1 and 0 in turn: after the first 5 fresh
+    # setpoints the mode of the stand-in changes at each setpoint (a setpoint with `status` not 0
+    # gives the fallback), and in lockstep with a period of one step that is some hundred changes
+    # per second.
+    lp = loop(controller_period_s=0.005, controller=False, mode="lockstep")
+    the_run = run(0.005)
+    names, values = trim_command()
+    trim = dict(zip(names, values, strict=True))
+    u = [float(np.float32(trim[entry.control] / entry.scale)) for entry in the_run.controls]
+    u += [0.0] * (8 - len(u))
+    setpoints = lp.node.create_publisher(MpcSetpoint, "/fcs/mpc/setpoint", RELIABLE)
+    arrivals: list[float] = []
+
+    def standin_message(array: DiagnosticArray) -> None:
+        if any(status.name.startswith("hs_m7_standin") for status in array.status):
+            arrivals.append(time.monotonic())
+
+    lp.node.create_subscription(DiagnosticArray, "/diagnostics", standin_message, RELIABLE)
+    lp.spin_until(lambda: len(lp.got["/fcs/mpc/state"]) >= 1)
+    answered: set[int] = set()
+    seqs: dict[int, int] = {}
+    start = time.monotonic()
+    while len(answered) < 300:
+        for state in lp.got["/fcs/mpc/state"]:
+            seq = seqs.setdefault(state.t_ns, len(seqs))
+            if seq not in answered:
+                answered.add(seq)
+                setpoints.publish(MpcSetpoint(status=seq % 2, state_seq=seq,
+                                              n_u=len(the_run.controls), t_ns=state.t_ns, u=u))
+        lp.executor.spin_once(timeout_sec=0.001)
+        assert time.monotonic() - start < TIMEOUT_S
+    last_change = time.monotonic()
+    burst = [t for t in arrivals if start <= t <= last_change]
+    assert len(burst) <= 10 * (last_change - start) + 2, (len(burst), last_change - start)
+    # The newest mode goes out when the limit allows: the last setpoint (an odd `status`, 1, or
+    # an even one, 0) gives the fallback or "setpoints used".
+    final = "fallback" if (len(answered) - 1) % 2 else "setpoints used"
+    lp.spin_until(lambda: lp.standin_modes()[-1].startswith(final), 0.5)
+
+
 def _pgrep(pattern: str) -> set[int]:
     done = subprocess.run(["pgrep", "-f", pattern], check=False, capture_output=True, text=True)
     return {int(pid) for pid in done.stdout.split()}
