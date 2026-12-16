@@ -38,7 +38,9 @@ Gates:
 - `first-step [--period S]`: `mode:=realtime`, factor 1, no reset: the first real steps of the
   plant process (the warm step of ruling P19 is before them). From the status "timing" of the
   plant on `/diagnostics`: `worst_step_ms` of the first message after step 1 (the change of the
-  notes at step 1 sends it), and the largest `worst_step_ms` up to step `FIRST_STEPS`.
+  notes at step 1 sends it; with the rate limit of ruling P20 that message can be held up to
+  0.1 s and then holds more steps: the field `first_message_steps` says how many), and the
+  largest `worst_step_ms` up to step `FIRST_STEPS`.
 """
 
 from __future__ import annotations

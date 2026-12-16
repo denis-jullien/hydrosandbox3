@@ -325,15 +325,18 @@ the fix wave, `first_step_before.log`: 152.1 to 152.3 ms default, 159.8 to 162.5
 
 The first real step of the plant node (`loop_gate.py first-step`: the three processes in real
 time, factor 1, no reset; `worst_step_ms` of the first `/diagnostics` timing after step 1, which
-holds step 1 only; run file at 50 ms; `node_first_step.sh`, `node_first_step.log`,
-`first-step_*.json`). With no warm step: the node file of 93c74f63 put back for the 3 runs only.
+holds step 1 only on d47fe7be; from a2224c86 the rate limit of `/diagnostics` can hold that
+message up to 0.1 s, so it can hold more steps; run file at 50 ms; `node_first_step.sh`,
+`node_first_step.log`, `first-step_*.json`). With no warm step: the node file of 93c74f63 put back for the 3 runs only.
 
 | Node | Runs | First real step, ms | Largest step to step 200, ms | Late steps to step about 222 | Warm step in the log, ms |
 | --- | --- | --- | --- | --- | --- |
 | no warm step (93c74f63) | 3 | 166.4, 167.8, 180.6 | the same | 3, 4, 3 | - |
 | warm step (d47fe7be) | 6 | 4.06, 8.31, 4.14, 4.16, 4.29, 4.29 | 4.77, 8.31, 4.14, 4.16, 4.29, 4.44 | 5, 4, 0, 0, 1, 0 | 223.5, 196.4, 262.1, 164.4, 253.7, 356.7 |
 
-So the first real step is in time in 5 of 6 node runs. Run 2 had a first step of 8.31 ms (its
+So the time of the first real step (the step only, with no publication) is below the 5 ms
+period in 5 of 6 node runs; the late flag of step 1 was not read. Run 2 had a first step of
+8.31 ms (its
 cause was not measured; the other two processes start at the same time). In the node the warm
 step takes 164 to 357 ms of the start (the other two processes load their run files at the same
 time), against 152 to 163 ms in the core alone. A reset still costs about 78 ms (a new state of
