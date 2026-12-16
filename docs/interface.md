@@ -88,7 +88,7 @@ and `hs.write_params`).
   - `property command: Control`
 - `class FlapLoad(section_nm: float | None, lattice_nm: float)`
 - `class FlightQuantities()`
-- `class Foil(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, flaps: tuple[Flap, ...] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
+- `class Foil(name: str, sections: tuple[Section, ...] = (), *, source: ShapeSource | None = None, flaps: tuple[Flap, ...] = (), panels: tuple[MovingPanel, ...] = (), on: Joint | Mount | None = None, ends_on: Mapping[str, Foil | Strut] | None = None, declared_at: str = <factory>)`
   - `property shape: Shape`
 - `class FoilFile(path: str | os.PathLike[str], at_m: Vec3)`
   - `property path: str`
@@ -167,6 +167,10 @@ and `hs.write_params`).
   - `def document(self) -> dict[str, object]`
 - `class Motion(name: str)`
 - `class Mount(name: str, at_m: Vec3, rotation: Mat3 | None = None, *, parent: Joint | Mount | None = None, declared_at: str = <factory>)`
+- `class MovingPanel(name: str, pivot_x_over_c: float = 0.25, *, sections: tuple[int, int], limits_deg: tuple[float, float] | None = None, limits_rad: tuple[float, float] | None = None, declared_at: str | None = None)`
+  - `property angle: Signal`
+  - `property rate: Signal`
+  - `property command: Control`
 - `class NoDevice(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`
@@ -358,7 +362,7 @@ and `hs.write_params`).
   - `def resolved(self) -> Resolved`
 - `class TableJob(airfoil: Airfoil, hinge_x_over_c: float | None, flap_range_rad: tuple[float, float] | None, re_range: tuple[float, float], re_grid: tuple[int, int] | None = None, parts: tuple[str, ...] = (), n_crit: float = 9.0, trip_x_over_c: float = 0.05, maker_version: int = 1, hinge_version: int | None = None)`
   - `property section: str`
-- `Thing`: Union, `Joint | Flap | Propeller`
+- `Thing`: Union, `Joint | Flap | MovingPanel | Propeller`
 - `class Trim(values: Mapping[Handle, float], roles: Mapping[Handle, Role], thrust_needed_n: float, weight_n: float, weight_at_m: NDArray[np.float64], buoyancy_n: float, buoyancy_at_m: NDArray[np.float64] | None, conditioning: float, weakest: Handle, steps: int, corrections: int, fall_back: bool, straight_wake: Mapping[Handle, float], health_lines: tuple[HealthLine, ...], made_by: Mapping[str, str], nu: NDArray[np.float64], angles: Mapping[Signal, float], speeds: Mapping[Signal, float], case: TrimCase, _rows_left: NDArray[np.float64], _tolerance: NDArray[np.float64], _buoyancy_of: Mapping[str, float], _flow_state: Any, _problem: TrimProblem)`
   - `property health: tuple[str, ...]`
   - `def role(self, handle: Handle) -> Role`

@@ -72,6 +72,7 @@ from hydrosandbox.definition.parts import (
     Joint,
     Mat3,
     Mount,
+    MovingPanel,
     Part,
     Pod,
     PointMass,
@@ -90,9 +91,9 @@ TURNED_TYPES: Final = frozenset(
      "Mount", "Body", "Reference", "Placement"}
 )
 """The record types that the turn makes again, so that their site carries `TURNED_MARK`. A flap,
-an airfoil, an open-water record and an actuator are not turned. The craft turns a reference
-and its placement itself (`hs.Reference.turned`, `hs.Placement.turned`); the reader of a craft
-document in other axes marks both. A reference and a source of a STEP solid
+a moving panel, an airfoil, an open-water record and an actuator are not turned. The craft turns
+a reference and its placement itself (`hs.Reference.turned`, `hs.Placement.turned`); the reader
+of a craft document in other axes marks both. A reference and a source of a STEP solid
 (`hydrosandbox.cad.solid_file.SolidSource`) hold a placement in a craft document: the source holds
 it as values, and its placement has the site, and so the mark, of the source."""
 
@@ -179,8 +180,9 @@ def turned(
 
 def turned_item[K: Part | Thing](axes: Axes, item: K) -> K:
     """`item` (a part or a thing) written in the axes `axes`, turned to body axes as the craft
-    turns it (inside the package: `Craft.own`). A flap has no place: it comes back as it is."""
-    if isinstance(item, Flap):
+    turns it (inside the package: `Craft.own`). A flap and a moving panel have no place: they
+    come back as they are."""
+    if isinstance(item, Flap | MovingPanel):
         return item
     turn = _Turn(axes)
     if isinstance(item, Joint):
@@ -320,7 +322,8 @@ class _Turn:
         return made
 
     def _thing(self, thing: object) -> object:
-        """The turned thing: a joint or a propeller is turned; a flap has no place, it stays.
+        """The turned thing: a joint or a propeller is turned; a flap or a moving panel has no
+        place, it stays.
         Another value stays (the actuator refuses it)."""
         if isinstance(thing, Joint):
             return self.frame(thing)

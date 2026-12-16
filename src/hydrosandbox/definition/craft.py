@@ -80,9 +80,9 @@ The document of a craft holds the parts and the body as the craft holds them (in
 the axes of the file (`hydrosandbox.project.document`).
 
 The mechanism comes from the parts. A walk of the parts (each part in list order: the chain of
-its `on`, root first; then the flaps of a foil; then the part itself if it is a propeller) finds
-the frames (the joints and the mounts) and the things that move (the joints, the flaps, the
-propellers), each one time.
+its `on`, root first; then the flaps of a foil; then the moving panels of a foil; then the part
+itself if it is a propeller) finds the frames (the joints and the mounts) and the things that
+move (the joints, the flaps, the moving panels, the propellers), each one time.
 
 The command map (`command_map_of(craft)`, inside the package; ruling T5 and T9): one entry for
 each actuator, in the order of the list (its command and the things that it drives), then one
@@ -102,9 +102,9 @@ The craft checks its values at construction:
   body (`"body"`; ruling T18);
 - each part in the `ends_on` of a foil or a strut is a part of the craft (design 6.3; the mesh
   finds the place of each declared end and refuses an end that is too far);
-- the joints, the mounts, the flaps and the propellers have one name space: two different
-  ones with one name, a flap on two foils and a joint or a mount named `"body"` are refused
-  (`DuplicateName`; `walk`);
+- the joints, the mounts, the flaps, the moving panels and the propellers have one name space:
+  two different ones with one name, a flap or a panel on two foils and a joint or a mount named
+  `"body"` are refused (`DuplicateName`; `walk`);
 - each item of `actuators` is an `hs.FirstOrder` with a name of its own (`DuplicateName`); a
   thing that it drives must be in the walk
   (`UnknownKeys`), and no thing has two actuators (`InvalidDefinition`); no two commands have
@@ -139,6 +139,7 @@ from hydrosandbox.definition.parts import (
     Joint,
     LiftingPart,
     Mount,
+    MovingPanel,
     Part,
     Propeller,
     Strut,
@@ -171,12 +172,13 @@ class CraftIds(NamedTuple):
     """The identity of each layer of a craft (design 6.6): 16 hex digits each.
 
     - `shape`: the shapes of the foils, the struts and the pods, the place and the hinge of
-      each flap, the junction declarations (`ends_on`) and the name of the joint or mount of
-      each foil, strut and pod, in body axes. The mesh reads this layer only. The axes of the
-      craft file are not in it: one boat written in two axes has one shape.
-    - `mechanism`: each joint and each mount, the travel of each flap and of each propeller
-      speed, the joint or mount of each part, and which command drives which thing (the
-      actuators by name and the things that they drive; ruling T5).
+      each flap, the pivot and the sections of each moving panel, the junction declarations
+      (`ends_on`) and the name of the joint or mount of each foil, strut and pod, in body axes.
+      The mesh reads this layer only. The axes of the craft file are not in it: one boat
+      written in two axes has one shape.
+    - `mechanism`: each joint and each mount, the travel of each flap, of each moving panel and
+      of each propeller speed, the joint or mount of each part, and which command drives which
+      thing (the actuators by name and the things that they drive; ruling T5).
     - `mass`: the body and the point masses.
     - `propulsion`: the propellers and their open-water records.
     - `sensors`: the height radars and VN-300.
@@ -386,12 +388,13 @@ class Craft:
         return self._controls
 
     def things(self) -> tuple[Thing, ...]:
-        """The things that move (joints, flaps, propellers), in the order of the command map."""
+        """The things that move (joints, flaps, moving panels, propellers), in the order of the
+        command map."""
         return self._things
 
     def signals(self) -> tuple[Signal, ...]:
-        """The signals of the things, in the order of `things()`: `angle` and `rate` of a joint
-        or a flap, `speed` of a propeller."""
+        """The signals of the things, in the order of `things()`: `angle` and `rate` of a joint,
+        a flap or a moving panel, `speed` of a propeller."""
         return self._signals
 
     def lifting_parts(self) -> tuple[LiftingPart, ...]:
@@ -432,9 +435,9 @@ class Craft:
     def thing[K: Thing](self, name: str, kind: type[K]) -> K: ...
 
     def thing(self, name: str, kind: type[Thing] | None = None) -> Thing:
-        """The thing (a joint, a flap or a propeller) with the name `name`. With `kind`, the
-        thing must be of that kind (`InvalidDefinition` if not). A name that is not a thing:
-        `UnknownKeys`, with the nearest names. A kind that is not a class of a thing:
+        """The thing (a joint, a flap, a moving panel or a propeller) with the name `name`. With
+        `kind`, the thing must be of that kind (`InvalidDefinition` if not). A name that is not a
+        thing: `UnknownKeys`, with the nearest names. A kind that is not a class of a thing:
         `InvalidDefinition`."""
         if kind is not None and kind not in _THING_TYPES:
             raise _not_a_kind(self, "thing", kind, _THING_TYPES)
@@ -453,8 +456,8 @@ class Craft:
         raise self._unknown("thing", name, tuple(t.name for t in self._things), close=3)
 
     def own[K: Part | Thing](self, item: K) -> K:
-        """The object of the craft for `item`, a part or a thing (a joint, a flap, a propeller)
-        of the craft (module docstring):
+        """The object of the craft for `item`, a part or a thing (a joint, a flap, a moving panel,
+        a propeller) of the craft (module docstring):
 
         - `item` itself, when it is the object of the craft (no copy, no turn: a fast path);
         - the object of the craft with the name of `item`, when `item` is equal to it;
@@ -466,7 +469,7 @@ class Craft:
         name, or the name of an object of the craft with another definition ("same name, other
         definition")."""
         held: Part | Thing | None = None
-        if isinstance(item, _JOINT_OR_FLAP):
+        if isinstance(item, _NOT_A_PART):
             name, kind = item.name, "thing"
             for thing in self._things:
                 if thing.name == name:
@@ -481,8 +484,8 @@ class Craft:
         else:
             owner = owner_text("craft", self._name)
             raise UnknownKeys(
-                f"{owner}: own takes a part or a thing (a joint, a flap, a propeller), not a "
-                f"{type(item).__name__}",
+                f"{owner}: own takes a part or a thing (a joint, a flap, a moving panel, a "
+                f"propeller), not a {type(item).__name__}",
                 data={"owner": owner, "unknown": [repr(item)], "site": self._declared_at},
             )
         if held is item:
@@ -607,7 +610,8 @@ def frame_tree_of(craft: Craft) -> FrameTree:
 
 _PART_TYPES: tuple[type, ...] = get_args(Part)
 _THING_TYPES: tuple[type, ...] = get_args(Thing)
-_JOINT_OR_FLAP: tuple[type, ...] = (Joint, Flap)
+_NOT_A_PART: tuple[type, ...] = (Joint, Flap, MovingPanel)
+"""The things that are not parts: `Craft.own` finds them among the things."""
 
 
 def _not_a_kind(
@@ -842,16 +846,16 @@ def walk(
     owner: str, items: Sequence[Part], site: str
 ) -> tuple[dict[str, Joint | Mount], dict[str, Thing]]:
     """The frames and the things of the parts `items`, in the order of the walk: for each part
-    in order, the chain of its `on` (root first), then the flaps of a foil, then the part
-    itself if it is a propeller. Each one time.
+    in order, the chain of its `on` (root first), then the flaps of a foil, then the moving
+    panels of a foil, then the part itself if it is a propeller. Each one time.
 
     The frames and the things have one name space (`DuplicateName` for each fault, in one
     error):
 
-    - two different items (joints, mounts, flaps, propellers) with one name are refused; a joint
-      is a frame and a thing, so it can come again on the chain of another part;
-    - a flap belongs to one foil: a flap name on a second foil is refused, also for an equal
-      flap (one actuator of several things drives the flaps of several foils);
+    - two different items (joints, mounts, flaps, moving panels, propellers) with one name are
+      refused; a joint is a frame and a thing, so it can come again on the chain of another part;
+    - a flap or a moving panel belongs to one foil: its name on a second foil is refused, also
+      for an equal one (one actuator of several things drives the flaps of several foils);
     - a joint or a mount with the name of the body (`"body"`, ruling T18) is refused."""
     frames: dict[str, Joint | Mount] = {}
     things: dict[str, Thing] = {}
@@ -888,16 +892,17 @@ def walk(
                 if isinstance(node, Joint):
                     things.setdefault(node.name, node)
         if isinstance(part, Foil):
-            for flap in part.flaps:
-                other = foils.setdefault(flap.name, part.name)
+            for item in (*part.flaps, *part.panels):
+                what = "flap" if isinstance(item, Flap) else "panel"
+                other = foils.setdefault(item.name, part.name)
                 if other != part.name:
                     clashes.append(
-                        f"the flap {flap.name!r} is on the foils {other!r} and {part.name!r}; a "
-                        f"flap belongs to one foil: give each foil its own flap and one "
-                        f"hs.FirstOrder that drives them (declared at {flap.declared_at})"
+                        f"the {what} {item.name!r} is on the foils {other!r} and {part.name!r}; "
+                        f"a {what} belongs to one foil: give each foil its own {what} and one "
+                        f"hs.FirstOrder that drives them (declared at {item.declared_at})"
                     )
-                add(flap)
-                things.setdefault(flap.name, flap)
+                add(item)
+                things.setdefault(item.name, item)
         if isinstance(part, Propeller):
             add(part)
             things.setdefault(part.name, part)

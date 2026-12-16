@@ -124,7 +124,7 @@ if TYPE_CHECKING:
 
     from hydrosandbox.definition.craft import CommandEntry, Craft
     from hydrosandbox.definition.frames import FrameTree
-    from hydrosandbox.definition.parts import Flap, Joint, Part
+    from hydrosandbox.definition.parts import Flap, Joint, MovingPanel, Part
     from hydrosandbox.mesh.mesh import Mesh
     from hydrosandbox.mesh.solve import Solve
     from hydrosandbox.sim.appendages import Appendages, WaterlineItem
@@ -511,8 +511,8 @@ def _text(handles: Any) -> str:
     return ", ".join(str(handle) for handle in handles)
 
 
-def _turned(entry: CommandEntry) -> tuple[Joint | Flap, ...]:
-    """The things of a command of an angle: joints and flaps."""
+def _turned(entry: CommandEntry) -> tuple[Joint | Flap | MovingPanel, ...]:
+    """The things of a command of an angle: joints, flaps and moving panels."""
     return tuple(t for t in entry.things if not isinstance(t, Propeller))
 
 

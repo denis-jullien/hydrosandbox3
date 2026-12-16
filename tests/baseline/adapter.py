@@ -437,7 +437,7 @@ def jointed(craft: Craft) -> tuple[str, ...]:
                  if isinstance(thing, hs.Joint))
 
 
-def _turned_thing(craft: Craft, name: str) -> hs.Joint | hs.Flap:
+def _turned_thing(craft: Craft, name: str) -> hs.Joint | hs.Flap | hs.MovingPanel:
     thing = _things(craft)[name][0]
     if isinstance(thing, Propeller):
         raise KeyError(f"adapter: {name} of {craft.name} spins; it does not turn")

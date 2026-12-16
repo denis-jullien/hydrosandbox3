@@ -295,6 +295,27 @@ controls (4):
 The craft keeps each angle in radians: 10 degrees is 0.174533 rad. `- (at once)` marks a
 command with no actuator.
 
+### A moving panel
+
+A moving panel is a span range of a foil that turns as one piece about a pivot line: an
+all-moving surface, not a flap. Give it on a foil of sections, by the indices of its first and
+last section, for example an elevator with two panels at its tips:
+
+- `hs.Foil("elevator", sections=..., panels=(p, s))`, with
+  `p = hs.MovingPanel("elevator_p", 0.25, sections=(0, 1), limits_deg=(-20, 20))` and
+  `s = hs.MovingPanel("elevator_s", 0.25, sections=(5, 6), limits_deg=(-20, 20))`.
+- `0.25` is the pivot, a fraction of the chord. The pivot line goes through that point of the
+  first and the last section of the panel.
+- A panel has a command, `<name>_cmd`, and an angle and a rate, as a flap. A positive angle
+  moves the trailing edge toward the lower side.
+- A foil has flaps or panels, not both. Two panels can share a section; they cannot overlap. A
+  foil from a `.foil` file or a solid takes no panel.
+
+The limit: the panel turns only the normals of its rings (a small-angle rule). Its corners, its
+trailing edge and the start of its wake stay at 0 degrees, and the panel stays joined to the
+rest of the foil at each angle. At 20 degrees the trailing edge of a panel root is about a
+quarter of its chord from its real place. No source gives the error of this rule.
+
 ## 4. Three kinds of shape
 
 A foil or a strut gets its shape in one of three ways:

@@ -28,6 +28,12 @@ A given velocity of the water at each point, with no wave on the surface. A step
 sea step, not the two.
 _Avoid_: wind, current
 
+### The craft
+
+**Moving panel**:
+A span range of a foil that turns as one piece about a pivot line.
+_Avoid_: flap (a flap turns only the part of the chord behind its hinge), all-moving tail
+
 ### The health of a result
 
 **Health line**:

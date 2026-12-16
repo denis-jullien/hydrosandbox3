@@ -3,9 +3,9 @@
 Each part is a frozen dataclass. It checks its values at construction and records the line of
 user code that declared it (`declared_at`). The mechanism is here too (design 7.2): a joint
 (`Joint`) and a mount (`Mount`) are frames; a part is on one of them by `on=`. A thing that
-moves owns its handles: a joint and a flap give `angle`, `rate` and `command`; a propeller
-gives `speed` and `command`. An actuator (`FirstOrder`) is apart: it names the things that it
-drives.
+moves owns its handles: a joint, a flap and a moving panel give `angle`, `rate` and `command`;
+a propeller gives `speed` and `command`. An actuator (`FirstOrder`) is apart: it names the
+things that it drives.
 
 A part keeps each sequence as a tuple, so it is hashable and compares by value. A list given
 by the caller becomes a tuple.
@@ -45,7 +45,7 @@ For a foil listed from port to starboard, a positive twist is nose up.
 
 Flap sign: a positive flap angle is right-hand about the lateral direction `m`. It moves the
 trailing edge toward the lower side, as a positive twist does. No code of this stage uses the
-sign.
+sign. A positive angle of a moving panel (`MovingPanel`) has the same sign.
 """
 
 from __future__ import annotations
@@ -299,7 +299,8 @@ class Mount:
 
 @dataclass(frozen=True, init=False)
 class FirstOrder:
-    """A first-order actuator: it drives one thing or several (a joint, a flap, a propeller).
+    """A first-order actuator: it drives one thing or several (a joint, a flap, a moving panel, a
+    propeller).
 
     `FirstOrder(name, drives, time_constant_s, *, limits=None)`:
 
@@ -333,18 +334,18 @@ class FirstOrder:
         check_name("actuator", name, site)
         owner = owner_text("actuator", name)
         given: tuple[object, ...] = (
-            (drives,) if isinstance(drives, Joint | Flap | Propeller)
+            (drives,) if isinstance(drives, Joint | Flap | MovingPanel | Propeller)
             else check_items(owner, "drives", drives, None, site)
         )
         if not given:
             raise refused(owner, "drives is empty, give one thing or more", site,
                           field="drives")
         for thing in given:
-            if not isinstance(thing, Joint | Flap | Propeller):
+            if not isinstance(thing, Joint | Flap | MovingPanel | Propeller):
                 raise refused(
                     owner,
-                    f"drives holds a {type(thing).__name__}, give hs.Joint, hs.Flap or "
-                    "hs.Propeller",
+                    f"drives holds a {type(thing).__name__}, give hs.Joint, hs.Flap, "
+                    "hs.MovingPanel or hs.Propeller",
                     site,
                     field="drives",
                 )
@@ -549,6 +550,145 @@ class Flap:
     def command(self) -> Control:
         """The command of the flap angle, `<name>_cmd` (ruling T5)."""
         return Control(f"{self.name}_cmd", "rad")
+
+
+@dataclass(frozen=True, init=False)
+class MovingPanel:
+    """A moving panel of a foil, with a name: a span range of the foil that turns as one piece
+    about a pivot line (an all-moving surface). It is a thing that turns.
+
+    `MovingPanel(name, pivot_x_over_c=0.25, *, sections, limits_deg=None, limits_rad=None)`:
+
+    - `pivot_x_over_c`: the pivot, a fraction of the chord in [0, 1]. The pivot line is the
+      straight line through the points at this chord fraction of the first and the last section
+      of the panel.
+    - `sections = (i, j)`: the panel covers the foil from section `i` to section `j`, indices of
+      `Foil.sections` with `0 <= i < j`. The foil refuses `j` past its last section. An index is
+      exact; a fraction of the span is not, so the panel has no `eta`.
+    - The travel: give exactly one of `limits_deg` and `limits_rad` (as `Flap`). The record
+      keeps radians (`limits_rad`).
+
+    A panel is not a flap: it has no hinge edge and no hinge table. A foil has flaps or panels,
+    not both. Only a typed foil (a foil with sections) takes a panel.
+
+    The panel owns its signals: `angle` (rad), `rate` (rad/s) and its command `<name>_cmd`. A
+    positive panel angle is right-hand about the lateral direction `m` of the foil: it moves the
+    trailing edge toward the lower side, as a positive flap angle does.
+    """
+
+    name: str
+    pivot_x_over_c: float
+    sections: tuple[int, int]
+    limits_rad: tuple[float, float]
+    declared_at: str = field(default="", compare=False, repr=False)
+
+    def __init__(
+        self,
+        name: str,
+        pivot_x_over_c: float = 0.25,
+        *,
+        sections: tuple[int, int],
+        limits_deg: tuple[float, float] | None = None,
+        limits_rad: tuple[float, float] | None = None,
+        declared_at: str | None = None,
+    ) -> None:
+        site = caller_site() if declared_at is None else declared_at
+        check_name("panel", name, site)
+        owner = owner_text("panel", name)
+        pivot = check_real(owner, "pivot_x_over_c", pivot_x_over_c, site)
+        if not 0.0 <= pivot <= 1.0:
+            raise refused(owner, f"pivot_x_over_c={pivot:g} must be in [0, 1]", site,
+                          field="pivot_x_over_c", value=pivot)
+        _set(self, "name", name)
+        _set(self, "pivot_x_over_c", pivot)
+        _set(self, "sections", _panel_sections(owner, sections, site))
+        _set(self, "limits_rad", _limits_rad(owner, limits_deg, limits_rad, site))
+        _set(self, "declared_at", site)
+
+    @property
+    def angle(self) -> Signal:
+        """The panel angle (class docstring for the sign)."""
+        return Signal(self.name, "angle", "rad")
+
+    @property
+    def rate(self) -> Signal:
+        """The panel rate."""
+        return Signal(self.name, "rate", "rad/s")
+
+    @property
+    def command(self) -> Control:
+        """The command of the panel angle, `<name>_cmd` (as `Flap`)."""
+        return Control(f"{self.name}_cmd", "rad")
+
+
+def panel_range(panel: MovingPanel) -> tuple[int, int]:
+    """The section range `(i, j)` of `panel`: indices of the sections of its foil. A reader out
+    of `definition/` calls this function, not `.sections`: the guard
+    `tests/definition/test_no_section_reader.py` reads each `.sections` as the sections of a
+    lifting part (their geometry), which only the shape reads."""
+    return panel.sections
+
+
+def _panel_sections(owner: str, sections: object, site: str) -> tuple[int, int]:
+    """`sections` of a panel as a pair `(i, j)` of integers with `0 <= i < j`. A `bool` and a
+    float are refused: a section index is exact."""
+    items = check_items(owner, "sections", sections, 2, site)
+    for item in items:
+        if isinstance(item, bool | np.bool_) or not isinstance(item, int | np.integer):
+            raise refused(
+                owner,
+                f"sections holds {item!r}, a {type(item).__name__}; give two section indices "
+                "(int)",
+                site,
+                field="sections",
+            )
+    first, last = int(cast(int, items[0])), int(cast(int, items[1]))
+    if not 0 <= first < last:
+        raise refused(owner, f"sections=({first}, {last}): give 0 <= i < j", site,
+                      field="sections", sections=[first, last])
+    return (first, last)
+
+
+def _panel_rule(
+    owner: str, panels: tuple[MovingPanel, ...], sections: int, flaps: int, typed: bool,
+    site: str,
+) -> None:
+    """The panels of one foil: only on a typed foil, not with flaps, each in the sections of the
+    foil, and no two that overlap (two panels can share one section: the end of one is the start
+    of the next)."""
+    if not panels:
+        return
+    if not typed:
+        raise refused(
+            owner,
+            "a foil with a shape source takes no moving panel; give the foil by sections",
+            site,
+            field="panels",
+        )
+    if flaps:
+        raise refused(owner, "the foil has flaps and moving panels; give one kind, not both",
+                      site, field="panels")
+    for panel in panels:
+        if panel.sections[1] >= sections:
+            raise refused(
+                owner,
+                f"the panel {panel.name!r} has sections={panel.sections}; the foil has "
+                f"{sections} sections, give j <= {sections - 1}",
+                site,
+                field="panels",
+                panel=panel.name,
+            )
+    ordered = sorted(panels, key=lambda panel: panel.sections[0])
+    for first, second in pairwise(ordered):
+        if second.sections[0] < first.sections[1]:
+            raise refused(
+                owner,
+                f"the panels {first.name!r} at sections {first.sections} and {second.name!r} "
+                f"at sections {second.sections} overlap",
+                site,
+                field="panels",
+                panel_sites=[first.declared_at, second.declared_at],
+            )
 
 
 def check_eta(owner: str, eta: object, site: str) -> tuple[float, float]:
@@ -903,19 +1043,22 @@ def _ends_on(owner: str, name: str, ends_on: object, site: str) -> EndsOn | None
 
 @dataclass(frozen=True)
 class Foil:
-    """A lifting foil: sections from port to starboard, and its flaps.
+    """A lifting foil: sections from port to starboard, and its flaps or its moving panels.
 
-    `Foil(name, sections=(), *, source=None, flaps=(), on=None, ends_on=None)`: give exactly one
-    of `sections` (a typed foil, 2 or more sections) and `source` (a `ShapeSource`: a shape that
-    is not typed, ruling W6 of the stage 3 plan; `sections` is then empty). A flap of a typed
-    foil gives its hinge and its `eta`. A flap of a foil with a source can take its hinge and its
-    `eta` range from the source (`Flap`); the flap rule below is then checked at the first ask of
-    `flap_hinge` or `flap_range`. When each flap gives its hinge and its `eta`, the flap rule is
-    checked when the foil is made, as for a typed foil.
+    `Foil(name, sections=(), *, source=None, flaps=(), panels=(), on=None, ends_on=None)`: give
+    exactly one of `sections` (a typed foil, 2 or more sections) and `source` (a `ShapeSource`: a
+    shape that is not typed, ruling W6 of the stage 3 plan; `sections` is then empty). A flap of a
+    typed foil gives its hinge and its `eta`. A flap of a foil with a source can take its hinge
+    and its `eta` range from the source (`Flap`); the flap rule below is then checked at the first
+    ask of `flap_hinge` or `flap_range`. When each flap gives its hinge and its `eta`, the flap
+    rule is checked when the foil is made, as for a typed foil.
 
     Coordinates: the axes of the craft file at zero joint angles; `on` moves the part (module
     docstring).
-    The flaps share one `hinge_x_over_c` and do not overlap in `eta`. A foil can bend (a V
+    The flaps share one `hinge_x_over_c` and do not overlap in `eta`. The moving panels
+    (`MovingPanel`, SiFly design 8.2) are refused on a foil with a source and on a foil with
+    flaps; the last section index of each is at most that of the foil, and two panels do not
+    overlap (they can share one section). A foil can bend (a V
     foil, a winglet): at a bend the two sides meet in a mitre. The shape refuses a bend of more
     than 135 degrees (`hydrosandbox.definition.shape.BEND_LIMIT_RAD`).
 
@@ -942,6 +1085,7 @@ class Foil:
     _: KW_ONLY
     source: ShapeSource | None = None
     flaps: tuple[Flap, ...] = ()
+    panels: tuple[MovingPanel, ...] = ()
     on: Joint | Mount | None = None
     ends_on: Mapping[str, Foil | Strut] | None = None
     declared_at: str = field(default_factory=caller_site, compare=False, repr=False)
@@ -955,6 +1099,12 @@ class Foil:
         for flap in items:
             check_type(owner, "a flap", flap, Flap, site)
         flaps = tuple(flap for flap in items if isinstance(flap, Flap))
+        given_panels = check_items(owner, "panels", self.panels, None, site)
+        for panel in given_panels:
+            check_type(owner, "a panel", panel, MovingPanel, site)
+        panels = tuple(panel for panel in given_panels if isinstance(panel, MovingPanel))
+        _panel_rule(owner, panels, len(self.sections), len(flaps), self.source is None, site)
+        _set(self, "panels", panels)
         if self.source is None:
             _flap_rule(owner, flaps, _typed_places(owner, flaps, site), site)
         else:
@@ -1474,7 +1624,7 @@ Part = Foil | Strut | Pod | Propeller | PointMass | HeightRadar | Vn300
 """Any part of a craft. The body (`Body`), the joints, the mounts and the actuators are not
 parts."""
 
-Thing = Joint | Flap | Propeller
+Thing = Joint | Flap | MovingPanel | Propeller
 """A thing that moves: it owns its signals and its command (design 7.2)."""
 
 def unit_of(thing: Thing) -> str:
@@ -1483,8 +1633,8 @@ def unit_of(thing: Thing) -> str:
 
 
 def travel_of(thing: Thing) -> tuple[float, float]:
-    """The travel of `thing`: `limits_rad` of a joint or a flap, `limits_revps` of a
-    propeller."""
+    """The travel of `thing`: `limits_rad` of a joint, a flap or a moving panel, `limits_revps` of
+    a propeller."""
     return thing.limits_revps if isinstance(thing, Propeller) else thing.limits_rad
 
 

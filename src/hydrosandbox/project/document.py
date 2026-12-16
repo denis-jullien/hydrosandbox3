@@ -6,18 +6,21 @@ A document is a dictionary of plain values: `str`, `int`, `float`, `bool`, `None
 dictionaries. `json.dumps` writes it with no custom encoder. Each record has the key `"type"`,
 the name of its class. A tuple becomes a list; it comes back as a tuple.
 
-- A part, a `Body`, a `Section`, a `Flap`, an `Airfoil`, a handle, a `Solve`, a `PartMesh`, a
-  `PartChange`, a `Placement`, a case (`Captive`, `Prescribed`), a `SineGust` and a law (`Hold`,
-  `Sine`, `Step`, `Samples`) give one key per dataclass field. A handle is its kind and its
-  fields: `{"type": "Signal", "part": ..., "name": ..., "unit": ...}`. The `motion` and
-  `angles` of a case are lists of `[key, value]` pairs. The `parts` of a `Solve` are a list of
+- A part, a `Body`, a `Section`, a `Flap`, a `MovingPanel`, an `Airfoil`, a handle, a `Solve`,
+  a `PartMesh`, a `PartChange`, a `Placement`, a case (`Captive`, `Prescribed`), a `SineGust` and
+  a law (`Hold`, `Sine`, `Step`, `Samples`) give one key per dataclass field. A handle is its
+  kind and its fields: `{"type": "Signal", "part": ..., "name": ..., "unit": ...}`. The `motion`
+  and `angles` of a case are lists of `[key, value]` pairs. The `parts` of a `Solve` are a list of
   `[part name, PartMesh or PartChange]` pairs. A `Solve` and a case also give `"format"`;
   `from_document` requires it in a top-level document only.
 - A `Joint` and a `Mount` give one key per field; the `on` of a part and the `parent` of a joint
   or a mount hold the whole record (so the document of a part holds the chain of its frames). A
   `Flap` gives its name, hinge (`null`: the hinge of the shape source), travel (`limits_rad`)
   and `eta` (`null` for a flap given by `span_m`), and `span_m` (a list of `[element name,
-  [from_m, to_m]]`) when it is given.
+  [from_m, to_m]]`) when it is given. A `MovingPanel` gives its name, pivot
+  (`pivot_x_over_c`), `sections` (`[i, j]`) and travel (`limits_rad`). A `Foil` gives
+  `"panels"` only when it has a panel: so the saved files and the ids of the crafts of before do
+  not move.
 - The `source` of a `Foil` or a `Strut` (a part that is not typed, ruling W6 of the stage 3 plan)
   is the source document (`hydrosandbox.definition.source.source_document`): a mapping with the
   kind, the path, the SHA-256 of the file and the values that the craft file gave, with no
@@ -102,6 +105,7 @@ from hydrosandbox.definition.parts import (
     Foil,
     Joint,
     Mount,
+    MovingPanel,
     OpenWater,
     Part,
     Propeller,
@@ -170,7 +174,7 @@ goes here, so that no saved identity moves."""
 
 _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
     Propeller: frozenset({"open_water"}),
-    Foil: frozenset({"sections", "source"}),
+    Foil: frozenset({"sections", "source", "panels"}),
     Strut: frozenset({"sections", "source"}),
     Flap: frozenset({"span_m"}),
     Solve: frozenset((*SAMPLING_FIELDS, *LIFT_FIELDS, *SURFACE_FIELDS, *SEA_FIELDS)),
@@ -180,8 +184,8 @@ _LEFT_OUT: Mapping[type, frozenset[str]] = MappingProxyType({
 """The fields that `to_document` leaves out at their default value (for a field of `_ABSENT`: at
 the value of that table; the document rule): a
 propeller with no open-water record, a typed part (no `source`), a part with a source (no
-`sections`), a flap with no `span_m`, a solve with the default sampling, lift and free-surface
-settings, a captive or a prescribed case with no pose. Each
+`sections`), a foil with no moving panel, a flap with no `span_m`, a solve with the default
+sampling, lift and free-surface settings, a captive or a prescribed case with no pose. Each
 came after saved files: with this rule the saved files of before stay byte-equal. Read-only."""
 
 _INF = "inf"
@@ -201,6 +205,7 @@ _RECORDS: Mapping[str, type] = MappingProxyType({
         Body,
         Section,
         Flap,
+        MovingPanel,
         Joint,
         Mount,
         OpenWater,
@@ -261,9 +266,9 @@ def _has_default(item: dataclasses.Field[Any]) -> bool:
 
 def to_document(obj: object) -> dict[str, Any]:
     """The document of a definition object: a part, a `Body`, a `Section`, a `Flap`, a
-    `Joint`, a `Mount`, a `FirstOrder`, an `Airfoil`, a handle, a `Craft`, a `Solve`, a
-    `PartMesh`, a `Placement`, a `Reference`, a case (`Captive`, `Prescribed`), a `SineGust`, a
-    `Sea` or a law (`Hold`, `Sine`, `Step`, `Samples`).
+    `MovingPanel`, a `Joint`, a `Mount`, a `FirstOrder`, an `Airfoil`, a handle, a `Craft`, a
+    `Solve`, a `PartMesh`, a `Placement`, a `Reference`, a case (`Captive`, `Prescribed`), a
+    `SineGust`, a `Sea` or a law (`Hold`, `Sine`, `Step`, `Samples`).
 
     A `SectionTable` also has a document, with its `digest` and no array, and so has a `Solve`
     with tables. `from_document` does not read them back. A `Propeller` with no open-water
@@ -937,6 +942,7 @@ _PART_LAYERS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType({
         "sections": (_SHAPE,),
         "source": (_SHAPE,),  # each key of the source but its path (`_field_in`)
         "flaps": (_SHAPE, _MECHANISM),  # each field of a flap by `_FLAP_LAYERS`
+        "panels": (_SHAPE, _MECHANISM),  # each field of a panel by `_PANEL_LAYERS`
         "on": (_SHAPE, _MECHANISM),
         "ends_on": (_SHAPE,),
     }),
@@ -1000,6 +1006,22 @@ _FLAP_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
 """The layers of each field of a flap: the mesh reads its place and its hinge; the mechanism
 holds the thing (its name) and its travel. Read-only."""
 
+_PANEL_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    "name": (_MECHANISM,),
+    "pivot_x_over_c": (_SHAPE,),
+    "sections": (_SHAPE,),
+    "limits_rad": (_MECHANISM,),
+})
+"""The layers of each field of a moving panel, as for a flap: the mesh reads its sections and
+its pivot; the mechanism holds the thing (its name) and its travel. Read-only."""
+
+_THING_LAYERS: Mapping[str, tuple[str, Mapping[str, tuple[str, ...]]]] = MappingProxyType({
+    "flaps": ("Flap", _FLAP_LAYERS),
+    "panels": ("MovingPanel", _PANEL_LAYERS),
+})
+"""The fields of a foil that hold things: the record type and the layer table of the fields of
+each thing. Read-only."""
+
 _ACTUATOR_LAYERS: Mapping[str, tuple[str, ...]] = MappingProxyType({
     "name": (_MECHANISM, _ACTUATION),
     "drives": (_MECHANISM,),
@@ -1018,14 +1040,14 @@ def layer_documents(doc: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """The document of each layer (`LAYERS`) of the craft document `doc` (design 6.6).
 
     Each field of `doc` goes in the layers of `_CRAFT_LAYERS`, each field of a part in those
-    of `_PART_LAYERS` (a flap by `_FLAP_LAYERS`), each field of an actuator in those of
-    `_ACTUATOR_LAYERS`. The shape layer also holds `"axes"`: the body axes of the parts
-    (`_PART_AXES`), not the axes of the craft file. A part or an actuator is in a layer when it
-    has a field there, other than its name, that is not null and not an empty list; it keeps its
-    `type` and its order.
+    of `_PART_LAYERS` (a flap by `_FLAP_LAYERS`, a moving panel by `_PANEL_LAYERS`), each field
+    of an actuator in those of `_ACTUATOR_LAYERS`. The shape layer also holds `"axes"`: the body
+    axes of the parts (`_PART_AXES`), not the axes of the craft file. A part or an actuator is in
+    a layer when it has a field there, other than its name, that is not null and not an empty
+    list; it keeps its `type` and its order.
     So the mechanism layer has each part on a joint or a mount (its `on` with the whole chain),
-    each foil with flaps, each propeller and each actuator: the command map and the order of
-    the frames come from these alone (`hydrosandbox.definition.craft`).
+    each foil with flaps or moving panels, each propeller and each actuator: the command map
+    and the order of the frames come from these alone (`hydrosandbox.definition.craft`).
 
     Each layer document has `"type": "Craft"` and `"layer"`: two empty layers do not have one
     identity. A field that has no layer (a field that a later change adds to a part, and not to
@@ -1121,7 +1143,7 @@ def part_shape_id(part: Part) -> str:
 def _field_in(layer: str, key: str, value: Any) -> Any:
     """The value of the field `key` in `layer`: the name of the joint or mount of `on` out of
     the mechanism layer; a shape source and each reference of a craft with no `"path"`; the
-    fields of each flap that are in `layer`; else the value."""
+    fields of each flap and of each moving panel that are in `layer`; else the value."""
     if key == "on" and layer != _MECHANISM:
         return None if value is None else value["name"]
     if key == "references":
@@ -1130,15 +1152,16 @@ def _field_in(layer: str, key: str, value: Any) -> Any:
     if key == "source" and value is not None:
         source = cast(Mapping[str, Any], value)
         return {name: item for name, item in source.items() if name != "path"}
-    if key == "flaps":
-        flaps = cast(list[Mapping[str, Any]], value)
+    if key in _THING_LAYERS:
+        kind, table = _THING_LAYERS[key]
+        things = cast(list[Mapping[str, Any]], value)
         return [
-            {"type": "Flap", **{
+            {"type": kind, **{
                 name: item
-                for name, item in flap.items()
-                if name not in _NOT_A_FIELD and layer in _layers_of("Flap", name, _FLAP_LAYERS)
+                for name, item in thing.items()
+                if name not in _NOT_A_FIELD and layer in _layers_of(kind, name, table)
             }}
-            for flap in flaps
+            for thing in things
         ]
     return value
 

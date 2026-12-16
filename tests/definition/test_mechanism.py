@@ -448,7 +448,7 @@ def _line_of(marker):
 def test_a_thing_by_a_kind_that_is_not_a_class_of_a_thing_is_refused():
     craft = _ordered()
     with pytest.raises(hs.InvalidDefinition, match="kind=.* is not a class of a thing; give one "
-                       "of hs.Joint, hs.Flap, hs.Propeller"):
+                       "of hs.Joint, hs.Flap, hs.MovingPanel, hs.Propeller"):
         craft.thing("yaw_s", hs.Joint | hs.Flap)  # type: ignore[arg-type]
     with pytest.raises(hs.InvalidDefinition, match="kind='Joint' is not a class of a thing"):
         craft.thing("yaw_s", "Joint")  # type: ignore[arg-type]

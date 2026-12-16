@@ -25,6 +25,7 @@ from hydrosandbox.definition.parts import (
     Foil,
     Joint,
     Mount,
+    MovingPanel,
     Pod,
     Section,
     Strut,
@@ -111,6 +112,9 @@ def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil 
       ends. A second reflection gives `1.0 - (1.0 - a)`: that is `a` for `a` in [0.5, 1] and
       for some other values (0.0, 0.25, 0.4), not for each value (0.1 gives
       0.09999999999999998).
+    - `panels`: each moving panel in the same order, with a new name, its pivot and its travel
+      kept, and its `sections` `(i, j)` mirrored to `(n - 1 - j, n - 1 - i)` for a part of `n`
+      sections (the reverse order of the sections). A second reflection gives `(i, j)` again.
     - `on`: each joint and each mount of the chain of `on` (the frame of the part and its
       parents) reflected, with a new name: the place `at_m` with y mirrored; the axis of a joint
       by `reflected_axis(axis, False)` (equal commands give mirror-image motions: two rake
@@ -124,18 +128,18 @@ def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil 
       `dataclasses.replace(image, ends_on={...})`.
 
     The names. `name` is the name of the reflected part: give it (the design gives no rule for
-    a default name), and it must not be the name of `part`. The name of each flap, and of each
-    joint and mount of the chain, must be the name of `part` or start with the name of `part`
-    and `_`; the reflection puts `name` in its place (`"elevator_stbd_flap"` of the part
-    `"elevator_stbd"` becomes `"elevator_port_flap"` with `name="elevator_port"`; the flap
-    `"wing_flap"` of the part `"w"` is refused). Another name is refused, with a way
-    around it: reflect the part with `flaps=()` or `on=None` (`dataclasses.replace`) and give
-    the flaps or the joint yourself. So a joint that two parts share is reflected through the
-    part that it is named after; the other part takes that reflected joint by
-    `dataclasses.replace(image, on=...)`.
+    a default name), and it must not be the name of `part`. The name of each flap, of each
+    moving panel, and of each joint and mount of the chain, must be the name of `part` or start
+    with the name of `part` and `_`; the reflection puts `name` in its place
+    (`"elevator_stbd_flap"` of the part `"elevator_stbd"` becomes `"elevator_port_flap"` with
+    `name="elevator_port"`; the flap `"wing_flap"` of the part `"w"` is refused). Another name is
+    refused, with a way around it: reflect the part with `flaps=()`, `panels=()` or `on=None`
+    (`dataclasses.replace`) and give the flaps, the panels or the joint yourself. So a joint
+    that two parts share is reflected through the part that it is named after; the other part
+    takes that reflected joint by `dataclasses.replace(image, on=...)`.
 
-    The declaration site of each new part, flap, joint and mount is the line that calls
-    `reflected`. The site of the part, of each joint and of each mount has the mark of the
+    The declaration site of each new part, flap, moving panel, joint and mount is the line that
+    calls `reflected`. The site of the part, of each joint and of each mount has the mark of the
     reflection after it (`hydrosandbox.axes.REFLECTED_MARK`): `hs.Craft` refuses an object with
     this mark when the starboard axis of its `axes` is not `"+y"` or `"-y"`. The mark is in no
     identity, in no equality and in no document. The site also gets the mark of the turn
@@ -239,7 +243,15 @@ def reflected(part: Foil | Strut, *, name: str, plane_y_m: float = 0.0) -> Foil 
         return Strut(new, sections, on=on, ends_on=ends_on, declared_at=declared_at)
     flaps = tuple(_reflected_flap(flap, renamed("flap", flap.name, "flaps=()"), site)
                   for flap in part.flaps)
-    return Foil(new, sections, flaps=flaps, on=on, ends_on=ends_on, declared_at=declared_at)
+    last = len(part.sections) - 1
+    panels = tuple(
+        MovingPanel(renamed("panel", panel.name, "panels=()"), panel.pivot_x_over_c,
+                    sections=(last - panel.sections[1], last - panel.sections[0]),
+                    limits_rad=panel.limits_rad, declared_at=site)
+        for panel in part.panels
+    )
+    return Foil(new, sections, flaps=flaps, panels=panels, on=on, ends_on=ends_on,
+                declared_at=declared_at)
 
 
 def _reflected_flap(flap: Flap, name: str, site: str) -> Flap:

@@ -15,6 +15,7 @@ file of each lifting part and the file of each reference. It reads no file.
 from __future__ import annotations
 
 import copy
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,7 +26,7 @@ from numpy.typing import NDArray
 
 from hydrosandbox._site import absolute_path
 from hydrosandbox.definition.craft import Craft, command_map_of
-from hydrosandbox.definition.parts import Foil, Joint, Mount, Part, Strut
+from hydrosandbox.definition.parts import Foil, Joint, Mount, Part, Strut, panel_range
 from hydrosandbox.mesh.gates import local_step_ratios, mean_trailing_ring_chord_m, step_ratios
 from hydrosandbox.mesh.mesh import lattices, sampled_shapes
 from hydrosandbox.mesh.solve import Solve
@@ -39,7 +40,8 @@ class Description:
     `document()` gives a copy of the document. Its keys: `craft` (`name`, `id`,
     `declared_at`, `body`: the mass, the centre of gravity and the inertia of the body),
     `parts` (each with the name of its joint or mount `on`, or None, and its `ends_on` by the
-    names of the other parts, or None), `frames` (the body, then
+    names of the other parts, or None; a foil with moving panels also has `panels`: the name,
+    the pivot, the sections and the travel of each), `frames` (the body, then
     each joint and mount in the order of the frames, with its place and axis in the axes of the
     craft), `controls` (each command of the command map: its unit, its limits, the things that
     it drives, their travels, its actuator and time constant), `signals`, `part_mesh` (the mesh
@@ -71,6 +73,7 @@ class Description:
                     for p in doc["parts"]
                 ],
             ),
+            *_panels_text(doc["parts"]),
             "",
             "frames:",
             *_tree(doc["frames"]),
@@ -192,16 +195,7 @@ def describe(craft: Craft, solve: Solve | None = None, *, store: Store | None = 
                 "declared_at": body.declared_at,
             },
         },
-        "parts": [
-            {
-                "name": part.name,
-                "type": type(part).__name__,
-                "on": None if part.on is None else part.on.name,
-                "ends_on": _ends_on(part),
-                "declared_at": part.declared_at,
-            }
-            for part in craft.parts
-        ],
+        "parts": [_part_row(part) for part in craft.parts],
         "frames": frames,
         "controls": controls,
         "signals": [{"name": str(s), "unit": s.unit} for s in craft.signals()],
@@ -209,6 +203,40 @@ def describe(craft: Craft, solve: Solve | None = None, *, store: Store | None = 
         "solve": None if solve is None else _solve_settings(solve),
     }
     return Description(content)
+
+
+def _part_row(part: Part) -> dict[str, Any]:
+    """The row of a part. A foil with moving panels has `panels`; another part has no such key,
+    so the row of a craft with no panel does not change."""
+    row: dict[str, Any] = {
+        "name": part.name,
+        "type": type(part).__name__,
+        "on": None if part.on is None else part.on.name,
+        "ends_on": _ends_on(part),
+        "declared_at": part.declared_at,
+    }
+    if isinstance(part, Foil) and part.panels:
+        row["panels"] = [
+            {"name": panel.name, "pivot_x_over_c": panel.pivot_x_over_c,
+             "sections": list(panel_range(panel)), "limits_rad": list(panel.limits_rad)}
+            for panel in part.panels
+        ]
+    return row
+
+
+def _panels_text(parts: list[dict[str, Any]]) -> list[str]:
+    """The table of the moving panels, with a blank line before it; no line for a craft with no
+    panel. The travel is in degrees."""
+    rows = [
+        (panel["name"], part["name"], f"{panel['pivot_x_over_c']:g}",
+         f"{panel['sections'][0]} to {panel['sections'][1]}",
+         f"{math.degrees(panel['limits_rad'][0]):g} to {math.degrees(panel['limits_rad'][1]):g}")
+        for part in parts for panel in part.get("panels", ())
+    ]
+    if not rows:
+        return []
+    return ["", f"panels ({len(rows)}):",
+            *_table(("panel", "foil", "pivot x/c", "sections", "travel deg"), rows)]
 
 
 def _ends_on(part: Part) -> dict[str, str] | None:
