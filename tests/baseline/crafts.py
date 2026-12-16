@@ -20,7 +20,9 @@ The crafts `defined_minipoc` and `defined_kitefoil` (the crafts of the two `defi
 `vessels/`) were removed in stage 3, Task 9, with their source (ruling W4; `rulings.md`).
 
 `file_minipoc_gomboc` and `file_kitefoil` are the craft files of `vessels/` (`hs.load`; stage 3,
-Task 9), with the solve of the file and no drag tables (ruling X25). `file_kitefoil` cuts the solids of
+Task 9), with the solve of the file and no drag tables (ruling X25). `file_sifly` is the SiFly
+craft file `vessels/sifly/sifly.py` (way C, T1), loaded in the same way (ruling PR10 of the SiFly
+craft plan): it is the one craft of the baseline with moving panels. `file_kitefoil` cuts the solids of
 its STEP file (about 100 s for its keys): it is in `CAD_CRAFTS` (its test has the mark
 `cad_slow`, so the default tier does not run it), and its mesh gets a store in a
 new temporary folder (`store`).
@@ -62,8 +64,8 @@ CAD_CRAFTS = ("file_kitefoil",)
 """The crafts that open a STEP file. Their tests have the mark `cad_slow`."""
 
 FILE_CRAFTS = ("file_minipoc_gomboc", "file_kitefoil")
-"""The crafts of the craft files of `vessels/` (`hs.load`; stage 3, Task 9): their parts are not
-typed (a `.foil` file, a STEP file)."""
+"""The crafts of the craft files of `vessels/` (`hs.load`; stage 3, Task 9) whose parts are not
+typed (a `.foil` file, a STEP file). `file_sifly` is not here: its parts are typed sections."""
 
 
 def _rule_solve(craft: adapter.Craft) -> adapter.Plan:
@@ -134,6 +136,13 @@ def file_minipoc_gomboc() -> Made:
     Its name was `file_minipoc` before the three Gomboc values of B1 (2026-12-07, ruling R2 in
     `rulings.md`): the old craft was removed whole and this craft was added new."""
     return _loaded("vessels/minipoc/minipoc.py")
+
+
+def file_sifly() -> Made:
+    """The SiFly craft file `vessels/sifly/sifly.py` (way C: the welded elevator with the moving
+    panels `elevator_p` and `elevator_s`; T1, `dt_s` 5 ms). No drag tables and no store (ruling
+    PR10 of the SiFly craft plan); the kept tables of the SiFly are not in the repository."""
+    return _loaded("vessels/sifly/sifly.py")
 
 
 def file_kitefoil() -> Made:
@@ -259,11 +268,13 @@ HEIGHTS: dict[str, float] = {
     "mass_on_joint": 0.30,
     "user_boat": 0.45,
     "file_minipoc_gomboc": 0.15,
+    "file_sifly": 0.20,
 }
 """The height of the body origin above calm water (m) of each craft whose solve has a free
 surface (the default "wave" of `hs.Solve`, decision D1 of the free-surface design): the captive
-solves, the cases through the simulator and the trims of the craft take it. No height has a
-source: they are ride heights of the tests (cost if wrong: other baseline values, no physics).
+solves, the cases through the simulator and the trims of the craft take it. Only the SiFly height
+has a source; the others are ride heights of the tests (cost if wrong: other baseline values, no
+physics).
 - The reference boat (and its two copies `small_reference_boat` and `mass_on_joint`): 0.30 m,
   the height of the free-surface tests and record (`BOAT_HEIGHT_M` of
   `scripts/validate_free_surface.py`, `SURFACE_HEIGHT_M` of `tests/sim/test_linearize.py`): the
@@ -272,6 +283,8 @@ source: they are ride heights of the tests (cost if wrong: other baseline values
   reference boat.
 - The MiniPOC craft file: 0.15 m, the ride height of check S1 (task 11; `MINIPOC_HEIGHT_M` of
   the same script).
+- The SiFly craft file: 0.20 m, the trim height of the S2 definition (`P/definition.py:20`, SiFly
+  design 5.12; `HEIGHT_M` of `vessels/sifly/plant.py`). This one height has a source.
 A captive case takes its incidence as pitch (`adapter.level_pitch`)."""
 
 NO_HEIGHT = ("hard_part", "tilted_propeller", "file_kitefoil")
@@ -298,6 +311,7 @@ def crafts() -> dict[str, Callable[[], Made]]:
         "saved_kitefoil": saved_kitefoil,
         "file_minipoc_gomboc": file_minipoc_gomboc,
         "file_kitefoil": file_kitefoil,
+        "file_sifly": file_sifly,
         "rectangular": rectangular_wing,
         "elliptic": elliptic_wing,
         "hard_part": hard_part,
@@ -439,6 +453,7 @@ MOVED: dict[str, dict[str, float]] = {
                      "yaw_stbd": -0.02, "flap_port": 0.1, "flap_stbd": -0.06},
     "saved_kitefoil": {"elevator": 0.1},
     "file_kitefoil": {"elevator": 0.1},
+    "file_sifly": {"elevator_p": 0.1, "elevator_s": -0.07},
     "tilted_propeller": {"tilt": 0.3},
 }
 """For each craft with a joint or a flap, a non-zero angle (rad) of each

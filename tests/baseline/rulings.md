@@ -169,3 +169,10 @@ The keys that `--remove` deleted from or `--change` wrote again in `typed_crafts
 - prefixes: `layout/flap_whole`, `layout/ring_arm_sign`
 - keys added: 32, two for each craft (one of each prefix)
 - ruling: PR3 of the SiFly craft plan (designs approved by Denis 2026-12-16): the new fields `Layout.flap_whole` (F,) and `Layout.ring_arm_sign` (R,) (SiFly design 8.3, Task 3) add one key each to each craft; no baseline craft has a moving panel, so each `flap_whole` is all False and each `ring_arm_sign` is all 1.0; `Geometry.flap_arm_m` is `ring_arm_sign * |arm|`, so the keys `captive/*/geometry/flap_arm_m` of each craft keep their digests (1.0 times a value is the same bits); one run of `pixi run python -m tests.baseline.record --add --no-flight`: changed 0, new 32, gone 0; that run does not compare the slow keys (`sim/trim`, `sim/advance`, `sim/warp`); the Warp keys are compared by `test_typed_crafts.py` in the guard set of the task
+
+## 2026-12-16: file_sifly
+
+- kind: add
+- prefixes: `appendages`, `bends`, `captive`, `describe`, `ids`, `layout`, `loft_default`, `mesh`, `plan`, `points`, `shape`, `sim` (all keys of the new craft)
+- keys added: 573 (appendages 6, bends 14, captive 82, describe 141, ids 8, layout 39, loft_default 18, mesh 154, plan 18, points 18, shape 63, sim 12); no `sim/warp`, `sim/trim` or `sim/advance` key (no trim case: the baseline trims run with no drag tables, and the SiFly trim has the row force_x with the propeller)
+- ruling: PR10 of the SiFly craft plan (designs approved by Denis 2026-12-16): the SiFly craft file `vessels/sifly/sifly.py` (way C, T1) joins the baseline as `file_sifly` (`crafts._loaded`: the solve of the file with no drag tables, no store), so the moving panel has frozen keys; height 0.20 m (`crafts.HEIGHTS`, the S2 trim height `P/definition.py:20`); `crafts.MOVED`: `elevator_p` 0.1 rad, `elevator_s` -0.07 rad; `adapter.SHAFT_OF` maps the propeller `shaft` to `shaft`; one run of `pixi run python -m tests.baseline.record --add --craft file_sifly` (dry run first): changed 0, new 573, gone 0; no key of another craft is read or written

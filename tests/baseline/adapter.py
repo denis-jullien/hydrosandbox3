@@ -379,12 +379,14 @@ def build(craft: Craft, made: hs.Mesh, solve: hs.Solve, engine: str = ENGINE
 # The moved things by a neutral name.
 
 
-SHAFT_OF = {"prop": "motor", "prop_port": "shaft_port", "prop_stbd": "shaft_stbd"}
+SHAFT_OF = {"prop": "motor", "prop_port": "shaft_port", "prop_stbd": "shaft_stbd",
+            "shaft": "shaft"}
 """The neutral name of a propeller of a typed craft: the name of the shaft that drove it before
 Task 5 (a shaft `motor` drove the propeller `prop` of the reference boat, of `two_masses`, of
 `mass_on_joint` and of `tilted_propeller`; `shaft_port` and `shaft_stbd` drove `prop_port` and
-`prop_stbd` of the MiniPOC). A joint and a flap keep the name of their servo: their name is
-their neutral name."""
+`prop_stbd` of the MiniPOC). The propeller `shaft` of `file_sifly` keeps its name. A joint and a
+flap keep the name of their servo: their name is their neutral name. A moving panel (`file_sifly`)
+keeps its name too."""
 
 
 def _neutral(thing: hs.Thing) -> str:
