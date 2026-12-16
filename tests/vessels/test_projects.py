@@ -16,7 +16,10 @@ from hydrosandbox.reference.reader import read as read_reference
 from vessels import projects
 
 ROOT = Path(__file__).resolve().parents[2]
-CRAFTS = ("minipoc", "kitefoil", "poc")
+CRAFTS = ("minipoc", "kitefoil", "poc", "sifly")
+FILE_CRAFTS = ("minipoc", "kitefoil", "poc")
+"""The crafts whose lifting parts read an outside shape file. The SiFly has typed sections and
+no reference: its saved project reads no outside file."""
 
 
 @pytest.mark.parametrize("name", CRAFTS)
@@ -46,7 +49,7 @@ def test_the_saved_documents_hold_no_path_of_this_machine(name):
         assert f'"declared_at": "vessels/{name}/{name}.py"' in text, path.name
 
 
-@pytest.mark.parametrize("name", CRAFTS)
+@pytest.mark.parametrize("name", FILE_CRAFTS)
 def test_a_saved_project_read_from_another_folder_finds_its_files(name, tmp_path, monkeypatch):
     # The paths of the documents are as the craft file wrote them (`assets/...`, from the folder
     # of the craft file). `hs.Project.load` reads them from the parent of the project folder,

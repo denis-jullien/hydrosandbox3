@@ -1,0 +1,26 @@
+{
+ "declared_at": "vessels/sifly/sifly.py",
+ "density_kgm3": 1025.0,
+ "dt_s": 0.005,
+ "engine": "warp",
+ "format": 1,
+ "free_surface": "wave",
+ "free_wake_m": 0.0,
+ "parts": null,
+ "reference_speed_ms": 6.0,
+ "speed_range_ms": [
+  4.0,
+  11.2
+ ],
+ "step_ratio_limits": [
+  0.5,
+  2.0
+ ],
+ "tables": "kept",
+ "te_fraction": 0.2,
+ "transition": "tripped",
+ "type": "Solve",
+ "viscosity_m2s": 1.189e-06,
+ "wake_core": 1.0,
+ "wake_length_m": null
+}

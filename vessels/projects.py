@@ -28,7 +28,7 @@ from typing import Any, cast
 import hydrosandbox as hs
 
 HERE = Path(__file__).resolve().parent
-CRAFTS = ("minipoc", "kitefoil", "poc")
+CRAFTS = ("minipoc", "kitefoil", "poc", "sifly")
 """The craft files of `vessels/`: `vessels/<name>/<name>.py`."""
 
 
