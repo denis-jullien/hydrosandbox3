@@ -160,7 +160,7 @@ Exit 0. The JSON and the launch log are in that folder (not in the repository). 
 
 ## 3. The agreement of the HS craft and the reduced model (design 7, plan Task 8)
 
-Date: 2026-12-17. HS commit 1a69d433 (branch `controller-node`): the test
+Date: 2026-12-17. HS commit 5ebd971a (branch `controller-node`): the test
 `tests/plant/test_sifly_agreement.py`, one test for each row of the table of design 7. The model
 file is `~/claude-scratch/sifly-controller-model/controller_model.json` (variable
 `FCS_SIFLY_CONTROLLER_MODEL`), written by the FS2 script
@@ -178,22 +178,16 @@ HS_STORE_SIFLY=~/claude-scratch/2026-12-16/sifly/store HS_TEST_WORKERS=1 pixi ru
   -p no:randomly -rxX tests/plant/test_sifly_agreement.py
 ```
 
-Result on 1a69d433: 15 passed, 1 xfailed (7.6 s). The expected failure is the speed part of the
-row "Axes and quaternion (inside HS)", and the row is a FAIL (expected failure, waits for the
-owner), not a pass. The test `test_axes_and_quaternion_inside_hs_speed` has the mark
-`xfail(strict=True, raises=AssertionError)` with the reason "design row wording: x[7] is the
-surge u = U cos(pitch); the run file pins U = |nu|; waits for the owner" (section 3.1). The mark
-is strict, so the test fails if the row starts to pass, and only an assert failure counts as the
-expected failure. The pitch and height parts of that row are in
-`test_axes_and_quaternion_inside_hs`, which must pass and passes. Before the mark (commit
-59e3a477) the run of the test file with the guard set gave 1 failed, 94 passed; with the mark
-(6e51d0d1), 95 passed, 1 xfailed. The pytest process uses the coarse wave table (`tests/conftest.py`, plan ruling P3), so its
-trim differs from the trim of a plain process in the last digits (section 4 gives the trim of a
-plain process).
+Result on 5ebd971a: 15 passed (6.6 s). With the guard set
+(`tests/vessels/test_sifly_file.py tests/baseline/test_frozen_keys.py
+tests/baseline/test_typed_crafts.py tests/test_import_boundary.py`, `HS_TEST_WORKERS=2`): 95
+passed (67.3 s). The pytest process uses the coarse wave table (`tests/conftest.py`, plan ruling
+P3), so its trim differs from the trim of a plain process in the last digits (section 4 gives
+the trim of a plain process).
 
-**Result: 14 of 15 tested rows pass. One row fails (a hard stop of the plan: Task 9 does not
-start); the file shows its speed part as a strict expected failure, not as a pass.** The row "Shaft ramp 100 rev/s^2 and 5 kW" is a stated gap with no test (16 rows in
-the table).
+**Result: 15 of 15 tested rows pass** (the row "Axes and quaternion (inside HS)" on the wording
+that Denis corrected on 2026-12-17, section 3.1). The row "Shaft ramp 100 rev/s^2 and 5 kW" is a
+stated gap with no test (16 rows in the table).
 
 | Row of design 7 | HS value | Tolerance | Verdict |
 | --- | --- | --- | --- |
@@ -202,7 +196,7 @@ the table).
 | Period | `controller_period_s` 0.05 s = model `sample`; 10 steps of `dt_s` 0.005 s; `stale_periods` 2 | 1e-12 s | pass |
 | Units of u | `elevator_p_cmd`, `elevator_s_cmd` (rad) are the commands of the panels `elevator_p`, `elevator_s`; `shaft_cmd` (rev/s) of the propeller `shaft`; model units rad, rad, rev/s | exact | pass |
 | Axes and quaternion (across the two sides) | `hydrosandbox.sim.body.quaternion(0.1, 0.2, 0.3)` and the three NED images of `rotation(q)` equal the PYC values; x2 is `down_m` and the model height is `-x[down]`; `nu` order u v w p q r on both sides | 1e-12 | pass |
-| Axes and quaternion (inside HS) | pitch of x[3:7] = trim pitch: pass; x[2] = -(trim height) -0.2 m: pass; **x[7] = 5.998328570959138 m/s against the trim speed 6.0 m/s: FAIL** (difference 1.67e-3 m/s) | 1e-6 rad, 1e-6 m, 1e-6 m/s | **FAIL** (expected failure, strict xfail; waits for the owner) |
+| Axes and quaternion (inside HS), corrected 2026-12-17 | pitch of x[3:7] = trim pitch; x[2] = -(trim height) = -0.2 m; x[7] = 5.998328570959138 m/s = the trim surge (`trim[flight.surge]`), which equals U cos(trim pitch) within 1e-12 (bar of the team lead, plan Task 8) | 1e-6 rad, 1e-6 m, 1e-6 m/s | pass |
 | Body origin | `a121_left` (0, -0.15, 0) m, `a121_right` (0, 0.15, 0) m, boresight (0, 0, 1); `vn300` (-0.1515, 0, -0.06355) m | 1e-9 m | pass |
 | Mass | `mass_totals`: 37.0 kg; CG (0.0095946, 0, 0.0775757) m; inertia about the CG (2.896803, 11.881965, 10.279161) kg m^2 on the diagonal, item [0][2] +1.339179 kg m^2 (I_xz = -1.339179 kg m^2: both sides give minus the products, fossen2011 Eq. 3.44 / 3.19) | 1e-6 relative (no source) | pass |
 | Elevator hinge (across the two sides) | `elevator_p` and `elevator_s`: unit vector `hinge_a` to `hinge_b` (0, 1, 0), signed by `Layout.hinge_axis` (0, 1, 0) (the axis of a right-hand positive angle, `MovingPanel`, `conventions.flap_sign`): (0, 1, 0) | 1e-9 | pass |
@@ -211,7 +205,7 @@ the table).
 | Shaft | `esc` drives `shaft`, time constant 0.1 s; `shaft` limits (0, 90) rev/s | exact | pass |
 | Shaft ramp 100 rev/s^2 and 5 kW | not in HS (SiFly design F4) | - | stated gap, no test |
 | Propeller | `PropellerScene` diameter 0.14 m; craft file `BLADES` 3, `PITCH_RATIO` 1.4, `AREA_RATIO` 0.5, name B3-50; the KT and KQ cubics of the `OpenWater` record of the built craft are the B-series of lewandowski2004 at the blades, P/D and AE/A0 of the model file (an extra check: bar 1e-12 of SiFly test T-4, not a bar of design 7) | 1e-9 m; names exact | pass |
-| Trim against setpoints | trim speed 6.0 m/s (`flight.speed`, U = abs(nu)) and trim height 0.2 m = the model default setpoint | 1e-9 | pass (see the note on the speed) |
+| Trim against setpoints | trim speed 6.0 m/s (`flight.speed`, U = abs(nu)) and trim height 0.2 m = the model default setpoint (the default `speed` is the surge u: equal as numbers; the first-loop gate publishes the trim surge, section 3.1) | 1e-9 | pass |
 | Signs of each control | the seven HS signs and the seven model signs are the expected signs of design 7 | sign | pass |
 
 How the rows read the HS craft (the choices of the test):
@@ -234,14 +228,14 @@ How the rows read the HS craft (the choices of the test):
   that axis (here +1). The sign row confirms that sign on its own: a positive panel command
   gives `force_z` < 0 (more lift, the trailing edge down).
 
-### 3.1 The failed row: the speed of the trim
+### 3.1 The speed of the trim (row corrected 2026-12-17)
 
-The run file pins the speed U = abs(nu[0:3]) = 6.0 m/s (`SPEED_MS`, `flight.speed`;
-`hydrosandbox/flight.py`: "speed: U = |nu[0:3]|"). The state x7 is the surge u. At the trim
-pitch 0.023606039182042474 rad (1.3525 deg, plain process) the surge is u = U cos(pitch) =
-5.9983283 m/s (`trim[flight.surge]`; 5.9983286 m/s in the pytest process). So "x[7] = trim
-speed" misses by 1.67e-3 m/s, above 1e-6 m/s. The test is as design 7 words it, with a strict
-expected-failure mark (above): the row stays a FAIL until the owner rules. No craft value, tolerance or JSON value is changed.
+The first wording of the row ("x[7] = trim speed") failed by 1.67e-3 m/s: the run file pins the
+speed U = abs(nu[0:3]) = 6.0 m/s (`SPEED_MS`, `flight.speed`), and x7 is the surge u = U
+cos(pitch) = 5.9983283 m/s at the trim pitch 0.023606039182042474 rad (plain process; 5.9983286
+m/s in the pytest process). Denis decided on 2026-12-17 to correct the row (x[7] = the surge of
+the trim) and to fly at the trim's own surge: the first-loop gate publishes the trim surge as
+the speed setpoint (design 7 and 8.3, corrected); no craft value changes.
 
 Which quantity each side pins:
 
@@ -249,14 +243,9 @@ Which quantity each side pins:
 | --- | --- |
 | HS run file (the trim of `vessels/sifly/plant.py`) | the speed U = abs(nu[0:3]) = 6.0 m/s |
 | reduced model, its own level trim (`rom.trim`) | the speed abs(nu) (the model file note of `rom_level_trim`) |
-| controller default setpoint `speed` | the surge u = 6.0 m/s (the model file note of `default_setpoint`) |
+| controller default setpoint `speed` | the surge u (the model file note of `default_setpoint`) |
+| first-loop gate (design 8.3, corrected) | the speed setpoint = the trim surge, 5.99833 m/s |
 | `check_hs_trim.py`, the trim of the reduced model beside the HS trim | abs(nu) of the HS state x[7:10] (section 4) |
-
-The row "Trim against setpoints" passes as numbers (6.0 = 6.0), but the two values are two
-quantities. The consequence: the controller's default setpoint is the surge 6.0 m/s, the HS
-trim has the surge 5.9983 m/s, so the first loop starts 1.67e-3 m/s below its speed setpoint.
-Both rows need the word of Denis: which speed the run file pins (U or u), and the words of the
-two rows of design 7.
 
 ### 3.2 The HS control derivatives
 
@@ -345,7 +334,7 @@ Coefficients: the committed coefficients (the default of the script, the coeffic
 controller flies). The HS trim elevator command of each panel is inside the trim box of the
 tracking MPC (`tracking.ELEVATOR_TRIM_LIMIT`). Result: each of the five axes is below its limit;
 by design 8.1 the trim gap gives no cause to expect a failure of the first loop on one axis. The
-first loop waits for the failed row of section 3.
+agreement of section 3 passes (15 of 15 tested rows, the speed row on its corrected wording).
 
 `git status --porcelain` before and after the check: FS2 worktree empty and empty; PYC
 (`fcs-poc-pycontrol`, b3dbdf19) empty and empty; firmware (86d15a9) `?? .superpowers/` and
