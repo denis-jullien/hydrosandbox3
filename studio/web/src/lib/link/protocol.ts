@@ -1,11 +1,11 @@
-// The messages between the page and the server, protocol version 5. The field names are those
+// The messages between the page and the server, protocol version 6. The field names are those
 // of the server (studio/server/hydrosandbox_studio/) and of its records (src/lib/testing/small/,
 // src/lib/testing/minipoc/). Body axes everywhere: +x forward, +y starboard, +z down, metres.
 // JSON text frames; the binary frames of a message come after it, one for each item of its
 // `arrays`, little-endian.
 
 /** The version of the protocol. */
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 
 /** A point or a direction in body axes. */
 export type Vector3 = [number, number, number];
@@ -13,11 +13,16 @@ export type Vector3 = [number, number, number];
 /** A matrix: three rows of three numbers. */
 export type Matrix3 = [Vector3, Vector3, Vector3];
 
-/** One array of a message: its binary frame comes after the message, in this order. */
-export type ArrayEntry = { name: string; dtype: "f4" | "u4"; shape: number[] };
+/** One array of a message: its binary frame comes after the message, in this order. `f8`:
+ *  float64, for sim times. */
+export type ArrayEntry = {
+  name: string;
+  dtype: "f4" | "u4" | "f8";
+  shape: number[];
+};
 
 /** The arrays of one message, by name. */
-export type Arrays = Record<string, Float32Array | Uint32Array>;
+export type Arrays = Record<string, Float32Array | Uint32Array | Float64Array>;
 
 /** A state of a node of the tree or of a check. `old`: a result of an older picture. */
 export type State = "good" | "missing" | "error" | "waiting" | "old";
@@ -44,11 +49,13 @@ export const BODY = "body";
 
 // From the page
 
-/** `role`: no role is a page; the language server of an editor sends `editor`. */
+/** `role`: no role is a page; the language server of an editor sends `editor`; the link to a
+ *  running plant sends `tap`, with `source: "plant"`. */
 export type OpenMessage = {
   type: "open";
   protocol: number;
-  role?: "page" | "editor";
+  role?: "page" | "editor" | "tap";
+  source?: "plant";
 };
 export type StopMessage = { type: "stop"; job: number };
 /** `set`: the set in use that the page showed when the person changed the value (null: the
@@ -69,8 +76,23 @@ export type RevealMessage = {
   line: number;
   code: string;
 };
+/** The actions of a command of the live desk, and of its reply. */
+export type LiveAction = "reset" | "pause" | "resume" | "step";
+/** A command to the plant (page only). `id`: a whole number that the page chooses; the reply
+ *  has it. `steps`: from 1 to 2000 for `step`, else null. */
+export type LiveCommandMessage = {
+  type: "live_command";
+  id: number;
+  action: LiveAction;
+  steps: number | null;
+};
 export type PageMessage =
-  OpenMessage | StopMessage | SetParamMessage | UseSetMessage | RevealMessage;
+  | OpenMessage
+  | StopMessage
+  | SetParamMessage
+  | UseSetMessage
+  | RevealMessage
+  | LiveCommandMessage;
 
 // From the server. "Held": the server keeps the last one and sends it to a new page.
 
@@ -512,6 +534,142 @@ export type JobMessage = Timed & {
 
 export type RefusedMessage = Timed & { type: "refused"; message: string };
 
+// The live desk: the tap gives these messages and the server adds `t_s` (and `since_s`,
+// `dropped`); the server makes `live_tree` and the state `no tap`.
+
+/** The states of the link to a plant, in their order of precedence. */
+export type LiveLinkState =
+  | "no tap"
+  | "no plant"
+  | "waiting"
+  | "running"
+  | "paused"
+  | "faulted"
+  | "stale";
+
+export type LiveLinkMessage = Timed & {
+  type: "live_link";
+  state: LiveLinkState;
+  /** The notes of the plant, or the reason of the state. */
+  note: string | null;
+  /** The `t_s` of the server when this state started. */
+  since_s: number;
+  /** null: no tap. */
+  source: "plant" | null;
+};
+
+export type LiveRunMessage = Timed & {
+  type: "live_run";
+  run_file: string;
+  craft_name: string;
+  /** unknown: the tap has no craft loaded yet. */
+  match: "same" | "other" | "unknown";
+  /** For example "the mechanism differs", "the craft file has an error". */
+  match_reason: string | null;
+  mode: "realtime" | "lockstep";
+  realtime_factor: number;
+  dt_s: number;
+  controller_period_s: number;
+  epoch: number;
+  paused: boolean;
+  sensors: { name: string; period_s: number }[];
+  controls: string[];
+  /** The services of the plant that the tap sees on the ROS graph. */
+  services: { reset: boolean; pause: boolean; step: boolean };
+  /** The rows of the Plant panel, text with units. */
+  rows: Row[];
+};
+
+export type LivePoseMessage = Timed & {
+  type: "live_pose";
+  epoch: number;
+  step: number;
+  /** The sim time of the record. */
+  time_s: number;
+  /** The frame names, in the order of the arrays. */
+  frames: string[];
+  /** Calm water: the plane n · x = offset_m, in body axes. */
+  water: { normal: Vector3; offset_m: number };
+  truth: {
+    position_ned_m: Vector3;
+    quaternion_wxyz: [number, number, number, number];
+    velocity_body_ms: Vector3;
+    rate_body_rads: Vector3;
+    roll_rad: number;
+    pitch_rad: number;
+  };
+  /** By "<thing>.angle", rad. */
+  angles: Record<string, number>;
+  /** By "<thing>.speed", rev/s. */
+  speeds: Record<string, number>;
+  /** The angle signals outside their travel. */
+  outside: string[];
+  /** The records lost since the last pose (step gaps). */
+  lost: number;
+  /** The sim time made in the last 1 s of wall time / 1 s; null before 1 s of data. */
+  realtime_measured: number | null;
+  /** frame_rotations f4 (n, 3, 3), frame_positions f4 (n, 3), body_rotation f4 (3, 3) (body
+   *  to NED). */
+  arrays: ArrayEntry[];
+};
+
+export type LiveSamplesMessage = Timed & {
+  type: "live_samples";
+  epoch: number;
+  channels: {
+    /** "<topic>:<field path>", for example "/fcs/plant/truth:position_ned_m[2]". */
+    name: string;
+    unit: string | null;
+    /** The rows of the arrays. */
+    first: number;
+    count: number;
+    /** 1: each sample. */
+    thinned_by: number;
+    /** null: the tap cannot count the losses on this topic. */
+    lost: number | null;
+  }[];
+  /** The batches that the server dropped for this page. */
+  dropped: number;
+  /** time_s f8 (n), value f4 (n). */
+  arrays: ArrayEntry[];
+};
+
+export type LiveDiagnosticsMessage = Timed & {
+  type: "live_diagnostics";
+  statuses: {
+    name: string;
+    hardware_id: string;
+    /** DiagnosticStatus 0, 1, 2, 3. */
+    level: "ok" | "warn" | "error" | "stale";
+    message: string;
+    values: { key: string; value: string }[];
+    /** The sim time of the message. */
+    stamp_s: number;
+  }[];
+};
+
+export type LiveReplyMessage = Timed & {
+  type: "live_reply";
+  /** The id of the command of the page. */
+  id: number;
+  action: LiveAction;
+  success: boolean;
+  message: string;
+};
+
+/** The rows of the section LIVE of the tree; the server makes them. */
+export type LiveTreeMessage = Timed & { type: "live_tree"; nodes: TreeNode[] };
+
+/** The messages of the live desk. */
+export type LiveMessage =
+  | LiveLinkMessage
+  | LiveRunMessage
+  | LivePoseMessage
+  | LiveSamplesMessage
+  | LiveDiagnosticsMessage
+  | LiveReplyMessage
+  | LiveTreeMessage;
+
 export type ServerMessage =
   | SessionMessage
   | PictureMessage
@@ -528,7 +686,8 @@ export type ServerMessage =
   | SourceMessage
   | ResultsMessage
   | JobMessage
-  | RefusedMessage;
+  | RefusedMessage
+  | LiveMessage;
 
 /** The states of a job that ended. */
 export const ENDED: readonly JobState[] = ["done", "failed", "stopped"];

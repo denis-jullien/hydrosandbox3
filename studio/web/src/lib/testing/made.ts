@@ -1,4 +1,4 @@
-// Messages of protocol 5 made for the unit tests, for the cases that the records do not have:
+// Messages of protocol 6 made for the unit tests, for the cases that the records do not have:
 // a read reference with groups of the test, lattices with a digest of their own, and a `solve`
 // message with the checks of the test. The records hold the real second part of a picture
 // (the solve, the lattices, the references and the jobs).

@@ -298,6 +298,15 @@ export class Session {
         this.jobs = [...others, message].sort((a, b) => a.id - b.id);
         return;
       }
+      // The messages of the live desk: the session does not keep them yet.
+      case "live_link":
+      case "live_run":
+      case "live_pose":
+      case "live_samples":
+      case "live_diagnostics":
+      case "live_reply":
+      case "live_tree":
+        return;
     }
   }
 }

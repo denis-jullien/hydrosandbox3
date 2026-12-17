@@ -34,7 +34,7 @@ def test_an_open_gets_session_then_the_held_messages_in_their_order(tmp_path):
         with page(client) as second:
             session = second.receive_json()
             got = until(second, lambda m: m["type"] == "job" and m["name"] == "sources")
-    assert session == {"type": "session", "protocol": 5, "file": "small.py",
+    assert session == {"type": "session", "protocol": 6, "file": "small.py",
                        "folder": str(craft.parent), "params_file": "small.params.json",
                        "kept": None, "memory_gb": 8.0, "load_limit_s": 10.0,
                        "t_s": session["t_s"]}

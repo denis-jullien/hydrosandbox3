@@ -24,7 +24,14 @@ from starlette.types import Send as ASGISend
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from hydrosandbox_studio import session as session_module
-from hydrosandbox_studio.protocol import RELAYED, page_message, refusal, role
+from hydrosandbox_studio.protocol import (
+    RELAYED,
+    TAP_LINKED,
+    TapFrames,
+    page_message,
+    refusal,
+    role,
+)
 from hydrosandbox_studio.session import Session
 from hydrosandbox_studio.worker import DEFAULT_LIMIT, LOAD_LIMIT_S
 
@@ -127,12 +134,18 @@ def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
             kind = role(first["text"])
             forgotten = anyio.Event()
             try:
-                await one.open(send, kind, forget=forgotten.set)
+                linked = await one.open(send, kind, forget=forgotten.set)
             except TimeoutError:  # a client that does not read: no traceback in the log
                 LOG.warning("a client (%s) did not read its first messages in %g s: its link "
                             "is closed", kind, session_module.send_limit_s(kind))
                 await close_late(websocket)
                 return
+            if not linked:  # a second tap
+                await send({"type": "refused", "message": TAP_LINKED,
+                            "t_s": time.monotonic() - one.start}, [])
+                await websocket.close()
+                return
+            joined = TapFrames()
             async with anyio.create_task_group() as group:
 
                 async def end_when_forgotten() -> None:
@@ -141,7 +154,12 @@ def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
 
                 group.start_soon(end_when_forgotten)
                 while (message := await websocket.receive())["type"] != "websocket.disconnect":
-                    found = page_message(message.get("text"))
+                    if kind == "tap":  # a tap sends only the messages of LIVE_TYPES
+                        whole = joined.take(message.get("text"), message.get("bytes"))
+                        if whole is not None:
+                            one.live_take(*whole)
+                        continue
+                    found = page_message(message.get("text"), kind)
                     if found is not None and found["type"] in RELAYED:
                         await one.relay(found, kind)
                     elif found is not None:

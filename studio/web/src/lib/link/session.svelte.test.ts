@@ -306,7 +306,7 @@ test("a refusal of the server is in the band until a session opens", () => {
   socket.frame(
     JSON.stringify({
       type: "refused",
-      message: "the page uses protocol 4 and the server uses protocol 5",
+      message: "the page uses protocol 5 and the server uses protocol 6",
       t_s: 0,
     }),
   );
@@ -314,7 +314,7 @@ test("a refusal of the server is in the band until a session opens", () => {
   expect(bandOf(session)).toEqual([
     {
       sign: "✗",
-      text: "the server refused the page: the page uses protocol 4 and the server uses protocol 5",
+      text: "the server refused the page: the page uses protocol 5 and the server uses protocol 6",
     },
     { sign: "⚠", text: "no link to the server (trying again)" },
   ]);

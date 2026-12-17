@@ -59,7 +59,9 @@ SCRATCH = ROOT / "build" / "records"
 """The default folder of the copies (git ignores `build/`)."""
 TESTING = ROOT / "studio" / "web" / "src" / "lib" / "testing"
 SESSION_FILE = "session.json"
-PROTOCOL = 5
+PROTOCOL = 6
+"""`hydrosandbox_studio.protocol.PROTOCOL` (the default environment, which checks the types of
+this script, has not that package); a server of another version refuses the record."""
 ADDRESS = re.compile(r"hs studio: (http://127\.0\.0\.1:\d+)$")
 LIMIT_S = 60.0
 """The longest wait for the address line of the server and for the end of a step."""

@@ -2,7 +2,7 @@
  [
   {
    "type": "session",
-   "protocol": 5,
+   "protocol": 6,
    "file": "small.py",
    "folder": "/record/small",
    "params_file": "small.params.json",
