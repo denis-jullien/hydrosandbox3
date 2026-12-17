@@ -306,8 +306,10 @@ The exit codes:
   `<root>/.pixi/envs/ros`). The tap writes one line and does not start. This finds a leak of
   the environment of the studio into the tap.
 
-The log of the tap (stderr) gives `sys.prefix`, the link to the server, the waits for a server
-and an error of the load of the craft file. The test `ros/tests/test_studio_tap.py` flies the
+The log of the tap (stderr) gives `sys.prefix`, the link to the server, the waits for a server,
+an error of the load of the craft file, and at the end the count of the messages that it sent
+and that its link dropped. A fault of the tap on one record does not stop it: the first fault of
+each source goes to the log with its traceback, and the end line gives the count. The test `ros/tests/test_studio_tap.py` flies the
 plant of `ros_minipoc.py` in lockstep with the tap and a real studio server of a small craft.
 
 ## The environment `ros` and the default environment

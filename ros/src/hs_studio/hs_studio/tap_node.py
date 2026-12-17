@@ -24,6 +24,9 @@ Threads:
 - The tick thread calls `Tap.tick` each `thin.POSE_WALL_S`. A load of the craft file runs in
   `tick` and can take seconds: the ROS thread reads the topics during the load.
 
+A fault of the tap in a callback (an exception) does not end the tap: the first fault of each
+source goes to the log with its traceback, and the end line gives the count of all.
+
 `Tap` is safe from each thread (one lock). `send` goes to the link (and to the record) with the
 lock of `Tap` held.
 
@@ -48,7 +51,8 @@ import sys
 import threading
 import time
 import traceback
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -64,6 +68,8 @@ __all__ = ["ENVIRONMENT", "NODE", "StartFailure", "TapNode", "main", "prefix_fau
 
 NODE = "hs_studio_tap"
 """The name of the node (design 6.2)."""
+DIAGNOSTICS = "diagnostic_msgs/msg/DiagnosticArray"
+"""The type of `/diagnostics`: its status levels are made whole numbers (`_levels`)."""
 ENVIRONMENT = (".pixi", "envs", "ros")
 """The end of the folder of the pixi environment `ros` (`<root>/.pixi/envs/ros`, design 6.4)."""
 SPIN_S = 0.1
@@ -122,6 +128,8 @@ class TapNode:
         self._recorder: Recorder | None = Recorder(Path(record).expanduser()) if record else None
         self.tap: Tap = Tap(self._send, lambda path: hs.load(path).craft, call=self._call)
         self._sent = 0
+        self._faults = 0
+        self._faulted: set[str] = set()
         self._inbox: queue.SimpleQueue[dict[str, Any]] = queue.SimpleQueue()
         self.link: ServerLink = ServerLink(file, port, follow, self._from_server)
         self._wake = node.create_guard_condition(self._read_inbox)
@@ -133,8 +141,10 @@ class TapNode:
         for topic in PlantSource.TOPICS:
             qos = QoSProfile(depth=topic.depth, reliability=reliability[topic.reliability],
                              durability=durability[topic.durability])
-            node.create_subscription(get_message(topic.type), topic.name,
-                                     self._reader(getattr(self.tap, topic.record)), qos)
+            node.create_subscription(
+                get_message(topic.type), topic.name,
+                self._reader(topic.name, getattr(self.tap, topic.record),
+                             levels=topic.type == DIAGNOSTICS), qos)
         self._types: dict[str, Any] = {service.name: get_service(service.type)
                                        for service in PlantSource.SERVICES}
         self._clients: dict[str, Client[Any, Any]] = {
@@ -159,28 +169,44 @@ class TapNode:
         self.link.close()
         if self._recorder is not None:
             self._recorder.close()
-        LOG.info("the tap ends: %d messages sent, %d of them dropped by the link", self._sent,
-                 self.link.dropped)
+        LOG.info("the tap ends: %d messages sent, %d of them dropped by the link; %d faults "
+                 "in callbacks", self._sent, self.link.dropped, self._faults)
 
     # The plant
 
-    def _reader(self, method: Callable[[Mapping[str, Any], float], None]
-                ) -> Callable[[Any], None]:
+    def _reader(self, name: str, method: Callable[[Mapping[str, Any], float], None], *,
+                levels: bool) -> Callable[[Any], None]:
         from rosidl_runtime_py.convert import message_to_ordereddict
 
         def read(message: Any) -> None:
-            record = message_to_ordereddict(message)
-            if "status" in record and "header" in record:  # a DiagnosticArray
-                _levels(record, message)
-            method(record, time.monotonic())
+            with self._guard(name):
+                record = message_to_ordereddict(message)
+                if levels:
+                    _levels(record, message)
+                method(record, time.monotonic())
 
         return read
 
     def _graph(self) -> None:
-        names = {name for name, _ in self.node.get_service_names_and_types()}
-        self.tap.on_graph(self.node.count_publishers(self._source.PLANT_TOPIC),
-                          {service.name: service.name in names
-                           for service in self._source.SERVICES}, time.monotonic())
+        with self._guard("the graph"):
+            names = {name for name, _ in self.node.get_service_names_and_types()}
+            self.tap.on_graph(self.node.count_publishers(self._source.PLANT_TOPIC),
+                              {service.name: service.name in names
+                               for service in self._source.SERVICES}, time.monotonic())
+
+    @contextmanager
+    def _guard(self, source: str) -> Iterator[None]:
+        """A fault of the tap in a callback: the first one of each source goes to the log with
+        its traceback, the others are counted (the end line gives the count). The tap goes
+        on, as the link does with a fault on a message of the server."""
+        try:
+            yield
+        except Exception:  # noqa: BLE001 (one bad record must not end the tap)
+            self._faults += 1
+            if source not in self._faulted:
+                self._faulted.add(source)
+                LOG.error("the tap fails on %s (later faults of it are counted only):\n%s",
+                          source, traceback.format_exc())
 
     def _call(self, action: str, steps: int | None, reply: Reply) -> None:
         """`Tap.call`: the service call of a command (in the ROS thread: `on_server` runs
@@ -202,7 +228,8 @@ class TapNode:
                 message = self._inbox.get_nowait()
             except queue.Empty:
                 return
-            self.tap.on_server(message)
+            with self._guard("a message of the server"):
+                self.tap.on_server(message)
 
     def _send(self, message: dict[str, Any], frames: list[bytes]) -> None:
         self._sent += 1  # `Tap` calls `send` with its lock held: one thread at a time
