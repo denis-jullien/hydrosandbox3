@@ -503,6 +503,16 @@ def test_a_realtime_controller_that_starts_after_step_0_leaves_the_fallback_with
         modes_before = list(lp.standin_modes())
         assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=False)).success
         lp.spin_until(lambda: lp.standin_modes()[-1].startswith("setpoints used"))
+
+        def answers_seen() -> bool:
+            """Each state that a command answers has its setpoint at the test node too (the
+            command of the stand-in can arrive before the setpoint of the other process)."""
+            seqs = {s.state_seq for s in lp.got["/fcs/mpc/setpoint"]}
+            return all(c.answers_step // 10 in seqs for c in list(lp.commands)
+                       if c.answers_step >= 0)
+
+        lp.spin_until(answers_seen)
+        commands = [c for c in lp.commands if c.answers_step >= 0]
         setpoints = list(lp.got["/fcs/mpc/setpoint"])
     assert all(mode.startswith("fallback") for mode in modes_before)
     assert setpoints[0].state_seq >= paused_at // 10 >= 3  # a later state, not state 0
@@ -510,7 +520,7 @@ def test_a_realtime_controller_that_starts_after_step_0_leaves_the_fallback_with
     assert {t.epoch for t in lp.truths} == {0}  # no reset
     assert {c.epoch for c in lp.commands} == {0}
     # The answers that the stand-in took: `answers_step` is the step of the named state.
-    answered = {c.answers_step for c in lp.commands if c.answers_step >= 0}
+    answered = {c.answers_step for c in commands}
     assert answered and answered <= {10 * s.state_seq for s in setpoints}
 
 
