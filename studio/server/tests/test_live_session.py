@@ -17,6 +17,7 @@ from hydrosandbox_studio.live import (
     HELD_SIM_S,
     MOST_HELD,
     MOST_WAITING,
+    NO_REPLY,
     REPLY_S,
     Live,
     PageQueue,
@@ -293,6 +294,28 @@ def test_a_page_that_opens_after_the_tap_gets_the_newest_of_each_and_the_held_sa
         "hs_plant: notes", "hs_plant: timing"]
 
 
+def test_since_moves_only_when_the_state_of_the_link_changes():
+    now = [5.0]
+    live = Live(lambda: now[0])
+    live.open_tap(_noop_send, limit_s=1.0, failed=lambda error: None)
+
+    def since():
+        [(held, _)] = [item for item in live.held() if item[0]["type"] == "live_link"]
+        return held["state"], held["note"], held["since_s"]
+
+    assert since() == ("no tap", None, 0.0)  # the state of the start
+    live.take(*link("waiting", "waits for the first command"))
+    now[0] = 7.0
+    live.take(*link("waiting", "waits for the answer of step 4"))  # the same state
+    assert since() == ("waiting", "waits for the answer of step 4", 5.0)
+    now[0] = 9.0
+    live.take(*link("running"))
+    assert since() == ("running", None, 9.0)
+    now[0] = 11.0
+    live.close_tap()
+    assert since() == ("no tap", None, 11.0)
+
+
 def test_the_held_pose_is_the_newest():
     live = a_live()
     assert live.open_tap(_noop_send, limit_s=1.0, failed=lambda error: None)
@@ -553,6 +576,12 @@ def test_a_command_goes_to_the_tap_with_an_id_of_the_server_and_the_reply_to_its
         tap.send_json(reply(first_command["id"], "step", False, "the plant is not paused"))
         got = until(one, lambda m: m["type"] == "live_reply")[-1][0]
         assert (got["id"], got["action"], got["success"]) == (41, "step", False)
+        # the reply has the action of the command of the page, not the action of the tap
+        two.send_json({"type": "live_command", "id": 42, "action": "resume", "steps": None})
+        third = until(tap, lambda m: m["type"] == "live_command")[-1][0]
+        tap.send_json(reply(third["id"], "reset", True, "resumed"))
+        got = until(two, lambda m: m["type"] == "live_reply")[-1][0]
+        assert (got["id"], got["action"]) == (42, "resume")
         # a second reply of the same id is dropped
         tap.send_json(reply(first_command["id"], "step", True, "again"))
         assert lives(during(one, 0.2)) == [] and lives(during(two, 0)) == []
@@ -573,6 +602,7 @@ def test_a_command_with_no_reply_in_the_limit_fails(tmp_path):
         assert lives(during(page, 0.2)) == []
     assert REPLY_S == 10.0
     assert a_live().reply_s == 10.0
+    assert NO_REPLY.format(seconds=REPLY_S) == "no reply in 10 s"  # design 8.4, verbatim
 
 
 def test_a_command_with_no_tap_fails_at_once(tmp_path):
