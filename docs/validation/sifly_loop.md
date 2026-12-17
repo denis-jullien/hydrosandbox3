@@ -160,7 +160,7 @@ Exit 0. The JSON and the launch log are in that folder (not in the repository). 
 
 ## 3. The agreement of the HS craft and the reduced model (design 7, plan Task 8)
 
-Date: 2026-12-17. HS commit 6e51d0d1 (branch `controller-node`): the test
+Date: 2026-12-17. HS commit 1a69d433 (branch `controller-node`): the test
 `tests/plant/test_sifly_agreement.py`, one test for each row of the table of design 7. The model
 file is `~/claude-scratch/sifly-controller-model/controller_model.json` (variable
 `FCS_SIFLY_CONTROLLER_MODEL`), written by the FS2 script
@@ -174,19 +174,20 @@ A skip of the test is not a pass: the gate of the first loop (design 8.3) needs 
 store and the model file. This is that run. Command, from the HS worktree:
 
 ```
-HS_STORE_SIFLY=~/claude-scratch/2026-12-16/sifly/store HS_TEST_WORKERS=2 pixi run test \
-  -p no:randomly tests/plant/test_sifly_agreement.py tests/vessels/test_sifly_file.py \
-  tests/baseline/test_frozen_keys.py tests/baseline/test_typed_crafts.py \
-  tests/test_import_boundary.py
+HS_STORE_SIFLY=~/claude-scratch/2026-12-16/sifly/store HS_TEST_WORKERS=1 pixi run test \
+  -p no:randomly -rxX tests/plant/test_sifly_agreement.py
 ```
 
-Result: 95 passed, 1 xfailed (65.9 s). The expected failure is the speed part of the row "Axes
-and quaternion (inside HS)": the test `test_axes_and_quaternion_inside_hs_speed` has a STRICT
-expected-failure mark with the reason "design row wording: x[7] is the surge u = U cos(pitch);
-the run file pins U = |nu|" (section 3.1; the word of the team lead of the plan, until Denis
-rules). The mark is strict, so the test fails if the row starts to pass. The pitch and height
-parts of that row are in `test_axes_and_quaternion_inside_hs` and pass. Before the mark (commit
-59e3a477) the same run gave 1 failed, 94 passed. The pytest process uses the coarse wave table (`tests/conftest.py`, plan ruling P3), so its
+Result on 1a69d433: 15 passed, 1 xfailed (7.6 s). The expected failure is the speed part of the
+row "Axes and quaternion (inside HS)", and the row is a FAIL (expected failure, waits for the
+owner), not a pass. The test `test_axes_and_quaternion_inside_hs_speed` has the mark
+`xfail(strict=True, raises=AssertionError)` with the reason "design row wording: x[7] is the
+surge u = U cos(pitch); the run file pins U = |nu|; waits for the owner" (section 3.1). The mark
+is strict, so the test fails if the row starts to pass, and only an assert failure counts as the
+expected failure. The pitch and height parts of that row are in
+`test_axes_and_quaternion_inside_hs`, which must pass and passes. Before the mark (commit
+59e3a477) the run of the test file with the guard set gave 1 failed, 94 passed; with the mark
+(6e51d0d1), 95 passed, 1 xfailed. The pytest process uses the coarse wave table (`tests/conftest.py`, plan ruling P3), so its
 trim differs from the trim of a plain process in the last digits (section 4 gives the trim of a
 plain process).
 
@@ -201,7 +202,7 @@ the table).
 | Period | `controller_period_s` 0.05 s = model `sample`; 10 steps of `dt_s` 0.005 s; `stale_periods` 2 | 1e-12 s | pass |
 | Units of u | `elevator_p_cmd`, `elevator_s_cmd` (rad) are the commands of the panels `elevator_p`, `elevator_s`; `shaft_cmd` (rev/s) of the propeller `shaft`; model units rad, rad, rev/s | exact | pass |
 | Axes and quaternion (across the two sides) | `hydrosandbox.sim.body.quaternion(0.1, 0.2, 0.3)` and the three NED images of `rotation(q)` equal the PYC values; x2 is `down_m` and the model height is `-x[down]`; `nu` order u v w p q r on both sides | 1e-12 | pass |
-| Axes and quaternion (inside HS) | pitch of x[3:7] = trim pitch: pass; x[2] = -(trim height) -0.2 m: pass; **x[7] = 5.998328570959138 m/s against the trim speed 6.0 m/s: FAIL** (difference 1.67e-3 m/s; strict xfail) | 1e-6 rad, 1e-6 m, 1e-6 m/s | **FAIL** |
+| Axes and quaternion (inside HS) | pitch of x[3:7] = trim pitch: pass; x[2] = -(trim height) -0.2 m: pass; **x[7] = 5.998328570959138 m/s against the trim speed 6.0 m/s: FAIL** (difference 1.67e-3 m/s) | 1e-6 rad, 1e-6 m, 1e-6 m/s | **FAIL** (expected failure, strict xfail; waits for the owner) |
 | Body origin | `a121_left` (0, -0.15, 0) m, `a121_right` (0, 0.15, 0) m, boresight (0, 0, 1); `vn300` (-0.1515, 0, -0.06355) m | 1e-9 m | pass |
 | Mass | `mass_totals`: 37.0 kg; CG (0.0095946, 0, 0.0775757) m; inertia about the CG (2.896803, 11.881965, 10.279161) kg m^2 on the diagonal, item [0][2] +1.339179 kg m^2 (I_xz = -1.339179 kg m^2: both sides give minus the products, fossen2011 Eq. 3.44 / 3.19) | 1e-6 relative (no source) | pass |
 | Elevator hinge (across the two sides) | `elevator_p` and `elevator_s`: unit vector `hinge_a` to `hinge_b` (0, 1, 0), signed by `Layout.hinge_axis` (0, 1, 0) (the axis of a right-hand positive angle, `MovingPanel`, `conventions.flap_sign`): (0, 1, 0) | 1e-9 | pass |
@@ -209,7 +210,7 @@ the table).
 | Servo | `servo_p` drives `elevator_p`, `servo_s` drives `elevator_s`; time constant 0.02 s | exact | pass |
 | Shaft | `esc` drives `shaft`, time constant 0.1 s; `shaft` limits (0, 90) rev/s | exact | pass |
 | Shaft ramp 100 rev/s^2 and 5 kW | not in HS (SiFly design F4) | - | stated gap, no test |
-| Propeller | `PropellerScene` diameter 0.14 m; craft file `BLADES` 3, `PITCH_RATIO` 1.4, `AREA_RATIO` 0.5, name B3-50; the KT and KQ cubics of the `OpenWater` record of the built craft are the B-series of lewandowski2004 at the blades, P/D and AE/A0 of the model file (bar 1e-12 of SiFly test T-4) | 1e-9 m; names exact | pass |
+| Propeller | `PropellerScene` diameter 0.14 m; craft file `BLADES` 3, `PITCH_RATIO` 1.4, `AREA_RATIO` 0.5, name B3-50; the KT and KQ cubics of the `OpenWater` record of the built craft are the B-series of lewandowski2004 at the blades, P/D and AE/A0 of the model file (an extra check: bar 1e-12 of SiFly test T-4, not a bar of design 7) | 1e-9 m; names exact | pass |
 | Trim against setpoints | trim speed 6.0 m/s (`flight.speed`, U = abs(nu)) and trim height 0.2 m = the model default setpoint | 1e-9 | pass (see the note on the speed) |
 | Signs of each control | the seven HS signs and the seven model signs are the expected signs of design 7 | sign | pass |
 
@@ -220,7 +221,10 @@ How the rows read the HS craft (the choices of the test):
   design 9.2). So the test compares those literals with the model file, and ties the record of
   the built craft to them through the B-series table
   `tests/vessels/data/bseries_lewandowski2004_appB.csv` (the helper `tests/bseries.py`, which
-  `tests/vessels/test_sifly_file.py` also uses now). The bar 1e-12 is the bar of T-4.
+  `tests/vessels/test_sifly_file.py` also uses now). This tie is an extra check, for the owner
+  to rule on (keep it or remove it): its bar 1e-12 is the bar of SiFly test T-4, not a bar of
+  design 7. The row tolerance of design 7 (1e-9 m, names exact) applies to the diameter and the
+  names.
 - Mass: "1e-6 relative" is read item by item: each item within 1e-6 of its model value times
   that value. An item that is 0 in the model has no relative difference; its bar is 1e-6 times
   the largest item of the model value.
@@ -237,7 +241,7 @@ The run file pins the speed U = abs(nu[0:3]) = 6.0 m/s (`SPEED_MS`, `flight.spee
 pitch 0.023606039182042474 rad (1.3525 deg, plain process) the surge is u = U cos(pitch) =
 5.9983283 m/s (`trim[flight.surge]`; 5.9983286 m/s in the pytest process). So "x[7] = trim
 speed" misses by 1.67e-3 m/s, above 1e-6 m/s. The test is as design 7 words it, with a strict
-expected-failure mark (above). No craft value, tolerance or JSON value is changed.
+expected-failure mark (above): the row stays a FAIL until the owner rules. No craft value, tolerance or JSON value is changed.
 
 Which quantity each side pins:
 
