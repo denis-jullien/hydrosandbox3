@@ -749,10 +749,6 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     site = caller_site()
     craft, lay = scene.craft, scene.layout
     values = _thing_angles(craft, angles, "pose", site)
-    outside = tuple(
-        str(thing.angle) for thing in _turned(craft)
-        if not thing.limits_rad[0] <= values[thing.angle] <= thing.limits_rad[1]
-    )
     frames = _frame_poses(craft, values)
 
     flaps: dict[str, FlapPose] = {}
@@ -776,7 +772,7 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     return Poses(
         frames=MappingProxyType(frames),
         flaps=MappingProxyType(flaps),
-        outside=outside,
+        outside=_outside(craft, values),
     )
 
 
@@ -794,6 +790,25 @@ def frame_motion(
     """
     values = _thing_angles(craft, angles, "frame_motion", caller_site())
     return MappingProxyType(_frame_poses(craft, values))
+
+
+def outside(craft: Craft, angles: Mapping[str, float]) -> tuple[str, ...]:
+    """The names of the angle signals of `angles` whose value is outside the travel
+    (`limits_rad`) of their joint, flap or moving panel, in the order of the things of `craft`,
+    with no mesh. These are the names of `Poses.outside` of `pose`. `angles` follows the rules of
+    `pose`: a signal that is not given is 0, an unknown name raises `UnknownKeys` with the
+    nearest name, a value above 1.6 rad raises `LooksLikeDegrees`.
+    """
+    return _outside(craft, _thing_angles(craft, angles, "outside", caller_site()))
+
+
+def _outside(craft: Craft, values: Mapping[Signal, float]) -> tuple[str, ...]:
+    """The angle signals whose value in the checked angles `values` (as `_thing_angles` gives
+    them) is outside the travel of their thing, in the order of the things."""
+    return tuple(
+        str(thing.angle) for thing in _turned(craft)
+        if not thing.limits_rad[0] <= values[thing.angle] <= thing.limits_rad[1]
+    )
 
 
 def _frame_poses(

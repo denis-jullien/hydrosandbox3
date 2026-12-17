@@ -498,6 +498,7 @@ and `hs.write_params`).
 - `def display_solve() -> Solve`
 - `def frame_motion(craft: Craft, angles: Mapping[str, float]) -> Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]]`
 - `def mass_totals(scene: Scene | ShapeScene, angles: Mapping[str, float] | None = None) -> MassTotals`
+- `def outside(craft: Craft, angles: Mapping[str, float]) -> tuple[str, ...]`
 - `def paraview(mesh: Mesh, folder: str | Path) -> list[Path]`
 - `def pictures(folder: str | Path, *, views: Sequence[str] = ('iso', 'top', 'side', 'front')) -> list[Path]`
 - `def points(craft: Craft) -> Mapping[str, NDArray[np.float64]]`

@@ -710,3 +710,24 @@ def test_frame_motion_refuses_an_unknown_angle_name(reference):
         pose(scene(boat, mesh), {"yaw.angel": 0.1})
     with pytest.raises(LooksLikeDegrees):
         frame_motion(boat, {"yaw.angle": 20.0})
+
+
+def test_outside_names_the_angles_outside_their_travel_with_no_mesh(reference):
+    from hydrosandbox.export.scene import outside
+    boat, mesh = reference
+    angles = {"yaw.angle": 0.5, "rake.angle": -0.26, "flap_stbd.angle": -0.4}
+    assert outside(boat, angles) == ("flap_stbd.angle", "yaw.angle")  # the order of the things
+    assert outside(boat, angles) == pose(scene(boat, mesh), angles).outside  # one rule
+    assert outside(boat, {}) == ()
+    assert hs.export.outside is outside
+
+
+def test_outside_has_the_angle_rules_of_frame_motion_with_its_own_name(reference):
+    from hydrosandbox.export.scene import outside
+    boat, _ = reference
+    with pytest.raises(UnknownKeys, match=r"^outside of craft .*yaw\.angel.*did you mean yaw\.angle\?"):
+        outside(boat, {"yaw.angel": 0.1})
+    with pytest.raises(UnknownKeys, match="prop.speed"):  # a signal, not an angle
+        outside(boat, {"prop.speed": 1.0})
+    with pytest.raises(LooksLikeDegrees):
+        outside(boat, {"yaw.angle": 20.0})
