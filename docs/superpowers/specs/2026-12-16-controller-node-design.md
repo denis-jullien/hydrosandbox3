@@ -1225,9 +1225,9 @@ of 2026-12-16; design 9, row b fade). A new verdict is the owner's (17.6 item 4)
 
 ### 17.3 Corrections of this design text
 
-Each item is marked at its place in the text. Items 1 and 2 are corrected in place. At each place
-of items 3 to 9 the old sentence stays and a dated pointer follows it: "(Corrected 2026-12-17:
-see 17.3 item N.)" (item 4 also has its note in 9).
+Each item is marked at its place in the text. Items 1 and 2 are corrected in place. Item 4 has
+its dated note in 9 (note 3). At each place of items 3 and 5 to 9 the old sentence stays and a
+dated pointer follows it: "(Corrected 2026-12-17: see 17.3 item N.)".
 
 | # | Place | The design said | The truth is | Source |
 | --- | --- | --- | --- | --- |
