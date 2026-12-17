@@ -178,8 +178,13 @@ test("each live message is kept: the link, the run, the newest pose with its arr
   expect(live.reply?.id).toBe(3);
 });
 
-test("the pose is old in the states stale and no tap only", () => {
+test("a held pose is old in the states stale and no tap only; with no pose nothing is old (a studio with no tap stays as today)", () => {
   const live = new LiveState();
+  expect(live.old).toBe(false);
+  live.take(link("stale", "no message for 4 s"), {});
+  expect(live.old).toBe(false);
+  const held = pose(0, 10, 0.05);
+  live.take(held.message, held.arrays);
   const states: [LiveLinkMessage["state"], boolean][] = [
     ["no tap", true],
     ["no plant", false],

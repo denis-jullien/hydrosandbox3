@@ -56,3 +56,14 @@ test("a row of LIVE with rows below it opens when it first comes; after that the
   rows.takeLive(running.nodes);
   expect(rows.open).toBe(same);
 });
+
+test("rows of LIVE that came before the first tree of the craft stay open at that first tree", () => {
+  const rows = new TreeOpen();
+  // a first load that fails: the rows of LIVE come first
+  rows.takeLive(
+    recordedOf("live_minipoc", "live_tree", liveStep("running")).nodes,
+  );
+  rows.take(tree);
+  for (const id of ["s/live", "live/diagnostics", "live/plots", "s/craft"])
+    expect(rows.open.has(id), id).toBe(true);
+});

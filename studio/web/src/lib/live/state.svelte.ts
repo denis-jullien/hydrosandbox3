@@ -218,9 +218,13 @@ export class LiveState {
     return this.link?.state ?? "no tap";
   }
 
-  /** True when the pose is an old picture (P9): the link is stale, or no tap is linked. */
+  /** True when a pose is held and it is an old picture (P9): the link is stale, or no tap is
+   *  linked (the server keeps the last pose, design 12.5). With no pose nothing is old: a
+   *  studio with no tap shows the view as today (8.2). */
   get old(): boolean {
-    return this.state === "stale" || this.state === "no tap";
+    return (
+      this.pose !== null && (this.state === "stale" || this.state === "no tap")
+    );
   }
 
   /** The mark at the left end of each plot card, or null (design 8.2). */

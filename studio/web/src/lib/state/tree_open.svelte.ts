@@ -14,11 +14,15 @@ export class TreeOpen {
   /** The ids of the rows of LIVE with rows below them that came. */
   private liveSeen = new Set<string>();
 
-  /** A new tree: at the first tree, the sections, Foils and each group with a fault open;
+  /** A new tree: at the first tree, the sections, Foils and each group with a fault open (and
+   *  the rows that were open before it stay: rows of LIVE can come first);
    *  after that the open rows stay by id, a row that the person closed stays closed, and a
    *  group with a new fault opens. */
   take(tree: TreeNode[]): void {
-    this.open = openNodes(this.seen ? this.open : null, this.last, tree);
+    const open = openNodes(this.seen ? this.open : null, this.last, tree);
+    // at the first tree, the rows of LIVE that came before it stay open (they come apart)
+    if (!this.seen) for (const id of this.open) open.add(id);
+    this.open = open;
     this.seen = true;
     this.last = tree;
   }

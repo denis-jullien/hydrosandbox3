@@ -1,6 +1,7 @@
 <script lang="ts">
   // The tree card at the left (design 7 of the page redesign): the four sections and their
-  // rows as the server gives them, each row with its icon, its label and its mark; a filter
+  // rows as the server gives them, and the fifth section LIVE after them (the shell joins it,
+  // panels/tree.ts `withLive`), each row with its icon, its label and its mark; a filter
   // box at the top. Before the first craft it says that it waits, or the error of the band. A
   // click on a row gives its id to the page: the page selects what the row holds (a thing, a
   // group, a gate). (The block Tree opens a closed row with rows below it at a click; its
