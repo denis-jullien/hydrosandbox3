@@ -291,10 +291,18 @@ Decisions for the simulator:
    makes the stand-in go to the fallback; measured in 3 real-time runs of 60 s (11.2, gate a):
    at 50 ms one fall back in 3 runs, at 20 ms none. The solver export (50 ms) and the M7 stale
    limit (50 ms) still do not fit the 20 ms period: the firmware proposal below stays.)
+   Note 2026-12-17: the stale limit is now `Run.stale_periods * controller_period_s` (default 2
+   periods: 40 ms at 20 ms; 100 ms for the SiFly at 50 ms), a value below 2 is refused, and the
+   warning of the stand-in is deleted (controller design `2026-12-16-controller-node-design.md`
+   6.1 item 1, decisions Q4 and D5). The SiFly in real time at 50 ms with the real controller:
+   no return to the fallback in 9 runs of 60 s, largest interval between fresh setpoints 81.6 to
+   98.6 ms (`docs/validation/sifly_loop.md` section 6).
 
 Proposals for the firmware (not built here):
 - The period of the MPC task read from the manifest of the export. The stale limit as a number
   of periods (no source for the number; a decision of Denis).
+  Note 2026-12-17: built in the stand-in of HS as `Run.stale_periods` (default 2; controller
+  design 6.1 item 1); the firmware is not changed.
 - Named states in `interfaces/vessel/<vessel>.yaml`. A `seq` field in `MpcState` (5.3).
 - The sensor and actuator messages defined one time in `interfaces/`, for CAN and ROS.
 - A real fallback controller (today it gives zeros).
@@ -621,6 +629,14 @@ by the review.
   time a controller that starts after the plant counts states from 0 while the stand-in is at a
   later sequence, so its answers name old states until `/fcs/plant/reset`. The firmware
   proposals of section 9 (`seq` in `MpcState`) would remove this.
+  Note 2026-12-17: the stand-in now takes the sequence from the step (`record.step //
+  period_steps`), and a controller takes it from `t_ns` (controller design 6.1 item 2): in real
+  time a controller that starts after the plant names the right states and the stand-in leaves
+  the fallback with no reset (`ros/tests/test_loop.py`,
+  `test_a_realtime_controller_that_starts_after_step_0_leaves_the_fallback_with_no_reset`). The
+  gates of `docs/validation/sifly_loop.md` section 6 start the controller first and reset
+  (controller design 5.6), so they do not measure a late start. The epoch of a late setpoint
+  (`MpcSetpoint` has no epoch) stays a limit.
 - Each of the three processes holds a full simulator and solves the trim (776 MiB of GPU memory
   each with the MiniPOC run file; at a cold start the three trims run at the same time, 11.2,
   gate e).
@@ -657,6 +673,9 @@ by the review.
   stand-in stays in the fallback, and in lockstep the plant waits with no end (the plant sends
   again only the record of step 0). After a restart of the stand-in or of the controller, call
   `/fcs/plant/reset`.
+  Note 2026-12-17: in real time a controller that starts after step 0 no longer needs the reset
+  (the sequence from the step, controller design 6.1 item 2; the note on `MpcSetpoint` above).
+  In lockstep, and after a restart of the stand-in, the rule stays.
 - A limit of the rule of ruling P15 (the stand-in starts again when the key of a record goes
   back; re-review of the fix wave): a message of the old plant process that is on the way when
   that process stops, and that arrives after the first message of the new process, has a
@@ -781,6 +800,10 @@ The numbers of the items do not change.
    -222 us), a fade with fewer components. The core overhead is now 0.0 to 0.9 % of the period
    (open point 4). Your choice.
    CLOSED 2026-12-16: Denis accepts "goal 4 not met, stated" (section 3, goal 4; 11.2, gate b).
+   Note 2026-12-17: the steady gate sea and the fade in flight are measured with the SiFly and
+   the real controller (`docs/validation/sifly_loop.md` section 6: late steps 12 to 21 of about
+   1000 in the fade window, 0 to 3 in the 5 s after it, 8 to 17 of about 12,000 in the steady
+   gate sea). Another craft; no verdict on goal 4 is given there.
 3. The controller period 50 ms is equal to the stale limit 50 ms (9.4). Measured in 3 runs of
    60 s at 50 ms: the stand-in went back to the fallback 1 time in 1 run (at 44.0 s, for
    0.195 s). At 20 ms (the MPC period of the firmware): no fall back in 3
@@ -853,6 +876,10 @@ The numbers of the items do not change.
     the plant sends again the record of each controller instant while it waits in lockstep (not
     only step 0); a `seq` in `MpcState` and an epoch in `MpcSetpoint` (the firmware proposals of
     section 9). Your decision.
+    Note 2026-12-17: for real time the late controller is handled by the sequence from the step
+    (controller design 6.1 item 2; `ros/tests/test_loop.py`): no reset after a late start of the
+    controller. Lockstep and a restart of the stand-in are unchanged. The realtime gates of the
+    SiFly with the real controller: `docs/validation/sifly_loop.md` section 6.
 21. `rmw_zenoh` under congestion in lockstep (11.5): whether a KEEP_LAST reliable publisher can
     drop a message was not checked; a lost message is a wait with no end. A read of the
     congestion rule of `rmw_zenoh` is the next step; your OK.

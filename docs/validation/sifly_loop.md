@@ -508,3 +508,204 @@ GPU free memory before and after each run 11.5 GB of 16 GB. `git status --porcel
 and after the runs: FS2 worktree empty and empty; PYC empty and empty; firmware
 `?? .superpowers/` and `?? .superpowers/`. The FS2 checkout `/home/denis/chGit/fcs-sandbox2` was
 not used (branch `ros-sim`).
+
+## 6. The realtime gates and the start (design 9, plan Task 10)
+
+Date: 2026-12-17. HS commit 9d743c33 (branch `controller-node`): the gates `realtime` and `start`
+of `ros/scripts/sifly_loop_gate.py`. FS2 worktree at 5145f944 (branch `hs3-contract`, the node
+of 915a2cbe), as section 5. The run file `vessels/sifly/plant.py` (5 ms step, controller period
+50 ms, stale limit 2 periods = 100 ms, 6 m/s, trim height 0.20 m), store
+`~/claude-scratch/2026-12-16/sifly/store`. The sea runs use a run file in the gate folder that
+loads the run file and changes only the sea (`loop_gate.run_file`): `gate450` of
+`scripts/plant_gate.py` (450 components); the fade goes to `other450` (the same systems, seed 2;
+900 components in the fade), as the MiniPOC gates of `docs/validation/plant_node.md`. One run at
+a time, each from the HS worktree:
+
+```
+FCS_SANDBOX2=~/claude-scratch/2026-12-17/controller/fcs-sandbox2 \
+HS_STORE=~/claude-scratch/2026-12-16/sifly/store \
+  systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+  pixi run -e ros python ros/scripts/sifly_loop_gate.py <gate> \
+  --folder ~/claude-scratch/sifly-controller-model/gates/9d743c33/<label> --label <label> <args>
+```
+
+| Gate | Labels | `<gate>` and `<args>` |
+| --- | --- | --- |
+| a | `a_calm_1` to `a_calm_3` | `realtime --seconds 60` |
+| b steady | `b_steady_1` to `b_steady_3` | `realtime --seconds 60 --sea gate450` |
+| b fade | `b_fade_1` to `b_fade_3` | `realtime --seconds 60 --sea gate450 --change-at 20` |
+| e | `e_kept` | `start` (the kept terminal set of the FS2 worktree) |
+| e | `e_cold` | `start --cache-dir ~/claude-scratch/2026-12-17/controller/gate-e-cache` (an empty folder) |
+
+The result JSON, the raw messages, the log of the launch and the log of the node are in each
+folder, outside the repository (the JSON holds the windows of the node with the observer ratios:
+values of the reduced model). Before the runs on 9d743c33: four wiring runs on the tree before it
+(calm 12 s; `gate450` with a fade at 5 s, 15 s; `start` with the kept set; `first-loop` 10 s:
+each item pass, so the change of the start of the node in the script keeps the first loop).
+
+How the gate measures (the module docstring has each rule):
+
+- The start (design 5.6): the node first, "ready", the log line of the setpoint (the trim:
+  height 0.2 m, turn rate 0, surge 5.9983283 m/s), then `loop.launch.py mode:=realtime
+  realtime_factor:=1.0 controller:=none`, the wait for a truth of epoch 0 after step 20, the
+  reset, then 60 s of sim time of epoch 1.
+- The steps of the plant: the status "timing" of the plant on `/diagnostics`, with the measures
+  of `loop_gate.gate_realtime` (the MiniPOC gates a and b): the count of steps from the first
+  message after the reset to the end, the late steps (a step that ends after the end of its
+  timer period), the mean step time (`Plant.step`) and publication time, the largest of each.
+  The windows of the fade are 5 s of sim time before, during and after the fade start, as in
+  `plant_node.md`; the gate sees the sim time through `/diagnostics` (about 1 Hz), so the fade
+  starts between 20 s and about 21 s.
+- "In flight": the craft touches the water when the body origin is at or below the calm water
+  level (`-x[2] <= 0` of a state, each 50 ms). The SiFly has no hull force (foilborne only), so
+  this is the test of the truth. In a sea the local surface can be above the mean level: the
+  health lines of the plant are the second test (a foil fit point above the local sea gives the
+  line `points_above_sea`; a fault stops the plant).
+- The answer of the controller: for each state, the arrival at the gate of the first setpoint of
+  that state minus the arrival of the state. The gate runs one callback at a time, so a backlog
+  of the gate changes this time (it shows at state 0, after the reset: below). The stand-in
+  decides what is stale (by its sim time): its status "mode" is the result. `solve_time_us` is
+  the time of the node on its own clock. The largest interval between two fresh setpoints at the
+  gate is the number to compare with the stale limit.
+- The CPU of each process: the user and system time of `/proc/<pid>/stat` from the reset to the
+  end of the 60 s, over the wall time (1.00 = one CPU all the time; the machine has 24 CPUs).
+- The load average: the machine is shared with other sessions, so the realtime numbers depend on
+  its load. The 1, 5 and 15 min load averages before each run are in the tables.
+
+### 6.1 The table of design 9
+
+| Gate | Case | Result (3 runs of 60 s each, unless the row says otherwise) |
+| --- | --- | --- |
+| first loop (8.3) | lockstep, calm, 60 s, 2 runs | section 5: each item pass, the two runs bit equal |
+| a | real time, calm, period 50 ms | in flight in each run (no touch; height 0.1828 to 0.2001 m); late steps 0, 0, 1 of 12,064, 12,063, 12,064; step 1.914 to 1.942 ms + publication 0.240 to 0.247 ms, largest step 3.16 to 5.53 ms; stand-in: out of the fallback at step 41 in each run, 0 returns to the fallback; largest answer of the controller 38.8 to 55.5 ms (at state 287), largest interval between fresh setpoints 81.6 to 98.6 ms, against the stale limit 100 ms: 0 answers above it |
+| b steady (11.4 call 18) | real time, `gate450`, no fade | in flight in each run (no touch, no line `points_above_sea`, no fault; height 0.1250 to 0.2763 m, out of the 0.05 m band from 1.15 to 1.2 s); late steps 8, 16, 17 of 11,995, 12,008, 12,005; step 2.751 to 2.801 ms + 0.242 to 0.251 ms, largest step 6.22 to 6.65 ms; 0 returns to the fallback; largest answer 42.7 to 44.6 ms (state 287), largest fresh interval 85.5 to 87.4 ms: 0 above 100 ms |
+| b fade | real time, fade `gate450` to seed 2 at 20 s | in flight in each run (no touch, no line `points_above_sea`, no fault; height 0.1222 to 0.3036 m); late steps of the fade window (20 to 25 s) 21, 16, 12 of 997, 998, 1011 (step 3.435 to 3.590 ms); of the 5 s after it (25 to 30 s) 3, 0, 3 of 992, 992, 994; from 25 s to the end 5, 14, 4 of about 7015; whole epoch 32, 36, 20 of about 12,000; 0 returns to the fallback; largest answer 42.0 to 59.3 ms, largest fresh interval 85.2 to 88.6 ms: 0 above 100 ms |
+| e | start of the processes (node ready, plant, stand-in), 1 run each | kept terminal set: "ready" 17.75 s after the start of the node, the launch to the first step 3.65 s, to the first "setpoints used" 3.77 s (21.5 s from the start of the node). Empty `cache_dir`: "ready" 104.2 s (the node made and built the solver and built the terminal set), launch to the first step 3.82 s, to "setpoints used" 3.93 s (108.1 s from the start of the node) |
+
+No pass rule applies to gates a, b and e (design 9; ROS design 11.2). The observer (item 4 of
+design 8.3, from 5 s to 60 s of each realtime run): each ratio below 0.99 in each of the 9 runs,
+and the windows of the node hold each step of that span. Item 3 of design 8.3 in each run: each
+setpoint `status` 0, no refused state, no message of the node at ERROR, no ERROR line in its log.
+The MPC sources in the windows of the node of each epoch: 1204 to 1225 steps "plan", 0 "last
+plan", 0 "terminal".
+
+### 6.2 Each run
+
+Real time, calm water, gate a:
+
+| Run | Load average before | Late steps of steps | Step + publication, ms (mean) | Largest step / publication, ms | Wall s for the sim s | Height min, max, mean, m (5 to 60 s) | Pitch min, max, mean, deg (5 to 60 s) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| a_calm_1 | 20.55, 9.50, 4.92 | 0 of 12,064 | 1.914 + 0.240 | 3.734 / 1.617 | 60.33 / 60.37 | 0.19923, 0.20000, 0.19998 | 1.3525, 1.3565, 1.3526 |
+| a_calm_2 | 6.89, 7.86, 4.77 | 0 of 12,063 | 1.937 + 0.247 | 3.157 / 0.871 | 60.32 / 60.36 | 0.19923, 0.20000, 0.19998 | 1.3525, 1.3565, 1.3526 |
+| a_calm_3 | 3.48, 6.48, 4.54 | 1 of 12,064 | 1.942 + 0.243 | 5.527 / 1.261 | 60.32 / 60.37 | 0.19923, 0.20000, 0.19998 | 1.3525, 1.3565, 1.3526 |
+
+Over the whole epoch (0 to 60 s) the height is 0.18279 to 0.20007 m and the pitch 0.913 to
+1.505 deg: the dip of the first second after the reset, as in lockstep (section 5.4). Another
+job ran on the machine before run 1 (load average 20.55 over 1 min); run 1 has 0 late steps.
+
+Real time, the gate sea `gate450`, no fade (gate b steady):
+
+| Run | Load average before | Late steps of steps | Step + publication, ms | Largest step / publication, ms | Wall s for the sim s | Height min, max, mean, m (0 to 60 s) | Pitch min, max, mean, deg (0 to 60 s) | In the 0.05 m band until |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| b_steady_1 | 3.20, 5.51, 4.39 | 8 of 11,995 | 2.759 + 0.242 | 6.220 / 1.343 | 59.98 / 60.02 | 0.12749, 0.27528, 0.20015 | -1.516, 4.117, 1.354 | 1.2 s |
+| b_steady_2 | 3.64, 5.21, 4.40 | 16 of 12,008 | 2.751 + 0.246 | 6.526 / 1.090 | 60.05 / 60.09 | 0.12808, 0.27625, 0.20018 | -1.472, 4.119, 1.351 | 1.2 s |
+| b_steady_3 | 2.89, 4.52, 4.22 | 17 of 12,005 | 2.801 + 0.251 | 6.653 / 1.461 | 60.01 / 60.07 | 0.12497, 0.27027, 0.20001 | -1.268, 4.119, 1.355 | 1.15 s |
+
+Real time, the fade from `gate450` to `other450` at 20 s (gate b fade):
+
+| Run | Load average before | Whole epoch: late of steps | Before (15 to 20 s): late of steps, step ms | During (20 to 25 s) | After (25 to 30 s) | 25 s to the end | Height min, max, mean, m | Pitch min, max, mean, deg |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| b_fade_1 | 3.21, 4.25, 4.16 | 32 of 12,002 | 1 of 998, 2.764 | 21 of 997, 3.590 | 3 of 992, 2.825 | 5 of 7016, 2.784 | 0.12219, 0.30361, 0.20020 | -2.420, 4.379, 1.351 |
+| b_fade_2 | 4.52, 4.59, 4.29 | 36 of 12,000 | 4 of 1000, 2.832 | 16 of 998, 3.520 | 0 of 992, 2.664 | 14 of 7013, 2.765 | 0.12237, 0.30317, 0.20023 | -2.414, 4.384, 1.349 |
+| b_fade_3 | 3.11, 4.13, 4.16 | 20 of 12,001 | 0 of 982, 2.690 | 12 of 1011, 3.435 | 3 of 994, 2.734 | 4 of 7017, 2.731 | 0.12237, 0.30361, 0.20020 | -2.418, 4.375, 1.352 |
+
+Whole epoch of the fade runs: step 2.793 to 2.866 ms + publication 0.232 to 0.256 ms; largest
+step 6.44 to 7.35 ms, largest publication 0.72 to 1.89 ms; 60.00 to 60.01 wall s for 60.04 to
+60.05 sim s; the height leaves the 0.05 m band at 1.2 s in each run.
+
+The controller and the stand-in, each realtime run:
+
+| Run | Largest answer at the gate, ms (state) | Median answer, ms | Answers above 50 ms; above 100 ms | Largest interval between fresh setpoints, ms (state) | `solve_time_us`: state 0; state 287; median | Stand-in |
+| --- | --- | --- | --- | --- | --- | --- |
+| a_calm_1 | 40.6 (287) | 5.74 | 0; 0 | 84.0 (287) | 57550; 40004; 5269 | out of the fallback at step 41, 0 returns |
+| a_calm_2 | 38.8 (287) | 5.82 | 0; 0 | 81.6 (287) | 57137; 38137; 5345 | the same |
+| a_calm_3 | 55.5 (287) | 5.88 | 1; 0 | 98.6 (287) | 56769; 54885; 5361 | the same |
+| b_steady_1 | 43.9 (287) | 7.33 | 0; 0 | 87.4 (287) | 61186; 43393; 6834 | the same |
+| b_steady_2 | 42.7 (287) | 7.33 | 0; 0 | 85.5 (287) | 58499; 42076; 6828 | the same |
+| b_steady_3 | 44.6 (287) | 7.39 | 0; 0 | 87.0 (287) | 67046; 44001; 6883 | the same |
+| b_fade_1 | 59.3 (0) | 7.42 | 1; 0 | 88.6 (287) | 58821; 45787; 6917 | "setpoints used" at step 41, 0 returns (the fallback status after the reset did not arrive at the gate) |
+| b_fade_2 | 42.0 (287) | 7.31 | 0; 0 | 85.2 (287) | 64163; 41503; 6822 | out of the fallback at step 41, 0 returns |
+| b_fade_3 | 43.2 (287) | 7.40 | 0; 0 | 86.0 (287) | 65021; 42559; 6907 | the same |
+
+- Each state of each run got an answer (1201 states, 0 with no answer; 1202 setpoints with the
+  copy of state 0), each with `status` 0.
+- The largest `solve_time_us` of each run is that of state 0 (56.8 to 67.0 ms: the start of the
+  strategy; the stand-in is in the fallback then). The largest after state 0 is state 287
+  (14.35 s) in each of the 9 runs (38.1 to 54.9 ms), as in the lockstep runs (section 5.4). Its
+  cause was not measured.
+- The answer of state 0 at the gate (17.0 to 59.3 ms) is less than its `solve_time_us` in 8 of
+  9 runs: the gate ran the callback of state 0 late (a backlog after the reset). The answers of
+  the other states agree with the node: the median answer is 0.47 to 0.50 ms above the median
+  `solve_time_us`, the answer of state 287 0.5 to 0.7 ms above its `solve_time_us`.
+- The largest interval between fresh setpoints is 81.6 to 98.6 ms in each run, at state 287 (the
+  interval from the answer of state 286 to that of state 287). The stale test of the stand-in is
+  "more than 100 ms" by its sim time. The stand-in did not go to the fallback in any run.
+- The stand-in left the fallback at step 41 in each run (the status "mode" gives the step of the
+  record at that time; design 8.3 item 2 expects the answer of the state of step 40, the 5th).
+
+The CPU of each process, from the reset to the end of the 60 s (1.00 = one CPU all the time):
+
+| Case | Plant | Stand-in | Controller (FS2 node) | Gate | Router |
+| --- | --- | --- | --- | --- | --- |
+| a (calm), runs 1, 2, 3 | 0.585, 0.601, 0.596 | 0.157, 0.162, 0.165 | 0.126, 0.129, 0.130 | 0.029, 0.031, 0.031 | 0.000 each |
+| b steady | 0.753, 0.752, 0.766 | 0.164, 0.169, 0.171 | 0.157, 0.157, 0.158 | 0.034, 0.034, 0.035 | 0.000 each |
+| b fade | 0.782, 0.767, 0.753 | 0.174, 0.166, 0.162 | 0.159, 0.157, 0.158 | 0.036, 0.035, 0.034 | 0.000 each |
+
+(The router: less than one clock tick, 0.01 s, in 60 s. The `ros2 launch`, `ros2 run` and
+`pixi run` processes: 0.000.) The controller runs with `JAX_PLATFORMS=cpu`,
+`OPENBLAS_NUM_THREADS=1` and `OMP_NUM_THREADS=1`.
+
+The health lines of the plant (none at ERROR, so no fault in any run): in calm water the stated
+lines of the run (`viscous_setting`, `drag_table_open_sweep`, `wave_part_unsteady`) and one
+`radar_acquiring` at the start. In the sea runs also `radar_out_of_range`, `radar_coasting`
+(the radars see the local surface) and `wake_on_plane` (1 to 15 free wake nodes put on the plane,
+the rule of free-surface design 5.7). No line `points_above_sea` in any run. A health kind that
+lasts less than 0.1 s can be lost in `/diagnostics` (ROS design 11.5, ruling P20).
+
+### 6.3 What the numbers show
+
+- The craft holds its flight in real time in each of the 9 runs: no touch of the water, no
+  fault, no return of the stand-in to the fallback. In calm water the height and pitch from 5 s
+  are those of the lockstep runs (section 5.4) at 5 digits.
+- In the gate sea the controller holds the height above the mean level (design 5.5: it gets the
+  true state, not the radar): the mean height is 0.2000 to 0.2002 m, the height 0.122 to 0.304
+  m, the pitch -2.4 to 4.4 deg. The truth does not give the height above the local surface. This
+  is the behaviour of the loop with the true state, not of the real boat (design 5.5).
+- The step of the SiFly plant node is 1.91 to 1.94 ms in calm water and 2.75 to 2.87 ms in the
+  sea (the MiniPOC in flight: 3.33 to 3.34 ms in calm water after the read fix, `plant_node.md`
+  section 4). In the fade window it is 3.44 to 3.59 ms.
+- Goal 4 of the ROS design (real time with a sea): the ROS design measured it as the late steps
+  in the fade window and in the 5 s after it, and found the steady gate sea in flight not
+  measured (11.2 gate b, 11.7 item 2: 725 to 745 of about 990 and 234 to 251 of about 1000 late,
+  MiniPOC, 7420b547, a craft under water). The SiFly numbers: 12 to 21 of 997 to 1011 late in the
+  fade window, 0 to 3 of 992 to 994 in the 5 s after it, 8 to 17 of about 12,000 in the steady
+  gate sea, a craft in flight. Each sea run has late steps (8 to 36 of about 12,000). The ROS
+  design gives no number that decides goal 4 ("not met" is the decision of the owner of
+  2026-12-16); the verdict on goal 4 with the SiFly is his. The numbers are of another craft
+  (the SiFly), not of a change of the plant node.
+- The start: with the kept terminal set the loop is closed 21.5 s after the start of the node
+  (17.75 s of it to "ready"); with no terminal set 108.1 s (104.2 s to "ready"; plan Task 6
+  measured 95.9 s to "ready" with a build). The HS side is warm in both (the trim facts of the
+  gate load the run file first, so the kept trim and the Warp kernels exist): the launch to the
+  first step is 3.65 and 3.82 s (the MiniPOC "warm" row of `plant_node.md` section 7, three
+  processes with the trim controller: 5.4 and 6.2 s).
+- The answer margin: the largest interval between fresh setpoints, 81.6 to 98.6 ms at state 287,
+  is below the stale limit of 100 ms in each run; the smallest margin is 1.4 ms (a_calm_3).
+
+### 6.4 After each run
+
+No process left after each run (`pgrep -af "rmw_zenohd|ros2|hs_plant|fcs_controller|sifly_contract"`:
+none). Free GPU memory before each run 11330 to 11594 MiB, after 11340 to 11594 MiB (16 GB
+total; the plant and the stand-in take 776 MiB each, section 5.4). The cache of the cold start
+(21 MB) was deleted after the run. The scope of `systemd-run` (cap 16 GB) holds each process of
+the loop, as in section 5.1. The FS2 checkout `/home/denis/chGit/fcs-sandbox2` was not used.

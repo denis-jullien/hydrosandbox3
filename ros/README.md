@@ -271,17 +271,31 @@ environment with no HS pixi activation; the log gives the removed names), the wa
 and for the log line of the setpoint of the node, then `loop.launch.py controller:=none` in
 lockstep, the reset, and the measured epoch. The gate `first-loop` gives each of the five items
 of the success rule of design 8.3 with its numbers and the verdict; the gate `compare` says if
-two results are bit equal. It needs the FS2 checkout in `FCS_SANDBOX2` (default
-`/home/denis/chGit/fcs-sandbox2`) and `HS_STORE` (the SiFly store), so it is not in `test-ros`:
+two results are bit equal. The gate `realtime` (design 9, gates a and b) flies `--seconds` of
+sim time in real time (factor 1) after the reset, in calm water or in a sea of
+`scripts/plant_gate.py` (`--sea gate450`), with a fade to the sea `other450` at `--change-at T`;
+it gives the late steps of the plant, the answer times of the controller against the stale
+limit, the stand-in modes, the height and pitch, the health lines of the plant and the CPU of
+each process. It writes the raw messages first; `realtime-again` makes the analysis again from
+them. The gate `start` (design 9, gate e) gives the start times: the node to "ready", the launch
+to the first step, and to the first "setpoints used" of the stand-in; `--cache-dir <empty
+folder>` makes the node build its solver and terminal set. The gate needs the FS2 checkout in
+`FCS_SANDBOX2` (default `/home/denis/chGit/fcs-sandbox2`) and `HS_STORE` (the SiFly store), so it
+is not in `test-ros`:
 
 ```sh
 FCS_SANDBOX2=<FS2 checkout> HS_STORE=<SiFly store> \
   systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
   pixi run -e ros python ros/scripts/sifly_loop_gate.py first-loop --folder <folder> \
   --agreement "<commit>: <count> passed"
+# the same prefix, then one of:
+  ... sifly_loop_gate.py realtime --folder <folder> --label <label> [--sea gate450] \
+      [--change-at 20]
+  ... sifly_loop_gate.py start --folder <folder> --label <label> [--cache-dir <empty folder>]
 pixi run -e ros python ros/scripts/sifly_loop_gate.py compare <a.json> <b.json> --folder <folder>
+pixi run -e ros python ros/scripts/sifly_loop_gate.py realtime-again <raw.json> --folder <folder>
 ```
 
 The folder must be outside the repository: the result holds the observer estimates of the
 controller, which are values of the reduced model. The results of 2026-12-17 are in
-`docs/validation/sifly_loop.md`, section 5.
+`docs/validation/sifly_loop.md`, sections 5 (first loop) and 6 (real time and start).
