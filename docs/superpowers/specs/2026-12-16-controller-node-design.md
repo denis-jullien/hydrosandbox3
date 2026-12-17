@@ -1,6 +1,6 @@
 # The real controller as the swappable ROS node: design (APPROVED 2026-12-16)
 
-Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"); no plan yet. Revised on 2026-12-16 with his decisions D4, D5 and D6
+Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"). Plan: `docs/superpowers/plans/2026-12-17-controller-node.md` (waits for his review). Revised on 2026-12-16 with his decisions D4, D5 and D6
 ("yes" to all), the ruling on the sequence (13.2) and the facts of the sister SiFly design.
 Nothing is built. Nothing is written in a repository.
 
