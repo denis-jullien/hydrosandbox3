@@ -157,3 +157,166 @@ Exit 0. The JSON and the launch log are in that folder (not in the repository). 
   step of the stand-in when it goes out (ruling P20). In this run the probe got no message of
   the fallback, and the message "setpoints used" has the step 45. The two runs have the same
   commands, so the fallback ended at the same setpoint (step 40).
+
+## 3. The agreement of the HS craft and the reduced model (design 7, plan Task 8)
+
+Date: 2026-12-17. HS commit 82dcd797 (branch `controller-node`): the test
+`tests/plant/test_sifly_agreement.py`, one test for each row of the table of design 7. The model
+file is `~/claude-scratch/sifly-controller-model/controller_model.json` (variable
+`FCS_SIFLY_CONTROLLER_MODEL`), written by the FS2 script
+`packages/fcs-apps/ros/export_contract_model.py` at FS2 5145f944 (not dirty), PYC b3dbdf19 (not
+dirty). The file stays outside the repository (design open point 12). This record gives the HS
+values and the verdicts only. The values of the model and the derivatives side by side are in
+the local record `~/claude-scratch/sifly-controller-model/record.md`; the sign test writes the
+side-by-side file `hs_agreement_derivatives.json` beside the model file.
+
+A skip of the test is not a pass: the gate of the first loop (design 8.3) needs a run with the
+store and the model file. This is that run. Command, from the HS worktree:
+
+```
+HS_STORE_SIFLY=~/claude-scratch/2026-12-16/sifly/store HS_TEST_WORKERS=2 pixi run test \
+  -p no:randomly tests/plant/test_sifly_agreement.py tests/vessels/test_sifly_file.py \
+  tests/baseline/test_frozen_keys.py tests/baseline/test_typed_crafts.py \
+  tests/test_import_boundary.py
+```
+
+Result: 1 failed, 94 passed (56.9 s); the failed test is the row "Axes and quaternion (inside
+HS)". The pytest process uses the coarse wave table (`tests/conftest.py`, plan ruling P3), so its
+trim differs from the trim of a plain process in the last digits (section 4 gives the trim of a
+plain process).
+
+**Result: 14 of 15 tested rows pass. One row fails (a hard stop of the plan: Task 9 does not
+start).** The row "Shaft ramp 100 rev/s^2 and 5 kW" is a stated gap with no test (16 rows in
+the table).
+
+| Row of design 7 | HS value | Tolerance | Verdict |
+| --- | --- | --- | --- |
+| Controls by index | `run.controls` `elevator_p_cmd`, `elevator_s_cmd`, `shaft_cmd`, scale 1; `sifly.yaml` (firmware 86d15a9, read only) has 3 controls, pairs `(elevator_p_cmd, elevator_p_cmd)`, `(elevator_s_cmd, elevator_s_cmd)`, `(shaft_cmd, shaft_speed)`; model plant names `elevator_P`, `elevator_S`, `shaft` by index | exact | pass |
+| States by index | the 13 `TRUTH_NAMES`, `elevator_p.angle`, `elevator_s.angle`, `shaft.speed`, the 3 `.applied`, scale 1; the blocks of the model layout 0-2, 3-6, 7-12, 13, 14, 15 hold these sources; `n_x` 19 on both sides; the applied block 16-19 | exact | pass |
+| Period | `controller_period_s` 0.05 s = model `sample`; 10 steps of `dt_s` 0.005 s; `stale_periods` 2 | 1e-12 s | pass |
+| Units of u | `elevator_p_cmd`, `elevator_s_cmd` (rad) are the commands of the panels `elevator_p`, `elevator_s`; `shaft_cmd` (rev/s) of the propeller `shaft`; model units rad, rad, rev/s | exact | pass |
+| Axes and quaternion (across the two sides) | `hydrosandbox.sim.body.quaternion(0.1, 0.2, 0.3)` and the three NED images of `rotation(q)` equal the PYC values; x2 is `down_m` and the model height is `-x[down]`; `nu` order u v w p q r on both sides | 1e-12 | pass |
+| Axes and quaternion (inside HS) | pitch of x[3:7] = trim pitch: pass; x[2] = -(trim height) -0.2 m: pass; **x[7] = 5.998328570959138 m/s against the trim speed 6.0 m/s: FAIL** (difference 1.67e-3 m/s) | 1e-6 rad, 1e-6 m, 1e-6 m/s | **FAIL** |
+| Body origin | `a121_left` (0, -0.15, 0) m, `a121_right` (0, 0.15, 0) m, boresight (0, 0, 1); `vn300` (-0.1515, 0, -0.06355) m | 1e-9 m | pass |
+| Mass | `mass_totals`: 37.0 kg; CG (0.0095946, 0, 0.0775757) m; inertia about the CG (2.896803, 11.881965, 10.279161) kg m^2 on the diagonal, item [0][2] +1.339179 kg m^2 (I_xz = -1.339179 kg m^2: both sides give minus the products, fossen2011 Eq. 3.44 / 3.19) | 1e-6 relative (no source) | pass |
+| Elevator hinge (across the two sides) | `elevator_p` and `elevator_s`: unit vector `hinge_a` to `hinge_b` (0, 1, 0), signed by `Layout.hinge_axis` (0, 1, 0) (the axis of a right-hand positive angle, `MovingPanel`, `conventions.flap_sign`): (0, 1, 0) | 1e-9 | pass |
+| Elevator travel | `limits_rad` (-0.3490658503988659, 0.3490658503988659) of each panel (±20 deg) | 1e-9 rad | pass |
+| Servo | `servo_p` drives `elevator_p`, `servo_s` drives `elevator_s`; time constant 0.02 s | exact | pass |
+| Shaft | `esc` drives `shaft`, time constant 0.1 s; `shaft` limits (0, 90) rev/s | exact | pass |
+| Shaft ramp 100 rev/s^2 and 5 kW | not in HS (SiFly design F4) | - | stated gap, no test |
+| Propeller | `PropellerScene` diameter 0.14 m; craft file `BLADES` 3, `PITCH_RATIO` 1.4, `AREA_RATIO` 0.5, name B3-50; the KT and KQ cubics of the `OpenWater` record of the built craft are the B-series of lewandowski2004 at the blades, P/D and AE/A0 of the model file (bar 1e-12 of SiFly test T-4) | 1e-9 m; names exact | pass |
+| Trim against setpoints | trim speed 6.0 m/s (`flight.speed`, U = abs(nu)) and trim height 0.2 m = the model default setpoint | 1e-9 | pass (see the note on the speed) |
+| Signs of each control | the seven HS signs and the seven model signs are the expected signs of design 7 | sign | pass |
+
+How the rows read the HS craft (the choices of the test):
+
+- Propeller: the HS `Propeller` holds the diameter and the KT and KQ cubics only. The blade
+  count, P/D and AE/A0 are literals of `vessels/sifly/sifly.py` (the origin of the record, SiFly
+  design 9.2). So the test compares those literals with the model file, and ties the record of
+  the built craft to them through the B-series table `tests/vessels/data/
+  bseries_lewandowski2004_appB.csv` (the helper `tests/bseries.py`, which
+  `tests/vessels/test_sifly_file.py` also uses now). The bar 1e-12 is the bar of T-4.
+- Mass: the vectors and the matrix have zero items, so "1e-6 relative" is read as: the largest
+  difference of an item at most 1e-6 times the largest item of the model value.
+- Elevator hinge: the HS sign of a positive panel angle is right hand about the lateral
+  direction m of the foil (`MovingPanel` docstring); `Layout.hinge_axis` holds that axis for each
+  panel. The test signs the unit vector from `hinge_a` to `hinge_b` by its scalar product with
+  that axis (here +1).
+
+### 3.1 The failed row: the speed of the trim
+
+The run file pins the speed U = abs(nu[0:3]) = 6.0 m/s (`SPEED_MS`, `flight.speed`;
+`hydrosandbox/flight.py`: "speed: U = |nu[0:3]|"). The state x7 is the surge u. At the trim pitch
+the surge is u = U cos(pitch) = 5.9983 m/s (`trim[flight.surge]`), so "x[7] = trim speed" misses
+by 1.67e-3 m/s, above 1e-6 m/s. The test is as design 7 words it. No craft value, tolerance or
+JSON value is changed.
+
+The row "Trim against setpoints" passes as numbers, but the two sides mean two quantities: the
+note of the model file says that its default `speed` is the surge u of the body. So the
+controller holds u = 6.0 m/s, and the HS trim has u = 5.9983 m/s (U = 6.0 m/s). Both rows need
+the word of Denis: which speed the run file pins (U or u), and the words of the two rows of
+design 7.
+
+### 3.2 The HS control derivatives
+
+`run.simulator.linearize(run.trim)` (design 19.32): the six rows about the body origin, body
+axes, over the three commands. Units: N or N m per rad for the panel commands, per rev/s for the
+shaft command. Column "test": the pytest process of the run above (coarse wave table). Column
+"plain": a plain process of the default environment on the base of this branch (65b93d42; the
+code of the simulator and the run file did not change in Task 8), `HS_STORE=<SiFly store>`,
+`load_run("vessels/sifly/plant.py")` then `linearize` (5.3 s).
+
+| Row | d/d `elevator_p_cmd` test | plain | d/d `elevator_s_cmd` test | plain | d/d `shaft_cmd` test | plain |
+| --- | --- | --- | --- | --- | --- | --- |
+| `force_x` (N) | 34.89495 | 34.91128 | 34.89882 | 34.91461 | 11.0875 | 11.08761 |
+| `force_y` (N) | -14.68469 | -14.68546 | 14.68178 | 14.68508 | 0 | 0 |
+| `force_z` (N) | -1037.458 | -1037.433 | -1037.456 | -1037.453 | 0 | 0 |
+| `moment_x` (N m) | 164.7588 | 164.7618 | -164.7573 | -164.7615 | 0 | 0 |
+| `moment_y` (N m) | -737.8157 | -737.7770 | -737.808 | -737.8040 | 8.517421 | 8.517499 |
+| `moment_z` (N m) | 16.84637 | 16.84954 | -16.84509 | -16.84909 | 0 | 0 |
+
+### 3.3 The stated gap, and a correction to design 8.1
+
+The shaft ramp and the motor power limit are not in HS (SiFly design F4): a stated gap, no test.
+Correction to design 8.1 (found in plan Task 7): design 8.1 says that the reduced model has "a
+ramp of 100 rev/s^2 and a 5 kW limit". The reduced model has the ramp (`Shaft.ramp`) but no
+power limit: the 5 kW limit `MOTOR_POWER_W` is in the FS2 plant only (`sifly.cad.definition`,
+`power_limit_w`). So: the ramp is in the reduced model, the power limit in the FS2 plant, and
+neither is in HS.
+
+## 4. The trim check (design 8.1, plan Task 8)
+
+Date: 2026-12-17. The HS trim of the run file in a plain process (full wave table), written by
+`ros/scripts/sifly_trim_export.py` at HS commit 82dcd797:
+
+```
+HS_STORE=~/claude-scratch/2026-12-16/sifly/store XLA_PYTHON_CLIENT_PREALLOCATE=false \
+  systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+  pixi run python ros/scripts/sifly_trim_export.py ~/claude-scratch/2026-12-17/controller/task8/hs_trim.json
+```
+
+The file: `x` the 19 values of the state of step 0, `command` the trim command in the contract
+order, `pitch_rad`, `height_m`, and `speed_ms` = the speed U = abs(nu) (not the surge u; the key
+`surge_ms` gives u). The FS2 script pins abs(nu) of the state for the trim of the reduced model,
+so the two agree on the meaning.
+
+| HS trim value | Value |
+| --- | --- |
+| pitch | 0.023606039182042474 rad (1.3525 deg) |
+| `elevator_p_cmd` = `elevator_s_cmd` (= the panel angles at step 0) | -0.06662949850603378 rad (-3.8176 deg) |
+| `shaft_cmd` (= the shaft speed at step 0) | 36.60145365477778 rev/s |
+| speed U = abs(nu); surge u; heave w | 6.0 m/s; 5.9983283423714875 m/s; 0.1416230811094289 m/s |
+| height | 0.2 m |
+
+The check, in the FS2 worktree (FS2 5145f944, branch `hs3-contract`), from a shell with no HS
+pixi activation (`env -i` keeps only `HOME`, `PATH` and `JAX_PLATFORMS`; the memory cap is
+outside it):
+
+```
+cd ~/claude-scratch/2026-12-17/controller/fcs-sandbox2
+systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+  env -i HOME=$HOME PATH=/usr/bin:/bin:$HOME/.local/bin JAX_PLATFORMS=cpu \
+  pixi run --locked -e ros python packages/fcs-apps/ros/check_hs_trim.py \
+  ~/claude-scratch/2026-12-17/controller/task8/hs_trim.json \
+  ~/claude-scratch/sifly-controller-model/hs_trim_check.json
+```
+
+The output file is local (it holds values of the model). The script printed the verdicts:
+
+| Observer axis | Verdict |
+| --- | --- |
+| X | below its limit |
+| Z | below its limit |
+| L | below its limit |
+| M | below its limit |
+| N | below its limit |
+
+Coefficients: the committed coefficients (the default of the script, the coefficients that the
+controller flies). The HS trim elevator command of each panel is inside the trim box of the
+tracking MPC (`tracking.ELEVATOR_TRIM_LIMIT`). Result: each of the five axes is below its limit;
+by design 8.1 the trim gap gives no cause to expect a failure of the first loop on one axis. The
+first loop waits for the failed row of section 3.
+
+`git status --porcelain` before and after the check: FS2 worktree empty and empty; PYC
+(`fcs-poc-pycontrol`, b3dbdf19) empty and empty; firmware (86d15a9) `?? .superpowers/` and
+`?? .superpowers/`.
