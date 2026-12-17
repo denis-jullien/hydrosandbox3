@@ -117,3 +117,44 @@ not used.
 
 What the count does not show: the 100 messages of a case are all equal, so the count shows 100
 arrivals. It does not show the order or a duplicate.
+
+## 2. R-5 with the 19-state run file (plan Task 4, ruling CR3)
+
+Date: 2026-12-17. HS commit a7671f46 (branch `controller-node`): the run file
+`vessels/sifly/plant.py` with 19 states, x16 to x18 the applied commands (design 6.1 item 3).
+The gate `loop` of `ros/scripts/loop_gate.py`: lockstep, one epoch of 10 s (2000 steps of 5 ms),
+the stand-in and the trim controller. Command, from the HS worktree:
+
+```
+HS_STORE=~/claude-scratch/2026-12-16/sifly/store systemd-run --user --scope -q \
+  -p MemoryMax=16G -p MemorySwapMax=0 pixi run -e ros python ros/scripts/loop_gate.py loop \
+  --folder ~/claude-scratch/2026-12-17/controller/task4/gate --run vessels/sifly/plant.py \
+  --seconds 10
+```
+
+Exit 0. The JSON and the launch log are in that folder (not in the repository). The column
+"16 states" is the run of plan Task 3 on c811fe84 (the same gate, JSON
+`~/claude-scratch/2026-12-17/controller/task3/gate/loop_run.json`).
+
+| Value | 19 states (a7671f46) | 16 states (c811fe84) |
+| --- | --- | --- |
+| `n_x` of the run file; each `n_x` on `/fcs/mpc/state` | 19; 19 | - (the gate did not give it) |
+| commands with a stamp to step 2000 | 2212 | 2212 |
+| commands with the stamp of step 0 | 2 | 2 |
+| commands with `answers_step` -1 | 1 | 1 |
+| fallback commands | 45, the last with the stamp of step 40 | 45, the last at step 40 |
+| `commands_per_step` (commands at one step: steps) | 2: 4, 1: 36, 12: 1, 11: 196 | the same |
+| the status `mode` of the stand-in (step: message) | 45: "setpoints used" | 0: "fallback", 50: "setpoints used" |
+| height at 10 s | 0.20023307232353757 m | 0.20023307232353757 m |
+| pitch at 10 s | 1.35326613070038 deg | 1.35326613070038 deg |
+| largest panel rate (start rule), each panel | 3.4549e-8 rad/s, step 41 | the same |
+| largest shaft acceleration (start rule) | 1.7810e-5 rev/s2, step 41 | the same |
+| largest `2 pi n Q` | 575.1197906 W, step 602 | the same |
+| wall time of the 10 s; first step after the launch | 4.11 s; 4.39 s | 3.97 s; 6.12 s |
+
+- The height and the pitch of the truth series (51 points) are equal in the two runs. The
+  applied states are outputs only: the flight does not change.
+- The status `mode` goes to `/diagnostics` at most 10 times per second of wall time, at the
+  step of the stand-in when it goes out (ruling P20). In this run the probe got no message of
+  the fallback, and the message "setpoints used" has the step 45. The two runs have the same
+  commands, so the fallback ended at the same setpoint (step 40).
