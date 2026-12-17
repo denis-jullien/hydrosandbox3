@@ -399,17 +399,24 @@ state `no plant`.
 ## 4. The record of a real tap stream (Task 10)
 
 Design 13 (the record of a tap stream), ruling L6 (the MiniPOC loop, `controller:=trim`). One run
-on d1f1bf0d. GPU memory free before the run: 10835 MiB. The driver script and its output
-(`events.json`: each message of the page with its wall time; `facts.json`; `loop.log`,
-`tap.log`, `server.log`) are in `~/claude-scratch/2026-12-17/studio-live/task10/` and
-`~/claude-scratch/2026-12-17/studio-live/record/run1/`, not in the repository. The tap record is
-`record/run1/tap/` (`session.json` and 1114 frame files). Command:
+on d1f1bf0d. GPU memory free before the run: 10835 MiB. The driver is
+`ros/scripts/record_live_run.py` (its docstring gives what it needs, starts and stops). The run
+was made with its first copy in `~/claude-scratch/2026-12-17/studio-live/task10/record_live.py`;
+the checked-in driver has the same steps, waits and commands, with types, names and constants
+added, and it was not run after the move (only `--help`, lint and the type check). The output of
+the run (`events.json`: each message of the page with its wall time; `facts.json`; `loop.log`,
+`tap.log`, `server.log`) is in `~/claude-scratch/2026-12-17/studio-live/record/run1/`, not in
+the repository. The tap record is `record/run1/tap/` (`session.json` and 1114 frame files).
+Command:
 
 ```sh
 HS_STORE=~/claude-scratch/2026-12-15/ros-node/store \
 systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
-  pixi run -e ros python ~/claude-scratch/2026-12-17/studio-live/task10/record_live.py \
+  pixi run -e ros python ros/scripts/record_live_run.py \
   --folder ~/claude-scratch/2026-12-17/studio-live/record/run1
+pixi run -e studio python scripts/record_live_stream.py cut \
+  ~/claude-scratch/2026-12-17/studio-live/record/run1/tap
+pixi run -e studio python scripts/record_live_stream.py page
 ```
 
 What the driver does, in this order (the way of `ros/scripts/tap_gate.py`; each wait is on a
@@ -526,8 +533,9 @@ checked-in files).
   (`Live.close_tap`, as the SIGTERM of step 7). The record holds the live messages only: play
   it after the record `minipoc`, which ends with the `live_link` `no tap` and the `live_tree`
   of a page that opened with no tap.
-- The page form against the real page of the run: the same script played the uncut tap record
-  (`~/claude-scratch/2026-12-17/studio-live/task10/compare_real_page.py`), and the live messages
+- The page form against the real page of the run, compared one time by hand (the probe
+  `~/claude-scratch/2026-12-17/studio-live/task10/compare_real_page.py`, not in the
+  repository): the same script played the uncut tap record, and the live messages
   that the real page got after its first `no tap` and tree (`events.json`) were compared by
   type, state, note, epoch, id, action, message, paused, step and `time_s`. 535 of the real page
   and 536 of the replay: the same order and the same fields, except one `live_tree` (the tree of
@@ -535,6 +543,14 @@ checked-in files).
   reply and `live_link` `running` close together, and the queue of the real page replaced the
   tree that waited with the newer one (latest wins, 12.5). The replay empties the queue after
   each message, so it gets each tree.
+- What the page record cannot test: `t_s` and `since_s` are 0 (the design uses `since_s` as a
+  field of the protocol only; the text of `stale` comes from the note of the tap), so a test of
+  an elapsed time needs a fixture of its own; and the page record shows no "latest wins" and no
+  `dropped` above 0, so a test of a page that loses a message to a newer one needs a fixture of
+  its own.
+- The `run_file` of each `live_run` in the two forms is the absolute path of the run file on the
+  machine of the recording (`/home/.../worktree/vessels/minipoc/plant.py`, 142 times in the
+  page record). It is a text of the record: no test may depend on its value or on that path.
 - The steps (a step starts at a new state of the link, at the first message of a new epoch, and
   at the first pose of the command step while paused; `STEP_NAMES` of the script,
   `LIVE_MINIPOC_STEPS` of `record.ts`): no plant, waiting, running, paused, step 4, resumed,

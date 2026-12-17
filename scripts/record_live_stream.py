@@ -33,6 +33,10 @@ the live messages only: a test plays it after the record `minipoc` (which ends w
 
 `--check` writes nothing; the exit code is 1 when a file of the page record would change.
 
+The `run_file` of each `live_run` (and its row "run file") is the absolute path of the run file
+on the machine of the recording (a folder in `~/claude-scratch/`). It is a text of the record,
+not a path to read: no test may depend on its value or on the existence of that path.
+
 The top level imports no module of the studio server, no anyio and no core (the default
 environment, which checks the types of this script, has neither the server nor anyio).
 """

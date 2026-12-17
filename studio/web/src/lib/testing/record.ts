@@ -11,6 +11,9 @@
 // `live_minipoc` (scripts/record_live_stream.py): the live messages that one page gets while a
 // real tap reads the MiniPOC loop; play it after `minipoc`. Its steps are `LIVE_MINIPOC_STEPS`
 // (README.md of its folder): `recordedStep("live_minipoc", liveStep("paused"))`.
+// Its `run_file` is a path of the machine of the recording: no test may depend on it. Its
+// `t_s` and `since_s` are 0, and it is a fast page (each message, no `dropped`): a test of an
+// elapsed time or of "latest wins" needs a fixture of its own.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
