@@ -1,11 +1,17 @@
 """The gates of the SiFly with the real controller (ROS controller design 6.3, 8.3 and 9; plan
-`2026-12-17-controller-node.md`, Task 9).
+`2026-12-17-controller-node.md`, Tasks 9 and 10).
 
     FCS_SANDBOX2=<FS2 checkout> HS_STORE=<SiFly store> \
         systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
         pixi run -e ros python ros/scripts/sifly_loop_gate.py first-loop --folder <folder> \
         --agreement "<commit>: <count> passed" [--label L] [--settle 5] [--seconds 60]
+    (the same prefix) ... sifly_loop_gate.py realtime --folder <folder> [--label L] \
+        [--seconds 60] [--sea gate450] [--change-at 20]
+    (the same prefix) ... sifly_loop_gate.py start --folder <folder> [--label L] \
+        [--cache-dir <empty folder>]
     pixi run -e ros python ros/scripts/sifly_loop_gate.py compare <a.json> <b.json> \
+        --folder <folder>
+    pixi run -e ros python ros/scripts/sifly_loop_gate.py realtime-again <raw.json> \
         --folder <folder>
 
 The gate runs the plant and the M7 stand-in of hydrosandbox3 (`loop.launch.py controller:=none`)
@@ -109,7 +115,51 @@ A stated limit of the stop: SIGINT and SIGTERM to the gate stop each process (th
 managers); SIGKILL to the gate leaves the node (its own session) and the plant running in the
 scope of `systemd-run` until they stop.
 
-The gates `realtime` and `start` of design 9 come with plan Task 10.
+The gate `realtime` (design 9, gates a and b): steps 1 to 5 above (the run file of the gate
+folder: `loop_gate.run_file`, the run file with the sea `--sea` of `scripts/plant_gate.py`), then
+`loop.launch.py mode:=realtime realtime_factor:=1.0 controller:=none`, the wait for a
+`PlantTruth` of epoch 0 after step 2 x the steps of one period (so the first step of the plant
+process is not in the measured epoch, as `loop_gate.gate_realtime`, and epoch 0 has states with
+`t_ns` > 0), `/fcs/plant/reset`, then `--seconds` of sim time of epoch 1 (design 5.6). With
+`--change-at T`: at sim time T the gate publishes the sea `other450` on `/fcs/sea` (the plant
+fades to it in `loop_gate.FADE_S`). The wait ends at `--seconds` of sim time, at a fault of the
+plant (a status at ERROR), after `STALL_S` with no new sim time, or when the node or the launch
+stops (`ended_by`); the result is written in each case. The gate keeps only `/diagnostics`,
+`/fcs/mpc/state` and `/fcs/mpc/setpoint` in the measured epoch (no topic of the plant other than
+`/diagnostics`, as `loop_gate.gate_realtime`). Epoch 1 of the states and setpoints starts at the
+first message with `t_ns` 0 after one with `t_ns` > 0 (`_epoch1_start`: the executor of the
+probe runs one callback at a time, so a count of messages at the reset can hold messages of epoch
+1 or leave out messages of epoch 0). Measured:
+
+- the steps of the plant (`loop_gate._realtime_result`, the status "timing" of the plant, from
+  the first message after the reset to the end of the wait): late steps, the mean and largest
+  step and publication time, in the whole epoch, in the band (0.05 m of the trim height), in
+  flight (to the first state with the body origin at or below the calm water level: the
+  "touch"), after the touch, and before, during, after the fade;
+- the answers of the controller: for each state, the arrival at the probe of the first setpoint
+  of that state minus the arrival of the state (the probe runs its callbacks one at a time, so a
+  backlog of the probe makes this time larger or smaller: a measure at the probe, not at the
+  stand-in), the count above one period and above the stale limit, the largest interval between
+  two fresh setpoints at the probe; `solve_time_us` of the node (its own clock); the stand-in
+  modes (the stand-in decides what is stale, by its sim time);
+- the height and the pitch of the states (min, max, mean), the health statuses of the plant, the
+  sources of the MPC, items 3 and 4 of design 8.3 for the span from `--settle` (item 4: the
+  verdict and the axis names only in the summary);
+- the CPU time of each process of the loop (`_cpu`: the plant, the stand-in, the controller, the
+  router, the gate) from the reset to the end of the wait, the load average and the free GPU
+  memory before and after.
+
+The raw messages go to `realtime_<label>.raw.json` before the analysis; `realtime-again` makes
+the analysis again from that file, with no flight.
+
+The gate `start` (design 9, gate e): steps 1 to 5 (with `--cache-dir DIR`, the node gets
+`--ros-args -p cache_dir:=DIR`: an empty folder makes the node build the solver and the terminal
+set), then `loop.launch.py mode:=lockstep controller:=none`. Measured: from the start of the node
+to "ready" at the probe; from `ros2 launch` to the first step of the plant (the measure of
+`loop_gate.gate_start`); from `ros2 launch` and from the start of the node to the first status
+"setpoints used" of the stand-in. The trim facts of step 1 load the run file first, so the store
+has the kept trim and the Warp kernel cache has the kernels: the HS side is warm (the "warm" row
+of `loop_gate.gate_start`).
 """
 
 from __future__ import annotations
@@ -117,6 +167,7 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -129,22 +180,33 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from loop_gate import (
     BAND_M,
     DEEP_DEPTH,
+    DEPTH,
+    FADE_S,
     SERVICE_WAIT_S,
+    START_DEPTH,
     START_LIMIT_S,
     STOP_S,
     Probe,
     _changes,
     _in_new_process,
     _pitch_rad,
+    _realtime_result,
+    _seconds,
     _values,
     launched,
+    plant_time,
     router,
+    run_file,
+    sea_message,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -158,6 +220,7 @@ SECONDS = 60.0  # design 8.3 item 1: the length of the realtime gates of the ROS
 PITCH_BAND_DEG = 1.0  # design 8.3 item 1: the pitch within 1 deg of its mean (no source)
 RATIO_LIMIT = 0.99  # design 8.3 item 4, 5.3 item 10: an estimate at 0.99 of its limit (no source)
 SUMMARY_S = 5.0  # the window of the height and pitch summary of the record (no source)
+STALL_S = 5.0  # realtime: the end of the wait with no new sim time in this wall time (no source)
 READY_LIMIT_S = 600.0
 """The longest wait for "ready" of the node (no source: above the build of a terminal set, about
 4 min (design 5.6); measured 17 s with a kept terminal set and 96 s with a build, plan Task 6)."""
@@ -166,6 +229,8 @@ WARN = 1  # `diagnostic_msgs/DiagnosticStatus.WARN`
 SOURCES = ("plan", "last_plan", "terminal")  # the keys `steps.<source>` of the node (FS2 README)
 SETPOINT_LINE = re.compile(r"\]: setpoint (\{[^}]*\})")
 """The log line of the node when it takes a setpoint (`fcs_apps.ros.contract._on_tracking`)."""
+HIDDEN = ("model_values", "series", "digests", "processes", "environment", "gpu")
+"""The keys of a result that the printed summary leaves out (model values, long lists)."""
 RATIO_WARN = re.compile(r"the [A-Z] estimate is at ")
 """The start of the WARN text of an estimate at its limit (`fcs_apps.ros.contract.Window`)."""
 
@@ -176,20 +241,27 @@ from hydrosandbox.plant import load_run
 from hydrosandbox.plant.standin import RECOVER_COUNT
 run = load_run(sys.argv[1])
 trim = run.trim
+sys.path.insert(0, sys.argv[2])
+import plant_gate
+fade = plant_gate.seas()["other450"]
 print("FACTS " + json.dumps({
     "dt_s": run.simulator.solve.dt_s, "period_s": run.controller_period_s,
     "stale_periods": run.stale_periods, "n_x": len(run.states),
     "height_m": float(trim[hs.flight.height]), "surge_ms": float(trim[hs.flight.surge]),
     "pitch_rad": float(trim[hs.flight.pitch]),
-    "speed_ms": float(trim[hs.flight.speed]), "recover_count": RECOVER_COUNT}))
+    "speed_ms": float(trim[hs.flight.speed]), "recover_count": RECOVER_COUNT,
+    "fade_sea": {key: getattr(fade, key).tolist()
+                 for key in ("amplitude_m", "omega_rads", "toward_rad", "phase_rad")}}))
 """
 """The code of `_facts` (a new process of this environment)."""
 
 
 def _facts(run: Path) -> dict[str, Any]:
     """The step, the controller period, the count of states, the trim (height, surge, pitch,
-    speed U) and `RECOVER_COUNT` of the stand-in, for the run file `run`."""
-    return _in_new_process(_FACTS, "FACTS", str(run))
+    speed U) and `RECOVER_COUNT` of the stand-in, for the run file `run`; and the arrays of the
+    sea `other450` of `scripts/plant_gate.py` (`fade_sea`, the sea of the fade of the gate
+    `realtime`), so that the gate process imports no `hydrosandbox`."""
+    return _in_new_process(_FACTS, "FACTS", str(run), str(ROOT / "scripts"))
 
 
 def adapter_environment() -> tuple[dict[str, str], dict[str, list[str]]]:
@@ -212,16 +284,19 @@ def adapter_environment() -> tuple[dict[str, str], dict[str, list[str]]]:
 
 
 @contextmanager
-def adapter(log: Path, fcs: Path, env: dict[str, str]) -> Iterator[subprocess.Popen[bytes]]:
-    """The FS2 node `fcs_sifly_contract` in a new process group, in the folder `fcs`. At the end:
-    SIGINT to the group, SIGKILL to the group after `STOP_S`."""
+def adapter(log: Path, fcs: Path, env: dict[str, str], *arguments: str
+            ) -> Iterator[subprocess.Popen[bytes]]:
+    """The FS2 node `fcs_sifly_contract` in a new process group, in the folder `fcs`, with the
+    command line `arguments` after the name of the node (for example `--ros-args -p
+    cache_dir:=<folder>`). At the end: SIGINT to the group, SIGKILL to the group after
+    `STOP_S`."""
     pixi = shutil.which("pixi", path=env.get("PATH"))
     if pixi is None:
         raise RuntimeError("no pixi on the PATH of the login shell")
     with log.open("a") as out:
         process = subprocess.Popen(
             [pixi, "run", "--manifest-path", str(fcs / "pixi.toml"), "--locked", "-e", "ros",
-             "ros2", "run", "fcs_controller_node", "sifly_contract"],
+             "ros2", "run", "fcs_controller_node", "sifly_contract", *arguments],
             cwd=fcs, env=env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
     try:
         yield process
@@ -299,12 +374,26 @@ def _digest(row: list[Any]) -> str:
     return hashlib.sha256(json.dumps(_exact(row)).encode()).hexdigest()
 
 
-def _from_t0(items: list[tuple[float, Any]]) -> list[Any]:
-    """The messages from the first one with `t_ns` 0 (module docstring: epoch 1)."""
+def _from_t0(items: list[tuple[float, Any]]) -> list[tuple[float, Any]]:
+    """The messages, with the steady time of their arrival, from the first one with `t_ns` 0
+    (module docstring: epoch 1)."""
     start = next((i for i, (_, m) in enumerate(items) if m.t_ns == 0), None)
     if start is None:
         raise RuntimeError("no message with t_ns 0 after the reset")
-    return [m for _, m in items[start:]]
+    return items[start:]
+
+
+def _epoch1_start(items: list[tuple[float, Any]]) -> int:
+    """The index of the first message with `t_ns` 0 after a message with `t_ns` > 0: the first
+    message of epoch 1 of a realtime run (the gate resets after states of epoch 0 with t_ns >
+    0; module docstring, gate `realtime`)."""
+    moved = False
+    for i, (_, m) in enumerate(items):
+        if m.t_ns > 0:
+            moved = True
+        elif moved:
+            return i
+    raise RuntimeError("no message with t_ns 0 after a message with t_ns > 0")
 
 
 def _first_by(messages: list[Any], key: Callable[[Any], int]) -> tuple[dict[int, Any], int]:
@@ -430,11 +519,59 @@ def _node_items(windows: list[dict[str, Any]], first_seq: int, last_seq: int, se
     return item3, item4
 
 
+def _ready(got: dict[str, list[tuple[float, Any]]]) -> bool:
+    """True when a status `STATUS_NAME` with the message "ready" arrived on `/diagnostics`."""
+    return any(st.name == STATUS_NAME and st.message == "ready"
+               for _, array in got["/diagnostics"] for st in array.status)
+
+
+@contextmanager
+def controller_up(a: argparse.Namespace, probe: Probe, node_log: Path, facts: dict[str, Any],
+                  *arguments: str) -> Iterator[tuple[subprocess.Popen[bytes], dict[str, Any]]]:
+    """Steps 3 to 5 of the module docstring: the setpoint, the node (with the command line
+    `arguments`), "ready", the log line of the setpoint. `probe` must keep `/diagnostics`. Gives
+    the node process and `info` (`fcs_sandbox2`, `environment`, `setpoint_taken`,
+    `ready_after_s`: from the start of the node to "ready" at the probe; `started`: the steady
+    time of the start of the node). The node stops at the end (`adapter`)."""
+    from hs_interfaces.msg import TrackingSetpoint
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+
+    env, names = adapter_environment()
+    node_log.write_text(
+        f"FCS_SANDBOX2 {a.fcs}\nvariables removed: {' '.join(names['removed'])}\n"
+        f"variables changed (the value of the login shell): {' '.join(names['changed'])}\n"
+        f"variables added: {' '.join(names['added'])}\narguments: {' '.join(arguments)}\n\n")
+    print(f"FCS_SANDBOX2 {a.fcs}; {len(names['removed'])} variables removed, "
+          f"{len(names['changed'])} changed (list in {node_log})", flush=True)
+    publisher = probe.node.create_publisher(  # it stays for the whole run (module docstring)
+        TrackingSetpoint, "/fcs/controller/setpoint",
+        QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                   durability=DurabilityPolicy.TRANSIENT_LOCAL))
+    # The turn rate 0: the trim of the run file is straight flight (`hs.STRAIGHT`), which has no
+    # yaw rate key (decision of the owner 2026-12-17: turn rate 0).
+    wanted = {"height": facts["height_m"], "speed": facts["surge_ms"], "turn_rate": 0.0}
+    publisher.publish(TrackingSetpoint(height_m=wanted["height"],
+                                       turn_rate_rads=wanted["turn_rate"],
+                                       surge_ms=wanted["speed"]))
+    started = time.monotonic()
+    with adapter(node_log, a.fcs, env, *arguments) as node:
+        ready_s = probe.spin_until(_guarded(lambda: _ready(probe.got), node, node_log),
+                                   READY_LIMIT_S, f"'{STATUS_NAME}' ready")
+        probe.spin_until(_guarded(lambda: _taken(node_log) is not None, node, node_log),
+                         SERVICE_WAIT_S, "the log line of the setpoint of the node")
+        taken = _taken(node_log)
+        if taken != wanted:
+            raise RuntimeError(f"the node took the setpoint {taken}, not {wanted}")
+        yield node, {"fcs_sandbox2": str(a.fcs), "environment": names, "setpoint_taken": taken,
+                     "ready_after_s": ready_s, "started": started}
+    probe.node.destroy_publisher(publisher)
+
+
 def gate_first_loop(a: argparse.Namespace) -> dict[str, Any]:
     from diagnostic_msgs.msg import DiagnosticArray
-    from hs_interfaces.msg import ActuatorCommand, PlantTruth, TrackingSetpoint
+    from hs_interfaces.msg import ActuatorCommand, PlantTruth
     from product_interfaces.msg import MpcSetpoint, MpcState
-    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+    from rclpy.qos import QoSProfile, ReliabilityPolicy
 
     facts = _facts(a.run)
     dt_s, period_s = facts["dt_s"], facts["period_s"]
@@ -442,15 +579,8 @@ def gate_first_loop(a: argparse.Namespace) -> dict[str, Any]:
     total_s = a.settle + a.seconds
     steps = round(total_s / dt_s)
     first_seq, last_seq = round(a.settle / period_s), round(total_s / period_s)
-    env, names = adapter_environment()
     node_log = a.folder / f"first_loop_{a.label}.node.log"
     launch_log = a.folder / f"first_loop_{a.label}.launch.log"
-    node_log.write_text(
-        f"FCS_SANDBOX2 {a.fcs}\nvariables removed: {' '.join(names['removed'])}\n"
-        f"variables changed (the value of the login shell): {' '.join(names['changed'])}\n"
-        f"variables added: {' '.join(names['added'])}\n\n")
-    print(f"FCS_SANDBOX2 {a.fcs}; {len(names['removed'])} variables removed, "
-          f"{len(names['changed'])} changed (list in {node_log})", flush=True)
 
     deep = QoSProfile(depth=DEEP_DEPTH, reliability=ReliabilityPolicy.RELIABLE)
     probe = Probe({"/fcs/plant/truth": (PlantTruth, deep), "/fcs/mpc/state": (MpcState, deep),
@@ -459,55 +589,33 @@ def gate_first_loop(a: argparse.Namespace) -> dict[str, Any]:
                    "/diagnostics": (DiagnosticArray, deep)})
     got = probe.got
     truths = got["/fcs/plant/truth"]
-    setpoint_pub = probe.node.create_publisher(
-        TrackingSetpoint, "/fcs/controller/setpoint",
-        QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
-                   durability=DurabilityPolicy.TRANSIENT_LOCAL))
-    # The turn rate 0: the trim of the run file is straight flight (`hs.STRAIGHT`), which has no
-    # yaw rate key (decision of the owner 2026-12-17: turn rate 0).
-    wanted = {"height": facts["height_m"], "speed": facts["surge_ms"], "turn_rate": 0.0}
-    setpoint_pub.publish(TrackingSetpoint(height_m=wanted["height"],
-                                          turn_rate_rads=wanted["turn_rate"],
-                                          surge_ms=wanted["speed"]))
-
-    def ready() -> bool:
-        return any(st.name == STATUS_NAME and st.message == "ready"
-                   for _, array in got["/diagnostics"] for st in array.status)
 
     def at(epoch: int, step: int) -> bool:  # the last truth only: they arrive in order
         return bool(truths) and truths[-1][1].epoch == epoch and truths[-1][1].step >= step
 
     try:
-        started = time.monotonic()
-        with adapter(node_log, a.fcs, env) as node:
-            ready_s = probe.spin_until(_guarded(ready, node, node_log), READY_LIMIT_S,
-                                       f"'{STATUS_NAME}' ready")
-            probe.spin_until(_guarded(lambda: _taken(node_log) is not None, node, node_log),
-                             SERVICE_WAIT_S, "the log line of the setpoint of the node")
-            taken = _taken(node_log)
-            if taken != wanted:
-                raise RuntimeError(f"the node took the setpoint {taken}, not {wanted}")
-            with launched(launch_log, f"run:={a.run}", "mode:=lockstep",
-                          "controller:=none") as process:
-                first_step_s = probe.spin_until(
-                    _guarded(lambda: at(0, period_steps + 1), node, node_log), START_LIMIT_S,
-                    f"a step of epoch 0 after step {period_steps}", process, launch_log)
-                epoch0 = {"truth_step": int(truths[-1][1].step),
-                          "setpoints": len(got["/fcs/mpc/setpoint"]),
-                          "last_state_t_ns": int(got["/fcs/mpc/state"][-1][1].t_ns)}
-                probe.reset()
-                marks = {topic: len(items) for topic, items in got.items()}
-                probe.spin_until(_guarded(lambda: at(1, 1), node, node_log),
-                                 2 * SERVICE_WAIT_S, "step 1 of epoch 1", process, launch_log)
-                # No source: ten times the sim time and one minute (as `loop_gate`).
-                wall_s = probe.spin_until(_guarded(lambda: at(1, steps), node, node_log),
-                                          total_s * 10 + 60, f"{steps} steps of epoch 1",
-                                          process, launch_log)
-                end = time.monotonic() + 2.0  # the messages of the last steps (no source)
-                while time.monotonic() < end:
-                    probe.executor.spin_once(timeout_sec=0.01)
-                processes = _processes()
-        gate_wall_s = time.monotonic() - started
+        with (controller_up(a, probe, node_log, facts) as (node, info),
+              launched(launch_log, f"run:={a.run}", "mode:=lockstep",
+                       "controller:=none") as process):
+            first_step_s = probe.spin_until(
+                _guarded(lambda: at(0, period_steps + 1), node, node_log), START_LIMIT_S,
+                f"a step of epoch 0 after step {period_steps}", process, launch_log)
+            epoch0 = {"truth_step": int(truths[-1][1].step),
+                      "setpoints": len(got["/fcs/mpc/setpoint"]),
+                      "last_state_t_ns": int(got["/fcs/mpc/state"][-1][1].t_ns)}
+            probe.reset()
+            marks = {topic: len(items) for topic, items in got.items()}
+            probe.spin_until(_guarded(lambda: at(1, 1), node, node_log),
+                             2 * SERVICE_WAIT_S, "step 1 of epoch 1", process, launch_log)
+            # No source: ten times the sim time and one minute (as `loop_gate`).
+            wall_s = probe.spin_until(_guarded(lambda: at(1, steps), node, node_log),
+                                      total_s * 10 + 60, f"{steps} steps of epoch 1",
+                                      process, launch_log)
+            end = time.monotonic() + 2.0  # the messages of the last steps (no source)
+            while time.monotonic() < end:
+                probe.executor.spin_once(timeout_sec=0.01)
+            processes = _processes()
+        gate_wall_s = time.monotonic() - info["started"]
     finally:
         probe.close()
 
@@ -515,8 +623,9 @@ def gate_first_loop(a: argparse.Namespace) -> dict[str, Any]:
     result = _first_loop_result(a, facts, got, marks, steps, period_steps, first_seq, last_seq,
                                 log_errors)
     result.update({
-        "fcs_sandbox2": str(a.fcs), "environment": names, "setpoint_taken": taken,
-        "ready_after_s": ready_s, "first_step_after_s": first_step_s,
+        "fcs_sandbox2": info["fcs_sandbox2"], "environment": info["environment"],
+        "setpoint_taken": info["setpoint_taken"], "ready_after_s": info["ready_after_s"],
+        "first_step_after_s": first_step_s,
         "wall_s_from_step1": wall_s, "gate_wall_s": gate_wall_s, "epoch0": epoch0,
         **processes,
     })
@@ -547,10 +656,11 @@ def _first_loop_result(a: argparse.Namespace, facts: dict[str, Any],
             epoch_truths.append(m)
     truth_by_step, truth_copies = _first_by(epoch_truths, lambda m: int(m.step))
     missing_truth = [s for s in range(steps + 1) if s not in truth_by_step]
-    states_all = [m for m in _from_t0(got["/fcs/mpc/state"][marks["/fcs/mpc/state"]:])
+    states_all = [m for _, m in _from_t0(got["/fcs/mpc/state"][marks["/fcs/mpc/state"]:])
                   if m.t_ns <= total_ns]
     state_by_seq, state_copies = _first_by(states_all, lambda m: round(m.t_ns / period_ns))
-    setpoints_all = [m for m in _from_t0(got["/fcs/mpc/setpoint"][marks["/fcs/mpc/setpoint"]:])
+    setpoints_all = [m for _, m in _from_t0(got["/fcs/mpc/setpoint"]
+                                            [marks["/fcs/mpc/setpoint"]:])
                      if m.t_ns <= total_ns]
     setpoint_by_seq, setpoint_copies = _first_by(setpoints_all, lambda m: int(m.state_seq))
     commands = [m for _, m in got["/fcs/actuators/command"][marks["/fcs/actuators/command"]:]
@@ -690,6 +800,459 @@ def _first_loop_result(a: argparse.Namespace, facts: dict[str, Any],
     }
 
 
+def _machine() -> dict[str, Any]:
+    """The load of the machine: the load averages of 1, 5 and 15 min, the count of CPUs, the
+    free GPU memory (the machine is shared: the realtime numbers depend on its load)."""
+    free = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader"],
+                          check=False, capture_output=True, text=True).stdout.strip()
+    return {"load_average": list(os.getloadavg()), "cpus": os.cpu_count(), "gpu_free": free}
+
+
+def _role(argv: list[bytes], ppid: int, pgrp: int, launch: int, node: int) -> str | None:
+    """The role of a process in the loop, or None: the gate, its router, a process of the group
+    of `ros2 launch` (the plant, the stand-in) or of the group of the node."""
+    if not argv or not argv[0]:
+        return None
+    if ppid == os.getpid() and argv[0].endswith(b"rmw_zenohd"):
+        return "router"
+    names = {b"/lib/hs_plant/plant": "plant", b"/lib/hs_plant/standin": "stand-in",
+             b"/lib/fcs_controller_node/sifly_contract": "controller"}
+    for arg in argv[:2]:
+        for tail, role in names.items():
+            if arg.endswith(tail):
+                return role
+    tool = Path((argv[1] if len(argv) > 1 and argv[1] else argv[0]).decode()).name
+    if pgrp == launch:
+        return f"launch group: {tool}"
+    if pgrp == node:
+        return f"node group: {tool}"
+    return None
+
+
+def _cpu(launch: int, node: int) -> dict[str, dict[str, Any]]:
+    """The CPU time (user + system, s; `/proc/<pid>/stat` fields 14 and 15) of each process of
+    the loop (`_role`), by pid, and the steady time of the read."""
+    tick = os.sysconf("SC_CLK_TCK")
+    out: dict[str, dict[str, Any]] = {}
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            stat = (entry / "stat").read_text()
+            argv = (entry / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        fields = stat[stat.rindex(")") + 2:].split()  # from field 3, the state
+        ppid, pgrp = int(fields[1]), int(fields[2])
+        role = "gate" if int(entry.name) == os.getpid() else _role(argv, ppid, pgrp, launch, node)
+        if role is not None:
+            out[entry.name] = {"role": role, "cpu_s": (int(fields[11]) + int(fields[12])) / tick,
+                               "at": time.monotonic()}
+    return out
+
+
+def _cpu_use(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]
+             ) -> dict[str, dict[str, Any]]:
+    """The CPU use of each process that lives at the two reads: the CPU seconds between them,
+    and that time over the wall time (1.0 = one CPU all the time), by role (pid in the key when
+    two processes have one role)."""
+    rows: dict[str, dict[str, Any]] = {}
+    for pid, b in before.items():
+        if pid not in after:
+            continue
+        wall = after[pid]["at"] - b["at"]
+        cpu = after[pid]["cpu_s"] - b["cpu_s"]
+        key = b["role"] if b["role"] not in rows else f"{b['role']} ({pid})"
+        rows[key] = {"pid": int(pid), "cpu_s": cpu, "wall_s": wall,
+                     "cpus_used": cpu / wall if wall > 0 else math.nan}
+    return rows
+
+
+def _stats(values: list[float]) -> list[float]:
+    """Min, max, mean (NaN with no value)."""
+    if not values:
+        return [math.nan] * 3
+    return [min(values), max(values), sum(values) / len(values)]
+
+
+def _median(values: list[float]) -> float:
+    ordered = sorted(values)
+    n = len(ordered)
+    if not n:
+        return math.nan
+    return ordered[n // 2] if n % 2 else (ordered[n // 2 - 1] + ordered[n // 2]) / 2
+
+
+def _plain(message: Any) -> Any:
+    """A message of the probe as JSON data: a dict of its fields (for each ROS message), a list
+    for a sequence, the value else."""
+    if hasattr(message, "get_fields_and_field_types"):
+        return {name: _plain(getattr(message, name))
+                for name in message.get_fields_and_field_types()}
+    if message is None or isinstance(message, str | int | float | bool):
+        return message
+    if isinstance(message, bytes):
+        return message[0] if len(message) == 1 else list(message)
+    if getattr(message, "ndim", None) == 0:  # a numpy scalar
+        return message.item()
+    return [_plain(v) for v in message]  # a list, a numpy array, an `array.array`
+
+
+def _object(data: Any) -> Any:
+    """The JSON data of `_plain` as objects with the field names as attributes."""
+    if isinstance(data, dict):
+        return SimpleNamespace(**{k: _object(v) for k, v in data.items()})
+    if isinstance(data, list):
+        return [_object(v) for v in data]
+    return data
+
+
+def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
+    """Gates a and b of design 9 (module docstring, gate `realtime`)."""
+    from diagnostic_msgs.msg import DiagnosticArray
+    from hs_interfaces.msg import PlantTruth, SeaTable
+    from product_interfaces.msg import MpcSetpoint, MpcState
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+
+    machine_before = _machine()
+    facts = _facts(a.run)
+    period_steps = round(facts["period_s"] / facts["dt_s"])
+    path = run_file(a.folder, f"run_{a.label}", a.run, sea=a.sea)
+    node_log = a.folder / f"realtime_{a.label}.node.log"
+    launch_log = a.folder / f"realtime_{a.label}.launch.log"
+    deep = QoSProfile(depth=DEPTH, reliability=ReliabilityPolicy.RELIABLE)
+    probe = Probe({"/diagnostics": (DiagnosticArray, deep), "/fcs/mpc/state": (MpcState, deep),
+                   "/fcs/mpc/setpoint": (MpcSetpoint, deep)})
+    got = probe.got
+    seas_pub = probe.node.create_publisher(
+        SeaTable, "/fcs/sea", QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                                         durability=DurabilityPolicy.TRANSIENT_LOCAL))
+    fade = sea_message(SimpleNamespace(**{k: np.asarray(v)
+                                          for k, v in facts["fade_sea"].items()}))
+    run: dict[str, Any] = {"change_wall": None, "reset_at": math.nan, "ended_by": "sim time"}
+    try:
+        with (controller_up(a, probe, node_log, facts) as (node, info),
+              launched(launch_log, f"run:={path}", "mode:=realtime", "realtime_factor:=1.0",
+                       "controller:=none") as process):
+            # A step of epoch 0 after the second controller instant before the reset (module
+            # docstring, gate `realtime`): the first step of the plant process is out of the
+            # measured epoch, the state at t_ns 0 of epoch 1 is a new start for the node, and
+            # epoch 0 has states with t_ns > 0 (`_epoch1_start`).
+            last: list[Any] = [None]
+
+            def on_truth(message: Any) -> None:
+                last[0] = message
+
+            truths = probe.node.create_subscription(  # depth 10: one true state is enough
+                PlantTruth, "/fcs/plant/truth", on_truth, 10)
+            first_step_s = probe.spin_until(
+                _guarded(lambda: last[0] is not None and last[0].epoch == 0
+                         and last[0].step > 2 * period_steps, node, node_log),
+                START_LIMIT_S, f"a step of epoch 0 after step {2 * period_steps}", process,
+                launch_log)
+            probe.node.destroy_subscription(truths)
+            # The counts of messages at the reset, for information only: the executor runs one
+            # callback at a time, so messages of epoch 0 can come after them (measured).
+            marks = {topic: len(items) for topic, items in got.items()}
+            probe.reset()
+            reset_index = len(got["/diagnostics"])  # as `loop_gate.gate_realtime`
+            run["reset_at"] = time.monotonic()
+            cpu_before = _cpu(process.pid, node.pid)
+            seen = [reset_index, 0.0, time.monotonic()]  # index, sim time, steady time of it
+
+            def done() -> bool:
+                # Only the new messages of `/diagnostics`: the sim time of the timing status of
+                # the plant, and a fault of the plant (an ERROR status: the plant stops).
+                arrays = got["/diagnostics"]
+                for _, array in arrays[seen[0]:]:
+                    for st in array.status:
+                        if st.name.startswith("hs_plant: ") and _level(st) == ERROR:
+                            run["ended_by"] = f"plant fault: {st.name}"
+                        if st.name == "hs_plant: timing" and _seconds(array.header.stamp) > seen[1]:
+                            seen[1], seen[2] = _seconds(array.header.stamp), time.monotonic()
+                seen[0] = len(arrays)
+                if (a.change_at is not None and run["change_wall"] is None
+                        and seen[1] >= a.change_at):
+                    seas_pub.publish(fade)
+                    run["change_wall"] = time.monotonic()
+                if time.monotonic() - seen[2] > STALL_S:
+                    run["ended_by"] = f"no new sim time in {STALL_S} s"
+                return seen[1] >= a.seconds or run["ended_by"] != "sim time"
+
+            try:
+                # No source: four times the sim time and one minute (as `loop_gate`).
+                wall_s = probe.spin_until(_guarded(done, node, node_log), a.seconds * 4 + 60,
+                                          f"{a.seconds} s of sim time", process, launch_log)
+            except RuntimeError as error:  # the node or the launch stopped, or no end
+                run["ended_by"] = f"error: {str(error).splitlines()[0]}"
+                wall_s = time.monotonic() - run["reset_at"]
+            end_index = len(got["/diagnostics"])  # the plant timing to the end of the wait
+            cpu_after = _cpu(process.pid, node.pid)
+            end = time.monotonic() + 1.0  # the answers of the last states (no source)
+            while time.monotonic() < end:
+                probe.executor.spin_once(timeout_sec=0.01)
+            processes = _processes()
+        gate_wall_s = time.monotonic() - info["started"]
+    finally:
+        probe.close()
+    log_errors, log_warnings = _log_counts(node_log)
+    # The raw messages first, so that a fault of the analysis loses no run (`realtime-again`).
+    raw = {"args": {"label": a.label, "run": str(a.run), "seconds": a.seconds,
+                    "settle": a.settle, "sea": a.sea, "change_at": a.change_at},
+           "facts": facts, "marks": marks, "reset_index": reset_index, "end_index": end_index,
+           "first_step_s": first_step_s, "wall_s": wall_s, "gpu": processes["gpu"],
+           "log_errors": log_errors,
+           "got": {topic: [[t, _plain(m)] for t, m in items] for topic, items in got.items()}}
+    (a.folder / f"realtime_{a.label}.raw.json").write_text(json.dumps(raw))
+    probe.got = {topic: [(t, _object(m)) for t, m in items]
+                 for topic, items in raw["got"].items()}
+    result = _realtime_sifly_result(a, facts, probe, reset_index, end_index, first_step_s,
+                                    wall_s, processes["gpu"], log_errors)
+    result.update({
+        "ended_by": run["ended_by"],
+        "fcs_sandbox2": info["fcs_sandbox2"], "environment": info["environment"],
+        "setpoint_taken": info["setpoint_taken"], "ready_after_s": info["ready_after_s"],
+        "gate_wall_s": gate_wall_s, "node_log_errors": log_errors,
+        "node_log_warnings": log_warnings, "cpu": _cpu_use(cpu_before, cpu_after),
+        "machine_before": machine_before, "machine_after": _machine(),
+        "fade_published_after_reset_wall_s": None if run["change_wall"] is None
+        else run["change_wall"] - run["reset_at"],
+        "processes": processes["processes"],
+    })
+    return result
+
+
+def gate_realtime_again(a: argparse.Namespace) -> dict[str, Any]:
+    """The analysis of `realtime` again from its raw file (`realtime_<label>.raw.json`), with no
+    flight; the CPU, the machine and the environment are not in the raw file."""
+    raw = json.loads(a.results[0].read_text())
+    args = argparse.Namespace(**{**raw["args"], "run": Path(raw["args"]["run"])})
+    probe = Probe.__new__(Probe)  # no ROS node: the analysis reads `got` only
+    probe.got = {topic: [(t, _object(m)) for t, m in items] for topic, items in raw["got"].items()}
+    return _realtime_sifly_result(args, raw["facts"], probe, raw["reset_index"],
+                                  raw["end_index"], raw["first_step_s"], raw["wall_s"],
+                                  raw["gpu"], raw["log_errors"])
+
+
+def _realtime_sifly_result(a: argparse.Namespace, facts: dict[str, Any], probe: Probe,
+                           reset_index: int, end_index: int, first_step_s: float,
+                           wall_s: float, gpu: str, log_errors: int) -> dict[str, Any]:
+    got = probe.got
+    period_s = facts["period_s"]
+    period_ns = round(period_s * 1e9)
+    stale_s = facts["stale_periods"] * period_s
+    state_start = _epoch1_start(got["/fcs/mpc/state"])
+    states = [(t, m) for t, m in got["/fcs/mpc/state"][state_start:]
+              if m.t_ns <= round(a.seconds * 1e9)]
+    first_state: dict[int, tuple[float, Any]] = {}
+    for t, m in states:
+        first_state.setdefault(round(m.t_ns / period_ns), (t, m))
+    # The craft touches the water: the body origin at or below the calm water level (the truth;
+    # the state has the down position x[2] of the body origin).
+    touch_s = next((m.t_ns / 1e9 for _, (_, m) in sorted(first_state.items())
+                    if -float(m.x[2]) <= 0.0), None)
+    # The plant timing to the end of the wait (as `loop_gate.gate_realtime`); the node and the
+    # stand-in from all messages after the reset.
+    timing_probe = Probe.__new__(Probe)  # no ROS node: `_realtime_result` reads `got` only
+    timing_probe.got = {**got, "/diagnostics": got["/diagnostics"][:end_index]}
+    timing_end = plant_time(got["/diagnostics"][reset_index:end_index])
+    base_s = next((_seconds(array.header.stamp) for _, array in
+                   got["/diagnostics"][reset_index:end_index]
+                   if any(st.name == "hs_plant: timing" for st in array.status)), math.nan)
+    windows: dict[str, tuple[float, float]] = {}
+    if touch_s is not None:
+        windows["in_flight"] = (0.0, touch_s)
+        if touch_s < timing_end:
+            windows["not_in_flight"] = (touch_s, timing_end)
+    if a.change_at is not None and a.change_at + FADE_S < timing_end:
+        windows["after_fade_to_end"] = (a.change_at + FADE_S, timing_end)
+    base = _realtime_result(
+        argparse.Namespace(label=a.label, period=period_s, sea=a.sea, change_at=a.change_at),
+        timing_probe, reset_index, state_start, first_step_s, wall_s, gpu,
+        trim_down_m=-facts["height_m"], windows=windows)
+
+    # The answers of the controller: the arrival at the probe of the first setpoint of each
+    # state minus that of the state (the time of the two topics through the router is in it).
+    setpoints = [(t, m) for t, m in got["/fcs/mpc/setpoint"][_epoch1_start(
+        got["/fcs/mpc/setpoint"]):] if m.t_ns <= round(a.seconds * 1e9)]
+    first_setpoint: dict[int, tuple[float, Any]] = {}
+    for t, m in setpoints:
+        first_setpoint.setdefault(int(m.state_seq), (t, m))
+    answers = {seq: (first_setpoint[seq][0] - first_state[seq][0]) * 1e3
+               for seq in first_state if seq in first_setpoint}
+    unanswered = sorted(seq for seq in first_state if seq not in first_setpoint)
+    # The intervals between two fresh answers at the probe (a setpoint of a newer state than
+    # each one before it): the stand-in goes to the fallback after more than the stale limit
+    # with no fresh setpoint (by its sim time; at factor 1 about the wall time).
+    fresh: list[tuple[float, int]] = []
+    newest = -1
+    for t, m in setpoints:
+        if int(m.state_seq) > newest:
+            newest = int(m.state_seq)
+            fresh.append((t, newest))
+    gaps = [((t2 - t1) * 1e3, s2) for (t1, _), (t2, s2) in itertools.pairwise(fresh)]
+    largest_answer = max(answers.items(), key=lambda kv: kv[1], default=(None, math.nan))
+    largest_gap = max(gaps, default=(math.nan, None))
+    # After the stand-in can leave the fallback (the answers after the `RECOVER_COUNT`-th).
+    recovered = [g for g in gaps if g[1] is not None and g[1] > facts["recover_count"]]
+    largest_recovered = max(recovered, default=(math.nan, None))
+    solve = {seq: int(m.solve_time_us) for seq, (_, m) in first_setpoint.items()
+             if int(m.status) == 0}
+    largest_solve = max(solve.items(), key=lambda kv: kv[1], default=(None, None))
+
+    # The stand-in: each return to the fallback after the first "setpoints used".
+    modes = base["stand_in_modes"]
+    first_used = next((i for i, (_, msg) in enumerate(modes) if msg.startswith("setpoints used")),
+                      None)
+    fallbacks = ([step for step, msg in modes[first_used:] if msg.startswith("fallback")]
+                 if first_used is not None else None)
+
+    # The health of the plant: each status of a health kind (not the notes and not "timing").
+    health: dict[str, dict[str, Any]] = {}
+    for _, array in got["/diagnostics"][reset_index:end_index]:
+        for st in array.status:
+            if (st.name.startswith("hs_plant: ")
+                    and st.name not in ("hs_plant: notes", "hs_plant: timing")):
+                row = health.setdefault(f"{st.name} [{_level(st)}] {st.message}", {
+                    "first_s": round(_seconds(array.header.stamp), 3), "messages": 0,
+                    "level": _level(st)})
+                row["messages"] += 1
+
+    # The node: its windows after the reset, items 3 and 4 of design 8.3 over the span from
+    # `--settle` to the end (the verdict only in the record; the ratios are model values).
+    node_messages = [(_level(st), st.message, _values(st))
+                     for _, array in got["/diagnostics"][reset_index:]
+                     for st in array.status if st.name == STATUS_NAME]
+    node_windows = _windows(node_messages)
+    first_seq, last_seq = round(a.settle / period_s), round(a.seconds / period_s)
+    answers_span = sum(int(m.status) == 0 for seq, (_, m) in first_setpoint.items()
+                       if first_seq <= seq <= last_seq)
+    item3, item4 = _node_items(node_windows, first_seq, last_seq, len(setpoints),
+                               sum(int(m.status) != 0 for _, m in setpoints), answers_span,
+                               log_errors)
+    in_epoch = [w for w in node_windows if w["from_seq"] < last_seq]
+
+    def heights_pitches(lo: float, hi: float) -> dict[str, Any]:
+        rows = [m for seq, (_, m) in sorted(first_state.items()) if lo <= seq * period_s <= hi]
+        return {"from_s": lo, "to_s": hi, "states": len(rows),
+                "height_m": _stats([-float(m.x[2]) for m in rows]),
+                "pitch_deg": _stats([math.degrees(_pitch_rad(m.x[3:7])) for m in rows])}
+
+    held = base.get("in_band_until_s") is None and touch_s is None
+    return {
+        **base,
+        "run": str(a.run), "seconds": a.seconds, "settle_s": a.settle,
+        "dt_s": facts["dt_s"], "stale_limit_s": stale_s,
+        "states": len(first_state), "states_missing": [
+            seq for seq in range(round(a.seconds / period_s) + 1) if seq not in first_state][:20],
+        "touches_water_at_s": touch_s,
+        "in_flight": touch_s is None,
+        "in_band_whole_epoch": held,
+        "height_pitch_epoch": heights_pitches(0.0, a.seconds),
+        "height_pitch_span": heights_pitches(a.settle, a.seconds),
+        "summary_5s": [heights_pitches(lo, lo + SUMMARY_S)
+                       for lo in range(0, round(a.seconds), round(SUMMARY_S))],
+        "answers": {
+            "states": len(first_state), "answered": len(answers), "unanswered": unanswered[:20],
+            "unanswered_count": len(unanswered),
+            "largest_ms": largest_answer[1], "largest_at_state": largest_answer[0],
+            "median_ms": _median(list(answers.values())),
+            "above_period": sum(v > period_s * 1e3 for v in answers.values()),
+            "above_stale_limit": sum(v > stale_s * 1e3 for v in answers.values()),
+            "largest_fresh_gap_ms": largest_gap[0], "largest_fresh_gap_at_state": largest_gap[1],
+            "fresh_gaps_above_stale_limit": sum(g > stale_s * 1e3 for g, _ in gaps),
+            "largest_fresh_gap_after_recovery_ms": largest_recovered[0],
+            "largest_fresh_gap_after_recovery_at_state": largest_recovered[1],
+            "fresh_gaps_after_recovery_above_stale_limit": sum(
+                g > stale_s * 1e3 for g, _ in recovered),
+            "setpoints": len(setpoints),
+            "setpoints_status_not_0": sum(int(m.status) != 0 for _, m in setpoints),
+        },
+        "solve_time_us": {"largest": largest_solve[1], "largest_at_state": largest_solve[0],
+                          "median": _median([float(v) for v in solve.values()])},
+        "stand_in_fallbacks_after_first_used": fallbacks,
+        # Each health status of the plant (text, first sim time, count of messages); a fault
+        # (level 2) stops the plant.
+        "plant_health": health,
+        "plant_faults": sorted({key for key, row in health.items() if row["level"] == ERROR}),
+        # The steps from the sim time of the first timing status after the reset (the base of
+        # the counts of `whole`) to the end: equal to `whole.steps` when no step is lost.
+        "timing_base_s": base_s, "steps_expected": round((timing_end - base_s) / facts["dt_s"]),
+        "sources_epoch": {src: sum(int(w["values"].get(f"steps.{src}", "0")) for w in in_epoch)
+                          for src in SOURCES},
+        "node": {"item3": item3, "item4_verdict": item4["verdict"],
+                 "item4_axes_at_limit": item4["axes_at_limit"],
+                 "item4_coverage": item4["coverage"],
+                 "levels": {str(level): sum(w["level"] == level for w in in_epoch)
+                            for level in (0, WARN, ERROR)}},
+        "model_values": {"windows": node_windows},  # local record only (design 7)
+        "series": {
+            "state": [[seq, int(m.t_ns), round(t - states[0][0], 6), [float(v) for v in m.x]]
+                      for seq, (t, m) in sorted(first_state.items())],
+            "setpoint": [[seq, int(m.status), int(m.solve_time_us), round(t - states[0][0], 6)]
+                         for seq, (t, m) in sorted(first_setpoint.items())],
+        },
+    }
+
+
+def gate_start(a: argparse.Namespace) -> dict[str, Any]:
+    """Gate e of design 9 (module docstring, gate `start`)."""
+    from diagnostic_msgs.msg import DiagnosticArray
+    from hs_interfaces.msg import PlantTruth
+    from rclpy.qos import QoSProfile, ReliabilityPolicy
+
+    machine_before = _machine()
+    facts = _facts(a.run)
+    arguments: tuple[str, ...] = ()
+    entries_before = None
+    if a.cache_dir is not None:
+        a.cache_dir.mkdir(parents=True, exist_ok=True)
+        entries_before = len(list(a.cache_dir.iterdir()))
+        arguments = ("--ros-args", "-p", f"cache_dir:={a.cache_dir}")
+    node_log = a.folder / f"start_{a.label}.node.log"
+    launch_log = a.folder / f"start_{a.label}.launch.log"
+    deep = QoSProfile(depth=DEEP_DEPTH, reliability=ReliabilityPolicy.RELIABLE)
+    probe = Probe({"/diagnostics": (DiagnosticArray, deep), "/fcs/plant/truth": (
+        PlantTruth, QoSProfile(depth=START_DEPTH, reliability=ReliabilityPolicy.RELIABLE))})
+    got = probe.got
+
+    def used() -> bool:
+        return any(st.name == MODE_NAME and st.message.startswith("setpoints used")
+                   for _, array in got["/diagnostics"] for st in array.status)
+
+    try:
+        with controller_up(a, probe, node_log, facts, *arguments) as (node, info):
+            launch_at = time.monotonic()
+            with launched(launch_log, f"run:={a.run}", "mode:=lockstep",
+                          "controller:=none") as process:
+                # As `loop_gate.gate_start`: from `ros2 launch` (lockstep) to the first step.
+                probe.spin_until(_guarded(lambda: any(m.step > 0 for _, m in
+                                                      got["/fcs/plant/truth"]), node, node_log),
+                                 START_LIMIT_S, "first step", process, launch_log)
+                first_step_s = time.monotonic() - launch_at
+                probe.spin_until(_guarded(used, node, node_log), SERVICE_WAIT_S,
+                                 "the stand-in out of the fallback", process, launch_log)
+                used_s = time.monotonic() - launch_at
+                closed_after_s = time.monotonic() - info["started"]
+    finally:
+        probe.close()
+    log_errors, log_warnings = _log_counts(node_log)
+    return {
+        "label": a.label, "run": str(a.run), "cache_dir": str(a.cache_dir) if a.cache_dir
+        else "the default of the node (the kept terminal set of FCS_SANDBOX2)",
+        "cache_entries_before": entries_before,
+        "cache_entries_after": len(list(a.cache_dir.iterdir())) if a.cache_dir else None,
+        "ready_after_s": info["ready_after_s"],
+        "launch_to_first_step_s": first_step_s,
+        "launch_to_setpoints_used_s": used_s,
+        "node_start_to_setpoints_used_s": closed_after_s,
+        "node_log_errors": log_errors, "node_log_warnings": log_warnings,
+        "setpoint_taken": info["setpoint_taken"], "fcs_sandbox2": info["fcs_sandbox2"],
+        "environment": info["environment"],
+        "machine_before": machine_before, "machine_after": _machine(),
+    }
+
+
 def gate_compare(a: argparse.Namespace) -> dict[str, Any]:
     """The true states and the setpoints of two results of `first-loop` (module docstring)."""
     first, second = (json.loads(Path(p).read_text()) for p in a.results)
@@ -749,7 +1312,8 @@ def _stop(signum: int, frame: Any) -> None:
 def main() -> int:
     signal.signal(signal.SIGTERM, _stop)
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
-    ap.add_argument("gate", choices=("first-loop", "compare", "reevaluate"))
+    ap.add_argument("gate", choices=("first-loop", "realtime", "start", "compare", "reevaluate",
+                                     "realtime-again"))
     ap.add_argument("results", nargs="*", type=Path,
                     help="compare: the two result files; reevaluate: one result file")
     ap.add_argument("--folder", type=Path, required=True,
@@ -760,6 +1324,12 @@ def main() -> int:
     ap.add_argument("--seconds", type=float, default=SECONDS)
     ap.add_argument("--agreement", default=None,
                     help="the result of the agreement test with the model file (item 5)")
+    ap.add_argument("--sea", default=None,
+                    help="realtime: a sea of scripts/plant_gate.py (for example gate450)")
+    ap.add_argument("--change-at", type=float, default=None,
+                    help="realtime: the sim time of the fade to the sea other450")
+    ap.add_argument("--cache-dir", type=Path, default=None,
+                    help="start: the cache_dir of the node (an empty folder: no terminal set)")
     a = ap.parse_args()
     a.folder = a.folder.resolve()
     if a.folder.is_relative_to(ROOT):
@@ -782,20 +1352,30 @@ def main() -> int:
         out.write_text(json.dumps(result, indent=1))  # item 4 holds axis names, no model value
         print(json.dumps(result, indent=1))
         return 0
+    if a.gate == "realtime-again":
+        if len(a.results) != 1:
+            ap.error("realtime-again takes one raw file")
+        result = gate_realtime_again(a)
+        out = a.folder / f"realtime_again_{a.label}.json"
+        out.write_text(json.dumps(result))
+        print(json.dumps({k: v for k, v in result.items() if k not in HIDDEN}, indent=1))
+        return 0
     a.run = a.run.resolve()
     a.fcs = Path(os.environ.get("FCS_SANDBOX2", str(FCS_SANDBOX2))).resolve()
+    if a.cache_dir is not None:
+        a.cache_dir = a.cache_dir.resolve()
     import rclpy
 
+    gates = {"first-loop": gate_first_loop, "realtime": gate_realtime, "start": gate_start}
     with router():
         rclpy.init()
         try:
-            result = gate_first_loop(a)
+            result = gates[a.gate](a)
         finally:
             rclpy.try_shutdown()
-    out = a.folder / f"first_loop_{a.label}.json"
+    out = a.folder / f"{a.gate.replace('-', '_')}_{a.label}.json"
     out.write_text(json.dumps(result))
-    hidden = ("model_values", "series", "digests", "processes", "environment")
-    print(json.dumps({k: v for k, v in result.items() if k not in hidden}, indent=1))
+    print(json.dumps({k: v for k, v in result.items() if k not in HIDDEN}, indent=1))
     print(f"wrote {out}")
     return 0
 

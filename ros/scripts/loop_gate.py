@@ -304,14 +304,38 @@ def _nodes_up(probe: Probe) -> bool:
             and probe.node.count_subscribers("/fcs/mpc/state") >= 2)  # controller and probe
 
 
+def gate_seas() -> Any:
+    """The module `scripts/plant_gate.py` (its `seas()`: the seas of the gates by name)."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import plant_gate
+
+    return plant_gate
+
+
+def sea_message(sea: Any) -> Any:
+    """The `SeaTable` message of the sea `sea` (`hs.Sea`; deep water)."""
+    from hs_interfaces.msg import SeaTable
+
+    return SeaTable(amplitude_m=sea.amplitude_m.tolist(), omega_rads=sea.omega_rads.tolist(),
+                    toward_rad=sea.toward_rad.tolist(), phase_rad=sea.phase_rad.tolist(),
+                    depth_m=math.nan)
+
+
+def plant_time(arrays: list[tuple[float, Any]]) -> float:
+    """The largest sim time (the stamp) of the messages of `/diagnostics` in `arrays` that hold
+    the status "timing" of the plant (0 with none)."""
+    times = [_seconds(m.header.stamp) for _, m in arrays
+             if any(s.name == "hs_plant: timing" for s in m.status)]
+    return max(times, default=0.0)
+
+
 def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
     from diagnostic_msgs.msg import DiagnosticArray
     from hs_interfaces.msg import PlantTruth, SeaTable
     from product_interfaces.msg import MpcState
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
-    sys.path.insert(0, str(ROOT / "scripts"))
-    import plant_gate
+    plant_gate = gate_seas()
 
     deep = QoSProfile(depth=DEPTH, reliability=ReliabilityPolicy.RELIABLE)
     name = f"realtime_{a.label}"
@@ -343,21 +367,11 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
             reset_state_index = len(probe.got["/fcs/mpc/state"])
             changed = False
 
-            def sim_time() -> float:
-                times = [_seconds(m.header.stamp)
-                         for _, m in probe.got["/diagnostics"][reset_index:]
-                         if any(s.name == "hs_plant: timing" for s in m.status)]
-                return max(times, default=0.0)
-
             def done() -> bool:
                 nonlocal changed
-                now = sim_time()
+                now = plant_time(probe.got["/diagnostics"][reset_index:])
                 if a.change_at is not None and not changed and now >= a.change_at:
-                    sea = plant_gate.seas()["other450"]
-                    seas_pub.publish(SeaTable(
-                        amplitude_m=sea.amplitude_m.tolist(), omega_rads=sea.omega_rads.tolist(),
-                        toward_rad=sea.toward_rad.tolist(), phase_rad=sea.phase_rad.tolist(),
-                        depth_m=math.nan))
+                    seas_pub.publish(sea_message(plant_gate.seas()["other450"]))
                     changed = True
                 return now >= a.seconds
 
@@ -376,8 +390,12 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
 
 
 def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
-                     reset_state_index: int, up_s: float, wall_s: float, gpu: str
-                     ) -> dict[str, Any]:
+                     reset_state_index: int, up_s: float, wall_s: float, gpu: str, *,
+                     trim_down_m: float = TRIM_DOWN_M,
+                     windows: dict[str, tuple[float, float]] | None = None) -> dict[str, Any]:
+    """The result of a realtime run. `trim_down_m`: the down position of the trim, the centre of
+    the band of `in_band_until_s` (default: the MiniPOC run file). `windows`: more windows of the
+    steps by name (`(from_s, to_s)` of sim time), added to the result under their names."""
     timing: list[tuple[float, dict[str, str]]] = []  # (sim time, values), epoch 1
     modes: list[tuple[int, str]] = []  # (step, message) of the stand-in, epoch 1
     notes: list[tuple[float, str]] = []
@@ -401,7 +419,7 @@ def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
 
     def window(lo: float, hi: float) -> dict[str, Any]:
         """The steps between the last message at or before `lo` and the last at or before `hi`."""
-        rows = [(t, v) for t, v in timing if t <= hi]
+        rows = [(t, v) for t, v in [(0.0, base), *timing] if t <= hi]
         before = [v for t, v in [(0.0, base), *timing] if t <= lo]
         first, last = before[-1], rows[-1][1]
         steps = int(last["steps"]) - int(first["steps"])
@@ -425,7 +443,7 @@ def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
     start = next((i for i, m in enumerate(states) if m.t_ns == 0), None)
     if start is None:
         raise RuntimeError("no MpcState of step 0 of the measured epoch arrived at the probe")
-    left_s = next((m.t_ns / 1e9 for m in states[start:] if abs(m.x[2] - TRIM_DOWN_M) > BAND_M),
+    left_s = next((m.t_ns / 1e9 for m in states[start:] if abs(m.x[2] - trim_down_m) > BAND_M),
                   None)
     end_s = timing[-1][0]
     result: dict[str, Any] = {
@@ -448,6 +466,8 @@ def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
         result["before_fade"] = window(max(0.0, t - FADE_S), t)
         result["during_fade"] = window(t, t + FADE_S)
         result["after_fade"] = window(t + FADE_S, min(end_s, t + 2 * FADE_S))
+    for key, (lo, hi) in (windows or {}).items():
+        result[key] = window(lo, hi)
     return result
 
 
