@@ -371,7 +371,9 @@ JSON keeps each state, each setpoint and each true state of epoch 1.
   trim pitch 1.35253 deg). The gate published it before the node started. The node wrote the log
   line `setpoint {'height': 0.2, 'speed': 5.9983283423714875, 'turn_rate': 0.0}` after "ready",
   before the launch of the plant: the setpoint was taken. (`/diagnostics` of the node has no key
-  of the setpoint; a refused setpoint is a WARN, and there was none.)
+  of the setpoint; a refused setpoint is a WARN, and there was none.) The flight shows it too:
+  the surge x[7] of the state at 65 s is 5.9983287 m/s (float32) in runs A and B, the trim surge,
+  not the 6.0 m/s of the default setpoint of the node.
 - "ready" of the node after 17.3 s, 17.3 s and 17.1 s (wiring, run A, run B; the terminal set of
   the FS2 worktree is kept).
 - The environment of the node: the environment of a login shell with no pixi activation (`env -i
