@@ -6,6 +6,7 @@ the rows of the section LIVE. A fake tap client: no ROS. The apps run the light 
 import contextlib
 import json
 import struct
+import threading
 import time
 
 import anyio
@@ -16,9 +17,12 @@ from hydrosandbox_studio.app import app
 from hydrosandbox_studio.live import (
     HELD_SIM_S,
     MOST_HELD,
+    MOST_OPEN,
+    MOST_STATUSES,
     MOST_WAITING,
     NO_REPLY,
     REPLY_S,
+    TOO_MANY,
     Live,
     PageQueue,
 )
@@ -266,10 +270,13 @@ def test_a_page_that_is_open_gets_each_message_of_a_tap_that_links_later(tmp_pat
             assert {key: header[key] for key in message} == message
             assert relayed == frames
             assert header.get("dropped", 0) == 0
-        # a tree when its rows change: the state, then the rows of the diagnostics
+        # a tree when its rows change: the state, the rows of the diagnostics, and the new
+        # epoch (its statuses go)
         assert [rows(tree["nodes"])["s/live"][2] for tree in trees] == [
-            "Waits for a plant", "waits for the first command", "running", "running"]
-        assert "live/diagnostics/hs_plant: timing" in rows(trees[-1]["nodes"])
+            "Waits for a plant", "waits for the first command", "running", "running",
+            "running"]
+        assert "live/diagnostics/hs_plant: timing" in rows(trees[3]["nodes"])
+        assert "live/diagnostics" not in rows(trees[4]["nodes"])
 
 
 def test_a_page_that_opens_after_the_tap_gets_the_newest_of_each_and_the_held_samples(tmp_path):
@@ -781,3 +788,175 @@ def test_the_tree_goes_to_each_page_only_when_it_changes(tmp_path):
             send_tap(tap, *pose(step))
         got = until(page, lambda m: m["type"] == "live_pose" and m["step"] == 3)
         assert "live_tree" not in kinds(got)
+
+
+# Fix round 1 of the review
+
+
+def held_times(live):
+    return [struct.unpack(f"<{len(frames[0]) // 8}d", frames[0]) for header, frames
+            in live.held() if header["type"] == "live_samples"]
+
+
+def test_a_plant_that_starts_again_with_the_same_run_file_and_epoch_drops_the_held_samples():
+    # a ruling of the run (not in design 12.5): sim time never goes back inside one epoch
+    live = a_live()
+    live.open_tap(_noop_send, limit_s=1.0, failed=lambda error: None)
+    live.take(*run(epoch=0))
+    for k in range(100):
+        live.take(*batch(times=(k + 200.0, k + 200.5)))
+    live.take(*run(epoch=0))  # the new plant process: the same run file, epoch 0
+    live.take(*batch(times=(0.1, 0.2)))
+    assert held_times(live) == [(0.1, 0.2)]
+    # a channel that comes late against another one is not a new start
+    live.take(*batch(times=(0.3, 0.4), name="/fcs/plant/truth:position_ned_m[2]"))
+    live.take(*batch(times=(0.25,)))  # roll: below the newest time of the other channel
+    assert len(held_times(live)) == 3
+    live.take(*batch(times=(0.35,), name="/fcs/plant/truth:position_ned_m[2]"))  # back
+    assert held_times(live) == [(0.35,)]
+
+
+def test_a_batch_with_a_time_that_is_not_finite_is_dropped(tmp_path):
+    live = a_live()
+    live.open_tap(_noop_send, limit_s=1.0, failed=lambda error: None)
+    for k in range(30):
+        live.take(*batch(times=(float(k),)))
+    for bad in (float("inf"), float("nan"), float("-inf")):
+        live.take(*batch(times=(30.0, bad)))
+    assert held_times(live) == [(float(k),) for k in range(30)]
+    for k in range(30, 95):  # the 60 s rule still works
+        live.take(*batch(times=(float(k),)))
+    assert held_times(live)[0] == (34.0,)
+    with linked(tmp_path) as (client, _), opened(client, "tap") as tap, opened(client) as page:
+        send_tap(tap, *batch(times=(1.0, float("nan"))))
+        send_tap(tap, *link("running"))
+        got = until(page, lambda m: m["type"] == "live_link")
+        assert "live_samples" not in kinds(got)
+
+
+def test_the_statuses_have_a_most_count_and_go_at_a_new_epoch():
+    live = a_live()
+    live.open_tap(_noop_send, limit_s=1.0, failed=lambda error: None)
+    live.take(*link("running"))
+    live.take(*run(epoch=0))
+    live.take(*diagnostics(*((f"node {k}: x", "ok", "") for k in range(MOST_STATUSES + 5))))
+    live.take(*diagnostics(("node 0: x", "error", "now bad")))  # a known name still changes
+    [(held, _)] = [item for item in live.held() if item[0]["type"] == "live_diagnostics"]
+    assert len(held["statuses"]) == MOST_STATUSES == 64
+    assert held["statuses"][0]["level"] == "error"
+    live.take(*run(epoch=1))  # a reset
+    [(held, _)] = [item for item in live.held() if item[0]["type"] == "live_diagnostics"]
+    assert held["statuses"] == []
+    assert "live/diagnostics" not in rows(live.tree())
+
+
+def test_a_page_with_too_many_open_commands_gets_a_failure_at_once(tmp_path):
+    with linked(tmp_path) as (client, _), opened(client, "tap") as tap, opened(client) as page:
+        for k in range(MOST_OPEN + 1):
+            page.send_json({"type": "live_command", "id": k, "action": "pause", "steps": None})
+        got = until(page, lambda m: m["type"] == "live_reply", 2.0)[-1][0]
+        assert (got["id"], got["success"], got["message"]) == (MOST_OPEN, False, TOO_MANY)
+        commands = [header for header, _ in during(tap, 0.2)]
+        assert len(commands) == MOST_OPEN == 4
+        tap.send_json(reply(commands[0]["id"]))  # one reply: a place is free again
+        until(page, lambda m: m["type"] == "live_reply" and m["success"])
+        page.send_json({"type": "live_command", "id": 9, "action": "pause", "steps": None})
+        assert until(tap, lambda m: m["type"] == "live_command")[-1][0]["action"] == "pause"
+
+
+def test_the_link_of_a_tap_takes_the_note_of_no_tap_away():
+    live = a_live()
+    queue = live.open_page(_noop_send, limit_s=1.0, failed=print)
+    live.note("The tap starts (log: /run/tap-1.log)")
+    live.open_tap(_noop_send, limit_s=1.0, failed=print)
+    [(held, _)] = live.held(small=True)[:1]
+    assert (held["state"], held["note"], held["since_s"]) == ("no tap", None, 0.0)
+    assert queue._slots["live_link"][1]["note"] is None
+
+
+@pytest.mark.anyio
+async def test_a_command_before_the_first_messages_of_the_tap_goes_after_them():
+    gate = Gate()
+    gate.open.set()
+    live = a_live()
+    page = live.open_page(_noop_send, limit_s=1.0, failed=print)
+    assert live.open_tap(gate, limit_s=1.0, failed=print)
+    live.command(page, {"type": "live_command", "id": 7, "action": "reset", "steps": None})
+    live.start_tap(gate, [{"type": "session"}, {"type": "picture"}])
+    async with anyio.create_task_group() as group:
+        assert live._tap is not None
+        group.start_soon(live._tap.run)
+        with anyio.fail_after(5.0):
+            while len(gate.got) < 3:
+                await anyio.sleep(0.01)
+        group.cancel_scope.cancel()
+    assert [message["type"] for message, _ in gate.got] == ["session", "picture", "live_command"]
+
+
+@pytest.mark.anyio
+async def test_the_held_pose_and_batches_go_first_into_the_queue_of_a_new_page():
+    live = a_live()
+    live.open_tap(_noop_send, limit_s=1.0, failed=print)
+    live.take(*pose(1))
+    for k in range(MOST_WAITING + 30):  # 10 batches each second: all in the 60 s
+        live.take(*batch(times=(k * 0.1,)))
+    gate = Gate()
+    queue = live.open_page(gate, limit_s=60.0, failed=print)
+    assert queue.waiting == 0  # the held batches do not count
+    live.take(*pose(2))  # a newer pose takes the place of the held one
+    for k in range(MOST_WAITING + 30, MOST_WAITING + 40):
+        live.take(*batch(times=(k * 0.1,)))
+    async with anyio.create_task_group() as group:
+        group.start_soon(queue.run)
+        gate.open.set()
+        with anyio.fail_after(5.0):
+            while len(gate.got) < 1 + MOST_WAITING + 40:
+                await anyio.sleep(0.01)
+        group.cancel_scope.cancel()
+    got = [message for message, _ in gate.got]
+    assert got[0]["type"] == "live_pose" and got[0]["step"] == 2
+    times = [struct.unpack("<d", frames[0])[0] for message, frames in gate.got
+             if message["type"] == "live_samples"]
+    assert times == [k * 0.1 for k in range(MOST_WAITING + 40)]  # none dropped, in order
+    assert all(message.get("dropped", 0) == 0 for message in got)
+
+
+def test_a_slow_page_that_opens_with_many_held_batches_does_not_delay_the_craft_messages(
+        tmp_path, slow):
+    with linked(tmp_path) as (client, session), opened(client, "tap") as tap, \
+            opened(client) as page:
+        assert client.portal is not None
+        for k in range(MOST_HELD):
+            send_tap(tap, *batch(times=(k * 0.05,)))
+        wait_for(lambda: len(held_times(session.live)) == MOST_HELD, 20.0)
+        # at about 0.09 s for each batch, the held batches of the slow page take about 54 s
+        start = time.monotonic()
+        with opened(client, headers={"x-test": "slow"}) as slow_page:
+            assert time.monotonic() - start < 2.0  # its open sends the small held set only
+            start = time.monotonic()
+            client.portal.call(session._take, {"type": "results", "marker": 1}, [])
+            assert time.monotonic() - start < 0.5
+            assert until(page, lambda m: m["type"] == "results", 1.0)[-1][0]["marker"] == 1
+            got = until(slow_page, lambda m: m["type"] == "results", 2.0)
+            assert 0 < len([1 for header, _ in got if header["type"] == "live_samples"]) < 100
+
+
+def test_a_page_that_opens_while_the_tap_sends_gets_each_batch_one_time_in_order(tmp_path):
+    count = 300
+    with linked(tmp_path) as (client, _), opened(client, "tap") as tap:
+        def play():
+            for k in range(count):
+                send_tap(tap, *batch(times=(k * 0.05,)))
+            send_tap(tap, *link("running"))  # the end
+
+        sender = threading.Thread(target=play)
+        sender.start()
+        time.sleep(0.05)
+        with client.websocket_connect("/ws") as page:
+            page.send_json({"type": "open", "protocol": PROTOCOL})
+            got = until(page, lambda m: m["type"] == "live_link" and m["state"] == "running",
+                        20.0)
+        sender.join()
+    times = [struct.unpack("<d", frames[0])[0] for header, frames in got
+             if header["type"] == "live_samples"]
+    assert times == [k * 0.05 for k in range(count)]

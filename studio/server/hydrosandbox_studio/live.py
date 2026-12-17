@@ -10,39 +10,47 @@ server when its state started; the state `"no tap"` of the start started at 0), 
 
 - the newest `live_link`, `live_run`, `live_pose` and `live_tree`;
 - one `live_diagnostics` with the newest status of each name that came (the tap sends each
-  change of a status as it comes, design 6.3; the tree has one row for each name, 8.1). A new
-  `run_file` (a new plant process) removes the statuses of the old one;
+  change of a status as it comes, design 6.3; the tree has one row for each name, 8.1), at most
+  `MOST_STATUSES` names. A new epoch or a new `run_file` (a new plant process) removes them;
 - the `live_samples` batches of the last `HELD_SIM_S` of sim time of the current epoch, at most
-  `MOST_HELD`. A new epoch (a `live_run`, a `live_pose` or a batch of another epoch) or a new
-  `run_file` drops them.
+  `MOST_HELD`. A new epoch (a `live_run`, a `live_pose` or a batch of another epoch), a new
+  `run_file`, or a sim time of a channel that goes back (a plant that started again with the
+  same run file and epoch) drops them. A batch whose `time_s` has a value that is not finite is
+  dropped (not held, not relayed).
 
-A new page gets these first (`held`, in the order of `LIVE_HELD`, then the batches). Then each
-new one goes to it through its `PageQueue`: a queue with its own send task (ruling L3 of the
-plan), so a page that reads slowly does not delay the other pages or the messages of the
-craft. In the queue, the newest of each type of `PAGE_LATEST` replaces one that waits (at its
-place), and at most `MOST_WAITING` batches wait: above, the oldest one is dropped and the next
-batch that is sent has the count in `dropped`. The tap has a queue too (`TAP_LATEST`): the
-messages of the session (`protocol.TAP_TYPES`) and the commands go to it with no wait.
+A new page gets the held messages of `SMALL_HELD` on the path of the craft messages, at its open
+(`held(small=True)`; their place in a record is fixed). The held pose and the held batches go
+first into its `PageQueue` (`open_page`): a queue with its own send task (ruling L3 of the plan),
+so a page that reads slowly does not delay the other pages or the messages of the craft. Then
+each new message goes into the queue. In the queue, the newest of each type of `PAGE_LATEST`
+replaces one that waits (at its place; also the held pose), and at most `MOST_WAITING` new
+batches wait: above, the oldest new one is dropped and the next batch that is sent has the count
+in `dropped`. The held batches do not count and are never dropped. The tap has a queue too
+(`TAP_LATEST`): the messages of the session (`protocol.TAP_TYPES`) and the commands go to it
+with no wait.
 
 A `live_command` of a page goes to the tap with an id of the server. The reply of the tap goes
 only to the page of the command, with the id of the page; a reply of an id that is not open is
 dropped. A command with no reply in `reply_s` fails (`NO_REPLY`), a command when no tap is
-linked fails at once (`NO_TAP`), and when the tap link ends each open command fails
-(`LINK_ENDED`). When the tap link ends, the state is `"no tap"` again; the last pose, run,
+linked fails at once (`NO_TAP`), a command of a page with `MOST_OPEN` commands open fails at
+once (`TOO_MANY`), and when the tap link ends each open command fails (`LINK_ENDED`). A command
+that comes after the link of the tap and before its first messages (`start_tap`) waits and goes
+after them. When the tap link ends, the state is `"no tap"` again; the last pose, run,
 diagnostics and samples stay held as old data (the page marks them by the state).
 
 The rows of the section LIVE (`tree`, design 8.1 and 8.2) are made here, in the shape of a row
 of the tree of the worker (`documents.node`), and go to each page as `live_tree` when they
 change.
 
-This module imports only the standard library and anyio: the server process imports no core,
-no numpy and no ROS.
+This module imports the standard library and anyio only: no core, no numpy, no ROS and no
+`hydrosandbox_studio.tap`.
 """
 
 from __future__ import annotations
 
+import array
 import math
-import struct
+import sys
 from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -64,6 +72,12 @@ second)."""
 MOST_WAITING = 50
 """The most `live_samples` batches that wait in the queue of one page (design 12.5: 5 s at 10
 batches each second; no source)."""
+MOST_STATUSES = 64
+"""The most diagnostics status names that the server holds; a new name above is not held (no
+source: the plant and the M7 stand-in have fewer than 10)."""
+MOST_OPEN = 4
+"""The most open commands of one page; one more fails at once (no source: the command machine
+of the page sends one command at a time, design 8.5)."""
 REPLY_S = 10.0
 """The longest wait for the reply of the tap to a command (design 8.4: `RESET_TIMEOUT_MS =
 10_000` of fcs-webgui `src/lib/sim/stores/simReset.ts`). The server makes the timeout (12.5)."""
@@ -74,9 +88,13 @@ LINK_ENDED = "the link to the plant ended"
 """The message of each open command when the tap link ends (design 12.5)."""
 NO_TAP = "no tap is linked: the command did not go to a plant"
 """The message of a command when no tap is linked (no design text)."""
+TOO_MANY = "too many commands of this page wait for a reply: the command did not go to a plant"
+"""The message of a command of a page with `MOST_OPEN` open commands (no design text)."""
 
 LIVE_HELD = ("live_link", "live_run", "live_tree", "live_diagnostics", "live_pose")
 """The held types of one message, in the order that a new page gets them (then the batches)."""
+SMALL_HELD = ("live_link", "live_run", "live_tree", "live_diagnostics")
+"""The held types that a new page gets at its open, on the path of the craft messages."""
 PAGE_LATEST = LIVE_HELD
 """The types whose newest message replaces one that waits in the queue of a page (12.5)."""
 TAP_LATEST = ("picture", "craft", "params")
@@ -131,7 +149,8 @@ class PageQueue:
         self.latest = latest
         self.closed = False
         self._items: deque[list[Any]] = deque()
-        """The messages that wait, each as [type, header, frames]."""
+        """The messages that wait, each as [type, header, frames, counted]: `counted` is true
+        for a batch that counts for `MOST_WAITING` (not a held batch of the open)."""
         self._slots: dict[str, list[Any]] = {}
         """The item that waits for each type of `latest`."""
         self._batches = 0
@@ -147,20 +166,24 @@ class PageQueue:
         """The `live_samples` batches that wait."""
         return self._batches
 
-    def put(self, header: dict[str, Any], frames: list[bytes] | tuple[bytes, ...] = ()) -> None:
-        """Put a message (with no `t_s`) and its frames in the queue (class docstring)."""
+    def put(self, header: dict[str, Any], frames: list[bytes] | tuple[bytes, ...] = (), *,
+            held: bool = False) -> None:
+        """Put a message (with no `t_s`) and its frames in the queue (class docstring). A batch
+        with `held` (a held batch at the open of a page) does not count for `MOST_WAITING` and
+        is never dropped."""
         if self.closed:
             return
         kind = header["type"]
         if kind in self.latest and kind in self._slots:
-            self._slots[kind][1:] = [header, list(frames)]
+            self._slots[kind][1:3] = [header, list(frames)]
             return
-        item = [kind, header, list(frames)]
+        counted = kind == "live_samples" and not held
+        item = [kind, header, list(frames), counted]
         if kind in self.latest:
             self._slots[kind] = item
-        elif kind == "live_samples":
+        elif counted:
             if self._batches >= MOST_WAITING:
-                oldest = next(each for each in self._items if each[0] == "live_samples")
+                oldest = next(each for each in self._items if each[3])
                 self._items.remove(oldest)
                 self._batches -= 1
                 self._dropped += 1
@@ -207,11 +230,12 @@ class PageQueue:
                 await self._wake.wait()
                 continue
             item = self._items.popleft()
-            kind, header, frames = item
+            kind, header, frames, counted = item
             if self._slots.get(kind) is item:
                 del self._slots[kind]
-            if kind == "live_samples":
+            if counted:
                 self._batches -= 1
+            if kind == "live_samples":
                 header = {**header, "dropped": self._dropped}
                 self._dropped = 0
             try:
@@ -252,12 +276,16 @@ class Live:
         self._samples: deque[tuple[dict[str, Any], list[bytes], float]] = deque()
         """The held batches, each with its newest sim time."""
         self._newest_s: float | None = None
+        self._channel_s: dict[str, float] = {}
+        """The newest sim time of each channel of the held batches."""
         self._run_file: str | None = None
         self._epoch: int | None = None
         self._statuses: dict[str, dict[str, Any]] = {}
         self._open: dict[int, tuple[PageQueue, int, str]] = {}
         """The open commands by the id of the server: the queue of the page, the id of the
         page and the action."""
+        self._waiting: list[dict[str, Any]] = []
+        """The commands that came before the first messages of the tap (`start_tap`)."""
         self._last_id = 0
         self._link()
         self._tree()
@@ -271,9 +299,13 @@ class Live:
 
     def open_page(self, send: Send, *, limit_s: float,
                   failed: Callable[[Exception], None]) -> PageQueue:
-        """The queue of a new page. Take `held` with no wait after it: then the page gets each
-        message once (the held ones first, then each new one through the queue)."""
+        """The queue of a new page, with the held pose and the held batches first in it. Take
+        `held(small=True)` with no wait after it and send these before the queue runs: then the
+        page gets each message once, the held ones first."""
         queue = PageQueue(send, clock=self.clock, limit_s=limit_s, failed=failed)
+        for header, frames in self.held():
+            if header["type"] not in SMALL_HELD:
+                queue.put(header, frames, held=True)
         self._pages.append(queue)
         return queue
 
@@ -287,22 +319,28 @@ class Live:
     def open_tap(self, send: Send, *, limit_s: float,
                  failed: Callable[[Exception], None]) -> bool:
         """Link a tap. False when a tap is linked already. The note of `no tap` goes (it was
-        about the start of a tap); the state stays `no tap` until the first `live_link` of the
-        tap."""
+        about the start of a tap): when there was one, each page gets the `live_link` with no
+        note. The state stays `no tap` until the first `live_link` of the tap."""
         if self._tap is not None:
             return False
         self._tap = PageQueue(send, clock=self.clock, limit_s=limit_s, failed=failed,
                               latest=TAP_LATEST)
         self._tap_started = False
-        self._note = self._link_note = self._source = None
+        self._waiting = []
+        noted, self._note = self._note is not None, None
+        self._link_note = self._source = None
+        if noted and self._state == "no tap":
+            self._link()
         return True
 
     def start_tap(self, send: Send, messages: list[dict[str, Any]]) -> None:
         """The first messages of the tap `send` (`session`, then the held messages of
-        `protocol.TAP_TYPES`); after them, `to_tap` sends each new one."""
+        `protocol.TAP_TYPES`), then the commands that waited for them; after them, `to_tap`
+        sends each new one."""
         if self._tap is not None and self._tap.send is send:
-            for header in messages:
+            for header in [*messages, *self._waiting]:
                 self._tap.put(header)
+            self._waiting = []
             self._tap_started = True
 
     def to_tap(self, header: dict[str, Any]) -> None:
@@ -327,6 +365,7 @@ class Live:
         self._tap.close()
         self._tap = None
         self._tap_started = False
+        self._waiting = []
         opened, self._open = self._open, {}
         for queue, number, action in opened.values():
             _reply(queue, number, action, False, LINK_ENDED)
@@ -343,9 +382,11 @@ class Live:
 
     # The messages
 
-    def held(self) -> list[Held]:
-        """The held messages for a new page: one of each type of `LIVE_HELD`, then the batches
-        (with `dropped` 0)."""
+    def held(self, *, small: bool = False) -> list[Held]:
+        """The held messages: one of each type of `LIVE_HELD`, then the batches (with `dropped`
+        0). With `small`: only those of `SMALL_HELD` (a new page gets them at its open)."""
+        if small:
+            return [self._held[kind] for kind in SMALL_HELD if kind in self._held]
         return [*(self._held[kind] for kind in LIVE_HELD if kind in self._held),
                 *(({**header, "dropped": 0}, frames) for header, frames, _ in self._samples)]
 
@@ -368,29 +409,41 @@ class Live:
             self._new_epoch(message["epoch"])
             self._relay(message, frames)
         elif kind == "live_samples":
+            times = _times(frames[0])
+            if not all(map(math.isfinite, times)):
+                return  # a sim time that is not finite: the batch is dropped
             self._new_epoch(message["epoch"])
-            self._hold_samples(message, frames)
+            self._hold_samples(message, frames, times)
             for queue in self._pages:
                 queue.put(message, frames)
         elif kind == "live_diagnostics":
             for status in message["statuses"]:
-                self._statuses[status["name"]] = status
+                if status["name"] in self._statuses or len(self._statuses) < MOST_STATUSES:
+                    self._statuses[status["name"]] = status
             self._diagnostics()
         self._tree()
 
     def command(self, queue: PageQueue, message: dict[str, Any]) -> None:
         """A `live_command` of the page of `queue` (`protocol.page_message`): it goes to the tap
-        with an id of the server, or fails at once when no tap is linked."""
+        with an id of the server, or fails at once when no tap is linked or when the page has
+        `MOST_OPEN` open commands. Before the first messages of the tap it waits for them."""
         if queue not in self._pages:
             return
-        if self._tap is None or not self._tap_started:
+        if self._tap is None:
             _reply(queue, message["id"], message["action"], False, NO_TAP)
+            return
+        if sum(each[0] is queue for each in self._open.values()) >= MOST_OPEN:
+            _reply(queue, message["id"], message["action"], False, TOO_MANY)
             return
         self._last_id += 1
         number = self._last_id
         self._open[number] = (queue, message["id"], message["action"])
-        self._tap.put({"type": "live_command", "id": number, "action": message["action"],
-                       "steps": message["steps"]})
+        command = {"type": "live_command", "id": number, "action": message["action"],
+                   "steps": message["steps"]}
+        if self._tap_started:
+            self._tap.put(command)
+        else:
+            self._waiting.append(command)
         self._tap.later(self.reply_s, lambda: self._expired(number))
 
     def _replied(self, message: dict[str, Any]) -> None:
@@ -435,24 +488,45 @@ class Live:
 
     def _new_epoch(self, epoch: int, run_file: str | None = None) -> None:
         """A message of the epoch `epoch` (and of the run file `run_file`, for a `live_run`): at
-        a new epoch or a new run file the held batches go; at a new run file the statuses of
-        the old plant go too."""
+        a new epoch or a new run file the held batches and the statuses go."""
         other_file = (run_file is not None and self._run_file is not None
                       and run_file != self._run_file)
         if other_file or (self._epoch is not None and epoch != self._epoch):
-            self._samples.clear()
-            self._newest_s = None
-        if other_file and self._statuses:
-            self._statuses.clear()
-            self._diagnostics()
+            self._drop_samples()
+            if self._statuses:
+                self._statuses.clear()
+                self._diagnostics()
         if run_file is not None:
             self._run_file = run_file
         self._epoch = epoch
 
-    def _hold_samples(self, header: dict[str, Any], frames: list[bytes]) -> None:
-        """Hold a batch; drop the batches whose newest sim time is more than `HELD_SIM_S` before
-        the newest sample, and the oldest above `MOST_HELD`."""
-        times = [value for (value,) in struct.iter_unpack("<d", frames[0])]
+    def _drop_samples(self) -> None:
+        self._samples.clear()
+        self._newest_s = None
+        self._channel_s = {}
+
+    def _hold_samples(self, header: dict[str, Any], frames: list[bytes],
+                      times: array.array[float]) -> None:
+        """Hold a batch (its sim times `times`); drop the batches whose newest sim time is more
+        than `HELD_SIM_S` before the newest sample, and the oldest above `MOST_HELD`.
+
+        A ruling of the run of the plan (not in design 12.5): the sim time of a channel never
+        goes back inside one epoch. So a channel whose first time in the batch is below its
+        newest held time shows a plant that started again with the same run file and epoch:
+        the held batches go, as at a new epoch. The compare is for each channel, because the
+        channels of one batch come from topics that can come late against each other."""
+        for channel in header["channels"]:
+            first, count = channel["first"], channel["count"]
+            newest_s = self._channel_s.get(channel["name"])
+            if count and newest_s is not None and times[first] < newest_s:
+                self._drop_samples()
+                break
+        for channel in header["channels"]:
+            first, count = channel["first"], channel["count"]
+            if count:
+                name = channel["name"]
+                last = max(times[first:first + count])
+                self._channel_s[name] = max(last, self._channel_s.get(name, last))
         if times:
             newest = max(times)
             self._newest_s = newest if self._newest_s is None else max(self._newest_s, newest)
@@ -509,6 +583,18 @@ class Live:
         return _node("live/diagnostics", "Diagnostics", count=not_good or None,
                      icon="diagnostic", mark=_worst(row["mark"] for row in statuses),
                      children=statuses)
+
+
+def _times(frame: bytes) -> array.array[float]:
+    """The values of a `time_s` frame (f8, little-endian). The cost for each batch: one copy of
+    the frame (and a byte swap on a big-endian machine), then one pass of `math.isfinite` in C
+    (`all(map(...))`) and one `max` for each channel; at most 4000 values for each channel (the
+    cap of a batch of the tap, `thin.Batches` of the plan)."""
+    found = array.array("d")
+    found.frombytes(frame)
+    if sys.byteorder == "big":
+        found.byteswap()
+    return found
 
 
 def _reply(queue: PageQueue, number: int, action: str, success: bool, message: str) -> None:

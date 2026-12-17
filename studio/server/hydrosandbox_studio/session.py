@@ -37,8 +37,9 @@ the live messages and relays them to each page, and relays each `live_command` o
 tap (`live_command`). The live messages to a page and each message to the tap go through the
 queue of that client (`live.PageQueue`), whose send task (`serve`) runs in the task group of
 the link of the client: a tap or a page that reads slowly does not delay the other clients or
-the messages of the craft. A page gets the held live messages at its open, after the held
-messages of the craft. `relay` sends a `select` of an editor to each page and a `reveal` of a
+the messages of the craft. A page gets the small held live messages (`live.SMALL_HELD`) at its
+open, after the held messages of the craft; the held pose and batches go first into its
+queue. `relay` sends a `select` of an editor to each page and a `reveal` of a
 page to each editor; it holds nothing. A send to a client that does not end in its time limit
 (`EDITOR_SEND_S` for an editor and a tap, `PAGE_SEND_S` for a page; also a send of a queue)
 forgets that client: the other clients do not wait for a client that does not read. The
@@ -296,11 +297,12 @@ class Session:
                                "the log of the server (stderr) has the cause",
                     "file": None, "line": None, "code": None}, [], role)
             if role == "page" and send in self._opening:
-                # the queue first, then the held live messages with no wait between: each new
-                # live message goes into the queue and is sent after them
+                # the queue first (with the held pose and batches in it), then the small held
+                # live messages with no wait between: they go here, in a fixed place after the
+                # held messages of the craft; the queue runs after the open (`serve`)
                 self.live.open_page(send, limit_s=send_limit_s(role),
                                     failed=lambda error: self._forget(send, error))
-                for header, frames in self.live.held():
+                for header, frames in self.live.held(small=True):
                     await self._send(send, header, frames, role)
             if send in self._opening:  # else the client closed during its open
                 self._opening.remove(send)
