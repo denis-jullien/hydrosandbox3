@@ -1,6 +1,6 @@
 # The real controller as the swappable ROS node: design (APPROVED 2026-12-16)
 
-Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"). BUILT on the branch `controller-node` (HS) and `hs3-contract` (fcs-sandbox2, local, not pushed) 2026-12-17; not merged (block "Built", section 17). Plan: `docs/superpowers/plans/2026-12-17-controller-node.md` (accepted by Denis 2026-12-17, "ok subagent"). Revised on 2026-12-16 with his decisions D4, D5 and D6
+Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"). BUILT on the branch `controller-node` (HS) and `hs3-contract` (fcs-sandbox2, local, not pushed) 2026-12-17; HS MERGED to `main` 2026-12-17 (3f19be5a); `hs3-contract` not merged (block "Built", section 17). Plan: `docs/superpowers/plans/2026-12-17-controller-node.md` (accepted by Denis 2026-12-17, "ok subagent"). Revised on 2026-12-16 with his decisions D4, D5 and D6
 ("yes" to all), the ruling on the sequence (13.2) and the facts of the sister SiFly design.
 At the approval nothing was built; section 17 tells what is built now.
 
@@ -1136,7 +1136,7 @@ subagent"). Nothing is merged. Nothing is pushed.
   `controller_model.json` and the gate results. They are outside each repository (open point
   12). This block gives verdicts only for them.
 - The ledger (`progress.md`), the task reports and the reviews are in
-  `~/claude-scratch/2026-12-17/controller/worktree/.superpowers/sdd/2026-12-17-controller-node/`.
+  `~/claude-scratch/2026-12-17/controller/sdd-records/` (moved there at the merge).
   This folder is inside the HS worktree and is not committed: it goes with the worktree unless
   it is moved first.
 
@@ -1375,5 +1375,7 @@ Most important first.
     final review triage.
 
 ### 17.7 Whole tier
+
+Merged to `main` 2026-12-17 (decision of Denis; fast-forward c1be2406 to 3f19be5a, 36 commits; the HS worktree and the branch `controller-node` are deleted). After the merge the FS2 overlay was built again from the main checkout (the package `hs_interfaces` from scratch: a plain `build-ros` kept the old links), and one `first-loop` run of 10 s from the main checkout gave 5 items pass, "ready" after 16.2 s. `hs3-contract` stays local, 12 commits, not merged.
 
 Whole tier on 4d7f643c (2026-12-17, one run, after the fix wave of the final review): `lint` clean; `typecheck` and `typecheck-ros` 0 errors; `test-all` 4545 passed, 1 skipped, 24 xfailed, 0 failed (832 s); the `plant_run` tests with `HS_STORE`, `HS_STORE_SIFLY` and the model file 22 passed, 0 skipped (the 15 agreement tests are in them); `test-studio` 257 passed; `test-ros` 66 passed; `test-reference` 19 passed (1027 s). Logs: `~/claude-scratch/2026-12-17/controller/tier/`. The page tiers did not run (no page code changed). The commit after 4d7f643c changes text and one comment only. FS2: `test_contract_node.py` 24 passed on 5ffccafe; the `apps` group and the merge tier did not run on that head. Size of the FS2 worktree with its environment and build folder: 9.2 GB.
