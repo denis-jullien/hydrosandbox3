@@ -61,7 +61,7 @@ def plant_run(craft: hs.Craft | None, epoch: int = 0, *, paused: bool = False,
             "control_names": ["rake"]}
 
 
-def status(name: str, level: int | bytes, message: str, values=()) -> dict[str, Any]:
+def status(name: str, level: int | bytes | str, message: str, values=()) -> dict[str, Any]:
     return {"level": level, "name": name, "message": message, "hardware_id": "hs_plant",
             "values": [{"key": k, "value": v} for k, v in values]}
 
@@ -530,6 +530,13 @@ def test_each_change_of_a_status_goes_once_and_a_new_run_file_sends_each_again(c
     assert [s["name"] for s in out.last("live_diagnostics")["statuses"]] == ["hs_plant: timing"]
     tap.on_diagnostics(diagnostics(3.5, status("hs_m7_standin: mode", b"\x01", "hold")), 3.5)
     assert out.last("live_diagnostics")["statuses"][0]["level"] == "warn"
+    # the level as `message_to_ordereddict` gives a byte field: a text of one character
+    tap.on_diagnostics(diagnostics(3.6, status("hs_m7_standin: mode", "\x02", "lost")), 3.6)
+    assert out.last("live_diagnostics")["statuses"][0]["level"] == "error"
+    count = len(out.of("live_diagnostics"))
+    for wrong in ("\x07", "", "12", b"", 9):  # outside 0 to 3, or not one character
+        tap.on_diagnostics(diagnostics(3.7, status("hs_m7_standin: mode", wrong, "x")), 3.7)
+    assert len(out.of("live_diagnostics")) == count
     # a new plant process: the server drops the statuses, so each goes again
     tap.on_run(plant_run(craft, run_file="/runs/other.py"), 4.0)
     tap.on_diagnostics(plant_diagnostics(4.0, steps=400), 4.0)

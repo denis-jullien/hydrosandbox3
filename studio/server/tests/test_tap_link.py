@@ -180,7 +180,7 @@ def test_messages_and_frames_arrive_as_units(craft, tmp_path):
         wait(lambda: link.linked, "the link")
         page = one.page()
         with contextlib.closing(page):
-            link.send(*first("live_link"))
+            assert link.send(*first("live_link")) is True
             link.send(*first("live_run"))
             for step in (10, 20, 30):  # a page gets the newest pose only: one at a time
                 pose, frames = first("live_pose")
@@ -281,7 +281,7 @@ def test_a_message_that_is_not_json_is_dropped_with_one_line(craft, tmp_path, ca
     caplog.set_level(logging.INFO, logger=LOG)
     with tapped(craft) as (link, _got):
         for _ in range(3):
-            link.send({"type": "live_link", "x": float("nan")}, [])
+            assert link.send({"type": "live_link", "x": float("nan")}, []) is False
         assert link.dropped == 3
         assert len([r for r in caplog.records if "not JSON" in r.message]) == 1
 
@@ -296,8 +296,8 @@ def test_a_dead_registry_entry_gives_the_wait_line(craft, tmp_path, caplog):
 
 def test_send_with_no_server_drops_and_counts(craft):
     with tapped(craft) as (link, _):
-        link.send({"type": "live_link"}, [])
-        link.send(*first("live_pose"))
+        assert link.send({"type": "live_link"}, []) is False
+        assert link.send(*first("live_pose")) is False
         assert link.dropped == 2 and not link.linked
 
 

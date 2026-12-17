@@ -108,10 +108,11 @@ class ServerLink:
         """Start the thread of the link."""
         self._thread.start()
 
-    def send(self, message: dict[str, Any], frames: list[bytes]) -> None:
-        """Send `message` (JSON text), then its `frames` (binary), as one unit. With no server
-        linked, when the message is not JSON, or when the send fails, the message is dropped and
-        counted. A server that does not read can block a send; `close` ends it."""
+    def send(self, message: dict[str, Any], frames: list[bytes]) -> bool:
+        """Send `message` (JSON text), then its `frames` (binary), as one unit. True when the
+        unit went on the socket. With no server linked, when the message is not JSON, or when
+        the send fails, the message is dropped and counted, and the result is False. A server
+        that does not read can block a send; `close` ends it."""
         try:
             text = json.dumps(message, allow_nan=False)
         except (ValueError, TypeError) as error:
@@ -120,19 +121,21 @@ class ServerLink:
                 self._bad_said = True
                 LOG.error("the tap drops a message that is not JSON (%s); later ones are "
                           "dropped with no line", error)
-            return
+            return False
         with self._send_lock:
             with self._lock:
                 socket = self._socket
             if socket is None:
                 self._drop()
-                return
+                return False
             try:
                 socket.send(text)
                 for frame in frames:
                     socket.send(frame)
             except (OSError, WebSocketException):
                 self._drop()  # the thread of the link sees the loss and looks again
+                return False
+        return True
 
     def _drop(self) -> None:
         with self._lock:

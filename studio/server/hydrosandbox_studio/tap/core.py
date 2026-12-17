@@ -685,9 +685,15 @@ def _finite_truth(record: Mapping[str, Any]) -> bool:
 
 def _status(raw: Mapping[str, Any], stamp_s: float) -> dict[str, Any] | None:
     """A status of `live_diagnostics` from a `DiagnosticStatus` record; None for a level that is
-    not 0 to 3. The level is a byte (`bytes` of length 1) or a whole number."""
+    not 0 to 3. The level is a whole number, a byte (`bytes` of length 1) or a text of one
+    character: `message_to_ordereddict` gives a `byte` field as a text ("\\x01")."""
     level = raw["level"]
-    number = level[0] if isinstance(level, bytes | bytearray) else int(level)
+    if isinstance(level, bytes | bytearray | str):
+        if len(level) != 1:
+            return None
+        number = level[0] if isinstance(level, bytes | bytearray) else ord(level)
+    else:
+        number = int(level)
     if not 0 <= number < len(LEVELS):
         return None
     return {"name": str(raw["name"]), "hardware_id": str(raw["hardware_id"]),
