@@ -165,6 +165,19 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
 - Real time: start the controller first and wait for "ready" on `/diagnostics`; then launch the
   plant and the stand-in. If the controller was not ready before the plant, call
   `/fcs/plant/reset` after "ready" (the restart rules below).
+- The setpoints: no HS node publishes `/fcs/controller/setpoint` (only the gate
+  `ros/scripts/sifly_loop_gate.py` does). So these three terminals fly the default setpoint of
+  the FS2 node: height 0.20 m, turn rate 0 and the surge 6.0 m/s, which is 1.67e-3 m/s above the
+  trim surge of the run file (5.99833 m/s; ROS controller design 17.3 items 1 and 9). To fly the
+  trim's own surge, publish the setpoint from a fourth terminal (HS root; the message
+  `hs_interfaces/msg/TrackingSetpoint`, QoS reliable, transient local, depth 1, as the gate; it
+  publishes at 1 Hz until you stop it):
+
+```sh
+pixi run -e ros ros2 topic pub --qos-reliability reliable --qos-durability transient_local \
+  --qos-depth 1 /fcs/controller/setpoint hs_interfaces/msg/TrackingSetpoint \
+  "{height_m: 0.2, turn_rate_rads: 0.0, surge_ms: 5.998328570959138}"
+```
 
 - The stand-in node (design 5.4) makes the `MpcState` of each controller instant from
   `/fcs/plant/truth` and `/fcs/actuators/state`, takes the `MpcSetpoint` of the controller, and

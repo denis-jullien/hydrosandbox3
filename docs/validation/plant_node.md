@@ -241,6 +241,10 @@ What the tables say:
   the fallback at step 40 (the 5th setpoint) in each run, and in 1 of the 3 calm runs it went to
   the fallback again (at 43.96 s; out again 39 steps later, after 5 fresh setpoints). At 20 ms it
   left the fallback at step 16 and did not go back in 3 runs.
+  Note 2026-12-17: the stale limit of these runs (50 ms, `STALE_S`) and the warning of design
+  9.4 are deleted; the limit is now `Run.stale_periods` x the controller period (default 2
+  periods: 100 ms at 50 ms); see the controller design
+  `docs/superpowers/specs/2026-12-16-controller-node-design.md` 17.
 - The open loop: with the command of the trim and no feedback the craft leaves its trim height
   after 7.1 s in calm water (in each run) and dives; in the gate sea the height leaves the band at
   once (0.3 s: the waves move the craft by more than 0.05 m). After that the step is of a craft

@@ -69,7 +69,8 @@ The logs of each process and `result.json` are in `run1/` and `run2/` of that fo
 | 3 | `/fcs/mpc/state` | `product_interfaces/msg/MpcState` | HS to FS2 | 20 Hz | `{n_x: 19, t_ns: 1}` |
 | 4 | `/fcs/mpc/setpoint` | `product_interfaces/msg/MpcSetpoint` | FS2 to HS | 20 Hz | `{state_seq: 7, status: 0, n_u: 4, t_ns: 2}` |
 
-The values of cases 3 and 4 are fill values of the test, not values of a model.
+The values of cases 3 and 4 are fill values of the test, not values of a model. `n_u: 4` of
+case 4 is a fill value of this check only: the contract has 3 controls (`n_u` = 3).
 
 `product_interfaces` comes from the firmware folder
 `/home/denis/chGit/fcs-poc-software-workspace/fcs-poc-software/interfaces/product_interfaces` on
@@ -740,8 +741,9 @@ to 11.2 m/s (SiFly craft design, D2): calm 5.9981 to 6.0190; `gate450` 5.8802 to
   plus the increase of the answer time. At 50 ms with a 100 ms limit, the fallback starts when
   one answer is more than 50 ms above the answer before it: about 56 to 61 ms after a 6 ms
   answer, by the phase in the 5 ms steps. So one answer of 70 ms after a normal one starts it
-  (from the code of `StandIn._age` and the intervals above; not run). The firmware test `ticks_since_advance >= STALE_TICKS` is
-  also a time from the last fresh setpoint (ROS design 11.5).
+  (from the code of `StandIn._age` and the intervals above; not run). The firmware test
+  `ticks_since_advance >= STALE_TICKS` is also a time from the last fresh setpoint (ROS design
+  11.5).
 - State 287 (14.35 s) has the slowest solve after state 0 in calm water, in the sea and in
   lockstep (section 5.4): the same state in each case; its cause was not measured.
 

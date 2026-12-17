@@ -345,6 +345,8 @@ and 28c42ab2 (after); those of the second fix wave on 93c74f63 (before) and d47f
   the source craft, so `hs.load` still refuses a craft with the default axes, ruling W9), and
   the layer-0 module `hydrosandbox._python_file` (the loader of a Python file, shared by
   `project/load.py` and `load_run`).
+  Note 2026-12-17: `STALE_S` is deleted; the limit is `Run.stale_periods` x the controller
+  period; see the controller design 17.
 - The fix wave: `State.__getitem__` (`sim/advance.py`) reads a signal or a body velocity with no
   table (the same floats; 11.2); `Run` refuses a `scale` that is not a finite real number or is
   0; `Plant` refuses a `sea_fade_s` that is not finite or is below 0 with the name of the
@@ -567,6 +569,8 @@ by the review.
     public names of `hs.plant` (`checked`, `joined`, `Fade`, `STALE_S`, `RECOVER_COUNT`,
     `Plant.control_names`). Cost: open points 16 to 18 of 11.7. (The warm step was built in
     the second fix wave on the word of Denis: P19. The other two still wait.)
+    Note 2026-12-17: `STALE_S` is deleted; the limit is `Run.stale_periods` x the controller
+    period; see the controller design 17.
 24. Fix wave: `Run` refuses a `scale` that is not a finite real number or is 0 (a control
     scale 0 divided by 0 in the trim controller, a NaN scale gave a fallback with no end and no
     message); `Plant` refuses a bad `sea_fade_s` with the name of the parameter (before: the
@@ -865,6 +869,8 @@ The numbers of the items do not change.
     the package and its tests; `StandInNode.standin` has no caller; `FAST_PERIOD_S` of the plant
     node is public and not in `__all__`. A name is hard to take back after the merge: which are
     the interface? Your decision.
+    Note 2026-12-17: `STALE_S` is deleted; the limit is `Run.stale_periods` x the controller
+    period; see the controller design 17.
     The second fix wave added `Plant.warm` (the plant node calls it) and the module
     `hs_plant.diagnostics` (`DiagnosticsPace`, `DIAGNOSTICS_MIN_INTERVAL_NS`,
     `DIAGNOSTICS_PERIOD_NS`, which moved there from `plant_node`; the two nodes and the tests use

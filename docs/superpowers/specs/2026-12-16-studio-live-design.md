@@ -568,6 +568,10 @@ LIVE                         ● running
     Flight
 ```
 
+Note 2026-12-17: the status `hs_m7_standin: periods` is deleted (controller design
+`2026-12-16-controller-node-design.md` 17.1, `standin.py`); the stand-in has the status
+`hs_m7_standin: mode` only.
+
 - The rows of LIVE do not belong to a picture: the worker makes the `tree` message for each
   picture, and a live row must not wait for a load. The server (not the tap, not the page) makes
   the LIVE rows in a new held message `live_tree` (`TreeNode[]`, the shape of the `tree`

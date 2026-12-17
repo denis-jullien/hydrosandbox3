@@ -110,16 +110,19 @@ FS2 and PYC:
 - The `tracking` strategy flies `OnRom(tracking_mpc, throttle_rom)`. `throttle_rom` appends the
   measured shaft speed to `u` as the applied shaft command (`sifly.py`, function `throttle_rom`).
 - `SAMPLE, STAGES = 0.05, 20` (`fcs_vessels/sifly/control.py:52`). Observer: axes (0, 2, 3, 4, 5),
-  time constant 1.0 s, limits (30, 0, 90 N, 12, 80, 12 N m) (`control.py`, `OBSERVER_AXES`,
-  `OBSERVER_TIME_CONSTANT`, `OBSERVER_LIMIT`). The FS2 test
+  the time constant of the observer and the limit of each axis (`control.py`, `OBSERVER_AXES`,
+  `OBSERVER_TIME_CONSTANT`, `OBSERVER_LIMIT`; values: the local record
+  `~/claude-scratch/sifly-controller-model/record.md` and the model file; not in this repository
+  (confidential)). The FS2 test
   `test_the_observer_limits_cover_the_rom_gap_at_every_level_speed`
   (`packages/fcs-vessels/tests/test_sifly_plant.py:598`) checks that the residual wrench of the
   reduced model at the FS2 plant trims (axes X, Z, M) is at or below these limits.
 - Default setpoints: height 0.20 m, speed 6.0 m/s, turn rate 0
   (`packages/fcs-apps/ros/README.md:57-62`). "Speed" is the surge `u` of the body (`sifly.py`,
-  "The MPCs track the surge for the operator's speed").
+  "The MPCs track the surge for the operator's speed"). (Corrected 2026-12-17: see 17.3 item 9.)
 - The first start builds the terminal set, about 4 min; the cache is `.cache/fcs/mpc/sifly`
   (75 MB) (`packages/fcs-apps/ros/README.md:50-52`; recon 1.5).
+  (Corrected 2026-12-17: see 17.3 item 6.)
 - Step time of the tracking MPC on the host: median 3.8 to 4.4 ms; the largest step 70 ms in one
   reference flight (recon 1.5).
 
@@ -343,8 +346,9 @@ Fallback when they do not talk (in this order):
      that state.) `TrackingMpc.start` makes the observer forget; its first transition is "first
      measurement" and teaches nothing (`observer.py:167-175`).
    - `t_ns` equal to that of the last state: the same state sent again (ruling P14; while the
-     plant waits at step 0, and after a build of 4 min the queue can hold many copies). The
-     adapter publishes its kept setpoint again. It does NOT step the MPC again.
+     plant waits at step 0, and after a build of 4 min the queue can hold many copies).
+     (Corrected 2026-12-17: see 17.3 item 6.) The adapter publishes its kept setpoint again. It
+     does NOT step the MPC again.
    - `t_ns` larger: a new state. `strategy.step(x_model, u_applied, setpoint, interval_s)`. When
      `interval_s` is more than one period (a lost state): a WARN line; not a refusal.
    - `MpcSetpoint.t_ns` = the `t_ns` of the state (as the trim controller; the adapter has no
@@ -459,6 +463,7 @@ float64 surge_ms        # body forward velocity u of the body origin, m/s
   "speed" of the operator (`sifly.py`). A field name tells the truth (ruling P9).
 - Before the first message the adapter uses `composition.default_setpoint` (height 0.20 m, speed
   6.0 m/s, turn rate 0). Section 7 checks that they are the trim of the run file.
+  (Corrected 2026-12-17: see 17.3 item 9.)
 - A value outside `SETPOINT_RANGES` of `sifly.py` (height 0.05 to 0.50 m, speed 4 to 15 m/s,
   turn rate -1.571 to 1.571 rad/s) or not finite is refused: the adapter keeps the last setpoint
   and writes a WARN line (my call: the old node refused it through the parameter range).
@@ -508,8 +513,8 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
   The command line sets it.
 
 The build of the controller: the node builds the solver and, the first time, the terminal set
-(about 4 min) in its constructor, before it subscribes to `/fcs/mpc/state`. Then it publishes
-"ready" (5.3 item 10).
+(about 4 min) in its constructor, before it subscribes to `/fcs/mpc/state`.
+(Corrected 2026-12-17: see 17.3 item 6.) Then it publishes "ready" (5.3 item 10).
 
 Lockstep: start in any order. The plant waits at step 0 for an answer; the stand-in sends the
 state of step 0 again for each repeat of step 0 (ruling P14). When the adapter is ready it
@@ -528,7 +533,8 @@ does: adapter ready, then launch, then wait for a `PlantTruth` with `step > 0`, 
 then it measures that epoch (as the gates of ROS design 11.4 call 19).
 
 GPU: two HS processes (plant, stand-in) with a full simulator each (776 MiB each with the MiniPOC,
-ROS design 11.5; not measured with the SiFly). The adapter takes none.
+ROS design 11.5; not measured with the SiFly). (Corrected 2026-12-17: see 17.3 item 8.) The
+adapter takes none.
 
 ## 6. Changes in HS
 
@@ -609,10 +615,11 @@ ROS design 11.5; not measured with the SiFly). The adapter takes none.
    - **What the value is.** In lockstep the plant waits at each controller instant for the
      answer, then flies all the steps of the period with it (the stand-in sends the same values
      after each record of the period). So at instant n+1 the value is the answer to state n, held
-     for the whole interval: exact. In fallback it is the trim command: exact. In real time the
-     answer arrives inside the interval (about 4 ms of solve, recon 1.5, plus the transport), so
-     the first step or steps of the interval flew the command before; the value is the command of
-     the last step of the interval. A stated limit (14).
+     for the whole interval: exact. (Corrected 2026-12-17: see 17.3 item 3.) In fallback it is
+     the trim command: exact. In real time the answer arrives inside the interval (about 4 ms of
+     solve, recon 1.5, plus the transport), so the first step or steps of the interval flew the
+     command before; the value is the command of the last step of the interval. A stated limit
+     (14).
    - **Before the limit of the actuator.** The value is the command given to `advance`. The step
      limits a command outside the limits of its actuator and writes a health line (`Command`,
      `sim/actuators.py:78-100`). The MPC bounds (±0.349 rad, 0 to 90 rev/s; recon 2.2 and the
@@ -720,7 +727,7 @@ it:
   `tests/plant/test_sifly_agreement.py`, mark `plant_run` (it needs the SiFly run file; it skips
   with no `HS_STORE` or no model file, as the MiniPOC run-file test, ruling P2). A skip is not a
   pass: the gate of the first loop (8.3) needs a run of this test with the file, and the record
-  says so.
+  says so. (Corrected 2026-12-17: see 17.3 item 5.)
 - The firmware file `interfaces/vessel/sifly.yaml` is read from
   `$FCS_INTERFACES_SRC/../vessel/sifly.yaml` (the HS variable of the firmware checkout, HS
   `pixi.toml`), read only.
@@ -815,9 +822,11 @@ or below `OBSERVER_LIMIT`. The script computes the same residual wrench with the
 `identify.py` that makes `rom_residual` (the builder reads it), at the HS trim state (the 16
 states) and the HS trim command (the 3 applied values), and writes each of the five observer axes
 (X, Z, L, M, N) against its limit (L and N are near 0 in level flight). It also writes the HS trim
-(pitch, elevator, shaft) against the trim of the reduced model (+1.128 deg, -2.908 deg,
-36.17 rev/s at 6 m/s, FS2 README), and checks that the HS trim elevator is inside the trim box of
-±13 deg (`fcs_vessels/sifly/tracking.py:41`). The result goes to the records (6.3, section 7). If
+(pitch, elevator, shaft) against the trim of the reduced model at 6 m/s (FS2 README), and checks
+that the HS trim elevator is inside the trim box (`fcs_vessels/sifly/tracking.py:41`). Values of
+the trim of the reduced model and of the trim box: the local record
+`~/claude-scratch/sifly-controller-model/record.md` and the model file; not in this repository
+(confidential). The result goes to the records (6.3, section 7). If
 an axis is at or above its limit, the first loop is expected to fail on that axis: report to
 Denis before the flight (open point 6).
 
@@ -825,9 +834,11 @@ Denis before the flight (open point 6).
 
 - The first 5 answers: the stand-in flies the fallback (the HS trim command). The adapter knows
   it from x16 to x18 (6.1 item 3).
-- The first seconds: the observer learns the gap with a time constant of 1 s. The height and the
-  pitch move while it learns.
-- After about 5 s (5 time constants of 1 s: e^-5, less than 1 % of the first error is left;
+- The first seconds: the observer learns the gap with the time constant of the observer
+  (`OBSERVER_TIME_CONSTANT`; value: the local record
+  `~/claude-scratch/sifly-controller-model/record.md` and the model file; not in this repository
+  (confidential)). The height and the pitch move while it learns.
+- After about 5 s (the settle time, set from the time constant of the observer;
   `OBSERVER_TIME_CONSTANT`): a steady flight near the setpoints, if each estimate stays below its
   limit.
 - Possible faults: a steady offset in height on an axis at its limit; an oscillation from the gap
@@ -846,7 +857,7 @@ Success when all are true:
 1. For 60 s after a settle time of 5 s: the height (`-x[2]` of `MpcState`) within ±0.05 m of the
    setpoint, and the pitch (`roll_pitch(x[3:7])[1]`) within ±1 deg of its mean over the 60 s.
    - 60 s: the length of the realtime gates of the ROS design (3 x 60 s, 11.2 gate a).
-   - 5 s: 5 observer time constants (8.2).
+   - 5 s: the settle time, set from the time constant of the observer (8.2).
    - 0.05 m: `BAND_M` of `ros/scripts/loop_gate.py:66` ("in flight", no source).
    - ±1 deg: no source.
 2. The stand-in leaves the fallback at the 5th answer and does not go back (status
@@ -878,7 +889,7 @@ In this order:
 From ROS design 11.2. The gate script is `ros/scripts/sifly_loop_gate.py` (6.3). Each gate gives
 its record in `docs/validation/sifly_loop.md`. These gates have no pass rule in the ROS design,
 except c. The craft is the SiFly at the 5 ms step, not the MiniPOC: its plant step time is not
-measured yet.
+measured yet. (Corrected 2026-12-17: see 17.3 item 7.)
 
 | Gate | Case | What it measures |
 | --- | --- | --- |
@@ -922,7 +933,7 @@ HS (focused, per task; the whole tier one time at the end):
   with no reset; `controller:=none` starts two nodes; in lockstep with a test controller that
   answers state n with `u = (0.01 n, -0.01 n, 30 + n)` (test values): the state of instant 0 has
   the trim command in its applied entries, and the state of instant n+1 has the answer to state n
-  (float32).
+  (float32). (Corrected 2026-12-17: see 17.3 item 3.)
 - `tests/plant/test_sifly_agreement.py`: section 7 (mark `plant_run`).
 
 FS2 branch:
@@ -1064,7 +1075,7 @@ Items 7, 8 and 10 are CLOSED (13.1, 13.2). The numbers do not change.
   2.5 ms (5.4).
 - The adapter flies one strategy (`tracking_contract`) and one vessel (SiFly), foilborne only.
 - The terminal set of the old node serves only while the SiFly definition of FS2 does not change;
-  a change costs about 4 min at the next start (recon 1.5).
+  a change costs about 4 min at the next start (recon 1.5). (Corrected 2026-12-17: see 17.3 item 6.)
 
 ## 15. Open points for Denis
 
@@ -1210,21 +1221,25 @@ with a craft in flight. The ROS design measured 725 to 745 of about 990 late ste
 window with the MiniPOC under water (7420b547). A MiniPOC guard run on cef28536 gave 788 of 1231
 late steps in 6 s with a fade at 2 s. The craft and the code both differ from the runs of
 7420b547. The ROS design gives no number that decides goal 4. Goal 4 stays "not met" (decision
-of 2026-12-16; design 9, row b fade). A new verdict is the owner's (17.6 item 3). Record 6.3.
+of 2026-12-16; design 9, row b fade). A new verdict is the owner's (17.6 item 4). Record 6.3.
 
 ### 17.3 Corrections of this design text
+
+Each item is marked at its place in the text. Items 1 and 2 are corrected in place. At each place
+of items 3 to 9 the old sentence stays and a dated pointer follows it: "(Corrected 2026-12-17:
+see 17.3 item N.)" (item 4 also has its note in 9).
 
 | # | Place | The design said | The truth is | Source |
 | --- | --- | --- | --- | --- |
 | 1 | 7, rows "Axes and quaternion (inside HS)" and "Trim against setpoints"; 8.3 | `x[7]` = the trim speed; the speed setpoint 6 m/s | `x[7]` is the surge of the trim, U cos(trim pitch) = 5.99833 m/s. The run file pins the speed U = abs(nu) = 6.0 m/s. The first-loop gate publishes the trim surge as the speed setpoint. No craft value changed. Decision of Denis 2026-12-17 ("1"). Corrected in place (bf18aa65) | record 3.1; ledger |
 | 2 | 8.1 | the reduced model has the ramp of 100 rev/s² and the 5 kW limit | the ramp is in the reduced model; the 5 kW limit is in the FS2 plant only; HS has neither. Corrected in place (bf18aa65) | Task 7 report, concern 2; Task 7 review; record 3.3 |
-| 3 | 10, `ros/tests/test_loop.py` | "the state of instant n+1 has the answer to state n", with no exception | true only from n = `RECOVER_COUNT` - 1 = 4. The states of instants 0 to 4 have the trim command (instant 0: no step yet; 1 to 4: the fallback). From instant 5, the state of instant n + 1 has the answer to state n. The test asserts the two regimes, on the MiniPOC run with 8 controls (the 3 test values go to 4 of them). Not changed in place | Task 4 report (test list, concern 2); Task 4 review, Minor 1 |
+| 3 | 10, `ros/tests/test_loop.py` | "the state of instant n+1 has the answer to state n", with no exception | true only from n = `RECOVER_COUNT` - 1 = 4. The states of instants 0 to 4 have the trim command (instant 0: no step yet; 1 to 4: the fallback). From instant 5, the state of instant n + 1 has the answer to state n. The test asserts the two regimes, on the MiniPOC run with 8 controls (the 3 test values go to 4 of them). Marked in place 2026-12-17 (6.1 item 3, 10) | Task 4 report (test list, concern 2); Task 4 review, Minor 1 |
 | 4 | 9, note 3 | "an answer of 70 ms does not start the fallback; two late answers in a row do" | Wrong. The stale test is the time between fresh setpoints (`StandIn._age`; firmware `ticks_since_advance`). That interval is one period plus the increase of the answer time. At 50 ms with a 100 ms limit, the fallback starts when one answer is more than 50 ms above the answer before it: about 56 to 61 ms after a 6 ms answer, by the phase in the 5 ms steps. So a 70 ms answer after a usual one starts it. A second late answer adds nothing. From the code; not run. Marked in place 2026-12-17 | Task 10 review; record 6.2, 6.3 |
-| 5 | 7, the paragraph of the test | the test "skips with no `HS_STORE`" | the SiFly tests read `HS_STORE_SIFLY`; the run file reads `HS_STORE` | constraints of the plan |
-| 6 | 5.6, 14 | the first build of the terminal set takes about 4 min | "ready" after a build: 95.9 s (plan Task 6) and 104.2 s (gate e), on this machine | Task 6 report; record 6.1, 6.3 |
-| 7 | 9, first paragraph | the plant step time of the SiFly is not measured yet | measured: 17.2, last row | record 6.3 |
-| 8 | 5.6, last paragraph | 776 MiB for each HS process, not measured with the SiFly | measured with the SiFly: 776 MiB for the plant and 776 MiB for the stand-in | record 5.4 |
-| 9 | 2 (default setpoints) and 5.4 (the adapter before the first message) | the default speed setpoint 6.0 m/s | these lines do not say that the run file pins U and not the surge u: the default setpoint is 1.67e-3 m/s above the trim surge (item 1). Not changed in place | ledger, Task 8 minors |
+| 5 | 7, the paragraph of the test | the test "skips with no `HS_STORE`" | the SiFly tests read `HS_STORE_SIFLY`; the run file reads `HS_STORE`. Marked in place 2026-12-17 | constraints of the plan |
+| 6 | 5.6, 14 | the first build of the terminal set takes about 4 min | "ready" after a build: 95.9 s (plan Task 6) and 104.2 s (gate e), on this machine. Marked in place 2026-12-17 (2, 5.3, 5.6, 14) | Task 6 report; record 6.1, 6.3 |
+| 7 | 9, first paragraph | the plant step time of the SiFly is not measured yet | measured: 17.2, last row. Marked in place 2026-12-17 | record 6.3 |
+| 8 | 5.6, last paragraph | 776 MiB for each HS process, not measured with the SiFly | measured with the SiFly: 776 MiB for the plant and 776 MiB for the stand-in. Marked in place 2026-12-17 | record 5.4 |
+| 9 | 2 (default setpoints) and 5.4 (the adapter before the first message) | the default speed setpoint 6.0 m/s | these lines do not say that the run file pins U and not the surge u: the default setpoint is 1.67e-3 m/s above the trim surge (item 1). Marked in place 2026-12-17 (2, 5.4) | ledger, Task 8 minors |
 
 ### 17.4 Rulings of the run
 
@@ -1309,54 +1324,64 @@ labels are of this block.
 
 Most important first.
 
-1. The merge of `controller-node` to `main` (33 commits before this block). After the merge,
+1. The values were in the design from commit daecf2df (2026-12-16) on local `main`, not in
+   `origin/main` (38c077b5); this commit removes them from the text, the history of local `main`
+   still holds them (155 commits not pushed); the owner decides before the next push. The SiFly
+   craft design :496 and :943 hold trim numbers of the FS2 plant: the owner decides if they are
+   confidential. (The values: the observer limits, the time constant of the observer, the trim of
+   the reduced model and the trim box; final review C1. They are now in the local record
+   `~/claude-scratch/sifly-controller-model/record.md`, section "Values removed from the HS
+   design 2026-12-17".)
+2. The merge of `controller-node` to `main` (33 commits before this block). After the merge,
    plan Task 11 step 3 builds the FS2 overlay again from the HS main checkout.
-2. `hs3-contract` (design 15 item 9): the name, and what to do with it. It is local only (11
+3. `hs3-contract` (design 15 item 9): the name, and what to do with it. It is local only (11
    commits). A push or a merge needs your word. The FS2 merge tier (17.5 item 9) did not run.
    The FS2 worktree stays: the node runs from there.
-3. Goal 4 of the ROS design: the numbers are in 17.2. It stays "not met" until you give a new
+4. Goal 4 of the ROS design: the numbers are in 17.2. It stays "not met" until you give a new
    verdict.
-4. The stale limit of 2 periods against the measured intervals: largest 98.6 ms at state 287
+5. The stale limit of 2 periods against the measured intervals: largest 98.6 ms at state 287
    (17.2); one answer more than about 56 ms after a usual 6 ms answer starts the fallback (17.3
    item 4); the cause of the slow state 287 is not measured.
-5. Design 15 item 12 (confidential values). Run: the model file, the local record, the
+6. Design 15 item 12 (confidential values). Run: the model file, the local record, the
    side-by-side derivatives (T8-c) and the gate results with the observer values are outside
    the repository. The HS record holds HS values and verdicts only. Still your choice.
-6. Design 15 item 3 (the freshness rule). Run: the stand-in and the gate count a newer
+7. Design 15 item 3 (the freshness rule). Run: the stand-in and the gate count a newer
    `state_seq`; each state got one answer in each run; the lockstep copies (10 setpoints per
    run) counted one time (record 5.5). An FS2 node test: a burst of 10 copies gives 10 kept
    answers with 1 start and 1 step (Task 6 report). The rule of the M7 was not run.
-7. Design 15 item 6 (an axis at its limit). Did not occur: each axis is below its limit (record
+8. Design 15 item 6 (an axis at its limit). Did not occur: each axis is below its limit (record
    4).
-8. Design 15 item 7 (the success numbers). The first loop passed with a largest height offset of
+9. Design 15 item 7 (the success numbers). The first loop passed with a largest height offset of
    0.00077 m and a pitch offset of 0.0039 deg (record 5.3). The bands keep their sources:
    `BAND_M` (no source) and ±1 deg (no source).
-9. Design 15 item 8 (a sea gate with the true height). The sea gates ran: in flight, height
+10. Design 15 item 8 (a sea gate with the true height). The sea gates ran: in flight, height
    0.122 to 0.304 m, mean 0.2000 to 0.2002 m; no touch and no line `points_above_sea` (record
    6.3). Accept for the time gates, or wait for an estimator.
-10. Design 15 item 11 (the real-time start rule). The gates start the node first, wait for
+11. Design 15 item 11 (the real-time start rule). The gates start the node first, wait for
     "ready", then launch and reset (record 5.1, 6). With the sequence from the step, a late
     controller leaves the fallback with no reset (trim controller, `ros/tests/test_loop.py`). A
     late adapter was not run (17.5 item 11).
-11. Design 15 item 13 (`JAX_PLATFORMS=cpu`). The node ran with it in each run. The effect on the
+12. Design 15 item 13 (`JAX_PLATFORMS=cpu`). The node ran with it in each run. The effect on the
     build time: not recorded (no run without it).
-12. Design 15 item 14 (a zenoh mismatch). No mismatch: 100 of 100 in each case (record 1.3). The
+13. Design 15 item 14 (a zenoh mismatch). No mismatch: 100 of 100 in each case (record 1.3). The
     pin `==0.10.5` on the FS2 branch keeps the installed version.
-13. Design 15 item 15 (`stale_periods` below 2 refused). Built (99e04e8b). Your OK.
-14. Design 15 item 16 (two fields at the end of `PlantTruth`). Built (1c5b3885). The Task 4
+14. Design 15 item 15 (`stale_periods` below 2 refused). Built (99e04e8b). Your OK.
+15. Design 15 item 16 (two fields at the end of `PlantTruth`). Built (1c5b3885). The Task 4
     review lists the readers in `ros/`: they read by field name or through `truth_msg` and
-    `record_of`. A reader outside `ros/` (the studio, other tools): not recorded. Your OK.
-15. The default of `FCS_SANDBOX2` is your checkout (design 6.3), and the gate does not refuse
+    `record_of`. Closed 2026-12-17: no reader of `PlantTruth` or of the topic `/fcs/plant/truth`
+    in `studio/`, `src/` or `scripts/` (`git grep`, final review fix wave). Your OK.
+16. The default of `FCS_SANDBOX2` is your checkout (design 6.3), and the gate does not refuse
     it. A run with no variable starts the node in `/home/denis/chGit/fcs-sandbox2` and builds
     in its `.cache` (Task 9 report, concern 3).
-16. A fault record of the plant core has the command of the call of `advance` that did not step
+17. A fault record of the plant core has the command of the call of `advance` that did not step
     (`core.py`, `StepRecord`). If the failed `advance` leaves the truth of the step before, the
     truth and the command of that record come from different steps. The design has no rule
     (Task 4 review, Minor 4).
-17. The rulings of 17.4 that change a rule or a test: T5-a, T5-b, T6-b, T8-a, T8-b, T9-b, T9-c,
+18. The rulings of 17.4 that change a rule or a test: T5-a, T5-b, T6-b, T8-a, T8-b, T9-b, T9-c,
     T9-d, T10-c. Keep or take back.
-18. The deferred minors of the reviews (test guards, text, tolerance tags, untested paths): the lines "minor (deferred)" of the ledger `progress.md` (17 first
-    paragraph). They wait for the final review triage.
+19. The deferred minors of the reviews (test guards, text, tolerance tags, untested paths): the
+    lines "minor (deferred)" of the ledger `progress.md` (17 first paragraph). They wait for the
+    final review triage.
 
 ### 17.7 Whole tier
 

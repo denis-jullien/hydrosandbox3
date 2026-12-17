@@ -379,7 +379,8 @@ def test_in_lockstep_the_applied_entries_of_state_n_plus_1_are_the_answer_to_sta
     for n in range(RECOVER_COUNT, last + 1):
         assert states[n] == float32[n - 1], n  # the answer to state n - 1
     assert float32[RECOVER_COUNT - 1] != trim32
-    assert all(t.epoch == 0 for t in lp.truths) and lp.at(0, 10 * last)
+    period_steps = round(the_run.controller_period_s / the_run.simulator.solve.dt_s)
+    assert all(t.epoch == 0 for t in lp.truths) and lp.at(0, period_steps * last)
 
 
 def test_a_reset_in_the_closed_loop_starts_a_new_epoch_and_the_loop_goes_on(loop):
