@@ -2954,7 +2954,9 @@ folder holds `assets/`, the source files (see `assets/SOURCES.md`); the craft fi
   default: one welded foil with the moving panels `elevator_p` and `elevator_s`; 1: three foils
   not joined, the panels on joints), and `full_band` chooses the solve (0: 5 ms, 4.0 to
   11.2 m/s; 1: 2.5 ms, 4.2 to 15 m/s). The run file `vessels/sifly/plant.py` needs `HS_STORE`,
-  a store with the kept drag tables of the SiFly.
+  a store with the kept drag tables of the SiFly. It has 19 states: the true state (x0 to x12),
+  the two panel angles and the shaft speed (x13 to x15) and the applied commands (x16 to x18,
+  `"<control>.applied"`), and 3 controls; controller period 50 ms.
 
 ```bash
 pixi run python -m vessels.projects            # write vessels/*/project/ from the craft files

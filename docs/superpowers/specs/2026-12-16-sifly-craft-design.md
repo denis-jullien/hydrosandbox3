@@ -1037,7 +1037,8 @@ Whole tier on d4b52e2e (2026-12-16, one run): `lint` clean; `typecheck` and `typ
   (000f6c0a), drawn panel, pose and studio message (d8f767c3, 02cad505).
 - The craft file `vessels/sifly/sifly.py` (way C; way A by `elevator_way_a = 1`), its assets and
   its saved project (e922afb0, e9e89457, 3623b49a). The run file `vessels/sifly/plant.py` with
-  16 states (b76cfaef). The baseline craft `file_sifly` (8ccd4a9f). The report script and E-1
+  16 states (b76cfaef); 19 states since the controller plan, task 4 (x16 to x18, the applied
+  commands). The baseline craft `file_sifly` (8ccd4a9f). The report script and E-1
   (b06ed330). The gate `loop` of `ros/scripts/loop_gate.py` with `--run` (33fb8efe; the
   fallback count 123d1d87; the cut at the last step a1119a22).
 - R-1, the trim at 6 m/s and 0.20 m: pitch 1.35253 deg, panels -3.81759 deg, shaft 36.6015
@@ -1053,7 +1054,8 @@ Whole tier on d4b52e2e (2026-12-16, one run): `lint` clean; `typecheck` and `typ
 - R-4: T1 1.69 ms per step (10 steps: 0.34 of the 50 ms period); T2 2.98 ms (20 steps: 1.19 of
   the period; 1.17 in an earlier run), the step of the core only. With all costs of the node,
   R-5 takes 2.10 ms per T1 step (4.19 s for 2000 steps). O6 stays open.
-- R-5 (lockstep, 10 s, trim controller): largest panel rate 3.5e-8 rad/s (L9: 462 deg/s),
+- R-5 (lockstep, 10 s, trim controller; of commit 2ab7d3f4, 16 states; the run of the 19-state
+  run file is in `docs/validation/sifly_loop.md`, section 2): largest panel rate 3.5e-8 rad/s (L9: 462 deg/s),
   largest `2 pi n Q` 575.1 W (L6: 5 kW), largest shaft acceleration 1.8e-5 rev/s2 (L6: 100
   rev/s2); 2239 commands with a stamp to step 2000 (2229 for the records and setpoints of the
   steps 0 to 2000), 72 fallback commands, the last at step 40 (5 fresh setpoints end the
@@ -1073,7 +1075,7 @@ Whole tier on d4b52e2e (2026-12-16, one run): `lint` clean; `typecheck` and `typ
 | --- | --- | --- |
 | 5.3 (line 250) | `hs describe` lists the controls as `shaft_cmd`, `elevator_p_cmd`, `elevator_s_cmd` (measured on the sketch) | `hs describe` lists the controls in the contract order: `elevator_p_cmd`, `elevator_s_cmd`, `shaft_cmd` (the actuator order of the craft file). The run file still writes its tuples in contract order. |
 | 8.6 | the studio shows the turned panel | the studio turns no piece (also no flap); it draws the pivot as a hinge mark. Only `hs.export.pose` and `hs pose` turn a piece. |
-| 5.11, G7 | the run file has 19 states | the run file has 16 states and 3 controls (PR1); the states x16 to x18 come with the controller plan; `Run.stale_periods` is built (controller plan, task 2). |
+| 5.11, G7 | the run file has 19 states | the run file had 16 states and 3 controls (PR1, b76cfaef); the controller plan adds x16 to x18, the applied commands (task 4): 19 states now, as this design said; `Run.stale_periods` is built (controller plan, task 2). |
 | 5.9, T2 | T2: all pass, panels 0.505 at 4.2 m/s | all pass, but the smallest `step_ratio` of T2 is that of the mast: 0.5104 at 4.2 m/s (limit 0.5), with the mast at chordwise 6 (Task 6, `hs check`). |
 | 8.2, 8.3 (the pivot) | each panel turns about its own quarter chord line | the pivot is the line of the sections (the chord line) at the pivot fraction; a junction snap does not move it (T2-c). The sign of the arm of a ring comes from the chord fraction; the size of the arm comes from the straight pivot line between the two panel ends. On a panel with a kink the two can disagree. The SiFly panels have no kink. |
 
@@ -1083,7 +1085,7 @@ The rulings of the plan (PR1 to PR10):
 
 | # | Ruling | State |
 | --- | --- | --- |
-| PR1 | The run file has 16 states here, 19 with the controller plan; `stale_periods` there | built (b76cfaef); `stale_periods` built by the controller plan, task 2: the stale limit is 100 ms (two periods of 50 ms) |
+| PR1 | The run file has 16 states here, 19 with the controller plan; `stale_periods` there | closed: built (b76cfaef); `stale_periods` built by the controller plan, task 2: the stale limit is 100 ms (two periods of 50 ms); the controller plan, task 4, adds x16 to x18 (19 states) |
 | PR2 | A document writes `panels` only when the foil has a panel | built (ac3a96d0); the saved projects stay byte-equal |
 | PR3 | New baseline keys are added keys, not changed keys (`update.py`, a section in `rulings.md`) | built; 0 existing keys changed |
 | PR4 | A121 `start_m` 0.10 m for SiFly (no source) | built; O5 open |
@@ -1173,7 +1175,7 @@ Calls of Task 8 (implementer calls; the owner must check):
 | # | State |
 | --- | --- |
 | O1 | Open. All rows of R-2 to R-6, B14 and the table of 8.7 are report only. |
-| O2 | Open; the controller plan builds `<control>.applied` (PR1). |
+| O2 | Closed: the controller plan, task 4, builds `<control>.applied`; the run file has 19 states (PR1). |
 | O3 | Open; 30 kg assumed, inertia with no origin. |
 | O4 | Open; the craft uses `shaft_cmd`. |
 | O5 | Open; `start_m` 0.10 m (PR4). In the 100 steps after the trim (R-1) each radar reports `radar_acquiring` in 21 steps. |

@@ -59,8 +59,10 @@ panel angle, and a positive panel or joint moment, turn the trailing edge down.
 - The craft file `vessels/sifly/sifly.py` (way C: one welded elevator with the moving panels
   `elevator_p` and `elevator_s`; `elevator_way_a = 1`: the S2 elevator of three foils, the panels
   on joints), its assets (`e837.dat`, the B-series table) and its saved project.
-- The run file `vessels/sifly/plant.py`: T1, way C, 16 states and 3 controls (ruling PR1),
-  controller period 50 ms, trim at 6 m/s and 0.20 m.
+- The run file `vessels/sifly/plant.py`: T1, way C, 16 states and 3 controls at commit 2ab7d3f4
+  (ruling PR1), controller period 50 ms, trim at 6 m/s and 0.20 m. Now 19 states: x16 to x18 are
+  the applied commands (ROS controller design 6.1 item 3, plan `2026-12-17-controller-node.md`
+  Task 4). The numbers of this record are of 16 states.
 - The baseline craft `file_sifly` (ruling PR10).
 - `scripts/sifly_report.py` and the gate `loop` of `ros/scripts/loop_gate.py` (with `--run`).
 
@@ -297,6 +299,8 @@ period.
 
 ## R-5: the lockstep run, 10 s
 
+The run of the 19-state run file is in `docs/validation/sifly_loop.md`, section 2.
+
 `ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py mode:=lockstep` with the
 stand-in and the trim controller (the gate `loop`), one epoch, 2000 steps of 5 ms. The trim
 controller answers each state with the command of the trim (float32); it has no feedback. The
@@ -351,7 +355,7 @@ the 2 s after it).
   "fallback" from step 0 and "setpoints used" from its message at step 40. The stale limit
   of this run (commit 2ab7d3f4) was 50 ms, one controller period. `Run.stale_periods` (default
   2) is built by the controller plan, task 2: the limit of the run file is now 100 ms. The
-  numbers of this section stay of commit 2ab7d3f4.
+  numbers of this section stay of commit 2ab7d3f4, 16 states.
 - The message of commit 9d2303fe says "1 fallback": that was the count of the commands with
   `answers_step` -1 and with no cut. The values of this section replace it.
 - Other runs on the same code of the simulator gave the same truth values (height
