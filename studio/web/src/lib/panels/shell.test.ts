@@ -487,3 +487,22 @@ test("a row of LIVE: its label and the kind of its row, though the craft has no 
     inside: null,
   });
 });
+
+test("the band reads the run only in the states of a known plant", () => {
+  let reads = 0;
+  const live = {
+    link: linkOf("no tap"),
+    pose: null,
+    get run() {
+      reads += 1;
+      return runOf("other", "the mechanism differs");
+    },
+  };
+  expect(liveBand(live)).toEqual([]);
+  live.link = linkOf("no plant");
+  expect(liveBand(live)).toEqual([]);
+  expect(reads).toBe(0);
+  live.link = linkOf("running");
+  expect(liveBand(live)).toHaveLength(1);
+  expect(reads).toBe(1);
+});

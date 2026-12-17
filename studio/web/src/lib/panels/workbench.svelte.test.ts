@@ -769,7 +769,7 @@ test("the section LIVE: its rows after RESULTS, a click on Plant opens the Plant
   const status = [
     ...card().querySelectorAll('[data-group="status"] [data-row]'),
   ].map((each) => each.getAttribute("data-row"));
-  expect(status).toEqual(["message", "hardware id", "sim stamp", "wall age"]);
+  expect(status).toEqual(["message", "hardware id", "sim time of the message"]);
   expect(
     card().querySelector('[data-group="values"] [data-row="late_steps"]'),
   ).not.toBe(null);

@@ -260,13 +260,65 @@ test("a ring has a most count: above it the oldest samples go first", () => {
   expect(ring.values[0]).toBe(Math.fround(newest - (RING_MOST - 1) * step));
 });
 
-test("a time that goes back in a channel empties its ring first (a plant that starts again with the same run file and epoch)", () => {
+test("a time that goes back in one channel empties all rings, as the server drops all its held batches (a plant that starts again with the same run file and epoch)", () => {
   const live = new LiveState();
-  const first = batch(0, [200, 200.5, 201]);
+  const first = batch(0, [200, 200.5, 201], FLIGHT.slice(0, 3));
   live.take(first.message, first.arrays);
-  const again = batch(0, [0.005, 0.01]);
+  // only the first channel comes in the batch of the new plant
+  const again = batch(0, [0.005, 0.01], FLIGHT.slice(0, 1));
   live.take(again.message, again.arrays);
+  expect([...live.rings.keys()]).toEqual([FLIGHT[0]]);
   expect([...live.rings.get(FLIGHT[0])!.times]).toEqual([0.005, 0.01]);
+  // no epoch changed: no mark
+  expect(live.reset).toBe(null);
+});
+
+test("one batch longer than the most count keeps its newest samples", () => {
+  const ring = new Ring("x", null);
+  const times = Float64Array.from({ length: RING_MOST + 100 }, (_, k) => k);
+  ring.push(
+    times.map((t) => t / 4096),
+    new Float32Array(times),
+  );
+  expect(ring.length).toBe(RING_MOST);
+  expect(ring.values[0]).toBe(100);
+  expect(ring.values[ring.length - 1]).toBe(RING_MOST + 99);
+});
+
+test("a new plant with a new run file and the same epoch number: its samples that came before its run stay", () => {
+  const live = new LiveState();
+  live.take(run(0, "first.py"), {});
+  const old = batch(0, [10, 10.005]);
+  live.take(old.message, old.arrays);
+  // the new plant: its pose (epoch 0 again), its first batch, then its run
+  const first = pose(0, 0, 0);
+  live.take(first.message, first.arrays);
+  const fresh = batch(0, [0.005, 0.01]);
+  live.take(fresh.message, fresh.arrays);
+  live.take(run(0, "second.py"), {});
+  expect([...live.rings.get(FLIGHT[0])!.times]).toEqual([0.005, 0.01]);
+  expect(live.resetMark).toBe("reset at epoch 0");
+  // a new run file with no new samples before it: the old samples go
+  const more = batch(0, [0.015]);
+  live.take(more.message, more.arrays);
+  live.take(run(0, "third.py"), {});
+  expect(live.rings.size).toBe(0);
+});
+
+test("a batch of an older epoch after a newer pose is dropped: the epoch and the mark do not go back", () => {
+  const live = new LiveState();
+  live.take(run(0), {});
+  const old = batch(0, [1, 1.005]);
+  live.take(old.message, old.arrays);
+  const next = pose(1, 0, 0);
+  live.take(next.message, next.arrays);
+  const late = batch(0, [1.01, 1.015], FLIGHT.slice(0, 2), 2);
+  live.take(late.message, late.arrays);
+  expect(live.epoch).toBe(1);
+  expect(live.resetMark).toBe("reset at epoch 1");
+  expect(live.rings.size).toBe(0);
+  // the count of the server still counts
+  expect(live.dropped).toBe(2);
 });
 
 test("a new epoch empties the rings and keeps the mark `reset at epoch N`; the first epoch has no mark", () => {
@@ -302,32 +354,6 @@ test("the batches that the server dropped for this page are counted", () => {
   const second = batch(0, [0.1], FLIGHT.slice(0, 1), 2);
   live.take(second.message, second.arrays);
   expect(live.dropped).toBe(5);
-});
-
-test("the status of a diagnostics row keeps the page time of its last change, for its wall age", () => {
-  let now = 1000;
-  const live = new LiveState(() => now);
-  const status = {
-    name: "hs_plant: timing",
-    hardware_id: "hs_plant",
-    level: "ok" as const,
-    message: "in time",
-    values: [],
-    stamp_s: 1,
-  };
-  const message = (stamp_s: number): LiveDiagnosticsMessage => ({
-    type: "live_diagnostics",
-    statuses: [{ ...status, stamp_s }],
-    t_s: 0,
-  });
-  live.take(message(1), {});
-  expect(live.changedAt("hs_plant: timing")).toBe(1000);
-  now = 3000;
-  live.take(message(1), {}); // the same status again: no change
-  expect(live.changedAt("hs_plant: timing")).toBe(1000);
-  live.take(message(2), {});
-  expect(live.changedAt("hs_plant: timing")).toBe(3000);
-  expect(live.changedAt("another")).toBe(null);
 });
 
 test("the session gives each live message to its live state, and a new session starts it again", () => {

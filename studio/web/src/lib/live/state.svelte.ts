@@ -6,7 +6,10 @@
 //
 // The plot samples go into one `Ring` for each channel: the sim times (float64) and the values
 // (float32) of the last `RING_S` of sim time. A new epoch (or a new run file) empties the rings
-// and keeps the mark "reset at epoch N" for the plot cards (design 8.2).
+// and keeps the mark "reset at epoch N" for the plot cards (design 8.2). A channel whose time
+// goes back (a new plant process) empties all rings, as the server drops its held batches
+// (`live.py` `_hold_samples`). A batch of an epoch older than the epoch of now is dropped: a
+// newer pose can pass older batches in the queue of a slow page (latest wins, design 12.5).
 import { SvelteMap } from "svelte/reactivity";
 import type {
   Arrays,
@@ -109,8 +112,8 @@ export class Ring {
   }
 
   /** Add the samples `times`, `values` (the times in order). A first time below the newest
-   *  time of the ring is a plant that starts again (the same rule as the server, `live.py`
-   *  `_hold_samples`): the old samples go first. */
+   *  time of the ring empties the ring first: the times of a ring stay in order (`LiveState`
+   *  empties all rings before, for a plant that starts again). */
   push(times: Float64Array, values: Float32Array): void {
     let count = times.length;
     if (count === 0) return;
@@ -162,21 +165,6 @@ export class Ring {
   }
 }
 
-/** The same content of a status: all but its place in the list. */
-function sameStatus(a: Status, b: Status): boolean {
-  return (
-    a.level === b.level &&
-    a.message === b.message &&
-    a.hardware_id === b.hardware_id &&
-    a.stamp_s === b.stamp_s &&
-    a.values.length === b.values.length &&
-    a.values.every(
-      (each, k) =>
-        each.key === b.values[k].key && each.value === b.values[k].value,
-    )
-  );
-}
-
 export class LiveState {
   /** The newest `live_link`; null before the first one of this session (the server sends one
    *  at the open: `no tap` when no tap is linked). */
@@ -203,15 +191,9 @@ export class LiveState {
   /** The count of the batches that the server dropped for this page (design 12.5). */
   dropped = $state(0);
 
-  /** The page clock, ms. */
-  private readonly clock: () => number;
-  /** The page time of the last change of each status, by name. */
-  private changed = new Map<string, number>();
-
-  /** `clock`: the page clock in ms, for the wall age of a status. */
-  constructor(clock: () => number = () => Date.now()) {
-    this.clock = clock;
-  }
+  /** True when the rings were emptied (a new epoch, or a channel whose time went back) after
+   *  the last `live_run`: a run of a new run file then finds the samples of the new plant. */
+  private freshSinceRun = false;
 
   /** The state of the link to the plant: `no tap` before the first `live_link`. */
   get state(): LiveLinkState {
@@ -237,12 +219,6 @@ export class LiveState {
     return this.diagnostics.find((each) => each.name === name) ?? null;
   }
 
-  /** The page time (ms, of the clock) when the status `name` last changed as this page got it,
-   *  or null. */
-  changedAt(name: string): number | null {
-    return this.changed.get(name) ?? null;
-  }
-
   /** Take a live message and its arrays (by name, as the link gives them). */
   take(message: LiveMessage, arrays: Arrays): void {
     switch (message.type) {
@@ -250,9 +226,15 @@ export class LiveState {
         this.link = message;
         return;
       case "live_run":
-        if (this.run !== null && this.run.run_file !== message.run_file)
-          this.startAgain(message.epoch);
-        else this.atEpoch(message.epoch);
+        if (this.run !== null && this.run.run_file !== message.run_file) {
+          // a new plant: its first samples can have come before its run (they emptied the
+          // rings, `freshSinceRun`): they stay
+          if (this.freshSinceRun) {
+            this.epoch = message.epoch;
+            this.reset = message.epoch;
+          } else this.startAgain(message.epoch);
+        } else this.atEpoch(message.epoch);
+        this.freshSinceRun = false;
         this.run = message;
         return;
       case "live_pose":
@@ -263,7 +245,7 @@ export class LiveState {
         this.samples(message, arrays);
         return;
       case "live_diagnostics":
-        this.statuses(message.statuses);
+        this.diagnostics = message.statuses;
         return;
       case "live_reply":
         this.reply = message;
@@ -286,7 +268,7 @@ export class LiveState {
     this.epoch = null;
     this.reset = null;
     this.dropped = 0;
-    this.changed = new Map();
+    this.freshSinceRun = false;
   }
 
   /** A message of the epoch `epoch`: another epoch than the one now empties the rings (the
@@ -301,16 +283,35 @@ export class LiveState {
     this.rings.clear();
     this.epoch = epoch;
     this.reset = epoch;
+    this.freshSinceRun = true;
   }
 
   private samples(
     message: Extract<LiveMessage, { type: "live_samples" }>,
     arrays: Arrays,
   ): void {
-    this.atEpoch(message.epoch);
     this.dropped += message.dropped;
+    // a batch of an older epoch came after a newer pose or run: its plot data is of the
+    // earlier epoch
+    if (this.epoch !== null && message.epoch < this.epoch) return;
+    this.atEpoch(message.epoch);
     const times = arrays.time_s as Float64Array;
     const values = arrays.value as Float32Array;
+    // a channel whose time goes back: a plant that starts again with the same run file and
+    // epoch; all rings go, as the server drops all its held batches
+    const back = message.channels.some((channel) => {
+      const ring = this.rings.get(channel.name);
+      return (
+        ring !== undefined &&
+        channel.count > 0 &&
+        ring.length > 0 &&
+        times[channel.first] < ring.times[ring.length - 1]
+      );
+    });
+    if (back) {
+      this.rings.clear();
+      this.freshSinceRun = true;
+    }
     for (const channel of message.channels) {
       let ring = this.rings.get(channel.name);
       if (ring === undefined) {
@@ -329,23 +330,5 @@ export class LiveState {
         values.subarray(channel.first, to),
       );
     }
-  }
-
-  private statuses(statuses: readonly Status[]): void {
-    const before = new Map(this.diagnostics.map((each) => [each.name, each]));
-    const now = this.clock();
-    const changed = new Map<string, number>();
-    for (const status of statuses) {
-      const was = before.get(status.name);
-      const at = this.changed.get(status.name);
-      changed.set(
-        status.name,
-        was !== undefined && at !== undefined && sameStatus(was, status)
-          ? at
-          : now,
-      );
-    }
-    this.changed = changed;
-    this.diagnostics = statuses;
   }
 }

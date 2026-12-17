@@ -285,8 +285,11 @@ export function liveBand(
           : `No message from the plant for ${seconds} s.`,
     });
   }
+  // the run is read only in the states of a known plant: a reader of the band (the header)
+  // then does not run again at each `live_run` of an earlier link
+  if (!KNOWN.includes(link.state)) return lines;
   const run = live.run;
-  if (run !== null && run.match === "other" && KNOWN.includes(link.state)) {
+  if (run !== null && run.match === "other") {
     const reason = run.match_reason === null ? "" : ` (${run.match_reason})`;
     lines.push({
       sign: "⚠",
