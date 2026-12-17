@@ -130,10 +130,6 @@ def facts() -> Facts:
     return Facts(made["facts"])
 
 
-def value(facts: Facts, key: str) -> Any:
-    return facts[key]
-
-
 @pytest.fixture(scope="module")
 def run() -> Run:
     """The SiFly run file, loaded with `HS_STORE` set to the folder of `HS_STORE_SIFLY`."""
@@ -204,7 +200,7 @@ def test_controls_by_index(run, facts):
     firmware = firmware_controls()
     assert len(firmware) == 3
     assert tuple(zip(CONTROLS, firmware, strict=True)) == FIRMWARE_PAIRS
-    assert tuple(zip(CONTROLS, value(facts, "controls"), strict=True)) == MODEL_PAIRS
+    assert tuple(zip(CONTROLS, facts["controls"], strict=True)) == MODEL_PAIRS
 
 
 def test_states_by_index(run, facts):
@@ -212,20 +208,20 @@ def test_states_by_index(run, facts):
     assert sources == [*TRUTH_NAMES, "elevator_p.angle", "elevator_s.angle", "shaft.speed",
                        *(f"{name}.applied" for name in CONTROLS)]
     assert all(e.scale == 1.0 for e in run.states)
-    assert value(facts, "contract_n_x") == len(sources) == 19
-    assert value(facts, "states") == list(STATE_BLOCKS)
-    layout = value(facts, "state_layout")
+    assert facts["contract_n_x"] == len(sources) == 19
+    assert facts["states"] == list(STATE_BLOCKS)
+    layout = facts["state_layout"]
     assert list(layout) == list(STATE_BLOCKS)
     for block, names in STATE_BLOCKS.items():
         start, stop = layout[block]
         assert tuple(sources[start:stop]) == names, block
-    start, stop = value(facts, "contract_applied")
+    start, stop = facts["contract_applied"]
     assert sources[start:stop] == [f"{name}.applied" for name in CONTROLS]
 
 
 def test_period(run, facts):
     period, dt = run.controller_period_s, run.simulator.solve.dt_s
-    found = misses("controller_period_s", period, value(facts, "sample"), 1e-12)
+    found = misses("controller_period_s", period, facts["sample"], 1e-12)
     found += misses("controller_period_s against a whole count of dt_s", period,
                     round(period / dt) * dt, 1e-12)
     assert not found, found
@@ -241,11 +237,11 @@ def test_units_of_u(run, facts):
     assert craft.thing("elevator_s", hs.MovingPanel).command.name == "elevator_s_cmd"
     assert craft.thing("shaft", hs.Propeller).command.name == "shaft_cmd"
     assert [units[name] for name in CONTROLS] == ["rad", "rad", "rev/s"]
-    assert value(facts, "control_units") == ["rad", "rad", "rev/s"]
+    assert facts["control_units"] == ["rad", "rad", "rev/s"]
 
 
 def test_axes_and_quaternion_across_the_two_sides(facts):
-    reference = value(facts, "reference_attitude")
+    reference = facts["reference_attitude"]
     angles = (0.1, 0.2, 0.3)  # test values, no source (design 7)
     assert reference["roll_pitch_yaw"] == list(angles)
     q = quaternion(*angles)
@@ -257,8 +253,8 @@ def test_axes_and_quaternion_across_the_two_sides(facts):
     # down = -height: the state holds the down position of the body origin (x2), and the model
     # gives its height as -x[down].
     assert TRUTH_NAMES[2] == "down_m"
-    assert value(facts, "height_is_minus_down") is True
-    assert value(facts, "nu_order") == ["u", "v", "w", "p", "q", "r"]
+    assert facts["height_is_minus_down"] is True
+    assert facts["nu_order"] == ["u", "v", "w", "p", "q", "r"]
     assert TRUTH_NAMES[7:13] == ("u_ms", "v_ms", "w_ms", "p_rads", "q_rads", "r_rads")
 
 
@@ -273,12 +269,12 @@ def test_axes_and_quaternion_inside_hs(run, state0):
 
 
 SPEED_ROW_REASON = ("design row wording: x[7] is the surge u = U cos(pitch); the run file pins "
-                    "U = |nu|")
+                    "U = |nu|; waits for the owner")
 """Why the speed part of the row "Axes and quaternion (inside HS)" fails (team lead, plan Task 8:
 a strict expected failure until Denis rules; `docs/validation/sifly_loop.md` 3.1)."""
 
 
-@pytest.mark.xfail(strict=True, reason=SPEED_ROW_REASON)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=SPEED_ROW_REASON)
 def test_axes_and_quaternion_inside_hs_speed(run, state0):
     # The speed part of the row as design 7 words it: x[7] = the trim speed. The run file pins
     # `flight.speed`, the speed U = |nu[0:3]| (`hydrosandbox/flight.py`), and x[7] is the surge u
@@ -290,13 +286,13 @@ def test_axes_and_quaternion_inside_hs_speed(run, state0):
 def test_body_origin(run, sc, facts):
     radars = {radar.name: radar for radar in sc.radars}
     found: list[str] = []
-    for name, position in value(facts, "radar_positions").items():
+    for name, position in facts["radar_positions"].items():
         found += misses(f"{name} position", radars[name].position_m, position, 1e-9)
         found += misses(f"{name} boresight", radars[name].boresight,
-                        value(facts, "radar_boresight"), 1e-9)
-    assert sorted(radars) == sorted(value(facts, "radar_positions"))
+                        facts["radar_boresight"], 1e-9)
+    assert sorted(radars) == sorted(facts["radar_positions"])
     found += misses("vn300 position", run.simulator.craft.part("vn300", hs.Vn300).position_m,
-                    value(facts, "vn300_position"), 1e-9)
+                    facts["vn300_position"], 1e-9)
     assert not found, found
 
 
@@ -306,9 +302,9 @@ def test_mass(sc, facts):
     # are minus the products of inertia (HS `MassTotals`, fossen2011 Eq. 3.44; the model file
     # note, fossen2011 Eq. 3.19), so I_xz is compared with its sign as it is.
     totals = mass_totals(sc)
-    found = misses("mass_kg", totals.mass_kg, value(facts, "mass"), 1e-6, relative=True)
-    found += misses("cg_m", totals.cg_m, value(facts, "cg"), 1e-6, relative=True)
-    found += misses("inertia_cg_kgm2", totals.inertia_cg_kgm2, value(facts, "inertia_cg"), 1e-6,
+    found = misses("mass_kg", totals.mass_kg, facts["mass"], 1e-6, relative=True)
+    found += misses("cg_m", totals.cg_m, facts["cg"], 1e-6, relative=True)
+    found += misses("inertia_cg_kgm2", totals.inertia_cg_kgm2, facts["inertia_cg"], 1e-6,
                     relative=True)
     assert not found, found
 
@@ -322,7 +318,7 @@ def test_elevator_hinge(run, sc, facts):
     craft, lay = run.simulator.craft, sc.layout
     elevator = next(part for part in sc.parts if part.name == "elevator")
     pictures = {flap.signal: flap for flap in elevator.flaps}
-    axes = value(facts, "elevator_hinge_axis")
+    axes = facts["elevator_hinge_axis"]
     found: list[str] = []
     for name, model_name in PANELS:
         signal = craft.thing(name, hs.MovingPanel).angle
@@ -336,7 +332,7 @@ def test_elevator_hinge(run, sc, facts):
 
 def test_elevator_travel(run, facts):
     craft = run.simulator.craft
-    travel = value(facts, "elevator_travel")
+    travel = facts["elevator_travel"]
     found: list[str] = []
     for name, model_name in PANELS:
         found += misses(f"{name} limits_rad", craft.thing(name, hs.MovingPanel).limits_rad,
@@ -349,7 +345,7 @@ def actuator(run: Run, name: str) -> hs.FirstOrder:
 
 
 def test_servo(run, facts):
-    taus = value(facts, "servo_time_constant")
+    taus = facts["servo_time_constant"]
     for servo, (name, model_name) in zip(("servo_p", "servo_s"), PANELS, strict=True):
         made = actuator(run, servo)
         assert [thing.name for thing in made.drives] == [name]
@@ -360,16 +356,16 @@ def test_servo(run, facts):
 def test_shaft(run, facts):
     esc = actuator(run, "esc")
     assert [thing.name for thing in esc.drives] == ["shaft"]
-    same = esc.time_constant_s == value(facts, "shaft_time_constant")
+    same = esc.time_constant_s == facts["shaft_time_constant"]
     assert same, esc.time_constant_s
     limits = run.simulator.craft.thing("shaft", hs.Propeller).limits_revps
-    same = list(limits) == value(facts, "shaft_limits")
+    same = list(limits) == facts["shaft_limits"]
     assert same, limits
 
 
 def test_propeller(run, sc, facts, craft_module):
     disc = next(p for p in sc.propellers if p.name == "shaft")
-    found = misses("shaft diameter_m", disc.diameter_m, value(facts, "propeller_diameter"), 1e-9)
+    found = misses("shaft diameter_m", disc.diameter_m, facts["propeller_diameter"], 1e-9)
     assert not found, found
     # The names: the B-series origin of the `OpenWater` record of the craft file (SiFly design
     # 9.2): its blade count, P/D and AE/A0.
@@ -378,17 +374,18 @@ def test_propeller(run, sc, facts, craft_module):
     names = {"propeller_blades": blades, "propeller_pitch_ratio": pitch_ratio,
              "propeller_area_ratio": area_ratio,
              "propeller_series": f"B{blades}-{round(100 * area_ratio)}"}
-    wrong = [f"{key}: HS {got}" for key, got in names.items() if got != value(facts, key)]
+    wrong = [f"{key}: HS {got}" for key, got in names.items() if got != facts[key]]
     assert not wrong, wrong
-    # The record of the built craft is that series at the values of the model file: the bar
-    # 1e-12 of SiFly test T-4 (`tests/vessels/test_sifly_file.py`, `test_the_open_water_record`).
+    # The record of the built craft is that series at the values of the model file. An extra
+    # check, for the owner to rule on: the bar 1e-12 is the bar of SiFly test T-4
+    # (`tests/vessels/test_sifly_file.py`, `test_the_open_water_record`), not a bar of design 7.
     record = run.simulator.craft.thing("shaft", hs.Propeller).open_water
     assert record is not None
     low, high = record.j_range
     j = np.linspace(low, high, 31)
     for kind, cubic in (("kt", record.kt), ("kq", record.kq)):
-        series = bseries(kind, j, value(facts, "propeller_pitch_ratio"),
-                         value(facts, "propeller_area_ratio"), value(facts, "propeller_blades"))
+        series = bseries(kind, j, facts["propeller_pitch_ratio"],
+                         facts["propeller_area_ratio"], facts["propeller_blades"])
         same = bool(np.max(np.abs(np.polyval(cubic[::-1], j) - series)) < 1e-12)
         assert same, kind
 
@@ -397,7 +394,7 @@ def test_trim_against_setpoints(run, facts):
     # The run file pins the speed U = |nu[0:3]| (`flight.speed`); the note of the model file says
     # that its default `speed` is the surge u. The row compares the two values as design 7
     # words it.
-    setpoint = value(facts, "default_setpoint")
+    setpoint = facts["default_setpoint"]
     found = misses("trim speed", run.trim[hs.flight.speed], setpoint["speed"], 1e-9)
     found += misses("trim height", run.trim[hs.flight.height], setpoint["height"], 1e-9)
     assert not found, found
@@ -409,6 +406,23 @@ def hs_matrix(jacobian: Jacobian) -> NDArray[np.float64]:
     return np.array(jacobian.matrix[:, [columns.index(name) for name in CONTROLS]])
 
 
+def model_signs(facts: Facts, hs_values: NDArray[np.float64]) -> dict[str, float]:
+    """The sign of each model derivative of `EXPECTED_SIGNS`, by name. It checks the labels and
+    the shape (6, 3) of the model matrix, and writes the HS and the model derivatives side by side
+    to the local record (outside the repository). The model values stay in this function: a
+    test that fails prints its own locals with `pytest -l`, and the values are confidential."""
+    derivatives = facts["control_derivatives"]
+    assert derivatives["rows"] == ROWS
+    assert derivatives["columns"] == ["elevator_P.angle", "elevator_S.angle", "shaft.speed"]
+    matrix = np.asarray(derivatives["matrix"], dtype=np.float64)
+    assert matrix.shape == (6, 3), matrix.shape
+    (MODEL_FILE.parent / AGREEMENT_FILE).write_text(json.dumps({
+        "rows": ROWS, "columns": list(CONTROLS),
+        "hs": hs_values.tolist(), "model": matrix.tolist()}, indent=1))
+    return {f"{row}/{CONTROLS[k]}": float(np.sign(matrix[ROWS.index(row), k]))
+            for row, k, _ in EXPECTED_SIGNS}
+
+
 def test_signs_of_each_control(run, facts):
     # HS: the derivative of the six rows over each command at the trim of the run file (design
     # 19.32), about the body origin, body axes. The model: its six rows over its panel angles and
@@ -416,21 +430,11 @@ def test_signs_of_each_control(run, facts):
     # state a command equals its angle or speed (design 7).
     jacobian = run.simulator.linearize(run.trim)
     assert [row.name for row in jacobian.rows] == ROWS
-    derivatives = value(facts, "control_derivatives")
-    assert derivatives["rows"] == ROWS
-    assert derivatives["columns"] == ["elevator_P.angle", "elevator_S.angle", "shaft.speed"]
     hs_values = hs_matrix(jacobian)
-    model_values = np.asarray(derivatives["matrix"], dtype=np.float64)
-    names = [f"{row}/{CONTROLS[k]}" for row, k, _ in EXPECTED_SIGNS]
-    # The local record (outside the repository): both sides, side by side.
-    (MODEL_FILE.parent / AGREEMENT_FILE).write_text(json.dumps({
-        "rows": ROWS, "columns": list(CONTROLS),
-        "hs": hs_values.tolist(), "model": model_values.tolist()}, indent=1))
-
-    def wrong(matrix: NDArray[np.float64]) -> list[str]:
-        return [name for name, (row, k, want) in zip(names, EXPECTED_SIGNS, strict=True)
-                if np.sign(matrix[ROWS.index(row), k]) != want]
-
-    hs_wrong, model_wrong = wrong(hs_values), wrong(model_values)
+    signs = model_signs(facts, hs_values)
+    expected = {f"{row}/{CONTROLS[k]}": (row, k, want) for row, k, want in EXPECTED_SIGNS}
+    hs_wrong = [name for name, (row, k, want) in expected.items()
+                if np.sign(hs_values[ROWS.index(row), k]) != want]
+    model_wrong = [name for name, (_, _, want) in expected.items() if signs[name] != want]
     assert not hs_wrong, f"HS sign differs from design 7: {hs_wrong}"
     assert not model_wrong, f"model sign differs from design 7: {model_wrong}"
