@@ -10,7 +10,8 @@ craft file is linked in the same way.
 
 `follow` (design 6.4, rule 2): the link ends (`ended` is set, `code` is 0) when it has been
 without a server for `FOLLOW_S`. The time counts from the loss of the link, or from `start()`
-when no link was made.
+when no link was made: `hs studio --live` starts the tap after its server is up, so a tap that
+never finds its server must not live on. A tap that is started by hand has no `follow`.
 
 A refusal ends the link and no retry follows: a second tap (`protocol.TAP_LINKED`) ends it with
 `code` 0 (design 12.6: the second tap ends with exit code 0 and one log line); another refusal
@@ -29,6 +30,7 @@ from __future__ import annotations
 
 import json
 import logging
+import socket as sockets
 import threading
 import time
 import traceback
@@ -73,12 +75,14 @@ class ServerLink:
         self._on_message = on_message
         self._retry_s = retry_s
         self._follow_s = follow_s
-        self._lock = threading.Lock()  # the socket, and the units that go on it
+        self._lock = threading.Lock()  # the state: the socket and the counters, held briefly
+        self._send_lock = threading.Lock()  # one unit (text and frames) on the socket
         self._socket: ClientConnection | None = None
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True, name="tap link")
         self._code = 0
         self._dropped = 0
+        self._bad_said = False
         self.ended = threading.Event()
         """Set when the link ended by itself: `follow` or a refusal. `close` does not set it."""
 
@@ -106,30 +110,43 @@ class ServerLink:
 
     def send(self, message: dict[str, Any], frames: list[bytes]) -> None:
         """Send `message` (JSON text), then its `frames` (binary), as one unit. With no server
-        linked, or when the send fails, the message is dropped and counted."""
-        text = json.dumps(message, allow_nan=False)
-        with self._lock:
-            socket = self._socket
+        linked, when the message is not JSON, or when the send fails, the message is dropped and
+        counted. A server that does not read can block a send; `close` ends it."""
+        try:
+            text = json.dumps(message, allow_nan=False)
+        except (ValueError, TypeError) as error:
+            self._drop()
+            if not self._bad_said:
+                self._bad_said = True
+                LOG.error("the tap drops a message that is not JSON (%s); later ones are "
+                          "dropped with no line", error)
+            return
+        with self._send_lock:
+            with self._lock:
+                socket = self._socket
             if socket is None:
-                self._dropped += 1
+                self._drop()
                 return
             try:
                 socket.send(text)
                 for frame in frames:
                     socket.send(frame)
             except (OSError, WebSocketException):
-                self._dropped += 1  # the thread of the link sees the loss and looks again
+                self._drop()  # the thread of the link sees the loss and looks again
+
+    def _drop(self) -> None:
+        with self._lock:
+            self._dropped += 1
 
     def close(self) -> None:
-        """End the link and its thread. `ended` is not set."""
+        """End the link and its thread. `ended` is not set. It does not wait for a send: the
+        socket is shut down first, so a send that waits for a server that does not read raises
+        and is counted."""
         self._stop.set()
         with self._lock:
             socket = self._socket
         if socket is not None:
-            try:
-                socket.close()
-            except (OSError, WebSocketException):
-                pass
+            _abort(socket)
         if self._thread.is_alive() and threading.current_thread() is not self._thread:
             self._thread.join(JOIN_S)
 
@@ -143,8 +160,10 @@ class ServerLink:
         said = False  # the wait line was given in this absence
         while not self._stop.is_set():
             port = self._port or self._found()
+            linked = False
             if port:
-                if self._attach(port):
+                linked = self._attach(port)
+                if linked:
                     said = False
                     down_since = time.monotonic()  # the loss of the link
                 if self._stop.is_set():
@@ -154,7 +173,7 @@ class ServerLink:
                          self._craft.name, self._follow_s)
                 self._end(0)
                 return
-            if not port and not said:
+            if not linked and not said:
                 LOG.info("the tap waits for a studio server of %s", self._craft)
                 said = True
             self._stop.wait(self._retry_s)
@@ -180,6 +199,7 @@ class ServerLink:
             socket.send(json.dumps({"type": "open", "protocol": PROTOCOL, "role": "tap",
                                     "source": "plant"}))
         except (OSError, WebSocketException):
+            _abort(socket)
             return False
         with self._lock:
             self._socket = socket
@@ -190,10 +210,7 @@ class ServerLink:
         finally:
             with self._lock:
                 self._socket = None
-            try:
-                socket.close()
-            except (OSError, WebSocketException):
-                pass
+            _abort(socket)
         if not self._stop.is_set():
             LOG.info("the tap link to the studio server of %s ended", self._craft.name)
         return True
@@ -229,3 +246,16 @@ class ServerLink:
         else:
             LOG.error("the studio server refused this tap: %s; the tap ends", words)
             self._end(1)
+
+
+def _abort(socket: ClientConnection) -> None:
+    """Close `socket` at once: shut down the raw socket (this ends a send that waits, with no
+    lock), then close the websocket."""
+    try:
+        socket.socket.shutdown(sockets.SHUT_RDWR)
+    except OSError:
+        pass
+    try:
+        socket.close()
+    except (OSError, WebSocketException):
+        pass

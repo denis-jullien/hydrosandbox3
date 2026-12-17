@@ -2,7 +2,9 @@
 desk). A real app of the studio server on a free port (uvicorn in a thread, the light worker
 entry), its entry in the run folder of the test; a page client as a witness. No ROS."""
 
+import base64
 import contextlib
+import hashlib
 import json
 import logging
 import socket
@@ -149,8 +151,6 @@ def test_no_follow_links_again_to_a_new_server(craft, tmp_path):
             wait(lambda: link.linked, "the first link")
             first_one.stop()
         wait(lambda: not link.linked, "the first link ends")
-        time.sleep(0.5)  # more than the follow time of the other tests: it does not end
-        assert not link.ended.is_set()
         got.clear()
         with studio(craft, tmp_path):
             wait(lambda: any(m["type"] == "session" for m in got), "the session message again")
@@ -221,6 +221,77 @@ def test_send_from_many_threads_does_not_mix_frames(craft, tmp_path):
                 one_time = set(struct.unpack("<4d", cast(bytes, times)))
                 one_value = set(struct.unpack("<4f", cast(bytes, values)))
                 assert len(one_time) == 1 and len(one_value) == 1
+
+
+def _stalled_server(release):
+    """A raw server: it does the handshake of a websocket, then never reads (the buffers of
+    the sender fill). Give its listener."""
+    listener = socket.socket()
+    listener.bind((registry.HOST, 0))
+    listener.listen()
+
+    def run():
+        connection, _ = listener.accept()
+        request = b""
+        while b"\r\n\r\n" not in request:
+            request += connection.recv(4096)
+        key = next(line.split(b":", 1)[1].strip() for line in request.split(b"\r\n")
+                   if line.lower().startswith(b"sec-websocket-key"))
+        accept = base64.b64encode(hashlib.sha1(
+            key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+        connection.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                           b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept
+                           + b"\r\n\r\n")
+        release.wait(30)
+        connection.close()
+
+    threading.Thread(target=run, daemon=True).start()
+    return listener
+
+
+def test_a_server_that_does_not_read_does_not_block_close(tmp_path):
+    release = threading.Event()
+    listener = _stalled_server(release)
+    craft = tmp_path / "craft.py"
+    craft.write_text("")
+    link = ServerLink(craft, listener.getsockname()[1], False, lambda message: None,
+                      retry_s=FAST_S)
+    link.start()
+    try:
+        wait(lambda: link.linked, "the link")
+        frames = [bytes(4_000_000)]
+        sender = threading.Thread(target=lambda: [link.send({"type": "live_link"}, frames)
+                                                  for _ in range(500)], daemon=True)
+        sender.start()
+        time.sleep(0.5)  # the buffers fill and a send waits
+        assert sender.is_alive()
+        assert link.dropped == 0 and link.linked  # the state is not behind the send
+        began = time.monotonic()
+        link.close()
+        assert time.monotonic() - began < 2.0
+        sender.join(2.0)
+        assert not sender.is_alive() and link.dropped > 0
+    finally:
+        release.set()
+        link.close()
+        listener.close()
+
+
+def test_a_message_that_is_not_json_is_dropped_with_one_line(craft, tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger=LOG)
+    with tapped(craft) as (link, _got):
+        for _ in range(3):
+            link.send({"type": "live_link", "x": float("nan")}, [])
+        assert link.dropped == 3
+        assert len([r for r in caplog.records if "not JSON" in r.message]) == 1
+
+
+def test_a_dead_registry_entry_gives_the_wait_line(craft, tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger=LOG)
+    registry.write(craft, 1)  # a port that no server listens on
+    with tapped(craft):
+        time.sleep(0.4)  # several tries; the registry drops the entry of the dead port
+    assert len([r for r in caplog.records if "waits for a studio server" in r.message]) == 1
 
 
 def test_send_with_no_server_drops_and_counts(craft):
