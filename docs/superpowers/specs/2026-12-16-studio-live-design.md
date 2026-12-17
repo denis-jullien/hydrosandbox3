@@ -1,6 +1,6 @@
 # The live desk of the studio: watch and drive a running plant (APPROVED 2026-12-16)
 
-Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"); no plan yet. Revised the same day with the decisions D7 and D8 of Denis
+Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"); plan of slice 1: `docs/superpowers/plans/2026-12-17-studio-live-slice1.md` (2026-12-17, waits for his review). Revised the same day with the decisions D7 and D8 of Denis
 (section 2) and after a check of the text as a builder reads it. Nothing is built. No file of a
 repository was changed to write it. The facts were read on `main` fd782a02 of hydrosandbox3 and on the branch
 `controller-view` (d4365cf) of fcs-webgui with `git show` (the checkout of fcs-webgui has
