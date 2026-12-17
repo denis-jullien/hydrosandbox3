@@ -418,7 +418,9 @@ def _realtime_result(a: argparse.Namespace, probe: Probe, reset_index: int,
         raise RuntimeError("no timing status after the reset")
 
     def window(lo: float, hi: float) -> dict[str, Any]:
-        """The steps between the last message at or before `lo` and the last at or before `hi`."""
+        """The steps between the last message at or before `lo` and the last at or before `hi`
+        (the base message counts as at time 0). With no timing message in `(0, hi]` the window
+        has 0 steps and NaN means (before, such a window raised `IndexError`)."""
         rows = [(t, v) for t, v in [(0.0, base), *timing] if t <= hi]
         before = [v for t, v in [(0.0, base), *timing] if t <= lo]
         first, last = before[-1], rows[-1][1]

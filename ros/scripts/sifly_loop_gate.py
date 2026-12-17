@@ -124,7 +124,10 @@ process is not in the measured epoch, as `loop_gate.gate_realtime`, and epoch 0 
 `--change-at T`: at sim time T the gate publishes the sea `other450` on `/fcs/sea` (the plant
 fades to it in `loop_gate.FADE_S`). The wait ends at `--seconds` of sim time, at a fault of the
 plant (a status at ERROR), after `STALL_S` with no new sim time, or when the node or the launch
-stops (`ended_by`); the result is written in each case. The gate keeps only `/diagnostics`,
+stops (`ended_by`). The raw file is written in each case; after an early end the analysis can
+raise (no state of epoch 1, no timing status), and then only the raw file exists. `in_flight` is
+true only for a whole epoch (the end by sim time, no state missing, no plant fault), false on a
+touch of the water, else "unknown". The gate keeps only `/diagnostics`,
 `/fcs/mpc/state` and `/fcs/mpc/setpoint` in the measured epoch (no topic of the plant other than
 `/diagnostics`, as `loop_gate.gate_realtime`). Epoch 1 of the states and setpoints starts at the
 first message with `t_ns` 0 after one with `t_ns` > 0 (`_epoch1_start`: the executor of the
@@ -554,17 +557,19 @@ def controller_up(a: argparse.Namespace, probe: Probe, node_log: Path, facts: di
                                        turn_rate_rads=wanted["turn_rate"],
                                        surge_ms=wanted["speed"]))
     started = time.monotonic()
-    with adapter(node_log, a.fcs, env, *arguments) as node:
-        ready_s = probe.spin_until(_guarded(lambda: _ready(probe.got), node, node_log),
-                                   READY_LIMIT_S, f"'{STATUS_NAME}' ready")
-        probe.spin_until(_guarded(lambda: _taken(node_log) is not None, node, node_log),
-                         SERVICE_WAIT_S, "the log line of the setpoint of the node")
-        taken = _taken(node_log)
-        if taken != wanted:
-            raise RuntimeError(f"the node took the setpoint {taken}, not {wanted}")
-        yield node, {"fcs_sandbox2": str(a.fcs), "environment": names, "setpoint_taken": taken,
-                     "ready_after_s": ready_s, "started": started}
-    probe.node.destroy_publisher(publisher)
+    try:
+        with adapter(node_log, a.fcs, env, *arguments) as node:
+            ready_s = probe.spin_until(_guarded(lambda: _ready(probe.got), node, node_log),
+                                       READY_LIMIT_S, f"'{STATUS_NAME}' ready")
+            probe.spin_until(_guarded(lambda: _taken(node_log) is not None, node, node_log),
+                             SERVICE_WAIT_S, "the log line of the setpoint of the node")
+            taken = _taken(node_log)
+            if taken != wanted:
+                raise RuntimeError(f"the node took the setpoint {taken}, not {wanted}")
+            yield node, {"fcs_sandbox2": str(a.fcs), "environment": names,
+                         "setpoint_taken": taken, "ready_after_s": ready_s, "started": started}
+    finally:
+        probe.node.destroy_publisher(publisher)
 
 
 def gate_first_loop(a: argparse.Namespace) -> dict[str, Any]:
@@ -1001,15 +1006,14 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
                     "settle": a.settle, "sea": a.sea, "change_at": a.change_at},
            "facts": facts, "marks": marks, "reset_index": reset_index, "end_index": end_index,
            "first_step_s": first_step_s, "wall_s": wall_s, "gpu": processes["gpu"],
-           "log_errors": log_errors,
+           "log_errors": log_errors, "ended_by": run["ended_by"],
            "got": {topic: [[t, _plain(m)] for t, m in items] for topic, items in got.items()}}
     (a.folder / f"realtime_{a.label}.raw.json").write_text(json.dumps(raw))
     probe.got = {topic: [(t, _object(m)) for t, m in items]
                  for topic, items in raw["got"].items()}
     result = _realtime_sifly_result(a, facts, probe, reset_index, end_index, first_step_s,
-                                    wall_s, processes["gpu"], log_errors)
+                                    wall_s, processes["gpu"], log_errors, run["ended_by"])
     result.update({
-        "ended_by": run["ended_by"],
         "fcs_sandbox2": info["fcs_sandbox2"], "environment": info["environment"],
         "setpoint_taken": info["setpoint_taken"], "ready_after_s": info["ready_after_s"],
         "gate_wall_s": gate_wall_s, "node_log_errors": log_errors,
@@ -1024,19 +1028,38 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
 
 def gate_realtime_again(a: argparse.Namespace) -> dict[str, Any]:
     """The analysis of `realtime` again from its raw file (`realtime_<label>.raw.json`), with no
-    flight; the CPU, the machine and the environment are not in the raw file."""
+    flight; the CPU, the machine and the environment are not in the raw file. A raw file of
+    9d743c33 has no `ended_by`: then the end is "sim time" when the plant time of the kept
+    timing statuses reached `--seconds`, else "unknown" (each with the words "older raw file")."""
     raw = json.loads(a.results[0].read_text())
     args = argparse.Namespace(**{**raw["args"], "run": Path(raw["args"]["run"])})
     probe = Probe.__new__(Probe)  # no ROS node: the analysis reads `got` only
     probe.got = {topic: [(t, _object(m)) for t, m in items] for topic, items in raw["got"].items()}
+    ended_by = raw.get("ended_by")
+    if ended_by is None:
+        reached = plant_time(probe.got["/diagnostics"][raw["reset_index"]:raw["end_index"]])
+        ended_by = ("sim time (older raw file: the plant time reached --seconds)"
+                    if reached >= args.seconds else "unknown (older raw file)")
     return _realtime_sifly_result(args, raw["facts"], probe, raw["reset_index"],
                                   raw["end_index"], raw["first_step_s"], raw["wall_s"],
-                                  raw["gpu"], raw["log_errors"])
+                                  raw["gpu"], raw["log_errors"], ended_by)
+
+
+def in_flight_of(ended_by: str, touch_s: float | None, missing: list[int], faults: list[str]
+                 ) -> bool | str:
+    """False on a touch of the water; True only for a whole epoch (the wait ended on sim time,
+    no state missing, no fault of the plant); else "unknown" (the truth stopped early)."""
+    if touch_s is not None:
+        return False
+    if ended_by.startswith("sim time") and not missing and not faults:
+        return True
+    return "unknown"
 
 
 def _realtime_sifly_result(a: argparse.Namespace, facts: dict[str, Any], probe: Probe,
                            reset_index: int, end_index: int, first_step_s: float,
-                           wall_s: float, gpu: str, log_errors: int) -> dict[str, Any]:
+                           wall_s: float, gpu: str, log_errors: int, ended_by: str
+                           ) -> dict[str, Any]:
     got = probe.got
     period_s = facts["period_s"]
     period_ns = round(period_s * 1e9)
@@ -1092,6 +1115,10 @@ def _realtime_sifly_result(a: argparse.Namespace, facts: dict[str, Any], probe: 
             fresh.append((t, newest))
     gaps = [((t2 - t1) * 1e3, s2) for (t1, _), (t2, s2) in itertools.pairwise(fresh)]
     largest_answer = max(answers.items(), key=lambda kv: kv[1], default=(None, math.nan))
+    # State 0 apart: its answer is the start of the strategy (the stand-in is in the fallback),
+    # and the gate can run its callback late after the reset (a backlog of the gate).
+    later = {seq: v for seq, v in answers.items() if seq > 0}
+    largest_later = max(later.items(), key=lambda kv: kv[1], default=(None, math.nan))
     largest_gap = max(gaps, default=(math.nan, None))
     # After the stand-in can leave the fallback (the answers after the `RECOVER_COUNT`-th).
     recovered = [g for g in gaps if g[1] is not None and g[1] > facts["recover_count"]]
@@ -1099,6 +1126,8 @@ def _realtime_sifly_result(a: argparse.Namespace, facts: dict[str, Any], probe: 
     solve = {seq: int(m.solve_time_us) for seq, (_, m) in first_setpoint.items()
              if int(m.status) == 0}
     largest_solve = max(solve.items(), key=lambda kv: kv[1], default=(None, None))
+    largest_solve_later = max(((k, v) for k, v in solve.items() if k > 0),
+                              key=lambda kv: kv[1], default=(None, None))
 
     # The stand-in: each return to the fallback after the first "setpoints used".
     modes = base["stand_in_modes"]
@@ -1139,14 +1168,17 @@ def _realtime_sifly_result(a: argparse.Namespace, facts: dict[str, Any], probe: 
                 "pitch_deg": _stats([math.degrees(_pitch_rad(m.x[3:7])) for m in rows])}
 
     held = base.get("in_band_until_s") is None and touch_s is None
+    missing = [seq for seq in range(round(a.seconds / period_s) + 1) if seq not in first_state]
+    faults = sorted({key for key, row in health.items() if row["level"] == ERROR})
+    in_flight = in_flight_of(ended_by, touch_s, missing, faults)
     return {
         **base,
         "run": str(a.run), "seconds": a.seconds, "settle_s": a.settle,
         "dt_s": facts["dt_s"], "stale_limit_s": stale_s,
-        "states": len(first_state), "states_missing": [
-            seq for seq in range(round(a.seconds / period_s) + 1) if seq not in first_state][:20],
+        "ended_by": ended_by,
+        "states": len(first_state), "states_missing": missing[:20],
         "touches_water_at_s": touch_s,
-        "in_flight": touch_s is None,
+        "in_flight": in_flight,
         "in_band_whole_epoch": held,
         "height_pitch_epoch": heights_pitches(0.0, a.seconds),
         "height_pitch_span": heights_pitches(a.settle, a.seconds),
@@ -1159,6 +1191,12 @@ def _realtime_sifly_result(a: argparse.Namespace, facts: dict[str, Any], probe: 
             "median_ms": _median(list(answers.values())),
             "above_period": sum(v > period_s * 1e3 for v in answers.values()),
             "above_stale_limit": sum(v > stale_s * 1e3 for v in answers.values()),
+            "state0_ms": answers.get(0, math.nan),
+            "largest_after_state0_ms": largest_later[1],
+            "largest_after_state0_at_state": largest_later[0],
+            "median_after_state0_ms": _median(list(later.values())),
+            "above_period_after_state0": sum(v > period_s * 1e3 for v in later.values()),
+            "above_stale_limit_after_state0": sum(v > stale_s * 1e3 for v in later.values()),
             "largest_fresh_gap_ms": largest_gap[0], "largest_fresh_gap_at_state": largest_gap[1],
             "fresh_gaps_above_stale_limit": sum(g > stale_s * 1e3 for g, _ in gaps),
             "largest_fresh_gap_after_recovery_ms": largest_recovered[0],
@@ -1169,12 +1207,15 @@ def _realtime_sifly_result(a: argparse.Namespace, facts: dict[str, Any], probe: 
             "setpoints_status_not_0": sum(int(m.status) != 0 for _, m in setpoints),
         },
         "solve_time_us": {"largest": largest_solve[1], "largest_at_state": largest_solve[0],
-                          "median": _median([float(v) for v in solve.values()])},
+                          "median": _median([float(v) for v in solve.values()]),
+                          "state0": solve.get(0),
+                          "largest_after_state0": largest_solve_later[1],
+                          "largest_after_state0_at_state": largest_solve_later[0]},
         "stand_in_fallbacks_after_first_used": fallbacks,
         # Each health status of the plant (text, first sim time, count of messages); a fault
         # (level 2) stops the plant.
         "plant_health": health,
-        "plant_faults": sorted({key for key, row in health.items() if row["level"] == ERROR}),
+        "plant_faults": faults,
         # The steps from the sim time of the first timing status after the reset (the base of
         # the counts of `whole`) to the end: equal to `whole.steps` when no step is lost.
         "timing_base_s": base_s, "steps_expected": round((timing_end - base_s) / facts["dt_s"]),
