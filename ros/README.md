@@ -262,3 +262,26 @@ of a step, the cost of a sea fade, a reset, the flight of the two environments, 
 `ros/scripts/loop_gate.py` measures the three processes of `loop.launch.py` (real time, lockstep,
 the start). The docstrings give the commands; the results of 2026-12-15 are in
 `docs/validation/plant_node.md`.
+
+`ros/scripts/sifly_loop_gate.py` flies the SiFly plant with the controller node of fcs-sandbox2
+(`fcs_sifly_contract`, branch `hs3-contract`; ROS controller design 6.3, 8.3 and 9). It starts
+everything itself: a zenoh router, the setpoint (the trim of the run file) on
+`/fcs/controller/setpoint`, the node as a subprocess of the FS2 environment `ros` (an
+environment with no HS pixi activation; the log gives the removed names), the wait for "ready"
+and for the log line of the setpoint of the node, then `loop.launch.py controller:=none` in
+lockstep, the reset, and the measured epoch. The gate `first-loop` gives each of the five items
+of the success rule of design 8.3 with its numbers and the verdict; the gate `compare` says if
+two results are bit equal. It needs the FS2 checkout in `FCS_SANDBOX2` (default
+`/home/denis/chGit/fcs-sandbox2`) and `HS_STORE` (the SiFly store), so it is not in `test-ros`:
+
+```sh
+FCS_SANDBOX2=<FS2 checkout> HS_STORE=<SiFly store> \
+  systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+  pixi run -e ros python ros/scripts/sifly_loop_gate.py first-loop --folder <folder> \
+  --agreement "<commit>: <count> passed"
+pixi run -e ros python ros/scripts/sifly_loop_gate.py compare <a.json> <b.json> --folder <folder>
+```
+
+The folder must be outside the repository: the result holds the observer estimates of the
+controller, which are values of the reduced model. The results of 2026-12-17 are in
+`docs/validation/sifly_loop.md`, section 5.

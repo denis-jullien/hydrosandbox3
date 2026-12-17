@@ -339,3 +339,144 @@ agreement of section 3 passes (15 of 15 tested rows, the speed row on its correc
 `git status --porcelain` before and after the check: FS2 worktree empty and empty; PYC
 (`fcs-poc-pycontrol`, b3dbdf19) empty and empty; firmware (86d15a9) `?? .superpowers/` and
 `?? .superpowers/`.
+
+## 5. The first closed loop (design 8.3, plan Task 9)
+
+Date: 2026-12-17. HS commit cc47b783 (branch `controller-node`): the gate script
+`ros/scripts/sifly_loop_gate.py`, gate `first-loop`. FS2 worktree at 5145f944 (branch
+`hs3-contract`; the node `fcs_sifly_contract` of 915a2cbe), its colcon overlay built with the
+`hs_interfaces` of the HS worktree. PYC b3dbdf19, firmware 86d15a9 (read only). The run file
+`vessels/sifly/plant.py` (5 ms step, controller period 50 ms, 19 states, stale limit 2 periods),
+store `~/claude-scratch/2026-12-16/sifly/store`. Lockstep, calm water. Command, from the HS
+worktree (one run at a time):
+
+```
+FCS_SANDBOX2=~/claude-scratch/2026-12-17/controller/fcs-sandbox2 \
+HS_STORE=~/claude-scratch/2026-12-16/sifly/store \
+  systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+  pixi run -e ros python ros/scripts/sifly_loop_gate.py first-loop \
+  --folder ~/claude-scratch/sifly-controller-model/gates/cc47b783/<label> --label <label> \
+  --settle 5 --seconds <60 or 5> --agreement "5ebd971a: 15 passed"
+```
+
+The result JSON, the log of the launch and the log of the node are in that folder, outside the
+repository (the JSON holds the observer estimates: values of the reduced model, design 7). The
+JSON keeps each state, each setpoint and each true state of epoch 1.
+
+### 5.1 The start and the setpoint
+
+- The setpoint on `/fcs/controller/setpoint`, from the trim of the run file at run time
+  (decision of the owner 2026-12-17, design 8.3 corrected): `height_m` 0.2, `turn_rate_rads` 0
+  (straight flight), `surge_ms` 5.9983283423714875 (the trim surge, U cos(trim pitch), U 6.0 m/s,
+  trim pitch 1.35253 deg). The gate published it before the node started. The node wrote the log
+  line `setpoint {'height': 0.2, 'speed': 5.9983283423714875, 'turn_rate': 0.0}` after "ready",
+  before the launch of the plant: the setpoint was taken. (`/diagnostics` of the node has no key
+  of the setpoint; a refused setpoint is a WARN, and there was none.)
+- "ready" of the node after 17.3 s, 17.3 s and 17.1 s (wiring, run A, run B; the terminal set of
+  the FS2 worktree is kept).
+- The environment of the node: the environment of a login shell with no pixi activation (`env -i
+  HOME USER bash -l`), with `RMW_IMPLEMENTATION`, `ZENOH_CONFIG_OVERRIDE`, `JAX_PLATFORMS=cpu`,
+  `OPENBLAS_NUM_THREADS=1`, `OMP_NUM_THREADS=1` added. 127 variables of the gate process were
+  removed, among them each variable of the HS pixi activation (`AMENT_PREFIX_PATH`,
+  `CMAKE_PREFIX_PATH`, `COLCON_PREFIX_PATH`, `CONDA_*`, `FCS_INTERFACES_SRC`, `HS_STORE`,
+  `HS_TEST_WORKERS`, `INIT_CWD`, `LD_LIBRARY_PATH`, `PIXI_*`, `PYTHONPATH`, `RMW_IMPLEMENTATION`,
+  `ROS_*`); 2 got the value of the login shell (`PATH`, `XDG_DATA_DIRS`). The full list is at the
+  top of the log of the node.
+- The gate called `/fcs/plant/reset` after the truth of step 11 of epoch 0 (the node answered the
+  state at 50 ms, so the state at `t_ns` 0 of epoch 1 is a new start of the strategy in each
+  run). The measured epoch is epoch 1: 65 s, 13000 steps, states 0 to 1300; the measured span is
+  the states 100 to 1300 (5 s to 65 s).
+- The scope of `systemd-run` (cap 16 GB) holds each process of the loop: the gate, the router,
+  the `pixi run` of FS2, `ros2 run` and the node, `ros2 launch`, the plant and the stand-in (each
+  in the cgroup `run-p<pid>.scope` of the run; read from `/proc/<pid>/cgroup` during the run).
+
+### 5.2 The runs
+
+| Run | Sim time | Gate wall time | Wall s per sim s | Result |
+| --- | --- | --- | --- | --- |
+| wiring | 10 s (5 + 5) | 29.2 s | 0.554 | each item pass |
+| A | 65 s (5 + 60) | 60.0 s | 0.549 | each item pass: the loop holds |
+| B | 65 s (5 + 60) | 59.0 s | 0.540 | each item pass: the loop holds |
+
+The wall time per sim second is from the arrival of step 1 of epoch 1 at the gate to that of
+step 13000 (lockstep: the plant waits at each controller instant for the answer). The gate wall
+time is from the start of the node to the end of the run (with the 17 s to "ready").
+
+### 5.3 The five items of the success rule (runs A and B, the same numbers)
+
+| Item (design 8.3) | Number | Verdict |
+| --- | --- | --- |
+| 1. Height within 0.05 m of 0.2 m (`BAND_M`, no source), 5 s to 65 s | 1201 states, none missing; height 0.199226 to 0.200000 m, largest offset 0.00077 m | pass |
+| 1. Pitch within 1 deg of its mean (no source), 5 s to 65 s | mean 1.35262 deg; 1.35253 to 1.35648 deg, largest offset 0.0039 deg | pass |
+| 2. The stand-in leaves the fallback at the 5th answer, no return | the first command out of the fallback answers the state of step 40 (the 5th state); 0 fallback commands after it; the status `mode` of epoch 1: fallback at step 0, "setpoints used" from step 40, and in each of the 37 (A: 38) messages after it | pass |
+| 3. Each setpoint `status` 0, no refused state, no ERROR | 1311 setpoints of epoch 1 (copies included), 0 with `status` not 0; `states.refused` 0; 34 (B: 33) messages of the node in epoch 1, 0 at level ERROR | pass |
+| 4. No observer estimate at 0.99 of its limit or more | each ratio below 0.99 (axes X, Z, L, M, N): each message of the node in the span at level OK, and each sampled ratio below 0.99 | pass |
+| 5. The agreement test ran with the model file and passed | `5ebd971a: 15 passed` (section 3; given to the gate with `--agreement`, the gate does not run the test) | pass |
+
+Item 4: the node sets the level WARN for a window when one step of it has an estimate at 0.99 of
+its limit or more (`Window.stepped` of the node), and sends the ratios once each second of wall
+time (sampled). Each message of the node after the reset (35 in run A, 34 in run B; each step of
+the epoch is in one window) had the level OK, so no step had a ratio at 0.99 or more. The estimates
+and the ratios are in the local record only.
+
+### 5.4 Recorded values (no pass rule)
+
+| Value | Run A | Run B |
+| --- | --- | --- |
+| MPC sources in the windows of the node that overlap the span (plan, last plan, terminal) | 1230, 0, 0 | 1215, 0, 0 |
+| MPC sources in the windows of epoch 1 | 1305, 0, 0 | 1309, 0, 0 |
+| answers with `status` 0 of epoch 1 (one per state 0 to 1300) | 1301 | 1301 |
+| largest `solve_time_us`, epoch 1 | 61465, state 0 | 55078, state 0 |
+| largest `solve_time_us`, span | 37063, state 287 | 42172, state 287 |
+| median `solve_time_us`, epoch 1 | 4938 | 4986 |
+| wall time per sim second | 0.549 | 0.540 |
+| GPU memory, plant process; stand-in process | 776 MiB; 776 MiB | 776 MiB; 776 MiB |
+
+- The node gives the steps by source as counts of a window (since its message before), not for
+  each step. A window that overlaps the start or the end of the span also holds steps out of it,
+  so the counts of the first row are more than the 1201 states of the span and change with the
+  wall time of the windows. Each window of each run holds 0 steps of "last plan" and 0 of
+  "terminal": the MPC flew a verified plan at each step. The windows of epoch 1 hold 4 (A) and
+  8 (B) steps more than the 1301 answers: the first window after the reset also holds steps of
+  epoch 0, the last window steps after 65 s.
+- The largest `solve_time_us` is that of the first state after the start (state 0). State 287
+  (14.35 s) has the largest of the span in the two runs.
+- The height and the pitch in each 5 s of epoch 1 (states, min, max, mean; run B equal):
+
+| Time | Height min, max, mean (m) | Pitch min, max, mean (deg) |
+| --- | --- | --- |
+| 0 to 5 s | 0.18330, 0.20007, 0.19491 | 0.9338, 1.4817, 1.3438 |
+| 5 to 10 s | 0.19923, 0.19997, 0.19978 | 1.3526, 1.3565, 1.3536 |
+| 10 to 15 s | 0.19998, 0.20000, 0.19999 | 1.3525, 1.3526, 1.3526 |
+| 15 to 65 s (each 5 s) | 0.20000, 0.20000, 0.20000 | 1.3525, 1.3525, 1.3525 |
+
+  The lowest height of the epoch is 0.18330 m at 0.85 s, before the span: the observer learns
+  the gap in the first seconds (design 8.2). From 15 s the height and the pitch are equal to the
+  trim (0.2 m, 1.3525 deg) at 5 digits.
+
+### 5.5 The same run two times (design 8.3)
+
+Runs A and B: the true states of epoch 1 (13001 steps, 0 to 13000) and the setpoints of epoch 1
+(1301, states 0 to 1300) are bit equal: each field of each message (`PlantTruth`: stamp, epoch,
+step, `command_active`, position, quaternion, velocities, rates, command names and values;
+`MpcSetpoint`: `state_seq`, `status`, `t_ns`, `n_u`, `u`). `solve_time_us` is wall time and is
+not in the comparison. The gate `compare` of the script compares the fields (each float by its
+bits); its result is
+`~/claude-scratch/sifly-controller-model/gates/cc47b783/compare_runA_runB.json`.
+
+- The first message of each step or state counts. The plant sends the record of a step again
+  while it waits, so the copies change with the wall time (run A: 12 true states, 13 states, 10
+  setpoints; run B: 11, 12, 10); they are not in the comparison.
+- The comparison is of the fields, not of the serialized messages: the CDR serialization of
+  `PlantTruth` holds padding bytes with no fixed value. Measured in two runs on the tree before
+  cc47b783: the SHA-256 of the serialized `PlantTruth` was different at each of the 2001 steps,
+  and each field of each step was bit equal. (`loop_gate.py lockstep` compares serialized
+  messages in one process: a false "not equal" is possible there, a false "equal" is not.)
+
+### 5.6 After each run
+
+No process left (`pgrep -af "rmw_zenohd|ros2|hs_plant|fcs_controller|sifly_contract"`: none);
+GPU free memory before and after each run 11.5 GB of 16 GB. `git status --porcelain` before
+and after the runs: FS2 worktree empty and empty; PYC empty and empty; firmware
+`?? .superpowers/` and `?? .superpowers/`. The FS2 checkout `/home/denis/chGit/fcs-sandbox2` was
+not used (branch `ros-sim`).
