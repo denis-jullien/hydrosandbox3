@@ -75,8 +75,12 @@ value of the plan, task 2; no source)."""
 @dataclass(frozen=True)
 class StateEntry:
     """One entry of the state vector: `x[i] = scale * value of source`. `source` is a name of
-    `TRUTH_NAMES`, `"<thing>.angle"` for a joint, a flap or a moving panel of the craft, or
-    `"<thing>.speed"` for a propeller of the craft."""
+    `TRUTH_NAMES`, `"<thing>.angle"` for a joint, a flap or a moving panel of the craft,
+    `"<thing>.speed"` for a propeller of the craft, or `"<control>.applied"` for a control of the
+    craft: the command of the step that made the record (`StepRecord.command`; rad or rev/s;
+    controller design 6.1 item 3). Stated limits of the applied value: it is the command before
+    the actuator limits of the step; in real time it is the command of the last step of the
+    controller interval (the answer can arrive inside the interval)."""
 
     source: str
     scale: float = 1.0
@@ -107,10 +111,10 @@ class Run:
     Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
     `controller_period_s` that is not a whole count (1 or more) of `simulator.solve.dt_s`
     (tolerance 1e-9 s), a `stale_periods` that is not an `int` (a `bool` also) or is below 2,
-    more than 32 states or 8 controls, a source or a control that the
-    craft does not have, a control named two times, `controls` that is not empty and does
-    not name each control of the craft, and a `scale` of a state or of a control that is not a
-    finite real number or is 0."""
+    more than 32 states or 8 controls, a source or a control that the craft does not have (also
+    `"<name>.applied"` where `<name>` is not a control), a control named two times, `controls`
+    that is not empty and does not name each control of the craft, and a `scale` of a state or
+    of a control that is not a finite real number or is 0."""
 
     simulator: Simulator
     trim: Trim
@@ -163,7 +167,8 @@ class Run:
             str(thing.speed if isinstance(thing, Propeller) else thing.angle)
             for thing in self.simulator.craft.things()
         )
-        known = (*TRUTH_NAMES, *things)
+        applied = tuple(f"{control.name}.applied" for control in self.simulator.craft.controls())
+        known = (*TRUTH_NAMES, *things, *applied)
         for entry in self.states:
             if entry.source not in known:
                 raise refused(

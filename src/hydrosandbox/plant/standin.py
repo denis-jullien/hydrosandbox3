@@ -11,7 +11,9 @@ The rules:
 - State: at each controller instant of the epoch of the record (a step whose index is a
   multiple of `round(controller_period_s / dt_s)`; step 0 also), one `StateOut` with
   `x[i] = scale * value of source` for each entry of `run.states`. A source is a name of
-  `TRUTH_NAMES` (the truth of the record) or a key of the actuators of the record. A record of
+  `TRUTH_NAMES` (the truth of the record), a key of the actuators of the record, or
+  `"<control>.applied"` (the value of `<control>` in the command of the record,
+  `record.command`). A record of
   a step that has a state already gives None (a plant that waits gives the record of one step
   again).
 - Sequence: the sequence of a state is the index of its controller instant in the epoch,
@@ -64,7 +66,7 @@ reset); the stand-in knows each state that it sent, so its first fresh setpoint 
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -78,6 +80,19 @@ __all__ = ["RECOVER_COUNT", "StandIn", "StateOut"]
 RECOVER_COUNT: Final = 5
 """The count of fresh setpoints in a row that ends the fallback: `fw/m7-rt/Kconfig`
 `FCS_MPC_RECOVER_COUNT` (default 5)."""
+
+
+_APPLIED: Final = ".applied"
+
+
+def _value(record: StepRecord, named: Mapping[str, float], source: str) -> float:
+    """The value of a state source in `record` (`StateEntry`); `named` is
+    `record.truth.named()`."""
+    if source in named:
+        return named[source]
+    if source.endswith(_APPLIED):
+        return record.command[source.removesuffix(_APPLIED)]
+    return record.actuators[source]
 
 
 def _ns(time_s: float) -> int:
@@ -150,11 +165,7 @@ class StandIn:
         if record.step % self._period_steps != 0 or record.step <= self._last_step:
             return None
         named = record.truth.named()
-        x = tuple(
-            entry.scale * (named[entry.source] if entry.source in named
-                           else record.actuators[entry.source])
-            for entry in self._run.states
-        )
+        x = tuple(entry.scale * _value(record, named, entry.source) for entry in self._run.states)
         sent = _Sent(record.step // self._period_steps, record.step, record.time_s)
         self._sent[sent.seq] = sent
         self._last_step = record.step

@@ -113,14 +113,17 @@ trim = sim.trim_problem(motion=hs.STRAIGHT, ties={panel_s.command: panel_p.comma
     {hs.flight.speed: SPEED_MS, hs.flight.height: HEIGHT_M})
 
 # The controller contract (design 5.3 and 5.11), in the contract order: the true state, the two
-# panel angles and the shaft speed; the three commands; all scales 1 (rad, rad/s, rev/s, m,
-# m/s). The controller period 50 ms is the value of the owner: 10 steps of 5 ms.
-# x16 to x18, the applied commands, come with the controller plan (controller design 6.1 item 3).
+# panel angles, the shaft speed and the applied commands (the command of the step that made the
+# record; controller design 6.1 item 3, D4: 19 states); the three commands; all scales 1 (rad,
+# rad/s, rev/s, m, m/s). The controller period 50 ms is the value of the owner: 10 steps of 5 ms.
 STATES = (
     *(hs.plant.StateEntry(name, 1.0) for name in hs.plant.TRUTH_NAMES),  # x0 to x12
     hs.plant.StateEntry("elevator_p.angle", 1.0),                        # x13
     hs.plant.StateEntry("elevator_s.angle", 1.0),                        # x14
     hs.plant.StateEntry("shaft.speed", 1.0),                             # x15
+    hs.plant.StateEntry("elevator_p_cmd.applied", 1.0),                  # x16
+    hs.plant.StateEntry("elevator_s_cmd.applied", 1.0),                  # x17
+    hs.plant.StateEntry("shaft_cmd.applied", 1.0),                       # x18
 )
 CONTROLS = (
     hs.plant.ControlEntry("elevator_p_cmd", 1.0),

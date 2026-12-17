@@ -322,6 +322,79 @@ def test_a_fault_of_the_step_stops_the_plant_until_reset(made, monkeypatch):
     assert plant.step().step == 1
 
 
+def _named(command: hs.Command) -> dict[str, float]:
+    """The values of `command` by control name, in the order of the craft."""
+    return {control.name: value for control, value in command.values.items()}
+
+
+def _two_commands(sim: hs.Simulator, trim: hs.Trim) -> tuple[hs.Command, hs.Command]:
+    """The commands A and B: the command of the trim with the rake of port + 0.01 rad and + 0.02
+    rad (test values, no source)."""
+    base = sim.command(trim)
+    rake = sim.craft.thing("rake_port", hs.Joint).command
+    return base.with_(rake, base[rake] + 0.01), base.with_(rake, base[rake] + 0.02)
+
+
+def test_the_command_of_step_0_and_after_a_reset_is_the_command_of_the_trim(made):
+    # Controller design 6.1 item 3: at step 0 (no step yet) `record.command` is the command of
+    # the trim, also the fallback command of the stand-in.
+    sim, trim = made
+    plant = Plant(Run(sim, trim))
+    trim_named = _named(sim.command(trim))
+    assert dict(plant.record.command) == trim_named
+    assert tuple(plant.record.command) == plant.control_names  # the order of the craft
+    with pytest.raises(TypeError):
+        plant.record.command["rake_port_cmd"] = 0.0  # pyright: ignore[reportIndexIssue]
+    a, _ = _two_commands(sim, trim)
+    assert plant.offer(_message(a, 0)) is None
+    assert plant.step().command == _named(a)
+    assert dict(plant.reset().command) == trim_named
+
+
+def test_realtime_each_record_has_the_command_of_its_step_also_when_stale(made):
+    sim, trim = made
+    plant = Plant(Run(sim, trim))
+    a, b = _two_commands(sim, trim)
+    assert plant.offer(_message(a, 0)) is None
+    assert dict(plant.step().command) == _named(a)
+    assert plant.offer(_message(b, 1, stamp_s=plant.record.time_s)) is None
+    # A command accepted after the step has not flown yet: the record keeps A.
+    assert dict(plant.record.command) == _named(a)
+    assert dict(plant.step().command) == _named(b)
+    records = [plant.step() for _ in range(45)]  # 0.225 s with no new command: stale
+    assert records[-1].notes == ("command stale",)
+    assert all(dict(r.command) == _named(b) for r in records)  # the held command flew
+
+
+def test_lockstep_the_command_waits_for_its_step_while_the_plant_waits(made):
+    # A period of 2 steps: answer A at instant 0, the steps 1 and 2 fly A; while the plant waits
+    # at instant 2 the answer B does not change the record (`_remade`); after the step it is B.
+    sim, trim = made
+    plant = Plant(Run(sim, trim, controller_period_s=2 * sim.solve.dt_s), lockstep=True)
+    a, b = _two_commands(sim, trim)
+    assert plant.offer(_message(a, 0, answers_step=0)) is None
+    assert dict(plant.record.command) == _named(sim.command(trim))
+    assert [dict(plant.step().command) for _ in range(2)] == [_named(a)] * 2
+    assert not plant.ready()
+    assert plant.offer(_message(b, 1, stamp_s=plant.record.time_s, answers_step=2)) is None
+    assert plant.ready() and dict(plant.record.command) == _named(a)
+    assert dict(plant.step().command) == _named(b)
+
+
+def test_the_warm_step_does_not_change_the_command_of_the_record(made):
+    sim, trim = made
+    plant = Plant(Run(sim, trim))
+    before = plant.record.command
+    plant.warm()
+    assert plant.record.command == before
+    a, b = _two_commands(sim, trim)
+    assert plant.offer(_message(a, 0)) is None
+    plant.step()
+    assert plant.offer(_message(b, 1, stamp_s=plant.record.time_s)) is None
+    plant.warm()  # with the accepted command B, which has not flown
+    assert dict(plant.record.command) == _named(a)
+
+
 def _lockstep_flight(plant: Plant, base: hs.Command, steps: int) -> list[StepRecord]:
     """`steps` steps of `plant` in lockstep: at each controller instant the command of the trim
     that answers it (a new sequence, stamped with the time of the record)."""

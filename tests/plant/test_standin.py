@@ -9,6 +9,7 @@ record of a plant at step 0 (no step); the last test flies the plant in lockstep
 import dataclasses
 import math
 from collections.abc import Sequence
+from types import MappingProxyType
 
 import pytest
 from trim_craft import minipoc_craft, solve
@@ -119,6 +120,24 @@ def test_x_is_the_table_of_the_run_with_its_scales(made, start):
                      0.5 * record.actuators[prop], 0.75)
     assert out.seq == 1  # the index of the controller instant of step 10 in the epoch
     assert out.t_ns == 50_000_000
+
+
+def test_an_applied_entry_is_the_command_of_the_record_with_its_scale(made, start):
+    # Controller design 6.1 item 3: `x[i] = scale * record.command[<control>]`. The command of
+    # the record is not the trim and not the actuator state, so a wrong source shows.
+    sim, trim = made
+    flap = str(sim.craft.thing("flap_port", hs.Flap).angle)
+    run = Run(sim, trim, controller_period_s=TEST_PERIOD_S,
+              states=(StateEntry("prop_port_cmd.applied", 0.5), StateEntry(flap),
+                      StateEntry("flap_port_cmd.applied", -2.0)))
+    command = dict(start.command)
+    assert list(command) == [c.name for c in sim.craft.controls()]
+    command.update(flap_port_cmd=0.0625, prop_port_cmd=33.0)  # test values, no source
+    record = dataclasses.replace(_record(start, 10), command=MappingProxyType(command))
+    out = StandIn(run).state_due(record)
+    assert out is not None
+    assert out.x == (16.5, record.actuators[flap], -0.125)
+    assert record.actuators[flap] != 0.0625
 
 
 def test_a_state_is_due_only_at_controller_instants_and_its_seq_goes_up(made, start):

@@ -32,7 +32,9 @@ The rules:
   state and its own sensor state), so that the costly work of the first step of a process
   (about 150 to 165 ms; its parts were not measured) is not in the first real step. It changes
   no value of the run: the state, the epoch, the step count, the sensor state and its noise,
-  the command, the sea and the record are as before.
+  the command, the sea and the record (also `record.command`) are as before.
+- `record.command` is the command of the step that made the record: the command of the trim at
+  step 0 (also after a reset); `offer` and the wait of the lockstep do not change it.
 """
 
 from __future__ import annotations
@@ -90,6 +92,12 @@ class StepRecord:
     - `truth`: the true state after the step (`Truth`).
     - `actuators`: `"<thing>.angle"` (rad) of each joint, flap and moving panel and
       `"<thing>.speed"` (rev/s) of each propeller, a read-only mapping.
+    - `command`: the command of the step that made this record, a read-only mapping from the
+      control name to the value (rad or rev/s), in the order of the craft (controller design 6.1
+      item 3). It is the `Command` that the plant gave to `advance`, before the actuator limits
+      of the step. At step 0 (also after a reset) it is the command of the trim. A command that
+      the plant accepts after the step has not flown, so the record keeps the command before it.
+      A record of a fault has the command of the call of `advance` that did not step.
     - `samples`: the samples that the sensor suite gives in the step.
     - `health_lines`: the health lines of the call of `advance` (also those of a fault).
     - `command_active`: False while the plant waits, after a fault, or when the command is stale.
@@ -102,6 +110,7 @@ class StepRecord:
     time_s: float
     truth: Truth
     actuators: Mapping[str, float]
+    command: Mapping[str, float]
     samples: tuple[Sample, ...]
     health_lines: tuple[HealthLine, ...]
     command_active: bool
@@ -151,7 +160,7 @@ class Plant:
         self._last_sequence = -1
         self._faulted = False
         self._events: tuple[str, ...] = ()
-        self._record = self._made((), ())
+        self._record = self._made((), (), self._base)
 
     @property
     def record(self) -> StepRecord:
@@ -207,7 +216,7 @@ class Plant:
             return self._record
         out = self._sim.advance(self._state, command, sea=self._sea_now())
         self._faulted = not out.stepped
-        self._record = self._made(out.samples, out.health_lines)
+        self._record = self._made(out.samples, out.health_lines, command)
         self._events = ()
         return self._record
 
@@ -255,8 +264,10 @@ class Plant:
             return False, (_STALE, *self._events)
         return True, self._events
 
-    def _made(self, samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...]
-              ) -> StepRecord:
+    def _made(self, samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...],
+              command: Command) -> StepRecord:
+        """The record of the present state; `command` is the command of the step that made it
+        (the command of the trim at step 0)."""
         state = self._state
         active, notes = self._status()
         return StepRecord(
@@ -265,6 +276,7 @@ class Plant:
             time_s=state.time_s,
             truth=_truth(state),
             actuators=MappingProxyType({str(h): state[h] for h in self._things}),
+            command=MappingProxyType({c.name: float(v) for c, v in command.values.items()}),
             samples=samples,
             health_lines=health_lines,
             command_active=active,
@@ -272,7 +284,8 @@ class Plant:
         )
 
     def _remade(self) -> StepRecord:
-        """The present record with the status of now (a command, a sea refusal, a wait)."""
+        """The present record with the status of now (a command, a sea refusal, a wait). It
+        keeps `command`: a command that the plant accepts while it waits has not flown yet."""
         active, notes = self._status()
         return replace(self._record, command_active=active, notes=notes)
 

@@ -112,6 +112,26 @@ def test_run_refuses_an_unknown_source(made, source):
         Run(sim, trim, states=(StateEntry("north_m"), StateEntry(source)))
 
 
+def test_run_takes_the_applied_command_of_each_control_as_a_source(made):
+    # Controller design 6.1 item 3 (D4): "<control>.applied" for each control of the craft.
+    sim, trim = made
+    applied = tuple(StateEntry(f"{control.name}.applied", 0.5)
+                    for control in sim.craft.controls())
+    run = Run(sim, trim, states=(StateEntry("north_m"), *applied))
+    assert [e.source for e in run.states[1:]] == [f"{c.name}.applied"
+                                                  for c in sim.craft.controls()]
+
+
+@pytest.mark.parametrize("source", ["flap_port.applied", "nope.applied", "applied",
+                                    "flap_port_cmd.applied.applied"])
+def test_run_refuses_an_applied_source_that_is_not_a_control(made, source):
+    sim, trim = made
+    with pytest.raises(InvalidDefinition, match=f"source {source!r}") as caught:
+        Run(sim, trim, states=(StateEntry(source),))
+    assert caught.value.data["field"] == "states"
+    assert "prop_stbd_cmd.applied" in caught.value.message  # the refusal lists the names
+
+
 @pytest.mark.parametrize("scale", [0.0, math.nan, math.inf, -math.inf, "2"])
 def test_run_refuses_a_scale_that_is_not_a_finite_number_or_is_0(made, scale):
     # Final review of the ROS node: a control scale 0 gave a ZeroDivisionError in the trim
@@ -280,10 +300,11 @@ needs_sifly_store = pytest.mark.skipif(
 def test_the_sifly_run_file_loads_in_contract_order(sifly_run):
     run = sifly_run
     sim = run.simulator
-    # 16 states in this plan (ruling PR1): the applied commands x16 to x18 come with the
-    # controller plan.
+    # 19 states (controller design 6.1 item 3, D4): x16 to x18 are the applied commands.
     assert [e.source for e in run.states] == [
-        *TRUTH_NAMES, "elevator_p.angle", "elevator_s.angle", "shaft.speed"]
+        *TRUTH_NAMES, "elevator_p.angle", "elevator_s.angle", "shaft.speed",
+        "elevator_p_cmd.applied", "elevator_s_cmd.applied", "shaft_cmd.applied"]
+    assert len(run.states) == 19
     assert [e.control for e in run.controls] == ["elevator_p_cmd", "elevator_s_cmd", "shaft_cmd"]
     assert all(e.scale == 1.0 for e in (*run.states, *run.controls))
     assert run.controller_period_s == 0.05

@@ -573,7 +573,7 @@ and `hs.write_params`).
   - `def command(self, record: StepRecord) -> CommandMessage`
 - `class StateEntry(source: str, scale: float = 1.0)`
 - `class StateOut(seq: int, t_ns: int, x: tuple[float, ...])`
-- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...])`
+- `class StepRecord(epoch: int, step: int, time_s: float, truth: Truth, actuators: Mapping[str, float], command: Mapping[str, float], samples: tuple[Sample, ...], health_lines: tuple[HealthLine, ...], command_active: bool, notes: tuple[str, ...])`
 - `class Truth(position_ned_m: tuple[float, float, float], quaternion_wxyz: tuple[float, float, float, float], velocity_body_ms: tuple[float, float, float], rate_body_rads: tuple[float, float, float])`
   - `def named(self) -> Mapping[str, float]`
 - `def checked(message: CommandMessage, *, epoch: int, last_sequence: int, now_s: float, timeout_s: float, base: Command) -> Command | Refusal`
