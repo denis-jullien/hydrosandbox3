@@ -738,7 +738,7 @@ hydrosandbox.export.scene.scene(run.simulator.craft, run.simulator.mesh)` and th
 | Period | `run.controller_period_s` = JSON `sample` (0.05 s) and a whole count of `dt_s`; `run.stale_periods` = 2 | 1e-12 s |
 | Units of u | `elevator_p_cmd`, `elevator_s_cmd` command flap angles (rad); `shaft_cmd` commands the propeller speed (rev/s) | exact |
 | Axes and quaternion (across the two sides) | the JSON holds a reference attitude made by PYC: roll 0.1, pitch 0.2, yaw 0.3 rad (test values, no source), its quaternion (scalar first, body to NED), and the NED images of the body vectors (1, 0, 0), (0, 1, 0), (0, 0, 1). HS makes the quaternion with `hydrosandbox.sim.body.quaternion(0.1, 0.2, 0.3)` and the images from it, and compares. The JSON also gives `down = -height` and the `nu` order (u v w p q r) of the PYC layout | 1e-12 |
-| Axes and quaternion (inside HS) | the state of step 0 (`StandIn.state_due` of `Plant(run).record`): `roll_pitch(x[3:7])[1]` = the trim pitch of the run file; `x[2]` = -(trim height); `x[7]` = trim speed | 1e-6 rad, 1e-6 m, 1e-6 m/s (float32 of x) |
+| Axes and quaternion (inside HS) | the state of step 0 (`StandIn.state_due` of `Plant(run).record`): `roll_pitch(x[3:7])[1]` = the trim pitch of the run file; `x[2]` = -(trim height); `x[7]` = the surge of the trim = trim speed x cos(trim pitch) (the run file pins the speed U = abs(nu)). Corrected 2026-12-17 (decision of Denis): the first wording named the speed U | 1e-6 rad, 1e-6 m, 1e-6 m/s (float32 of x) |
 | Body origin | the radar parts `a121_left`, `a121_right` at (0, -0.15, 0) and (0, +0.15, 0) with boresight +z body (`RadarScene`); the part `vn300` at (-0.1515, 0, -0.0636) (JSON from `definition.py:50-58`) | 1e-9 m |
 | Mass | `mass_totals(sc)`: mass 37 kg (30 + 7 ballast), CG, inertia about the CG with Ixz = JSON (`definition.py:22-48`) | 1e-6 relative (no source) |
 | Elevator hinge (across the two sides) | for `elevator_p` and `elevator_s` (flaps of the one welded elevator, SiFly design 7.6 way C): the unit vector from `hinge_a` to `hinge_b` of the `FlapScene` of the flap, in body axes, signed so that a positive angle is right hand about it = the hinge axis of the PYC panel in the JSON (`rom.py:164-167`: (0, cos roll, sin roll), +y with no anhedral; right hand, PYC `geometry/mount.py:37-56`) | 1e-9 |
@@ -747,7 +747,7 @@ hydrosandbox.export.scene.scene(run.simulator.craft, run.simulator.mesh)` and th
 | Shaft | `FirstOrder` `esc`: time constant 0.1 s; `shaft` limits 0 to 90 rev/s (`definition.py:113-121`) | exact |
 | Shaft ramp 100 rev/s² and 5 kW | not in HS (SiFly design F4): a stated gap, no test; the record names it | - |
 | Propeller | `shaft` diameter 0.140 m (`PropellerScene`), 3 blades, B-series B3-50, P/D 1.4 (`definition.py:93-111`), as the SiFly design gives them in its `OpenWater` record origin | 1e-9 m; names exact |
-| Trim against setpoints | run-file trim speed = JSON default `speed` (6.0 m/s); trim height = JSON default `height` (0.20 m) | 1e-9 |
+| Trim against setpoints | run-file trim speed = JSON default `speed` (6.0 m/s); trim height = JSON default `height` (0.20 m). The run file pins U and the default `speed` of the controller is the surge u; they are equal as numbers; the first-loop gate publishes the surge of the trim as the speed setpoint (8.3). Corrected 2026-12-17 (decision of Denis) | 1e-9 |
 | Signs of each control | below | sign |
 
 **The sign test** (in place of a check by eye). HS: `J = run.simulator.linearize(run.trim)`
@@ -798,8 +798,10 @@ Known differences between the reduced model and the HS SiFly (no number yet for 
   (one welded part, a small-angle model: the trailing edge does not move, about 30 mm at 20 deg,
   and the wake leaves the undeflected edge; SiFly design 7.6, way C, `walree1999` §3.2, §5.3);
   the gap grows with the panel angle;
-- the shaft: a ramp of 100 rev/s² and a 5 kW limit in the reduced model, none in HS (SiFly
-  design F4);
+- the shaft: a ramp of 100 rev/s² in the reduced model; the 5 kW power limit in the FS2 plant
+  only, not in the reduced model; HS has neither (SiFly design F4). Corrected 2026-12-17
+  (decision of Denis), found by Task 7: the first wording put the 5 kW limit in the reduced
+  model;
 - the propeller and the identified coefficients (`coefficients.py`) of the FS2 plant.
 
 The check (a task of the plan, before the first loop): `ros/scripts/sifly_trim_export.py` (HS,
@@ -836,7 +838,9 @@ Denis before the flight (open point 6).
 ### 8.3 Success
 
 The run: lockstep, calm water, the SiFly run file at the 5 ms step, setpoints = the trim of the
-run file (6 m/s, 0.20 m, turn rate 0), measured from the reset of the gate.
+run file (surge = U cos(trim pitch) = 5.99833 m/s at U 6 m/s, height 0.20 m, turn rate 0),
+measured from the reset of the gate. Corrected 2026-12-17 (decision of Denis): the first wording
+gave the speed 6 m/s, which is U, not the surge that the controller holds.
 
 Success when all are true:
 1. For 60 s after a settle time of 5 s: the height (`-x[2]` of `MpcState`) within ±0.05 m of the
