@@ -240,20 +240,22 @@ is up. The tap sends it again at the `session` message of the link.
 
 What set 2 says:
 
-- Late steps, without against with: 2 against 2, 1 against 2, 5 against 3. They are not higher
-  with the tap in each pair.
+- Late steps, without against with: 2 against 2, 1 against 2, 5 against 3. In total 8 without
+  and 7 with. One pair has more with the tap, one has the same count, one has fewer. The runs
+  without the tap have 1 to 5 late steps.
 - The mean publication is higher with the tap in each pair: +0.017, +0.005, +0.004 ms per step.
   The ranges do not overlap: 0.193 to 0.203 ms without, 0.204 to 0.210 ms with. The plant has
   one more subscriber on `/fcs/plant/truth`, `/fcs/actuators/state`, `/diagnostics` and
   `/fcs/plant/run` with the tap.
-- The mean step is higher with the tap in each pair: +0.025, +0.017, +0.011 ms. The ranges do
-  not overlap: 3.080 to 3.088 ms without, 3.099 to 3.105 ms with (about +0.6 %). The tap and
+- The mean step is higher with the tap in each pair: +0.025, +0.017, +0.011 ms (+0.81 %,
+  +0.55 %, +0.36 %). The ranges do not overlap: 3.080 to 3.088 ms without, 3.099 to 3.105 ms
+  with. The tap and
   the studio server use the CPU of the same machine; which part of this is the tap is not
   measured.
-- The sim time keeps the wall time in all six runs (60.47 to 60.51 s of sim time in the same
-  wall time).
-- The tap sent 45 poses per wall second (the gate of 50 Hz of design 6.3 with a tick of 20 ms
-  and the arrival of the records) and about 9 sample batches per second.
+- The sim time and the wall time of the epoch differ by 0.01 s or less in each run (60.47 to
+  60.51 s of sim time).
+- The page got 44.9 to 45.0 poses per wall second (design 6.3: at most 50; why it is 45 and not
+  50 is not measured) and 543 to 547 sample batches in about 60.5 s (about 9 per second).
 
 ### 2.2 Set 1 (5eed9c64), with two faults of method
 
@@ -274,13 +276,20 @@ before "with 1" 6.0, so pair 1 does not have a similar load.
 
 The page got 2720 to 2724 `live_pose` (45.0 per wall s) in each "with" epoch; the tap sent
 3960 to 3965 messages, 1 dropped; exit code 0. The 37 late steps of "with 1" are in one run;
-that run has the largest step of the twelve (7.21 ms at 14.1 s of sim time). Set 2 did not
-show them again.
+that run has the largest step of the twelve (7.21 ms at 14.1 s of sim time). The runs of set 2
+have 1 to 5 late steps each.
+
+The first picture of the worker was inside each of the three "with" epochs of set 1, but only
+one of them has 37 late steps. So the picture is not shown as their cause. A picture of the
+worker while a plant runs in real time is normal use (the person edits the craft file while
+the loop runs): its effect on the late steps of the plant is an open point for the owner, not
+measured here.
 
 ### 2.3 What is not measured
 
-- A reliable reader in the tap (open point 8 compares the two): only the best-effort readers of
-  `PlantSource` are measured.
+- A reliable reader of `/fcs/plant/truth` and `/fcs/actuators/state` in the tap (open point 8
+  compares the two). The "with" runs had the readers of `PlantSource`: best effort for these two
+  topics, reliable for `/diagnostics` and `/fcs/plant/run`.
 - The part of the step time that is the tap, apart from the studio server and its worker.
 - The pose of the page in a browser (frames per second, the time from a step to the screen):
   the page client here reads the websocket only. That is the gate of slice 1 (design 13).
