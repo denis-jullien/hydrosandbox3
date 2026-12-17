@@ -23,8 +23,9 @@ Gates:
 
 - `realtime --period S [--sea gate450] [--change-at T]`: `mode:=realtime`, factor 1. When the
   three nodes are up and the plant made a step (a `PlantTruth` with `step > 0`), the gate calls
-  `/fcs/plant/reset` (so the controller counts the states from the start of the epoch, and the
-  stand-in starts in fallback with the controller up), then measures `--seconds` of sim time of
+  `/fcs/plant/reset` (so the stand-in starts in fallback with the controller up, and the craft
+  starts again from the trim: before the reset the craft flew the fallback while the controller
+  came up, and can be far from the trim), then measures `--seconds` of sim time of
   that epoch. The wait for a step keeps the first step of the plant process (about 160 ms, a
   cost of the first step of a process, not of a reset) out of the measured epoch. The gate
   subscribes to `/fcs/plant/truth` only for that wait and deletes the subscription before the
@@ -44,7 +45,8 @@ Gates:
   tables and no kept trim: each process solves the trim).
 - `loop --seconds S`: `mode:=lockstep`, one epoch of `S` of sim time (SiFly design R-5). For
   each step: the true state (`/fcs/plant/truth`) and the actuator state (`/fcs/actuators/state`);
-  each command (`/fcs/actuators/command`) and the status "mode" of the stand-in. Result: the
+  each command (`/fcs/actuators/command`), each state (`/fcs/mpc/state`) and the status "mode"
+  of the stand-in. Result: the count of states of the run file and each `n_x` on the wire, the
   largest panel (turned thing) rate and shaft acceleration, each by two rules from the published
   angles and speeds of the steps (`_first_order_rates`; a thing with no actuator moves at once
   and gets the first rule only), the largest shaft power `2 pi n Q` (Q
@@ -109,7 +111,7 @@ craft = sim.craft
 taus = {thing.name: act.time_constant_s for act in craft.actuators for thing in act.drives}
 print("FACTS " + json.dumps({
     "dt_s": sim.solve.dt_s, "height_m": float(run.trim[hs.flight.height]),
-    "time_constants_s": taus}))
+    "time_constants_s": taus, "n_x": len(run.states)}))
 """
 """The code of `_run_facts` (a new process of this environment)."""
 
@@ -150,8 +152,8 @@ def _in_new_process(code: str, mark: str, *arguments: str) -> Any:
 
 
 def _run_facts(run: Path) -> dict[str, Any]:
-    """The step `dt_s`, the trim height `height_m` (m) and the time constant of the actuator of
-    each moved thing (`time_constants_s`) of the run file `run`."""
+    """The step `dt_s`, the trim height `height_m` (m), the time constant of the actuator of
+    each moved thing (`time_constants_s`) and the count of states `n_x` of the run file `run`."""
     return _in_new_process(_FACTS, "FACTS", str(run))
 
 
@@ -564,6 +566,7 @@ def _pitch_rad(quaternion_wxyz: Any) -> float:
 def gate_loop(a: argparse.Namespace) -> dict[str, Any]:
     from diagnostic_msgs.msg import DiagnosticArray
     from hs_interfaces.msg import ActuatorCommand, ActuatorState, PlantTruth
+    from product_interfaces.msg import MpcState
     from rclpy.qos import QoSProfile, ReliabilityPolicy
 
     facts = _run_facts(a.run)
@@ -573,6 +576,7 @@ def gate_loop(a: argparse.Namespace) -> dict[str, Any]:
     probe = Probe({"/fcs/plant/truth": (PlantTruth, deep),
                    "/fcs/actuators/state": (ActuatorState, deep),
                    "/fcs/actuators/command": (ActuatorCommand, deep),
+                   "/fcs/mpc/state": (MpcState, deep),
                    "/diagnostics": (DiagnosticArray, deep)})
     log = a.folder / f"loop_{a.label}.launch.log"
     truths = probe.got["/fcs/plant/truth"]
@@ -652,6 +656,10 @@ def gate_loop(a: argparse.Namespace) -> dict[str, Any]:
         "run": str(a.run), "seconds": a.seconds, "steps": steps, "dt_s": dt_s,
         "first_step_after_s": up_s, "wall_s": wall_s,
         "trim_height_m": facts["height_m"],
+        # The count of states of the run file, and each `n_x` of the states on `/fcs/mpc/state`
+        # (all messages, also those after step `steps`).
+        "n_x": facts["n_x"],
+        "state_n_x": sorted({int(m.n_x) for _, m in probe.got["/fcs/mpc/state"]}),
         "height_end_m": -float(last.position_ned_m[2]),
         "pitch_end_deg": math.degrees(_pitch_rad(last.quaternion_wxyz)),
         "height_step0_m": -float(by_step[0].position_ned_m[2]),

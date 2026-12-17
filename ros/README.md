@@ -177,7 +177,12 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
   water and at once in the gate sea, then dives (measured 2026-12-15,
   `docs/validation/plant_node.md`). While the plant waits at
   step 0 with no answer, the stand-in sends the same state again for each repeat of step 0, so a
-  controller that starts later still gets the first state.
+  controller that starts later still gets the first state. A state entry `"<control>.applied"`
+  is the command of the step that made the record (`StepRecord.command`; the command of the
+  trim at step 0). It comes to the stand-in on `PlantTruth` (`command_names`,
+  `command_values`). In lockstep the state of instant n + 1 has the command that answers state
+  n; in real time, the command of the last step of the interval (ROS controller design 6.1
+  item 3).
 - The trim controller (design 5.5) answers each `MpcState` with one `MpcSetpoint`: the command
   of the trim in the order and the scale of `run.controls`, `status` 0. It is the example of the
   contract. A real controller replaces it: subscribe `/fcs/mpc/state` and publish one

@@ -12,6 +12,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/Vn300Sample.msg"
   "msg/PlantTruth.msg"
   "msg/SeaTable.msg"
+  "msg/TrackingSetpoint.msg"
   "srv/Step.srv"
   DEPENDENCIES builtin_interfaces)
 

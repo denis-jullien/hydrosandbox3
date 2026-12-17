@@ -101,13 +101,15 @@ def nanoseconds(time: Time) -> int:
 
 
 def truth_msg(record: StepRecord) -> PlantTruth:
-    """The true state of the record (world NED; body forward, starboard, down)."""
+    """The true state of the record (world NED; body forward, starboard, down) and the command
+    of the step that made it (`command_names`, `command_values`: rad or rev/s)."""
     truth = record.truth
     return PlantTruth(
         stamp=stamp(record.time_s), epoch=record.epoch, step=record.step,
         command_active=record.command_active, position_ned_m=truth.position_ned_m,
         quaternion_wxyz=truth.quaternion_wxyz, velocity_body_ms=truth.velocity_body_ms,
-        rate_body_rads=truth.rate_body_rads)
+        rate_body_rads=truth.rate_body_rads, command_names=list(record.command),
+        command_values=[float(v) for v in record.command.values()])
 
 
 def actuator_state_msg(record: StepRecord) -> ActuatorState:
@@ -120,19 +122,26 @@ def actuator_state_msg(record: StepRecord) -> ActuatorState:
 def record_of(truth: PlantTruth, actuators: ActuatorState) -> StepRecord:
     """The record of one plant step from its `PlantTruth` and its `ActuatorState` (the M7
     stand-in). The record has no samples, no health lines and no notes; `time_s` is the time of
-    the stamp. Two messages of different epochs or stamps: `ValueError`."""
+    the stamp; `command` comes from `command_names` and `command_values` of the truth. Two
+    messages of different epochs or stamps, or a different count of names and values (of the
+    actuator state or of the command): `ValueError`."""
     if truth.epoch != actuators.epoch:
         raise ValueError(f"record_of: the epoch of the truth ({truth.epoch}) is not the epoch of "
                          f"the actuator state ({actuators.epoch})")
     if nanoseconds(truth.stamp) != nanoseconds(actuators.stamp):
         raise ValueError(f"record_of: the stamp of the truth ({seconds(truth.stamp)} s) is not "
                          f"the stamp of the actuator state ({seconds(actuators.stamp)} s)")
+    if len(truth.command_names) != len(truth.command_values):
+        raise ValueError(f"record_of: the truth has {len(truth.command_names)} command names and "
+                         f"{len(truth.command_values)} command values")
     return StepRecord(
         epoch=int(truth.epoch), step=int(truth.step), time_s=seconds(truth.stamp),
         truth=Truth(_three(truth.position_ned_m), _four(truth.quaternion_wxyz),
                     _three(truth.velocity_body_ms), _three(truth.rate_body_rads)),
         actuators=MappingProxyType(dict(zip(actuators.names,
                                             (float(v) for v in actuators.values), strict=True))),
+        command=MappingProxyType(dict(zip(truth.command_names,
+                                          (float(v) for v in truth.command_values), strict=True))),
         samples=(), health_lines=(), command_active=bool(truth.command_active), notes=())
 
 

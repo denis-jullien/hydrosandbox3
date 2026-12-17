@@ -11,6 +11,7 @@ from hs_interfaces.msg import (
     PlantTruth,
     RadarSample,
     SeaTable,
+    TrackingSetpoint,
     Vn300Sample,
 )
 from hs_interfaces.srv import Step
@@ -46,7 +47,11 @@ EXPECTED = {
     PlantTruth: {
         "stamp": TIME, "epoch": "uint32", "step": "uint64", "command_active": "boolean",
         "position_ned_m": VEC3, "quaternion_wxyz": "double[4]", "velocity_body_ms": VEC3,
-        "rate_body_rads": VEC3,
+        "rate_body_rads": VEC3, "command_names": "sequence<string>",
+        "command_values": "sequence<double>",
+    },
+    TrackingSetpoint: {
+        "height_m": "double", "turn_rate_rads": "double", "surge_ms": "double",
     },
     SeaTable: {
         "amplitude_m": "sequence<double>", "omega_rads": "sequence<double>",

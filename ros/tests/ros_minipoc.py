@@ -68,18 +68,22 @@ CONTROL_SCALE = 2.0
 in the reverse order of the craft, a loop test sees a wrong order or a missing scale."""
 
 
-def run(controller_period_s: float = TEST_PERIOD_S) -> Run:
+def run(controller_period_s: float = TEST_PERIOD_S, applied: bool = False) -> Run:
     """A run of the simulator and the trim of `made()`, with the tables of the controller contract:
     the true state, then the angle of each joint and flap and the speed of each propeller (scale
-    1); each control of the craft in the reverse order of the craft, scale `CONTROL_SCALE`."""
+    1), then with `applied` the applied command of each control in the order of the craft (scale
+    1; 29 states); each control of the craft in the reverse order of the craft, scale
+    `CONTROL_SCALE`."""
     sim, trim = made()
     things = tuple(
         StateEntry(str(thing.speed if isinstance(thing, hs.Propeller) else thing.angle))
         for thing in sim.craft.things()
     )
+    commands = tuple(StateEntry(f"{control.name}.applied") for control in sim.craft.controls())
     return Run(
         sim, trim, controller_period_s=controller_period_s,
-        states=(*(StateEntry(name) for name in TRUTH_NAMES), *things),
+        states=(*(StateEntry(name) for name in TRUTH_NAMES), *things,
+                *(commands if applied else ())),
         controls=tuple(ControlEntry(control.name, CONTROL_SCALE)
                        for control in reversed(sim.craft.controls())),
     )
@@ -93,8 +97,9 @@ def trim_command() -> tuple[tuple[str, ...], tuple[float, ...]]:
             tuple(float(v) for v in command.values.values()))
 
 
-def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S) -> Path:
-    """A run file in `folder` that gives `run(controller_period_s)` of this module."""
+def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S,
+             applied: bool = False) -> Path:
+    """A run file in `folder` that gives `run(controller_period_s, applied)` of this module."""
     path = folder / "run_minipoc.py"
     path.write_text(
         '"""The run file of the plant node tests (ros/tests/ros_minipoc.py)."""\n'
@@ -106,6 +111,6 @@ def run_file(folder: Path, controller_period_s: float = TEST_PERIOD_S) -> Path:
         "\n"
         "\n"
         "def run():\n"
-        f"    return ros_minipoc.run({controller_period_s!r})\n")
+        f"    return ros_minipoc.run({controller_period_s!r}, {applied!r})\n")
     return path
 

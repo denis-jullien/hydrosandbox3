@@ -36,7 +36,7 @@ from rclpy.serialization import serialize_message
 from ros_minipoc import TEST_PERIOD_S, made, run, run_file, trim_command
 from std_srvs.srv import SetBool, Trigger
 
-from hydrosandbox.plant import Plant, StandIn
+from hydrosandbox.plant import RECOVER_COUNT, Plant, StandIn
 
 pytestmark = pytest.mark.usefixtures("ros_context")
 
@@ -167,8 +167,8 @@ def loop(tmp_path) -> Iterator[Callable[..., Loop]]:
     made_loops: list[Loop] = []
 
     def make(controller_period_s: float = TEST_PERIOD_S, controller: bool = True,
-             listen_states: bool = True, **plant_parameters: Any) -> Loop:
-        path = str(run_file(tmp_path, controller_period_s))
+             listen_states: bool = True, applied: bool = False, **plant_parameters: Any) -> Loop:
+        path = str(run_file(tmp_path, controller_period_s, applied))
 
         def overrides(**given: Any) -> list[Parameter]:
             return [Parameter(k, value=v) for k, v in {"run": path, **given}.items()]
@@ -332,6 +332,56 @@ def test_a_flight_through_the_three_nodes_equals_the_core_alone(loop):
         assert (qos.reliability, qos.depth) == (COMMAND_QOS.reliability, COMMAND_QOS.depth)
 
 
+def test_in_lockstep_the_applied_entries_of_state_n_plus_1_are_the_answer_to_state_n(loop):
+    # Controller design 6.1 item 3 and 10. The run has the applied command of each control as
+    # its states 21 to 28 (scale 1). A test controller answers state n with the test values
+    # u = (0.01 n, -0.01 n, 30 + n) of the design (no source): here on `flap_port_cmd`,
+    # `flap_stbd_cmd` and on the two propellers (the MiniPOC has 8 controls, not the 3 of the
+    # SiFly); the other controls keep the trim. In lockstep the plant flies the whole interval
+    # after instant n with the command that answers state n, so the state of instant n + 1 has
+    # it. But the stand-in uses the setpoints only from the 5th fresh one (`RECOVER_COUNT`): the
+    # states of instants 0 to 4 have the command of the trim (the fallback command).
+    lp = loop(controller=False, mode="lockstep", applied=True)
+    the_run = run(applied=True)
+    names, values = trim_command()
+    trim = dict(zip(names, values, strict=True))
+    applied = [i for i, entry in enumerate(the_run.states) if entry.source.endswith(".applied")]
+    assert [the_run.states[i].source for i in applied] == [f"{name}.applied" for name in names]
+
+    def wanted(n: int) -> dict[str, float]:
+        return {**trim, "flap_port_cmd": 0.01 * n, "flap_stbd_cmd": -0.01 * n,
+                "prop_port_cmd": 30.0 + n, "prop_stbd_cmd": 30.0 + n}
+
+    def u_of(n: int) -> list[float]:
+        u = [float(np.float32(wanted(n)[entry.control] / entry.scale))
+             for entry in the_run.controls]
+        return u + [0.0] * (8 - len(u))
+
+    setpoints = lp.node.create_publisher(MpcSetpoint, "/fcs/mpc/setpoint", RELIABLE)
+    last = 8  # instants 0 to 8 (no source: a test length)
+    states: dict[int, list[np.float32]] = {}  # the first state of each instant
+    end = time.monotonic() + TIMEOUT_S
+    while len(states) <= last:
+        for state in lp.got["/fcs/mpc/state"]:
+            seq = round(state.t_ns / PERIOD_NS)  # the sequence from `t_ns`
+            if seq not in states:
+                assert state.n_x == len(the_run.states) == 29
+                states[seq] = [state.x[i] for i in applied]
+                setpoints.publish(MpcSetpoint(status=0, state_seq=seq, n_u=len(the_run.controls),
+                                              t_ns=state.t_ns, u=u_of(seq)))
+        lp.executor.spin_once(timeout_sec=0.001)
+        assert time.monotonic() < end, f"states of {sorted(states)} only"
+    float32 = {n: [np.float32(wanted(n)[name]) for name in names] for n in range(last + 1)}
+    trim32 = [np.float32(trim[name]) for name in names]
+    assert sorted(states) == list(range(last + 1))
+    for n in range(RECOVER_COUNT):
+        assert states[n] == trim32, n  # instant 0 and the fallback
+    for n in range(RECOVER_COUNT, last + 1):
+        assert states[n] == float32[n - 1], n  # the answer to state n - 1
+    assert float32[RECOVER_COUNT - 1] != trim32
+    assert all(t.epoch == 0 for t in lp.truths) and lp.at(0, 10 * last)
+
+
 def test_a_reset_in_the_closed_loop_starts_a_new_epoch_and_the_loop_goes_on(loop):
     lp = loop(mode="lockstep")
     lp.spin_until(lambda: lp.at(0, 30))
@@ -485,10 +535,12 @@ def test_a_realtime_controller_that_starts_after_step_0_leaves_the_fallback_with
     # sequence from `t_ns` its answers name the right states: no reset, the stand-in leaves the
     # fallback after 5 answers. (The pause takes the start time of the process out of the sim
     # time; it does not change the rule.)
+    period_steps = round(TEST_PERIOD_S / made()[0].solve.dt_s)  # 10 steps of 5 ms
     lp = loop(controller=False, realtime_factor=2.0)
     lp.spin_until(lambda: lp.at(0, 30) and lp.standin_modes() != [])
     assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=True)).success
     paused_at = max(t.step for t in lp.truths)
+    assert paused_at // period_steps >= 3  # the states 0 to 3 went out with no controller
     with _controller_process(run_file(tmp_path), tmp_path / "controller.log") as process:
 
         def controller_up() -> bool:
@@ -508,20 +560,20 @@ def test_a_realtime_controller_that_starts_after_step_0_leaves_the_fallback_with
             """Each state that a command answers has its setpoint at the test node too (the
             command of the stand-in can arrive before the setpoint of the other process)."""
             seqs = {s.state_seq for s in lp.got["/fcs/mpc/setpoint"]}
-            return all(c.answers_step // 10 in seqs for c in list(lp.commands)
+            return all(c.answers_step // period_steps in seqs for c in list(lp.commands)
                        if c.answers_step >= 0)
 
         lp.spin_until(answers_seen)
         commands = [c for c in lp.commands if c.answers_step >= 0]
         setpoints = list(lp.got["/fcs/mpc/setpoint"])
     assert all(mode.startswith("fallback") for mode in modes_before)
-    assert setpoints[0].state_seq >= paused_at // 10 >= 3  # a later state, not state 0
+    assert setpoints[0].state_seq >= paused_at // period_steps  # a later state, not state 0
     assert all(s.state_seq == round(s.t_ns / PERIOD_NS) for s in setpoints)
     assert {t.epoch for t in lp.truths} == {0}  # no reset
     assert {c.epoch for c in lp.commands} == {0}
     # The answers that the stand-in took: `answers_step` is the step of the named state.
     answered = {c.answers_step for c in commands}
-    assert answered and answered <= {10 * s.state_seq for s in setpoints}
+    assert answered and answered <= {period_steps * s.state_seq for s in setpoints}
 
 
 def test_with_no_controller_a_realtime_plant_flies_on_the_trim_fallback(loop):

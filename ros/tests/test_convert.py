@@ -43,6 +43,8 @@ def _record(*, position=(0.0, 0.0, 0.0), quaternion=(1.0, 0.0, 0.0, 0.0), health
         epoch=2, step=step, time_s=time_s,
         truth=Truth(position, quaternion, (6.0, 0.1, -0.2), (0.01, 0.02, 0.03)),
         actuators=MappingProxyType({"flap_port.angle": 0.05, "prop_port.speed": 40.0}),
+        # The command differs from the actuator state, and is not in the order of the names.
+        command=MappingProxyType({"prop_port_cmd": 41.5, "flap_port_cmd": 0.07}),
         samples=(), health_lines=health, command_active=True, notes=notes)
 
 
@@ -139,6 +141,22 @@ def test_record_of_the_two_messages_of_a_step_gives_the_record_back():
         record_of(truth_msg(record), actuator_state_msg(dataclasses.replace(record, epoch=3)))
     with pytest.raises(ValueError, match="stamp"):
         record_of(truth_msg(record), actuator_state_msg(dataclasses.replace(record, time_s=0.04)))
+
+
+def test_the_command_of_a_record_goes_through_the_truth_with_its_names_values_and_order():
+    # Controller design 6.1 item 3: `PlantTruth.command_names` and `command_values`.
+    record = _record()
+    truth = truth_msg(record)
+    assert (list(truth.command_names), list(truth.command_values)) == (
+        ["prop_port_cmd", "flap_port_cmd"], [41.5, 0.07])
+    got = record_of(truth, actuator_state_msg(record))
+    assert list(got.command.items()) == [("prop_port_cmd", 41.5), ("flap_port_cmd", 0.07)]
+    with pytest.raises(TypeError):
+        got.command["flap_port_cmd"] = 0.0  # pyright: ignore[reportIndexIssue]
+    for names, values in ((["prop_port_cmd"], [41.5, 0.07]), (["a", "b", "c"], [1.0, 2.0])):
+        truth.command_names, truth.command_values = names, values
+        with pytest.raises(ValueError, match="command"):
+            record_of(truth, actuator_state_msg(record))
 
 
 def test_an_mpc_state_has_n_x_values_then_zeros_in_float32():
