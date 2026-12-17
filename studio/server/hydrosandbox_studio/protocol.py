@@ -90,7 +90,7 @@ def refusal(text: str | None) -> str | None:
         return "the first message is a binary frame, not JSON text"
     try:
         document: Any = json.loads(text)
-    except ValueError:  # not JSON, or a number with too many digits
+    except (ValueError, RecursionError):  # not JSON, a number with too many digits, or too deep
         return "the first message is not JSON text"
     if not isinstance(document, dict) or document.get("type") != "open":
         return "the first message is not 'open'"
@@ -140,7 +140,7 @@ def page_message(text: str | None, role: str = "page") -> dict[str, Any] | None:
         return None
     try:
         document: Any = json.loads(text)
-    except ValueError:  # not JSON, or a number with too many digits
+    except (ValueError, RecursionError):  # not JSON, a number with too many digits, or too deep
         return None
     if not isinstance(document, dict):
         return None
@@ -197,7 +197,7 @@ def tap_message(text: str | None) -> dict[str, Any] | None:
         return None
     try:
         document: Any = json.loads(text)
-    except ValueError:  # not JSON, or a number with too many digits
+    except (ValueError, RecursionError):  # not JSON, a number with too many digits, or too deep
         return None
     if not isinstance(document, dict):
         return None

@@ -1,0 +1,608 @@
+[
+ {
+  "message": {
+   "type": "live_link",
+   "state": "no plant",
+   "note": null,
+   "source": "plant"
+  },
+  "frames": []
+ },
+ {
+  "message": {
+   "type": "live_run",
+   "run_file": "vessels/minipoc/plant.py",
+   "craft_name": "minipoc",
+   "match": "same",
+   "match_reason": null,
+   "mode": "realtime",
+   "realtime_factor": 1.0,
+   "dt_s": 0.005,
+   "controller_period_s": 0.02,
+   "epoch": 0,
+   "paused": false,
+   "sensors": [
+    {
+     "name": "imu",
+     "period_s": 0.01
+    }
+   ],
+   "controls": [
+    "flap.angle"
+   ],
+   "services": {
+    "reset": true,
+    "pause": true,
+    "step": true
+   },
+   "rows": [
+    {
+     "label": "run file",
+     "text": "vessels/minipoc/plant.py"
+    },
+    {
+     "label": "epoch",
+     "text": "0"
+    }
+   ]
+  },
+  "frames": []
+ },
+ {
+  "message": {
+   "type": "live_link",
+   "state": "waiting",
+   "note": "waits for the first command",
+   "source": "plant"
+  },
+  "frames": []
+ },
+ {
+  "message": {
+   "type": "live_pose",
+   "epoch": 0,
+   "step": 0,
+   "time_s": 0.0,
+   "frames": [
+    "body",
+    "flap"
+   ],
+   "water": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "offset_m": 0.152
+   },
+   "truth": {
+    "position_ned_m": [
+     0.0,
+     0.0,
+     -0.152
+    ],
+    "quaternion_wxyz": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "velocity_body_ms": [
+     6.0,
+     0.0,
+     0.0
+    ],
+    "rate_body_rads": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "roll_rad": 0.0,
+    "pitch_rad": 0.0
+   },
+   "angles": {
+    "flap.angle": 0.0
+   },
+   "speeds": {
+    "propeller.speed": 40.0
+   },
+   "outside": [],
+   "lost": 0,
+   "realtime_measured": null,
+   "arrays": [
+    {
+     "name": "frame_rotations",
+     "dtype": "f4",
+     "shape": [
+      2,
+      3,
+      3
+     ]
+    },
+    {
+     "name": "frame_positions",
+     "dtype": "f4",
+     "shape": [
+      2,
+      3
+     ]
+    },
+    {
+     "name": "body_rotation",
+     "dtype": "f4",
+     "shape": [
+      3,
+      3
+     ]
+    }
+   ]
+  },
+  "frames": [
+   [
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    -0.5,
+    0.0,
+    0.3
+   ],
+   [
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0
+   ]
+  ]
+ },
+ {
+  "message": {
+   "type": "live_link",
+   "state": "running",
+   "note": null,
+   "source": "plant"
+  },
+  "frames": []
+ },
+ {
+  "message": {
+   "type": "live_samples",
+   "epoch": 0,
+   "channels": [
+    {
+     "name": "/fcs/plant/truth:position_ned_m[2]",
+     "unit": "m",
+     "first": 0,
+     "count": 2,
+     "thinned_by": 1,
+     "lost": 0
+    },
+    {
+     "name": "/fcs/plant/truth:velocity_body_ms[0]",
+     "unit": "m/s",
+     "first": 2,
+     "count": 2,
+     "thinned_by": 1,
+     "lost": 0
+    }
+   ],
+   "arrays": [
+    {
+     "name": "time_s",
+     "dtype": "f8",
+     "shape": [
+      4
+     ]
+    },
+    {
+     "name": "value",
+     "dtype": "f4",
+     "shape": [
+      4
+     ]
+    }
+   ]
+  },
+  "frames": [
+   [
+    0.1,
+    0.2,
+    0.1,
+    0.2
+   ],
+   [
+    -0.15,
+    -0.152,
+    6.0,
+    6.01
+   ]
+  ]
+ },
+ {
+  "message": {
+   "type": "live_diagnostics",
+   "statuses": [
+    {
+     "name": "hs_plant: notes",
+     "hardware_id": "",
+     "level": "ok",
+     "message": "",
+     "values": [],
+     "stamp_s": 0.2
+    },
+    {
+     "name": "hs_plant: timing",
+     "hardware_id": "",
+     "level": "warn",
+     "message": "late steps",
+     "values": [
+      {
+       "key": "late",
+       "value": "3"
+      }
+     ],
+     "stamp_s": 0.2
+    }
+   ]
+  },
+  "frames": []
+ },
+ {
+  "message": {
+   "type": "live_pose",
+   "epoch": 0,
+   "step": 200,
+   "time_s": 1.0,
+   "frames": [
+    "body",
+    "flap"
+   ],
+   "water": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "offset_m": 0.152
+   },
+   "truth": {
+    "position_ned_m": [
+     6.0,
+     0.0,
+     -0.152
+    ],
+    "quaternion_wxyz": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "velocity_body_ms": [
+     6.0,
+     0.0,
+     0.0
+    ],
+    "rate_body_rads": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "roll_rad": 0.0,
+    "pitch_rad": 0.0
+   },
+   "angles": {
+    "flap.angle": 0.05
+   },
+   "speeds": {
+    "propeller.speed": 40.0
+   },
+   "outside": [],
+   "lost": 0,
+   "realtime_measured": 0.98,
+   "arrays": [
+    {
+     "name": "frame_rotations",
+     "dtype": "f4",
+     "shape": [
+      2,
+      3,
+      3
+     ]
+    },
+    {
+     "name": "frame_positions",
+     "dtype": "f4",
+     "shape": [
+      2,
+      3
+     ]
+    },
+    {
+     "name": "body_rotation",
+     "dtype": "f4",
+     "shape": [
+      3,
+      3
+     ]
+    }
+   ]
+  },
+  "frames": [
+   [
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    -0.5,
+    0.0,
+    0.3
+   ],
+   [
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0
+   ]
+  ]
+ },
+ {
+  "message": {
+   "type": "live_run",
+   "run_file": "vessels/minipoc/plant.py",
+   "craft_name": "minipoc",
+   "match": "same",
+   "match_reason": null,
+   "mode": "realtime",
+   "realtime_factor": 1.0,
+   "dt_s": 0.005,
+   "controller_period_s": 0.02,
+   "epoch": 1,
+   "paused": false,
+   "sensors": [
+    {
+     "name": "imu",
+     "period_s": 0.01
+    }
+   ],
+   "controls": [
+    "flap.angle"
+   ],
+   "services": {
+    "reset": true,
+    "pause": true,
+    "step": true
+   },
+   "rows": [
+    {
+     "label": "run file",
+     "text": "vessels/minipoc/plant.py"
+    },
+    {
+     "label": "epoch",
+     "text": "1"
+    }
+   ]
+  },
+  "frames": []
+ },
+ {
+  "message": {
+   "type": "live_pose",
+   "epoch": 1,
+   "step": 0,
+   "time_s": 0.0,
+   "frames": [
+    "body",
+    "flap"
+   ],
+   "water": {
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "offset_m": 0.152
+   },
+   "truth": {
+    "position_ned_m": [
+     0.0,
+     0.0,
+     -0.152
+    ],
+    "quaternion_wxyz": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "velocity_body_ms": [
+     6.0,
+     0.0,
+     0.0
+    ],
+    "rate_body_rads": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "roll_rad": 0.0,
+    "pitch_rad": 0.0
+   },
+   "angles": {
+    "flap.angle": 0.0
+   },
+   "speeds": {
+    "propeller.speed": 40.0
+   },
+   "outside": [],
+   "lost": 0,
+   "realtime_measured": null,
+   "arrays": [
+    {
+     "name": "frame_rotations",
+     "dtype": "f4",
+     "shape": [
+      2,
+      3,
+      3
+     ]
+    },
+    {
+     "name": "frame_positions",
+     "dtype": "f4",
+     "shape": [
+      2,
+      3
+     ]
+    },
+    {
+     "name": "body_rotation",
+     "dtype": "f4",
+     "shape": [
+      3,
+      3
+     ]
+    }
+   ]
+  },
+  "frames": [
+   [
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    -0.5,
+    0.0,
+    0.3
+   ],
+   [
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0
+   ]
+  ]
+ },
+ {
+  "message": {
+   "type": "live_samples",
+   "epoch": 1,
+   "channels": [
+    {
+     "name": "/fcs/plant/truth:position_ned_m[2]",
+     "unit": "m",
+     "first": 0,
+     "count": 1,
+     "thinned_by": 1,
+     "lost": 0
+    },
+    {
+     "name": "/fcs/plant/truth:velocity_body_ms[0]",
+     "unit": "m/s",
+     "first": 1,
+     "count": 1,
+     "thinned_by": 1,
+     "lost": 0
+    }
+   ],
+   "arrays": [
+    {
+     "name": "time_s",
+     "dtype": "f8",
+     "shape": [
+      2
+     ]
+    },
+    {
+     "name": "value",
+     "dtype": "f4",
+     "shape": [
+      2
+     ]
+    }
+   ]
+  },
+  "frames": [
+   [
+    0.1,
+    0.1
+   ],
+   [
+    -0.15,
+    6.0
+   ]
+  ]
+ }
+]

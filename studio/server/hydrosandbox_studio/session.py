@@ -30,15 +30,21 @@ The clients have three roles (`protocol.ROLES`). A page gets each message. An ed
 `session`, then the held messages of the types of `protocol.EDITOR_TYPES`, then each new one of
 these and each `reveal`: no other message and no binary frame. A tap (the link to a running
 plant) gets `session`, then the held messages of the types of `protocol.TAP_TYPES`, then each
-new one of these: no other message and no binary frame. One tap is linked at a time: the `open`
-of a second tap is refused (`open` gives False). Each checked message of the tap goes to
-`live_take`. `relay` sends a `select` of an editor to each page and a `reveal` of a page to each
-editor; it holds nothing. A send to a client that does not end in its time limit
-(`EDITOR_SEND_S` for an editor and a tap, `PAGE_SEND_S` for a page) forgets that client: the
-other clients do not wait for a client that does not read. The session tells each client that
-it forgets (the `forget` of `open`), so that its handler closes the link: the language server,
-the tap or the page then sees a lost link. A `select` of a page, a `reveal` of an editor and
-each other message of an editor are dropped.
+new one of these and each `live_command`: no other message and no binary frame. One tap is
+linked at a time: the `open` of a second tap is refused (`open` gives False). The live desk
+(`live.Live`, the attribute `live`) gets each checked message of the tap (`live_take`), holds
+the live messages and relays them to each page, and relays each `live_command` of a page to the
+tap (`live_command`). The live messages to a page and each message to the tap go through the
+queue of that client (`live.PageQueue`), whose send task (`serve`) runs in the task group of
+the link of the client: a tap or a page that reads slowly does not delay the other clients or
+the messages of the craft. A page gets the held live messages at its open, after the held
+messages of the craft. `relay` sends a `select` of an editor to each page and a `reveal` of a
+page to each editor; it holds nothing. A send to a client that does not end in its time limit
+(`EDITOR_SEND_S` for an editor and a tap, `PAGE_SEND_S` for a page; also a send of a queue)
+forgets that client: the other clients do not wait for a client that does not read. The
+session tells each client that it forgets (the `forget` of `open`), so that its handler closes
+the link: the language server, the tap or the page then sees a lost link. A `select` of a page,
+a `reveal` of an editor and each other message of an editor are dropped.
 
 When the worker process ends (`ended`), the session sends the `error` (`MemoryError`,
 `LoadLimit` or `WorkerEnded`; no second `MemoryError` when the worker sent one), `picture` with
@@ -118,6 +124,7 @@ import anyio.abc
 import anyio.to_thread
 
 from hydrosandbox_studio import device, watch
+from hydrosandbox_studio.live import Live
 from hydrosandbox_studio.protocol import EDITOR_TYPES, PROTOCOL, TAP_TYPES
 from hydrosandbox_studio.worker import DEFAULT_LIMIT, LOAD_LIMIT_S, Worker
 
@@ -200,10 +207,9 @@ class Session:
         self._pages: list[Send] = []
         self._editors: list[Send] = []
         self._opening: list[Send] = []
-        """The clients whose `open` runs."""
-        self._tap: Send | None = None
-        """The tap, from the start of its `open` (one in a session). It gets the new messages
-        of `TAP_TYPES` when its `open` ended (it is not in `_opening`)."""
+        """The pages and the editors whose `open` runs."""
+        self.live = Live(self._clock)
+        """The live desk: the tap and the live messages of each page (module docstring)."""
         self._forgets: dict[Send, Callable[[], None]] = {}
         """The call of each client that tells it that the session forgot it."""
         self._alone_since: float | None = None
@@ -245,17 +251,22 @@ class Session:
         (the `session` message names the params file). A send that fails raises, also a send
         that does not end in the time limit of the role (`send_limit_s`). Later, when a send to
         this client fails or does not end, the session forgets the client and calls `forget`
-        one time: the handler of the client then closes its link. False, with nothing sent,
-        for a tap when a tap is linked already (also while its `open` runs)."""
-        if role == "tap":
-            if self._tap is not None:
-                return False
-            self._tap = send  # with no wait before it: two taps cannot both pass
+        one time: the handler of the client then closes its link. The messages to a tap go
+        through its queue: its `open` sends nothing. False, with nothing sent, for a tap when a
+        tap is linked already (also while its `open` runs). After the `open` of a page or a
+        tap, `serve` runs the send task of its queue."""
         if forget is not None:
             self._forgets[send] = forget
+        if role == "tap":
+            # with no wait before it: two taps cannot both pass
+            if not self.live.open_tap(send, limit_s=send_limit_s(role),
+                                      failed=lambda error: self._forget(send, error)):
+                self._forgets.pop(send, None)
+                return False
+            await self._open(send, role)
+            return True
         self._opening.append(send)
-        if role != "tap":
-            self._alone_since = None
+        self._alone_since = None
         try:
             await self._open(send, role)
         finally:
@@ -269,6 +280,10 @@ class Session:
         # the types that the client gets (None: each type, with its frames)
         wanted = {"editor": EDITOR_TYPES, "tap": TAP_TYPES}.get(role)
         async with self._lock:
+            if role == "tap":  # into its queue, with no wait
+                self.live.start_tap(send, [self._session_message(), *(
+                    header for header, _ in self._ordered() if header["type"] in TAP_TYPES)])
+                return
             await self._send(send, self._session_message(), [], role)
             for header, frames in self._ordered():
                 if wanted is None or header["type"] in wanted:
@@ -280,6 +295,13 @@ class Session:
                     "message": f"the worker process is not ready after {READY_WAIT_S:g} s; "
                                "the log of the server (stderr) has the cause",
                     "file": None, "line": None, "code": None}, [], role)
+            if role == "page" and send in self._opening:
+                # the queue first, then the held live messages with no wait between: each new
+                # live message goes into the queue and is sent after them
+                self.live.open_page(send, limit_s=send_limit_s(role),
+                                    failed=lambda error: self._forget(send, error))
+                for header, frames in self.live.held():
+                    await self._send(send, header, frames, role)
             if send in self._opening:  # else the client closed during its open
                 self._opening.remove(send)
                 if role == "page":
@@ -296,11 +318,12 @@ class Session:
         """Forget a client that closed. Only the tap that has the place of the tap frees it: a
         second tap that was refused does not."""
         self._forgets.pop(send, None)
-        if send is self._tap:
-            self._tap = None
-            if send in self._opening:
-                self._opening.remove(send)
+        if self.live.is_tap(send):
+            self.live.close_tap()
             return  # a tap does not count for the alone clock
+        queue = self.live.queue_of(send)
+        if queue is not None:
+            self.live.close_page(queue)
         for clients in (self._opening, self._pages, self._editors):
             if send in clients:
                 clients.remove(send)
@@ -310,7 +333,7 @@ class Session:
         """Forget a client whose send failed (`error`) or did not end, and tell it (the
         `forget` of its `open`)."""
         if isinstance(error, TimeoutError):
-            role = ("editor" if send in self._editors else "tap" if send is self._tap
+            role = ("editor" if send in self._editors else "tap" if self.live.is_tap(send)
                     else "page")
             LOG.warning("a client (%s) did not read its link for %g s: the session forgets it "
                         "and closes its link", role, send_limit_s(role))
@@ -334,8 +357,7 @@ class Session:
 
     def _no_person(self) -> bool:
         """No page and no editor is open or opens (a tap does not count, module docstring)."""
-        return not (self._pages or self._editors
-                    or any(each is not self._tap for each in self._opening))
+        return not (self._pages or self._editors or self._opening)
 
     async def relay(self, message: dict[str, Any], role: str) -> None:
         """A `select` or a `reveal` of a client of the role `role` (`protocol.RELAYED`): a
@@ -361,8 +383,8 @@ class Session:
         editor is dropped. `set_param` and `use_set` ask for the next picture with the change
         of the params file. `stop` of a job: a job that waits does not run; the process of a
         job that runs ends (module docstring). A job that ended or that the session does not
-        hold: no change. A `live_command` is dropped: the session has no live desk yet."""
-        if self._worker is None or role != "page" or message["type"] == "live_command":
+        hold: no change. (A `live_command` goes to `live_command`.)"""
+        if self._worker is None or role != "page":
             return
         if message["type"] in ("set_param", "use_set"):
             write = ({"name": message["name"], "value": message["value"], "set": message["set"]}
@@ -387,8 +409,23 @@ class Session:
 
     def live_take(self, message: dict[str, Any], frames: list[bytes]) -> None:
         """A message of the tap that `protocol.tap_message` passed, with its binary frames
-        (`protocol.TapFrames`). Nothing is held and nothing is sent yet: the message is
-        dropped."""
+        (`protocol.TapFrames`): it goes to the live desk (`live.Live.take`)."""
+        self.live.take(message, frames)
+
+    def live_command(self, send: Send, message: dict[str, Any]) -> None:
+        """A `live_command` of the page `send` (`protocol.page_message` passes it of a page
+        only): it goes to the tap through the live desk (`live.Live.command`)."""
+        queue = self.live.queue_of(send)
+        if queue is not None and not self.live.is_tap(send):
+            self.live.command(queue, message)
+
+    async def serve(self, send: Send) -> None:
+        """Run the send task of the queue of the client `send` (a page or the tap) until the
+        queue closes or the task is cancelled (the end of the link). An editor has no queue: it
+        ends at once."""
+        queue = self.live.queue_of(send)
+        if queue is not None:
+            await queue.run()
 
     def _end_for(self, name: str) -> None:
         """End the process of the running job `name` that the person stopped."""
@@ -560,12 +597,11 @@ class Session:
         async with self._lock:
             if not self._hold(header, frames):
                 return
+            if header["type"] in TAP_TYPES:  # into the queue of the tap, with no wait
+                self.live.to_tap(header)
             editors = self._editors if header["type"] in EDITOR_TYPES else []
-            taps = ([self._tap] if header["type"] in TAP_TYPES and self._tap is not None
-                    and self._tap not in self._opening else [])
             for send, sent, role in [*((each, frames, "page") for each in self._pages),
-                                     *((each, [], "editor") for each in editors),
-                                     *((each, [], "tap") for each in taps)]:
+                                     *((each, [], "editor") for each in editors)]:
                 try:
                     await self._send(send, header, sent, role)
                 except Exception as error:  # noqa: BLE001 (logged by _forget)
@@ -696,6 +732,10 @@ class Session:
         return [message for (kind, _), (message, _) in list(self._held.items())
                 if kind == "job" and message["state"] not in FINAL]
 
+    def _clock(self) -> float:
+        """The `t_s` of now: the seconds since the start of the session."""
+        return time.monotonic() - self.start
+
     def _session_message(self) -> dict[str, Any]:
         folder = self.craft_file.parent
         return {"type": "session", "protocol": PROTOCOL, "file": self.craft_file.name,
@@ -710,7 +750,7 @@ class Session:
         """Send `header` with `t_s` and its frames to a client of the role `role`. A send that
         does not end in the time limit of its role (`send_limit_s`) raises `TimeoutError`."""
         with anyio.fail_after(send_limit_s(role)):
-            await send({**header, "t_s": time.monotonic() - self.start}, frames)
+            await send({**header, "t_s": self._clock()}, frames)
 
 
 def send_limit_s(role: str) -> float:

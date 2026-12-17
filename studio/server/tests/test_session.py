@@ -150,10 +150,11 @@ def test_a_syntax_error_from_the_start_gives_the_band_and_a_good_save_gives_the_
     with served(tmp_path, good + "\nx = (\n") as (client, craft), page(client) as ws:
         assert ws.receive_json()["type"] == "session"
         # a page that opens during the first picture gets the messages of the worker, a later
-        # page gets the held messages: the same types in another order
+        # page gets the held messages: the same types in another order (and each page gets the
+        # live link and the live tree at its open)
         got = until(ws, lambda m: m["type"] == "params")
         got += during(ws, 0.3)
-        assert set(types(got)) == {"picture", "error", "params"}
+        assert set(types(got)) == {"picture", "error", "params", "live_link", "live_tree"}
         assert last(got, "picture")["state"] == "failed"
         # no load passed: the card has no parameter
         assert last(got, "params")["parameters"] == []

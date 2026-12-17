@@ -453,10 +453,12 @@ def test_a_tap_opens_gets_its_types_only_and_a_second_tap_is_refused(tmp_path, m
             with pytest.raises(WebSocketDisconnect):
                 second.receive_json()
         # the first tap stays linked. The server does not read a set_param of a tap; a command
-        # of a page is read and dropped (no live desk yet)
+        # of a page goes to the tap with an id of the server (test_live_session.py)
         tap.send_json({"type": "set_param", "name": "mass_kg", "value": 13.0, "set": None})
         page.send_json({"type": "live_command", "id": 1, "action": "pause", "steps": None})
-        assert during(page, 0.3) == [] and during(tap, 0) == []
+        command = until(tap, lambda m: m["type"] == "live_command")
+        assert [header["action"] for header, _ in command] == ["pause"]
+        assert during(page, 0.3) == [] and during(tap, 0.1) == []
         assert not craft.with_name("small.params.json").exists()
         # a new picture gives the tap the messages of its types only
         page.send_json({"type": "set_param", "name": "mass_kg", "value": 13.0, "set": None})
@@ -485,7 +487,7 @@ def test_a_tap_opens_gets_its_types_only_and_a_second_tap_is_refused(tmp_path, m
         tap.close()
         session = client.app.state.session  # type: ignore[attr-defined]
         end = time.monotonic() + 5.0
-        while session._tap is not None and time.monotonic() < end:
+        while session.live.linked and time.monotonic() < end:
             time.sleep(0.02)
         with client.websocket_connect("/ws") as again:
             again.send_json(tap_open)
@@ -504,6 +506,15 @@ def test_an_editor_of_another_protocol_gets_words_for_an_editor():
     assert [message.index(remedy) for remedy in remedies] == sorted(
         message.index(remedy) for remedy in remedies)
     assert "page" not in message
+
+
+def test_a_text_that_is_nested_too_deep_is_refused_and_raises_nothing():
+    deep = "[" * 200_000 + "]" * 200_000  # json.loads raises RecursionError, not ValueError
+    for text in ('{"type": "stop", "job": ' + deep + "}",
+                 '{"type": "live_link", "note": ' + deep + "}", deep):
+        assert page_message(text) is None
+        assert tap_message(text) is None
+        assert refusal(text) == "the first message is not JSON text"
 
 
 def test_a_number_of_too_many_digits_is_refused_and_raises_nothing():

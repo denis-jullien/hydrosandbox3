@@ -107,8 +107,10 @@ def test_the_server_side_imports_no_core_and_no_numpy():
             "hydrosandbox_studio.watch, hydrosandbox_studio.protocol, "
             "hydrosandbox_studio.worker, hydrosandbox_studio.__main__, "
             "hydrosandbox_studio.maker, hydrosandbox_studio.testing, "
-            "hydrosandbox_studio.registry, hydrosandbox_studio.device; "
-            "print(sorted(n for n in ('hydrosandbox', 'numpy', 'warp') if n in sys.modules))")
+            "hydrosandbox_studio.registry, hydrosandbox_studio.device, "
+            "hydrosandbox_studio.live; "
+            "print(sorted(n for n in ('hydrosandbox', 'numpy', 'warp', 'rclpy', "
+            "'hydrosandbox_studio.tap') if n in sys.modules))")
     found = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                            check=True, timeout=LIMIT_S)
     assert found.stdout.strip() == "[]"
