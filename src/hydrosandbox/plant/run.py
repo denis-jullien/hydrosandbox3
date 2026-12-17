@@ -96,12 +96,13 @@ class Run:
     """What the plant flies (module docstring). `sea`: the sea at the start (None: calm water).
     `controller_period_s`: the period of the controller, a whole count of steps of the solve;
     the default 0.02 s is the period of the MPC task of the firmware (`FCS_MPC_PERIOD_MS` in
-    `fw/a55-mpc/Kconfig` at 86d15a9; design 9.4, ruling P18 of 2026-12-16). `states`: at most
+    `fw/a55-mpc/Kconfig` at 86d15a9; design 9.4, ruling P18 of 2026-12-16).
     `stale_periods`: the stale limit of the stand-in as a count of controller periods
-    (`StandIn.stale_s` = `stale_periods * controller_period_s`); 2 or more, because at one period
-    the stand-in went to the fallback one time in 3 runs of 60 s (design 6.1 item 1; ROS design
-    11.2). `states`: at most 32 entries. `controls`: at most 8 entries, each control of the craft
-    one time, or empty.
+    (`StandIn.stale_s` = `stale_periods * controller_period_s`); 2 or more. Origin of the
+    minimum: at a limit of one period (50 ms) the stand-in went back to the fallback 1 time, in 1
+    of 3 real-time runs of 60 s (ROS node design 11.2 gate a and 11.7 item 3,
+    `docs/superpowers/specs/2026-12-15-ros-node-design.md`). `states`: at most 32 entries.
+    `controls`: at most 8 entries, each control of the craft one time, or empty.
 
     Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
     `controller_period_s` that is not a whole count (1 or more) of `simulator.solve.dt_s`

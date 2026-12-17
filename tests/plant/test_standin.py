@@ -14,6 +14,7 @@ import pytest
 from trim_craft import minipoc_craft, solve
 
 import hydrosandbox as hs
+from hydrosandbox import plant
 from hydrosandbox.plant import (
     RECOVER_COUNT,
     CommandMessage,
@@ -193,7 +194,6 @@ def test_the_stale_limit_is_stale_periods_times_the_period(made):
 
 
 def test_the_old_fixed_limit_and_the_warning_are_gone():
-    from hydrosandbox import plant
     assert not hasattr(plant, "STALE_S")
     assert not hasattr(StandIn, "warning")
 

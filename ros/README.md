@@ -147,12 +147,12 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
 - The stand-in node (design 5.4) makes the `MpcState` of each controller instant from
   `/fcs/plant/truth` and `/fcs/actuators/state`, takes the `MpcSetpoint` of the controller, and
   publishes an `ActuatorCommand` after each plant step and after each setpoint. The rules are
-  those of `hydrosandbox.plant.StandIn`: the stale limit `Run.stale_periods` (2) controller periods, 5 fresh setpoints to leave the
-  fallback, the command of the trim as the fallback. With no controller it sends the fallback
-  command after each record, so a plant in real time steps on the command of the trim. That
-  command does not hold the craft: the trim controller and the fallback have no feedback, and
-  the MiniPOC leaves its trim height (by more than 0.05 m) after about 7 s in calm water and
-  at once in the gate sea, then dives (measured 2026-12-15,
+  those of `hydrosandbox.plant.StandIn`: the stale limit `Run.stale_periods` (2)
+  controller periods, 5 fresh setpoints to leave the fallback, the command of the trim as the
+  fallback. With no controller it sends the fallback command after each record, so a plant in
+  real time steps on the command of the trim. That command does not hold the craft: the trim
+  controller and the fallback have no feedback, and the MiniPOC leaves its trim height (by more than 0.05 m) after about 7 s in calm
+  water and at once in the gate sea, then dives (measured 2026-12-15,
   `docs/validation/plant_node.md`). While the plant waits at
   step 0 with no answer, the stand-in sends the same state again for each repeat of step 0, so a
   controller that starts later still gets the first state.
