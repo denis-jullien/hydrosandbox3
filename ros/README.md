@@ -8,6 +8,7 @@ section 5). The pixi environment `ros` holds ROS 2 Lyrical from robostack, the m
 | --- | --- |
 | `src/hs_interfaces` | The messages and the services of the plant (`ament_cmake`) |
 | `src/hs_plant` | The nodes (`ament_python`); the list is below the table |
+| `src/hs_studio` | The tap of the studio live desk (`ament_python`; see "The tap of the studio") |
 | `tests` | The ROS tests. Only `pixi run -e ros test-ros` runs them |
 
 The files of `src/hs_plant`:
@@ -256,6 +257,58 @@ the same time on the GPU: 38 s to the first step (1.5 s for one process alone). 
 in the Warp kernel cache of that Warp version, the three processes also compile the kernels:
 11 s; the two together 44 s. The 103 s of the first start of 2026-12-15 had the two causes; the
 rest of that time was not found.
+
+## The tap of the studio
+
+The tap node `hs_studio_tap` (`src/hs_studio/hs_studio/tap_node.py`; studio live design
+`docs/superpowers/specs/2026-12-16-studio-live-design.md`, 6.2) shows a running plant in the
+studio. It reads the topics of the plant, and it sends thinned and posed messages to the studio
+server of one craft file on the websocket of the server (`/ws`, the role `tap`). It also calls
+the services of the plant for the commands of a page (pause, resume, step, reset). The logic is
+in the studio package (`studio/server/hydrosandbox_studio/tap/`, no ROS); the node has the
+subscriptions, the service clients and the conversion of each message to a record.
+
+```sh
+pixi run -e ros ros2 run hs_studio tap --ros-args -p craft:=vessels/minipoc/minipoc.py
+```
+
+Start the zenoh router, the plant and the studio server (`hs studio <craft file>`) in any order.
+The tap waits for the server and for the plant.
+
+The parameters:
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `craft` | (necessary) | The craft file. It names the studio server: the tap links to the server of this file. The tap loads it with the core for the frames of the craft (no simulator, no run file). |
+| `port` | 0 | The port of the studio server. 0: find the server of `craft` in the registry of the studio servers. |
+| `follow` | false | End the tap when its server is gone for 5 s. |
+| `record` | empty | A folder. The tap writes each message that it sends there (`session.json` and `frame-<k>.bin`, the form of `studio/web/src/lib/testing/record.ts`). The tap writes `session.json` when it ends. |
+
+What it reads (QoS of the reader; each one is compatible with the QoS of the plant above):
+
+| Topic or service | QoS of the reader, or use |
+| --- | --- |
+| `/fcs/plant/truth`, `/fcs/actuators/state` | best effort, depth 100: a slow tap does not make the plant wait. A lost record is counted from the step numbers. |
+| `/fcs/plant/run` | reliable, depth 1, transient local |
+| `/diagnostics` | reliable, depth 10 |
+| `/fcs/plant/reset`, `/fcs/plant/pause`, `/fcs/plant/step` | service clients for the commands of a page |
+
+Each 1 s the tap reads the graph: the publishers of `/fcs/plant/truth` (none: the state "no
+plant") and the service names (a button of the page shows only when its service is there).
+
+The exit codes:
+
+- 0: a normal end (Ctrl+C, SIGTERM), or the end by `follow`, or a second tap for the same server
+  (the server refuses it, with one log line).
+- 1: a parameter that is not valid (for example no `craft`, or no file there), or a refusal of
+  the server that is not the second tap (for example an old protocol).
+- 2: the Python of the tap is not the pixi environment `ros` (`sys.prefix` is not
+  `<root>/.pixi/envs/ros`). The tap writes one line and does not start. This finds a leak of
+  the environment of the studio into the tap.
+
+The log of the tap (stderr) gives `sys.prefix`, the link to the server, the waits for a server
+and an error of the load of the craft file. The test `ros/tests/test_studio_tap.py` flies the
+plant of `ros_minipoc.py` in lockstep with the tap and a real studio server of a small craft.
 
 ## The environment `ros` and the default environment
 
