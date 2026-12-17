@@ -160,7 +160,7 @@ Exit 0. The JSON and the launch log are in that folder (not in the repository). 
 
 ## 3. The agreement of the HS craft and the reduced model (design 7, plan Task 8)
 
-Date: 2026-12-17. HS commit 82dcd797 (branch `controller-node`): the test
+Date: 2026-12-17. HS commit 59e3a477 (branch `controller-node`): the test
 `tests/plant/test_sifly_agreement.py`, one test for each row of the table of design 7. The model
 file is `~/claude-scratch/sifly-controller-model/controller_model.json` (variable
 `FCS_SIFLY_CONTROLLER_MODEL`), written by the FS2 script
@@ -180,7 +180,7 @@ HS_STORE_SIFLY=~/claude-scratch/2026-12-16/sifly/store HS_TEST_WORKERS=2 pixi ru
   tests/test_import_boundary.py
 ```
 
-Result: 1 failed, 94 passed (56.9 s); the failed test is the row "Axes and quaternion (inside
+Result: 1 failed, 94 passed (60.6 s); the failed test is the row "Axes and quaternion (inside
 HS)". The pytest process uses the coarse wave table (`tests/conftest.py`, plan ruling P3), so its
 trim differs from the trim of a plain process in the last digits (section 4 gives the trim of a
 plain process).
@@ -213,15 +213,17 @@ How the rows read the HS craft (the choices of the test):
 - Propeller: the HS `Propeller` holds the diameter and the KT and KQ cubics only. The blade
   count, P/D and AE/A0 are literals of `vessels/sifly/sifly.py` (the origin of the record, SiFly
   design 9.2). So the test compares those literals with the model file, and ties the record of
-  the built craft to them through the B-series table `tests/vessels/data/
-  bseries_lewandowski2004_appB.csv` (the helper `tests/bseries.py`, which
+  the built craft to them through the B-series table
+  `tests/vessels/data/bseries_lewandowski2004_appB.csv` (the helper `tests/bseries.py`, which
   `tests/vessels/test_sifly_file.py` also uses now). The bar 1e-12 is the bar of T-4.
-- Mass: the vectors and the matrix have zero items, so "1e-6 relative" is read as: the largest
-  difference of an item at most 1e-6 times the largest item of the model value.
+- Mass: "1e-6 relative" is read item by item: each item within 1e-6 of its model value times
+  that value. An item that is 0 in the model has no relative difference; its bar is 1e-6 times
+  the largest item of the model value.
 - Elevator hinge: the HS sign of a positive panel angle is right hand about the lateral
   direction m of the foil (`MovingPanel` docstring); `Layout.hinge_axis` holds that axis for each
   panel. The test signs the unit vector from `hinge_a` to `hinge_b` by its scalar product with
-  that axis (here +1).
+  that axis (here +1). The sign row confirms that sign on its own: a positive panel command
+  gives `force_z` < 0 (more lift, the trailing edge down).
 
 ### 3.1 The failed row: the speed of the trim
 
