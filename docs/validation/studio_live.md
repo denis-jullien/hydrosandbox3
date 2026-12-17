@@ -23,7 +23,9 @@ nodejs 24, httpx2 and the tasks. `[environments]`: `studio = ["studio", "studio-
 Command: `pixi lock` (it writes `pixi.lock` and installs nothing). Then
 `pixi install --frozen -e ros` and `pixi install --frozen -e studio`.
 
-Result: the solve passes. pixi adds 8 PyPI packages to `ros` and changes no other environment.
+Result: the solve passes (0.3 s). pixi adds 8 PyPI packages to `ros` and changes no other
+environment. pixi kept the versions of the lock and added to them: a solve from no lock was not
+tried. A person who pulls the commit gets this lock, so that solve is not necessary.
 
 ### 1.2 The lock before and after
 
@@ -47,16 +49,20 @@ the same file as in `studio`). Each has the version of the environment `studio`,
 in `ros`). No version moved: the hard stop of the plan does not
 apply.
 
-Size of `.pixi/envs/ros` (`du -s`, MiB on the disk / MiB apparent):
+Size of `.pixi/envs/ros` (`du -s` of the one folder alone, MiB on the disk / MiB apparent):
 
-| Where | Disk | Apparent |
-| --- | --- | --- |
-| Before: the main checkout (lock of eb18b849; 490 `__pycache__` folders) | 2915 | 2779 |
-| After: the worktree (lock of 29587647; 346 `__pycache__` folders) | 2907 | 2771 |
+| Where | Disk | Apparent | Apparent, `__pycache__` excluded |
+| --- | --- | --- | --- |
+| Before: the main checkout (lock of eb18b849; 490 `__pycache__` folders) | 2915 | 2779 | 2709 |
+| After: the worktree (lock of 29587647; 346 `__pycache__` folders) | 2907 | 2771 | 2711 |
 
-The 8 new packages take 2.7 MiB (apparent) in `site-packages`. The difference between the two
-folders comes from the compiled Python files of earlier runs, not from the change. The value
-"1.9 GB" that the plan gives for the main checkout is old: the folder has 2.9 GB today.
+With the `__pycache__` folders excluded, the environment is 2 MiB larger after the change. The 8
+new packages take 2.7 MiB (apparent) in `site-packages`. The plan gives "1.9 GB" for the main
+checkout: that is the value of `du` when the call reads another environment first. pixi makes
+the files of an environment as hard links to its cache, and `du` counts a file with hard links
+one time per call. So measure each environment in a call of its own. Each environment of the
+worktree, alone, on the disk: `ros` 2918 MiB, `studio` 1858 MiB, `default` 1764 MiB (most files
+are the same hard links).
 
 ### 1.3 The imports and `hs.load` in the environment `ros`
 
@@ -108,8 +114,8 @@ keeps `CONDA_DEFAULT_ENV`, `CONDA_SHLVL`, `PIXI_ENVIRONMENT_PLATFORMS`, `PIXI_EX
 Result: in the two cases the child runs in `.pixi/envs/ros` and finds `ros2` and the overlay.
 pixi puts the variables of the parent environment aside as `CONDA_ENV_SHLVL_2_*` and sets
 `CONDA_SHLVL=2`. With no cleaning, `.pixi/envs/studio/bin` stays in the `PATH` of the child as
-the second entry: a command that `ros` does not have (for example `node`) is then found in
-`studio`. The cleaning of 6.4 removes that entry. So the cleaning is not necessary for `python`
+the second entry: a command that `.pixi/envs/ros/bin` does not have is then found in `studio`
+(for example `node`: `.pixi/envs/studio/bin/node` exists, `.pixi/envs/ros/bin/node` does not). The cleaning of 6.4 removes that entry. So the cleaning is not necessary for `python`
 and `ros2`, but it keeps the `PATH` of the child free of `studio`.
 
 `--frozen --no-install` (pixi 0.81.0; `--as-is` is the same as the two flags):
