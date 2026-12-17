@@ -496,6 +496,7 @@ and `hs.write_params`).
 - `class Scene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], body: BodyScene, point_masses: tuple[PointMassScene, ...], radars: tuple[RadarScene, ...], solve_is_display: bool, craft: Craft, layout: Layout)`
 - `class ShapeScene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], body: BodyScene, point_masses: tuple[PointMassScene, ...], radars: tuple[RadarScene, ...], solve_is_display: bool, craft: Craft, part_ids: Mapping[str, str])`
 - `def display_solve() -> Solve`
+- `def frame_motion(craft: Craft, angles: Mapping[str, float]) -> Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]]`
 - `def mass_totals(scene: Scene | ShapeScene, angles: Mapping[str, float] | None = None) -> MassTotals`
 - `def paraview(mesh: Mesh, folder: str | Path) -> list[Path]`
 - `def pictures(folder: str | Path, *, views: Sequence[str] = ('iso', 'top', 'side', 'front')) -> list[Path]`

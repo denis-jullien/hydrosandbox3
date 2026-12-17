@@ -611,3 +611,39 @@ def test_the_pose_of_a_flap_after_a_moving_panel_reads_the_row_of_the_flap():
     np.testing.assert_allclose(np.linalg.norm(arm - (arm @ axis)[..., None] * axis, axis=-1),
                                np.linalg.norm(rest - (rest @ axis)[..., None] * axis, axis=-1),
                                atol=1e-15)
+
+
+def test_frame_motion_equals_the_frames_of_pose(reference):
+    from hydrosandbox.export.scene import frame_motion
+    boat, mesh = reference
+    crafts = [(boat, scene(boat, mesh), {"rake.angle": 0.05, "yaw.angle": 0.1}),
+              (boat, scene(boat, mesh), {"yaw.angle": -0.2})]
+    for craft, s, angles in crafts:
+        moved = frame_motion(craft, angles)
+        poses = pose(s, angles)
+        assert list(moved) == list(poses.frames)
+        for name, (rotation, position) in moved.items():
+            np.testing.assert_array_equal(rotation, poses.frames[name][0])
+            np.testing.assert_array_equal(position, poses.frames[name][1])
+    with pytest.raises(TypeError):
+        moved["body"] = (np.eye(3), np.zeros(3))  # type: ignore[index]
+
+
+def test_frame_motion_at_no_angle_is_the_identity_for_the_body_frame(reference):
+    from hydrosandbox.export.scene import frame_motion
+    boat, _ = reference
+    for angles in ({}, {"yaw.angle": 0.1}):
+        rotation, position = frame_motion(boat, angles)["body"]
+        np.testing.assert_array_equal(rotation, np.eye(3))
+        np.testing.assert_array_equal(position, np.zeros(3))
+
+
+def test_frame_motion_refuses_an_unknown_angle_name(reference):
+    from hydrosandbox.export.scene import frame_motion
+    boat, mesh = reference
+    with pytest.raises(UnknownKeys, match=r"frame_motion.*yaw\.angel.*did you mean yaw\.angle\?"):
+        frame_motion(boat, {"yaw.angel": 0.1})
+    with pytest.raises(UnknownKeys, match=r"^pose of craft"):
+        pose(scene(boat, mesh), {"yaw.angel": 0.1})
+    with pytest.raises(LooksLikeDegrees):
+        frame_motion(boat, {"yaw.angle": 20.0})

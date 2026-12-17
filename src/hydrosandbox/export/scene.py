@@ -753,12 +753,7 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
         str(thing.angle) for thing in _turned(craft)
         if not thing.limits_rad[0] <= values[thing.angle] <= thing.limits_rad[1]
     )
-    tree = frame_tree_of(craft)
-    joints = {signal: values[signal] for signal in tree.joint_signals()}
-    frames: dict[str, tuple[NDArray[np.float64], NDArray[np.float64]]] = {}
-    for frame in tree.frames():
-        moved = tree.motion(frame, joints)
-        frames[frame.name] = (moved.rotation, moved.position_m)
+    frames = _frame_poses(craft, values)
 
     flaps: dict[str, FlapPose] = {}
     pictures = {item.name: item for item in scene.parts}
@@ -783,6 +778,36 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
         flaps=MappingProxyType(flaps),
         outside=outside,
     )
+
+
+def frame_motion(
+    craft: Craft, angles: Mapping[str, float]
+) -> Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]]:
+    """The motion of each frame of `craft` for the joint and flap angles `angles`, with no mesh.
+
+    The result maps `Frame.name` to the rotation `R` (3, 3) and the position `p` (3,) of
+    `FrameTree.motion(frame, angles)`: a point `x0` of a thing of that frame moves to
+    `R @ x0 + p`. These are the same values as `Poses.frames` of `pose`. The mapping is
+    read-only. `angles` follows the rules of `pose`: a signal that is not given is 0, an unknown
+    name raises `UnknownKeys` with the nearest name, a value above 1.6 rad raises
+    `LooksLikeDegrees`.
+    """
+    values = _thing_angles(craft, angles, "frame_motion", caller_site())
+    return MappingProxyType(_frame_poses(craft, values))
+
+
+def _frame_poses(
+    craft: Craft, values: Mapping[Signal, float]
+) -> dict[str, tuple[NDArray[np.float64], NDArray[np.float64]]]:
+    """The rotation and the position of each frame of `craft` by frame name, for the checked
+    angles `values` (as `_thing_angles` gives them)."""
+    tree = frame_tree_of(craft)
+    joints = {signal: values[signal] for signal in tree.joint_signals()}
+    frames: dict[str, tuple[NDArray[np.float64], NDArray[np.float64]]] = {}
+    for frame in tree.frames():
+        moved = tree.motion(frame, joints)
+        frames[frame.name] = (moved.rotation, moved.position_m)
+    return frames
 
 
 def _thing_angles(
