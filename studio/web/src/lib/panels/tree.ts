@@ -115,8 +115,27 @@ export function busySources(picture: PictureMessage | null): Set<string> {
   return new Set(picture.files.map((file) => `files/${file}`));
 }
 
+/** The id of the section LIVE (design 8.1 of the live desk). */
+export const LIVE_SECTION = "s/live";
+
+/** The most characters of a note that a row of LIVE shows after its name (no source: about
+ *  the width of "waits for the first command"). */
+export const AFTER_MOST = 32;
+
+/** The quiet text after the name of a row of LIVE (the trees of design 8.1 and 8.3 show
+ *  `LIVE ● running`, `Plant running`, `Diagnostics ! 1`): its count, else its note when the note
+ *  is short; null for none. Both are fields of the row that the server gives. */
+export function liveAfter(node: TreeNode): string | null {
+  if (node.count !== null) return String(node.count);
+  if (node.note !== null && node.note !== "" && node.note.length <= AFTER_MOST)
+    return node.note;
+  return null;
+}
+
 /** The rows of the block Tree for `tree`: each node with its id, its label, its icon, its mark
- *  and its hover text; a section is a header row. A row of SOURCES whose file changed for
+ *  and its hover text; a section is a header row. A row of the section LIVE also has the quiet
+ *  text after its name (`liveAfter`); the rows of the craft have none (their note and their
+ *  count are in the hover text, design 7.2). A row of SOURCES whose file changed for
  *  `picture` has the mark `busy` while the picture is made (`busySources`); `eyeOf` gives the
  *  eye of a row (null: no eye; with no `eyeOf`, no row has one), and a file that a part is built
  *  from has the mark ▣ (`built`). */
@@ -126,8 +145,10 @@ export function rowsOf(
   eyeOf: (id: string) => boolean | null = () => null,
 ): Row[] {
   const busy = busySources(picture);
-  const rows = (nodes: readonly TreeNode[]): Row[] =>
+  const rows = (nodes: readonly TreeNode[], live = false): Row[] =>
     nodes.map((given) => {
+      const inLive = live || given.id === LIVE_SECTION;
+      const after = inLive ? liveAfter(given) : null;
       const node: TreeNode = busy.has(given.id)
         ? { ...given, mark: "busy" }
         : given;
@@ -140,7 +161,8 @@ export function rowsOf(
         header: node.icon === "section",
         eye: eyeOf(node.id),
         built: node.built,
-        children: rows(node.children),
+        ...(after === null ? {} : { after }),
+        children: rows(node.children, inLive),
       };
     });
   return rows(tree);

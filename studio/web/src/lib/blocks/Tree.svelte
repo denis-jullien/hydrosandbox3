@@ -32,7 +32,9 @@
   // of the eye (tree_keys.ts, `EYE_KEYS`): V shows or hides its things, O opens the tab of its
   // file; the row says its keys (`aria-keyshortcuts`) and the state of its eye (its
   // description). A file that a part is built from has the mark ▣ after its name
-  // (`Row.built`).
+  // (`Row.built`). A row can have a short quiet text after its name (`Row.after`: the state
+  // word or the count of a row of LIVE); it is hidden from a screen reader, because the hover
+  // text and the description of the row already say it.
   //
   // The selected row scrolls into view one time when the selection changes or comes to show.
   // When the open rows or the rows change, it stays in view if it was in view. A scroll of the
@@ -260,6 +262,9 @@
       {/if}
       {#if !row.header && row.icon !== "group"}<Icon name={row.icon} />{/if}
       <span class="label">{row.label}</span>
+      {#if row.after !== undefined && row.after !== null}
+        <span class="after" aria-hidden="true" data-after>{row.after}</span>
+      {/if}
       {#if row.built}
         <span class="built" title="a part is built from this file" data-built>
           ▣
@@ -396,6 +401,21 @@
   .built {
     flex: none;
     color: var(--panel-muted);
+  }
+  /* the quiet text after the name: it takes the ellipsis before the name does; in a header row
+     it keeps its own case and weight */
+  .after {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--panel-muted);
+    font-size: var(--font-size-small);
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
   }
   .label {
     flex: 1 1 auto;

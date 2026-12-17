@@ -15,6 +15,7 @@ import {
   meshShown,
   nodeOfSelection,
   openNodes,
+  liveAfter,
   livePanelOf,
   rowsOf,
   targetOf,
@@ -508,4 +509,28 @@ test("a row with the thing live.plant opens the Plant panel, live.diagnostics.<n
   expect(livePanelOf("frames.rake_port")).toBe(null);
   expect(livePanelOf("live.other")).toBe(null);
   expect(livePanelOf(null)).toBe(null);
+});
+
+test("a row of LIVE has its count, else its short note, after its name; the rows of the craft have none", () => {
+  const rows = rowsOf(withLive(minipoc, live));
+  const all = (list: typeof rows): typeof rows =>
+    list.flatMap((row) => [row, ...all(row.children)]);
+  const byId = new Map(all(rows).map((row) => [row.id, row]));
+  expect(byId.get("s/live")?.after).toBe("running");
+  expect(byId.get("live/plant")?.after).toBe("running");
+  expect(byId.get("live/diagnostics")?.after).toBe("5");
+  expect(byId.get("live/diagnostics/hs_plant: timing")?.after).toBe("in time");
+  // a long note stays in the hover text only
+  expect(
+    byId.get("live/diagnostics/hs_plant: drag_table_low_confidence")?.after,
+  ).toBe(undefined);
+  expect(byId.get("live/plots")?.after).toBe(undefined);
+  for (const row of all(rows).filter((row) => !row.id.match(/^(s\/)?live/)))
+    expect(row, row.id).not.toHaveProperty("after");
+  // the rule on one node
+  const plant = at(live, "live/plant");
+  expect(liveAfter({ ...plant, note: "x".repeat(32) })).toBe("x".repeat(32));
+  expect(liveAfter({ ...plant, note: "x".repeat(33) })).toBe(null);
+  expect(liveAfter({ ...plant, note: "", count: null })).toBe(null);
+  expect(liveAfter({ ...plant, note: "running", count: 2 })).toBe("2");
 });
