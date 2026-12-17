@@ -9,11 +9,14 @@ is a child process: the entry point `tap` of the colcon overlay (`build-ros` fir
 flies the typed MiniPOC, not the small craft, so the match is `other` (design 13).
 """
 
+import base64
+import hashlib
 import json
 import os
 import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -21,14 +24,17 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+import rclpy
 import uvicorn
 from ament_index_python.packages import get_package_prefix
 from hs_interfaces.msg import ActuatorCommand, PlantTruth
 from hs_plant.convert import seconds, stamp
 from hs_plant.plant_node import RELIABLE_QOS, PlantNode
-from hs_studio.tap_node import ENVIRONMENT, prefix_fault
+from hs_studio import tap_node
+from hs_studio.tap_node import CALL_S, ENVIRONMENT, NODE, TapNode, prefix_fault
 from hydrosandbox_studio import registry
 from hydrosandbox_studio.app import app
+from hydrosandbox_studio.live import REPLY_S
 from hydrosandbox_studio.protocol import PROTOCOL
 from hydrosandbox_studio.testing import SMALL, copied
 from rclpy.executors import SingleThreadedExecutor
@@ -173,6 +179,111 @@ def test_the_prefix_check_gives_one_line_for_an_environment_that_is_not_ros(tmp_
     assert prefix_fault(tmp_path / "usr") is not None
 
 
+def test_main_ends_with_exit_code_2_and_one_line_before_ros_in_another_environment(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / ".pixi" / "envs" / "studio"))
+    assert tap_node.main([]) == 2
+    # the log line of the prefix aside (it goes to the log of pytest here), one line
+    lines = [line for line in capsys.readouterr().err.splitlines()
+             if line.strip() and not line.startswith(f"[{NODE}]")]
+    assert lines == [prefix_fault(Path(sys.prefix))]
+
+
+def test_a_call_with_no_answer_is_dropped_at_the_reply_limit_of_the_server(tmp_path):
+    assert CALL_S == REPLY_S  # design 8.4: the server fails the command after 10 s
+    node = rclpy.create_node(NODE, parameter_overrides=[
+        Parameter("craft", value=str(copied(SMALL, tmp_path)))])
+    tap = TapNode(node)
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    replies: list[tuple[bool, str]] = []
+    try:
+        tap._call("reset", None, lambda success, text: replies.append((success, text)))
+        (future, (deadline, name)), = tap._calls.items()  # no plant: no answer comes
+        assert name == "/fcs/plant/reset" and deadline > time.monotonic() + CALL_S - 1.0
+        tap._drop_old_calls()
+        assert not future.cancelled()  # not yet at its limit
+        tap._calls[future] = (time.monotonic(), name)
+        tap._drop_old_calls()
+        assert future.cancelled() and tap._calls == {}
+        for _ in range(20):
+            executor.spin_once(timeout_sec=0.01)
+        assert replies == []  # the server failed the command already: no late reply
+    finally:
+        tap.close()
+        executor.shutdown()
+        node.destroy_node()
+
+
+def _stalled_server(release: threading.Event) -> socket.socket:
+    """A raw server: the handshake of a websocket, then it never reads (the buffers of the
+    sender fill). Gives its listener."""
+    listener = socket.socket()
+    listener.bind((registry.HOST, 0))
+    listener.listen()
+
+    def run() -> None:
+        connection, _ = listener.accept()
+        request = b""
+        while b"\r\n\r\n" not in request:
+            request += connection.recv(4096)
+        key = next(line.split(b":", 1)[1].strip() for line in request.split(b"\r\n")
+                   if line.lower().startswith(b"sec-websocket-key"))
+        accept = base64.b64encode(hashlib.sha1(
+            key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+        connection.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                           b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept
+                           + b"\r\n\r\n")
+        release.wait(60)
+        connection.close()
+
+    threading.Thread(target=run, daemon=True).start()
+    return listener
+
+
+def test_a_stop_ends_a_send_that_waits_for_a_server_that_does_not_read(tmp_path):
+    release = threading.Event()
+    listener = _stalled_server(release)
+    record = tmp_path / "record"
+    node = rclpy.create_node(NODE, parameter_overrides=[
+        Parameter("craft", value=str(copied(SMALL, tmp_path))),
+        Parameter("port", value=listener.getsockname()[1]),
+        Parameter("record", value=str(record))])
+    tap = TapNode(node)
+    stopped = threading.Event()
+    try:
+        tap.start()
+        tap.watch(stopped)
+        end = time.monotonic() + TIMEOUT_S
+        while not tap.link.linked:
+            assert time.monotonic() < end, "no link to the raw server"
+            time.sleep(0.01)
+        message = {"type": "live_samples", "arrays": [{"name": "time_s"}]}
+        tap._send(message, [bytes(8)])  # a small one goes on the socket: it is recorded
+        sender = threading.Thread(
+            target=lambda: [tap._send(message, [bytes(4_000_000)]) for _ in range(500)],
+            daemon=True)
+        sender.start()
+        time.sleep(0.5)  # the buffers fill and a send waits
+        assert sender.is_alive()
+        began = time.monotonic()
+        stopped.set()  # what the handler of SIGTERM does
+        sender.join(2.0)
+        assert not sender.is_alive(), "the stop did not end the send that waits"
+        tap.close()
+        assert time.monotonic() - began < 3.0  # inside the 5 s group stop of hs studio
+        recorded = json.loads((record / "session.json").read_text())[0]
+        frames = sum(len(each.get("arrays", ())) for each in recorded)
+        assert len(list(record.glob("frame-*.bin"))) == frames
+        sent = [each for each in recorded if each["type"] == "live_samples"]
+        assert 1 <= len(sent) < 501 and tap.link.dropped > 0  # only the sent ones
+    finally:
+        release.set()
+        tap.close()
+        node.destroy_node()
+        listener.close()
+
+
 def test_the_tap_stops_at_start_with_the_reason_when_the_craft_is_wrong(tmp_path):
     for parameters, reason in (([], "give the parameter craft"),
                                (["--ros-args", "-p", f"craft:={tmp_path / 'none.py'}"],
@@ -241,10 +352,9 @@ def test_the_tap_shows_the_plant_on_a_page_and_relays_its_commands(tmp_path, mon
         spin_until(lambda: page.reply(1), "the reply of the pause")
         assert replied(page, 1) == ("pause", True, "paused")
         spin_until(states_in_order(page, "running", "paused"), "state paused")
-        # The answer of the instant where the pause stopped the plant comes; then the plant can
-        # make steps again (lockstep).
-        wait_end = time.monotonic() + 0.3
-        spin_until(lambda: time.monotonic() > wait_end, "a short wait")
+        # Lockstep: the pause stops the plant at a controller instant. When the answer of that
+        # instant has come, the plant is ready, and a paused plant makes no step by itself.
+        spin_until(plant.plant.ready, "the answer of the instant where the pause stopped")
         before = plant.plant.record.step
         page.command(2, "step", 4)
         spin_until(lambda: page.reply(2), "the reply of the step")
@@ -300,6 +410,26 @@ def test_the_tap_shows_the_plant_on_a_page_and_relays_its_commands(tmp_path, mon
         frames = sum(len(message.get("arrays", ())) for message in messages)
         assert len(list(record.glob("frame-*.bin"))) == frames
         assert "ERROR" not in log.read_text() and "Traceback" not in log.read_text()
+        # the record holds what the server got: the first "no plant" (sent before the link was
+        # up, so dropped) is not in it; the one sent again at the `session` message is
+        assert [m["state"] for m in messages if m["type"] == "live_link"].count("no plant") == 1
+
+        # A tap that starts after the plant gets the latched /fcs/plant/run
+        seen = len(page.got)
+        with log.open("ab") as out:
+            tap = subprocess.Popen(tap_command(craft, studio.port, tmp_path / "third"),
+                                   stdout=out, stderr=subprocess.STDOUT, env=os.environ,
+                                   start_new_session=True)
+        def late_runs() -> list[dict[str, Any]]:  # "unknown" first: the craft is not loaded
+            return [message for message, _ in page.got[seen:]
+                    if message["type"] == "live_run" and message["match"] == "other"]
+
+        spin_until(late_runs, "the run of a late tap")
+        late_run = late_runs()[0]
+        assert (late_run["epoch"], late_run["match"], late_run["run_file"]) == (
+            1, "other", str(run_file(tmp_path).resolve()))
+        tap.send_signal(signal.SIGTERM)
+        assert tap.wait(timeout=20) == 0, log.read_text()
     finally:
         if tap is not None and tap.poll() is None:
             os.killpg(tap.pid, signal.SIGKILL)

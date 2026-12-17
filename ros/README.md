@@ -304,13 +304,23 @@ The exit codes:
   the server that is not the second tap (for example an old protocol).
 - 2: the Python of the tap is not the pixi environment `ros` (`sys.prefix` is not
   `<root>/.pixi/envs/ros`). The tap writes one line and does not start. This finds a leak of
-  the environment of the studio into the tap.
+  the environment of the studio into the tap. A limit: the tap does not know `<root>`, so the
+  check accepts each folder whose path ends with `.pixi/envs/ros`, also the environment `ros`
+  of another checkout.
+
+At SIGINT or SIGTERM the tap closes its link at once (this also ends a send to a server that
+does not read) and writes the record. The test
+`test_a_stop_ends_a_send_that_waits_for_a_server_that_does_not_read` checks that this takes
+less than 3 s, inside the 5 s after which `hs studio` kills the tap. The record holds only the messages that the link sent. A command
+whose service call has no answer in 10 s (the time limit of the server for a reply) is
+dropped: a late answer is not sent.
 
 The log of the tap (stderr) gives `sys.prefix`, the link to the server, the waits for a server,
 an error of the load of the craft file, and at the end the count of the messages that it sent
-and that its link dropped. A fault of the tap on one record does not stop it: the first fault of
-each source goes to the log with its traceback, and the end line gives the count. The test `ros/tests/test_studio_tap.py` flies the
-plant of `ros_minipoc.py` in lockstep with the tap and a real studio server of a small craft.
+and that its link dropped. A fault of the tap on one record (or in one tick) does not stop it:
+the first fault of each source goes to the log with its traceback, and the end line gives the
+count. The test `ros/tests/test_studio_tap.py` flies the plant of `ros_minipoc.py` in lockstep
+with the tap and a real studio server of a small craft.
 
 ## The environment `ros` and the default environment
 
