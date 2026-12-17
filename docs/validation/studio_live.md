@@ -298,3 +298,73 @@ measured here.
   7.08 s of each run (as in `docs/validation/plant_node.md`, section 4); the 60 s hold a craft
   in flight for 7 s and then a craft that is not in flight.
 - The server in the environment `studio`, as `hs studio --live` runs it (here it ran in `ros`).
+
+## 3. One real start of `hs studio --live` (Task 9)
+
+Design 6.4. One run by hand on a553ae78, with the MiniPOC loop. GPU memory free before the
+run: 10835 MiB. The probe script and its output (`events.json`, `hs_studio.stderr`, `loop.log`,
+`router.log`) are in `~/claude-scratch/2026-12-17/studio-live/task9/real/`, not in the
+repository. Command:
+
+```sh
+systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+  pixi run -e studio python ~/claude-scratch/2026-12-17/studio-live/task9/real/real_start.py
+```
+
+What the script does, in this order (the times count from the start of `hs studio`):
+
+1. It starts `pixi run -e studio hs studio --live vessels/minipoc/minipoc.py --no-open` in a
+   new session (the script itself is a process of the environment `studio`, so this `pixi run`
+   is nested). The run folder is the default one (`$XDG_RUNTIME_DIR/hydrosandbox`).
+2. It reads the log of the tap each 20 ms for the line "the tap is linked" (the tap writes it
+   when it sends its `open`).
+3. It opens one page client (`websockets.sync.client`, role `page`) that keeps each
+   `live_link` and `live_run` and counts `live_pose` and `live_samples`.
+4. 12 s later: the zenoh router on its default port
+   (`pixi run -e ros ros2 run rmw_zenoh_cpp rmw_zenohd`), then 2 s later the loop
+   (`pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py`, the
+   trim controller, realtime, with the MiniPOC `HS_STORE`). The two get the environment of the
+   script less the variables of `studio` (`tap_start.child_env`).
+5. 5 s after the first `running`: SIGINT to the loop and to the router; 3 s later, SIGINT to the
+   process group of `hs studio` (as Ctrl-C in its terminal: the group of `pixi`, `hs studio`
+   and the server; the tap is in a session of its own and does not get it).
+6. `pgrep -af "rmw_zenohd|hs_plant|hs_studio|tap_node|hydrosandbox_studio"` before the start,
+   before the Ctrl-C, at once after the end of `hs studio`, and 6 s later.
+
+| Time, s | What |
+| --- | --- |
+| 0.49 | stdout: `hs studio: http://127.0.0.1:46533` |
+| 0.55 | stderr: `hs studio: the tap starts (log: /run/user/1000/hydrosandbox/tap-215981.log)` (215981: the process id of the server) |
+| 1.93 | the log of the tap has "the tap is linked to the studio server of minipoc.py on the port 46533" |
+| 1.95 | the page gets `session` and `craft` (the kept results of the craft were in the store) |
+| 1.99 | the first `live_link` of the page: `no plant`, no note (the tap was linked before the page opened, so the page did not see the note "The tap starts (log: ...)"; `test_hs_studio.py` shows that note) |
+| 13.9 | the router starts; 15.9: the loop starts |
+| 50.6 | the first `live_run`: match `same`, epoch 0, mode `realtime` |
+| 50.9 | `live_link` `running` |
+| 50.9 to 56.0 | 241 `live_pose`, 49 `live_samples`, 51 `live_run` (each with match `same`) |
+| 56.3 | the loop and the router end (exit code 0 each) |
+| 56.9 | `live_link` `no plant` |
+| 59.5 | Ctrl-C (SIGINT to the group of `hs studio`) |
+| 59.9 | `hs studio` ends, exit code 0, 0.46 s after the Ctrl-C |
+
+The processes:
+
+- Before the start: none (one `hydrosandbox_studio.lsp` process of the main checkout runs; it is
+  not of this run and is left out).
+- Before the Ctrl-C: the server (`python -m hydrosandbox_studio vessels/minipoc/minipoc.py
+  --port 0 --no-open --kept-default ... --live`), and the tap group: `pixi run --manifest-path
+  <worktree>/pixi.toml --frozen --no-install -e ros ros2 run hs_studio tap --ros-args -p
+  craft:=<worktree>/vessels/minipoc/minipoc.py -p port:=46533 -p follow:=true`, the `ros2 run`
+  Python, and the Python of the tap (`.cache/ros/install/hs_studio/lib/hs_studio/tap`).
+- At once after the end of `hs studio`, and 6 s later: none.
+
+The last lines of the log of the tap: "the tap link to the studio server of minipoc.py
+ended", then `[ros2run]: Received signal:  Terminated` (two times), then "the tap ends: 363
+messages sent, 1 of them dropped by the link; 0 faults in callbacks, 0 in ticks". So the
+SIGTERM of the stop of the server ended the tap: `follow` would end it only 5 s after the end
+of the link, and `hs studio` ended 0.46 s after the Ctrl-C with no process left. The log file
+has the mode 0600 (1811 bytes); it stays in the run folder after the end.
+
+Not shown by this run: the 34.7 s from the start of the loop to the first `live_run` is the
+start of the plant (not measured here). The page got a `live_run` about each 0.1 s while the
+plant ran (51 in 5.4 s).
