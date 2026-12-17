@@ -152,8 +152,7 @@ Exit 0. The JSON and the launch log are in that folder (not in the repository). 
 | largest `2 pi n Q` | 575.1197906 W, step 602 | the same |
 | wall time of the 10 s; first step after the launch | 4.11 s; 4.39 s | 3.97 s; 6.12 s |
 
-- The height and the pitch of the truth series (51 points) are equal in the two runs. The
-  applied states are outputs only: the flight does not change.
+- The height and the pitch of the truth series (51 points) are equal in the two runs.
 - The status `mode` goes to `/diagnostics` at most 10 times per second of wall time, at the
   step of the stand-in when it goes out (ruling P20). In this run the probe got no message of
   the fallback, and the message "setpoints used" has the step 45. The two runs have the same

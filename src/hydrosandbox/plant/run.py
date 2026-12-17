@@ -78,9 +78,10 @@ class StateEntry:
     `TRUTH_NAMES`, `"<thing>.angle"` for a joint, a flap or a moving panel of the craft,
     `"<thing>.speed"` for a propeller of the craft, or `"<control>.applied"` for a control of the
     craft: the command of the step that made the record (`StepRecord.command`; rad or rev/s;
-    controller design 6.1 item 3). Stated limits of the applied value: it is the command before
-    the actuator limits of the step; in real time it is the command of the last step of the
-    controller interval (the answer can arrive inside the interval)."""
+    controller design 6.1 item 3). In the fallback of the stand-in it is the command of the
+    trim. Stated limits of the applied value: it is the command before the actuator limits of
+    the step; in real time it is the command of the last step of the controller interval (the
+    answer can arrive inside the interval)."""
 
     source: str
     scale: float = 1.0

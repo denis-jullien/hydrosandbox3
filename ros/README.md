@@ -181,8 +181,8 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
   is the command of the step that made the record (`StepRecord.command`; the command of the
   trim at step 0). It comes to the stand-in on `PlantTruth` (`command_names`,
   `command_values`). In lockstep the state of instant n + 1 has the command that answers state
-  n; in real time, the command of the last step of the interval (ROS controller design 6.1
-  item 3).
+  n, and the command of the trim while the stand-in is in the fallback; in real time, the
+  command of the last step of the interval (ROS controller design 6.1 item 3).
 - The trim controller (design 5.5) answers each `MpcState` with one `MpcSetpoint`: the command
   of the trim in the order and the scale of `run.controls`, `status` 0. It is the example of the
   contract. A real controller replaces it: subscribe `/fcs/mpc/state` and publish one

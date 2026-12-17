@@ -14,9 +14,9 @@ The gates `loop`, `start` and `first-step` take another one with `--run FILE`; t
 `realtime` and `first-step` write small run files in `--folder` that load the run file and change
 only the controller period or the sea (`dataclasses.replace`). The seas are those of
 `scripts/plant_gate.py`. The gate `loop` first loads the run one time in a new process of this
-environment (`_run_facts`): it gives the step, the trim height and the time constants of the
-actuators. That load also compiles the Warp kernels and keeps the trim in the
-store before the three processes start, so the start times of `loop` are not those of a cold
+environment (`_run_facts`): it gives the step, the trim height, the count of states and the
+time constants of the actuators. That load also compiles the Warp kernels and keeps the trim in
+the store before the three processes start, so the start times of `loop` are not those of a cold
 start (the gate `loop` gives no start time for a comparison).
 
 Gates:
