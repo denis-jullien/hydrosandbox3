@@ -1,6 +1,6 @@
 // The messages between the page and the server, protocol version 6. The field names are those
 // of the server (studio/server/hydrosandbox_studio/) and of its records (src/lib/testing/small/,
-// src/lib/testing/minipoc/). Body axes everywhere: +x forward, +y starboard, +z down, metres.
+// src/lib/testing/minipoc/, src/lib/testing/live_minipoc/). Body axes everywhere: +x forward, +y starboard, +z down, metres.
 // JSON text frames; the binary frames of a message come after it, one for each item of its
 // `arrays`, little-endian.
 

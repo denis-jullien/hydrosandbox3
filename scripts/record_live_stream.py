@@ -17,8 +17,9 @@ the dtype of the entry, little-endian), with one item on each line. A float of a
 content of a kept message does not change. `cut` gives the counts and the bytes before and
 after.
 
-`page` plays the server form through the logic of the server (`hydrosandbox_studio.live.Live`,
-one page queue, the tap linked after the page) and writes what the page gets into
+`page` plays the server form through the logic of the server (each message through
+`protocol.TapFrames`, then `hydrosandbox_studio.live.Live`, one page queue, the tap linked after
+the page) and writes what the page gets into
 `studio/web/src/lib/testing/live_minipoc/`, in the form of `record.ts` (`recorded()`):
 `session.json` (the steps, each a list of messages) and `frame-<k>.bin`, and `README.md` (the
 name and the rule of each step). Each message of the tap is played when the page queue is
@@ -199,6 +200,7 @@ def steps(items: Sequence[Item]) -> list[int]:
 async def _played(items: Sequence[Item]) -> list[list[Item]]:
     import anyio  # pyright: ignore[reportMissingImports]
     from hydrosandbox_studio.live import Live  # pyright: ignore[reportMissingImports]
+    from hydrosandbox_studio.protocol import TapFrames  # pyright: ignore[reportMissingImports]
 
     got: list[Item] = []
 
@@ -220,7 +222,16 @@ async def _played(items: Sequence[Item]) -> list[list[Item]]:
         if not live.open_tap(tap, limit_s=60.0, failed=failed):
             raise RuntimeError("a tap is linked already")
         live.start_tap(tap, [])
-        for index, (message, frames) in enumerate(items):
+        joined = TapFrames()
+        for index, (raw, raw_frames) in enumerate(items):
+            # as the server reads a tap: the message as `tap_message` gives it, with its frames
+            found = joined.take(json.dumps(raw))
+            for frame in raw_frames:
+                found = joined.take(None, frame)
+            if found is None:
+                raise RuntimeError(f"the message {index} ({raw['type']}) fails the check of "
+                                   "a tap message")
+            message, frames = found
             if index in starts:
                 out.append([])
             if message["type"] == "live_reply":

@@ -438,9 +438,10 @@ message of the page, not on a fixed time, except the four waits of 1 s and 2 s b
    end of the router.
 
 Why SIGSTOP and not the end of the plant process: the state `no plant` has precedence over
-`stale` (design 8.2), and the end of a process removes its publisher from the graph at once
-(section 3: `no plant` 0.6 s after the end of the loop). A stopped process keeps its publisher on
-the graph and sends no message, so the tap gives `stale`. The M7 stand-in and the trim
+`stale` (design 8.2), and section 3 saw `no plant` 0.6 s after the loop and the router ended
+together. An end of the plant process alone (with the router still there) was not tried. A
+stopped process keeps its publisher on the graph and sends no message, so the tap gives
+`stale`. The M7 stand-in and the trim
 controller go on; their statuses on `/diagnostics` do not keep the plant from `stale` (only a
 status `hs_plant: ...` is a message of the plant).
 
@@ -489,7 +490,10 @@ that leaves its band is not a fault. So the record has no `faulted`; the hand-wr
 step, stale); in each stretch of the state running (from a `live_link` `running` to the next
 `live_link`) the first pose, the last pose and each 4th pose from the first stay
 (`POSE_EVERY` 4, no source: about 10 poses for each second of sim time). The content of a kept
-message does not change.
+message does not change. One effect of the rule at the reset: the pose of step 0 of epoch 1 came
+before the `live_link` `waiting` of epoch 1, so it is the last pose of the running stretch of
+epoch 0 and the pose before it is not kept. In the record, the last pose of epoch 0 is step 1012
+at 5.060 s, not the pose of the reset command (step 1017, 5.085 s, in the table above).
 
 | Type | Before: messages | Before: bytes | After: messages | After: bytes |
 | --- | --- | --- | --- | --- |
@@ -522,6 +526,15 @@ checked-in files).
   (`Live.close_tap`, as the SIGTERM of step 7). The record holds the live messages only: play
   it after the record `minipoc`, which ends with the `live_link` `no tap` and the `live_tree`
   of a page that opened with no tap.
+- The page form against the real page of the run: the same script played the uncut tap record
+  (`~/claude-scratch/2026-12-17/studio-live/task10/compare_real_page.py`), and the live messages
+  that the real page got after its first `no tap` and tree (`events.json`) were compared by
+  type, state, note, epoch, id, action, message, paused, step and `time_s`. 535 of the real page
+  and 536 of the replay: the same order and the same fields, except one `live_tree` (the tree of
+  `waiting` of epoch 1) that the real page did not get. The tap sent `live_link` `waiting`, the
+  reply and `live_link` `running` close together, and the queue of the real page replaced the
+  tree that waited with the newer one (latest wins, 12.5). The replay empties the queue after
+  each message, so it gets each tree.
 - The steps (a step starts at a new state of the link, at the first message of a new epoch, and
   at the first pose of the command step while paused; `STEP_NAMES` of the script,
   `LIVE_MINIPOC_STEPS` of `record.ts`): no plant, waiting, running, paused, step 4, resumed,

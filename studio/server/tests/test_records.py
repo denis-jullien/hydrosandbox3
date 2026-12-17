@@ -1,6 +1,7 @@
-"""The records of the page (scripts/record_studio_session.py) are those of the server now, byte
-for byte; the scripts that start servers give them a run folder of their own. (A byte compare of
-floats is true on this machine; on another processor the last bit of a float can differ.)"""
+"""The records of the page (scripts/record_studio_session.py, and scripts/record_live_stream.py for
+the record of a tap stream) are those of the server now, byte for byte; the scripts that start
+servers give them a run folder of their own. (A byte compare of floats is true on this machine;
+on another processor the last bit of a float can differ.)"""
 
 import importlib.util
 import json
