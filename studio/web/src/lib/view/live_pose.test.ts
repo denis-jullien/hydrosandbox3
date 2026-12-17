@@ -237,7 +237,7 @@ test("no pose and a pose with no frames (match other or unknown) leave each grou
   expect(water.group.visible).toBe(true);
 });
 
-test("the view draws the pose in waiting, running, paused, faulted and stale; not with no tap or no plant (design 8.2: as today)", () => {
+test("the view draws the pose in waiting, running, paused, faulted, stale and no tap with a held pose (12.5, ruling of the lead); not with no plant (8.2: as today) or with no pose", () => {
   const drawnIn: Record<string, boolean> = {};
   for (const step of LIVE_MINIPOC_STEPS) {
     drawnIn[step] = drawnPose(liveOf(step)) !== null;
@@ -254,7 +254,7 @@ test("the view draws the pose in waiting, running, paused, faulted and stale; no
     "waiting in epoch 1": true,
     "running in epoch 1": true,
     stale: true,
-    "no tap": false,
+    "no tap": true, // the held pose of the link that ended (12.5)
   });
   const at = (state: string) =>
     ({ pose: liveOf("running").pose, state, old: false }) as Pick<
@@ -262,10 +262,12 @@ test("the view draws the pose in waiting, running, paused, faulted and stale; no
       "pose" | "state" | "old"
     >;
   expect(drawnPose(at("faulted"))).not.toBe(null);
+  expect(drawnPose(at("no plant"))).toBe(null); // 8.2: as today, also with a held pose
   expect(drawnPose({ pose: null, state: "running" })).toBe(null);
+  expect(drawnPose({ pose: null, state: "no tap" })).toBe(null); // no tap, no pose: as today
 });
 
-test("an old pose draws with less colour: the stale pose only (a pose that the view does not draw is not old)", () => {
+test("an old pose draws with less colour: stale, and no tap with a held pose; no tap with no pose and no plant are as today", () => {
   const old: Record<string, boolean> = {};
   for (const step of ["running", "paused", "stale", "no tap"] as const) {
     old[step] = drawnOld(liveOf(step));
@@ -274,8 +276,11 @@ test("an old pose draws with less colour: the stale pose only (a pose that the v
     running: false,
     paused: false,
     stale: true,
-    "no tap": false,
+    "no tap": true,
   });
+  expect(drawnOld({ pose: null, state: "no tap", old: false })).toBe(false);
+  const pose = liveOf("running").pose;
+  expect(drawnOld({ pose, state: "no plant", old: false })).toBe(false);
 });
 
 test("poseView: the hinge lines, the flap marks, the marks of the frames, the mass marks and the outline of a selected part follow the frame of their thing; again after a new sync", () => {

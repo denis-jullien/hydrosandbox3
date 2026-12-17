@@ -19,8 +19,11 @@
 // pose: the matrices are set in place.
 //
 // What the view draws, by the state of the link (8.2, column "The view"): the live pose in
-// waiting (the pose at step 0), running, paused, faulted and stale; with no tap and with no
-// plant the view is as today (zero joint angles, no water). An old pose (stale) has less colour:
+// waiting (the pose at step 0), running, paused, faulted and stale. With no tap the view draws
+// the pose that the server keeps of the link that ended (12.5, "the page marks it", P9; a ruling
+// of the lead: the 8.2 cell "as today" is an open point for the owner); with no tap and no held
+// pose, and with no plant, the view is as today (zero joint angles, no water). An old pose
+// (stale, and the held pose of no tap: `LiveState.old`) has less colour:
 // the filter of an old picture on the canvas (the page, `--old-saturation`), as the last good
 // picture while a later picture has an error.
 //
@@ -47,17 +50,20 @@ const POSED_STATES: ReadonlySet<string> = new Set([
   "paused",
   "faulted",
   "stale",
+  "no tap", // the held pose of the link that ended (12.5)
 ]);
 
-/** The pose that the view draws (8.2): the newest pose in waiting, running, paused, faulted
- *  and stale; null with no tap, with no plant or with no pose (the view is as today). */
+/** The pose that the view draws (8.2, 12.5): the newest pose in waiting, running, paused,
+ *  faulted, stale and no tap (the held pose); null with no plant or with no pose (the view is
+ *  as today). */
 export function drawnPose(
   live: Pick<LiveState, "pose" | "state">,
 ): LivePose | null {
   return live.pose !== null && POSED_STATES.has(live.state) ? live.pose : null;
 }
 
-/** True when the view draws an old pose (the stale state, P9): the view has less colour. A
+/** True when the view draws an old pose (stale, or the held pose of no tap; P9): the view has
+ *  less colour. A
  *  pose that the view does not draw is not old in the view. */
 export function drawnOld(
   live: Pick<LiveState, "pose" | "state" | "old">,

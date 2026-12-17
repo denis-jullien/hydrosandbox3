@@ -533,8 +533,8 @@
 
 <svelte:window onkeydown={onkey} />
 
-<!-- an error of the craft file: the last good picture stays, with less colour; a stale live
-     pose has less colour too (design 8.2 of the live desk) -->
+<!-- an error of the craft file: the last good picture stays, with less colour; an old live
+     pose (stale, or held at no tap) has less colour too (8.2, 12.5 of the live desk) -->
 <canvas
   bind:this={canvas}
   class="view"
