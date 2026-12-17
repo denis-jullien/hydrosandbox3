@@ -13,6 +13,7 @@ from types import ModuleType
 
 import numpy as np
 import pytest
+from bseries import BSERIES, bseries
 
 import hydrosandbox as hs
 from hydrosandbox.definition.parts import panel_range
@@ -21,7 +22,6 @@ from hydrosandbox.sim.body import mass_matrix, totals_of
 ROOT = Path(__file__).resolve().parents[2]
 CRAFT_FILE = ROOT / "vessels" / "sifly" / "sifly.py"
 SOURCES = ROOT / "vessels" / "sifly" / "assets" / "SOURCES.md"
-BSERIES = Path(__file__).resolve().parent / "data" / "bseries_lewandowski2004_appB.csv"
 DEG = math.pi / 180.0
 
 
@@ -114,15 +114,6 @@ def test_the_mass(loaded):
                                 [1.33918, 0.0, 10.27916]], rtol=0.0, atol=1e-5)
 
 
-def _bseries(kind: str, j: np.ndarray, pitch: float, area: float, blades: float) -> np.ndarray:
-    """`K = sum C J^s (P/D)^t (AE/A0)^u Z^v` over the rows of `kind` of the transcribed table."""
-    with BSERIES.open() as handle:
-        rows = [row for row in csv.DictReader(handle) if row["kind"] == kind]
-    return sum((float(row["C"]) * j ** int(row["s"]) * pitch ** int(row["t"])
-                * area ** int(row["u"]) * blades ** int(row["v"]) for row in rows),
-               np.zeros_like(j))
-
-
 def test_the_open_water_record(loaded, module):
     # T-4: the cubics of the craft file are the B-series of lewandowski2004 Appendix B (p. 136)
     # at P/D 1.4, AE/A0 0.50, Z 3 (design 9.2). Each term has s <= 3: the series is a cubic in J.
@@ -135,7 +126,7 @@ def test_the_open_water_record(loaded, module):
     assert (record.j_range, record.wake_fraction) == ((0.0, 1.50), 0.0)
     j = np.linspace(0.0, 1.5, 31)
     for kind, cubic in (("kt", record.kt), ("kq", record.kq)):
-        series = _bseries(kind, j, 1.4, 0.50, 3)
+        series = bseries(kind, j, 1.4, 0.50, 3)
         assert np.max(np.abs(np.polyval(cubic[::-1], j) - series)) < 1e-12, kind
     assert abs(np.polyval(record.kt[::-1], 1.5074)) < 1e-4  # KT = 0 at J 1.5074
 
