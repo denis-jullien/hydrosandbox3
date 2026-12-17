@@ -32,7 +32,9 @@ Pacing:
   the steps from the start, and the largest wall time of one step since the message before.
 
 Topics: `/clock`; `/fcs/sensors/<sensor name>` (a sample in the step that gives it, stamped with
-its `t_sample_s`); `/fcs/plant/truth`; `/fcs/actuators/state`; `/fcs/actuators/command` (in);
+its `t_sample_s`); `/fcs/plant/truth`; `/fcs/actuators/state`; `/fcs/plant/run` (transient
+local: the identity of the run and the pause state, at the end of the start, after each reset
+and after each change of the pause; not for each step); `/fcs/actuators/command` (in);
 `/fcs/sea` (in, transient local); `/diagnostics`; `/tf` (`map` ENU to `base_link` FLU);
 `/joint_states`. Services: `/fcs/plant/reset`, `/fcs/plant/pause`, `/fcs/plant/step` (only while
 paused).
@@ -40,11 +42,12 @@ paused).
 
 import math
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import rclpy
 from diagnostic_msgs.msg import DiagnosticArray
-from hs_interfaces.msg import ActuatorCommand, ActuatorState, PlantTruth, SeaTable
+from hs_interfaces.msg import ActuatorCommand, ActuatorState, PlantRun, PlantTruth, SeaTable
 from hs_interfaces.srv import Step
 from rclpy.clock import Clock as SteadyClock
 from rclpy.clock_type import ClockType
@@ -65,6 +68,7 @@ from hs_plant.convert import (
     command_of,
     diagnostics_of,
     joint_state_msg,
+    plant_run_msg,
     sample_msg,
     sea_of,
     sensor_publication,
@@ -103,6 +107,8 @@ COMMAND_QOS = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
 stand-in. Depth 1: only the newest command counts."""
 _LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
+"""The QoS of `/fcs/sea` (in) and `/fcs/plant/run` (out): a reader that starts later gets the
+last message."""
 _MODES = ("realtime", "lockstep")
 
 
@@ -136,6 +142,10 @@ class PlantNode(Node):
         if not (math.isfinite(factor) and factor > 0.0):
             raise StartFailure(f"realtime_factor={factor!r}; give a finite value above 0")
         run = load_run(path)
+        self._run = run
+        self._run_file = Path(path).expanduser().resolve()  # the file that load_run loads
+        self._mode = mode
+        self._factor = factor
         self._lockstep = mode == "lockstep"
         self._plant = Plant(run, command_timeout_s=timeout_s, sea_fade_s=fade_s,
                             lockstep=self._lockstep)
@@ -154,6 +164,7 @@ class PlantNode(Node):
         self._truth = self.create_publisher(PlantTruth, "/fcs/plant/truth", RELIABLE_QOS)
         self._actuators = self.create_publisher(ActuatorState, "/fcs/actuators/state",
                                                 RELIABLE_QOS)
+        self._identity = self.create_publisher(PlantRun, "/fcs/plant/run", _LATCHED)
         self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics", RELIABLE_QOS)
         self._tf = self.create_publisher(TFMessage, "/tf", RELIABLE_QOS)
         self._joints = self.create_publisher(JointState, "/joint_states", RELIABLE_QOS)
@@ -184,6 +195,7 @@ class PlantNode(Node):
         self._period_ns = round(self._plant.dt_s / factor * 1e9)
         self.create_timer(self._period_ns / 1e9, self._on_tick, clock=self._steady)
         self._publish_diagnostics(self._plant.record)
+        self._publish_run()
 
     @property
     def plant(self) -> Plant:
@@ -241,6 +253,12 @@ class PlantNode(Node):
         self._tf.publish(TFMessage(transforms=[tf_of(record)]))
         self._joints.publish(joint_state_msg(record))
 
+    def _publish_run(self) -> None:
+        """The identity of the run and the pause state on `/fcs/plant/run` (studio live design
+        7.1)."""
+        self._identity.publish(plant_run_msg(self._run, self._run_file, self._mode, self._factor,
+                                             self._plant.record.epoch, self._paused))
+
     def _diagnostics_on_change(self, record: StepRecord) -> None:
         if (_diagnostics_key(record) != self._diagnostics_key
                 and self._pace.change(self._now_ns(), fault=_has_fault(record))):
@@ -289,15 +307,19 @@ class PlantNode(Node):
         record = self._plant.reset()
         self._publish(record, samples=False)
         self._diagnostics_on_change(record)
+        self._publish_run()
         response.success = True
         response.message = f"epoch {record.epoch}: the plant waits at step 0 for a command"
         return response
 
     def _on_pause(self, request: SetBool.Request, response: SetBool.Response
                   ) -> SetBool.Response:
+        changed = bool(request.data) != self._paused
         self._paused = bool(request.data)
         response.success = True
         response.message = "paused" if self._paused else "running"
+        if changed:  # before the steps of lockstep, so the reader knows the pause ended
+            self._publish_run()
         if self._lockstep and not self._paused:
             self._run_lockstep()
         return response

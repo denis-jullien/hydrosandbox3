@@ -1,7 +1,7 @@
 """The conversions of the nodes of `hs_plant` (ROS node design 5.2 to 5.4): from the records of
-the plant core to messages, and from messages to the inputs of the core; for the M7 stand-in, from
-the two messages of a step back to a record, and from its states and commands to messages. Pure
-functions: no node, no clock.
+the plant core and from the run to messages, and from messages to the inputs of the core; for the
+M7 stand-in, from the two messages of a step back to a record, and from its states and commands
+to messages. Pure functions: no node, no clock.
 
 The loop topics keep the axes of the simulator: body forward, starboard, down and world NED.
 Only `/tf` uses the axes of ROS (REP 103): the frame `map` is east, north, up (ENU) and the frame
@@ -15,6 +15,7 @@ with no value; an empty array for a raw IMU vector of the VN-300.
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import Path
 from types import MappingProxyType
 
 from builtin_interfaces.msg import Time
@@ -23,6 +24,7 @@ from geometry_msgs.msg import TransformStamped
 from hs_interfaces.msg import (
     ActuatorCommand,
     ActuatorState,
+    PlantRun,
     PlantTruth,
     RadarSample,
     SeaTable,
@@ -32,7 +34,7 @@ from product_interfaces.msg import MpcState
 from sensor_msgs.msg import JointState
 
 from hydrosandbox.health import HealthLine
-from hydrosandbox.plant import MAX_STATES, CommandMessage, StateOut, StepRecord, Truth
+from hydrosandbox.plant import MAX_STATES, CommandMessage, Run, StateOut, StepRecord, Truth
 from hydrosandbox.sea import Sea
 from hydrosandbox.sensors.a121 import A121Model, A121Value
 from hydrosandbox.sensors.element import Sample
@@ -47,6 +49,7 @@ __all__ = [
     "joint_state_msg",
     "mpc_state_msg",
     "nanoseconds",
+    "plant_run_msg",
     "record_of",
     "sample_msg",
     "sea_of",
@@ -248,6 +251,25 @@ def sensor_publication(model: object) -> tuple[type[RadarSample | Vn300Sample], 
         return Vn300Sample, 1.0 / model.rate_hz
     raise TypeError(f"the sensor model {type(model).__name__} has no message; the plant node "
                     "publishes the samples of A121Model and Vn300Model")
+
+
+def plant_run_msg(run: Run, run_file: Path, mode: str, realtime_factor: float, epoch: int,
+                  paused: bool) -> PlantRun:
+    """The identity of the run and the pause state (studio live design 7.1): the run file, the
+    name and the shape and mechanism ids of the craft, the pacing, the epoch, the pause, each
+    sensor of the suite with its period (`sensor_publication`), and the names of the commands
+    of the plant in the order of the craft (the names that the gate of the core takes; not the
+    controls of the controller table of the run). A sensor model with no message: `TypeError`."""
+    simulator = run.simulator
+    craft = simulator.craft
+    models = simulator.sensors.models if simulator.sensors is not None else ()
+    return PlantRun(
+        run_file=str(run_file), craft_name=craft.name, shape_id=craft.ids.shape,
+        mechanism_id=craft.ids.mechanism, mode=mode, realtime_factor=float(realtime_factor),
+        dt_s=float(simulator.solve.dt_s), controller_period_s=float(run.controller_period_s),
+        epoch=int(epoch), paused=bool(paused), sensor_names=[model.name for model in models],
+        sensor_periods_s=[float(sensor_publication(model)[1]) for model in models],
+        control_names=[control.name for control in craft.controls()])
 
 
 def command_of(message: ActuatorCommand) -> CommandMessage:

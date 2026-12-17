@@ -1,8 +1,11 @@
 """The conversions of the plant node (`hs_plant.convert`): the time stamps, the axes of `/tf`,
-the command, the sea, the samples and the diagnostics. No node and no router: pure functions."""
+the command, the sea, the samples, the diagnostics and the identity of the run. No node and no
+router: pure functions. The test of the identity of the run uses the typed MiniPOC run of
+`ros_minipoc.py` (its simulator and trim are made on the GPU, some seconds)."""
 
 import dataclasses
 import math
+from pathlib import Path
 from types import MappingProxyType
 
 import numpy as np
@@ -18,6 +21,7 @@ from hs_plant.convert import (
     diagnostics_of,
     joint_state_msg,
     mpc_state_msg,
+    plant_run_msg,
     record_of,
     sample_msg,
     sea_of,
@@ -26,6 +30,7 @@ from hs_plant.convert import (
     tf_of,
     truth_msg,
 )
+from ros_minipoc import TEST_PERIOD_S, run, trim_command
 
 import hydrosandbox as hs
 from hydrosandbox.health import Kind
@@ -263,3 +268,25 @@ def test_diagnostics_have_one_status_per_health_kind_one_for_the_notes_and_the_t
     levels = {status.name: status.level for status in calm.status}
     assert levels == {"hs_plant: notes": DiagnosticStatus.OK,
                       "hs_plant: timing": DiagnosticStatus.OK}
+
+
+def test_plant_run_msg_has_the_ids_and_the_names():
+    given = run()
+    craft = given.simulator.craft
+    message = plant_run_msg(given, Path("/runs/run_minipoc.py"), "lockstep", 2.0, 3, True)
+    assert message.run_file == "/runs/run_minipoc.py"
+    assert message.craft_name == craft.name
+    assert (message.shape_id, message.mechanism_id) == (craft.ids.shape, craft.ids.mechanism)
+    assert len(message.shape_id) == 16 and len(message.mechanism_id) == 16
+    assert (message.mode, message.realtime_factor) == ("lockstep", 2.0)
+    assert (message.dt_s, message.controller_period_s) == (given.simulator.solve.dt_s,
+                                                           TEST_PERIOD_S)
+    assert (message.epoch, message.paused) == (3, True)
+    # The sensors of the suite with the periods of `sensor_publication`: A121 380 Hz, VN-300
+    # 400 Hz.
+    assert list(message.sensor_names) == ["radar_port", "imu"]
+    assert list(message.sensor_periods_s) == [1.0 / 380.0, 1.0 / 400.0]
+    # The names that the plant takes as commands, in the order of the craft (not the controls
+    # of the controller table: `run()` gives them in the reverse order).
+    assert tuple(message.control_names) == trim_command()[0]
+    assert tuple(message.control_names) != tuple(c.control for c in given.controls)

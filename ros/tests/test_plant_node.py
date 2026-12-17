@@ -1,5 +1,6 @@
 """The plant node (`hs_plant.plant_node`; ROS node design 5.2): the start, the step 0 wait, the
-real time and lockstep pacing, reset, pause and step, the sea, the sensor topics.
+real time and lockstep pacing, reset, pause and step, the sea, the sensor topics, the identity
+of the run (`/fcs/plant/run`).
 
 One process: `rclpy` with the zenoh router of the session (conftest), the plant node and a test
 node on one `SingleThreadedExecutor`. The run is the typed MiniPOC of `ros_minipoc.py` through a
@@ -16,7 +17,14 @@ from typing import Any
 
 import pytest
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
-from hs_interfaces.msg import ActuatorCommand, PlantTruth, RadarSample, SeaTable, Vn300Sample
+from hs_interfaces.msg import (
+    ActuatorCommand,
+    PlantRun,
+    PlantTruth,
+    RadarSample,
+    SeaTable,
+    Vn300Sample,
+)
 from hs_interfaces.srv import Step
 from hs_plant.convert import seconds, stamp
 from hs_plant.diagnostics import DIAGNOSTICS_MIN_INTERVAL_NS, DIAGNOSTICS_PERIOD_NS, DiagnosticsPace
@@ -25,7 +33,7 @@ from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-from ros_minipoc import made, run_file, trim_command
+from ros_minipoc import TEST_PERIOD_S, made, run_file, trim_command
 from rosgraph_msgs.msg import Clock
 from std_srvs.srv import SetBool, Trigger
 
@@ -257,6 +265,44 @@ def test_step_refuses_more_steps_than_the_largest_count_of_one_call(loop):
     assert lp.plant.plant.record.step == paused_at
     reply = lp.call(Step, "/fcs/plant/step", Step.Request(steps=2))
     assert reply.success and lp.plant.plant.record.step == paused_at + 2
+
+
+def test_the_identity_of_the_run_is_latched_at_the_start_and_after_a_pause_or_reset(loop,
+                                                                                    tmp_path):
+    # Design 7.1 of the studio live design: one message at the end of the start, after each
+    # change of the pause and after each reset; none for a step.
+    lp = loop(realtime_factor=2.0)
+    runs: list[PlantRun] = []
+    # The reader starts after the node: the message of the start comes through the latch.
+    lp.node.create_subscription(PlantRun, "/fcs/plant/run", runs.append, LATCHED)
+    lp.spin_until(lambda: len(runs) >= 1)
+    lp.spin_for(0.2)
+    assert len(runs) == 1
+    first = runs[0]
+    assert first.run_file == str(run_file(tmp_path).resolve())
+    assert (first.mode, first.realtime_factor) == ("realtime", 2.0)
+    assert (first.epoch, first.paused) == (0, False)
+    assert (first.dt_s, first.controller_period_s) == (lp.plant.plant.dt_s, TEST_PERIOD_S)
+    assert tuple(first.control_names) == lp.plant.plant.control_names
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 50)  # no message per step
+    assert len(runs) == 1
+    assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=True)).success
+    lp.spin_until(lambda: len(runs) >= 2)
+    assert (runs[-1].epoch, runs[-1].paused) == (0, True)
+    assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=True)).success
+    lp.spin_for(0.2)
+    assert len(runs) == 2  # a pause of a paused plant is no change: no message
+    assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=False)).success
+    lp.spin_until(lambda: len(runs) >= 3)
+    assert (runs[-1].epoch, runs[-1].paused) == (0, False)
+    assert lp.call(Trigger, "/fcs/plant/reset", Trigger.Request()).success
+    lp.spin_until(lambda: len(runs) >= 4)
+    assert (runs[-1].epoch, runs[-1].paused) == (1, False)
+    lp.spin_for(0.2)
+    assert len(runs) == 4
+    assert {(r.run_file, r.shape_id, r.mechanism_id) for r in runs} == {
+        (first.run_file, first.shape_id, first.mechanism_id)}
 
 
 def test_a_sea_message_is_applied_and_a_too_large_one_is_on_diagnostics(loop, monkeypatch):

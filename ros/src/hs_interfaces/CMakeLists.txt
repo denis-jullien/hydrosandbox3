@@ -11,6 +11,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/RadarSample.msg"
   "msg/Vn300Sample.msg"
   "msg/PlantTruth.msg"
+  "msg/PlantRun.msg"
   "msg/SeaTable.msg"
   "msg/TrackingSetpoint.msg"
   "srv/Step.srv"

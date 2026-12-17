@@ -91,12 +91,17 @@ The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 | `/fcs/sensors/<sensor name>` | out | best effort, depth 1, for a period below 10 ms (1) |
 | `/fcs/sensors/<sensor name>` | out | reliable, depth 10, for a period of 10 ms or more |
 | `/fcs/plant/truth`, `/fcs/actuators/state` | out | reliable, depth 10 |
+| `/fcs/plant/run` | out | reliable, depth 1, transient local (3) |
 | `/diagnostics`, `/tf`, `/joint_states` | out | reliable, depth 10 |
 | `/fcs/actuators/command` | in | reliable, depth 1 (only the newest command counts) |
 | `/fcs/sea` | in | reliable, depth 1, transient local (2) |
 
 (1) The A121 at 380 Hz and the VN-300 at 400 Hz of the MiniPOC run file. (2) Publish the sea
-with a transient-local publisher.
+with a transient-local publisher. (3) `hs_interfaces/PlantRun`: the identity of the run (the run
+file, the craft name, its shape and mechanism ids, the mode, the step, the controller period, the
+sensors with their periods, the control names), the epoch and the pause state. The plant
+publishes it at the end of its start, after each reset and after each change of the pause; not
+for each step. A reader that starts later gets the last message (subscribe transient local).
 
 A step gives up to two VN-300 samples, and in lockstep the plant sends the steps of one
 controller period at once (8 VN-300 samples at 20 ms, 20 at 50 ms). So a subscriber of a fast

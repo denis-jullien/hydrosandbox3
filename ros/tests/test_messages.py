@@ -8,6 +8,7 @@ import pytest
 from hs_interfaces.msg import (
     ActuatorCommand,
     ActuatorState,
+    PlantRun,
     PlantTruth,
     RadarSample,
     SeaTable,
@@ -49,6 +50,13 @@ EXPECTED = {
         "position_ned_m": VEC3, "quaternion_wxyz": "double[4]", "velocity_body_ms": VEC3,
         "rate_body_rads": VEC3, "command_names": "sequence<string>",
         "command_values": "sequence<double>",
+    },
+    PlantRun: {
+        "run_file": "string", "craft_name": "string", "shape_id": "string",
+        "mechanism_id": "string", "mode": "string", "realtime_factor": "double",
+        "dt_s": "double", "controller_period_s": "double", "epoch": "uint32",
+        "paused": "boolean", "sensor_names": "sequence<string>",
+        "sensor_periods_s": "sequence<double>", "control_names": "sequence<string>",
     },
     TrackingSetpoint: {
         "height_m": "double", "turn_rate_rads": "double", "surge_ms": "double",
