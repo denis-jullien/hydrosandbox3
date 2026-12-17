@@ -409,6 +409,14 @@ ERROR, or a sampled ratio that is NaN or missing, makes the verdict "undecided".
 have neither (0 and 0, read from their JSON), so their verdicts do not change. A wiring run of
 10 s on 0c76495f: each item pass, 0.544 wall s per sim s.
 
+Fix round 1 of the review, commit 45422b3f, made items 3 and 4 stricter (no new flight: the
+gate `reevaluate` computes items 3 and 4 from the kept result JSON and the kept log of the node
+of each run). Item 3 also fails on an ERROR line in the log of the node (all of the run) or with
+no message of the node. Item 4 is "undecided" unless the windows of the node hold each step of
+the span and the log of the node has no ERROR line. The node logs an ERROR and does not set its
+window to ERROR when its diagnostics of one step fail (that step gets no ratio test). Runs A and
+B and the wiring run of 0c76495f, reevaluated: items 3 and 4 pass (section 5.3).
+
 ### 5.3 The five items of the success rule (runs A and B, the same numbers)
 
 | Item (design 8.3) | Number | Verdict |
@@ -416,15 +424,26 @@ have neither (0 and 0, read from their JSON), so their verdicts do not change. A
 | 1. Height within 0.05 m of 0.2 m (`BAND_M`, no source), 5 s to 65 s | 1201 states, none missing; height 0.199226 to 0.200000 m, largest offset 0.00077 m | pass |
 | 1. Pitch within 1 deg of its mean (no source), 5 s to 65 s | mean 1.35262 deg; 1.35253 to 1.35648 deg, largest offset 0.0039 deg | pass |
 | 2. The stand-in leaves the fallback at the 5th answer, no return | the first command out of the fallback answers the state of step 40 (the 5th state); 0 fallback commands after it; the status `mode` of epoch 1: fallback at step 0, "setpoints used" from step 40, and in each of the 37 (A: 38) messages after it | pass |
-| 3. Each setpoint `status` 0, no refused state, no ERROR | 1311 setpoints of epoch 1 (copies included), 0 with `status` not 0; `states.refused` 0; 34 (B: 33) messages of the node in epoch 1, 0 at level ERROR | pass |
-| 4. No observer estimate at 0.99 of its limit or more | each ratio below 0.99 (axes X, Z, L, M, N): each message of the node in the span at level OK, and each sampled ratio below 0.99 | pass |
+| 3. Each setpoint `status` 0, no refused state, no ERROR | 1311 setpoints of epoch 1 (copies included), 0 with `status` not 0; `states.refused` 0; 34 (B: 33) messages of the node in epoch 1, 0 at level ERROR; 0 ERROR lines (and 0 WARN lines) in the log of the node | pass |
+| 4. No observer estimate at 0.99 of its limit or more | each ratio below 0.99 (axes X, Z, L, M, N): each message of the node in the span at level OK, each sampled ratio below 0.99 (30 and 29 samples), the windows hold each step of the span, 0 ERROR lines in the log of the node | pass |
 | 5. The agreement test ran with the model file and passed | `5ebd971a: 15 passed` (section 3; given to the gate with `--agreement`, the gate does not run the test) | pass |
 
 Item 4: the node sets the level WARN for a window when one step of it has an estimate at 0.99 of
 its limit or more (`Window.stepped` of the node), and sends the ratios once each second of wall
-time (sampled). Each message of the node after the reset (35 in run A, 34 in run B; each step of
-the epoch is in one window) had the level OK, so no step had a ratio at 0.99 or more. The estimates
-and the ratios are in the local record only.
+time (sampled). Each message of the node after the reset (35 in run A, 34 in run B) had the
+level OK. The windows hold each step of the span (`_coverage` of the script, commit 45422b3f):
+
+| Check | Run A | Run B |
+| --- | --- | --- |
+| windows that overlap the span | 31 | 30 |
+| the window before them ends before state 100; the last reaches state 1300 | yes | yes |
+| pairs of messages where the steps of the window are not the change of `steps.total` | 0 | 0 |
+| steps in these windows; answers with `status` 0 of the span; difference (steps at the two ends out of the span) | 1230; 1201; 29 | 1215; 1201; 14 |
+
+So no step of the span had a ratio at 0.99 or more. A stated limit: the status of the node has
+no message counter. A lost message is seen only as a break of `steps.total` (its steps are in no
+window); a lost message of a window with no step is not seen, and it holds no step. The
+estimates and the ratios are in the local record only.
 
 ### 5.4 Recorded values (no pass rule)
 
@@ -443,9 +462,10 @@ and the ratios are in the local record only.
   each step. A window that overlaps the start or the end of the span also holds steps out of it,
   so the counts of the first row are more than the 1201 states of the span and change with the
   wall time of the windows. Each window of each run holds 0 steps of "last plan" and 0 of
-  "terminal": the MPC flew a verified plan at each step. The windows of epoch 1 hold 4 (A) and
-  8 (B) steps more than the 1301 answers: the first window after the reset also holds steps of
-  epoch 0, the last window steps after 65 s.
+  "terminal", and the windows hold each step of the span (5.3): the MPC flew a verified plan at
+  each step of the span. The windows of epoch 1 hold 4 (A) and 8 (B) steps more than the 1301
+  answers: the first window after the reset also holds steps of epoch 0, the last window steps
+  after 65 s.
 - The largest `solve_time_us` is that of the first state after the start (state 0). State 287
   (14.35 s) has the largest of the span in the two runs.
 - The height and the pitch in each 5 s of epoch 1 (states, min, max, mean; run B equal):
@@ -457,8 +477,9 @@ and the ratios are in the local record only.
 | 10 to 15 s | 0.19998, 0.20000, 0.19999 | 1.3525, 1.3526, 1.3526 |
 | 15 to 65 s (each 5 s) | 0.20000, 0.20000, 0.20000 | 1.3525, 1.3525, 1.3525 |
 
-  The lowest height of the epoch is 0.18330 m at 0.85 s, before the span: the observer learns
-  the gap in the first seconds (design 8.2). From 15 s the height and the pitch are equal to the
+  The lowest height of the epoch is 0.18330 m at 0.85 s, before the span. Design 8.2 expects
+  the observer to learn the gap in the first seconds; the HS numbers show only the dip and the
+  return, not its cause. From 15 s the height and the pitch are equal to the
   trim (0.2 m, 1.3525 deg) at 5 digits.
 
 ### 5.5 The same run two times (design 8.3)
