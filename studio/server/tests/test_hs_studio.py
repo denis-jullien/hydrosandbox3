@@ -139,7 +139,9 @@ def page_until(port, condition, limit_s=60.0):
     is true; give the messages read."""
     seen = []
     end = time.monotonic() + limit_s
-    with connect(f"ws://127.0.0.1:{port}/ws", max_size=None) as page:
+    # close_timeout: the close of a page waits 10 s (the default) for the close of the server,
+    # with and without --live (measured; not a subject of these tests)
+    with connect(f"ws://127.0.0.1:{port}/ws", max_size=None, close_timeout=1) as page:
         page.send(json.dumps({"type": "open", "protocol": PROTOCOL}))
         while True:
             assert time.monotonic() < end, f"no message in {limit_s:g} s: {seen[-5:]}"

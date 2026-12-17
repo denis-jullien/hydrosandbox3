@@ -336,7 +336,7 @@ What the script does, in this order (the times count from the start of `hs studi
 | 0.49 | stdout: `hs studio: http://127.0.0.1:46533` |
 | 0.55 | stderr: `hs studio: the tap starts (log: /run/user/1000/hydrosandbox/tap-215981.log)` (215981: the process id of the server) |
 | 1.93 | the log of the tap has "the tap is linked to the studio server of minipoc.py on the port 46533" |
-| 1.95 | the page gets `session` and `craft` (the kept results of the craft were in the store) |
+| 1.95 | the page gets `session` and `craft` |
 | 1.99 | the first `live_link` of the page: `no plant`, no note (the tap was linked before the page opened, so the page did not see the note "The tap starts (log: ...)"; `test_hs_studio.py` shows that note) |
 | 13.9 | the router starts; 15.9: the loop starts |
 | 50.6 | the first `live_run`: match `same`, epoch 0, mode `realtime` |
@@ -359,8 +359,10 @@ The processes:
 - At once after the end of `hs studio`, and 6 s later: none.
 
 The last lines of the log of the tap: "the tap link to the studio server of minipoc.py
-ended", then `[ros2run]: Received signal:  Terminated` (two times), then "the tap ends: 363
-messages sent, 1 of them dropped by the link; 0 faults in callbacks, 0 in ticks". So the
+ended", then `[ros2run]: Received signal:  Terminated` (two times; why two times is not
+checked: `ros2 run` is in the group that gets the SIGTERM, and `pixi` may also send it on),
+then "the tap ends: 363 messages sent, 1 of them dropped by the link; 0 faults in callbacks, 0
+in ticks". So the
 SIGTERM of the stop of the server ended the tap: `follow` would end it only 5 s after the end
 of the link, and `hs studio` ended 0.46 s after the Ctrl-C with no process left. The log file
 has the mode 0600 (1811 bytes); it stays in the run folder after the end.
@@ -368,3 +370,28 @@ has the mode 0600 (1811 bytes); it stays in the run folder after the end.
 Not shown by this run: the 34.7 s from the start of the loop to the first `live_run` is the
 start of the plant (not measured here). The page got a `live_run` about each 0.1 s while the
 plant ran (51 in 5.4 s).
+
+### 3.1 Run 2: a page from the start, with no plant
+
+The first run opened the page after the link of the tap, so the page did not see the state
+before the link. Run 2 (the same commit, GPU 10835 MiB free) starts `hs studio --live` as in
+run 1, opens the page at once after the address line, reads for 15 s with no router and no
+loop, then sends the Ctrl-C. Script `real_start_2.py` and `events_2.json` in the same scratch
+folder.
+
+| Time, s | What the page and the processes show |
+| --- | --- |
+| 0.48 | stdout: the address (port 43347) |
+| 0.51 | the page sends its `open` |
+| 0.74 | `session` |
+| 0.78 | `live_link` `no tap`, note "The tap starts (log: /run/user/1000/hydrosandbox/tap-222531.log)"; `live_tree` |
+| 1.00 | `craft` |
+| 1.92 | `live_link` `no tap` with no note (the tap linked: `Live.open_tap` clears the note), then `live_link` `no plant` (`since_s` 1.44), `live_tree` |
+| 15.97 | Ctrl-C (SIGINT to the group of `hs studio`); 4 processes match the `pgrep` pattern (the server, `pixi`, `ros2 run`, the tap) |
+| 16.43 | `hs studio` ends, exit code 0, 0.46 s after the Ctrl-C |
+| 16.47 and 22.51 | `pgrep`: no process |
+
+The log of the tap ends with `[ros2run]: Received signal:  Terminated` (two times) and "the tap
+ends: 2 messages sent, 1 of them dropped by the link". With no router, the tap stays in the
+state `no plant`.
+
