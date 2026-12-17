@@ -263,14 +263,27 @@ def test_axes_and_quaternion_across_the_two_sides(facts):
 
 
 def test_axes_and_quaternion_inside_hs(run, state0):
-    # The row as design 7 words it: x[7] = the trim speed. The run file pins `flight.speed`, the
-    # speed U = |nu[0:3]| (`hydrosandbox/flight.py`), and x[7] is the surge u
-    # (`TRUTH_NAMES[7]`).
+    # The pitch and the height of the row "Axes and quaternion (inside HS)" of design 7. Its
+    # speed part is the next test.
     trim, x = run.trim, state0
     found = misses("pitch of x[3:7]", roll_pitch(np.array(x[3:7]))[1], trim[hs.flight.pitch],
                    1e-6)
     found += misses("x[2] against -(trim height)", x[2], -trim[hs.flight.height], 1e-6)
-    found += misses("x[7] against the trim speed", x[7], trim[hs.flight.speed], 1e-6)
+    assert not found, found
+
+
+SPEED_ROW_REASON = ("design row wording: x[7] is the surge u = U cos(pitch); the run file pins "
+                    "U = |nu|")
+"""Why the speed part of the row "Axes and quaternion (inside HS)" fails (team lead, plan Task 8:
+a strict expected failure until Denis rules; `docs/validation/sifly_loop.md` 3.1)."""
+
+
+@pytest.mark.xfail(strict=True, reason=SPEED_ROW_REASON)
+def test_axes_and_quaternion_inside_hs_speed(run, state0):
+    # The speed part of the row as design 7 words it: x[7] = the trim speed. The run file pins
+    # `flight.speed`, the speed U = |nu[0:3]| (`hydrosandbox/flight.py`), and x[7] is the surge u
+    # (`TRUTH_NAMES[7]`). If it passes, the strict mark fails the test: then the mark goes.
+    found = misses("x[7] against the trim speed", state0[7], run.trim[hs.flight.speed], 1e-6)
     assert not found, found
 
 
