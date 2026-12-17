@@ -36,6 +36,9 @@ STREAM = SMALL.parents[1] / "live" / "small_stream.json"
 """A short tap stream, written by hand: each item is `{"message": <a message of a tap>,
 "frames": [[numbers], ...]}`, one list of numbers for each array entry of the message, in the
 dtype of the entry (little-endian)."""
+RECORDED = STREAM.parent / "minipoc.json"
+"""The cut tap stream of a real tap that read the MiniPOC loop (`scripts/record_live_stream.py`;
+the run and the cut: `docs/validation/studio_live.md` section 4), in the form of `STREAM`."""
 LIGHT = "hydrosandbox_studio.testing:serve_script"
 """The worker entry with no core: it is ready at once and answers a picture with `loading`."""
 TAP_OPEN = {"type": "open", "protocol": PROTOCOL, "role": "tap", "source": "plant"}
@@ -48,10 +51,10 @@ def packed(message, numbers):
             for entry, values in zip(message.get("arrays", []), numbers, strict=True)]
 
 
-def stream():
-    """The items of `STREAM`, each as (message, frames)."""
+def stream(path=STREAM):
+    """The items of `path` (`STREAM` or `RECORDED`), each as (message, frames)."""
     return [(item["message"], packed(item["message"], item["frames"]))
-            for item in json.loads(STREAM.read_text())]
+            for item in json.loads(path.read_text())]
 
 
 def first(kind, index=0):
@@ -181,13 +184,67 @@ def test_the_small_stream_passes_the_check_of_a_tap_message_by_message():
     assert [found for found in whole] == [(message, frames) for message, frames in stream()]
     assert [item["message"]["type"] for item in items] == [
         "live_link", "live_run", "live_link", "live_pose", "live_link", "live_samples",
-        "live_diagnostics", "live_pose", "live_run", "live_pose", "live_samples"]
+        "live_diagnostics", "live_pose", "live_run", "live_pose", "live_samples",
+        "live_diagnostics", "live_link"]
+    # the record of a real tap has no fault (docs/validation/studio_live.md section 4): this
+    # stream gives the state faulted, with the first health line of the fault as its note
     assert [item["message"]["state"] for item in items if item["message"]["type"] == "live_link"
-            ] == ["no plant", "waiting", "running"]
+            ] == ["no plant", "waiting", "running", "faulted"]
     assert sorted({item["message"]["epoch"] for item in items if "epoch" in item["message"]}) == [
         0, 1]
     assert [status["level"] for status in first("live_diagnostics")[0]["statuses"]] == [
         "ok", "warn"]
+
+
+def test_the_recorded_stream_of_a_real_tap_passes_each_check():
+    items = stream(RECORDED)
+    # each message passes `tap_message`, and each frame the size of its entry (`TapFrames`)
+    joined = TapFrames()
+    for message, frames in items:
+        found = joined.take(json.dumps(message))
+        for frame in frames:
+            found = joined.take(None, frame)
+        assert found == (message, frames), message["type"]
+    # the states of 8.2 that the run gave, in their order (each change of the state)
+    states = [message["state"] for message, _ in items if message["type"] == "live_link"]
+    assert [state for k, state in enumerate(states) if k == 0 or state != states[k - 1]] == [
+        "no plant", "waiting", "running", "paused", "waiting", "running", "waiting", "running",
+        "stale"]
+    assert [(message["id"], message["action"], message["success"])
+            for message, _ in items if message["type"] == "live_reply"] == [
+        (1, "pause", True), (2, "step", True), (3, "resume", True), (4, "reset", True)]
+    assert {message["match"] for message, _ in items if message["type"] == "live_run"} == {
+        "same"}
+    poses = [message for message, _ in items if message["type"] == "live_pose"]
+    assert sorted({pose["epoch"] for pose in poses}) == [0, 1]
+    # the held set after the whole stream (12.5): the state stale of the last link, the run
+    # and the newest pose of epoch 1, the statuses and the batches of epoch 1 only
+    live = a_live()
+    assert live.open_tap(_noop_send, limit_s=1.0, failed=lambda error: None)
+    for message, frames in items:
+        live.take(message, frames)
+    held = live.held()
+    assert kinds(held) == ["live_link", "live_run", "live_tree", "live_diagnostics",
+                           "live_pose", *["live_samples"] * (len(held) - 5)]
+    by_kind = {header["type"]: (header, frames) for header, frames in held[:5]}
+    last_link = [message for message, _ in items if message["type"] == "live_link"][-1]
+    assert last_link["state"] == "stale"
+    assert {key: by_kind["live_link"][0][key] for key in ("state", "note", "source")} == {
+        "state": "stale", "note": last_link["note"], "source": "plant"}
+    assert (by_kind["live_run"][0]["epoch"], by_kind["live_run"][0]["paused"]) == (1, False)
+    assert by_kind["live_pose"] == [item for item in items if item[0]["type"] == "live_pose"][-1]
+    assert by_kind["live_pose"][0]["epoch"] == 1
+    first_of_1 = next(k for k, (message, _) in enumerate(items) if message.get("epoch") == 1)
+    batches = [({**message, "dropped": 0}, frames) for message, frames in items[first_of_1:]
+               if message["type"] == "live_samples"]
+    assert batches and held[5:] == batches
+    names = [status["name"] for message, _ in items[first_of_1:]
+             if message["type"] == "live_diagnostics" for status in message["statuses"]]
+    assert [status["name"] for status in by_kind["live_diagnostics"][0]["statuses"]] == list(
+        dict.fromkeys(names))
+    found = rows(by_kind["live_tree"][0]["nodes"])
+    assert found["s/live"][2] == last_link["note"] and found["s/live"][6] == "fault"
+    assert found["live/plant"][1] == "old"
 
 
 def test_a_live_row_has_the_keys_of_a_row_of_the_tree_of_the_worker():
@@ -270,13 +327,17 @@ def test_a_page_that_is_open_gets_each_message_of_a_tap_that_links_later(tmp_pat
             assert {key: header[key] for key in message} == message
             assert relayed == frames
             assert header.get("dropped", 0) == 0
-        # a tree when its rows change: the state, the rows of the diagnostics, and the new
-        # epoch (its statuses go)
+        # the tree of the last link comes after it
+        trees += [header for header, _ in until(page, lambda m: m["type"] == "live_tree")]
+        # a tree when its rows change: the state, the rows of the diagnostics, the new epoch
+        # (its statuses go), the statuses of the fault, and the state faulted
         assert [rows(tree["nodes"])["s/live"][2] for tree in trees] == [
             "Waits for a plant", "waits for the first command", "running", "running",
-            "running"]
+            "running", "running", "faulted"]
         assert "live/diagnostics/hs_plant: timing" in rows(trees[3]["nodes"])
         assert "live/diagnostics" not in rows(trees[4]["nodes"])
+        assert rows(trees[6]["nodes"])["live/diagnostics/hs_plant: not_a_number"][6] == "fault"
+        assert rows(trees[6]["nodes"])["live/plant"][1:3] == ("error", "faulted")
 
 
 def test_a_page_that_opens_after_the_tap_gets_the_newest_of_each_and_the_held_samples(tmp_path):

@@ -604,5 +604,38 @@
     6.0
    ]
   ]
+ },
+ {
+  "message": {
+   "type": "live_diagnostics",
+   "statuses": [
+    {
+     "name": "hs_plant: not_a_number",
+     "hardware_id": "hs_plant",
+     "level": "error",
+     "message": "fault, not a number in gamma",
+     "values": [],
+     "stamp_s": 0.105
+    },
+    {
+     "name": "hs_plant: notes",
+     "hardware_id": "hs_plant",
+     "level": "warn",
+     "message": "faulted",
+     "values": [],
+     "stamp_s": 0.105
+    }
+   ]
+  },
+  "frames": []
+ },
+ {
+  "message": {
+   "type": "live_link",
+   "state": "faulted",
+   "note": "fault, not a number in gamma",
+   "source": "plant"
+  },
+  "frames": []
  }
 ]

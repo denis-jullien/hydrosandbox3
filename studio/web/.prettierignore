@@ -6,3 +6,5 @@ package-lock.json
 # The records of the server: scripts/record_studio_session.py writes them.
 src/lib/testing/small/
 src/lib/testing/minipoc/
+# The record of a tap stream: scripts/record_live_stream.py writes it.
+src/lib/testing/live_minipoc/

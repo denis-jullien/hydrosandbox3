@@ -89,6 +89,35 @@ def test_the_record_minipoc_is_the_record_that_the_server_makes_now(tmp_path, ru
     assert len([header for header in held if header["type"] == "source"]) == 4
 
 
+LIVE_SCRIPT = ROOT / "scripts" / "record_live_stream.py"
+RECORD_TS = ROOT / "studio" / "web" / "src" / "lib" / "testing" / "record.ts"
+
+
+def test_the_record_live_minipoc_is_the_tap_stream_of_the_server_tests_through_the_server_now():
+    # the two forms of the record of a real tap stay in step: the page record is what the
+    # server gives a page for the checked-in tap stream (`page` of the script), byte for byte
+    recorder = _recorder(LIVE_SCRIPT)
+    files = recorder.page_files(recorder.read_server())
+    folder = recorder.PAGE_FORM
+    again = "run scripts/record_live_stream.py page"
+    assert {path.name for path in folder.iterdir()} == set(files), again
+    for each, data in files.items():
+        assert (folder / each).read_bytes() == data, f"live_minipoc/{each} differs: {again}"
+    steps = json.loads(files[recorder.SESSION_FILE])
+    messages = [message for step in steps for message in step]
+    assert {message["t_s"] for message in messages} == {0.0}
+    assert all(message["type"].startswith("live_") for message in messages)
+    # each reply of the tap reached the page
+    assert [(message["id"], message["action"]) for message in messages
+            if message["type"] == "live_reply"] == [
+        (1, "pause"), (2, "step"), (3, "resume"), (4, "reset")]
+    assert [step[0]["state"] for step in steps[-2:]] == ["stale", "no tap"]
+    # the names of the steps of record.ts are those of the script
+    text = RECORD_TS.read_text()
+    block = text[text.index("LIVE_MINIPOC_STEPS = ["):text.index("] as const;")]
+    assert tuple(re.findall(r'"([^"]+)"', block)) == recorder.STEP_NAMES
+
+
 def test_the_measure_script_gives_its_server_a_run_folder_of_its_own(tmp_path, monkeypatch):
     measure = _recorder(ROOT / "scripts" / "measure_viewer.py")
     found = []
