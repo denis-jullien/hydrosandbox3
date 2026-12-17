@@ -4,8 +4,10 @@ live desk). The server adds the state "no tap"; the page computes no state.
 One state at each instant, the first that applies in this order: no plant, stale, faulted,
 paused, waiting, running. When none applies (a plant on the graph whose step count did not
 rise in the last `RUNNING_S` and that has no note that tells why), the last state stays if it
-was waiting or running, else the state is waiting with no note (a choice of the builder: the
-table of 8.2 has no row for this; it stops a flicker between two states).
+was waiting or running (a choice of the builder: the table of 8.2 has no row for this; it stops
+a flicker between two states). Else the state is waiting, with a note of the tap when it knows
+why (`NO_TRUTH`, `RESUMED`) or the other notes of the plant, or no note (the server then shows
+the state word).
 """
 
 from __future__ import annotations
@@ -30,6 +32,12 @@ ANSWER = "waits for the answer of step "
 """The start of the lockstep note "waits for the answer of step N" (`hydrosandbox.plant.core`)."""
 FAULTED = "faulted"
 """The note of a plant that faulted (`hydrosandbox.plant.core`)."""
+NO_TRUTH = "waits for the first truth"
+"""The note of the tap for a plant on the graph that has sent no truth of this epoch yet (no
+design text)."""
+RESUMED = "resumed, no step yet"
+"""The note of the tap for a plant that left the pause and has made no step since (no design
+text)."""
 
 
 class LinkState:
@@ -43,6 +51,7 @@ class LinkState:
         self._answer: str | None = None
         self._answer_s = 0.0
         self._state: str | None = None
+        self._note: str | None = None
 
     def update(self, now_s: float, *, publishers: int, run: Mapping[str, Any] | None,
                truth: Mapping[str, Any] | None, notes: list[str], any_message: bool,
@@ -65,7 +74,7 @@ class LinkState:
         if answer != self._answer:
             self._answer, self._answer_s = answer, now_s
         state = self._state_now(now_s, run, truth, notes, fault)
-        self._state = state[0]
+        self._state, self._note = state
         return state
 
     def _step(self, now_s: float, truth: Mapping[str, Any] | None) -> None:
@@ -100,6 +109,10 @@ class LinkState:
             return "waiting", self._answer
         if self._rose_s is not None and now_s - self._rose_s <= RUNNING_S:
             return "running", other or None
+        if self._state == "paused" or (self._state == "waiting" and self._note == RESUMED):
+            return "waiting", RESUMED
+        if truth is None:
+            return "waiting", NO_TRUTH
         if self._state in ("waiting", "running"):
             return self._state, other or None
         return "waiting", other or None

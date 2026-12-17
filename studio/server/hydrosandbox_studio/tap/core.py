@@ -20,7 +20,9 @@ the `PlantRun` record is still the old one. A late truth of a lower epoch is dro
 The craft: after the first `craft` message of the server (design 6.2: the worker loaded that
 code first), the tap loads the craft file (`session` gives its folder and name) with `load`, and
 loads it again when the `code` of `craft` or the `digest` of `params` changes. The load runs
-in `tick`, outside the lock.
+in `tick`, outside the lock. A `picture` with the state `failed` (the load or the shape of the
+worker failed, or the worker ended) makes the match `unknown` ("the craft file has an error",
+no frame) until a `picture` of the state `shape` or `complete`; the tap then loads again.
 
 Threads: each public method can be called from any thread. A lock keeps the state and the
 order of the sends; `send` is called with the lock held, so `send` must not call the tap.
@@ -41,7 +43,7 @@ import numpy as np
 
 import hydrosandbox as hs
 from hydrosandbox.sim.body import roll_pitch, rotation
-from hydrosandbox_studio.protocol import BODY_ROTATION, POSE_ARRAYS, SAMPLE_ARRAYS
+from hydrosandbox_studio.protocol import ACTIONS, BODY_ROTATION, POSE_ARRAYS, SAMPLE_ARRAYS
 from hydrosandbox_studio.tap.posing import Posed, match, water
 from hydrosandbox_studio.tap.state import RUNNING_S, LinkState
 from hydrosandbox_studio.tap.thin import Batch, Batches, Lost, PoseGate
@@ -62,9 +64,14 @@ REALTIME_S = 1.0
 """The wall time of the measured real-time factor: the sim time made in the last 1 s of wall
 time / 1 s (design 12.4)."""
 LOAD_ERROR = "the craft file has an error"
-"""The reason of the match `unknown` when the load of the craft file raised (design 12.4)."""
+"""The reason of the match `unknown` (design 12.4) when the load of the tap raised, or when the
+newest `picture` of the server has the state `failed` (until a `picture` of `GOOD`)."""
 NO_CALL = "the tap cannot call a service of the plant"
 """The reply of a command when the node gave no `call` (no design text)."""
+GOOD = ("shape", "complete")
+"""The states of a `picture` of the server whose load passed (`maker.py`)."""
+EPOCH_TYPES = ("live_run", "live_pose", "live_samples")
+"""The messages that give the server the epoch of the tap (`live.Live.take`)."""
 NOTES = "hs_plant: notes"
 """The status of `/diagnostics` that holds the notes of the plant (`hs_plant.convert`)."""
 NO_NOTE = "no note"
@@ -198,6 +205,7 @@ class Tap:
         self._posed: Posed | None = None
         self._ids: hs.CraftIds | None = None
         self._load_error: str | None = None
+        self._file_error = False  # the newest picture of the server failed
         # the plant
         self._publishers = 0
         self._services = {service.action: False for service in PlantSource.SERVICES}
@@ -214,6 +222,7 @@ class Tap:
         self._fault: str | None = None
         self._statuses: dict[str, dict[str, Any]] = {}
         self._sent_statuses: dict[str, tuple[Any, ...]] = {}
+        self._epoch_sent = False
         self._pose_lost = self._batch_lost = self._lost_total = 0
         self._realtime: deque[tuple[float, float]] = deque()
         self._state: str | None = None
@@ -239,8 +248,12 @@ class Tap:
             if self._epoch is None or epoch > self._epoch:
                 self._start(epoch)
             elif self._step is not None and step < self._step:
-                self._start(epoch)  # a new plant process: its `PlantRun` comes later
+                # a new plant process (its `PlantRun` comes later), or a record out of order: the
+                # samples that wait are dropped, and counted as lost
+                dropped = self._batches.clear()
+                self._start(epoch)
                 self._run_file_known = False
+                self._batch_lost = self._lost_total = dropped
             moved = self._step is None or step > self._step
             gap = self._lost.count(step)
             self._pose_lost += gap
@@ -287,17 +300,13 @@ class Tap:
         the same message gives the note of the state faulted."""
         with self._lock:
             stamp_s = _seconds(record["header"]["stamp"])
-            changed, here = [], []
+            here = []
             for raw in record["status"]:
                 status = _status(raw, stamp_s)
                 if status is None:
                     continue
                 here.append(status)
                 self._statuses[status["name"]] = status
-                key = _key(status)
-                if self._sent_statuses.get(status["name"]) != key:
-                    self._sent_statuses[status["name"]] = key
-                    changed.append(status)
             notes = next((status["message"] for status in here if status["name"] == NOTES), None)
             if notes is not None:
                 self._notes = [] if notes == NO_NOTE else notes.split("; ")
@@ -305,8 +314,7 @@ class Tap:
                     (status["message"] for status in here
                      if status["level"] == "error" and status["name"].startswith(PLANT)
                      and status["name"] not in (NOTES, TIMING)), None)
-            if changed:
-                self._send({"type": "live_diagnostics", "statuses": changed}, [])
+            self._send_statuses()
             # only a status of the plant is a message of the plant (8.2): the status of another
             # node does not keep a silent plant from the state stale
             self._update(now_s, any(status["name"].startswith(PLANT) for status in here))
@@ -342,9 +350,17 @@ class Tap:
                 self._code, self._crafted = message.get("code"), True
             elif kind == "params":
                 self._params = message.get("digest")
-            if self._crafted and self._file is not None:
+            elif kind == "picture" and message.get("state") == "failed":
+                self._file_error, self._loaded = True, None  # load again after a good picture
+                self._send_run()
+            elif kind == "picture" and message.get("state") in GOOD and self._file_error:
+                self._file_error = False
+                self._send_run()
+            if self._crafted and self._file is not None and not self._file_error:
                 key = (self._file, self._code, self._params)
                 self._due = None if key == self._loaded else key
+            elif self._file_error:
+                self._due = None  # no load of a craft file that the worker could not load
 
     def tick(self, now_s: float) -> None:
         """The work of the wall time `now_s`: a load that is due, the state (stale), a pose that
@@ -366,6 +382,22 @@ class Tap:
 
     def _send(self, message: dict[str, Any], frames: list[bytes]) -> None:
         self._out(message, frames)
+        if message["type"] in EPOCH_TYPES and not self._epoch_sent:
+            self._epoch_sent = True  # the server has the epoch of the tap now
+            self._send_statuses()
+
+    def _send_statuses(self) -> None:
+        """Send each held status that the server does not hold as it is now. At a new epoch
+        the server drops its statuses (`live.Live._new_epoch`), so no status goes before the
+        first message of `EPOCH_TYPES` of the epoch of the tap."""
+        if self._epoch is not None and not self._epoch_sent:
+            return
+        changed = [status for name, status in self._statuses.items()
+                   if self._sent_statuses.get(name) != _key(status)]
+        if not changed:
+            return
+        self._sent_statuses.update({status["name"]: _key(status) for status in changed})
+        self._send({"type": "live_diagnostics", "statuses": changed}, [])
 
     def _start(self, epoch: int) -> None:
         """A new epoch: the channels, the gate, the counts and the measure start again."""
@@ -377,18 +409,18 @@ class Tap:
         self._realtime.clear()
         self._newest = self._newest_s = self._truth = self._actuators = None
         self._pending = False
+        # the server drops its statuses at the first message of this epoch: each status goes
+        # again at its next repeat, after that message
+        self._statuses, self._sent_statuses, self._epoch_sent = {}, {}, False
 
     def _again(self) -> None:
         """A new link to a server: send the link, the run and each status again; the pose goes
         again at the next tick."""
         if self._sent_link is not None:
             self._send_link(*self._sent_link)
-        self._sent_run = None
+        self._sent_run, self._sent_statuses = None, {}
         self._send_run()
-        if self._statuses:
-            self._send({"type": "live_diagnostics", "statuses": list(self._statuses.values())},
-                       [])
-            self._sent_statuses = {name: _key(s) for name, s in self._statuses.items()}
+        self._send_statuses()
         self._gate.reset()
         self._pending = self._truth is not None
 
@@ -405,7 +437,7 @@ class Tap:
         self._send({"type": "live_link", "state": state, "note": note, "source": SOURCE}, [])
 
     def _match(self) -> tuple[str, str | None]:
-        if self._load_error is not None:
+        if self._load_error is not None or self._file_error:
             return "unknown", LOAD_ERROR
         assert self._run is not None
         return match(self._run, self._ids)
@@ -498,6 +530,8 @@ class Tap:
         period, so the view shows where it stopped."""
         if not self._pending or self._truth is None:
             return
+        # no truth for RUNNING_S: the 0.5 s of "running" of design 8.2 used again for the end of
+        # a stream (no source)
         stopped = self._state != "running" or (
             self._newest_s is not None and now_s - self._newest_s >= RUNNING_S)
         if not self._gate.due(_seconds(self._truth["stamp"]), now_s, stopped=stopped):
@@ -611,6 +645,9 @@ class Tap:
                 self._send({"type": "live_reply", "id": number, "action": action,
                             "success": bool(success), "message": str(text)}, [])
 
+        if action not in ACTIONS:  # the server checks the action: a guard only
+            reply(False, f"the action {action!r} is not known")
+            return
         service = PlantSource.service(action)
         with self._lock:
             there, call = self._services.get(service.action, False), self.call

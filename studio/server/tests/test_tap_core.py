@@ -13,8 +13,10 @@ from typing import Any
 
 import numpy as np
 import pytest
+from hydrosandbox_studio.live import Live
 from hydrosandbox_studio.protocol import TapFrames
 from hydrosandbox_studio.tap.core import FLIGHT, PlantSource, Tap
+from hydrosandbox_studio.tap.state import ANSWER, FAULTED, FIRST_COMMAND
 
 import hydrosandbox as hs
 
@@ -80,10 +82,11 @@ ALL_SERVICES = {service.name: True for service in PlantSource.SERVICES}
 class Out:
     """The messages that a tap sent, each checked by the server's own check."""
 
-    def __init__(self) -> None:
+    def __init__(self, live: Live | None = None) -> None:
         self.messages: list[dict[str, Any]] = []
         self.frames: list[list[bytes]] = []
         self.loads: list[Path] = []
+        self.live = live  # the hold of the server, when a test gives one
 
     def send(self, message: dict[str, Any], frames: list[bytes]) -> None:
         join = TapFrames()
@@ -98,6 +101,8 @@ class Out:
         assert checked == message, "the server reads another message than the tap made"
         self.messages.append(message)
         self.frames.append(frames)
+        if self.live is not None:
+            self.live.take(checked, joined)
 
     def of(self, kind: str) -> list[dict[str, Any]]:
         return [m for m in self.messages if m["type"] == kind]
@@ -112,8 +117,9 @@ class Out:
         return [(m["state"], m["note"]) for m in self.of("live_link")]
 
 
-def made(craft: hs.Craft | None, *, error: bool = False) -> tuple[Tap, Out]:
-    out = Out()
+def made(craft: hs.Craft | None, *, error: bool = False,
+         live: Live | None = None) -> tuple[Tap, Out]:
+    out = Out(live)
 
     def load(path: Path) -> hs.Craft:
         out.loads.append(path)
@@ -390,7 +396,15 @@ def test_a_new_plant_process_in_the_same_epoch_starts_the_channels_again(craft):
     assert poses[0]["step"] == 0 and poses[0]["lost"] == 0
     assert "lost records" in {r["label"] for r in out.last("live_run")["rows"]}
     tap.tick(now + 1.0)
-    assert {"label": "lost records", "text": "0"} in out.last("live_run")["rows"]
+    # the samples of the old process that waited are dropped and counted as lost
+    sent_old = sum(1 for message, frames in zip(out.of("live_samples"),
+                                                out.frames_of("live_samples"), strict=True)
+                   for t in arrays(frames, message["arrays"])["time_s"][
+                       :message["channels"][0]["count"]] if t >= 100 * DT)
+    dropped = 40 - sent_old
+    assert dropped > 0
+    assert {"label": "lost records", "text": str(dropped)} in out.last("live_run")["rows"]
+    assert sum(m["channels"][0]["lost"] for m in out.of("live_samples")) == dropped
 
 
 def test_the_measured_real_time_is_null_before_1_s_of_data(craft):
@@ -491,7 +505,8 @@ def test_the_link_states_and_their_notes(craft):
                                                                  "the foil left the water")),
                        6.1)
     assert out.links() == [
-        ("no plant", None), ("waiting", None), ("waiting", "waits for the first command"),
+        ("no plant", None), ("waiting", "waits for the first truth"), ("waiting", None),
+        ("waiting", "waits for the first command"),
         ("running", None), ("paused", None), ("stale", "no message for 3 s"),
         ("stale", "no message for 4 s"), ("faulted", "the foil left the water")]
     assert all(m["source"] == "plant" for m in out.of("live_link"))
@@ -631,6 +646,157 @@ def test_the_plant_source_names_the_topics_their_types_and_their_qos():
         ("pause", "/fcs/plant/pause", "std_srvs/srv/SetBool"),
         ("step", "/fcs/plant/step", "hs_interfaces/srv/Step")]
     assert PlantSource.PLANT_TOPIC == "/fcs/plant/truth"
+
+
+async def _no_send(message, frames):
+    return None
+
+
+def a_live() -> Live:
+    live = Live(lambda: 0.0)
+    live.open_tap(_no_send, limit_s=1.0, failed=lambda error: None)
+    return live
+
+
+def held_statuses(live: Live) -> list[str]:
+    found = [header for header, _ in live.held() if header["type"] == "live_diagnostics"]
+    return [] if not found else [status["name"] for status in found[0]["statuses"]]
+
+
+def test_after_a_reset_each_status_that_repeats_shows_again_on_a_page(craft):
+    live = a_live()
+    tap, out = made(craft, live=live)
+    linked(tap)
+    tap.on_run(plant_run(craft), 0.0)
+    now = flown(tap, range(10))
+    standin = diagnostics(0.05, status("hs_m7_standin: mode", 0, "hold"))
+    tap.on_diagnostics(plant_diagnostics(0.05, steps=10), now)
+    tap.on_diagnostics(standin, now)
+    assert held_statuses(live) == ["hs_plant: notes", "hs_plant: timing", "hs_m7_standin: mode"]
+    # a reset: the truth of epoch 1 first; the same statuses repeat before and after the
+    # first message of epoch 1 goes
+    before = len(out.messages)
+    tap.on_truth(truth(1, 0), now + 0.1)
+    tap.on_diagnostics(plant_diagnostics(0.0, "waits for the first command", steps=10),
+                       now + 0.1)
+    tap.on_diagnostics(standin, now + 0.1)
+    tap.on_actuators(actuators(1, 0), now + 0.1)  # the pose of epoch 1 goes
+    tap.on_run(plant_run(craft, epoch=1), now + 0.2)
+    tap.tick(now + 0.3)
+    assert held_statuses(live) == ["hs_plant: notes", "hs_plant: timing", "hs_m7_standin: mode"]
+    first = next(k for k, m in enumerate(out.messages)
+                 if m["type"] in ("live_run", "live_pose", "live_samples") and m["epoch"] == 1)
+    assert before < first
+    assert all(m["type"] != "live_diagnostics" for m in out.messages[before:first])
+    assert out.messages[first + 1]["type"] == "live_diagnostics"  # the statuses that waited
+    # no repeat of a status of epoch 0 at a new session: the tap forgot them
+    tap.on_diagnostics(standin, now + 0.4)
+    count = len(out.messages)
+    tap.on_server({"type": "session", "protocol": 6, "file": "small.py",
+                   "folder": str(SMALL.parent), "params_file": None})
+    resent = [m for m in out.messages[count:] if m["type"] == "live_diagnostics"]
+    assert [s["name"] for s in resent[0]["statuses"]] == [
+        "hs_plant: notes", "hs_plant: timing", "hs_m7_standin: mode"]
+    assert resent[0]["statuses"][0]["message"] == "waits for the first command"
+
+
+def test_a_failed_picture_is_unknown_until_a_good_one_then_the_tap_loads_again(craft):
+    tap, out = made(craft)
+    linked(tap)
+    tap.on_run(plant_run(craft, paused=True), 0.0)
+    flown(tap, range(3))
+    tap.tick(0.5)
+    assert out.last("live_pose")["frames"] == ["body", "rake"]
+    assert len(out.loads) == 1
+    # the craft file gets an error: the same params digest, no craft message
+    tap.on_server({"type": "picture", "picture": 2, "state": "loading"})
+    tap.on_server({"type": "params", "picture": 2, "digest": "p1"})
+    tap.on_server({"type": "picture", "picture": 2, "state": "failed"})
+    run = out.last("live_run")
+    assert (run["match"], run["match_reason"]) == ("unknown", "the craft file has an error")
+    tap.tick(1.0)
+    assert out.last("live_pose")["frames"] == [] and out.last("live_pose")["step"] == 2
+    assert len(out.loads) == 1
+    # a good picture: the same code again (the person undid the change)
+    tap.on_server({"type": "picture", "picture": 3, "state": "loading"})
+    tap.on_server({"type": "craft", "picture": 3, "name": "small", "code": "c1"})
+    tap.on_server({"type": "params", "picture": 3, "digest": "p1"})
+    tap.on_server({"type": "picture", "picture": 3, "state": "shape"})
+    tap.tick(1.5)
+    assert len(out.loads) == 2
+    assert out.last("live_run")["match"] == "same"
+    assert out.last("live_pose")["frames"] == ["body", "rake"]
+
+
+def test_a_load_that_is_due_does_not_run_after_a_failed_picture(craft):
+    tap, out = made(craft)
+    linked(tap)
+    tap.on_server({"type": "craft", "picture": 2, "name": "small", "code": "c2"})
+    tap.on_server({"type": "picture", "picture": 3, "state": "failed"})  # before the tick
+    tap.tick(1.0)
+    assert len(out.loads) == 1
+
+
+def test_a_new_session_with_a_failed_picture_held_is_unknown(craft):
+    tap, out = made(craft)
+    tap.on_server({"type": "session", "protocol": 6, "file": "small.py",
+                   "folder": str(SMALL.parent), "params_file": None})
+    tap.on_server({"type": "picture", "picture": 4, "state": "failed"})
+    tap.on_server({"type": "craft", "picture": 3, "name": "small", "code": "c1"})
+    tap.on_server({"type": "params", "picture": 4, "digest": "p1"})
+    tap.on_graph(1, ALL_SERVICES, 0.0)
+    tap.tick(0.0)
+    tap.on_run(plant_run(craft), 0.0)
+    assert out.last("live_run")["match_reason"] == "the craft file has an error"
+
+
+def test_the_pose_has_the_angles_outside_their_travel(craft):
+    tap, out = made(craft)
+    linked(tap)
+    tap.on_run(plant_run(craft), 0.0)
+    tap.on_truth(truth(0, 0), 0.0)
+    tap.on_actuators(actuators(0, 0, {"rake.angle": 0.1, "flap.angle": 0.0}), 0.0)
+    assert out.last("live_pose")["outside"] == ["rake.angle"]
+
+
+def test_an_actuator_state_of_the_old_epoch_is_not_used(craft):
+    tap, out = made(craft)
+    linked(tap)
+    tap.on_run(plant_run(craft), 0.0)
+    flown(tap, range(5))
+    tap.on_truth(truth(1, 0), 1.0)
+    tap.on_actuators(actuators(0, 5, {"rake.angle": 0.07}), 1.0)  # late, of epoch 0
+    tap.tick(1.1)
+    pose = out.last("live_pose")
+    assert (pose["epoch"], pose["angles"]) == (1, {})
+
+
+def test_an_unknown_action_gets_a_reply_that_failed_and_raises_nothing(craft):
+    sent = []
+    tap = Tap(lambda message, frames: sent.append(message), lambda path: craft)
+    tap.on_server({"type": "live_command", "id": 9, "action": "jump", "steps": None})
+    # the server checks the action first (`protocol.ACTIONS`); this reply would not pass it
+    assert sent == [{"type": "live_reply", "id": 9, "action": "jump", "success": False,
+                     "message": "the action 'jump' is not known"}]
+
+
+def test_the_texts_of_the_plant_that_the_tap_reads_are_those_of_the_plant():
+    import inspect
+
+    from hydrosandbox.plant import core as plant
+
+    assert (plant._WAITS, plant._FAULTED) == (FIRST_COMMAND, FAULTED)
+    assert f'f"{ANSWER}{{waits}}"' in inspect.getsource(plant)
+    # the node module imports ROS messages: its text is read
+    convert = (Path(__file__).parents[3] / "ros" / "src" / "hs_plant" / "hs_plant"
+               / "convert.py").read_text()
+    from hydrosandbox_studio.tap import core
+
+    for text in (f'name="{core.NOTES}"', f'"; ".join(record.notes) or "{core.NO_NOTE}"',
+                 f'name="{core.TIMING}"', 'name=f"hs_plant: {lines[0].kind.name}"',
+                 '_HARDWARE_ID = "hs_plant"'):
+        assert text in convert, text
+    assert core.PLANT == "hs_plant: "
 
 
 def test_the_tap_imports_no_warp_no_rclpy_and_no_device_module():

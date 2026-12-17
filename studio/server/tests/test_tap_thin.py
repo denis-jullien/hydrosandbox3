@@ -89,11 +89,14 @@ def test_the_cap_of_4000_samples_of_a_channel_takes_each_k_th_sample():
         assert batch.times.size == batch.values.size
 
 
-def test_a_clear_drops_the_samples_that_wait():
+def test_a_clear_drops_the_samples_that_wait_and_counts_them():
     batches = Batches()
     batches.add("a", 0.0, 1.0)
-    batches.clear()
+    batches.add("a", 0.005, 1.0)
+    batches.add("b", 0.0, 1.0)
+    assert batches.clear() == 2
     assert batches.flush(0.0) == []
+    assert batches.clear() == 0
 
 
 @pytest.mark.parametrize(("steps", "gaps"), [

@@ -101,3 +101,34 @@ def test_the_match_compares_the_shape_and_the_mechanism(craft):
     assert match({"shape_id": "0" * 16, "mechanism_id": "1" * 16}, ids) == (
         "other", "the shape and the mechanism differ")
     assert match(run, None) == ("unknown", "the tap has no craft loaded yet")
+
+
+def test_outside_names_the_posed_angles_outside_their_travel(craft):
+    # small.py: rake travel -5 to 5 deg, flap -10 to 10 deg
+    posed = Posed(craft)
+    assert posed.pose({"rake.angle": 0.1, "flap.angle": 0.1})[2] == ["rake.angle"]
+    assert posed.pose({"rake.angle": 0.05, "flap.angle": -0.2})[2] == ["flap.angle"]
+    assert posed.pose({})[2] == []
+    # a refused angle is not posed, so it is not outside either
+    assert posed.pose({"rake.angle": 2.0})[2] == []
+
+
+def test_a_name_that_the_core_does_not_know_never_escapes(craft, monkeypatch):
+    """`craft.signals()` named `angle` is the set of the turned things of the core by
+    construction (`Craft.__init__`: each thing that is not a propeller gives its angle, and
+    `Thing = Joint | Flap | MovingPanel | Propeller`), so no real craft has such a name. This
+    proves the guard with a set of names that is wider than that of the core."""
+    posed = Posed(craft)
+    monkeypatch.setattr(posed, "_angles", posed._angles | {"ghost.angle"})
+    rotations, _, outside = posed.pose({"ghost.angle": 0.1, "rake.angle": 0.05})
+    np.testing.assert_allclose(rotations[1][0, 2], math.sin(0.05), atol=1e-7)
+    assert outside == []
+    assert "ghost.angle" in posed.dropped["ghost.angle"]
+
+
+def test_a_dropped_name_goes_when_its_angle_is_good_again(craft):
+    posed = Posed(craft)
+    posed.pose({"rake.angle": math.nan, "flap.angle": 2.0})
+    assert set(posed.dropped) == {"rake.angle", "flap.angle"}
+    posed.pose({"rake.angle": 0.01, "flap.angle": 2.0})
+    assert set(posed.dropped) == {"flap.angle"}

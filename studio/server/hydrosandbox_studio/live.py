@@ -105,8 +105,9 @@ WORDS = {"no tap": "No link to a plant", "no plant": "Waits for a plant", "runni
          "faulted": "faulted"}
 """The note of LIVE and of the row Plant for a state of the link (design 8.2, the column "The
 tree row LIVE"; "faulted": the state word, the design gives the mark only)."""
-WAITING = "waits for the first command"
-"""The note of the state `waiting` when the link has no note (design 8.2)."""
+WAITING = "waiting"
+"""The note of the state `waiting` when the link has no note: the state word (no design text;
+the tap gives the note when it knows why, as "waits for the first command", design 8.2)."""
 STALE = "no message from the plant"
 """The note of the state `stale` when the link has no note (no design text: the tap gives the
 time in the note, "no message for 4 s")."""

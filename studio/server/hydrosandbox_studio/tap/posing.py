@@ -1,10 +1,6 @@
 """The posing of the tap with the core (design 6.2, 7.1 and 8.3 of the live desk): the frames of
 the craft file at the angles of the plant, the calm-water plane in body axes, and the match of
 the craft of the plant and the craft file.
-
-Limit: `outside` (the angle signals outside their travel) is always empty. Only
-`hs.export.pose` gives it, and `pose` needs a `Scene` (a mesh); the tap has the craft only. The
-rule is not copied here.
 """
 
 from __future__ import annotations
@@ -52,14 +48,16 @@ class Posed:
 
     @property
     def dropped(self) -> Mapping[str, str]:
-        """Each name that was not posed, with the reason, since this craft was loaded."""
+        """Each name that was not posed the last time it came, with the reason (a name goes
+        from here when a later pose uses it)."""
         return dict(self._dropped)
 
     def pose(self, angles: Mapping[str, float]
              ) -> tuple[NDArray[np.float32], NDArray[np.float32], list[str]]:
         """The rotations (n, 3, 3) f4 and the positions (n, 3) f4 of the frames of `frames` at
         the angles `angles` ("<thing>.angle" in rad; other names are not posed), and the names
-        of the angle signals outside their travel (always empty: the limit of the module)."""
+        of the posed angle signals outside their travel (`hs.export.outside`). A name that the
+        core refuses (`UnknownKeys`, `LooksLikeDegrees`) is not posed; the others still are."""
         used: dict[str, float] = {}
         for name, value in angles.items():
             if name not in self._angles:
@@ -71,16 +69,30 @@ class Posed:
         while True:
             try:
                 moved = hs.export.frame_motion(self._craft, used)
+                outside = hs.export.outside(self._craft, used)
                 break
-            except hs.LooksLikeDegrees as error:
-                name = str(error.data.get("name"))
-                if name not in used:
+            except (hs.UnknownKeys, hs.LooksLikeDegrees) as error:
+                refused = _refused(error)
+                if not refused or not refused <= set(used):
                     raise
-                self._dropped[name] = error.message
-                del used[name]
+                for name in refused:
+                    self._dropped[name] = error.message
+                    del used[name]
+        for name in used:
+            self._dropped.pop(name, None)
         rotations = np.array([moved[name][0] for name in self._frames], dtype=np.float32)
         positions = np.array([moved[name][1] for name in self._frames], dtype=np.float32)
-        return rotations.reshape(-1, 3, 3), positions.reshape(-1, 3), []
+        return rotations.reshape(-1, 3, 3), positions.reshape(-1, 3), list(outside)
+
+
+def _refused(error: hs.HsError) -> set[str]:
+    """The angle names that the core refused in `error`: `data["unknown"]` of `UnknownKeys`,
+    `data["name"]` of `LooksLikeDegrees`."""
+    if isinstance(error, hs.UnknownKeys):
+        unknown = error.data.get("unknown")
+        return {str(name) for name in unknown} if isinstance(unknown, list) else set()
+    name = error.data.get("name")
+    return {str(name)} if name is not None else set()
 
 
 def water(quaternion_wxyz: ArrayLike, position_ned_m: Sequence[float]

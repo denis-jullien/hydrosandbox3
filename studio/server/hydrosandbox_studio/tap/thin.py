@@ -104,9 +104,12 @@ class Batches:
         self._samples = {}
         return batches
 
-    def clear(self) -> None:
-        """Drop the samples that wait (a new epoch)."""
+    def clear(self) -> int:
+        """Drop the samples that wait (a new epoch). The most samples of one channel that were
+        dropped."""
+        dropped = max((len(times) for times, _ in self._samples.values()), default=0)
         self._samples = {}
+        return dropped
 
 
 class Lost:

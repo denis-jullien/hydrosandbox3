@@ -3,7 +3,14 @@ records with no ROS."""
 
 from __future__ import annotations
 
-from hydrosandbox_studio.tap.state import LOCKSTEP_HOLD_S, RUNNING_S, STALE_S, LinkState
+from hydrosandbox_studio.tap.state import (
+    LOCKSTEP_HOLD_S,
+    NO_TRUTH,
+    RESUMED,
+    RUNNING_S,
+    STALE_S,
+    LinkState,
+)
 
 
 def truth(epoch: int, step: int) -> dict:
@@ -46,10 +53,25 @@ def test_a_step_count_that_rose_in_the_last_half_second_is_running():
                        any_message=True)[0] == "running"
 
 
-def test_a_plant_known_with_no_rise_and_no_note_waits_with_no_note():
+def test_a_plant_with_no_truth_yet_waits_for_the_first_truth():
     link = LinkState()
     assert link.update(0.0, publishers=1, run=None, truth=None, notes=[],
-                       any_message=False) == ("waiting", None)
+                       any_message=False) == ("waiting", NO_TRUTH)
+    # a truth with no rise and no note: the tap knows no reason, so no note
+    assert link.update(0.1, publishers=1, run=None, truth=truth(0, 7), notes=[],
+                       any_message=True) == ("waiting", None)
+
+
+def test_a_resume_with_no_step_yet_says_so_until_the_step_rises():
+    link = LinkState()
+    link.update(0.0, publishers=1, run=run(paused=True), truth=truth(0, 40), notes=[],
+                any_message=True)
+    assert link.update(1.0, publishers=1, run=run(), truth=truth(0, 40), notes=[],
+                       any_message=True) == ("waiting", RESUMED)
+    assert link.update(1.5, publishers=1, run=run(), truth=truth(0, 40), notes=[],
+                       any_message=True) == ("waiting", RESUMED)
+    assert link.update(1.6, publishers=1, run=run(), truth=truth(0, 44), notes=[],
+                       any_message=True) == ("running", None)
 
 
 def test_paused_comes_from_the_run_record():

@@ -740,9 +740,9 @@ def test_the_rows_of_live_for_each_state_of_the_link():
     assert rows(nodes)["live/plots/flight"] == ("Flight", "good", None, None,
                                                 "live.plots.flight", "plot", None)
     assert rows(nodes)["live/plots"] == ("Plots", "good", None, None, None, "plot", None)
-    # a waiting link with no note
+    # a waiting link with no note: the state word, not a reason that the tap did not give
     live.take(*link("waiting"))
-    assert rows(live.tree())["s/live"][2] == "waits for the first command"
+    assert rows(live.tree())["s/live"][2] == "waiting"
 
 
 def test_an_error_status_marks_its_row_diagnostics_and_live_as_a_fault():
