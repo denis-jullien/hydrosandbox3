@@ -117,7 +117,7 @@ def test_x_is_the_table_of_the_run_with_its_scales(made, start):
     flap, prop = run.states[2].source, run.states[3].source
     assert out.x == (2.0 * named["down_m"], named["qw"], -record.actuators[flap],
                      0.5 * record.actuators[prop], 0.75)
-    assert out.seq == 0
+    assert out.seq == 1  # the index of the controller instant of step 10 in the epoch
     assert out.t_ns == 50_000_000
 
 
@@ -133,6 +133,34 @@ def test_a_state_is_due_only_at_controller_instants_and_its_seq_goes_up(made, st
     # A plant that waits gives the record of one step again: no second state for that step.
     assert stand.state_due(_record(start, 30)) is None
     assert stand.state_due(_record(start, 40)).seq == 4  # pyright: ignore[reportOptionalMemberAccess]
+
+
+def test_a_dropped_record_gives_a_gap_in_the_sequence_not_an_offset(made, start):
+    # Design 6.1 item 2 (plan Review Focus 3): the sequence is `step // period_steps`. The record
+    # of step 10 is dropped (the stand-in node drops a truth that lost its actuator state).
+    run = _run(made)
+    stand = StandIn(run)
+    u = _u(run)
+    first = stand.state_due(_record(start, 0))
+    after = stand.state_due(_record(start, 20))
+    assert first is not None and after is not None
+    assert (first.seq, after.seq) == (0, 2)
+    # The map of the sent states keeps the sequence as its key: `state_seq` 1 names no state,
+    # `state_seq` 2 names the state of step 20.
+    stand.setpoint(state_seq=1, u=u, n_u=len(u), status=0, now_s=20 * DT_S)
+    assert stand.command(_record(start, 20)).answers_step == -1
+    stand.setpoint(state_seq=2, u=u, n_u=len(u), status=0, now_s=20 * DT_S)
+    assert stand.command(_record(start, 20)).answers_step == 20
+
+
+def test_the_sequence_of_a_state_is_the_index_of_its_instant_also_after_a_late_start(made,
+                                                                                    start):
+    # A stand-in whose first record is at step 30 (the records before it were lost) gives the
+    # sequence 3, the number that a controller computes from `t_ns`: round(t_ns / period_ns).
+    stand = StandIn(_run(made))
+    out = stand.state_due(_record(start, 30))
+    assert out is not None
+    assert out.seq == 3 == round(out.t_ns / round(TEST_PERIOD_S * 1e9))
 
 
 def test_the_stand_in_starts_in_fallback_and_leaves_it_after_5_fresh_setpoints(made, start):

@@ -11,10 +11,15 @@ The rules:
 - State: at each controller instant of the epoch of the record (a step whose index is a
   multiple of `round(controller_period_s / dt_s)`; step 0 also), one `StateOut` with
   `x[i] = scale * value of source` for each entry of `run.states`. A source is a name of
-  `TRUTH_NAMES` (the truth of the record) or a key of the actuators of the record. The sequence
-  of the states starts at 0 in each epoch and goes up by one for each state (the ROS `MpcState`
-  has no sequence; design 5.3). A record of a step that has a state already gives None (a
-  plant that waits gives the record of one step again).
+  `TRUTH_NAMES` (the truth of the record) or a key of the actuators of the record. A record of
+  a step that has a state already gives None (a plant that waits gives the record of one step
+  again).
+- Sequence: the sequence of a state is the index of its controller instant in the epoch,
+  `record.step // period_steps` (ROS controller design 6.1 item 2). The ROS `MpcState` has no
+  sequence (ROS node design 5.3): a controller computes the same number from the `t_ns` of the
+  state and the controller period, `round(t_ns / period_ns)`. So a record that the caller drops,
+  or a state that the transport loses, makes a gap in the sequence, not an offset; and a
+  controller that starts after step 0 names the right states.
 - Fresh setpoint (an advance of the firmware monitor): its `state_seq` is the sequence of a
   state sent in this epoch and larger than that of the last fresh setpoint, and the values
   `u[:n_u]` are finite. A fresh setpoint resets the stale timer and counts in the row of
@@ -82,8 +87,9 @@ def _ns(time_s: float) -> int:
 
 @dataclass(frozen=True)
 class StateOut:
-    """The content of one `MpcState` and its sequence: `seq` (the sequence in the epoch), `t_ns`
-    (the time of the record in ns), `x` (one value for each entry of `run.states`)."""
+    """The content of one `MpcState` and its sequence: `seq` (the index of the controller instant
+    in the epoch), `t_ns` (the time of the record in ns), `x` (one value for each entry of
+    `run.states`)."""
 
     seq: int
     t_ns: int
@@ -116,8 +122,7 @@ class StandIn:
     def _clear(self, epoch: int) -> None:
         """The start of an epoch: no state sent, no setpoint, fallback."""
         self._epoch = epoch
-        self._sent: dict[int, _Sent] = {}
-        self._next_seq = 0
+        self._sent: dict[int, _Sent] = {}  # by sequence
         self._last_step = -1
         self._fresh: _Sent | None = None  # the state of the last fresh setpoint
         self._used = False  # the last fresh setpoint is used
@@ -150,9 +155,8 @@ class StandIn:
                            else record.actuators[entry.source])
             for entry in self._run.states
         )
-        sent = _Sent(self._next_seq, record.step, record.time_s)
+        sent = _Sent(record.step // self._period_steps, record.step, record.time_s)
         self._sent[sent.seq] = sent
-        self._next_seq += 1
         self._last_step = record.step
         return StateOut(sent.seq, _ns(record.time_s), x)
 

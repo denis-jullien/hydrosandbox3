@@ -1,11 +1,12 @@
 """The closed loop (ROS node design 5.3 to 5.5 and 7): the plant node, the M7 stand-in node
 (`hs_plant.standin_node`) and the trim controller (`hs_plant.trim_controller`).
 
-All tests but the last: one process, the three nodes and a test node on one
-`SingleThreadedExecutor`, with the zenoh router of the session (conftest). The run is the typed
-MiniPOC of `ros_minipoc.py` (controls in the reverse order of the craft, scale 2) through a run
-file in `tmp_path`. The last test starts the launch file `loop.launch.py`: the three nodes in
-three processes. Each test spins until a condition, with a time limit.
+The most tests: one process, the three nodes and a test node on one `SingleThreadedExecutor`,
+with the zenoh router of the session (conftest). The run is the typed MiniPOC of `ros_minipoc.py`
+(controls in the reverse order of the craft, scale 2) through a run file in `tmp_path`. The test
+of a late realtime controller starts the trim controller in a second process. The last tests
+start the launch file `loop.launch.py`: each node in its own process. Each test spins until a
+condition, with a time limit.
 """
 
 import os
@@ -14,6 +15,7 @@ import signal
 import subprocess
 import time
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +34,7 @@ from rclpy.parameter import Parameter
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.serialization import serialize_message
 from ros_minipoc import TEST_PERIOD_S, made, run, run_file, trim_command
-from std_srvs.srv import Trigger
+from std_srvs.srv import SetBool, Trigger
 
 from hydrosandbox.plant import Plant, StandIn
 
@@ -48,6 +50,9 @@ RESTART_TIMEOUT_S = 30.0
 file (some seconds; no source: a test setting)."""
 STOP_S = 20.0
 """The longest wait for the processes of the launch file after SIGINT (no source)."""
+PERIOD_NS = round(TEST_PERIOD_S * 1e9)
+"""The controller period of the test run in ns: a controller gives the state of `t_ns` the
+sequence `round(t_ns / PERIOD_NS)` (ROS controller design 6.1 item 2)."""
 
 RELIABLE = QoSProfile(depth=1000, reliability=ReliabilityPolicy.RELIABLE)
 SENSOR = QoSProfile(depth=10000, reliability=ReliabilityPolicy.BEST_EFFORT)
@@ -133,9 +138,12 @@ class Loop:
             self.executor.spin_once(timeout_sec=0.01)
 
     def call_reset(self) -> Trigger.Response:
-        client = self.node.create_client(Trigger, "/fcs/plant/reset")
+        return self.call(Trigger, "/fcs/plant/reset", Trigger.Request())
+
+    def call(self, kind: Any, name: str, request: Any) -> Any:
+        client = self.node.create_client(kind, name)
         assert client.wait_for_service(timeout_sec=TIMEOUT_S)
-        future = client.call_async(Trigger.Request())
+        future = client.call_async(request)
         self.spin_until(future.done)
         result = future.result()
         assert result is not None
@@ -347,8 +355,9 @@ def test_a_reset_in_the_closed_loop_starts_a_new_epoch_and_the_loop_goes_on(loop
     new_commands = [c for c in lp.commands if c.epoch == 1]
     assert new_commands[0].sequence == 0
     assert [c.sequence for c in new_commands] == list(range(len(new_commands)))
-    # The stand-in starts its states again (t_ns 0 is step 0 of the new epoch), and the controller
-    # starts its count again: its first setpoint of the new epoch answers state 0.
+    # The stand-in starts its states again (t_ns 0 is step 0 of the new epoch, sequence 0), and
+    # the controller gives the sequence from `t_ns`: its first setpoint of the new epoch answers
+    # state 0.
     # (A state or a setpoint of the old epoch can arrive after the reset.)
     t_ns, seqs = new_epoch()
     assert t_ns[t_ns.index(0):t_ns.index(0) + 4] == [0, 50_000_000, 100_000_000, 150_000_000]
@@ -411,6 +420,100 @@ def test_a_controller_that_starts_after_the_plant_and_the_stand_in_still_gets_th
     assert seqs[0] == 0 and sorted(set(seqs)) == list(range(max(seqs) + 1))
 
 
+def test_the_trim_controller_gives_the_sequence_from_t_ns_and_the_period(tmp_path):
+    # Design 6.1 item 2: `state_seq = round(t_ns / period_ns)`, the period of its run file (50 ms).
+    # A gap (a lost state), the same state again and a `t_ns` that goes back (a reset or a new
+    # plant process) need no count.
+    controller = TrimController(
+        parameter_overrides=[Parameter("run", value=str(run_file(tmp_path)))])
+    node = Node("hs_trim_test")
+    setpoints: list[MpcSetpoint] = []
+    node.create_subscription(MpcSetpoint, "/fcs/mpc/setpoint", setpoints.append, RELIABLE)
+    states = node.create_publisher(MpcState, "/fcs/mpc/state", RELIABLE)
+    executor = SingleThreadedExecutor()
+    for each in (controller, node):
+        executor.add_node(each)
+    t_ns = [0, 150_000_000, 150_000_000, 400_000_000, 50_000_000]
+    try:
+        end = time.monotonic() + TIMEOUT_S
+        while (node.count_subscribers("/fcs/mpc/state") < 1  # the controller is in the graph
+               or node.count_publishers("/fcs/mpc/setpoint") < 1):
+            assert time.monotonic() < end
+            executor.spin_once(timeout_sec=0.01)
+        for value in t_ns:
+            states.publish(MpcState(n_x=0, t_ns=value))
+            got = len(setpoints)
+            while len(setpoints) == got:
+                assert time.monotonic() < end, "no setpoint for the state"
+                executor.spin_once(timeout_sec=0.01)
+    finally:
+        executor.shutdown()
+        for each in (controller, node):
+            each.destroy_node()
+    assert [s.state_seq for s in setpoints] == [0, 3, 3, 8, 1]
+    assert [s.t_ns for s in setpoints] == t_ns
+
+
+@contextmanager
+def _controller_process(path: Path, log: Path) -> Iterator[subprocess.Popen[bytes]]:
+    """The trim controller in its own process (`ros2 run hs_plant trim_controller`), with the
+    zenoh router of the session. At the end: SIGINT, then SIGKILL to its group after `STOP_S`."""
+    with log.open("w") as out:
+        process = subprocess.Popen(
+            ["ros2", "run", "hs_plant", "trim_controller", "--ros-args", "-p", f"run:={path}"],
+            env=os.environ, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        yield process
+    finally:
+        process.send_signal(signal.SIGINT)
+        try:
+            process.wait(timeout=STOP_S)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
+
+
+def test_a_realtime_controller_that_starts_after_step_0_leaves_the_fallback_with_no_reset(
+        loop, tmp_path):
+    # Design 5.6 and 6.1 item 2 (plan Review Focus 4). The plant flies in real time with no
+    # controller, then pauses after step 30 (states 0 to 3 were sent and not answered). The
+    # trim controller starts in its own process; when it is in the graph the pause ends. With the
+    # sequence from `t_ns` its answers name the right states: no reset, the stand-in leaves the
+    # fallback after 5 answers. (The pause takes the start time of the process out of the sim
+    # time; it does not change the rule.)
+    lp = loop(controller=False, realtime_factor=2.0)
+    lp.spin_until(lambda: lp.at(0, 30) and lp.standin_modes() != [])
+    assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=True)).success
+    paused_at = max(t.step for t in lp.truths)
+    with _controller_process(run_file(tmp_path), tmp_path / "controller.log") as process:
+
+        def controller_up() -> bool:
+            """The controller publishes setpoints and subscribes to the states."""
+            assert process.poll() is None, (tmp_path / "controller.log").read_text()
+            graph = (lp.node.get_publishers_info_by_topic("/fcs/mpc/setpoint"),
+                     lp.node.get_subscriptions_info_by_topic("/fcs/mpc/state"))
+            return all(any(info.node_name == "hs_trim_controller" for info in infos)
+                       for infos in graph)
+
+        lp.spin_until(controller_up, LAUNCH_TIMEOUT_S)
+        modes_before = list(lp.standin_modes())
+        assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=False)).success
+        lp.spin_until(lambda: lp.standin_modes()[-1].startswith("setpoints used"))
+        setpoints = list(lp.got["/fcs/mpc/setpoint"])
+    assert all(mode.startswith("fallback") for mode in modes_before)
+    assert setpoints[0].state_seq >= paused_at // 10 >= 3  # a later state, not state 0
+    assert all(s.state_seq == round(s.t_ns / PERIOD_NS) for s in setpoints)
+    assert {t.epoch for t in lp.truths} == {0}  # no reset
+    assert {c.epoch for c in lp.commands} == {0}
+    # The answers that the stand-in took: `answers_step` is the step of the named state.
+    answered = {c.answers_step for c in lp.commands if c.answers_step >= 0}
+    assert answered and answered <= {10 * s.state_seq for s in setpoints}
+
+
 def test_with_no_controller_a_realtime_plant_flies_on_the_trim_fallback(loop):
     lp = loop(controller=False, listen_states=False, realtime_factor=2.0)
     lp.spin_until(lambda: lp.at(0, 40))
@@ -447,11 +550,10 @@ def test_the_diagnostics_of_the_stand_in_go_out_at_most_10_times_per_second(loop
     lp.node.create_subscription(DiagnosticArray, "/diagnostics", standin_message, RELIABLE)
     lp.spin_until(lambda: len(lp.got["/fcs/mpc/state"]) >= 1)
     answered: set[int] = set()
-    seqs: dict[int, int] = {}
     start = time.monotonic()
     while len(answered) < 300:
         for state in lp.got["/fcs/mpc/state"]:
-            seq = seqs.setdefault(state.t_ns, len(seqs))
+            seq = round(state.t_ns / 5_000_000)  # the sequence from `t_ns`, period 5 ms
             if seq not in answered:
                 answered.add(seq)
                 setpoints.publish(MpcSetpoint(status=seq % 2, state_seq=seq,
@@ -475,19 +577,24 @@ def _pgrep(pattern: str) -> set[int]:
 @pytest.fixture
 def launched(tmp_path) -> Iterator[tuple[Callable[..., subprocess.Popen[bytes]], Path]]:
     """A function that starts `ros2 launch hs_plant loop.launch.py <arguments>` in a new process
-    group, and its log file. At the end, also when the test fails: SIGINT to `ros2 launch` (it
-    sends SIGINT to each of its processes), SIGKILL to the group after `STOP_S` in each case, then
-    the checks that no node process and no new router stays."""
+    group (one launch for each test: the log file is written again), and its log file. At the
+    end, also when the test fails: SIGINT to `ros2 launch` (it sends SIGINT to each of its
+    processes), SIGKILL to the group after `STOP_S` in each case, then the checks that no node
+    process and no new router stays and that each node process (the `nodes` of `start`) ended
+    cleanly."""
     nodes_before = _pgrep("lib/hs_plant/")
     routers_before = _pgrep("rmw_zenohd")
     log = tmp_path / "launch.log"
     started: list[subprocess.Popen[bytes]] = []
+    expected: list[int] = []
 
-    def start(*arguments: str) -> subprocess.Popen[bytes]:
+    def start(*arguments: str, nodes: int = 3) -> subprocess.Popen[bytes]:
+        """Start the launch file; `nodes`: the count of its node processes."""
         with log.open("w") as out:
             started.append(subprocess.Popen(
                 ["ros2", "launch", "hs_plant", "loop.launch.py", *arguments], env=os.environ,
                 stdout=out, stderr=subprocess.STDOUT, start_new_session=True))
+        expected.append(nodes)
         return started[-1]
 
     yield start, log
@@ -510,7 +617,7 @@ def launched(tmp_path) -> Iterator[tuple[Callable[..., subprocess.Popen[bytes]],
     assert not pids & _pgrep("lib/hs_plant/"), text
     assert _pgrep("lib/hs_plant/") <= nodes_before
     assert _pgrep("rmw_zenohd") == routers_before  # the launch file starts no router
-    assert text.count("process has finished cleanly") == len(pids) == 3 * len(started), text
+    assert text.count("process has finished cleanly") == len(pids) == sum(expected), text
 
 
 def test_the_launch_file_starts_the_three_nodes_in_three_processes_and_the_loop_flies(
@@ -543,3 +650,43 @@ def test_the_launch_file_starts_the_three_nodes_in_three_processes_and_the_loop_
     steps = [t.step for t in truths if t.step > 0]
     assert steps == list(range(1, steps[-1] + 1))
     print(f"launch: first step after {first_step_s:.1f} s; GPU (pid, MiB):\n{gpu}")  # pytest -s
+
+
+def _started(text: str) -> list[str]:
+    """The names of the processes that the launch log says it started (`[name-N]`)."""
+    return re.findall(r"\[(\w+)-\d+\]: process started with pid", text)
+
+
+def test_with_controller_none_the_launch_file_starts_the_plant_and_the_stand_in_only(
+        tmp_path, launched):
+    # Design 5.6: `controller:=none` starts no controller node (an outside controller takes its
+    # place). In real time the plant flies on the fallback of the stand-in.
+    start_launch, log = launched
+    node = Node("hs_launch_test")
+    truths: list[PlantTruth] = []
+    node.create_subscription(PlantTruth, "/fcs/plant/truth", truths.append, RELIABLE)
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    launch = start_launch(f"run:={run_file(tmp_path)}", "controller:=none", nodes=2)
+    try:
+        end = time.monotonic() + LAUNCH_TIMEOUT_S
+        while not any(t.step >= 30 for t in truths):
+            assert launch.poll() is None, log.read_text()
+            assert time.monotonic() < end, log.read_text()
+            executor.spin_once(timeout_sec=0.05)
+        names = set(node.get_node_names())
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+    assert sorted(_started(log.read_text())) == ["plant", "standin"]
+    assert {"hs_plant", "hs_m7_standin"} <= names and "hs_trim_controller" not in names
+
+
+def test_a_controller_value_that_is_not_trim_or_none_stops_the_launch_with_the_reason(
+        tmp_path, launched):
+    start_launch, log = launched
+    launch = start_launch(f"run:={run_file(tmp_path)}", "controller:=nope", nodes=0)
+    assert launch.wait(timeout=LAUNCH_TIMEOUT_S) != 0
+    text = log.read_text()
+    assert "controller='nope'" in text and "trim" in text and "none" in text, text
+    assert _started(text) == []

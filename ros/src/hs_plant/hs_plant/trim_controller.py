@@ -15,27 +15,28 @@ with the values of the command of the trim (then zeros to 8 values, float32); `n
 of `run.controls`; `status = 0`; `solve_time_us = 0`; `t_ns` = the `t_ns` of the state (this
 node has no clock of its own).
 
-The sequence: the ROS `MpcState` has no sequence and no epoch (design 5.3). The node counts the
-states: 0 for the first, + 1 for a state whose `t_ns` is larger than that of the state before it.
-A state with the same `t_ns` is the same state sent again (the stand-in does that while the plant
-waits for an answer): the node answers it again with the same `state_seq`. A state whose `t_ns`
-is smaller starts the count at 0 again: the M7 stand-in starts its sequence at 0 in each epoch,
-and the time of the plant starts at 0 at a reset. This is a rule of this node until the firmware
-message has a `seq` (the proposal of design 9).
+The sequence (ROS controller design 6.1 item 2): the ROS `MpcState` has no sequence and no epoch
+(ROS node design 5.3). The node gives the state of `t_ns` the sequence `round(t_ns / period_ns)`,
+with `period_ns` the controller period of the run file in ns. The M7 stand-in gives each state
+the index of its controller instant in the epoch, which is the same number. The node keeps no
+count, so:
+
+- a state that is lost makes a gap in the sequence, not an offset;
+- a state sent again (the same `t_ns`; the stand-in does that while the plant waits at step 0)
+  gets the same `state_seq` again;
+- after a reset or in a new plant process the time of the plant starts at 0 again, and so does
+  the sequence.
 
 The restart rules (`ros/README.md`):
 
-- A controller that is up before the first answer of an epoch counts right: the plant sends the
-  record of step 0 again while it waits for that answer, and the stand-in sends the state of
-  step 0 again (ruling P14).
-- A controller that starts, or starts again, after step 0 of an epoch counts from 0 while the
-  stand-in is at a later sequence: its `state_seq` names old states, which the stand-in does not
-  take. In real time the stand-in stays in the fallback. In lockstep the plant sends again only
-  the record of step 0, so the new controller gets no state and the plant waits with no end. In
-  the two modes, call `/fcs/plant/reset` after the controller is up: the time of the plant goes
-  back to 0 and this node starts its count again.
-- A new plant process gives a `t_ns` that goes back, so this node starts its count again; the
-  stand-in starts again by itself (ruling P15).
+- A controller that starts, or starts again, after step 0 of an epoch names the right states.
+  In real time the stand-in leaves the fallback after 5 answers with no reset. But until then the
+  plant flies the command of the trim with no feedback, so the craft can be far from the trim:
+  call `/fcs/plant/reset` after the controller is up (ROS controller design 5.6).
+- In lockstep the plant sends again only the record of step 0. A controller that is up before
+  the first answer of an epoch gets the state of step 0 (ruling P14). A controller that starts
+  after step 0 gets no state, and the plant waits with no end: call `/fcs/plant/reset` after the
+  controller is up.
 """
 
 from typing import Any
@@ -72,28 +73,23 @@ class TrimController(Node):
             path = str(self.declare_parameter("run", "").value)
             if not path:
                 raise StartFailure("give the parameter run: the path of a run file")
-            u = trim_u(load_run(path))
+            run = load_run(path)
+            u = trim_u(run)
         except BaseException:
             self.destroy_node()
             raise
+        self._period_ns = round(run.controller_period_s * 1e9)
         self._n_u = len(u)
         self._u = np.zeros(MAX_CONTROLS, dtype=np.float32)  # the length of MpcSetpoint.u
         self._u[: self._n_u] = u
-        self._seq = 0  # the sequence of the last state
-        self._last_t_ns: int | None = None
         self._setpoints = self.create_publisher(MpcSetpoint, "/fcs/mpc/setpoint", RELIABLE_QOS)
         self.create_subscription(MpcState, "/fcs/mpc/state", self._on_state, RELIABLE_QOS)
 
     def _on_state(self, state: MpcState) -> None:
         t_ns = int(state.t_ns)
-        last = self._last_t_ns
-        if last is None or t_ns < last:
-            self._seq = 0
-        elif t_ns > last:
-            self._seq += 1
-        self._last_t_ns = t_ns
-        self._setpoints.publish(MpcSetpoint(status=0, state_seq=self._seq, solve_time_us=0,
-                                            n_u=self._n_u, t_ns=t_ns, u=self._u))
+        self._setpoints.publish(MpcSetpoint(status=0, state_seq=round(t_ns / self._period_ns),
+                                            solve_time_us=0, n_u=self._n_u, t_ns=t_ns,
+                                            u=self._u))
 
 
 def main(args: list[str] | None = None) -> int:

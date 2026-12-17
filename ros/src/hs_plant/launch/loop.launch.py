@@ -2,27 +2,34 @@
 controller, each in its own process, with one run file.
 
     ros2 launch hs_plant loop.launch.py run:=<run file> [mode:=lockstep] [realtime_factor:=2.0]
+        [controller:=none]
 
-Arguments: `run` (the path of the run file; necessary; all three nodes load it), `mode`
-(`realtime` or `lockstep`; default `realtime`) and `realtime_factor` (default 1.0) of the plant
-node. The launch file starts no zenoh router: start one before it (ros/README.md).
+Arguments: `run` (the path of the run file; necessary; each node loads it), `mode` (`realtime` or
+`lockstep`; default `realtime`) and `realtime_factor` (default 1.0) of the plant node, and
+`controller` (ROS controller design 5.6): `trim` (default; the trim controller) or `none` (no
+controller node: a controller of its own process takes its place). Any other value of
+`controller` stops the launch with the reason, before a node starts. The launch file starts no
+zenoh router: start one before it (ros/README.md).
 """
 
-from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch import LaunchContext, LaunchDescription
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
+CONTROLLERS = ("trim", "none")
+"""The values of the argument `controller`."""
 
-def generate_launch_description() -> LaunchDescription:
+
+def _nodes(context: LaunchContext) -> list[Node]:
+    """The nodes of the loop for the value of `controller` (module docstring)."""
+    controller = LaunchConfiguration("controller").perform(context)
+    if controller not in CONTROLLERS:
+        raise ValueError(f"controller={controller!r}: give trim (the trim controller) or none "
+                         "(no controller node)")
     run = ParameterValue(LaunchConfiguration("run"), value_type=str)
-    return LaunchDescription([
-        DeclareLaunchArgument("run", description="the path of the run file"),
-        DeclareLaunchArgument("mode", default_value="realtime",
-                              description="the pacing of the plant: realtime or lockstep"),
-        DeclareLaunchArgument("realtime_factor", default_value="1.0",
-                              description="sim time per wall time of the plant in realtime"),
+    nodes = [
         Node(package="hs_plant", executable="plant", name="hs_plant", output="screen",
              parameters=[{
                  "run": run,
@@ -32,6 +39,22 @@ def generate_launch_description() -> LaunchDescription:
              }]),
         Node(package="hs_plant", executable="standin", name="hs_m7_standin", output="screen",
              parameters=[{"run": run}]),
-        Node(package="hs_plant", executable="trim_controller", name="hs_trim_controller",
-             output="screen", parameters=[{"run": run}]),
+    ]
+    if controller == "trim":
+        nodes.append(Node(package="hs_plant", executable="trim_controller",
+                          name="hs_trim_controller", output="screen", parameters=[{"run": run}]))
+    return nodes
+
+
+def generate_launch_description() -> LaunchDescription:
+    return LaunchDescription([
+        DeclareLaunchArgument("run", description="the path of the run file"),
+        DeclareLaunchArgument("mode", default_value="realtime",
+                              description="the pacing of the plant: realtime or lockstep"),
+        DeclareLaunchArgument("realtime_factor", default_value="1.0",
+                              description="sim time per wall time of the plant in realtime"),
+        DeclareLaunchArgument("controller", default_value="trim",
+                              description="trim (the trim controller) or none (no controller "
+                                          "node)"),
+        OpaqueFunction(function=_nodes),
     ])

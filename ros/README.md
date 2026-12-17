@@ -17,7 +17,7 @@ The files of `src/hs_plant`:
 - `plant_node.py`: the plant node, entry point `plant`.
 - `standin_node.py`: the M7 stand-in node, entry point `standin`.
 - `trim_controller.py`: the trim controller, entry point `trim_controller`.
-- `launch/loop.launch.py`: the three nodes.
+- `launch/loop.launch.py`: the three nodes (or two, with `controller:=none`).
 
 The firmware messages `MpcState` and `MpcSetpoint` come from the package `product_interfaces`
 of the firmware checkout. colcon builds it from that folder; it writes its build and install
@@ -142,7 +142,29 @@ vessels/sifly/plant.py --seconds 10` is the lockstep run of the record `docs/val
 The launch file starts three nodes, each in its own process: the plant node, the M7 stand-in
 node `hs_m7_standin` and the trim controller `hs_trim_controller`. All three load the run file of
 the argument `run`. The arguments `mode` (`realtime` or `lockstep`) and `realtime_factor` go to
-the plant node. The launch file starts no zenoh router: start one before it (above).
+the plant node. The argument `controller` (ROS controller design 5.6) is `trim` (default: the
+trim controller) or `none` (the plant and the stand-in only: a controller of its own process
+takes the place of the trim controller). Any other value of `controller` stops the launch with
+the reason, before a node starts. The launch file starts no zenoh router: start one before it
+(above).
+
+The loop with an outside controller: three terminals (ROS controller design 5.6):
+
+```sh
+# Terminal 1, HS root: the router
+pixi run -e ros ros2 run rmw_zenoh_cpp rmw_zenohd
+# Terminal 2, HS root: the plant and the stand-in, no trim controller
+pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py controller:=none [mode:=lockstep]
+# Terminal 3, fcs-sandbox2 root: the adapter (built by the controller plan, Task 6)
+RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2 run fcs_controller_node sifly_contract
+```
+
+- Lockstep: start in any order. The plant waits at step 0 for an answer, and the stand-in sends
+  the state of step 0 again for each repeat of step 0 (ruling P14). When the controller is ready
+  it answers that state, and the loop goes on. No reset is necessary.
+- Real time: start the controller first and wait for "ready" on `/diagnostics`; then launch the
+  plant and the stand-in. If the controller was not ready before the plant, call
+  `/fcs/plant/reset` after "ready" (the restart rules below).
 
 - The stand-in node (design 5.4) makes the `MpcState` of each controller instant from
   `/fcs/plant/truth` and `/fcs/actuators/state`, takes the `MpcSetpoint` of the controller, and
@@ -160,15 +182,21 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
   of the trim in the order and the scale of `run.controls`, `status` 0. It is the example of the
   contract. A real controller replaces it: subscribe `/fcs/mpc/state` and publish one
   `/fcs/mpc/setpoint` for each state, with its `state_seq`.
-- The `MpcState` has no sequence (design 5.3): the stand-in and the controller count the states,
-  from 0 in each epoch. The controller starts its count again at a state whose `t_ns` is smaller
-  than that of the state before it (a reset: the time of the plant starts again at 0). The same
-  `t_ns` is the same state sent again: the controller answers it with the same `state_seq`.
+- The sequence of a state (ROS controller design 6.1 item 2): the `MpcState` has no sequence
+  (design 5.3). The stand-in gives each state the index of its controller instant in the epoch
+  (`step // period_steps`), and a controller computes the same number from the `t_ns` of the
+  state and the controller period of the run file: `state_seq = round(t_ns / period_ns)`. Do
+  not count the states: a state that the stand-in drops or the transport loses makes a gap in
+  the sequence, and a counting controller is then one behind for the rest of the epoch, with
+  no error (the stand-in takes each of its answers as the answer to an older state). The same
+  `t_ns` is the same state sent again: it gets the same `state_seq`. After a reset the time of
+  the plant starts again at 0, and so does the sequence.
 - The restart rules (one process stops and starts again while the others run):
   - A new plant process: it starts at epoch 0 and time 0, so the key (epoch, stamp) of its
     messages goes back. The stand-in starts again by itself (a new state of its rule, the
     fallback, the command sequence from 0) and writes a warning in its log (ruling P15). The
-    trim controller sees `t_ns` go back and starts its count again. No call is necessary.
+    time of the plant starts at 0 again, so the controller gives the sequence from 0 again. No
+    call is necessary.
     A limit: a message of the old plant process that arrives after the first message of the new
     one makes the stand-in drop or hold back the truths of the new process (in lockstep a wait
     with no end; design 11.5). Then restart the stand-in, or call `/fcs/plant/reset`.
@@ -176,13 +204,15 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
     sequence of the old stand-in, so the plant refuses each command (`OLD_SEQUENCE`; a warning
     in the log of the plant). In lockstep the plant waits with no end; in real time it holds the
     last accepted command ("command stale" after 0.2 s). Call `/fcs/plant/reset`.
-  - A new controller process, or a controller that starts after step 0 of an epoch: it counts
-    the states from 0 while the stand-in is at a later sequence, so its answers name old states.
-    In real time the stand-in stays in the fallback. In lockstep the plant sends again only the
-    record of step 0, so the new controller gets no state and the plant waits with no end. Call
-    `/fcs/plant/reset` after the controller is up. A controller that is up before the first
-    answer of an epoch counts right (the stand-in sends the state of step 0 again while the
-    plant waits).
+  - A new controller process, or a controller that starts after step 0 of an epoch: it gives
+    the sequence from `t_ns`, so its answers name the right states. In real time the stand-in
+    leaves the fallback after 5 answers with no reset. But until then the plant flew the command
+    of the trim with no feedback, which does not hold the craft (above), so the craft can be far
+    from the trim: call `/fcs/plant/reset` after the controller is up (or "ready"). In lockstep
+    the plant sends again only the record of step 0, so a controller that starts after step 0
+    gets no state and the plant waits with no end: call `/fcs/plant/reset` after the controller
+    is up. A controller that is up before the first answer of an epoch gets the state of step 0
+    (the stand-in sends it again while the plant waits).
   - The stand-in drops a truth whose actuator state did not come, with a warning in its log (at
     most one each second).
 - The diagnostics of the stand-in are on `/diagnostics`: `hs_m7_standin: mode` (fallback or
