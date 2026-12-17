@@ -135,8 +135,8 @@ pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/sifly/plant.py
 
 The run file of the SiFly (`vessels/sifly/plant.py`, SiFly design 5.11) also needs `HS_STORE`:
 the folder of a store with the kept drag tables of the SiFly. It gives the controller period
-50 ms (10 steps of 5 ms), so the stand-in gives the warning `hs_m7_standin: periods` (below) until
-the controller plan brings `Run.stale_periods`. `ros/scripts/loop_gate.py loop --run
+50 ms (10 steps of 5 ms) and the default `stale_periods` 2, so its stale limit is 100 ms.
+`ros/scripts/loop_gate.py loop --run
 vessels/sifly/plant.py --seconds 10` is the lockstep run of the record `docs/validation/sifly.md`.
 
 The launch file starts three nodes, each in its own process: the plant node, the M7 stand-in
@@ -147,7 +147,7 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
 - The stand-in node (design 5.4) makes the `MpcState` of each controller instant from
   `/fcs/plant/truth` and `/fcs/actuators/state`, takes the `MpcSetpoint` of the controller, and
   publishes an `ActuatorCommand` after each plant step and after each setpoint. The rules are
-  those of `hydrosandbox.plant.StandIn`: the stale limit 50 ms, 5 fresh setpoints to leave the
+  those of `hydrosandbox.plant.StandIn`: the stale limit `Run.stale_periods` (2) controller periods, 5 fresh setpoints to leave the
   fallback, the command of the trim as the fallback. With no controller it sends the fallback
   command after each record, so a plant in real time steps on the command of the trim. That
   command does not hold the craft: the trim controller and the fallback have no feedback, and
@@ -186,8 +186,7 @@ the plant node. The launch file starts no zenoh router: start one before it (abo
   - The stand-in drops a truth whose actuator state did not come, with a warning in its log (at
     most one each second).
 - The diagnostics of the stand-in are on `/diagnostics`: `hs_m7_standin: mode` (fallback or
-  setpoints used) and `hs_m7_standin: periods` (the warning when the stale limit is less than two
-  controller periods: for example at 50 ms, not at the default 20 ms). They go out when the mode
+  setpoints used). It goes out when the mode
   or the epoch changes, with the same limit as those of the plant: at most 10 messages per
   second, the newest state when the limit allows, one message per second with no change.
 

@@ -42,8 +42,7 @@ Steps:
   knowledge of who listens. A controller answers the same `t_ns` with the same `state_seq`
   (`hs_plant.trim_controller`); `StandIn` does not count a second setpoint of one state.
 - `/diagnostics`: the status `hs_m7_standin: mode` (WARN "fallback ..." or OK "setpoints used
-  ..."), and the status `hs_m7_standin: periods` with the warning of `StandIn.warning` when it
-  has one. When the mode or the epoch changes, at most 10 messages per second
+  ..."). When the mode or the epoch changes, at most 10 messages per second
   (`hs_plant.diagnostics.DiagnosticsPace`, ruling P20): a change inside 0.1 s of the message
   before goes out with the newest state of the stand-in when the 0.1 s are done. With no change,
   one time per second of wall time. The stand-in has no ERROR status.
@@ -107,8 +106,6 @@ class StandInNode(Node):
             raise StartFailure("give the parameter run: the path of a run file")
         self._run = load_run(path)
         self._standin = StandIn(self._run)
-        if self._standin.warning is not None:
-            self.get_logger().warning(self._standin.warning)
         self._truths: deque[PlantTruth] = deque()
         self._actuators: dict[tuple[int, int], ActuatorState] = {}
         self._record: StepRecord | None = None
@@ -242,12 +239,7 @@ class StandInNode(Node):
         mode.hardware_id = _HARDWARE_ID
         mode.values = [KeyValue(key="epoch", value="" if record is None else str(record.epoch)),
                        KeyValue(key="step", value="" if record is None else str(record.step))]
-        statuses = [mode]
-        if standin.warning is not None:
-            statuses.append(DiagnosticStatus(
-                level=DiagnosticStatus.WARN, name=f"{_HARDWARE_ID}: periods",
-                message=standin.warning, hardware_id=_HARDWARE_ID))
-        message = DiagnosticArray(status=statuses)
+        message = DiagnosticArray(status=[mode])
         message.header.stamp = stamp(0.0 if record is None else record.time_s)
         self._diagnostics.publish(message)
         self._diagnostics_key = self._key(record)

@@ -546,7 +546,6 @@ and `hs.write_params`).
 - `MAX_CONTROLS`: int, `8`
 - `MAX_STATES`: int, `32`
 - `RECOVER_COUNT`: int, `5`
-- `STALE_S`: float, `0.05`
 - `TRUTH_NAMES`: tuple, `('north_m', 'east_m', 'down_m', 'qw', 'qx', 'qy', 'qz', 'u_ms', 'v_ms', 'w_ms...`
 - `class CommandMessage(stamp_s: float, epoch: int, sequence: int, answers_step: int, names: tuple[str, ...], values: tuple[float, ...])`
 - `class ControlEntry(control: str, scale: float = 1.0)`
@@ -565,9 +564,9 @@ and `hs.write_params`).
   - `def warm(self) -> None`
   - `def reset(self) -> StepRecord`
 - `class Refusal(*values)`
-- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, states: tuple[StateEntry, ...] = (), controls: tuple[ControlEntry, ...] = ())`
+- `class Run(simulator: Simulator, trim: Trim, sea: Sea | None = None, controller_period_s: float = 0.02, stale_periods: int = 2, states: tuple[StateEntry, ...] = (), controls: tuple[ControlEntry, ...] = ())`
 - `class StandIn(run: Run)`
-  - `property warning: str | None`
+  - `property stale_s: float`
   - `property in_fallback: bool`
   - `def state_due(self, record: StepRecord) -> StateOut | None`
   - `def setpoint(self, *, state_seq: int, u: Sequence[float], n_u: int, status: int, now_s: float) -> None`

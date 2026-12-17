@@ -1057,7 +1057,7 @@ Whole tier on d4b52e2e (2026-12-16, one run): `lint` clean; `typecheck` and `typ
   largest `2 pi n Q` 575.1 W (L6: 5 kW), largest shaft acceleration 1.8e-5 rev/s2 (L6: 100
   rev/s2); 2239 commands with a stamp to step 2000 (2229 for the records and setpoints of the
   steps 0 to 2000), 72 fallback commands, the last at step 40 (5 fresh setpoints end the
-  fallback; the stale limit is still 50 ms, PR1); at 10 s height 0.200233 m, pitch 1.35327 deg.
+  fallback; the stale limit was 50 ms at that commit, PR1: `stale_periods` is built since, limit 100 ms); at 10 s height 0.200233 m, pitch 1.35327 deg.
   The counts change from run to run with the count of records of step 0 before the first
   setpoint (1 and 28).
 - R-6: at 5 deg sideslip the mast F_y is -384.5 N (lattice -382.9 N).
@@ -1073,7 +1073,7 @@ Whole tier on d4b52e2e (2026-12-16, one run): `lint` clean; `typecheck` and `typ
 | --- | --- | --- |
 | 5.3 (line 250) | `hs describe` lists the controls as `shaft_cmd`, `elevator_p_cmd`, `elevator_s_cmd` (measured on the sketch) | `hs describe` lists the controls in the contract order: `elevator_p_cmd`, `elevator_s_cmd`, `shaft_cmd` (the actuator order of the craft file). The run file still writes its tuples in contract order. |
 | 8.6 | the studio shows the turned panel | the studio turns no piece (also no flap); it draws the pivot as a hinge mark. Only `hs.export.pose` and `hs pose` turn a piece. |
-| 5.11, G7 | the run file has 19 states | the run file has 16 states and 3 controls (PR1); the states x16 to x18 and `Run.stale_periods` come with the controller plan. |
+| 5.11, G7 | the run file has 19 states | the run file has 16 states and 3 controls (PR1); the states x16 to x18 come with the controller plan; `Run.stale_periods` is built (controller plan, task 2). |
 | 5.9, T2 | T2: all pass, panels 0.505 at 4.2 m/s | all pass, but the smallest `step_ratio` of T2 is that of the mast: 0.5104 at 4.2 m/s (limit 0.5), with the mast at chordwise 6 (Task 6, `hs check`). |
 | 8.2, 8.3 (the pivot) | each panel turns about its own quarter chord line | the pivot is the line of the sections (the chord line) at the pivot fraction; a junction snap does not move it (T2-c). The sign of the arm of a ring comes from the chord fraction; the size of the arm comes from the straight pivot line between the two panel ends. On a panel with a kink the two can disagree. The SiFly panels have no kink. |
 
@@ -1083,7 +1083,7 @@ The rulings of the plan (PR1 to PR10):
 
 | # | Ruling | State |
 | --- | --- | --- |
-| PR1 | The run file has 16 states here, 19 with the controller plan; `stale_periods` there | built (b76cfaef); the stale limit is 50 ms (one period) |
+| PR1 | The run file has 16 states here, 19 with the controller plan; `stale_periods` there | built (b76cfaef); `stale_periods` built by the controller plan, task 2: the stale limit is 100 ms (two periods of 50 ms) |
 | PR2 | A document writes `panels` only when the foil has a panel | built (ac3a96d0); the saved projects stay byte-equal |
 | PR3 | New baseline keys are added keys, not changed keys (`update.py`, a section in `rulings.md`) | built; 0 existing keys changed |
 | PR4 | A121 `start_m` 0.10 m for SiFly (no source) | built; O5 open |

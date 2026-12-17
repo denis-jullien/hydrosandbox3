@@ -27,12 +27,13 @@ The rules:
   `fresh && sp.status == 0 && sp.n_u == N_U`, else `fallback_compute`. The firmware does not
   check that the values are finite; the stand-in does not count a setpoint with a value that
   is not finite (the rule of the plan, no source in the firmware).
-- Stale: when the time from the last fresh setpoint is more than `STALE_S`. The stand-in checks
-  it at each `command` (time of the record) and at each setpoint before it counts it (`now_s`).
-  The times are compared in whole nanoseconds, so a gap of exactly 50 ms between two states
-  of a 50 ms period is not stale.
+- Stale: when the time from the last fresh setpoint is more than `stale_s`
+  (`run.stale_periods * run.controller_period_s`; the firmware has `FCS_MPC_STALE_MS` 50). The
+  stand-in checks it at each `command` (time of the record) and at each setpoint before it
+  counts it (`now_s`). The times are compared in whole nanoseconds, so a gap of exactly the
+  limit is not stale.
 - Recovery: at the start and when stale, the stand-in recovers. The recovery ends at the
-  `RECOVER_COUNT`-th fresh setpoint in a row: each one not more than `STALE_S` after the one
+  `RECOVER_COUNT`-th fresh setpoint in a row: each one not more than `stale_s` after the one
   before it (`setpoint_monitor.c` lines 23-38). A setpoint that is not fresh does not break
   the row.
 - Fallback (`in_fallback`, the mode of the firmware): while the stand-in recovers, or when the
@@ -67,10 +68,7 @@ from hydrosandbox.plant.core import StepRecord
 from hydrosandbox.plant.gate import CommandMessage
 from hydrosandbox.plant.run import Run
 
-__all__ = ["RECOVER_COUNT", "STALE_S", "StandIn", "StateOut"]
-
-STALE_S: Final = 0.050
-"""The stale limit of a setpoint in s: `fw/m7-rt/Kconfig` `FCS_MPC_STALE_MS` (default 50)."""
+__all__ = ["RECOVER_COUNT", "StandIn", "StateOut"]
 
 RECOVER_COUNT: Final = 5
 """The count of fresh setpoints in a row that ends the fallback: `fw/m7-rt/Kconfig`
@@ -111,11 +109,8 @@ class StandIn:
         self._trim = sim.command(run.trim)
         self._names = tuple(control.name for control in self._trim.values)
         self._trim_values = tuple(self._trim.values.values())
-        self._stale_ns = _ns(STALE_S)
-        period_s = run.controller_period_s
-        self._warning = (
-            f"the stale limit {STALE_S:g} s is less than two periods ({period_s:g} s)"
-            if self._stale_ns < 2 * _ns(period_s) else None)
+        self._stale_s = run.stale_periods * run.controller_period_s
+        self._stale_ns = _ns(self._stale_s)
         self._clear(0)
 
     def _clear(self, epoch: int) -> None:
@@ -134,9 +129,9 @@ class StandIn:
         self._sequence = 0
 
     @property
-    def warning(self) -> str | None:
-        """A text when `STALE_S` is less than two controller periods (design 9.4), else None."""
-        return self._warning
+    def stale_s(self) -> float:
+        """The stale limit in s: `stale_periods * controller_period_s` of the run."""
+        return self._stale_s
 
     @property
     def in_fallback(self) -> bool:

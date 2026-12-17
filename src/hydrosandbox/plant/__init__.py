@@ -15,13 +15,12 @@ from hydrosandbox.plant.run import (
     StateEntry,
     load_run,
 )
-from hydrosandbox.plant.standin import RECOVER_COUNT, STALE_S, StandIn, StateOut
+from hydrosandbox.plant.standin import RECOVER_COUNT, StandIn, StateOut
 
 __all__ = [
     "MAX_CONTROLS",
     "MAX_STATES",
     "RECOVER_COUNT",
-    "STALE_S",
     "TRUTH_NAMES",
     "CommandMessage",
     "ControlEntry",

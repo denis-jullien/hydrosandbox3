@@ -16,7 +16,6 @@ from trim_craft import minipoc_craft, solve
 import hydrosandbox as hs
 from hydrosandbox.plant import (
     RECOVER_COUNT,
-    STALE_S,
     CommandMessage,
     ControlEntry,
     Plant,
@@ -48,8 +47,8 @@ def _controls(sim: hs.Simulator) -> tuple[ControlEntry, ...]:
 
 TEST_PERIOD_S = 0.05
 """The controller period of the runs of these tests (a test value, not the default 0.02 s of
-`Run`): 10 steps of 5 ms per period, and equal to the stale limit, so the tests see the warning
-of design 9.4. The step counts of the tests are written for it."""
+`Run`): 10 steps of 5 ms per period. The stale limit is `stale_periods` = 2 periods = 100 ms =
+20 steps. The step counts of the tests are written for it."""
 
 
 def _run(made: tuple[hs.Simulator, hs.Trim], **fields: object) -> Run:
@@ -146,30 +145,57 @@ def test_the_stand_in_starts_in_fallback_and_leaves_it_after_5_fresh_setpoints(m
     command = _answer(stand, _record(start, 10 * (RECOVER_COUNT - 1)), changed)
     assert not stand.in_fallback
     assert command.values != _trim_values(run)
-    assert RECOVER_COUNT == 5 and STALE_S == 0.050
+    assert RECOVER_COUNT == 5
 
 
-def test_no_setpoint_for_more_than_50_ms_gives_the_trim_command(made, start):
+def test_no_setpoint_for_more_than_2_periods_gives_the_trim_command(made, start):
     run = _run(made)
     stand = StandIn(run)
     changed = tuple(1.5 * v for v in _u(run))
-    _recovered(stand, start, changed)  # the last fresh setpoint at 0.2 s
-    exact = stand.command(_record(start, 50))  # 0.25 s: exactly 50 ms
+    _recovered(stand, start, changed)  # the last fresh setpoint at 0.2 s (step 40)
+    # The limit is 2 periods of 50 ms = 100 ms = 20 steps: step 60 is exactly at the limit.
+    exact = stand.command(_record(start, 60))  # 0.30 s: exactly 100 ms
     assert not stand.in_fallback and exact.values != _trim_values(run)
     assert (exact.answers_step, exact.stamp_s) == (40, 40 * DT_S)  # the state of the setpoint
-    late = stand.command(_record(start, 51))  # 0.255 s: 55 ms
+    late = stand.command(_record(start, 61))  # 0.305 s: 105 ms
     assert stand.in_fallback and late.values == _trim_values(run)
-    assert (late.answers_step, late.stamp_s) == (40, 51 * DT_S)  # P8: the time of the record
-    # The count starts again: a setpoint 55 ms after the last fresh one is the first of five.
+    assert (late.answers_step, late.stamp_s) == (40, 61 * DT_S)  # P8: the time of the record
+    # The count starts again: a setpoint 105 ms after the last fresh one is the first of five.
     stand = StandIn(run)
     _recovered(stand, start, changed)
     out = stand.state_due(_record(start, 50))
     assert out is not None
-    stand.setpoint(state_seq=out.seq, u=changed, n_u=len(changed), status=0, now_s=0.255)
+    stand.setpoint(state_seq=out.seq, u=changed, n_u=len(changed), status=0, now_s=0.305)
     assert stand.in_fallback
     for k in range(6, 6 + RECOVER_COUNT - 1):
         _answer(stand, _record(start, 10 * k), changed)
     assert not stand.in_fallback
+
+
+def test_the_stale_limit_is_2_periods_at_a_period_of_20_ms_too(made, start):
+    run = _run(made, controller_period_s=0.02)
+    stand = StandIn(run)
+    assert stand.stale_s == pytest.approx(0.04)
+    changed = tuple(1.5 * v for v in _u(run))
+    for k in range(RECOVER_COUNT):  # the period is 4 steps; the last fresh setpoint at step 16
+        _answer(stand, _record(start, 4 * k), changed)
+    assert not stand.in_fallback
+    # The limit is 2 periods of 20 ms = 40 ms = 8 steps: step 24 is exactly at the limit.
+    assert stand.command(_record(start, 24)).values != _trim_values(run)
+    assert stand.command(_record(start, 25)).values == _trim_values(run)
+    assert stand.in_fallback
+
+
+def test_the_stale_limit_is_stale_periods_times_the_period(made):
+    assert StandIn(_run(made)).stale_s == pytest.approx(0.1)
+    assert StandIn(Run(*made)).stale_s == pytest.approx(0.04)
+    assert StandIn(_run(made, stale_periods=3)).stale_s == pytest.approx(0.15)
+
+
+def test_the_old_fixed_limit_and_the_warning_are_gone():
+    from hydrosandbox import plant
+    assert not hasattr(plant, "STALE_S")
+    assert not hasattr(StandIn, "warning")
 
 
 def test_a_setpoint_with_an_unknown_or_old_state_seq_is_not_fresh(made, start):
@@ -335,14 +361,6 @@ def test_in_fallback_the_command_does_not_answer_a_state_that_no_setpoint_answer
     assert stand.command(_record(start, 30)).answers_step == 30
 
 
-def test_the_warning_when_the_stale_limit_is_less_than_two_periods(made):
-    assert StandIn(_run(made)).warning == (
-        "the stale limit 0.05 s is less than two periods (0.05 s)")
-    assert StandIn(_run(made, controller_period_s=0.02)).warning is None
-    # The default period of a run, 20 ms (ruling P18): 50 ms is 2.5 periods, no warning.
-    assert StandIn(Run(*made)).warning is None
-
-
 def test_core_and_stand_in_in_lockstep_with_a_trim_controller_fly_2_s(made):
     run = _run(made)
     plant = Plant(run, lockstep=True)
@@ -389,8 +407,9 @@ def test_a_stopped_controller_gives_fallback_commands_that_the_plant_accepts(mad
         assert after.step == i + 1
         assert after.command_active and after.notes == (), after.notes
     assert fallback[40] is False  # out of fallback at the fifth setpoint (step 40)
-    # The last setpoint is at step 90 (0.45 s); more than 50 ms after it is the step 101.
-    assert fallback[100] is False and all(fallback[101:])
+    # The last setpoint is at step 90 (0.45 s); the limit is 100 ms = 20 steps, so more than
+    # that after it is the step 111.
+    assert fallback[110] is False and all(fallback[111:])
     last = commands[-1]
     assert last.values == _trim_values(run)
     assert last.stamp_s == (steps - 1) * plant.dt_s  # P8: the time of the record

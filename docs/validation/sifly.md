@@ -348,9 +348,10 @@ the 2 s after it).
   commands those with the values of the first command (sent with no setpoint): 72 = 29 + 42 +
   1. A stated limit of the gate: a controller that sends values equal to those of the trim
   (exact in float32) makes this count too large. The status `mode` on `/diagnostics` was
-  "fallback" from step 0 and "setpoints used" from its message at step 40. The stale limit is
-  still 50 ms, one controller period: `Run.stale_periods` comes with the controller plan
-  (ruling PR1).
+  "fallback" from step 0 and "setpoints used" from its message at step 40. The stale limit
+  of this run (commit 2ab7d3f4) was 50 ms, one controller period. `Run.stale_periods` (default
+  2) is built by the controller plan, task 2: the limit of the run file is now 100 ms. The
+  numbers of this section stay of commit 2ab7d3f4.
 - The message of commit 9d2303fe says "1 fallback": that was the count of the commands with
   `answers_step` -1 and with no cut. The values of this section replace it.
 - Other runs on the same code of the simulator gave the same truth values (height
@@ -408,7 +409,7 @@ there.
 | L7 | Wake fraction 0 (no source) | none |
 | L8 | Trim in straight flight only | none |
 | L9 | Servo: first order, tau 0.02 s, no rate limit; a step above about 9.2 deg gives a first rate above 462 deg/s | R-5 |
-| L10 | Closed: `stale_periods` (controller design); not in the code yet (PR1) | R-5 states the 50 ms limit |
+| L10 | Closed: `Run.stale_periods` = 2 is built (controller plan, task 2); the limit is 100 ms at 50 ms | R-5 states the 50 ms limit of commit 2ab7d3f4 |
 | L11 | No cavitation, no ventilation | none |
 | L12 | The drawn elevator details (centre quarter chord 7 mm aft, tip caps, servo bulge, the gap) are not modelled (design 7.1) | B14 (the sliver) |
 | L13 | B-series at its own Reynolds number; no correction for the blade Re of about 6e5 | none |

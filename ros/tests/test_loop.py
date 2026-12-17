@@ -252,11 +252,10 @@ def _no_epoch(truth: PlantTruth) -> PlantTruth:
 
 
 def test_the_stand_in_leaves_the_fallback_after_5_setpoints_and_returns_to_it_when_the_controller_stops(loop):  # noqa: E501 (the name of the brief)
-    # A controller period of 25 ms: the stale limit (50 ms) is two periods, so one late answer in
-    # real time does not break the row of 5. With 50 ms one answer one step late makes a gap of
-    # 55 ms (the warning of design 9.4). Measured in one process at 50 ms: the stand-in left the
-    # fallback one time and stayed out for 3 s of wall time (factor 1 and 2); no margin, so not
-    # used here.
+    # A controller period of 25 ms: the stale limit is `stale_periods` 2 = 50 ms (stated here
+    # again: the default test period 50 ms has 100 ms). One late answer in real time does not
+    # break the row of 5. Measured in one process at one period of 50 ms (the old limit): the
+    # stand-in left the fallback one time and stayed out for 3 s of wall time (factor 1 and 2).
     lp = loop(controller_period_s=0.025)
     period = 5  # steps of 5 ms
     lp.spin_until(lambda: any(c.answers_step >= 12 * period for c in lp.commands))
@@ -270,7 +269,6 @@ def test_the_stand_in_leaves_the_fallback_after_5_setpoints_and_returns_to_it_wh
         elif command.answers_step >= 4 * period:  # from the 5th setpoint
             assert tuple(command.values) == answered
     assert lp.standin_modes()[-1].startswith("setpoints used")
-    assert lp.standin_status("hs_m7_standin: periods") == []  # 50 ms is two periods of 25 ms
 
     lp.executor.remove_node(lp.controller)
     lp.controller.destroy_node()
@@ -321,8 +319,6 @@ def test_a_flight_through_the_three_nodes_equals_the_core_alone(loop):
     (subscription,) = [info for info in lp.node.get_subscriptions_info_by_topic(
         "/fcs/actuators/command") if info.node_name == "hs_plant"]
     assert publisher.node_name == "hs_m7_standin"
-    # The warning of the stand-in: the stale limit 50 ms is less than two periods of 50 ms.
-    assert "less than two periods" in lp.standin_status("hs_m7_standin: periods")[0]
     for info in (publisher, subscription):
         qos = info.qos_profile
         assert (qos.reliability, qos.depth) == (COMMAND_QOS.reliability, COMMAND_QOS.depth)

@@ -54,6 +54,7 @@ def test_run_takes_the_truth_the_things_and_each_control(made):
     # The default period: the MPC period of the firmware, 20 ms (ruling P18, Denis 2026-12-16;
     # `fw/a55-mpc/Kconfig` FCS_MPC_PERIOD_MS at 86d15a9).
     assert run.controller_period_s == 0.02
+    assert run.stale_periods == 2
     assert run.sea is None
     assert Run(sim, trim).controls == ()
 
@@ -70,6 +71,20 @@ def test_run_refuses_a_controller_period_that_is_no_whole_count_of_steps(made, p
     sim, trim = made
     with pytest.raises(InvalidDefinition, match="controller_period_s"):
         Run(sim, trim, controller_period_s=period_s)
+
+
+@pytest.mark.parametrize("periods", [1, 0, -1, 2.0, True])
+def test_run_refuses_a_stale_limit_below_2_periods_or_that_is_not_an_int(made, periods):
+    sim, trim = made
+    with pytest.raises(InvalidDefinition, match="stale_periods") as caught:
+        Run(sim, trim, stale_periods=periods)  # pyright: ignore[reportArgumentType]
+    assert caught.value.data["field"] == "stale_periods"
+
+
+def test_run_takes_a_stale_limit_of_2_or_more_periods(made):
+    sim, trim = made
+    assert Run(sim, trim, stale_periods=2).stale_periods == 2
+    assert Run(sim, trim, stale_periods=5).stale_periods == 5
 
 
 def test_run_takes_a_controller_period_of_one_step(made):

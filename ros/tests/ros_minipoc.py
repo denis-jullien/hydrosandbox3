@@ -59,8 +59,8 @@ def _a121(part: str) -> hs.A121Model:
 
 TEST_PERIOD_S = 0.05
 """The controller period of the test runs (a test value, not the default 0.02 s of `Run`): 10
-steps of 5 ms per period, and equal to the stale limit 50 ms, so the loop tests see the warning
-of design 9.4. The step counts of the tests are written for it."""
+steps of 5 ms per period. The stale limit is `stale_periods` 2 = 100 ms. The step counts of the
+tests are written for it."""
 
 CONTROL_SCALE = 2.0
 """The scale of each control of the test run (no source: a test value). A power of two, so

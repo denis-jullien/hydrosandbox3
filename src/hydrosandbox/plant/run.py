@@ -97,11 +97,16 @@ class Run:
     `controller_period_s`: the period of the controller, a whole count of steps of the solve;
     the default 0.02 s is the period of the MPC task of the firmware (`FCS_MPC_PERIOD_MS` in
     `fw/a55-mpc/Kconfig` at 86d15a9; design 9.4, ruling P18 of 2026-12-16). `states`: at most
-    32 entries. `controls`: at most 8 entries, each control of the craft one time, or empty.
+    `stale_periods`: the stale limit of the stand-in as a count of controller periods
+    (`StandIn.stale_s` = `stale_periods * controller_period_s`); 2 or more, because at one period
+    the stand-in went to the fallback one time in 3 runs of 60 s (design 6.1 item 1; ROS design
+    11.2). `states`: at most 32 entries. `controls`: at most 8 entries, each control of the craft
+    one time, or empty.
 
     Refused (`InvalidDefinition`): a trim that is not of the simulator (its `made_by`), a
     `controller_period_s` that is not a whole count (1 or more) of `simulator.solve.dt_s`
-    (tolerance 1e-9 s), more than 32 states or 8 controls, a source or a control that the
+    (tolerance 1e-9 s), a `stale_periods` that is not an `int` (a `bool` also) or is below 2,
+    more than 32 states or 8 controls, a source or a control that the
     craft does not have, a control named two times, `controls` that is not empty and does
     not name each control of the craft, and a `scale` of a state or of a control that is not a
     finite real number or is 0."""
@@ -110,6 +115,7 @@ class Run:
     trim: Trim
     sea: Sea | None = None
     controller_period_s: float = 0.02
+    stale_periods: int = 2
     states: tuple[StateEntry, ...] = ()
     controls: tuple[ControlEntry, ...] = ()
 
@@ -123,6 +129,7 @@ class Run:
             raise refused("run", f"the trim is not a trim of this simulator ({error.message})",
                           site, field="trim") from error
         self._check_period(site)
+        self._check_stale(site)
         if len(self.states) > MAX_STATES:
             raise refused("run", f"{len(self.states)} states; give at most {MAX_STATES}", site,
                           field="states", count=len(self.states))
@@ -141,6 +148,14 @@ class Run:
                 "run", f"controller_period_s={period_s!r} is not a whole count of steps of "
                 f"dt_s={dt_s!r}; give n * {dt_s!r} s with n = 1, 2, ...", site,
                 field="controller_period_s", value=period_s, dt_s=dt_s)
+
+    def _check_stale(self, site: str) -> None:
+        periods = self.stale_periods
+        if isinstance(periods, bool) or not isinstance(periods, int) or periods < 2:
+            raise refused(
+                "run", f"stale_periods={periods!r} is not an int of 2 or more; give 2, 3, ... "
+                "(at one period the stand-in goes to the fallback by chance)", site,
+                field="stale_periods", value=repr(periods))
 
     def _check_states(self, site: str) -> None:
         things = tuple(
