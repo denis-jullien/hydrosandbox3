@@ -1949,6 +1949,53 @@
     "files.hull.stl"
    ],
    "t_s": 0
+  },
+  {
+   "type": "live_link",
+   "state": "no tap",
+   "note": null,
+   "since_s": 0.0,
+   "source": null,
+   "t_s": 0
+  },
+  {
+   "type": "live_tree",
+   "nodes": [
+    {
+     "id": "s/live",
+     "label": "LIVE",
+     "state": "good",
+     "note": "No link to a plant",
+     "count": null,
+     "thing": null,
+     "icon": "section",
+     "mark": null,
+     "inside": null,
+     "group": null,
+     "gate": null,
+     "built": false,
+     "shows": null,
+     "children": [
+      {
+       "id": "live/plant",
+       "label": "No link to a plant",
+       "state": "missing",
+       "note": null,
+       "count": null,
+       "thing": "live.plant",
+       "icon": "plant",
+       "mark": null,
+       "inside": null,
+       "group": null,
+       "gate": null,
+       "built": false,
+       "shows": null,
+       "children": []
+      }
+     ]
+    }
+   ],
+   "t_s": 0
   }
  ],
  [
