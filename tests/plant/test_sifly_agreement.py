@@ -107,21 +107,31 @@ EXPECTED_SIGNS = (
 """(row, contract index of the control, expected sign): the table "The sign test" of design 7."""
 
 
-def _facts() -> Mapping[str, Any]:
-    with MODEL_FILE.open() as handle:
-        made = json.load(handle)
-    assert made["format"] == MODEL_FORMAT, made["format"]
-    return made["facts"]
+class Facts:
+    """The facts of the model file. Its text form gives no value: pytest prints the arguments of
+    a test that fails, and the values are confidential. A missing key raises `KeyError`: the
+    test fails."""
+
+    def __init__(self, facts: Mapping[str, Any]) -> None:
+        self._facts = facts
+
+    def __getitem__(self, key: str) -> Any:
+        return self._facts[key]["value"]
+
+    def __repr__(self) -> str:
+        return "Facts(<the values of the model file are not shown>)"
 
 
 @pytest.fixture(scope="module")
-def facts() -> Mapping[str, Any]:
-    """The facts of the model file. A missing key raises `KeyError`: the test fails."""
-    return _facts()
+def facts() -> Facts:
+    with MODEL_FILE.open() as handle:
+        made = json.load(handle)
+    assert made["format"] == MODEL_FORMAT, made["format"]
+    return Facts(made["facts"])
 
 
-def value(facts: Mapping[str, Any], key: str) -> Any:
-    return facts[key]["value"]
+def value(facts: Facts, key: str) -> Any:
+    return facts[key]
 
 
 @pytest.fixture(scope="module")
@@ -172,15 +182,18 @@ def misses(name: str, hs_value: object, model_value: object, tolerance: float, *
            relative: bool = False) -> list[str]:
     """[] when `hs_value` and `model_value` agree within `tolerance` (the largest difference of
     a component), else one line with the HS value only (`model_value` can be a value of the
-    model file: confidential). `relative`: the tolerance is relative to the largest component of
-    `model_value` (an array with zero components has no relative difference of each
-    component)."""
+    model file: confidential). `relative`: the tolerance of each component is relative to that
+    component of `model_value`; a component that is 0 there has no relative difference, so its
+    tolerance is relative to the largest component of `model_value`."""
     a = np.asarray(hs_value, dtype=np.float64)
     b = np.asarray(model_value, dtype=np.float64)
     if a.shape != b.shape:
         return [f"{name}: HS shape {a.shape}, model shape {b.shape}"]
-    bar = tolerance * float(np.max(np.abs(b))) if relative else tolerance
-    if float(np.max(np.abs(a - b))) <= bar:
+    if relative:
+        bar = tolerance * np.where(b != 0.0, np.abs(b), float(np.max(np.abs(b))))
+    else:
+        bar = np.full(b.shape, tolerance)
+    if bool(np.all(np.abs(a - b) <= bar)):
         return []
     kind = " relative" if relative else ""
     return [f"{name}: HS {a.tolist()} is not within {tolerance:g}{kind} of its pair"]
@@ -327,15 +340,18 @@ def test_servo(run, facts):
     for servo, (name, model_name) in zip(("servo_p", "servo_s"), PANELS, strict=True):
         made = actuator(run, servo)
         assert [thing.name for thing in made.drives] == [name]
-        assert made.time_constant_s == taus[model_name], (servo, made.time_constant_s)
+        same = made.time_constant_s == taus[model_name]
+        assert same, (servo, made.time_constant_s)
 
 
 def test_shaft(run, facts):
     esc = actuator(run, "esc")
     assert [thing.name for thing in esc.drives] == ["shaft"]
-    assert esc.time_constant_s == value(facts, "shaft_time_constant"), esc.time_constant_s
+    same = esc.time_constant_s == value(facts, "shaft_time_constant")
+    assert same, esc.time_constant_s
     limits = run.simulator.craft.thing("shaft", hs.Propeller).limits_revps
-    assert list(limits) == value(facts, "shaft_limits"), limits
+    same = list(limits) == value(facts, "shaft_limits")
+    assert same, limits
 
 
 def test_propeller(run, sc, facts, craft_module):
@@ -346,10 +362,11 @@ def test_propeller(run, sc, facts, craft_module):
     # 9.2): its blade count, P/D and AE/A0.
     blades, pitch_ratio = craft_module.BLADES, craft_module.PITCH_RATIO
     area_ratio = craft_module.AREA_RATIO
-    assert blades == value(facts, "propeller_blades"), blades
-    assert pitch_ratio == value(facts, "propeller_pitch_ratio"), pitch_ratio
-    assert area_ratio == value(facts, "propeller_area_ratio"), area_ratio
-    assert f"B{blades}-{round(100 * area_ratio)}" == value(facts, "propeller_series")
+    names = {"propeller_blades": blades, "propeller_pitch_ratio": pitch_ratio,
+             "propeller_area_ratio": area_ratio,
+             "propeller_series": f"B{blades}-{round(100 * area_ratio)}"}
+    wrong = [f"{key}: HS {got}" for key, got in names.items() if got != value(facts, key)]
+    assert not wrong, wrong
     # The record of the built craft is that series at the values of the model file: the bar
     # 1e-12 of SiFly test T-4 (`tests/vessels/test_sifly_file.py`, `test_the_open_water_record`).
     record = run.simulator.craft.thing("shaft", hs.Propeller).open_water
@@ -359,7 +376,8 @@ def test_propeller(run, sc, facts, craft_module):
     for kind, cubic in (("kt", record.kt), ("kq", record.kq)):
         series = bseries(kind, j, value(facts, "propeller_pitch_ratio"),
                          value(facts, "propeller_area_ratio"), value(facts, "propeller_blades"))
-        assert float(np.max(np.abs(np.polyval(cubic[::-1], j) - series))) < 1e-12, kind
+        same = bool(np.max(np.abs(np.polyval(cubic[::-1], j) - series)) < 1e-12)
+        assert same, kind
 
 
 def test_trim_against_setpoints(run, facts):
