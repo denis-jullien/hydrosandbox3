@@ -402,6 +402,11 @@ The wall time per sim second is from the arrival of step 1 of epoch 1 at the gat
 step 13000 (lockstep: the plant waits at each controller instant for the answer). The gate wall
 time is from the start of the node to the end of the run (with the 17 s to "ready").
 
+After the runs, commit 0c76495f changed item 4 of the script only: a window of the node at
+ERROR, or a sampled ratio that is NaN or missing, makes the verdict "undecided". Runs A and B
+have neither (0 and 0, read from their JSON), so their verdicts do not change. A wiring run of
+10 s on 0c76495f: each item pass, 0.544 wall s per sim s.
+
 ### 5.3 The five items of the success rule (runs A and B, the same numbers)
 
 | Item (design 8.3) | Number | Verdict |
