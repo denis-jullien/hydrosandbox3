@@ -307,7 +307,9 @@ class Tap:
                      and status["name"] not in (NOTES, TIMING)), None)
             if changed:
                 self._send({"type": "live_diagnostics", "statuses": changed}, [])
-            self._update(now_s, True)
+            # only a status of the plant is a message of the plant (8.2): the status of another
+            # node does not keep a silent plant from the state stale
+            self._update(now_s, any(status["name"].startswith(PLANT) for status in here))
 
     def on_graph(self, publishers: int, services: Mapping[str, bool], now_s: float) -> None:
         """The graph at the wall time `now_s`: the publishers of `PlantSource.PLANT_TOPIC`, and
@@ -410,7 +412,8 @@ class Tap:
 
     def _send_run(self) -> None:
         """Send the `live_run` when it changed. At a new run file the server drops the statuses
-        of the old plant, so each status goes again."""
+        of the old plant, so each status goes again. At a new match word the held truth is
+        posed again (with or with no frames), also when the plant does not move."""
         if self._run is None or self._epoch is None:
             return
         message = self._run_message()
@@ -418,6 +421,9 @@ class Tap:
             return
         if self._sent_run is not None and message["run_file"] != self._sent_run["run_file"]:
             self._statuses, self._sent_statuses = {}, {}
+        if self._sent_run is None or message["match"] != self._sent_run["match"]:
+            self._gate.reset()
+            self._pending = self._truth is not None
         self._sent_run = message
         self._send(message, [])
 
@@ -567,13 +573,14 @@ class Tap:
             self._realtime.popleft()
 
     def _realtime_now(self, now_s: float) -> float | None:
-        """The sim time made since the entry `REALTIME_S` ago, over the wall time since then;
-        None before `REALTIME_S` of data of this epoch."""
+        """The sim time made in the last `REALTIME_S` of wall time / `REALTIME_S` (design 12.4):
+        the newest sim time less the sim time of the newest entry at least `REALTIME_S` old (the
+        sim time at `now_s - REALTIME_S`); None before `REALTIME_S` of data of this epoch."""
         self._realtime_cut(now_s)
         if not self._realtime or self._realtime[0][0] > now_s - REALTIME_S:
             return None
-        wall, sim = self._realtime[0]
-        return (self._realtime[-1][1] - sim) / (now_s - wall)
+        sim = self._realtime[0][1]
+        return (self._realtime[-1][1] - sim) / REALTIME_S
 
     # The load and the commands (no lock held while they run)
 

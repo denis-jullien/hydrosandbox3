@@ -403,6 +403,42 @@ def test_the_measured_real_time_is_null_before_1_s_of_data(craft):
     assert out.last("live_pose")["realtime_measured"] == pytest.approx(0.5, abs=0.02)
 
 
+def test_the_measured_real_time_after_a_pause_is_of_the_last_1_s_only(craft):
+    tap, out = made(craft)
+    linked(tap)
+    tap.on_run(plant_run(craft), 0.0)
+    now = flown(tap, range(300), now_s=10.0)  # 1.5 s at real time
+    now = flown(tap, range(300, 400), now_s=now + 10.0)  # 10 s with no step, then 0.5 s
+    assert out.last("live_pose")["realtime_measured"] == pytest.approx(0.5, abs=0.02)
+
+
+def test_a_run_that_comes_after_the_truth_poses_the_waiting_plant_with_its_frames(craft):
+    tap, out = made(craft)
+    linked(tap)
+    tap.on_diagnostics(plant_diagnostics(0.0, "waits for the first command"), 0.0)
+    for k in range(5):  # the plant repeats step 0 while it waits
+        tap.on_truth(truth(0, 0), 0.05 * k)
+        tap.on_actuators(actuators(0, 0), 0.05 * k)
+        tap.tick(0.05 * k)
+    assert out.last("live_pose")["frames"] == []
+    tap.on_run(plant_run(craft), 0.3)
+    pose = out.last("live_pose")
+    assert pose["frames"] == ["body", "rake"] and pose["step"] == 0
+    assert out.links()[-1] == ("waiting", "waits for the first command")
+
+
+def test_the_status_of_another_node_does_not_keep_a_silent_plant_from_stale(craft):
+    tap, out = made(craft)
+    linked(tap)
+    tap.on_run(plant_run(craft), 0.0)
+    flown(tap, range(10))
+    for second in range(1, 5):
+        tap.on_diagnostics(diagnostics(0.05, status("hs_m7_standin: mode", 0, "hold")),
+                           float(second))
+        tap.tick(float(second) + 0.01)
+    assert out.links()[-1] == ("stale", "no message for 3 s")  # the last truth at 0.045 s
+
+
 def test_one_step_of_a_paused_plant_gives_its_pose(craft):
     tap, out = made(craft)
     linked(tap)
