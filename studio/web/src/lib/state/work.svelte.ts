@@ -7,7 +7,7 @@
 import { untrack } from "svelte";
 import type { CraftMessage, TreeNode } from "#lib/link/protocol.ts";
 import type { Session } from "#lib/link/session.svelte.ts";
-import { findNode, keysOfTree } from "#lib/panels/tree.ts";
+import { findNode, isLiveKey, keysOfTree } from "#lib/panels/tree.ts";
 import type { ViewState } from "#lib/view/camera.ts";
 import { Layers } from "./layers.svelte.ts";
 import { Selection } from "./selection.svelte.ts";
@@ -37,10 +37,14 @@ export class Work {
 
   /** A new picture: its craft and its tree. Keep the selection and the isolation of what it
    *  still has, the eyes, and the open rows of its tree; the tab of a file shows the things of
-   *  its row of SOURCES (`Layers.only`). A failed load sends no craft and no tree: the
-   *  selection, the isolation and the open rows stay. */
+   *  its row of SOURCES (`Layers.only`). A selected row of LIVE stays: it is not of the craft.
+   *  A failed load sends no craft and no tree: the selection, the isolation and the open rows
+   *  stay. */
   take(craft: CraftMessage, tree: TreeNode[]): void {
-    const names = Object.keys(craft.things);
+    const names = [
+      ...Object.keys(craft.things),
+      ...this.selection.things.filter(isLiveKey),
+    ];
     const { groups, gates, places } = keysOfTree(tree);
     this.selection.keep(names, groups, gates, places);
     this.layers.keepIsolated(names);

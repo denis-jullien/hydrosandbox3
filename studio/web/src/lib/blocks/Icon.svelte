@@ -34,6 +34,10 @@
   //   actuator    its body, its output disc and its horn
   //   reference   a CAD body: a box in cabinet projection (also the drawing of `solid_file`)
   //   foil_file   a file with a wing section in it
+  // and in the rows of the section LIVE (`live_tree`, studio/server/hydrosandbox_studio/live.py):
+  //   plant       a hull with its flag over a line of waves (the running plant)
+  //   diagnostic  the line of a pulse (a status of the plant or of a node)
+  //   plot        two axes and a curve (a plot card)
   // These names wait for rows that the server does not send yet:
   //   gate        a value between its two limits (a gate row below Checks)
   //   cadgroup    a patch of surface of a CAD body (a group of a reference)

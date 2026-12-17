@@ -1,5 +1,6 @@
 // The state of the page: what the server sent in this session. The view and the panels read it.
 import { SvelteMap } from "svelte/reactivity";
+import { LiveState } from "#lib/live/state.svelte.ts";
 import { ParamChanges } from "#lib/state/params.svelte.ts";
 import type { Link, LinkState } from "./client.ts";
 import {
@@ -111,6 +112,8 @@ export class Session {
   /** The last `select` message of an editor (the things of the line of its cursor), or null.
    *  Each message is a new object: the same things again select again. */
   select = $state.raw<SelectMessage | null>(null);
+  /** The live desk: what the server sent of a running plant (live/state.svelte.ts). */
+  readonly live = new LiveState();
 
   private sender: Link | null = null;
 
@@ -187,6 +190,8 @@ export class Session {
         this.results = null;
         this.jobs = [];
         this.changes.forget();
+        // the server sends its held live messages again (also the held batches)
+        this.live.clear();
         for (const [name, data] of [...this.references]) {
           if (data.current)
             this.references.set(name, { ...data, current: false });
@@ -298,7 +303,6 @@ export class Session {
         this.jobs = [...others, message].sort((a, b) => a.id - b.id);
         return;
       }
-      // The messages of the live desk: the session does not keep them yet.
       case "live_link":
       case "live_run":
       case "live_pose":
@@ -306,6 +310,7 @@ export class Session {
       case "live_diagnostics":
       case "live_reply":
       case "live_tree":
+        this.live.take(message, arrays);
         return;
     }
   }

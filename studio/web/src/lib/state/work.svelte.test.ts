@@ -92,3 +92,12 @@ test("watchActs does not take a change of tab for an act", () => {
   expect(acts).toEqual([["strut"], []]);
   stop();
 });
+
+test("a new picture keeps a selected row of LIVE: its key is not a thing of the craft", () => {
+  const work = new Work();
+  work.selection.select(["live.diagnostics.hs_plant: timing"], "tree");
+  const acts = work.selection.acts;
+  work.take(craft, tree);
+  expect(work.selection.things).toEqual(["live.diagnostics.hs_plant: timing"]);
+  expect(work.selection.acts).toBe(acts);
+});

@@ -2,8 +2,10 @@
 // open, the words of a row, the target of a row, the node of the selection, the crumb, the keys
 // that a selection can hold and the rows of the block Tree. The worker gives the four sections
 // (SOURCES, CRAFT, SOLVE, RESULTS), the groups, the rows, their keys and their marks; the page
-// has no copy of these tables. The functions are pure; Workbench.svelte and TreeCard.svelte show
-// their result.
+// has no copy of these tables. The server gives the fifth section, LIVE (design 8.1 of the live
+// desk, the message `live_tree`): the tree card puts it after the four (`withLive`), and the
+// key of a LIVE row (`live.plant`, ...) opens its live panel (`livePanelOf`). The functions are
+// pure; Workbench.svelte and TreeCard.svelte show their result.
 import type { Row } from "#lib/blocks/tree_keys.ts";
 import { markWord } from "#lib/blocks/marks.ts";
 import {
@@ -323,4 +325,46 @@ export function meshShown(selection: Selected): boolean {
  *  part of the protocol, `GROUP`). */
 export function massShown(selection: Selected): boolean {
   return selection.group === GROUP.mass && selection.inside === null;
+}
+
+/** The start of the key (`TreeNode.thing`) of each row of LIVE (design 8.1 of the live desk):
+ *  `live.plant`, `live.diagnostics.<status name>`, `live.plots.flight`. These keys are not in
+ *  `craft.things`. */
+export const LIVE_KEY = "live.";
+
+/** True when `thing` is the key of a row of LIVE. */
+export function isLiveKey(thing: string | null): thing is string {
+  return thing !== null && thing.startsWith(LIVE_KEY);
+}
+
+/** The live panel that the key of a row of LIVE opens in the panel card. */
+export type LivePanel =
+  | { panel: "plant" }
+  | { panel: "diagnostic"; name: string }
+  | { panel: "plot"; name: string };
+
+/** The live panel of the key `thing` (design 8.1: `live.plant` the Plant panel,
+ *  `live.diagnostics.<name>` the panel of that status, `live.plots.<name>` a plot card); null
+ *  for another key. */
+export function livePanelOf(thing: string | null): LivePanel | null {
+  if (!isLiveKey(thing)) return null;
+  const key = thing.slice(LIVE_KEY.length);
+  if (key === "plant") return { panel: "plant" };
+  for (const [start, panel] of [
+    ["diagnostics.", "diagnostic"],
+    ["plots.", "plot"],
+  ] as const) {
+    if (key.startsWith(start) && key.length > start.length)
+      return { panel, name: key.slice(start.length) };
+  }
+  return null;
+}
+
+/** The nodes of the tree with the nodes of LIVE after them (`tree` itself when there are
+ *  none). */
+export function withLive(
+  tree: TreeNode[],
+  live: readonly TreeNode[],
+): TreeNode[] {
+  return live.length === 0 ? tree : [...tree, ...live];
 }

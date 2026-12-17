@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { PictureMessage, TreeNode } from "#lib/link/protocol.ts";
-import { recordedOf } from "#lib/testing/record.ts";
+import { liveStep, recordedOf } from "#lib/testing/record.ts";
 import {
   ancestorsOf,
   crumbLinks,
@@ -15,8 +15,10 @@ import {
   meshShown,
   nodeOfSelection,
   openNodes,
+  livePanelOf,
   rowsOf,
   targetOf,
+  withLive,
 } from "./tree.ts";
 
 const small = recordedOf("small", "tree").nodes;
@@ -456,4 +458,54 @@ test("a row of SOURCES whose file is in picture.files has the mark busy from loa
   expect(rowsOf(small, craftFile)[0].children.map((row) => row.mark)).toEqual([
     null,
   ]);
+});
+
+// The section LIVE (design 8.1): the server makes its rows in `live_tree`.
+
+const live = recordedOf("live_minipoc", "live_tree", liveStep("running")).nodes;
+
+test("the nodes of live_tree come after the nodes of tree", () => {
+  const both = withLive(minipoc, live);
+  expect(both.map((n) => n.id)).toEqual([
+    "s/sources",
+    "s/craft",
+    "s/solve",
+    "s/results",
+    "s/live",
+  ]);
+  expect(both.slice(0, 4)).toEqual(minipoc);
+  expect(withLive(minipoc, [])).toBe(minipoc);
+  expect(crumbOf(both, "live/plant")).toEqual([
+    { id: "", label: "Live" },
+    { id: "live/plant", label: "Plant" },
+  ]);
+});
+
+test("a row with the thing live.plant opens the Plant panel, live.diagnostics.<name> the diagnostics panel", () => {
+  const plant = at(live, "live/plant");
+  expect(plant.thing).toBe("live.plant");
+  expect(targetOf(plant)).toEqual({ things: ["live.plant"], inside: null });
+  expect(livePanelOf(plant.thing)).toEqual({ panel: "plant" });
+  const timing = at(live, "live/diagnostics/hs_plant: timing");
+  expect(livePanelOf(timing.thing)).toEqual({
+    panel: "diagnostic",
+    name: "hs_plant: timing",
+  });
+  // a name with a point in it stays whole
+  expect(livePanelOf("live.diagnostics.a.b: c")).toEqual({
+    panel: "diagnostic",
+    name: "a.b: c",
+  });
+  expect(livePanelOf(at(live, "live/plots/flight").thing)).toEqual({
+    panel: "plot",
+    name: "flight",
+  });
+  // the rows Diagnostics and Plots and the section select nothing
+  expect(targetOf(at(live, "live/diagnostics"))).toBe(null);
+  expect(targetOf(at(live, "live/plots"))).toBe(null);
+  expect(targetOf(at(live, "s/live"))).toBe(null);
+  // a thing of the craft, and a key of live with no panel
+  expect(livePanelOf("frames.rake_port")).toBe(null);
+  expect(livePanelOf("live.other")).toBe(null);
+  expect(livePanelOf(null)).toBe(null);
 });

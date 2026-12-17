@@ -7,7 +7,12 @@ import type { ResultLine, TreeNode } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import { Tabs } from "#lib/state/tabs.svelte.ts";
 import { takePictures } from "#lib/state/work.svelte.ts";
-import { recorded, recordedOf, recordedStep } from "#lib/testing/record.ts";
+import {
+  liveStep,
+  recorded,
+  recordedOf,
+  recordedStep,
+} from "#lib/testing/record.ts";
 import { fakeSockets, type FakeSocket } from "#lib/testing/socket.ts";
 import { craftScene } from "#lib/view/sets.ts";
 import Workbench from "./Workbench.svelte";
@@ -697,4 +702,96 @@ test("the card of a kept result shows its rows; when the result leaves the list 
   show([second]);
   expect(document.querySelector('[data-panel="selection"]')).toBe(null);
   expect(work.selection.group).toBe(null);
+});
+
+test("the section LIVE: its rows after RESULTS, a click on Plant opens the Plant panel and on a status its panel; the band and the foot line follow the state of the tap", () => {
+  // the live messages come on a link: their arrays are typed arrays
+  const sockets = fakeSockets();
+  link = new Link("ws://127.0.0.1:8765/ws", sockets.make);
+  const linked = new Session();
+  linked.connect(link);
+  sockets.made[0].open();
+  const { session, work } = mounted(undefined, "minipoc", linked);
+  flushSync();
+  const play = (name: Parameters<typeof liveStep>[0]) => {
+    sockets.made[0].play(recordedStep("live_minipoc", liveStep(name)));
+    flushSync();
+  };
+  const row = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-row="${id}"]`);
+  const foot = () =>
+    document.querySelector("[data-plant]")?.textContent?.trim() ?? null;
+  // a page with no tap: LIVE is open with its one row
+  expect(row("s/live")).not.toBe(null);
+  expect(row("live/plant")?.getAttribute("aria-label")).toBe(
+    "No link to a plant",
+  );
+  expect(foot()).toBe("no tap");
+  const sections = [...document.querySelectorAll('[role="treeitem"]')]
+    .map((each) => each.getAttribute("data-row"))
+    .filter((id) => id?.startsWith("s/"));
+  expect(sections).toEqual([
+    "s/sources",
+    "s/craft",
+    "s/solve",
+    "s/results",
+    "s/live",
+  ]);
+  play("no plant");
+  play("waiting");
+  play("running");
+  expect(foot()).toBe("plant running");
+  // the rows Diagnostics and Plots open when they first come
+  expect(row("live/diagnostics/hs_plant: timing")).not.toBe(null);
+  expect(row("live/plots/flight")).not.toBe(null);
+  row("live/plant")!.click();
+  flushSync();
+  expect(work.selection.things).toEqual(["live.plant"]);
+  const card = () =>
+    document.querySelector('[data-panel="selection"]') as HTMLElement;
+  expect(card().querySelector("[data-live-state]")?.textContent).toContain(
+    "running",
+  );
+  const rows = [
+    ...card().querySelectorAll('[data-group="values"] [data-row]'),
+  ].map((each) => each.getAttribute("data-row"));
+  expect(rows).toContain("run file");
+  expect(rows).toContain("craft");
+  // the header has the crumb of the row
+  expect(
+    document.querySelector('nav[aria-label="Path of the selection"]')
+      ?.textContent,
+  ).toMatch(/Live\s*Plant/);
+  row("live/diagnostics/hs_plant: timing")!.click();
+  flushSync();
+  expect(card().textContent).toContain("hs_plant: timing");
+  expect(card().querySelector("[data-level]")?.textContent).toContain("ok");
+  const status = [
+    ...card().querySelectorAll('[data-group="status"] [data-row]'),
+  ].map((each) => each.getAttribute("data-row"));
+  expect(status).toEqual(["message", "hardware id", "sim stamp", "wall age"]);
+  expect(
+    card().querySelector('[data-group="values"] [data-row="late_steps"]'),
+  ).not.toBe(null);
+  // stale: the band and the foot line say it; the selection stays at a new picture
+  for (const step of [
+    "paused",
+    "step 4",
+    "resumed",
+    "running again",
+    "reset",
+    "waiting in epoch 1",
+    "running in epoch 1",
+    "stale",
+  ] as const)
+    play(step);
+  expect(document.querySelector('[data-area="header"]')?.textContent).toContain(
+    "No message from the plant for 5 s.",
+  );
+  expect(foot()).toBe("plant stale");
+  play("no tap");
+  expect(foot()).toBe("no tap");
+  expect(
+    document.querySelector('[data-area="header"]')?.textContent,
+  ).not.toContain("No message from the plant");
 });

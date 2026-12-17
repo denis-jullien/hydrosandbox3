@@ -1,8 +1,9 @@
 // The open rows of the tree card (design 7 of the page redesign) while the page lives: the
-// rule of a new tree (panels/tree.ts `openNodes`), the rows above a row that must show, and a
-// row that the person opens or closes. The state of the work holds one (state/work.svelte.ts).
+// rule of a new tree (panels/tree.ts `openNodes`), the rule of the rows of LIVE (`takeLive`),
+// the rows above a row that must show, and a row that the person opens or closes. The state of
+// the work holds one (state/work.svelte.ts).
 import type { TreeNode } from "#lib/link/protocol.ts";
-import { ancestorsOf, openNodes } from "#lib/panels/tree.ts";
+import { ancestorsOf, branchIds, openNodes } from "#lib/panels/tree.ts";
 
 export class TreeOpen {
   /** The ids of the open rows. */
@@ -10,6 +11,8 @@ export class TreeOpen {
   /** The tree before the last one, for the rule of a new fault. */
   private last: TreeNode[] | null = null;
   private seen = false;
+  /** The ids of the rows of LIVE with rows below them that came. */
+  private liveSeen = new Set<string>();
 
   /** A new tree: at the first tree, the sections, Foils and each group with a fault open;
    *  after that the open rows stay by id, a row that the person closed stays closed, and a
@@ -18,6 +21,16 @@ export class TreeOpen {
     this.open = openNodes(this.seen ? this.open : null, this.last, tree);
     this.seen = true;
     this.last = tree;
+  }
+
+  /** New rows of LIVE (the server sends them apart from the tree of the craft, at each change
+   *  of the link): a row with rows below it (the section, Diagnostics, Plots) opens the first
+   *  time that it comes; after that it stays as the person left it. */
+  takeLive(nodes: readonly TreeNode[]): void {
+    const fresh = branchIds([...nodes]).filter((id) => !this.liveSeen.has(id));
+    if (fresh.length === 0) return;
+    for (const id of fresh) this.liveSeen.add(id);
+    this.open = new Set([...this.open, ...fresh]);
   }
 
   /** Open the rows above the row `id` of `tree`, so that the tree shows it. */

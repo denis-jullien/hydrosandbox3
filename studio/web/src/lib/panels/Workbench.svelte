@@ -18,7 +18,10 @@
   // words of the selection, of the header and of the link are rules of shell.ts; which tools the
   // ribbon has is a rule of ribbon.ts, and the tools that are always there are in page_tools.ts.
   // This file gives each tool its action. The scene of the craft comes from the page (`scene`,
-  // view/sets.ts): the ribbon and the panel card read it.
+  // view/sets.ts): the ribbon and the panel card read it. The live desk (design 8 of the live
+  // desk; `session.live`, live/state.svelte.ts): the rows of LIVE come after the tree of the
+  // craft (tree.ts `withLive`), a LIVE row opens its live panel in the panel card, and its
+  // states are in the band (shell.ts `liveBand`) and in the foot line (`plantWords`).
   import { untrack } from "svelte";
   import { revealOf, selectedOf } from "#lib/link/editor.ts";
   import type { Session } from "#lib/link/session.svelte.ts";
@@ -54,6 +57,7 @@
     GAP,
     headerLines,
     linkWords,
+    plantWords,
     subjectOf,
     VIEW_LEAST,
   } from "./shell.ts";
@@ -61,7 +65,13 @@
   import TabStrip, { type Tab } from "./TabStrip.svelte";
   import TreeCard from "./TreeCard.svelte";
   import ViewBar from "./ViewBar.svelte";
-  import { crumbLinks, findNode, nodeOfSelection, targetOf } from "./tree.ts";
+  import {
+    crumbLinks,
+    findNode,
+    nodeOfSelection,
+    targetOf,
+    withLive,
+  } from "./tree.ts";
 
   type Props = {
     session: Session;
@@ -131,8 +141,11 @@
   /** The work of the craft tab: the parameters card. */
   const craftWork = $derived(tabs.craft);
   const craft = $derived(session.craft);
-  /** The tree of the picture shown; null before the first craft. */
-  const tree = $derived(craft === null ? null : session.tree);
+  /** The tree of the picture shown with the rows of LIVE after it; null before the first
+   *  craft. */
+  const tree = $derived(
+    craft === null ? null : withLive(session.tree, session.live.tree),
+  );
   const title = $derived(craft?.name ?? session.info?.file ?? "craft");
   /** The row of the selection in the tree. A selected kept result with no row now has the
    *  row of RESULTS that says why (results.ts). */
@@ -157,9 +170,16 @@
   // did not start (the header stays after F9: the reason is always there).
   const lines = $derived(headerLines(session));
   const link = $derived(linkWords(session));
+  /** The word of the plant beside the words of the link; none while the link is lost. */
+  const plant = $derived(session.lost ? null : plantWords(session.live));
   /** What is not good, for the state chip (notgood.ts). */
   const notGoodRows = $derived(
-    notGood(session.error, session.solve, tree ?? [], craft?.picture ?? null),
+    notGood(
+      session.error,
+      session.solve,
+      craft === null ? [] : session.tree,
+      craft?.picture ?? null,
+    ),
   );
 
   // The tools of the selection and the action of each, by the id of the tool (ribbon.ts); the
@@ -236,6 +256,14 @@
   const freeLeft = $derived(
     2 * GAP + treeWidth + (subject === null ? 0 : panelDrawn + GAP),
   );
+
+  // The rows of LIVE come apart from the tree of the craft (at each change of the link): a
+  // row with rows below it opens in the tree of the tab the first time that it comes.
+  $effect(() => {
+    const nodes = session.live.tree;
+    const open = work.treeOpen;
+    untrack(() => open.takeLive(nodes));
+  });
 
   // A new selection that did not come from the tree (the view): the nodes above its node open
   // in the tree, so that the tree shows it (the block Tree scrolls it into view). Only an act
@@ -487,6 +515,7 @@
             sourceStateOf(session, session.sources, session.jobs, file)}
           layers={work.layers}
           jobs={session.jobs}
+          live={session.live}
           {groupState}
           onrow={pickCrumb}
           onclose={() => work.selection.clear()}
@@ -528,6 +557,9 @@
         kind={subject?.kind ?? null}
         {grid}
         {link}
+        {plant}
+        plantFault={session.live.state === "faulted" ||
+          session.live.state === "stale"}
         backend={session.backend}
         error={session.error}
       />

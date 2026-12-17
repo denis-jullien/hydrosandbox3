@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { recordedOf } from "#lib/testing/record.ts";
+import { liveStep, recordedOf } from "#lib/testing/record.ts";
 import { TreeOpen } from "./tree_open.svelte.ts";
 
 const tree = recordedOf("minipoc", "tree").nodes;
@@ -32,4 +32,27 @@ test("a row that the person closed stays closed at a new tree; the rows above a 
   expect(rows.open).toBe(same);
   rows.set("joints/yaw_port", false);
   expect(rows.open.has("joints/yaw_port")).toBe(false);
+});
+
+test("a row of LIVE with rows below it opens when it first comes; after that the choice of the person stays", () => {
+  const rows = new TreeOpen();
+  rows.take(tree);
+  const alone = recordedOf("live_minipoc", "live_tree", liveStep("no plant"));
+  rows.takeLive(alone.nodes);
+  expect(rows.open.has("s/live")).toBe(true);
+  // the rows Diagnostics and Plots come later: each opens when it first comes
+  const running = recordedOf("live_minipoc", "live_tree", liveStep("running"));
+  rows.takeLive(running.nodes);
+  expect(rows.open.has("live/diagnostics")).toBe(true);
+  expect(rows.open.has("live/plots")).toBe(true);
+  rows.set("live/diagnostics", false);
+  rows.set("s/live", false);
+  rows.takeLive(running.nodes);
+  rows.take(tree);
+  expect(rows.open.has("live/diagnostics")).toBe(false);
+  expect(rows.open.has("s/live")).toBe(false);
+  // the same rows again give no new set
+  const same = rows.open;
+  rows.takeLive(running.nodes);
+  expect(rows.open).toBe(same);
 });
