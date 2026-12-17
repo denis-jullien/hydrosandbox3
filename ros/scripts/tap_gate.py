@@ -20,7 +20,10 @@ With `--tap`, before the loop starts:
 2. one page client in a thread of the gate: it reads each message and keeps the type, the wall
    time of arrival, the epoch and the step;
 3. the tap: `ros2 run hs_studio tap --ros-args -p craft:=<craft file> -p port:=<port>` in a new
-   process group (as `hs studio --live` starts it), its log in `--folder`.
+   process group (as `hs studio --live` starts it), its log in `--folder`;
+4. a wait for the link of the tap ("no plant" on the page) and for the first `picture` of the
+   worker with the state `complete`, then `SETTLE_S`: the first picture of the craft is not in
+   the measured epoch.
 
 At the end the tap gets SIGTERM (to its process group), then the server. The result adds the
 messages that the page got in the measured epoch (from the reset to the end), the states of the
@@ -62,6 +65,7 @@ from loop_gate import (
 CRAFT_FILE = loop_gate.ROOT / "vessels" / "minipoc" / "minipoc.py"
 """The craft file of the run file of the MiniPOC: the tap poses its frames (match "same")."""
 SERVER_WAIT_S = 60.0  # the longest wait for the studio server and the link of the tap (no source)
+SETTLE_S = 5.0  # the wait after the complete picture of the worker, before the loop (no source)
 
 
 class PageReader:
@@ -146,11 +150,15 @@ def tapped(folder: Path, out: dict[str, Any]) -> Iterator[PageReader]:
                  "-p", f"port:={port}"], env=env, stdout=log, stderr=subprocess.STDOUT,
                 start_new_session=True)
         end = time.monotonic() + SERVER_WAIT_S
-        while not any(m["type"] == "live_link" and m.get("state") == "no plant"
-                      for m in page.got):
-            if time.monotonic() > end or tap.poll() is not None:
-                raise RuntimeError(f"the tap did not link:\n{tap_log.read_text()}")
+        while not (any(m["type"] == "live_link" and m.get("state") == "no plant"
+                       for m in page.got)
+                   and any(m["type"] == "picture" and m.get("state") == "complete"
+                           for m in page.got)):
+            if time.monotonic() > end or tap.poll() is not None or server.poll() is not None:
+                raise RuntimeError(f"the tap did not link, or no complete picture:\n"
+                                   f"{tap_log.read_text()}\n{server_log.read_text()}")
             time.sleep(0.1)
+        time.sleep(SETTLE_S)  # the worker and the load of the tap end before the loop starts
         yield page
     finally:
         if tap is not None:

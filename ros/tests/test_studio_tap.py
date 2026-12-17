@@ -283,6 +283,14 @@ def test_the_tap_shows_the_plant_on_a_page_and_relays_its_commands(tmp_path, mon
         assert all(pose["epoch"] == 1 for pose in late.messages("live_pose"))
         assert late.messages("live_run")[-1]["epoch"] == 1
 
+        # A second tap of the same server is refused: it ends with exit code 0 and one line
+        second = subprocess.run(tap_command(craft, studio.port, tmp_path / "second"),
+                                check=False, capture_output=True, text=True, timeout=120,
+                                env=os.environ)
+        assert second.returncode == 0, second.stderr
+        assert "refused this tap" in second.stderr
+        assert tap.poll() is None  # the first tap goes on
+
         # SIGTERM is a normal end: exit code 0, and the record is whole
         tap.send_signal(signal.SIGTERM)
         assert tap.wait(timeout=20) == 0, log.read_text()
