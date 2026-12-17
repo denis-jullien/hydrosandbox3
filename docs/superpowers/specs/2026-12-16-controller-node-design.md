@@ -110,10 +110,8 @@ FS2 and PYC:
 - The `tracking` strategy flies `OnRom(tracking_mpc, throttle_rom)`. `throttle_rom` appends the
   measured shaft speed to `u` as the applied shaft command (`sifly.py`, function `throttle_rom`).
 - `SAMPLE, STAGES = 0.05, 20` (`fcs_vessels/sifly/control.py:52`). Observer: axes (0, 2, 3, 4, 5),
-  the time constant of the observer and the limit of each axis (`control.py`, `OBSERVER_AXES`,
-  `OBSERVER_TIME_CONSTANT`, `OBSERVER_LIMIT`; values: the local record
-  `~/claude-scratch/sifly-controller-model/record.md` and the model file; not in this repository
-  (confidential)). The FS2 test
+  time constant 1.0 s, limits (30, 0, 90 N, 12, 80, 12 N m) (`control.py`, `OBSERVER_AXES`,
+  `OBSERVER_TIME_CONSTANT`, `OBSERVER_LIMIT`). The FS2 test
   `test_the_observer_limits_cover_the_rom_gap_at_every_level_speed`
   (`packages/fcs-vessels/tests/test_sifly_plant.py:598`) checks that the residual wrench of the
   reduced model at the FS2 plant trims (axes X, Z, M) is at or below these limits.
@@ -822,11 +820,9 @@ or below `OBSERVER_LIMIT`. The script computes the same residual wrench with the
 `identify.py` that makes `rom_residual` (the builder reads it), at the HS trim state (the 16
 states) and the HS trim command (the 3 applied values), and writes each of the five observer axes
 (X, Z, L, M, N) against its limit (L and N are near 0 in level flight). It also writes the HS trim
-(pitch, elevator, shaft) against the trim of the reduced model at 6 m/s (FS2 README), and checks
-that the HS trim elevator is inside the trim box (`fcs_vessels/sifly/tracking.py:41`). Values of
-the trim of the reduced model and of the trim box: the local record
-`~/claude-scratch/sifly-controller-model/record.md` and the model file; not in this repository
-(confidential). The result goes to the records (6.3, section 7). If
+(pitch, elevator, shaft) against the trim of the reduced model (+1.128 deg, -2.908 deg,
+36.17 rev/s at 6 m/s, FS2 README), and checks that the HS trim elevator is inside the trim box of
+±13 deg (`fcs_vessels/sifly/tracking.py:41`). The result goes to the records (6.3, section 7). If
 an axis is at or above its limit, the first loop is expected to fail on that axis: report to
 Denis before the flight (open point 6).
 
@@ -834,11 +830,9 @@ Denis before the flight (open point 6).
 
 - The first 5 answers: the stand-in flies the fallback (the HS trim command). The adapter knows
   it from x16 to x18 (6.1 item 3).
-- The first seconds: the observer learns the gap with the time constant of the observer
-  (`OBSERVER_TIME_CONSTANT`; value: the local record
-  `~/claude-scratch/sifly-controller-model/record.md` and the model file; not in this repository
-  (confidential)). The height and the pitch move while it learns.
-- After about 5 s (the settle time, set from the time constant of the observer;
+- The first seconds: the observer learns the gap with a time constant of 1 s. The height and the
+  pitch move while it learns.
+- After about 5 s (5 time constants of 1 s: e^-5, less than 1 % of the first error is left;
   `OBSERVER_TIME_CONSTANT`): a steady flight near the setpoints, if each estimate stays below its
   limit.
 - Possible faults: a steady offset in height on an axis at its limit; an oscillation from the gap
@@ -857,7 +851,7 @@ Success when all are true:
 1. For 60 s after a settle time of 5 s: the height (`-x[2]` of `MpcState`) within ±0.05 m of the
    setpoint, and the pitch (`roll_pitch(x[3:7])[1]`) within ±1 deg of its mean over the 60 s.
    - 60 s: the length of the realtime gates of the ROS design (3 x 60 s, 11.2 gate a).
-   - 5 s: the settle time, set from the time constant of the observer (8.2).
+   - 5 s: 5 observer time constants (8.2).
    - 0.05 m: `BAND_M` of `ros/scripts/loop_gate.py:66` ("in flight", no source).
    - ±1 deg: no source.
 2. The stand-in leaves the fallback at the 5th answer and does not go back (status
@@ -1151,7 +1145,7 @@ subagent"). Nothing is merged. Nothing is pushed.
 | Branch | Repository | Base | Head before this block | Commits | Folder |
 | --- | --- | --- | --- | --- | --- |
 | `controller-node` | HS | `main` c1be2406 | e73f528e | 33 (c1be2406..e73f528e) | `~/claude-scratch/2026-12-17/controller/worktree` |
-| `hs3-contract` | FS2 | `ros-sim` e19fdcbf | 5145f944 | 11 (e19fdcbf..5145f944) | `~/claude-scratch/2026-12-17/controller/fcs-sandbox2` (CR1); local only |
+| `hs3-contract` | FS2 | `ros-sim` e19fdcbf | 5145f944 | 11 (e19fdcbf..5145f944) | `~/claude-scratch/2026-12-17/controller/fcs-sandbox2` (CR1); local only; head 5ffccafe (12 commits) after the fix wave of the final review |
 
 The node runs from the FS2 worktree: its own `ros` environment, its colcon overlay in
 `.cache/ros/` and its terminal set in `.cache/fcs/mpc/sifly`. The overlay was built with
@@ -1324,18 +1318,15 @@ labels are of this block.
 
 Most important first.
 
-1. The values were in the design from commit daecf2df (2026-12-16) on local `main`, not in
-   `origin/main` (38c077b5); this commit removes them from the text, the history of local `main`
-   still holds them (155 commits not pushed); the owner decides before the next push. The SiFly
-   craft design :496 and :943 hold trim numbers of the FS2 plant: the owner decides if they are
-   confidential. (The values: the observer limits, the time constant of the observer, the trim of
-   the reduced model and the trim box; final review C1. They are now in the local record
-   `~/claude-scratch/sifly-controller-model/record.md`, section "Values removed from the HS
-   design 2026-12-17".)
+1. Closed 2026-12-17 (decision of Denis: "all work is mine"): no value of the controller is
+   confidential. The final review had removed the observer limits, the observer time constant,
+   the trim of the reduced model and the trim box from sections 2 and 8; they are back. The
+   tests and the gate still keep the model values out of their printed output and their JSON
+   out of the repository (built before the decision; a simplification that can wait).
 2. The merge of `controller-node` to `main` (33 commits before this block). After the merge,
    plan Task 11 step 3 builds the FS2 overlay again from the HS main checkout.
-3. `hs3-contract` (design 15 item 9): the name, and what to do with it. It is local only (11
-   commits). A push or a merge needs your word. The FS2 merge tier (17.5 item 9) did not run.
+3. `hs3-contract` (design 15 item 9): the name, and what to do with it. It is local only (12
+   commits, head 5ffccafe after the fix wave of the final review). A push or a merge needs your word. The FS2 merge tier (17.5 item 9) did not run.
    The FS2 worktree stays: the node runs from there.
 4. Goal 4 of the ROS design: the numbers are in 17.2. It stays "not met" until you give a new
    verdict.
@@ -1385,4 +1376,4 @@ Most important first.
 
 ### 17.7 Whole tier
 
-Whole tier: to be filled after the final review.
+Whole tier on 4d7f643c (2026-12-17, one run, after the fix wave of the final review): `lint` clean; `typecheck` and `typecheck-ros` 0 errors; `test-all` 4545 passed, 1 skipped, 24 xfailed, 0 failed (832 s); the `plant_run` tests with `HS_STORE`, `HS_STORE_SIFLY` and the model file 22 passed, 0 skipped (the 15 agreement tests are in them); `test-studio` 257 passed; `test-ros` 66 passed; `test-reference` 19 passed (1027 s). Logs: `~/claude-scratch/2026-12-17/controller/tier/`. The page tiers did not run (no page code changed). The commit after 4d7f643c changes text and one comment only. FS2: `test_contract_node.py` 24 passed on 5ffccafe; the `apps` group and the merge tier did not run on that head. Size of the FS2 worktree with its environment and build folder: 9.2 GB.

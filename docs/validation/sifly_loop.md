@@ -754,3 +754,7 @@ none). Free GPU memory before each run 11330 to 11594 MiB, after 11340 to 11594 
 total; the plant and the stand-in take 776 MiB each, section 5.4). The cache of the cold start
 (21 MB) was deleted after the run. The scope of `systemd-run` (cap 16 GB) holds each process of
 the loop, as in section 5.1. The FS2 checkout `/home/denis/chGit/fcs-sandbox2` was not used.
+
+## 7. Whole tier
+
+Whole tier on 4d7f643c (2026-12-17, one run, after the fix wave of the final review): `lint` clean; `typecheck` and `typecheck-ros` 0 errors; `test-all` 4545 passed, 1 skipped, 24 xfailed, 0 failed (832 s); the `plant_run` tests with `HS_STORE`, `HS_STORE_SIFLY` and the model file 22 passed, 0 skipped (the 15 agreement tests are in them); `test-studio` 257 passed; `test-ros` 66 passed; `test-reference` 19 passed (1027 s). Logs: `~/claude-scratch/2026-12-17/controller/tier/`. The page tiers did not run (no page code changed). The commit after 4d7f643c changes text and one comment only. FS2: `test_contract_node.py` 24 passed on 5ffccafe; the `apps` group and the merge tier did not run on that head. Size of the FS2 worktree with its environment and build folder: 9.2 GB.

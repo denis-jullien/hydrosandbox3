@@ -171,7 +171,9 @@ RMW_IMPLEMENTATION=rmw_zenoh_cpp JAX_PLATFORMS=cpu pixi run --locked -e ros ros2
   trim surge of the run file (5.99833 m/s; ROS controller design 17.3 items 1 and 9). To fly the
   trim's own surge, publish the setpoint from a fourth terminal (HS root; the message
   `hs_interfaces/msg/TrackingSetpoint`, QoS reliable, transient local, depth 1, as the gate; it
-  publishes at 1 Hz until you stop it):
+  publishes at 1 Hz until you stop it; this command was not run; its surge is the trim surge of
+  record `docs/validation/sifly_loop.md` section 3, and the gate publishes the value of its own
+  trim, which differs in the 7th digit):
 
 ```sh
 pixi run -e ros ros2 topic pub --qos-reliability reliable --qos-durability transient_local \

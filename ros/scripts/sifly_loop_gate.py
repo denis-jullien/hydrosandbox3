@@ -218,7 +218,7 @@ FCS_SANDBOX2 = Path("/home/denis/chGit/fcs-sandbox2")
 """The default of the variable `FCS_SANDBOX2`: the FS2 checkout of the design (6.3)."""
 STATUS_NAME = "fcs_sifly_contract: mpc"  # the status of the node (design 5.3 item 10)
 MODE_NAME = "hs_m7_standin: mode"  # the status of the stand-in (hs_plant/standin_node.py)
-SETTLE_S = 5.0  # design 8.3 item 1: the settle time, from the observer time constant (8.2)
+SETTLE_S = 5.0  # design 8.3 item 1: 5 observer time constants of 1 s (8.2)
 SECONDS = 60.0  # design 8.3 item 1: the length of the realtime gates of the ROS design (11.2 a)
 PITCH_BAND_DEG = 1.0  # design 8.3 item 1: the pitch within 1 deg of its mean (no source)
 RATIO_LIMIT = 0.99  # design 8.3 item 4, 5.3 item 10: an estimate at 0.99 of its limit (no source)
