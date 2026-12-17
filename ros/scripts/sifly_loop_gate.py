@@ -77,7 +77,10 @@ The five items of the success rule of design 8.3, each with its numbers and the 
    not each step), and the text of a WARN gives only the last reason of the window. So the gate
    uses the sampled ratios of the messages with `last.state_seq` in the measured span and each
    WARN text that names an axis. A WARN of another reason in the span can hide an axis: the
-   verdict is then "undecided" with the count of such windows.
+   verdict is then "undecided" with the count of such windows (also a window at ERROR, and a
+   sampled ratio that is missing or NaN). The level OK of each window in the span shows that no
+   step had a ratio at the limit (the node sets WARN for the window of such a step). No ratio in
+   the messages: the item fails.
 5. The agreement test of design 7 ran with the model file and passed: the gate does not run it;
    `--agreement` gives the result (for example `5ebd971a: 15 passed`). With no `--agreement` the
    item fails.
@@ -505,15 +508,22 @@ def _first_loop_result(a: argparse.Namespace, facts: dict[str, Any],
                        if float(w["values"].get(f"ratio.{axis}", "nan")) >= RATIO_LIMIT})
     named = sorted({axis for w in in_span if w["level"] == WARN for axis in axes
                     if w["message"].startswith(f"the {axis} estimate is at")})
-    other_warn = sum(w["level"] == WARN and not RATIO_WARN.match(w["message"]) for w in in_span)
+    # A window at ERROR, or at WARN for another reason, can hide a WARN of a ratio (the node
+    # keeps one reason for each window, and ERROR before WARN).
+    other_warn = sum(w["level"] == ERROR
+                     or (w["level"] == WARN and not RATIO_WARN.match(w["message"]))
+                     for w in in_span)
+    not_finite = sum(math.isnan(float(w["values"].get(f"ratio.{axis}", "nan")))
+                     for w in sampled for axis in axes)
     item4: dict[str, Any] = {"axes": axes, "samples": len(sampled),
                              "axes_at_limit": sorted(set(at_limit) | set(named)),
-                             "windows_with_another_warn": other_warn}
+                             "windows_with_another_warn": other_warn,
+                             "samples_with_no_ratio": not_finite}
     if item4["axes_at_limit"]:
         item4["verdict"] = "fail"
     elif not axes or not sampled:
         item4["verdict"] = "fail"  # no ratio came: the item cannot be shown
-    elif other_warn:
+    elif other_warn or not_finite:
         item4["verdict"] = "undecided"
     else:
         item4["verdict"] = "pass"
