@@ -1,8 +1,8 @@
 # The real controller as the swappable ROS node: design (APPROVED 2026-12-16)
 
-Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"). Plan: `docs/superpowers/plans/2026-12-17-controller-node.md` (waits for his review). Revised on 2026-12-16 with his decisions D4, D5 and D6
+Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"). BUILT on the branch `controller-node` (HS) and `hs3-contract` (fcs-sandbox2, local, not pushed) 2026-12-17; not merged (block "Built", section 17). Plan: `docs/superpowers/plans/2026-12-17-controller-node.md` (accepted by Denis 2026-12-17, "ok subagent"). Revised on 2026-12-16 with his decisions D4, D5 and D6
 ("yes" to all), the ruling on the sequence (13.2) and the facts of the sister SiFly design.
-Nothing is built. Nothing is written in a repository.
+At the approval nothing was built; section 17 tells what is built now.
 
 This design builds on the ROS node design (`docs/superpowers/specs/2026-12-15-ros-node-design.md`
 of hydrosandbox3, `main` fd782a02; below "ROS design"): its sections 5.3, 5.4, 9 and its block 11
@@ -893,8 +893,9 @@ Notes:
   or faults, the record says so, and the time numbers after that point are not "in flight".
 - The controller process shares the CPU with the plant: the record gives the CPU of each
   process.
-- With a stale limit of 100 ms, an answer of 70 ms (the largest step of the reference flight,
-  recon 1.5) does not start the fallback; two late answers in a row do.
+- ~~With a stale limit of 100 ms, an answer of 70 ms (the largest step of the reference flight,
+  recon 1.5) does not start the fallback; two late answers in a row do.~~ Wrong (found
+  2026-12-17, plan Task 10; from the code, not run): see 17.3 item 4.
 
 ## 10. Tests
 
@@ -1116,3 +1117,247 @@ do not change.
 - The QoS depth of the subscription of the gate script to `/diagnostics`.
 - The layout of `docs/validation/sifly_loop.md` and of the local record.
 - Where the FS2 node test lives in the FS2 test layout (`scripts/test.py` groups).
+
+## 17. Built (2026-12-17; not merged)
+
+The plan `docs/superpowers/plans/2026-12-17-controller-node.md` (11 tasks, rulings CR1 to CR7)
+is built on two branches. Denis accepted the plan and its rulings on 2026-12-17 ("ok
+subagent"). Nothing is merged. Nothing is pushed.
+
+- The record of the measurements is `docs/validation/sifly_loop.md` (below "record"). Each table
+  there gives its commit and its command. Each number of this block gives its record section.
+- The values of the reduced model (derivatives, observer estimates and ratios, the trim of the
+  model) are in the local record `~/claude-scratch/sifly-controller-model/record.md`, beside
+  `controller_model.json` and the gate results. They are outside each repository (open point
+  12). This block gives verdicts only for them.
+- The ledger (`progress.md`), the task reports and the reviews are in
+  `~/claude-scratch/2026-12-17/controller/worktree/.superpowers/sdd/2026-12-17-controller-node/`.
+  This folder is inside the HS worktree and is not committed: it goes with the worktree unless
+  it is moved first.
+
+### 17.1 What is built
+
+| Branch | Repository | Base | Head before this block | Commits | Folder |
+| --- | --- | --- | --- | --- | --- |
+| `controller-node` | HS | `main` c1be2406 | e73f528e | 33 (c1be2406..e73f528e) | `~/claude-scratch/2026-12-17/controller/worktree` |
+| `hs3-contract` | FS2 | `ros-sim` e19fdcbf | 5145f944 | 11 (e19fdcbf..5145f944) | `~/claude-scratch/2026-12-17/controller/fcs-sandbox2` (CR1); local only |
+
+The node runs from the FS2 worktree: its own `ros` environment, its colcon overlay in
+`.cache/ros/` and its terminal set in `.cache/fcs/mpc/sifly`. The overlay was built with
+`--symlink-install` from `hs_interfaces` of the HS worktree (shell value of
+`HS_INTERFACES_SRC`). The default of that variable is the HS main checkout, which has no
+`TrackingSetpoint.msg` before the merge (Task 5 report C4; plan Task 11 step 3 builds the
+overlay again after the merge). Beside the FS2 worktree, `fcs-poc-python-workspace` is a real
+folder of links into the real PYC (T1-a). The FS2 checkout `/home/denis/chGit/fcs-sandbox2` was
+not used (record 5.6, 6.4). The sizes of the FS2 worktree, its environment and its build folder:
+not recorded (plan Task 11 step 4).
+
+HS side:
+
+| Place | What |
+| --- | --- |
+| `src/hydrosandbox/plant/run.py` | `Run.stale_periods` (default 2; refuses below 2, a non-integer, a bool); the state source `"<control>.applied"` |
+| `src/hydrosandbox/plant/standin.py` | stale limit = `stale_periods` x `controller_period_s`; `STALE_S`, `StandIn.warning` and the status `hs_m7_standin: periods` deleted; the state sequence from the step (`step // period_steps`); the applied entries |
+| `src/hydrosandbox/plant/core.py` | `StepRecord.command`: the command given to `advance` (the trim command at step 0 and after a reset) |
+| `ros/src/hs_interfaces/` | `PlantTruth.command_names` and `command_values` (two fields at the end); `TrackingSetpoint.msg` (5.4) |
+| `ros/src/hs_plant/` | `convert.py` (the two fields); `standin_node.py`; `trim_controller.py` (`state_seq` from `t_ns`, its count deleted); `launch/loop.launch.py` (argument `controller`: `trim` or `none`) |
+| `vessels/sifly/plant.py` | 19 states: x16 to x18 are the applied commands |
+| `ros/scripts/sifly_trim_export.py` | writes the HS trim to a JSON for the trim check (8.1) |
+| `ros/scripts/sifly_loop_gate.py` | the gates `first-loop`, `compare`, `reevaluate`, `realtime`, `realtime-again`, `start`; it starts the FS2 node as a subprocess |
+| `ros/scripts/loop_gate.py` | follows each change of the contract (CR3); the empty window (T10-a) |
+| Tests | `tests/plant/test_run.py`, `test_core.py`, `test_standin.py`, `test_sifly_agreement.py` (mark `plant_run`); `tests/bseries.py`; `tests/vessels/test_sifly_file.py`; `ros/tests/test_loop.py`, `test_convert.py`, `test_messages.py`, `test_sifly_loop_gate.py`, `ros_minipoc.py` |
+| Documents | `docs/validation/sifly_loop.md` (new); `docs/validation/sifly.md`; `ros/README.md`; `docs/interface.md`; `README.md`; dated notes in the ROS design (section 9, 11.5, 11.7 items 2 and 20) and in the SiFly design; the corrections of 17.3 items 1, 2 and 4 in this text |
+
+FS2 side (below `packages/fcs-apps/`, except the two pixi files):
+
+| Place | What |
+| --- | --- |
+| `pixi.toml`, `pixi.lock` (root) | `ros-lyrical-rmw-zenoh-cpp ==0.10.5` (0af76908, T1-b); `ros-lyrical-diagnostic-msgs` (724eacd0, T6-a); `build-ros` builds `product_interfaces` from `FCS_INTERFACES_SRC` and `hs_interfaces` from `HS_INTERFACES_SRC` (5.3 item 9) |
+| `src/fcs_apps/compositions/contract.py` | `ContractAdapter` and `sequence` (no ROS) |
+| `src/fcs_apps/compositions/strategies.py` | `TrackingStrategy.step(x, u, setpoint, interval=None)` |
+| `src/fcs_apps/compositions/sifly.py` | the strategy key `tracking_contract` (no `OnRom(throttle_rom)`) |
+| `src/fcs_apps/ros/contract.py`, `src/fcs_apps/ros/diagnostics.py` | the node `fcs_sifly_contract`: one `MpcSetpoint` per state; "ready" and the status on `/diagnostics` |
+| `ros/src/fcs_controller_node/` | the entry point `sifly_contract` |
+| `ros/export_contract_model.py` | writes `controller_model.json`: 39 facts, each with its FS2 source; the six control derivatives by `casadi.jacobian` (exact; no step; section 16) |
+| `ros/check_hs_trim.py` | the trim check of 8.1; it prints the verdict of each axis only |
+| `ros/README.md` | the commands of 5.6 and a table of each status key |
+| Tests | `tests/test_contract_adapter.py`, `tests/ros/test_contract_node.py`, `tests/ros/test_diagnostics.py`, `tests/test_contract_export.py`, `tests/compositions/test_inspection.py` |
+
+Each task had a review. Tasks 2, 6, 8, 9 and 10 had one fix round each, then a re-review or a
+check of the fix by the controller of the run (ledger; `task-10-rereview-1.md`: all findings
+addressed). Plan Task 8 stopped at a hard stop (a failed row of the agreement test). Denis
+decided on 2026-12-17, and the work went on (17.3 item 1).
+
+### 17.2 Results
+
+| Check | Result | Record |
+| --- | --- | --- |
+| zenoh check (5.2) | HS router 0.10.6 with FS2 0.10.5: 100 of 100 in each of 4 cases (`String` in the two directions, `MpcState`, `MpcSetpoint`), two runs; the same type hash on the two sides; no error line of the router. Fallback 1 not used | 1.3 |
+| R-5 on the 19-state run file (CR3) | equal in each digit to the 16-state run: 2212 commands, 45 fallback commands (the last at step 40), height 0.200233 m and pitch 1.353266 deg at 10 s | 2 |
+| agreement test (7) | 15 of 15 tested rows pass on 5ebd971a. The row "Axes and quaternion (inside HS)" passes on the wording of 17.3 item 1. The 16th row (shaft ramp and 5 kW) is a stated gap with no test. Sign row: 7 derivatives in the 5 lines of the sign table; each HS sign and each model sign is the expected sign | 3 |
+| trim check (8.1) | each axis X, Z, L, M, N is below its limit; the HS trim elevator is inside the trim box. Verdicts only | 4 |
+| first loop (8.3): lockstep, calm water | runs A and B (65 s each) and a wiring run: each of the five items passes. Height 0.199226 to 0.200000 m (band ±0.05 m); pitch within 0.0039 deg of its mean (band ±1 deg); the stand-in leaves the fallback with the answer to the 5th state (step 40) and does not go back; 1311 setpoints, each `status` 0; each observer ratio below 0.99. MPC sources: 0 "last plan", 0 "terminal". Runs A and B are bit equal on each field (13001 true states, 1301 setpoints; `solve_time_us` is wall time and is left out) | 5.2 to 5.5 |
+| gate a: real time, calm water, 3 x 60 s | in flight in each run; 0 returns to the fallback; late steps 0, 0, 1 of about 12,064. In real time the status of the stand-in gives "setpoints used" at step 41 in each run (the step of the record when the status goes out; in lockstep the first command out of the fallback answers the state of step 40) | 6.1, 6.2, 5.3 |
+| gate b steady: `gate450`, 3 x 60 s | in flight in each run; late steps 8, 16, 17 of about 12,000 | 6.1, 6.2 |
+| gate b fade: `gate450` to seed 2 at 20 s, 3 x 60 s | in flight in each run; late steps in the fade window (20 to 25 s) 21, 16, 12 of 997 to 1011; from 25 to 30 s 3, 0, 3; whole epoch 32, 36, 20 of about 12,000 | 6.1, 6.2 |
+| the stale limit, 9 real-time runs | largest interval between two fresh setpoints 81.6 to 98.6 ms, each at state 287; 0 above the stale limit 100 ms; smallest margin 1.4 ms (a_calm_3), on the clock of the gate | 6.2, 6.3 |
+| the answer of the controller, 9 real-time runs | with state 0, by `solve_time_us` of the node: the largest is state 0, 56.8 to 67.0 ms, above one period (50 ms) in 9 of 9. After state 0, at the gate: largest 38.8 to 55.5 ms (a), 42.7 to 44.6 ms (b steady), 42.0 to 46.3 ms (b fade), each at state 287; by `solve_time_us`: 38.1 to 54.9, 42.1 to 44.0, 41.5 to 45.8 ms. Median after state 0 at the gate: 5.74 to 7.42 ms | 6.1, 6.2 |
+| gate e: the start | kept terminal set: "ready" 17.75 s, loop closed 21.5 s after the start of the node. Empty cache: "ready" 104.2 s, loop closed 108.1 s | 6.1, 6.3 |
+| step time of the SiFly plant node | 1.91 to 1.94 ms in calm water; 2.75 to 2.87 ms in the gate sea; 3.44 to 3.59 ms in the fade window | 6.3 |
+
+Goal 4 of the ROS design (real time with a sea). The SiFly numbers are the rows "gate b" above,
+with a craft in flight. The ROS design measured 725 to 745 of about 990 late steps in the fade
+window with the MiniPOC under water (7420b547). A MiniPOC guard run on cef28536 gave 788 of 1231
+late steps in 6 s with a fade at 2 s. The craft and the code both differ from the runs of
+7420b547. The ROS design gives no number that decides goal 4. Goal 4 stays "not met" (decision
+of 2026-12-16; design 9, row b fade). A new verdict is the owner's (17.6 item 3). Record 6.3.
+
+### 17.3 Corrections of this design text
+
+| # | Place | The design said | The truth is | Source |
+| --- | --- | --- | --- | --- |
+| 1 | 7, rows "Axes and quaternion (inside HS)" and "Trim against setpoints"; 8.3 | `x[7]` = the trim speed; the speed setpoint 6 m/s | `x[7]` is the surge of the trim, U cos(trim pitch) = 5.99833 m/s. The run file pins the speed U = abs(nu) = 6.0 m/s. The first-loop gate publishes the trim surge as the speed setpoint. No craft value changed. Decision of Denis 2026-12-17 ("1"). Corrected in place (bf18aa65) | record 3.1; ledger |
+| 2 | 8.1 | the reduced model has the ramp of 100 rev/s² and the 5 kW limit | the ramp is in the reduced model; the 5 kW limit is in the FS2 plant only; HS has neither. Corrected in place (bf18aa65) | Task 7 report, concern 2; Task 7 review; record 3.3 |
+| 3 | 10, `ros/tests/test_loop.py` | "the state of instant n+1 has the answer to state n", with no exception | true only from n = `RECOVER_COUNT` - 1 = 4. The states of instants 0 to 4 have the trim command (instant 0: no step yet; 1 to 4: the fallback). From instant 5, the state of instant n + 1 has the answer to state n. The test asserts the two regimes, on the MiniPOC run with 8 controls (the 3 test values go to 4 of them). Not changed in place | Task 4 report (test list, concern 2); Task 4 review, Minor 1 |
+| 4 | 9, note 3 | "an answer of 70 ms does not start the fallback; two late answers in a row do" | Wrong. The stale test is the time between fresh setpoints (`StandIn._age`; firmware `ticks_since_advance`). That interval is one period plus the increase of the answer time. At 50 ms with a 100 ms limit, the fallback starts when one answer is more than 50 ms above the answer before it: about 56 to 61 ms after a 6 ms answer, by the phase in the 5 ms steps. So a 70 ms answer after a usual one starts it. A second late answer adds nothing. From the code; not run. Marked in place 2026-12-17 | Task 10 review; record 6.2, 6.3 |
+| 5 | 7, the paragraph of the test | the test "skips with no `HS_STORE`" | the SiFly tests read `HS_STORE_SIFLY`; the run file reads `HS_STORE` | constraints of the plan |
+| 6 | 5.6, 14 | the first build of the terminal set takes about 4 min | "ready" after a build: 95.9 s (plan Task 6) and 104.2 s (gate e), on this machine | Task 6 report; record 6.1, 6.3 |
+| 7 | 9, first paragraph | the plant step time of the SiFly is not measured yet | measured: 17.2, last row | record 6.3 |
+| 8 | 5.6, last paragraph | 776 MiB for each HS process, not measured with the SiFly | measured with the SiFly: 776 MiB for the plant and 776 MiB for the stand-in | record 5.4 |
+| 9 | 2 (default setpoints) and 5.4 (the adapter before the first message) | the default speed setpoint 6.0 m/s | these lines do not say that the run file pins U and not the surge u: the default setpoint is 1.67e-3 m/s above the trim surge (item 1). Not changed in place | ledger, Task 8 minors |
+
+### 17.4 Rulings of the run
+
+The rulings of the plan. Denis accepted all of them with the plan ("ok subagent", 2026-12-17).
+
+| # | Ruling | Why | Cost if wrong | State |
+| --- | --- | --- | --- | --- |
+| CR1 | FS2 work in a scratch worktree with its own environment and a copy of the terminal-set cache; the default of `FCS_SANDBOX2` stays the path of the design | a branch in his checkout moves it off `ros-sim` and changes its environment | disk space of a second environment; the node runs from scratch until he rules on `hs3-contract` | built, with T1-a. The copied terminal set did not match the model: the node built a new set at its first start (95.9 s; cause inferred, Task 6 report) |
+| CR2 | the stale limit and the sequence in two tasks | a reviewer can refuse one and accept the other | none on the result | built (Tasks 2, 3) |
+| CR3 | `loop_gate.py` follows each change of the contract; the R-5 numbers stay "of commit 2ab7d3f4"; one R-5 run on 19 states | the gate must stay true at each commit | a gate that tells a wrong count | built: equal in each digit (record 2) |
+| CR4 | after the trim check, a report point, not a wait | design 8.1, open point 6 | a flight with an axis at its limit | not used: no axis at its limit. Task 8 waited for Denis because of a different hard stop (the speed row) |
+| CR5 | `TrackingSetpoint.msg` in Task 4 | the FS2 build of Task 5 sees the final `hs_interfaces` | a second FS2 build | built |
+| CR6 | the whole HS tier one time after the final review; the FS2 `apps` group one time at the end of Task 7; the full FS2 suites and the battery report are for the merge of `hs3-contract` | the SiFly ruling T8-a; the merge of FS2 is his | a fault found late | HS tier: 17.7. FS2 `apps` group: CPU 465 passed, 11 skipped; GPU 9 passed; 0 failed, on a tree that matches no commit (Task 7 review) |
+| CR7 | the MiniPOC stale limit moves from 50 ms to 40 ms (D5) | two periods for each run | a MiniPOC run that goes to the fallback where it did not before | built (Task 2); the tests state the new limit |
+
+The rulings made in the run, without Denis. T1-a to T6-a are the labels of the ledger. The other
+labels are of this block.
+
+| # | Ruling | Why | Cost if wrong |
+| --- | --- | --- | --- |
+| T1-a | the folder `fcs-poc-python-workspace` beside the FS2 worktree is a real folder of links into the real PYC, not one link (as CR1 said) | pixi 0.81.0 fails `--locked` through one link | a PYC file with no link is missing in the worktree environment (an import error) |
+| T1-b | the FS2 lock diff of 0af76908 (+1 metapackage, 2 purl lines written again, no version moved) is not "another package moved" | the hard stop guards the versions of the solver stack (casadi, numpy, acados-template, PYC), which are equal | drop the local commit 0af76908; add the dependency by hand |
+| T5-a | a refused state is not kept as "the last state": the next state that is not refused is judged against the last accepted state | the design does not decide; a test pins it | one rule in `compositions/contract.py` |
+| T5-b | the adapter also refuses a value that is not finite in the 3 applied values and in north and east; its constructor also checks 16 states and the 3 contract controls | a NaN applied value would go to the observer; the map of 5.3 item 5 needs the count | a state refused that the design accepts |
+| T6-a | `ros-lyrical-diagnostic-msgs` added to the FS2 `ros` environment (lock: 2 new entries, no other package moved) | the design needs `/diagnostics`; the package was not installed; the same reading of the hard stop as T1-b | drop commit 724eacd0 and publish the status in a different way |
+| T6-b | "again" gives the kept answer only when its `t_ns` is the `t_ns` of the state; else "no command". A step with a NaN answer counts as a step by source | after a node fault a copy must get an answer to its own state, else a lockstep plant waits | a copy gets "no command" where the design gives the kept setpoint |
+| T8-a | the B-series tie of the propeller row: bar 1e-12 of SiFly test T-4, an extra check, not a bar of design 7 | it ties the record of the built craft to the literals of the craft file | a test that fails for a cause outside design 7: remove the check |
+| T8-b | the trim surge against U cos(trim pitch) within 1e-12 (the bar of the team lead), an extra check in the row of 17.3 item 1 | it proves the corrected wording | the same as T8-a |
+| T8-c | the agreement test writes `hs_agreement_derivatives.json` beside the model file at each run | design 7 asks the test to write the model values to the local record | a file of model values written by a test, outside the repository |
+| T8-d | "1e-6 relative" of the mass row is read item by item; an item that is 0 in the model has the bar 1e-6 x the largest item | the design gives no rule for a zero item | a mass row that passes or fails on another reading |
+| T9-a | bit equality is compared on the fields of each message, each float by its bits; not on the serialized bytes | the CDR bytes of `PlantTruth` hold padding with no fixed value (measured: SHA-256 different at each of 2001 steps, each field equal) | a difference outside the fields is not seen |
+| T9-b | the node starts with the environment of a login shell with no pixi activation (`env -i HOME USER bash -l`): 127 variables removed, session variables also | design 6.3: the difference to a shell with no pixi activation | the node misses a session variable (a start fault); a narrower set is his call |
+| T9-c | the first-loop gate resets in lockstep after step 11 of epoch 0 and measures epoch 1 (5.6 says that lockstep needs no reset) | 8.3: "measured from the reset of the gate"; both runs take the same path in the node | the measured flight is not the first flight after the launch |
+| T9-d | item 3 also fails on an ERROR line in the node log (the whole run); item 4 is "undecided" unless the windows of the node hold each step of the span and the log has no ERROR line | the review: a lost window or a raise in `_stepped` could hide a step | a stricter rule than 8.3: a run can fail on a log line outside the span |
+| T10-a | `window()` of `loop_gate.py` gives 0 steps (NaN means) for a window with no timing message, in place of an `IndexError`; a test covers it | the fade windows of the SiFly | none on the MiniPOC records (with a message the result is the same); a dead plant still raises |
+| T10-b | after the fix rounds of Tasks 9 and 10, items 3 and 4 (`reevaluate`) and the realtime results (`realtime-again`) were computed again from the kept files; no new flight | the kept data holds each message | a fault of the live path that the kept files do not show (one wiring run of 10 s ran the changed live path of Task 9) |
+| T10-c | "in flight" is true only for a whole epoch (the end by sim time, no state missing, no plant fault); false on a touch (`-x[2] <= 0`); else "unknown". In a sea, the health lines are the second test | design 9 names a touch and a fault, with no rule | a run marked in flight that touched the local surface |
+| T10-d | the record gives state 0 apart: its answer by `solve_time_us` of the node; the other states at the gate | the gate runs one callback at a time and has a backlog after the reset | a largest answer read on the wrong measure |
+| T10-e | a dated note in the ROS design at 11.7 item 2 (goal 4), one place more than the brief named | the SiFly numbers are the measure that 11.7 item 2 asked for | a note in his ROS design that he did not ask for |
+
+### 17.5 Stated limits
+
+1. The row "Shaft ramp 100 rev/s² and 5 kW" has no test. HS has no shaft ramp and no power
+   limit (8.1, 17.3 item 2).
+2. The observer verdict (8.3 item 4) rests on the status windows of the node and on about 30
+   sampled ratios per run. The status of the node has no message counter: a lost message of a
+   window with no step is not seen (record 5.3).
+3. No radar and no estimator: the controller gets the true state (5.5). In the gate sea it holds
+   the height above the mean level, not above the local surface (record 6.3). "In flight" in a
+   sea uses the body origin against the mean level and the health lines; a health kind that
+   lasts less than 0.1 s can be lost (ROS design ruling P20; record 6.2).
+4. State 287 (14.35 s) has the slowest solve after state 0 in each run, lockstep and real time.
+   Its cause was not measured (record 5.4, 6.3).
+5. The margin of the fresh interval to the stale limit: 98.6 ms against 100 ms in run a_calm_3,
+   on the clock of the gate (record 6.3). The stand-in tests on the sim time of its records.
+6. The first answer (state 0) takes more than one period: 56.8 to 67.0 ms in real time (record
+   6.2); 61.5 ms and 55.1 ms in lockstep runs A and B (record 5.4). The stand-in is in the
+   fallback then.
+7. The realtime numbers depend on the load of the machine. The record gives the load average
+   before each run (record 6.2; before a_calm_1 it was 20.55).
+8. The correction of note 3 (17.3 item 4) is from the code. No run had an answer more than
+   50 ms above the answer before it.
+9. The FS2 slow test `test_controller_boundary` and the full FS2 suites did not run. The `apps`
+   group ran on a tree that matches no commit. They are for the merge tier of `hs3-contract`
+   (CR6; Task 5 review C2; Task 7 review).
+10. The terminal-set cache of the owner's checkout `/home/denis/chGit/fcs-sandbox2` can be old
+    for the current model: the copy of it in the worktree was (Task 6 report, concern 3). Not
+    verified in his checkout.
+11. A late start of the adapter in real time was not run: the gates start the node first, wait
+    for "ready", then reset (record 5.1, 6). The test of a late start uses the trim controller
+    (`ros/tests/test_loop.py`).
+12. `loop_gate.py lockstep` still compares serialized messages: a false "not equal" is possible
+    there (CDR padding), a false "equal" is not (record 5.5).
+13. The first loop flies the true state in calm water with no noise. It is a result of the loop,
+    not a check against the real boat (Task 9 report, concern 8).
+14. The HS control derivatives differ in the 4th to 5th digit between the pytest process (coarse
+    wave table) and a plain process (record 3.2).
+15. A SIGKILL to the gate leaves the node and the plant until they stop (docstring of
+    `sifly_loop_gate.py`; Task 9 report, fix round, Minor 5).
+
+### 17.6 Open points for Denis
+
+Most important first.
+
+1. The merge of `controller-node` to `main` (33 commits before this block). After the merge,
+   plan Task 11 step 3 builds the FS2 overlay again from the HS main checkout.
+2. `hs3-contract` (design 15 item 9): the name, and what to do with it. It is local only (11
+   commits). A push or a merge needs your word. The FS2 merge tier (17.5 item 9) did not run.
+   The FS2 worktree stays: the node runs from there.
+3. Goal 4 of the ROS design: the numbers are in 17.2. It stays "not met" until you give a new
+   verdict.
+4. The stale limit of 2 periods against the measured intervals: largest 98.6 ms at state 287
+   (17.2); one answer more than about 56 ms after a usual 6 ms answer starts the fallback (17.3
+   item 4); the cause of the slow state 287 is not measured.
+5. Design 15 item 12 (confidential values). Run: the model file, the local record, the
+   side-by-side derivatives (T8-c) and the gate results with the observer values are outside
+   the repository. The HS record holds HS values and verdicts only. Still your choice.
+6. Design 15 item 3 (the freshness rule). Run: the stand-in and the gate count a newer
+   `state_seq`; each state got one answer in each run; the lockstep copies (10 setpoints per
+   run) counted one time (record 5.5). An FS2 node test: a burst of 10 copies gives 10 kept
+   answers with 1 start and 1 step (Task 6 report). The rule of the M7 was not run.
+7. Design 15 item 6 (an axis at its limit). Did not occur: each axis is below its limit (record
+   4).
+8. Design 15 item 7 (the success numbers). The first loop passed with a largest height offset of
+   0.00077 m and a pitch offset of 0.0039 deg (record 5.3). The bands keep their sources:
+   `BAND_M` (no source) and ±1 deg (no source).
+9. Design 15 item 8 (a sea gate with the true height). The sea gates ran: in flight, height
+   0.122 to 0.304 m, mean 0.2000 to 0.2002 m; no touch and no line `points_above_sea` (record
+   6.3). Accept for the time gates, or wait for an estimator.
+10. Design 15 item 11 (the real-time start rule). The gates start the node first, wait for
+    "ready", then launch and reset (record 5.1, 6). With the sequence from the step, a late
+    controller leaves the fallback with no reset (trim controller, `ros/tests/test_loop.py`). A
+    late adapter was not run (17.5 item 11).
+11. Design 15 item 13 (`JAX_PLATFORMS=cpu`). The node ran with it in each run. The effect on the
+    build time: not recorded (no run without it).
+12. Design 15 item 14 (a zenoh mismatch). No mismatch: 100 of 100 in each case (record 1.3). The
+    pin `==0.10.5` on the FS2 branch keeps the installed version.
+13. Design 15 item 15 (`stale_periods` below 2 refused). Built (99e04e8b). Your OK.
+14. Design 15 item 16 (two fields at the end of `PlantTruth`). Built (1c5b3885). The Task 4
+    review lists the readers in `ros/`: they read by field name or through `truth_msg` and
+    `record_of`. A reader outside `ros/` (the studio, other tools): not recorded. Your OK.
+15. The default of `FCS_SANDBOX2` is your checkout (design 6.3), and the gate does not refuse
+    it. A run with no variable starts the node in `/home/denis/chGit/fcs-sandbox2` and builds
+    in its `.cache` (Task 9 report, concern 3).
+16. A fault record of the plant core has the command of the call of `advance` that did not step
+    (`core.py`, `StepRecord`). If the failed `advance` leaves the truth of the step before, the
+    truth and the command of that record come from different steps. The design has no rule
+    (Task 4 review, Minor 4).
+17. The rulings of 17.4 that change a rule or a test: T5-a, T5-b, T6-b, T8-a, T8-b, T9-b, T9-c,
+    T9-d, T10-c. Keep or take back.
+18. The deferred minors of the reviews (test guards, text, tolerance tags, untested paths): the lines "minor (deferred)" of the ledger `progress.md` (17 first
+    paragraph). They wait for the final review triage.
+
+### 17.7 Whole tier
+
+Whole tier: to be filled after the final review.
