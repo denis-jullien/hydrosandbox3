@@ -40,6 +40,7 @@
   import { ViewPointer } from "#lib/view/pointer.ts";
   import { failureText, type Backend } from "#lib/view/renderer.ts";
   import { gridText } from "#lib/view/grid.ts";
+  import { drawnOld, drawnPose } from "#lib/view/live_pose.ts";
   import { craftScene, viewedThings } from "#lib/view/sets.ts";
   import { meshFailed, shownOf, type Shows } from "#lib/view/show.ts";
   import { madeSourceOf, sourceStateOf } from "#lib/panels/source.ts";
@@ -475,6 +476,14 @@
       untrack(() => pointed.keepShown(shownOf(scene, layers, shows, things)));
   });
 
+  // The live pose (design 8.3 of the live desk, view/live_pose.ts): the newest pose that the
+  // view draws by the state of the link (8.2); the view applies it at its next frame.
+  $effect(() => {
+    const d = drawing;
+    const pose = drawnPose(session.live);
+    if (d) untrack(() => d.pose(pose));
+  });
+
   /** The place on the screen of the point of the box of a pick on a reference; it follows
    *  the view. */
   const boxAt = $derived.by(() => {
@@ -524,8 +533,13 @@
 
 <svelte:window onkeydown={onkey} />
 
-<!-- an error of the craft file: the last good picture stays, with less colour -->
-<canvas bind:this={canvas} class="view" class:old={session.old}></canvas>
+<!-- an error of the craft file: the last good picture stays, with less colour; a stale live
+     pose has less colour too (design 8.2 of the live desk) -->
+<canvas
+  bind:this={canvas}
+  class="view"
+  class:old={session.old || drawnOld(session.live)}
+></canvas>
 <!-- before the shell: the cards are drawn over the labels -->
 <MarkLabels labels={markLabels} {covered} />
 

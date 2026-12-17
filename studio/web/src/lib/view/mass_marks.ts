@@ -22,7 +22,9 @@
 //
 // Each mark is in the group of its frame (the frame of the item; the marks of the totals are in the
 // root frame), so that it moves with its frame. At zero joint angles each frame group has no
-// transform: the numbers are in the axes of the scene. The marks are drawn over the lofts and the
+// transform: the numbers are in the axes of the scene. A live pose sets the matrix of each frame
+// group (`pose`, called by live_pose.ts). The marks of the totals stay at zero joint angles: the
+// page computes no mass number (the core gives the totals of the scene only). The marks are drawn over the lofts and the
 // ghost (no depth test, drawn last), as the marks of the frames (marks.ts), in the order of
 // `ORDER`. Each line and each solid mark is on a light casing, which parts it from a part of the
 // same tone. Before each frame the discs turn to the camera (`faceCamera`) and the marks of a fixed
@@ -52,6 +54,7 @@ import {
   Vector3,
   type ColorRepresentation,
   type Material,
+  type Matrix4,
   type Object3D,
 } from "three/webgpu";
 import {
@@ -84,6 +87,7 @@ import {
   ringPoints,
 } from "./mark_shapes.ts";
 import { MARK_ORDER, markLines } from "./marks.ts";
+import { placeAt } from "./live_pose.ts";
 import type { PartObjects } from "./parts.ts";
 import { craftScene, rootFrame, type CraftScene } from "./sets.ts";
 
@@ -457,6 +461,15 @@ export class MassMarks {
     return true;
   }
 
+  /** Put the group of each frame in the place of its frame: `matrixOf(frame)` is the matrix of
+   *  the frame (body axes), null for the identity. True when a group moved. */
+  pose(matrixOf: (frame: string) => Matrix4 | null): boolean {
+    let moved = false;
+    for (const [frame, group] of this.frameGroups)
+      moved = placeAt(group, matrixOf(frame)) || moved;
+    return moved;
+  }
+
   /** Give the mark of `key` the look of a chosen mark (its thing is selected) or its own
    *  look. True when the look changed. */
   choose(key: string, chosen: boolean): boolean {
@@ -775,6 +788,7 @@ export class MassMarks {
     if (group === undefined) {
       group = new Group();
       group.name = `frame:${name}`;
+      group.matrixAutoUpdate = false; // the matrix is the pose of the frame (`pose`)
       this.group.add(group);
       this.frameGroups.set(name, group);
     }

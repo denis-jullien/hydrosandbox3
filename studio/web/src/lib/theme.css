@@ -156,6 +156,13 @@
   --grid-line: #1b2430;
   --grid-minor-alpha: 0.07;
   --grid-major-alpha: 0.15;
+  /* The calm-water plane of a live pose (view/water.ts, design 8.3 of the live desk): one flat
+     colour at a low alpha, so that the parts under the water show through it, a little tinted.
+     The colour is the blue of the z axis (down): no new hue in the view. The alpha (0 to 1) is
+     no source: the look of the pictures of the MiniPOC. The words of the band and the panel
+     give the state: the water is not a signal on its own, so it has no contrast rule. */
+  --water-colour: var(--axis-z);
+  --water-alpha: 0.12;
 
   /* The band: a state that a person must see (no link, an old picture). */
   --band-background: #fff1c2;

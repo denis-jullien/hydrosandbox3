@@ -14,11 +14,17 @@
 // the page gives, less the view cube and the body axes (its largest part out of them): a fit
 // does not put the craft under them, and a view button puts the target at the centre of the
 // same area.
+// A live pose (design 8.3 of the live desk, live_pose.ts): `pose` keeps the newest pose that the
+// view draws and asks for one frame; just before that frame the pose moves the frame groups of
+// the craft and the marks that follow them, and places the water plane (water.ts). The craft
+// stays at its place: the camera, the pick, the grid, the triad and the marks keep their
+// meaning. After each sync the held pose is applied again (a sync can make marks again).
 // `pick` gives the nearest shown thing at a place of the window (pick.ts).
 // `labels` gives the numbers beside the mass marks and their places (mass_labels.ts).
 import { Box3, Group, Vector3 } from "three/webgpu";
 import type { SceneMessage } from "#lib/link/protocol.ts";
 import type { PartData, Session } from "#lib/link/session.svelte.ts";
+import type { LivePose } from "#lib/live/state.svelte.ts";
 import type { Layers } from "#lib/state/layers.svelte.ts";
 import type { Removed } from "#lib/state/pointed.svelte.ts";
 import { boxOfThings, pointsOfThings, shownBox, shownPoints } from "./boxes.ts";
@@ -48,14 +54,16 @@ import {
 import { GridAxes, gridSize } from "./grid.ts";
 import { RING_SIGNS } from "./gyration.ts";
 import { SceneMarks } from "./marks.ts";
+import { poseView } from "./live_pose.ts";
 import { labelTexts, type MarkLabel } from "./mass_labels.ts";
-import { craftSize, MassMarks, type Anchor } from "./mass_marks.ts";
+import { craftSize, loftBoxes, MassMarks, type Anchor } from "./mass_marks.ts";
 import { SelectionOutline } from "./outline.ts";
 import { nearest, type Hit, type PickMode } from "./pick.ts";
 import { applyShown, outlinedOf, shownOf, type Shows } from "./show.ts";
 import type { Stage } from "./stage.ts";
 import { cssValue, partColours } from "./start.ts";
 import type { CraftScene } from "./sets.ts";
+import { WaterPlane } from "./water.ts";
 
 export class Drawing {
   readonly craft: CraftView;
@@ -64,6 +72,8 @@ export class Drawing {
   readonly outline: SelectionOutline;
   readonly grid: GridAxes;
   readonly cube: ViewCube;
+  /** The calm-water plane of the live pose (water.ts), at the root of the stage. */
+  readonly water: WaterPlane;
   /** The group of the objects of the arrays: the parts and the references, the hinge lines and
    *  the outline of the selection. */
   readonly arrays = new Group();
@@ -77,6 +87,9 @@ export class Drawing {
   private first = FIRST_VIEW;
   private drawnParts = new Set<string>();
   private drawnReferences = new Set<string>();
+  /** The newest pose that the view draws (null: none), and the pose applied last. */
+  private live: LivePose | null = null;
+  private applied: LivePose | null = null;
 
   /** `free`: the free area of the window now; `onview`: each new view state. */
   constructor(
@@ -119,9 +132,14 @@ export class Drawing {
       majorAlpha: parseFloat(cssValue("--grid-major-alpha")),
       axes,
     });
+    this.water = new WaterPlane(
+      cssValue("--water-colour"),
+      parseFloat(cssValue("--water-alpha")),
+    );
     this.arrays.name = "arrays";
     this.arrays.add(this.craft.group, this.marks.hingeGroup);
     stage.add(this.grid.group);
+    stage.add(this.water.group);
     stage.add(this.arrays);
     stage.add(this.marks.group);
     stage.add(this.mass.group);
@@ -142,6 +160,8 @@ export class Drawing {
       },
       () => this.person(),
     );
+    // the newest live pose first: the hooks below read the places of the frames
+    stage.beforeDraw(() => this.applyLive());
     // the pivot marks have one size on the screen: scaled for the view of each frame
     stage.beforeDraw(() => this.marks.scalePivots(stage.view, stage.size));
     // the discs of the centre of gravity turn to the camera; they and the pucks of the radars
@@ -189,6 +209,13 @@ export class Drawing {
     const shown = shownOf(scene, layers, shows, selected);
     const outlined = outlinedOf(scene, shown, selected, craft.parts.keys());
     changed = this.outline.set(outlined, craft.parts) || changed;
+    // the held pose again (the marks of a new scene come at zero joint angles), the place and
+    // the size of the water from the lofts at zero joint angles, and its layer
+    changed = this.posed() || changed;
+    const lofts = new Box3();
+    for (const box of loftBoxes(craft.parts)) lofts.union(box);
+    changed = this.water.fit(lofts) || changed;
+    changed = this.water.show(shown.water) || changed;
     const events: FirstViewEvent[] = [];
     if (scene) events.push({ type: "scene", picture: scene.picture });
     if (added(this.drawnParts, craft.parts.keys()))
@@ -215,6 +242,26 @@ export class Drawing {
     if (fitNow) this.fitAll(preset("three_quarter", stage.view));
     else if (changed) stage.invalidate();
     return craft.removed;
+  }
+
+  /** The newest pose that the view draws, or null (live_pose.ts, `drawnPose`): one frame
+   *  applies it. */
+  pose(pose: LivePose | null): void {
+    this.live = pose;
+    if (pose !== this.applied) this.stage.invalidate();
+  }
+
+  /** Before a frame: the newest pose, when it is not the pose applied last. */
+  private applyLive(): void {
+    if (this.live === this.applied) return;
+    this.applied = this.live;
+    this.posed();
+  }
+
+  /** Apply the pose applied last to the frame groups, the marks, the outline and the water.
+   *  True when something moved. */
+  private posed(): boolean {
+    return poseView(this, this.applied);
   }
 
   /** The shown thing at (x, y), CSS pixels of the window, or null (pick.ts), with its point in
@@ -413,6 +460,7 @@ export class Drawing {
     this.marks.dispose();
     this.mass.dispose();
     this.outline.dispose();
+    this.water.dispose();
     this.grid.dispose();
     this.stage.dispose(); // the stage forgets its watchers and disposes its renderer
   }

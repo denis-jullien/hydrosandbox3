@@ -15,6 +15,7 @@
   import SearchIcon from "@lucide/svelte/icons/search";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import SplineIcon from "@lucide/svelte/icons/spline";
+  import WavesIcon from "@lucide/svelte/icons/waves";
 
   // Our drawings, one file for each name (icons/<name>.svg): a line drawing on a grid of
   // 16 px, stroke 1.33 (the weight of a Lucide icon at 16 px), in the colour of the text.
@@ -60,7 +61,8 @@
 
   /** The names that an icon of Lucide draws. From the server: the rows of SOLVE and RESULTS
    *  (`settings`, `mesh`, `checks`, `tables`, `results`). From the page: its actions, its
-   *  layers and the eye of a row of SOURCES (`eye`, `eye_off`). */
+   *  layers (`water`: the calm-water plane of a live pose) and the eye of a row of SOURCES
+   *  (`eye`, `eye_off`). */
   const LUCIDE: Readonly<Record<string, Component>> = {
     settings: SettingsIcon,
     mesh: GridIcon,
@@ -78,6 +80,7 @@
     chevron: ChevronDownIcon,
     eye: EyeIcon,
     eye_off: EyeOffIcon,
+    water: WavesIcon,
   };
 
   /** The names that have a drawing, ours first. */

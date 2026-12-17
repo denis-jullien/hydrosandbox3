@@ -71,7 +71,7 @@ const AXIS_LENGTH = 0.25;
 /** The draw order of the axis lines in the opaque list. */
 const AXIS_ORDER = 2;
 /** The draw order of the grid lines: the first of the transparent objects. */
-const GRID_ORDER = -1;
+export const GRID_ORDER = -1;
 
 /** The size of what the view draws for its grid, metres (`sizeOf` of mass_marks.ts): the lofts of
  *  the drawn parts and the marks of the scene. With no scene, or with a scene and no loft yet (at

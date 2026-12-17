@@ -29,6 +29,7 @@
   import type { Tabs } from "#lib/state/tabs.svelte.ts";
   import { watchActs, type Work } from "#lib/state/work.svelte.ts";
   import type { PresetName } from "#lib/view/camera.ts";
+  import { drawnPose } from "#lib/view/live_pose.ts";
   import type { CraftScene } from "#lib/view/sets.ts";
   import FootLine from "./FootLine.svelte";
   import Header from "./Header.svelte";
@@ -185,8 +186,11 @@
   // The tools of the selection and the action of each, by the id of the tool (ribbon.ts); the
   // tools that are always there and their actions (page_tools.ts).
   const drawn = $derived(drawnOf(scene, session.lattices, session.references));
+  /** True while the view draws a live pose (a boolean: a new pose alone does not make the
+   *  tools again). */
+  const posed = $derived(drawnPose(session.live) !== null);
   const tools = $derived(
-    toolsOf(work.selection, session, scene, work.layers, drawn),
+    toolsOf(work.selection, session, scene, work.layers, drawn, posed),
   );
   const actions = $derived(
     actionsOf({

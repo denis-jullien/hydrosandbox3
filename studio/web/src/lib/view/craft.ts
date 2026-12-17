@@ -3,7 +3,16 @@
 // object only for a new digest of a part or of a lattice, or a new reference message, and it
 // frees each object that goes. The visible flags are
 // those of the layer state: the page applies them after each sync (show.ts).
-import { Group } from "three/webgpu";
+//
+// The group has one group for each frame of the scene (ruling L7 of the live desk plan): the
+// loft, the outlines and the lattice of a part are in the group of the frame of the part. The
+// frame groups are side by side in the group of the craft (not one in the other): the motion of
+// a frame (`live_pose`, `FrameTree.motion`) is in body axes from its place at zero joint
+// angles, not from its parent. The arrays of a part are at zero joint angles, so a frame group
+// at the identity draws them as the server sent them, and `applyPose` (live_pose.ts) sets the
+// matrix of each frame group to the motion of its frame. A reference has no frame: it stays in
+// the group of the craft.
+import { Group, type Matrix4 } from "three/webgpu";
 import type {
   LatticeData,
   PartData,
@@ -67,6 +76,7 @@ export class CraftView {
   readonly group = new Group();
 
   private readonly partObjects = new Map<string, PartObjects>();
+  private readonly frameGroups = new Map<string, Group>();
   private readonly partDigests = new Map<string, string>();
   private readonly latticeDigests = new Map<string, string>();
   private readonly referenceMeshes = new Map<string, ReferenceMeshes>();
@@ -102,6 +112,18 @@ export class CraftView {
   get parts(): ReadonlyMap<string, PartObjects> {
     return this.partObjects;
   }
+
+  /** The group of each frame, by its name: a frame of the scene, or the frame of a drawn part.
+   *  Its matrix is the motion of the frame (the identity with no pose: live_pose.ts). */
+  get frames(): ReadonlyMap<string, Group> {
+    return this.frameGroups;
+  }
+
+  /** The matrix of the group of the frame `name` (body axes), or null when the view has no
+   *  such frame. The marks of the frame follow it (live_pose.ts, `poseView`). A bound function:
+   *  a pose gives it to the marks with no new closure. */
+  readonly matrixOf = (name: string): Matrix4 | null =>
+    this.frameGroups.get(name)?.matrix ?? null;
 
   /** The meshes of each reference that is drawn (one for each group), by its name. */
   get references(): ReadonlyMap<string, ReferenceMeshes> {
@@ -145,12 +167,24 @@ export class CraftView {
       removed.parts.add(name);
       changed = true;
     }
+    // a group for each frame of the scene (also a frame with no part: its marks follow it)
+    for (const frame of scene?.frames ?? []) this.frameGroup(frame.name);
     for (const [name, { index, data }] of wanted) {
-      if (this.partObjects.has(name)) continue;
       const part = scene!.parts[index];
+      const kept = this.partObjects.get(name);
+      if (kept !== undefined) {
+        // the same arrays on another frame (the frame is not in the digest): move the objects
+        const group = this.frameGroup(part.frame);
+        if (kept.loft.parent !== group) {
+          group.add(kept.loft, kept.outlines);
+          if (kept.lattice !== null) group.add(kept.lattice);
+          changed = true;
+        }
+        continue;
+      }
       const colour = this.colours[index % this.colours.length];
       const objects = partObjects(part, data.arrays, colour);
-      this.group.add(objects.loft, objects.outlines);
+      this.frameGroup(part.frame).add(objects.loft, objects.outlines);
       this.partObjects.set(name, objects);
       this.partDigests.set(name, data.digest);
       changed = true;
@@ -169,7 +203,8 @@ export class CraftView {
           lattice.arrays,
           this.colours[k % this.colours.length],
         );
-        this.group.add(objects.lattice);
+        // in the group of its loft (the frame of the part)
+        (objects.loft.parent ?? this.group).add(objects.lattice);
         this.latticeDigests.set(name, lattice.digest);
       }
       changed = true;
@@ -196,7 +231,29 @@ export class CraftView {
       this.referenceMessages.set(name, data.message);
       changed = true;
     }
+    // a frame that the scene does not have and that holds no object goes
+    const frames = new Set((scene?.frames ?? []).map((frame) => frame.name));
+    for (const [name, group] of this.frameGroups) {
+      if (frames.has(name) || group.children.length > 0) continue;
+      group.removeFromParent();
+      this.frameGroups.delete(name);
+      changed = true;
+    }
     return changed;
+  }
+
+  /** The group of the frame `name`, made the first time (at the identity, no matrix from its
+   *  place: `applyPose` sets the whole matrix). */
+  private frameGroup(name: string): Group {
+    let group = this.frameGroups.get(name);
+    if (group === undefined) {
+      group = new Group();
+      group.name = `frame:${name}`;
+      group.matrixAutoUpdate = false;
+      this.group.add(group);
+      this.frameGroups.set(name, group);
+    }
+    return group;
   }
 
   /** The search tree of the one geometry of a reference: now for a small one, after the next
@@ -224,5 +281,7 @@ export class CraftView {
     this.latticeDigests.clear();
     this.referenceMeshes.clear();
     this.referenceMessages.clear();
+    for (const group of this.frameGroups.values()) group.removeFromParent();
+    this.frameGroups.clear();
   }
 }

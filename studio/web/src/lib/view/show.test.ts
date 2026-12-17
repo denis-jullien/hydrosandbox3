@@ -601,3 +601,12 @@ test("an eye that is off hides the parts and the reference of its file, also whe
     true,
   );
 });
+
+test("the layer water: on at the start; shownOf gives its state, whatever the selection", () => {
+  const { session, layers } = minipoc();
+  const scene = craftSceneOf(session.scene);
+  expect(shownOf(scene, layers).water).toBe(true);
+  expect(shownOf(scene, layers, {}, ["front_foil"]).water).toBe(true);
+  layers.set("water", false);
+  expect(shownOf(scene, layers).water).toBe(false);
+});

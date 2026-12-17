@@ -7,6 +7,11 @@
 // before each frame drawn with a new view, and drawn with the wide lines of lines.ts. Thus it
 // works on both back ends of the renderer: no post-processing pass.
 //
+// A live pose: the lines of a part have the matrix of the group of its loft (the frame of the
+// part, craft.ts), and its silhouette is made for the camera in the axes of the part at zero
+// joint angles (`localCamera` of live_pose.ts), again for each new pose. Each part has its own
+// lines: the parts of two frames move apart.
+//
 // Depth: the station outlines are hidden by the lofts in front of them (the far side of the
 // part is not drawn); the silhouette is drawn over all (it shows where the selected part is,
 // also behind another part). Both come after the ghost of the references, so the ghost does
@@ -14,6 +19,7 @@
 import { Group, type ColorRepresentation } from "three/webgpu";
 import type { Vec3, ViewState } from "./camera.ts";
 import { LineBatch, type LineStyleName } from "./lines.ts";
+import { localCamera, placeAt } from "./live_pose.ts";
 import type { PartObjects } from "./parts.ts";
 
 /** The draw order of the casing and of the line: after the ghost (3), before the marks (5). */
@@ -139,6 +145,9 @@ export function silhouetteSegments(
 type Outlined = {
   objects: PartObjects;
   table: EdgeTable;
+  /** The outlines of the stations (a casing, then a line), hidden by the lofts in front. */
+  sections: LineBatch[];
+  /** The silhouette (a casing, then a line), drawn over all. */
   silhouette: LineBatch[];
 };
 
@@ -147,7 +156,6 @@ export class SelectionOutline {
    *  (drawing.ts). */
   readonly group = new Group();
   private readonly outlined = new Map<string, Outlined>();
-  private readonly sections: LineBatch[];
   private view: ViewState | null = null;
 
   constructor(
@@ -155,7 +163,6 @@ export class SelectionOutline {
     private readonly casing: ColorRepresentation = "#ffffff",
   ) {
     this.group.name = "selection outline";
-    this.sections = this.pair(true);
   }
 
   /** Outline the parts `names` of `drawn` (each with its loft shown). True when it changed. */
@@ -166,6 +173,7 @@ export class SelectionOutline {
     let changed = false;
     for (const [name, item] of this.outlined) {
       if (names.has(name) && drawn.get(name) === item.objects) continue;
+      for (const batch of item.sections) batch.dispose();
       for (const batch of item.silhouette) batch.dispose();
       this.outlined.delete(name);
       changed = true;
@@ -178,41 +186,59 @@ export class SelectionOutline {
         geometry.getAttribute("position").array as Float32Array,
         geometry.getIndex()!.array as Uint32Array,
       );
-      this.outlined.set(name, { objects, table, silhouette: this.pair(false) });
+      const sections = this.pair(true);
+      for (const batch of sections) batch.set(objects.sections);
+      this.outlined.set(name, {
+        objects,
+        table,
+        sections,
+        silhouette: this.pair(false),
+      });
       changed = true;
     }
     if (changed) {
-      const all = [...this.outlined.values()].map(
-        (item) => item.objects.sections,
-      );
-      const segments = new Float32Array(all.reduce((n, s) => n + s.length, 0));
-      let at = 0;
-      for (const s of all) {
-        segments.set(s, at);
-        at += s.length;
-      }
-      for (const batch of this.sections) batch.set(segments);
+      this.pose(); // the new lines in the place of their frame
       this.view = null; // the silhouettes are made at the next frame
     }
     return changed;
   }
 
-  /** Before each frame: the silhouettes for `view`, when the view or the parts changed. */
+  /** Put the lines of each outlined part in the place of its frame: the matrix of the group of
+   *  its loft (craft.ts). The silhouettes are made again at the next frame. True when a line
+   *  moved. */
+  pose(): boolean {
+    let moved = false;
+    for (const { objects, sections, silhouette } of this.outlined.values()) {
+      const matrix = objects.loft.parent?.matrix ?? null;
+      for (const batch of sections)
+        moved = placeAt(batch.lines, matrix) || moved;
+      for (const batch of silhouette)
+        moved = placeAt(batch.lines, matrix) || moved;
+    }
+    if (moved) this.view = null;
+    return moved;
+  }
+
+  /** Before each frame: the silhouettes for `view`, when the view, the parts or the pose
+   *  changed. */
   update(view: ViewState): void {
     if (view === this.view) return;
     this.view = view;
     const camera = bodyCamera(view);
     for (const item of this.outlined.values()) {
-      const segments = silhouetteSegments(item.table, camera);
+      const matrix = item.objects.loft.parent?.matrix;
+      const seen = matrix ? localCamera(camera, matrix) : camera;
+      const segments = silhouetteSegments(item.table, seen);
       for (const batch of item.silhouette) batch.set(segments);
     }
   }
 
   dispose(): void {
-    for (const item of this.outlined.values())
+    for (const item of this.outlined.values()) {
+      for (const batch of item.sections) batch.dispose();
       for (const batch of item.silhouette) batch.dispose();
+    }
     this.outlined.clear();
-    for (const batch of this.sections) batch.dispose();
   }
 
   /** A casing and a line on it, in the group. `depthTest`: hidden by the lofts in front. */
@@ -226,6 +252,7 @@ export class SelectionOutline {
       batch.material.transparent = true;
       batch.lines.renderOrder = casing ? CASING_ORDER : LINE_ORDER;
       batch.lines.name = `selection ${style}`;
+      batch.lines.matrixAutoUpdate = false; // the matrix is the pose of the frame (`pose`)
       this.group.add(batch.lines);
       return batch;
     });
