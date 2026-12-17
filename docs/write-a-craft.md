@@ -1315,9 +1315,22 @@ selection and camera.
 - `--memory-gb N`: the memory limit of the worker process, in GB (default 8). The limit is on
   the virtual memory of the process, not only on the memory that it uses.
 - `--load-limit-s N`: the time limit of a load of the craft file, in seconds (default 10).
+- `--live`: also start the tap that shows a running plant (see "The tap of `--live`" below).
+
+**The tap of `--live`.** `hs studio --live <craft.py>` starts the tap of the live desk in the
+pixi environment `ros`. It starts no plant and no zenoh router. The server starts the tap after
+it listens and stops it at its end. The terminal shows `hs studio: the tap starts (log:
+<path>)`: the output of the tap goes to the file `tap-<process id of the server>.log` in the
+run folder of the studio servers (`$HYDROSANDBOX_STUDIO_RUN`, else
+`$XDG_RUNTIME_DIR/hydrosandbox`). Four checks come first: pixi, the pixi manifest, the
+environment `ros` and the built ROS packages. When one fails, the terminal and the panel of
+LIVE show its line with the remedy, and the studio works with no live desk. When the tap ends
+before the server, the panel shows its exit code and the last line of its log, and the studio
+does not start it again. `ros/README.md` ("Start the tap with `hs studio --live`") gives the
+four lines and the command to start the tap by hand.
 
 **One server for each craft file.** When a studio server of the file runs already, `hs studio`
-with no option, or with `--no-open` only, starts no second server (the default folder is not an
+with no option, or with `--no-open` or `--live` only, starts no second server (the default folder is not an
 option here: it does not start a second server). It prints the address of the
 server that runs, opens its page (not with `--no-open`) and ends with the exit code 0. With
 another option (for example `--kept`, `--no-kept` or `--port`), it starts a second server of

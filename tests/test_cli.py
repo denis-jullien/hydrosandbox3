@@ -1564,7 +1564,23 @@ def test_hs_studio_gives_the_craft_file_and_each_option_to_the_server(monkeypatc
     assert main(["studio", "craft.py", "--no-open"]) == 0
     assert "--kept" not in commands[2] and "--no-kept" not in commands[2]
     assert commands[2][commands[2].index("--kept-default") + 1] == os.environ["HYDROSANDBOX_KEPT"]
+    assert "--live" not in commands[2]
     assert len(commands) == 3
+
+
+def test_hs_studio_live_gives_live_to_the_server(monkeypatch):
+    commands = _children(monkeypatch)
+    assert main(["studio", "craft.py", "--no-open", "--live"]) == 0
+    assert commands[0][1:4] == ["-m", "hydrosandbox_studio", "craft.py"]
+    assert commands[0].count("--live") == 1
+    # --live does not make a server of its own: the default folder stays a default
+    assert "--kept-default" in commands[0] and "--kept" not in commands[0]
+
+
+def test_hs_studio_help_names_the_live_option(capsys):
+    main(["studio", "--help"])
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "--live" in help_text and "tap" in help_text
 
 
 def test_hs_studio_refuses_a_path_that_is_not_a_craft_file(capsys, monkeypatch):

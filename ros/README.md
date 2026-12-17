@@ -275,6 +275,39 @@ pixi run -e ros ros2 run hs_studio tap --ros-args -p craft:=vessels/minipoc/mini
 Start the zenoh router, the plant and the studio server (`hs studio <craft file>`) in any order.
 The tap waits for the server and for the plant.
 
+### Start the tap with `hs studio --live`
+
+`pixi run -e studio hs studio --live <craft file>` starts the studio server and then the tap
+(studio live design 6.4, `studio/server/hydrosandbox_studio/tap_start.py`). The server starts
+the tap after it listens and after it writes its entry in the registry, with this command (no
+solve and no install of pixi; the environment of the server less the variables of the
+environment `studio`; a new process group):
+
+```
+<pixi> run --manifest-path <manifest> --frozen --no-install -e ros ros2 run hs_studio tap \
+    --ros-args -p craft:=<absolute craft file> -p port:=<port of the server> -p follow:=true
+```
+
+The terminal shows `hs studio: the tap starts (log: <path>)`. The log is the file
+`tap-<process id of the server>.log` in the run folder of the studio servers
+(`$HYDROSANDBOX_STUDIO_RUN`, else `$XDG_RUNTIME_DIR/hydrosandbox`). Until the tap links, the
+panel of LIVE says "The tap starts (log: <path>)". At its end the server sends SIGTERM to the
+process group of the tap, then SIGKILL after 5 s. When the tap ends before the server, the panel
+says "the tap ended (exit code N): <the last line of its log>", and the server does not start
+it again. When a server of the craft file runs already, `hs studio --live` starts a tap with
+the port of that server and ends: that tap ends 5 s after its server (`follow`).
+
+Four checks come first, in this order. When one fails, the terminal and the panel of LIVE show
+its line, and the studio works with no live desk (the exit code of `hs studio` does not
+change):
+
+| Check | The line |
+| --- | --- |
+| pixi is found (`PIXI_EXE`, else `pixi` on the `PATH`) | hs studio --live: pixi is not found. Start the tap by hand: pixi run -e ros ros2 run hs_studio tap --ros-args -p craft:=<craft file> |
+| the manifest (`PIXI_PROJECT_MANIFEST`, else `pixi.toml` of the repository) is a file | hs studio --live: the pixi manifest is not found at <path> |
+| the folder `.pixi/envs/ros` of the project of the manifest exists | hs studio --live: the environment ros is not installed. Run: pixi install -e ros, then pixi run -e ros build-ros, then start the studio again. |
+| the folder `.cache/ros/install/hs_studio` of that project exists | hs studio --live: the ROS packages are not built. Run: pixi run -e ros build-ros, then start the studio again. |
+
 The parameters:
 
 | Parameter | Default | Meaning |

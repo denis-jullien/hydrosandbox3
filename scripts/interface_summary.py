@@ -47,9 +47,9 @@ hydrosandbox defines, in the order of the source.
 
 The command line `hs` (the package `hydrosandbox.cli`) is not in this list: the README gives its
 commands. `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER | --no-kept] [--memory-gb N]
-[--load-limit-s N]` starts the studio server of a craft file as a child process (it takes no
-`--json`). The studio shows the craft of the file and makes a new picture when a file of the
-craft changes. `hs lsp [--kept FOLDER | --no-kept] [--editor COMMAND] [--alone-s N]` replaces
+[--load-limit-s N] [--live]` starts the studio server of a craft file as a child process (it
+takes no `--json`). The studio shows the craft of the file and makes a new picture when a file
+of the craft changes. `hs lsp [--kept FOLDER | --no-kept] [--editor COMMAND] [--alone-s N]` replaces
 its process with the language server of craft files (`python -m hydrosandbox_studio.lsp`, it
 takes no `--json`): an editor starts it, and it shows in the editor what the studio server made
 of the craft file. The studio and its language server are not part of this interface: the server is

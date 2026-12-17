@@ -345,6 +345,8 @@ def _parser() -> argparse.ArgumentParser:
     studio.add_argument("--load-limit-s", default=None, metavar="N",
                         help="the time limit of a load of the craft file in seconds (default "
                              "10)")
+    studio.add_argument("--live", action="store_true",
+                        help="also start the tap that shows a running plant (environment ros)")
     studio.set_defaults(run=run_studio)
 
     lsp = commands.add_parser(

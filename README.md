@@ -2820,10 +2820,11 @@ folder. You can delete the folder at any time: the next run makes the results ag
   (`mm`, `m` or `inch`), `--axes` names the CAD axes that are body x, y and z, and `--at-m` is
   the place of the origin of the file in body axes, in metres. It needs the CAD kernel.
 - `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER | --no-kept] [--memory-gb N]
-  [--load-limit-s N]`: show the craft file in the studio page (guide [section
+  [--load-limit-s N] [--live]`: show the craft file in the studio page (guide [section
   13](docs/write-a-craft.md#13-see-the-craft-in-the-studio)). It needs the pixi environment
   `studio`. When a studio server of the file runs already, it opens the page
-  of that server (only with no option but `--no-open`).
+  of that server (only with no option but `--no-open` and `--live`). `--live` also starts the
+  tap that shows a running plant (environment `ros`; the guide gives its lines and its log).
 - `hs lsp [--kept FOLDER | --no-kept] [--editor COMMAND] [--alone-s N]`: the language server of
   craft files for an editor. The editor starts it. For each open craft file it uses the studio
   server that runs, or starts one with no window (it ends `--alone-s` seconds after its last page

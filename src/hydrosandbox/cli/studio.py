@@ -1,5 +1,6 @@
 """`hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER | --no-kept] [--memory-gb N]
-[--load-limit-s N]`: start the studio server of a craft file as a child process.
+[--load-limit-s N] [--live]`: start the studio server of a craft file as a child process. With
+`--live` the server also starts the tap of the live desk (environment `ros`).
 `hs lsp [--kept FOLDER | --no-kept] [--editor COMMAND] [--alone-s N]`: replace this process
 with the language server of the studio package.
 
@@ -77,6 +78,8 @@ def run_studio(args: argparse.Namespace) -> int:
         command += ["--memory-gb", args.memory_gb]
     if args.load_limit_s is not None:
         command += ["--load-limit-s", args.load_limit_s]
+    if args.live:
+        command.append("--live")
     before = {number: signal.signal(number, stop) for number in STOP_SIGNALS}
     try:
         child = subprocess.Popen(command)
