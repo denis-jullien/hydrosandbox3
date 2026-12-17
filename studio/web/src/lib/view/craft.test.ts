@@ -52,6 +52,15 @@ function synced() {
   return { session, socket, view, sync };
 }
 
+/** The drawn objects of the view: the objects in the group of each frame (the parts) and the
+ *  objects in the group of the craft that are not a frame group (the references). */
+function drawnObjects(view: CraftView): Object3D[] {
+  const frames = new Set<Object3D>(view.frames.values());
+  return view.group.children.flatMap((child) =>
+    frames.has(child) ? child.children : [child],
+  );
+}
+
 /** Each geometry and each material under `root`, one time each. */
 function resources(root: Object3D) {
   const geometries = new Set<BufferGeometry>();
@@ -76,7 +85,7 @@ test("after the whole record, one entry for each part of the scene and one refer
   expect([...view.references.keys()]).toEqual(["hull"]);
   // a loft and outlines for each part, the lattice of each lifting part, one mesh for the one
   // group of the reference
-  expect(view.group.children).toHaveLength(4 * 2 + 3 + 1);
+  expect(drawnObjects(view)).toHaveLength(4 * 2 + 3 + 1);
   expect(
     [...view.parts].map(([name, objects]) => [name, objects.lattice !== null]),
   ).toEqual([
@@ -101,10 +110,10 @@ test("a lattice message makes the lattice object of its part, one time for each 
   expect(sync()).toBe(true);
   expect(view.parts.get("wing")).toBe(wing); // the loft stays
   const lattice = wing.lattice!;
-  expect(lattice.parent).toBe(view.group);
+  expect(lattice.parent).toBe(view.frames.get("rake")); // the frame of the wing
   expect(lattice.geometry.instanceCount).toBe(2 * 4);
   expect(view.parts.get("pod")!.lattice).toBe(null);
-  expect(view.group.children).toHaveLength(4 * 2 + 3 + 1);
+  expect(drawnObjects(view)).toHaveLength(4 * 2 + 3 + 1);
   // the same digest again: no new object
   socket.play(lattices.slice(0, 1));
   expect(sync()).toBe(false);
@@ -166,7 +175,7 @@ test("a part whose digest changed is disposed and made again; the others stay", 
   expect(old.loft.parent).toBe(null);
   const made = view.parts.get("wing")!;
   expect(made).not.toBe(old);
-  expect(made.loft.parent).toBe(view.group);
+  expect(made.loft.parent).toBe(view.frames.get("rake"));
   for (const [name, objects] of others) {
     expect(view.parts.get(name)).toBe(objects);
   }
@@ -204,7 +213,7 @@ test("a part whose digest changed keeps its old object until the arrays of the n
   expect(sync()).toBe(true);
   // the old wing stays drawn until its new arrays come; stay goes at once
   expect(view.parts.get("wing")).toBe(old);
-  expect(old.loft.parent).toBe(view.group);
+  expect(old.loft.parent).toBe(view.frames.get("rake"));
   expect(view.parts.has("stay")).toBe(false);
   expect(view.removed.parts).toEqual(new Set(["stay"]));
   for (const [name, objects] of others)
@@ -220,7 +229,7 @@ test("a part whose digest changed keeps its old object until the arrays of the n
   const made = view.parts.get("wing")!;
   expect(made).not.toBe(old);
   expect(old.loft.parent).toBe(null);
-  expect(made.loft.parent).toBe(view.group);
+  expect(made.loft.parent).toBe(view.frames.get("rake"));
   expect(view.removed.parts).toEqual(new Set(["wing"]));
   // the lattice of the old loft is not drawn on the new loft; the strut keeps its lattice
   expect(made.lattice).toBe(null);
@@ -247,7 +256,7 @@ test("a part that the new scene does not name is disposed and removed", () => {
   expect(sync()).toBe(true);
   expect(view.parts.has("stay")).toBe(false);
   expect(geometry).toHaveBeenCalledTimes(1);
-  expect(view.group.children).toHaveLength(3 * 2 + 2 + 1);
+  expect(drawnObjects(view)).toHaveLength(3 * 2 + 2 + 1);
 });
 
 test("dispose() disposes each geometry and material one time", () => {
