@@ -1,6 +1,7 @@
 # tests/export/test_scene.py
 import dataclasses
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -613,20 +614,82 @@ def test_the_pose_of_a_flap_after_a_moving_panel_reads_the_row_of_the_flap():
                                atol=1e-15)
 
 
+MINIPOC = Path(__file__).resolve().parents[2] / "vessels" / "minipoc" / "minipoc.py"
+
+
+def _frame_craft(name):
+    if name == "minipoc":
+        return hs.load(MINIPOC, params={}).craft
+    return twin_elevators()[0]
+
+
+def _by_tree(craft, angles):
+    """The frames by the frame tree directly (not by `_frame_poses`): the check is independent."""
+    tree = frame_tree_of(craft)
+    joints = {signal: angles.get(str(signal), 0.0) for signal in tree.joint_signals()}
+    return {f.name: tree.motion(f, joints) for f in tree.frames()}
+
+
+@pytest.mark.parametrize("name, angle_sets", [
+    ("minipoc", [{"yaw_stbd.angle": 0.05, "rake_stbd.angle": -0.1},
+                 {"yaw_port.angle": 0.2, "rake_port.angle": 0.07, "rake_stbd.angle": 0.03}]),
+    ("twin", [{"yaw_stbd.angle": 0.05, "rake_stbd.angle": -0.1},
+              {"yaw_port.angle": -0.2, "rake_port.angle": 0.07}]),
+])
+def test_frame_motion_equals_the_frame_tree_and_the_frames_of_pose(name, angle_sets):
+    """The MiniPOC and the twin-elevator craft each have a chain of two joints (a yaw joint, then
+    a rake joint below it) on each side and the frame `body` with no joint."""
+    from hydrosandbox.export.scene import frame_motion
+    craft = _frame_craft(name)
+    for angles in angle_sets:
+        moved = frame_motion(craft, angles)
+        expected = _by_tree(craft, angles)
+        assert list(moved) == list(expected)
+        for frame, (rotation, position) in moved.items():
+            np.testing.assert_array_equal(rotation, expected[frame].rotation)
+            np.testing.assert_array_equal(position, expected[frame].position_m)
+            assert not rotation.flags.writeable and not position.flags.writeable
+        assert any(not np.array_equal(r, np.eye(3)) for r, _ in moved.values())
+    with pytest.raises(TypeError):
+        moved["body"] = (np.eye(3), np.zeros(3))  # type: ignore[index]
+
+
 def test_frame_motion_equals_the_frames_of_pose(reference):
     from hydrosandbox.export.scene import frame_motion
     boat, mesh = reference
-    crafts = [(boat, scene(boat, mesh), {"rake.angle": 0.05, "yaw.angle": 0.1}),
-              (boat, scene(boat, mesh), {"yaw.angle": -0.2})]
-    for craft, s, angles in crafts:
-        moved = frame_motion(craft, angles)
-        poses = pose(s, angles)
-        assert list(moved) == list(poses.frames)
+    s = scene(boat, mesh)
+    for angles in ({"rake.angle": 0.05, "yaw.angle": 0.1}, {"yaw.angle": -0.2}):
+        moved, poses = frame_motion(boat, angles), pose(s, angles).frames
+        assert list(moved) == list(poses)
         for name, (rotation, position) in moved.items():
-            np.testing.assert_array_equal(rotation, poses.frames[name][0])
-            np.testing.assert_array_equal(position, poses.frames[name][1])
-    with pytest.raises(TypeError):
-        moved["body"] = (np.eye(3), np.zeros(3))  # type: ignore[index]
+            np.testing.assert_array_equal(rotation, poses[name][0])
+            np.testing.assert_array_equal(position, poses[name][1])
+
+
+def test_frame_motion_of_one_joint_is_the_rodrigues_turn_about_its_axis():
+    """Hand-computed: yaw_stbd turns about z (starboard) by 0.05 rad about its pivot `a`; its
+    child rake_stbd follows with the same turn; `body` and the port frames do not move."""
+    from hydrosandbox.export.scene import frame_motion
+    craft = twin_elevators()[0]
+    c, s_ = math.cos(0.05), math.sin(0.05)
+    turn = np.array([[c, -s_, 0.0], [s_, c, 0.0], [0.0, 0.0, 1.0]])
+    pivot = np.array([-0.8, 0.6, 0.0])
+    moved = frame_motion(craft, {"yaw_stbd.angle": 0.05})
+    for frame in ("yaw_stbd", "rake_stbd"):
+        np.testing.assert_allclose(moved[frame][0], turn, atol=1e-15)
+        np.testing.assert_allclose(moved[frame][1], pivot - turn @ pivot, atol=1e-15)
+    for frame in ("body", "yaw_port", "rake_port"):
+        np.testing.assert_array_equal(moved[frame][0], np.eye(3))
+        np.testing.assert_array_equal(moved[frame][1], np.zeros(3))
+
+
+def test_frame_motion_accepts_a_flap_angle_and_moves_no_frame():
+    from hydrosandbox.export.scene import frame_motion
+    craft = twin_elevators()[0]
+    moved = frame_motion(craft, {"flap_stbd.angle": 0.1})
+    for rotation, position in moved.values():
+        np.testing.assert_array_equal(rotation, np.eye(3))
+        np.testing.assert_array_equal(position, np.zeros(3))
 
 
 def test_frame_motion_at_no_angle_is_the_identity_for_the_body_frame(reference):
