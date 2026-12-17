@@ -166,11 +166,12 @@ still may import no name of `FORBIDDEN` (no `rclpy`), and `ros/` may import `rcl
 ## 2. The cost of the tap on the plant (open point 8)
 
 Design 15, open point 8: the tap reads the plant with best-effort readers; does the tap make the
-plant slower under `rmw_zenoh`? No pass mark exists: this section gives the numbers only.
-Commit 5eed9c64 (the tap node of 925cc9c8 plus its end line). Script `ros/scripts/tap_gate.py`
-(its docstring has the full method). The six result files and the logs are in
-`~/claude-scratch/2026-12-17/studio-live/measure/runs/` (not in the repository); the runner is
-`measure/run_six.sh`.
+plant slower under `rmw_zenoh`? No pass mark exists: this section gives the numbers only. Two
+sets of six runs. Set 2 (24f63268) is the set to read; set 1 (5eed9c64) had two faults of
+method, given below. Script `ros/scripts/tap_gate.py` (its docstring has the full method). The
+result files and the logs are in `~/claude-scratch/2026-12-17/studio-live/measure/runs2/` (set
+2) and `measure/runs/` (set 1), not in the repository; the runners are `measure/run_six_2.sh`
+and `measure/run_six.sh`.
 
 Command of one run:
 
@@ -189,13 +190,17 @@ What one run does:
 - "With the tap" adds, before the loop starts: a studio server of `vessels/minipoc/minipoc.py`
   (a process of the environment `ros`, `python -m hydrosandbox_studio --no-open --no-kept`),
   one page client that reads each message (a thread of the gate process), and the tap
-  (`ros2 run hs_studio tap -p craft:=... -p port:=...`). The craft file of the tap is the craft
-  of the run file, so the match is `same` and the tap poses the frames of the craft.
+  (`ros2 run hs_studio tap -p craft:=... -p port:=...`). Set 2 then waits for the link of the
+  tap, for the first `picture` of the worker with the state `complete`, and 5 s more (no
+  source), so the first picture of the craft is not in the measured epoch. The craft file of
+  the tap is the craft of the run file, so the match is `same` and the tap poses the frames of
+  the craft.
 - "Without the tap": no server, no page, no tap.
 - The order: without 1, with 1, without 2, with 2, without 3, with 3, one at a time.
 
 What is measured: the status "timing" of the plant on `/diagnostics`
-(`hs_plant/convert.py`, `diagnostics_of`). Its values `steps`, `late_steps`, `step_total_s` and
+(`hs_plant/convert.py`, `diagnostics_of`; the plant sends it at a change of its notes or
+health, and at least one time per second). Its values `steps`, `late_steps`, `step_total_s` and
 `publish_total_s` are counts and sums from the start of the plant process; the gate takes the
 difference between the first message after the reset and the last message of the epoch (the
 window `whole` of `loop_gate._realtime_result`), so the means are over the steps of the epoch
@@ -206,9 +211,57 @@ timer period. The largest step and publication are the largest `worst_step_ms` a
 
 The machine: AMD Ryzen 9 5900X (12 cores, 24 threads), NVIDIA GeForce RTX 5060 Ti, Linux
 7.0.0-44. The desktop and other sessions ran on it. `uptime` before each run gives the load
-averages (1, 5, 15 min). GPU memory free before each run: 10827 MiB. In each run the three loop
-processes held 776 MiB each; the tap and the worker of the studio held no GPU memory (no process
-of theirs in `nvidia-smi`).
+averages (1, 5, 15 min). GPU memory free before each run: 10843 MiB (set 2), 10827 MiB (set 1).
+In each run the three loop processes held 776 MiB each; the tap and the worker of the studio
+held no GPU memory (no process of theirs in `nvidia-smi`).
+
+### 2.1 Set 2 (24f63268)
+
+| Run | Load before (1, 5, 15 min) | Steps | Late steps | Mean step, ms | Mean publication, ms | Largest step, ms | Largest publication, ms | Sim s / wall s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| without 1 | 0.83, 2.06, 2.49 | 12,099 | 2 | 3.080 | 0.193 | 4.74 | 0.512 | 60.50 / 60.50 |
+| with 1 | 2.87, 2.75, 2.72 | 12,096 | 2 | 3.105 | 0.210 | 4.69 | 2.274 | 60.48 / 60.49 |
+| without 2 | 3.61, 3.18, 2.89 | 12,098 | 1 | 3.082 | 0.199 | 4.64 | 0.542 | 60.49 / 60.50 |
+| with 2 | 2.17, 2.84, 2.79 | 12,101 | 2 | 3.099 | 0.204 | 4.85 | 0.730 | 60.51 / 60.51 |
+| without 3 | 1.45, 2.44, 2.65 | 12,097 | 5 | 3.088 | 0.203 | 4.84 | 0.529 | 60.49 / 60.49 |
+| with 3 | 2.92, 2.96, 2.83 | 12,093 | 3 | 3.099 | 0.207 | 4.78 | 0.509 | 60.47 / 60.47 |
+
+What the tap did (the page messages from the reset to the end of the epoch):
+
+| Run | `live_pose` (per wall s) | `live_samples` | `live_run` | `live_diagnostics` | Match | Tap: messages sent, dropped by the link | Tap exit code |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| with 1 | 2722 (45.0) | 543 | 544 | 134 | same | 3961, 1 | 0 |
+| with 2 | 2717 (44.9) | 547 | 548 | 134 | same | 3961, 1 | 0 |
+| with 3 | 2714 (44.9) | 543 | 543 | 134 | same | 3951, 1 | 0 |
+
+No message of the worker came in the epochs of set 2. The one dropped message of each run is
+the first `live_link` ("no plant"): the tap sends it at its start, before the link to the server
+is up. The tap sends it again at the `session` message of the link.
+
+What set 2 says:
+
+- Late steps, without against with: 2 against 2, 1 against 2, 5 against 3. They are not higher
+  with the tap in each pair.
+- The mean publication is higher with the tap in each pair: +0.017, +0.005, +0.004 ms per step.
+  The ranges do not overlap: 0.193 to 0.203 ms without, 0.204 to 0.210 ms with. The plant has
+  one more subscriber on `/fcs/plant/truth`, `/fcs/actuators/state`, `/diagnostics` and
+  `/fcs/plant/run` with the tap.
+- The mean step is higher with the tap in each pair: +0.025, +0.017, +0.011 ms. The ranges do
+  not overlap: 3.080 to 3.088 ms without, 3.099 to 3.105 ms with (about +0.6 %). The tap and
+  the studio server use the CPU of the same machine; which part of this is the tap is not
+  measured.
+- The sim time keeps the wall time in all six runs (60.47 to 60.51 s of sim time in the same
+  wall time).
+- The tap sent 45 poses per wall second (the gate of 50 Hz of design 6.3 with a tick of 20 ms
+  and the arrival of the records) and about 9 sample batches per second.
+
+### 2.2 Set 1 (5eed9c64), with two faults of method
+
+The same runs before the wait for the picture of the worker. Its two faults: (1) in each "with"
+run the first picture of the MiniPOC craft (the worker of the studio: `picture`, `source`,
+`job`, `reference` on the page) was made inside the measured epoch, so its CPU load is in the
+"with" numbers; (2) the load before "without 1" was 16.8 (from the test runs before it) and
+before "with 1" 6.0, so pair 1 does not have a similar load.
 
 | Run | Load before (1, 5, 15 min) | Steps | Late steps | Mean step, ms | Mean publication, ms | Largest step, ms | Largest publication, ms | Sim s / wall s |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -219,45 +272,20 @@ of theirs in `nvidia-smi`).
 | without 3 | 2.34, 4.58, 3.09 | 12,101 | 2 | 3.087 | 0.191 | 4.82 | 0.436 | 60.51 / 60.51 |
 | with 3 | 1.58, 3.93, 2.96 | 12,097 | 1 | 3.097 | 0.206 | 5.10 | 0.599 | 60.49 / 60.49 |
 
-What the tap did in the runs with it (the page messages from the reset to the end of the epoch):
+The page got 2720 to 2724 `live_pose` (45.0 per wall s) in each "with" epoch; the tap sent
+3960 to 3965 messages, 1 dropped; exit code 0. The 37 late steps of "with 1" are in one run;
+that run has the largest step of the twelve (7.21 ms at 14.1 s of sim time). Set 2 did not
+show them again.
 
-| Run | `live_pose` (per wall s) | `live_samples` | `live_run` | `live_diagnostics` | Match | Tap: messages sent, dropped by the link | Tap exit code |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| with 1 | 2724 (45.0) | 542 | 543 | 134 | same | 3960, 1 | 0 |
-| with 2 | 2723 (45.0) | 545 | 546 | 134 | same | 3965, 1 | 0 |
-| with 3 | 2720 (45.0) | 544 | 545 | 134 | same | 3963, 1 | 0 |
-
-The one dropped message of each run is the first `live_link` ("no plant"): the tap sends it at
-its start, before the link to the server is up. The tap sends it again at the `session`
-message of the link. The page also got the messages of the craft of the worker in the epoch
-(`picture`, `source`, `job`, `reference`, `live_tree`), from the first load of the craft.
-
-What the tables say:
-
-- The late steps are not higher with the tap in each pair: 37 against 2 in pair 1, 3 against
-  8 in pair 2, 1 against 2 in pair 3. The 37 late steps of "with 1" are in one run only; that
-  run has the largest step of the six (7.21 ms at 14.1 s of sim time).
-- The mean publication is higher with the tap in each pair: +0.017, +0.013, +0.015 ms per step
-  (0.191 to 0.196 ms without, 0.206 to 0.209 ms with; about +8 %). The plant then has one more
-  subscriber on `/fcs/plant/truth`, `/fcs/actuators/state`, `/diagnostics` and
-  `/fcs/plant/run`.
-- The mean step is higher with the tap in each pair: +0.030, +0.019, +0.010 ms (about +0.5 %).
-  The tap, the studio server and its worker use the CPU of the same machine.
-- The sim time keeps the wall time in all six runs (60.48 to 60.51 s of sim time in the same
-  wall time).
-- The tap sent 45 poses per wall second (the gate of 50 Hz of design 6.3 with a tick of 20 ms
-  and the arrival of the records) and about 9 sample batches per second.
-
-What is not measured:
+### 2.3 What is not measured
 
 - A reliable reader in the tap (open point 8 compares the two): only the best-effort readers of
   `PlantSource` are measured.
+- The part of the step time that is the tap, apart from the studio server and its worker.
 - The pose of the page in a browser (frames per second, the time from a step to the screen):
   the page client here reads the websocket only. That is the gate of slice 1 (design 13).
 - The loop in lockstep, the SiFly, and a sea.
 - The craft in flight: the MiniPOC with the trim controller leaves the band of the trim at
   7.08 s of each run (as in `docs/validation/plant_node.md`, section 4); the 60 s hold a craft
   in flight for 7 s and then a craft that is not in flight.
-- The load averages fell during the six runs (16.8 before the first run, from the runs before
-  it; 1.6 before the last). The order alternates the cases, so each pair has a similar load.
-- The server ran in the environment `ros`, not in `studio` as `hs studio --live` runs it.
+- The server in the environment `studio`, as `hs studio --live` runs it (here it ran in `ros`).
