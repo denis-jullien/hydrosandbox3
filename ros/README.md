@@ -276,8 +276,12 @@ sim time in real time (factor 1) after the reset, in calm water or in a sea of
 `scripts/plant_gate.py` (`--sea gate450`), with a fade to the sea `other450` at `--change-at T`;
 it gives the late steps of the plant, the answer times of the controller against the stale
 limit, the stand-in modes, the height and pitch, the health lines of the plant and the CPU of
-each process. It writes the raw messages first; `realtime-again` makes the analysis again from
-them. The gate `start` (design 9, gate e) gives the start times: the node to "ready", the launch
+each process. The answer of state 0 (the start of the strategy) is given apart from the
+answers after it, at the gate and by `solve_time_us` of the node. "In flight" is true only for a
+whole epoch (the end by sim time, no state missing, no plant fault), false on a touch of the
+water, else "unknown". It writes the raw messages first; `realtime-again` makes the analysis
+again from them (a raw file with no `ended_by`, from 9d743c33, ends by "sim time" when the kept
+plant time reaches `--seconds`). The gate `start` (design 9, gate e) gives the start times: the node to "ready", the launch
 to the first step, and to the first "setpoints used" of the stand-in; `--cache-dir <empty
 folder>` makes the node build its solver and terminal set. The gate needs the FS2 checkout in
 `FCS_SANDBOX2` (default `/home/denis/chGit/fcs-sandbox2`) and `HS_STORE` (the SiFly store), so it

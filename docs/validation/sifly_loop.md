@@ -560,10 +560,17 @@ How the gate measures (the module docstring has each rule):
   level (`-x[2] <= 0` of a state, each 50 ms). The SiFly has no hull force (foilborne only), so
   this is the test of the truth. In a sea the local surface can be above the mean level: the
   health lines of the plant are the second test (a foil fit point above the local sea gives the
-  line `points_above_sea`; a fault stops the plant).
+  line `points_above_sea`; a fault stops the plant). "In flight" is true only for a whole
+  epoch: the wait ended on sim time, no state is missing and the plant had no fault (fix round
+  1, cef28536); a touch gives false, and a truth that stopped early gives "unknown". The raw
+  files of 9d743c33 have no field `ended_by`: `realtime-again` takes the end as "sim time" when
+  the kept timing statuses of the plant reach 60 s. Each of the 9 runs does (1201 states, none
+  missing, no fault), so each is in flight by this rule too.
 - The answer of the controller: for each state, the arrival at the gate of the first setpoint of
   that state minus the arrival of the state. The gate runs one callback at a time, so a backlog
-  of the gate changes this time (it shows at state 0, after the reset: below). The stand-in
+  of the gate changes this time (it shows at state 0, after the reset: below). So the record
+  gives state 0 apart: its answer by `solve_time_us` of the node, and the answers of the later
+  states at the gate. The stand-in
   decides what is stale (by its sim time): its status "mode" is the result. `solve_time_us` is
   the time of the node on its own clock. The largest interval between two fresh setpoints at the
   gate is the number to compare with the stale limit.
@@ -577,10 +584,10 @@ How the gate measures (the module docstring has each rule):
 | Gate | Case | Result (3 runs of 60 s each, unless the row says otherwise) |
 | --- | --- | --- |
 | first loop (8.3) | lockstep, calm, 60 s, 2 runs | section 5: each item pass, the two runs bit equal |
-| a | real time, calm, period 50 ms | in flight in each run (no touch; height 0.1828 to 0.2001 m); late steps 0, 0, 1 of 12,064, 12,063, 12,064; step 1.914 to 1.942 ms + publication 0.240 to 0.247 ms, largest step 3.16 to 5.53 ms; stand-in: out of the fallback at step 41 in each run, 0 returns to the fallback; largest answer of the controller 38.8 to 55.5 ms (at state 287), largest interval between fresh setpoints 81.6 to 98.6 ms against the stale limit 100 ms (0 intervals above it) |
-| b steady (11.4 call 18) | real time, `gate450`, no fade | in flight in each run (no touch, no line `points_above_sea`, no fault; height 0.1250 to 0.2763 m, out of the 0.05 m band from 1.15 to 1.2 s); late steps 8, 16, 17 of 11,995, 12,008, 12,005; step 2.751 to 2.801 ms + 0.242 to 0.251 ms, largest step 6.22 to 6.65 ms; 0 returns to the fallback; largest answer 42.7 to 44.6 ms (state 287), largest interval between fresh setpoints 85.5 to 87.4 ms (0 above 100 ms) |
-| b fade | real time, fade `gate450` to seed 2 at 20 s | in flight in each run (no touch, no line `points_above_sea`, no fault; height 0.1222 to 0.3036 m); late steps of the fade window (20 to 25 s) 21, 16, 12 of 997, 998, 1011 (step 3.435 to 3.590 ms); of the 5 s after it (25 to 30 s) 3, 0, 3 of 992, 992, 994; from 25 s to the end 5, 14, 4 of about 7015; whole epoch 32, 36, 20 of about 12,000; 0 returns to the fallback; largest answer 42.0 to 59.3 ms, largest interval between fresh setpoints 85.2 to 88.6 ms (0 above 100 ms) |
-| e | start of the processes (node ready, plant, stand-in), 1 run each | kept terminal set: "ready" 17.75 s after the start of the node, the launch to the first step 3.65 s, to the first "setpoints used" 3.77 s (21.5 s from the start of the node). Empty `cache_dir`: "ready" 104.2 s (the node made and built the solver and built the terminal set), launch to the first step 3.82 s, to "setpoints used" 3.93 s (108.1 s from the start of the node) |
+| a | real time, calm, period 50 ms | in flight in each run (no touch; height 0.1828 to 0.2001 m); late steps 0, 0, 1 of 12,064, 12,063, 12,064; step 1.914 to 1.942 ms + publication 0.240 to 0.247 ms, largest step 3.16 to 5.53 ms; stand-in: out of the fallback at step 41 in each run, 0 returns to the fallback; state 0 (the start of the strategy; the stand-in is in the fallback): `solve_time_us` 56.8 to 57.6 ms, above one period in each run; after state 0 the largest answer at the gate 38.8 to 55.5 ms (state 287; 1 answer above 50 ms, in run 3), `solve_time_us` 38.1 to 54.9 ms; largest interval between fresh setpoints 81.6 to 98.6 ms against the stale limit 100 ms (0 intervals above it) |
+| b steady (11.4 call 18) | real time, `gate450`, no fade | in flight in each run (no touch, no line `points_above_sea`, no fault; height 0.1250 to 0.2763 m, out of the 0.05 m band from 1.15 to 1.2 s); late steps 8, 16, 17 of 11,995, 12,008, 12,005; step 2.751 to 2.801 ms + 0.242 to 0.251 ms, largest step 6.22 to 6.65 ms; 0 returns to the fallback; state 0: `solve_time_us` 58.5 to 67.0 ms; after state 0 the largest answer at the gate 42.7 to 44.6 ms (state 287; 0 above 50 ms), `solve_time_us` 42.1 to 44.0 ms; largest interval between fresh setpoints 85.5 to 87.4 ms (0 above 100 ms) |
+| b fade | real time, fade `gate450` to seed 2 at 20 s | in flight in each run (no touch, no line `points_above_sea`, no fault; height 0.1222 to 0.3036 m); late steps of the fade window (20 to 25 s) 21, 16, 12 of 997, 998, 1011 (step 3.435 to 3.590 ms); of the 5 s after it (25 to 30 s) 3, 0, 3 of 992, 992, 994; from 25 s to the end 5, 14, 4 of about 7015; whole epoch 32, 36, 20 of about 12,000; 0 returns to the fallback; state 0: `solve_time_us` 58.8 to 65.0 ms; after state 0 the largest answer at the gate 42.0 to 46.3 ms (state 287; 0 above 50 ms), `solve_time_us` 41.5 to 45.8 ms; largest interval between fresh setpoints 85.2 to 88.6 ms (0 above 100 ms) |
+| e | start of the processes (node ready, plant, stand-in), 1 run each | kept terminal set: "ready" 17.75 s after the start of the node, the launch to the first step 3.65 s, to the first "setpoints used" 3.77 s (21.5 s from the start of the node). Empty `cache_dir`: "ready" 104.2 s (the node made and built the solver and built the terminal set), launch to the first step 3.82 s, to "setpoints used" 3.93 s (108.1 s from the start of the node). Load average (1, 5, 15 min): kept 2.04, 3.49, 3.92 before and 3.07, 3.62, 3.96 after; empty 2.91, 3.58, 3.94 before and 8.69, 5.04, 4.39 after (the build of the node uses the CPUs) |
 
 No pass rule applies to gates a, b and e (design 9; ROS design 11.2). The observer (item 4 of
 design 8.3, from 5 s to 60 s of each realtime run): each ratio below 0.99 in each of the 9 runs,
@@ -625,26 +632,30 @@ step 6.44 to 7.35 ms, largest publication 0.72 to 1.89 ms; 60.00 to 60.01 wall s
 
 The controller and the stand-in, each realtime run:
 
-| Run | Largest answer at the gate, ms (state) | Median answer, ms | Answers above 50 ms; above 100 ms | Largest interval between fresh setpoints, ms (state) | `solve_time_us`: state 0; state 287; median | Stand-in |
-| --- | --- | --- | --- | --- | --- | --- |
-| a_calm_1 | 40.6 (287) | 5.74 | 0; 0 | 84.0 (287) | 57550; 40004; 5269 | out of the fallback at step 41, 0 returns |
-| a_calm_2 | 38.8 (287) | 5.82 | 0; 0 | 81.6 (287) | 57137; 38137; 5345 | the same |
-| a_calm_3 | 55.5 (287) | 5.88 | 1; 0 | 98.6 (287) | 56769; 54885; 5361 | the same |
-| b_steady_1 | 43.9 (287) | 7.33 | 0; 0 | 87.4 (287) | 61186; 43393; 6834 | the same |
-| b_steady_2 | 42.7 (287) | 7.33 | 0; 0 | 85.5 (287) | 58499; 42076; 6828 | the same |
-| b_steady_3 | 44.6 (287) | 7.39 | 0; 0 | 87.0 (287) | 67046; 44001; 6883 | the same |
-| b_fade_1 | 59.3 (0) | 7.42 | 1; 0 | 88.6 (287) | 58821; 45787; 6917 | out of the fallback at step 41, 0 returns (the status "fallback" of epoch 1 arrived at the gate before the answer of the reset, so before the mark of the analysis: read from the raw file) |
-| b_fade_2 | 42.0 (287) | 7.31 | 0; 0 | 85.2 (287) | 64163; 41503; 6822 | out of the fallback at step 41, 0 returns |
-| b_fade_3 | 43.2 (287) | 7.40 | 0; 0 | 86.0 (287) | 65021; 42559; 6907 | the same |
+| Run | State 0: answer at the gate, ms | After state 0: largest answer at the gate, ms (state) | After state 0: median answer, ms | After state 0: answers above 50 ms; above 100 ms (gate) | Largest interval between fresh setpoints, ms (state) | `solve_time_us`: state 0; state 287; median | Stand-in |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| a_calm_1 | 17.3 | 40.6 (287) | 5.74 | 0; 0 | 84.0 (287) | 57550; 40004; 5269 | out of the fallback at step 41, 0 returns |
+| a_calm_2 | 19.1 | 38.8 (287) | 5.82 | 0; 0 | 81.6 (287) | 57137; 38137; 5345 | the same |
+| a_calm_3 | 17.0 | 55.5 (287) | 5.88 | 1; 0 | 98.6 (287) | 56769; 54885; 5361 | the same |
+| b_steady_1 | 23.0 | 43.9 (287) | 7.33 | 0; 0 | 87.4 (287) | 61186; 43393; 6834 | the same |
+| b_steady_2 | 20.2 | 42.7 (287) | 7.33 | 0; 0 | 85.5 (287) | 58499; 42076; 6828 | the same |
+| b_steady_3 | 16.5 | 44.6 (287) | 7.39 | 0; 0 | 87.0 (287) | 67046; 44001; 6883 | the same |
+| b_fade_1 | 59.3 | 46.3 (287) | 7.42 | 0; 0 | 88.6 (287) | 58821; 45787; 6917 | out of the fallback at step 41, 0 returns (the status "fallback" of epoch 1 arrived at the gate before the answer of the reset, so before the mark of the analysis: read from the raw file) |
+| b_fade_2 | 21.6 | 42.0 (287) | 7.31 | 0; 0 | 85.2 (287) | 64163; 41503; 6822 | out of the fallback at step 41, 0 returns |
+| b_fade_3 | 28.4 | 43.2 (287) | 7.40 | 0; 0 | 86.0 (287) | 65021; 42559; 6907 | the same |
 
 - Each state of each run got an answer (1201 states, 0 with no answer; 1202 setpoints with the
   copy of state 0), each with `status` 0.
 - The largest `solve_time_us` of each run is that of state 0 (56.8 to 67.0 ms: the start of the
-  strategy; the stand-in is in the fallback then). The largest after state 0 is state 287
+  strategy; the stand-in is in the fallback then): above one period (50 ms) in each of the 9
+  runs, below the stale limit (100 ms). With state 0 by the measure of the node, the largest
+  answer of each run is that of state 0: 56.8 to 57.6 ms (gate a), 58.5 to 67.0 ms (b steady),
+  58.8 to 65.0 ms (b fade). The largest after state 0 is state 287
   (14.35 s) in each of the 9 runs (38.1 to 54.9 ms), as in the lockstep runs (section 5.4). Its
   cause was not measured.
 - The answer of state 0 at the gate (17.0 to 59.3 ms) is less than its `solve_time_us` in 8 of
-  9 runs: the gate ran the callback of state 0 late (a backlog after the reset). The answers of
+  9 runs: the gate ran the callback of state 0 late (a backlog after the reset), so the
+  answer of state 0 at the gate is not used. The answers of
   the other states agree with the node: the median answer is 0.47 to 0.50 ms above the median
   `solve_time_us`, the answer of state 287 0.5 to 0.7 ms above its `solve_time_us`.
 - The largest interval between fresh setpoints is 81.6 to 98.6 ms in each run, at state 287 (the
@@ -704,12 +715,16 @@ to 11.2 m/s (SiFly craft design, D2): calm 5.9981 to 6.0190; `gate450` 5.8802 to
   MiniPOC, 7420b547, a craft under water). The SiFly numbers: 12 to 21 of 997 to 1011 late in the
   fade window, 0 to 3 of 992 to 994 in the 5 s after it, 8 to 17 of about 12,000 in the steady
   gate sea, a craft in flight. Each sea run has late steps (8 to 36 of about 12,000). The ROS
-  design gives no number that decides goal 4 ("not met" is the decision of the owner of
-  2026-12-16); the verdict on goal 4 with the SiFly is his. The craft and the code both differ
+  design gives no number that decides goal 4: goal 4 stays "not met" (design 9, row b fade; the
+  decision of the owner of 2026-12-16); a new verdict is the owner's. The craft and the code both differ
   from the MiniPOC runs of 7420b547 (the read fix of the core came after them). A guard run of
-  the MiniPOC gate `loop_gate.py realtime` on this tree (6 s, `gate450`, fade at 2 s, period
-  20 ms, the trim controller; run to check the helpers of `loop_gate.py`, its file not kept):
-  780 of 1231 steps late, step 4.41 ms, the craft out of the band at 0.3 s.
+  the MiniPOC gate on cef28536 (a check of the helpers of `loop_gate.py`; the MiniPOC run file,
+  period 20 ms, the trim controller; load average 2.09, 2.30, 4.22 before): `HS_STORE=
+  ~/claude-scratch/2026-12-15/ros-node/store systemd-run --user --scope -q -p MemoryMax=16G -p
+  MemorySwapMax=0 pixi run -e ros python ros/scripts/loop_gate.py realtime --folder
+  ~/claude-scratch/2026-12-17/controller/t10-minipoc-guard --label guard --seconds 6 --sea
+  gate450 --change-at 2`: 788 of 1231 steps late (100 of 377 before the fade, 688 of 854 from
+  2 s), step 4.44 ms, the craft out of the band at 0.3 s (file `realtime_guard.json` there).
 - The start: with the kept terminal set the loop is closed 21.5 s after the start of the node
   (17.75 s of it to "ready"); with no terminal set 108.1 s (104.2 s to "ready"; plan Task 6
   measured 95.9 s to "ready" with a build). The HS side is warm in both (the trim facts of the
@@ -719,14 +734,16 @@ to 11.2 m/s (SiFly craft design, D2): calm 5.9981 to 6.0190; `gate450` 5.8802 to
 - The answer margin: the largest interval between fresh setpoints, 81.6 to 98.6 ms at state 287,
   is below the stale limit of 100 ms in each run; the smallest margin is 1.4 ms (a_calm_3), on
   the clock of the gate (the stand-in tests on the sim time of its records, at 5 ms steps).
-- A correction for design 9, note 3 ("an answer of 70 ms does not start the fallback; two late
-  answers in a row do"): the stale test measures the time from the last fresh setpoint, not the
-  answer time. After an answer of about 6 ms, an answer of 70 ms gives an interval of about
-  114 ms, above 100 ms, so one such answer starts the fallback (from the code of `StandIn._age`
-  and the intervals above; not run). The firmware test `ticks_since_advance >= STALE_TICKS` is
+- A finding for design 9, note 3 ("an answer of 70 ms does not start the fallback; two late
+  answers in a row do"; the correction row is for the close-out of the plan): the stale test
+  measures the time between fresh setpoints, not the answer time. That interval is one period
+  plus the increase of the answer time. At 50 ms with a 100 ms limit, the fallback starts when
+  one answer is more than 50 ms above the answer before it: about 56 to 61 ms after a 6 ms
+  answer, by the phase in the 5 ms steps. So one answer of 70 ms after a normal one starts it
+  (from the code of `StandIn._age` and the intervals above; not run). The firmware test `ticks_since_advance >= STALE_TICKS` is
   also a time from the last fresh setpoint (ROS design 11.5).
-- State 287 has the slow solve in calm water, in the sea and in lockstep (section 5.4): it
-  follows the count of steps of the node, not the state of the flight.
+- State 287 (14.35 s) has the slowest solve after state 0 in calm water, in the sea and in
+  lockstep (section 5.4): the same state in each case; its cause was not measured.
 
 ### 6.4 After each run
 
