@@ -395,3 +395,137 @@ The log of the tap ends with `[ros2run]: Received signal:  Terminated` (two time
 ends: 2 messages sent, 1 of them dropped by the link". With no router, the tap stays in the
 state `no plant`.
 
+
+## 4. The record of a real tap stream (Task 10)
+
+Design 13 (the record of a tap stream), ruling L6 (the MiniPOC loop, `controller:=trim`). One run
+on d1f1bf0d. GPU memory free before the run: 10835 MiB. The driver script and its output
+(`events.json`: each message of the page with its wall time; `facts.json`; `loop.log`,
+`tap.log`, `server.log`) are in `~/claude-scratch/2026-12-17/studio-live/task10/` and
+`~/claude-scratch/2026-12-17/studio-live/record/run1/`, not in the repository. The tap record is
+`record/run1/tap/` (`session.json` and 1114 frame files). Command:
+
+```sh
+HS_STORE=~/claude-scratch/2026-12-15/ros-node/store \
+systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+  pixi run -e ros python ~/claude-scratch/2026-12-17/studio-live/task10/record_live.py \
+  --folder ~/claude-scratch/2026-12-17/studio-live/record/run1
+```
+
+What the driver does, in this order (the way of `ros/scripts/tap_gate.py`; each wait is on a
+message of the page, not on a fixed time, except the four waits of 1 s and 2 s below):
+
+1. A zenoh router on a free port (`loop_gate.router`).
+2. A studio server of `vessels/minipoc/minipoc.py` (`python -m hydrosandbox_studio --no-open
+   --no-kept`, free port; not `hs studio --live`, because that start gives the tap no `record`
+   parameter) and one page client (`websockets.sync.client`, role `page`; a thread reads each
+   message).
+3. The tap by hand, in a new process group: `ros2 run hs_studio tap --ros-args -p
+   craft:=<craft file> -p port:=<port> -p record:=<folder>/tap`. A wait for `no plant` on the
+   page and for the complete picture of the worker, then 2 s. So the tap is linked before the
+   plant starts.
+4. `ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py mode:=realtime
+   realtime_factor:=1.0 controller:=trim`. A wait for `running`, then for 3 s of sim time (the
+   `time_s` of the poses of the page).
+5. The page sends `{"type": "live_command", "id": 1, "action": "pause", "steps": null}`; a wait
+   for the reply and `paused`; 1 s. Then id 2 `step` with `steps` 4; the reply; 1 s. Then id 3
+   `resume`; the reply and `running`; 2 s of sim time. Then id 4 `reset`; the reply, epoch 1 and
+   `running`; 2 s of sim time of epoch 1.
+6. SIGSTOP to the plant process (`pgrep -g <launch group> -f "lib/hs_plant/plant "`). A wait for
+   `stale`, then 2.2 s.
+7. SIGTERM to the process group of the tap (a normal end: the tap writes `session.json`), then
+   SIGCONT to the plant, SIGINT to the launch, the end of the page, SIGTERM to the server, the
+   end of the router.
+
+Why SIGSTOP and not the end of the plant process: the state `no plant` has precedence over
+`stale` (design 8.2), and the end of a process removes its publisher from the graph at once
+(section 3: `no plant` 0.6 s after the end of the loop). A stopped process keeps its publisher on
+the graph and sends no message, so the tap gives `stale`. The M7 stand-in and the trim
+controller go on; their statuses on `/diagnostics` do not keep the plant from `stale` (only a
+status `hs_plant: ...` is a message of the plant).
+
+The timeline (wall time from the start of the driver; the newest pose of the page at that time):
+
+| Wall time, s | What the page got | Pose: epoch, step, sim time |
+| --- | --- | --- |
+| 0.50 | `live_link` `no tap` (the page opens before the tap) | - |
+| 0.72 | `live_link` `no plant` (the tap is linked) | - |
+| 9.1 | the loop starts (7.11 s: no plant and the complete picture, then 2 s) | - |
+| 14.71 | `waiting`, note "waits for the first truth" | - |
+| 14.93 | `waiting`, note "waits for the first command" | - |
+| 14.94 | `running` | 0, 0, 0.000 s |
+| 17.97 | the page sends `pause` (id 1) | 0, 604, 3.020 s |
+| 18.02 | `paused`; reply "paused" | 0, 608, 3.040 s; the pose of the pause is step 609, 3.045 s |
+| 19.03 | the page sends `step` 4 (id 2) | 0, 609, 3.045 s |
+| 19.05 | reply "4 of 4 steps" | 0, 610, 3.050 s (the next pose: 613, 3.065 s) |
+| 20.05 | the page sends `resume` (id 3) | 0, 613, 3.065 s |
+| 20.06 | `waiting`, note "resumed, no step yet"; reply "running"; then `running` | 0, 613, 3.065 s |
+| 22.08 | the page sends `reset` (id 4) | 0, 1017, 5.085 s |
+| 22.17 | `waiting`, note "waits for the first command"; reply "epoch 1: the plant waits at step 0 for a command"; then `running` | 1, 0, 0.000 s |
+| 24.23 | SIGSTOP to the plant | 1, 412, 2.060 s |
+| 27.24, 28.24, 29.24 | `stale`, notes "no message for 3 s", "4 s", "5 s" | 1, 412, 2.060 s |
+| 29.47 | `live_link` `no tap` (the tap ended by SIGTERM, exit code 0) | - |
+
+The page got each message that the tap sent: 326 poses, 68 batches, 71 `live_run`. The log of
+the tap ends with "the tap ends: 509 messages sent, 1 of them dropped by the link; 0 faults in
+callbacks, 0 in ticks" (the record holds the 508 that the link sent). After the run: no process
+of the run (`pgrep -af "rmw_zenohd|hs_plant|hs_studio|hydrosandbox_studio"` shows only the
+`hydrosandbox_studio.lsp` of the main checkout, which is not of this run).
+
+No state `faulted` came. The plant faults only when a step is not made (a fault health line,
+`hydrosandbox.plant.core`); the flight of the trim controller leaves its band at 7.08 s of sim
+time (section 2.3), and this run stopped each epoch before that (5.085 s and 2.060 s). A flight
+that leaves its band is not a fault. So the record has no `faulted`; the hand-written stream
+`studio/server/tests/data/live/small_stream.json` has it at its end (a status
+`hs_plant: not_a_number` of level error with the text of `FAULT_LINE` of
+`hydrosandbox.solver.reference.step`, "fault, not a number in gamma", then `live_link`
+`faulted` with that line as its note).
+
+### 4.1 The cut
+
+`pixi run -e studio python scripts/record_live_stream.py cut <folder>/tap` writes the server form
+`studio/server/tests/data/live/minipoc.json`. The rule (`kept`): each message that is not a
+`live_pose` stays; each pose outside the state running stays (waiting, paused, the poses of the
+step, stale); in each stretch of the state running (from a `live_link` `running` to the next
+`live_link`) the first pose, the last pose and each 4th pose from the first stay
+(`POSE_EVERY` 4, no source: about 10 poses for each second of sim time). The content of a kept
+message does not change.
+
+| Type | Before: messages | Before: bytes | After: messages | After: bytes |
+| --- | --- | --- | --- | --- |
+| `live_diagnostics` | 27 | 20420 | 27 | 20420 |
+| `live_link` | 12 | 1093 | 12 | 1093 |
+| `live_pose` | 326 | 565648 | 88 | 152399 |
+| `live_reply` | 4 | 429 | 4 | 429 |
+| `live_run` | 71 | 153063 | 71 | 153063 |
+| `live_samples` | 68 | 120876 | 68 | 120876 |
+| all | 508 | 861529 | 270 | 448280 |
+
+The bytes are the JSON text of the message (indent 1) and its frames. The two forms with no cut
+would be 922152 bytes (server form) and 1160561 bytes (page record), 2.08 MB together, also below
+3 MB; the cut makes them 496051 and 703707 bytes, 1199758 bytes together (`du -cb` of the
+checked-in files).
+
+### 4.2 The two forms
+
+- The server form `studio/server/tests/data/live/minipoc.json`: the form of `small_stream.json`
+  (each item `{"message", "frames"}`, the numbers of each frame in its dtype), one item on each
+  line. The test `test_live_session.py::test_the_recorded_stream_of_a_real_tap_passes_each_check`
+  plays it.
+- The page record `studio/web/src/lib/testing/live_minipoc/` (`session.json`, 400 frame files,
+  `README.md`): `pixi run -e studio python scripts/record_live_stream.py page`. The script
+  plays the server form through `hydrosandbox_studio.live.Live` with one page queue, the page
+  open before the tap links, and a clock of 0 (so `t_s` and `since_s` are 0, as `t_s` of the
+  records `small` and `minipoc`). Each message of the tap goes in when the queue of the page is
+  empty, so the page gets each message. Before each `live_reply` the page sends the command of
+  that reply (the server ids 1 to 4 are those of the run). After the stream the tap link ends
+  (`Live.close_tap`, as the SIGTERM of step 7). The record holds the live messages only: play
+  it after the record `minipoc`, which ends with the `live_link` `no tap` and the `live_tree`
+  of a page that opened with no tap.
+- The steps (a step starts at a new state of the link, at the first message of a new epoch, and
+  at the first pose of the command step while paused; `STEP_NAMES` of the script,
+  `LIVE_MINIPOC_STEPS` of `record.ts`): no plant, waiting, running, paused, step 4, resumed,
+  running again, reset, waiting in epoch 1, running in epoch 1, stale, no tap.
+- `test_records.py::test_the_record_live_minipoc_is_the_tap_stream_of_the_server_tests_through_the_server_now`
+  makes the page record again from the server form and compares it byte for byte; `page
+  --check` does the same from the command line.
