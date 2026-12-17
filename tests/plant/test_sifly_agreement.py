@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -259,27 +260,17 @@ def test_axes_and_quaternion_across_the_two_sides(facts):
 
 
 def test_axes_and_quaternion_inside_hs(run, state0):
-    # The pitch and the height of the row "Axes and quaternion (inside HS)" of design 7. Its
-    # speed part is the next test.
+    # x[7] is the surge u of the trim (design 7, row corrected 2026-12-17, decision of Denis: the
+    # first wording named the speed U). The run file pins the speed U = |nu[0:3]|
+    # (`flight.speed`); the trim gives its surge (`flight.surge`), and the level path makes it
+    # U cos(pitch) (`TrimProblem.point`). The test pins both readings: the bar 1e-12 of the
+    # second reading is the word of the team lead of plan Task 8 (not a bar of design 7).
     trim, x = run.trim, state0
-    found = misses("pitch of x[3:7]", roll_pitch(np.array(x[3:7]))[1], trim[hs.flight.pitch],
-                   1e-6)
+    pitch, speed, surge = trim[hs.flight.pitch], trim[hs.flight.speed], trim[hs.flight.surge]
+    found = misses("pitch of x[3:7]", roll_pitch(np.array(x[3:7]))[1], pitch, 1e-6)
     found += misses("x[2] against -(trim height)", x[2], -trim[hs.flight.height], 1e-6)
-    assert not found, found
-
-
-SPEED_ROW_REASON = ("design row wording: x[7] is the surge u = U cos(pitch); the run file pins "
-                    "U = |nu|; waits for the owner")
-"""Why the speed part of the row "Axes and quaternion (inside HS)" fails (team lead, plan Task 8:
-a strict expected failure until Denis rules; `docs/validation/sifly_loop.md` 3.1)."""
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=SPEED_ROW_REASON)
-def test_axes_and_quaternion_inside_hs_speed(run, state0):
-    # The speed part of the row as design 7 words it: x[7] = the trim speed. The run file pins
-    # `flight.speed`, the speed U = |nu[0:3]| (`hydrosandbox/flight.py`), and x[7] is the surge u
-    # (`TRUTH_NAMES[7]`). If it passes, the strict mark fails the test: then the mark goes.
-    found = misses("x[7] against the trim speed", state0[7], run.trim[hs.flight.speed], 1e-6)
+    found += misses("trim surge against U cos(trim pitch)", surge, speed * math.cos(pitch), 1e-12)
+    found += misses("x[7] against the trim surge", x[7], surge, 1e-6)
     assert not found, found
 
 
