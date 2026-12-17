@@ -336,6 +336,11 @@ of a step, the cost of a sea fade, a reset, the flight of the two environments, 
 the start). The docstrings give the commands; the results of 2026-12-15 are in
 `docs/validation/plant_node.md`.
 
+`ros/scripts/tap_gate.py` measures the cost of the tap of the studio on the plant (studio live
+design 15, open point 8): the gate `realtime` of `loop_gate.py` with no change, with or without
+(`--tap`) a studio server of the MiniPOC craft file, one page that reads, and the tap. The
+docstring gives the command; the results are in `docs/validation/studio_live.md`, section 2.
+
 `ros/scripts/sifly_loop_gate.py` flies the SiFly plant with the controller node of fcs-sandbox2
 (`fcs_sifly_contract`, branch `hs3-contract`; ROS controller design 6.3, 8.3 and 9). It starts
 everything itself: a zenoh router, the setpoint (the trim of the run file) on

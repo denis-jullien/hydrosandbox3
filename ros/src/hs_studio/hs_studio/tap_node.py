@@ -121,6 +121,7 @@ class TapNode:
         self._source = PlantSource
         self._recorder: Recorder | None = Recorder(Path(record).expanduser()) if record else None
         self.tap: Tap = Tap(self._send, lambda path: hs.load(path).craft, call=self._call)
+        self._sent = 0
         self._inbox: queue.SimpleQueue[dict[str, Any]] = queue.SimpleQueue()
         self.link: ServerLink = ServerLink(file, port, follow, self._from_server)
         self._wake = node.create_guard_condition(self._read_inbox)
@@ -158,6 +159,8 @@ class TapNode:
         self.link.close()
         if self._recorder is not None:
             self._recorder.close()
+        LOG.info("the tap ends: %d messages sent, %d of them dropped by the link", self._sent,
+                 self.link.dropped)
 
     # The plant
 
@@ -202,6 +205,7 @@ class TapNode:
             self.tap.on_server(message)
 
     def _send(self, message: dict[str, Any], frames: list[bytes]) -> None:
+        self._sent += 1  # `Tap` calls `send` with its lock held: one thread at a time
         self.link.send(message, frames)
         if self._recorder is not None:
             self._recorder.write(message, frames)
