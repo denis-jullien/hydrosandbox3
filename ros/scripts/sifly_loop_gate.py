@@ -71,7 +71,7 @@ The five items of the success rule of design 8.3, each with its numbers and the 
    status `hs_m7_standin: mode` of epoch 1 after the first "setpoints used" is "setpoints used".
 3. Each `MpcSetpoint` of epoch 1 (each copy also) has `status` 0; no state refused
    (`states.refused` of the node is 0 in each message of epoch 1); no message of the node of epoch
-   1 at level ERROR.
+   1 at level ERROR; no ERROR line in the log of the node (all of the run: stricter).
 4. No observer estimate at `RATIO_LIMIT` (0.99, no source) of its limit or more in the
    `--seconds`. A stated limit: the node gives the ratios once each second of wall time (sampled,
    not each step), and the text of a WARN gives only the last reason of the window. So the gate
@@ -79,8 +79,12 @@ The five items of the success rule of design 8.3, each with its numbers and the 
    WARN text that names an axis. A WARN of another reason in the span can hide an axis: the
    verdict is then "undecided" with the count of such windows (also a window at ERROR, and a
    sampled ratio that is missing or NaN). The level OK of each window in the span shows that no
-   step had a ratio at the limit (the node sets WARN for the window of such a step). No ratio in
-   the messages: the item fails.
+   step had a ratio at the limit (the node sets WARN for the window of such a step), if the
+   windows hold each step of the span (`_coverage`: the windows reach from before the span to
+   its end, the steps of each window are the change of `steps.total`, and they are not fewer
+   than the answers of the span) and the log of the node has no ERROR line (`_stepped` of the
+   node logs an ERROR and skips the ratio test of that step). Else "undecided". No ratio in the
+   messages: the item fails.
 5. The agreement test of design 7 ran with the model file and passed: the gate does not run it;
    `--agreement` gives the result (for example `5ebd971a: 15 passed`). With no `--agreement` the
    item fails.
@@ -97,6 +101,13 @@ message: its CDR padding bytes have no fixed value). The digest of a setpoint le
 The gate `compare` (design 8.3, the same run two times): the true states and the setpoints of two
 results of `first-loop`, bit equal or not; if not, the first step that differs and the largest
 difference of each field. No pass rule.
+
+The gate `reevaluate` computes items 3 and 4 again from a kept result of `first-loop` and the
+log of the node beside it, with no flight (for a result of an older version of these rules).
+
+A stated limit of the stop: SIGINT and SIGTERM to the gate stop each process (the context
+managers); SIGKILL to the gate leaves the node (its own session) and the plant running in the
+scope of `systemd-run` until they stop.
 
 The gates `realtime` and `start` of design 9 come with plan Task 10.
 """
@@ -234,8 +245,8 @@ def _guarded(condition: Callable[[], bool], node: subprocess.Popen[bytes], log: 
     plant wait with no end)."""
     def check() -> bool:
         if node.poll() is not None:
-            raise RuntimeError(f"the FS2 node stopped (exit {node.returncode}); its log {log}:\n"
-                               f"{log.read_text()[-4000:]}")
+            # The path only: the log can hold text of the reduced model.
+            raise RuntimeError(f"the FS2 node stopped (exit {node.returncode}); its log: {log}")
         return condition()
     return check
 
@@ -302,6 +313,121 @@ def _first_by(messages: list[Any], key: Callable[[Any], int]) -> tuple[dict[int,
     for m in messages:
         first.setdefault(key(m), m)
     return first, len(messages) - len(first)
+
+
+def _windows(node_messages: list[tuple[int, str, dict[str, str]]]) -> list[dict[str, Any]]:
+    """The window of each status of the node (level, message, values; in the order of arrival):
+    the states after `last.state_seq` of the message before, up to its own (module docstring).
+    When the sequence goes back (the first step of epoch 1), the window starts at -1."""
+    windows = []
+    previous = -1
+    for level, message, values in node_messages:
+        seq_text = values.get("last.state_seq", "")
+        seq = int(seq_text) if seq_text else previous
+        if seq < previous:  # the sequence went back: the first step of epoch 1
+            previous = -1
+        windows.append({"from_seq": previous, "to_seq": seq, "level": level,
+                        "message": message, "values": values})
+        previous = seq
+    return windows
+
+
+def _steps(window: dict[str, Any]) -> int:
+    """The steps of the strategy in a window: the sum of its counts by source."""
+    return sum(int(window["values"].get(f"steps.{s}", "0")) for s in SOURCES)
+
+
+def _coverage(windows: list[dict[str, Any]], first_seq: int, last_seq: int, answers_span: int
+              ) -> dict[str, Any]:
+    """Do the windows of the node hold each step of the measured span? Three checks:
+
+    - `bracket`: the window before the first window of the span ends before `first_seq`, and the
+      last window of the span reaches `last_seq` or past it;
+    - `chain_breaks`: from that window before the span to the last window of the span, the pairs
+      of messages where the steps of the second window (the sum of `steps.<source>`) are not the
+      change of `steps.total` (steps since the node started). A lost message of the node, or a
+      step that `_stepped` of the node counted in `steps.total` but not in a window (its guard
+      caught an exception), gives a break. The status has no message counter, so this is the
+      only test of a lost message: a lost message in a window with no step is not seen (it
+      holds no step, so no step is missing);
+    - `overlap_steps`: the steps of the windows of the span minus the answers with status 0 of
+      the span (the windows at the two ends also hold steps out of the span); below 0 is a
+      fault.
+    """
+    index = [i for i, w in enumerate(windows) if w["to_seq"] >= first_seq
+             and w["from_seq"] < last_seq]
+    if not index:
+        return {"windows": 0, "bracket": False, "chain_breaks": None, "steps_in_windows": 0,
+                "answers_span": answers_span, "overlap_steps": None, "covered": False}
+    first, last = index[0], index[-1]
+    bracket = first > 0 and windows[first - 1]["to_seq"] < first_seq \
+        and windows[last]["to_seq"] >= last_seq
+    breaks = 0
+    for before, after in zip(windows[max(first - 1, 0):last], windows[max(first, 1):last + 1],
+                             strict=True):
+        try:
+            change = int(after["values"]["steps.total"]) - int(before["values"]["steps.total"])
+        except (KeyError, ValueError):
+            breaks += 1
+            continue
+        breaks += change != _steps(after)
+    steps = sum(_steps(windows[i]) for i in index)
+    overlap = steps - answers_span
+    return {"windows": len(index), "bracket": bracket, "chain_breaks": breaks,
+            "steps_in_windows": steps, "answers_span": answers_span, "overlap_steps": overlap,
+            "covered": bracket and breaks == 0 and overlap >= 0}
+
+
+def _node_items(windows: list[dict[str, Any]], first_seq: int, last_seq: int, setpoints: int,
+                not_zero: int, answers_span: int, log_errors: int
+                ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Items 3 and 4 of design 8.3 from the windows of the node after the reset, the count of
+    setpoints of epoch 1 (copies included) and of those with `status` not 0, the answers with
+    status 0 of the span, and the count of ERROR lines in the log of the node (each run, also
+    before the reset: a stricter count)."""
+    in_span = [w for w in windows if w["to_seq"] >= first_seq and w["from_seq"] < last_seq]
+    sampled = [w for w in windows if first_seq <= w["to_seq"] <= last_seq]
+    in_epoch = [w for w in windows if w["from_seq"] < last_seq]
+    coverage = _coverage(windows, first_seq, last_seq, answers_span)
+
+    # Item 3: status 0, no refused state, no ERROR (a window at ERROR or an ERROR line of the
+    # log: `_stepped` of the node logs an ERROR and does not set the window to ERROR).
+    refused = sum(int(w["values"].get("states.refused", "0")) for w in in_epoch)
+    errors = sum(w["level"] == ERROR for w in in_epoch)
+    item3: dict[str, Any] = {"setpoints": setpoints, "setpoints_status_not_0": not_zero,
+                             "states_refused": refused, "node_messages": len(in_epoch),
+                             "node_messages_error": errors, "node_log_errors": log_errors}
+    item3["verdict"] = ("pass" if setpoints and in_epoch and not_zero == 0 and refused == 0
+                        and errors == 0 and log_errors == 0 else "fail")
+
+    # Item 4: the observer ratios (the values to the local record only).
+    axes = sorted({key.split(".", 1)[1] for w in windows for key in w["values"]
+                   if key.startswith("ratio.")})
+    at_limit = sorted({axis for w in sampled for axis in axes
+                       if float(w["values"].get(f"ratio.{axis}", "nan")) >= RATIO_LIMIT})
+    named = sorted({axis for w in in_span if w["level"] == WARN for axis in axes
+                    if w["message"].startswith(f"the {axis} estimate is at")})
+    # A window at ERROR, or at WARN for another reason, can hide a WARN of a ratio (the node
+    # keeps one reason for each window, and ERROR before WARN).
+    other_warn = sum(w["level"] == ERROR
+                     or (w["level"] == WARN and not RATIO_WARN.match(w["message"]))
+                     for w in in_span)
+    not_finite = sum(math.isnan(float(w["values"].get(f"ratio.{axis}", "nan")))
+                     for w in sampled for axis in axes)
+    item4: dict[str, Any] = {"axes": axes, "samples": len(sampled),
+                             "axes_at_limit": sorted(set(at_limit) | set(named)),
+                             "windows_with_another_warn": other_warn,
+                             "samples_with_no_ratio": not_finite, "coverage": coverage,
+                             "node_log_errors": log_errors}
+    if item4["axes_at_limit"]:
+        item4["verdict"] = "fail"
+    elif not axes or not sampled:
+        item4["verdict"] = "fail"  # no ratio came: the item cannot be shown
+    elif other_warn or not_finite or not coverage["covered"] or log_errors:
+        item4["verdict"] = "undecided"
+    else:
+        item4["verdict"] = "pass"
+    return item3, item4
 
 
 def gate_first_loop(a: argparse.Namespace) -> dict[str, Any]:
@@ -385,23 +511,29 @@ def gate_first_loop(a: argparse.Namespace) -> dict[str, Any]:
     finally:
         probe.close()
 
-    result = _first_loop_result(a, facts, got, marks, steps, period_steps, first_seq, last_seq)
+    log_errors, log_warnings = _log_counts(node_log)
+    result = _first_loop_result(a, facts, got, marks, steps, period_steps, first_seq, last_seq,
+                                log_errors)
     result.update({
         "fcs_sandbox2": str(a.fcs), "environment": names, "setpoint_taken": taken,
         "ready_after_s": ready_s, "first_step_after_s": first_step_s,
         "wall_s_from_step1": wall_s, "gate_wall_s": gate_wall_s, "epoch0": epoch0,
         **processes,
     })
-    node_text = node_log.read_text()
-    result["node_log_errors"] = sum("[ERROR]" in line for line in node_text.splitlines())
-    result["node_log_warnings"] = sum("[WARN]" in line for line in node_text.splitlines())
+    result["node_log_errors"], result["node_log_warnings"] = log_errors, log_warnings
     return result
+
+
+def _log_counts(log: Path) -> tuple[int, int]:
+    """The count of ERROR lines and of WARN lines of the ROS log in the log of the node."""
+    lines = log.read_text().splitlines()
+    return sum("[ERROR]" in line for line in lines), sum("[WARN]" in line for line in lines)
 
 
 def _first_loop_result(a: argparse.Namespace, facts: dict[str, Any],
                        got: dict[str, list[tuple[float, Any]]], marks: dict[str, int],
-                       steps: int, period_steps: int, first_seq: int, last_seq: int
-                       ) -> dict[str, Any]:
+                       steps: int, period_steps: int, first_seq: int, last_seq: int,
+                       log_errors: int) -> dict[str, Any]:
     dt_s, period_s = facts["dt_s"], facts["period_s"]
     period_ns = round(period_s * 1e9)
     total_ns = round((a.settle + a.seconds) * 1e9)
@@ -473,60 +605,19 @@ def _first_loop_result(a: argparse.Namespace, facts: dict[str, Any],
     item2["verdict"] = ("pass" if first_used_step == expected_step and back == 0
                         and modes_back == 0 else "fail")
 
-    # --- the windows of the node in epoch 1 (module docstring) -------------------------------
-    windows = []
-    previous = -1
-    for level, message, values in node_messages:
-        seq_text = values.get("last.state_seq", "")
-        seq = int(seq_text) if seq_text else previous
-        if seq < previous:  # the sequence went back: the first step of epoch 1
-            previous = -1
-        windows.append({"from_seq": previous, "to_seq": seq, "level": level,
-                        "message": message, "values": values})
-        previous = seq
+    windows = _windows(node_messages)
     in_span = [w for w in windows if w["to_seq"] >= first_seq and w["from_seq"] < last_seq]
-    sampled = [w for w in windows if first_seq <= w["to_seq"] <= last_seq]
     in_epoch = [w for w in windows if w["from_seq"] < last_seq]
 
     def sources(group: list[dict[str, Any]]) -> dict[str, int]:
         return {s: sum(int(w["values"].get(f"steps.{s}", "0")) for w in group) for s in SOURCES}
 
-    # --- item 3: status 0, no refused state, no ERROR ---------------------------------------
-    not_zero = sum(int(m.status) != 0 for m in setpoints_all)
-    refused = sum(int(w["values"].get("states.refused", "0")) for w in in_epoch)
-    errors = sum(w["level"] == ERROR for w in in_epoch)
-    item3: dict[str, Any] = {"setpoints": len(setpoints_all), "setpoints_status_not_0": not_zero,
-             "states_refused": refused, "node_messages": len(in_epoch),
-             "node_messages_error": errors}
-    item3["verdict"] = ("pass" if setpoints_all and not_zero == 0 and refused == 0
-                        and errors == 0 else "fail")
-
-    # --- item 4: the observer ratios (sampled; the values to the local record only) ----------
-    axes = sorted({key.split(".", 1)[1] for w in windows for key in w["values"]
-                   if key.startswith("ratio.")})
-    at_limit = sorted({axis for w in sampled for axis in axes
-                       if float(w["values"].get(f"ratio.{axis}", "nan")) >= RATIO_LIMIT})
-    named = sorted({axis for w in in_span if w["level"] == WARN for axis in axes
-                    if w["message"].startswith(f"the {axis} estimate is at")})
-    # A window at ERROR, or at WARN for another reason, can hide a WARN of a ratio (the node
-    # keeps one reason for each window, and ERROR before WARN).
-    other_warn = sum(w["level"] == ERROR
-                     or (w["level"] == WARN and not RATIO_WARN.match(w["message"]))
-                     for w in in_span)
-    not_finite = sum(math.isnan(float(w["values"].get(f"ratio.{axis}", "nan")))
-                     for w in sampled for axis in axes)
-    item4: dict[str, Any] = {"axes": axes, "samples": len(sampled),
-                             "axes_at_limit": sorted(set(at_limit) | set(named)),
-                             "windows_with_another_warn": other_warn,
-                             "samples_with_no_ratio": not_finite}
-    if item4["axes_at_limit"]:
-        item4["verdict"] = "fail"
-    elif not axes or not sampled:
-        item4["verdict"] = "fail"  # no ratio came: the item cannot be shown
-    elif other_warn or not_finite:
-        item4["verdict"] = "undecided"
-    else:
-        item4["verdict"] = "pass"
+    # --- items 3 and 4: the setpoints and the windows of the node ----------------------------
+    answers_span = sum(int(m.status) == 0 for seq, m in setpoint_by_seq.items()
+                       if first_seq <= seq <= last_seq)
+    item3, item4 = _node_items(windows, first_seq, last_seq, len(setpoints_all),
+                               sum(int(m.status) != 0 for m in setpoints_all), answers_span,
+                               log_errors)
 
     # --- item 5: the agreement test --------------------------------------------------------
     item5: dict[str, Any] = {"agreement": a.agreement, "verdict": "pass" if a.agreement else "fail"}
@@ -629,10 +720,38 @@ def gate_compare(a: argparse.Namespace) -> dict[str, Any]:
     return out
 
 
+def gate_reevaluate(a: argparse.Namespace) -> dict[str, Any]:
+    """Items 3 and 4 again, by the rules of this script, from a kept result of `first-loop` and
+    the log of the node beside it (no flight). The other items are those of the result."""
+    path = a.results[0].resolve()
+    kept = json.loads(path.read_text())
+    log = path.with_name(path.name.removesuffix(".json") + ".node.log")
+    log_errors, log_warnings = _log_counts(log)
+    first_seq, last_seq = kept["measured_seqs"]
+    triples = [(w["level"], w["message"], w["values"]) for w in kept["model_values"]["windows"]]
+    answers_span = sum(row[1] == 0 for row in kept["series"]["setpoint"]
+                       if first_seq <= row[0] <= last_seq)
+    old3 = kept["items"]["3"]
+    item3, item4 = _node_items(_windows(triples), first_seq, last_seq, old3["setpoints"],
+                               old3["setpoints_status_not_0"], answers_span, log_errors)
+    items = {**kept["items"], "3": item3, "4": item4}
+    return {"result": str(path), "node_log": str(log), "node_log_errors": log_errors,
+            "node_log_warnings": log_warnings, "items": items,
+            "holds": all(item["verdict"] == "pass" for item in items.values())}
+
+
+def _stop(signum: int, frame: Any) -> None:
+    """SIGTERM as Ctrl-C, so that each context manager stops its processes (the node is in its
+    own session: a signal to the gate does not reach it)."""
+    raise KeyboardInterrupt(f"signal {signum}")
+
+
 def main() -> int:
+    signal.signal(signal.SIGTERM, _stop)
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
-    ap.add_argument("gate", choices=("first-loop", "compare"))
-    ap.add_argument("results", nargs="*", type=Path, help="compare: the two result files")
+    ap.add_argument("gate", choices=("first-loop", "compare", "reevaluate"))
+    ap.add_argument("results", nargs="*", type=Path,
+                    help="compare: the two result files; reevaluate: one result file")
     ap.add_argument("--folder", type=Path, required=True,
                     help="the folder of the results, outside the repository")
     ap.add_argument("--run", type=Path, default=RUN_FILE)
@@ -653,6 +772,14 @@ def main() -> int:
         result = gate_compare(a)
         out = a.folder / f"compare_{a.label}.json"
         out.write_text(json.dumps(result, indent=1))
+        print(json.dumps(result, indent=1))
+        return 0
+    if a.gate == "reevaluate":
+        if len(a.results) != 1:
+            ap.error("reevaluate takes one result file")
+        result = gate_reevaluate(a)
+        out = a.folder / f"reevaluate_{a.label}.json"
+        out.write_text(json.dumps(result, indent=1))  # item 4 holds axis names, no model value
         print(json.dumps(result, indent=1))
         return 0
     a.run = a.run.resolve()
