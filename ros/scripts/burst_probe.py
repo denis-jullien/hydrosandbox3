@@ -271,6 +271,7 @@ def main() -> int:
                "errors": sampler.errors, **kept,
                "gpu": sampler.gpu, "samples": sampler.samples, "top": sampler.top}
         (a.folder / f"burst_{a.label}.json").write_text(json.dumps(out))
+    assert result is not None  # the gate raised otherwise, and the `try` above left the function
     (a.folder / f"realtime_{a.label}.json").write_text(json.dumps(result, indent=1))
     print(json.dumps({k: result[k] for k in ("whole", *WINDOWS)}, indent=1))
     return 0

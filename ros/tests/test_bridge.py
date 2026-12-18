@@ -20,6 +20,7 @@ import pytest
 import websockets
 from rclpy.node import Node
 from tf2_msgs.msg import TFMessage
+from websockets.typing import Subprotocol
 
 pytestmark = pytest.mark.usefixtures("ros_context")
 
@@ -27,7 +28,7 @@ ADVERTISE_WAIT_S = 10.0
 """The longest wait for the advertise message (no source: a start limit for a test)."""
 STOP_WAIT_S = 5.0
 """The longest wait for the bridge to end after SIGINT (no source: a test setting)."""
-SUBPROTOCOL = "foxglove.sdk.v1"
+SUBPROTOCOL = Subprotocol("foxglove.sdk.v1")
 """The subprotocol of the bridge 3.6 (3.5 used foxglove.websocket.v1)."""
 
 

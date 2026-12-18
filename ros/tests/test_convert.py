@@ -342,7 +342,9 @@ def test_plant_run_has_no_radar_when_the_run_has_no_a121():
 def test_plant_run_of_the_sifly_run_file_has_its_two_radars(monkeypatch):
     monkeypatch.setenv("HS_STORE", os.environ["HS_STORE_SIFLY"])
     given = load_run(Path(__file__).resolve().parents[2] / "vessels" / "sifly" / "plant.py")
-    models = [m for m in given.simulator.sensors.models if isinstance(m, hs.A121Model)]
+    suite = given.simulator.sensors
+    assert suite is not None
+    models = [m for m in suite.models if isinstance(m, hs.A121Model)]
     message = _run_message(given)
     assert list(message.radar_names) == ["a121_left", "a121_right"]
     assert list(message.radar_half_angle_rad) == [math.radians(m.footprint.half_angle_deg)

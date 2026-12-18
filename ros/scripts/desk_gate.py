@@ -83,6 +83,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Self
 
+from websockets.typing import Subprotocol
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import loop_gate
 
@@ -113,7 +115,7 @@ WINDOWS = {f"w{lo:02d}_{lo + 10:02d}": (float(lo), float(lo + 10)) for lo in ran
 """The windows of 10 s of sim time of the gate result (as `burst_probe.WINDOWS`)."""
 SOFTWARE = ("swiftshader", "llvmpipe", "softpipe", "software")
 """The words of the name of a software rasteriser (as `studio/web/scripts/renderer.mjs`)."""
-SUBPROTOCOL = "foxglove.sdk.v1"  # the only subprotocol of the bridge 3.6 (live_desk.md 2)
+SUBPROTOCOL = Subprotocol("foxglove.sdk.v1")  # the only one of bridge 3.6 (live_desk.md 2)
 SKY_FAILED = "The 3D sky failed to load"  # fcs-webgui `ViewerPanel.svelte`, view 'sky-failed'
 
 PAGE_SCRIPT = """
