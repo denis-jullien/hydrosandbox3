@@ -166,11 +166,25 @@ def test_build_controls_map_control_to_thing_and_kind(sifly, minipoc):
     assert kinds["prop_port_cmd"] == "shaft_speed_revps" and kinds["yaw_stbd_cmd"] == "angle_rad"
 
 
+def test_a_control_unit_that_the_scene_has_no_kind_for_is_an_invalid_definition(monkeypatch):
+    # The scene node catches `HsError` and gives one line (scene_node.main); a KeyError gave a
+    # traceback (final review Minor 2).
+    import hs_scene.build as module
+
+    class Described:
+        def document(self):
+            return {"controls": [{"name": "trim_cmd", "unit": "m", "drives": ["trim"]}]}
+
+    monkeypatch.setattr(module.hs, "describe", lambda craft: Described())
+    with pytest.raises(hs.InvalidDefinition, match="trim_cmd.*'m'"):
+        module._controls(None)  # pyright: ignore[reportArgumentType]  (a fake describe reads no craft)
+
+
 def test_frame_poses_equal_frame_motion_for_frames(minipoc, small):
     for data, angles in ((minipoc, {"yaw_stbd": 0.1, "rake_stbd": -0.05, "rake_port": 0.12,
                                     "flap_port": 0.2}),
                          (small, {"rake": 0.07, "flap": -0.15})):
-        poses = poses_of(data, data.scene, angles)
+        poses = poses_of(data, angles)
         core = hs.export.frame_motion(data.scene.craft,
                                       {f"{name}.angle": v for name, v in angles.items()})
         assert set(poses) == {f.name for f in data.frames}
@@ -184,7 +198,7 @@ def test_frame_poses_of_a_surface_move_its_trailing_edge_as_pose(small, sifly):
     # the turn of the flap (`surface_motion`) and then the motion of the frame `rake`.
     for data, angles in ((small, {"rake": 0.07, "flap": -0.15}),
                          (sifly, {"elevator_p": 0.2, "elevator_s": -0.1})):
-        poses = poses_of(data, data.scene, angles)
+        poses = poses_of(data, angles)
         core = hs.export.pose(data.scene, {f"{name}.angle": v for name, v in angles.items()})
         frames = {f.name: f for f in data.frames}
         for part in data.scene.parts:
@@ -236,7 +250,7 @@ def test_scene_msg_round_trip_lengths(minipoc, sifly):
         assert len(message.radars) == len(data.radars)
         assert len(message.propellers) == len(data.propellers)
         assert len(message.displays) == len(data.displays)
-    poses = poses_of(minipoc, minipoc.scene, {"rake_port": 0.1, "flap_stbd": 0.2})
+    poses = poses_of(minipoc, {"rake_port": 0.1, "flap_stbd": 0.2})
     sent = transforms(poses, Time(sec=3, nanosec=5))
     assert [t.child_frame_id for t in sent] == [f"hs/{name}" for name in poses]
     assert {t.header.frame_id for t in sent} == {"base_link_fsd"}
@@ -279,7 +293,7 @@ def test_a_craft_file_with_no_solve_is_refused(tmp_path):
 def test_posed_gives_frame_poses_and_says_what_is_outside(small):
     posed = Posed(small)
     poses, outside = posed.pose({"rake": 0.1, "flap": 0.1})
-    want = poses_of(small, small.scene, {"rake": 0.1, "flap": 0.1})
+    want = poses_of(small, {"rake": 0.1, "flap": 0.1})
     assert list(poses) == list(want)
     for name, (rotation, position) in want.items():
         np.testing.assert_array_equal(poses[name][0], rotation)

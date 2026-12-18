@@ -180,7 +180,7 @@ def test_tf_has_every_frame_and_surface_for_a_joint_state(desk):
     d.joint_state(1.25, angles)
     d.spin_until(lambda: len(d.sets()) > 0)
     (message,) = [m for m in d.tf if m.transforms[0].child_frame_id.startswith("hs/")]
-    poses = frame_poses(d.data, d.data.scene, angles)
+    poses = frame_poses(d.data, angles)
     assert [t.child_frame_id for t in message.transforms] == [f"hs/{f.name}"
                                                              for f in d.data.frames]
     assert {f.kind for f in d.data.frames} >= {"body", "joint", "surface"}
@@ -272,7 +272,7 @@ def test_unknown_joint_names_warn_and_do_not_stop(desk):
     d.spin_until(lambda: len(d.sets()) == 1)
     d.spin_until(_status(d, DiagnosticStatus.WARN, "ghost", NOT_A_THING))
     message = d.tf[-1]
-    poses = frame_poses(d.data, d.data.scene, {"rake": 0.02, "flap": 0.0})
+    poses = frame_poses(d.data, {"rake": 0.02, "flap": 0.0})
     assert [t.child_frame_id for t in message.transforms] == [f"hs/{n}" for n in poses]
     t = message.transforms[-1].transform.translation
     np.testing.assert_allclose([t.x, t.y, t.z], list(poses.values())[-1][1], atol=1e-12)
@@ -366,7 +366,7 @@ def test_after_a_pause_the_frames_reach_the_last_joint_state_in_the_repeat_time(
     assert time.monotonic() - start <= REPEAT_S + 0.5
     message = d.tf[-1]
     assert message.transforms[0].header.stamp == _time(4.005)
-    poses = frame_poses(d.data, d.data.scene, last)
+    poses = frame_poses(d.data, last)
     surface = next(i for i, f in enumerate(d.data.frames) if f.kind == "surface")
     t = message.transforms[surface].transform.translation
     np.testing.assert_allclose([t.x, t.y, t.z], list(poses.values())[surface][1], atol=1e-12)

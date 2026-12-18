@@ -5,7 +5,7 @@ a solve), not a simulator.
 - `build(craft_file, params=None)`: the scene (`SceneData`), the fields of the message
   `CraftScene` as numpy arrays. All in body axes FSD (+x forward, +y starboard, +z down) at
   zero angles, m and rad.
-- `frame_poses(data, scene, angles)`: the rotation and the position of each frame and each moving
+- `frame_poses(data, angles)`: the rotation and the position of each frame and each moving
   surface for the angles of `/joint_states`.
 - `Posed`: `frame_poses` for the names and the values that come on `/joint_states`: a name that
   the craft does not have, a value that is not finite and a value that the core refuses are not
@@ -278,6 +278,12 @@ def _lattice(scene: hs.export.Scene) -> LatticeData:
 
 def _controls(craft: hs.Craft) -> tuple[ControlData, ...]:
     rows = hs.describe(craft).document()["controls"]
+    for row in rows:
+        if row["unit"] not in _KINDS:
+            raise hs.InvalidDefinition(
+                f"the control {row['name']} has the unit {row['unit']!r}; the scene knows the "
+                f"units {', '.join(map(repr, _KINDS))} only",
+                data={"control": row["name"], "unit": row["unit"]})
     return tuple(ControlData(row["name"], thing, _KINDS[row["unit"]])
                  for row in rows for thing in row["drives"])
 
@@ -293,8 +299,7 @@ def display_matrix(placement: hs.Placement) -> NDArray[np.float64]:
     return matrix.ravel()
 
 
-def frame_poses(data: SceneData, scene: hs.export.Scene,
-                angles: Mapping[str, float]) -> dict[str, Pose]:
+def frame_poses(data: SceneData, angles: Mapping[str, float]) -> dict[str, Pose]:
     """The rotation `R` (3, 3) and the position `p` (3,) of each frame and each moving surface of
     `data`, by `FrameData.name`, in the order of `data.frames`: a point `x0` of the frame at zero
     angles (body axes) moves to `R @ x0 + p`.
@@ -303,7 +308,9 @@ def frame_poses(data: SceneData, scene: hs.export.Scene,
     rad; a thing that is not given is 0. The rules of the core apply (`hs.export.frame_motion`):
     an unknown name raises `UnknownKeys`, a value above 1.6 rad raises `LooksLikeDegrees`. A
     frame is `hs.export.frame_motion`. A surface is the turn of `hs.export.surface_motion`, then
-    the motion of the frame of its part: `R = R_f @ R_s`, `p = R_f @ p_s + p_f`."""
+    the motion of the frame of its part: `R = R_f @ R_s`, `p = R_f @ p_s + p_f`. The scene of
+    the core is `data.scene`."""
+    scene = data.scene
     signals = {f"{name}.angle": value for name, value in angles.items()}
     moved = hs.export.frame_motion(scene.craft, signals)
     turned = hs.export.surface_motion(scene, signals)
@@ -354,7 +361,7 @@ class Posed:
         scene = self._data.scene
         while True:
             try:
-                poses = frame_poses(self._data, scene, used)
+                poses = frame_poses(self._data, used)
                 outside = hs.export.outside(
                     scene.craft, {f"{name}.angle": value for name, value in used.items()})
                 break
