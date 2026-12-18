@@ -86,8 +86,12 @@ def face_cells(scene: Scene) -> Mapping[str, FaceCells]:
       the ring (`Layout.normals`); the centroid and the corners are projected on it. When no
       quad holds the centroid (a face of a free tip outside the lattice, or a face ahead of the
       first ring nodes), the cell is the ring with the smallest distance in its plane from the
-      projected centroid to its quad. A centroid on an edge between two quads goes to the ring
-      that comes first in the layout. The strip of the face is `Layout.ring_strip` of that ring.
+      projected centroid to its quad. When more than one quad holds the centroid (a face near
+      a kink of the part, where the planes of two rings cross; or a centroid on the edge between
+      two quads), the cell is the holding ring with the smallest distance from the centroid to
+      its plane (`|(centroid - centre) . normal|`). The geometry decides, not the order of the
+      layout; an exact tie goes to the ring that comes first. The strip of the face is
+      `Layout.ring_strip` of that ring.
     - An end face (`PartScene.end_faces`, `PartScene.end_quads`) gets the strip of its ring by
       the same rule, and the ring -1.
     - A pod has no lattice: all its values are -1.
@@ -117,9 +121,9 @@ def face_cells(scene: Scene) -> Mapping[str, FaceCells]:
 
 def _nearest_rings(part: PartScene, faces: NDArray[np.int64], lay: Layout) -> NDArray[np.int64]:
     """The ring (index in the layout) of each face of `faces` of the lifting part `part`, end
-    faces included (the rule of `face_cells`): the ring whose quad holds the centroid in the
-    plane of the ring, else the ring with the smallest distance in its plane to its quad. A
-    new writable array."""
+    faces included (the rule of `face_cells`): of the rings whose quad holds the centroid in
+    the plane of the ring, the one nearest to the centroid out of its plane; with none, the
+    ring with the smallest distance in its plane to its quad. A new writable array."""
     rings = np.flatnonzero(lay.ring_part == lay.part_names.index(part.name))
     centroids = part.loft_points[faces].mean(axis=1)
     normals = lay.normals[rings]                                     # (r, 3)
@@ -131,18 +135,22 @@ def _nearest_rings(part: PartScene, faces: NDArray[np.int64], lay: Layout) -> ND
     starts = corners                                                 # (r, 4, 3): edge a -> b
     edges = np.roll(corners, -1, axis=1) - corners
     lengths = np.sum(edges * edges, axis=2)                          # (r, 4)
+    # A zero edge gives NaN gaps, and argmin would take the first NaN with no message.
+    assert np.all(lengths > 0.0), f"a ring of {part.name} has an edge of zero length"
     nearest = np.empty(len(faces), dtype=np.int64)
     # In blocks of faces, so that the (faces, rings, 4, 3) array stays small.
     for start in range(0, len(faces), 256):
         c = centroids[start:start + 256, None, :] - centres[None]    # (f, r, 3)
-        c = c - np.sum(c * normals[None], axis=2, keepdims=True) * normals[None]
+        out = np.sum(c * normals[None], axis=2)                      # (f, r) out of the plane
+        c = c - out[..., None] * normals[None]
         c = c + centres[None]                                        # projected centroid
         to_point = c[:, :, None, :] - starts[None]                   # (f, r, 4, 3)
         side = np.sum(np.cross(edges[None], to_point) * normals[None, :, None, :], axis=3)
         holds = np.all(side >= 0.0, axis=2) | np.all(side <= 0.0, axis=2)
         t = np.clip(np.sum(to_point * edges[None], axis=3) / lengths[None], 0.0, 1.0)
         gap = np.linalg.norm(to_point - t[..., None] * edges[None], axis=3).min(axis=2)
-        nearest[start:start + 256] = np.argmin(np.where(holds, 0.0, gap), axis=1)
+        held = np.argmin(np.where(holds, np.abs(out), np.inf), axis=1)
+        nearest[start:start + 256] = np.where(holds.any(axis=1), held, np.argmin(gap, axis=1))
     return rings[nearest]
 
 

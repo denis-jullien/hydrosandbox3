@@ -136,6 +136,8 @@ def _expected_flap_quads(s, number):
     flap_strips = np.unique(lay.ring_strip[lay.ring_flap == number])
     low, high = node_y[flap_strips[0] - strips[0]], node_y[flap_strips[-1] - strips[0] + 1]
     chord = nodes[1:, -1] + nodes[:-1, -1] - nodes[1:, 0] - nodes[:-1, 0]
+    # The aft test here uses the point `hinge_point`; the code uses the nearest point of the
+    # hinge segment. The two give the same sign only for a hinge line along y (the MiniPOC).
     inside = (centroids[:, 1] >= low) & (centroids[:, 1] <= high) & not_end & (holder >= 0)
     aft = np.zeros(len(centroids), dtype=bool)
     aft[inside] = np.sum((centroids[inside] - lay.hinge_point[number])
@@ -190,6 +192,33 @@ def test_face_cells_give_the_strip_that_holds_the_face(minipoc):
     # A quad inside strip 1, next to the narrow tip strip 0 (y -0.509 to -0.499), gets strip 1.
     near_tip = inside & (centroids[:, 1] > -0.509125) & (centroids[:, 1] < -0.499)
     assert near_tip.any() and np.all(cells.quad_strip[near_tip] == strips[0] + 1)
+
+
+def test_face_cells_at_a_kink_take_the_holding_ring_nearest_out_of_its_plane(sifly):
+    # The SiFly main foil has a kink at node row 2 (y about -0.309 m) and at its mirror row. Near
+    # a kink the quads of two rings, each in its own plane, can both hold a projected centroid.
+    # The strip by y (computed here from the node rows, not with the code under test) is the
+    # strip on the side of the kink row where the centroid is. Before the rule, the first ring
+    # of the layout won: 9 port quads, 0.5 to 0.9 mm inboard of the row, got strip 1, not 2.
+    part = _part(sifly, "main_foil")
+    lay = sifly.layout
+    index = lay.part_names.index("main_foil")
+    nodes = lay.lattice_of(index).nodes
+    strips = np.flatnonzero(lay.strip_part == index)
+    low, high = nodes[:, :, 1].min(axis=1), nodes[:, :, 1].max(axis=1)  # y band of each row
+    _, end_quads = _ends(part)
+    y = part.loft_points[part.loft_quads].mean(axis=1)[:, 1]
+    not_end = np.array([q not in end_quads for q in range(len(y))])
+    cells = face_cells(sifly)["main_foil"]
+    # 1 mm: a band that holds the measured kink quads (0.5 to 0.9 mm from the row); no source.
+    band = 1e-3
+    row = int(np.argmin(np.abs(high + 0.309)))
+    mirror = len(high) - 1 - row
+    port = not_end & (y > high[row]) & (y < high[row] + band)
+    starboard = not_end & (y < low[mirror]) & (y > low[mirror] - band)
+    assert port.sum() == starboard.sum() > 0
+    assert np.all(cells.quad_strip[port] == strips[row])
+    assert np.all(cells.quad_strip[starboard] == strips[mirror - 1])
 
 
 def test_moving_faces_of_the_sifly_elevator_panels_cover_their_strips(sifly):
