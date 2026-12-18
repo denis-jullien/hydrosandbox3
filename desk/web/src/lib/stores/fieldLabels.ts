@@ -1,7 +1,7 @@
 // Readable names for the dashboard's fields — the editor's pickers and a new series' label: the topic's
 // last segment and the field's last segment(s) ("vn300 · pitch" for fcs_vn300_quaternion_xyzw_pitch),
-// from the flattener's own path (a flattened key cannot be split back: /fcs/actuator_commands and
-// /fcs/actuator/commands flatten alike). The raw name stays the tooltip.
+// from the flattener's own path (a flattened key cannot be split back: /fcs/actuators/command and
+// /fcs/actuators_command flatten alike). The raw name stays the tooltip.
 import type { FieldPath } from './flatten';
 
 const COMPONENT = /^[xyzw]$/;

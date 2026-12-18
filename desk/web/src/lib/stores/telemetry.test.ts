@@ -71,4 +71,29 @@ describe('telemetry', () => {
         stop();
         expect(fakeBridge.active()).toEqual([]);
     });
+
+    it('a Height-only plot gets rows from /tf alone', async () => {
+        const stop = telemetry.stream();
+        fakeBridge.setConnected(true);
+        advertise('/tf', 'tf2_msgs/TFMessage');
+        advertise('/fcs/plant/truth', 'hs_interfaces/PlantTruth');
+        graphConfig.addPlot();
+        const plot = get(graphConfig).plots.at(-1)!.id;
+        const HEIGHT = 'tf_transforms_base_link_transform_translation_z';
+        graphConfig.addSeries(plot, { key: HEIGHT, label: 'Height', units: 'm' });
+        expect(fakeBridge.active()).toEqual(['/tf']);
+        // the plant's map -> base_link, each 20 ms of sim time (ENU: z up)
+        for (let i = 0; i < 40; i++) {
+            fakeBridge.publish('/tf', { transforms: [{
+                header: { stamp: { sec: 20, nanosec: i * 20_000_000 }, frame_id: 'map' }, child_frame_id: 'base_link',
+                transform: { translation: { x: 0, y: 0, z: 0.5 }, rotation: { x: 0, y: 0, z: 0, w: 1 } },
+            }] });
+            await new Promise((r) => setTimeout(r, 15));
+        }
+        await frame();
+        const data = get(telemetry).data;
+        expect((data.get('time') ?? []).length).toBeGreaterThan(0);
+        expect(data.get(HEIGHT)!.at(-1)).toBe(0.5);
+        stop();
+    });
 });

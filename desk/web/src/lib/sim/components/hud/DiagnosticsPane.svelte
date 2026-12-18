@@ -1,7 +1,7 @@
 <!--
   DiagnosticsPane — the statuses of /diagnostics (the plant, the scene node, the stand-in), one row
-  each, ERROR first: the name, the level, the message and each key and value. A status stays until a
-  new message names it again (each node sends only its own).
+  each, ERROR first: the name, the level, the message and each key and value. Each message of a node
+  replaces all the rows of that node; a node not heard for 3 s shows STALE (sim/stores/diagnostics).
 -->
 <script lang="ts">
     import { diagnostics, levelName } from '$lib/sim/stores/diagnostics';

@@ -125,6 +125,15 @@ export interface RadarBeam extends RadarReading {
     halfAngle: number;
 }
 
+const warned = new Set<string>();
+/** One warning per radar name: a radar of the scene that the run does not name (another run file
+ *  than the craft of the scene) gets no cone. */
+function warnOnce(name: string): void {
+    if (warned.has(name)) return;
+    warned.add(name);
+    console.warn(`[radars] ${name} of /fcs/scene is not in the radar_names of /fcs/plant/run: no range cone`);
+}
+
 /** A beam for each radar of the scene that the run gives a half angle (PlantRun.radar_names), in the
  *  order of the scene; the reading NaN until its first sample. */
 export function radarBeams(radars: readonly SceneRadarMsg[], run: Pick<PlantRunMsg, 'radar_names' | 'radar_half_angle_rad'> | null,
@@ -133,7 +142,10 @@ export function radarBeams(radars: readonly SceneRadarMsg[], run: Pick<PlantRunM
     const out: RadarBeam[] = [];
     for (const r of radars) {
         const i = run.radar_names.indexOf(r.name);
-        if (i < 0 || i >= run.radar_half_angle_rad.length) continue;
+        if (i < 0 || i >= run.radar_half_angle_rad.length) {
+            warnOnce(r.name);
+            continue;
+        }
         const reading = samples.get(r.name) ?? { distance: Number.NaN, status: 4, reason: '' };
         out.push({
             name: r.name, frame: r.frame, ...reading,

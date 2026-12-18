@@ -8,9 +8,10 @@ const { bridgeName, bridgeSchema } = await import('$lib/ros/testing/hsSchemas');
 const DiagnosticsPane = (await import('./DiagnosticsPane.svelte')).default;
 
 const TYPE = 'diagnostic_msgs/DiagnosticArray';
+// The hardware_id of a status is its node: the name before ':' ("hs_plant: timing" -> "hs_plant").
 const array = (sec: number, status: { level: number; name: string; message: string; values?: [string, string][] }[]) => ({
     header: { stamp: { sec, nanosec: 0 }, frame_id: '' },
-    status: status.map((s) => ({ level: s.level, name: s.name, message: s.message, hardware_id: '', values: (s.values ?? []).map(([key, value]) => ({ key, value })) })),
+    status: status.map((s) => ({ level: s.level, name: s.name, message: s.message, hardware_id: s.name.split(':')[0], values: (s.values ?? []).map(([key, value]) => ({ key, value })) })),
 });
 
 describe('DiagnosticsPane', () => {
@@ -45,8 +46,11 @@ describe('DiagnosticsPane', () => {
         expect(rows[1].textContent).toContain('largest_step_ms');
         expect(rows[1].textContent).toContain('8.84');
 
-        // a new message of a status replaces only that status
-        fakeBridge.publish('/diagnostics', array(3, [{ level: 0, name: 'hs_plant: timing', message: 'on time' }]));
+        // a new message of the plant replaces the rows of the plant only (a snapshot of its statuses)
+        fakeBridge.publish('/diagnostics', array(3, [
+            { level: 0, name: 'hs_plant: notes', message: 'no note' },
+            { level: 0, name: 'hs_plant: timing', message: 'on time' },
+        ]));
         flushSync();
         const again = [...target.querySelectorAll('[data-status]')];
         expect(again.map((r) => r.getAttribute('data-status'))).toEqual(['hs_scene', 'hs_plant: notes', 'hs_plant: timing']);

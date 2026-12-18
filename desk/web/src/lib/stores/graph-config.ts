@@ -2,9 +2,10 @@
 import { writable, get } from 'svelte/store';
 import type { GraphConfigState, PlotConfig, SeriesConfig, StatRole } from '$lib/types';
 
-const STORAGE_KEY = 'fcs-dashboard-config';
-/** The old setup (the canopen contract's short names, no stat cards): nothing it names arrives now. */
-const OLD_STORAGE_KEY = 'fcs-graph-config';
+/** The HS desk setup: not the key of fcs-webgui ('fcs-dashboard-config'), whose FS2 fields name nothing
+ *  here when the desk is served on the same origin. That key and its older
+ *  'fcs-graph-config' are left as they are (fcs-webgui owns them). */
+const STORAGE_KEY = 'hs-desk-dashboard-config';
 
 // Field names are the topic and the path in its message (stores/flatten); a '*' stands for every
 // field it matches (stores/graphFields), so the defaults name no craft's actuators or sensors (the
@@ -56,7 +57,6 @@ function loadConfig(): GraphConfigState {
     if (typeof localStorage === 'undefined') return DEFAULT_CONFIG;
 
     try {
-        localStorage.removeItem(OLD_STORAGE_KEY);
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
             const parsed = JSON.parse(saved);

@@ -1,6 +1,6 @@
 // The schema text of HS messages as foxglove_bridge advertises it (the message, then each type it
 // uses after a line of '=' and "MSG: <type>"), made from the .msg files of `ros/src/hs_interfaces`
-// and two ROS types, for tests (node only: it reads files).
+// and the ROS types they use, for tests (node only: it reads files).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -15,6 +15,11 @@ const ROS: Record<string, string> = {
     'diagnostic_msgs/DiagnosticStatus':
         'byte OK=0\nbyte WARN=1\nbyte ERROR=2\nbyte STALE=3\nbyte level\nstring name\nstring message\nstring hardware_id\nKeyValue[] values\n',
     'diagnostic_msgs/DiagnosticArray': 'std_msgs/Header header\nDiagnosticStatus[] status\n',
+    'tf2_msgs/TFMessage': 'geometry_msgs/TransformStamped[] transforms\n',
+    'geometry_msgs/TransformStamped': 'std_msgs/Header header\nstring child_frame_id\nTransform transform\n',
+    'geometry_msgs/Transform': 'Vector3 translation\nQuaternion rotation\n',
+    'geometry_msgs/Vector3': 'float64 x\nfloat64 y\nfloat64 z\n',
+    'geometry_msgs/Quaternion': 'float64 x\nfloat64 y\nfloat64 z\nfloat64 w\n',
 };
 
 function text(type: string): string {

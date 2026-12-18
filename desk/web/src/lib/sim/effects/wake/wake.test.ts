@@ -29,8 +29,9 @@ describe('the epoch of the wake', () => {
         expect(w.match('/fcs/sample')).toBe(false);
         w.onMessage('/fcs/plant/run', { epoch: 3, dt_s: 0.005 });
         expect(epochs).toEqual([3]);
-        // a new epoch (a reset of the plant) clears the field
-        expect(shouldClear(false, 3, 2)).toBe(true);
+        // the watched epoch, against the last one, clears the field (a reset of the plant)
+        expect(shouldClear(false, epochs[0], 2)).toBe(true);
+        expect(shouldClear(false, epochs[0], 3)).toBe(false);
     });
 });
 

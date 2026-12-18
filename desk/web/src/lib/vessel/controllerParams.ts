@@ -109,6 +109,7 @@ export const setpointsByKey: Readable<Map<string, Setpoint>> = readable(new Map<
     };
 });
 
+// Slice 4 (controller desk) replaces this write with the topic /fcs/controller/setpoint (design 7.3).
 /** Writes one setpoint (SI) through its node's store: shown at once, sent throttled. */
 export function setSetpoint(name: string, value: number): void {
     const node = CONTROLLER_NODE.exec(name)?.[1];

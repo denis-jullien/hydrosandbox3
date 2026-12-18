@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expandSeries, guessUnits, usedFields } from './graphFields';
+import { expandSeries, guessUnits, topicWanted, usedFields } from './graphFields';
 
 const fields = [
     'fcs_sample_actuator_positions_rad_flap_P', 'fcs_sample_actuator_positions_rad_flap_S',
@@ -64,5 +64,20 @@ describe("a new series' units, guessed from its field name", () => {
         expect(guessUnits('fcs_sensor_a121_left_range')).toBe('m');
         expect(guessUnits('joint_states_position_flap_P')).toBe('rad');
         expect(guessUnits('fcs_vn300_ins_status')).toBe('');
+    });
+});
+
+describe('topicWanted', () => {
+    // A list head stands for elements whose names only the messages give (any [A-Za-z0-9_]+). A pattern
+    // wants the topic when some element name can complete a match: the text before its first '*' and
+    // the head are a prefix one of the other. Matching against head + 'x' is too tight: the default
+    // Angle pattern would not subscribe /fcs/actuators/state ("<head>x" does not end in "_angle").
+    const state = { fields: new Map(), lists: ['fcs_actuators_state_values_'] };
+    it('a pattern wants a topic whose list elements can match it', () => {
+        expect(topicWanted(state, ['fcs_actuators_state_values_*_angle'])).toBe(true);
+        expect(topicWanted(state, ['fcs_actuators_state_values_elev*'])).toBe(true);
+        expect(topicWanted(state, ['fcs_actuators_command_values_*'])).toBe(false);
+        expect(topicWanted(state, ['fcs_actuators_state_values_elevator_angle'])).toBe(true);
+        expect(topicWanted(state, ['fcs_actuators_state_epoch'])).toBe(false);
     });
 });

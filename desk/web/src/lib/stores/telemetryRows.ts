@@ -6,10 +6,14 @@ import type { RosTimestamp } from '$lib/types';
 import { WINDOWS } from '$lib/workspace/plotView';
 
 /** The stamp that paces the rows: `header.stamp`, else a top-level `stamp` (PlantTruth, ActuatorState,
- *  Vn300Sample, RadarSample have no header: live desk design 7.2); null for none. */
+ *  Vn300Sample, RadarSample have no header: live desk design 7.2), else the stamp of the first
+ *  transform of a `/tf` message (TFMessage has no stamp of its own; the plant's map → base_link is on
+ *  that topic, so a plot of the height alone has rows); null for none (a latched `/fcs/plant/run`
+ *  gives no rows: it is not a stream). */
 export function messageStamp(message: unknown): RosTimestamp | null {
-    const m = message as { header?: { stamp?: unknown }; stamp?: unknown };
-    for (const stamp of [m?.header?.stamp, m?.stamp]) {
+    const m = message as { header?: { stamp?: unknown }; stamp?: unknown; transforms?: { header?: { stamp?: unknown } }[] };
+    const first = Array.isArray(m?.transforms) ? m.transforms[0]?.header?.stamp : undefined;
+    for (const stamp of [m?.header?.stamp, m?.stamp, first]) {
         if (stamp && typeof stamp === 'object' && typeof (stamp as RosTimestamp).sec === 'number') return stamp as RosTimestamp;
     }
     return null;

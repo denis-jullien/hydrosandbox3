@@ -129,6 +129,11 @@ describe('the row clock of HS messages', () => {
         expect(messageStamp({ header: { stamp: { sec: 4, nanosec: 0 }, frame_id: '' } })).toEqual({ sec: 4, nanosec: 0 });
         // the header first, as before
         expect(messageStamp({ header: { stamp: { sec: 4, nanosec: 0 } }, stamp: { sec: 9, nanosec: 0 } })).toEqual({ sec: 4, nanosec: 0 });
+        // a /tf message: the stamp of its first transform
+        expect(messageStamp({ transforms: [{ header: { stamp: { sec: 6, nanosec: 1 }, frame_id: 'map' }, child_frame_id: 'base_link' }] })).toEqual({ sec: 6, nanosec: 1 });
+        expect(messageStamp({ transforms: [] })).toBeNull();
+        // PlantRun (latched, no stamp): no rows
+        expect(messageStamp({ run_file: '/r.py', dt_s: 0.005, epoch: 1 })).toBeNull();
         expect(messageStamp({ epoch: 1 })).toBeNull();
         expect(messageStamp({ stamp: 7 })).toBeNull();
     });

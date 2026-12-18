@@ -70,6 +70,9 @@
     // One cone per radar, by its name (two radars can be on one frame). A sample with no distance shows
     // no cone; a held or searched value (COASTING, ACQUIRING) is red.
     $effect(() => {
+        // a cone whose radar is no longer a beam (a new run without it) is hidden
+        const names = new Set($radars.map((b) => b.name));
+        for (const [name, cone] of cones) if (!names.has(name)) cone.visible = false;
         for (const beam of $radars) {
             // On the overlay layer only: drawn by the pipeline's own overlay pass after the haze and the underwater
             // fog (over the sky, through the water from below); its depth there is the cone's, for the depth test.
