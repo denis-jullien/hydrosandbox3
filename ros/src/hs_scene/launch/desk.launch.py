@@ -21,6 +21,10 @@ Arguments:
   matches nothing: an empty list does not go through the launch frontend
   (`foxglove_bridge_launch.xml` of the bridge) and the default of the bridge allows `package://`.
 
+When the scene node or the bridge ends, the launch ends (`OnProcessExit` -> `Shutdown`, ruling
+R-T12a): so `hs desk` sees its child end and gives one line with the reason, and it does not
+serve a page that waits for a node that is gone.
+
 The other parameters of the bridge keep their defaults (the capabilities of the default include
 client publish, parameters, services and assets: design 6.4). The launch file starts no zenoh
 router: start one before it (ros/README.md). The plant is not started here: start it with
@@ -30,7 +34,8 @@ router: start one before it (ros/README.md). The plant is not started here: star
 import re
 
 from launch import LaunchContext, LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler, Shutdown
+from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -51,20 +56,26 @@ def _assets(context: LaunchContext, craft: str, params: str) -> list[str]:
     return [f"^{re.escape(uri)}$" for uri in uris] or [NEVER]
 
 
-def _nodes(context: LaunchContext) -> list[Node]:
+def _nodes(context: LaunchContext) -> list[Node | RegisterEventHandler]:
     craft = LaunchConfiguration("craft").perform(context)
     params = LaunchConfiguration("params").perform(context)
-    return [
-        Node(package="hs_scene", executable="scene", name="hs_scene", output="screen",
-             parameters=[{"craft": craft, "params": params}]),
-        Node(package="foxglove_bridge", executable="foxglove_bridge", name="foxglove_bridge",
-             output="screen",
-             parameters=[{
-                 "port": int(LaunchConfiguration("bridge_port").perform(context)),
-                 "address": LaunchConfiguration("bridge_address").perform(context),
-                 "asset_uri_allowlist": _assets(context, craft, params),
-             }]),
-    ]
+    scene = Node(package="hs_scene", executable="scene", name="hs_scene", output="screen",
+                 parameters=[{"craft": craft, "params": params}])
+    bridge = Node(package="foxglove_bridge", executable="foxglove_bridge", name="foxglove_bridge",
+                  output="screen",
+                  parameters=[{
+                      "port": int(LaunchConfiguration("bridge_port").perform(context)),
+                      "address": LaunchConfiguration("bridge_address").perform(context),
+                      "asset_uri_allowlist": _assets(context, craft, params),
+                  }])
+    return [scene, bridge, *(_end_with(node, name) for node, name in
+                             ((scene, "the scene node hs_scene"), (bridge, "foxglove_bridge")))]
+
+
+def _end_with(node: Node, name: str) -> RegisterEventHandler:
+    """End the launch when `node` ends (module docstring)."""
+    return RegisterEventHandler(OnProcessExit(
+        target_action=node, on_exit=[Shutdown(reason=f"{name} ended: the desk stops")]))
 
 
 def generate_launch_description() -> LaunchDescription:
