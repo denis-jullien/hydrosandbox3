@@ -14,6 +14,14 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/PlantRun.msg"
   "msg/SeaTable.msg"
   "msg/TrackingSetpoint.msg"
+  "msg/SceneFrame.msg"
+  "msg/SceneMesh.msg"
+  "msg/SceneLattice.msg"
+  "msg/SceneControl.msg"
+  "msg/SceneRadar.msg"
+  "msg/ScenePropeller.msg"
+  "msg/SceneDisplay.msg"
+  "msg/CraftScene.msg"
   "srv/Step.srv"
   DEPENDENCIES builtin_interfaces)
 

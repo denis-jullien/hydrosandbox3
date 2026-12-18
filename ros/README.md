@@ -8,6 +8,7 @@ section 5). The pixi environment `ros` holds ROS 2 Lyrical from robostack, the m
 | --- | --- |
 | `src/hs_interfaces` | The messages and the services of the plant (`ament_cmake`) |
 | `src/hs_plant` | The nodes (`ament_python`); the list is below the table |
+| `src/hs_scene` | The scene of a craft for the web desk (`ament_python`); the list is below the table |
 | `tests` | The ROS tests. Only `pixi run -e ros test-ros` runs them |
 
 The files of `src/hs_plant`:
@@ -18,6 +19,17 @@ The files of `src/hs_plant`:
 - `standin_node.py`: the M7 stand-in node, entry point `standin`.
 - `trim_controller.py`: the trim controller, entry point `trim_controller`.
 - `launch/loop.launch.py`: the three nodes (or two, with `controller:=none`).
+
+The files of `src/hs_scene` (live desk design 6.1):
+
+- `build.py`: the scene of a craft file, made by the core with no ROS package and no Warp
+  (frames, moving surfaces, meshes with the strip and the ring of each triangle, lattice,
+  controls, radars, propellers, display meshes), and the poses of the frames and the surfaces
+  for the angles of `/joint_states`.
+- `convert.py`: the scene as `hs_interfaces/CraftScene`, and the poses as transforms from
+  `base_link_fsd` to `hs/<name>`.
+- `thin.py`: the pose gate by sim time and wall time, the batches of the plot channels and the
+  count of lost steps.
 
 The firmware messages `MpcState` and `MpcSetpoint` come from the package `product_interfaces`
 of the firmware checkout. colcon builds it from that folder; it writes its build and install

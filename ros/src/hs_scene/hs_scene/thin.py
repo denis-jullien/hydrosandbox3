@@ -1,5 +1,6 @@
-"""The thinning of the tap (design 6.3 of the live desk). The tap thins by SIM time, not by
-arrival, because in lockstep one controller period arrives at once.
+"""The thinning of the scene node (design 6.1 and 6.3 of the live desk; moved from the tap of
+the studio live layer). It thins by SIM time, not by arrival, because in lockstep one controller
+period arrives at once.
 
 Each time is compared in whole nanoseconds, the resolution of a `builtin_interfaces/Time`
 stamp, so that 4 steps of 5 ms are 20 ms also with the rounding of a float.

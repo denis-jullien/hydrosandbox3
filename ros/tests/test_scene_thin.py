@@ -1,11 +1,12 @@
-"""The thinning of the tap (design 6.3 of the live desk): the pose gate by sim time and wall
-time, the batches of the plot channels with their cap, and the count of lost steps."""
+"""The thinning of the scene node (design 6.1 and 6.3 of the live desk): the pose gate by sim
+time and wall time, the batches of the plot channels with their cap, and the count of lost
+steps."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
-from hydrosandbox_studio.tap.thin import (
+from hs_scene.thin import (
     BATCH_S,
     MOST_SAMPLES,
     POSE_SIM_S,
