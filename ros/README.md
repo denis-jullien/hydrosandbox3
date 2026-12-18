@@ -268,6 +268,10 @@ the services of the plant for the commands of a page (pause, resume, step, reset
 in the studio package (`studio/server/hydrosandbox_studio/tap/`, no ROS); the node has the
 subscriptions, the service clients and the conversion of each message to a record.
 
+The section "The live desk" of the root [`README.md`](../README.md#the-live-desk) gives the three
+things to start, what the page shows, what to do for each line of the checks below, and who can
+send a command (the security words of design 11). This section gives the tap itself.
+
 ```sh
 pixi run -e ros ros2 run hs_studio tap --ros-args -p craft:=vessels/minipoc/minipoc.py
 ```
