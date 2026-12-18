@@ -109,36 +109,87 @@ def test_surface_motion_follows_the_rules_of_pose(minipoc):
         surface_motion(minipoc, {"flap_port.angle": 10.0})
 
 
+def _front_foil(s):
+    """The loft and the lattice facts of the MiniPOC front foil, computed here from the loft and
+    the lattice nodes, not with the code under test: the strips of the part, the y of each node
+    row (the front foil has straight node rows at one y each), the quad centroids, the strip
+    that holds each centroid by its y (-1 outside the lattice span) and the non-end quads."""
+    part = _part(s, "front_foil")
+    lay = s.layout
+    index = lay.part_names.index("front_foil")
+    nodes = lay.lattice_of(index).nodes
+    np.testing.assert_allclose(nodes[:, :, 1] - nodes[:, :1, 1], 0.0, atol=1e-12)
+    node_y = nodes[:, 0, 1]
+    strips = np.flatnonzero(lay.strip_part == index)
+    _, end_quads = _ends(part)
+    centroids = part.loft_points[part.loft_quads].mean(axis=1)
+    holder = np.searchsorted(node_y, centroids[:, 1]) - 1
+    holder = np.where((holder >= 0) & (holder < len(strips)), strips[0] + holder, -1)
+    not_end = np.array([q not in end_quads for q in range(len(centroids))])
+    return lay, nodes, node_y, strips, centroids, holder, not_end
+
+
+def _expected_flap_quads(s, number):
+    """The non-end quads of the MiniPOC front foil inside the span of the strips of flap row
+    `number` (by node y) and aft of its hinge by the chord test (computed here)."""
+    lay, nodes, node_y, strips, centroids, holder, not_end = _front_foil(s)
+    flap_strips = np.unique(lay.ring_strip[lay.ring_flap == number])
+    low, high = node_y[flap_strips[0] - strips[0]], node_y[flap_strips[-1] - strips[0] + 1]
+    chord = nodes[1:, -1] + nodes[:-1, -1] - nodes[1:, 0] - nodes[:-1, 0]
+    inside = (centroids[:, 1] >= low) & (centroids[:, 1] <= high) & not_end & (holder >= 0)
+    aft = np.zeros(len(centroids), dtype=bool)
+    aft[inside] = np.sum((centroids[inside] - lay.hinge_point[number])
+                         * chord[holder[inside] - strips[0]], axis=1) > 0.0
+    return set(np.flatnonzero(inside & aft).tolist())
+
+
 def test_moving_faces_of_the_minipoc_flaps_are_aft_of_the_hinge(minipoc):
     part = _part(minipoc, "front_foil")
+    lay = minipoc.layout
+    signals = [str(signal) for signal in lay.flap_signals]
     end_tris, end_quads = _ends(part)
-    cells = face_cells(minipoc)["front_foil"]
-    width = float(minipoc.layout.strip_width_m[minipoc.layout.strip_part
-                                               == minipoc.layout.part_names.index("front_foil")].max())
-    taken_tris: set[int] = set()
-    taken_quads: set[int] = set()
-    for item in moving_faces(minipoc).values():
-        assert item.part == "front_foil" and item.tris.size + item.quads.size > 0
-        line = item.hinge_b - item.hinge_a
-        unit = line / np.linalg.norm(line)
-        for faces, index in ((part.loft_tris, item.tris), (part.loft_quads, item.quads)):
-            if index.size == 0:                                     # the MiniPOC tris are its two end faces
-                continue
-            vertices = part.loft_points[faces[index]].reshape(-1, 3)
-            along = (vertices - item.hinge_a) @ unit
-            assert along.min() >= -width and along.max() <= np.linalg.norm(line) + width
+    faces = moving_faces(minipoc)
+    for item in faces.values():
+        expected = _expected_flap_quads(minipoc, signals.index(item.signal))
+        assert len(expected) == 361 and set(item.quads.tolist()) == expected
+        assert item.tris.size == 0                                  # the MiniPOC tris are its two end faces
         assert not set(item.tris.tolist()) & end_tris
         assert not set(item.quads.tolist()) & end_quads
-        # Aft of the hinge: the face centroid is behind the hinge line along the chord
-        # direction of its strip (here +x forward, so a smaller x).
-        centroids = part.loft_points[part.loft_quads[item.quads]].mean(axis=1)
-        assert np.all(centroids[:, 0] < item.hinge_a[0])
-        assert np.all(cells.quad_strip[item.quads] >= 0)
-        assert not set(item.tris.tolist()) & taken_tris and not set(item.quads.tolist()) & taken_quads
-        taken_tris |= set(item.tris.tolist())
-        taken_quads |= set(item.quads.tolist())
-    # Some faces stay fixed: those ahead of the hinge, the ends and the tip insets.
-    assert len(taken_quads) < len(part.loft_quads)
+    first, last = faces["front_foil.flaps[0]"], faces["front_foil.flaps[1]"]
+    assert not set(first.quads.tolist()) & set(last.quads.tolist())
+
+
+def test_no_quad_aft_of_the_hinge_inside_the_flap_span_stays_fixed(minipoc):
+    # The band of ruling R-T4a: quads just aft of the hinge (less than 3 mm) whose nearest ring
+    # centre is the ring ahead of the hinge (the ring nodes are a quarter ring chord aft). They
+    # turn with the flap.
+    lay, _, _, _, centroids, _, _ = _front_foil(minipoc)
+    signals = [str(signal) for signal in lay.flap_signals]
+    for item in moving_faces(minipoc).values():
+        number = signals.index(item.signal)
+        hinge_x = lay.hinge_point[number][0]
+        band = [q for q in _expected_flap_quads(minipoc, number) if hinge_x - centroids[q, 0] < 3e-3]
+        assert band and set(band) <= set(item.quads.tolist())
+        # The flap ends at the span of its strips (the hinge end), not at the loft tip.
+        end_y = max(abs(item.hinge_a[1]), abs(item.hinge_b[1]))
+        assert not [q for q in item.quads if abs(centroids[q, 1]) > end_y]
+
+
+def test_face_cells_give_the_strip_that_holds_the_face(minipoc):
+    lay, _, _, strips, centroids, holder, not_end = _front_foil(minipoc)
+    cells = face_cells(minipoc)["front_foil"]
+    rings = np.flatnonzero(lay.ring_part == lay.part_names.index("front_foil"))
+    centres = lay.corners[rings].mean(axis=1)
+    # The rule of the nearest ring centre (computed here, in 3-D) gives another strip for 82
+    # quads; the cells give the strip that holds each quad.
+    nearest_centre = lay.ring_strip[rings[np.argmin(
+        np.linalg.norm(centroids[:, None, :] - centres[None], axis=2), axis=1)]]
+    inside = not_end & (holder >= 0)
+    assert int(np.sum(inside & (nearest_centre != holder))) == 82
+    np.testing.assert_array_equal(cells.quad_strip[inside], holder[inside])
+    # A quad inside strip 1, next to the narrow tip strip 0 (y -0.509 to -0.499), gets strip 1.
+    near_tip = inside & (centroids[:, 1] > -0.509125) & (centroids[:, 1] < -0.499)
+    assert near_tip.any() and np.all(cells.quad_strip[near_tip] == strips[0] + 1)
 
 
 def test_moving_faces_of_the_sifly_elevator_panels_cover_their_strips(sifly):

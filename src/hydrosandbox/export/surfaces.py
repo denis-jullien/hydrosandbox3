@@ -24,22 +24,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 from hydrosandbox._site import caller_site
 from hydrosandbox.export.scene import PartScene, Scene, flap_turn, thing_angles
-from hydrosandbox.solver.layout import Layout
+from hydrosandbox.solver.layout import Layout, read_only
 
 __all__ = ["FaceCells", "MovingFaces", "face_cells", "moving_faces", "surface_motion"]
-
-
-def _read_only(values: object, dtype: type = np.int64) -> NDArray[Any]:
-    array = np.array(values, dtype=dtype)
-    array.setflags(write=False)
-    return array
 
 
 @dataclass(frozen=True, eq=False)
@@ -87,80 +80,98 @@ def face_cells(scene: Scene) -> Mapping[str, FaceCells]:
 
     Rules:
 
-    - The cell of a face is the ring of its part whose centre (the mean of its four corners,
-      `Layout.corners`) is nearest to the centroid of the face (the mean of its points). The
-      distance is measured in the plane of the ring: the part of (centroid - centre) along the
-      normal of the ring (`Layout.normals`) is removed. The strip of the face is
-      `Layout.ring_strip` of that ring.
-    - An end face (`PartScene.end_faces`, `PartScene.end_quads`) gets the strip of its nearest
-      ring by the same rule, and the ring -1.
+    - The cell of a face is the ring of its part whose quad (its four corners,
+      `Layout.corners`), in the plane of the ring, holds the centroid of the face (the mean of
+      its points). The plane of a ring goes through the mean of its corners with the normal of
+      the ring (`Layout.normals`); the centroid and the corners are projected on it. When no
+      quad holds the centroid (a face of a free tip outside the lattice, or a face ahead of the
+      first ring nodes), the cell is the ring with the smallest distance in its plane from the
+      projected centroid to its quad. A centroid on an edge between two quads goes to the ring
+      that comes first in the layout. The strip of the face is `Layout.ring_strip` of that ring.
+    - An end face (`PartScene.end_faces`, `PartScene.end_quads`) gets the strip of its ring by
+      the same rule, and the ring -1.
     - A pod has no lattice: all its values are -1.
 
     The ring corners are the ring nodes of the lattice (`LatticeMesh.ring_nodes`: a quarter of
-    a ring chord aft of the panel nodes), so a face at the leading edge goes to the first ring
-    and a face at the trailing edge to the last ring of its strip.
+    a ring chord aft of the panel nodes). So a face just aft of a hinge node can have the ring
+    ahead of the hinge as its cell; `moving_faces` reads the strip of a cell, not its ring.
     """
     lay = scene.layout
     found: dict[str, FaceCells] = {}
     for part in scene.parts:
         if part.lattice_corners is None:
-            found[part.name] = FaceCells(*(_read_only(np.full(len(faces), -1))
+            found[part.name] = FaceCells(*(read_only(np.full(len(faces), -1), np.int64)
                                            for faces in (part.loft_tris, part.loft_tris,
                                                          part.loft_quads, part.loft_quads)))
             continue
-        rings = np.flatnonzero(lay.ring_part == lay.part_names.index(part.name))
-        tri_strip, tri_ring = _cells(part, part.loft_tris, part.end_faces, rings, lay)
-        quad_strip, quad_ring = _cells(part, part.loft_quads, part.end_quads, rings, lay)
-        found[part.name] = FaceCells(tri_strip, tri_ring, quad_strip, quad_ring)
+        cells: list[NDArray[np.int64]] = []
+        for faces, ends in ((part.loft_tris, part.end_faces), (part.loft_quads, part.end_quads)):
+            ring = _nearest_rings(part, faces, lay)
+            strip = lay.ring_strip[ring]
+            for end in ends:
+                ring[list(end)] = -1
+            cells += [read_only(strip, np.int64), read_only(ring, np.int64)]
+        found[part.name] = FaceCells(*cells)
     return MappingProxyType(found)
 
 
-def _cells(part: PartScene, faces: NDArray[np.int64], ends: tuple[range, range],
-           rings: NDArray[np.int64], lay: Layout) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
-    """The strip and the ring of each face of `faces` of `part` (`face_cells`); `rings`: the
-    rings of the part in the layout."""
+def _nearest_rings(part: PartScene, faces: NDArray[np.int64], lay: Layout) -> NDArray[np.int64]:
+    """The ring (index in the layout) of each face of `faces` of the lifting part `part`, end
+    faces included (the rule of `face_cells`): the ring whose quad holds the centroid in the
+    plane of the ring, else the ring with the smallest distance in its plane to its quad. A
+    new writable array."""
+    rings = np.flatnonzero(lay.ring_part == lay.part_names.index(part.name))
     centroids = part.loft_points[faces].mean(axis=1)
-    centres = lay.corners[rings].mean(axis=1)
-    normals = lay.normals[rings]
+    normals = lay.normals[rings]                                     # (r, 3)
+    corners = lay.corners[rings]                                     # (r, 4, 3)
+    centres = corners.mean(axis=1)
+    # The corners projected on the plane of their ring.
+    corners = corners - np.sum((corners - centres[:, None]) * normals[:, None], axis=2,
+                               keepdims=True) * normals[:, None]
+    starts = corners                                                 # (r, 4, 3): edge a -> b
+    edges = np.roll(corners, -1, axis=1) - corners
+    lengths = np.sum(edges * edges, axis=2)                          # (r, 4)
     nearest = np.empty(len(faces), dtype=np.int64)
-    # In blocks of faces, so that the (faces, rings, 3) array stays small.
-    for start in range(0, len(faces), 512):
-        offset = centroids[start:start + 512, None, :] - centres[None, :, :]
-        along = np.sum(offset * normals[None, :, :], axis=2, keepdims=True)
-        in_plane = np.linalg.norm(offset - along * normals[None, :, :], axis=2)
-        nearest[start:start + 512] = np.argmin(in_plane, axis=1)
-    ring = rings[nearest]
-    strip = lay.ring_strip[ring].astype(np.int64)
-    for end in ends:
-        ring[list(end)] = -1
-    return _read_only(strip), _read_only(ring)
+    # In blocks of faces, so that the (faces, rings, 4, 3) array stays small.
+    for start in range(0, len(faces), 256):
+        c = centroids[start:start + 256, None, :] - centres[None]    # (f, r, 3)
+        c = c - np.sum(c * normals[None], axis=2, keepdims=True) * normals[None]
+        c = c + centres[None]                                        # projected centroid
+        to_point = c[:, :, None, :] - starts[None]                   # (f, r, 4, 3)
+        side = np.sum(np.cross(edges[None], to_point) * normals[None, :, None, :], axis=3)
+        holds = np.all(side >= 0.0, axis=2) | np.all(side <= 0.0, axis=2)
+        t = np.clip(np.sum(to_point * edges[None], axis=3) / lengths[None], 0.0, 1.0)
+        gap = np.linalg.norm(to_point - t[..., None] * edges[None], axis=3).min(axis=2)
+        nearest[start:start + 256] = np.argmin(np.where(holds, 0.0, gap), axis=1)
+    return rings[nearest]
 
 
 def moving_faces(scene: Scene) -> Mapping[str, MovingFaces]:
     """The faces of the loft that turn with each flap and each moving panel of the craft of
     `scene`, by the key of `Poses.flaps` (`MovingFaces`).
 
-    Rules:
+    Rules (one rule for both kinds, through the cell of the face):
 
-    - A face belongs to a flap when its centroid (the mean of its points) projects on the hinge
-      line (`hinge_a` to `hinge_b`) between the two ends, the ends included, and lies aft of the
-      hinge line: the scalar product of (centroid - nearest point of the hinge line) with the
-      chord direction of the strip of the face is positive. The strip of a face is the strip of
-      `face_cells`. The chord direction of a strip is from the middle of its two leading-edge
-      nodes to the middle of its two trailing-edge nodes (`LatticeMesh.nodes[:, 0]` and
-      `[:, -1]`, the panel nodes, not the ring nodes). End faces (`PartScene.end_faces`,
-      `end_quads`) never belong to a flap.
-    - A face belongs to a moving panel when its centroid projects on its pivot line between the
-      two ends, the ends included. End faces are included.
-    - A face that two pieces of one part would both take (a centroid exactly on the common end
-      of two hinge lines) goes to the first piece in the order of `PartScene.flaps` only.
+    - A face is a candidate of the flap or the panel of layout row `k` when the strip of its
+      cell (`face_cells`; for an end face the strip of its ring before `face_cells` sets -1) is
+      a strip of row `k`: a strip that has a ring with `Layout.ring_flap == k`.
+    - A moving panel takes all its candidates, end faces included.
+    - A flap takes a candidate when it is not an end face (`PartScene.end_faces`, `end_quads`)
+      and lies aft of the hinge line: the scalar product of (centroid - nearest point of the
+      hinge segment `hinge_a` to `hinge_b`) with the chord direction of the strip of the face is
+      positive. The chord direction of a strip is from the middle of its two leading-edge nodes
+      to the middle of its two trailing-edge nodes (`LatticeMesh.nodes[:, 0]` and `[:, -1]`, the
+      panel nodes, not the ring nodes).
 
-    A face that the hinge line crosses goes to the side of its centroid. A flap over two
-    elements of a part has one hinge line; faces beyond the ends of the hinge line (the tip
-    inset of the lattice) stay fixed.
+    A strip belongs to one row at most, so the faces of two pieces never overlap. A face that
+    the hinge line crosses goes to the side of its centroid. The faces outboard of the span of
+    a flap stay fixed, as in the simulator: there the strips have no ring of the flap. That
+    step is the real end of the flap, not a tear. On the MiniPOC front foil the flaps end at
+    y = -0.509125 and +0.508875 m (their `eta` range); the lattice tip strip outboard of them
+    has no flap ring, the lattice ends about 15 mm inside the loft tip (y = -0.5329 m), and the
+    loft faces of that tip inset have the tip strip as their cell.
     """
     lay = scene.layout
-    cells = face_cells(scene)
     signals = [str(signal) for signal in lay.flap_signals]
     found: dict[str, MovingFaces] = {}
     for part in scene.parts:
@@ -169,31 +180,32 @@ def moving_faces(scene: Scene) -> Mapping[str, MovingFaces]:
         index = lay.part_names.index(part.name)
         chord = _chord_directions(lay, index)
         first_strip = int(np.flatnonzero(lay.strip_part == index)[0])
-        cell = cells[part.name]
-        taken = {"tris": np.zeros(len(part.loft_tris), dtype=bool),
-                 "quads": np.zeros(len(part.loft_quads), dtype=bool)}
+        sides = []
+        for faces, ends in ((part.loft_tris, part.end_faces), (part.loft_quads, part.end_quads)):
+            ring = _nearest_rings(part, faces, lay)
+            is_end = np.zeros(len(faces), dtype=bool)
+            for end in ends:
+                is_end[list(end)] = True
+            sides.append((faces, ring, is_end))
         for k, flap in enumerate(part.flaps):
-            whole = bool(lay.flap_whole[signals.index(flap.signal)])
-            chosen = {}
-            for name, faces, strips, ends in (
-                    ("tris", part.loft_tris, cell.tri_strip, part.end_faces),
-                    ("quads", part.loft_quads, cell.quad_strip, part.end_quads)):
-                centroids = part.loft_points[faces].mean(axis=1)
-                line = flap.hinge_b - flap.hinge_a
-                t = (centroids - flap.hinge_a) @ line / (line @ line)
-                inside = (t >= 0.0) & (t <= 1.0)
+            number = signals.index(flap.signal)
+            whole = bool(lay.flap_whole[number])
+            row_strips = np.unique(lay.ring_strip[lay.ring_flap == number])
+            chosen: list[NDArray[np.int64]] = []
+            for faces, ring, is_end in sides:
+                inside = np.isin(lay.ring_strip[ring], row_strips)
                 if not whole:
-                    foot = flap.hinge_a + np.clip(t, 0.0, 1.0)[:, None] * line
-                    aft = np.sum((centroids - foot) * chord[strips - first_strip], axis=1) > 0.0
-                    inside &= aft
-                    for end in ends:
-                        inside[list(end)] = False
-                inside &= ~taken[name]
-                taken[name] |= inside
-                chosen[name] = _read_only(np.flatnonzero(inside))
+                    centroids = part.loft_points[faces].mean(axis=1)
+                    line = flap.hinge_b - flap.hinge_a
+                    t = np.clip((centroids - flap.hinge_a) @ line / (line @ line), 0.0, 1.0)
+                    foot = flap.hinge_a + t[:, None] * line
+                    direction = chord[lay.ring_strip[ring] - first_strip]
+                    inside &= np.sum((centroids - foot) * direction, axis=1) > 0.0
+                    inside &= ~is_end
+                chosen.append(read_only(np.flatnonzero(inside), np.int64))
             key = f"{part.name}.flaps[{k}]"
             found[key] = MovingFaces(key=key, part=part.name, signal=flap.signal,
-                                     tris=chosen["tris"], quads=chosen["quads"],
+                                     tris=chosen[0], quads=chosen[1],
                                      hinge_a=flap.hinge_a, hinge_b=flap.hinge_b)
     return MappingProxyType(found)
 
@@ -201,8 +213,12 @@ def moving_faces(scene: Scene) -> Mapping[str, MovingFaces]:
 def _chord_directions(lay: Layout, index: int) -> NDArray[np.float64]:
     """The unit chord direction of each strip of the part `index` of `lay`, in the order of
     its strips: from the middle of the two leading-edge nodes to the middle of the two
-    trailing-edge nodes of the strip (`LatticeMesh.nodes`)."""
+    trailing-edge nodes of the strip (`LatticeMesh.nodes`). The strips of a part are one block
+    of the layout in the span order of its nodes (`hydrosandbox.solver.layout`)."""
     nodes = lay.lattice_of(index).nodes
+    strips = np.flatnonzero(lay.strip_part == index)
+    assert len(strips) == len(nodes) - 1 and np.all(np.diff(strips) == 1), (
+        "the strips of a part are one block in the order of its lattice nodes")
     leading = 0.5 * (nodes[:-1, 0] + nodes[1:, 0])
     trailing = 0.5 * (nodes[:-1, -1] + nodes[1:, -1])
     chord = trailing - leading
@@ -237,7 +253,7 @@ def surface_motion(
             signal = lay.flap_signals[number]
             hinge, turn = flap_turn(lay, number, values[signal], site)
             # turn.apply(x0 - hinge) = R @ x0 + (turn.position_m - R @ hinge).
-            rotation = _read_only(turn.rotation, np.float64)
-            position = _read_only(turn.position_m - turn.rotation @ hinge, np.float64)
+            rotation = read_only(turn.rotation, np.float64)
+            position = read_only(turn.position_m - turn.rotation @ hinge, np.float64)
             found[f"{part.name}.flaps[{k}]"] = (rotation, position)
     return MappingProxyType(found)

@@ -781,7 +781,8 @@ def flap_turn(
     hinge point `Layout.hinge_point[number]` and the pose of a revolute joint on the hinge line
     (`Layout.hinge_axis[number]`) at that point (`FrameJoint.pose`). A point `x0` moves to
     `pose.apply(x0 - hinge)`. `pose` and `hydrosandbox.export.surfaces.surface_motion` use this
-    one function, so the two turns cannot differ. Private to the export layer."""
+    one function, so the two turns cannot differ. Not in `__all__`: for `scene.py` and
+    `surfaces.py` only."""
     hinge = lay.hinge_point[number]
     turn = FrameJoint(Frame("hinge"), BODY, _vec(hinge), _IDENTITY,
                       _vec(lay.hinge_axis[number]), lay.flap_signals[number], site).pose(angle)
@@ -844,7 +845,7 @@ def thing_angles(
     for a signal that is not given. The rules of `pose`: a name that is not the angle of a joint,
     a flap or a moving panel raises `UnknownKeys` with the nearest name; a value that is not a
     real number raises `InvalidDefinition`; each value follows `angle_rad` (`LooksLikeDegrees`
-    above 1.6 rad)."""
+    above 1.6 rad). Not in `__all__`: for `scene.py` and `surfaces.py` only."""
     things = _turned(craft)
     by_name = {str(thing.angle): thing for thing in things}
     for name, value in angles.items():
