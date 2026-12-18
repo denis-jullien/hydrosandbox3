@@ -14,6 +14,7 @@ import socket
 import subprocess
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 import websockets
@@ -27,7 +28,7 @@ ADVERTISE_WAIT_S = 10.0
 STOP_WAIT_S = 5.0
 """The longest wait for the bridge to end after SIGINT (no source: a test setting)."""
 SUBPROTOCOL = "foxglove.sdk.v1"
-"""The subprotocol of the bridge 3.6 (the string is in its library; 3.5 used foxglove.websocket.v1)."""
+"""The subprotocol of the bridge 3.6 (3.5 used foxglove.websocket.v1)."""
 
 
 def _free_port() -> int:
@@ -37,14 +38,16 @@ def _free_port() -> int:
 
 
 @pytest.fixture
-def bridge() -> Iterator[int]:
+def bridge(tmp_path: Path) -> Iterator[int]:
     """The bridge on a free port; its process group ends with the test."""
     port = _free_port()
+    log = tmp_path / "foxglove_bridge.log"
+    out = log.open("w")
     process = subprocess.Popen(
         ["ros2", "run", "foxglove_bridge", "foxglove_bridge",
          "--ros-args", "-p", f"port:={port}", "-p", "address:=127.0.0.1"],
         env=os.environ.copy(), start_new_session=True,
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        stdout=out, stderr=subprocess.STDOUT)
     try:
         end = time.monotonic() + ADVERTISE_WAIT_S
         while True:
@@ -53,21 +56,21 @@ def bridge() -> Iterator[int]:
                 break
             except OSError:
                 if process.poll() is not None or time.monotonic() > end:
-                    pytest.fail("the bridge did not listen")
+                    pytest.fail(f"the bridge did not listen:\n{log.read_text()[-2000:]}")
                 time.sleep(0.05)
         yield port
     finally:
-        for sig, wait in ((signal.SIGINT, STOP_WAIT_S), (signal.SIGKILL, STOP_WAIT_S)):
-            try:
-                os.killpg(process.pid, sig)
-            except ProcessLookupError:
-                break
-            try:
-                process.wait(timeout=wait)
-                break
-            except subprocess.TimeoutExpired:
-                continue
+        try:
+            os.killpg(process.pid, signal.SIGINT)
+            process.wait(timeout=STOP_WAIT_S)
+        except (ProcessLookupError, subprocess.TimeoutExpired):
+            pass
+        try:  # the group leader can end before its child: kill the whole group
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
         process.wait()
+        out.close()
 
 
 async def _advertised(port: int) -> dict[str, str]:

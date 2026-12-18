@@ -333,7 +333,8 @@ ros2-foxglove-bridge 3.6.0, ros2-libstatistics-collector 2.1.2, ros2-rclcpp 32.0
 ros2-rclcpp-components 32.0.3, ros2-resource-retriever 3.9.3, ros2-rosbag2-cpp 0.33.4,
 ros2-rosbag2-storage 0.33.4, ros2-rosx-introspection 2.3.0, ros2-statistics-msgs 2.4.5,
 ros2-yaml-cpp-vendor 9.2.1. Each of the 320 packages present before keeps its version and build.
-Environment size: 2.9 G to 3.0 G (320 to 332 packages).
+In the lock one provenance tag of `pytest-rerunfailures` changed (`source=compressed-mapping` to
+`source=hash-mapping`); its version and build did not. Environment size: 2.9 G to 3.0 G (320 to 332 packages).
 
 Protocol: the bridge 3.6 accepts only the websocket subprotocol `foxglove.sdk.v1` (a client with
 `foxglove.websocket.v1` gets HTTP 400 "Missing expected sec-websocket-protocol header"). The page
