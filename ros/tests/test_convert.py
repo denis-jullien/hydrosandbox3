@@ -4,9 +4,9 @@ router: pure functions. The test of the identity of the run uses the typed MiniP
 `ros_minipoc.py` (its simulator and trim are made on the GPU, some seconds)."""
 
 import dataclasses
+import functools
 import math
 from pathlib import Path
-from types import SimpleNamespace
 from types import MappingProxyType
 
 import numpy as np
@@ -31,11 +31,11 @@ from hs_plant.convert import (
     tf_of,
     truth_msg,
 )
-from ros_minipoc import TEST_PERIOD_S, run, trim_command
+from ros_minipoc import TEST_PERIOD_S, _a121, made, run, trim_command
 
 import hydrosandbox as hs
 from hydrosandbox.health import Kind
-from hydrosandbox.plant import CommandMessage, StateOut, StepRecord, Truth
+from hydrosandbox.plant import CommandMessage, StateOut, StepRecord, Truth, load_run
 from hydrosandbox.sensors.a121 import A121Value
 from hydrosandbox.sensors.element import Sample, Status
 from hydrosandbox.sensors.vn300 import Vn300Value
@@ -293,23 +293,55 @@ def test_plant_run_msg_has_the_ids_and_the_names():
     assert tuple(message.control_names) != tuple(c.control for c in given.controls)
 
 
+def _run_with(sensors):
+    """A `Run` of the typed MiniPOC of `made()` with the sensor suite `sensors` (None: no suite)."""
+    sim, _ = made()
+    built = hs.build(sim.craft, hs.mesh(sim.craft, sim.solve), sim.solve, sensors=sensors)
+    return dataclasses.replace(run(), simulator=built)
+
+
+def _run_message(given):
+    return plant_run_msg(given, Path("/runs/run_x.py"), "lockstep", 1.0, 0, False)
+
+
+@functools.cache
+def _two_radars():
+    """A run with two A121 on `radar_port` with other half angles, in the order (b, a): a wrong
+    pairing or a wrong order of the names and the angles fails the test."""
+    def radar(name, half_angle_deg):
+        return dataclasses.replace(_a121("radar_port"), name=name,
+                                   footprint=hs.Footprint(half_angle_deg=half_angle_deg))
+    suite = hs.SensorSuite((radar("b", 20.0), hs.Vn300Model("imu", "imu"), radar("a", 31.0)),
+                           seed=1)
+    return _run_with(suite)
+
+
 def test_plant_run_has_the_mesh_id_of_the_solve():
     given = run()
-    message = plant_run_msg(given, Path("/runs/run_minipoc.py"), "lockstep", 1.0, 0, False)
+    message = _run_message(given)
     assert message.mesh_id == given.simulator.solve.mesh_id
     assert message.mesh_id != ""
 
 
-def test_plant_run_has_the_radar_half_angles():
-    given = run()
-    message = plant_run_msg(given, Path("/runs/run_minipoc.py"), "lockstep", 1.0, 0, False)
-    # One A121 on radar_port, Footprint(half_angle_deg=26.5) (the VN-300 is not a radar).
-    assert list(message.radar_names) == ["radar_port"]
-    assert list(message.radar_half_angle_rad) == [math.radians(26.5)]
-    # A run with no sensor suite has empty arrays.
-    simulator = given.simulator
-    bare = SimpleNamespace(
-        simulator=SimpleNamespace(craft=simulator.craft, solve=simulator.solve, sensors=None),
-        controller_period_s=given.controller_period_s)
-    empty = plant_run_msg(bare, Path("/runs/run_bare.py"), "lockstep", 1.0, 0, False)
-    assert list(empty.radar_names) == [] and list(empty.radar_half_angle_rad) == []
+def test_plant_run_has_the_radar_half_angles_in_suite_order():
+    message = _run_message(_two_radars())
+    # The VN-300 between the radars is not a radar; the order is the order of the suite.
+    assert list(message.radar_names) == ["b", "a"]
+    assert list(message.radar_half_angle_rad) == [math.radians(20.0), math.radians(31.0)]
+
+
+def test_plant_run_has_no_radar_when_the_run_has_no_a121():
+    message = _run_message(_run_with(None))
+    assert list(message.radar_names) == [] and list(message.radar_half_angle_rad) == []
+
+
+def test_plant_run_of_the_sifly_run_file_has_its_two_radars(monkeypatch):
+    store = Path("~/claude-scratch/2026-12-16/sifly/store").expanduser()
+    monkeypatch.setenv("HS_STORE", str(store))
+    given = load_run(Path(__file__).resolve().parents[2] / "vessels" / "sifly" / "plant.py")
+    models = [m for m in given.simulator.sensors.models if isinstance(m, hs.A121Model)]
+    message = _run_message(given)
+    assert list(message.radar_names) == ["a121_left", "a121_right"]
+    assert list(message.radar_half_angle_rad) == [math.radians(m.footprint.half_angle_deg)
+                                                  for m in models]
+    assert message.mesh_id == given.simulator.solve.mesh_id
