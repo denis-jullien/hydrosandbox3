@@ -1,0 +1,485 @@
+# The live desk: fcs-webgui in this repository, fed by the plant through ROS
+
+Date: 2026-12-18. State: DRAFT, waits for Denis. It replaces the page part of
+`2026-12-16-studio-live-design.md` (slice 1 of that design is on `main`, 40db8a1d).
+
+Words: WG = fcs-webgui at `controller-view` d4365cf. FS2 = fcs-sandbox2. HS = this repository.
+Recon reports (facts with file and line): `~/claude-scratch/2026-12-18/webgui-recon/inventory.md`
+and `gap.md`. Each "inventory N" or "gap N" below points to a section of these files.
+
+## 1. Intent and the reason
+
+Denis, 2026-12-18, after he saw slice 1 of the studio live design:
+
+- "the view is clearly inferior, and the fact we need a second page is obvious. maybe combining
+  them is even nonsense as they have different goals."
+- "maybe we can improve fcs-webgui, or move it in this repo [...] by copying it in this repo we
+  can break fcs-sandbox2 compatibility."
+- "i want to keep the ROS based interface to have modular component."
+- "ok B, but make sure it's feature complete against current implementation, articulation, etc".
+
+The studio answers "is this craft defined correctly?". The live desk answers "what do the boat
+and its controller do now?". They are two tools. The earlier design put the second tool inside
+the first one, and planned to build WG again in seven slices. That was the error of the design.
+
+This design makes WG the live desk of HS. WG is copied into this repository. The copy reads the
+HS plant through ROS. The copy does not keep compatibility with FS2.
+
+## 2. Decisions of Denis (2026-12-18), binding
+
+- D1. The live desk is a second page, not a part of the studio page.
+- D2. The source is fcs-webgui. It can be copied into HS and changed there.
+- D3. The interface between the plant and the desk is ROS.
+- D4. Approach B (section 5): the copy drops the URDF path. The core gives the shape and the
+  frames.
+- D5. The copy is feature complete against WG as it is now. Section 8 is the list.
+
+## 3. Goals, non-goals, anti-goals
+
+Goals:
+
+1. G1. Each WG feature of section 8 works with the HS plant, or section 8 says why not and who
+   decides.
+2. G2. One kinematics: the core makes the place of each moving part. The page multiplies no
+   joint.
+3. G3. Each part of the chain is a ROS node that can be replaced: plant, controller, scene node,
+   bridge, page.
+4. G4. The plant does not slow down for a view that nobody watches.
+5. G5. The same desk can watch a real boat that publishes `/joint_states` and `/tf`.
+
+Non-goals of this design:
+
+- New features (streamlines, record and replay, touch input for manual control). Section 11.
+- A change of WG that parity does not need (framework versions, its render stack, its dock).
+- A shared code library between the studio page and the desk page.
+
+Anti-goals:
+
+- A second description of the craft (URDF, `.panels` files) beside the craft file.
+- Physics in the page (a force from a circulation, a sea height from another rule than the
+  core).
+- A plant that builds view messages when no reader is there.
+- A number with no source.
+
+## 4. Facts that shape the design
+
+From the recon (not run; "wired" means the code is in place and fed, not seen to work):
+
+- WG is about 31 900 lines of code and about 1 116 test cases. 16 600 lines are the render stack
+  (inventory 2.3).
+- WG talks only to `foxglove_bridge` on a websocket. It decodes each message with the schema that
+  the bridge sends. It publishes no topic. It writes with parameters and two kinds of service
+  call (inventory 3.1, 3.3).
+- The HS plant publishes `/tf` (`map` to `base_link`) and `/joint_states` in the form that WG
+  reads (gap 3; checked in `ros/src/hs_plant/hs_plant/convert.py:175-198`).
+- `foxglove_bridge` is not in the environment `ros`. Version 3.5.0 is on the same channel (gap
+  2.2). A solve with it is not tried.
+- WG draws the boat from `/robot_description` (URDF), meshes from the bridge, and one `.panels`
+  file per mesh (inventory 3.5). HS has no writer for these (gap 3).
+- The core has the shape: `hs.export.scene` gives, for each part, the loft points and faces, the
+  lattice corners and the frame; for each frame, the parent, the pivot, the axis and the limits;
+  the flaps (hinge line, ring indices), the propellers and the radars (gap 3).
+- A flap in HS is not a solid of its own. `pose` turns only the lattice rings of a flap. The loft
+  is not turned (gap 3; studio live design 18.7 item 20).
+- HS has no hull part. WG draws a hull and uses it in the wake and trail effects (gap 3).
+- The loads of each part, the flap loads and the strip values are in `Outputs` of each flight
+  step. `Plant.step` drops them (`plant/core.py:217-219`). The circulation of each ring and the
+  wake rings are in the engine state. No public flight call reads them (gap 3).
+- Measured costs on the plant (gap 4): publication of one step 0.19 to 0.20 ms; a drawing studio
+  page +0.16 to +0.19 ms per step. Not measured: a read of the engine fields in a flight, a
+  rich-view message, a bridge process, the WG render stack beside the plant on one GPU.
+- Late steps came in bursts at 10 to 20 s of a run, also with no page (studio live record 5.5).
+  The cause is not found. This item belongs to the plant and stays open.
+
+## 5. Approaches
+
+A. Adapter. HS writes URDF, meshes and `.panels` files. WG stays as it is. Cost: three writers
+that HS does not have, a second kinematics in the page (`urdf-loader`), and the FS2 names stay
+the contract of HS.
+
+B. Copy and break compatibility (chosen, D4). WG is copied into HS. Its URDF path is replaced by
+a scene message that the core makes, and by frame poses on `/tf`. Topic names become the HS
+names. Cost: the copy and FS2's WG go apart; a change in one does not reach the other.
+
+C. Keep WG in its repository and add an HS mode there. Not chosen: each HS change needs two
+repositories, and FS2 compatibility limits each change.
+
+## 6. The architecture
+
+```
+plant node ──┬── /tf (map→base_link), /joint_states, /clock, sensors, actuators   [as today]
+             ├── /fcs/plant/run (latched: run file, craft ids, epoch, paused)      [slice 1]
+             └── /fcs/view/loads, /fcs/view/flow   (only while a reader is there)  [new]
+
+scene node ──┬── /fcs/scene (latched: the shape of the craft, made by the core)    [new]
+(the core,   └── /tf (base_link→each frame of the craft, from /joint_states)       [new]
+ no simulator)
+
+sea source ──── /fcs/sea (latched SeaTable; the plant and the desk read the same)  [as today]
+
+foxglove_bridge ── websocket ── desk page (the copy of WG)
+```
+
+### 6.1 The scene node (package `hs_scene`, replaces `hs_studio`)
+
+It holds the core and a craft file. It builds the mesh of the craft with the solve of the craft
+file (`hs.export.scene(craft, mesh)` needs a mesh, and a mesh needs a solve). It builds no
+simulator and uses no GPU.
+
+- It publishes `/fcs/scene` one time (reliable, transient local): message
+  `hs_interfaces/CraftScene`. Content, all in body FSD axes at zero angles, in m:
+  - frames: name, parent, kind, pivot, axis, limits;
+  - meshes: for each part, the frame, the points and the triangles; for each triangle the strip
+    index, and the ring index where the core can give one (section 6.2; this replaces the
+    `.panels` files);
+  - moving surfaces: each flap and each moving panel, with its axis and its triangles (6.2);
+  - lattice: ring corners, strip of each ring, part of each ring, and the point of each strip
+    on its bound line (for the vortex layer and the wake forcing);
+  - controls: for each control name of `/fcs/actuators/command`, the thing that it moves (the
+    name in `/joint_states`) and its kind (angle in rad, or shaft speed in rev/s);
+  - propellers and radars with their frames (the scene of the core has no VN-300 record; the
+    VN-300 values are in body axes and need none);
+  - the shape id, the mechanism id and the layout id (see below).
+- It reads `/joint_states` and publishes on `/tf` the transform from `base_link` to each frame
+  of the craft (`hs.export.frame_motion`) and to each moving surface (6.2). The stamp is the
+  stamp of the joint state. It publishes at most one set each 20 ms of sim time (the limit of
+  `tap/thin.py`, which says "no source"). The page interpolates each frame between two sets, as
+  WG does now for the pose of the boat (`poseTracker.ts`).
+- It reads `/fcs/plant/run` and compares the ids. `PlantRun` gets one new field, the layout id (a
+  digest of the layout of the solve in use). Without it, a scene built with another solve
+  passes the check and the paint shows wrong strips with no error. When an id differs, the node
+  publishes a diagnostic status with level ERROR and the reason. The desk shows `/diagnostics`.
+- The code of `studio/server/hydrosandbox_studio/tap/posing.py` and `thin.py` moves into this
+  package. It keeps its tests.
+
+The page reads `/tf` for all frames. So `rviz` and Foxglove also see the frames of the craft.
+
+A real boat that publishes `/joint_states` and `/tf` (`map` to `base_link`) needs only the scene
+node and a bridge (G5).
+
+### 6.2 Moving surfaces as solids, and the cell of a triangle (new in the core)
+
+`frame_motion` gives the frames of the frame tree only. A flap and a moving panel turn only
+inside `pose`, on the lattice (`scene.py:587-602`, `757-771`); the drawn loft does not turn. WG
+draws a flap as a mesh below a joint. For parity (D5), three things are new in the core. They
+are geometry only; no load changes.
+
+- `hs.export.moving_faces(craft, mesh)`: for each flap, the faces of the loft of its part that
+  are aft of the hinge line of the layout, between the two ends of the flap; for each moving
+  panel (the SiFly elevator is two of them, `sifly.py:169-170`), the faces of its strips, with
+  its pivot axis.
+- `hs.export.surface_motion(craft, mesh, angles)`: the turn of each flap and each moving panel,
+  the same turn that `pose` applies to the lattice. The scene node puts it on `/tf`.
+- The strip of each loft triangle, and its ring where a rule exists. The scene of the core has
+  no such index today (`scene.py:185-197`). The strip comes from the span station of the
+  triangle. The ring needs a rule from the chord place of the triangle to a ring; the builder
+  states it in the docstring with a test. Where no rule fits (a tip cap), the triangle has no
+  ring and the paint by ring leaves it plain.
+
+Known limits: the loft has a break at the hinge line when a flap turns, as in WG. A flap over
+two elements of a part (MiniPOC, inboard and outboard) has one hinge line; the turned faces can
+open a gap where the elements meet. A loft face that the hinge line crosses goes to one side by
+a rule that the builder states with a test.
+
+### 6.3 The view topics of the plant
+
+Two new topics. The plant builds and publishes one only while its count of readers is above 0,
+and at most each 50 ms of sim time (20 per s, the rate of `/fcs/vortices` of FS2: FS2 README
+line 324; no other source).
+
+- `/fcs/view/loads` (`hs_interfaces/ViewLoads`): for each part, the wrench about the origin of
+  its frame in the axes of its frame, and the strip forces; for each flap, the hinge moment
+  (`section_nm`, `lattice_nm`); for each joint, its load (`Outputs.joint_load_of`; the servo
+  torques of WG); for each propeller and pod, its load. The values are those of `Outputs` of the
+  step. The strip lift coefficient is not in `Outputs`: it is in the drag of the engine, only
+  for a part with section tables (`device/drag.py:98-104`); the message has it for those parts.
+  The shift of the moment to the frame origin uses `frame_motion`.
+- `/fcs/view/flow` (`hs_interfaces/ViewFlow`): the circulation of each ring, the corners and the
+  circulation of the wake rings and of the patches. This needs a public read of the engine
+  fields from a flight state (today `DeviceEngine.fields` is called only by `march`). The wake
+  corners are in body axes (`reference/step.py:720-729`). The ring order is the order of the
+  lattice of `/fcs/scene`. The message has a size limit that the builder sets from the largest
+  craft (FS2 had 1 MB for its vortex message; no other source).
+
+The plot path of WG subscribes to every topic that the bridge shows (`telemetry.ts:124-131`).
+With that, the two view topics always have a reader and the rule above does nothing. So the
+copy changes the plot path: the list of fields comes from the schema of a topic, and the page
+subscribes to a topic only while a plot, a card or a layer uses it.
+
+Both need a measure before they are accepted (section 9, gate 2): the cost of the read and of
+the message for each step where they are due, on the MiniPOC and the SiFly.
+
+No velocity field is published. Streamlines are not in this design (section 11).
+
+### 6.4 The bridge
+
+`foxglove_bridge` in the environment `ros`, port 8865 (the WG default), with the capabilities
+that the page uses: parameters, services, client publish (for the setpoint, section 7.3). The
+`assets` capability is needed only for a display mesh of a hull (section 7.5). First check: the
+solve of `ros` with the bridge moves no version of a package that the plant uses.
+
+A browser client of zenoh in place of the bridge is not in this design. It is not tried and
+its fit with ROS types is not known.
+
+### 6.5 The page: `desk/web`
+
+The copy of WG lives in `desk/web`, beside `studio/web`. It keeps its own versions (Svelte 5.43,
+SvelteKit 2.49, three 0.186; gap 6.3) and its three patches. It uses npm as the studio page
+does. No code is shared with `studio/web` at the start.
+
+The copy is one commit of the tree of the source commit, with an origin line in
+`desk/web/README.md` (repository, branch, commit). The history stays in the old repository.
+
+Removed in the copy (legacy of the telemetry tool and of FS2, inventory 1.2 and 3.7): the
+CANopen rows and parameter files with `src/routes/api/params/`, `canopen_flash.py`, the two mock
+servers, the stale `doc/*.rst`, the JSON simulator card, the dead components, the four unused
+dependencies, the script that copies the pycontrol fixtures. With the server routes gone, the
+page builds with `adapter-static`.
+
+### 6.6 One command
+
+`hs desk <craft file>` starts the bridge and the scene node as children in the environment `ros`
+(the start, the four checks and the stop of `tap_start.py` move here), serves the built page,
+and opens the browser. It starts no plant, no router and no controller. `hs studio --live` is
+deleted.
+
+## 7. What changes in the page
+
+### 7.1 The boat (replaces `description.ts`, `Robot.svelte` and the URDF loader)
+
+The page builds one three group for each frame of `/fcs/scene`, puts the meshes and flap meshes
+below their frames, and sets each group from `/tf`. `urdf-loader` goes. The overlays hang below
+the frame groups as they hang below the URDF links now. The frame `base_link_fsd` is not needed:
+the scene is in body FSD.
+
+### 7.2 Names
+
+The page reads the HS names: `/fcs/sensors/<name>` (`Vn300Sample`, `RadarSample`),
+`/fcs/actuators/command` and `/state`, the epoch of `/fcs/plant/truth`, `/fcs/plant/reset`. A
+radar has its frame from `/fcs/scene`. Its beam angle is in the run, not in the craft
+(`a121.py:217`), and the scene has a boresight only: `PlantRun` gets the beam angle of each
+radar, for the range cones. The row clock of
+the plots also accepts a top-level `stamp` (the HS messages have no `header`; gap 3).
+
+### 7.3 Setpoints and manual input
+
+WG writes parameters of a node `fcs_*_controller`. HS has the topic `/fcs/controller/setpoint`
+(`TrackingSetpoint`; controller node design). The page publishes this topic through the bridge.
+The Flight card targets, the keyboard and the gamepad write the same message. This is the first
+topic that the page publishes. The contract node reads the topic reliable and transient local
+(FS2 `contract.py:53-54`); the QoS of a publisher of a bridge client needs a trial in slice 4.
+The MiniPOC loop has no reader of this topic: the targets and the manual input show only while
+the topic has a reader. The limits of the manual input in WG come from parameter descriptors;
+without them WG uses 0 to no limit for the speed and 30 deg/s for the turn rate
+(`manualInput.ts:28-45`, no source). Section 12, item 11.
+
+### 7.4 The sea
+
+The plant publishes the sea in use on a new latched topic `/fcs/plant/sea` (`SeaTable`; studio
+live design 7.2). The page reads it. So the page shows the sea of the run file when nobody
+publishes `/fcs/sea`. The page draws the sum of the components with the rule of the core
+(`sea/sea.py:414-428`: phase sign and deep-water wavenumber). The WG rule `sea.ts:63` has the
+other phase sign; it is replaced.
+
+Two differences stay, section 12 item 10:
+
+- The WG shader has 64 component slots (`surface.ts:12-15`). The gate seas of HS have 225 and
+  450 components.
+- The plant takes a new table at any time and fades to it over 5 s (`plant/core.py:193-202`).
+  WG changes at once.
+
+The Sea card of WG changes the parameters of the node `fcs_waves`. HS has no sea node (tests and
+gates publish the sea). For parity, a small node `hs_sea` holds the sea parameters (the fields
+of the sea design: spectrum, height, period, direction, spread, seed) and publishes `/fcs/sea`
+when one changes. The Sea card reads these parameters; a `SeaTable` has no such fields.
+
+### 7.5 The hull
+
+HS has no hull part. WG draws a hull mesh and uses it in the wake and the trail. For parity, a
+craft file can name a display mesh: a file (glb) and a frame. It has no part in a solve. The
+scene message gives its path; the page gets the file through the `assets` capability of the
+bridge. Section 12, item 3.
+
+### 7.6 Loads, paint, vortices, wake
+
+- Force arrows (key F) read `/fcs/view/loads`.
+- Hinge torques (Actuators pane) read the flap moments of `/fcs/view/loads`.
+- Panel paint (key G) colours each triangle by its strip (strip force, strip lift coefficient)
+  or by its ring (circulation). A load by ring is not published: the lift corrections of HS act
+  on a strip, so a ring load is not a value that the simulator uses.
+- The vortex layer (key B) draws the edges of the rings of the lattice and of the wake, with the
+  colour from the circulation. The kinds of FS2 (bound, joint, trailing leg, buffer) do not
+  exist in a ring lattice; the legend becomes: lattice, wake, patch.
+- The wake effect of WG computes a force for each lifting-line panel from its circulation
+  (`forcing.ts`). In the copy it reads the strip forces of `/fcs/view/loads` and the strip
+  points of the scene. No force is computed in the page.
+
+### 7.7 Controller and Inspector panes
+
+They read `/fcs/controller/document` and `/fcs/controller/step`. The code is kept as it is. No
+HS node publishes these topics: the FS2 node `fcs_<vessel>_contract` (branch `hs3-contract`)
+does not. The panes fill when a controller publishes them. Section 12, item 4.
+
+### 7.8 Other
+
+- The attitude widget and the camera aim use the scene (meshes and their bounds), not the fixed
+  `minipoc.glb`.
+- The reset chip calls `/fcs/plant/reset`. Pause and step are new (section 11).
+- The parameter sidebar of WG shows four fixed groups: `fcs_waves`, the simulator card, CANopen,
+  and nodes that match `fcs_*_controller` (`AppSidebar.svelte:15-19`). No HS node matches. The
+  copy shows `hs_sea` and each node of a list in the page config that has parameters that can be
+  written.
+- The default plots and stat cards name FS2 topics (`graph-config.ts:12-50`). The copy names the
+  HS topics. The plot "Fz by part" reads `/fcs/view/loads`.
+- The plots keep 6000 rows (`telemetry.ts:27`): 30 s at the 200 per s of the HS plant. The copy
+  keeps the rows of the largest window (60 s) at the row rate.
+- The Plant pane of WG shows the aux signals of the FS2 plant (vent speed, Wagner and Sears
+  states, hinge lag, servo torques; with unit, range and colour ramp of `AuxOutput`). HS has
+  other values. The pane shows the fields of the two view topics; each field has its unit in
+  the message definition. The FS2 signals with no HS value are not shown.
+- The diagnostics rows are new page code (the rows of `studio/web` are deleted with slice 1 of
+  studio live).
+- Saved browser settings of WG (layout, viewer, quality, location, terrain token, plot
+  settings) do not carry over: the desk has another origin.
+- Terrain, imagery and map tiles from outside services stay as in WG. Section 12, item 5.
+
+## 8. Feature parity (D5)
+
+State: SAME = the code is kept and its data has the same form; FED = kept, new data source;
+CHANGED = the code changes; DROPPED = not in the copy. The WG features are those of inventory 4.
+
+| WG feature | State | With HS | Slice |
+|---|---|---|---|
+| Dock, presets, saved layout, dev flags (`?port`, `?layout`, `?wakeprof`), help (H, ?) | SAME | — | 1 |
+| Plots of any topic, editor, windows, zoom | CHANGED | row clock accepts `stamp` (7.2); subscribe on use (6.3); row count (7.8) | 1 |
+| Default plots and stat cards | CHANGED | HS topic names (7.8) | 1 |
+| Connection chip, ONLINE / PARTIAL / OFFLINE | SAME | — | 1 |
+| Map anchor and the re-anchor at 15 km or on land | SAME | — | 1 |
+| Attitude widget | CHANGED | draws the scene (7.8) | 1 |
+| 3-D viewer, sky, clouds, terrain, seabed, underwater, render polish, graphics settings, frame cap | SAME | — | 1 |
+| Camera rig: orbit, follow, on board | CHANGED | aim from the scene (7.8) | 1 |
+| Boat and its articulation: moving frames (rudder, foil rake, each joint and mount of the craft) | CHANGED | frames of `/fcs/scene` + `/tf` (6.1, 7.1) | 1 |
+| Flaps and moving panels turn (the SiFly elevator is two moving panels) | CHANGED | moving surfaces of the core (6.2) | 1 |
+| Propellers | SAME | drawn fixed, as in WG with FS2 | 1 |
+| Hull | FED | display mesh of the craft file (7.5) | 1 |
+| Flight card: attitude, speed, yaw rate | FED | `Vn300Sample` | 1 |
+| Sensors pane, range cones | CHANGED | `RadarSample`, radar frames of the scene, beam of `PlantRun` (7.2) | 1 |
+| Actuators pane, actuator strip, command ticks, propeller bars | CHANGED | one names/values list; control to thing from the scene (6.1) | 1 |
+| Sim reset chip | FED | `/fcs/plant/reset` | 1 |
+| Connection states over the viewer | CHANGED | "Waiting for /fcs/scene" | 1 |
+| Diagnostics of the plant | new | `/diagnostics` rows (from slice 1 of studio live) | 1 |
+| Force arrows by part | FED | `/fcs/view/loads` | 2 |
+| Hinge torques | FED | `/fcs/view/loads` | 2 |
+| Plant pane (aux outputs) | CHANGED | fields of the two view topics; FS2 signals with no HS value not shown (7.8) | 2 |
+| Panel paint (key G), with the tint for each flap | CHANGED | by strip or by ring (7.6); flap tint from the moving surfaces | 2 |
+| Servo torques | FED | joint loads of `/fcs/view/loads` | 2 |
+| Vortex layer and legend | CHANGED | rings (7.6) | 2 |
+| Spectral wake with lift | CHANGED | strip forces (7.6) | 2 |
+| Trail, spray | SAME / FED | hull from 7.5; emitters from the scene | 2 |
+| Sea surface, exact surface (key X) | CHANGED | `/fcs/plant/sea`, core rule (7.4) | 3 |
+| Sea card with parameters | FED | node `hs_sea` (7.4) | 3 |
+| Setpoints: Flight card targets | CHANGED | topic (7.3) | 4 |
+| Manual input: keyboard, gamepad | CHANGED | topic (7.3) | 4 |
+| Parameter sidebar: controllers (`tuning.*`) | FED | generic node parameters, when the controller has them | 4 |
+| Controller pane, Inspector pane | SAME | from an opened or dropped file: works; live: needs a publisher (7.7) | 1 / 5 |
+| Parameter sidebar: waves | FED | `hs_sea` | 3 |
+| Parameter sidebar: simulator (JSON channel) | DROPPED | only the old FS2 Python bridge sends it | — |
+| CANopen card, parameter files | DROPPED | firmware of the real boat; stays in WG | — |
+| Record and replay | absent in WG | section 11 | — |
+| Streamlines | absent in WG | section 11 | — |
+
+After slice 1 the desk does what slice 1 of studio live does, and more. After slice 4 it does
+what WG does with FS2, without the two DROPPED rows and without a fed Controller pane.
+
+## 9. Gates and measures
+
+1. Gate 1, before the copy (a spike, thrown away): the bridge in a scratch environment; WG as it
+   is (from d4365cf, in scratch) opened on the HS loop. It draws no boat (no URDF), but its sky,
+   sea and render stack run. Measure, with the scripts of the studio live gate: plant step time
+   and late steps without the page and with it, at each quality tier and frame cap; GPU memory.
+   Result: numbers, and the tier at which the plant keeps its step. If no tier keeps it, stop
+   and ask Denis. This gate is a lower limit only: with no boat and no `/fcs/waves`, the sea is
+   calm and the wake lift, the spray and the hull effects do not run. The same measure runs
+   again at the end of slice 2 and of slice 3, with all effects on.
+2. Gate 2, in slice 2: the cost of `/fcs/view/loads` and `/fcs/view/flow` for each step where
+   they are due, with a reader and with no reader, MiniPOC and SiFly.
+3. Each slice: the page tests of the copy (`pixi run test-desk`), the ROS tests of the new
+   nodes, the core tests of the new functions. The whole tier one time at the end of a plan.
+
+## 10. Slices
+
+1. The desk with the boat: gate 1; the bridge; the copy and its removals (6.5); `CraftScene`,
+   the scene node, `flap_faces`; the boat from the scene and `/tf`; names (7.2); the hull; the
+   command `hs desk`; the removal of studio live slice 1 (section 10.1).
+2. Loads and flow: the two view topics with gate 2; arrows, hinge torques, paint, vortex layer,
+   wake.
+3. The sea: `/fcs/sea` in the page; `hs_sea`; the Sea card.
+4. Setpoints and manual input on the topic.
+5. Controller and Inspector panes: the publisher (after the decision of 12 item 4).
+
+### 10.1 What becomes of studio live slice 1 (on `main`)
+
+A removal of chosen parts in slice 1 of this design, not a revert of the range (the range also
+holds the parts that stay; gap 5).
+
+- Stays: `hs.export.frame_motion`, `hs.export.outside`; `PlantRun` and `/fcs/plant/run` (the
+  scene node reads it); the pixi feature split; `docs/validation/studio_live.md` as a record.
+- Moves: `tap/posing.py`, `tap/thin.py` (to `hs_scene`); the start and stop logic of
+  `tap_start.py` (to `hs desk`); the measure scripts (to the gates of section 9).
+- Deleted: the package `hs_studio`; `tap/core.py`, `link.py`, `state.py`, `record.py`;
+  `live.py`; the live types of the protocol; `--live`; in `studio/web`: `lib/live/`, the uPlot
+  copies, `view/live_pose.ts`, `view/water.ts`, the frame groups of `craft.ts`, the LIVE section,
+  the dock; the recorded stream; the live e2e; the README section. The studio page returns to a
+  viewer of the craft.
+- The residual findings F1 to F8 of studio live are in deleted code. They are not fixed.
+
+## 11. Later (not designed here)
+
+- Streamlines. WG has no streamline code in a committed ref (inventory 4.1). A velocity field
+  must come from the core and its rule must trace to the corpus.
+- Pause and step from the desk (the plant has the services).
+- Record and replay; touch input for manual control.
+- Shared code between `studio/web` and `desk/web`; one set of framework versions.
+- A link from the studio to the desk of the same craft file.
+
+## 12. Open points for Denis
+
+1. The source commit. d4365cf does not have the uncommitted work of the main tree of fcs-webgui,
+   and not the work of the worktree `foiler-tracking-grid`. Which commit is the source?
+2. Where the streamlines work is (no committed ref has it), if it exists as code.
+3. The hull as a display mesh that the craft file names (7.5): a new entry of the craft file
+   format. Or no hull in slice 1.
+4. The Controller and Inspector panes need `/fcs/controller/document` and `/step`. They come
+   from the pycontrol controller of FS2. Add them to the node on the branch `hs3-contract`, or
+   leave the panes not fed.
+5. Outside services at run time (terrain, imagery, map tiles with a token): keep as in WG, or
+   off by default in the copy.
+6. The dropped rows of section 8 (CANopen card and parameter files; the simulator card).
+7. The name and the place: `desk/web`, the command `hs desk`, the package `hs_scene`.
+8. The copy as one commit with an origin line (6.5), or with the history of WG (`git subtree`).
+9. The removal of studio live slice 1 as section 10.1 gives it.
+10. The sea in the page (7.4): 64 component slots against 225 and 450 components of the HS
+    seas (draw the 64 largest and say so; or more slots; or a height grid that a node makes with
+    the core), and the 5 s fade of the plant (the page changes at once; or the page fades too).
+11. The limits of the manual input (7.3): numbers with a source, and whether the MiniPOC loop
+    gets a reader of the setpoint topic.
+12. The scene node loads the craft file with its own solve and checks the layout id against the
+    plant (6.1). The other way: it loads the run file (then the desk is started with a run
+    file, and a real boat needs one too).
+13. The late-step bursts at 10 to 20 s (section 4): look for the cause before gate 1, or after.
+
+## 13. My calls, for Denis to check
+
+- The frames of the craft go on `/tf`, not in a message of HS only (6.1).
+- The view topics are built only while a reader is there, at most 20 per s (6.3).
+- The page publishes the setpoint topic; no parameter path for setpoints (7.3).
+- A sea node `hs_sea` for the Sea card (7.4).
+- No load by ring; paint by strip or by ring circulation (7.6).
+- The copy keeps the versions of WG; no upgrade in the copy (6.5).
+- npm for the copy; `adapter-static` after the server routes go (6.5).
+- Gate 1 is a spike before any copy (section 9).
+- `PlantRun` gets the layout id and the beam angle of each radar (6.1, 7.2).
+- The plant publishes the sea in use on `/fcs/plant/sea` (7.4).
+- The plots subscribe to a topic only on use (6.3).
+- A builder check of this text ran on 2026-12-18
+  (`~/claude-scratch/2026-12-18/webgui-recon/builder-check.md`); its points are in the text.
