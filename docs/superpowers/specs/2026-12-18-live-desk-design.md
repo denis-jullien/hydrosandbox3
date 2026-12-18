@@ -608,7 +608,8 @@ Plan `docs/superpowers/plans/2026-12-18-live-desk-slice1.md`, 14 tasks, branch `
   1828, 4727, 6703 (mean step +0.581, +0.823, +0.984 ms against 3.101 ms); SiFly with the FS2
   contract controller 0 without, 2 at low, 73 and 38 at medium, in flight in each run. The three
   stores `vn300`, `radarReadings`, `actuators` get about 1500 `set` calls per s (record 4.4).
-- The parity check of the 19 rows of slice 1 (record 5): 14 seen working, 5 not seen.
+- The parity check of the 19 rows of slice 1 (record 5): 17 seen working, 2 not seen (map anchor;
+  Controller and Inspector panes from a file).
 - `loop_gate.gate_realtime` takes the count of the states before the reset call (a race that
   made 2 of 3 page runs void in the first attempt of record 4).
 - The core: `hs.export.moving_faces`, `hs.export.face_cells`, `hs.export.surface_motion`
@@ -708,13 +709,15 @@ The deferred minors of the reviews are in the ledger; the final review sorts the
 10. The desk environment is 1.9 GB with nodejs 24.24 and ruff 0.17.8, newer than the other
     environments.
 11. The open points 6, 7, 8 and 12 of section 12 stay as D13 gave them.
-12. The articulation, the flaps and the propellers were not seen in the picture (record 5): the
-    turns are on `/tf`, but the default camera is far and the trim loop keeps the flaps at 0;
-    with no plant the page holds the oldest set of each frame. A close camera or a run that
-    moves the flaps is needed to see them.
-13. After `/joint_states` from another publisher with stamps ahead of the plant, the Flight card
-    and the plots stayed empty after the reset (record 5, seen in two tries; cause not looked
-    for). A real boat and a plant on one machine can give such stamps.
+12. The articulation, the flaps and the propellers: seen in the picture with a close camera
+    (record 5, step 5: MiniPOC flaps and rudders, SiFly elevator panels). At the default camera
+    distance the turns are too small to read; with no body pose on `/tf` the page holds the
+    oldest set of each frame. The hinge line as the axis of the turn is not measured.
+13. Plot data that starts with one row (for example two `/joint_states` of another publisher 2 s
+    apart before the plant) gives the x range [t, t] (`workspace/plotView.ts:33-35`); uPlot
+    throws `RangeError: Invalid array length` in `chart.batch` (`components/Chart.svelte:183-196`)
+    and after it the page shows no new values (Flight card "—" in all rows). Record 5; not
+    fixed. A real boat and a plant on one machine can give such stamps.
 14. SiFly at medium, cap 60: one interval of 109.2 ms between fresh setpoints, above the stale
     limit of 100 ms (record 4.5; the stand-in did not go to the fallback).
 

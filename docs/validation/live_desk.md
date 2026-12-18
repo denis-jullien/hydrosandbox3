@@ -794,6 +794,14 @@ each shot: `~/claude-scratch/2026-12-18/live-desk/shots/` (folders `parity/`, `p
 4. `hs desk vessels/sifly/sifly.py`, no plant: `/joint_states` elevator_p 0.3 and elevator_s
    -0.3 rad (`parity-sifly/20` to `22`); and the SiFly gate runs of 4.5 with the controller
    (shots `desk_gate_sifly_*`).
+5. The moving surfaces near the camera (follow-up of Task 14, 2026-12-18 23:30 to 23:50; script
+   `parity/flaps.py`): `hs desk` of each craft, no plant; the script publishes at 100 per s a
+   still pose `map` to `base_link` (1 m above the calm sea) and `/joint_states`, both with a sim
+   stamp that goes up with the wall time. Angles (for sight only, no source): MiniPOC flaps +10
+   then -7 deg (-7 deg is the lower flap limit of `minipoc.py`), yaw (rudder) +10 then -10 deg;
+   SiFly elevator_p and elevator_s +8 then -8 deg. The camera: 20 wheel steps in and a drag of
+   120 px up (view v0, from below the water surface), then a drag of 250 px to the side (v1).
+   Shots `parity-flaps-<craft>-<view>-<a|b>.png` (a: the positive set, b: the negative set).
 
 The rows of design section 8 with slice 1: 18 rows with "1", and the row "Controller pane,
 Inspector pane" with "1 / 4" (its slice 1 part: an opened or dropped file). Total 19.
@@ -808,9 +816,9 @@ Inspector pane" with "1 / 4" (its slice 1 part: an opened or dropped file). Tota
 | Attitude widget | seen working | draws the meshes of the scene: the MiniPOC with its hull, the SiFly foils and mast (`parity-loop/10`, `parity-sifly/22`) |
 | 3-D viewer, sky, sea, render, settings, frame cap | seen working | sky and calm sea in each shot; the tiers low, medium, high and the cap 60 read back and drawn (4.3). Terrain, seabed and underwater not looked at |
 | Camera rig | seen working | the default view keeps the craft in the picture (gate shots at the end of the epoch). Orbit by hand and on board not tried |
-| Boat and its articulation (frames) | not seen in the picture | the scene node puts the turns on `/tf`: yaw 0.26 rad gives 14.90 deg, yaw and rake 0.26 + 0.17 rad give 17.78 deg (both below `base_link_fsd`); in flight rake 2.84 deg (`parity-loop`, notes). The angles are too small to read in the picture at the default camera distance; with no plant the page holds the oldest set of each frame (Task 10 report, concern 5), so the turns of step 2 do not show in the page |
-| Flaps and moving panels turn | not seen in the picture | `/tf` of the scene node: MiniPOC `front_foil.flaps[0]` 14.90 deg for 0.26 rad, `flaps[1]` 6.88 deg for -0.12 rad; SiFly `elevator.flaps[0]` and `[1]` 17.19 deg for 0.3 and -0.3 rad. The MiniPOC trim loop keeps the flaps at 0; the SiFly controller holds the elevator at -3.8 deg (actuator strip, `desk_gate_sifly_low60_end.png`) with the craft far from the camera; with no plant the page holds the oldest set (as above) |
-| Propellers | not seen | the discs are not visible at the default camera distance in any shot |
+| Boat and its articulation (frames) | seen working | step 5: the MiniPOC rudders turn about the rudder stock between yaw +10 and -10 deg (`parity-flaps-minipoc-v1-a`, `-b`: the rudder foil changes its direction; hulls, struts and pods stay). On `/tf`: yaw 0.26 rad gives 14.90 deg, yaw and rake 0.26 + 0.17 rad give 17.78 deg (both below `base_link_fsd`). Rake not driven in step 5. With no body pose on `/tf` the page holds the oldest set of each frame (Task 10 report, concern 5), so the turns of step 2 did not show |
+| Flaps and moving panels turn | seen working | step 5: the MiniPOC flap faces along the trailing edge of the front foil turn between +10 and -7 deg (the flap face seen from below changes width: `parity-flaps-minipoc-v0-a`, `-b`, `-v1-a`, `-b`); the SiFly outer elevator panels turn between +8 and -8 deg (`parity-flaps-sifly-v0-a`, `-b`, `-v1-a`, `-b`). The rest of each foil, the strut and the mast stay. That the turn axis is the hinge line is seen only as "the leading edge of the face stays on the foil"; not measured. `/tf`: MiniPOC `front_foil.flaps[0]` 14.90 deg for 0.26 rad, `flaps[1]` 6.88 deg for -0.12 rad; SiFly `elevator.flaps[0]` and `[1]` 17.19 deg for 0.3 and -0.3 rad |
+| Propellers | seen working | fixed flat discs (design row 8, CHANGED: `ScenePropeller`, `scene.ts:228-239`): the dark discs at the ends of the pods in `parity-flaps-minipoc-v0-a` and `-v1-a` and `parity-flaps-sifly-v0-a`. They do not turn (as the design gives). At the default camera distance they are too small to see |
 | Hull | seen working | `hull.glb` drawn on the MiniPOC through the `assets` capability of the bridge of `hs desk` (`parity/02`, `parity-loop/10`). With a bridge with no allowlist (step 1 bridge) the page drew the craft with no hull and the warning "Display mesh not loaded: hull.glb: Failed to retrieve asset ..." (ruling R-T10; `parity-try1/04`) |
 | Flight card | seen working | h 0.150 m, θ -2.8 deg, φ 0.3 deg, v 6.01 m/s, ψ rate 0.5 deg/s at 3.4 s of sim time (`parity-loop/10`); SiFly h 0.200, v 5.95 (gate shot) |
 | Sensors pane, range cones | seen working | the Sensors pane opened (a tab beside the Diagnostics pane; its content is not in a shot); range plots of both MiniPOC radars and both SiFly A121; green cones below the SiFly in flight (`desk_gate_sifly_low60_end.png`); `PlantRun` gave `radar_names` and half angle 0.4625 rad for each MiniPOC radar |
@@ -820,11 +828,27 @@ Inspector pane" with "1 / 4" (its slice 1 part: an opened or dropped file). Tota
 | Diagnostics of the plant | seen working | the chip "5 warnings" in the toolbar; the Diagnostics pane with the WARN rows `hs_plant: drag_table...` (`parity-loop/11`) |
 | Controller pane, Inspector pane (from a file) | not seen | no document file was opened or dropped |
 
-Seen working: 14 of 19. Not seen: 5 (map anchor, the articulation and the flaps in the picture,
-propellers, the Controller and Inspector panes).
+Seen working: 17 of 19. Not seen: 2 (map anchor, the Controller and Inspector panes).
 
 Seen once more, not a row: in two tries, when the script published `/joint_states` with stamps 1 s
 and 2 s before the plant started (step 2, then step 3 in the same page), the Flight card and the
 plots stayed empty for 20 s after the reset (the script stopped). In a page with no such
-messages before the plant (`parity-loop`), the Flight card had values at once. The cause was not
-looked for.
+messages before the plant (`parity-loop`), the Flight card had values at once.
+
+The cause (measured in the follow-up, script `parity/flaps.py ahead`, folders `shots/ahead-*`):
+neither the pose ring (`poseTracker.applyTf`, `poseTracker.ts:198-201`, takes only `map` to
+`base_link`) nor a drop of messages. The page got the plant's messages (in 5 s: `/tf` 1245,
+`/fcs/sensors/imu` 1838), but the Flight card showed "—" in all rows, VN-300 rows too. The page
+threw `RangeError: Invalid array length` in uPlot's axis `splits`, called from
+`chart.batch` in `quietly` (`desk/web/src/lib/components/Chart.svelte:183-196`). With no plant,
+the exception came 1.2 s after the second foreign message, and the Flight card stayed empty. With
+the same sequence and no foreign messages (control run), the Flight card had values (h 0.136 m,
+θ -3.1 deg, v 6.01 m/s).
+The path read in the code: the first foreign message starts the warm-up of the row clock, the
+second (stamp 2 s) takes the clock (`stores/telemetryRows.ts:61-68`) and gives one row;
+`plotView.follow` then sets the range to [2, 2] (`workspace/plotView.ts:33-35`: `min` = `time[0]`
+= `max`), and `chart.setScale('x', {min: 2, max: 2})` gives uPlot a zero-width x axis. After the
+exception no store change reached the page (the exception is in a Svelte effect with no error
+boundary). The [2, 2] range is read from the code, not measured in the page. Any first plot data
+with one row can do this: a plant gives two rows or more in the first frame, so the loop runs did
+not show it.
