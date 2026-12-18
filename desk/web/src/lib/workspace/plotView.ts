@@ -2,6 +2,7 @@
 // picked (the time window, a box zoom, a pan) — shared by every plot panel and the time window. A wheel
 // zoom while live changes the window and keeps following; only going back in time leaves live.
 import { writable } from 'svelte/store';
+import { validRange } from '$lib/components/chartFormat';
 
 export const WINDOWS = [10, 30, 60] as const;
 /** The live window a wheel zoom keeps within (s). */
@@ -11,10 +12,6 @@ export const LIVE_WINDOW_MAX = 300;
 /** How far (s) the shown range ends before the newest sample: how much history is on screen. */
 export function behindSeconds(range: readonly [number, number], time: readonly number[]): number {
     return time.length === 0 ? 0 : Math.max(0, time[time.length - 1] - range[1]);
-}
-/** A range uPlot can draw: finite, and its max above its min. */
-export function validRange(r: readonly [number, number] | null | undefined): r is [number, number] {
-    return r != null && Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[1] > r[0];
 }
 export interface PlotViewState { live: boolean; window: number; range: [number, number] }
 

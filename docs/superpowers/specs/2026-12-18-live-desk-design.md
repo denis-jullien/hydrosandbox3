@@ -754,7 +754,10 @@ them.
     smallest distance out of its plane (a geometry rule, not an order rule); an exact tie still
     goes to the first ring. On the SiFly main foil 9 port quads went from strip 1 to strip 2,
     the strip that holds them by node y. No flap row is on these parts: `moving_faces` does not
-    change.
+    change. Open (seen in this wave, not changed by the rule, cause not looked at): 6 SiFly
+    `main_foil` quads near the trailing edge, 2.4 mm outboard of the kink node rows (quads 217
+    to 219 and 977 to 979), have a cell strip that is not the strip that holds them by node y
+    (2 against 1, 13 against 14); the old rule gave the same.
 17. `hs desk` has no `--bridge-address` (README, "The live desk"); a bridge for other machines
     starts from `desk.launch.py` by hand.
 18. The bridge does not check the `Origin` of a websocket (probe 2026-12-18:

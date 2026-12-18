@@ -9,6 +9,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { get } from 'svelte/store';
 import { createPlotView } from '$lib/workspace/plotView';
 
+// The text width 10 px and the width 400 px: any values that give uPlot a plot area (no source).
 const ctx = new Proxy({}, {
     get: (_t, key) => (key === 'measureText' ? () => ({ width: 10 }) : () => {}),
     set: () => true,

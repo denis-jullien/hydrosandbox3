@@ -1,6 +1,12 @@
 // Chart text: axis tick labels as precise as their spacing (one decimal printed "0.3 m, 0.3 m, 0.2 m"
 // for ticks 0.05 m apart), and the legend's sample while the cursor is off the plot (the latest).
 
+/** A range uPlot can draw: finite, and its max above its min (on a zero width uPlot 1.6.32 loops
+ *  with no end in its axis splits: plotView.follow). */
+export function validRange(r: readonly [number, number] | null | undefined): r is [number, number] {
+    return r != null && Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[1] > r[0];
+}
+
 /** Decimals that print a tick increment exactly (uPlot's are 1, 2, 2.5 or 5 × 10ⁿ: 0.25 → 2, 5 → 0). */
 export function decimalsFor(incr: number): number {
     if (!Number.isFinite(incr) || incr <= 0) return 0;

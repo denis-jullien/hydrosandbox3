@@ -3,8 +3,7 @@
     import uPlot from 'uplot';
     import 'uplot/dist/uPlot.min.css';
     import { wheelZoomPlugin } from '$lib/plugins/uplot-zoom';
-    import { latestIndex, tickLabels } from './chartFormat';
-    import { validRange } from '$lib/workspace/plotView';
+    import { latestIndex, tickLabels, validRange } from './chartFormat';
 
     export let data: [number[], ...(number | null)[][]];
     export let series: any[];
