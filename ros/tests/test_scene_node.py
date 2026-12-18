@@ -332,7 +332,6 @@ def test_newest_set_is_repeated_after_one_wall_second_with_no_new_stamp(desk):
     d = desk()
     d.wait_for_reader()
     d.joint_state(3.000, {"rake": 0.01})
-    d.joint_state(3.005, {"rake": 0.02})  # thinned: not the newest set
     d.spin_until(lambda: len(d.sets()) == 1)
     late: list[TFMessage] = []
     d.node.create_subscription(TFMessage, "/tf", late.append, RELIABLE)
@@ -353,6 +352,29 @@ def test_newest_set_is_repeated_after_one_wall_second_with_no_new_stamp(desk):
     assert stamps == sorted(stamps)
 
 
+def test_after_a_pause_the_frames_reach_the_last_joint_state_in_the_repeat_time(desk):
+    # Review of task 8, minor 1: the last joint state before a pause was thinned out; the repeat
+    # poses it and sends it, so the flaps do not stay on the older set.
+    d = desk()
+    d.wait_for_reader()
+    d.joint_state(4.000, {"rake": 0.01, "flap": 0.0})
+    d.spin_until(lambda: len(d.sets()) == 1)
+    last = {"rake": 0.02, "flap": 0.1}
+    d.joint_state(4.005, last)  # thinned out; then the plant pauses
+    start = time.monotonic()
+    d.spin_until(lambda: len(d.sets()) == 2, timeout_s=REPEAT_S + 2.0)
+    assert time.monotonic() - start <= REPEAT_S + 0.5
+    message = d.tf[-1]
+    assert message.transforms[0].header.stamp == _time(4.005)
+    poses = frame_poses(d.data, d.data.scene, last)
+    surface = next(i for i, f in enumerate(d.data.frames) if f.kind == "surface")
+    t = message.transforms[surface].transform.translation
+    np.testing.assert_allclose([t.x, t.y, t.z], list(poses.values())[surface][1], atol=1e-12)
+    # the next repeat sends the same newest set again, not the older one
+    d.spin_until(lambda: len(d.sets()) == 3, timeout_s=REPEAT_S + 2.0)
+    assert d.sets()[-1] == pytest.approx(4.005, abs=1e-9)
+
+
 def test_thinning_is_exact_with_wall_clock_stamps(desk):
     # A real boat stamps with the wall clock (about 1.8e9 s): 5 ms steps give a set each 20 ms.
     d = desk()
@@ -370,9 +392,23 @@ def test_thinning_is_exact_with_wall_clock_stamps(desk):
         0, 20, 40, 60, 80]
 
 
-def test_a_craft_file_that_is_not_valid_stops_at_start(tmp_path):
+def test_an_empty_craft_parameter_stops_at_start():
     with pytest.raises(StartFailure, match="give the parameter craft"):
         SceneNode(parameter_overrides=[Parameter("craft", value="")])
+
+
+def test_a_craft_file_that_build_refuses_stops_with_exit_code_1(tmp_path):
+    # A craft file with no solve: `build` raises InvalidDefinition (an HsError); `main` logs it
+    # and gives 1. In its own process, because `main` calls rclpy.init.
+    craft = tmp_path / "small.py"
+    craft.write_text(SMALL.read_text().split("def solve(")[0])
+    shutil.copy(SMALL.parent / "hull.stl", tmp_path / "hull.stl")
+    done = subprocess.run(["ros2", "run", "hs_scene", "scene", "--ros-args", "-p",
+                           f"craft:={craft}"], capture_output=True, text=True, timeout=120,
+                          check=False)
+    assert done.returncode == 1
+    out = done.stdout + done.stderr
+    assert "the scene node stops at start" in out and "has no solve settings" in out
 
 
 def test_scene_node_imports_no_warp():

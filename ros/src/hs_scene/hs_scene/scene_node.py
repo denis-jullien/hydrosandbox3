@@ -26,8 +26,20 @@ Topics:
   state (a reset, a new plant process) and a new epoch on `/fcs/plant/run` start the thinning
   again: the next joint state is due. The repeat (ruling R-T8): when no set went out for
   `REPEAT_S` of wall time, the newest set goes out again with its stamp unchanged, so a reader
-  that starts while the plant waits at step 0 or is paused gets each `hs/<name>` frame. A repeat
-  never sends a stamp older than the newest set; a restart forgets the newest set.
+  that starts while the plant waits at step 0 or is paused gets each `hs/<name>` frame. When the
+  newest joint state was thinned out and its stamp is newer than that of the newest set, the
+  repeat poses it and sends it as the new newest set, so after a pause the frames reach the last
+  joint state in `REPEAT_S`. A repeat never sends a stamp older than the newest set; a restart
+  forgets the newest set and the thinned joint state.
+
+  A new epoch comes on two topics, and their order is not fixed. If the new `PlantRun` comes
+  first, a joint state of the old epoch that comes after it is sent one time; the first joint
+  state of the new epoch has a lower stamp, so it restarts the thinning and is sent: the frames
+  are correct again. If the first joint state of the new epoch comes first, it is sent, and then
+  the `PlantRun` restart forgets it. The next joint state is sent (a plant that waits at step 0
+  sends step 0 again at each step period), but if the plant sends none (paused after the reset),
+  the repeat has no set and a reader that starts later gets no `hs/<name>` frame until the plant
+  sends a joint state (a stated limit, review of task 8, minor 2).
 - `/joint_states` (in; reliable, depth `_JOINT_DEPTH`): the angle of each joint, flap and moving
   panel by its thing name (`hs_plant.convert.joint_state_msg`). A name that the craft does not
   have, a value that is not finite and a value that the core refuses are left out (`Posed`); a
@@ -89,7 +101,9 @@ _DIAGNOSTICS_QOS = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
 _JOINT_DEPTH = 50
 """The depth of the subscription to `/joint_states` (reliable, as the publisher of the plant).
 In lockstep the plant sends the joint states of one controller period at once (no source: the
-depth of the record subscriptions of the M7 stand-in, `standin_node._RECORDS`)."""
+depth of the record subscriptions of the M7 stand-in, `standin_node._RECORDS`). A joint state
+that is lost only makes a set later: the history drops the oldest, and a pose needs only the
+newest."""
 REPEAT_S = 1.0
 """The wall time with no set after which the newest set goes out again (ruling R-T8; no
 source)."""
@@ -152,6 +166,9 @@ class SceneNode(Node):
         self._status_key: object = None
         self._steady = SteadyClock(clock_type=ClockType.STEADY_TIME)
         self._newest: TFMessage | None = None  # the newest set, for the repeat
+        self._newest_ns = 0  # the stamp of the newest set
+        # the newest joint state that the thinning left out: names, positions, stamp
+        self._held: tuple[list[str], list[float], Time] | None = None
         self._sent_ns = 0  # the steady time of the last set or repeat
 
         self._tf = self.create_publisher(TFMessage, "/tf", _TF_QOS)
@@ -191,18 +208,26 @@ class SceneNode(Node):
         if self._base_ns is None:
             self._base_ns = stamp_ns
         if not self._gate.due((stamp_ns - self._base_ns) * 1e-9, time.monotonic()):
+            self._held = (names, positions, message.header.stamp)
             return
+        self._held = None
+        if self._pose(names, positions, message.header.stamp):
+            self._send_newest()
+
+    def _pose(self, names: list[str], positions: list[float], stamp: Time) -> bool:
+        """Pose the joint state and keep it as the newest set; False when it is not used."""
         try:
             poses, _ = self._posed.pose(dict(zip(names, (float(p) for p in positions),
                                                  strict=True)))
         except HsError as error:
             self._bad_joint_state = f"a joint state is not used: {error.message}"
             self._on_change()
-            return
+            return False
         self._bad_joint_state = ""
-        self._newest = TFMessage(transforms=transforms(poses, message.header.stamp))
-        self._send_newest()
+        self._newest = TFMessage(transforms=transforms(poses, stamp))
+        self._newest_ns = _ns(stamp)
         self._on_change()
+        return True
 
     def _on_run(self, run: PlantRun) -> None:
         if run.epoch != self._epoch:  # a new epoch, or the first plant run
@@ -216,6 +241,7 @@ class SceneNode(Node):
         self._gate.reset()
         self._last_ns = self._base_ns = None
         self._newest = None
+        self._held = None
 
     def _send_newest(self) -> None:
         if self._newest is not None:
@@ -223,7 +249,10 @@ class SceneNode(Node):
             self._sent_ns = self._now_ns()
 
     def _on_tick(self) -> None:
-        if self._newest is not None and self._now_ns() - self._sent_ns >= round(REPEAT_S * 1e9):
+        if self._now_ns() - self._sent_ns >= round(REPEAT_S * 1e9):
+            held, self._held = self._held, None
+            if held is not None and (self._newest is None or _ns(held[2]) > self._newest_ns):
+                self._pose(*held)
             self._send_newest()
         if self._pace.due(self._now_ns()):
             self._publish_diagnostics()
