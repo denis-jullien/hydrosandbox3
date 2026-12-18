@@ -3,7 +3,9 @@ of a craft as arrays, for display; the built craft as a Rhino file.
 
 `hs.export.paraview`, `hs.export.pictures`, `hs.export.points`, `hs.export.result` and
 `hs.export.scene` are functions; they hide the modules of the same name. `hs.export.shape_scene`
-is the picture with no mesh, for the eye only. Import the modules by
+is the picture with no mesh, for the eye only. `hs.export.moving_faces`, `surface_motion` and
+`face_cells` give the loft faces that turn with each flap and moving panel, their turn, and the
+strip and the ring of each loft face (`hydrosandbox.export.surfaces`). Import the modules by
 their full path: `from hydrosandbox.export.vtk import write_vtp`. `hs.export.rhino` is the
 module: its function `write` writes the built craft as a Rhino file (`hs.export.rhino.write`).
 """
@@ -33,14 +35,23 @@ from hydrosandbox.export.scene import (
     scene,
     shape_scene,
 )
+from hydrosandbox.export.surfaces import (
+    FaceCells,
+    MovingFaces,
+    face_cells,
+    moving_faces,
+    surface_motion,
+)
 from hydrosandbox.sim.body import MassTotals
 
 __all__ = [
     "BodyScene",
+    "FaceCells",
     "FlapPose",
     "FlapScene",
     "FrameScene",
     "MassTotals",
+    "MovingFaces",
     "PartScene",
     "PointMassScene",
     "Poses",
@@ -49,8 +60,10 @@ __all__ = [
     "Scene",
     "ShapeScene",
     "display_solve",
+    "face_cells",
     "frame_motion",
     "mass_totals",
+    "moving_faces",
     "outside",
     "paraview",
     "pictures",
@@ -60,4 +73,5 @@ __all__ = [
     "rhino",
     "scene",
     "shape_scene",
+    "surface_motion",
 ]

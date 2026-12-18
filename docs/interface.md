@@ -484,10 +484,12 @@ and `hs.write_params`).
 ## `hydrosandbox.export`
 
 - `class BodyScene(mass_kg: float, cg_m: NDArray[np.float64], inertia_cg_kgm2: NDArray[np.float64])`
+- `class FaceCells(tri_strip: NDArray[np.int64], tri_ring: NDArray[np.int64], quad_strip: NDArray[np.int64], quad_ring: NDArray[np.int64])`
 - `class FlapPose(corners: NDArray[np.float64], normals: NDArray[np.float64], trailing_edge: NDArray[np.float64])`
 - `class FlapScene(signal: str, hinge_a: NDArray[np.float64], hinge_b: NDArray[np.float64], eta: tuple[float, float], rings: NDArray[np.int64], trailing_edge: NDArray[np.float64])`
 - `class FrameScene(name: str, parent: str | None, kind: str | None, pivot: NDArray[np.float64], axis: NDArray[np.float64] | None, limits_rad: tuple[float, float] | None, signal: str | None)`
 - `class MassTotals(mass_kg: float, cg_m: NDArray[np.float64], inertia_cg_kgm2: NDArray[np.float64], axes: NDArray[np.float64], principal_kgm2: NDArray[np.float64], gyration_m: NDArray[np.float64])`
+- `class MovingFaces(key: str, part: str, signal: str, tris: NDArray[np.int64], quads: NDArray[np.int64], hinge_a: NDArray[np.float64], hinge_b: NDArray[np.float64])`
 - `class PartScene(name: str, kind: str, frame: str, loft_points: NDArray[np.float64], loft_quads: NDArray[np.int64], loft_tris: NDArray[np.int64], loft_station: NDArray[np.int64], loft_around: NDArray[np.float64], end_faces: tuple[range, range], end_quads: tuple[range, range], lattice_corners: NDArray[np.float64] | None, outlines: tuple[NDArray[np.float64], ...], flaps: tuple[FlapScene, ...])`
 - `class PointMassScene(name: str, mass_kg: float, position_m: NDArray[np.float64], frame: str)`
 - `class Poses(frames: Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]], flaps: Mapping[str, FlapPose], outside: tuple[str, ...])`
@@ -496,8 +498,10 @@ and `hs.write_params`).
 - `class Scene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], body: BodyScene, point_masses: tuple[PointMassScene, ...], radars: tuple[RadarScene, ...], solve_is_display: bool, craft: Craft, layout: Layout)`
 - `class ShapeScene(parts: tuple[PartScene, ...], frames: tuple[FrameScene, ...], propellers: tuple[PropellerScene, ...], body: BodyScene, point_masses: tuple[PointMassScene, ...], radars: tuple[RadarScene, ...], solve_is_display: bool, craft: Craft, part_ids: Mapping[str, str])`
 - `def display_solve() -> Solve`
+- `def face_cells(scene: Scene) -> Mapping[str, FaceCells]`
 - `def frame_motion(craft: Craft, angles: Mapping[str, float]) -> Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]]`
 - `def mass_totals(scene: Scene | ShapeScene, angles: Mapping[str, float] | None = None) -> MassTotals`
+- `def moving_faces(scene: Scene) -> Mapping[str, MovingFaces]`
 - `def outside(craft: Craft, angles: Mapping[str, float]) -> tuple[str, ...]`
 - `def paraview(mesh: Mesh, folder: str | Path) -> list[Path]`
 - `def pictures(folder: str | Path, *, views: Sequence[str] = ('iso', 'top', 'side', 'front')) -> list[Path]`
@@ -507,6 +511,7 @@ and `hs.write_params`).
 - `rhino`: module, `hydrosandbox.export.rhino`
 - `def scene(craft: Craft, mesh: Mesh, *, solve_is_display: bool = False) -> Scene`
 - `def shape_scene(craft: Craft, solve: Solve | None = None, *, store: Store | None = None, kept: Mapping[str, PartScene] | None = None) -> ShapeScene`
+- `def surface_motion(scene: Scene, angles: Mapping[str, float]) -> Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]]`
 
 ## `hydrosandbox.health`
 

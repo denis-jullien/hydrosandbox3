@@ -44,7 +44,7 @@ from numpy.typing import NDArray
 from hydrosandbox._checks import check_type, is_real
 from hydrosandbox._site import caller_site
 from hydrosandbox.definition.craft import Craft, frame_tree_of
-from hydrosandbox.definition.frames import FrameJoint
+from hydrosandbox.definition.frames import FrameJoint, Pose
 from hydrosandbox.definition.parts import (
     Flap,
     Foil,
@@ -748,7 +748,7 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     """
     site = caller_site()
     craft, lay = scene.craft, scene.layout
-    values = _thing_angles(craft, angles, "pose", site)
+    values = thing_angles(craft, angles, "pose", site)
     frames = _frame_poses(craft, values)
 
     flaps: dict[str, FlapPose] = {}
@@ -759,9 +759,7 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
             # has a row too.
             number = lay.flap_signals.index(flap.angle)
             rings = np.flatnonzero(lay.ring_flap == number)
-            hinge = lay.hinge_point[number]
-            turn = FrameJoint(Frame("hinge"), BODY, _vec(hinge), _IDENTITY,
-                         _vec(lay.hinge_axis[number]), flap.angle, site).pose(values[flap.angle])
+            hinge, turn = flap_turn(lay, number, values[flap.angle], site)
             flaps[f"{part.name}.flaps[{k}]"] = FlapPose(
                 corners=_read_only(turn.apply((lay.corners[rings] - hinge).reshape(-1, 3))
                                    .reshape(-1, 4, 3)),
@@ -776,6 +774,20 @@ def pose(scene: Scene, angles: Mapping[str, float]) -> Poses:
     )
 
 
+def flap_turn(
+    lay: Layout, number: int, angle: float, site: str
+) -> tuple[NDArray[np.float64], Pose]:
+    """The turn of the flap or the moving panel of row `number` of `lay` by `angle` (rad): the
+    hinge point `Layout.hinge_point[number]` and the pose of a revolute joint on the hinge line
+    (`Layout.hinge_axis[number]`) at that point (`FrameJoint.pose`). A point `x0` moves to
+    `pose.apply(x0 - hinge)`. `pose` and `hydrosandbox.export.surfaces.surface_motion` use this
+    one function, so the two turns cannot differ. Private to the export layer."""
+    hinge = lay.hinge_point[number]
+    turn = FrameJoint(Frame("hinge"), BODY, _vec(hinge), _IDENTITY,
+                      _vec(lay.hinge_axis[number]), lay.flap_signals[number], site).pose(angle)
+    return hinge, turn
+
+
 def frame_motion(
     craft: Craft, angles: Mapping[str, float]
 ) -> Mapping[str, tuple[NDArray[np.float64], NDArray[np.float64]]]:
@@ -788,7 +800,7 @@ def frame_motion(
     name raises `UnknownKeys` with the nearest name, a value above 1.6 rad raises
     `LooksLikeDegrees`.
     """
-    values = _thing_angles(craft, angles, "frame_motion", caller_site())
+    values = thing_angles(craft, angles, "frame_motion", caller_site())
     return MappingProxyType(_frame_poses(craft, values))
 
 
@@ -799,11 +811,11 @@ def outside(craft: Craft, angles: Mapping[str, float]) -> tuple[str, ...]:
     `pose`: a signal that is not given is 0, an unknown name raises `UnknownKeys` with the
     nearest name, a value above 1.6 rad raises `LooksLikeDegrees`.
     """
-    return _outside(craft, _thing_angles(craft, angles, "outside", caller_site()))
+    return _outside(craft, thing_angles(craft, angles, "outside", caller_site()))
 
 
 def _outside(craft: Craft, values: Mapping[Signal, float]) -> tuple[str, ...]:
-    """The angle signals whose value in the checked angles `values` (as `_thing_angles` gives
+    """The angle signals whose value in the checked angles `values` (as `thing_angles` gives
     them) is outside the travel of their thing, in the order of the things."""
     return tuple(
         str(thing.angle) for thing in _turned(craft)
@@ -815,7 +827,7 @@ def _frame_poses(
     craft: Craft, values: Mapping[Signal, float]
 ) -> dict[str, tuple[NDArray[np.float64], NDArray[np.float64]]]:
     """The rotation and the position of each frame of `craft` by frame name, for the checked
-    angles `values` (as `_thing_angles` gives them)."""
+    angles `values` (as `thing_angles` gives them)."""
     tree = frame_tree_of(craft)
     joints = {signal: values[signal] for signal in tree.joint_signals()}
     frames: dict[str, tuple[NDArray[np.float64], NDArray[np.float64]]] = {}
@@ -825,7 +837,7 @@ def _frame_poses(
     return frames
 
 
-def _thing_angles(
+def thing_angles(
     craft: Craft, angles: Mapping[str, float], caller: str, site: str
 ) -> dict[Signal, float]:
     """The angle of each joint, flap and moving panel of `craft` from `angles` by signal name; 0
@@ -882,7 +894,7 @@ def mass_totals(
     None is zero joint angles.
     """
     craft = scene.craft
-    values = _thing_angles(craft, angles or {}, "mass_totals", caller_site())
+    values = thing_angles(craft, angles or {}, "mass_totals", caller_site())
     joints = {signal: values[signal] for signal in frame_tree_of(craft).joint_signals()}
     return totals_of(mass_matrix(craft, joints))
 
