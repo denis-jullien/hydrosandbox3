@@ -50,13 +50,14 @@ and `hs.write_params`).
 - `class Control(name: str, unit: str | None = None)`
 - `class Conventions(body_axes: str = 'forward-starboard-down', world_axes: str = 'north-east-down', angle_unit: str = 'rad', joint_sign: str = 'right-hand rule about the declared axis', height: str = 'positive up, of the body origin above calm water', wave_elevation: str = 'positive up', quaternion: str = 'scalar first', part_coordinates: str = 'axes of the craft file at zero joint angles (body axes by default; the craft turns them to body axes); the frame of a part moves it and does not place it', section_order: str = 'along the span from the first section to the last; section plane holds x and is normal to the lateral direction m; upper side = chord direction x m', twist: str = 'in the section plane, right-hand about m through the leading edge; positive moves the trailing edge to the lower side', flap_sign: str = 'right-hand about m; positive moves the trailing edge to the lower side', ring_winding: str = '[i, j] -> [i, j+1] -> [i+1, j+1] -> [i+1, j]: right-hand normal = normals', gamma_sign: str = 'positive when the leading segment, right-hand in the katz1991 §12.3 order, gives lift toward the upper side of a part that moves forward')`
 - `class Corner(eta: float, where: str, turn_rad: float, lateral: NDArray[np.float64], mitre: float, lateral_cos: float)`
-- `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes | None = None, actuators: Sequence[FirstOrder] = (), references: Sequence[Reference] = (), declared_at: str | None = None)`
+- `class Craft(name: str, parts: Sequence[Part], *, body: Body, axes: Axes | None = None, actuators: Sequence[FirstOrder] = (), references: Sequence[Reference] = (), display: Sequence[DisplayMesh] = (), declared_at: str | None = None)`
   - `property name: str`
   - `property parts: tuple[Part, ...]`
   - `property body: Body`
   - `property axes: Axes`
   - `property actuators: tuple[FirstOrder, ...]`
   - `property references: tuple[Reference, ...]`
+  - `property display: tuple[DisplayMesh, ...]`
   - `property mechanism: tuple[Joint | Mount, ...]`
   - `property declared_at: str`
   - `property id: str`
@@ -75,6 +76,8 @@ and `hs.write_params`).
 - `class Description(content: dict[str, Any])`
   - `def document(self) -> dict[str, Any]`
   - `def text(self) -> str`
+- `class DisplayMesh(file: str | os.PathLike[str], placement: Placement = Placement(at_m=(0.0, 0.0, 0.0), axes=Axes(forward='+x', starboard='+y', down='+z'), unit='m'), frame: str = 'body', *, located: str = '', declared_at: str | None = None)`
+  - `def turned(self, axes: Axes, site: str) -> DisplayMesh`
 - `class DuplicateName(message: str, *, data: dict[str, object] | None = None)`
   - `property kind: str`
   - `def document(self) -> dict[str, object]`

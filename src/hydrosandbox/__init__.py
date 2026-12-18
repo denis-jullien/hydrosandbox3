@@ -33,6 +33,7 @@ from hydrosandbox.definition.parts import (
     Vn300,
 )
 from hydrosandbox.definition.reference import reference_boat
+from hydrosandbox.definition.display_mesh import DisplayMesh
 from hydrosandbox.definition.reference_file import Reference
 from hydrosandbox.definition.reflection import reflected
 from hydrosandbox.definition.section_table import (
@@ -125,6 +126,7 @@ __all__ = [
     "Craft",
     "CraftIds",
     "Description",
+    "DisplayMesh",
     "DuplicateName",
     "Element",
     "FirstOrder",

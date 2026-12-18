@@ -128,6 +128,16 @@ def craft(p: hs.Params) -> hs.Craft:
             # tests/vessels/test_minipoc_reference.py checks these axes).
             hs.Reference("assets/MINIPOC_2m_cut.stl", measure=False),
         ],
+        # The hull that the web desk shows (display only; no physics reads it). `hull.glb` is
+        # `static/models/minipoc.glb` of fcs-webgui at bd78d3b, 8.6 MB. Its scene, after the
+        # rotation of its one node, is x forward, y to port, z up, in metres, with its origin at
+        # the stern (CameraRig.svelte:12-17 there). That is the frame of this file, so the
+        # placement is the identity. The sources of this: the keel line of the glb is the keel
+        # line of the STL reference above, which is at the identity (x 0 to 2 m, z 0.0024 m
+        # at the lowest point of both; equal within 1 mm at 10 stations from x = 0.1 to 1.9 m);
+        # the beam of the glb is 1.077 m, and Parameters.bic:55 gives BOA 1.08 m (the STL is
+        # the centre hull only, 0.27 m).
+        display=[hs.DisplayMesh("hull.glb", hs.Placement())],
     )
 
 

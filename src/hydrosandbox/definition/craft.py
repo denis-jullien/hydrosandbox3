@@ -129,6 +129,7 @@ from hydrosandbox._checks import check_name, check_type, owner_text, refused
 from hydrosandbox._site import caller_site
 from hydrosandbox.axes import REFLECTED_MARK, Axes, has_mark, marked, turn_of
 from hydrosandbox.definition.axes import marked_objects, turned, turned_item
+from hydrosandbox.definition.display_mesh import DisplayMesh
 from hydrosandbox.definition.frames import FrameTree, frame_tree
 from hydrosandbox.definition.parts import (
     BODY_NAME,
@@ -225,6 +226,7 @@ class Craft:
         "_body",
         "_controls",
         "_declared_at",
+        "_display",
         "_frames",
         "_id",
         "_ids",
@@ -247,6 +249,7 @@ class Craft:
         axes: Axes | None = None,
         actuators: Sequence[FirstOrder] = (),
         references: Sequence[Reference] = (),
+        display: Sequence[DisplayMesh] = (),
         declared_at: str | None = None,
     ) -> None:
         site = caller_site() if declared_at is None else declared_at
@@ -261,17 +264,20 @@ class Craft:
         check_type(owner, "body", body, Body, site)
         given_axes = _file_axes(owner, Axes.BODY if axes is None else axes, site)
         refs = _references(owner, references, site)
+        shown = _display(owner, display, site)
         if given_axes != Axes.BODY:
             _refuse_marked(owner, given_axes, items, body, actuators, refs, site)
             _refuse_reflected(owner, given_axes, items, body, actuators, site)
             items, body, acts_given = turned(given_axes, items, body, actuators)
             actuators = cast(Sequence[FirstOrder], acts_given)  # `_actuators` checks the value
             refs = tuple(ref.turned(given_axes, marked(ref.declared_at)) for ref in refs)
+            shown = tuple(m.turned(given_axes, marked(m.declared_at)) for m in shown)
         _ends_on_parts(owner, items, site)
         frames, things = walk(owner, items, site)
         acts = _actuators(owner, actuators, things, site)
         entries = _command_map(owner, acts, things, site)
         mechanism = _frame_order(entries, frames)
+        _display_frames(owner, shown, frames, site)
         self._name: str = name
         self._parts: tuple[Part, ...] = items
         self._body: Body = body
@@ -279,6 +285,7 @@ class Craft:
         self._axes_given: bool = axes is not None
         self._actuators: tuple[FirstOrder, ...] = acts
         self._references: tuple[Reference, ...] = refs
+        self._display: tuple[DisplayMesh, ...] = shown
         self._map: tuple[CommandEntry, ...] = entries
         by_command = {str(act.command): act for act in acts}
         self._laws: tuple[FirstOrder | None, ...] = tuple(
@@ -338,6 +345,12 @@ class Craft:
         """The references, in the order of the list given at construction, each placement
         against the body axes (module docstring)."""
         return self._references
+
+    @property
+    def display(self) -> tuple[DisplayMesh, ...]:
+        """The display meshes for the web desk, each placement against the body axes. Not in
+        the document, not in `ids`: no physics reads them."""
+        return self._display
 
     @property
     def mechanism(self) -> tuple[Joint | Mount, ...]:
@@ -539,6 +552,7 @@ class Craft:
             actuators=rebound_actuators(self, parts), references=self._references,
             declared_at=self._declared_at,
         )
+        made._display = self._display
         made._axes_given = self._axes_given
         return made
 
@@ -941,6 +955,38 @@ def _references(owner: str, references: object, site: str) -> tuple[Reference, .
             data={"owner": owner, "duplicates": twice, "site": site},
         )
     return refs
+
+
+def _display(owner: str, display: object, site: str) -> tuple[DisplayMesh, ...]:
+    """The display meshes: a list or a tuple of `hs.DisplayMesh`."""
+    if not isinstance(display, list | tuple):
+        raise refused(owner, f"display is {type(display).__name__}, give a list or a tuple of "
+                      "hs.DisplayMesh", site, field="display")
+    items = cast(Sequence[object], display)
+    for index, item in enumerate(items):
+        if not isinstance(item, DisplayMesh):
+            raise refused(owner, f"display[{index}] is {type(item).__name__}, give "
+                          "hs.DisplayMesh", site, field="display")
+    return cast(tuple[DisplayMesh, ...], tuple(items))
+
+
+def _display_frames(owner: str, shown: tuple[DisplayMesh, ...],
+                    frames: dict[str, Joint | Mount], site: str) -> None:
+    """Each display mesh has the frame "body" or the name of a joint or a mount
+    (`UnknownKeys`, with the nearest name)."""
+    known = ("body", *frames)
+    for mesh in shown:
+        if mesh.frame in known:
+            continue
+        near = difflib.get_close_matches(mesh.frame, list(known), n=1, cutoff=0.6)
+        hint = f"; did you mean {near[0]}?" if near else ""
+        raise UnknownKeys(
+            f"{owner} has no frame {mesh.frame}{hint} for the display mesh {mesh.file!r} "
+            f"(craft declared at {site})",
+            data={"owner": owner, "unknown": [mesh.frame],
+                  "nearest": near[0] if near else None, "close": near,
+                  "known": list(known), "site": site},
+        )
 
 
 def _actuators(

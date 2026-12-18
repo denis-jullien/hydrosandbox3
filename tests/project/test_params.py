@@ -524,6 +524,7 @@ def test_the_loader_of_the_baseline_reads_no_params_file(tmp_path, minipoc_writt
     copy = tmp_path / "minipoc.py"
     shutil.copy(MINIPOC, copy)
     (tmp_path / "assets").symlink_to(MINIPOC.parent / "assets")
+    (tmp_path / "hull.glb").symlink_to(MINIPOC.parent / "hull.glb")
     hs.write_params(copy, hs.ParamSets({"heavy": {"mass_kg": 60.0}}, use="heavy"))
     assert hs.load(copy).craft.body.mass_kg == 60.0
     craft, _ = crafts._loaded(str(copy))  # pyright: ignore[reportPrivateUsage]

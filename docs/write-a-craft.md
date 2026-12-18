@@ -921,6 +921,21 @@ Part of `vessels/minipoc/minipoc.py`:
   shells of the file.
 - `measure=False`: the hull is shown, not measured.
 
+A display mesh is a `.glb` file that the web desk shows (a hull). The core never reads it, and it
+is in no id of the craft. In `vessels/minipoc/minipoc.py`:
+
+```python
+        display=[hs.DisplayMesh("hull.glb", hs.Placement())],
+```
+
+- `hs.DisplayMesh(file, placement, frame="body")`. The path is from the folder of the craft file.
+  The file must end with `.glb` and must exist. The placement is for the scene of the file, as a
+  viewer loads it (after the transforms of its nodes), as for a solid file (section 4).
+- `frame`: `"body"`, or the name of a joint or a mount (`UnknownKeys` with the nearest name if
+  there is none).
+- `craft.display` holds the meshes. They are not in the document of the craft: a craft that
+  `hs.Project.load` makes from a document has none.
+
 `hs references` reads each reference and lists its groups. `hs distance` measures each foil,
 strut and pod against the references with `measure=True`:
 

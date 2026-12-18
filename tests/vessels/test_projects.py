@@ -104,6 +104,8 @@ def _beside(tmp_path: Path, name: str) -> Path:
     folder.mkdir()
     shutil.copy(ROOT / "vessels" / name / f"{name}.py", folder)
     (folder / "assets").symlink_to(ROOT / "vessels" / name / "assets")
+    for glb in (ROOT / "vessels" / name).glob("*.glb"):  # the display mesh is beside the file
+        (folder / glb.name).symlink_to(glb)
     return folder / f"{name}.py"
 
 
