@@ -10,11 +10,10 @@
   its field of view — and gives the orbit camera back as it was.
 
   `followOffsetBody` is a body-FSD offset (forward, starboard, down)
-  added to the vessel's origin before the camera aims at it. The
-  minipoc.glb is authored with its origin at the stern, so the visual
-  hull extends along body +x (forward) from the vessel origin; aiming
-  at body +x ≈ 0.5 m brings the focus to mid-hull instead of the
-  stern.
+  added to the vessel's origin before the camera aims at it: the viewer
+  gives the centre of the craft at rest (`VesselModel.bounds` of
+  `/fcs/scene`), so the focus is mid-craft wherever the craft file has
+  its origin (the MiniPOC: at the stern).
 -->
 <script lang="ts">
     import { T, useTask } from '@threlte/core';
@@ -38,7 +37,7 @@
         // in the camera lag (oscillation disappears → camera filter
         // was masking something). Set to a large number for snap.
         followLerp = 20.0,
-        followOffsetBody = [0.5, 0, 0] as [number, number, number],
+        followOffsetBody = [0, 0, 0] as [number, number, number],
     }: {
         target?: Group | undefined;
         followLerp?: number;
@@ -59,10 +58,12 @@
     let mode: CameraMode = 'free';
     let eye: Vector3 | null = null;       // the on-board eye in the vessel's frame (from its hull)
 
-    /** Above the hull, in the vessel's frame; null until the hull is loaded. */
+    /** Above the hull, in the vessel's frame; a craft with no hull (no display mesh): above all its
+     *  meshes; null until the vessel is there. */
     function onBoardEye(vessel: Group): Vector3 | null {
-        const hull = vesselParts(vessel).hull;
-        return hull.length ? eyeAboveHull(localBox(vessel, hull)) : null;
+        const parts = vesselParts(vessel);
+        const meshes = parts.hull.length ? parts.hull : [...parts.surfaces, ...parts.bodies];
+        return meshes.length ? eyeAboveHull(localBox(vessel, meshes)) : null;
     }
 
     // On board, the wheel zooms the field of view (the orbit controls, off, leave it).

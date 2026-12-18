@@ -1,17 +1,17 @@
 <script lang="ts">
     import { onDestroy } from 'svelte';
     import { AxesHelper, Matrix4 } from 'three';
-    import type { URDFRobot } from 'urdf-loader';
+    import type { VesselModel } from '$lib/vessel/scene';
     import { stripLoadsTracker, loadFramePreview } from '$lib/sim/stores/stripLoadsTracker';
     import { calibrationRotation, DEFAULT_CALIBRATION } from '$lib/sim/stripLoads';
 
-    let { robot }: { robot: URDFRobot } = $props();
+    let { vessel }: { vessel: VesselModel } = $props();
     const axes = new AxesHelper(0.3);
     $effect(() => {
         axes.removeFromParent();
         const preview = $loadFramePreview;
         const frame = $stripLoadsTracker.latest?.frames.find((f) => f.wing_link === preview.wing);
-        const link = frame ? robot.links[frame.wing_link] : null;
+        const link = frame ? vessel.links[frame.wing_link] : null;
         if (!preview.show || !frame || !link) return;
         const calibration = $stripLoadsTracker.calibrations[frame.wing_link] ?? DEFAULT_CALIBRATION;
         axes.position.set(...frame.datum_link_m.map((v, i) => v + calibration.origin[i]) as [number, number, number]);

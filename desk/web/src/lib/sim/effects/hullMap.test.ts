@@ -1,20 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, BufferAttribute, ConeGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
-import { URDFLink, URDFVisual } from 'urdf-loader/src/URDFClasses.js';
+import { BoxGeometry, ConeGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { HULL_CELLS, HullMap, hullTriangles, vesselPose } from './hullMap';
 
-/** A mesh in a URDF link's visual (it keeps its placement). */
-const inLink = (m: Mesh): URDFLink => {
-    const l = new URDFLink(), v = new URDFVisual();
-    v.add(m);
-    l.add(v);
+/** A vessel mesh in a link (it keeps its placement), marked as scene.ts marks it. */
+const inLink = (m: Mesh, part: 'hull' | 'body' | 'surface' = 'hull'): Group => {
+    const l = new Group();
+    m.userData.vesselPart = part;
+    l.add(m);
     return l;
 };
-/** A lifting surface: in a link's visual, with the sim's panel sidecar (description.ts). */
-const surface = (m: Mesh): URDFLink => {
-    m.geometry.setAttribute('panel', new BufferAttribute(new Uint16Array(m.geometry.getAttribute('position').count), 1));
-    return inLink(m);
-};
+/** A lifting surface: a foil or a strut of the scene. */
+const surface = (m: Mesh): Group => inLink(m, 'surface');
 const yRange = (tris: Float32Array) => {
     let lo = Infinity, hi = -Infinity;
     for (let i = 1; i < tris.length; i += 3) { lo = Math.min(lo, tris[i]); hi = Math.max(hi, tris[i]); }
@@ -74,8 +70,8 @@ describe('HullMap', () => {
     });
 });
 
-// The hull as the URDF states it (vessel/parts): every visual mesh without the sim's panel sidecar
-// (a glb hull's pieces, whatever their shape), not the lifting surfaces or the viewer's overlays.
+// The hull as the scene states it (vessel/parts): every display mesh (a glb hull's pieces, whatever
+// their shape), not the lifting surfaces, the pods or the viewer's overlays.
 describe('hullTriangles', () => {
     it('takes every hull mesh, not the lifting surfaces or overlays reaching below it', () => {
         const root = new Group();
@@ -114,20 +110,25 @@ describe('hullTriangles', () => {
         expect(yRange(hullTriangles(root)!.tris)[0]).toBeCloseTo(0.05, 6);
     });
 
-    it('without any sidecar (a URDF not from the sim): every visual mesh', () => {
+    it('a pod (another body) is not hull', () => {
         const root = new Group();
         const mat = new MeshBasicMaterial();
         const hull = new Mesh(new BoxGeometry(3, 0.5, 1.2), mat);
         hull.position.set(0, 0.55, 0);
-        const strut = new Mesh(new BoxGeometry(0.1, 1, 0.02), mat);
-        strut.position.set(1, 0, 0);
-        root.add(inLink(hull), inLink(strut));
+        const pod = new Mesh(new BoxGeometry(0.1, 1, 0.02), mat);
+        pod.position.set(1, 0, 0);
+        root.add(inLink(hull), inLink(pod, 'body'));
         root.updateMatrixWorld(true);
-        expect(yRange(hullTriangles(root)!.tris)[0]).toBeCloseTo(-0.5, 6);
+        expect(yRange(hullTriangles(root)!.tris)[0]).toBeCloseTo(0.3, 6);
+    });
+    it('a craft with no display mesh has no hull map', () => {
+        const root = new Group();
+        root.add(surface(new Mesh(new BoxGeometry(0.1, 1, 0.02), new MeshBasicMaterial())));
+        expect(hullTriangles(root)).toBeNull();
     });
 });
 
-describe('hullTriangles (z-up vessel, as URDF)', () => {
+describe('hullTriangles (z-up vessel content)', () => {
     it('builds the map in a frame whose y is the boat\'s up, and maps back to the world', () => {
         const root = new Group();
         const mat = new MeshBasicMaterial();

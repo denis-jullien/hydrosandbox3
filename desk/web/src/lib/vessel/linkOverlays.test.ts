@@ -83,27 +83,22 @@ describe('the force arrow', () => {
 });
 
 describe('visualCentre', () => {
-    it('is the link\'s own visual\'s centre in its frame (not its child links\', nor the overlays)', () => {
-        const link = Object.assign(new Group(), { isURDFLink: true });
+    it('is the centre of the link\'s own vessel meshes in its frame (not the overlays)', () => {
+        const link = new Group();
         link.position.set(5, 1, 0);
-        const visual = Object.assign(new Group(), { isURDFVisual: true });
         const foil = new Mesh(new BoxGeometry(0.6, 0.02, 0.1));
         foil.position.set(0.1, -0.8, 0);
-        visual.add(foil);
-        const child = Object.assign(new Group(), { isURDFLink: true });
-        const childVisual = Object.assign(new Group(), { isURDFVisual: true });
-        childVisual.add(new Mesh(new BoxGeometry(1, 1, 1)).translateX(3));
-        child.add(childVisual);
-        link.add(visual, child, new Mesh(new BoxGeometry(9, 9, 9)));   // the last: an overlay
+        foil.userData.vesselPart = 'surface';
+        link.add(foil, new Mesh(new BoxGeometry(9, 9, 9)));   // the last: an overlay
         link.updateMatrixWorld(true);
         expect(visualCentre(link)!.distanceTo(new Vector3(0.1, -0.8, 0))).toBeLessThan(1e-9);
-        expect(visualCentre(Object.assign(new Group(), { isURDFLink: true }))).toBeNull();
+        expect(visualCentre(new Group())).toBeNull();
     });
 });
 
 describe('wingColours', () => {
     const links = ['base_link', 'hull', 'mast', 'main', 'pod', 'elevator_P', 'elevator_C', 'elevator_S'];
-    it('one colour per surface, ranked by the URDF\'s link order (not by which message came first)', () => {
+    it('one colour per surface, ranked by the frame order of the scene (not by which message came first)', () => {
         const a = wingColours(['elevator_S', 'main', 'mast', 'elevator_P', 'elevator_C'], links);
         const b = wingColours(['main', 'elevator_C', 'mast', 'elevator_S', 'elevator_P'], links);
         expect([...a]).toEqual([...b]);

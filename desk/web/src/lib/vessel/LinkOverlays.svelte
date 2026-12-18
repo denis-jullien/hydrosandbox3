@@ -1,19 +1,19 @@
 <!--
-  LinkOverlays — force arrows (F toggles) and range-finder cones attached to the robot's URDF
-  links (`robot.links[frame_id]`); geometry lives in link frames, so the robot's pose and joints
-  carry them. Objects are added imperatively (Threlte's <T is> would re-parent the link itself).
+  LinkOverlays — force arrows (F toggles) and range-finder cones attached to the links of the vessel
+  (`vessel.links[frame_id]`, the frames of `/fcs/scene`); geometry lives in link frames, so the
+  vessel's pose and the `/tf` frames carry them. Objects are added imperatively (Threlte's <T is> would re-parent the link itself).
   Each arrow sits on its wrench's line of action at the surface (the link's visual centre).
 -->
 <script lang="ts">
     import { onDestroy } from 'svelte';
     import WingLoadFrames from './WingLoadFrames.svelte';
     import { ConeGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Vector3, type Object3D } from 'three';
-    import type { URDFRobot } from 'urdf-loader';
+    import type { VesselModel } from '$lib/vessel/scene';
     import { OVERLAY_LAYER } from '$lib/sim/layers';
     import { viewerOptions } from '$lib/sim/stores/viewerOptions';
     import { coneShape, createForceArrow, disposeForceArrow, ranges, setArrowColour, setForceArrow, visualCentre, wingColours, wrenches } from '$lib/vessel/linkOverlays';
 
-    let { robot }: { robot: URDFRobot } = $props();
+    let { vessel }: { vessel: VesselModel } = $props();
 
     const ECHO = 0x22c55e;
     const DROPOUT = 0xef4444;
@@ -28,7 +28,7 @@
     function centreOf(frame: string): Vector3 {
         let c = centres.get(frame);
         if (!c) {
-            const link = robot.links[frame];
+            const link = vessel.links[frame];
             link?.updateWorldMatrix(true, true);
             const found = link ? visualCentre(link) : null;
             if (!found) return ORIGIN;                         // until the meshes load: nearest the origin
@@ -38,7 +38,7 @@
     }
 
     function attach<T extends Object3D>(frame: string, make: () => T, into: Map<string, T>): T | null {
-        const link = robot.links[frame];
+        const link = vessel.links[frame];
         if (!link) return null;
         let object = into.get(frame);
         if (!object) {
@@ -49,7 +49,7 @@
         return object;
     }
 
-    // One colour per surface, re-ranked when a new wing reports (URDF link order).
+    // One colour per surface, re-ranked when a new wing reports (the frame order of the scene).
     let coloured = '';
     $effect(() => {
         const show = $viewerOptions.showArrows;
@@ -61,7 +61,7 @@
         const wings = [...arrows.keys()].sort().join();
         if (wings !== coloured) {
             coloured = wings;
-            for (const [frame, colour] of wingColours(arrows.keys(), Object.keys(robot.links))) setArrowColour(arrows.get(frame)!, colour);
+            for (const [frame, colour] of wingColours(arrows.keys(), Object.keys(vessel.links))) setArrowColour(arrows.get(frame)!, colour);
         }
     });
 
@@ -88,4 +88,4 @@
     });
 </script>
 
-<WingLoadFrames {robot} />
+<WingLoadFrames {vessel} />

@@ -1,20 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
-import { URDFLink, URDFVisual } from 'urdf-loader/src/URDFClasses.js';
+import { BoxGeometry, BufferGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
 import { Emitters, FrameVelocity, partAxes, waterline } from './emitters';
 
-/** A mesh in a URDF link's visual (it keeps its placement). */
-const inLink = (m: Mesh): URDFLink => {
-    const l = new URDFLink(), v = new URDFVisual();
-    v.add(m);
-    l.add(v);
+/** A vessel mesh in a link (it keeps its placement), marked as scene.ts marks it. */
+const inLink = (m: Mesh, part: 'hull' | 'body' | 'surface' = 'hull'): Group => {
+    const l = new Group();
+    m.userData.vesselPart = part;
+    l.add(m);
     return l;
 };
-/** A lifting surface: in a link's visual, with the sim's panel sidecar (description.ts). */
-const surface = (m: Mesh): URDFLink => {
-    m.geometry.setAttribute('panel', new BufferAttribute(new Uint16Array(m.geometry.getAttribute('position')?.count ?? 0), 1));
-    return inLink(m);
-};
+/** A lifting surface: a foil or a strut of the scene. */
+const surface = (m: Mesh): Group => inLink(m, 'surface');
 
 describe('partAxes', () => {
     it('span = longest box axis, then chord, then thickness', () => {
@@ -80,8 +76,8 @@ describe('Emitters', () => {
     });
 });
 
-// Which parts spray, as the URDF states it (vessel/parts): the lifting surfaces (the sim's panel
-// sidecar), not guessed from sizes — a glb hull's pieces include thin, long ones (rails, trims) the
+// Which parts spray, as the scene states it (vessel/parts): the lifting surfaces (the foils and
+// struts of the core), not guessed from sizes — a glb hull's pieces include thin, long ones (rails, trims) the
 // size rules took for struts; the viewer's overlays under the links are not the vessel.
 describe('Emitters (the lifting surfaces only)', () => {
     it('hull pieces (even thin and long), overlays and hidden surfaces crossing the water do not emit', () => {
@@ -101,11 +97,11 @@ describe('Emitters (the lifting surfaces only)', () => {
         expect(e[0].point.x).toBeCloseTo(1, 6);
     });
 
-    it('a vessel without any sidecar (a URDF not from the sim) sprays nothing', () => {
+    it('a vessel with no lifting surface (hull and pods only) sprays nothing', () => {
         const boat = new Group();
         const hull = new Mesh(new BoxGeometry(4, 0.6, 1.5), new MeshBasicMaterial()); hull.position.y = 1.2;
-        const strut = new Mesh(new BoxGeometry(0.2, 1.6, 0.03), new MeshBasicMaterial()); strut.position.y = 0.2;
-        boat.add(inLink(hull), inLink(strut));
+        const pod = new Mesh(new BoxGeometry(0.2, 1.6, 0.03), new MeshBasicMaterial()); pod.position.y = 0.2;
+        boat.add(inLink(hull), inLink(pod, 'body'));
         boat.updateMatrixWorld(true);
         const em = new Emitters(boat);
         expect(em.size).toBe(0);
@@ -131,7 +127,7 @@ describe('Emitters (review fixes)', () => {
         expect(em.update(() => 0, moving)[0].point.x).toBeCloseTo(5, 6);
     });
 
-    it('measures scaled meshes (urdf-loader puts <mesh scale> / box sizes on the object)', () => {
+    it('measures scaled meshes (a scale on the object)', () => {
         const strut = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
         strut.scale.set(0.2, 1.6, 0.03);
         strut.position.y = 0.2;

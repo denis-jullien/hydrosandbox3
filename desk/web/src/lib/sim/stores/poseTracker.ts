@@ -2,7 +2,7 @@
 //
 // Subscribes to `/tf` (tf2_msgs/TFMessage, CDR) and keeps the `map → base_link` transform
 // (ENU translation, FLU → ENU rotation, sim-time stamp), converted to the vessel group's pose by
-// `vesselPoseFromTf`. Keeps the last packets, computes vessel velocity from (Δposition / Δsim_t).
+// `vesselPoseFromTf` (coord.ts); a stamp that goes back clears the kept packets. Keeps the last packets, computes vessel velocity from (Δposition / Δsim_t).
 // `sample(wallNow)` returns an interpolated pose at the current wall
 // clock — used by the Vessel component's frame loop so motion is
 // smooth even when packets arrive in clusters (NMPC solve jitter).
@@ -15,7 +15,7 @@ import { writable, get } from 'svelte/store';
 import { Vector3, Quaternion } from 'three';
 import { rosConnection } from '$lib/stores/ros-connection';
 import { watchTopics } from '$lib/ros/topics';
-import { vesselPoseFromTf } from '$lib/vessel/frames';
+import { vesselPoseFromTf } from '$lib/sim/coord';
 
 const TOPIC = '/tf';
 
@@ -208,8 +208,11 @@ function createPoseTracker() {
         const newQuatThree = new Quaternion();
         vesselPoseFromTf(message.transform.translation, message.transform.rotation, newPosThree, newQuatThree);
 
-        // Append packet to ring buffer; drop oldest if at capacity.
-        const buffer = [...state.buffer];
+        // Append packet to ring buffer; drop oldest if at capacity. A stamp that goes back (a
+        // reset, a new plant process) drops the old packets first: sampleAt would hold the
+        // oldest of them (the old time) until the ring was full of new ones.
+        const last = state.buffer[state.buffer.length - 1];
+        const buffer = last && simT < last.simT ? [] : [...state.buffer];
         buffer.push({
             positionThree: newPosThree,
             quaternionThree: newQuatThree,

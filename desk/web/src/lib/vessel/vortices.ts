@@ -1,6 +1,6 @@
 // The lifting line's vortex system, `/fcs/vortices` (fcs_interfaces/VortexSegments, fcs-sandbox2 spec
 // 2026-10-03-vortex-topic-design): per segment its end points (flat float32 xyz, base_link_fsd — the
-// layer is parented to that URDF link, so no axis is handled here), its circulation Γ (m²/s, positive
+// layer is parented to the body link of the scene, so no axis is handled here), its circulation Γ (m²/s, positive
 // along start → end), its kind and panel. The simulator publishes per horseshoe on purpose; neighbouring
 // horseshoes share their legs, joints and buffer rows exactly, so the net strength is their signed sum
 // (reversed end points count −Γ): summed here unless raw. Colours: Γ on a blue → grey → red map,

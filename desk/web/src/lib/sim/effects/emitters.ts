@@ -1,5 +1,5 @@
-// Surface-piercing parts of the vessel: its lifting surfaces as the URDF states them (vessel/parts: the
-// sim's panel sidecar — not guessed from sizes: a glb hull's thin pieces were taken for struts), visible,
+// Surface-piercing parts of the vessel: its lifting surfaces as the scene states them (vessel/parts: the
+// foils and struts of the core — not guessed from sizes: a glb hull's thin pieces were taken for struts), visible,
 // whose span crosses the water: the waterline point along its span (bisection on the exact
 // surface), the flow at that point (boat velocity + ω × r) along its chord, its chord / thickness.
 // Span / chord / thickness come from the vertices' principal components (struts may be raked).
@@ -57,7 +57,7 @@ const NO_AXES = (): PartAxes => ({
 
 /** Span / chord / thickness axes from the vertices' principal components (a slanted strut's box
  *  would mix its span into its chord), extents by projection. `scale`: the mesh's own scale
- *  (urdf-loader puts <mesh scale> and primitive sizes there), applied to the vertices first — the
+ *  (a scale on the object), applied to the vertices first — the
  *  result lives in that scaled local frame. Degenerate geometry → zero lengths (never strut-like). */
 export function partAxes(geometry: BufferGeometry, scale: Vector3 = new Vector3(1, 1, 1)): PartAxes {
     const pos = geometry.getAttribute('position');

@@ -1,7 +1,7 @@
 // The hull as the spray sees it: a 2.5D height map in the boat frame — per cell of a square grid
 // over the hull's footprint, its bottom and top — rasterised on the CPU once per vessel from the hull
-// as the URDF states it (vessel/parts: every visual mesh without the sim's panel sidecar — a glb hull's
-// pieces —, not the lifting surfaces or the viewer's overlays). The fluid
+// as the scene states it (vessel/parts: every display mesh — a glb hull's pieces —, not the lifting
+// surfaces, the pods or the viewer's overlays). The fluid
 // spray's solver (fluid/p4a, hullPush) pushes water found inside out through the face it came from
 // (absorbing it when the push is deep); pushOut is its CPU mirror without the absorption.
 import { Matrix4, Quaternion, Vector3, type BufferGeometry, type Object3D } from 'three';
@@ -137,9 +137,9 @@ function localTriangles(g: BufferGeometry, m: Matrix4): Float32Array {
     return out;
 }
 
-/** The hull's triangles (its visible meshes, vessel/parts: without any sidecar, every visual mesh) in
- *  the map frame: the vessel's frame turned so that its y is the vessel axis pointing up (URDF vessels
- *  are modelled z-up) — `frame` maps map-frame points into the vessel's frame; null without meshes. */
+/** The hull's triangles (its visible meshes, vessel/parts) in the map frame: the vessel's frame turned
+ *  so that its y is the vessel axis pointing up (the vessel group is y up: FSD_TO_VESSEL, coord.ts) —
+ *  `frame` maps map-frame points into the vessel's frame; null without meshes (no display mesh). */
 export function hullTriangles(root: Object3D): { tris: Float32Array; frame: Matrix4 } | null {
     root.updateMatrixWorld(true);
     // The vessel axis closest to the world's up (the boat is about level when this is built).

@@ -98,7 +98,7 @@
         drop(name);
     });
 
-    // Emitters: built once the vessel's meshes are there (the URDF loads asynchronously), rebuilt
+    // Emitters: built once the vessel's meshes are there (the scene builds asynchronously), rebuilt
     // when its mesh count changes (another vessel).
     const velocity = new FrameVelocity();
     let emitters: Emitters | null = null;

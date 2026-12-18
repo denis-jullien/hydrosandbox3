@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
+import { Quaternion, Vector3 } from 'three';
 
 // The tracker subscribes /tf at import; capture its handler to feed anchors by hand.
 const fake = vi.hoisted(() => ({ onTf: null as null | ((topic: string, message: any) => void) }));
@@ -65,6 +66,18 @@ function runClock(rate: number, seconds: number, jitter = 0) {
     }
     return { steps, lags, rate: steps.reduce((a, b) => a + b, 0) / (steps.length / 60) };
 }
+
+describe('a stamp that goes back (a reset, a new plant)', () => {
+    it('drops the old poses: the boat does not stay on the old time', () => {
+        fake.onTf!('/tf', tf(40.0, 7, 7));
+        fake.onTf!('/tf', tf(40.01, 7, 7));
+        fake.onTf!('/tf', tf(0.02, 1, 2));
+        expect(get(poseTracker).buffer.map((a) => a.simT)).toEqual([0.02]);
+        const p = new Vector3(), q = new Quaternion();
+        poseTracker.sampleAt(p, q, 0.0);
+        expect([p.x, p.z]).toEqual([1, -2]);
+    });
+});
 
 // The render clock (boat, waves and water effects index by it) with a sim slower than real time: the
 // ROS simulator here runs at 0.1–0.8× (its load, and the viewer's). Advanced by the wall frame time

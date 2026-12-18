@@ -1,4 +1,4 @@
-// Frame-locked overlays, parented to URDF links so link-frame data needs no transform:
+// Frame-locked overlays, parented to the links of the vessel (the frames of `/fcs/scene`) so link-frame data needs no transform:
 // `/fcs/forces/<wing>` (WrenchStamped about the wing link origin, in its frame) → an arrow on
 // the line of action (p = F × M / |F|² + t·F), drawn at the surface (the point of that line nearest the
 // link's visual), 1 m per 500 N (the Studio markers' scale), with a body: a 2.5 cm shaft and a 12 cm
@@ -36,7 +36,7 @@ const TIP_LENGTH = 0.12;
 /** One colour per surface (the first four the Godot viewer's), cycled beyond eight. */
 export const ARROW_PALETTE = [0xffd24a, 0x5bd1ff, 0xff7a5b, 0xa3ff5b, 0xc77dff, 0xff5bb0, 0x5bffd1, 0xffa83b];
 
-/** Each wing's arrow colour, the wings ranked by the URDF's link order (stable whatever message
+/** Each wing's arrow colour, the wings ranked by the frame order of the scene (stable whatever message
  *  arrives first). */
 export function wingColours(wings: Iterable<string>, linkOrder: readonly string[]): Map<string, number> {
     const rank = (w: string) => { const i = linkOrder.indexOf(w); return i < 0 ? Infinity : i; };
@@ -81,20 +81,18 @@ export function disposeForceArrow(arrow: Group): void {
     ((arrow.getObjectByName('shaft') as Mesh).material as MeshStandardMaterial).dispose();
 }
 
-/** The centre of a URDF link's own visual (not its child links', nor overlays), in the link's frame;
- *  null until its meshes are there (they load asynchronously). World matrices must be current. */
+/** The centre of a link's own vessel meshes (scene.ts marks them `userData.vesselPart`; not the
+ *  overlays hung on the link), in the link's frame; null for a link with no mesh. The links of the
+ *  scene are siblings, so no other link's meshes are below it. World matrices must be current. */
 export function visualCentre(link: Object3D, out = new Vector3()): Vector3 | null {
     const box = new Box3();
     const toLink = new Matrix4().copy(link.matrixWorld).invert();
-    for (const visual of link.children) {
-        if (!(visual as { isURDFVisual?: boolean }).isURDFVisual) continue;
-        visual.traverse((o) => {
-            const m = o as Mesh;
-            if (!m.isMesh) return;
-            if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-            box.union(m.geometry.boundingBox!.clone().applyMatrix4(_m.multiplyMatrices(toLink, m.matrixWorld)));
-        });
-    }
+    link.traverse((o) => {
+        const m = o as Mesh;
+        if (!m.isMesh || !m.userData.vesselPart) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        box.union(m.geometry.boundingBox!.clone().applyMatrix4(_m.multiplyMatrices(toLink, m.matrixWorld)));
+    });
     return box.isEmpty() ? null : box.getCenter(out);
 }
 const _m = new Matrix4();

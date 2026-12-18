@@ -1,5 +1,5 @@
 <!--
-  StatsPanel — the attitude visualizer (the Pitch and Roll cards' fields) and the six stat cards, each
+  StatsPanel — the attitude visualizer (the Pitch and Roll cards' fields; the craft of /fcs/scene) and the six stat cards, each
   showing the field Configure Graphs picked for it. The visualizer (a WebGL canvas drawing every frame)
   is mounted only while the panel is visible: a hidden panel costs no GPU.
 -->
@@ -7,6 +7,7 @@
     import { telemetry } from '$lib/stores/telemetry';
     import { graphConfig } from '$lib/stores/graph-config';
     import BoatScene from '$lib/components/BoatScene.svelte';
+    import { vesselScene } from '$lib/vessel/scene';
     import MiniStat from '$lib/components/MiniStat.svelte';
     import { STAT_CARDS, STAT_ROLES, type StatRole } from '$lib/types';
 
@@ -18,7 +19,7 @@
 <div class="@container flex h-full w-full overflow-hidden bg-white">
     <div class="relative w-[38%] max-w-[350px] min-w-[140px] shrink-0 border-r border-slate-200 bg-slate-100/50">
         {#if visible}
-            <BoatScene pitch={value('pitch') || 0} roll={value('roll') || 0} />
+            <BoatScene pitch={value('pitch') || 0} roll={value('roll') || 0} vessel={$vesselScene.vessel} />
         {/if}
         <div class="pointer-events-none absolute bottom-2 left-2 font-mono text-[10px] text-slate-600">ATTITUDE VISUALIZER</div>
     </div>

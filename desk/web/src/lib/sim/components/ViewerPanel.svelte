@@ -7,7 +7,7 @@
     top-right     ViewerToolbar (F / G / X / V / D / ? chips + help popover)
     bottom-left   ActuatorStrip (surface deflection vs cmd, shaft speeds)
     bottom-right  VortexLegend (the vortex layer's colour key, while on), GoogleAttribution (Google 3D tiles' logo and credits)
-    center        Connection / description-waiting overlays
+    center        Connection / scene-waiting overlays
   Setpoints live in the left sidebar, the manual-input arm chip in the FlightCard (the keyboard /
   gamepad legend in the help popover);
   startManualInputDevices() runs while the panel is mounted (the workspace mounts it once).
@@ -19,11 +19,11 @@
 <script lang="ts">
     import { onDestroy, onMount } from 'svelte';
     import { Canvas, T } from '@threlte/core';
-    import { ACESFilmicToneMapping, AgXToneMapping, PCFShadowMap, type Group } from 'three';
+    import { ACESFilmicToneMapping, AgXToneMapping, PCFShadowMap, Vector3, type Group } from 'three';
     import { environment } from '$lib/sim/stores/environment';
     import { WebGPURenderer } from 'three/webgpu';
     import { telemetry } from '$lib/stores/telemetry';
-    import { vesselDescription } from '$lib/vessel/description';
+    import { vesselScene } from '$lib/vessel/scene';
     import Scene from '$lib/sim/components/Scene.svelte';
     import Vessel from '$lib/sim/components/Vessel.svelte';
     import CameraRig from '$lib/sim/components/CameraRig.svelte';
@@ -52,6 +52,13 @@
     $effect(() => keysActive.set(visible));
 
     let vesselGroup = $state<Group | undefined>(undefined);
+    // The camera aims at the centre of the craft at rest (body FSD), from its meshes (design 7.8).
+    const aim = $derived.by((): [number, number, number] => {
+        const bounds = $vesselScene.vessel?.bounds;
+        if (!bounds || bounds.isEmpty()) return [0, 0, 0];
+        const c = bounds.getCenter(new Vector3());
+        return [c.x, c.y, c.z];
+    });
     let gpu = $state<'checking' | 'ok' | string>('checking');
     let requiredLimits: RequiredLimits = {};
 
@@ -122,7 +129,7 @@
                 return r;
             }}
         >
-            <CameraRig target={vesselGroup} />
+            <CameraRig target={vesselGroup} followOffsetBody={aim} />
             <Scene target={vesselGroup} {atmosphere} />
             <Vessel onReady={(g) => (vesselGroup = g)} />
             <RenderPipeline {atmosphere} />
@@ -183,12 +190,12 @@
                 Waiting for sim connection…
             </div>
         </div>
-    {:else if !$vesselDescription.description || $vesselDescription.error}
+    {:else if !$vesselScene.vessel || $vesselScene.error}
         <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-none">
             <div class="bg-slate-900/70 text-slate-200 px-3 py-1.5 rounded font-mono text-xs">
-                {$vesselDescription.error
-                    ? `Vessel description failed: ${$vesselDescription.error}`
-                    : $vesselDescription.building ? 'Building vessel…' : 'Waiting for /robot_description…'}
+                {$vesselScene.error
+                    ? `Vessel scene failed: ${$vesselScene.error}`
+                    : $vesselScene.building ? 'Building vessel…' : 'Waiting for /fcs/scene…'}
             </div>
         </div>
     {/if}

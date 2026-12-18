@@ -1,29 +1,36 @@
+<!--
+  BoatModel — the craft of `/fcs/scene` in the attitude widget (vessel/attitude.ts: its own meshes
+  and materials, bow to +z), turned by the pitch and the roll (deg). With no vessel yet: a plain
+  box hull.
+-->
 <script lang="ts">
     import { T } from '@threlte/core';
-    import { Float, useGltf } from '@threlte/extras';
+    import { Float } from '@threlte/extras';
     import { spring } from 'svelte/motion';
+    import { attitudeModel } from '$lib/vessel/attitude';
+    import type { VesselModel } from '$lib/vessel/scene';
 
-    export let pitch: number = 0;
-    export let roll: number = 0;
+    let { pitch = 0, roll = 0, vessel = null }: { pitch?: number; roll?: number; vessel?: VesselModel | null } = $props();
 
     const d2r = Math.PI / 180;
 
     const smoothPitch = spring(0);
     const smoothRoll = spring(0);
 
-    $: smoothPitch.set(pitch * d2r);
-    $: smoothRoll.set(roll * d2r);
+    $effect(() => { smoothPitch.set(pitch * d2r); });
+    $effect(() => { smoothRoll.set(roll * d2r); });
 
-    // This is now safe because this component will be rendered inside <Canvas>
-    const gltf = useGltf('/models/minipoc.glb');
+    // A new vessel gets its own widget model; the old one's materials go with it.
+    const model = $derived(vessel ? attitudeModel(vessel) : null);
+    $effect(() => {
+        const m = model;
+        return () => m?.dispose();
+    });
 </script>
 
 <T.Group rotation.x={-$smoothPitch} rotation.z={$smoothRoll} position.y={0.5}>
-    {#if $gltf}
-        <!-- Custom Hull Model -->
-        <T.Group scale={2} rotation.z={-Math.PI / 2} rotation.x={-Math.PI / 2} position.z={-2.}>
-            <T is={$gltf.scene} />
-        </T.Group>
+    {#if model}
+        <T is={model.group} />
     {:else}
         <!-- Fallback: Simple Box Hull -->
         <T.Group>

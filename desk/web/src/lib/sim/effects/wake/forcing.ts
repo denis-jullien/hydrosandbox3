@@ -1,6 +1,6 @@
 // The spectral wake's forcing elements from the simulator's state (pure): foil lift from the
 // streamed per-panel circulation Γ (`/fcs/aux/ll_core/gamma`) on the latched panel geometry
-// (`/fcs/panels`, each panel in its URDF link frame) — the vertical Kutta–Joukowski force
+// (`/fcs/panels`, each panel in the frame of a link of the vessel) — the vertical Kutta–Joukowski force
 // ρΓ(V × (b − a)), as fcs-sim's ll_core computes it (core.py F_kj) — the struts' thickness as
 // thin-ship source / sink pairs, the hull's contact test, and the packing for a band's uniforms.
 import { Vector3, type Matrix4 } from 'three';

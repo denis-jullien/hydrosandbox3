@@ -1,5 +1,6 @@
-// Joint positions from `/joint_states` (sensor_msgs/JointState, the simulator's measured servo
-// positions by actuator name = URDF joint name, rad).
+// Joint positions from `/joint_states` (sensor_msgs/JointState, the plant's measured positions by
+// thing name, rad), for the Actuators pane and the actuator strip. The vessel does not read them:
+// its frames move from the `/tf` frames of the scene node (vessel/tfTracker.ts).
 
 import { writable } from 'svelte/store';
 import { rosConnection } from '$lib/stores/ros-connection';

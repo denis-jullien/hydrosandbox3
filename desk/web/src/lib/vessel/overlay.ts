@@ -1,9 +1,52 @@
 // What each painted mesh shows for the selected aux signal: a per-panel signal paints every
-// mesh from the shared panel-colour texture (mode 1) unless the mesh's sidecar names panels
-// beyond the sample; a per-flap signal tints each flap mesh with its own value by joint name
-// (mode 2); anything else, and no selection, leaves the base colour (mode 0).
+// mesh from the shared panel-colour texture (mode 1) unless the mesh has strips beyond the
+// sample; a per-flap signal tints each flap mesh with its own value by signal name (mode 2);
+// anything else, and no selection, leaves the base colour (mode 0).
+//
+// The ramp and the normalisation are the old Wing.svelte's: regime/sequential signals with a
+// finite, non-degenerate declared range map absolutely, (v − min)/(max − min); everything else
+// auto-ranges by |v| / max|v| over the finite values of the sample. Non-finite values paint grey.
+// Colours are linear RGB, as the old vertex colours were.
 
-import { panelColours, type RampHint } from './panels';
+export type RampHint = 'auto' | 'sequential' | 'diverging' | 'regime';
+
+const GREY = 128;
+
+/** Green (0) → yellow (0.5) → red (1), clamped. */
+export function colourRamp(t: number): [number, number, number] {
+    const v = Math.max(0, Math.min(1, t));
+    return v < 0.5 ? [v * 2, 1, 0] : [1, 1 - (v - 0.5) * 2, 0];
+}
+
+function normaliser(values: ArrayLike<number>, rampHint: RampHint, rangeMin: number,
+                    rangeMax: number): (v: number) => number {
+    const span = rangeMax - rangeMin;
+    if ((rampHint === 'regime' || rampHint === 'sequential')
+        && Number.isFinite(rangeMin) && Number.isFinite(rangeMax) && span > 1e-9) {
+        return (v) => (v - rangeMin) / span;
+    }
+    let maxAbs = 1e-9;
+    for (let i = 0; i < values.length; i++) {
+        const a = Math.abs(values[i]);
+        if (Number.isFinite(a) && a > maxAbs) maxAbs = a;
+    }
+    return (v) => Math.abs(v) / maxAbs;
+}
+
+/** RGBA8 per value (alpha 255). */
+export function panelColours(values: ArrayLike<number>, rampHint: RampHint, rangeMin: number,
+                             rangeMax: number): Uint8Array {
+    const normalise = normaliser(values, rampHint, rangeMin, rangeMax);
+    const rgba = new Uint8Array(values.length * 4);
+    for (let i = 0; i < values.length; i++) {
+        const v = values[i];
+        const [r, g, b] = Number.isFinite(v)
+            ? colourRamp(normalise(v)).map((c) => Math.round(c * 255))
+            : [GREY, GREY, GREY];
+        rgba.set([r, g, b, 255], 4 * i);
+    }
+    return rgba;
+}
 
 export type PaintMode = 0 | 1 | 2;
 

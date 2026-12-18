@@ -17,6 +17,9 @@ import { GpuBand, bandOrigin, bandsFor, sigmaFloor, smoothForward, substepsFor, 
 import { liftElements, offsetF32, packElements, panelSetFromMessage, staleFade, strutElements, type HullMapLike, type PanelSet, type StrutContact, type WakeElement } from './forcing';
 import { MAX_ELEMENTS, SPONGE_RING } from './params';
 
+/** The body frame on `/tf` (FSD), the parent of the frames of the craft (tfTracker.ts). */
+const BODY_TF_FRAME = 'base_link_fsd';
+
 export const shouldClear = (jumped: boolean, epoch: number, lastEpoch: number): boolean => jumped || epoch !== lastEpoch;
 
 /** What the spray sees of the wake: nothing while foam & wake is at 0 (no band drains the splash
@@ -130,13 +133,21 @@ export class SpectralWake {
 
     private linkWorld = (name: string): Matrix4 | null => this.links.get(name)?.matrixWorld ?? null;
 
+    /** The links of the vessel of `/fcs/scene` by frame name (scene.ts: `userData.sceneFrame`). The
+     *  scene is body FSD: the frame `base_link_fsd` of a panel is the body frame of the scene. Done
+     *  again when the links have left the vessel group (a new scene replaced the vessel). */
     private indexLinks(vessel: Object3D): void {
-        if (this.linksOf === vessel) return;
+        const first = this.links.values().next().value;
+        let attached = false;
+        for (let n: Object3D | null | undefined = first; n; n = n.parent) if (n === vessel) attached = true;
+        if (this.linksOf === vessel && attached) return;
         this.linksOf = vessel;
         this.links.clear();
         vessel.traverse((o) => {
-            const l = o as Object3D & { isURDFLink?: boolean; urdfName?: string };
-            if (l.isURDFLink) this.links.set(l.urdfName ?? l.name, l);
+            const frame = o.userData.sceneFrame as string | undefined;
+            if (frame === undefined) return;
+            this.links.set(frame, o);
+            if (o.userData.sceneKind === 'body') this.links.set(BODY_TF_FRAME, o);
         });
     }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Quaternion, Vector3 } from 'three';
-import { enuToThree, FLU_TO_VESSEL, vesselPoseFromTf } from './frames';
+import { enuToThree, fcsVecToThree, FLU_TO_VESSEL, FSD_TO_VESSEL, vesselPoseFromTf } from './coord';
 
 const deg = Math.PI / 180;
 const about = (x: number, y: number, z: number, angle: number) =>
@@ -26,6 +26,17 @@ const STARBOARD = new Vector3(1, 0, 0);
 describe('enuToThree', () => {
     it('maps east, north, up to three +x, −z, +y', () => {
         expectClose(enuToThree(1, 2, 3), 1, 3, -2);
+    });
+});
+
+describe('FSD_TO_VESSEL', () => {
+    it('sends body FSD forward, starboard, down to vessel −z, +x, −y (fcsVecToThree)', () => {
+        for (const [x, y, z] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.3, -0.7, 2]]) {
+            const v = fcsVecToThree(x, y, z);
+            expectClose(new Vector3(x, y, z).applyQuaternion(FSD_TO_VESSEL), v.x, v.y, v.z);
+        }
+        expectClose(new Vector3(1, 0, 0).applyQuaternion(FSD_TO_VESSEL), 0, 0, -1);
+        expectClose(new Vector3(0, 0, 1).applyQuaternion(FSD_TO_VESSEL), 0, -1, 0);
     });
 });
 

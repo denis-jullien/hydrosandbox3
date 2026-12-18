@@ -1,5 +1,5 @@
 <!--
-  Vessel — root container for the URDF robot. Pose comes from poseTracker
+  Vessel — root container for the vessel of `/fcs/scene` (Robot). Pose comes from poseTracker
   via a Source-engine-style local-sim-clock + interpolation pattern.
   The clock itself lives on `poseTracker` (single source of truth)
   so Water.svelte's `u_wave_t` and boat pose stay phase-locked:

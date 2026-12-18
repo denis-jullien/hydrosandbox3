@@ -25,7 +25,7 @@ it('shows all three elevator sections with shared scale and keeps CAD setup fold
     const target=document.body.appendChild(document.createElement('div'));
     const panel=mount(WingStripLoads,{target,props:{open:true}});
     const link=new Group();
-    const axesComponent=mount(WingLoadFrames,{target,props:{robot:{links:{elevator_C:link}} as any}});
+    const axesComponent=mount(WingLoadFrames,{target,props:{vessel:{links:{elevator_C:link}} as any}});
     flushSync();send();
     expect([...target.querySelectorAll('figure')].map((f)=>f.getAttribute('aria-label'))).toEqual(['Port elevator loads','Centre elevator loads','Starboard elevator loads']);
     expect(target.querySelector('select[aria-label="Wing"]')).toBeNull();
