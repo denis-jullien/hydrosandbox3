@@ -862,6 +862,68 @@ test("a page always has LIVE: with a first load that failed, the tree card has t
   ).toContain("ok");
 });
 
+test("with LIVE and no craft the Plant panel has the words of 6.4: no plant, then no tap", () => {
+  const sockets = fakeSockets();
+  link = new Link("ws://127.0.0.1:8765/ws", sockets.make);
+  const session = new Session();
+  session.connect(link);
+  const socket = sockets.made[0];
+  socket.open();
+  const tabs = new Tabs();
+  stop = $effect.root(() => takePictures(session, tabs));
+  socket.play([
+    recorded("small", 1)[0],
+    ...recordedStep("small", 3),
+    ...recorded("live_minipoc", liveStep("no plant")),
+  ]);
+  flushSync();
+  expect(session.craft).toBe(null);
+  shell = mount(Workbench, {
+    target: document.body,
+    props: {
+      session,
+      tabs,
+      scene: null,
+      ortho: false,
+      cardsShown: true,
+      grid: null,
+      onfit: () => {},
+      onpreset: () => {},
+      oncamera: () => {},
+      onfitthings: () => {},
+      oncards: () => {},
+    },
+  });
+  flushSync();
+  document
+    .querySelector<HTMLElement>('[data-panel="tree"] [data-row="live/plant"]')!
+    .click();
+  flushSync();
+  const panelCard = () =>
+    document.querySelector('[data-panel="selection"]') as HTMLElement;
+  const setup = () =>
+    panelCard().querySelector("[data-setup-text]")?.textContent?.trim();
+  const commands = () =>
+    [...panelCard().querySelectorAll("[data-command]")].map((each) =>
+      each.textContent?.trim(),
+    );
+  expect(setup()).toBe(
+    "The tap is linked. No plant is on the ROS graph. Start the zenoh router and the loop:",
+  );
+  expect(commands()).toEqual([
+    "pixi run -e ros ros2 run rmw_zenoh_cpp rmw_zenohd",
+    "pixi run -e ros ros2 launch hs_plant loop.launch.py run:=<run file>",
+  ]);
+  socket.play(recordedStep("live_minipoc", liveStep("no tap")));
+  flushSync();
+  expect(setup()).toBe(
+    "No tap. Start the studio with hs studio --live <craft file>, or start the tap by hand:",
+  );
+  expect(commands()).toEqual([
+    "pixi run -e ros ros2 run hs_studio tap --ros-args -p craft:=<craft file>",
+  ]);
+});
+
 test("the dock of the live desk: the Flight card and the time strip while a plant is known; the close of the card, and its row shows it again", () => {
   const sockets = fakeSockets();
   link = new Link("ws://127.0.0.1:8765/ws", sockets.make);
