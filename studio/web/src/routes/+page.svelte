@@ -70,6 +70,15 @@
     toScreen(point: [number, number, number]): { x: number; y: number };
     /** The place in CSS pixels of the centre of the box of a shown part, or null. */
     project(thing: string): { x: number; y: number } | null;
+    /** The loft point `index` of a drawn part where the view draws it now (the live pose), in
+     *  body axes, or null. */
+    pointOf(thing: string, index: number): [number, number, number] | null;
+    /** True when the view draws the water plane of the live pose now. */
+    readonly water: boolean;
+    /** The live pose of the last frame that drew a new pose: its epoch, its step, and the
+     *  time of the end of that draw (performance.now(), ms); null before the first (a
+     *  measure, read only). */
+    readonly posed: { epoch: number; step: number; at_ms: number } | null;
     /** The rectangle in CSS pixels of the box of a shown part, or null. */
     screenBox(thing: string): Rect | null;
     /** The place in CSS pixels of the mark of a thing (a ball, a puck), or null. */
@@ -206,6 +215,22 @@
             requestAnimationFrame(() => times.nextFrame(performance.now()));
         });
         s.afterDraw(() => relabel(d)); // the labels follow what is drawn
+        // the pose of the last frame that drew a new pose, and the end of that draw (a measure)
+        let posed: Studio["posed"] = null;
+        s.afterDraw(() => {
+          const pose = d.appliedPose?.message;
+          if (
+            pose !== undefined &&
+            (posed === null ||
+              posed.epoch !== pose.epoch ||
+              posed.step !== pose.step)
+          )
+            posed = {
+              epoch: pose.epoch,
+              step: pose.step,
+              at_ms: performance.now(),
+            };
+        });
         pointer = new ViewPointer(canvas, {
           click: (x, y) => {
             if (popoverOpen) return;
@@ -273,6 +298,13 @@
           },
           toScreen: (point) => s.toScreen(new Vector3(...point)),
           project: (thing) => d.screenOf(thing),
+          pointOf: (thing, index) => d.pointOf(thing, index),
+          get water() {
+            return d.waterShown;
+          },
+          get posed() {
+            return posed;
+          },
           screenBox: (thing) => d.screenBoxOf(thing),
           markAt: (key) => d.markOf(key),
           get treeMs() {

@@ -1,9 +1,19 @@
 // The helpers of the end-to-end tests: the hooks of the page, and the replay of a record of the
 // server (src/lib/testing/record.ts) on a routed websocket.
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
-import type { JobMessage } from "../src/lib/link/protocol.ts";
+import type {
+  JobMessage,
+  LiveCommandMessage,
+  LiveReplyMessage,
+} from "../src/lib/link/protocol.ts";
 import { madeReference } from "../src/lib/testing/made.ts";
-import { recorded, type Recorded } from "../src/lib/testing/record.ts";
+import {
+  LIVE_MINIPOC_STEPS,
+  recorded,
+  recordedStep,
+  type LiveStep,
+  type Recorded,
+} from "../src/lib/testing/record.ts";
 
 export const framesOf = (page: Page): Promise<number> =>
   page.evaluate(() => (window as any).__studio.frames);
@@ -161,12 +171,39 @@ export function withNoReference(): Recorded[] {
   });
 }
 
+/** The record of the MiniPOC with no reference (`withNoReference`), then the record of a real
+ *  tap stream `live_minipoc` (record.ts) with no `live_reply`: the test answers each command
+ *  of the page itself (`reply` of `replay`), with the id that the page gave it. `craft`: the
+ *  count of the messages of the MiniPOC; `endOf(step)`: the index after the last message of
+ *  the step `step` of `live_minipoc`. */
+export function withLive(): {
+  record: Recorded[];
+  craft: number;
+  endOf: (step: LiveStep) => number;
+} {
+  const craft = withNoReference();
+  const ends = new Map<LiveStep, number>();
+  const live: Recorded[] = [];
+  LIVE_MINIPOC_STEPS.forEach((step, k) => {
+    for (const each of recordedStep("live_minipoc", k + 1))
+      if (each.message.type !== "live_reply") live.push(each);
+    ends.set(step, craft.length + live.length);
+  });
+  return {
+    record: [...craft, ...live],
+    craft: craft.length,
+    endOf: (step) => ends.get(step)!,
+  };
+}
+
 /** Replay `record` on the websocket of the page, by parts: `send(from, to)` sends the messages
  *  from..to-1 with their binary frames; `sendOne(message)` sends one message that is not of the
- *  record (with no frame). `close()` closes the websocket of the server side (the page then
+ *  record (with no frame); `sendMade(made)` sends messages that are not of the record, with
+ *  their frames. `close()` closes the websocket of the server side (the page then
  *  tries again: a new socket comes to the same route). `reference`: the index
  *  of the first reference message (-1 when there is none). `sent`: each message that the
- *  page sent, in its order. */
+ *  page sent, in its order; `commands()`, `command(n)`: its `live_command` messages;
+ *  `reply(command, success, message)`: the `live_reply` of the server to one of them. */
 export async function replay(
   page: Page,
   record: Recorded[] = withReferences(),
@@ -193,12 +230,45 @@ export async function replay(
   };
   const sendOne = (message: Record<string, unknown>) =>
     socket!.send(JSON.stringify(message));
+  /** Send messages that are not of the record (for example written by hand), each with its
+   *  binary frames. */
+  const sendMade = (made: Recorded[]) => {
+    for (const { message, frames } of made) {
+      socket!.send(JSON.stringify(message));
+      for (const frame of frames) socket!.send(Buffer.from(frame));
+    }
+  };
   const close = () => socket!.close();
+  /** The `live_command` messages that the page sent, in their order. */
+  const commands = () =>
+    sent.filter(
+      (message): message is LiveCommandMessage =>
+        message.type === "live_command",
+    );
+  /** Wait until the page sent its `n`-th `live_command` (from 1), and give it. */
+  const command = async (n: number): Promise<LiveCommandMessage> => {
+    await expect.poll(() => commands().length).toBeGreaterThanOrEqual(n);
+    return commands()[n - 1];
+  };
+  /** Answer `to` as the server does: a `live_reply` with its id and its action. */
+  const reply = (to: LiveCommandMessage, success: boolean, message: string) =>
+    sendOne({
+      type: "live_reply",
+      id: to.id,
+      action: to.action,
+      success,
+      message,
+      t_s: 0,
+    } satisfies LiveReplyMessage);
   return {
     open,
     send,
     sendOne,
+    sendMade,
     close,
+    commands,
+    command,
+    reply,
     reference,
     end: record.length,
     record,

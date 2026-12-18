@@ -251,6 +251,11 @@ export class Drawing {
     if (pose !== this.applied) this.stage.invalidate();
   }
 
+  /** The pose applied last (null: none): the pose of the frame drawn last (a measure hook). */
+  get appliedPose(): LivePose | null {
+    return this.applied;
+  }
+
   /** Before a frame: the newest pose, when it is not the pose applied last. */
   private applyLive(): void {
     if (this.live === this.applied) return;
@@ -331,6 +336,27 @@ export class Drawing {
       labels.push({ key, text, ...at, avoid });
     }
     return labels;
+  }
+
+  /** The loft point `index` of the drawn part `thing` where the view draws it now (with the
+   *  matrix of its frame group: the live pose), in body axes (a test hook); null when the
+   *  view has no such part or point. */
+  pointOf(thing: string, index: number): [number, number, number] | null {
+    const part = this.craft.parts.get(thing);
+    if (part === undefined) return null;
+    const at = part.loft.geometry.getAttribute("position");
+    if (!Number.isInteger(index) || index < 0 || index >= at.count) return null;
+    const s = this.stage;
+    s.scene.updateMatrixWorld();
+    const point = new Vector3().fromBufferAttribute(at, index);
+    // the root turns body axes into the axes of the view: back to body axes
+    s.root.worldToLocal(point.applyMatrix4(part.loft.matrixWorld));
+    return [point.x, point.y, point.z];
+  }
+
+  /** True when the view draws the water plane now (a test hook). */
+  get waterShown(): boolean {
+    return this.water.group.visible;
   }
 
   /** The place in CSS pixels of the window of the centre of the box of a shown part, or null
