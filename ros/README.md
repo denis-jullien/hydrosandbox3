@@ -298,6 +298,9 @@ with the reason and the exit code 1.
 - `/tf`: at most one set each 20 ms of sim time (the stamps of `/joint_states`; `thin.py`, no
   source). There is no limit by wall time. A stamp that goes back (a reset, a new plant process)
   and a new epoch on `/fcs/plant/run` start the thinning again: the next joint state is sent.
+  When no set went out for 1 s of wall time (no source; ruling R-T8), the newest set goes out
+  again with its stamp unchanged: a page that connects while the plant waits at step 0 or is
+  paused gets each `hs/<name>` frame in 1 s.
 - A name of `/joint_states` that the craft does not have, a value that is not finite and a value
   that the core refuses are left out; a thing with no value is at 0. A joint state whose count of
   names and of positions differ is not used. The node does not stop: the status is WARN and

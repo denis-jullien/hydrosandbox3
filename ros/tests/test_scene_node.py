@@ -27,7 +27,7 @@ from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from hs_interfaces.msg import CraftScene, PlantRun
 from hs_plant.convert import _FRD_FROM_FLU  # pyright: ignore[reportPrivateUsage]
 from hs_scene.build import NOT_A_THING, SceneData, build, frame_poses
-from hs_scene.scene_node import STATUS_NAME, SceneNode, StartFailure, id_mismatches
+from hs_scene.scene_node import REPEAT_S, STATUS_NAME, SceneNode, StartFailure, id_mismatches
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
@@ -324,6 +324,33 @@ def test_a_repeated_stamp_gives_one_set(desk):
         d.spin_for(0.05)
     d.spin_for(0.2)
     assert d.sets() == [0.0]
+
+
+def test_newest_set_is_repeated_after_one_wall_second_with_no_new_stamp(desk):
+    # Ruling R-T8: a plant that waits at step 0 or is paused sends no new stamp; the newest set
+    # goes out again after REPEAT_S of wall time with its stamp unchanged, for a late reader.
+    d = desk()
+    d.wait_for_reader()
+    d.joint_state(3.000, {"rake": 0.01})
+    d.joint_state(3.005, {"rake": 0.02})  # thinned: not the newest set
+    d.spin_until(lambda: len(d.sets()) == 1)
+    late: list[TFMessage] = []
+    d.node.create_subscription(TFMessage, "/tf", late.append, RELIABLE)
+    start = time.monotonic()
+    d.spin_until(lambda: len(late) > 0, timeout_s=REPEAT_S + 2.0)
+    assert time.monotonic() - start <= REPEAT_S + 0.5
+    (repeat,) = late
+    assert repeat.transforms[0].header.stamp == _time(3.000)
+    assert [t.child_frame_id for t in repeat.transforms] == [f"hs/{f.name}"
+                                                            for f in d.data.frames]
+    assert [t.transform for t in repeat.transforms] == [t.transform for t in d.tf[0].transforms]
+    # a new stamp goes out as before; the repeat then gives that one, never the older stamp
+    d.joint_state(3.020, {"rake": 0.03})
+    d.spin_until(lambda: any(s == pytest.approx(3.02, abs=1e-9) for s in d.sets()))
+    d.spin_for(REPEAT_S + 0.3)
+    stamps = d.sets()
+    assert stamps[-1] == pytest.approx(3.02, abs=1e-9)
+    assert stamps == sorted(stamps)
 
 
 def test_thinning_is_exact_with_wall_clock_stamps(desk):

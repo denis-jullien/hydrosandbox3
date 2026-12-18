@@ -22,9 +22,12 @@ Topics:
   (`hs_scene.convert.transforms`), each the whole pose from `base_link_fsd`, with the stamp of the
   joint state. A joint state is due when its stamp is 20 ms or more of sim time after the stamp of
   the last set (`thin.PoseGate` with no wall time limit: design 6.1 gives the sim time only), so
-  at most one set each 20 ms of sim time. A stamp below that of the last joint state (a reset, a
-  new plant process) and a new epoch on `/fcs/plant/run` start the thinning again: the next joint
-  state is due.
+  at most one set each 20 ms of sim time for new stamps. A stamp below that of the last joint
+  state (a reset, a new plant process) and a new epoch on `/fcs/plant/run` start the thinning
+  again: the next joint state is due. The repeat (ruling R-T8): when no set went out for
+  `REPEAT_S` of wall time, the newest set goes out again with its stamp unchanged, so a reader
+  that starts while the plant waits at step 0 or is paused gets each `hs/<name>` frame. A repeat
+  never sends a stamp older than the newest set; a restart forgets the newest set.
 - `/joint_states` (in; reliable, depth `_JOINT_DEPTH`): the angle of each joint, flap and moving
   panel by its thing name (`hs_plant.convert.joint_state_msg`). A name that the craft does not
   have, a value that is not finite and a value that the core refuses are left out (`Posed`); a
@@ -87,6 +90,9 @@ _JOINT_DEPTH = 50
 """The depth of the subscription to `/joint_states` (reliable, as the publisher of the plant).
 In lockstep the plant sends the joint states of one controller period at once (no source: the
 depth of the record subscriptions of the M7 stand-in, `standin_node._RECORDS`)."""
+REPEAT_S = 1.0
+"""The wall time with no set after which the newest set goes out again (ruling R-T8; no
+source)."""
 _TICK_S = 0.010
 """The period of the timer that checks the pace of `/diagnostics` (no source: as the M7 stand-in,
 a tenth of `DIAGNOSTICS_MIN_INTERVAL_NS`)."""
@@ -145,6 +151,8 @@ class SceneNode(Node):
         self._pace = DiagnosticsPace()
         self._status_key: object = None
         self._steady = SteadyClock(clock_type=ClockType.STEADY_TIME)
+        self._newest: TFMessage | None = None  # the newest set, for the repeat
+        self._sent_ns = 0  # the steady time of the last set or repeat
 
         self._tf = self.create_publisher(TFMessage, "/tf", _TF_QOS)
         self._diagnostics = self.create_publisher(DiagnosticArray, "/diagnostics",
@@ -192,7 +200,8 @@ class SceneNode(Node):
             self._on_change()
             return
         self._bad_joint_state = ""
-        self._tf.publish(TFMessage(transforms=transforms(poses, message.header.stamp)))
+        self._newest = TFMessage(transforms=transforms(poses, message.header.stamp))
+        self._send_newest()
         self._on_change()
 
     def _on_run(self, run: PlantRun) -> None:
@@ -206,8 +215,16 @@ class SceneNode(Node):
         """Start the thinning again: the next joint state is due."""
         self._gate.reset()
         self._last_ns = self._base_ns = None
+        self._newest = None
+
+    def _send_newest(self) -> None:
+        if self._newest is not None:
+            self._tf.publish(self._newest)
+            self._sent_ns = self._now_ns()
 
     def _on_tick(self) -> None:
+        if self._newest is not None and self._now_ns() - self._sent_ns >= round(REPEAT_S * 1e9):
+            self._send_newest()
         if self._pace.due(self._now_ns()):
             self._publish_diagnostics()
 
