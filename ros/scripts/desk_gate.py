@@ -16,17 +16,20 @@ One run, in this order:
 1. A zenoh router on a free port (`loop_gate.router`); this process and its children use only it.
 2. `foxglove_bridge` on port 8865 (`BRIDGE_PORT`, the default port of the page), address
    127.0.0.1, in its own process group, also with `--without` (only Chrome is left out).
-3. Unless `--without`: Chrome (`/usr/bin/google-chrome`), headed, with a new profile in
-   `<folder>/profiles/<label>`, on `<page-url>?port=8865`. Before the page loads, a script of
-   the page sets the saved settings of the viewer in localStorage (`fcs-viewer-quality` =
-   `--quality`, `fcs-viewer-fps` = `--fps-cap`; the keys of fcs-webgui
-   `src/lib/sim/stores/renderQuality.ts` and `frameCap.ts`). The same script counts, for each
-   second of wall time: the animation frames, and the animation frames in which the page called
-   `GPUCanvasContext.getCurrentTexture` (a frame that the viewer drew to its canvas; the frame
-   cap of the page acts in `setAnimationLoop`, so only this count shows the cap). It also wraps
+   With `--topics`, the bridge advertises only those topics (`topic_whitelist`).
+3. With `--client-only`: no Chrome; a client of the bridge in this process (`BridgeClient`)
+   subscribes to each advertised channel, as the page does, and reads and drops each message (the
+   split runs of record section 3.4). Else, unless `--without`: Chrome (`/usr/bin/google-chrome`),
+   headed, with a new profile in `<folder>/profiles/<label>`, on `<page-url>?port=8865`. Before the
+   page loads, a script of the page sets the saved settings of the viewer in localStorage
+   (`fcs-viewer-quality` = `--quality`, `fcs-viewer-fps` = `--fps-cap`; the keys of fcs-webgui
+   `src/lib/sim/stores/renderQuality.ts` and `frameCap.ts`). The same script counts, for each second
+   of wall time: the animation frames, and the animation frames in which the page called
+   `GPUCanvasContext.getCurrentTexture` (a frame that the viewer drew to its canvas; the frame cap
+   of the page acts in `setAnimationLoop`, so only this count shows the cap). It also wraps
    `WebSocket` and keeps the URL, the subprotocol, the topics that the page subscribed to and the
-   count and bytes of the messages. The run waits until the viewer draws, then `SETTLE_S`, takes
-   one screenshot (`<folder>/shots/`), then starts the loop.
+   count and bytes of the messages. The run waits until the viewer draws, then `SETTLE_S`, takes one
+   screenshot (`<folder>/../shots/`), then starts the loop.
 4. The gate `realtime` of `loop_gate.py` (`gate_realtime`: the MiniPOC run file, the trim
    controller (`controller:=trim`, the default of `loop.launch.py`), factor 1, the reset after
    the first step, `--seconds` of sim time of epoch 1), with windows of 10 s of sim time.
@@ -65,6 +68,7 @@ import contextlib
 import json
 import math
 import os
+import re
 import shutil
 import signal
 import socket
@@ -104,6 +108,7 @@ WINDOWS = {f"w{lo:02d}_{lo + 10:02d}": (float(lo), float(lo + 10)) for lo in ran
 """The windows of 10 s of sim time of the gate result (as `burst_probe.WINDOWS`)."""
 SOFTWARE = ("swiftshader", "llvmpipe", "softpipe", "software")
 """The words of the name of a software rasteriser (as `studio/web/scripts/renderer.mjs`)."""
+SUBPROTOCOL = "foxglove.sdk.v1"  # the only subprotocol of the bridge 3.6 (live_desk.md 2)
 SKY_FAILED = "The 3D sky failed to load"  # fcs-webgui `ViewerPanel.svelte`, view 'sky-failed'
 
 PAGE_SCRIPT = """
@@ -192,6 +197,9 @@ FACTS_SCRIPT = """
 
 def _port_free(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        # A closed link of the run before stays in TIME_WAIT on this port; the bridge binds
+        # with SO_REUSEADDR, so the check does too (a listener still makes the bind fail).
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind(("127.0.0.1", port))
         except OSError:
@@ -225,21 +233,82 @@ def _end_group(process: subprocess.Popen[bytes], first: int) -> None:
 
 
 @contextlib.contextmanager
-def bridge(log: Path) -> Iterator[subprocess.Popen[bytes]]:
+def bridge(log: Path, topics: list[str] | None = None) -> Iterator[subprocess.Popen[bytes]]:
     """`foxglove_bridge` on `BRIDGE_PORT` in its own process group (as `ros/tests/test_bridge.py`).
-    It reads the zenoh router of `loop_gate.router` through the environment."""
+    It reads the zenoh router of `loop_gate.router` through the environment. `topics`: the bridge
+    advertises only these topic names (its parameter `topic_whitelist`, a list of ECMAScript
+    regular expressions; the name is in the library of foxglove_bridge 3.6.0)."""
     if not _port_free(BRIDGE_PORT):
         raise RuntimeError(f"port {BRIDGE_PORT} is in use: another bridge or desk runs")
     with log.open("w") as out:
         process = subprocess.Popen(
             ["ros2", "run", "foxglove_bridge", "foxglove_bridge", "--ros-args",
-             "-p", f"port:={BRIDGE_PORT}", "-p", "address:=127.0.0.1"],
+             "-p", f"port:={BRIDGE_PORT}", "-p", "address:=127.0.0.1",
+             *(["-p", "topic_whitelist:=[" + ",".join(
+                 "'^" + re.escape(t) + "$'" for t in topics) + "]"] if topics else [])],
             env=os.environ.copy(), start_new_session=True, stdout=out, stderr=subprocess.STDOUT)
     try:
         _wait_port(BRIDGE_PORT, process, "the bridge", log)
         yield process
     finally:
         _end_group(process, signal.SIGINT)
+
+
+class BridgeClient:
+    """A websocket client of the bridge that draws nothing (`--client-only`): it offers
+    `foxglove.sdk.v1`, subscribes to each channel that the bridge advertises (as the page does)
+    and reads and drops each message. It keeps the count and the bytes of the messages."""
+
+    def __init__(self) -> None:
+        from websockets.sync.client import connect
+
+        self._socket = connect(f"ws://127.0.0.1:{BRIDGE_PORT}", subprotocols=[SUBPROTOCOL],
+                               max_size=None, ping_interval=None, open_timeout=START_LIMIT_S)
+        self.record: dict[str, Any] = {"url": f"ws://127.0.0.1:{BRIDGE_PORT}",
+                                       "offered": [SUBPROTOCOL],
+                                       "protocol": self._socket.subprotocol, "opened": True,
+                                       "closed": None, "messages": 0, "bytes": 0,
+                                       "channels": {}, "subscribed": []}
+        self._thread = threading.Thread(target=self._read, daemon=True)
+        self._thread.start()
+
+    def _read(self) -> None:
+        from websockets.exceptions import ConnectionClosed
+
+        r = self.record
+        try:
+            for message in self._socket:
+                r["messages"] += 1
+                r["bytes"] += len(message)
+                if isinstance(message, str):
+                    data = json.loads(message)
+                    if data.get("op") == "advertise":
+                        new = [c for c in data["channels"] if str(c["id"]) not in r["channels"]]
+                        for c in new:
+                            r["channels"][str(c["id"])] = c["topic"]
+                        if new:
+                            first = len(r["subscribed"])
+                            r["subscribed"] += [c["id"] for c in new]
+                            self._socket.send(json.dumps({"op": "subscribe", "subscriptions": [
+                                {"id": first + i, "channelId": c["id"]}
+                                for i, c in enumerate(new)]}))
+        except ConnectionClosed as closed:
+            r["closed"] = closed.rcvd.code if closed.rcvd else None
+
+    def close(self) -> dict[str, Any]:
+        self._socket.close()
+        self._thread.join(5.0)  # no source
+        return self.record
+
+
+@contextlib.contextmanager
+def client(out: dict[str, Any]) -> Iterator[BridgeClient]:
+    """The client of `--client-only`; `out["records"]` gets its record at the end."""
+    reader = BridgeClient()
+    try:
+        yield reader
+    finally:
+        out["records"] = {"sockets": [reader.close()]}
 
 
 class GpuSampler:
@@ -478,6 +547,7 @@ def _gpu_summary(samples: list[dict[str, Any]], start: float, end: float,
 
 def run(a: argparse.Namespace) -> dict[str, Any]:
     out: dict[str, Any] = {"label": a.label, "without": a.without, "page_url": a.page_url,
+                           "client_only": a.client_only, "topics": a.topics,
                            "quality": a.quality, "fps_cap": a.fps_cap, "seconds": a.seconds,
                            "uptime": a.uptime}
     epoch: dict[str, float] = {}
@@ -496,14 +566,17 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
     gate = argparse.Namespace(folder=a.folder, label=a.label, seconds=a.seconds, period=None,
                               sea=None, change_at=None, run=loop_gate.RUN_FILE)
     page_out: dict[str, Any] = {}
-    with (GpuSampler() as gpu, bridge(a.folder / f"{a.label}.bridge.log"),
-          contextlib.nullcontext() if a.without else page(a, page_out)):
+    with (GpuSampler() as gpu, bridge(a.folder / f"{a.label}.bridge.log", a.topics),
+          contextlib.nullcontext() if a.without
+          else client(page_out) if a.client_only else page(a, page_out)):
         out["plant"] = loop_gate.gate_realtime(gate)
     out["epoch_wall"] = epoch
     out["gpu"] = _gpu_summary(gpu.samples, epoch["reset_t"], epoch["end_t"],
                               a.folder / "profiles" / a.label)
     out["gpu_samples"] = gpu.samples
-    if not a.without:
+    if a.client_only:
+        out["client"] = {"link": _link(page_out["records"]["sockets"])}
+    elif not a.without:
         records = page_out.pop("records") or {"raf": {}, "drawn": {}, "sockets": []}
         page_out["animation_frames"] = _rates(records["raf"], epoch["reset_t"], epoch["end_t"])
         page_out["drawn_frames"] = _rates(records["drawn"], epoch["reset_t"], epoch["end_t"])
@@ -527,12 +600,18 @@ def main() -> int:
     ap.add_argument("--label", required=True)
     ap.add_argument("--seconds", type=float, default=60.0)
     ap.add_argument("--without", action="store_true", help="no Chrome (the bridge runs)")
+    ap.add_argument("--client-only", action="store_true",
+                    help="no Chrome: a client of the bridge that reads and drops each message")
+    ap.add_argument("--topics", nargs="+",
+                    help="the bridge advertises only these topics (topic_whitelist)")
     ap.add_argument("--page-url", help="the page, e.g. http://127.0.0.1:4173/")
     ap.add_argument("--quality", choices=("low", "medium", "high"), default="medium")
     ap.add_argument("--fps-cap", type=int, choices=(30, 60), default=60)
     a = ap.parse_args()
-    if not a.without and not a.page_url:
-        ap.error("give --page-url or --without")
+    if a.without and a.client_only:
+        ap.error("--without and --client-only exclude each other")
+    if not (a.without or a.client_only or a.page_url):
+        ap.error("give --page-url, --client-only or --without")
     a.folder = a.folder.resolve()
     a.folder.mkdir(parents=True, exist_ok=True)
     free = GpuSampler.sample()["free_mib"]
@@ -561,6 +640,8 @@ def main() -> int:
                   "animation_per_s": p["animation_frames"].get("mean_per_s"),
                   "settings": p["facts"]["settings"], "renderer": p["facts"]["renderer"],
                   "link": p["link"], "errors": len(p["errors"]), "void": p["void"]}
+    if "client" in result:
+        shown["link"] = result["client"]["link"]
     print(json.dumps(shown, indent=1))
     return 2 if result.get("page", {}).get("void") else 0
 

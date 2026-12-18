@@ -346,7 +346,7 @@ Check: `pixi run -e ros pytest -q ros/tests/test_bridge.py`: 1 passed (the bridg
 ## 3. Gate 1: fcs-webgui bd78d3b beside the MiniPOC loop (Task 3)
 
 Design 9, gate 1: the page of fcs-webgui as it is, beside the HS loop, before the copy. A spike:
-the numbers only. The rule of the plan (HARD STOP 2) is applied in 3.4; it is not ruled here.
+the numbers only. The rule of the plan (HARD STOP 2) is applied in 3.5; it is not ruled here.
 
 ### 3.1 The page and the method
 
@@ -466,7 +466,62 @@ Late steps and mean step, ms, in windows of 10 s of sim time:
   page the bridge also serializes and sends each message of the plant; without the page it has
   no subscriber.
 
-### 3.4 HARD STOP 2
+### 3.4 Split runs: the bridge traffic and the render
+
+Three more runs, approved by Denis after 3.5 fired, to split the cost of the page. The same
+loop, script and rules; one at a time, 2026-12-18 16:09 to 16:13, in a second session (the
+page built again from the archive of bd78d3b, as in 3.1, and deleted after). New options of
+`desk_gate.py`: `--client-only` and `--topics`.
+
+- S1, "bridge, no draw" (`--client-only`): no Chrome. A websocket client in the gate process
+  offers `foxglove.sdk.v1`, subscribes to each channel that the bridge advertises (as the page
+  does) and reads and drops each message.
+- S2, "draw, little traffic" (`--quality low --fps-cap 60 --topics /tf /clock`): the page at low,
+  cap 60; the bridge advertises only `/tf` and `/clock` (its parameter `topic_whitelist`, a list
+  of ECMAScript regular expressions; the name is in the library of foxglove_bridge 3.6.0; the
+  script gives `['^/tf$','^/clock$']`). The bridge also advertises its own topic
+  `/foxglove_bridge/sysinfo`.
+- S3: the brief asked for low at cap 15. The page does not accept 15: `frameCap.ts` of bd78d3b
+  has `FRAME_CAPS = [30, 60, 0]`, and `parseFrameCap` gives the default 60 for each other value.
+  So S3 is low at cap 30 with the topics of S2.
+
+| Run | Load before (1, 5, 15 min) | GPU free before, MiB | Steps | Late steps | Mean step, ms | Mean publication, ms | Largest step, ms | Largest publication, ms | Sim s / wall s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S1, client, all topics | 0.86, 0.56, 0.43 | 10959 | 12,099 | 0 | 3.106 | 0.247 | 4.46 | 0.659 | 60.50 / 60.50 |
+| S2, low, cap 60, `/tf` `/clock` | 1.17, 0.75, 0.51 | 10959 | 12,050 | 1071 | 3.567 | 0.243 | 102.38 | 1.167 | 60.25 / 60.48 |
+| S3, low, cap 30, `/tf` `/clock` | 2.55, 1.54, 0.83 | 10949 | 12,089 | 517 | 3.450 | 0.237 | 292.93 | 1.046 | 60.45 / 60.78 |
+
+Late steps and mean step, ms, in windows of 10 s of sim time:
+
+| Window, s | S1 | S2 | S3 |
+| --- | --- | --- | --- |
+| 0 to 10 | 0, 3.317 | 284, 3.788 | 138, 3.666 |
+| 10 to 20 | 0, 3.243 | 288, 3.641 | 145, 3.690 |
+| 20 to 30 | 0, 3.021 | 115, 3.460 | 76, 3.344 |
+| 30 to 40 | 0, 3.004 | 139, 3.501 | 57, 3.332 |
+| 40 to 50 | 0, 3.027 | 123, 3.476 | 24, 3.332 |
+| 50 to 60 | 0, 3.046 | 120, 3.566 | 69, 3.358 |
+
+| Run | Messages to the client or page (MB) | Topics subscribed | Drawn frames per s, mean (min..max) | Card used in epoch, MiB | Chrome GPU process of the run, MiB |
+| --- | --- | --- | --- | --- | --- |
+| S1 | 149,518 (25.6) | 17 (the 16 of 3.3 and `/foxglove_bridge/sysinfo`) | - | 7235 | - |
+| S2 | 24,248 (1.9) | 2 (`/tf`, `/clock`) | 56.5 (56..57) | 7705..7731 | 386 |
+| S3 | 24,289 (1.9) | 2 (`/tf`, `/clock`) | 30.0 (29..31) | 7712..7747 | 389 |
+
+In S2 and S3 the page read back its settings (low, 60; low, 30), the renderer and the adapter are
+those of 3.1, 0 page errors, no sky failure.
+
+What the split shows (one run each; the mean step against 3.096 ms, the mean of the three runs
+without the page of 3.2):
+
+- The traffic with no render (S1, 25.6 MB, the traffic of the page runs): 0 late steps, mean step
+  +0.010 ms, mean publication +0.050 ms (0.247 against 0.197 ms).
+- The render with 1.9 MB of traffic: low cap 60 1071 late steps (1200 with all topics in 3.2),
+  mean step +0.471 ms (+0.530); low cap 30 517 late steps (824), mean step +0.354 ms (+0.382).
+- Largest steps of 102 ms (S2) and 293 ms (S3), as the 309 ms and 86 ms steps of 3.2.
+- Against 22, the largest count without the page in 3.2: S2 1071 and S3 517.
+
+### 3.5 HARD STOP 2
 
 The rule (plan, hard stop 2): "at the lowest quality tier, the plant with the page open has more
 late steps in 60 s than the largest count of the three runs without the page of the same
@@ -480,7 +535,7 @@ Both runs at the lowest tier give the same result. Design 9: "If no tier keeps i
 Denis". No tier of this set has fewer late steps than 22. This record does not rule; the
 controller reports to Denis.
 
-### 3.5 What this gate does not cover, and what it does not separate
+### 3.6 What this gate does not cover, and what it does not separate
 
 - A lower limit only (design 9, gate 1): no boat (no `/robot_description`: the page shows
   "Waiting for /robot_description..."), no `/fcs/waves`, calm sea; the wake lift, the spray and
@@ -489,11 +544,10 @@ controller reports to Denis.
 - At device pixel ratio 1 the three tiers have the same `dpr` (the `maxDpr` of low is 1): they
   differ in the shadow map, the refraction, the antialias and the features of each tier
   (`renderQuality.ts`, `renderFeatures.ts`). A screen with a larger ratio is not measured.
-- The cost of the page is not split. With the page: the render of Chrome on the shared GPU, the
-  CPU of Chrome, and the bridge that serializes the 16 topics for the page (without the page the
-  bridge has no subscriber). No run had the bridge with a reading client and no render, so the
-  part of the bridge is not known. The late steps do go up with the tier and down with the cap
-  at the same traffic (25.4 to 25.5 MB in each page run), so the render has a part.
+- The cost of the page in 3.2 has three parts: the render of Chrome on the shared GPU, the CPU
+  of Chrome, and the bridge that serializes the 16 topics for the page (without the page the
+  bridge has no subscriber). Section 3.4 splits the bridge from the render with three more runs;
+  the CPU of Chrome and its GPU work are not split.
 - One run for each tier and cap; the scatter of the page runs is not measured. The runs without
   the page had 1 to 22 late steps here (0 to 10 in section 1.2).
 - The wall time of each step is not measured (as in section 1); the 309 ms step of low 60 has no
