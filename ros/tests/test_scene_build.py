@@ -338,3 +338,23 @@ def test_a_dropped_name_goes_when_its_angle_is_good_again(small):
     assert set(posed.dropped) == {"rake", "flap"}
     posed.pose({"rake": 0.01, "flap": 2.0})
     assert set(posed.dropped) == {"flap"}
+
+
+@pytest.mark.parametrize(("axis", "angle"), [
+    ((1.0, 0.0, 0.0), 3.1), ((0.0, 1.0, 0.0), 3.1), ((0.0, 0.0, 1.0), 3.1),  # x, y, z largest
+    ((0.3, -0.5, 0.8), 0.7), ((0.0, 0.0, 1.0), 0.0)])  # w largest
+def test_each_branch_of_the_quaternion_gives_the_rotation_back(axis, angle):
+    from builtin_interfaces.msg import Time
+    from hs_scene.convert import transforms
+
+    unit = np.asarray(axis) / np.linalg.norm(axis)
+    rotation = _rodrigues(unit, angle)
+    (sent,) = transforms({"a": (rotation, np.zeros(3))}, Time())
+    q = sent.transform.rotation
+    w, x, y, z = q.w, q.x, q.y, q.z
+    assert w >= 0.0 and w * w + x * x + y * y + z * z == pytest.approx(1.0, abs=1e-15)
+    back = np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    np.testing.assert_allclose(back, rotation, atol=1e-14)
