@@ -697,7 +697,9 @@ see R41.)
   the core, `/fcs/plant/truth:roll_rad` and `/fcs/plant/truth:pitch_rad` (rad; open point 3 for
   degrees). Windows 10, 30, 60 s (fcs-webgui `plotView.ts`, `WINDOWS`), default 30 s. The window
   choice is kept by the browser (`runed` `PersistedState`, P10).
-- **The time strip** is at the foot centre, above the foot line, where the redesign kept "the
+- **The time strip** (Built 2026-12-18: the mockup above draws it under the Flight card from
+  its left edge, and R43 builds it so, at the left edge of the dock; see 18.3 R43 and 18.6 F4)
+  is at the foot centre, above the foot line, where the redesign kept "the
   dock of plots when a run is selected". The plot cards stand above it. The commands are only in
   the time strip, not in the ribbon (my call: one place, always in view while linked).
 - **The foot line** gets "plant running" (the state word) beside "link good".
@@ -1214,6 +1216,9 @@ files are the frame files of the page record `live_minipoc`.
 Fix wave: after this block, two commits of this text (00cbf2c8, 0d3f4f82) and three commits of
 the fix wave (e56e5f85 server and tap, be6660ee page, then the commit of the documents with
 this text). `git rev-list --count eb18b849..HEAD` gives 54 with the commit of the documents.
+Close of the block: b926be5e (one test, after the whole tier; 18.8), then the commit that closes
+this block (18.8, the residuals of the re-review, R49 and R50). `git rev-list --count
+eb18b849..HEAD` gives 56 with that commit; it is the head of the branch.
 
 What a person uses:
 
@@ -1350,8 +1355,8 @@ The rulings of the fix wave (2026-12-18), without Denis. The source of each is t
 | # | Ruling | Why | Cost if wrong | Source |
 | --- | --- | --- | --- | --- |
 | R37 | The 10 s timer of a command runs in the task group of the queue of the page (`live.py`, `Live.command`), not in that of the tap. The tap queue still starts after the `open` of the tap. | The timer of the tap queue started only after the `open` of the tap, which can wait 20 s (`READY_WAIT_S`) for the worker. The smallest change that holds the 10 s in that window. | None found. | B3; `test_a_command_fails_at_the_reply_limit_also_while_the_tap_opens` |
-| R38 | At the link of a new tap the server drops the held `live_run`, the held statuses (it relays an empty `live_diagnostics` only when it held some), the held samples, the epoch and the run file of the earlier link. It keeps the last pose (12.5). The first link of a tap gives no message. | A late page got the run file and the row Plots of the earlier tap. | A page sees no run until the new tap sends its own (it sends one at its `session`). | B4; `test_a_new_tap_link_drops_the_run_the_statuses_and_the_samples_and_keeps_the_pose` |
-| R39 | While a load of a changed craft file is due, the tap sends `match: "unknown"` with "the tap loads the changed craft file" and no frames. The tap sends its `live_run` at once after each craft message of the server. | The tap sent frames of the old craft as `same` while the page had the new scene. | No pose shows for the time of the load. | B5; `test_while_a_load_of_a_changed_craft_file_is_due_the_match_is_unknown_with_no_frame` |
+| R38 | At the link of a new tap the server drops the held `live_run`, the held statuses (it relays an empty `live_diagnostics` only when it held some), the held samples, the epoch and the run file of the earlier link. It keeps the last pose (12.5). The first link of a tap gives no message of an earlier link (with a start note, the server still relays a `live_link`: `live.py`, `open_tap`; re-review F7). | A late page got the run file and the row Plots of the earlier tap. | A page sees no run until the new tap sends its own (it sends one at its `session`). | B4; `test_a_new_tap_link_drops_the_run_the_statuses_and_the_samples_and_keeps_the_pose` |
+| R39 | While a load of a changed craft file is due, the tap sends `match: "unknown"` with "the tap loads the changed craft file" and no frames. The tap sends its `live_run` at once after each craft message of the server. | The tap sent frames of the old craft as `same` while the page had the new scene. | For the time of the load the pose still shows, with the parts at zero joint angles (`view/live_pose.ts`: no frames), and no band line (`panels/shell.ts` makes a band line for `other` only). Each change of the params (for example a slider) makes a load due (`tap/core.py`, `on_server`). (Corrected after re-review F3.) | B5; `test_while_a_load_of_a_changed_craft_file_is_due_the_match_is_unknown_with_no_frame` |
 | R40 | The texts of `match_reason` with `match: "unknown"`: "the last picture of the craft failed" (the picture failed: an error of the file, a cut that the person stopped, or a worker that ended), "the tap could not load the craft file" (the load of the tap raised), "the tap loads the changed craft file" (R39). Each is marked "no design text" in `tap/core.py`. | The old words were true for one cause of three. | Words to change. | final review, deferred item of `tap/core.py` |
 | R41 | The Diagnostics count shows as "! N" (8.1, 8.3). N is the count of the rows with a mark: by 8.1 only a status of level error has the fault mark, so a warn status does not count, and the row shows no count when N is 0. The server (`live.py`) and the page (`panels/tree.ts`) use the same rule. The page record `live_minipoc/session.json` is made again with `scripts/record_live_stream.py page` (23 lines change: the count). | The trees of 8.1 and 8.3; the count must agree with the marks that show. | A status of level warn has no count in the tree. | P9 |
 | R42 | The Plant panel at `no tap` and `no plant` shows the cases of 6.4 bullet by bullet (`live/words.ts`, `setupOf`): no note: the `no tap` words and the manual command; a note of the start or of a failed check: the note only; a note of a tap that ended: the note, "Start the tap by hand:" and the manual command; `no plant`: the note when there is one, then the words and the two commands. The page tells an ended tap by the start of its note, `ENDED_START` "the tap ended ("; a server test pins it against `tap_start.ENDED`. | The remedy of a failed start was the last quiet line. | A new note of the server that starts with "the tap ended (" shows the manual command. | P3 |
@@ -1361,6 +1366,8 @@ The rulings of the fix wave (2026-12-18), without Denis. The source of each is t
 | R46 | The craft path of `-p craft:=` goes in single quotes, with each `'` written two times (`tap_start.py`, `yaml_text`), because ROS reads the value as YAML. A probe with rclpy read a quoted path back as it was, and an unquoted path was cut at " #" (`~/claude-scratch/2026-12-17/studio-live/fixwave/ros-param-probe.txt`). One real start of `hs studio --live` on a copy of the MiniPOC craft file in a folder "yaml probe #b: c" (no plant, 45 s): the tap log gives the whole path and "the tap is linked to the studio server of minipoc.py" (`~/claude-scratch/2026-12-17/studio-live/fixwave/yaml-run/`). The tests check the argument string. | " #" gave "there is no file", ": " a parse error. | None found. | final review, deferred item of `tap_start.py` |
 | R47 | The start of the tap: `started_tap` puts the tap in the backstop list before its line is printed; a failed print of the watcher is ignored (`say`); a signal with no name gives "signal N" in the note; `stop_taps` ignores SIGINT and SIGTERM while it waits, and sets the two handlers back after. | A raise there ended the lifespan, or left a tap out of the backstop. | A second Ctrl-C during the wait of the backstop does nothing. | final review, deferred items of `__main__.py` and `tap_start.py` |
 | R48 | The quiet text after the name of a tree row has no cap of its own: the name and the text both give room, and a text that does not fit ends with an ellipsis; the hover text of the row has all of it (`blocks/Tree.svelte`, `.after`). | The comment and the CSS did not agree. | A long note can take most of the row; the name gives room too. | P4 |
+| R49 | No second fix wave. The residual findings F1 to F8 of the re-review of the fix wave are parked and listed (18.6, "After the fix wave"); the sentences of this block that F3, F5 and F7 name are corrected, and F4 gets its pointer in 8.3. | One fix wave is the rule of the run. | F1 stays in the branch: a command that failed with "no reply in 10 s" while the tap opened still goes to the tap later (Reset too). Only a client made by hand can send a command then. 18.7 item 31. | the controller, 2026-12-18; `fix-wave-rereview.md` |
+| R50 | No second run of `test-all` after b926be5e. b926be5e changes one test file only (`tests/test_cli_kept.py`, +1 -1), and that file gives 13 passed. | The 4 failures of `test-all` on 486dfdcb are in that file only (18.8). | A fault that the 4 failed tests hid in the rest of their file, or a fault of another file that a change of the test file starts, is not seen before the merge. | the controller, 2026-12-18; `tier/test-all.log` |
 
 ### 18.4 Stated limits
 
@@ -1423,7 +1430,7 @@ What slice 1 does not do, or does wrong, as built at 5d2e573d. Each item says wh
     word (for example "running"). The view and the Plant panel show the loss (R44).
 22. The words of the fix wave with no design text: R40, the outside line and the holes line of
     R45, "· no link" of R44, "Start the tap by hand:" of R42 (the words of the line `NO_PIXI`
-    of 6.4) (18.7 item 11).
+    of 6.4), "signal N" in the note of an ended tap (R47) (18.7 item 11).
 
 ### 18.5 The measures
 
@@ -1662,6 +1669,45 @@ e2e (`studio/web/e2e/`):
   (Task 14 report 1.3). Task 11 had named five pins that would move; three of them did not move
   (`blocks.spec.ts`, `pictures.spec.ts`, `shell.spec.ts`).
 
+After the fix wave (the re-review of 0d3f4f82..486dfdcb, `fix-wave-rereview.md`: no critical
+and no important finding; "accepted with residual findings"). These are NOT fixed (R49). The line
+numbers are at b926be5e; the code did not change after 486dfdcb.
+
+- F1 (a fault that the fix wave made, with B3; the re-review asks it before the merge).
+  `live.py:476-480`, `_expired`, takes the command out of `_open`, but leaves it in `_waiting`.
+  `start_tap` (`live.py:360`) still sends it to the tap. So a command that showed "no reply in
+  10 s" while the tap opened goes to the tap later, Reset too. Only a command sent during the
+  open of the tap can do this. The page has no strip button then (`app.py` reads the messages of
+  a tap only after its `open`), so only a client made by hand can do it. Fix: one line in
+  `_expired` (`self._waiting = [c for c in self._waiting if c["id"] != number]`), and one
+  assert in `test_a_command_fails_at_the_reply_limit_also_while_the_tap_opens`: after the
+  failure, `start_tap` puts no `live_command`. 18.7 item 31.
+- F2 `tap/core.py:369`: after a failed picture, the `_send_run()` of the good picture runs before
+  `_due` is set again (`:371-372`). So one `live_run` with `match: "same"` and the old ids goes,
+  then `unknown` with "the tap loads the changed craft file" (`:375`). No frame goes with it
+  (poses go in `tick`). Fix: delete the `_send_run()` at `:366` and `:369`, and assert that no
+  `same` comes before the load.
+- F3 (corrected in this block): the cost line of R39.
+- F4: R43 is accepted by the re-review: the mockup of 8.3 draws the strip under the Flight card
+  from its left edge, commands first, and the screenshots of the fix wave show that (Reset at
+  x = 548 px; in `running` about 200 px empty between Pause and Reset). The words of 8.3 say
+  "foot centre": the dated pointer is now at the 8.3 bullet. Not fixed: the comment of
+  `live/TimeStrip.svelte:2` still says "at the foot centre". The sentence "no px number added"
+  of the fix-wave report is not exact (`.reset` 6 + 12 px, `.time` 6 px, `.live-outside` 8 px:
+  old values in new rules).
+- F5 (corrected in this block): the word lists of 18.4 item 22 and 18.7 item 11 are now equal.
+- F6: the comments of `dropped` and `Ring.lost` in `live/state.svelte.ts` say "holes in the plot
+  data of now". They count since the last clear, and the ring keeps 60 s (`RING_S`). The words
+  should be "since the last clear".
+- F7 (corrected in this block): the sentence of R38 on the first link of a tap.
+- F8 `ros/README.md`: the new sentence says "single quotes", but the command block above it
+  shows `craft:=<absolute craft file>`. The manual commands (README, `NO_PIXI`, `words.ts`
+  `MANUAL`) have no quotes, and in a shell the quotes need `"craft:='<path>'"`. Fix: the block,
+  and one sentence for the manual way.
+- Outside the range of the re-review: `live.py:126`, `LEVEL_MARK`: a status of level stale gets
+  no mark (8.1 says "fault for faulted, stale or an ERROR status", which the build reads as the
+  state of the link). With R41 such a status has no count either.
+
 ### 18.7 Open points for Denis
 
 Most important first. Each is a decision, with its facts.
@@ -1703,7 +1749,8 @@ Most important first. Each is a decision, with its facts.
     and `TOO_MANY` (server), the refusal words of a tap (R20), the notes `NO_TRUTH` and
     `RESUMED` (18.2 item 20), and the two notes of 18.2 item 24. The fix wave adds: the three
     texts of `match_reason` (R40), "outside travel: <names>" and "N batches not shown · M
-    records lost" (R45), "· no link" (R44), and "signal N" in the note of an ended tap (R47).
+    records lost" (R45), "· no link" (R44), "Start the tap by hand:" (R42, the words of the line
+    `NO_PIXI` of 6.4), and "signal N" in the note of an ended tap (R47).
 12. When the Flight card shows (R35): while the row Flight is in `live_tree` and the person did
     not close it. The panel card of the row Flight is empty (redesign anti-goal "a control that
     does nothing yet"). A wheel zoom keeps a custom window (for example 24 s) after a reload,
@@ -1753,10 +1800,38 @@ Most important first. Each is a decision, with its facts.
     moves the camera; a fit when the dock comes changes that rule.
 30. The rulings of the fix wave (R37 to R48). Keep or take back. R43 moves the strip from the
     foot centre of 8.3 to the left edge of the dock.
+31. The residual findings F1 to F8 of the re-review of the fix wave (18.6, "After the fix wave";
+    R49): fix them before the merge, or after it. F1 is a fault that the fix wave made: a
+    command that showed "no reply in 10 s" while the tap opened still goes to the tap later,
+    Reset too. Only a client made by hand can do it, because the page shows no strip button
+    before the tap is open. The fix is one line in `live.py` `_expired` and one assert. The
+    re-review asks F1 before the merge. F2 to F8 are a code order, two comments and the manual
+    commands of the documents.
 
 ### 18.8 Whole tier
 
-(counts: the controller fills this after the final review)
+Whole tier on 486dfdcb (2026-12-18, one run, one job at a time, after the fix wave). Logs and
+the runner `run.sh`: `~/claude-scratch/2026-12-18/studio-live/tier/` (`summary.txt` gives the
+exit code of each job).
 
-Plan Task 15 step 2: `pixi run lint`, `typecheck`, `typecheck-studio`, `typecheck-ros`,
-`test-all`, `test-studio`, `test-ros`, `test-page`, `e2e-page`, the page `check`.
+| Job | Result | Wall time |
+| --- | --- | --- |
+| `lint` | exit 0 (ruff: all checks passed) | 0.13 s |
+| `typecheck` | 0 errors, 0 warnings | 71.7 s |
+| `typecheck-studio` | 0 errors, 0 warnings | 5.0 s |
+| `typecheck-ros` | 0 errors, 0 warnings | 3.8 s |
+| the page `check` | 2164 files, 0 errors, 0 warnings | 6.7 s |
+| `test-all` | 4552 passed, 4 failed, 1 skipped, 24 xfailed (exit 1) | 974 s |
+| the `plant_run` tests (`-m plant_run tests/plant tests/vessels`, with `HS_STORE` and `HS_STORE_SIFLY`) | 22 passed | 14.8 s |
+| `test-studio` | 432 passed | 36.1 s |
+| `test-ros` | 75 passed | 62.4 s |
+| `test-page` | 745 passed in 69 files | 8.3 s |
+| `e2e-page` | 59 passed, and 5 passed of the server part | 228.5 s |
+| `test-reference` | 19 passed | 1111 s |
+
+The 4 failures of `test-all` are 4 tests of `tests/test_cli_kept.py` (`tier/test-all.log`, the
+`FAILED` lines). The file builds the namespace of `hs studio` by hand with no `live`, so
+`src/hydrosandbox/cli/studio.py:81` raises `AttributeError: 'Namespace' object has no attribute
+'live'`. The cause is Task 9, which added `--live`. `test-all` runs one time, at the end (L8), so
+no task saw it. Commit b926be5e adds `live=False` to the namespace of the test; the file then
+gives 13 passed. `test-all` did not run again after b926be5e (R50).
