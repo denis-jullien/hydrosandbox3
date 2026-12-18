@@ -56,8 +56,9 @@ The result (`<folder>/desk_<label>.json`):
   errors of the page, the screenshot.
 
 A page run is void (`page.void` gives the reason, the exit code is 2) when the viewer drew no
-frame in the epoch, when the page shows "The 3D sky failed to load", or when the renderer is a
-software rasteriser.
+frame in the epoch, or none in `STOPPED_S` whole seconds one after the other in it; when the
+settings read back are not those asked; when no websocket of the page to the bridge opened; when
+the page shows "The 3D sky failed to load"; or when the renderer is a software rasteriser.
 """
 
 from __future__ import annotations
@@ -99,6 +100,9 @@ DRAW_LIMIT_S = 120.0  # the longest wait for the first drawn frame (no source; l
 STEADY_S = 3  # drawn frames in each of the last 3 whole seconds: the page draws (no source)
 SETTLE_S = 5.0  # the wait after the page draws, before the loop (no source; page_gate.py)
 GPU_EVERY_S = 5.0  # the time between two reads of nvidia-smi (no source; page_gate.py)
+STOPPED_S = 2
+"""Whole seconds of the epoch one after the other with no drawn frame that make a page run void
+(no source)."""
 EDGE_S = 1  # whole seconds left out at each end of the epoch for the frame rates (no source)
 GPU_FREE_MIN_MIB = 4096
 """The least free GPU memory to start a run: 3 loop processes of 776 MiB (live_desk.md 1.2),
@@ -294,6 +298,8 @@ class BridgeClient:
                                 for i, c in enumerate(new)]}))
         except ConnectionClosed as closed:
             r["closed"] = closed.rcvd.code if closed.rcvd else None
+        except Exception as error:  # noqa: BLE001  (the JSON records it; the count stops here)
+            r["error"] = repr(error)
 
     def close(self) -> dict[str, Any]:
         self._socket.close()
@@ -351,8 +357,6 @@ class Chrome:
     """Chrome, headed, with a new profile, driven through the DevTools protocol."""
 
     def __init__(self, profile: Path, log: Path) -> None:
-        from websockets.sync.client import connect
-
         if profile.exists():
             shutil.rmtree(profile)
         profile.mkdir(parents=True)
@@ -363,6 +367,24 @@ class Chrome:
              f"--window-size={VIEWPORT[0]},{VIEWPORT[1]}", "--force-device-scale-factor=1",
              *GPU_FLAGS, *AWAKE_FLAGS, "--new-window", "about:blank"],
             start_new_session=True, stdout=self._log, stderr=subprocess.STDOUT)
+        try:
+            self._socket = self._connect(profile, log)
+        except BaseException:  # a Chrome that started and failed later ends here too
+            _end_group(self.process, signal.SIGTERM)
+            self._log.close()
+            raise
+        self._next = 0
+        self._answers: dict[int, dict[str, Any]] = {}
+        self._ready = threading.Condition()
+        self.errors: list[dict[str, Any]] = []
+        self.console_messages = 0
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+
+    def _connect(self, profile: Path, log: Path) -> Any:
+        """The DevTools websocket of the first page of this Chrome."""
+        from websockets.sync.client import connect
+
         port_file = profile / "DevToolsActivePort"
         end = time.monotonic() + START_LIMIT_S
         while not (port_file.exists() and port_file.read_text().count("\n") >= 1):
@@ -378,15 +400,8 @@ class Chrome:
                 if time.monotonic() > end:
                     raise RuntimeError("Chrome has no page target")
                 time.sleep(0.1)
-        self._socket = connect(targets[0]["webSocketDebuggerUrl"], max_size=None,
-                               ping_interval=None, open_timeout=START_LIMIT_S)
-        self._next = 0
-        self._answers: dict[int, dict[str, Any]] = {}
-        self._ready = threading.Condition()
-        self.errors: list[dict[str, Any]] = []
-        self.console_messages = 0
-        self._reader = threading.Thread(target=self._read, daemon=True)
-        self._reader.start()
+        return connect(targets[0]["webSocketDebuggerUrl"], max_size=None, ping_interval=None,
+                       open_timeout=START_LIMIT_S)
 
     def _read(self) -> None:
         from websockets.exceptions import ConnectionClosed
@@ -519,8 +534,12 @@ def _rates(table: dict[str, int], start: float, end: float) -> dict[str, Any]:
     counts = [table.get(str(s), 0) for s in seconds]
     if not counts:
         return {"seconds": 0}
+    longest = run = 0
+    for count in counts:
+        run = run + 1 if count == 0 else 0
+        longest = max(longest, run)
     return {"seconds": len(counts), "mean_per_s": sum(counts) / len(counts),
-            "min_per_s": min(counts), "max_per_s": max(counts)}
+            "min_per_s": min(counts), "max_per_s": max(counts), "longest_zero_s": longest}
 
 
 def _link(sockets: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -585,6 +604,15 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
         void = []
         if page_out["drawn_frames"].get("mean_per_s", 0) == 0:
             void.append("the viewer drew no frame in the epoch")
+        elif page_out["drawn_frames"]["longest_zero_s"] >= STOPPED_S:
+            void.append(f"the viewer drew no frame in {page_out['drawn_frames']['longest_zero_s']}"
+                        " whole seconds one after the other in the epoch")
+        asked = {"quality": a.quality, "fps": str(a.fps_cap)}
+        if page_out["facts"].get("settings") != asked:
+            void.append(f"settings read back {page_out['facts'].get('settings')} "
+                        f"are not those asked {asked}")
+        if not any(link["opened"] for link in page_out["link"]):
+            void.append("no websocket of the page to the bridge opened")
         if page_out["sky_failed"] or page_out["sky_failed_at_end"]:
             void.append("the page shows the sky failure")
         if not renderer or any(word in renderer for word in SOFTWARE):

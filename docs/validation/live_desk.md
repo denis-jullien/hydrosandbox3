@@ -473,6 +473,11 @@ loop, script and rules; one at a time, 2026-12-18 16:09 to 16:13, in a second se
 page built again from the archive of bd78d3b, as in 3.1, and deleted after). New options of
 `desk_gate.py`: `--client-only` and `--topics`.
 
+This session had no runs without the page. The values without the page (22 late steps, mean
+step 3.096 ms) come from the first session of 3.2; S1 is the only run of this session with no
+page. The two sessions differ: load before 0.86 to 2.55 (1 min) against 1.46 to 5.60, and the
+Chrome of the person held 474 MiB of GPU memory against 545 MiB.
+
 - S1, "bridge, no draw" (`--client-only`): no Chrome. A websocket client in the gate process
   offers `foxglove.sdk.v1`, subscribes to each channel that the bridge advertises (as the page
   does) and reads and drops each message.
@@ -481,9 +486,10 @@ page built again from the archive of bd78d3b, as in 3.1, and deleted after). New
   of ECMAScript regular expressions; the name is in the library of foxglove_bridge 3.6.0; the
   script gives `['^/tf$','^/clock$']`). The bridge also advertises its own topic
   `/foxglove_bridge/sysinfo`.
-- S3: the brief asked for low at cap 15. The page does not accept 15: `frameCap.ts` of bd78d3b
-  has `FRAME_CAPS = [30, 60, 0]`, and `parseFrameCap` gives the default 60 for each other value.
-  So S3 is low at cap 30 with the topics of S2.
+- S3: the split request of the controller, approved by Denis, asked for low at cap 15, and gave
+  low at cap 30 with the topics of S2 as the alternative if the page does not accept 15. The
+  page does not accept 15: `frameCap.ts` of bd78d3b has `FRAME_CAPS = [30, 60, 0]`, and
+  `parseFrameCap` gives the default 60 for each other value. So S3 is that alternative.
 
 | Run | Load before (1, 5, 15 min) | GPU free before, MiB | Steps | Late steps | Mean step, ms | Mean publication, ms | Largest step, ms | Largest publication, ms | Sim s / wall s |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -512,7 +518,7 @@ In S2 and S3 the page read back its settings (low, 60; low, 30), the renderer an
 those of 3.1, 0 page errors, no sky failure.
 
 What the split shows (one run each; the mean step against 3.096 ms, the mean of the three runs
-without the page of 3.2):
+without the page of 3.2, the first session):
 
 - The traffic with no render (S1, 25.6 MB, the traffic of the page runs): 0 late steps, mean step
   +0.010 ms, mean publication +0.050 ms (0.247 against 0.197 ms).
@@ -532,14 +538,15 @@ session".
 - The lowest tier (low), cap 30: 824 late steps. 824 > 22: the rule FIRES.
 
 Both runs at the lowest tier give the same result. Design 9: "If no tier keeps it, stop and ask
-Denis". No tier of this set has fewer late steps than 22. This record does not rule; the
-controller reports to Denis.
+Denis". No tier of this set has fewer late steps than 22. This record did not rule; the
+controller reported to Denis.
 
 The ruling of Denis (2026-12-18): "2, as is . the build is very intentional". The late steps
 with the page are a stated limit. The render stack of fcs-webgui stays as it is; no light tier.
 
 The stated limit (MiniPOC trim loop, 60 s of sim time, one run each; the mean step against
-3.096 ms, the mean of the three runs without the page in 3.2):
+3.096 ms, the mean of the three runs without the page in 3.2; the rows of 3.4 are of the second
+session, which had no runs without the page):
 
 | Page | Late steps in 60 s | Mean step increase, ms |
 | --- | --- | --- |
@@ -551,8 +558,9 @@ The stated limit (MiniPOC trim loop, 60 s of sim time, one run each; the mean st
 | low, cap 30, `/tf` `/clock` (3.4, S3) | 517 | +0.354 |
 | none: the bridge with a client and no render (3.4, S1) | 0 | +0.010 |
 
-Runs that need each step on time are done with no page open. The bridge alone (S1) adds
-+0.010 ms to the mean step and 0 late steps.
+Runs that need each step on time are done with no page open (a consequence written by the
+controller, not ruled by Denis). The bridge alone (S1) added +0.010 ms to the mean step and 0
+late steps.
 
 ### 3.6 What this gate does not cover, and what it does not separate
 
@@ -569,7 +577,14 @@ Runs that need each step on time are done with no page open. The bridge alone (S
   the CPU of Chrome and its GPU work are not split.
 - One run for each tier and cap; the scatter of the page runs is not measured. The runs without
   the page had 1 to 22 late steps here (0 to 10 in section 1.2).
+- The split runs of 3.4 are compared with the runs without the page of the first session: the
+  second session had none (3.4).
 - The wall time of each step is not measured (as in section 1); the 309 ms step of low 60 has no
   cause in this record.
+- The largest steps (`largest_steps` of the gate: the sim time of the timing message after the
+  step, within about 1 s) of the page runs come at the same sim times in different runs: 36.30
+  to 36.38 s (low 60, medium 60, high 60, low 30, S2), 50.31 to 50.44 s (low 60, high 60, low
+  30, S2, S3), 53.22 to 53.44 s (each of the six page runs); the runs with no page (without 1 to
+  3, S1) have their largest steps at 12.99 to 17.66 s. No cause is claimed.
 - One viewport (1280 x 800), the default layout of the page (viewer, stats, plots), one output
   of the desktop (not recorded).
