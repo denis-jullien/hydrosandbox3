@@ -33,6 +33,11 @@ HS plant through ROS. The copy does not keep compatibility with FS2.
 - D4. Approach B (section 5): the copy drops the URDF path. The core gives the shape and the
   frames.
 - D5. The copy is feature complete against WG as it is now. Section 8 is the list.
+- D6. The hull is a display-only mesh for now (7.5).
+- D7. Setpoints are necessary: to tune, and to see the effect of a tuning. Manual driving of
+  the craft (keyboard, gamepad) is a feature to keep. No fallback limits for the manual input.
+- D8. Outside services at run time (terrain, imagery, map tiles) stay as in WG.
+- D9. Slice 1 of studio live is removed as section 10.1 gives it.
 
 ## 3. Goals, non-goals, anti-goals
 
@@ -269,9 +274,12 @@ The Flight card targets, the keyboard and the gamepad write the same message. Th
 topic that the page publishes. The contract node reads the topic reliable and transient local
 (FS2 `contract.py:53-54`); the QoS of a publisher of a bridge client needs a trial in slice 4.
 The MiniPOC loop has no reader of this topic: the targets and the manual input show only while
-the topic has a reader. The limits of the manual input in WG come from parameter descriptors;
-without them WG uses 0 to no limit for the speed and 30 deg/s for the turn rate
-(`manualInput.ts:28-45`, no source). Section 12, item 11.
+the topic has a reader. Manual driving: the person steers with the setpoint (surge speed, turn
+rate, height) while the controller flies the craft; the page sends no actuator command. The
+limits of the manual input in WG come from the parameter descriptors of the controller. The
+fallback numbers of WG (`manualInput.ts:28-45`, no source) are deleted (D7): with no limits from
+the controller, the manual input is off and the page says why. So the controller must publish
+the limits of each setpoint (7.7).
 
 ### 7.4 The sea
 
@@ -461,22 +469,18 @@ holds the parts that stay; gap 5).
    elevator loads tool, 11 files, about 1 000 lines) is committed there on the word of Denis.
    The worktree `foiler-tracking-grid` was clean.
 2. CLOSED 2026-12-18. No streamlines code exists, also not in the uncommitted work. Section 11.
-3. The hull as a display mesh that the craft file names (7.5): a new entry of the craft file
-   format. Or no hull in slice 1.
+3. CLOSED 2026-12-18 (D6): display only for now.
 4. The Controller and Inspector panes need `/fcs/controller/document` and `/step`. They come
    from the pycontrol controller of FS2. Add them to the node on the branch `hs3-contract`, or
    leave the panes not fed.
-5. Outside services at run time (terrain, imagery, map tiles with a token): keep as in WG, or
-   off by default in the copy.
+5. CLOSED 2026-12-18 (D8): keep.
 6. The dropped rows of section 8 (CANopen card and parameter files; the simulator card).
 7. The name and the place: `desk/web`, the command `hs desk`, the package `hs_scene`.
 8. The copy as one commit with an origin line (6.5), or with the history of WG (`git subtree`).
-9. The removal of studio live slice 1 as section 10.1 gives it.
-10. The sea in the page (7.4): 64 component slots against 225 and 450 components of the HS
-    seas (draw the 64 largest and say so; or more slots; or a height grid that a node makes with
-    the core), and the 5 s fade of the plant (the page changes at once; or the page fades too).
-11. The limits of the manual input (7.3): numbers with a source, and whether the MiniPOC loop
-    gets a reader of the setpoint topic.
+9. CLOSED 2026-12-18 (D9): yes.
+10. The sea in the page (7.4): my recommendation is in the reply of 2026-12-18 (all components
+    in the page, a check against the core, the fade data in the message). Waits for his word.
+11. CLOSED 2026-12-18 (D7): no fallback limits; the controller gives the limits.
 12. The scene node loads the craft file with its own solve and checks the layout id against the
     plant (6.1). The other way: it loads the run file (then the desk is started with a run
     file, and a real boat needs one too).
