@@ -1,4 +1,5 @@
 Origin: repository `fcs-webgui`, branch `controller-view`, commit bd78d3b (bd78d3b80b24d169f462e34cac65f2b6d90be3f2), copied 2026-12-18 with `git archive`. The history stays in that repository.
+Left out of the copy (they are in fcs-webgui bd78d3b): the agent and tool files `CLAUDE.md`, `GEMINI.md`, `.mcp.json`, `.gemini/`, `.rtk/` and the old specs and plans `docs/superpowers/`.
 
 # sv
 
