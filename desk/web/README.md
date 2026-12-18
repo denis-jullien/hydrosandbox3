@@ -101,10 +101,8 @@ limited state or signal in its limit. Angles are shown in degrees, weights and g
 `src/lib/inspect` reads exactly one document version and refuses a key it does not know, and a
 document that does not hold together: a name twice where rows are keyed on it, a wire to no port, a
 point or a matrix not as long as what it is read by (`parse.ts`). Should a pane still fail to draw,
-it says why in place of its content. Its fixtures are pycontrol's golden documents, byte for byte:
-`node scripts/sync-contract.mjs <fcs-poc-pycontrol>` copies them, `--check` fails when they differ,
-and `npm test` runs that check when pycontrol's checkout is found (`FCS_PYCONTROL`, else
-`../fcs-poc-python-workspace/fcs-poc-pycontrol`).
+it says why in place of its content. Its fixtures (`src/lib/inspect/fixtures/`) are pycontrol's
+golden documents as they were at the copy; the tests read them as they are.
 
 Live: `/fcs/controller/step` (one `ControllerStep` per tick, subscribed only while a pane is
 visible, redrawn at most once per frame) belongs to a document by its id, and its values are
@@ -144,8 +142,7 @@ cycles the per-panel / per-flap signal painted on the foil surfaces, F toggles t
 arrows, V the graphics settings (a drawer), H (or ?)
 the help (with the manual-input keys and gamepad buttons) — these keys only while the viewer panel is
 visible, never while typing in a field; while the bridge offers the simulator's
-`/fcs/reset`, a reset chip leads that row (one click, the service's reply shown on it). The left sidebar holds every parameter — each controller node's, the wave node's (`/fcs_waves`), the
-simulator's and the CANopen objects' — as one touch control: − / + (a hold repeats and speeds up),
+`/fcs/reset`, a reset chip leads that row (one click, the service's reply shown on it). The left sidebar holds every parameter — each controller node's and the wave node's (`/fcs_waves`) — as one touch control: − / + (a hold repeats and speeds up),
 a typed value, a bar only for a declared range; each write shows the node's confirmation after the
 label (✓, ! when it holds another value, ? without a reply — tap it to send again); a filter at the
 top, groups collapse. Arm manual input from the Flight card's chip (green while armed), with M or a gamepad's Start,
@@ -215,7 +212,7 @@ npm run build
 
 You can preview the production build with `npm run preview`.
 
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+The build is static (`@sveltejs/adapter-static`, fallback `index.html`) in `build/`.
 
 ## Rebuild for yocto dev
 

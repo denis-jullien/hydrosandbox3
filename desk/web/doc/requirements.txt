@@ -1,4 +1,0 @@
-Sphinx
-shibuya
-sphinxcontrib-tikz
-sphinxcontrib-mermaid

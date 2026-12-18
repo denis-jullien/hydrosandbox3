@@ -1,20 +1,17 @@
 <script lang="ts">
     import { telemetry } from '$lib/stores/telemetry';
-    import { simParams } from '$lib/stores/sim-params';
     import { controllerNodes, controllerParams } from '$lib/vessel/controllerParams';
     import { waveNode } from '$lib/vessel/nodeParams';
     import ParamCard from './ParamCard.svelte';
     import { paramFilter } from '$lib/params/view';
     import { trackedSource } from '$lib/params';
-    import { canopenSource, nodeSource, simSource } from '$lib/params/adapters';
+    import { nodeSource } from '$lib/params/adapters';
     import { Separator } from "$lib/components/ui/separator";
     import { Input } from "$lib/components/ui/input";
     import { Sidebar, SidebarHeader, SidebarContent } from "$lib/components/ui/sidebar";
     import { HoverCard, HoverCardTrigger, HoverCardContent } from "$lib/components/ui/hover-card";
 
     const waves = trackedSource('node:fcs_waves', () => nodeSource('node:fcs_waves', 'Waves', waveNode));
-    const sim = trackedSource('sim', () => simSource(simParams));
-    const canopen = trackedSource('canopen', () => canopenSource(telemetry));
     const controller = (node: string) =>
         trackedSource(`node:${node}`, () => nodeSource(`node:${node}`, node.replace(/^fcs_|_controller$/g, '') + ' controller', controllerParams(node)));
 
@@ -63,9 +60,7 @@
             <ParamCard source={controller(node)} />
         {/each}
         <ParamCard source={waves} />
-        <ParamCard source={sim} perGroup />
-        <ParamCard source={canopen} perGroup />
-        {#if !$telemetry.config && $simParams.descriptors.length === 0 && $controllerNodes.length === 0}
+        {#if $controllerNodes.length === 0}
             <div class="p-4 text-slate-500 text-sm text-center">
                 Waiting for configuration...
             </div>

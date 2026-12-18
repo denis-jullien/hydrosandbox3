@@ -8,6 +8,9 @@ node_modules/
 studio/web/build/
 studio/web/.svelte-kit/
 studio/web/test-results/
+desk/web/node_modules/
+desk/web/build/
+desk/web/.svelte-kit/
 build/
 editors/zed/target/
 editors/zed/extension.wasm

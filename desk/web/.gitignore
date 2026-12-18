@@ -27,7 +27,6 @@ vite.config.ts.timestamp-*
 #python
 .venv
 
-doc/_build/
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/

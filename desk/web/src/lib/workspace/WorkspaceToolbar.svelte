@@ -2,7 +2,7 @@
   WorkspaceToolbar — the sidebar toggle, the bridge connection, live / paused and the plots' window
   (PlotLiveControls), the Layout menu (3D, Plots,
   Both; Reset: Both with every closed panel back, the diagnostics closed), the Panels menu (closed panels
-  to reopen), Configure Graphs and Graphics (side drawers) and the parameter files.
+  to reopen), Configure Graphs and Graphics (side drawers).
 -->
 <script lang="ts">
     import { DropdownMenu } from 'bits-ui';
@@ -12,7 +12,6 @@
     import { Separator } from '$lib/components/ui/separator';
     import { Button } from '$lib/components/ui/button';
     import { drawers } from '$lib/stores/drawers';
-    import ParamsSheet from '$lib/components/ParamsSheet.svelte';
     import { rosConnection } from '$lib/stores/ros-connection';
     import PlotLiveControls from './PlotLiveControls.svelte';
     import { workspace } from './store';
@@ -63,6 +62,5 @@
         class="h-7 gap-1 text-xs {$drawers.open === 'graphics' ? 'bg-slate-100' : ''}">
         <SlidersHorizontal class="h-3 w-3" /> Graphics
     </Button>
-    <ParamsSheet />
     <div class="pl-1 font-mono text-[10px] text-slate-500">FCS-DASH-V2</div>
 </div>

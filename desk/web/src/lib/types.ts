@@ -1,24 +1,5 @@
 // src/lib/types.ts
 
-export interface SubIndex {
-    name: string;
-    dataTypeCode: "UNSIGNED8" | "UNSIGNED16" | "REAL32" | "BOOLEAN";
-    /** The descriptor's range; undefined without one (none invented). */
-    lowLimit?: number | boolean;
-    highLimit?: number | boolean;
-    rosType?: number; // ROS 2 param type: 1=BOOL, 2=INTEGER, 3=DOUBLE
-}
-
-export interface ObjectEntry {
-    name: string; // e.g., "PID Pitch"
-    subIndices: Record<string, SubIndex>;
-}
-
-export type Configuration = Record<string, ObjectEntry>;
-
-// The structure of the values coming from WS
-export type ParameterValues = Record<string, number[] | boolean | number>;
-
 export interface GraphSeriesConfig {
     plot_number: number;
     range: "auto" | [number, number]; // Handle explicit ranges if sent later

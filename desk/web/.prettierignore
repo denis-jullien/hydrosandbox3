@@ -8,5 +8,5 @@ bun.lockb
 # Miscellaneous
 /static/
 
-# The controller document contract, copied byte for byte from pycontrol (scripts/sync-contract.mjs)
+# The controller document contract, pycontrol's golden documents as they were at the copy
 /src/lib/inspect/fixtures/

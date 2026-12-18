@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { get, writable } from 'svelte/store';
 import type { NodeParam } from '$lib/vessel/nodeParams';
-import type { Configuration } from '$lib/types';
-import { canopenName, canopenRows, canopenSource, nodeRows, nodeSource, simRows } from './adapters';
+import { nodeRows, nodeSource } from './adapters';
 
 const np = (key: string, value: number | boolean | string, extra: Partial<NodeParam> = {}): NodeParam => ({
     name: `/fcs_sifly_controller.${key}`, key, kind: 'float', value, min: undefined, max: undefined, step: undefined, readOnly: false, description: '', options: undefined, unit: '', ...extra,
@@ -43,47 +42,3 @@ describe('node rows', () => {
         expect('options' in rows[1]).toBe(false);
     });
 });
-
-describe('simulator rows', () => {
-    it('from its descriptors, once a value is known', () => {
-        const rows = simRows({
-            descriptors: [{ name: 'k', label: 'Gain', unit: 'N', group: 'Setpoints', min: 0, max: 5 }, { name: 'z', label: 'Z', unit: '', group: 'G' }],
-            values: { k: 2 },
-        });
-        expect(rows).toEqual([{ name: 'k', label: 'Gain', unit: 'N', group: 'Setpoints', kind: 'float', value: 2, min: 0, max: 5, step: undefined, readOnly: false, description: 'k' }]);
-    });
-});
-
-describe('CANopen rows', () => {
-    const config: Configuration = {
-        '0x2000': { name: 'PID Pitch', subIndices: {
-            '0': { name: 'NrOfObjects', dataTypeCode: 'UNSIGNED8' },
-            '1': { name: 'Kp', dataTypeCode: 'REAL32', lowLimit: 0, highLimit: 10 },
-            '2': { name: 'Enable', dataTypeCode: 'BOOLEAN' },
-            '3': { name: 'Ti[s]', dataTypeCode: 'REAL32' },
-        } },
-    };
-    it('an object is a group, a sub-index a row; limits only when declared; the unit from the name', () => {
-        const rows = canopenRows(config, { '0x2000_1': 2.5, '0x2000_2': true, '0x2000_3': 400 });
-        expect(rows.map((r) => [r.name, r.group, r.label, r.unit, r.kind, r.value, r.min, r.max])).toEqual([
-            [canopenName('0x2000', '1'), 'PID Pitch', 'Kp', '', 'float', 2.5, 0, 10],
-            [canopenName('0x2000', '2'), 'PID Pitch', 'Enable', '', 'bool', true, undefined, undefined],
-            [canopenName('0x2000', '3'), 'PID Pitch', 'Ti', 's', 'float', 400, undefined, undefined],
-        ]);
-        expect(canopenName('0x2000', '1')).toBe('/fcs_canopen.obj_0x2000_1');
-    });
-    it('writes through telemetry.setParameter (object, sub-index)', () => {
-        const calls: [string, string, number | boolean][] = [];
-        const t = Object.assign(writable({ config, params: { '0x2000_1': 2.5 } }), { setParameter: (o: string, s: string, v: number | boolean) => calls.push([o, s, v]) });
-        const src = canopenSource(t);
-        expect(get(src.rows)).toHaveLength(1);
-        src.set('/fcs_canopen.obj_0x2000_1', 3);
-        expect(calls).toEqual([['0x2000', '1', 3]]);
-    });
-
-    it('no rows while disconnected (telemetry keeps its CANopen state across a disconnect)', () => {
-        const t = Object.assign(writable({ connected: false, config, params: { '0x2000_1': 2.5 } }), { setParameter: () => {} });
-        expect(get(canopenSource(t).rows)).toEqual([]);
-    });
-});
-

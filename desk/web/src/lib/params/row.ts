@@ -1,11 +1,11 @@
-// A parameter as the sidebar shows it, whatever its source (a ROS node, a CANopen object, the
-// simulator): adapters (params/adapters) turn each source's model into rows.
+// A parameter as the sidebar shows it, whatever its ROS node: adapters (params/adapters) turn each
+// source's model into rows.
 
 export type ParamKind = 'bool' | 'int' | 'float' | 'string';
 export type ParamValue = number | boolean | string;
 
 export interface ParamRow {
-    /** The name written back through the bridge (`/<node>.<key>`, `/fcs_canopen.obj_…`, the sim's). */
+    /** The name written back through the bridge (`/<node>.<key>`). */
     name: string;
     label: string;
     /** '' when the name carries none. */

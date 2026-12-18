@@ -157,6 +157,19 @@ pictures-page = "node studio/web/scripts/pictures.mjs"
 test-studio = "pytest -q studio/server/tests -n 4 --dist loadfile"
 typecheck-studio = "basedpyright -p studio/server"
 
+# The desk: the page desk/web (a copy of fcs-webgui, design 2026-12-18-live-desk 6.5), with
+# Node.js for its build, its check and its tests. The npm packages are pinned in
+# desk/web/package-lock.json. Run install-desk first.
+[feature.desk.dependencies]
+nodejs = "24.*"
+
+[feature.desk.tasks]
+install-desk = "npm --prefix desk/web ci"
+build-desk = "npm --prefix desk/web run build"
+test-desk = "npm --prefix desk/web test -- --run"
+check-desk = "npm --prefix desk/web run check"
+lint-desk = "npm --prefix desk/web run lint"
+
 [feature.studio.pypi-dependencies]
 httpx2 = ">=2.16.2, <3"   # the test client of Starlette (BSD-3-Clause; it brings httpcore2)
 
@@ -231,3 +244,4 @@ crosscheck = ["crosscheck"]
 tables = ["tables"]
 cfd = ["tables", "cfd"]
 studio = ["studio", "studio-server"]
+desk = ["desk"]
