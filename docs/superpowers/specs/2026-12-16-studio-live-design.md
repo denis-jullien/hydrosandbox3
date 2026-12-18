@@ -1,6 +1,6 @@
 # The live desk of the studio: watch and drive a running plant (APPROVED 2026-12-16)
 
-Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"). Slice 1 BUILT on the branch `studio-live` 2026-12-18, not merged: waits for the owner (block "Built", section 18). Plan of slice 1: `docs/superpowers/plans/2026-12-17-studio-live-slice1.md` (accepted by Denis 2026-12-17, "ok subagent"). Revised the same day with the decisions D7 and D8 of Denis
+Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"). Slice 1 BUILT 2026-12-18 and MERGED to `main` 2026-12-18 (Denis: "1"; fast-forward eb18b849 to 40db8a1d, 56 commits; worktree and branch deleted; run records in `~/claude-scratch/2026-12-17/studio-live/sdd-records/`) (block "Built", section 18). Plan of slice 1: `docs/superpowers/plans/2026-12-17-studio-live-slice1.md` (accepted by Denis 2026-12-17, "ok subagent"). Revised the same day with the decisions D7 and D8 of Denis
 (section 2) and after a check of the text as a builder reads it. At the approval nothing was
 built, and no file of a repository was changed to write it; section 18 tells what is built now. The facts were read on `main` fd782a02 of hydrosandbox3 and on the branch
 `controller-view` (d4365cf) of fcs-webgui with `git show` (the checkout of fcs-webgui has
@@ -1183,11 +1183,11 @@ The others:
 - 12: protocol 6 shapes; `f8`; held 60 s of samples; latest-wins for pose; 50-batch limit.
 - 13: the tap record option for the e2e stream.
 
-## 18. Built (2026-12-18; not merged)
+## 18. Built (2026-12-18; merged to `main` 2026-12-18)
 
 The plan `docs/superpowers/plans/2026-12-17-studio-live-slice1.md` (15 tasks, rulings L1 to L8)
 is built on the branch `studio-live` of hydrosandbox3. Denis accepted the plan and its rulings on
-2026-12-17 ("ok subagent"). Nothing is merged. Nothing is pushed.
+2026-12-17 ("ok subagent"). Merged 2026-12-18: MERGED to `main` 2026-12-18 (Denis: "1"; fast-forward eb18b849 to 40db8a1d, 56 commits; worktree and branch deleted; run records in `~/claude-scratch/2026-12-17/studio-live/sdd-records/`). Nothing is pushed. The open points of 18.7 stand (item 2 is closed).
 
 - The record of the checks and the measures is `docs/validation/studio_live.md` (below
   "record"). Each number of this block gives its record section, a commit, a file, a report or
@@ -1722,7 +1722,7 @@ Most important first. Each is a decision, with its facts.
    reading client, no browser) has its largest step at 14.1 s of sim time, also in that window.
    The SiFly set of the gate waits for this decision (R17).
 2. The merge of `studio-live` to `main`: 49 commits before this block, then this block and the
-   fix wave of the final review (54 commits in all, 18.1). Nothing is merged or pushed.
+   fix wave of the final review (54 commits in all, 18.1). CLOSED 2026-12-18: merged (Denis: "1"), 56 commits; not pushed.
 3. The view at `no tap` with a held pose (R12; 18.2 item 11): the held pose with less colour
    (12.5, P9, as built), or zero joint angles (the 8.2 cell). One line in `drawnPose`.
 4. The wall age of a status (R13; 18.2 item 10): a new field of protocol 6 (for example the wall
