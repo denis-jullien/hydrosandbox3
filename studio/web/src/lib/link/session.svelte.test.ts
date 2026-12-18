@@ -709,8 +709,6 @@ test("a command of the live desk goes on the link, its reply comes to the comman
   );
   expect(session.command.state).toBe("done");
   expect(session.command.message).toBe("4 of 4 steps");
-  // the live state keeps the reply too
-  expect(session.live.reply?.message).toBe("4 of 4 steps");
 
   vi.advanceTimersByTime(3000);
   session.command.send("reset");

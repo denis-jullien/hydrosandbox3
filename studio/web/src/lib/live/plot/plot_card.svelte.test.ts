@@ -9,6 +9,7 @@ vi.mock("./Chart.svelte", async () => ({
 }));
 
 import { Link } from "#lib/link/client.ts";
+import type { LiveSamplesMessage } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
 import {
   liveStep,
@@ -87,6 +88,35 @@ function render(steps: LiveStep[], visible = true) {
 }
 
 const RUNNING: LiveStep[] = ["no plant", "waiting", "running"];
+
+/** A batch of one sample on the first channel of the Flight card, made by hand. */
+function samples(
+  epoch: number,
+  times: number[],
+  dropped: number,
+  lost: number,
+): LiveSamplesMessage {
+  return {
+    type: "live_samples",
+    epoch,
+    channels: [
+      {
+        name: FLIGHT.series[0].key,
+        unit: "m",
+        first: 0,
+        count: times.length,
+        thinned_by: 1,
+        lost,
+      },
+    ],
+    dropped,
+    arrays: [
+      { name: "time_s", dtype: "f8", shape: [times.length] },
+      { name: "value", dtype: "f4", shape: [times.length] },
+    ],
+    t_s: 0,
+  };
+}
 
 describe("the Flight card", () => {
   it("has a chart for each of its four channels, with the ring of the channel", () => {
@@ -220,6 +250,44 @@ describe("the Flight card", () => {
     expect(chartProps().live).toBe(false);
     play("reset");
     expect(chartProps().live).toBe(true);
+  });
+
+  it("a channel whose time goes back in history mode goes back to live, with no new epoch (final review P7)", () => {
+    const { play, session } = render(RUNNING);
+    chartProps().onZoom([0.5, 1.5]);
+    flushSync();
+    expect(chartProps().live).toBe(false);
+    const epoch = session.live.epoch!;
+    // a new plant process with the same run file and epoch: its first time is near 0
+    session.live.take(samples(epoch, [0.005], 0, 0), {
+      time_s: new Float64Array([0.005]),
+      value: new Float32Array([0]),
+    });
+    flushSync();
+    expect(session.live.epoch).toBe(epoch);
+    expect(chartProps().live).toBe(true);
+  });
+
+  it("a quiet line says the batches that the server did not send and the records that the tap lost (final review P8)", () => {
+    const { target, play, session } = render(RUNNING);
+    expect(target.querySelector("[data-plot-holes]")).toBe(null);
+    const ring = session.live.rings.get(FLIGHT.series[0].key)!;
+    const last = ring.times[ring.length - 1];
+    session.live.take(samples(session.live.epoch!, [last + 0.005], 3, 2), {
+      time_s: new Float64Array([last + 0.005]),
+      value: new Float32Array([0]),
+    });
+    flushSync();
+    expect(target.querySelector("[data-plot-holes]")?.textContent).toBe(
+      "3 batches not shown · 2 records lost",
+    );
+    // a reset empties the plot data: no hole of the earlier epoch is shown
+    play("paused");
+    play("step 4");
+    play("resumed");
+    play("running again");
+    play("reset");
+    expect(target.querySelector("[data-plot-holes]")).toBe(null);
   });
 
   it("its close button calls onclose", () => {

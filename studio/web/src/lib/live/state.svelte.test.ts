@@ -126,7 +126,7 @@ function seconds(from: number, to: number, step: number): number[] {
   return Array.from({ length: count }, (_, k) => from + k * step);
 }
 
-test("each live message is kept: the link, the run, the newest pose with its arrays, the diagnostics, the tree and the reply", () => {
+test("each live message is kept: the link, the run, the newest pose with its arrays, the diagnostics and the tree; a reply is not kept here", () => {
   const live = new LiveState();
   expect(live.state).toBe("no tap");
   expect(live.link).toBe(null);
@@ -175,7 +175,24 @@ test("each live message is kept: the link, the run, the newest pose with its arr
     },
     {},
   );
-  expect(live.reply?.id).toBe(3);
+  // a reply goes to the command machine of the session, not to the live state
+  expect("reply" in live).toBe(false);
+});
+
+test("each clear of the rings counts: a new epoch, a new plant, a channel whose time goes back; the dropped batches count from the last clear", () => {
+  const live = new LiveState();
+  live.take(run(0), {});
+  const one = batch(0, [1, 1.005], FLIGHT.slice(0, 2), 4);
+  live.take(one.message, one.arrays);
+  expect([live.cleared, live.dropped]).toEqual([0, 4]);
+  const back = batch(0, [0.005], FLIGHT.slice(0, 2), 1);
+  live.take(back.message, back.arrays); // the same epoch: a new plant process
+  expect([live.cleared, live.dropped, live.epoch]).toEqual([1, 1, 0]);
+  const next = pose(1, 0, 0);
+  live.take(next.message, next.arrays);
+  expect([live.cleared, live.dropped]).toEqual([2, 0]);
+  live.take(run(1, "other.py"), {});
+  expect(live.cleared).toBe(2); // the rings were empty since the pose: the samples stay
 });
 
 test("a held pose is old in the states stale and no tap only; with no pose nothing is old (a studio with no tap stays as today)", () => {
@@ -317,8 +334,9 @@ test("a batch of an older epoch after a newer pose is dropped: the epoch and the
   expect(live.epoch).toBe(1);
   expect(live.resetMark).toBe("reset at epoch 1");
   expect(live.rings.size).toBe(0);
-  // the count of the server still counts
-  expect(live.dropped).toBe(2);
+  // the batches dropped before the late batch are older than it: no hole in the plot data of
+  // epoch 1
+  expect(live.dropped).toBe(0);
 });
 
 test("a new epoch empties the rings and keeps the mark `reset at epoch N`; the first epoch has no mark", () => {
@@ -417,7 +435,6 @@ test("the recorded stream of a real tap: each step gives the state that the tap 
   play("paused");
   expect(live.state).toBe("paused");
   expect(live.pose?.message.time_s).toBeCloseTo(3.045, 9);
-  expect(live.reply?.action).toBe("pause");
 
   play("step 4");
   expect(live.pose?.message.time_s).toBeCloseTo(3.065, 9);

@@ -904,7 +904,7 @@ test("with LIVE and no craft the Plant panel has the words of 6.4: no plant, the
   const setup = () =>
     panelCard().querySelector("[data-setup-text]")?.textContent?.trim();
   const commands = () =>
-    [...panelCard().querySelectorAll("[data-command]")].map((each) =>
+    [...panelCard().querySelectorAll("[data-setup-command]")].map((each) =>
       each.textContent?.trim(),
     );
   expect(setup()).toBe(

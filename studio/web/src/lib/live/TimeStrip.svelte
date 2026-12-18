@@ -7,12 +7,15 @@
   // One command at a time (command.svelte.ts): while it is pending the buttons are disabled and
   // a line says what waits; its reply (or its failure, in the words of the server) shows for
   // 3 s. The time, the epoch and the measured real-time factor are those of the tap. No
-  // shortcut key.
+  // shortcut key. Each command has a slot of its own at a fixed place (the final review, P1):
+  // Pause, Resume, Step N with its choices, then Reset apart; the time and the line of the
+  // result come after them, so no button moves under the pointer when the state changes or
+  // when the line comes or goes.
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import Mark from "#lib/blocks/Mark.svelte";
   import Popover from "#lib/blocks/Popover.svelte";
   import type { LiveAction } from "#lib/link/protocol.ts";
-  import { Button } from "#lib/kit/button/index.ts";
+  import { Button, buttonVariants } from "#lib/kit/button/index.ts";
   import { Input } from "#lib/kit/input/index.ts";
   import type { Command } from "./command.svelte.ts";
   import type { LiveState } from "./state.svelte.ts";
@@ -33,6 +36,11 @@
     lost: boolean;
   };
   let { live, command, lost }: Props = $props();
+
+  /** The classes of a hidden copy of a button label: the same box as a button of the strip. */
+  const GHOST = buttonVariants({ variant: "outline" });
+  /** The classes of a hidden copy of the button of the step choices. */
+  const GHOST_ICON = buttonVariants({ variant: "ghost", size: "icon" });
 
   const shown = $derived(stripShown(live.state, command.state, lost));
   /** No button while the link to the server is lost: no command can go. */
@@ -103,127 +111,154 @@
     role="group"
     aria-label="Commands of the plant"
   >
-    {#if buttons.pause || buttons.resume || buttons.step || buttons.reset}
-      <div class="commands">
-        {#if buttons.pause}
+    <!-- one slot for each command, always in this order and always there: a button that does
+         not show in a state leaves its slot empty. A hidden copy of the longest label of the
+         slot (aria-hidden) gives the slot its width, so no button moves -->
+    <span class="slot" data-strip-slot="pause">
+      <span class={GHOST} aria-hidden="true">Pause</span>
+      {#if buttons.pause}
+        <Button
+          variant="outline"
+          data-command="pause"
+          disabled={pending}
+          title="Pause the plant"
+          onclick={() => command.send("pause")}
+        >
+          Pause
+        </Button>
+      {/if}
+    </span>
+    <span class="slot" data-strip-slot="resume">
+      <span class={GHOST} aria-hidden="true">Resume</span>
+      {#if buttons.resume}
+        <Button
+          variant="outline"
+          data-command="resume"
+          disabled={pending}
+          title="Resume the plant"
+          onclick={() => command.send("resume")}
+        >
+          Resume
+        </Button>
+      {/if}
+    </span>
+    <span class="slot" data-strip-slot="step">
+      <span class="step" aria-hidden="true">
+        <span class={GHOST}>Step {MOST_STEPS}</span>
+        <span class={GHOST_ICON}></span>
+      </span>
+      {#if buttons.step}
+        <span class="step">
           <Button
             variant="outline"
-            data-command="pause"
+            data-command="step"
             disabled={pending}
-            title="Pause the plant"
-            onclick={() => command.send("pause")}
+            title={`Make ${steps} ${steps === 1 ? "step" : "steps"} of the plant`}
+            onclick={() => command.send("step", steps)}
           >
-            Pause
+            Step {steps}
           </Button>
-        {/if}
-        {#if buttons.resume}
-          <Button
-            variant="outline"
-            data-command="resume"
-            disabled={pending}
-            title="Resume the plant"
-            onclick={() => command.send("resume")}
-          >
-            Resume
-          </Button>
-        {/if}
-        {#if buttons.step}
-          <span class="step">
-            <Button
-              variant="outline"
-              data-command="step"
-              disabled={pending}
-              title={`Make ${steps} ${steps === 1 ? "step" : "steps"} of the plant`}
-              onclick={() => command.send("step", steps)}
-            >
-              Step {steps}
-            </Button>
-            <Popover label="Step count" quiet bind:open={choicesOpen}>
-              {#snippet trigger()}<ChevronDownIcon />{/snippet}
-              <div class="choices">
-                {#each choices as count (count)}
-                  <button
-                    type="button"
-                    class="choice"
-                    data-step-choice
-                    aria-pressed={count === steps}
-                    onclick={() => choose(count)}
-                  >
-                    {choiceWords(count)}
-                  </button>
-                {/each}
-                <label class="typed">
-                  <span>Steps, from 1 to {MOST_STEPS}</span>
-                  <Input
-                    aria-label={`Steps, from 1 to ${MOST_STEPS}`}
-                    aria-invalid={typedWrong}
-                    inputmode="numeric"
-                    autocomplete="off"
-                    placeholder={String(steps)}
-                    bind:value={typed}
-                    onkeydown={(event: KeyboardEvent) => {
-                      if (event.key === "Enter") useTyped();
-                    }}
-                  />
-                </label>
-                {#if typedWrong}
-                  <p class="typed-error" data-steps-error role="status">
-                    Type a whole number from 1 to {MOST_STEPS}.
-                  </p>
-                {/if}
-                <Button
-                  variant="outline"
-                  disabled={typedSteps === null}
-                  onclick={useTyped}
+          <Popover label="Step count" quiet bind:open={choicesOpen}>
+            {#snippet trigger()}<ChevronDownIcon />{/snippet}
+            <div class="choices">
+              {#each choices as count (count)}
+                <button
+                  type="button"
+                  class="choice"
+                  data-step-choice
+                  aria-pressed={count === steps}
+                  onclick={() => choose(count)}
                 >
-                  Use the typed count
-                </Button>
-              </div>
-            </Popover>
-          </span>
-        {/if}
-        {#if buttons.reset}
-          <Button
-            variant="outline"
-            data-command="reset"
-            disabled={pending}
-            title="Reset the plant: epoch + 1, time 0"
-            onclick={() => command.send("reset")}
-          >
-            Reset
-          </Button>
-        {/if}
-      </div>
-    {/if}
-    {#if words !== null}
-      <span class="time" data-time>
-        <span>{words.time}</span>
-        <span>{words.epoch}</span>
-        {#if words.realtime !== null}<span>{words.realtime}</span>{/if}
-      </span>
-    {/if}
-    {#if line !== null}
-      <span
-        class="command-line"
-        data-command-line
-        data-failed={command.state === "failed" ? "" : undefined}
-        role="status"
-      >
-        {#if command.state === "failed"}<Mark mark="fault" word="failed" />{/if}
-        {line}
-      </span>
-    {/if}
+                  {choiceWords(count)}
+                </button>
+              {/each}
+              <label class="typed">
+                <span>Steps, from 1 to {MOST_STEPS}</span>
+                <Input
+                  aria-label={`Steps, from 1 to ${MOST_STEPS}`}
+                  aria-invalid={typedWrong}
+                  inputmode="numeric"
+                  autocomplete="off"
+                  placeholder={String(steps)}
+                  bind:value={typed}
+                  onkeydown={(event: KeyboardEvent) => {
+                    if (event.key === "Enter") useTyped();
+                  }}
+                />
+              </label>
+              {#if typedWrong}
+                <p class="typed-error" data-steps-error role="status">
+                  Type a whole number from 1 to {MOST_STEPS}.
+                </p>
+              {/if}
+              <Button
+                variant="outline"
+                disabled={typedSteps === null}
+                onclick={useTyped}
+              >
+                Use the typed count
+              </Button>
+            </div>
+          </Popover>
+        </span>
+      {/if}
+    </span>
+    <!-- Reset apart from the others: it drops the run and the plots with one click -->
+    <span class="slot reset" data-strip-slot="reset">
+      <span class={GHOST} aria-hidden="true">Reset</span>
+      {#if buttons.reset}
+        <Button
+          variant="outline"
+          data-command="reset"
+          disabled={pending}
+          title="Reset the plant: epoch + 1, time 0"
+          onclick={() => command.send("reset")}
+        >
+          Reset
+        </Button>
+      {/if}
+    </span>
+    <span class="time" data-strip-slot="time">
+      {#if words !== null}
+        <span class="time-words" data-time>
+          <span>{words.time}</span>
+          <span>{words.epoch}</span>
+          {#if words.realtime !== null}<span>{words.realtime}</span>{/if}
+        </span>
+      {/if}
+    </span>
+    <!-- always there, so that a screen reader hears each new line; the rest of the width -->
+    <span class="status" data-strip-slot="status" role="status">
+      {#if line !== null}
+        <span
+          class="command-line"
+          data-command-line
+          data-failed={command.state === "failed" ? "" : undefined}
+          title={line}
+        >
+          {#if command.state === "failed"}<Mark
+              mark="fault"
+              word="failed"
+            />{/if}
+          {line}
+        </span>
+      {/if}
+    </span>
   </div>
 {/if}
 
 <style>
+  /* a grid of fixed slots across the width of the dock, from its left edge (design 8.3 puts the
+     strip at the foot centre; with the width of the dock no slot moves when the time words or
+     the line of a result change) */
   .time-strip {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(4, max-content) max-content minmax(0, 1fr);
     align-items: center;
-    gap: 12px;
+    column-gap: 6px;
+    align-self: stretch;
     box-sizing: border-box;
     min-height: calc(var(--control-height) + 12px);
-    max-width: 100%;
     padding: 6px 8px;
     background: var(--panel-background);
     color: var(--panel-text);
@@ -234,25 +269,49 @@
     line-height: var(--line-height);
     pointer-events: auto;
   }
-  .commands,
-  .step,
-  .time {
-    display: inline-flex;
+  /* the hidden copy and the button are in the same cell: the cell has the width of the copy */
+  .slot {
+    display: grid;
     align-items: center;
-    gap: 6px;
+  }
+  .slot > :global(*) {
+    grid-area: 1 / 1;
+  }
+  .slot > :global(button) {
+    width: 100%;
+  }
+  .slot > [aria-hidden="true"] {
+    visibility: hidden;
+  }
+  .reset {
+    margin-left: 6px;
+    padding-left: 12px;
+    border-left: 1px solid var(--panel-border);
   }
   .step {
+    display: inline-flex;
+    align-items: center;
     gap: 2px;
   }
+  .step > :global(button[data-command]) {
+    flex: 1;
+  }
   .time {
+    margin-left: 6px;
+  }
+  .time-words {
+    display: inline-flex;
     gap: 10px;
     font-family: var(--font-numbers);
     font-variant-numeric: tabular-nums;
     color: var(--panel-muted);
     white-space: nowrap;
   }
+  .status {
+    min-width: 0;
+  }
   .command-line {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 4px;
     min-width: 0;

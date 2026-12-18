@@ -81,6 +81,8 @@
     jobs: readonly JobMessage[];
     /** The live desk: the content of a row of LIVE. */
     live: LiveState;
+    /** True while the link to the server is lost (the Plant panel says it). */
+    liveLost?: boolean;
     groupState: PanelState;
     /** Select the row `id` of the tree (a link of the card). */
     onrow: (id: string) => void;
@@ -105,6 +107,7 @@
     layers,
     jobs,
     live,
+    liveLost = false,
     groupState,
     onrow,
     onclose,
@@ -207,7 +210,7 @@
         />
       {/if}
     {:else if livePanel?.panel === "plant"}
-      <PlantPanel {live} {tree} {groupState} />
+      <PlantPanel {live} {tree} {groupState} lost={liveLost} />
     {:else if livePanel?.panel === "diagnostic"}
       <DiagnosticPanel name={livePanel.name} {live} {tree} {groupState} />
     {:else if gate !== null}

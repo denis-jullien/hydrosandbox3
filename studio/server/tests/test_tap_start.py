@@ -452,3 +452,16 @@ def test_sigterm_is_ignored_while_the_backstop_waits_for_the_stop_of_the_tap():
         assert signal.getsignal(signal.SIGTERM) is terminate  # the handler is back
     finally:
         signal.signal(signal.SIGTERM, before)
+
+
+def test_the_page_tells_an_ended_tap_by_the_start_of_its_note():
+    """The Plant panel shows the manual command after the note of a tap that ended only
+    (`studio/web/src/lib/live/words.ts`, `ENDED_START`, design 6.4 bullet 4): the start of that
+    note is the start of `ENDED`, and of no other note of `no tap`."""
+    words = (Path(__file__).parents[2] / "web" / "src" / "lib" / "live" / "words.ts").read_text()
+    start = "the tap ended ("
+    assert f'export const ENDED_START = "{start}";' in words
+    assert tap_start.ENDED.startswith(start)
+    others = (tap_start.STARTS_NOTE, tap_start.NO_PIXI, tap_start.NO_MANIFEST, tap_start.NO_ROS,
+              tap_start.NOT_BUILT, tap_start.NOT_STARTED)
+    assert not any(other.startswith(start) for other in others)

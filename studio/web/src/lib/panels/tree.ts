@@ -118,15 +118,19 @@ export function busySources(picture: PictureMessage | null): Set<string> {
 /** The id of the section LIVE (design 8.1 of the live desk). */
 export const LIVE_SECTION = "s/live";
 
-/** The most characters of a note that a row of LIVE shows after its name (no source: about
- *  the width of "waits for the first command"). */
+/** The most characters of a note that a row of LIVE shows after its name (no source). It is
+ *  not a width: a shorter note that does not fit in the row is cut with an ellipsis (the rule
+ *  of `.after` in blocks/Tree.svelte). The hover text of the row (`hoverOf`) always has the
+ *  whole note and the count. */
 export const AFTER_MOST = 32;
 
 /** The quiet text after the name of a row of LIVE (the trees of design 8.1 and 8.3 show
- *  `LIVE ● running`, `Plant running`, `Diagnostics ! 1`): its count, else its note when the note
- *  is short; null for none. Both are fields of the row that the server gives. */
+ *  `LIVE ● running`, `Plant running`, `Diagnostics ! 1`): its count in the form "! N", else its
+ *  note when the note has at most `AFTER_MOST` characters; null for none. Both are fields of the
+ *  row that the server gives: the count is the count of the statuses with a mark (an ERROR
+ *  status, design 8.1; `live.py` `_diagnostics_row`). */
 export function liveAfter(node: TreeNode): string | null {
-  if (node.count !== null) return String(node.count);
+  if (node.count !== null) return `! ${node.count}`;
   if (node.note !== null && node.note !== "" && node.note.length <= AFTER_MOST)
     return node.note;
   return null;

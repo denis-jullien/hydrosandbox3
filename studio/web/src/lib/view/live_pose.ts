@@ -62,13 +62,14 @@ export function drawnPose(
   return live.pose !== null && POSED_STATES.has(live.state) ? live.pose : null;
 }
 
-/** True when the view draws an old pose (stale, or the held pose of no tap; P9): the view has
- *  less colour. A
- *  pose that the view does not draw is not old in the view. */
+/** True when the view draws an old pose (stale, the held pose of no tap, or any pose while the
+ *  link to the server is lost, `lost`; P9 of design 3.2): the view has less colour. A pose that
+ *  the view does not draw is not old in the view. */
 export function drawnOld(
   live: Pick<LiveState, "pose" | "state" | "old">,
+  lost = false,
 ): boolean {
-  return live.old && drawnPose(live) !== null;
+  return (live.old || lost) && drawnPose(live) !== null;
 }
 
 /** Give `object` the matrix `matrix` (null: the identity) and no other transform. True when

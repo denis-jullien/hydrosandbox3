@@ -24,7 +24,8 @@
 // root frame), so that it moves with its frame. At zero joint angles each frame group has no
 // transform: the numbers are in the axes of the scene. A live pose sets the matrix of each frame
 // group (`pose`, called by live_pose.ts). The marks of the totals stay at zero joint angles: the
-// page computes no mass number (the core gives the totals of the scene only). The marks are drawn over the lofts and the
+// page computes no mass number, and `live_pose` carries no totals of the posed craft (design
+// 12.4; design 18.4 item 1). The marks are drawn over the lofts and the
 // ghost (no depth test, drawn last), as the marks of the frames (marks.ts), in the order of
 // `ORDER`. Each line and each solid mark is on a light casing, which parts it from a part of the
 // same tone. Before each frame the discs turn to the camera (`faceCamera`) and the marks of a fixed

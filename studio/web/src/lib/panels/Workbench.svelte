@@ -550,6 +550,7 @@
           layers={work.layers}
           jobs={session.jobs}
           live={session.live}
+          liveLost={session.lost}
           {groupState}
           onrow={pickCrumb}
           onclose={() => work.selection.clear()}
@@ -682,8 +683,8 @@
     flex-direction: column;
     pointer-events: none;
   }
-  /* the dock of the live desk: at the foot, right of the tree; the time strip at its centre,
-     the plot card above it with the width of the dock */
+  /* the dock of the live desk: at the foot, right of the tree; the time strip and the plot card
+     above it have the width of the dock, so the slots of the strip stay in place */
   .dock-place {
     position: fixed;
     left: var(--panel-left);

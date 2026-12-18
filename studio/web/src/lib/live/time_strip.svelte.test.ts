@@ -250,3 +250,37 @@ test("the link to the server ends while a command is pending: the line says so, 
   flushSync();
   expect(area()).toBe(null);
 });
+
+test("each command has its own slot at a fixed place in running, in paused and with a result line; the status region is always there (final review P1)", () => {
+  const { play } = mounted();
+  const ORDER = ["pause", "resume", "step", "reset", "time", "status"];
+  const slots = () =>
+    [...area()!.children].map((each) => each.getAttribute("data-strip-slot"));
+  /** The place of the slot of the button `name` among the children of the strip. */
+  const placeOf = (name: string) =>
+    [...area()!.children].indexOf(button(name)!.closest("[data-strip-slot]")!);
+  const statusRegion = () => area()!.querySelector('[role="status"]');
+  for (const step of ["no plant", "waiting", "running"] as const) play(step);
+  expect(slots()).toEqual(ORDER);
+  expect([placeOf("Pause"), placeOf("Reset")]).toEqual([0, 3]);
+  expect(statusRegion()?.getAttribute("data-strip-slot")).toBe("status");
+  expect(statusRegion()?.textContent?.trim()).toBe("");
+  // each slot holds a hidden copy of its longest label: its width does not depend on the state
+  expect(
+    [
+      ...area()!.querySelectorAll('[data-strip-slot] > [aria-hidden="true"]'),
+    ].map((each) => each.textContent?.replace(/\s+/g, " ").trim()),
+  ).toEqual(["Pause", "Resume", "Step 2000", "Reset"]);
+  play("paused");
+  expect(slots()).toEqual(ORDER);
+  expect([placeOf("Resume"), placeOf("Step 4"), placeOf("Reset")]).toEqual([
+    1, 2, 3,
+  ]);
+  // the place of Pause is empty while paused: a second click there hits no button
+  expect(area()!.querySelector('[data-strip-slot="pause"] button')).toBe(null);
+  button("Resume")!.click();
+  flushSync();
+  expect(slots()).toEqual(ORDER);
+  expect(placeOf("Reset")).toBe(3);
+  expect(statusRegion()?.querySelector("[data-command-line]")).not.toBe(null);
+});

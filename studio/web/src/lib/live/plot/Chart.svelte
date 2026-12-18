@@ -103,6 +103,7 @@
     const context = document.createElement("canvas").getContext("2d");
     if (context !== null) context.font = colours.font;
     const measure = (text: string) =>
+      // with no 2-D context: 6 px for each character (no source)
       context === null ? text.length * 6 : context.measureText(text).width;
     return {
       width: chartDiv.clientWidth,
@@ -142,13 +143,14 @@
       axes: [
         {
           ...axis,
-          size: 24,
+          size: 24, // the height of the x axis, px (no source)
           values: (_u, splits, _axis, _space, incr) =>
             tickLabels(splits, incr, "s"),
         },
         {
           ...axis,
           scale: unit,
+          // the room beside the labels: the tick, the gap and 8 px more (no source)
           size: (_u, values) =>
             axisWidth(values, measure, TICK + GAP + 8, Y_AXIS_LEAST),
           values: (_u, splits, _axis, _space, incr) =>

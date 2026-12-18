@@ -281,6 +281,13 @@ test("an old pose draws with less colour: stale, and no tap with a held pose; no
   expect(drawnOld({ pose: null, state: "no tap", old: false })).toBe(false);
   const pose = liveOf("running").pose;
   expect(drawnOld({ pose, state: "no plant", old: false })).toBe(false);
+  // the link to the server is lost (final review P5; principle P9 of design 3.2): the pose that
+  // the view draws is old in each state
+  expect(drawnOld(liveOf("running"), true)).toBe(true);
+  expect(drawnOld(liveOf("paused"), true)).toBe(true);
+  expect(drawnOld({ pose: null, state: "running", old: false }, true)).toBe(
+    false,
+  );
 });
 
 test("poseView: the hinge lines, the flap marks, the marks of the frames, the mass marks and the outline of a selected part follow the frame of their thing; again after a new sync", () => {

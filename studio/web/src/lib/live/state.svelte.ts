@@ -18,7 +18,6 @@ import type {
   LiveLinkState,
   LiveMessage,
   LivePoseMessage,
-  LiveReplyMessage,
   LiveRunMessage,
   TreeNode,
 } from "#lib/link/protocol.ts";
@@ -79,10 +78,8 @@ export class Ring {
   readonly name: string;
   /** The unit of the channel, or null. */
   unit: string | null;
-  /** 1: each sample of the topic. */
-  thinnedBy = 1;
-  /** The samples that the tap lost on this topic, summed over the batches; null when the tap
-   *  cannot count them. */
+  /** The records that the tap lost on this topic, summed over the batches since the ring was
+   *  made; null when the tap cannot count them. The Flight card shows it. */
   lost: number | null = 0;
   /** The count of the changes of the samples. */
   version = $state(0);
@@ -177,10 +174,9 @@ export class LiveState {
   /** The statuses of the plant and of the other nodes, the newest of each name, in the order of
    *  their first arrival. The server sends the whole set each time (`live.py`): it replaces. */
   diagnostics = $state.raw<readonly Status[]>([]);
-  /** The rows of the section LIVE of the tree (the server makes them). */
+  /** The rows of the section LIVE of the tree (the server makes them). A reply to a command
+   *  goes to the command machine (`session.command`), not here. */
   tree = $state.raw<TreeNode[]>([]);
-  /** The last reply to a command of this page; each reply is a new object. */
-  reply = $state.raw<LiveReplyMessage | null>(null);
   /** The samples by channel name. */
   readonly rings = new SvelteMap<string, Ring>();
   /** The epoch of the newest run, pose or batch; null before the first. */
@@ -188,8 +184,12 @@ export class LiveState {
   /** The epoch at which the rings were emptied the last time (a reset, or a new plant), or
    *  null: no reset was seen in this session. */
   reset = $state<number | null>(null);
-  /** The count of the batches that the server dropped for this page (design 12.5). */
+  /** The count of the batches that the server dropped for this page (design 12.5) since the
+   *  rings were emptied the last time: the holes in the plot data of now. */
   dropped = $state(0);
+  /** The count of the clears of the rings in this session (a new epoch, a new plant, a channel
+   *  whose time went back): a plot card in history goes back to live when it rises. */
+  cleared = $state(0);
 
   /** True when the rings were emptied (a new epoch, or a channel whose time went back) after
    *  the last `live_run`: a run of a new run file then finds the samples of the new plant. */
@@ -248,8 +248,7 @@ export class LiveState {
         this.diagnostics = message.statuses;
         return;
       case "live_reply":
-        this.reply = message;
-        return;
+        return; // the command machine takes it (`Session`)
       case "live_tree":
         this.tree = message.nodes;
         return;
@@ -263,11 +262,11 @@ export class LiveState {
     this.pose = null;
     this.diagnostics = [];
     this.tree = [];
-    this.reply = null;
     this.rings.clear();
     this.epoch = null;
     this.reset = null;
     this.dropped = 0;
+    this.cleared = 0;
     this.freshSinceRun = false;
   }
 
@@ -280,9 +279,17 @@ export class LiveState {
 
   /** The plot data of the earlier epoch goes, with the mark of the epoch `epoch`. */
   private startAgain(epoch: number): void {
-    this.rings.clear();
+    this.emptied();
     this.epoch = epoch;
     this.reset = epoch;
+  }
+
+  /** No plot data: the rings go, the count of the dropped batches starts again, `cleared`
+   *  rises. */
+  private emptied(): void {
+    this.rings.clear();
+    this.dropped = 0;
+    this.cleared += 1;
     this.freshSinceRun = true;
   }
 
@@ -290,9 +297,8 @@ export class LiveState {
     message: Extract<LiveMessage, { type: "live_samples" }>,
     arrays: Arrays,
   ): void {
-    this.dropped += message.dropped;
     // a batch of an older epoch came after a newer pose or run: its plot data is of the
-    // earlier epoch
+    // earlier epoch (and the batches dropped before it are older than it)
     if (this.epoch !== null && message.epoch < this.epoch) return;
     this.atEpoch(message.epoch);
     const times = arrays.time_s as Float64Array;
@@ -308,10 +314,8 @@ export class LiveState {
         times[channel.first] < ring.times[ring.length - 1]
       );
     });
-    if (back) {
-      this.rings.clear();
-      this.freshSinceRun = true;
-    }
+    if (back) this.emptied();
+    this.dropped += message.dropped;
     for (const channel of message.channels) {
       let ring = this.rings.get(channel.name);
       if (ring === undefined) {
@@ -319,7 +323,6 @@ export class LiveState {
         this.rings.set(channel.name, ring);
       }
       ring.unit = channel.unit;
-      ring.thinnedBy = channel.thinned_by;
       ring.lost =
         ring.lost === null || channel.lost === null
           ? null

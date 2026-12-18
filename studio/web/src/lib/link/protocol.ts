@@ -564,7 +564,7 @@ export type LiveRunMessage = Timed & {
   craft_name: string;
   /** unknown: the tap has no craft loaded yet. */
   match: "same" | "other" | "unknown";
-  /** For example "the mechanism differs", "the craft file has an error". */
+  /** For example "the mechanism differs", "the last picture of the craft failed". */
   match_reason: string | null;
   mode: "realtime" | "lockstep";
   realtime_factor: number;

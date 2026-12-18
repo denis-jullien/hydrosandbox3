@@ -402,12 +402,13 @@
     flex: none;
     color: var(--panel-muted);
   }
-  /* the quiet text after the name: it takes the ellipsis before the name does; in a header row
-     it keeps its own case and weight */
+  /* the quiet text after the name: it takes the room that the name leaves; when the row is too
+     narrow, the name and the text both give room (each by its width) and a cut text ends with an
+     ellipsis. The hover text of the row has the whole text (panels/tree.ts `hoverOf`). In a
+     header row it keeps its own case and weight */
   .after {
     flex: 0 1 auto;
     min-width: 0;
-    max-width: 50%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

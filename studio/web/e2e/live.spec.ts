@@ -145,7 +145,7 @@ function node(
  *  server form `small_stream.json` (`hs_plant: not_a_number`, the line `FAULT_LINE` of the
  *  reference step; `hs_plant: notes` "faulted") join the statuses of the record; the link
  *  note is that line; the tree follows `Live.tree` of live.py (WORDS "faulted", STATE_OF
- *  "error", MARK_OF "fault", LEVEL_MARK, the count of the statuses that are not ok). */
+ *  "error", MARK_OF "fault", LEVEL_MARK, the count of the statuses with a mark: level error). */
 function faulted(): Recorded[] {
   const line = "fault, not a number in gamma";
   const held = recordedOf(
@@ -194,7 +194,7 @@ function faulted(): Recorded[] {
       mark: s.level === "error" ? "fault" : null,
     }),
   );
-  const notGood = statuses.filter((s) => s.level !== "ok").length;
+  const marked = statuses.filter((s) => s.level === "error").length;
   const rows = [
     node("live/plant", "Plant", "error", {
       icon: "plant",
@@ -204,7 +204,7 @@ function faulted(): Recorded[] {
     }),
     node("live/diagnostics", "Diagnostics", "good", {
       icon: "diagnostic",
-      count: notGood || null,
+      count: marked || null,
       mark: "fault",
       children: statusRows,
     }),
@@ -521,7 +521,7 @@ test("the match other (written by hand): the band, the parts at zero angles, the
     buttons: ["pause", "reset"],
   });
   // Review Focus 4 of the plan: a craft file with an error while the plant runs
-  live.sendMade(matched("unknown", "the craft file has an error"));
+  live.sendMade(matched("unknown", "the last picture of the craft failed"));
   await expect(bandOf(page)).toHaveText([]);
   await shows(page, {
     after: "running",

@@ -518,7 +518,8 @@ test("a row of LIVE has its count, else its short note, after its name; the rows
   const byId = new Map(all(rows).map((row) => [row.id, row]));
   expect(byId.get("s/live")?.after).toBe("running");
   expect(byId.get("live/plant")?.after).toBe("running");
-  expect(byId.get("live/diagnostics")?.after).toBe("5");
+  // the record has warn statuses only: no mark, so no count (design 8.1)
+  expect(byId.get("live/diagnostics")?.after).toBe(undefined);
   expect(byId.get("live/diagnostics/hs_plant: timing")?.after).toBe("in time");
   // a long note stays in the hover text only
   expect(
@@ -532,5 +533,5 @@ test("a row of LIVE has its count, else its short note, after its name; the rows
   expect(liveAfter({ ...plant, note: "x".repeat(32) })).toBe("x".repeat(32));
   expect(liveAfter({ ...plant, note: "x".repeat(33) })).toBe(null);
   expect(liveAfter({ ...plant, note: "", count: null })).toBe(null);
-  expect(liveAfter({ ...plant, note: "running", count: 2 })).toBe("2");
+  expect(liveAfter({ ...plant, note: "running", count: 2 })).toBe("! 2");
 });

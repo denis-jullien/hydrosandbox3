@@ -6,8 +6,10 @@
   // the card (plot_view.svelte.ts). The windows 10, 30 and 60 s (the browser keeps the choice);
   // a wheel-zoomed window shows as its own chip. A box zoom or a pan leaves live: a pill says
   // how far the range is behind the newest sample and goes back to live. The mark "reset at
-  // epoch N" is at the left end of the card (design 8.2). The charts draw only while the card
-  // shows and is not small.
+  // epoch N" is at the left end of the card (design 8.2). A quiet line says when the plot data
+  // has holes: the batches that the server did not send to this page (`live.dropped`, design
+  // 12.5) and the records that the tap lost (`Ring.lost`); no design text. The charts draw only
+  // while the card shows and is not small.
   //
   // Left out of fcs-webgui: the button that opens the plot editor (slice 2), the state chip
   // ("Live" / "Paused · Resume": its words are those of the commands of the plant in the time
@@ -74,12 +76,31 @@
     });
   });
 
-  // A reset (or a new plant): the plot data of the earlier epoch went (design 8.2), so a range
-  // of history in it has no meaning: the card follows again.
+  // A clear of the rings (a reset, a new plant, a channel whose time went back): the plot data
+  // went (design 8.2), so a range of history in it has no meaning: the card follows again. The
+  // count of the clears rises also when two new plants in a row have the same epoch.
   $effect(() => {
-    void live.reset;
+    void live.cleared;
     untrack(() => view.resume());
   });
+
+  /** The records that the tap lost on the channels of the card (the most of its rings: the
+   *  channels of one topic have the same count), or 0. */
+  const lost = $derived.by(() => {
+    for (const ring of rings) void ring?.version; // `lost` changes with each batch
+    return Math.max(0, ...rings.map((ring) => ring?.lost ?? 0));
+  });
+  /** The quiet line of the holes in the plot data, or null. */
+  const holes = $derived(
+    [
+      live.dropped > 0
+        ? `${live.dropped} ${live.dropped === 1 ? "batch" : "batches"} not shown`
+        : null,
+      lost > 0 ? `${lost} ${lost === 1 ? "record" : "records"} lost` : null,
+    ]
+      .filter((part) => part !== null)
+      .join(" · ") || null,
+  );
 
   /** How far the range ends before the newest sample, s; 0 while live. */
   const behind = $derived.by(() => {
@@ -100,6 +121,9 @@
   <div class="plot-top">
     {#if live.resetMark !== null}
       <span class="reset-mark" data-reset-mark>{live.resetMark}</span>
+    {/if}
+    {#if holes !== null}
+      <span class="holes" data-plot-holes>{holes}</span>
     {/if}
     {#if !view.live}
       <button
@@ -163,7 +187,8 @@
     min-height: var(--control-height);
     margin-bottom: 4px;
   }
-  .reset-mark {
+  .reset-mark,
+  .holes {
     color: var(--panel-muted);
     white-space: nowrap;
   }

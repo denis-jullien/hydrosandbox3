@@ -574,7 +574,7 @@
 <canvas
   bind:this={canvas}
   class="view"
-  class:old={session.old || drawnOld(session.live)}
+  class:old={session.old || drawnOld(session.live, session.lost)}
 ></canvas>
 <!-- before the shell: the cards are drawn over the labels -->
 <MarkLabels labels={markLabels} {covered} />
