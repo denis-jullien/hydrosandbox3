@@ -135,10 +135,13 @@ describe('the row clock of HS messages', () => {
 
     it('rows kept cover 60 s at the plant rate', () => {
         expect(Math.max(...WINDOWS)).toBe(60);
-        // the MiniPOC plant: dt_s = 0.005 (200 steps per s)
-        expect(rowsKept(0.005)).toBe(12000);
-        expect(rowsKept(0.01)).toBe(6000);
-        expect(rowsKept(0.003)).toBe(20000);
+        // ceil(60 × min(1 / dt_s, 1 / ROW_PERIOD_S)) (ruling R-T11a): the MiniPOC plant, dt_s = 0.005
+        // (200 steps per s), gives rows at 50 per s: 3000 rows are 60 s
+        expect(1 / ROW_PERIOD_S).toBeCloseTo(50, 12);
+        expect(rowsKept(0.005)).toBe(3000);
+        expect(rowsKept(0.02)).toBe(3000);
+        // a plant slower than the row clock: one row per step
+        expect(rowsKept(0.05)).toBe(1200);
         // no plant run yet, or no usable step: the 6000 rows of WG (no source)
         expect(rowsKept(undefined)).toBe(6000);
         expect(rowsKept(0)).toBe(6000);

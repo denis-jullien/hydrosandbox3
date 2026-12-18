@@ -20,11 +20,13 @@ export const DEFAULT_ROWS = 6000;
 /** The largest live window of the plots (s): the rows kept cover it (design 7.8). */
 export const LARGEST_WINDOW_S = Math.max(...WINDOWS);
 
-/** The rows kept: the largest window at the row rate of the plant run, `1 / PlantRun.dt_s` (design
- *  7.8); DEFAULT_ROWS with no usable step. */
+/** The rows kept: the largest window at the row rate, the lower of the plant step rate (`1 /
+ *  PlantRun.dt_s`) and the most rows the clock gives (`1 / ROW_PERIOD_S`): exactly 60 s of the rows
+ *  that the plots keep (design 7.8, ruling R-T11a); DEFAULT_ROWS with no usable step. */
 export function rowsKept(dtS: number | undefined): number {
+    if (dtS === undefined || !Number.isFinite(dtS) || dtS <= 0) return DEFAULT_ROWS;
     // 1e-9 (no source): a float quotient a little above a whole number (from the float step) gives no row more.
-    return dtS !== undefined && Number.isFinite(dtS) && dtS > 0 ? Math.ceil(LARGEST_WINDOW_S / dtS - 1e-9) : DEFAULT_ROWS;
+    return Math.ceil(LARGEST_WINDOW_S * Math.min(1 / dtS, 1 / ROW_PERIOD_S) - 1e-9);
 }
 
 /** The shortest interval between graph rows (s of message time): 50 rows/s. */

@@ -22,8 +22,10 @@ const BODY_TF_FRAME = 'base_link_fsd';
 
 export const shouldClear = (jumped: boolean, epoch: number, lastEpoch: number): boolean => jumped || epoch !== lastEpoch;
 
-/** The topic whose epoch tells a reset of the plant (PlantTruth.epoch: live desk design 7.2). */
-export const EPOCH_TOPIC = '/fcs/plant/truth';
+/** The topic whose epoch tells a reset of the plant: PlantRun (latched), which the plant sends again
+ *  at each reset with the new epoch (hs_plant/plant_node.py `_on_reset` → `_publish_run`), so the
+ *  page does not decode PlantTruth at the plant rate for it (ruling R-T11c). */
+export const EPOCH_TOPIC = '/fcs/plant/run';
 /** Each epoch of the plant to `onEpoch`; the returned stop ends the watch. */
 export const watchEpoch = (onEpoch: (epoch: number) => void): (() => void) =>
     watchTopics((t) => t === EPOCH_TOPIC, (_t, m: { epoch: number }) => onEpoch(Number(m.epoch)));

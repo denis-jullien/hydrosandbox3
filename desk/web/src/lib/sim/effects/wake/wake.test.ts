@@ -18,15 +18,16 @@ vi.mock('$lib/ros/topics', () => ({
 vi.mock('$lib/sim/stores/auxOutputsTracker', () => ({ auxOutputsTracker: { acquire: () => () => {}, getByKind: () => new Map() } }));
 
 describe('the epoch of the wake', () => {
-    it('the wake reset reads the epoch of /fcs/plant/truth', () => {
-        expect(EPOCH_TOPIC).toBe('/fcs/plant/truth');
+    it('the wake reset reads the epoch of /fcs/plant/run (sent again at each reset: ruling R-T11c)', () => {
+        expect(EPOCH_TOPIC).toBe('/fcs/plant/run');
         const epochs: number[] = [];
         watched.length = 0;
         watchEpoch((epoch) => epochs.push(epoch));
         const [w] = watched;
-        expect(w.match('/fcs/plant/truth')).toBe(true);
+        expect(w.match('/fcs/plant/run')).toBe(true);
+        expect(w.match('/fcs/plant/truth')).toBe(false);
         expect(w.match('/fcs/sample')).toBe(false);
-        w.onMessage('/fcs/plant/truth', { epoch: 3, step: 10n });
+        w.onMessage('/fcs/plant/run', { epoch: 3, dt_s: 0.005 });
         expect(epochs).toEqual([3]);
         // a new epoch (a reset of the plant) clears the field
         expect(shouldClear(false, 3, 2)).toBe(true);
