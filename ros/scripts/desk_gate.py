@@ -91,10 +91,11 @@ import loop_gate
 BRIDGE_PORT = 8865  # the default bridge port of the page (fcs-webgui `src/lib/ros/url.ts`)
 CHROME = "/usr/bin/google-chrome"
 VIEWPORT = (1280, 800)  # the window of the studio live gate (studio_live.md section 5)
-GPU_FLAGS = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=gl",
-             "--enable-unsafe-webgpu", "--enable-features=Vulkan"]
+GPU_FLAGS = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=gl", "--enable-unsafe-webgpu"]
 """The GPU and WebGPU flags of the studio live gate (`studio/web/scripts/live_gate.mjs` of
-40db8a1d, now removed; studio_live.md 5)."""
+40db8a1d, now removed; studio_live.md 5), with no `--enable-features=Vulkan` (ruling R-T12c):
+with that flag this Chrome showed no 2-D canvas and no WebGL canvas (the plots and the attitude
+visualizer were empty), only the WebGPU canvas (live_desk.md 3.1)."""
 AWAKE_FLAGS = ["--disable-background-timer-throttling",
                "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"]
 """A window that the desktop covers keeps its animation frames and its timers (as above)."""

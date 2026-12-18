@@ -372,6 +372,10 @@ protocol from Python. Focus emulation is on: without it, Chrome gave the page on
 frame and then no more on this desktop (KDE on Wayland); Playwright, which the studio live gate
 used, sets it for each page.
 
+Gate 1 was measured with the flag `--enable-features=Vulkan` too. With that flag this Chrome
+shows no 2-D canvas and no WebGL canvas (the plots and the attitude visualizer are empty), only
+the WebGPU canvas. Ruling R-T12c removes the flag from `GPU_FLAGS`; Task 14 measures without it.
+
 Frames: the script counts, for each second of wall time, the animation frames and the animation
 frames in which the page called `GPUCanvasContext.getCurrentTexture` ("drawn frames": the
 viewer drew to its canvas). The frame cap of the page acts inside `setAnimationLoop`, so only
