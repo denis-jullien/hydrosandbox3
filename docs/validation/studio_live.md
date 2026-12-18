@@ -563,7 +563,7 @@ checked-in files).
 
 Design 13 (the paragraph "A gate of slice 1"), ruling L6. No pass mark: this section gives the
 numbers only. The MiniPOC loop with `controller:=trim` in real time, and the page open in Chrome
-on the GPU. Seven runs on 699fd4b7, one at a time (and three more for the cause, 5.5). The scripts: `ros/scripts/page_gate.py` (its
+on the GPU. Seven runs on 699fd4b7, one at a time (and four more in a search for the cause, 5.5). The scripts: `ros/scripts/page_gate.py` (its
 docstring has the full method) and `studio/web/scripts/live_gate.mjs` (the browser side). The
 result files, the browser records and the logs are in
 `~/claude-scratch/2026-12-17/studio-live/gate/minipoc/` (not in the repository); the runner is
@@ -648,10 +648,13 @@ What the plant numbers say:
 
 - Late steps without the page: 4, 3, 0 (section 2, set 2: 1 to 5 without the tap, 2 to 3
   with the tap and the reading client). With the page: 22, 31, 43, and 36 in the latency run.
-  Each run with the page has 5.5 to 10.8 times the largest count of the runs without it. This
-  is the condition of the hard stop of the plan (task 14: late steps with the tap and the page
-  far outside the scatter of the runs without them), so the gate stopped here: the SiFly set
-  did not run.
+  Each run with the page has 5.5 to 10.8 times the largest count of these three runs without
+  it. The hard stop of the plan (plan line 42) is: "the plant becomes slower with the tap by
+  more than the spread of the measure (Task 8 states the numbers; no pass mark exists, so
+  report and go on unless the late steps rise from 0 to a steady count)". Task 14 applied it to
+  the tap with the drawing page and stopped the gate here: the SiFly set did not run. Section
+  5.5 has four more runs: a run with no page and no tap (C2) had 320 late steps, so the scatter
+  of the runs without the page is wider than these three runs show.
 - In pair 3, 36 of the 43 late steps are in the first 20 s of the epoch; 0 to 4 per window of
   10 s after it. The mean step is 0.15 to 0.20 ms higher with the page in each window. The
   runs without the page have a higher mean step in the first 20 s too (3.26 to 3.30 ms against
@@ -684,11 +687,15 @@ Method (no protocol field added):
   clock less the middle of the ask and the answer. At the end of the run: +0.34 ms with a round
   trip of 1.39 ms (the other runs with Chrome: +0.12 to +0.29 ms, round trip 1.5 to 1.7 ms).
   At the start (just after the first draw): +140 ms with a round trip of 282 ms, so it is a
-  bound of ±141 ms only. The latency is not corrected for the offset.
+  bound of ±141 ms only. The offset that applies to the numbers below is the offset at the end
+  (+0.34 ms, round trip 1.39 ms): the +140 ms at the start is a busy page (the answer waited
+  for the page), not an offset of the clocks. The latency is not corrected for the offset.
 - Only the poses that the tap sent (about 45 per wall s of 200 steps per s, section 2) and that
   the view drew are in the number: 2714 drawn of 2731 that came to the page in epoch 1.
 - The arrival of the `live_pose` text at the page: a wrapper of `WebSocket` (an init script of
-  `live_gate.mjs`) keeps `performance.now()` at the start of each `live_pose` message.
+  `live_gate.mjs`) keeps `performance.now()` at the start of each `live_pose` message. The
+  wrapper parses each `live_pose` text a second time (`JSON.parse`, for its epoch and step), on
+  the thread of the page: that work is in the times below and not in a page with no gate.
 
 | Time, ms (epoch 1, latency run) | Count | Median | p95 | Min | Max |
 | --- | --- | --- | --- | --- | --- |
@@ -735,10 +742,10 @@ each 5 s (no source) in each run.
 The card holds about 230 MiB more with the page; the Chrome GPU process shows 147 to 177 MiB of
 it. The tap and the studio server hold no GPU memory (no process of theirs in the list).
 
-### 5.5 The cause of the late steps: three more runs
+### 5.5 A search for the cause of the late steps: four more runs
 
-Asked after 5.1, for the cause only: no change of the page or the plant. Three runs of 60 s
-with `page_gate.py` (windows of 10 s on), one at a time, on 6821c9e7 with two options of the
+Asked after 5.1, for the cause only: no change of the page or the plant. Four runs of 60 s
+(A, C1, B, C2; a first B stopped before its loop) with `page_gate.py` (windows of 10 s on), one at a time, on 6821c9e7 with two options of the
 scripts added for these runs (`--browser-gpu software` and `--hidden` of `page_gate.py`; `gpu`
 and `hidden` of `live_gate.mjs`). The page was built again from the same sources. Runner
 `gate/run_cause.sh`, logs `gate/run_cause.log` and `gate/run_cause2.log`.
@@ -824,9 +831,9 @@ run.
 ### 5.7 What is not measured
 
 - The SiFly set with the controller of fcs-sandbox2: the hard stop of 5.1 came first.
-- The cause of the late steps and of the extra step time with the page: 5.5 gives three more
-  runs; the part of the CPU of Chrome and the part of the GPU shared by Chrome and the plant
-  are not separated.
+- The cause of the late steps (they came with the page and, in C2, with no page and no tap)
+  and of the extra step time with the page: 5.5 gives four more runs. The part of the CPU of
+  Chrome and the part of the GPU shared by Chrome and the plant are not separated.
 - The windows of 10 s for pairs 1 and 2.
 - A run with Chrome and without the reading client, or with the tap and without Chrome, in
   this set (the tap and the reading client alone are section 2, on another load).

@@ -292,9 +292,14 @@ environment `studio`; a new process group):
     --ros-args -p craft:=<absolute craft file> -p port:=<port of the server> -p follow:=true
 ```
 
+The absolute craft file goes in single quotes, because ROS reads the value of a parameter as
+YAML (a path with " #" or ": " would change).
+
 The terminal shows `hs studio: the tap starts (log: <path>)`. The log is the file
 `tap-<process id of the server>.log` in the run folder of the studio servers
-(`$HYDROSANDBOX_STUDIO_RUN`, else `$XDG_RUNTIME_DIR/hydrosandbox`). Until the tap links, the
+(`$HYDROSANDBOX_STUDIO_RUN`, else `$XDG_RUNTIME_DIR/hydrosandbox`). When a server of the craft
+file runs already, the short process of `hs studio` starts the tap and ends: the log is then
+`tap-<process id of that short process>.log`. Until the tap links, the
 panel of LIVE says "The tap starts (log: <path>)". At its end the server sends SIGTERM to the
 process group of the tap, then SIGKILL after 5 s. When the tap ends before the server, the panel
 says "the tap ended (exit code N): <the last line of its log>", and the server does not start

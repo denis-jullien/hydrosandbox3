@@ -1322,7 +1322,8 @@ pixi environment `ros`. It starts no plant and no zenoh router. The server start
 it listens and stops it at its end. The terminal shows `hs studio: the tap starts (log:
 <path>)`: the output of the tap goes to the file `tap-<process id of the server>.log` in the
 run folder of the studio servers (`$HYDROSANDBOX_STUDIO_RUN`, else
-`$XDG_RUNTIME_DIR/hydrosandbox`). Four checks come first: pixi, the pixi manifest, the
+`$XDG_RUNTIME_DIR/hydrosandbox`); when a server of the craft file runs already, the log name has
+the process id of the short process that starts the tap. Four checks come first: pixi, the pixi manifest, the
 environment `ros` and the built ROS packages. When one fails, the terminal and the panel of
 LIVE show its line with the remedy, and the studio works with no live desk. When the tap ends
 before the server, the panel shows its exit code and the last line of its log, and the studio
