@@ -76,6 +76,7 @@ class PageReader:
         from hydrosandbox_studio.protocol import PROTOCOL
         from websockets.sync.client import connect
 
+        self.port = port
         self.ws = connect(f"ws://127.0.0.1:{port}/ws", max_size=None, legacy=True)
         self.ws.send(json.dumps({"type": "open", "protocol": PROTOCOL}))
         self.got: list[dict[str, Any]] = []
@@ -119,16 +120,16 @@ def _stop(process: subprocess.Popen[bytes], sig: int) -> int:
 
 
 @contextmanager
-def tapped(folder: Path, out: dict[str, Any]) -> Iterator[PageReader]:
-    """The studio server, a page and the tap (module docstring); `out` gets the exit code and
-    the last log line of the tap at the end."""
+def tapped(folder: Path, out: dict[str, Any], craft: Path = CRAFT_FILE) -> Iterator[PageReader]:
+    """The studio server of `craft`, a page and the tap (module docstring); `out` gets the exit
+    code and the last log line of the tap at the end."""
     port = _free_port()
     env = dict(os.environ, HYDROSANDBOX_STUDIO_RUN=str(folder / "run"))
     server_log = folder / f"{out['label']}.server.log"
     tap_log = folder / f"{out['label']}.tap.log"
     with server_log.open("w") as log:
         server = subprocess.Popen(
-            [sys.executable, "-m", "hydrosandbox_studio", str(CRAFT_FILE), "--port", str(port),
+            [sys.executable, "-m", "hydrosandbox_studio", str(craft), "--port", str(port),
              "--no-open", "--no-kept"], env=env, stdout=log, stderr=subprocess.STDOUT,
             start_new_session=True)
     tap: subprocess.Popen[bytes] | None = None
@@ -146,7 +147,7 @@ def tapped(folder: Path, out: dict[str, Any]) -> Iterator[PageReader]:
         page = PageReader(port)
         with tap_log.open("w") as log:
             tap = subprocess.Popen(
-                ["ros2", "run", "hs_studio", "tap", "--ros-args", "-p", f"craft:={CRAFT_FILE}",
+                ["ros2", "run", "hs_studio", "tap", "--ros-args", "-p", f"craft:={craft}",
                  "-p", f"port:={port}"], env=env, stdout=log, stderr=subprocess.STDOUT,
                 start_new_session=True)
         end = time.monotonic() + SERVER_WAIT_S
@@ -214,11 +215,12 @@ def gate(a: argparse.Namespace) -> dict[str, Any]:
     finally:
         probe.close()
     given = argparse.Namespace(label=a.label, period=None, sea=None, change_at=None)
+    windows: dict[str, tuple[float, float]] = getattr(a, "windows", None) or {}
     result = loop_gate._realtime_result(given, probe, reset_index, reset_state_index, up_s,
-                                        wall_s, gpu)
+                                        wall_s, gpu, windows=windows)
     return {**out, **{key: result[key] for key in ("whole", "sim_s", "wall_s_for_the_epoch",
                                                      "in_band_until_s", "largest_steps",
-                                                     "stand_in_modes", "gpu")}}
+                                                     "stand_in_modes", "gpu", *windows)}}
 
 
 @contextmanager

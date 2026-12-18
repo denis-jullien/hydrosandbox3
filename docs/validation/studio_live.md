@@ -558,3 +558,201 @@ checked-in files).
 - `test_records.py::test_the_record_live_minipoc_is_the_tap_stream_of_the_server_tests_through_the_server_now`
   makes the page record again from the server form and compares it byte for byte; `page
   --check` does the same from the command line.
+
+## 5. The gate of slice 1: the page in a real browser (Task 14)
+
+Design 13 (the paragraph "A gate of slice 1"), ruling L6. No pass mark: this section gives the
+numbers only. The MiniPOC loop with `controller:=trim` in real time, and the page open in Chrome
+on the GPU. Seven runs on 699fd4b7, one at a time. The scripts: `ros/scripts/page_gate.py` (its
+docstring has the full method) and `studio/web/scripts/live_gate.mjs` (the browser side). The
+result files, the browser records and the logs are in
+`~/claude-scratch/2026-12-17/studio-live/gate/minipoc/` (not in the repository); the runner is
+`gate/run_set.sh`, its logs `gate/run_set.log` and `gate/run_set3.log`.
+
+The tree of the runs: pairs 1 and 2 and the latency run ran with `page_gate.py`,
+`live_gate.mjs` and the parameter `craft` of `tap_gate.tapped` not committed yet. Then the
+windows of 10 s of sim time (`page_gate.windows`, the argument `windows` of `tap_gate.gate`)
+were added, and pair 3 ran. The commit of this section holds the scripts of pair 3. The page
+was the build of 30fbd41e (`npm --prefix studio/web run build`; no source of the page changed
+after it).
+
+Command of one run:
+
+```sh
+HS_STORE=~/claude-scratch/2026-12-15/ros-node/store \
+  systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+  pixi run -e ros python ros/scripts/page_gate.py --folder <folder> --label <label> \
+  [--page] [--truth]
+```
+
+What one run does:
+
+- "Without": the gate `realtime` of the loop, as in section 2 (its own zenoh router,
+  `vessels/minipoc/plant.py`, `mode:=realtime`, factor 1, the trim controller, the reset after
+  the first step, then 60 s of sim time of epoch 1). No server, no tap, no browser.
+- "With" (`--page`): before the loop starts, the "with the tap" part of section 2 (a studio
+  server of `vessels/minipoc/minipoc.py` in the environment `ros`, a page client that reads each
+  message and draws nothing, the tap, the waits for the link and for the first complete
+  picture). Then Chrome opens the page: `/usr/bin/google-chrome` 159 through Playwright, headed
+  in a window of 1280 x 800 (device pixel ratio 1) on the Wayland desktop, with the flags
+  `--enable-gpu --ignore-gpu-blocklist --use-angle=gl --enable-unsafe-webgpu
+  --enable-features=Vulkan` and three flags that keep the animation frames of a covered window
+  (`--disable-background-timer-throttling --disable-backgrounding-occluded-windows
+  --disable-renderer-backgrounding`). The script waits until the view draws the parts of the
+  craft, then 5 s (no source), then starts the loop. So two pages were open: the drawing page
+  in Chrome and the reading client of section 2.
+- The latency run (`--page --truth`): "with", and one more reader of `/fcs/plant/truth` in the
+  gate process (best effort, depth 100). It has one more subscriber of the plant than "with",
+  so it is not in a pair.
+- The order: without 1, with 1, without 2, with 2, latency, without 3, with 3.
+
+The renderer (the same in the four runs with Chrome): the page chose its back end `webgpu`
+(`__studio.backend`) with the adapter `nvidia`, architecture `blackwell`, not a fallback
+adapter. A new WebGL2 context of the same page gives the renderer "ANGLE (NVIDIA Corporation,
+NVIDIA GeForce RTX 5060 Ti/PCIe/SSE2, OpenGL ES 3.2)". The script stops if the renderer is a
+software rasteriser (`renderer.mjs`, `refuseSoftware`). 0 page errors in each run.
+
+The machine: as in section 2 (AMD Ryzen 9 5900X, 12 cores, 24 threads; NVIDIA GeForce RTX
+5060 Ti, 16 GB; Linux 7.0.0-44; KDE on Wayland). The desktop, Zed, a Chrome of the person (569
+MiB of GPU memory) and the search server of the corpus (202 MiB) ran on it. The desktop has
+three outputs: 1920 x 1080 at 60 Hz, 1920 x 1080 at 60 Hz, 5120 x 1440 at 120 Hz. The output
+that showed the Chrome window was not recorded. Nobody looked at the window during the runs.
+
+### 5.1 The plant (late steps, step and publication)
+
+The numbers come from the status "timing" of the plant, as in section 2 (window `whole` of
+epoch 1). A step is late when it ends after the end of its timer period (5 ms).
+
+| Run | Load before (1, 5, 15 min) | GPU free before, MiB | Steps | Late steps | Mean step, ms | Mean publication, ms | Largest step, ms | Largest publication, ms | Sim s / wall s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| without 1 | 1.34, 1.44, 1.64 | 10816 | 12,099 | 4 | 3.099 | 0.194 | 4.92 | 0.496 | 60.50 / 60.50 |
+| with 1 | 1.88, 1.61, 1.68 | 10816 | 12,097 | 22 | 3.257 | 0.221 | 5.20 | 0.532 | 60.48 / 60.49 |
+| without 2 | 2.72, 2.24, 1.92 | 10810 | 12,101 | 3 | 3.082 | 0.199 | 4.95 | 0.700 | 60.51 / 60.51 |
+| with 2 | 1.71, 2.07, 1.89 | 10810 | 12,097 | 31 | 3.270 | 0.228 | 5.16 | 0.585 | 60.48 / 60.49 |
+| latency | 2.39, 2.43, 2.05 | 10804 | 12,074 | 36 | 3.259 | 0.231 | 5.59 | 1.380 | 60.47 / 60.47 |
+| without 3 | 1.01, 1.88, 1.90 | 10798 | 12,101 | 0 | 3.089 | 0.197 | 4.61 | 0.762 | 60.51 / 60.50 |
+| with 3 | 1.23, 1.79, 1.87 | 10798 | 12,092 | 43 | 3.269 | 0.223 | 6.13 | 1.327 | 60.46 / 60.46 |
+
+Pair 3 in windows of 10 s of sim time (only pair 3 has them):
+
+| Window, s | without 3: steps, late, mean step ms, largest ms | with 3: steps, late, mean step ms, largest ms | Mean step, with less without, ms |
+| --- | --- | --- | --- |
+| 0 to 10 | 1855, 0, 3.302, 3.93 | 1856, 17, 3.500, 4.88 | +0.198 |
+| 10 to 20 | 2010, 0, 3.260, 4.61 | 2009, 19, 3.414, 5.15 | +0.154 |
+| 20 to 30 | 2008, 0, 3.032, 3.56 | 2006, 4, 3.216, 4.40 | +0.184 |
+| 30 to 40 | 2010, 0, 2.982, 3.47 | 2008, 1, 3.183, 4.51 | +0.201 |
+| 40 to 50 | 2008, 0, 2.986, 3.46 | 2006, 0, 3.156, 4.43 | +0.170 |
+| 50 to 60 | 2009, 0, 2.996, 3.64 | 2006, 2, 3.170, 6.14 | +0.174 |
+
+What the plant numbers say:
+
+- Late steps without the page: 4, 3, 0 (section 2, set 2: 1 to 5 without the tap, 2 to 3
+  with the tap and the reading client). With the page: 22, 31, 43, and 36 in the latency run.
+  Each run with the page has 5.5 to 10.8 times the largest count of the runs without it. This
+  is the condition of the hard stop of the plan (task 14: late steps with the tap and the page
+  far outside the scatter of the runs without them), so the gate stopped here: the SiFly set
+  did not run.
+- In pair 3, 36 of the 43 late steps are in the first 20 s of the epoch; 0 to 4 per window of
+  10 s after it. The mean step is 0.15 to 0.20 ms higher with the page in each window. The
+  runs without the page have a higher mean step in the first 20 s too (3.26 to 3.30 ms against
+  2.98 to 3.03 ms). Only one pair has windows; whether the late steps of pairs 1 and 2 are in
+  their first 20 s too is not known.
+- The mean step is higher with the page in each pair: +0.158, +0.188, +0.180 ms (+5.1 %,
+  +6.1 %, +5.8 %). Section 2 (the tap and the reading client, no browser): +0.011 to +0.025 ms.
+- The mean publication is higher with the page in each pair: +0.027, +0.029, +0.026 ms per
+  step (section 2: +0.004 to +0.017 ms).
+- In window 0 to 10 s of "with 3", 17 steps are late and the largest step is 4.88 ms: a step
+  that is late is not only a step longer than 5 ms (the publication and the start of the step
+  after its timer are in the period too). Which part makes each late step is not measured.
+- The sim time and the wall time of the epoch differ by 0.01 s or less in each run.
+- The cause of the extra time (the CPU of Chrome, the GPU shared by Chrome and the Warp step of
+  the plant, the studio server) is not measured.
+
+### 5.2 The time from a step to the drawn frame (the latency run)
+
+Method (no protocol field added):
+
+- Start: the wall time (`time.time()`) of the arrival of each `/fcs/plant/truth` record at the
+  reader of the gate process, by (epoch, step). This is not the end of the plant step: the time
+  from the step to its publication and to the reader is not in the number.
+- End: the page hook `__studio.posed` (`+page.svelte`, an `afterDraw` hook): after each draw of
+  the view, when the (epoch, step) of the applied pose changes, it keeps
+  `performance.now()`. `live_gate.mjs` reads it at each animation frame. The end is the end of
+  the draw call of the frame in the page, not the time the frame shows on the screen.
+- The page clock: `performance.timeOrigin + performance.now()`. Its offset against
+  `time.time()` of the gate process: the gate asks the page for its clock and takes the page
+  clock less the middle of the ask and the answer. At the end of the run: +0.34 ms with a round
+  trip of 1.39 ms (the other runs with Chrome: +0.12 to +0.29 ms, round trip 1.5 to 1.7 ms).
+  At the start (just after the first draw): +140 ms with a round trip of 282 ms, so it is a
+  bound of ±141 ms only. The latency is not corrected for the offset.
+- Only the poses that the tap sent (about 45 per wall s of 200 steps per s, section 2) and that
+  the view drew are in the number: 2714 drawn of 2731 that came to the page in epoch 1.
+- The arrival of the `live_pose` text at the page: a wrapper of `WebSocket` (an init script of
+  `live_gate.mjs`) keeps `performance.now()` at the start of each `live_pose` message.
+
+| Time, ms (epoch 1, latency run) | Count | Median | p95 | Min | Max |
+| --- | --- | --- | --- | --- | --- |
+| Truth at the reader to the end of the draw | 2714 | 12.82 | 21.53 | 2.80 | 27.78 |
+| Truth at the reader to `live_pose` at the page | 2731 | 2.43 | 3.60 | -0.76 | 283.64 |
+| `live_pose` at the page to the end of the draw | 2714 | 10.30 | 18.90 | 0.60 | 24.00 |
+
+The minimum of -0.76 ms is the noise of the two clocks and of the reader (about 1 ms). The
+pose with 283.64 ms to the page was not drawn (the largest time to the draw is 27.78 ms).
+
+### 5.3 Frames
+
+A window of 30 s that starts 10 s after the first drawn pose of epoch 1 (no source for the
+10 s). "Animation frames": the `requestAnimationFrame` callbacks of `live_gate.mjs`. "View
+frames": the change of `__studio.frames` (a frame that the view drew). "New poses drawn": the
+changes of `__studio.posed`.
+
+| Run | Window, s | Animation frames (per s) | Frame gap median / p95 / max, ms | View frames | New poses drawn (per s) | Poses at the page / drawn (epoch 1) |
+| --- | --- | --- | --- | --- | --- | --- |
+| with 1 | 29.98 | 1654 (55.1) | 18.1 / 20.2 / 24.7 | 1344 | 1344 (44.8) | 2727 / 2710 |
+| with 2 | 29.98 | 1659 (55.3) | 18.0 / 20.4 / 25.1 | 1332 | 1332 (44.4) | 2714 / 2688 |
+| latency | 29.97 | 1654 (55.2) | 18.1 / 20.4 / 24.8 | 1345 | 1346 (44.9) | 2731 / 2714 |
+| with 3 | 29.97 | 1658 (55.3) | 18.0 / 20.4 / 24.5 | 1343 | 1344 (44.8) | 2726 / 2687 |
+
+- The animation frames come at 55.1 to 55.3 per s (median gap 18.0 to 18.1 ms); the outputs of
+  the desktop run at 60 Hz and 120 Hz. Why the gap is 18 ms is not measured.
+- The view draws a frame for each new pose and not between them: the view frames and the new
+  poses drawn are the same count (to 1).
+- 17 to 39 poses of each epoch came to the page and were not drawn (a newer pose came before
+  the next draw).
+
+### 5.4 GPU memory
+
+`nvidia-smi --query-gpu=memory.used,memory.free` and `--query-compute-apps=pid,used_memory`
+each 5 s (no source) in each run.
+
+| | Card memory used, MiB | Processes of the run in `--query-compute-apps` |
+| --- | --- | --- |
+| Before each run (nothing of the run) | 5035 to 5053 | none |
+| The loop alone (without 1, 2, 3) | 7372 to 7396 | 3 loop processes, 774 to 776 MiB each |
+| The loop and the page (with 1, 2, 3, latency) | 7603 to 7631 | the same 3, and the GPU process of the Chrome of the run, 147 to 177 MiB |
+| After each run | 5035 to 5059 | none |
+
+The card holds about 230 MiB more with the page; the Chrome GPU process shows 147 to 177 MiB of
+it. The tap and the studio server hold no GPU memory (no process of theirs in the list).
+
+### 5.5 The tap and the reading client in the runs with Chrome
+
+The tap sent 3954 to 3984 messages in each run, 1 dropped by the link (the first `live_link`,
+as in section 2), exit code 0, 0 faults. The reading client got 2717 to 2740 `live_pose` in each
+run.
+
+### 5.6 What is not measured
+
+- The SiFly set with the controller of fcs-sandbox2: the hard stop of 5.1 came first.
+- The cause of the late steps and of the extra step time with the page (Chrome on the CPU,
+  Chrome and the plant on one GPU, the studio server); the CPU time of each process.
+- The windows of 10 s for pairs 1 and 2.
+- A run with Chrome and without the reading client, or with the tap and without Chrome, in
+  this set (the tap and the reading client alone are section 2, on another load).
+- The time from the plant step to the arrival of its record at a reader, and from the end of
+  the draw to the screen (the compositor, the output). The output that showed the window.
+- The poses that the page got and did not draw (they are not in the latency).
+- Chrome headless, the back end WebGL2 (`?gl=webgl2`), another browser, a window of another
+  size, a sea, lockstep.
+- A look at the window by a person (the parts moved, the Flight card drew): not done in these
+  runs; the e2e tests of `live.spec.ts` check the page on records.
