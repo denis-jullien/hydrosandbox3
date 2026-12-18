@@ -95,6 +95,21 @@ Commands:
   editor (it gets `FILE:LINE:COLUMN`); `--alone-s` is the time after the last page and editor at
   which a studio server that it started ends (default 10). Outside the environment `studio`, it
   says so (exit 2). `hs lsp` takes no `--json`.
+- `hs desk <craft.py> [--port N] [--bridge-port N] [--no-open]`: the live desk of the craft
+  file (environment `studio` of pixi). It loads the craft file (a file that does not load is
+  refused with the words of `hs.load`, exit 2), then replaces its process with the desk of the
+  package of `studio/server`. The desk starts the scene node `hs_scene` and `foxglove_bridge`
+  (`ros2 launch hs_scene desk.launch.py`, environment `ros`) as one new process group, builds
+  the page `desk/web` when its build is missing or older than its sources (`pixi run -e desk
+  build-desk`), serves the page at `http://127.0.0.1:<port>/?port=<bridge port>` and opens it
+  in the browser. `--port` is the port of the page (default 0: a free port); `--bridge-port` is
+  the port of the bridge (default 8865). It starts no router, no plant and no controller: start
+  them before or after it (ros/README.md). A bridge port in use (a second `hs desk`), a failed
+  check of pixi or of the environment `ros`, a page port that cannot be bound, a failed build or
+  a ROS side that ends gives one line and exit code 1, and no child is left. Ctrl-C ends it
+  (exit 0) and stops the group (SIGTERM, then SIGKILL after 5 s); SIGTERM or SIGHUP gives
+  128 + the signal number. Outside the environment `studio`, it says so (exit 2). `hs desk`
+  takes no `--json`.
 
 The `<path>` of each command on a craft is a craft file (`.py`, `hs.load`) or a saved project
 folder (`hs.Project.load`), `hydrosandbox.cli.target`. A craft file takes the set in use of its
@@ -126,15 +141,16 @@ from the folder of the craft file (`hs.load`).
 An object that a command makes itself has the command text as its declaration site (`hs
 new-reference`, `hs cad solids`), not the line of the launcher script of one machine.
 
-`--json` is accepted before and after each command but `hs studio` and `hs lsp`. With
+`--json` is accepted before and after each command but `hs studio`, `hs lsp` and `hs desk`. With
 `--json`, stdout holds one JSON document and nothing else; an error is `{"error":
 HsError.document()}`, and an error document holds no `"set"`. Without `--json`, an error goes
 to stderr as one line: the kind and the message.
 
 Exit codes: 0 success, 1 a gate failed, 2 a definition error, a usage error, or a file or folder
-that cannot be read or written. Four exceptions: `hs pose`, `hs distance` and `hs export rhino`
-give 0 when a gate fails (they name the gate; a pose, a measure and a file are not gates), and
-`hs studio` gives the exit code of its server, or 128 + a signal number (see above). A fault
+that cannot be read or written. Five exceptions: `hs pose`, `hs distance` and `hs export rhino`
+give 0 when a gate fails (they name the gate; a pose, a measure and a file are not gates),
+`hs studio` gives the exit code of its server, or 128 + a signal number, and `hs desk` gives 1
+when it cannot start or its ROS side ends, or 128 + a signal number (see above). A fault
 that is not one of these is a bug: it is not caught.
 """
 
@@ -147,6 +163,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from hydrosandbox.cli.craft import run_check, run_mesh
+from hydrosandbox.cli.desk import BRIDGE_PORT, run_desk
 from hydrosandbox.cli.export import EXPORT_RHINO_HELP, run_export_rhino
 from hydrosandbox.cli.kept import add_kept
 from hydrosandbox.cli.motion import POSE_HELP, SET_HELP, run_pose
@@ -361,6 +378,20 @@ def _parser() -> argparse.ArgumentParser:
                      help="a studio server that it starts ends N seconds after its last page "
                           "and editor (default 10)")
     lsp.set_defaults(run=run_lsp)
+
+    live = commands.add_parser(
+        "desk", help="show the running plant of a craft file in the live desk",
+        description="Load the craft file, start the scene node and foxglove_bridge "
+                    "(environment ros of pixi) and serve the page desk/web (environment studio "
+                    "of pixi). It starts no router, no plant and no controller. Ctrl-C ends it "
+                    "and its children.")
+    live.add_argument("craft", type=Path, help="the craft file (.py)")
+    live.add_argument("--port", type=int, default=0,
+                      help="the port of the page (default 0: a free port)")
+    live.add_argument("--bridge-port", type=int, default=BRIDGE_PORT,
+                      help=f"the port of foxglove_bridge (default {BRIDGE_PORT})")
+    live.add_argument("--no-open", action="store_true", help="do not open the browser")
+    live.set_defaults(run=run_desk)
 
     cad = commands.add_parser("cad", parents=[common], help="CAD tools")
     cad_tools = cad.add_subparsers(dest="tool", required=True, metavar="tool")

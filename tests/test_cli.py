@@ -1622,3 +1622,65 @@ def test_hs_lsp_names_the_environment_when_the_studio_is_not_installed(capsys, m
     assert calls == []
     err = capsys.readouterr().err
     assert len(err.splitlines()) == 1 and "pixi run -e studio hs lsp" in err
+
+
+# hs desk loads the craft file, then replaces its process with the desk of the studio package
+
+
+def _desk(monkeypatch, *, installed=True):
+    """Put a fake `os.execv` in place for `hs desk` (`_replaced`), with the server package
+    found or not. Give the list of the calls."""
+    calls = []
+
+    def execv(path, args):
+        calls.append((path, args))
+        raise _Replaced
+
+    monkeypatch.setattr("hydrosandbox.cli.desk.find_spec",
+                        lambda name: object() if installed else None)
+    monkeypatch.setattr("hydrosandbox.cli.desk.os.execv", execv)
+    return calls
+
+
+def test_hs_desk_replaces_its_process_with_the_desk_and_its_options(monkeypatch):
+    calls = _desk(monkeypatch)
+    craft = (Path(__file__).parents[1] / "vessels" / "minipoc" / "minipoc.py").resolve()
+    with pytest.raises(_Replaced):
+        main(["desk", str(craft), "--port", "8790", "--bridge-port", "8866", "--no-open"])
+    assert calls == [(sys.executable, [sys.executable, "-m", "hydrosandbox_studio.desk",
+                                       str(craft), "--port", "8790", "--bridge-port", "8866",
+                                       "--no-open"])]
+    with pytest.raises(_Replaced):
+        main(["desk", str(craft)])
+    assert calls[1][1][3:] == [str(craft), "--port", "0", "--bridge-port", "8865"]
+
+
+def test_hs_desk_gives_the_absolute_craft_file(monkeypatch):
+    calls = _desk(monkeypatch)
+    monkeypatch.chdir(Path(__file__).parents[1] / "vessels")
+    with pytest.raises(_Replaced):
+        main(["desk", "minipoc/minipoc.py", "--no-open"])
+    assert calls[0][1][3] == str((Path.cwd() / "minipoc" / "minipoc.py").resolve())
+
+
+def test_hs_desk_refuses_a_broken_craft_file_before_any_child(tmp_path, capsys, monkeypatch):
+    calls = _desk(monkeypatch)
+    broken = tmp_path / "broken.py"
+    broken.write_text("def craft(p:\n")
+    assert main(["desk", str(broken), "--no-open"]) == 2
+    assert main(["desk", str(tmp_path / "gone.py"), "--no-open"]) == 2
+    assert main(["desk", str(tmp_path / "cat.yaml"), "--no-open"]) == 2
+    err = capsys.readouterr().err.splitlines()
+    assert calls == []
+    assert len(err) == 3 and all(line.startswith("hs desk: ") for line in err)
+    assert "SyntaxError" in err[0] and "there is no file" in err[1]
+    assert "is not a craft file" in err[2]
+
+
+def test_hs_desk_names_the_environment_when_the_desk_is_not_installed(capsys, monkeypatch):
+    calls = _desk(monkeypatch, installed=False)
+    craft = Path(__file__).parents[1] / "vessels" / "minipoc" / "minipoc.py"
+    assert main(["desk", str(craft), "--no-open"]) == 2
+    assert calls == []
+    err = capsys.readouterr().err
+    assert len(err.splitlines()) == 1 and "pixi run -e studio hs desk <craft file>" in err
