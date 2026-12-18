@@ -3,7 +3,7 @@
 Date: 2026-12-18. State: DRAFT, waits for Denis. It replaces the page part of
 `2026-12-16-studio-live-design.md` (slice 1 of that design is on `main`, 40db8a1d).
 
-Words: WG = fcs-webgui at `controller-view` d4365cf. FS2 = fcs-sandbox2. HS = this repository.
+Words: WG = fcs-webgui at `controller-view` bd78d3b (d4365cf plus the elevator loads work, committed 2026-12-18; the recon read d4365cf). FS2 = fcs-sandbox2. HS = this repository.
 Recon reports (facts with file and line): `~/claude-scratch/2026-12-18/webgui-recon/inventory.md`
 and `gap.md`. Each "inventory N" or "gap N" below points to a section of these files.
 
@@ -314,6 +314,18 @@ bridge. Section 12, item 3.
   (`forcing.ts`). In the copy it reads the strip forces of `/fcs/view/loads` and the strip
   points of the scene. No force is computed in the page.
 
+### 7.6.1 The elevator loads tool (bd78d3b)
+
+The chip "elevator loads" opens a panel that keeps, for each strip, the least and the largest
+force and moment with their times, and writes analysis files in a CAD frame that the person
+sets for each wing. It reads `/fcs/structural_loads` (schema `fcs.structural_loads.v1`): for
+each strip a force and a residual moment at a reference point, the two ends of its bound line,
+and a frame for each wing. In the copy it reads `/fcs/view/loads`, which then also has, for each
+strip, the reference point and the two ends. Not checked: whether the core has a moment for
+each strip (it has the strip force). If it has none, the tool gets the force only and says so.
+The names `elevator_P`, `elevator_C`, `elevator_S` are fixed in the tool; the copy takes the
+parts from the scene. The frame preview hangs below the frame group of the part.
+
 ### 7.7 Controller and Inspector panes
 
 They read `/fcs/controller/document` and `/fcs/controller/step`. The code is kept as it is. No
@@ -373,6 +385,7 @@ CHANGED = the code changes; DROPPED = not in the copy. The WG features are those
 | Plant pane (aux outputs) | CHANGED | fields of the two view topics; FS2 signals with no HS value not shown (7.8) | 2 |
 | Panel paint (key G), with the tint for each flap | CHANGED | by strip or by ring (7.6); flap tint from the moving surfaces | 2 |
 | Servo torques | FED | joint loads of `/fcs/view/loads` | 2 |
+| Elevator loads tool: envelope, calibration, frame preview, analysis files | CHANGED | `/fcs/view/loads` with strip points (7.6.1) | 2 |
 | Vortex layer and legend | CHANGED | rings (7.6) | 2 |
 | Spectral wake with lift | CHANGED | strip forces (7.6) | 2 |
 | Trail, spray | SAME / FED | hull from 7.5; emitters from the scene | 2 |
@@ -444,9 +457,10 @@ holds the parts that stay; gap 5).
 
 ## 12. Open points for Denis
 
-1. The source commit. d4365cf does not have the uncommitted work of the main tree of fcs-webgui,
-   and not the work of the worktree `foiler-tracking-grid`. Which commit is the source?
-2. Where the streamlines work is (no committed ref has it), if it exists as code.
+1. CLOSED 2026-12-18. The source commit is bd78d3b: the uncommitted work of the main tree (the
+   elevator loads tool, 11 files, about 1 000 lines) is committed there on the word of Denis.
+   The worktree `foiler-tracking-grid` was clean.
+2. CLOSED 2026-12-18. No streamlines code exists, also not in the uncommitted work. Section 11.
 3. The hull as a display mesh that the craft file names (7.5): a new entry of the craft file
    format. Or no hull in slice 1.
 4. The Controller and Inspector panes need `/fcs/controller/document` and `/step`. They come
