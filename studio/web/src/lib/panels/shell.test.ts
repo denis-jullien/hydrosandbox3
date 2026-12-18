@@ -1,12 +1,7 @@
 import { expect, test } from "vitest";
-import type {
-  ErrorMessage,
-  LiveLinkMessage,
-  LivePoseMessage,
-  LiveRunMessage,
-} from "#lib/link/protocol.ts";
+import type { ErrorMessage } from "#lib/link/protocol.ts";
 import { Session } from "#lib/link/session.svelte.ts";
-import { liveStep, recorded, recordedOf } from "#lib/testing/record.ts";
+import { recorded, recordedOf } from "#lib/testing/record.ts";
 import {
   bandLine,
   bandOf,
@@ -15,12 +10,10 @@ import {
   headerLines,
   kindOf,
   kindText,
-  liveBand,
   linkWords,
-  plantWords,
   subjectOf,
 } from "./shell.ts";
-import { findNode, nodeOfSelection, withLive } from "./tree.ts";
+import { findNode, nodeOfSelection } from "./tree.ts";
 
 const craft = recordedOf("minipoc", "craft");
 const tree = recordedOf("minipoc", "tree").nodes;
@@ -330,193 +323,4 @@ test("the lines of the header: a lost link, then a view that did not start", () 
     { sign: "⚠", text: "no link to the server (trying again)" },
     { sign: "✗", text: "The 3-D view did not start: no WebGL2" },
   ]);
-});
-
-// The live desk (design 8.2): the band, the foot line and the subject of a LIVE row.
-
-const runOf = (
-  match: LiveRunMessage["match"],
-  match_reason: string | null,
-): LiveRunMessage => ({
-  ...recordedOf("live_minipoc", "live_run", liveStep("running")),
-  match,
-  match_reason,
-});
-const linkOf = (
-  state: LiveLinkMessage["state"],
-  note: string | null = null,
-): LiveLinkMessage => ({
-  type: "live_link",
-  state,
-  note,
-  since_s: 0,
-  source: state === "no tap" ? null : "plant",
-  t_s: 0,
-});
-const poseAt = (time_s: number) => ({
-  message: {
-    ...recordedOf("live_minipoc", "live_pose", liveStep("running")),
-    time_s,
-  } satisfies LivePoseMessage,
-});
-const same = runOf("same", null);
-
-test("the band of a faulted plant: the time of the last pose, the first health line, and what to do (8.2, verbatim)", () => {
-  expect(
-    liveBand({
-      link: linkOf("faulted", "fault, not a number in gamma"),
-      run: same,
-      pose: poseAt(12.06),
-    }),
-  ).toEqual([
-    {
-      sign: "✗",
-      text: "The plant faulted at t = 12.060 s: fault, not a number in gamma. Reset the plant.",
-    },
-  ]);
-  // the tap has no health line: its note is the word "faulted"; no pose: no time
-  expect(
-    liveBand({ link: linkOf("faulted", "faulted"), run: same, pose: null }),
-  ).toEqual([{ sign: "✗", text: "The plant faulted. Reset the plant." }]);
-});
-
-test("the band of a stale link: the seconds of the note of the tap (8.2, verbatim); the page has no clock for it", () => {
-  expect(
-    liveBand({
-      link: linkOf("stale", "no message for 4 s"),
-      run: same,
-      pose: poseAt(2.06),
-    }),
-  ).toEqual([{ sign: "⚠", text: "No message from the plant for 4 s." }]);
-  expect(
-    liveBand({ link: linkOf("stale", null), run: same, pose: null }),
-  ).toEqual([{ sign: "⚠", text: "No message from the plant." }]);
-});
-
-test("the band of a plant that flies another craft: the reason of the tap (8.2, verbatim)", () => {
-  expect(
-    liveBand({
-      link: linkOf("running"),
-      run: runOf("other", "the mechanism differs"),
-      pose: poseAt(1),
-    }),
-  ).toEqual([
-    {
-      sign: "⚠",
-      text: "The plant flies another craft than this file (the mechanism differs): the parts do not move.",
-    },
-  ]);
-  // a mark, not a state: it goes with a fault line too
-  expect(
-    liveBand({
-      link: linkOf("stale", "no message for 3 s"),
-      run: runOf("other", "the shape differs"),
-      pose: null,
-    }).map((line) => line.text),
-  ).toEqual([
-    "No message from the plant for 3 s.",
-    "The plant flies another craft than this file (the shape differs): the parts do not move.",
-  ]);
-});
-
-test("no band for the other states, and none for a run of an old link", () => {
-  for (const state of ["no plant", "waiting", "running", "paused"] as const)
-    expect(liveBand({ link: linkOf(state), run: same, pose: null })).toEqual(
-      [],
-    );
-  // with no tap and with no plant the held run is of an earlier link: no match line
-  const other = runOf("other", "the mechanism differs");
-  expect(liveBand({ link: linkOf("no tap"), run: other, pose: null })).toEqual(
-    [],
-  );
-  expect(
-    liveBand({ link: linkOf("no plant"), run: other, pose: null }),
-  ).toEqual([]);
-  expect(liveBand({ link: null, run: null, pose: null })).toEqual([]);
-});
-
-test("the header has the live lines after the lines of the link, and none while the link to the server is lost", () => {
-  const session = played();
-  session.live.take(linkOf("stale", "no message for 4 s"), {});
-  expect(headerLines(session)).toEqual([
-    { sign: "⚠", text: "No message from the plant for 4 s." },
-  ]);
-  session.lost = true;
-  session.link = "closed";
-  expect(headerLines(session)).toEqual([
-    { sign: "⚠", text: "no link to the server (trying again)" },
-  ]);
-});
-
-test("the word of the plant for the foot line: the state word beside `link good`", () => {
-  expect(plantWords({ state: "running" })).toBe("plant running");
-  expect(plantWords({ state: "paused" })).toBe("plant paused");
-  expect(plantWords({ state: "faulted" })).toBe("plant faulted");
-  expect(plantWords({ state: "stale" })).toBe("plant stale");
-  expect(plantWords({ state: "waiting" })).toBe("plant waiting");
-  expect(plantWords({ state: "no plant" })).toBe("no plant");
-  expect(plantWords({ state: "no tap" })).toBe("no tap");
-});
-
-test("a row of LIVE: its label and the kind of its row, though the craft has no such thing", () => {
-  const live = recordedOf("live_minipoc", "live_tree", liveStep("running"));
-  const both = withLive(tree, live.nodes);
-  const plant = { ...NOTHING, things: ["live.plant"] };
-  const row = findNode(both, "live/plant");
-  expect(subjectOf(craft, both, plant, row)).toEqual({
-    thing: "live.plant",
-    title: "Plant",
-    kind: "plant",
-    inside: null,
-  });
-  // with no row given: the row of the thing
-  expect(subjectOf(craft, both, plant, null)?.title).toBe("Plant");
-  const name = "hs_plant: timing";
-  const status = { ...NOTHING, things: [`live.diagnostics.${name}`] };
-  expect(subjectOf(craft, both, status, null)).toEqual({
-    thing: `live.diagnostics.${name}`,
-    title: name,
-    kind: "diagnostic",
-    inside: null,
-  });
-  // a status row that went (a new epoch): the name of the key, the kind of its panel
-  expect(subjectOf(craft, tree, status, null)).toEqual({
-    thing: `live.diagnostics.${name}`,
-    title: name,
-    kind: "diagnostic",
-    inside: null,
-  });
-});
-
-test("the band reads the run only in the states of a known plant", () => {
-  let reads = 0;
-  const live = {
-    link: linkOf("no tap"),
-    pose: null,
-    get run() {
-      reads += 1;
-      return runOf("other", "the mechanism differs");
-    },
-  };
-  expect(liveBand(live)).toEqual([]);
-  live.link = linkOf("no plant");
-  expect(liveBand(live)).toEqual([]);
-  expect(reads).toBe(0);
-  live.link = linkOf("running");
-  expect(liveBand(live)).toHaveLength(1);
-  expect(reads).toBe(1);
-});
-
-test("a row of LIVE has its subject with no craft (a first load that failed): LIVE is always there", () => {
-  const live = recordedOf("live_minipoc", "live_tree", liveStep("running"));
-  const plant = { ...NOTHING, things: ["live.plant"] };
-  expect(subjectOf(null, live.nodes, plant, null)).toEqual({
-    thing: "live.plant",
-    title: "Plant",
-    kind: "plant",
-    inside: null,
-  });
-  // a thing of the craft still has none with no craft
-  const foil = { ...NOTHING, things: ["front_foil"] };
-  expect(subjectOf(null, live.nodes, foil, null)).toBe(null);
 });

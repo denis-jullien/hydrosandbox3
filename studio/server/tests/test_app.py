@@ -26,22 +26,9 @@ from hydrosandbox_studio import registry
 from hydrosandbox_studio import session as session_module
 from hydrosandbox_studio.__main__ import GRACEFUL_S, main
 from hydrosandbox_studio.app import app
-from hydrosandbox_studio.protocol import (
-    EDITOR_TYPES,
-    LIVE_TYPES,
-    MOST_LINES,
-    PROTOCOL,
-    ROLES,
-    TAP_TYPES,
-    TapFrames,
-    frame_bytes,
-    page_message,
-    refusal,
-    role,
-    tap_message,
-)
+from hydrosandbox_studio.protocol import MOST_LINES, PROTOCOL, page_message, refusal, role
 from hydrosandbox_studio.registry import Entry
-from hydrosandbox_studio.testing import SMALL, copied, deadline, during, until
+from hydrosandbox_studio.testing import SMALL, copied, deadline, until
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.sync.client import connect
@@ -70,12 +57,12 @@ def test_the_page_is_served_and_an_old_protocol_is_refused(tmp_path):
     client = TestClient(app(SMALL, page=tmp_path))
     assert "studio" in client.get("/").text
     with client.websocket_connect("/ws") as ws:
-        ws.send_json({"type": "open", "protocol": 5})  # a page of the studio with no live desk
+        ws.send_json({"type": "open", "protocol": 6})  # a page of the studio live layer
         refused = ws.receive_json()
-    assert refused["type"] == "refused" and PROTOCOL == 6
+    assert refused["type"] == "refused" and PROTOCOL == 7
     # both numbers, then the three remedies in the order of their cost
     message = refused["message"]
-    assert "the page uses protocol 5 and the server uses protocol 6" in message
+    assert "the page uses protocol 6 and the server uses protocol 7" in message
     remedies = ["load the page again", "start the server again",
                 "build the page again (pixi run -e studio build-page)"]
     assert [message.index(remedy) for remedy in remedies] == sorted(
@@ -90,7 +77,7 @@ def test_no_built_page_gives_a_page_that_says_how_to_build_it(tmp_path, monkeypa
 
 def test_a_binary_first_frame_is_refused(tmp_path):
     with TestClient(app(SMALL, page=tmp_path)).websocket_connect("/ws") as ws:
-        ws.send_bytes(b'{"type": "open", "protocol": 6}')
+        ws.send_bytes(b'{"type": "open", "protocol": 7}')
         refused = ws.receive_json()
     assert refused["type"] == "refused" and "binary" in refused["message"]
 
@@ -166,7 +153,7 @@ def test_a_message_of_the_page_is_read_only_when_it_is_whole():
                  json.dumps({"type": "select", "things": ["t" * 257]}),
                  json.dumps({"type": "reveal", "file": "f" * 257, "line": 1, "code": "ab"}),
                  '{"type": "stop", "job": "3"}', '{"type": "stop", "job": true}',
-                 '{"type": "stop"}', '{"type": "open", "protocol": 6}',
+                 '{"type": "stop"}', '{"type": "open", "protocol": 7}',
                  '{"type": "set_param", "name": "mass_kg", "value": "13", "set": null}',
                  '{"type": "set_param", "name": "mass_kg", "value": true, "set": null}',
                  '{"type": "set_param", "name": "mass_kg", "value": NaN, "set": null}',
@@ -195,312 +182,15 @@ def test_the_role_of_a_client():
     assert role(json.dumps({"type": "open", "protocol": PROTOCOL, "role": "editor"})) == "editor"
     for known in ("page", "editor"):
         assert refusal(json.dumps({"type": "open", "protocol": PROTOCOL, "role": known})) is None
-    assert ROLES == ("page", "editor", "tap")
-    tap = {"type": "open", "protocol": PROTOCOL, "role": "tap", "source": "plant"}
-    assert refusal(json.dumps(tap)) is None and role(json.dumps(tap)) == "tap"
-    assert refusal(json.dumps({"type": "open", "protocol": PROTOCOL, "role": "robot"})) == (
-        "the role 'robot' is not known: a client is a page, an editor or a tap")
-    # a tap gives its source, and the server knows only "plant"
-    no_source = {key: value for key, value in tap.items() if key != "source"}
-    for opened in (no_source, {**tap, "source": "boat"}, {**tap, "source": None},
-                   {**tap, "source": 3}):
-        message = refusal(json.dumps(opened))
-        assert message is not None and "source" in message and "'plant'" in message, opened
-
-
-def test_a_tap_of_another_protocol_gets_words_for_a_tap():
-    message = refusal(json.dumps({"type": "open", "protocol": 5, "role": "tap",
-                                  "source": "plant"}))
-    assert message is not None
-    assert "the tap uses protocol 5 and the server uses protocol 6" in message
-    # the remedies in the order of their cost
-    remedies = ["start the tap again", "build the ROS packages again (pixi run -e ros build-ros)"]
-    assert [message.index(remedy) for remedy in remedies] == sorted(
-        message.index(remedy) for remedy in remedies)
-    assert "page" not in message and "editor" not in message
-
-
-def test_the_types_of_protocol_6():
-    assert TAP_TYPES == ("session", "picture", "craft", "params")
-    assert LIVE_TYPES == ("live_link", "live_run", "live_pose", "live_samples",
-                          "live_diagnostics", "live_reply")
-    assert EDITOR_TYPES == ("picture", "error", "craft", "solve")  # no live message
-
-
-def test_a_live_command_is_a_message_of_a_page_only():
-    for action, steps in (("reset", None), ("pause", None), ("resume", None), ("step", 1),
-                          ("step", 2000)):
-        command = {"type": "live_command", "id": 7, "action": action, "steps": steps}
-        assert page_message(json.dumps(command)) == command
-        assert page_message(json.dumps(command), "page") == command
-        # an editor and a tap do not send commands
-        assert page_message(json.dumps(command), "editor") is None
-        assert page_message(json.dumps(command), "tap") is None
-    good = {"type": "live_command", "id": 7, "action": "step", "steps": 4}
-    for bad in ({"steps": 0}, {"steps": 2001}, {"steps": None}, {"steps": 4.0},
-                {"steps": True}, {"action": "pause", "steps": 4}, {"action": "stop"},
-                {"action": None}, {"id": "7"}, {"id": 7.0}, {"id": True}, {"id": None}):
-        assert page_message(json.dumps({**good, **bad})) is None, bad
-    for missing in ("id", "action", "steps"):
-        assert page_message(json.dumps({key: value for key, value in good.items()
-                                        if key != missing})) is None, missing
-
-
-def _pose(names=("hull", "flap"), **more):
-    """A `live_pose` of a tap with the frames `names`, with each field of design 12.4."""
-    n = len(names)
-    return {"type": "live_pose", "epoch": 0, "step": 120, "time_s": 0.6, "frames": list(names),
-            "water": {"normal": [0.0, 0.01, 1.0], "offset_m": 0.152},
-            "truth": {"position_ned_m": [3.6, 0.0, -0.152],
-                      "quaternion_wxyz": [1.0, 0.0, 0.005, 0.0],
-                      "velocity_body_ms": [6.0, 0.0, 0.01], "rate_body_rads": [0.0, 0.0, 0.0],
-                      "roll_rad": 0.0, "pitch_rad": 0.01},
-            "angles": {"flap.angle": 0.05}, "speeds": {"propeller.speed": 40.0},
-            "outside": [], "lost": 0, "realtime_measured": None,
-            "arrays": [{"name": "frame_rotations", "dtype": "f4", "shape": [n, 3, 3]},
-                       {"name": "frame_positions", "dtype": "f4", "shape": [n, 3]},
-                       {"name": "body_rotation", "dtype": "f4", "shape": [3, 3]}], **more}
-
-
-def _samples(rows=3):
-    """A `live_samples` of a tap with two channels in `rows` rows."""
-    return {"type": "live_samples", "epoch": 0,
-            "channels": [{"name": "/fcs/plant/truth:position_ned_m[2]", "unit": "m",
-                          "first": 0, "count": 2, "thinned_by": 1, "lost": 0},
-                         {"name": "/fcs/plant/truth:roll_rad", "unit": None, "first": 2,
-                          "count": rows - 2, "thinned_by": 5, "lost": None}],
-            "arrays": [{"name": "time_s", "dtype": "f8", "shape": [rows]},
-                       {"name": "value", "dtype": "f4", "shape": [rows]}]}
-
-
-TAP_GOOD = {
-    "live_link": {"type": "live_link", "state": "running", "note": None, "source": "plant"},
-    "live_run": {"type": "live_run", "run_file": "/runs/minipoc.yaml", "craft_name": "minipoc",
-                 "match": "same", "match_reason": None, "mode": "realtime",
-                 "realtime_factor": 1.0, "dt_s": 0.005, "controller_period_s": 0.02,
-                 "epoch": 0, "paused": False,
-                 "sensors": [{"name": "imu", "period_s": 0.01}], "controls": ["flap.angle"],
-                 "services": {"reset": True, "pause": True, "step": False},
-                 "rows": [{"label": "run file", "text": "minipoc.yaml"}]},
-    "live_pose": _pose(),
-    "live_samples": _samples(),
-    "live_diagnostics": {"type": "live_diagnostics", "statuses": [
-        {"name": "hs_plant: health", "hardware_id": "", "level": "ok", "message": "",
-         "values": [{"key": "steps", "value": "120"}], "stamp_s": 0.6},
-        {"name": "hs_plant: late", "hardware_id": "sim", "level": "warn",
-         "message": "late steps", "values": [], "stamp_s": 0.6}]},
-    "live_reply": {"type": "live_reply", "id": 3, "action": "reset", "success": True,
-                   "message": "reset to epoch 1"},
-}
-"""One good message of each type of `LIVE_TYPES`, as a tap sends it (no `t_s`: the server adds
-it)."""
-
-
-def test_a_good_message_of_a_tap_is_read_field_by_field():
-    for kind, message in TAP_GOOD.items():
-        assert tap_message(json.dumps(message)) == message, kind
-    # each link state that a tap gives, and a pose of no frame
-    for state in ("no plant", "waiting", "running", "paused", "faulted", "stale"):
-        link = {**TAP_GOOD["live_link"], "state": state, "note": "waits for the first command"}
-        assert tap_message(json.dumps(link)) == link
-    assert tap_message(json.dumps(_pose(names=()))) == _pose(names=())
-    # a field that the protocol does not have is not passed; t_s, since_s and dropped are
-    # fields of the server
-    more = {"t_s": 3.0, "since_s": 1.0, "dropped": 4, "extra": "x"}
-    for kind, message in TAP_GOOD.items():
-        assert tap_message(json.dumps({**message, **more})) == message, kind
-
-
-def _without(message, *path):
-    """A copy of `message` with no item at `path` (keys and list positions)."""
-    copy = json.loads(json.dumps(message))
-    inner = copy
-    for key in path[:-1]:
-        inner = inner[key]
-    del inner[path[-1]]
-    return copy
-
-
-def _with(message, value, *path):
-    """A copy of `message` with `value` at `path`."""
-    copy = json.loads(json.dumps(message))
-    inner = copy
-    for key in path[:-1]:
-        inner = inner[key]
-    inner[path[-1]] = value
-    return copy
-
-
-def test_a_message_of_a_tap_that_is_not_whole_is_dropped():
-    nan = float("nan")
-    bad = [
-        # a missing field of each type
-        _without(TAP_GOOD["live_link"], "note"),
-        _without(TAP_GOOD["live_run"], "services", "step"),
-        _without(TAP_GOOD["live_pose"], "truth", "roll_rad"),
-        _without(TAP_GOOD["live_samples"], "channels", 1, "thinned_by"),
-        _without(TAP_GOOD["live_diagnostics"], "statuses", 0, "stamp_s"),
-        _without(TAP_GOOD["live_reply"], "success"),
-        # a wrong word
-        _with(TAP_GOOD["live_link"], "flying", "state"),
-        _with(TAP_GOOD["live_link"], "no tap", "state"),  # the server says it, not a tap
-        _with(TAP_GOOD["live_link"], "boat", "source"),
-        _with(TAP_GOOD["live_link"], None, "source"),
-        _with(TAP_GOOD["live_run"], "maybe", "match"),
-        _with(TAP_GOOD["live_run"], "fast", "mode"),
-        _with(TAP_GOOD["live_diagnostics"], "fatal", "statuses", 1, "level"),
-        _with(TAP_GOOD["live_diagnostics"], "", "statuses", 0, "name"),  # row id live/diagnostics/
-        _with(TAP_GOOD["live_reply"], "stop", "action"),
-        # a number that is not finite, at each depth
-        _with(TAP_GOOD["live_run"], nan, "dt_s"),
-        _with(TAP_GOOD["live_run"], float("inf"), "sensors", 0, "period_s"),
-        _with(TAP_GOOD["live_pose"], nan, "time_s"),
-        _with(TAP_GOOD["live_pose"], nan, "truth", "pitch_rad"),
-        _with(TAP_GOOD["live_pose"], nan, "truth", "quaternion_wxyz", 3),
-        _with(TAP_GOOD["live_pose"], nan, "water", "offset_m"),
-        _with(TAP_GOOD["live_pose"], nan, "angles", "flap.angle"),
-        _with(TAP_GOOD["live_pose"], nan, "realtime_measured"),
-        _with(TAP_GOOD["live_diagnostics"], nan, "statuses", 0, "stamp_s"),
-        # a wrong type or a wrong length
-        _with(TAP_GOOD["live_pose"], [1.0, 0.0], "truth", "position_ned_m"),
-        _with(TAP_GOOD["live_pose"], [1.0, 0.0, 0.0], "truth", "quaternion_wxyz"),
-        _with(TAP_GOOD["live_pose"], 1.5, "step"),
-        _with(TAP_GOOD["live_pose"], -1, "lost"),
-        _with(TAP_GOOD["live_pose"], ["hull", ""], "frames"),
-        _with(TAP_GOOD["live_run"], "no", "paused"),
-        _with(TAP_GOOD["live_reply"], 1, "success"),
-        _with(TAP_GOOD["live_reply"], 3.0, "id"),
-        _with(TAP_GOOD["live_samples"], 0, "channels", 0, "thinned_by"),
-        # the arrays: the frames length differs from the shape, a wrong dtype, name or order
-        _pose(names=("hull", "flap", "strut"), arrays=_pose()["arrays"]),
-        _with(TAP_GOOD["live_pose"], [2, 3], "arrays", 0, "shape"),
-        _with(TAP_GOOD["live_pose"], "f8", "arrays", 2, "dtype"),
-        _with(TAP_GOOD["live_pose"], "rotations", "arrays", 0, "name"),
-        _with(TAP_GOOD["live_pose"], _pose()["arrays"][::-1], "arrays"),
-        _without(TAP_GOOD["live_pose"], "arrays", 2),
-        _with(TAP_GOOD["live_samples"], "f4", "arrays", 0, "dtype"),
-        _with(TAP_GOOD["live_samples"], [2], "arrays", 1, "shape"),
-        _with(TAP_GOOD["live_samples"], 2, "channels", 1, "count"),  # rows 2 + 2 > 3
-        # the tree is made by the server; a command goes from the server to the tap
-        {"type": "live_tree", "nodes": []},
-        {"type": "live_command", "id": 1, "action": "reset", "steps": None},
-        {"type": "set_param", "name": "mass_kg", "value": 13.0, "set": None},
-    ]
-    for message in bad:
-        assert tap_message(json.dumps(message)) is None, message
-    for text in (None, "not json", "[1]", '{"type": "live_reply"}',
-                 '{"type": "live_pose", "time_s": NaN}'):
-        assert tap_message(text) is None, text
-
-
-def _frames(message):
-    """Frames of the right size for each array entry of `message`."""
-    return [np.zeros(entry["shape"], dtype="<" + entry["dtype"]).tobytes()
-            for entry in message["arrays"]]
-
-
-def test_the_frames_of_a_tap_message_are_joined_and_a_wrong_size_drops_it():
-    joined = TapFrames()
-    pose, frames = TAP_GOOD["live_pose"], _frames(TAP_GOOD["live_pose"])
-    assert [len(frame) for frame in frames] == [72, 24, 36]
-    assert frame_bytes({"name": "time_s", "dtype": "f8", "shape": [3]}) == 24
-    # a message with no arrays is whole at once; a message with arrays after its last frame
-    assert joined.take(json.dumps(TAP_GOOD["live_link"])) == (TAP_GOOD["live_link"], [])
-    assert joined.take(json.dumps(pose)) is None
-    assert joined.take(None, frames[0]) is None and joined.take(None, frames[1]) is None
-    assert joined.take(None, frames[2]) == (pose, frames)
-    samples = TAP_GOOD["live_samples"]
-    assert joined.take(json.dumps(samples)) is None
-    assert joined.take(None, _frames(samples)[0]) is None
-    assert joined.take(None, _frames(samples)[1]) == (samples, _frames(samples))
-    # a frame of a wrong size drops the message; its other frames are dropped too
-    assert joined.take(json.dumps(pose)) is None
-    assert joined.take(None, frames[0][:-4]) is None
-    assert joined.take(None, frames[1]) is None and joined.take(None, frames[2]) is None
-    # a text before the last frame drops the message that waits; the text is read
-    assert joined.take(json.dumps(pose)) is None and joined.take(None, frames[0]) is None
-    assert joined.take(json.dumps(TAP_GOOD["live_reply"])) == (TAP_GOOD["live_reply"], [])
-    assert joined.take(None, frames[1]) is None
-    # a frame that no message waits for, and a message that is not whole, are dropped
-    assert joined.take(None, b"1234") is None
-    assert joined.take("not json") is None and joined.take(None, frames[0]) is None
-    # after each drop the next message is read
-    assert joined.take(json.dumps(pose)) is None
-    assert [joined.take(None, frame) for frame in frames] == [None, None, (pose, frames)]
-
-
-def test_a_tap_opens_gets_its_types_only_and_a_second_tap_is_refused(tmp_path, monkeypatch):
-    taken = []
-    monkeypatch.setattr(session_module.Session, "live_take",
-                        lambda self, message, frames: taken.append((message, frames)))
-    craft = copied(SMALL, tmp_path)
-    tap_open = {"type": "open", "protocol": PROTOCOL, "role": "tap", "source": "plant"}
-    with TestClient(app(craft, page=tmp_path)) as client, \
-            client.websocket_connect("/ws") as page, client.websocket_connect("/ws") as tap:
-        page.send_json({"type": "open", "protocol": PROTOCOL})
-        number = until(page, lambda m: m["type"] == "picture" and m["state"] == "complete")[
-            -1][0]["picture"]
-        tap.send_json(tap_open)
-        # session, then the held messages of TAP_TYPES, with no binary frame
-        got = until(tap, lambda m: m["type"] == "params")
-        assert [header["type"] for header, _ in got] == ["session", "picture", "craft", "params"]
-        assert got[0][0]["protocol"] == 6
-        assert all("arrays" not in header for header, _ in got)
-        with client.websocket_connect("/ws") as second:
-            second.send_json(tap_open)
-            refused = second.receive_json()
-            assert (refused["type"], refused["message"]) == (
-                "refused", "a tap is linked already")
-            with pytest.raises(WebSocketDisconnect):
-                second.receive_json()
-        # the first tap stays linked. The server does not read a set_param of a tap; a command
-        # of a page goes to the tap with an id of the server (test_live_session.py)
-        tap.send_json({"type": "set_param", "name": "mass_kg", "value": 13.0, "set": None})
-        page.send_json({"type": "live_command", "id": 1, "action": "pause", "steps": None})
-        command = until(tap, lambda m: m["type"] == "live_command")
-        assert [header["action"] for header, _ in command] == ["pause"]
-        assert during(page, 0.3) == [] and during(tap, 0.1) == []
-        assert not craft.with_name("small.params.json").exists()
-        # a new picture gives the tap the messages of its types only
-        page.send_json({"type": "set_param", "name": "mass_kg", "value": 13.0, "set": None})
-        got = until(tap, lambda m: (m["type"] == "picture" and m["state"] == "complete"
-                                    and m["picture"] > number))
-        assert {header["type"] for header, _ in got} <= set(TAP_TYPES)
-        assert {"picture", "craft", "params"} <= {header["type"] for header, _ in got}
-        # each checked message of the tap, with its frames, goes to live_take
-        pose, frames = TAP_GOOD["live_pose"], _frames(TAP_GOOD["live_pose"])
-        tap.send_json(TAP_GOOD["live_link"])
-        tap.send_json(pose)
-        for frame in frames:
-            tap.send_bytes(frame)
-        tap.send_json(_with(TAP_GOOD["live_reply"], "stop", "action"))  # dropped
-        tap.send_json(pose)
-        tap.send_bytes(frames[0][:-4])  # a wrong size: dropped with its frames
-        tap.send_bytes(frames[1])
-        tap.send_bytes(frames[2])
-        tap.send_json(TAP_GOOD["live_reply"])
-        end = time.monotonic() + 5.0
-        while len(taken) < 3 and time.monotonic() < end:
-            time.sleep(0.02)
-        assert taken == [(TAP_GOOD["live_link"], []), (pose, frames),
-                         (TAP_GOOD["live_reply"], [])]
-        # when the tap closes, a tap links again (for example after a restart of the tap)
-        tap.close()
-        session = client.app.state.session  # type: ignore[attr-defined]
-        end = time.monotonic() + 5.0
-        while session.live.linked and time.monotonic() < end:
-            time.sleep(0.02)
-        with client.websocket_connect("/ws") as again:
-            again.send_json(tap_open)
-            got = until(again, lambda m: m["type"] == "params")
-            assert [header["type"] for header, _ in got] == [
-                "session", "picture", "craft", "params"]
+    for unknown in ("robot", "tap"):  # the tap of the studio live layer is gone (design D9)
+        assert refusal(json.dumps({"type": "open", "protocol": PROTOCOL, "role": unknown})) == (
+            f"the role {unknown!r} is not known: a client is a page or an editor")
 
 
 def test_an_editor_of_another_protocol_gets_words_for_an_editor():
-    message = refusal(json.dumps({"type": "open", "protocol": 5, "role": "editor"}))
+    message = refusal(json.dumps({"type": "open", "protocol": 4, "role": "editor"}))
     assert message is not None
-    assert "the editor uses protocol 5 and the server uses protocol 6" in message
+    assert "the editor uses protocol 4 and the server uses protocol 7" in message
     # the remedies in the order of their cost
     remedies = ["start the language server of the editor again (hs lsp)",
                 "stop the studio server of this craft file"]
@@ -511,10 +201,8 @@ def test_an_editor_of_another_protocol_gets_words_for_an_editor():
 
 def test_a_text_that_is_nested_too_deep_is_refused_and_raises_nothing():
     deep = "[" * 200_000 + "]" * 200_000  # json.loads raises RecursionError, not ValueError
-    for text in ('{"type": "stop", "job": ' + deep + "}",
-                 '{"type": "live_link", "note": ' + deep + "}", deep):
+    for text in ('{"type": "stop", "job": ' + deep + "}", deep):
         assert page_message(text) is None
-        assert tap_message(text) is None
         assert refusal(text) == "the first message is not JSON text"
 
 

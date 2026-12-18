@@ -25,22 +25,20 @@ async function opened(page: Page, record = withReferences()) {
 const rows = (page: Page, level: number) =>
   page.locator(`[data-panel="tree"] [role="treeitem"][aria-level="${level}"]`);
 
-test("the tree shows the five sections and their rows; the filter keeps only the nodes that match and the nodes above them; F9 hides all cards and the bar of the view and shows them again; Enter on an open group row leaves it open, a click opens a closed row and never closes it", async ({
+test("the tree shows the four sections and their rows; the filter keeps only the nodes that match and the nodes above them; F9 hides all cards and the bar of the view and shows them again; Enter on an open group row leaves it open, a click opens a closed row and never closes it", async ({
   page,
 }) => {
   const tree = await opened(page);
 
-  await test.step("the five sections and their rows", async () => {
+  await test.step("the four sections and their rows", async () => {
     await expect(rows(page, 1)).toHaveText([
       /^\s*SOURCES\s*$/,
       /^\s*CRAFT\s*$/,
       /^\s*SOLVE\s*$/,
       /^\s*RESULTS\s*$/,
-      /^\s*LIVE\s+No link to a plant\s*$/,
     ]);
-    // the files, the groups of the MiniPOC (no group with no row), the rows of the solve, of
-    // the results and of LIVE with no tap (a file row has its eye and its mark too: its label
-    // is its name)
+    // the files, the groups of the MiniPOC (no group with no row), the rows of the solve and
+    // of the results (a file row has its eye and its mark too: its label is its name)
     await expect(rows(page, 2).locator(".label")).toHaveText([
       "assets/front_251017_v4.foil",
       "assets/aft_251017_v5_5cm.foil",
@@ -59,10 +57,9 @@ test("the tree shows the five sections and their rows; the filter keeps only the
       "Checks",
       "Drag tables",
       "Kept results",
-      "No link to a plant",
     ]);
     // the sections are open, and Foils at the first tree; the other groups are closed
-    for (let k = 0; k < 5; k += 1)
+    for (let k = 0; k < 4; k += 1)
       await expect(rows(page, 1).nth(k)).toHaveAttribute(
         "aria-expanded",
         "true",
@@ -85,8 +82,8 @@ test("the tree shows the five sections and their rows; the filter keeps only the
     await expect(items.filter({ hasText: /Struts/ })).toHaveCount(1);
     await expect(rows(page, 1)).toHaveText([/^\s*CRAFT\s*$/]);
     await tree.getByLabel("Filter the tree").fill("");
-    await expect(rows(page, 1)).toHaveCount(5);
-    await expect(rows(page, 2)).toHaveCount(18);
+    await expect(rows(page, 1)).toHaveCount(4);
+    await expect(rows(page, 2)).toHaveCount(17);
   });
 
   await test.step("F9 hides all cards and the bar of the view, and shows them again", async () => {

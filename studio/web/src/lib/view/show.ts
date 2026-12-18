@@ -71,9 +71,6 @@ export type ShownLayers = Shown & {
   faint: boolean;
   /** The grid and the axis lines: the layer `grid`. */
   grid: boolean;
-  /** The calm-water plane of a live pose (view/water.ts): the layer `water`. It shows only
-   *  while the view draws a pose. */
-  water: boolean;
   /** False for a thing (a key of `craft.things`) that an eye that is off hides, or that is not
    *  of the file of the tab: it is not shown, also when it is selected. */
   allowed(thing: string): boolean;
@@ -156,7 +153,6 @@ export function shownOf(
     faint:
       shows.mass === true || (selected.length > 0 && selected.every(noLoft)),
     grid: layers.visibleOf("grid"),
-    water: layers.visibleOf("water"),
     allowed,
   };
 }

@@ -18,15 +18,7 @@
   // words of the selection, of the header and of the link are rules of shell.ts; which tools the
   // ribbon has is a rule of ribbon.ts, and the tools that are always there are in page_tools.ts.
   // This file gives each tool its action. The scene of the craft comes from the page (`scene`,
-  // view/sets.ts): the ribbon and the panel card read it. The live desk (design 8 of the live
-  // desk; `session.live`, live/state.svelte.ts): the rows of LIVE come after the tree of the
-  // craft (tree.ts `withLive`), a LIVE row opens its live panel in the panel card, and its
-  // states are in the band (shell.ts `liveBand`) and in the foot line (`plantWords`). At the
-  // foot, right of the tree, is the dock of the live desk (design 8.3): the Flight card above the
-  // time strip (live/TimeStrip.svelte, the commands of the plant). The Flight card shows while
-  // the tree has its row (the server gives the row while a plant is known); its close button
-  // hides it, and a click on its row shows it again. The panel card and the parameters card end
-  // above the dock.
+  // view/sets.ts): the ribbon and the panel card read it.
   import { untrack } from "svelte";
   import { revealOf, selectedOf } from "#lib/link/editor.ts";
   import type { Session } from "#lib/link/session.svelte.ts";
@@ -34,10 +26,7 @@
   import type { Tabs } from "#lib/state/tabs.svelte.ts";
   import { watchActs, type Work } from "#lib/state/work.svelte.ts";
   import type { PresetName } from "#lib/view/camera.ts";
-  import { drawnPose } from "#lib/view/live_pose.ts";
   import type { CraftScene } from "#lib/view/sets.ts";
-  import PlotCard from "#lib/live/plot/PlotCard.svelte";
-  import TimeStrip from "#lib/live/TimeStrip.svelte";
   import FootLine from "./FootLine.svelte";
   import Header from "./Header.svelte";
   import JobCard from "./JobCard.svelte";
@@ -65,7 +54,6 @@
     GAP,
     headerLines,
     linkWords,
-    plantWords,
     subjectOf,
     VIEW_LEAST,
   } from "./shell.ts";
@@ -73,16 +61,7 @@
   import TabStrip, { type Tab } from "./TabStrip.svelte";
   import TreeCard from "./TreeCard.svelte";
   import ViewBar from "./ViewBar.svelte";
-  import {
-    crumbLinks,
-    findNode,
-    nodeOfSelection,
-    targetOf,
-    withLive,
-  } from "./tree.ts";
-
-  /** The id of the row of the Flight card in the tree (design 8.1). */
-  const FLIGHT_ROW = "live/plots/flight";
+  import { crumbLinks, findNode, nodeOfSelection, targetOf } from "./tree.ts";
 
   type Props = {
     session: Session;
@@ -146,26 +125,14 @@
   let setsOpen = $state(false);
   /** Which groups of the panel card are small, by kind: it lives while the page is open. */
   const groupState = new PanelState();
-  /** False after the close button of the Flight card; a click on its row shows it again. It
-   *  lives while the page is open. */
-  let flightOpen = $state(true);
-  /** The height of the dock of the live desk, CSS pixels (0: nothing in it). */
-  let dockHeight = $state(0);
 
   /** The work of the active tab. */
   const work = $derived(tabs.work);
   /** The work of the craft tab: the parameters card. */
   const craftWork = $derived(tabs.craft);
   const craft = $derived(session.craft);
-  /** The tree of the picture shown with the rows of LIVE after it. Before the first good craft
-   *  the rows of LIVE alone (design 8.1: a page always has LIVE), or null when there are none. */
-  const tree = $derived(
-    craft === null
-      ? session.live.tree.length > 0
-        ? session.live.tree
-        : null
-      : withLive(session.tree, session.live.tree),
-  );
+  /** The tree of the picture shown; null before the first craft. */
+  const tree = $derived(craft === null ? null : session.tree);
   const title = $derived(craft?.name ?? session.info?.file ?? "craft");
   /** The row of the selection in the tree. A selected kept result with no row now has the
    *  row of RESULTS that says why (results.ts). */
@@ -190,26 +157,16 @@
   // did not start (the header stays after F9: the reason is always there).
   const lines = $derived(headerLines(session));
   const link = $derived(linkWords(session));
-  /** The word of the plant beside the words of the link; none while the link is lost. */
-  const plant = $derived(session.lost ? null : plantWords(session.live));
   /** What is not good, for the state chip (notgood.ts). */
   const notGoodRows = $derived(
-    notGood(
-      session.error,
-      session.solve,
-      craft === null ? [] : session.tree,
-      craft?.picture ?? null,
-    ),
+    notGood(session.error, session.solve, tree ?? [], craft?.picture ?? null),
   );
 
   // The tools of the selection and the action of each, by the id of the tool (ribbon.ts); the
   // tools that are always there and their actions (page_tools.ts).
   const drawn = $derived(drawnOf(scene, session.lattices, session.references));
-  /** True while the view draws a live pose (a boolean: a new pose alone does not make the
-   *  tools again). */
-  const posed = $derived(drawnPose(session.live) !== null);
   const tools = $derived(
-    toolsOf(work.selection, session, scene, work.layers, drawn, posed),
+    toolsOf(work.selection, session, scene, work.layers, drawn),
   );
   const actions = $derived(
     actionsOf({
@@ -275,25 +232,10 @@
       ),
     ),
   );
-  /** True while the tree has the row of the Flight card (design 8.1: the server gives it while
-   *  a plant is known) and the person did not close the card. */
-  const flightShown = $derived(
-    flightOpen && findNode(session.live.tree, FLIGHT_ROW) !== null,
-  );
-  /** The room of the dock at the foot and the gap above it, CSS pixels. */
-  const dockRoom = $derived(dockHeight > 0 ? dockHeight + GAP : 0);
   /** The right edge of the cards at the left and the gap after them, CSS pixels. */
   const freeLeft = $derived(
     2 * GAP + treeWidth + (subject === null ? 0 : panelDrawn + GAP),
   );
-
-  // The rows of LIVE come apart from the tree of the craft (at each change of the link): a
-  // row with rows below it opens in the tree of the tab the first time that it comes.
-  $effect(() => {
-    const nodes = session.live.tree;
-    const open = work.treeOpen;
-    untrack(() => open.takeLive(nodes));
-  });
 
   // A new selection that did not come from the tree (the view): the nodes above its node open
   // in the tree, so that the tree shows it (the block Tree scrolls it into view). Only an act
@@ -374,8 +316,7 @@
    *  (Mesh) select nothing. */
   function pickRow(id: string) {
     const node = tree === null ? null : findNode(tree, id);
-    // with no craft the tree has the rows of LIVE only: a click on one selects it
-    if (node === null) return;
+    if (craft === null || node === null) return;
     const { things, inside, group, gate, from } = work.selection;
     beforeClick = id.startsWith("files/")
       ? {
@@ -386,7 +327,6 @@
         }
       : null;
     work.clicked = id;
-    if (id === FLIGHT_ROW) flightOpen = true;
     const target = targetOf(node);
     if (target !== null) work.selection.selectTarget(target, "tree");
   }
@@ -460,7 +400,6 @@
   style:--panel-left={`${2 * GAP + treeWidth}px`}
   style:--params-width={`${PARAMS_WIDTH}px`}
   style:--params-room={`${paramsRoom}px`}
-  style:--dock-room={`${dockRoom}px`}
 >
   <div class="header-place">
     <Header
@@ -510,7 +449,6 @@
       <TreeCard
         craft={title}
         {tree}
-        waiting={craft === null}
         fault={session.error !== null && craft === null
           ? bandLine(session.error, session.info, {
               craft: null,
@@ -531,7 +469,7 @@
       <JobCard jobs={session.jobs} onstop={(job) => session.stop(job)} />
     </div>
 
-    {#if tree !== null && subject !== null}
+    {#if craft !== null && tree !== null && subject !== null}
       <div class="panel-place">
         <PanelCard
           title={subject.title}
@@ -549,8 +487,6 @@
             sourceStateOf(session, session.sources, session.jobs, file)}
           layers={work.layers}
           jobs={session.jobs}
-          live={session.live}
-          liveLost={session.lost}
           {groupState}
           onrow={pickCrumb}
           onclose={() => work.selection.clear()}
@@ -586,33 +522,12 @@
       </div>
     {/if}
 
-    <!-- the dock of the live desk: the Flight card above the time strip -->
-    <div class="dock-place" bind:clientHeight={dockHeight}>
-      {#if flightShown}
-        <div class="dock-card">
-          <PlotCard
-            live={session.live}
-            visible={cardsShown}
-            onclose={() => (flightOpen = false)}
-          />
-        </div>
-      {/if}
-      <TimeStrip
-        live={session.live}
-        command={session.command}
-        lost={session.lost}
-      />
-    </div>
-
     <div class="foot-place">
       <FootLine
         name={subject?.title ?? null}
         kind={subject?.kind ?? null}
         {grid}
         {link}
-        {plant}
-        plantFault={session.live.state === "faulted" ||
-          session.live.state === "stale"}
         backend={session.backend}
         error={session.error}
       />
@@ -658,7 +573,7 @@
   .panel-place {
     position: fixed;
     top: var(--cards-top);
-    bottom: calc(var(--cards-bottom) + var(--dock-room));
+    bottom: var(--cards-bottom);
     left: var(--panel-left);
     display: flex;
     flex-direction: column;
@@ -677,29 +592,10 @@
   .params-place {
     position: fixed;
     top: var(--cards-top);
-    bottom: calc(var(--cards-bottom) + var(--dock-room));
-    right: var(--gap);
-    display: flex;
-    flex-direction: column;
-    pointer-events: none;
-  }
-  /* the dock of the live desk: at the foot, right of the tree; the time strip and the plot card
-     above it have the width of the dock, so the slots of the strip stay in place */
-  .dock-place {
-    position: fixed;
-    left: var(--panel-left);
-    right: var(--gap);
     bottom: var(--cards-bottom);
+    right: var(--gap);
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: var(--gap);
     pointer-events: none;
-  }
-  .dock-card {
-    display: flex;
-    flex-direction: column;
-    align-self: stretch;
-    min-width: 0;
   }
 </style>

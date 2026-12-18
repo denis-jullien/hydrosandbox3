@@ -1,8 +1,7 @@
 // The layers of the view (design 9.5): for all parts and for each part, the loft, the lattice,
 // the outlines of the stations, the frames, the points and the hinge lines; the marks of the
 // mass, of the radars and of the propellers (page redesign 13.2); the grid and the axis lines
-// (design 5 of the view tools, view/grid.ts); the calm-water plane of a live pose (design 8.3 of
-// the live desk, view/water.ts); for each reference and each
+// (design 5 of the view tools, view/grid.ts); for each reference and each
 // of its groups, a switch. The layer state is the one owner of the `visible` flag of
 // each drawn object: the page applies it after each sync of the view (view/show.ts).
 //
@@ -25,11 +24,10 @@ export type LayerName =
   | "points"
   | "hinges"
   | "mass"
-  | "grid"
-  | "water";
+  | "grid";
 
-/** The layers of the parts in the order of the panel. The layers `mass`, `grid` and `water` are
- *  apart: they are not layers of a part. */
+/** The layers of the parts in the order of the panel. The layers `mass` and `grid` are apart:
+ *  they are not layers of a part. */
 export const LAYER_NAMES: readonly LayerName[] = [
   "loft",
   "lattice",
@@ -40,8 +38,7 @@ export const LAYER_NAMES: readonly LayerName[] = [
 ];
 
 /** The layers at the start. `points` is off in this plan: no point is drawn. The grid and the
- *  axes are on (design 5 of the view tools). The water plane is on: it shows only while the
- *  view draws a live pose (design 8.3 of the live desk). */
+ *  axes are on (design 5 of the view tools). */
 export const DEFAULT_LAYERS: Readonly<Record<LayerName, boolean>> = {
   loft: true,
   lattice: false,
@@ -51,7 +48,6 @@ export const DEFAULT_LAYERS: Readonly<Record<LayerName, boolean>> = {
   hinges: false,
   mass: false,
   grid: true,
-  water: true,
 };
 
 /** The layers that this plan cannot draw: their switch stays off. */

@@ -2,7 +2,7 @@
  [
   {
    "type": "session",
-   "protocol": 6,
+   "protocol": 7,
    "file": "minipoc.py",
    "folder": "/record/minipoc",
    "params_file": "minipoc.params.json",
@@ -24,7 +24,7 @@
    "picture": 1,
    "name": "minipoc",
    "set": null,
-   "code": "aaed9e41d14d770c2da1b931ad375b6a71997184a564ce6d4bd0e6fedfb3c413",
+   "code": "29b96f7b81bbdec02921da2996592e511991855296ecb8233e3b220381dd35d3",
    "things": {
     "body": {
      "kind": "body",
@@ -925,7 +925,7 @@
     "solve": {
      "kind": "solve",
      "label": "solve",
-     "line": 136,
+     "line": 143,
      "rows": [
       {
        "label": "step",
@@ -4019,53 +4019,6 @@
     "files.assets/aft_251017_v5_5cm.foil",
     "files.assets/minipoc_surfaces_and_points.stp",
     "files.assets/MINIPOC_2m_cut.stl"
-   ],
-   "t_s": 0
-  },
-  {
-   "type": "live_link",
-   "state": "no tap",
-   "note": null,
-   "since_s": 0.0,
-   "source": null,
-   "t_s": 0
-  },
-  {
-   "type": "live_tree",
-   "nodes": [
-    {
-     "id": "s/live",
-     "label": "LIVE",
-     "state": "good",
-     "note": "No link to a plant",
-     "count": null,
-     "thing": null,
-     "icon": "section",
-     "mark": null,
-     "inside": null,
-     "group": null,
-     "gate": null,
-     "built": false,
-     "shows": null,
-     "children": [
-      {
-       "id": "live/plant",
-       "label": "No link to a plant",
-       "state": "missing",
-       "note": null,
-       "count": null,
-       "thing": "live.plant",
-       "icon": "plant",
-       "mark": null,
-       "inside": null,
-       "group": null,
-       "gate": null,
-       "built": false,
-       "shows": null,
-       "children": []
-      }
-     ]
-    }
    ],
    "t_s": 0
   }

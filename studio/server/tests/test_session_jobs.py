@@ -424,9 +424,8 @@ def test_a_message_that_is_not_json_is_not_held_and_gives_a_band():
         return session
 
     session = anyio.run(story)
-    # each page gets the live link and the live tree at its open (live.py)
-    assert [each["type"] for each in sent] == ["session", "live_link", "live_tree", "error"]
-    assert sent[3]["kind"] == "InternalError" and "results" in sent[3]["message"]
+    assert [each["type"] for each in sent] == ["session", "error"]
+    assert sent[1]["kind"] == "InternalError" and "results" in sent[1]["message"]
     assert ("results", "") not in session._held
 
 
@@ -475,7 +474,7 @@ def test_an_editor_that_does_not_read_is_forgotten_and_the_pages_go_on(monkeypat
     assert forgotten == [1, 2]
     assert session._editors == [] and session._opening == []
     assert not session._lock.locked()
-    assert page_got == ["session", "live_link", "live_tree", "error", "picture"]
+    assert page_got == ["session", "error", "picture"]
     assert editor_got == ["session", "session", "error", "error", "reveal", "session"]
 
 
@@ -509,13 +508,12 @@ def test_a_page_that_does_not_read_is_forgotten_and_the_other_page_goes_on(monke
         return session, start
 
     session, start = anyio.run(story)
-    assert [kind for kind, _ in page_got] == ["session", "live_link", "live_tree", "error",
-                                              "picture"]
-    assert page_got[3][1] - start < 1.0
+    assert [kind for kind, _ in page_got] == ["session", "error", "picture"]
+    assert page_got[1][1] - start < 1.0
     assert forgotten == ["stuck"]  # one time
     assert session._pages == [page_send] and session._opening == []
     assert not session._lock.locked()
-    assert stuck_got == ["session", "live_link", "live_tree", "error"]
+    assert stuck_got == ["session", "error"]
 
 
 def test_a_stopped_name_is_released_when_the_known_digest_of_its_file_moves(tmp_path):
@@ -565,8 +563,8 @@ def test_an_event_of_a_wrong_shape_gives_a_band_and_the_session_goes_on():
 
     anyio.run(story)
     assert [(each["type"], each.get("kind")) for each in sent] == [
-        ("session", None), ("live_link", None), ("live_tree", None), ("error", "InternalError"),
-        ("error", "InternalError"), ("picture", None)]
+        ("session", None), ("error", "InternalError"), ("error", "InternalError"),
+        ("picture", None)]
 
 
 def test_a_new_part_drops_the_held_lattice_of_its_old_loft():
@@ -589,7 +587,7 @@ def test_a_new_part_drops_the_held_lattice_of_its_old_loft():
 
     anyio.run(story)
     assert [(each["type"], each.get("digest")) for each in sent] == [
-        ("session", None), ("part", "b"), ("live_link", None), ("live_tree", None)]
+        ("session", None), ("part", "b")]
 
 
 def test_a_save_while_a_reference_is_read_gives_the_read_then_the_new_picture(tmp_path):

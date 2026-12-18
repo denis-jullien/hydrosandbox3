@@ -2,10 +2,8 @@
 // open, the words of a row, the target of a row, the node of the selection, the crumb, the keys
 // that a selection can hold and the rows of the block Tree. The worker gives the four sections
 // (SOURCES, CRAFT, SOLVE, RESULTS), the groups, the rows, their keys and their marks; the page
-// has no copy of these tables. The server gives the fifth section, LIVE (design 8.1 of the live
-// desk, the message `live_tree`): the tree card puts it after the four (`withLive`), and the
-// key of a LIVE row (`live.plant`, ...) opens its live panel (`livePanelOf`). The functions are
-// pure; Workbench.svelte and TreeCard.svelte show their result.
+// has no copy of these tables. The functions are pure; Workbench.svelte and TreeCard.svelte show
+// their result.
 import type { Row } from "#lib/blocks/tree_keys.ts";
 import { markWord } from "#lib/blocks/marks.ts";
 import {
@@ -115,31 +113,8 @@ export function busySources(picture: PictureMessage | null): Set<string> {
   return new Set(picture.files.map((file) => `files/${file}`));
 }
 
-/** The id of the section LIVE (design 8.1 of the live desk). */
-export const LIVE_SECTION = "s/live";
-
-/** The most characters of a note that a row of LIVE shows after its name (no source). It is
- *  not a width: a shorter note that does not fit in the row is cut with an ellipsis (the rule
- *  of `.after` in blocks/Tree.svelte). The hover text of the row (`hoverOf`) always has the
- *  whole note and the count. */
-export const AFTER_MOST = 32;
-
-/** The quiet text after the name of a row of LIVE (the trees of design 8.1 and 8.3 show
- *  `LIVE ● running`, `Plant running`, `Diagnostics ! 1`): its count in the form "! N", else its
- *  note when the note has at most `AFTER_MOST` characters; null for none. Both are fields of the
- *  row that the server gives: the count is the count of the statuses with a mark (an ERROR
- *  status, design 8.1; `live.py` `_diagnostics_row`). */
-export function liveAfter(node: TreeNode): string | null {
-  if (node.count !== null) return `! ${node.count}`;
-  if (node.note !== null && node.note !== "" && node.note.length <= AFTER_MOST)
-    return node.note;
-  return null;
-}
-
 /** The rows of the block Tree for `tree`: each node with its id, its label, its icon, its mark
- *  and its hover text; a section is a header row. A row of the section LIVE also has the quiet
- *  text after its name (`liveAfter`); the rows of the craft have none (their note and their
- *  count are in the hover text, design 7.2). A row of SOURCES whose file changed for
+ *  and its hover text; a section is a header row. A row of SOURCES whose file changed for
  *  `picture` has the mark `busy` while the picture is made (`busySources`); `eyeOf` gives the
  *  eye of a row (null: no eye; with no `eyeOf`, no row has one), and a file that a part is built
  *  from has the mark ▣ (`built`). */
@@ -149,10 +124,8 @@ export function rowsOf(
   eyeOf: (id: string) => boolean | null = () => null,
 ): Row[] {
   const busy = busySources(picture);
-  const rows = (nodes: readonly TreeNode[], live = false): Row[] =>
+  const rows = (nodes: readonly TreeNode[]): Row[] =>
     nodes.map((given) => {
-      const inLive = live || given.id === LIVE_SECTION;
-      const after = inLive ? liveAfter(given) : null;
       const node: TreeNode = busy.has(given.id)
         ? { ...given, mark: "busy" }
         : given;
@@ -165,8 +138,7 @@ export function rowsOf(
         header: node.icon === "section",
         eye: eyeOf(node.id),
         built: node.built,
-        ...(after === null ? {} : { after }),
-        children: rows(node.children, inLive),
+        children: rows(node.children),
       };
     });
   return rows(tree);
@@ -351,46 +323,4 @@ export function meshShown(selection: Selected): boolean {
  *  part of the protocol, `GROUP`). */
 export function massShown(selection: Selected): boolean {
   return selection.group === GROUP.mass && selection.inside === null;
-}
-
-/** The start of the key (`TreeNode.thing`) of each row of LIVE (design 8.1 of the live desk):
- *  `live.plant`, `live.diagnostics.<status name>`, `live.plots.flight`. These keys are not in
- *  `craft.things`. */
-export const LIVE_KEY = "live.";
-
-/** True when `thing` is the key of a row of LIVE. */
-export function isLiveKey(thing: string | null): thing is string {
-  return thing !== null && thing.startsWith(LIVE_KEY);
-}
-
-/** The live panel that the key of a row of LIVE opens in the panel card. */
-export type LivePanel =
-  | { panel: "plant" }
-  | { panel: "diagnostic"; name: string }
-  | { panel: "plot"; name: string };
-
-/** The live panel of the key `thing` (design 8.1: `live.plant` the Plant panel,
- *  `live.diagnostics.<name>` the panel of that status, `live.plots.<name>` a plot card); null
- *  for another key. */
-export function livePanelOf(thing: string | null): LivePanel | null {
-  if (!isLiveKey(thing)) return null;
-  const key = thing.slice(LIVE_KEY.length);
-  if (key === "plant") return { panel: "plant" };
-  for (const [start, panel] of [
-    ["diagnostics.", "diagnostic"],
-    ["plots.", "plot"],
-  ] as const) {
-    if (key.startsWith(start) && key.length > start.length)
-      return { panel, name: key.slice(start.length) };
-  }
-  return null;
-}
-
-/** The nodes of the tree with the nodes of LIVE after them (`tree` itself when there are
- *  none). */
-export function withLive(
-  tree: TreeNode[],
-  live: readonly TreeNode[],
-): TreeNode[] {
-  return live.length === 0 ? tree : [...tree, ...live];
 }

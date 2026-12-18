@@ -15,15 +15,12 @@ const NOT_RECORDED = ["mount", "solid_file"];
 
 test("each icon that the server sends in a tree has a drawing", () => {
   const sent = new Set<string>(NOT_RECORDED);
-  for (const name of ["small", "minipoc", "live_minipoc"] as const) {
+  for (const name of ["small", "minipoc"] as const) {
     for (const { message } of recorded(name)) {
-      if (message.type === "tree" || message.type === "live_tree")
+      if (message.type === "tree")
         for (const icon of iconsOf(message.nodes)) sent.add(icon);
     }
   }
-  // the rows of LIVE (design 8.1)
-  for (const icon of ["plant", "diagnostic", "plot"])
-    expect(sent).toContain(icon);
   // the block Tree draws no icon on a section row or a group row
   sent.delete("section");
   sent.delete("group");

@@ -19,9 +19,6 @@ export type Row = {
   eye: boolean | null;
   /** True for a file that a part is built from: the row has the mark ▣. */
   built: boolean;
-  /** A short quiet text after the name (a state word, a count), or none. Its words are also in
-   *  the hover text: a screen reader does not read it two times. */
-  after?: string | null;
   children: Row[];
 };
 

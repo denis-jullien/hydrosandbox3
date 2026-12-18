@@ -69,7 +69,7 @@ TOP_EVERY = 10  # the `top` list each 10 samples: 1 Hz (no source)
 TOP_COUNT = 5  # the processes in each `top` list (no source)
 WINDOWS = {f"w{lo:02d}_{lo + 10:02d}": (float(lo), float(lo + 10)) for lo in range(0, 60, 10)}
 """The windows of 10 s of sim time of the gate result (as `page_gate.windows` of the studio
-live record, section 5.1)."""
+live record, section 5.1; `ros/scripts/page_gate.py` of 40db8a1d)."""
 GPU_QUERY = ("clocks.sm,clocks.mem,power.draw,temperature.gpu,pstate,utilization.gpu")
 TICKS = os.sysconf("SC_CLK_TCK")
 SAMPLER_FAULTS = (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError)

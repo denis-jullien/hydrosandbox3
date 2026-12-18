@@ -83,10 +83,6 @@ PIXI_VALUES = ("-e", "--environment", "--manifest-path")
 COMMANDS = ("hs", "python", "pytest")
 """The commands that the texts run with `pixi run`, apart from the tasks: the script of the package
 and two programs of the default environment."""
-FEATURE_COMMANDS = {"ros": ("ros2",)}
-"""The programs of a feature that the texts run with `pixi run`, apart from its tasks: `ros2` of
-the packages `ros-*-ros2run` and `ros-*-ros2launch` of the feature `ros` (the live desk of the
-README starts the router, the loop and the tap with it)."""
 
 
 @dataclass(frozen=True)
@@ -571,16 +567,14 @@ PIXI_RUN = re.compile(r"\bpixi run((?:\s+(?:-e|--environment|--manifest-path)\s+
 
 def _pixi_words() -> dict[str, set[str]]:
     """The words that `pixi run` takes in each environment of `pixi.toml`: the tasks of the
-    workspace and of the features of the environment, `COMMANDS`, and the `FEATURE_COMMANDS`
-    of the features of the environment."""
+    workspace and of the features of the environment, and `COMMANDS`."""
     manifest = tomllib.loads((ROOT / "pixi.toml").read_text())
     common: set[str] = set(manifest["tasks"]) | set(COMMANDS)
     found: dict[str, set[str]] = {"default": common}
     for name, features in manifest["environments"].items():
         names = features if isinstance(features, list) else features["features"]
         found[name] = common | {task for feature in names
-                                for task in manifest["feature"][feature].get("tasks", {})} | {
-            command for feature in names for command in FEATURE_COMMANDS.get(feature, ())}
+                                for task in manifest["feature"][feature].get("tasks", {})}
     return found
 
 
@@ -603,22 +597,16 @@ def test_each_pixi_run_names_a_task_or_a_command():
     manifest = tomllib.loads((ROOT / "pixi.toml").read_text())
     scripts = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["scripts"]
     assert set(COMMANDS) <= {*manifest["dependencies"], *manifest["pypi-dependencies"], *scripts}
-    ros = manifest["feature"]["ros"]["dependencies"]
-    assert any(name.endswith("-ros2run") for name in ros), "ros2 is not of the feature ros"
-    assert any(name.endswith("-ros2launch") for name in ros), "ros2 is not of the feature ros"
     for name, text in (("guide", _guide()), ("README", README.read_text())):
         count, faults = _pixi_faults(text)
         assert not faults, (name, faults)
         assert count, f"{name}: no pixi run"
     # The check can fail: a task that is not in the manifest, a task of another environment.
-    # A program of a feature only in an environment of that feature.
     made = ("`pixi run -e studio lint-studio`, `pixi run make-tables a.json`, "
-            "`pixi run -e tables make-tables a.json`, `pixi run ros2 run a b`, "
-            "`pixi run -e ros ros2 run a b`")
-    assert _pixi_faults(made) == (5, [
+            "`pixi run -e tables make-tables a.json`")
+    assert _pixi_faults(made) == (3, [
         "'lint-studio' is not a task of the environment studio: 'pixi run -e studio lint-studio'",
-        "'make-tables' is not a task of the environment default: 'pixi run make-tables a.json'",
-        "'ros2' is not a task of the environment default: 'pixi run ros2 run a b'"])
+        "'make-tables' is not a task of the environment default: 'pixi run make-tables a.json'"])
 
 
 def _own_zed_faults(text: str) -> list[str]:

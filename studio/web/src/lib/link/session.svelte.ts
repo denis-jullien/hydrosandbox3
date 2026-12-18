@@ -1,7 +1,5 @@
 // The state of the page: what the server sent in this session. The view and the panels read it.
 import { SvelteMap } from "svelte/reactivity";
-import { Command } from "#lib/live/command.svelte.ts";
-import { LiveState } from "#lib/live/state.svelte.ts";
 import { ParamChanges } from "#lib/state/params.svelte.ts";
 import type { Link, LinkState } from "./client.ts";
 import {
@@ -113,13 +111,6 @@ export class Session {
   /** The last `select` message of an editor (the things of the line of its cursor), or null.
    *  Each message is a new object: the same things again select again. */
   select = $state.raw<SelectMessage | null>(null);
-  /** The live desk: what the server sent of a running plant (live/state.svelte.ts). */
-  readonly live = new LiveState();
-  /** The command of the live desk to the plant (live/command.svelte.ts): one at a time; its
-   *  reply comes back in a `live_reply`. */
-  readonly command = new Command(
-    (message) => this.sender?.send(message) ?? false,
-  );
 
   private sender: Link | null = null;
 
@@ -129,11 +120,7 @@ export class Session {
     this.link = link.state;
     link.onstate((state) => {
       this.link = state;
-      if (state === "closed") {
-        this.lost = true;
-        // the server sends no reply to a page that closed
-        this.command.lost();
-      }
+      if (state === "closed") this.lost = true;
     });
     link.onslow((slow) => (this.slow = slow));
     link.onmessage((message, arrays) => this.receive(message, arrays));
@@ -200,8 +187,6 @@ export class Session {
         this.results = null;
         this.jobs = [];
         this.changes.forget();
-        // the server sends its held live messages again (also the held batches)
-        this.live.clear();
         for (const [name, data] of [...this.references]) {
           if (data.current)
             this.references.set(name, { ...data, current: false });
@@ -313,18 +298,6 @@ export class Session {
         this.jobs = [...others, message].sort((a, b) => a.id - b.id);
         return;
       }
-      case "live_reply":
-        this.live.take(message, arrays);
-        this.command.take(message);
-        return;
-      case "live_link":
-      case "live_run":
-      case "live_pose":
-      case "live_samples":
-      case "live_diagnostics":
-      case "live_tree":
-        this.live.take(message, arrays);
-        return;
     }
   }
 }

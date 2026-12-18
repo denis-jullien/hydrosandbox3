@@ -74,40 +74,6 @@ test("a message with arrays reaches the handler with its typed arrays", () => {
   expect(got[0].arrays).toEqual({}); // no arrays: an empty record
 });
 
-test("an f8 frame gives a Float64Array, and an f8 frame of 4 bytes a number is refused", () => {
-  const { got, sockets } = linked();
-  const socket = sockets.made[0];
-  socket.open();
-  const samples = {
-    type: "live_samples",
-    t_s: 1,
-    epoch: 0,
-    channels: [],
-    dropped: 0,
-    arrays: [
-      { name: "time_s", dtype: "f8", shape: [2] },
-      { name: "value", dtype: "f4", shape: [2] },
-    ],
-  };
-  socket.frame(JSON.stringify(samples));
-  socket.frame(new Float64Array([12.06, 12.065]).buffer);
-  socket.frame(new Float32Array([-0.152, -0.151]).buffer);
-  expect(got).toHaveLength(1);
-  expect(got[0].message).toEqual(samples);
-  expect(got[0].arrays.time_s).toBeInstanceOf(Float64Array);
-  expect(Array.from(got[0].arrays.time_s)).toEqual([12.06, 12.065]);
-  expect(got[0].arrays.value).toBeInstanceOf(Float32Array);
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  socket.frame(JSON.stringify(samples));
-  socket.frame(new ArrayBuffer(4 * 2)); // the size of f4, not of f8
-  expect(error.mock.calls[0][1]).toEqual(
-    new Error("the frame of time_s has 8 bytes, not 16"),
-  );
-  expect(got).toHaveLength(1);
-  expect(socket.closed).toBe(true);
-  error.mockRestore();
-});
-
 test("a frame of the wrong size closes the socket and the link tries again", () => {
   const { got, sockets } = linked();
   const socket = sockets.made[0];

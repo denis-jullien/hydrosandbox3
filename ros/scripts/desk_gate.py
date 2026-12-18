@@ -91,15 +91,16 @@ CHROME = "/usr/bin/google-chrome"
 VIEWPORT = (1280, 800)  # the window of the studio live gate (studio_live.md section 5)
 GPU_FLAGS = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=gl",
              "--enable-unsafe-webgpu", "--enable-features=Vulkan"]
-"""The GPU and WebGPU flags of the studio live gate (`live_gate.mjs`, studio_live.md 5)."""
+"""The GPU and WebGPU flags of the studio live gate (`studio/web/scripts/live_gate.mjs` of
+40db8a1d, now removed; studio_live.md 5)."""
 AWAKE_FLAGS = ["--disable-background-timer-throttling",
                "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"]
 """A window that the desktop covers keeps its animation frames and its timers (as above)."""
 START_LIMIT_S = 30.0  # the longest wait for Chrome or the bridge to listen (no source)
-DRAW_LIMIT_S = 120.0  # the longest wait for the first drawn frame (no source; live_gate.mjs)
+DRAW_LIMIT_S = 120.0  # the wait for the first drawn frame (no source; live_gate.mjs, 40db8a1d)
 STEADY_S = 3  # drawn frames in each of the last 3 whole seconds: the page draws (no source)
-SETTLE_S = 5.0  # the wait after the page draws, before the loop (no source; page_gate.py)
-GPU_EVERY_S = 5.0  # the time between two reads of nvidia-smi (no source; page_gate.py)
+SETTLE_S = 5.0  # the wait after the page draws, before the loop (no source; page_gate.py, 40db8a1d)
+GPU_EVERY_S = 5.0  # the time between two reads of nvidia-smi (no source; page_gate.py, 40db8a1d)
 STOPPED_S = 2
 """Whole seconds of the epoch one after the other with no drawn frame that make a page run void
 (no source)."""
@@ -318,7 +319,7 @@ def client(out: dict[str, Any]) -> Iterator[BridgeClient]:
 
 
 class GpuSampler:
-    """A thread that reads `nvidia-smi` each `GPU_EVERY_S` (as `page_gate.GpuSampler`)."""
+    """A thread that reads `nvidia-smi` each `GPU_EVERY_S` (as `page_gate.GpuSampler`, 40db8a1d)."""
 
     def __init__(self) -> None:
         self.samples: list[dict[str, Any]] = []

@@ -8,12 +8,6 @@
 // `minipoc`: vessels/minipoc/minipoc.py;
 // its story is the open, with its two reference reads stopped while they wait. The open is a
 // page that opens late after picture 1 is complete: it gets the held messages in their order.
-// `live_minipoc` (scripts/record_live_stream.py): the live messages that one page gets while a
-// real tap reads the MiniPOC loop; play it after `minipoc`. Its steps are `LIVE_MINIPOC_STEPS`
-// (README.md of its folder): `recordedStep("live_minipoc", liveStep("paused"))`.
-// Its `run_file` is a path of the machine of the recording: no test may depend on it. Its
-// `t_s` and `since_s` are 0, and it is a fast page (each message, no `dropped`): a test of an
-// elapsed time or of "latest wins" needs a fixture of its own.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,32 +15,7 @@ import type { ServerMessage } from "#lib/link/protocol.ts";
 
 const FOLDER = dirname(fileURLToPath(import.meta.url));
 
-export type RecordName = "small" | "minipoc" | "live_minipoc";
-
-/** The names of the steps of the record `live_minipoc`, in their order (`STEP_NAMES` of
- *  scripts/record_live_stream.py; the test of the records of the server checks that they are
- *  the same). */
-export const LIVE_MINIPOC_STEPS = [
-  "no plant",
-  "waiting",
-  "running",
-  "paused",
-  "step 4",
-  "resumed",
-  "running again",
-  "reset",
-  "waiting in epoch 1",
-  "running in epoch 1",
-  "stale",
-  "no tap",
-] as const;
-
-export type LiveStep = (typeof LIVE_MINIPOC_STEPS)[number];
-
-/** The number (from 1) of the step `name` of the record `live_minipoc`. */
-export function liveStep(name: LiveStep): number {
-  return LIVE_MINIPOC_STEPS.indexOf(name) + 1;
-}
+export type RecordName = "small" | "minipoc";
 
 export type Recorded = { message: ServerMessage; frames: ArrayBuffer[] };
 

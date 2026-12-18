@@ -8,27 +8,15 @@
 // marks are drawn over the lofts and the ghost (no depth test, drawn last): a pivot and a hinge are
 // inside a part.
 //
-// A live pose moves the marks with their frames (`pose`, called by live_pose.ts): the mark of a
-// frame has the matrix of that frame (the joint turns the frame about its own pivot and axis,
-// so the motion of the frame keeps them: `FrameScene` of hydrosandbox.export.scene); the hinge
-// lines of a part and the mark of each of its flaps have the matrix of the frame of the part.
-//
 // The pivot is a cross of three lines along x, y and z. The cross has the same size on the
 // screen at each distance: `scalePivots` sets its scale from the view before each frame, so
 // that each arm is PIVOT_PX CSS pixels long (both cameras). The width of each line is in
 // pixels too (lines.ts). The axis line keeps its length of 0.1 m: it is a length of the craft.
-import {
-  Group,
-  Vector3,
-  type ColorRepresentation,
-  type Matrix4,
-  type Object3D,
-} from "three/webgpu";
+import { Group, type ColorRepresentation } from "three/webgpu";
 import type { LineSegments2 } from "three/examples/jsm/lines/webgpu/LineSegments2.js";
 import type { SceneFrame, ScenePart } from "#lib/link/protocol.ts";
 import { metresPerPixel, type Size, type ViewState } from "./camera.ts";
 import { LineBatch, type LineStyleName } from "./lines.ts";
-import { placeAt } from "./live_pose.ts";
 import type { CraftScene } from "./sets.ts";
 
 /** The length of the line of a joint axis, metres. */
@@ -37,8 +25,6 @@ export const AXIS_LENGTH_M = 0.1;
 export const PIVOT_PX = 14;
 /** The draw order of the marks: after the lofts, the lines and the ghost. */
 export const MARK_ORDER = 5;
-/** The place of a pivot in body axes (one vector for each frame drawn: no new object). */
-const pivotAt = new Vector3();
 /** A cross of three lines of half length 1 along x, y and z, about the origin. */
 const UNIT_CROSS = new Float32Array([
   -1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1,
@@ -99,8 +85,6 @@ export class SceneMarks {
   private readonly frameMarks = new Map<string, FrameMark>();
   private readonly hingeLines = new Map<string, LineBatch>();
   private readonly flapMarks = new Map<string, FlapMark>();
-  /** Each object that a pose moves, with the name of its frame. */
-  private readonly framed: [string, Object3D][] = [];
   private scene: CraftScene | null = null;
 
   constructor(private readonly colours: MarkColours) {
@@ -146,19 +130,15 @@ export class SceneMarks {
         axis = this.batch("axis", this.colours.frame, group);
         axis.set(segments);
       }
-      group.matrixAutoUpdate = false; // the matrix is the pose of the frame (`pose`)
       this.group.add(group);
       this.frameMarks.set(frame.name, { group, cross, axis });
-      this.framed.push([frame.name, group]);
     }
     for (const part of scene?.parts ?? []) {
       if (part.flaps.length === 0) continue;
       const batch = this.batch("hinge", this.colours.hinge, this.hingeGroup);
       batch.set(hingeSegments(part));
       batch.lines.name = `${part.name}:hinges`;
-      batch.lines.matrixAutoUpdate = false;
       this.hingeLines.set(part.name, batch);
-      this.framed.push([part.frame, batch.lines]);
       for (const flap of part.flaps) {
         const group = new Group();
         group.name = `${flap.name}:hinge`;
@@ -172,30 +152,18 @@ export class SceneMarks {
         casing.set(segment);
         line.set(segment);
         group.add(casing.lines, line.lines);
-        group.matrixAutoUpdate = false;
         this.hingeGroup.add(group);
         this.flapMarks.set(flap.name, { group, casing, line });
-        this.framed.push([part.frame, group]);
       }
     }
     return true;
   }
 
-  /** Put each mark in the place of its frame: `matrixOf(frame)` is the matrix of the frame
-   *  (body axes), null for the identity. True when a mark moved. */
-  pose(matrixOf: (frame: string) => Matrix4 | null): boolean {
-    let moved = false;
-    for (const [frame, object] of this.framed)
-      moved = placeAt(object, matrixOf(frame)) || moved;
-    return moved;
-  }
-
   /** Scale each cross so that its arms are PIVOT_PX pixels long in `view` on a window of
-   *  `window` CSS pixels. A pivot is in body axes (moved by the matrix of its frame); the view
-   *  point is (x, -y, -z). */
+   *  `window` CSS pixels. A pivot is in body axes; the view point is (x, -y, -z). */
   scalePivots(view: ViewState, window: Size): void {
-    for (const { group, cross } of this.frameMarks.values()) {
-      const p = pivotAt.copy(cross.lines.position).applyMatrix4(group.matrix);
+    for (const { cross } of this.frameMarks.values()) {
+      const p = cross.lines.position;
       const metres = metresPerPixel([p.x, -p.y, -p.z], view, window);
       cross.lines.scale.setScalar(Math.max(metres * PIVOT_PX, 1e-6));
       cross.lines.updateMatrix();
@@ -232,6 +200,5 @@ export class SceneMarks {
     this.frameMarks.clear();
     this.hingeLines.clear();
     this.flapMarks.clear();
-    this.framed.length = 0;
   }
 }

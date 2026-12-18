@@ -75,7 +75,7 @@ function filesOf(folder: string): Record<string, string> {
   return files;
 }
 
-test("the picture of the real server: five sections, the parts drawn, the row of the empty store, the reference read; a part picked in the tree shows its card; with no job, no frame while idle", async ({
+test("the picture of the real server: four sections, the parts drawn, the row of the empty store, the reference read; a part picked in the tree shows its card; with no job, no frame while idle", async ({
   page,
 }) => {
   await opened(page);
@@ -88,7 +88,6 @@ test("the picture of the real server: five sections, the parts drawn, the row of
     /^\s*CRAFT\s*$/,
     /^\s*SOLVE\s*$/,
     /^\s*RESULTS\s*$/,
-    /^\s*LIVE\s+No link to a plant\s*$/,
   ]);
   await expect(page.locator('[data-area="header"] h1')).toHaveText("small");
   // the reference hull.stl: the server reads it and the page draws it

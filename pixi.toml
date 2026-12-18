@@ -161,9 +161,9 @@ typecheck-studio = "basedpyright -p studio/server"
 httpx2 = ">=2.16.2, <3"   # the test client of Starlette (BSD-3-Clause; it brings httpcore2)
 
 # The server package of the studio and its pure Python dependencies (design
-# 2026-12-16-studio-live, 6.2). The environments `studio` and `ros` both have this feature: the
-# tap of the live desk runs in `ros` and uses protocol.py and registry.py of the package and the
-# websocket client. This feature has no nodejs.
+# 2026-12-16-studio-live, 6.2). The environments `studio` and `ros` both have this feature: in
+# `ros`, ros/tests/test_bridge.py uses the websocket client (live desk design D9 keeps the
+# feature). This feature has no nodejs.
 [feature.studio-server.pypi-dependencies]
 starlette = ">=1.10.0, <2"
 uvicorn = ">=0.55.0, <0.56"
@@ -173,7 +173,7 @@ hydrosandbox-studio = { path = "studio/server", editable = true }
 # The ROS plant node (ros/, design 2026-12-15-ros-node, section 5.2): ROS 2 Lyrical from
 # robostack, as the `ros-sim` branch of fcs-sandbox2. The environment `ros` is the default feature
 # (hydrosandbox and its dependencies) plus this feature plus the feature `studio-server` (the
-# tap of the live desk). pixi solves it apart from the default
+# websocket client of ros/tests/test_bridge.py). pixi solves it apart from the default
 # environment, so some versions differ (Warp, Python, rhino3dm; the table of ros/README.md). No
 # file of src/ imports a ROS package (tests/test_import_boundary.py). ros/README.md tells how to
 # build and run.

@@ -8,7 +8,6 @@ section 5). The pixi environment `ros` holds ROS 2 Lyrical from robostack, the m
 | --- | --- |
 | `src/hs_interfaces` | The messages and the services of the plant (`ament_cmake`) |
 | `src/hs_plant` | The nodes (`ament_python`); the list is below the table |
-| `src/hs_studio` | The tap of the studio live desk (`ament_python`; see "The tap of the studio") |
 | `tests` | The ROS tests. Only `pixi run -e ros test-ros` runs them |
 
 The files of `src/hs_plant`:
@@ -258,112 +257,6 @@ in the Warp kernel cache of that Warp version, the three processes also compile 
 11 s; the two together 44 s. The 103 s of the first start of 2026-12-15 had the two causes; the
 rest of that time was not found.
 
-## The tap of the studio
-
-The tap node `hs_studio_tap` (`src/hs_studio/hs_studio/tap_node.py`; studio live design
-`docs/superpowers/specs/2026-12-16-studio-live-design.md`, 6.2) shows a running plant in the
-studio. It reads the topics of the plant, and it sends thinned and posed messages to the studio
-server of one craft file on the websocket of the server (`/ws`, the role `tap`). It also calls
-the services of the plant for the commands of a page (pause, resume, step, reset). The logic is
-in the studio package (`studio/server/hydrosandbox_studio/tap/`, no ROS); the node has the
-subscriptions, the service clients and the conversion of each message to a record.
-
-The section "The live desk" of the root [`README.md`](../README.md#the-live-desk) gives the three
-things to start, what the page shows, what to do for each line of the checks below, and who can
-send a command (the security words of design 11). This section gives the tap itself.
-
-```sh
-pixi run -e ros ros2 run hs_studio tap --ros-args -p craft:=vessels/minipoc/minipoc.py
-```
-
-Start the zenoh router, the plant and the studio server (`hs studio <craft file>`) in any order.
-The tap waits for the server and for the plant.
-
-### Start the tap with `hs studio --live`
-
-`pixi run -e studio hs studio --live <craft file>` starts the studio server and then the tap
-(studio live design 6.4, `studio/server/hydrosandbox_studio/tap_start.py`). The server starts
-the tap after it listens and after it writes its entry in the registry, with this command (no
-solve and no install of pixi; the environment of the server less the variables of the
-environment `studio`; a new process group):
-
-```
-<pixi> run --manifest-path <manifest> --frozen --no-install -e ros ros2 run hs_studio tap \
-    --ros-args -p craft:=<absolute craft file> -p port:=<port of the server> -p follow:=true
-```
-
-The absolute craft file goes in single quotes, because ROS reads the value of a parameter as
-YAML (a path with " #" or ": " would change).
-
-The terminal shows `hs studio: the tap starts (log: <path>)`. The log is the file
-`tap-<process id of the server>.log` in the run folder of the studio servers
-(`$HYDROSANDBOX_STUDIO_RUN`, else `$XDG_RUNTIME_DIR/hydrosandbox`). When a server of the craft
-file runs already, the short process of `hs studio` starts the tap and ends: the log is then
-`tap-<process id of that short process>.log`. Until the tap links, the
-panel of LIVE says "The tap starts (log: <path>)". At its end the server sends SIGTERM to the
-process group of the tap, then SIGKILL after 5 s. When the tap ends before the server, the panel
-says "the tap ended (exit code N): <the last line of its log>", and the server does not start
-it again. When a server of the craft file runs already, `hs studio --live` starts a tap with
-the port of that server and ends: that tap ends 5 s after its server (`follow`).
-
-Four checks come first, in this order. When one fails, the terminal and the panel of LIVE show
-its line, and the studio works with no live desk (the exit code of `hs studio` does not
-change):
-
-| Check | The line |
-| --- | --- |
-| pixi is found (`PIXI_EXE`, else `pixi` on the `PATH`) | hs studio --live: pixi is not found. Start the tap by hand: pixi run -e ros ros2 run hs_studio tap --ros-args -p craft:=<craft file> |
-| the manifest (`PIXI_PROJECT_MANIFEST`, else `pixi.toml` of the repository) is a file | hs studio --live: the pixi manifest is not found at <path> |
-| the folder `.pixi/envs/ros` of the project of the manifest exists | hs studio --live: the environment ros is not installed. Run: pixi install -e ros, then pixi run -e ros build-ros, then start the studio again. |
-| the folder `.cache/ros/install/hs_studio` of that project exists | hs studio --live: the ROS packages are not built. Run: pixi run -e ros build-ros, then start the studio again. |
-
-The parameters:
-
-| Parameter | Default | Meaning |
-| --- | --- | --- |
-| `craft` | (necessary) | The craft file. It names the studio server: the tap links to the server of this file. The tap loads it with the core for the frames of the craft (no simulator, no run file). |
-| `port` | 0 | The port of the studio server. 0: find the server of `craft` in the registry of the studio servers. |
-| `follow` | false | End the tap when its server is gone for 5 s. |
-| `record` | empty | A folder. The tap writes each message that it sends there (`session.json` and `frame-<k>.bin`, the form of `studio/web/src/lib/testing/record.ts`). The tap writes `session.json` when it ends. |
-
-What it reads (QoS of the reader; each one is compatible with the QoS of the plant above):
-
-| Topic or service | QoS of the reader, or use |
-| --- | --- |
-| `/fcs/plant/truth`, `/fcs/actuators/state` | best effort, depth 100: a slow tap does not make the plant wait. A lost record is counted from the step numbers. |
-| `/fcs/plant/run` | reliable, depth 1, transient local |
-| `/diagnostics` | reliable, depth 10 |
-| `/fcs/plant/reset`, `/fcs/plant/pause`, `/fcs/plant/step` | service clients for the commands of a page |
-
-Each 1 s the tap reads the graph: the publishers of `/fcs/plant/truth` (none: the state "no
-plant") and the service names (a button of the page shows only when its service is there).
-
-The exit codes:
-
-- 0: a normal end (Ctrl+C, SIGTERM), or the end by `follow`, or a second tap for the same server
-  (the server refuses it, with one log line).
-- 1: a parameter that is not valid (for example no `craft`, or no file there), or a refusal of
-  the server that is not the second tap (for example an old protocol).
-- 2: the Python of the tap is not the pixi environment `ros` (`sys.prefix` is not
-  `<root>/.pixi/envs/ros`). The tap writes one line and does not start. This finds a leak of
-  the environment of the studio into the tap. A limit: the tap does not know `<root>`, so the
-  check accepts each folder whose path ends with `.pixi/envs/ros`, also the environment `ros`
-  of another checkout.
-
-At SIGINT or SIGTERM the tap closes its link at once (this also ends a send to a server that
-does not read) and writes the record. The test
-`test_a_stop_ends_a_send_that_waits_for_a_server_that_does_not_read` checks that this takes
-less than 3 s, inside the 5 s after which `hs studio` kills the tap. The record holds only the messages that the link sent. A command
-whose service call has no answer in 10 s (the time limit of the server for a reply) is
-dropped: a late answer is not sent.
-
-The log of the tap (stderr) gives `sys.prefix`, the link to the server, the waits for a server,
-an error of the load of the craft file, and at the end the count of the messages that it sent
-and that its link dropped. A fault of the tap on one record (or in one tick) does not stop it:
-the first fault of each source goes to the log with its traceback, and the end line gives the
-count. The test `ros/tests/test_studio_tap.py` flies the plant of `ros_minipoc.py` in lockstep
-with the tap and a real studio server of a small craft.
-
 ## The environment `ros` and the default environment
 
 pixi solves the environment `ros` apart from the default environment, so some versions differ
@@ -389,11 +282,6 @@ of a step, the cost of a sea fade, a reset, the flight of the two environments, 
 `ros/scripts/loop_gate.py` measures the three processes of `loop.launch.py` (real time, lockstep,
 the start). The docstrings give the commands; the results of 2026-12-15 are in
 `docs/validation/plant_node.md`.
-
-`ros/scripts/tap_gate.py` measures the cost of the tap of the studio on the plant (studio live
-design 15, open point 8): the gate `realtime` of `loop_gate.py` with no change, with or without
-(`--tap`) a studio server of the MiniPOC craft file, one page that reads, and the tap. The
-docstring gives the command; the results are in `docs/validation/studio_live.md`, section 2.
 
 `ros/scripts/sifly_loop_gate.py` flies the SiFly plant with the controller node of fcs-sandbox2
 (`fcs_sifly_contract`, branch `hs3-contract`; ROS controller design 6.3, 8.3 and 9). It starts

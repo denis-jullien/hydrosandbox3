@@ -31,7 +31,6 @@
     points: "Points",
     mass: "Mass and sensors",
     grid: "Grid and axes",
-    water: "Water plane", // a switch of the ribbon on the row Plant of LIVE (ribbon.ts)
   };
   /** The layers that the view draws. */
   const SHOWN = LAYER_NAMES.filter((layer) => !NOT_DRAWN.includes(layer));

@@ -45,8 +45,7 @@
     "runed": "0.35.1",
     "tailwind-variants": "4.1.0",
     "three": "0.187.0",
-    "three-mesh-bvh": "0.10.0",
-    "uplot": "1.6.32"
+    "three-mesh-bvh": "0.10.0"
   },
   "overrides": {
     "runed": {

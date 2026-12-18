@@ -15,11 +15,7 @@
   //   rows of its line (results.ts) when the `results` message is of the craft shown: the
   //   lines of an earlier picture are not shown;
   // - another group: PanelTable.svelte (the table of the group; Checks gives its gates);
-  // - a gate: one row for each part, with the part as a link (CheckRows.svelte);
-  // - a row of LIVE (a key that starts with `live.`, design 8.1 of the live desk; tree.ts
-  //   `livePanelOf`): `live.plant` the Plant panel (live/PlantPanel.svelte),
-  //   `live.diagnostics.<name>` the panel of that status (live/DiagnosticPanel.svelte). A plot
-  //   row (`live.plots.<name>`) has no content here: its plot is a card of its own.
+  // - a gate: one row for each part, with the part as a link (CheckRows.svelte).
   // The checks and the warnings of a solve of an earlier picture than the craft are old.
   // The card is read-only. The actions of a thing (Isolate, Fit) are in the ribbon.
   import Card from "#lib/blocks/Card.svelte";
@@ -33,9 +29,6 @@
     type TreeNode,
   } from "#lib/link/protocol.ts";
   import type { ReferenceData } from "#lib/link/session.svelte.ts";
-  import DiagnosticPanel from "#lib/live/DiagnosticPanel.svelte";
-  import PlantPanel from "#lib/live/PlantPanel.svelte";
-  import type { LiveState } from "#lib/live/state.svelte.ts";
   import type { Layers } from "#lib/state/layers.svelte.ts";
   import type { CraftScene } from "#lib/view/sets.ts";
   import CheckRows from "./CheckRows.svelte";
@@ -52,21 +45,18 @@
   import type { SourceState } from "./source.ts";
   import { kindOf } from "./shell.ts";
   import { displayName, massOf, meshChecks, rowsOfGate } from "./thing.ts";
-  import { firstNode, livePanelOf } from "./tree.ts";
+  import { firstNode } from "./tree.ts";
 
   type Props = {
     /** The name of the selected thing, group or gate. */
     title: string;
     /** The kind of the row of the selection (`strut`, `flap`, `group`, `gate`). */
     kind: string | null;
-    /** The key of the selected thing in `craft.things` or of a row of LIVE; null for a group
-     *  or a gate. */
+    /** The key of the selected thing in `craft.things`; null for a group or a gate. */
     name: string | null;
     group: string | null;
     gate: string | null;
-    /** The craft shown; null before the first good craft (then only a row of LIVE has a
-     *  subject). */
-    craft: CraftMessage | null;
+    craft: CraftMessage;
     /** The checks of the solve, or null before they come. */
     solve: SolveMessage | null;
     /** The kept results of the craft shown (results.ts, `resultsOf`), or null. */
@@ -79,10 +69,6 @@
     sourceOf: (file: string) => SourceState;
     layers: Layers;
     jobs: readonly JobMessage[];
-    /** The live desk: the content of a row of LIVE. */
-    live: LiveState;
-    /** True while the link to the server is lost (the Plant panel says it). */
-    liveLost?: boolean;
     groupState: PanelState;
     /** Select the row `id` of the tree (a link of the card). */
     onrow: (id: string) => void;
@@ -106,8 +92,6 @@
     sourceOf,
     layers,
     jobs,
-    live,
-    liveLost = false,
     groupState,
     onrow,
     onclose,
@@ -115,15 +99,11 @@
     width = $bindable(340),
   }: Props = $props();
 
-  const thing = $derived(
-    name === null || craft === null ? null : (craft.things[name] ?? null),
-  );
-  /** The live panel of a row of LIVE, or null. */
-  const livePanel = $derived(livePanelOf(name));
+  const thing = $derived(name === null ? null : (craft.things[name] ?? null));
   /** The kind of the row of the thing itself (a flap gives its foil): the key of the small
    *  groups. */
   const ownKind = $derived(
-    name === null || craft === null ? "" : kindOf(tree, craft, name, null),
+    name === null ? "" : kindOf(tree, craft, name, null),
   );
   /** The point masses on the frame of a part, as links (empty for another thing). */
   const masses = $derived(name === null ? [] : massOf(tree, scene, name));
@@ -135,10 +115,10 @@
    *  else its key with no prefix. */
   const labelOf = (thing: string) =>
     firstNode(tree, (n) => n.thing === thing && n.inside === null)?.label ??
-    craft?.things[thing]?.label ??
+    craft.things[thing]?.label ??
     displayName(thing);
   /** The picture of the craft shown: a solve of an earlier picture is old. */
-  const picture = $derived(craft?.picture ?? 0);
+  const picture = $derived(craft.picture);
   /** The row Mesh of the tree: its mark and its note are the state of the mesh. */
   const meshRow = $derived(firstNode(tree, (n) => n.group === GROUP.mesh));
   /** The small state of the group `id` of the card of the group Mesh. */
@@ -209,10 +189,6 @@
           {groupState}
         />
       {/if}
-    {:else if livePanel?.panel === "plant"}
-      <PlantPanel {live} {tree} {groupState} lost={liveLost} />
-    {:else if livePanel?.panel === "diagnostic"}
-      <DiagnosticPanel name={livePanel.name} {live} {tree} {groupState} />
     {:else if gate !== null}
       <CheckRows
         rows={rowsOfGate(solve, gate, picture)}

@@ -40,7 +40,6 @@
   import { ViewPointer } from "#lib/view/pointer.ts";
   import { failureText, type Backend } from "#lib/view/renderer.ts";
   import { gridText } from "#lib/view/grid.ts";
-  import { drawnOld, drawnPose } from "#lib/view/live_pose.ts";
   import { craftScene, viewedThings } from "#lib/view/sets.ts";
   import { meshFailed, shownOf, type Shows } from "#lib/view/show.ts";
   import { madeSourceOf, sourceStateOf } from "#lib/panels/source.ts";
@@ -70,15 +69,6 @@
     toScreen(point: [number, number, number]): { x: number; y: number };
     /** The place in CSS pixels of the centre of the box of a shown part, or null. */
     project(thing: string): { x: number; y: number } | null;
-    /** The loft point `index` of a drawn part where the view draws it now (the live pose), in
-     *  body axes, or null. */
-    pointOf(thing: string, index: number): [number, number, number] | null;
-    /** True when the view draws the water plane of the live pose now. */
-    readonly water: boolean;
-    /** The live pose of the last frame that drew a new pose: its epoch, its step, and the
-     *  time of the end of that draw (performance.now(), ms); null before the first (a
-     *  measure, read only). */
-    readonly posed: { epoch: number; step: number; at_ms: number } | null;
     /** The rectangle in CSS pixels of the box of a shown part, or null. */
     screenBox(thing: string): Rect | null;
     /** The place in CSS pixels of the mark of a thing (a ball, a puck), or null. */
@@ -187,11 +177,7 @@
         drawing?.stage.invalidate();
     });
     session.connect(link);
-    return () => {
-      link.close();
-      // the timer of the result of a command (live/command.svelte.ts)
-      session.command.destroy();
-    };
+    return () => link.close();
   });
 
   // The view. A component that is destroyed during the start sets nothing and keeps nothing.
@@ -215,22 +201,6 @@
             requestAnimationFrame(() => times.nextFrame(performance.now()));
         });
         s.afterDraw(() => relabel(d)); // the labels follow what is drawn
-        // the pose of the last frame that drew a new pose, and the end of that draw (a measure)
-        let posed: Studio["posed"] = null;
-        s.afterDraw(() => {
-          const pose = d.appliedPose?.message;
-          if (
-            pose !== undefined &&
-            (posed === null ||
-              posed.epoch !== pose.epoch ||
-              posed.step !== pose.step)
-          )
-            posed = {
-              epoch: pose.epoch,
-              step: pose.step,
-              at_ms: performance.now(),
-            };
-        });
         pointer = new ViewPointer(canvas, {
           click: (x, y) => {
             if (popoverOpen) return;
@@ -298,13 +268,6 @@
           },
           toScreen: (point) => s.toScreen(new Vector3(...point)),
           project: (thing) => d.screenOf(thing),
-          pointOf: (thing, index) => d.pointOf(thing, index),
-          get water() {
-            return d.waterShown;
-          },
-          get posed() {
-            return posed;
-          },
           screenBox: (thing) => d.screenBoxOf(thing),
           markAt: (key) => d.markOf(key),
           get treeMs() {
@@ -512,14 +475,6 @@
       untrack(() => pointed.keepShown(shownOf(scene, layers, shows, things)));
   });
 
-  // The live pose (design 8.3 of the live desk, view/live_pose.ts): the newest pose that the
-  // view draws by the state of the link (8.2); the view applies it at its next frame.
-  $effect(() => {
-    const d = drawing;
-    const pose = drawnPose(session.live);
-    if (d) untrack(() => d.pose(pose));
-  });
-
   /** The place on the screen of the point of the box of a pick on a reference; it follows
    *  the view. */
   const boxAt = $derived.by(() => {
@@ -569,13 +524,8 @@
 
 <svelte:window onkeydown={onkey} />
 
-<!-- an error of the craft file: the last good picture stays, with less colour; an old live
-     pose (stale, or held at no tap) has less colour too (8.2, 12.5 of the live desk) -->
-<canvas
-  bind:this={canvas}
-  class="view"
-  class:old={session.old || drawnOld(session.live, session.lost)}
-></canvas>
+<!-- an error of the craft file: the last good picture stays, with less colour -->
+<canvas bind:this={canvas} class="view" class:old={session.old}></canvas>
 <!-- before the shell: the cards are drawn over the labels -->
 <MarkLabels labels={markLabels} {covered} />
 

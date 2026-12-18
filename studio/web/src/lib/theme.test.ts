@@ -9,7 +9,6 @@ import { AXIS_COLOURS } from "#lib/view/axes.ts";
 import { GRID_COLOURS } from "#lib/view/grid.ts";
 import { RING_SIGNS } from "#lib/view/gyration.ts";
 import { MARK_COLOURS } from "#lib/view/mass_marks.ts";
-import { WATER_COLOURS } from "#lib/view/water.ts";
 
 const FOLDER = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(join(FOLDER, "theme.css"), "utf-8");
@@ -78,8 +77,6 @@ const MASS_MARKS = [
 const VIEW_LINES = ["--axis-x", "--axis-y", "--axis-z"];
 /** The tokens of the grid. */
 const GRID = ["--grid-line", "--grid-minor-alpha", "--grid-major-alpha"];
-/** The tokens of the water plane of a live pose. */
-const WATER = ["--water-colour", "--water-alpha"];
 const TOKENS = [
   ...Object.keys(SIZES),
   "--card-radius",
@@ -105,7 +102,6 @@ const TOKENS = [
   "--mass-light",
   ...VIEW_LINES,
   ...GRID,
-  ...WATER,
 ];
 
 test("the contrast function gives the limits of WCAG 2", () => {
@@ -230,11 +226,3 @@ test.each(["--font-size", "--font-size-small"])(
     expect(parseFloat(value)).toBeGreaterThanOrEqual(13);
   },
 );
-
-test("the water plane with no page has the colours of the tokens: the blue of the z axis, an alpha between 0 and 0.25 (quiet)", () => {
-  expect(token("--water-colour")).toBe("var(--axis-z)");
-  const alpha = parseFloat(token("--water-alpha"));
-  expect(WATER_COLOURS).toEqual({ colour: token("--axis-z"), alpha });
-  expect(alpha).toBeGreaterThan(0);
-  expect(alpha).toBeLessThan(0.25);
-});

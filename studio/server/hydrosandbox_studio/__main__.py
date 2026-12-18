@@ -1,6 +1,6 @@
 """`python -m hydrosandbox_studio <craft.py> [--port N] [--no-open] [--kept FOLDER | --no-kept]
-[--kept-default FOLDER] [--memory-gb N] [--load-limit-s N] [--alone-s N] [--live]`: serve one
-session of a craft file.
+[--kept-default FOLDER] [--memory-gb N] [--load-limit-s N] [--alone-s N]`: serve one session
+of a craft file.
 
 With the port 0 and none of `--kept`, `--no-kept`, `--memory-gb`, `--load-limit-s` and
 `--alone-s`, it first looks for a server of the craft file that runs (`registry.find`). When it
@@ -28,46 +28,26 @@ exit code 2 and one line (no editor could find it); another server runs with no 
 that is not a file or not a craft file (`.py`), a `--kept` that is not a folder or cannot be
 written, a limit or a time that is not a positive number, or a port that cannot be bound ends
 it with exit code 2 and one line.
-
-`--live` starts the tap of the live desk in the environment `ros` (`tap_start`, design 6.4).
-With a new server, the tap starts after the server listens and after it writes its entry: in
-the start of the app, after the session runs. The tap gets the port of the server and
-`follow:=true`. The terminal gets one line (`tap_start.STARTS`, or the line of a check that
-failed) and each page the note of the state `no tap`. A failed check does not stop the server
-and does not change its exit code. The server watches the tap (each `tap_start.WATCH_S`): when
-the tap ends before the server, each page gets the note `tap_start.ended_note` and the
-terminal the same line; the tap does not start again. At the end of the server the tap group
-gets SIGTERM, then SIGKILL after `tap_start.STOP_S`: in a thread that starts when the app ends,
-at the same time as the end of the worker process, and in each other end (a forced end, a
-fault) before `main` gives its code. With a server that runs already, `--live` starts the tap
-with the port of that server (`follow:=true`; the log has the process id of this process) and
-ends: that tap is not watched and not stopped here, `follow` ends it with its server.
-`--live` does not make a server of its own.
 """
 
 from __future__ import annotations
 
 import argparse
-import contextlib
 import math
 import os
 import signal
 import socket
 import sys
-import threading
 import webbrowser
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from types import FrameType
 from typing import Any
 
-import anyio
 import uvicorn
-from starlette.applications import Starlette
 
-from hydrosandbox_studio import registry, tap_start
+from hydrosandbox_studio import registry
 from hydrosandbox_studio.app import app
-from hydrosandbox_studio.live import Live
 from hydrosandbox_studio.worker import DEFAULT_LIMIT, LOAD_LIMIT_S
 
 HOST = "127.0.0.1"
@@ -108,8 +88,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--alone-s", default=None, metavar="N",
                         help="end the server when no page and no editor was open for N "
                              "seconds (default: it never ends alone)")
-    parser.add_argument("--live", action="store_true",
-                        help="also start the tap that shows a running plant (environment ros)")
     args = parser.parse_args(argv)
     chosen: Path | None = args.kept
     if chosen is None and not args.no_kept:
@@ -141,8 +119,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     if running is not None:
         url = f"http://{HOST}:{running.port}"
         print(f"hs studio: {url} (the server that runs already)", flush=True)
-        if args.live:  # the server that runs does not own this tap: `follow` ends it
-            started_tap(craft, running.port, [])
         if not args.no_open:
             webbrowser.open(url)
         return 0
@@ -164,7 +140,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     port = listener.getsockname()[1]
     server: uvicorn.Server | None = None
     terminated = hung_up = False
-    taps: list[tap_start.Started] = []  # the tap of `--live`, to stop it in each end
 
     def end() -> None:  # the end alone, and SIGHUP: the graceful end of uvicorn
         if server is not None:
@@ -196,12 +171,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"hs: kept results {where}", file=sys.stderr, flush=True)
         # No compression of the websocket: the link is local, and the compression of the
         # arrays took 0.8 s on the loop of the server for each open of the MiniPOC.
-        application = app(craft, kept=kept, memory_limit_bytes=limit, load_limit_s=load,
-                          alone_s=alone, on_alone=end)
-        if args.live:
-            with_tap(application, craft, port, taps)
         server = uvicorn.Server(uvicorn.Config(
-            application, log_level="warning", ws_per_message_deflate=False,
+            app(craft, kept=kept, memory_limit_bytes=limit, load_limit_s=load,
+                alone_s=alone, on_alone=end),
+            log_level="warning", ws_per_message_deflate=False,
             timeout_graceful_shutdown=GRACEFUL_S))
         server.should_exit = hung_up  # a SIGHUP before now: start and end at once
         try:
@@ -214,7 +187,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     finally:
         if entry is not None:  # first: a signal after the handlers are back cannot keep it
             registry.remove(entry)
-        stop_taps(taps)  # done in the end of the app; here for a forced end or a fault
         if not hang_up_ignored:
             signal.signal(signal.SIGHUP, _handler(before_hang_up))
         signal.signal(signal.SIGTERM, _handler(before))
@@ -224,87 +196,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif hung_up:
         signal.raise_signal(signal.SIGHUP)
     return 0
-
-
-def started_tap(craft: Path, port: int,
-                taps: list[tap_start.Started]) -> tap_start.Started | str:
-    """Start the tap of the server of `craft` on `port` (`tap_start.start`, the log in the run
-    folder of the registry), put a started tap into `taps` (the backstop of `main`), then print
-    its line: the start or the check that failed. Give the tap or that line."""
-    try:
-        folder = registry.folder()
-    except OSError as error:
-        started: tap_start.Started | str = tap_start.NOT_STARTED.format(error=error)
-    else:
-        started = tap_start.start(craft, port, folder)
-    if not isinstance(started, str):
-        taps.append(started)  # before the print: a print that fails cannot leave it out
-    say(started if isinstance(started, str) else tap_start.STARTS.format(log=started.log))
-    return started
-
-
-def say(line: str) -> None:
-    """Print `line` to the standard error. A terminal that is closed does not stop the caller:
-    the line is lost."""
-    with contextlib.suppress(OSError, ValueError):
-        print(line, file=sys.stderr, flush=True)
-
-
-def with_tap(application: Starlette, craft: Path, port: int,
-             taps: list[tap_start.Started]) -> None:
-    """Make the start of `application` (its lifespan) start the tap after the session runs,
-    put the note of the start in the live desk, and watch the tap; and make its end stop the
-    tap at the same time as the session ends its worker. The started tap goes into `taps`."""
-    inner = application.router.lifespan_context
-    live: Live = application.state.session.live
-
-    @contextlib.asynccontextmanager
-    async def lifespan(owner: Any) -> AsyncIterator[Any]:
-        async with inner(owner) as state:
-            started = started_tap(craft, port, taps)
-            if isinstance(started, str):
-                live.note(started)
-                yield state
-                return
-            live.note(tap_start.STARTS_NOTE.format(log=started.log))
-            try:
-                async with anyio.create_task_group() as group:
-                    group.start_soon(watch_tap, started, live)
-                    try:
-                        yield state
-                    finally:
-                        group.cancel_scope.cancel()
-            finally:  # the stop runs while the session ends its worker; `main` waits for it
-                threading.Thread(target=started.stop, name="the stop of the tap").start()
-
-    application.router.lifespan_context = lifespan
-
-
-def stop_taps(taps: list[tap_start.Started]) -> None:
-    """Stop each tap of `taps`, or wait for the stop that runs. Ctrl-C and SIGTERM are ignored
-    during this time (as `hs studio` does in its end), so that a second signal does not stop the
-    wait with a traceback and leave the tap."""
-    if not taps:
-        return
-    main_thread = threading.current_thread() is threading.main_thread()
-    before = ({number: signal.signal(number, signal.SIG_IGN)
-               for number in (signal.SIGINT, signal.SIGTERM)} if main_thread else {})
-    try:
-        for tap in taps:
-            tap.stop()
-    finally:
-        for number, handler in before.items():
-            signal.signal(number, _handler(handler))
-
-
-async def watch_tap(started: tap_start.Started, live: Live) -> None:
-    """Look at the tap each `tap_start.WATCH_S`. When it ended, put its note in the live desk
-    and in the terminal, one time. It does not start the tap again."""
-    while (found := started.ended()) is None:
-        await anyio.sleep(tap_start.WATCH_S)
-    note = tap_start.ended_note(*found)
-    live.note(note)
-    say(f"hs studio: {note}")
 
 
 class Terminated(Exception):

@@ -221,27 +221,20 @@ function browserSocket(url: string): SocketLike {
   return new WebSocket(url) as unknown as SocketLike;
 }
 
-/** The bytes of one number of each dtype. */
-const BYTES: Record<ArrayEntry["dtype"], number> = { f4: 4, u4: 4, f8: 8 };
-
 /** The typed array of one frame. Its size must be that of the shape. */
 function typed(
   entry: ArrayEntry,
   frame: ArrayBuffer,
-): Float32Array | Uint32Array | Float64Array {
-  const bytes = BYTES[entry.dtype] as number | undefined;
-  if (bytes === undefined) {
-    throw new Error(
-      `the array ${entry.name} has the dtype ${String(entry.dtype)}`,
-    );
-  }
+): Float32Array | Uint32Array {
   const count = entry.shape.reduce((product, size) => product * size, 1);
-  if (frame.byteLength !== count * bytes) {
+  if (frame.byteLength !== count * 4) {
     throw new Error(
-      `the frame of ${entry.name} has ${frame.byteLength} bytes, not ${count * bytes}`,
+      `the frame of ${entry.name} has ${frame.byteLength} bytes, not ${count * 4}`,
     );
   }
   if (entry.dtype === "f4") return new Float32Array(frame);
   if (entry.dtype === "u4") return new Uint32Array(frame);
-  return new Float64Array(frame);
+  throw new Error(
+    `the array ${entry.name} has the dtype ${String(entry.dtype)}`,
+  );
 }

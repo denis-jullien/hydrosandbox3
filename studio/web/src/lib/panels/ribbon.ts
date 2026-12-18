@@ -203,22 +203,6 @@ function isIsolated(things: readonly string[], layers: Layers): boolean {
   return things.every((thing) => isolated.includes(thing));
 }
 
-/** The thing of the row Plant of the section LIVE (the server sends it: `live_tree`). */
-export const PLANT_THING = "live.plant";
-
-/** The switch of the calm-water plane on the row Plant of LIVE (design 8.3 of the live desk:
- *  "Water plane" in the ribbon of the Plant). */
-function waterTool(layers: Layers): ToolSpec {
-  return {
-    id: "water",
-    label: "Water plane",
-    icon: "water",
-    group: "Display",
-    pressed: layers.visibleOf("water"),
-    title: "Water plane: the calm-water plane of the plant",
-  };
-}
-
 /**
  * The tools of the selection, in their order (design 9). A thing: Isolate when each selected
  * thing is a part with a loft or a reference that was read (a mass item, a radar and a
@@ -226,9 +210,7 @@ function waterTool(layers: Layers): ToolSpec {
  * selection. One part with a loft: the switches of its own layers too (the lattice only when
  * its lattice came, the hinge lines only when it has flaps: else the switch draws nothing),
  * then `As all` when the part has layer values of its own. A group or a gate: Fit when the
- * view draws something of its rows. The row Plant of LIVE: the switch Water plane, only while
- * the view draws a live pose (`live`: else the switch does nothing). Nothing selected, or no
- * craft: no tool.
+ * view draws something of its rows. Nothing selected, or no craft: no tool.
  */
 export function toolsOf(
   selection: Selected,
@@ -236,13 +218,10 @@ export function toolsOf(
   scene: CraftScene | null,
   layers: Layers,
   drawn: Drawn,
-  live = false,
 ): ToolSpec[] {
   const craft = held.craft;
   if (craft === null) return [];
   const { things } = selection;
-  if (things.length === 1 && things[0] === PLANT_THING)
-    return live ? [waterTool(layers)] : [];
   // the tools act on all selected things: one thing is named, more are "the selection"
   const name =
     things.length === 1
@@ -317,8 +296,7 @@ export type ToolRun = {
 /**
  * The action of each tool that `toolsOf` can give, by its id. A switch of a layer sets that
  * layer of the one selected part to the other state; Isolate isolates the selected things, or
- * shows all when it is pressed; As all clears the layer values of the part; Water plane sets
- * the layer water of all to the other state.
+ * shows all when it is pressed; As all clears the layer values of the part.
  */
 export function actionsOf(
   run: ToolRun,
@@ -336,7 +314,6 @@ export function actionsOf(
       ]),
     ),
     as_all: () => layers.clearPart(part()),
-    water: (tool) => layers.set("water", !tool.pressed),
   };
 }
 

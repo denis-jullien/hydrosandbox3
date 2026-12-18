@@ -542,36 +542,3 @@ test("the title of the switch Editor says whether a click on a thing shows its l
   );
   expect(followTitle(false)).toBe("Follow in the editor: off");
 });
-
-test("the row Plant of LIVE while the view draws a live pose: the switch Water plane, on at the start; its action turns the layer water; with no pose drawn, no switch (it would do nothing)", () => {
-  const layers = new Layers();
-  const plant = things("live.plant");
-  const tools = toolsOf(plant, held, scene, layers, DRAWN, true);
-  expect(shown(tools)).toEqual(["Display: water [true]"]);
-  expect(tools[0].label).toBe("Water plane");
-  expect(tools[0].title).toBe("Water plane: the calm-water plane of the plant");
-  const actions = actionsOf({ layers, things: () => [], fit: () => {} });
-  actions.water(tools[0]);
-  expect(layers.visibleOf("water")).toBe(false);
-  expect(shown(toolsOf(plant, held, scene, layers, DRAWN, true))).toEqual([
-    "Display: water [false]",
-  ]);
-  expect(toolsOf(plant, held, scene, layers, DRAWN, false)).toEqual([]);
-  expect(toolsOf(plant, held, scene, layers, DRAWN)).toEqual([]);
-  // another row of LIVE and a part: no switch of the water
-  expect(
-    shown(
-      toolsOf(
-        things("live.diagnostics.hs_plant: timing"),
-        held,
-        scene,
-        layers,
-        DRAWN,
-        true,
-      ),
-    ),
-  ).toEqual([]);
-  expect(
-    shown(toolsOf(things("front_foil"), held, scene, layers, DRAWN, true)),
-  ).not.toContain("Display: water [false]");
-});

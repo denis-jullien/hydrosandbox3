@@ -59,7 +59,7 @@ SCRATCH = ROOT / "build" / "records"
 """The default folder of the copies (git ignores `build/`)."""
 TESTING = ROOT / "studio" / "web" / "src" / "lib" / "testing"
 SESSION_FILE = "session.json"
-PROTOCOL = 6
+PROTOCOL = 7
 """`hydrosandbox_studio.protocol.PROTOCOL` (the default environment, which checks the types of
 this script, has not that package); a server of another version refuses the record."""
 ADDRESS = re.compile(r"hs studio: (http://127\.0\.0\.1:\d+)$")

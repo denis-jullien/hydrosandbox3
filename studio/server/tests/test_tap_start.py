@@ -10,11 +10,9 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any, cast
 
 import pytest
 from hydrosandbox_studio import tap_start
-from hydrosandbox_studio.live import Live
 from hydrosandbox_studio.worker import STOP_S
 
 FAKE = """#!{python}
@@ -353,26 +351,6 @@ def test_the_note_of_an_end_with_no_log_line_or_by_a_signal():
     assert tap_start.ended_note(-40, "x") == "the tap ended (signal 40): x"
 
 
-async def no_send(message, frames):
-    """The send of a tap of the test: nothing is sent (no queue runs)."""
-
-
-def test_the_note_of_an_ended_tap_shows_in_the_two_orders_of_its_end():
-    # the watcher sees the end before the server sees the end of the link, and after it
-    for note_first in (True, False):
-        live = Live(lambda: 0.0)
-        live.note("The tap starts (log: /run/tap-1.log)")
-        assert live.open_tap(no_send, limit_s=1.0, failed=lambda error: None)
-        if note_first:
-            live.note("the tap ended (exit code 4): x")
-            live.close_tap()
-        else:
-            live.close_tap()
-            live.note("the tap ended (exit code 4): x")
-        [(link, _)] = [each for each in live.held() if each[0]["type"] == "live_link"]
-        assert (link["state"], link["note"]) == ("no tap", "the tap ended (exit code 4): x")
-
-
 # The imports of the server process
 
 
@@ -384,84 +362,3 @@ def test_the_server_process_does_not_import_the_tap_the_core_or_numpy():
     found = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                            check=True)
     assert found.stdout.strip() == "[]"
-
-
-# The final fix wave: a failed print and SIGTERM in the end
-
-
-class Broken:
-    """A standard error that cannot be written (a closed terminal)."""
-
-    def write(self, text):
-        raise OSError(5, "Input/output error")
-
-    def flush(self):
-        raise OSError(5, "Input/output error")
-
-
-class Ended:
-    """A started tap that ended at once."""
-
-    log = Path("/run/tap-1.log")
-    stopped = 0
-
-    def ended(self):
-        return (1, "the last line")
-
-    def stop(self):
-        Ended.stopped += 1
-
-
-def test_a_failed_print_of_the_watcher_does_not_end_it(monkeypatch):
-    import anyio
-    from hydrosandbox_studio import __main__ as main
-
-    monkeypatch.setattr(sys, "stderr", Broken())
-    live = Live(lambda: 0.0)
-    anyio.run(main.watch_tap, cast(Any, Ended()), live)  # no raise
-    [(held, _)] = [each for each in live.held() if each[0]["type"] == "live_link"]
-    assert held["note"] == "the tap ended (exit code 1): the last line"
-
-
-def test_the_started_tap_is_in_the_backstop_before_its_line_is_printed(monkeypatch):
-    from hydrosandbox_studio import __main__ as main
-
-    tap = Ended()
-    monkeypatch.setattr(main.tap_start, "start", lambda craft, port, folder: tap)
-    monkeypatch.setattr(main.registry, "folder", lambda: Path("/run"))
-    monkeypatch.setattr(sys, "stderr", Broken())
-    taps = []
-    assert main.started_tap(Path("/w/craft.py"), 1, taps) is tap  # no raise
-    assert taps == [tap]
-
-
-def test_sigterm_is_ignored_while_the_backstop_waits_for_the_stop_of_the_tap():
-    from hydrosandbox_studio import __main__ as main
-
-    class Slow:
-        def stop(self):
-            os.kill(os.getpid(), signal.SIGTERM)  # a second SIGTERM during the wait
-            time.sleep(0.1)
-
-    def terminate(number, frame):
-        raise main.Terminated
-
-    before = signal.signal(signal.SIGTERM, terminate)
-    try:
-        main.stop_taps([cast(Any, Slow())])  # no raise
-        assert signal.getsignal(signal.SIGTERM) is terminate  # the handler is back
-    finally:
-        signal.signal(signal.SIGTERM, before)
-
-
-def test_the_page_tells_an_ended_tap_by_the_start_of_its_note():
-    """The Plant panel shows the manual command after the note of a tap that ended only
-    (`studio/web/src/lib/live/words.ts`, `ENDED_START`, design 6.4 bullet 4): the start of that
-    note is the start of `ENDED`, and of no other note of `no tap`."""
-    words = (Path(__file__).parents[2] / "web" / "src" / "lib" / "live" / "words.ts").read_text()
-    start = "the tap ended ("
-    assert f'export const ENDED_START = "{start}";' in words
-    assert tap_start.ENDED.startswith(start)
-    others = (tap_start.STARTS_NOTE, tap_start.NO_PIXI, tap_start.NO_MANIFEST, tap_start.NO_ROS,
-              tap_start.NOT_BUILT, tap_start.NOT_STARTED)
-    assert not any(other.startswith(start) for other in others)

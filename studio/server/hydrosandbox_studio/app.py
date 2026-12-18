@@ -24,14 +24,7 @@ from starlette.types import Send as ASGISend
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from hydrosandbox_studio import session as session_module
-from hydrosandbox_studio.protocol import (
-    RELAYED,
-    TAP_LINKED,
-    TapFrames,
-    page_message,
-    refusal,
-    role,
-)
+from hydrosandbox_studio.protocol import RELAYED, page_message, refusal, role
 from hydrosandbox_studio.session import Session
 from hydrosandbox_studio.worker import DEFAULT_LIMIT, LOAD_LIMIT_S
 
@@ -108,20 +101,14 @@ def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
             await websocket.close(code=POLICY_VIOLATION)  # before accept: no message
             return
         await websocket.accept()
-        writing = anyio.Lock()
 
         async def send(message: dict[str, Any], frames: list[bytes]) -> None:
-            # Two tasks send on this link: the session (the messages of the craft) and the send
-            # task of the queue of the client (the live messages, `serve`). A message and its
-            # binary frames go as one unit under the lock of the link. A send that fails closes
-            # the link: the page then says so and connects again. A link that stays open after
-            # a failed send gets no more messages. A send that is cancelled (its time limit)
-            # can stop inside a unit: the session then forgets the client and closes the link.
+            # A send that fails closes the link: the page then says so and connects again. A
+            # link that stays open after a failed send gets no more messages.
             try:
-                async with writing:
-                    await websocket.send_text(json.dumps(message, allow_nan=False))
-                    for frame in frames:
-                        await websocket.send_bytes(frame)
+                await websocket.send_text(json.dumps(message, allow_nan=False))
+                for frame in frames:
+                    await websocket.send_bytes(frame)
             except Exception:
                 with contextlib.suppress(Exception):
                     await websocket.close(code=INTERNAL_ERROR)
@@ -140,18 +127,12 @@ def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
             kind = role(first["text"])
             forgotten = anyio.Event()
             try:
-                linked = await one.open(send, kind, forget=forgotten.set)
+                await one.open(send, kind, forget=forgotten.set)
             except TimeoutError:  # a client that does not read: no traceback in the log
                 LOG.warning("a client (%s) did not read its first messages in %g s: its link "
                             "is closed", kind, session_module.send_limit_s(kind))
                 await close_late(websocket)
                 return
-            if not linked:  # a second tap
-                await send({"type": "refused", "message": TAP_LINKED,
-                            "t_s": time.monotonic() - one.start}, [])
-                await websocket.close()
-                return
-            joined = TapFrames()
             async with anyio.create_task_group() as group:
 
                 async def end_when_forgotten() -> None:
@@ -159,18 +140,10 @@ def app(craft_file: Path, page: Path | None = None, *, kept: Path | None = None,
                     group.cancel_scope.cancel()
 
                 group.start_soon(end_when_forgotten)
-                group.start_soon(one.serve, send)  # the live queue of a page or of the tap
                 while (message := await websocket.receive())["type"] != "websocket.disconnect":
-                    if kind == "tap":  # a tap sends only the messages of LIVE_TYPES
-                        whole = joined.take(message.get("text"), message.get("bytes"))
-                        if whole is not None:
-                            one.live_take(*whole)
-                        continue
-                    found = page_message(message.get("text"), kind)
+                    found = page_message(message.get("text"))
                     if found is not None and found["type"] in RELAYED:
                         await one.relay(found, kind)
-                    elif found is not None and found["type"] == "live_command":
-                        one.live_command(send, found)
                     elif found is not None:
                         one.receive(found, kind)
                 group.cancel_scope.cancel()

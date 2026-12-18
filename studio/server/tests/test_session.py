@@ -34,7 +34,7 @@ def test_an_open_gets_session_then_the_held_messages_in_their_order(tmp_path):
         with page(client) as second:
             session = second.receive_json()
             got = until(second, lambda m: m["type"] == "job" and m["name"] == "sources")
-    assert session == {"type": "session", "protocol": 6, "file": "small.py",
+    assert session == {"type": "session", "protocol": 7, "file": "small.py",
                        "folder": str(craft.parent), "params_file": "small.params.json",
                        "kept": None, "memory_gb": 8.0, "load_limit_s": 10.0,
                        "t_s": session["t_s"]}
@@ -150,11 +150,10 @@ def test_a_syntax_error_from_the_start_gives_the_band_and_a_good_save_gives_the_
     with served(tmp_path, good + "\nx = (\n") as (client, craft), page(client) as ws:
         assert ws.receive_json()["type"] == "session"
         # a page that opens during the first picture gets the messages of the worker, a later
-        # page gets the held messages: the same types in another order (and each page gets the
-        # live link and the live tree at its open)
+        # page gets the held messages: the same types in another order
         got = until(ws, lambda m: m["type"] == "params")
         got += during(ws, 0.3)
-        assert set(types(got)) == {"picture", "error", "params", "live_link", "live_tree"}
+        assert set(types(got)) == {"picture", "error", "params"}
         assert last(got, "picture")["state"] == "failed"
         # no load passed: the card has no parameter
         assert last(got, "params")["parameters"] == []

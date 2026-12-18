@@ -1,9 +1,7 @@
 <script lang="ts">
   // The foot line (design 6 of the page redesign): one line at the bottom, a solid bar. At the
-  // left, the selected thing and its kind. At the right, the state of the link, the state of
-  // the plant of the live desk (`plant running`, design 8.3 of the live desk; shell.ts
-  // `plantWords`), the back end of the 3-D view and the count of the errors (shell.ts
-  // `errorCount`). The line shows the
+  // left, the selected thing and its kind. At the right, the state of the link, the back end
+  // of the 3-D view and the count of the errors (shell.ts `errorCount`). The line shows the
   // name of the back end only (`WebGL2`); its hover text is the whole line of the page, with
   // the reason. A line that says why there is no view shows whole.
   //
@@ -22,25 +20,12 @@
     grid: string | null;
     /** The words of the state of the link. */
     link: string;
-    /** The word of the plant (`plant running`), or null: none while the link is lost. */
-    plant?: string | null;
-    /** True when the plant is faulted or stale: the word has the fault colour. */
-    plantFault?: boolean;
     /** The line of the back end of the view (`Back end: WebGL2 (...)`), or why there is none. */
     backend: string;
     /** The error of the band, or null. */
     error: ErrorMessage | null;
   };
-  let {
-    name,
-    kind,
-    grid,
-    link,
-    plant = null,
-    plantFault = false,
-    backend,
-    error,
-  }: Props = $props();
+  let { name, kind, grid, link, backend, error }: Props = $props();
 
   const engine = $derived(/^Back end: (\S+)/.exec(backend)?.[1] ?? backend);
   /** The whole of the left side, for its hover text. */
@@ -63,11 +48,6 @@
   <div class="foot-state">
     {#if grid !== null}<span class="foot-item" data-grid>{grid}</span>{/if}
     <span class="foot-item" data-link>{link}</span>
-    {#if plant !== null}
-      <span class="foot-item" class:foot-fault={plantFault} data-plant>
-        {plant}
-      </span>
-    {/if}
     <span class="foot-item foot-backend" data-backend title={backend}>
       {engine}
     </span>

@@ -83,7 +83,7 @@ def test_status_has_its_messages_for_a_folder_that_does_not_exist_and_for_no_sto
 
 def _args(**options):
     return argparse.Namespace(craft=Path("craft.py"), port=0, no_open=True, kept=None, no_kept=False,
-                           memory_gb=None, load_limit_s=None, editor=None, alone_s=None, live=False,
+                           memory_gb=None, load_limit_s=None, editor=None, alone_s=None,
                            **options)
 
 

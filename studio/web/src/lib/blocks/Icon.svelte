@@ -15,7 +15,6 @@
   import SearchIcon from "@lucide/svelte/icons/search";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import SplineIcon from "@lucide/svelte/icons/spline";
-  import WavesIcon from "@lucide/svelte/icons/waves";
 
   // Our drawings, one file for each name (icons/<name>.svg): a line drawing on a grid of
   // 16 px, stroke 1.33 (the weight of a Lucide icon at 16 px), in the colour of the text.
@@ -35,10 +34,6 @@
   //   actuator    its body, its output disc and its horn
   //   reference   a CAD body: a box in cabinet projection (also the drawing of `solid_file`)
   //   foil_file   a file with a wing section in it
-  // and in the rows of the section LIVE (`live_tree`, studio/server/hydrosandbox_studio/live.py):
-  //   plant       a hull with its flag over a line of waves (the running plant)
-  //   diagnostic  the line of a pulse (a status of the plant or of a node)
-  //   plot        two axes and a curve (a plot card)
   // These names wait for rows that the server does not send yet:
   //   gate        a value between its two limits (a gate row below Checks)
   //   cadgroup    a patch of surface of a CAD body (a group of a reference)
@@ -61,8 +56,7 @@
 
   /** The names that an icon of Lucide draws. From the server: the rows of SOLVE and RESULTS
    *  (`settings`, `mesh`, `checks`, `tables`, `results`). From the page: its actions, its
-   *  layers (`water`: the calm-water plane of a live pose) and the eye of a row of SOURCES
-   *  (`eye`, `eye_off`). */
+   *  layers and the eye of a row of SOURCES (`eye`, `eye_off`). */
   const LUCIDE: Readonly<Record<string, Component>> = {
     settings: SettingsIcon,
     mesh: GridIcon,
@@ -80,7 +74,6 @@
     chevron: ChevronDownIcon,
     eye: EyeIcon,
     eye_off: EyeOffIcon,
-    water: WavesIcon,
   };
 
   /** The names that have a drawing, ours first. */

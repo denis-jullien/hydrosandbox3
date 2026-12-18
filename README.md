@@ -2820,11 +2820,10 @@ folder. You can delete the folder at any time: the next run makes the results ag
   (`mm`, `m` or `inch`), `--axes` names the CAD axes that are body x, y and z, and `--at-m` is
   the place of the origin of the file in body axes, in metres. It needs the CAD kernel.
 - `hs studio <craft.py> [--port N] [--no-open] [--kept FOLDER | --no-kept] [--memory-gb N]
-  [--load-limit-s N] [--live]`: show the craft file in the studio page (guide [section
+  [--load-limit-s N]`: show the craft file in the studio page (guide [section
   13](docs/write-a-craft.md#13-see-the-craft-in-the-studio)). It needs the pixi environment
   `studio`. When a studio server of the file runs already, it opens the page
-  of that server (only with no option but `--no-open` and `--live`). `--live` also starts the
-  tap that shows a running plant (environment `ros`; the guide gives its lines and its log).
+  of that server (only with no option but `--no-open`).
 - `hs lsp [--kept FOLDER | --no-kept] [--editor COMMAND] [--alone-s N]`: the language server of
   craft files for an editor. The editor starts it. For each open craft file it uses the studio
   server that runs, or starts one with no window (it ends `--alone-s` seconds after its last page
@@ -2880,88 +2879,8 @@ to install, start and use them: [section 13](docs/write-a-craft.md#13-see-the-cr
 
 ### The live desk
 
-The live desk shows a running plant in the studio: the craft at its live pose, the state of the
-link, the diagnostics, the Flight plots, and the commands Pause, Resume, Step and Reset (design
-`docs/superpowers/specs/2026-12-16-studio-live-design.md`). It needs the environment `ros` and its
-ROS packages one time: `pixi install -e ros`, then `pixi run -e ros build-ros`.
-
-Start three things from the root of the repository, each in its own terminal, in any order:
-
-```sh
-# 1. the zenoh router
-pixi run -e ros ros2 run rmw_zenoh_cpp rmw_zenohd
-# 2. the loop: the plant, the M7 stand-in and the trim controller (the MiniPOC run file needs
-#    HS_STORE, a store with its kept tables)
-HS_STORE=<store> pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py
-# 3. the studio of the craft file, and its tap
-pixi run -e studio hs studio --live vessels/minipoc/minipoc.py
-```
-
-`hs studio --live` starts the studio as `hs studio` does, then the tap: a ROS process of the
-environment `ros` that reads the plant and sends its data to the page. It starts no router, no
-plant and no controller. The terminal shows `hs studio: the tap starts (log: <path>)`. The section
-[The tap of the studio](ros/README.md#the-tap-of-the-studio) of `ros/README.md` gives the
-command of the tap, its parameters, the topics that it reads and its exit codes.
-
-What you see:
-
-- The tree has a fifth section, LIVE, after RESULTS. With no tap it has one row, "No link to a
-  plant". While the tap starts, the panel of that row says "The tap starts (log: <path>)".
-- The tap is linked and no plant runs: LIVE says "Waits for a plant". When the plant comes, the
-  page changes with no action.
-- The plant runs: the view draws the craft at its live pose in body axes, with the calm-water
-  plane (the switch "Water plane" of the row Plant). The row Plant opens its panel (run file,
-  mode, step count, position, velocities, joint angles). The Flight card shows four plots on sim
-  time: down (m), forward (m/s), roll (rad) and pitch (rad), with the windows 10, 30 and 60 s.
-- The time strip at the foot gives the commands that the state of the plant allows: Pause and
-  Reset while the plant waits or runs; Resume, Step N and Reset while it is paused; Reset after a
-  fault. The reply of the plant shows in the strip for 3 s. A reset starts a new epoch at time 0:
-  the plots of the earlier epoch go, and the card says "reset at epoch N".
-- The foot line gives the state of the plant (for example `plant running`). A fault of the
-  plant, or no message from the plant for 3 s, gives a line in the header. The view of a plant
-  that sends no message has less colour.
-
-Start the tap by hand (a tap of your own, or a studio that you started with no `--live`). The tap
-finds the studio of the craft file, waits for it when none runs, and links again after a restart
-of the studio:
-
-```sh
-pixi run -e ros ros2 run hs_studio tap --ros-args -p craft:=vessels/minipoc/minipoc.py
-```
-
-For a zenoh router on another machine, set
-`ZENOH_CONFIG_OVERRIDE='connect/endpoints=["tcp/<host>:7447"]'` before the command (not tried
-with another machine). The studio refuses a second tap of the same studio.
-
-When the tap cannot start, the studio opens with no live desk, and the terminal and the panel of
-LIVE give one line. The lines are in the table of the section
-[Start the tap with `hs studio --live`](ros/README.md#start-the-tap-with-hs-studio---live) of
-`ros/README.md`. What to do for each:
-
-- pixi is not found: start the tap by hand with the command of the line.
-- The pixi manifest is not found: start `hs studio` with `pixi run` in the repository (pixi then
-  sets `PIXI_PROJECT_MANIFEST`), or start the tap by hand.
-- The environment `ros` is not installed: `pixi install -e ros`, then
-  `pixi run -e ros build-ros`, then start the studio again.
-- The ROS packages are not built: `pixi run -e ros build-ros`, then start the studio again.
-
-When the tap ends before the studio, the panel says "the tap ended (exit code N): <the last line
-of its log>". The studio does not start it again. Read the log (its path is in the terminal),
-then start the studio again or start the tap by hand.
-
-Security (design 11). Use the live desk only on a machine and a network that you trust:
-
-- The studio server listens on 127.0.0.1 only. Only a page can send a command: the server drops
-  a command of the editor link or of the tap. The tap calls only three services of the plant:
-  reset, pause and step.
-- The server accepts a websocket that has no `Origin` header (a script, a test client, the tap).
-  Thus each local process of each user of this machine can open the websocket of the studio and
-  reset or pause the plant. This is accepted on a machine for one person.
-- ROS has no access check: a process that reaches the zenoh router can call `/fcs/plant/reset`
-  with no studio. The router listens on TCP port 7447 of each network interface by default, so a
-  host on the same network can reach the services of the plant.
-- `hs studio --live` starts one tap process with fixed arguments: no text of the page goes into
-  its command line. Its log is in the run folder of the studio servers (mode 0700).
+The live desk shows a running plant: it is `hs desk` (design
+`docs/superpowers/specs/2026-12-18-live-desk-design.md`). Its text comes with the command.
 
 ## Importers
 
