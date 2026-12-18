@@ -57,6 +57,8 @@ EXPECTED = {
         "dt_s": "double", "controller_period_s": "double", "epoch": "uint32",
         "paused": "boolean", "sensor_names": "sequence<string>",
         "sensor_periods_s": "sequence<double>", "control_names": "sequence<string>",
+        "mesh_id": "string", "radar_names": "sequence<string>",
+        "radar_half_angle_rad": "sequence<double>",
     },
     TrackingSetpoint: {
         "height_m": "double", "turn_rate_rads": "double", "surge_ms": "double",

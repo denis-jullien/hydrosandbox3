@@ -259,17 +259,23 @@ def plant_run_msg(run: Run, run_file: Path, mode: str, realtime_factor: float, e
     name and the shape and mechanism ids of the craft, the pacing, the epoch, the pause, each
     sensor of the suite with its period (`sensor_publication`), and the names of the commands
     of the plant in the order of the craft (the names that the gate of the core takes; not the
-    controls of the controller table of the run). A sensor model with no message: `TypeError`."""
+    controls of the controller table of the run), the mesh id of the solve, and the name and
+    the half angle of the beam cone of each A121 model. A sensor model with no message:
+    `TypeError`."""
     simulator = run.simulator
     craft = simulator.craft
     models = simulator.sensors.models if simulator.sensors is not None else ()
+    radars = [model for model in models if isinstance(model, A121Model)]
     return PlantRun(
         run_file=str(run_file), craft_name=craft.name, shape_id=craft.ids.shape,
         mechanism_id=craft.ids.mechanism, mode=mode, realtime_factor=float(realtime_factor),
         dt_s=float(simulator.solve.dt_s), controller_period_s=float(run.controller_period_s),
         epoch=int(epoch), paused=bool(paused), sensor_names=[model.name for model in models],
         sensor_periods_s=[float(sensor_publication(model)[1]) for model in models],
-        control_names=[control.name for control in craft.controls()])
+        control_names=[control.name for control in craft.controls()],
+        mesh_id=simulator.solve.mesh_id,
+        radar_names=[model.name for model in radars],
+        radar_half_angle_rad=[math.radians(model.footprint.half_angle_deg) for model in radars])
 
 
 def command_of(message: ActuatorCommand) -> CommandMessage:

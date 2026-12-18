@@ -6,6 +6,7 @@ router: pure functions. The test of the identity of the run uses the typed MiniP
 import dataclasses
 import math
 from pathlib import Path
+from types import SimpleNamespace
 from types import MappingProxyType
 
 import numpy as np
@@ -290,3 +291,25 @@ def test_plant_run_msg_has_the_ids_and_the_names():
     # of the controller table: `run()` gives them in the reverse order).
     assert tuple(message.control_names) == trim_command()[0]
     assert tuple(message.control_names) != tuple(c.control for c in given.controls)
+
+
+def test_plant_run_has_the_mesh_id_of_the_solve():
+    given = run()
+    message = plant_run_msg(given, Path("/runs/run_minipoc.py"), "lockstep", 1.0, 0, False)
+    assert message.mesh_id == given.simulator.solve.mesh_id
+    assert message.mesh_id != ""
+
+
+def test_plant_run_has_the_radar_half_angles():
+    given = run()
+    message = plant_run_msg(given, Path("/runs/run_minipoc.py"), "lockstep", 1.0, 0, False)
+    # One A121 on radar_port, Footprint(half_angle_deg=26.5) (the VN-300 is not a radar).
+    assert list(message.radar_names) == ["radar_port"]
+    assert list(message.radar_half_angle_rad) == [math.radians(26.5)]
+    # A run with no sensor suite has empty arrays.
+    simulator = given.simulator
+    bare = SimpleNamespace(
+        simulator=SimpleNamespace(craft=simulator.craft, solve=simulator.solve, sensors=None),
+        controller_period_s=given.controller_period_s)
+    empty = plant_run_msg(bare, Path("/runs/run_bare.py"), "lockstep", 1.0, 0, False)
+    assert list(empty.radar_names) == [] and list(empty.radar_half_angle_rad) == []

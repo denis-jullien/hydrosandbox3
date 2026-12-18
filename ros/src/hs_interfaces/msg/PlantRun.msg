@@ -14,3 +14,6 @@ bool paused
 string[] sensor_names
 float64[] sensor_periods_s      # one per sensor name
 string[] control_names
+string mesh_id                  # solve.mesh_id of the solve of the run
+string[] radar_names            # each A121 model of the suite, in suite order
+float64[] radar_half_angle_rad  # one per radar name: Footprint.half_angle_deg in rad (the cone of the core)
