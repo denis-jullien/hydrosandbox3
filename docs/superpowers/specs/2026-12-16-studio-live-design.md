@@ -1,8 +1,8 @@
 # The live desk of the studio: watch and drive a running plant (APPROVED 2026-12-16)
 
-Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"); plan of slice 1: `docs/superpowers/plans/2026-12-17-studio-live-slice1.md` (2026-12-17, waits for his review). Revised the same day with the decisions D7 and D8 of Denis
-(section 2) and after a check of the text as a builder reads it. Nothing is built. No file of a
-repository was changed to write it. The facts were read on `main` fd782a02 of hydrosandbox3 and on the branch
+Date: 2026-12-16. State: APPROVED by Denis 2026-12-16 ("yes"). Slice 1 BUILT on the branch `studio-live` 2026-12-18, not merged: waits for the owner (block "Built", section 18). Plan of slice 1: `docs/superpowers/plans/2026-12-17-studio-live-slice1.md` (accepted by Denis 2026-12-17, "ok subagent"). Revised the same day with the decisions D7 and D8 of Denis
+(section 2) and after a check of the text as a builder reads it. At the approval nothing was
+built, and no file of a repository was changed to write it; section 18 tells what is built now. The facts were read on `main` fd782a02 of hydrosandbox3 and on the branch
 `controller-view` (d4365cf) of fcs-webgui with `git show` (the checkout of fcs-webgui has
 uncommitted work of Denis: it was not touched). The recon report is
 `~/claude-scratch/2026-12-16/next-recon/webgui-studio.md` ("the recon").
@@ -298,11 +298,14 @@ The tap:
   it looks again (with `follow`, it ends; 6.4). The ROS side keeps running.
 - logs `sys.prefix` at start and ends with exit code 2 and one line when the prefix is not the
   folder of the environment `ros` (a check of 6.4, where the child environment is made).
+  (Built 2026-12-18: the check accepts each folder that ends with `.pixi/envs/ros`; see 18.2
+  item 25.)
 - loads the craft file with the core, with the same call as the worker, `hs.load(file)`
   (`maker.py:465`; with no `params` the core takes the set in use of the params file,
   `src/hydrosandbox/project/load.py:180-186`), for the frame tree only. It builds no simulator, loads no run
   file, and imports no module of `hydrosandbox.solver.device` (a test checks it, section 12).
   It loads the craft again when the `craft.code` or the `params` digest of the server changes.
+  (Built 2026-12-18: the state of the `picture` message also decides; see 18.2 item 4.)
   A probe of 2026-12-16 (default environment, `python -B`, read only): `hs.load` of
   `vessels/minipoc/minipoc.py` needs no `HS_STORE`. Not checked: the load in the environment
   `ros` (other versions of Warp and rhino3dm; the frame tree reads neither). A risk that stays:
@@ -319,18 +322,21 @@ The tap:
   a plain record, and calls `Tap`. The server process never imports `hydrosandbox_studio.tap`
   (it imports the core); a test checks it as it checks the worker today.
 
-The server side is two new modules of the studio package, standard library only:
+The server side is two new modules of the studio package, standard library only (Built
+2026-12-18: `live.py` also imports anyio; see 18.2 item 22):
 `studio/server/hydrosandbox_studio/live.py` (the checks of the tap messages, the hold of 12.5,
 the relay of commands and replies, the LIVE rows of 8.1) and
 `studio/server/hydrosandbox_studio/tap_start.py` (the start and the stop of the tap, 6.4).
 
-The core gets one public function (my call; the tap needs it in slice 1):
+The core gets one public function (my call; the tap needs it in slice 1) (Built 2026-12-18: two
+public functions, `frame_motion` and `outside`; see 18.2 item 2):
 `hs.export.frame_motion(craft: Craft, angles: Mapping[str, float]) -> Mapping[str, tuple[NDArray,
 NDArray]]`: for each frame by `Frame.name`, the rotation (3, 3) and the position (3,) of
 `FrameTree.motion`, with the angle rules of `pose` (a name is `"<thing>.angle"`; a missing name
 is 0; an unknown name raises `UnknownKeys`). `hs.export.pose` and `hs.export.mass_totals` call it
 in the same commit, so one function gives the frames (no second copy of the loop of
-`scene.py:712-716`). The frame names are those of the `scene` message: `ScenePart.frame`,
+`scene.py:712-716`). (Built 2026-12-18: only `pose` uses it; `mass_totals` poses no frame (plan
+ruling L2); see 18.2 item 1.) The frame names are those of the `scene` message: `ScenePart.frame`,
 `Propeller.frame`, `SceneRadar.frame`, `ScenePointMass.frame` are `str(frame)`, which is
 `Frame.name` (`src/hydrosandbox/handles.py:48-49`).
 
@@ -369,10 +375,10 @@ once.
 
 | Data | Rate of the plant | What the tap sends to the server |
 |---|---|---|
-| pose (`/fcs/plant/truth` + `/fcs/actuators/state`) | 200 Hz (5 ms step) | `live_pose`: the newest record when 20 ms of sim time AND 20 ms of wall time have passed since the last one, so at most 50 Hz. No source; 20 ms is one controller period of the default run (`Run.controller_period_s`, ruling P18). |
+| pose (`/fcs/plant/truth` + `/fcs/actuators/state`) | 200 Hz (5 ms step) | `live_pose`: the newest record when 20 ms of sim time AND 20 ms of wall time have passed since the last one, so at most 50 Hz. No source; 20 ms is one controller period of the default run (`Run.controller_period_s`, ruling P18). (Built 2026-12-18: a plant that stopped sends its last record under the wall rule only; see 18.2 item 14.) |
 | plot channels (any field) | 200 Hz; A121 about 380 Hz; VN-300 400 Hz | each sample, in batches each 100 ms of wall time (10 Hz; no source). At most 4000 samples per channel per batch (1 s of a 400 Hz sensor in 0.1 s, so up to 10 times real time; no source); above, each k-th sample with `thinned_by: k` and the card says "thinned x k". |
 | `/diagnostics` | at most 10/s for each node, 1 Hz repeat | each change of a status, as it comes |
-| `/fcs/plant/run` (new, 7.1) | latched, on change | on change |
+| `/fcs/plant/run` (new, 7.1) | latched, on change | on change (Built 2026-12-18: `live_run` also goes each 100 ms when its rows changed; see 18.2 item 15) |
 | topic list (slice 2) | | each 2 s (no source) |
 
 The page draws the newest pose at each animation frame. No interpolation in slice 1 (my call:
@@ -402,7 +408,9 @@ The changes:
   paths the tap gets `follow:=true`.
 
 The start (`tap_start.py`, standard library only). The checks first, in this order; each takes
-less than 1 s, and none installs or solves:
+less than 1 s, and none installs or solves (Built 2026-12-18: `<root>` is the folder of the
+manifest that check 2 found, and `PIXI_EXE` counts only when it names a program file; see 18.2
+item 23):
 
 | Check | When it fails: the line in the terminal, and the note of `live_link` (state `no tap`) |
 |---|---|
@@ -439,7 +447,8 @@ The child process (when the checks pass):
   starts (log: <path>)".
 - With a new server, the server watches the child: when the child ends before the server, the
   server sends `live_link` `no tap` with the note "the tap ended (exit code N): <last line of its
-  log>". It does not start it again (no start loop, as the worker rule).
+  log>". It does not start it again (no start loop, as the worker rule). (Built 2026-12-18: the
+  log name in the reuse path and the note of a tap that a signal ended differ; see 18.2 item 24.)
 
 The stop:
 
@@ -448,9 +457,11 @@ The stop:
    stop of the worker, so the end of the server stays inside `END_WAIT_S` (20 s) of `hs studio`.
 2. `follow:=true`: when the link to the server drops and no connect to the same port works for
    5 s (no source), the tap ends with exit code 0. This covers a server that is killed, and a tap
-   that the reuse path started (the server does not own it).
+   that the reuse path started (the server does not own it). (Built 2026-12-18: when the tap never
+   linked, the 5 s count from the start of the link; see 18.2 item 8.)
 
-What the person sees:
+What the person sees (Built 2026-12-18: the texts are in the Plant panel; during the start the
+`no tap` words show with the note below them; see 18.2 item 16):
 
 - With no `--live` and no tap: LIVE shows "No link to a plant" and the panel says "No tap.
   Start the studio with hs studio --live <craft file>, or start the tap by hand:" with the
@@ -570,7 +581,12 @@ LIVE                         ● running
 
 Note 2026-12-17: the status `hs_m7_standin: periods` is deleted (controller design
 `2026-12-16-controller-node-design.md` 17.1, `standin.py`); the stand-in has the status
-`hs_m7_standin: mode` only.
+`hs_m7_standin: mode` only. (Built 2026-12-18: the LIVE rows show each status name that comes;
+see 18.2 item 3.)
+
+Built 2026-12-18: the tree above shows the note and the count of a LIVE row in the row. They show
+as a short quiet text after the label, and the count shows as a bare number ("Diagnostics 1", not
+"! 1"); see 18.2 item 12.
 
 - The rows of LIVE do not belong to a picture: the worker makes the `tree` message for each
   picture, and a live row must not wait for a load. The server (not the tap, not the page) makes
@@ -578,7 +594,8 @@ Note 2026-12-17: the status `hs_m7_standin: periods` is deleted (controller desi
   message), from the messages of the tap. The tree card puts them after the nodes of `tree`.
   The page has no copy of the rows (redesign 7.1, "The server builds this list"). The server
   sends a `live_tree` from its start (the section and one row "No link to a plant"), so a page
-  always has LIVE.
+  always has LIVE. (Built 2026-12-18: with no loaded craft, the tree card shows the fault line and
+  LIVE alone; see 18.2 item 13.)
 - The ids and the things of the rows (P5). Ids: `s/live` (the section), `live/plant`,
   `live/diagnostics`, `live/diagnostics/<status name>`, `live/plots`, `live/plots/flight`. The
   field `thing` of a row is a key of the form of the craft keys: `live.plant`,
@@ -596,9 +613,9 @@ ROS); the server adds "no tap". The page computes no state from times. The state
 
 | State | When | The tree row LIVE | The view | The time strip | The band |
 |---|---|---|---|---|---|
-| no tap | no client of the role `tap`; the note tells why (6.4: the tap starts, a check failed, the tap ended, or no `--live`) | "No link to a plant" | as today, zero joint angles | not shown | none |
+| no tap | no client of the role `tap`; the note tells why (6.4: the tap starts, a check failed, the tap ended, or no `--live`) | "No link to a plant" | as today, zero joint angles (Built 2026-12-18: a held pose shows with less colour; see 18.2 item 11) | not shown (Built 2026-12-18: shown for 3 s while a command result shows, also in stale; see 18.2 item 17) | none |
 | no plant | tap linked; no publisher of `/fcs/plant/truth` on the graph (`Node.count_publishers`, read each 1 s; no source) | "Waits for a plant" | as today | not shown | none |
-| waiting | plant known; at step 0 with the note "waits for the first command", or a lockstep note "waits for the answer of step N" that lasts more than 1 s of wall time (no source; it stops the flicker of two changes per controller period) | ring mark, "waits for the first command" | posed at step 0 (the trim) | Reset (and Pause) | none |
+| waiting | plant known; at step 0 with the note "waits for the first command", or a lockstep note "waits for the answer of step N" that lasts more than 1 s of wall time (no source; it stops the flicker of two changes per controller period) | ring mark, "waits for the first command" (Built 2026-12-18: two more notes and a fallback word; see 18.2 item 20) | posed at step 0 (the trim) | Reset (and Pause) | none |
 | running | the step count rose in the last 0.5 s of wall time (no source) | "running" | live pose | Pause, Reset, the time and the measured real-time factor | none |
 | paused | `PlantRun.paused` | "paused at t = 12.060 s" | the pose of the pause | Resume, Step N, Reset | none |
 | faulted | the note "faulted" | fault mark | the last pose, fault colour on LIVE | Reset | "The plant faulted at t = 12.060 s: <first health line>. Reset the plant." |
@@ -668,7 +685,8 @@ epochs is a part of record and replay, slice 5).
   body rates, roll and pitch (core), each joint and flap angle, each propeller speed, lost
   records, the craft match and its reason.
 - **A diagnostics row** opens a panel with the level, the message, the hardware id, the values
-  (key and value), the sim stamp and the wall age.
+  (key and value), the sim stamp and the wall age. (Built 2026-12-18: no row "wall age";
+  protocol 6 has no field for it; see 18.2 item 10.)
 - **The Flight card** (slice 1, one card) has four series with fixed names: `/fcs/plant/truth:position_ned_m[2]`
   (m), `/fcs/plant/truth:velocity_body_ms[0]` (m/s), and two channels that the tap derives with
   the core, `/fcs/plant/truth:roll_rad` and `/fcs/plant/truth:pitch_rad` (rad; open point 3 for
@@ -695,7 +713,8 @@ epochs is a part of record and replay, slice 5).
 - The reply (`success`, `message`) shows in the time strip for 3 s; a command with no reply in
   10 s fails with "no reply in 10 s". Origin: `RESULT_SHOWN_MS = 3000` and `RESET_TIMEOUT_MS =
   10_000` of fcs-webgui `src/lib/sim/stores/simReset.ts`. A reset of the plant costs about 78 ms
-  (`ros/README.md`).
+  (`ros/README.md`). (Built 2026-12-18: the page has two failure texts of its own, and the server
+  has a limit of 4 open commands for each page; see 18.2 items 18 and 7.)
 
 ### 8.5 State in the page, and `runed`
 
@@ -864,6 +883,11 @@ type LiveWatchMessage = { type: "live_watch"; channels: string[] };   // 0 to 64
 The server checks each message of the tap (`live.py`, `tap_message`, as `page_message`), adds
 `t_s`, holds it as the table says, and sends it to each page.
 
+Built 2026-12-18 (the code block below is not changed): `tap_message` and `TapFrames` are in
+`protocol.py` (18.2 item 22); the server also adds `since_s` and `dropped`; `outside` comes from
+the new core function `hs.export.outside` (18.2 item 2); `match_reason` has the text "the craft
+file has an error" also for a failed picture of another cause (18.2 item 4).
+
 ```ts
 type LiveLinkMessage = Timed & {
   type: "live_link";
@@ -961,12 +985,14 @@ type LiveSeaMessage = Timed & {
 
 | Message | Held for a late page | To a slow page |
 |---|---|---|
-| `live_link`, `live_run`, `live_tree`, `live_diagnostics`, `live_topics` | the newest | the newest replaces a queued one |
+| `live_link`, `live_run`, `live_tree`, `live_diagnostics`, `live_topics` | the newest (Built 2026-12-18: `live_diagnostics` holds the newest status of each name, at most 64 names; see 18.2 item 7) | the newest replaces a queued one |
 | `live_pose`, `live_sea` | the newest | the newest replaces a queued one (latest wins) |
 | `live_samples` | the batches of the last 60 s of sim time of the current epoch, at most 600 (no source; the default window is 30 s, the largest 60 s) | at most 50 batches (5 s) wait; above, the oldest is dropped and the next batch has `dropped` |
 | `live_reply` | not held | only to the page that sent the command |
 
-- The server drops the held samples at a new epoch or a new `run_file`.
+- The server drops the held samples at a new epoch or a new `run_file`. (Built 2026-12-18: also
+  the held statuses, which the tap sends again (18.2 item 5); also the held samples when the sim
+  time of a channel goes back (18.2 item 6).)
 - When the tap link ends, the server sends `live_link` `no tap`, keeps the last `live_pose` as an
   old pose (the page marks it, P9), and answers each open command with `success: false`, "the
   link to the plant ended".
@@ -993,7 +1019,7 @@ per fix round.
 | `hs studio --live` passes `--live` to the server; the reuse path starts the tap with the port of the running server and `follow:=true` | `studio/server/tests/test_hs_studio.py` (changed) | `test-studio` | the fake `pixi` above |
 | `follow`: the tap ends 5 s after its server ends; with no `follow` it links again to a new server of the same craft | `studio/server/tests/test_tap_link.py` (new) | `test-studio` | a test server app; no ROS |
 | the plant publishes `/fcs/plant/run` at start, at pause and at reset | `ros/tests/test_plant_node.py` (changed) | `test-ros`, `ros` | router of the tests |
-| the tap node with the plant in lockstep (the typed MiniPOC of `ros/tests/ros_minipoc.py`) and the real studio app of a craft file in the test process: `live_run`, the states `no plant`, `waiting`, `running`, `paused`, a `live_pose` after the first command, a reset round trip to epoch 1; the mean publish time and the late steps of the plant with and without the tap (stated, open point 8). The typed MiniPOC has no craft file, so here the match is `other` (no part moves); the match `same` is the test `test_tap_posing.py` with no ROS | `ros/tests/test_studio_tap.py` (new) | `test-ros`, `ros` | the router of the tests; the studio package in `ros` (6.2) |
+| the tap node with the plant in lockstep (the typed MiniPOC of `ros/tests/ros_minipoc.py`) and the real studio app of a craft file in the test process: `live_run`, the states `no plant`, `waiting`, `running`, `paused`, a `live_pose` after the first command, a reset round trip to epoch 1; the mean publish time and the late steps of the plant with and without the tap (stated, open point 8) (Built 2026-12-18: this measure is the script `ros/scripts/tap_gate.py`, not the test; see 18.2 item 21). The typed MiniPOC has no craft file, so here the match is `other` (no part moves); the match `same` is the test `test_tap_posing.py` with no ROS | `ros/tests/test_studio_tap.py` (new) | `test-ros`, `ros` | the router of the tests; the studio package in `ros` (6.2) |
 | command state machine (runed): idle, pending, done, failed, 3 s, 10 s | `src/lib/live/command.svelte.test.ts` | `test-page`, `studio` | — |
 | sample rings, epoch restart, window | `src/lib/live/state.svelte.test.ts`, `src/lib/live/plot/plot_view.svelte.test.ts` | `test-page` | — |
 | copied tests (`chart_format`, `uplot_zoom`, `plot_group`) | `src/lib/live/plot/*.test.ts` | `test-page` | — |
@@ -1003,6 +1029,8 @@ per fix round.
   that it sends to the server (JSON and binary frames, the form of `src/lib/testing/record.ts`).
   It is made one time by hand with the closed loop in the environment `ros`, and checked in.
   The e2e replay sends it on the routed websocket, as `e2e/replay.ts` does for the craft.
+  (Built 2026-12-18: the record holds only the messages that the link sent, and its index
+  `session.json` is written at the end of the tap; see 18.2 item 9.)
 - The recorded sessions `small` and `minipoc` are recorded again one time for protocol 6
   (`scripts/record_studio_session.py`).
 - `typecheck-studio`, `typecheck-ros`, `lint` and the page `check` run one time at the end.
@@ -1016,7 +1044,8 @@ per fix round.
 
 1. **Slice 1, worth building alone: the live pose and the time strip.**
    - Plant: `PlantRun` and `/fcs/plant/run` (7.1).
-   - Core: `hs.export.frame_motion` (6.2), used by `pose` and `mass_totals`.
+   - Core: `hs.export.frame_motion` (6.2), used by `pose` and `mass_totals`. (Built 2026-12-18:
+     used by `pose` only; also `hs.export.outside`; see 18.2 items 1 and 2.)
    - Tap: `ros/src/hs_studio`, `hydrosandbox_studio/tap/` with `PlantSource`, the Flight
      channels, the diagnostics, the commands, the parameters `craft`, `port`, `follow`,
      `record`.
@@ -1079,7 +1108,8 @@ per fix round.
 15. fcs-webgui `controller-view` after this: does it stay in use beside the studio, or is the
     live desk its successor (no more work there)?
 16. `PlantRun` also on the M7 stand-in side (its mode and its periods are on `/diagnostics`
-    today), or diagnostics only?
+    today), or diagnostics only? (Built 2026-12-18: the stand-in has no periods status now; see
+    18.2 item 3 and 18.7.)
 17. D8 (Denis, 2026-12-16): the rendering of fcs-webgui stays out of the first slice; the
     decision comes later. What it would cost, from the counts of 10.2:
     - code: about 16 290 lines of `src/lib/sim/` and 6 500 lines of tests, Threlte components
@@ -1104,7 +1134,8 @@ The threads of the tap (the rclpy executor and the websocket client), the depth 
 the exact flatten of `message_to_ordereddict` output, the unit rule of a field name, the layout
 of `tap/`, the names of the Svelte components, the place of the time strip in the CSS of the
 shell, how the view applies a frame matrix to the objects of a part (the parts, the propellers,
-the radars and the point masses carry their `frame`), the style of the water plane, the wait and
+the radars and the point masses carry their `frame`) (Built 2026-12-18: three sets of frame groups
+with the same names; see 18.2 item 19), the style of the water plane, the wait and
 the retry of the tap when no server runs, the texts of the bands, the record format of a tap
 stream within the form of `record.ts`, the size of the log file of the tap, and the order of the
 checks in the code of `tap_start.py` beyond the table of 6.4.
@@ -1141,3 +1172,499 @@ The others:
 - 11: loopback only; commands from the page role only; one tap per session.
 - 12: protocol 6 shapes; `f8`; held 60 s of samples; latest-wins for pose; 50-batch limit.
 - 13: the tap record option for the e2e stream.
+
+## 18. Built (2026-12-18; not merged)
+
+The plan `docs/superpowers/plans/2026-12-17-studio-live-slice1.md` (15 tasks, rulings L1 to L8)
+is built on the branch `studio-live` of hydrosandbox3. Denis accepted the plan and its rulings on
+2026-12-17 ("ok subagent"). Nothing is merged. Nothing is pushed.
+
+- The record of the checks and the measures is `docs/validation/studio_live.md` (below
+  "record"). Each number of this block gives its record section, a commit, a file, a report or
+  the words "no source".
+- The ledger (`progress.md`), the task briefs, the reports and the reviews are in
+  `.superpowers/sdd/2026-12-17-studio-live-slice1/` of the worktree. This folder is not
+  committed: it goes with the worktree unless it is moved first.
+- This block tells the tree at 5d2e573d. The final review and its fix wave come after this
+  block. An item that the ledger marks "FIX in the final wave" has the tag "(final wave)" here:
+  it is as built at 5d2e573d.
+
+### 18.1 What is built
+
+| Branch | Base | Head before this block | Commits | Folder |
+| --- | --- | --- | --- | --- |
+| `studio-live` | `main` eb18b849 | 5d2e573d | 49 (eb18b849..5d2e573d; the first 29587647, the last 5d2e573d) | `~/claude-scratch/2026-12-17/studio-live/worktree` |
+
+`git diff --stat eb18b849..5d2e573d`: 550 files, 47,650 lines added, 299 lines removed. 400 of the
+files are the frame files of the page record `live_minipoc`.
+
+What a person uses:
+
+| Entry point | What it does |
+| --- | --- |
+| `pixi run -e studio hs studio --live <craft file>` | It opens the studio of the craft file and starts the tap as a child process in the environment `ros` (6.4). With no `--live`, the studio is as before, plus the section LIVE with its one row "No link to a plant". |
+| `pixi run -e ros ros2 run hs_studio tap --ros-args -p craft:=<craft file> [-p port:=N] [-p follow:=true] [-p record:=<folder>]` | The manual tap (6.4, "The manual way"). |
+| The page | LIVE in the tree, the Plant panel, the Diagnostics rows and their panel, the posed view and the water plane, the time strip (Pause, Resume, Step N, Reset), the Flight card, the band lines and the foot word (8.1 to 8.5). |
+| `README.md` "The live desk"; `ros/README.md` "The tap of the studio" | The three things to start, the manual tap, the remedies of 6.4, the security words of 11. |
+
+By part:
+
+| Part | Files | What |
+| --- | --- | --- |
+| pixi | `pixi.toml`, `pixi.lock` | The feature `studio-server`; `studio = ["studio", "studio-server"]`, `ros = ["ros", "studio-server"]`. 0 versions moved in 6 environments; `ros` gets 8 PyPI packages (record 1.2). |
+| core | `src/hydrosandbox/export/scene.py`, `export/__init__.py` | `hs.export.frame_motion(craft, angles)` (6.2) and `hs.export.outside(craft, angles)` (R5). `pose` calls the private rules `_frame_poses` and `_outside`. |
+| plant | `ros/src/hs_interfaces/msg/PlantRun.msg`, `hs_plant/convert.py` (`plant_run_msg`), `plant_node.py` | `/fcs/plant/run` (7.1): at the end of the start, after each reset, at each change of the pause. |
+| tap, ROS part | `ros/src/hs_studio/` (`hs_studio/tap_node.py`; entry point `tap`; node `hs_studio_tap`) | The subscriptions, the service clients, the graph each 1 s, the `sys.prefix` check (exit code 2), SIGINT and SIGTERM as a normal end. |
+| tap, logic with no ROS | `studio/server/hydrosandbox_studio/tap/` (`state.py`, `thin.py`, `posing.py`, `core.py`, `link.py`, `record.py`) | The states of 8.2, the thinning of 6.3, the frames and the water plane by the core, the match, the link to the server, the record option. No `flatten.py` (slice 2). |
+| server | `protocol.py` (protocol 6, the role `tap`, `tap_message`, `TapFrames`), `live.py` (the hold, a queue for each page, the relay, the timeout of a command, `live_tree`), `session.py`, `app.py`, `tap_start.py`, `__main__.py` (`--live`) | 6.4, 12, 12.5. |
+| CLI | `src/hydrosandbox/cli/__init__.py`, `cli/studio.py` | `hs studio --live`. |
+| page | `studio/web/src/lib/link/` (protocol 6, `f8`); `lib/live/` (`state.svelte.ts`, `command.svelte.ts`, `time_strip.ts`, `TimeStrip.svelte`, `PlantPanel.svelte`, `DiagnosticPanel.svelte`, `words.ts`, `plot/`); `lib/view/` (`live_pose.ts`, `water.ts`, the frame groups in `craft.ts`, `marks.ts`, `mass_marks.ts`, `outline.ts`); `lib/panels/` (the tree, the band, the foot word, the dock); `lib/blocks/icons/` (`plant`, `diagnostic`, `plot`) | 8.1 to 8.5. `uplot` 1.6.32. The first imports of `runed` (`FiniteStateMachine`, `PersistedState`). |
+| copied from fcs-webgui `controller-view` d4365cf | `lib/live/plot/` (`uplot_zoom.ts`, `chart_format.ts`, `Chart.svelte`, `plot_view.svelte.ts`, `PlotCard.svelte`, `plot_group.ts`), `lib/live/command.svelte.ts`, `lib/testing/ChartStub.svelte` | The slice 1 rows of 10.1, each with its origin line and its test (Task 13 review). |
+| records and fixtures | `studio/server/tests/data/live/small_stream.json` (by hand, with a faulted state at its end); `studio/server/tests/data/live/minipoc.json` and `studio/web/src/lib/testing/live_minipoc/` (a real tap stream, cut to 270 messages, record 4); the records `small` and `minipoc`, made again for protocol 6 | L5. |
+| scripts | `scripts/record_live_stream.py` (the cut and the page form), `ros/scripts/tap_gate.py` (record 2), `ros/scripts/record_live_run.py` (record 4; not run after its move), `ros/scripts/page_gate.py` and `studio/web/scripts/live_gate.mjs` (record 5) | |
+| tests | Server: `test_live_session.py`, `test_tap_state.py`, `test_tap_thin.py`, `test_tap_posing.py`, `test_tap_core.py`, `test_tap_link.py`, `test_tap_start.py`; changes in `test_app.py`, `test_hs_studio.py`, `test_records.py`, `test_session.py`, `test_worker.py`. ROS: `ros/tests/test_studio_tap.py`; changes in `test_plant_node.py`, `test_convert.py`, `test_messages.py`. Core: `tests/export/test_scene.py`. CLI and documents: `tests/test_cli.py`, `tests/test_guide.py` (R36). Page: the unit tests beside each file, `e2e/live.spec.ts`, the moved pins of `e2e/panels.spec.ts` and `e2e/skeleton.spec.ts`. | |
+| documents | `README.md`, `ros/README.md`, `docs/write-a-craft.md`, `docs/interface.md`, `docs/validation/studio_live.md` (new); the notes "Built 2026-12-18" in this text | |
+
+Each task had a review. Tasks 2, 5, 6, 7, 8, 10 and 11 had one fix round each, then a re-review:
+all findings addressed (ledger). Two commits had no task review: b3ffc720 (the panel texts of 6.4,
+built after the Task 14 review found the gap) and 5d2e573d (the cause runs, record 5.5). The
+ledger gives the two to the final review of the whole branch. Plan Task 14 reached a hard stop of
+the plan (18.5). The ledger holds no answer of Denis to it.
+
+### 18.2 Corrections of this design text
+
+Each item is marked at its place with a dated pointer "(Built 2026-12-18: ...; see 18.2 item
+N.)". The old sentence stays. A pointer cannot go into a code block: for the trees of 8.1 and
+for the types of 12.4, the note is beside the block. Each "what is built" was read in the code
+at 5d2e573d.
+
+| # | Place | The design said | What is built | Why | Source |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 6.2 (the core function); 14 item 1 | `pose` and `mass_totals` call `frame_motion` | Only `pose` calls it. `mass_totals` gives the joint angles to `mass_matrix` and poses no frame (`scene.py`, `mass_totals`). | The fact of the code. | plan ruling L2; Task 2 report |
+| 2 | 6.2; 12.4 (`outside`); 14 item 1 | one public core function | Two: `hs.export.frame_motion` and `hs.export.outside(craft, angles) -> tuple[str, ...]`. `pose` calls the private rule `_outside`, so the rule is in one place. | No public call gave `outside` from the craft alone; the field was always `[]`. | R5; Task 6 review, Important 2 |
+| 3 | 8.1 (the tree); 15 item 16 | a row `hs_m7_standin: periods` | No such status. The stand-in sends `hs_m7_standin: mode` only (controller design 17.1; marked 2026-12-17). The LIVE rows show each status name that comes; no file of the studio names a status. | The controller design deleted the status. | `src/hydrosandbox/plant/standin.py`; grep of `studio/` |
+| 4 | 6.2 (the load); 12.4 (`match_reason`) | a load again when `craft.code` or the `params` digest changes; "the craft file has an error" | The state of the `picture` message also decides. `failed` gives `match: "unknown"`, `match_reason` "the craft file has an error" (`tap/core.py`, `LOAD_ERROR`), no frames, and no load while it lasts. `shape` or `complete` loads again. The rule does not use the params digest. A failed picture has three causes: an error of the craft file, a cut that the person stopped, a worker that ended. The words are true for the first cause only (final wave: words true for the three causes, for example "the last picture of the craft failed"). | Review Focus 4: the result must not depend on the params digest. | R6; Task 6 review, Important 3; Task 6 re-review (c) |
+| 5 | 12.5 (first bullet) | the server drops the held samples at a new epoch or a new `run_file` | It also drops the held statuses and relays an empty `live_diagnostics` (`live.py`, `_new_epoch`). The tap clears its statuses at the start of each epoch. It sends each status again just after its first `live_run`, `live_pose` or `live_samples` of the new epoch (`tap/core.py`, `EPOCH_TYPES`). A person sees: after a reset, a Diagnostics row goes, and it comes back at the next message of that status. | Before, a status that did not change never came back after a reset. | R4; Task 6 review, Important 1 |
+| 6 | 12.5 (first bullet) | no rule for a plant that starts again with the same `run_file` and epoch | When the first time of a channel in a batch is below the newest time of that channel, the server drops all held samples, as at a new epoch (`live.py`, `_hold_samples`). The page empties all rings by the same rule, with no reset mark (`live/state.svelte.ts`). | A restart at epoch 0 mixed the samples of two plant processes (Task 5 review, a probe). | R2; Task 5 re-review; Task 11 re-review |
+| 7 | 12.5 (the table); 8.4 | `live_diagnostics` "the newest"; no count limits | The server holds one `live_diagnostics` with the newest status of each name, in the order of first arrival, at most `MOST_STATUSES` = 64 names (no source). A page has at most `MOST_OPEN` = 4 open commands (no source); one more gets the failure `TOO_MANY` at once. A batch with a time that is not finite is not held and not relayed. | 8.1 asks one row per kind that came. The Task 5 review found memory with no count limit, and a time `inf` that stopped the 60 s rule. | R21, R22; Task 5 review, Minors 2 and 3 |
+| 8 | 6.4, stop rule 2 | `follow` ends the tap 5 s after the link drops | When the tap never linked, the 5 s count from `start()` of the link (`tap/link.py`, module docstring). A manual tap with `follow` that starts more than 5 s before its server ends. | `hs studio` starts the tap after its server; a tap whose server never comes must not live on. | R8; Task 7 review, Minor 3 |
+| 9 | 13 (the record option) | the record holds "the messages that it sends to the server" | It holds only the messages that the link sent (`ServerLink.send` gives True). A message that the link dropped (no server yet) is not in it. The frame files are written at each message. The index `session.json` is written one time, at `close()`. The node makes SIGTERM a normal end, so the index is written. | The record is the stream that a server got. One write of the index in place of a write each second on the ROS thread. | R9, R10; Task 7 and Task 8 reviews |
+| 10 | 8.3 (a diagnostics row) | the panel shows "the wall age" | No row "wall age". The panel shows `stamp_s` with the label "sim time of the message" (`live/DiagnosticPanel.svelte`). | Protocol 6 has no field for it. The first build showed a value of the page clock that started at 0 at each load of the page. | R13; Task 11 review, Important 1 |
+| 11 | 8.2, `no tap`, the column "The view" | "as today, zero joint angles" | With a held pose (12.5 keeps the last pose when the tap link ends), the view draws that pose with less colour. With no held pose: as today. `no plant` with a held pose: as today (`view/live_pose.ts`, `drawnPose`). | The 8.2 cell and 12.5 do not agree. The lead of the run chose 12.5. | R12; 18.7 item 3 |
+| 12 | 8.1 and 8.3 (the example trees) | the note and the count in the row: `LIVE ● running`, `Diagnostics ! 1` | The note or the count shows as a short quiet text after the label, before the mark (`Row.after`). A note of more than `AFTER_MOST` = 32 characters (no source) shows only in the hover text. The count is a bare number ("Diagnostics 5"). The section row shows "running" before its mark. (Final wave: the form "! 1" and the order of the mark.) | The first build showed them only in the hover text. | R15; Task 11 re-review |
+| 13 | 8.1 ("a page always has LIVE") | no rule for a page with no loaded craft | With no loaded craft (the first load failed, or it is not done), the tree card shows the fault or "waiting for the craft", then LIVE alone. A click on a LIVE row opens its panel (`panels/Workbench.svelte`; `TreeCard.svelte`, the prop `waiting`). | The first build showed no LIVE before the first loaded craft. | R14; Task 11 review, Important 2 |
+| 14 | 6.3 (the pose row) | a pose when 20 ms of sim time AND 20 ms of wall time passed | The same, plus: when the plant is stopped (the state is not `running`, or no truth came for `RUNNING_S` = 0.5 s, no source), the newest record goes under the wall rule only (`tap/thin.py`, `PoseGate.due(..., stopped=...)`). | With the plain rule, one "Step 1" of a paused plant, and the last record of a burst, gave no pose. 8.2 asks for "the pose of the pause". | R24; Task 6 report, concern 2 |
+| 15 | 6.3 (the `/fcs/plant/run` row) | `live_run` "on change" | At once when the run record, the services, the match or the run file change. Also at each batch period (`thin.BATCH_S` = 0.1 s) when its rows changed. While the plant runs, that is about 10 messages each second (record 3: 51 in 5.4 s; record 4.1: 71 of the 508 messages). | The rows hold values that change at each step. | R25; Task 6 report, concern 4 |
+| 16 | 6.4, "What the person sees" | the panel texts of `no tap`, of the start and of `no plant` | The words of 6.4 are in the Plant panel (`live/words.ts`, `setupOf`), each command in a block of its own, with the placeholders `<craft file>` and `<run file>`. In `no tap` and `no plant`, the note of `live_link` shows one time, on its own line below the commands. So during the start the person sees the `no tap` words and, below them, "The tap starts (log: <path>)". The four lines of the start checks are in a table of `ros/README.md`, not in `docs/write-a-craft.md`. | The plan gave 6.4 to Task 9, and no task built the panel; the Task 14 review found the gap. `tests/test_guide.py` refuses those lines in the guide. | R18, R33; Task 9 report, concern 7; Task 11 report, fix round 2; commit b3ffc720 (no task review) |
+| 17 | 8.2, the column "The time strip" (`no tap`, `stale`) | not shown | While a command waits for its reply or its result shows (3 s), the strip shows, with the buttons of the state only (none in `no tap`). So "Reset: the link to the plant ended" shows for 3 s in `no tap` (`live/time_strip.ts`, `stripShown`). | The server sends "the link to the plant ended" at the same time as `no tap`. | R35; Task 13 report, concern 2 |
+| 18 | 8.4 (the reply) | the reply, or "no reply in 10 s" | Also two failure texts of the page: `NOT_SENT` "the link to the studio server is not open: the command did not go" and `LINK_ENDED` "the link to the studio server ended: no reply came" (`live/command.svelte.ts`). | The server drops the commands of a page that closed, with no reply. Without these texts the strip waits with no end. | R35; Task 13 report, concern 3 |
+| 19 | 16 (how the view applies a frame matrix); plan L7 | one `Group` for each frame; each object a child of the group of its frame | Three sets of frame groups, each named `frame:<name>`: `view/craft.ts` (the lofts, outlines, lattices), `view/marks.ts` (the frame marks), `view/mass_marks.ts` (the propellers, radars, point masses). All read `craft.matrixOf`. The hinge lines and the flap marks take a copy of the matrix of the frame of their part. `view/parts.ts` and `panels/Ribbon.svelte` did not change. | The mark classes had their own groups already; one source gives the matrix. A lookup of a group by name finds the first of three. | R16; Task 12 review |
+| 20 | 8.2, `waiting` | the notes "waits for the first command" and "waits for the answer of step N" | Two more notes of the tap: `NO_TRUTH` "waits for the first truth" (no truth in this epoch yet) and `RESUMED` "resumed, no step yet" (after Resume, until the step count rises) (`tap/state.py`). With no note, the row shows the state word "waiting" (`live.py`, `WAITING`). Record 4 shows the two new notes. | 8.2 has no row for these two cases. | R7; Task 6 report, fix round item 5 |
+| 21 | 13 (the row of `ros/tests/test_studio_tap.py`) | the test states the mean publish time and the late steps, with and without the tap | The test does not measure them. The measure is the script `ros/scripts/tap_gate.py` (record 2). | Plan Task 8 step 3 made the measure apart. | plan Task 8; grep of `test_studio_tap.py` |
+| 22 | 6.2 (the server modules); 12.4 (first paragraph) | `live.py`, standard library only; `tap_message` in `live.py` | `live.py` also imports anyio, as `session.py` does. `tap_message` and `TapFrames` are in `protocol.py`; `live.py` takes the messages that passed. The server also adds `since_s` and `dropped`. | anyio is a dependency of the server already. The check sits beside `page_message`. | R3; Task 4 report |
+| 23 | 6.4 (the start checks) | `<root>` is the repository of the package; `PIXI_EXE`, else `shutil.which` | Checks 3 and 4 use the folder of the manifest that check 2 found. `PIXI_EXE` counts only when it names a program file; else the `PATH` is read (`tap_start.py`, `pixi_of`, `checks`). | In the worktree and in the tests the variable names another project. pixi puts `.pixi`, and `build-ros` puts `.cache`, beside the manifest. | R30; Task 9 report, concerns 1 and 2 |
+| 24 | 6.4 (the log and the note) | `tap-<pid of the server>.log`; "the tap ended (exit code N): <last line of its log>" | In the reuse path the log is `tap-<pid of the short process that starts the tap>.log`, so the log of the tap of the running server is not cut. A tap that a signal ended gives "the tap ended (signal SIGKILL): ..."; a log with no line gives "...: no line in its log". The end of the tap also writes one line to the terminal. | 6.4 has no words for the two cases. | R30; Task 9 report, concerns 4 and 5 |
+| 25 | 6.2 (the `sys.prefix` check) | the prefix must be the folder of the environment `ros` | The prefix must end with `.pixi/envs/ros` (`tap_node.py`, `prefix_fault`). The `ros` environment of another checkout is accepted. | The node does not know the root. | R29; Task 8 report, concern 2 |
+
+### 18.3 Rulings
+
+The rulings of the plan. Denis accepted all of them with the plan ("ok subagent", 2026-12-17).
+
+| # | Ruling (short) | State after the run |
+| --- | --- | --- |
+| L1 | the "my calls" of design 17 as they are (open points 2 to 8, 13, 14) | Kept. Each call is built as written. The page client got 44.9 to 45.0 poses per wall s, not 50; why is not measured (record 2.1). |
+| L2 | `frame_motion` is used by `pose` only | Kept (18.2 item 1). |
+| L3 | a queue for each page | Kept for the live messages that come after the open. Changed at the open by R1. |
+| L4 | `websockets` in `ros` through the feature `studio-server` | Kept. 0 versions moved in 6 environments; `ros` gets 8 PyPI packages, 2.7 MiB (record 1.2). idna is 3.22 in `ros` and 3.20 in `studio`: each environment is solved apart, and no version moved. |
+| L5 | a small hand-written stream for the server tests; the real stream later | Kept. `small_stream.json` (11 items; 13 after Task 10 added the faulted state); the real stream `minipoc.json` and `live_minipoc/` (record 4). |
+| L6 | the record and the gate on the MiniPOC with `controller:=trim`; the SiFly for the gate only | Changed in part. The MiniPOC record and the MiniPOC gate ran. The SiFly set did not run (the hard stop; R17). |
+| L7 | one `Group` for each frame name | Changed by R16 (18.2 item 19). |
+| L8 | the whole tier one time (Task 15); `test-reference` only if Task 2 moves a baseline key | The whole tier waits (18.8). Task 2 and the Task 6 fix round moved 0 baseline keys, so L8 asks no `test-reference`. Outside the diet: Task 5 ran the whole page unit tier one time by error (ledger); Task 14 ran the whole e2e tier two times, at its start and on its final tree (Task 14 report 1.1). |
+
+The rulings of the run, without Denis. R1 to R18 are the "Ruling:" lines of the ledger. R19 to R36
+are the choices of the workers where the design gave no rule, which change what a person sees or
+what a later slice must know (from the "concerns" of each report).
+
+| # | Ruling | Why | Cost if wrong | Source |
+| --- | --- | --- | --- | --- |
+| R1 | At the open of a page, the small held set (`live_link`, `live_run`, `live_tree`, `live_diagnostics`) goes on the craft path, in a fixed order. The held pose and the held batches go first into the queue of the page, outside the limit of 50 batches. | The records `small` and `minipoc` stay the same at each run. The bulk keeps L3: before, a slow page that opened with 600 held batches stopped the craft messages to each page for about 54 s (estimate of the Task 5 review; a mutant took 55 s). | A change of the order of the record later. | ledger, Task 5 |
+| R2 | A sim time that goes back inside one epoch drops the held samples, as a new epoch. The compare is for each channel. | It covers a plant that starts again with the same run file and epoch. The worker changed the compare from each batch to each channel: the channels of one batch come from topics that can be late against each other. | One rule to remove. | ledger, Task 5 |
+| R3 | anyio in `live.py` is accepted. | `session.py` uses it. | None. | ledger, Task 5 |
+| R4 | The tap clears its statuses at an epoch change and sends them again after a message of the new epoch. The server keeps its clear at a new epoch. | A status that ended goes from the tree. | One clear to move. | ledger, Task 6 |
+| R5 | A new public core function `hs.export.outside(craft, angles)`; the tap calls it, as it calls `frame_motion`. | 12.4 has the field `outside`; no public call gave it from the craft alone. | A second public core name that the design did not have: one function to make private. | ledger, Task 6 |
+| R6 | A failed picture of the craft file gives `match: "unknown"`, "the craft file has an error", not on the params digest. | Review Focus 4. | The words are false for two causes (18.2 item 4; final wave). | ledger, Task 6 |
+| R7 | `waiting` with no note shows "waiting" alone in the tree row; the tap sends a note where it knows one. | 8.2 has words for two cases only. | Words to change. | ledger, Task 6 |
+| R8 | `follow` counts from `start()` when the tap never linked. | `hs studio` starts the tap after its server. | A manual tap with `follow` started early ends after 5 s. | ledger, Task 7 |
+| R9 | The recorder writes `session.json` at `close()`, not each second on the thread of the caller. | No write of the whole index on the ROS thread. | A kill with no normal end leaves the frame files and no index. | ledger, Task 7 |
+| R10 | The recorder gets only the messages that the link sent. `Tap._status` accepts the forms of a level: a whole number, one byte, one character. | `message_to_ordereddict` gives a `byte` field as a text of one character (measured, Task 8 report). | None found. | ledger, Task 8 |
+| R11 | Task 12 may change the structural asserts of `view/craft.test.ts` (the parent is the frame group; the child counts). The results (positions, pick, marks, fit) keep their values. | L7 changes the parent structure on purpose. | Asserts to put back. The ledger says 6 asserts; commit 5e06fb39 changes 7 (4 parents, 3 counts; the counts 12, 12 and 9 stay). | ledger, Task 11 |
+| R12 | The view at `no tap` with a held pose is the held pose with less colour; `no plant` is as today. | 12.5 and P9, against the 8.2 cell "as today, zero joint angles"; the design does not agree with itself. | One line in `drawnPose`. Open point (18.7 item 3). | ledger, Task 11 |
+| R13 | The row "wall age" is left out until the protocol has a field. | A wrong value under a design label is worse than no row. | Open point (18.7 item 4). | ledger, Task 11 |
+| R14 | LIVE shows with no craft. | 8.1 "always". | None found. | ledger, Task 11 |
+| R15 | The note and the count of a LIVE row show in the row, as a quiet text after the label. The tree block stays general. | The example trees of 8.1 and 8.3. | A new look of a row. | ledger, Task 11 |
+| R16 | Deviations by the letter, accepted: `view/parts.ts` and `panels/Ribbon.svelte` did not change; L7 through three group sets that read `craft.matrixOf`, with the same name `frame:<name>`. A later task must not look a group up by its name. | The behaviour is correct (Task 12 review). | A lookup by name finds the wrong group. | ledger, Task 12 |
+| R17 | The gate stops as the plan says: no SiFly set, no tuning. The tasks that do not need the answer of Denis go on (the Task 14 review, the cause runs, Task 15, the final review). The fact and the question go to Denis. | The stop is on the gate, not on the code review. | None: nothing is merged without his word. | ledger, Task 14 |
+| R18 | The panel texts of 6.4 for `no tap` and `no plant` are built now (Plant panel). | A gap of the slice against 6.4 (Task 14 review). | None found. | ledger, Task 14 |
+| R19 | `PlantRun` goes out only when the pause value changes; a second `pause true` publishes nothing. `control_names` are the controls of the craft (`craft.controls()`, the set of the gate of the core), not the controller table. | 7.1 "after each change of the pause"; the message is latched. | A client that waits for one message for each call waits with no end (README footnote). | Task 3 report |
+| R20 | A tap has the send limit of an editor (`EDITOR_SEND_S`, 5 s). A tap does not count for the alone clock. A bad message of a tap is dropped, and the link stays. The refusal words for an old tap, a wrong source and an unknown role are the words of the worker. | The design gives none. | A tap alone does not keep a server of the language server alive. | Task 4 report, concerns 5 to 9 |
+| R21 | `live_diagnostics` is held as a merge: the newest status of each name, in the order of first arrival. The LIVE rows have words with no design text ("faulted"; "paused" with no pose; `NO_TAP` for a command with no tap). A status of level warn has no mark and counts in the Diagnostics count. | 8.1 "one row per kind that came"; the tap sends each change. | Words to change. | Task 5 report, concerns 2 and 4 |
+| R22 | A batch with a time that is not finite is dropped. `MOST_STATUSES` = 64 and `MOST_OPEN` = 4 with `TOO_MANY` (each no source). The Task 5 report calls these "ruling 3" and "ruling 5" of its fix round; the ledger has no "Ruling:" line for them. | Memory with no count limit; a time `inf` stopped the 60 s rule (Task 5 review). | A plant with more than 64 status names loses rows. | Task 5 report, fix round 1 |
+| R23 | A lockstep burst follows 6.3 (sim time AND wall time), against the words of Review Focus 3. 10 records at one wall instant give the poses of steps 0, 4 and 10, and 0 lost records. | 6.3 is the authority; the Task 6 review agreed. | Fewer poses in a burst. | Task 6 report, concern 1 |
+| R24 | The trailing edge of the pose gate when the plant stopped (18.2 item 14). | 8.2 "the pose of the pause". | A pose that goes with less sim time between it and the last pose. | Task 6 report, concern 2 |
+| R25 | `live_run` goes each 100 ms when its rows changed (18.2 item 15). | The rows change at each step. | About 10 messages of about 2 kB each second (Task 6 report). | Task 6 report, concern 4 |
+| R26 | The tap keeps one epoch. A truth of a higher epoch starts an epoch. A lower step in the same epoch is a new process: the channels start again, and the dropped samples count as lost. A late truth of a lower epoch is dropped. | The server drops its held samples for each message of another epoch. | A restart with the same run file and epoch: the server sees it only by R2. | Task 6 report, concern 5 |
+| R27 | The note of `faulted` is the whole message of the first status of level error (the lines of that kind, joined by "; "). | A line text can hold "; ". | A long band line. | Task 6 report, concern 7 |
+| R28 | An angle that is not an angle signal of the craft file, not finite, or refused by the core is not posed. It shows in the row "not posed". | The core refuses it. | None found. | Task 6 report, concern 9 |
+| R29 | The prefix check accepts each folder that ends with `.pixi/envs/ros`. The node has its own SIGINT and SIGTERM handlers (one normal end). A fault in a callback or a tick is logged one time and counted, and the tap goes on. | The node does not know the root. One bad record must not end the tap. | The `ros` environment of another checkout is accepted. | Task 8 report |
+| R30 | The start checks, the reuse log and the signal note of 18.2 items 23 and 24; the line on the terminal at the end of the tap; the four check lines in `ros/README.md`; the start in the lifespan of the app through `application.router.lifespan_context` (no change of `app.py`). | 6.4 has no rule for these. | A coupling to an attribute of starlette (Task 9 review). | Task 9 report |
+| R31 | The record is made with a server and a tap started by hand (the tap of `hs studio --live` has no parameter `record`). The cut keeps each 4th pose of a running stretch (`POSE_EVERY` = 4, no source). The page form has `t_s` and `since_s` 0 and shows no "latest wins". | Size below 3 MB (plan Task 10). | A page test of an elapsed time, or of a lost message, needs its own fixture (record 4.2). | Task 10 report |
+| R32 | The page keeps one epoch: a batch of a lower epoch is dropped; a lower epoch comes only from a pose or a run. The band has words of the worker when a note is missing; the foot word is `plant <state>` (`no tap` and `no plant` alone); the state chip counts the craft only; the LIVE rows open the first time they come. | 8.2 gives the band texts of three cases only. | A new plant at a lower epoch loses its batches before its first pose or run. | Task 11 report, concerns 3, 6, 7, 10, 11 |
+| R33 | The panel keeps the placeholders `<craft file>` and `<run file>` of 6.4 (ruling F2-1 of the worker). | The run file of a plant is not known before the plant runs. | None found. | Task 11 report, fix round 2 |
+| R34 | The water plane is a disc of 2 times the size of the craft, 96 segments, the colour of the z axis at alpha 0.12, draw order -0.5 (each no source). The switch "Water plane" shows only with the row Plant. Each outlined part has its own lines. | The 8.3 mockup has the switch in the ribbon of PLANT. | With another row selected, the water cannot be turned off. | Task 12 report |
+| R35 | The strip outside its states (18.2 item 17); `NOT_SENT` and `LINK_ENDED` (18.2 item 18); the Flight card shows while `live_tree` has the row Flight and the person did not close it (the × hides it for the life of the page); the pill "History · N s behind · Back to live"; RT only while running; `LIVE_WINDOW_MAX` = 60 s (300 in fcs-webgui); the key `hydrosandbox-studio.plot-window.<card>`; hover words on the buttons, not the `ros2 service call` text. | The design gives no rule. | Words and rules of the page to change. | Task 13 report |
+| R36 | `FEATURE_COMMANDS = {"ros": ("ros2",)}` in `tests/test_guide.py`; the page hooks `pointOf`, `water` and `posed` on `window.__studio` for the e2e and the gate. | The README names `ros2` commands. The gate reads the drawn pose. | A wider rule of a document test (the Task 14 review: it does not weaken the test). | Task 14 report |
+
+### 18.4 Stated limits
+
+What slice 1 does not do, or does wrong, as built at 5d2e573d. Each item says what a person sees.
+
+1. The mass totals and the CG mark stay at zero joint angles under a live pose (`live_pose` has
+   no totals). A person sees the total CG disc stay where it is while a part with a point mass
+   moves (Task 12 review, Minor 1).
+2. The point of a pick on a posed part and the pivot of a Fit on a frame are at zero joint
+   angles (`view/pick.ts`, `view/boxes.ts`). A Fit on a nested frame frames its pivot at zero
+   angles. A pick still selects the correct part (Task 12 review, Minor 2).
+3. A flap does not turn on the drawn loft (8.3). The two panels of the SiFly elevator are the
+   same. The angles are in the Plant panel.
+4. The real record has no state `faulted`. The trim flight leaves its band at 7.08 s of sim
+   time, and the run stopped each epoch before that (record 4). The faulted state is only in the
+   hand-written stream and in a hand-written message of `e2e/live.spec.ts`.
+5. The checked-in capture driver `ros/scripts/record_live_run.py` never ran end to end: only
+   `--help`, the lint and the type check ran after its move (record 4). Its wait for `running`
+   no longer watches the tap (Task 10 re-review).
+6. The SiFly set of the gate did not run (R17; record 5.7).
+7. `hs` killed with SIGKILL leaves the server and its tap: `cli/studio.py` starts the server
+   with a plain `Popen`, and `follow` follows the server, not `hs`. The documents do not say it
+   (Task 9 review, Minor 5).
+8. The stop of the tap can take more than 5 s when the link thread is inside a connect
+   (`OPEN_S` 5 s) at the signal. Then the group stop of `hs studio` kills the tap, and the record
+   has no index (Task 8 re-review).
+9. The plots have no least y span. A drift of 2e-5 m/s fills the plot height, and a drift of
+   0.05 mrad looks like a dive (Task 13 review).
+10. Best effort against reliable readers is not measured (record 2.3; design 15 item 8).
+11. The reuse path of `hs studio --live` (a server of the craft runs already): a failed check,
+    or a second tap that the server refuses, shows only the terminal line, and that line says
+    "the tap starts". The documents say "the process id of the server" for the log (Task 9
+    review, Minor 6; final wave).
+12. A page that never reads still stops the craft path for up to `PAGE_SEND_S` (30 s), as
+    before this slice (Task 5 report, concern 1).
+13. A plant restart whose new sim times stay above the old largest time of each channel is not
+    seen as a restart: old and new samples mix in the plots (Task 5 re-review).
+14. A new plant process at a lower epoch loses its page batches before its first pose or run
+    (Task 11 re-review).
+15. The tap runs the code of the craft file with no memory and no time limit (6.2, as
+    designed).
+16. The Flight card covers the craft: the dock does not start a new fit of the view (Task 13
+    review, Minor 5; final wave).
+17. With another row than Plant selected, the water plane cannot be turned off (R34).
+18. Nobody looked at the window of the page during the gate runs (record 5.7). The e2e tests
+    read the page on records. The workers of Tasks 11 to 13 looked at screenshots in
+    `~/claude-scratch/2026-12-17/studio-live/shots/`.
+
+### 18.5 The measures
+
+The headline numbers, each with its conditions. The record gives the method, the load before
+each run and the raw files. The machine: AMD Ryzen 9 5900X (24 threads), one RTX 5060 Ti
+(16 GB), Linux 7.0.0-44, with the desktop and other sessions on it (record 2, 5).
+
+The cost of the tap with no browser (record 2.1; set 2, commit 24f63268; the MiniPOC loop in
+real time, trim controller, 60 s of sim time; a studio server, a page client that reads each
+message and draws nothing, and the tap; three pairs):
+
+- Mean step: 3.080 to 3.088 ms without the tap, 3.099 to 3.105 ms with it (+0.011 to +0.025 ms
+  in each pair, +0.36 to +0.81 %). The ledger line "+0.6 %" is not one value of the record; the
+  record gives the three values.
+- Mean publication: 0.193 to 0.203 ms without, 0.204 to 0.210 ms with.
+- Late steps of about 12,100, without and with: 2 and 2, 1 and 2, 5 and 3 (8 and 7 in total).
+- The page client got 44.9 to 45.0 poses per wall s.
+
+One real start of `hs studio --live` (record 3; a553ae78): the tap linked 1.93 s after the
+start of `hs studio`. Ctrl-C ended `hs studio` in 0.46 s, with no process left at once and 6 s
+later.
+
+The record of a real tap stream (record 4; d1f1bf0d): the link sent 508 messages; the cut keeps
+270; the two checked-in forms hold 1,199,758 bytes.
+
+The draw time of the Flight card (Task 13 report; not in the record; the file is
+`~/claude-scratch/2026-12-17/studio-live/task13/draw-time.json`): 4 uPlot charts of 240 x 112
+px with 15,000 points each, in Chrome through Playwright: median 0.90 ms, p95 1.5 ms for one
+pass of the 4 charts.
+
+The gate of slice 1 (record 5; 699fd4b7, the page built from 30fbd41e; headed Chrome 159, back
+end `webgpu` on the RTX 5060 Ti, a window of 1280 x 800; the loop as in record 2):
+
+- From the truth at a reader of the gate process to the end of the draw of the frame that
+  shows it (the latency run, epoch 1, 2714 drawn poses): median 12.82 ms, p95 21.53 ms (record
+  5.2). The start is the arrival at the reader, not the end of the plant step. The end is the end
+  of the draw call, not the screen. The number is not corrected for the clock offset; the offset
+  at the end of the run was +0.34 ms, with a round trip of 1.39 ms (record 5.2; final wave: the
+  record must say which offset applies).
+- Frames (a window of 30 s): 55.1 to 55.3 animation frames per s; 44.4 to 44.9 new poses drawn
+  per s; the view draws one frame for each new pose (record 5.3).
+- GPU memory: the card held 7372 to 7396 MiB with the loop alone and 7603 to 7631 MiB with the
+  loop and the page (about 230 MiB more); the GPU process of Chrome held 147 to 177 MiB; the tap
+  and the server held none (record 5.4).
+- The plant (record 5.1; late steps of about 12,100 in 60 s): without the page 4, 3 and 0; with
+  the page 22, 31 and 43; the latency run (one more reader) 36. Mean step +0.158, +0.188 and
+  +0.180 ms with the page in each pair (+5.1, +6.1, +5.8 %). Mean publication +0.027, +0.029
+  and +0.026 ms.
+- Pair 3 in windows of 10 s of sim time (only pair 3 has windows): 36 of the 43 late steps of
+  "with 3" are in the first 20 s; after that 0 to 4 in each window, and 0 in each window of
+  "without 3". The mean step is 0.15 to 0.20 ms higher with the page in each window.
+
+The hard stop. The plan (line 42) says: "the plant becomes slower with the tap by more than the
+spread of the measure (Task 8 states the numbers; no pass mark exists, so report and go on
+unless the late steps rise from 0 to a steady count)". The rule is written for the tap (Task 8).
+Task 14 applied it to the tap with the drawing page and reported it as reached (ledger,
+"HARD STOP MET"). The reading of the Task 14 review ("correct and conservative", its words): the
+first clause holds in each pair (the step is +0.16 to +0.19 ms longer, against a spread of
+0.017 ms of the mean step of the runs without the page, 3.082 to 3.099 ms); the word "steady"
+rests on one pair with windows. The run stopped the gate (R17). Record 5.1 gives its own words
+for the stop, which the plan does not have (final wave: quote plan line 42); this block does not
+repeat them. The ledger holds no answer of Denis.
+
+The cause runs (record 5.5; on 6821c9e7, with windows; one at a time; the order A, a first B that
+stopped before its loop, C1, B, C2):
+
+| Run | What changed against "with" | Late steps in 60 s | In the window 10 to 20 s | Mean step, ms | CPU of Chrome |
+| --- | --- | --- | --- | --- | --- |
+| A | Chrome with no GPU (SwiftShader, back end `webgl2`; about 1.6 animation frames per s) | 1006 | 889 | 3.474 | 879.9 s, 11.7 cores |
+| C1 | no page, no tap (after A) | 6 | 6 | 3.106 | — |
+| B | Chrome on the GPU, the window minimised (about 1 view frame per s) | 9 | 9 | 3.121 | 7.3 s, 0.10 core |
+| C2 | no page, no tap (the last run) | 320 | 319 | 3.193 | — |
+
+The "with" runs of record 5.1 used 0.31 to 0.32 core of Chrome. What these runs show, and what
+they do not show (record 5.5, 5.7):
+
+- B: with a page that got each message but drew about one frame per s, the plant had 9 late
+  steps, all at 10 to 20 s. B does not separate the draw on the GPU from the CPU work that comes
+  with each draw.
+- A: a load on the CPU alone can make late steps. A does not show whether the late steps of
+  "with" come from the CPU or from the GPU: its CPU load is about 38 times that of "with".
+- C2: a run with no page and no tap had 320 late steps, 319 of them at 10 to 20 s (largest step
+  8.84 ms; 60.80 s of wall time for 60.48 s of sim time). The system journal shows no job of
+  this session at that time. The runs without the page in this session have 0, 3, 4, 6 and 320
+  late steps. So the reference has bursts too, and the comparison of 22, 31, 43 with 4, 3, 0 has
+  no clean reference.
+- In each run that has late steps (A, B, C1, C2, "with 3"), the window 10 to 20 s has the most.
+  Why is not measured.
+- The cause of the late steps and of the longer step with the page is not found. The part of the
+  CPU of Chrome and the part of the shared GPU are not separated.
+
+### 18.6 Deferred minor findings
+
+The "minor (deferred ...)" lines of the ledger and the open minors of the reviews, for the
+triage of the final review, by file area. "(final wave)": the ledger marks the item "FIX in the
+final wave"; "(before merge)": the ledger marks it "FIX before merge".
+
+Core (`src/hydrosandbox/export/scene.py`, `tests/export/test_scene.py`):
+
+- (before merge) The docstring of the hand case says "z (starboard)"; +z is down (Task 2).
+- `atol=1e-15` of the hand case has no stated reason; the MiniPOC has no hand case (Task 2).
+- The docstrings of `outside` and `Posed.pose` are not exact: a thing that is not given is
+  checked at 0 (Task 6).
+
+Plant (`ros/src/hs_plant/`, `ros/README.md`, `ros/tests/`):
+
+- (final wave) At a reset, the truth of the new epoch goes out before the `PlantRun` of the new
+  epoch (`plant_node.py`, `_on_reset`): publish the run first (Task 3).
+- A second plant process gives a reader two latched messages (a README sentence); a pause call
+  that does not change the value publishes nothing (a README footnote) (Task 3).
+- `ros/tests/test_convert.py` now needs the GPU and `HS_STORE`; the header comment of
+  `PlantRun.msg` (Task 3).
+
+Server (`live.py`, `protocol.py`, `session.py`, their tests):
+
+- `_channel_s` has no count limit (Task 5).
+- A pose of a new epoch can reach a page one message before its `live_run`; the page accepts it
+  (Task 5).
+- The slow-page test has wall-clock bounds (Task 5).
+- A restart whose new times stay above the old largest time is not seen; a page that never reads
+  stops the craft path for up to 30 s (Task 5; 18.4 items 12, 13).
+
+Tap logic (`tap/core.py`, `tap/posing.py`, `tap/link.py`, `tap/record.py`):
+
+- (final wave) The words of a failed picture must be true for its three causes, for example "the
+  last picture of the craft failed" (`LOAD_ERROR` and its tests) (Task 6).
+- A status that comes before the first truth can go two times (no effect: the server replaces
+  each status by its name) (Task 6).
+- `Recorder.write` after `close` writes frames and no index, with no message; `write` and
+  `close` have no lock; `atexit` keeps the recorder alive; a record of 10 min is about 36,000
+  frame files and up to 70 MB at the close (Task 7).
+
+Tap node (`ros/src/hs_studio/hs_studio/tap_node.py`):
+
+- The stop can take more than 5 s when the link thread is inside a connect at the signal (18.4
+  item 8); a message that the link sends at the instant of the close can be missing from the
+  record (Task 8).
+- The cause of the 37 late steps of measure set 1 is not measured (record 2.2) (Task 8).
+
+Start of the tap (`tap_start.py`, `__main__.py`, the documents):
+
+- (final wave) `signal.Signals(-code)` raises for a signal with no name, and a failed print in
+  `watch_tap` ends the lifespan (Task 9, item 1).
+- (final wave) A failed print between `Popen` and `taps.append` leaves the tap out of the
+  backstop (Task 9, item 2).
+- (final wave) ROS reads the craft path of `-p craft:=` as YAML (" #", ": "): quote it (Task 9,
+  item 3).
+- (final wave) `stop_taps` does not ignore SIGTERM during the wait of the backstop (Task 9, item
+  4).
+- `hs` killed with SIGKILL leaves the server and its tap: say it in the documents (Task 9,
+  item 5; 18.4 item 7).
+- (final wave) The reuse path: a failed check shows only the terminal line; the documents say
+  "process id of the server" (Task 9, item 6; 18.4 item 11).
+- No test for "the tap stops at the same time as the worker" (a mutant lives); the stop tests
+  have wall-clock bounds (Task 9, items 7, 8).
+
+Records and scripts (`ros/scripts/`, `scripts/record_live_stream.py`, `docs/validation/studio_live.md`):
+
+- The checked-in driver never ran end to end; its wait for `running` no longer watches the tap;
+  `live_minipoc/README.md` has no sentence on `t_s` and `since_s` (a generated file) (Task 10).
+- (final wave) Record 5.1 gives words for the hard stop that the plan does not have: quote plan
+  line 42 (Task 14).
+- (final wave) Record 5.2 must say which clock offset applies (the offset at the end, +0.34 ms;
+  the +140 ms at the start is a busy page, not an offset), and that the gate wrapper parses each
+  `live_pose` a second time (Task 14).
+- Record 5.1: a window of 10 s is bounded by the 1 Hz timing messages (so 1855 and 2008 to 2010
+  steps in a window); `page_gate.py` leaves node and Chrome when `Browser.__init__` raises;
+  numbers with no name in `page_gate.py`; a `SimpleNamespace` with a type ignore (Task 14
+  review, Minors 3 to 6).
+
+Page, the tree and the panels (`panels/`, `blocks/Tree.svelte`, `live/state.svelte.ts`):
+
+- (final wave) The Diagnostics count shows "5" bare, where 8.1 and 8.3 show "! 1" (Task 11).
+- The section row shows "running ●", where the mockup has "● running" (Task 11).
+- `AFTER_MOST` = 32 has no source (18.7 item 13) (Task 11).
+- A new plant at a lower epoch loses its batches before its first pose or run (Task 11; 18.4
+  item 14).
+
+Page, the view (`view/`):
+
+- The comment of `view/mass_marks.ts` (line 27) says that the core gives the totals of the
+  scene only; the real limit is that `live_pose` has no totals (Task 12; 18.4 item 1).
+- A comment at the pick point and at the pivot of a frame Fit (zero angles); the water switch
+  only on the row Plant; a faint loft above the water has no tint; no unit test of the class of
+  less colour; small allocations at each pose; the e2e files `view.spec.ts` and `pick.spec.ts`
+  did not run on a6133a1c (Task 12).
+
+Page, the strip and the plots (`live/`, `live/plot/`):
+
+- The zoom echo compares the minimum only (copied behaviour) (Task 13, item 1).
+- `cardData`, `bands`, `scales`, `axes`, `pick` and `pause` of `plot_group.ts` have no caller
+  outside the tests (Task 13, item 2).
+- (final wave) The `role="status"` region is made with its first text (Task 13, item 3).
+- (final wave) The Flight card keys on `live.reset`: two new plants in a row at epoch 0 do not
+  bring it back to live (Task 13, item 4).
+- (final wave) The dock does not start `drawing.covers()`: the craft is drawn under the Flight
+  card (Task 13, item 5; 18.4 item 16).
+- (final wave) Two numbers of `Chart.svelte` have no "no source" mark (Task 13, item 6).
+- The units are typed again in the page (Task 13, item 7).
+
+e2e (`studio/web/e2e/`):
+
+- `live.spec.ts` does not check the view column of 8.2 for `waiting` and `paused` (Task 14
+  review, Minor 7).
+- At the start of Task 14 the tree of the e2e tier failed in `panels.spec.ts` and
+  `skeleton.spec.ts`: Task 11 added LIVE and did not run those files. Task 14 moved the pins
+  (Task 14 report 1.3). Task 11 had named five pins that would move; three of them did not move
+  (`blocks.spec.ts`, `pictures.spec.ts`, `shell.spec.ts`).
+
+### 18.7 Open points for Denis
+
+Most important first. Each is a decision, with its facts.
+
+1. The late steps of the plant with a drawing page (18.5; record 5.1, 5.5). Choose one: (a)
+   take them as a stated limit of slice 1, as the facts are now: the step is 0.16 to 0.19 ms
+   longer with the page; the late steps were 22 to 43 with the page, against 0 to 6 in four
+   runs without it and 320 in a fifth; the part of the CPU and the part of the GPU are not
+   separated. Or (b) look for the cause of the bursts at 10 to 20 s of sim time first: a burst
+   also came with no page (C2: 319 late steps in that window), and each run with late steps has
+   most of them in that window. The SiFly set of the gate waits for this decision (R17).
+2. The merge of `studio-live` to `main`: 49 commits before this block, then this block and the
+   fix wave of the final review. Nothing is merged or pushed.
+3. The view at `no tap` with a held pose (R12; 18.2 item 11): the held pose with less colour
+   (12.5, P9, as built), or zero joint angles (the 8.2 cell). One line in `drawnPose`.
+4. The wall age of a status (R13; 18.2 item 10): a new field of protocol 6 (for example the wall
+   time of the last change of each status, as the server sees it; Task 11 report), or no wall
+   age in 8.3.
+5. `hs.export.outside` as public API of the core (R5): keep it, or make it private and give
+   `outside` through another call.
+6. The match with a params file (Task 1 report, concern 1; record 1.5). The run files call
+   `hs.load(..., params={})`; the worker and the tap call `hs.load(file)`, which takes the set in
+   use of the params file. Today no craft file has a params file, so the ids are equal. With a
+   params file whose set changes the shape, the tap shows `match: "other"` for a plant of the
+   same craft file. A rule is needed: the run file takes the set in use, or the match does not
+   see it, or as built.
+7. The real record with a fault (18.4 item 4): keep the hand-written faulted state, or record a
+   real fault.
+8. A least y span of the plots (18.4 item 9): a span (a number with its origin, or "no source"),
+   or as built.
+9. Reset is one click, with no confirm, and it drops the plot history of the epoch. The page
+   shows no `ros2 service call` text of a command (P12; the column "Text form" of 8.4); the hover
+   text of a button has the words of the worker (Task 13 review).
+10. The strip outside its states (18.2 item 17): as built, or hidden in `no tap` and `stale` also
+    while a result shows.
+11. The words of the workers with no design text: `NOT_SENT` and `LINK_ENDED` (page), `NO_TAP`
+    and `TOO_MANY` (server), the refusal words of a tap (R20), the notes `NO_TRUTH` and
+    `RESUMED` (18.2 item 20), and the two notes of 18.2 item 24.
+12. When the Flight card shows (R35): while the row Flight is in `live_tree` and the person did
+    not close it. The panel card of the row Flight is empty (redesign anti-goal "a control that
+    does nothing yet"). A wheel zoom keeps a custom window (for example 24 s) after a reload,
+    where 8.3 names 10, 30 and 60 s.
+13. `AFTER_MOST` = 32 characters (no source) for the note in a LIVE row, and the form of the
+    count (18.2 item 12; the form "! 1" is in the final wave).
+14. The rulings of 18.3 that change a rule or a test: R2, R4, R6, R8, R9, R10, R12, R13, R14,
+    R16, R22, R24, R25. Keep or take back.
+15. The deferred minors of 18.6: for the triage of the final review.
+16. Design 15 item 1 (closed by D7). Its two open parts are checked: the solve of `ros` with
+    `studio-server` moved 0 versions (record 1.1, 1.2), and the nested `pixi run` from `studio`
+    gives a child in `.pixi/envs/ros` (record 1.4).
+17. Design 15 item 2 (the display rate). Built: a pose at most each 20 ms of sim and wall time,
+    batches each 100 ms, no interpolation. The page client got 44.9 to 45.0 poses per wall s
+    (record 2.1). In Chrome: 55.1 to 55.3 animation frames per s and 44.4 to 44.9 new poses
+    drawn per s, one view frame for each new pose (record 5.3). The judder is not measured: no
+    person looked at the window (record 5.7).
+18. Design 15 item 3 (rad or deg). Built: rad, in the Flight card and in the Plant panel. No
+    channel in deg.
+19. Design 15 item 4 (body axes or a world view). Built: body axes with the water plane.
+    `live_pose` has `body_rotation` and the NED position for a later world view.
+20. Design 15 item 5 (the flaps on the drawn loft). Not turned. The hinge lines and the flap
+    marks move with the frame of their part (Task 12 report). No core function for it.
+21. Design 15 item 6 (LIVE as the fifth section, always shown). Built, also with no loaded craft
+    (R14). The e2e pins of the tree moved on purpose (Task 14 report 1.3).
+22. Design 15 item 7 (the plots at a reset). Built: dropped, with the mark "reset at epoch N".
+    A channel whose time goes back also drops the plots, with no mark (R2).
+23. Design 15 item 8 (best effort against reliable). Only "with the tap" against "without" was
+    measured (record 2.1): +0.011 to +0.025 ms of mean step and +0.004 to +0.017 ms of mean
+    publication in each pair; 8 and 7 late steps in total. A reliable reader of the 200 Hz
+    topics is not measured (record 2.3).
+24. Design 15 item 9 (the router on 127.0.0.1). The run built nothing for it and gives no fact.
+    The README says that the router listens on TCP 7447 of each network interface by default
+    (the security words of 11).
+25. Design 15 item 13 (the match on the shape and mechanism ids). Built. The ids are equal
+    between the craft of the run file and the craft file, for the MiniPOC and the SiFly (record
+    1.5). The reasons: "the shape differs", "the mechanism differs", "the shape and the mechanism
+    differ" (`tap/posing.py`). The case of a params file: item 6.
+26. Design 15 item 14 (the origin line). Built: each copied file and each copied test has it
+    (Task 13 review).
+27. Design 15 item 15 (fcs-webgui `controller-view` after this). The run gives no fact. Your
+    choice.
+28. Design 15 item 16 (`PlantRun` also on the stand-in side). Not built. The run gives no fact.
+    The stand-in has no periods status now (18.2 item 3).
+
+### 18.8 Whole tier
+
+(counts: the controller fills this after the final review)
+
+Plan Task 15 step 2: `pixi run lint`, `typecheck`, `typecheck-studio`, `typecheck-ros`,
+`test-all`, `test-studio`, `test-ros`, `test-page`, `e2e-page`, the page `check`.
