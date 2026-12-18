@@ -1,5 +1,6 @@
 # A frame of the craft or a moving surface (a flap or a moving panel), body FSD at zero angles.
-# Its pose is on /tf: base_link_fsd to "hs/<name>".
+# Its pose is on /tf: base_link_fsd to "hs/<name>". Each such transform is the whole pose from
+# base_link_fsd, not the pose relative to the frame "parent".
 string name                     # the frame name, or "<part>.flaps[<k>]" for a moving surface
 string parent                   # "" for body
 string kind                     # "body", "joint", "mount" or "surface"

@@ -2,8 +2,9 @@
 and 6.2). No ROS package, no Warp and no GPU: the scene needs the mesh of the craft (a mesh needs
 a solve), not a simulator.
 
-- `build(craft_file)`: the scene (`SceneData`), the fields of the message `CraftScene` as numpy
-  arrays. All in body axes FSD (+x forward, +y starboard, +z down) at zero angles, m and rad.
+- `build(craft_file, params=None)`: the scene (`SceneData`), the fields of the message
+  `CraftScene` as numpy arrays. All in body axes FSD (+x forward, +y starboard, +z down) at
+  zero angles, m and rad.
 - `frame_poses(data, scene, angles)`: the rotation and the position of each frame and each moving
   surface for the angles of `/joint_states`.
 - `Posed`: `frame_poses` for the names and the values that come on `/joint_states`: a name that
@@ -171,12 +172,13 @@ class SceneData:
     scene: hs.export.Scene = field(repr=False)
 
 
-def build(craft_file: str | Path) -> SceneData:
-    """The scene of the craft file `craft_file` (module docstring), with the parameters of
-    `hs.load` (the set in use of the params file beside it, when there is one) and the solve of
-    the file. A file with no `solve` is refused (`InvalidDefinition`): the mesh of another solve
-    has other strips than the mesh of the plant."""
-    loaded = hs.load(craft_file)
+def build(craft_file: str | Path, params: str | None = None) -> SceneData:
+    """The scene of the craft file `craft_file` (module docstring), with the solve of the file
+    and the parameters of `hs.load`: `params` None takes the set in use of the params file
+    beside the craft file (when there is one, else the written values); a text takes the set of
+    that name. A file with no `solve` is refused (`InvalidDefinition`): the mesh of another
+    solve has other strips than the mesh of the plant."""
+    loaded = hs.load(craft_file, params=params)
     if loaded.solve is None:
         raise hs.InvalidDefinition(f"{loaded.path} has no solve settings: the scene needs the "
                                    "mesh of the solve of the plant")

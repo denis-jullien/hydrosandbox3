@@ -30,6 +30,8 @@ The files of `src/hs_scene` (live desk design 6.1):
   `base_link_fsd` to `hs/<name>`.
 - `thin.py`: the pose gate by sim time and wall time, the batches of the plot channels and the
   count of lost steps.
+- `scene_node.py`: the scene node `hs_scene`, entry point `scene`.
+- `launch/desk.launch.py`: the scene node and `foxglove_bridge`.
 
 The firmware messages `MpcState` and `MpcSetpoint` come from the package `product_interfaces`
 of the firmware checkout. colcon builds it from that folder; it writes its build and install
@@ -268,6 +270,55 @@ the same time on the GPU: 38 s to the first step (1.5 s for one process alone). 
 in the Warp kernel cache of that Warp version, the three processes also compile the kernels:
 11 s; the two together 44 s. The 103 s of the first start of 2026-12-15 had the two causes; the
 rest of that time was not found.
+
+## The scene node
+
+The scene node `hs_scene` (live desk design 6.1) holds the core and one craft file. It makes no
+simulator and uses no GPU (the scene needs a mesh, and a mesh needs only the solve of the file).
+
+```sh
+pixi run -e ros ros2 run hs_scene scene --ros-args -p craft:=vessels/minipoc/minipoc.py
+pixi run -e ros ros2 launch hs_scene desk.launch.py craft:=vessels/minipoc/minipoc.py
+```
+
+Parameters: `craft` (necessary) and `params` (a set of the params file beside the craft file;
+empty: the set in use, or the written values). The run files of the plant load their craft file
+with the written values (`params={}`). A craft file that the core refuses stops the node at start
+with the reason and the exit code 1.
+
+| Topic | Way | QoS | Contents |
+| --- | --- | --- | --- |
+| `/fcs/scene` | out | reliable, transient local, depth 1 | `CraftScene`, one time at the start |
+| `/tf_static` | out | `StaticTransformBroadcaster` | `base_link` (FLU) to `base_link_fsd` (FSD): 180 deg about x |
+| `/tf` | out | reliable, depth 10 | `base_link_fsd` to `hs/<name>` for each frame and moving surface: the whole pose from `base_link_fsd`, stamp of the joint state |
+| `/diagnostics` | out | reliable, depth 10 | the status `hs_scene` |
+| `/joint_states` | in | reliable, depth 50 | the angles of the plant (or of a real boat) |
+| `/fcs/plant/run` | in | reliable, transient local, depth 1 | the ids of the plant run |
+
+- `/tf`: at most one set each 20 ms of sim time (the stamps of `/joint_states`; `thin.py`, no
+  source). There is no limit by wall time. A stamp that goes back (a reset, a new plant process)
+  and a new epoch on `/fcs/plant/run` start the thinning again: the next joint state is sent.
+- A name of `/joint_states` that the craft does not have, a value that is not finite and a value
+  that the core refuses are left out; a thing with no value is at 0. A joint state whose count of
+  names and of positions differ is not used. The node does not stop: the status is WARN and
+  names them.
+- The id check: the shape id, the mechanism id and the mesh id of each `PlantRun` against those
+  of the scene. When one differs the status is ERROR and its message names the id of the scene
+  and the id of the plant. The mesh id is of the solve only: a set of values that changes the
+  geometry moves the shape id (measured on the small test craft with `twist_deg`). The VN-300
+  that the MiniPOC run file adds (`craft.with_parts`) moves no id. With no `PlantRun` the status
+  is OK and says that the ids are not checked (a real boat has no plant run).
+- `/diagnostics` has the pace of the plant (ruling P20): an ERROR at once, another change at most
+  10 times per second, one message per second with no change.
+
+The launch file `desk.launch.py` starts the scene node and `foxglove_bridge` 3.6, each in its own
+process, and no zenoh router. Arguments: `craft`, `params`, `bridge_port` (default 8865, the
+default URL of the page), `bridge_address` (default 127.0.0.1, this machine only; no source) and
+`assets`. `assets` is the list of file URIs that the bridge serves to the page (the display
+meshes), separated by commas; empty (default) takes the display meshes of the craft file. The
+bridge takes them as `asset_uri_allowlist` (regular expressions; each URI matches only itself).
+Checked 2026-12-18 with the MiniPOC: the bridge serves `hull.glb` (8 954 348 bytes) and refuses
+`minipoc.py`; with a craft with no display mesh it refuses all files.
 
 ## The environment `ros` and the default environment
 
