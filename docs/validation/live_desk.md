@@ -224,14 +224,17 @@ In each late interval against the 10 s before it, at the resolution of the probe
 - GPU: no P-state change (P1). The SM clock is up to 90 MHz lower in the intervals at 14 to
   18 s; the same drop is in r2 and r3 at that sim time with no late step (the table of windows
   below), so it comes with the state of the craft.
-- CPU pressure 0.10 to 0.39 % (before: 0.20 to 0.32 %), IO pressure 0.03 to 0.32 % (before:
-  0.09 to 0.15 %): no rise of CPU pressure; IO pressure is higher in two intervals (r4 17.66 s
-  and 57.49 s: 0.24 and 0.32 %), and below in others.
+- CPU pressure 0.10 to 0.39 % (before: 0.20 to 0.32 %), IO pressure 0.03 to 0.49 % (before:
+  0.09 to 0.15 %; the 0.49 % is r1 0.11 s, an interval with no 10 s before it): no rise of CPU
+  pressure; IO pressure is higher in two intervals with a 10 s before (r4 17.66 s and 57.49 s:
+  0.24 and 0.32 %), and below in others.
 - Involuntary switches of the plant: 10 to 60 per s in the intervals, 18 to 53 per s before.
   Higher than before in r4 16.12 s, 17.66 s, 38.41 s and 57.49 s; lower in r1 and r5. The
   count does not separate the late intervals.
 - CPU frequency of the plant: a sample at 1.73 GHz in two intervals (r3 1.11 s, r4 57.49 s),
-  and also in three of the "10 s before" with no late step.
+  and also in three of the "10 s before": two of these have no late step (the 10 s before
+  r1 14.12 s and before r4 38.41 s); the third (the 10 s before r1 17.14 s) holds the r1
+  14.12 s interval (3 late steps).
 - Another process at 0.3 core or more: only in r4 17.66 s (the Chrome of the person, 0.39 core,
   also in the 10 s before).
 
@@ -299,7 +302,9 @@ Two parts.
    - At the resolution of the probe (samples each 100 ms, the list of processes each 1 s), the
      late intervals show no P-state or memory clock change, no rise of CPU pressure, no other
      process at 0.3 core or more (one exception, r4 17.66 s, the Chrome of the person at
-     0.39 core, also before it), and no separation by involuntary switches or CPU frequency.
+     0.39 core, also before it), and no separation by CPU frequency. The involuntary switches
+     are mixed: higher than before in 4 of the 5 r4 intervals with a 10 s before, lower in r1
+     and r5; not a consistent separation.
      A delay shorter than about 100 ms on one step (one preemption, one short clock change) is
      not excluded: one such delay of about 1.3 ms makes one step late.
 
@@ -585,8 +590,10 @@ late steps.
   second session had none (3.4).
 - The wall time of each step is not measured (as in section 1); the 309 ms step of low 60 has no
   cause in this record.
-- The largest steps (`largest_steps` of the gate: the sim time of the timing message after the
-  step, within about 1 s) of the page runs come at the same sim times in different runs: 36.30
+- Among the five largest steps of each run (`largest_steps` of the gate: the sim time of the
+  timing message after the step, within about 1 s), those of the page runs come at the same sim
+  times in different runs (the largest single step of a run can be elsewhere: low 60 309 ms at
+  16.8 s, S3 293 ms at 18.8 s): 36.30
   to 36.38 s (low 60, medium 60, high 60, low 30, S2), 50.31 to 50.44 s (low 60, high 60, low
   30, S2, S3), 53.22 to 53.44 s (each of the six page runs); the runs with no page (without 1 to
   3, S1) have their largest steps at 12.99 to 17.66 s. No cause is claimed.

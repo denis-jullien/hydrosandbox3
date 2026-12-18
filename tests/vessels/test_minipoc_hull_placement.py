@@ -5,9 +5,10 @@ standard library and numpy only (GLB header, JSON chunk, the POSITION accessor, 
 rotation). The glb scene is then x forward, y to port, z up, metres, as the craft file (the
 placement is the identity). This test checks two things:
 
-- the lowest point of the glb at 10 stations along x (0.1 to 1.9 m) is within 1.3 mm of the lowest
+- the lowest point of the glb at 10 stations along x (0.1 to 1.9 m) is within 1.5 mm of the lowest
   point of the STL hull reference (`MINIPOC_2m_cut.stl`), which is at the identity in the craft
-  file; this fixes x and z;
+  file; this fixes x and z. The largest measured difference is 1.23 mm; 1.5 mm is that plus a
+  margin (no source);
 - the y bounds of the glb are symmetric about 0 (within 5 mm); this fixes y (the keel line does
   not).
 

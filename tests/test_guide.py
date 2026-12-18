@@ -604,16 +604,22 @@ def test_each_pixi_run_names_a_task_or_a_command():
     manifest = tomllib.loads((ROOT / "pixi.toml").read_text())
     scripts = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["scripts"]
     assert set(COMMANDS) <= {*manifest["dependencies"], *manifest["pypi-dependencies"], *scripts}
+    ros = manifest["feature"]["ros"]["dependencies"]
+    assert any(name.endswith("-ros2run") for name in ros), "ros2 is not of the feature ros"
+    assert any(name.endswith("-ros2launch") for name in ros), "ros2 is not of the feature ros"
     for name, text in (("guide", _guide()), ("README", README.read_text())):
         count, faults = _pixi_faults(text)
         assert not faults, (name, faults)
         assert count, f"{name}: no pixi run"
     # The check can fail: a task that is not in the manifest, a task of another environment.
+    # A program of a feature only in an environment of that feature.
     made = ("`pixi run -e studio lint-studio`, `pixi run make-tables a.json`, "
-            "`pixi run -e tables make-tables a.json`")
-    assert _pixi_faults(made) == (3, [
+            "`pixi run -e tables make-tables a.json`, `pixi run ros2 run a b`, "
+            "`pixi run -e ros ros2 run a b`")
+    assert _pixi_faults(made) == (5, [
         "'lint-studio' is not a task of the environment studio: 'pixi run -e studio lint-studio'",
-        "'make-tables' is not a task of the environment default: 'pixi run make-tables a.json'"])
+        "'make-tables' is not a task of the environment default: 'pixi run make-tables a.json'",
+        "'ros2' is not a task of the environment default: 'pixi run ros2 run a b'"])
 
 
 def _own_zed_faults(text: str) -> list[str]:

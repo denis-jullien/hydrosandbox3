@@ -2890,6 +2890,8 @@ and the diagnostics (design `docs/superpowers/specs/2026-12-18-live-desk-design.
 `desk/web` is a copy of the page `controller-view` of fcs-webgui (commit bd78d3b). It reads ROS
 through `foxglove_bridge`. It needs the environments `ros`, `studio` and `desk` one time:
 `pixi install -e ros`, then `pixi run -e ros build-ros`, then `pixi run -e desk install-desk`.
+A checkout that built the removed package `hs_studio` keeps it in `.cache/ros`: remove
+`.cache/ros/build/hs_studio` and `.cache/ros/install/hs_studio`, or build all again.
 
 Start three things from the root of the repository, each in its own terminal, in any order:
 
@@ -2926,8 +2928,11 @@ What you see:
   the shaft speeds); the actuator strip with
   the command ticks and the state of each thing. The reset chip calls `/fcs/plant/reset`.
 - The chip of the diagnostics opens the pane of `/diagnostics` (each status of each node). It
-  shows an ERROR or a WARN with the pane closed, for example when the scene node finds that the
-  plant uses another mesh than the craft file (the ids are in the message).
+  shows an ERROR, a STALE or a WARN with the pane closed, for example when the scene node finds
+  that the plant uses another mesh than the craft file (the ids are in the message), or when a
+  node sent no message for 3 s (a plant that stopped). Its colour is that of the highest level
+  (ERROR red, STALE grey, WARN amber); its text gives each count. A node that never sent has no
+  row, so it does not show as STALE.
 - The plant pane, the force arrows, the panel paint, the vortex layer, the sea of the plant, the
   setpoints and the manual input are not in this slice (design 10).
 
@@ -2950,7 +2955,11 @@ of each node. By default it listens on 127.0.0.1 only (the launch argument `brid
 this machine is such a process: the bridge does not check the `Origin` of a websocket (a probe with
 `Origin: http://evil.example` got `serverInfo`, `foxglove_bridge` 3.6.0, 2026-12-18), and it has no
 parameter that limits the origins. Thus any page open in a browser on this machine can connect to
-`ws://127.0.0.1:8865` and get the same access. Stop `hs desk` when you do not use it, and while it
+`ws://127.0.0.1:8865` and get the same access. The bridge has the parameters `capabilities`,
+`client_topic_whitelist`, `service_whitelist` and `param_whitelist`, which limit what a client
+can do; `desk.launch.py` keeps their defaults. The default capabilities include `clientPublish`:
+any page on this machine can publish `/fcs/actuators/command`, `/tf` or `/fcs/scene` (the page of
+the desk publishes nothing yet). Stop `hs desk` when you do not use it, and while it
 runs, do not open pages that you do not trust in a browser of this machine. `hs desk` has no option for
 the address. To open the bridge to other machines, start the launch file by hand with
 `bridge_address:=0.0.0.0` (`pixi run -e ros ros2 launch hs_scene desk.launch.py

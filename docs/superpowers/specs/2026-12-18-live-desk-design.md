@@ -615,7 +615,9 @@ Plan `docs/superpowers/plans/2026-12-18-live-desk-slice1.md`, 14 tasks, branch `
 - `loop_gate.gate_realtime` takes the count of the states before the reset call (a race that
   made 2 of 3 page runs void in the first attempt of record 4).
 - The core: `hs.export.moving_faces`, `hs.export.face_cells`, `hs.export.surface_motion`
-  (`export/surfaces.py`; geometry only, no load changes).
+  (`export/surfaces.py`; geometry only, no load changes). Where more than one ring holds the
+  centroid of a face (a kink), the cell is the holding ring nearest to the centroid out of its
+  plane (final fix wave, ef6b5d33).
 - The craft file: `hs.DisplayMesh(file, placement, frame)`, display only, not in the ids; the
   MiniPOC `hull.glb` (8.6 MB) at the identity placement (a measured fit of the keel line to the
   STL, largest difference 1.23 mm; no stated placement in a source).
@@ -630,8 +632,9 @@ Plan `docs/superpowers/plans/2026-12-18-live-desk-slice1.md`, 14 tasks, branch `
   legacy parts (6.5) and the agent files of WG; `adapter-static`. The boat from `/fcs/scene` and
   `/tf` (the URDF path and `urdf-loader` deleted); propellers as fixed discs; the HS topic names;
   the range cones from `SceneRadar` and `PlantRun`; plots that subscribe on use, with 60 s of
-  rows; the diagnostics pane and its chip; the fix of the zoom echo loop of `Chart.svelte` (a
-  fault of bd78d3b that froze the page when the plots got rows).
+  rows; the diagnostics pane and its chip (ERROR, STALE, WARN); the fix of the zoom echo loop of
+  `Chart.svelte` (a fault of bd78d3b that froze the page when the plots got rows); no x range of
+  zero width reaches uPlot (final fix wave, 0328ff25).
 - `hs desk <craft file>` (`hydrosandbox.cli.desk`, `hydrosandbox_studio.desk`).
 - Studio live slice 1 removed (10.1): `hs_studio`, the tap, `live.py`, `--live`, the LIVE layer
   of `studio/web`, the recorded stream; the protocol of the studio is version 7.
@@ -693,7 +696,10 @@ them.
   would do the same).
 - The page draws the propellers as fixed flat discs.
 - The bridge has no access check and does not check the `Origin`; it listens on 127.0.0.1 by
-  default (README, "The live desk"), so a page in a browser of this machine can connect.
+  default (README, "The live desk"), so a page in a browser of this machine can connect. Its
+  capabilities are the default of the bridge, with `clientPublish` (item 18 of 14.5).
+- A node that never sent on `/diagnostics` (a plant that did not start) has no row, so the chip
+  never shows it as STALE.
 - The scene node builds the craft with the parameters of `hs.load`, the plant with `{}`; the two
   are equal today (Task 7).
 - In a pause the plant sends no `map` to `base_link` (item 8 of 14.5), and the repeat of R-T8
@@ -728,22 +734,27 @@ them.
     (record 5, step 5: MiniPOC flaps and rudders, SiFly elevator panels). At the default camera
     distance the turns are too small to read; with no body pose on `/tf` the page holds the
     oldest set of each frame. The hinge line as the axis of the turn is not measured.
-13. Plot data that starts with one row (for example two `/joint_states` of another publisher 2 s
-    apart before the plant) gives the x range [t, t] (`workspace/plotView.ts:33-35`); uPlot
-    throws `RangeError: Invalid array length` in `chart.batch` (`components/Chart.svelte:183-196`)
-    and after it the page shows no new values (Flight card "—" in all rows). Record 5. The
-    ledger rates it Important (one message stops the page) and rules a fix in the final wave (a
-    guard for a zero-width x range in `plotView.follow` or `Chart`, a test, and a check that a
-    reset gives no zero width); the controller changes this item when the fix lands. A real boat
-    and a plant on one machine can give such stamps.
+13. FIXED (final fix wave, 0328ff25). Plot data that starts with one row (for example two
+    `/joint_states` of another publisher 2 s apart before the plant) gave the x range [t, t];
+    for most whole-number t, uPlot 1.6.32 then looped with no end in its axis splits
+    (`numAxisSplits`: t + step == t) and threw `RangeError: Invalid array length`, and the page
+    showed no new values (record 5). Now `plotView.follow` gives [t - window, t] for one row or
+    equal stamps, `pick` and `zoom` ignore a range of zero width, and `Chart` sets the x scale
+    only when max > min. A test with the real uPlot (`Chart.uplot.svelte.test.ts`) fails on the
+    old code after about 5 s. A plant reset gives no zero width (the first stamp after it is
+    that of step 1, not 0: final review).
 14. SiFly at medium, cap 60: one interval of 109.2 ms between fresh setpoints, above the stale
     limit of 100 ms (record 4.5; the stand-in did not go to the fallback).
-15. The diagnostics chip shows no STALE state (a node with no message for 3 s): the ledger
-    (Task 11) rules a grey STALE state of the chip when a listed node is stale, so that a dead
-    plant is seen, in the final wave.
-16. `FaceCells` (Task 4 review, M1): where two rings hold the centroid of a face (a kink: SiFly
-    `main_foil` 18 quads, kitefoil 2), the first in order wins. The ledger rules the ring with
-    the smallest distance out of the plane (a geometry rule, not an order rule) in the final wave.
+15. DONE (final fix wave, 4ae1493c). The diagnostics chip counts STALE rows (a node with no
+    message for 3 s). Its colour is that of the highest of ERROR (red) > STALE (grey) > WARN
+    (amber), so a common WARN does not hide a dead plant; its text gives each count that is not
+    0 (for example "2 stale · 1 warning"). A node that never sent is never stale (14.4).
+16. DONE (final fix wave, ef6b5d33). `FaceCells`: where two rings hold the centroid of a face
+    (a kink: SiFly `main_foil` 18 quads, kitefoil 2), the cell is the holding ring with the
+    smallest distance out of its plane (a geometry rule, not an order rule); an exact tie still
+    goes to the first ring. On the SiFly main foil 9 port quads went from strip 1 to strip 2,
+    the strip that holds them by node y. No flap row is on these parts: `moving_faces` does not
+    change.
 17. `hs desk` has no `--bridge-address` (README, "The live desk"); a bridge for other machines
     starts from `desk.launch.py` by hand.
 18. The bridge does not check the `Origin` of a websocket (probe 2026-12-18:
@@ -752,6 +763,20 @@ them.
     connect. The README says to stop the desk when not in use and to open no untrusted page while
     it runs. Open: a check in front of the bridge (for example a proxy in `hs desk` that refuses
     a foreign `Origin`), or keep.
+    The bridge has the parameters `capabilities`, `client_topic_whitelist`, `service_whitelist`
+    and `param_whitelist`, which limit what a client can do. `desk.launch.py` keeps the default
+    capabilities, which include `clientPublish` (probe 2026-12-18: `serverInfo` gave
+    `clientPublish, connectionGraph, parameters, parametersSubscribe, services, assets`, and a
+    client `advertise` of `/fcs/actuators/command` got no refusal). So any page on this machine
+    can publish `/fcs/actuators/command`, `/tf` or `/fcs/scene`, and with
+    `bridge_address:=0.0.0.0` any page on a machine that reaches the port. The page of slice 1
+    publishes nothing (design 6.4 names client publish for the setpoints of 7.3, slice 4). Open
+    for Denis (final review Important 3): drop `clientPublish` until slice 4, then give it with
+    `client_topic_whitelist` of the setpoint topic only; or keep the default. The change is
+    ready: a probe of a copy of `desk.launch.py` with `"capabilities": ["parameters",
+    "parametersSubscribe", "services", "connectionGraph", "assets"]` (a Python list through
+    `launch_ros`) gave `serverInfo` with these five only, and the bridge refused the `advertise`
+    with the status "Server does not support clientPublish capability" (level 2).
 
 Facts and baselines for the final review (from the ledger):
 
