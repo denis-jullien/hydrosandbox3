@@ -1,0 +1,69 @@
+// PanelPaint — one vessel's panel colours as a 1 × N RGBA8 texture (nearest filtering, linear
+// values like the old vertex colours) shared by a TSL material per painted mesh. The renderer is
+// WebGPURenderer, so node materials, not ShaderMaterial. Each material picks, per its mode
+// uniform, the base colour (0), the texture at its vertex `panel` attribute (1: all three vertices
+// of a triangle carry the same panel, so edges are crisp), or its own colour uniform (2).
+
+import { Color, DataTexture, NearestFilter, RGBAFormat, UnsignedByteType, type Mesh } from 'three';
+import { MeshPhysicalNodeMaterial, type Node } from 'three/webgpu';
+import { attribute, select, texture, uniform, vec2 } from 'three/tsl';
+import type { PaintMode } from './overlay';
+import { cloudReceivedShadow } from '$lib/sim/clouds/field';
+
+export interface PaintHandle {
+    set(mode: PaintMode, rgb: [number, number, number]): void;
+}
+
+function makeTexture(rgba: Uint8Array, n: number): DataTexture {
+    const t = new DataTexture(rgba, n, 1, RGBAFormat, UnsignedByteType);
+    t.magFilter = NearestFilter;
+    t.minFilter = NearestFilter;
+    t.needsUpdate = true;
+    return t;
+}
+
+export class PanelPaint {
+    #texture = makeTexture(new Uint8Array([0, 0, 0, 255]), 1);
+    #count = uniform(1);
+    #nodes: ReturnType<typeof texture>[] = [];
+    #materials: MeshPhysicalNodeMaterial[] = [];
+
+    /** Replace `mesh`'s material (its geometry has the `panel` attribute) with a painted one over `base`. */
+    paint(mesh: Mesh, base: string): PaintHandle {
+        const mode = uniform(0);
+        const own = uniform(new Color());
+        const sampled = texture(this.#texture, vec2(attribute('panel', 'float').add(0.5).div(this.#count), 0.5));
+        this.#nodes.push(sampled);
+        const material = new MeshPhysicalNodeMaterial({ roughness: 0.3, metalness: 0.0 });
+        material.receivedShadowNode = cloudReceivedShadow;
+        material.colorNode = select(mode.equal(1), sampled.rgb, select(mode.equal(2), own, uniform(new Color(base)))) as Node<'vec3'>;
+        (mesh.material as { dispose(): void }).dispose();
+        mesh.material = material;
+        this.#materials.push(material);
+        return {
+            set(m, rgb) {
+                mode.value = m;
+                own.value.setRGB(rgb[0], rgb[1], rgb[2]);
+            },
+        };
+    }
+
+    setColours(rgba: Uint8Array): void {
+        const n = rgba.length / 4;
+        if (n !== this.#texture.image.width) {
+            const old = this.#texture;
+            this.#texture = makeTexture(rgba.slice(), n);
+            for (const node of this.#nodes) node.value = this.#texture;
+            old.dispose();
+        } else {
+            (this.#texture.image.data as Uint8Array).set(rgba);
+            this.#texture.needsUpdate = true;
+        }
+        this.#count.value = n;
+    }
+
+    dispose(): void {
+        this.#texture.dispose();
+        this.#materials.forEach((m) => m.dispose());
+    }
+}

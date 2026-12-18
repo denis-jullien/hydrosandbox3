@@ -1,0 +1,152 @@
+diff --git a/node_modules/@svgrid/grid/dist/DockNodeView.svelte b/node_modules/@svgrid/grid/dist/DockNodeView.svelte
+index 2f99aae..bdce9bf 100644
+--- a/node_modules/@svgrid/grid/dist/DockNodeView.svelte
++++ b/node_modules/@svgrid/grid/dist/DockNodeView.svelte
+@@ -36,8 +36,11 @@
+     // honors its own minimum (a leaf's largest per-pane `minSize`, else global).
+     const a = index
+     const b = index + 1
+-    const minA = Math.max(ctx.minSize(), nodeMin(group.children[a])) / total
+-    const minB = Math.max(ctx.minSize(), nodeMin(group.children[b])) / total
++    // fcs-webgui patch: a leaf's own minimum, when it sets one, wins over the global one (the time
++    // window strip is 40 px; the global minimum, 80 px, held it at twice its height).
++    const minOf = (n: DockNode | undefined) => nodeMin(n) || ctx.minSize()
++    const minA = minOf(group.children[a]) / total
++    const minB = minOf(group.children[b]) / total
+     const pairTotal = startSizes[a]! + startSizes[b]!
+ 
+     const onMove = (ev: PointerEvent) => {
+diff --git a/node_modules/@svgrid/grid/dist/SvDockManager.svelte b/node_modules/@svgrid/grid/dist/SvDockManager.svelte
+index 0db3efd..afe6325 100644
+--- a/node_modules/@svgrid/grid/dist/SvDockManager.svelte
++++ b/node_modules/@svgrid/grid/dist/SvDockManager.svelte
+@@ -112,6 +112,10 @@
+     locked?: boolean
+     /** Receive the imperative API once, on mount. */
+     onReady?: (api: DockManagerApi) => void
++    /** fcs-webgui patch: whether a tab group takes drops (false: no guide, no drop). Default: all do. */
++    canDrop?: (tabsId: string) => boolean
++    /** fcs-webgui patch: a Dock button on each floating window's title bar, docking it is the app's. */
++    onDockWindow?: (windowId: string) => void
+   }
+ 
+   let {
+@@ -127,6 +131,8 @@
+     allowPopout = false,
+     locked = false,
+     onReady,
++    canDrop,
++    onDockWindow,
+   }: Props = $props()
+   const emit = (e: DockEvent) => onEvent?.(e)
+ 
+@@ -257,14 +263,16 @@
+   const EDGE_BAND = 22
+ 
+   /** Compute the drop action AND set `hoverLeaf` (which drives the dock guide). */
+-  function computeTarget(x: number, y: number): Target {
++  function computeTarget(x: number, y: number): Target | null {
+     hoverLeaf = null
+     const el = document.elementFromPoint(x, y) as HTMLElement | null
+     if (!el || !rootEl?.contains(el)) {
+-      // Outside the manager entirely -> float.
+-      return { kind: 'float' }
++      // fcs-webgui patch: outside the manager entirely -> nothing (it floated; floating is Float's).
++      return null
+     }
+     const leafEl = el.closest('[data-dock-tabs]') as HTMLElement | null
++    // fcs-webgui patch: a group the app refuses takes no drop (no guide either).
++    if (leafEl && canDrop && !canDrop(leafEl.dataset.dockTabs!)) return null
+     const strip = el.closest('.sv-dock__tabstrip')
+     // Reorder wins over everything when over the source leaf's own strip.
+     if (reorderEnabled && leafEl && strip && leafEl.dataset.dockTabs === src!.sourceTabsId) {
+@@ -287,12 +295,14 @@
+       const zone = zoneFromGuide(leafEl.getBoundingClientRect(), x, y, edges)
+       // Always show the guide on the hovered leaf; only a chip hit docks.
+       hoverLeaf = { tabsId: leafEl.dataset.dockTabs!, surface, zone }
+-      return zone
+-        ? { kind: 'dock', surface, tabsId: leafEl.dataset.dockTabs!, zone }
+-        : { kind: 'float' } // over the leaf but off the guide -> float
++      // fcs-webgui patch: over the leaf but off the guide -> nothing (it floated: a near miss of a
++      // chip turned a panel into a window).
++      return zone ? { kind: 'dock', surface, tabsId: leafEl.dataset.dockTabs!, zone } : null
+     }
+     if (el.closest('[data-dock-empty]')) return { kind: 'empty-main' }
+-    return { kind: 'float' }
++    // fcs-webgui patch: anywhere else (a gap between groups, an edge strip, a window's title bar) ->
++    // nothing (it floated: a near miss between two cards turned a panel into a window).
++    return null
+   }
+ 
+   function onTabMove(e: PointerEvent) {
+@@ -381,7 +391,8 @@
+       const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null
+       const leafEl = el?.closest('[data-dock-tabs]') as HTMLElement | null
+       const surface = leafEl ? (leafEl.closest('[data-dock-surface]') as HTMLElement | null)?.dataset.dockSurface : undefined
+-      if (leafEl && surface === 'main') {
++      // fcs-webgui patch: canDrop, as for a tab.
++      if (leafEl && surface === 'main' && (!canDrop || canDrop(leafEl.dataset.dockTabs!))) {
+         const zone = zoneFromGuide(leafEl.getBoundingClientRect(), ev.clientX, ev.clientY, true)
+         hoverLeaf = { tabsId: leafEl.dataset.dockTabs!, surface: 'main', zone }
+         redock = zone ? { tabsId: leafEl.dataset.dockTabs!, zone } : null
+@@ -433,10 +444,13 @@
+     if (!revealed) return
+     const onDown = (ev: PointerEvent) => {
+       const el = ev.target as HTMLElement | null
+-      if (el?.closest('.sv-dockmgr__flyout') || el?.closest('.sv-dockmgr__strip')) return
++      // fcs-webgui patch: an element marked data-keep-flyout (a side drawer) leaves it open too.
++      if (el?.closest('.sv-dockmgr__flyout') || el?.closest('.sv-dockmgr__strip') || el?.closest('[data-keep-flyout]')) return
+       revealed = null
+     }
+-    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') revealed = null }
++    const onKey = (ev: KeyboardEvent) => {
++      if (ev.key === 'Escape' && !(ev.target as HTMLElement | null)?.closest?.('[data-keep-flyout]')) revealed = null
++    }
+     window.addEventListener('pointerdown', onDown, true)
+     window.addEventListener('keydown', onKey)
+     return () => {
+@@ -740,6 +754,11 @@
+       >
+         <span class="sv-dockmgr__wintitle">{w.leaf.panes[w.leaf.active]?.title ?? 'Window'}</span>
+         <div class="sv-dockmgr__winctl">
++          {#if onDockWindow}
++            <!-- fcs-webgui patch -->
++            <button type="button" class="sv-dockmgr__windock" title="Dock" aria-label="Dock window"
++              onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); onDockWindow(w.id) }}>&#8600;</button>
++          {/if}
+           <button type="button" title="Auto-hide" aria-label="Auto-hide window"
+             onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); autoHideWin(w.id); emit({ type: 'window', windowId: w.id, action: 'autoHide' }) }}>&#9663;</button>
+           <button type="button" title={w.minimized ? 'Restore' : 'Minimize'} aria-label="Minimize window"
+@@ -759,7 +778,7 @@
+         {headerPosition}
+         focusedLeaf={focusedLeafId}
+         {keepAlive}
+-            {hideSingleTab}
++            hideSingleTab={true}
+             surface={w.id}
+             onBeginDrag={beginTabDrag}
+             externalDrop={guideGlobal}
+@@ -790,7 +809,7 @@
+ {#snippet mainLeafActions(leaf: DockTabs)}
+   {@const active = leaf.panes[leaf.active] ?? leaf.panes[0]}
+   <button type="button" class="sv-dockmgr__pact" title={workspace.maximizedLeaf === leaf.id ? 'Restore' : 'Maximize'} aria-label="Maximize panel"
+-    onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); const on = workspace.maximizedLeaf !== leaf.id; commit(toggleMaximizeLeaf(workspace, leaf.id)); emit({ type: 'maximize', tabsId: leaf.id, maximized: on }) }}>{workspace.maximizedLeaf === leaf.id ? '❐' : '⤢'}</button>
++    onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); const id = leaf.id; const on = workspace.maximizedLeaf !== id; commit(toggleMaximizeLeaf(workspace, id)); emit({ type: 'maximize', tabsId: id, maximized: on }) }}>{workspace.maximizedLeaf === leaf.id ? '❐' : '⤢'}</button>
+   <button type="button" class="sv-dockmgr__pact" title="Auto-hide" aria-label="Auto-hide panel"
+     onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); if (active) autoHidePane(active.id) }}>&#9663;</button>
+   {#if active}
+diff --git a/node_modules/@svgrid/grid/dist/SvDockManager.svelte.d.ts b/node_modules/@svgrid/grid/dist/SvDockManager.svelte.d.ts
+index 7adbf04..25b42b5 100644
+--- a/node_modules/@svgrid/grid/dist/SvDockManager.svelte.d.ts
++++ b/node_modules/@svgrid/grid/dist/SvDockManager.svelte.d.ts
+@@ -100,6 +100,10 @@ type Props = {
+     locked?: boolean;
+     /** Receive the imperative API once, on mount. */
+     onReady?: (api: DockManagerApi) => void;
++    /** fcs-webgui patch: whether a tab group takes drops (false: no guide, no drop). Default: all do. */
++    canDrop?: (tabsId: string) => boolean;
++    /** fcs-webgui patch: a Dock button on each floating window's title bar, docking it is the app's. */
++    onDockWindow?: (windowId: string) => void;
+ };
+ declare const SvDockManager: import("svelte").Component<Props, {}, "workspace">;
+ type SvDockManager = ReturnType<typeof SvDockManager>;

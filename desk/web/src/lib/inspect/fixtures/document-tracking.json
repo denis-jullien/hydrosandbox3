@@ -1,0 +1,1034 @@
+{
+ "version": 4,
+ "id": "496cb7dd2cc92c02",
+ "name": "Tracking MPC",
+ "kind": "tracking",
+ "model": {
+  "states": [
+   {
+    "name": "position",
+    "size": 3,
+    "unit": "m",
+    "part": null
+   },
+   {
+    "name": "q",
+    "size": 4,
+    "unit": null,
+    "part": null
+   },
+   {
+    "name": "nu",
+    "size": 6,
+    "unit": null,
+    "part": null
+   },
+   {
+    "name": "shaft.speed",
+    "size": 1,
+    "unit": "rev/s",
+    "part": "shaft"
+   }
+  ],
+  "controls": [
+   {
+    "name": "cmd",
+    "unit": "rev/s"
+   }
+  ],
+  "parameters": [
+   {
+    "name": "body.mass",
+    "scope": "global",
+    "nominal": [
+     10.0
+    ],
+    "unit": "kg",
+    "part": "body"
+   },
+   {
+    "name": "disturbance.wrench",
+    "scope": "global",
+    "nominal": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "unit": null,
+    "part": "disturbance"
+   }
+  ],
+  "limits": [],
+  "environment": {
+   "rho": 1025.0,
+   "g": 0.0,
+   "wave": "CalmWater"
+  }
+ },
+ "controller": {
+  "horizon": {
+   "duration": 1.0,
+   "stages": 20
+  },
+  "sources": [
+   "plan",
+   "last plan",
+   "terminal controller"
+  ],
+  "cost": [
+   {
+    "key": "surge",
+    "name": "surge",
+    "role": "error",
+    "weight": 10.0
+   },
+   {
+    "key": "shaft",
+    "name": "shaft",
+    "role": "error",
+    "weight": 0.1
+   },
+   {
+    "key": "cmd",
+    "name": "cmd",
+    "role": "control_from_trim",
+    "weight": 0.01
+   },
+   {
+    "key": "shaft.rate",
+    "name": "shaft.rate",
+    "role": "rate",
+    "weight": 0.001
+   },
+   {
+    "key": "offset.speed",
+    "name": "speed",
+    "role": "offset",
+    "weight": 100.0
+   }
+  ],
+  "trim": {
+   "unknowns": [
+    {
+     "name": "speed",
+     "low": 0.5,
+     "high": 8.0,
+     "guess": 3.0,
+     "unit": "m/s"
+    },
+    {
+     "name": "shaft",
+     "low": 0.0,
+     "high": 40.0,
+     "guess": 9.0,
+     "unit": null
+    }
+   ],
+   "steady": 1,
+   "faces": 0
+  },
+  "terminal": {
+   "kind": "equality",
+   "alpha": null,
+   "gains": 1
+  },
+  "acceptance": [
+   {
+    "check": "residual",
+    "tolerance": 0.001,
+    "limit": 0.001,
+    "measure": "largest |steady row|"
+   },
+   {
+    "check": "terminal",
+    "tolerance": 0.002,
+    "limit": 0.002,
+    "measure": "largest |e(x_N)|"
+   }
+  ],
+  "bounds": [
+   {
+    "name": "cmd",
+    "low": 0.0,
+    "high": 60.0,
+    "unit": "rev/s"
+   }
+  ],
+  "limits": [],
+  "slack": {
+   "l1": 1000.0,
+   "l2": 10.0
+  },
+  "observer": {
+   "parameter": "disturbance.wrench",
+   "time_constant": 0.5,
+   "axes": [
+    {
+     "axis": "surge",
+     "limit": 30.0,
+     "unit": "N"
+    }
+   ]
+  }
+ },
+ "diagram": {
+  "blocks": [
+   {
+    "name": "setpoints",
+    "role": "setpoints",
+    "type": "Setpoints",
+    "parent": null,
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "speed",
+      "flow": "setpoint",
+      "carries": "speed",
+      "size": 1,
+      "unit": "m/s"
+     }
+    ],
+    "fields": []
+   },
+   {
+    "name": "measured state",
+    "role": "sensors",
+    "type": "Sensors",
+    "parent": null,
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "state",
+      "flow": "state",
+      "carries": "x",
+      "size": 14,
+      "unit": null
+     }
+    ],
+    "fields": []
+   },
+   {
+    "name": "observer",
+    "role": "observer",
+    "type": "DisturbanceObserver",
+    "parent": null,
+    "inputs": [
+     {
+      "name": "state",
+      "flow": "state",
+      "carries": "x",
+      "size": 14,
+      "unit": null
+     },
+     {
+      "name": "applied cmd",
+      "flow": "command",
+      "carries": "cmd",
+      "size": 1,
+      "unit": "rev/s"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "disturbance.wrench",
+      "flow": "estimate",
+      "carries": "disturbance.wrench",
+      "size": 6,
+      "unit": null
+     }
+    ],
+    "fields": []
+   },
+   {
+    "name": "Tracking MPC",
+    "role": "mpc",
+    "type": "TrackingMpc",
+    "parent": null,
+    "inputs": [
+     {
+      "name": "speed",
+      "flow": "reference",
+      "carries": "speed",
+      "size": 1,
+      "unit": "m/s"
+     },
+     {
+      "name": "state",
+      "flow": "state",
+      "carries": "x",
+      "size": 14,
+      "unit": null
+     },
+     {
+      "name": "disturbance.wrench",
+      "flow": "estimate",
+      "carries": "disturbance.wrench",
+      "size": 6,
+      "unit": null
+     }
+    ],
+    "outputs": [
+     {
+      "name": "cmd",
+      "flow": "command",
+      "carries": "cmd",
+      "size": 1,
+      "unit": "rev/s"
+     }
+    ],
+    "fields": []
+   },
+   {
+    "name": "craft",
+    "role": "craft",
+    "type": "Craft",
+    "parent": null,
+    "inputs": [],
+    "outputs": [],
+    "fields": []
+   },
+   {
+    "name": "body",
+    "role": "part",
+    "type": "RigidBody",
+    "parent": "craft",
+    "inputs": [],
+    "outputs": [],
+    "fields": [
+     {
+      "name": "mass",
+      "value": 10.0,
+      "unit": "kg"
+     },
+     {
+      "name": "cg",
+      "value": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "unit": "m"
+     },
+     {
+      "name": "inertia_cg",
+      "value": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ],
+      "unit": "kg·m²"
+     }
+    ]
+   },
+   {
+    "name": "shaft",
+    "role": "part",
+    "type": "Shaft",
+    "parent": "craft",
+    "inputs": [
+     {
+      "name": "cmd",
+      "flow": "command",
+      "carries": "cmd",
+      "size": 1,
+      "unit": "rev/s"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "speed",
+      "flow": "signal",
+      "carries": "shaft.speed",
+      "size": 1,
+      "unit": "rev/s"
+     },
+     {
+      "name": "rate",
+      "flow": "signal",
+      "carries": "shaft.rate",
+      "size": 1,
+      "unit": "rev/s²"
+     }
+    ],
+    "fields": [
+     {
+      "name": "command",
+      "value": "cmd",
+      "unit": null
+     },
+     {
+      "name": "time_constant",
+      "value": 0.1,
+      "unit": "s"
+     },
+     {
+      "name": "ramp",
+      "value": null,
+      "unit": "rev/s²"
+     },
+     {
+      "name": "limits",
+      "value": null,
+      "unit": "rev/s"
+     }
+    ]
+   },
+   {
+    "name": "push",
+    "role": "part",
+    "type": "Push",
+    "parent": "craft",
+    "inputs": [
+     {
+      "name": "shaft.speed",
+      "flow": "signal",
+      "carries": "shaft.speed",
+      "size": 1,
+      "unit": "rev/s"
+     }
+    ],
+    "outputs": [],
+    "fields": []
+   },
+   {
+    "name": "disturbance",
+    "role": "part",
+    "type": "Disturbance",
+    "parent": "craft",
+    "inputs": [
+     {
+      "name": "disturbance.wrench",
+      "flow": "estimate",
+      "carries": "disturbance.wrench",
+      "size": 6,
+      "unit": null
+     }
+    ],
+    "outputs": [],
+    "fields": []
+   },
+   {
+    "name": "governor",
+    "role": "host",
+    "type": "Governor",
+    "parent": null,
+    "inputs": [
+     {
+      "name": "speed",
+      "flow": "setpoint",
+      "carries": "speed",
+      "size": 1,
+      "unit": "m/s"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "speed",
+      "flow": "reference",
+      "carries": "speed",
+      "size": 1,
+      "unit": "m/s"
+     }
+    ],
+    "fields": [
+     {
+      "name": "slew",
+      "value": 0.5,
+      "unit": "m/s²"
+     }
+    ]
+   }
+  ],
+  "connections": [
+   {
+    "source": {
+     "block": "measured state",
+     "port": "state"
+    },
+    "target": {
+     "block": "Tracking MPC",
+     "port": "state"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "measured state",
+     "port": "state"
+    },
+    "target": {
+     "block": "observer",
+     "port": "state"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "observer",
+     "port": "disturbance.wrench"
+    },
+    "target": {
+     "block": "Tracking MPC",
+     "port": "disturbance.wrench"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "observer",
+     "port": "disturbance.wrench"
+    },
+    "target": {
+     "block": "disturbance",
+     "port": "disturbance.wrench"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "Tracking MPC",
+     "port": "cmd"
+    },
+    "target": {
+     "block": "observer",
+     "port": "applied cmd"
+    },
+    "feedback": true
+   },
+   {
+    "source": {
+     "block": "Tracking MPC",
+     "port": "cmd"
+    },
+    "target": {
+     "block": "shaft",
+     "port": "cmd"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "shaft",
+     "port": "speed"
+    },
+    "target": {
+     "block": "push",
+     "port": "shaft.speed"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "setpoints",
+     "port": "speed"
+    },
+    "target": {
+     "block": "governor",
+     "port": "speed"
+    },
+    "feedback": false
+   },
+   {
+    "source": {
+     "block": "governor",
+     "port": "speed"
+    },
+    "target": {
+     "block": "Tracking MPC",
+     "port": "speed"
+    },
+    "feedback": false
+   }
+  ]
+ },
+ "points": [
+  {
+   "label": "trim guess",
+   "x": [
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    3.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    9.0
+   ],
+   "u": [
+    9.0
+   ],
+   "parameters": "nominal",
+   "flight": [
+    {
+     "name": "speed",
+     "value": 3.0,
+     "unit": "m/s"
+    },
+    {
+     "name": "height",
+     "value": 0.0,
+     "unit": "m"
+    },
+    {
+     "name": "roll",
+     "value": 0.0,
+     "unit": "rad"
+    },
+    {
+     "name": "pitch",
+     "value": 0.0,
+     "unit": "rad"
+    },
+    {
+     "name": "sideslip",
+     "value": 0.0,
+     "unit": "m/s"
+    },
+    {
+     "name": "turn_rate",
+     "value": 0.0,
+     "unit": "rad/s"
+    },
+    {
+     "name": "climb_rate",
+     "value": 0.0,
+     "unit": "m/s"
+    }
+   ],
+   "breakdown": {
+    "axes": [
+     "surge",
+     "sway",
+     "heave",
+     "roll",
+     "pitch",
+     "yaw"
+    ],
+    "units": [
+     "N",
+     "N",
+     "N",
+     "N·m",
+     "N·m",
+     "N·m"
+    ],
+    "parts": [
+     {
+      "name": "body",
+      "wrench": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "signals": [],
+      "rigid_mass": [
+       [
+        10.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        10.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        10.0,
+        0.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "name": "shaft",
+      "wrench": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "signals": [
+       {
+        "name": "speed",
+        "values": [
+         9.0
+        ],
+        "unit": "rev/s"
+       },
+       {
+        "name": "rate",
+        "values": [
+         0.0
+        ],
+        "unit": "rev/s²"
+       }
+      ]
+     },
+     {
+      "name": "push",
+      "wrench": [
+       9.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "signals": []
+     },
+     {
+      "name": "disturbance",
+      "wrench": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "signals": []
+     }
+    ],
+    "coriolis": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "total": [
+     9.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "nu_dot": [
+     0.9,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "linear": {
+    "states": [
+     {
+      "name": "z",
+      "unit": "m"
+     },
+     {
+      "name": "phi",
+      "unit": "rad"
+     },
+     {
+      "name": "theta",
+      "unit": "rad"
+     },
+     {
+      "name": "u",
+      "unit": "m/s"
+     },
+     {
+      "name": "v",
+      "unit": "m/s"
+     },
+     {
+      "name": "w",
+      "unit": "m/s"
+     },
+     {
+      "name": "p",
+      "unit": "rad/s"
+     },
+     {
+      "name": "q",
+      "unit": "rad/s"
+     },
+     {
+      "name": "r",
+      "unit": "rad/s"
+     },
+     {
+      "name": "shaft.speed",
+      "unit": "rev/s"
+     }
+    ],
+    "inputs": [
+     {
+      "name": "cmd",
+      "unit": "rev/s"
+     }
+    ],
+    "a": [
+     [
+      0.0,
+      0.0,
+      -3.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.1
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -3.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      3.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -10.0
+     ]
+    ],
+    "b": [
+     [
+      0.0
+     ],
+     [
+      0.0
+     ],
+     [
+      0.0
+     ],
+     [
+      0.0
+     ],
+     [
+      0.0
+     ],
+     [
+      0.0
+     ],
+     [
+      0.0
+     ],
+     [
+      0.0
+     ],
+     [
+      0.0
+     ],
+     [
+      10.0
+     ]
+    ],
+    "poles": [
+     {
+      "re": 0.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": 0.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": 0.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": 0.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": 0.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": 0.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": 0.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": 0.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": 0.0,
+      "im": 0.0,
+      "unit": "1/s"
+     },
+     {
+      "re": -10.0,
+      "im": 0.0,
+      "unit": "1/s"
+     }
+    ]
+   }
+  }
+ ]
+}

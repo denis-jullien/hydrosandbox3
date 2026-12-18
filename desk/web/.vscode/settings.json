@@ -1,0 +1,18 @@
+{
+	"files.associations": {
+		"*.css": "tailwindcss",
+		"*.conf": "bitbake",
+		"*.inc": "bitbake"
+	},
+	"ROS2.distro": "kilted",
+	"python.autoComplete.extraPaths": [
+		"/opt/ros/kilted/lib/python3.12/site-packages",
+		"${workspaceFolder}/sources/poky/bitbake/lib",
+		"${workspaceFolder}/sources/poky/meta/lib"
+	],
+	"python.analysis.extraPaths": [
+		"/opt/ros/kilted/lib/python3.12/site-packages",
+		"${workspaceFolder}/sources/poky/bitbake/lib",
+		"${workspaceFolder}/sources/poky/meta/lib"
+	]
+}

@@ -1,0 +1,30 @@
+<!--
+  StatsPanel — the attitude visualizer (the Pitch and Roll cards' fields) and the six stat cards, each
+  showing the field Configure Graphs picked for it. The visualizer (a WebGL canvas drawing every frame)
+  is mounted only while the panel is visible: a hidden panel costs no GPU.
+-->
+<script lang="ts">
+    import { telemetry } from '$lib/stores/telemetry';
+    import { graphConfig } from '$lib/stores/graph-config';
+    import BoatScene from '$lib/components/BoatScene.svelte';
+    import MiniStat from '$lib/components/MiniStat.svelte';
+    import { STAT_CARDS, STAT_ROLES, type StatRole } from '$lib/types';
+
+    let { visible }: { visible: boolean } = $props();
+    const value = (role: StatRole): number | undefined => $telemetry.current[$graphConfig.stats[role]];
+</script>
+
+<!-- Six cards in a row when the pane is wide, three per row when narrow (a container query). -->
+<div class="@container flex h-full w-full overflow-hidden bg-white">
+    <div class="relative w-[38%] max-w-[350px] min-w-[140px] shrink-0 border-r border-slate-200 bg-slate-100/50">
+        {#if visible}
+            <BoatScene pitch={value('pitch') || 0} roll={value('roll') || 0} />
+        {/if}
+        <div class="pointer-events-none absolute bottom-2 left-2 font-mono text-[10px] text-slate-600">ATTITUDE VISUALIZER</div>
+    </div>
+    <div class="grid min-w-0 flex-1 grid-cols-3 items-center @3xl:grid-cols-6">
+        {#each STAT_ROLES as role (role)}
+            <MiniStat label={STAT_CARDS[role].label} value={value(role)} unit={STAT_CARDS[role].unit} color={STAT_CARDS[role].color} />
+        {/each}
+    </div>
+</div>

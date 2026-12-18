@@ -1,0 +1,105 @@
+Third-party notices
+===================
+
+takram three-geospatial (https://github.com/takram-design-engineering/three-geospatial)
+Vendored in static/takram-clouds/: the clouds' precomputed textures (shape.bin, shape_detail.bin,
+local_weather.png, turbulence.png, from packages/clouds) and the spatiotemporal blue noise volume
+stbn.bin (packages/core/assets, revision 9627216c; after NVIDIA's "Spatiotemporal Blue Noise Masks",
+2022) and the atmosphere's star catalogue stars.bin (packages/atmosphere/assets, revision eac10398),
+MIT — the licence text is in static/takram-clouds/LICENSE.
+
+Google Maps attribution logo (static/attribution/google-maps-logo-white.svg)
+GoogleMaps_Logo_White.svg from Google's "Google Maps attribution assets"
+(https://developers.google.com/maps/documentation/tile/policies), shown unmodified as the attribution
+the Map Tiles policies require for Photorealistic 3D Tiles. Google Maps is a trademark of Google LLC.
+
+Cesium ion logo (static/attribution/cesium-ion-credit.png)
+ion-credit.png from CesiumJS (https://github.com/CesiumGS/cesium, packages/engine/Source/Assets/Images),
+shown unmodified as the attribution Cesium's Content Usage and Attribution Guide requires for content
+streamed from Cesium ion. Cesium and Cesium ion are trademarks of Cesium GS, Inc.
+
+elkjs (https://github.com/kieler/elkjs)
+Bundled unmodified from npm (elkjs/lib/elk.bundled.js): the Eclipse Layout Kernel, which places the
+controller diagram's blocks and routes its wires (src/lib/inspect/layout.ts). EPL-2.0 OR
+GPL-3.0-or-later; used under EPL-2.0. Source: https://github.com/kieler/elkjs and
+https://github.com/eclipse/elk.
+
+Particles4All (https://github.com/matsuoka-601/Particles4All)
+Adapted in src/lib/sim/effects/fluid/ (the position based fluid solver, anisotropic kernels,
+ellipsoid splats and narrow-range filter of the strut spray).
+
+MIT License
+
+Copyright (c) 2026 matsuoka-601
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Poseidon — https://github.com/owenyuwono/poseidon
+  GPU FFT (src/ocean/fft.js; itself ported from gasgiant/FFT-Ocean, MIT), the foam accumulator's
+  tent spread and constants (src/ocean/maps.js) and the detail-texture baker
+  (src/ocean/detailTexture.js), adapted in src/lib/sim/effects/wake/fft.ts and
+  src/lib/sim/effects/trail/.
+
+MIT License
+
+Copyright (c) 2026 owenyuwono
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+gasgiant/FFT-Ocean — https://github.com/gasgiant/FFT-Ocean
+  The FFT butterfly scheme Poseidon's fft.js ports (FastFourierTransform.compute), adapted in
+  src/lib/sim/effects/wake/fft.ts through Poseidon.
+
+MIT License
+
+Copyright (c) 2020 Ivan Pensionerov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

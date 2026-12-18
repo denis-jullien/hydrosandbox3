@@ -1,0 +1,90 @@
+{
+  "default": "2026-02-11_12-58-15_qsedegvsd.yaml",
+  "files": [
+    {
+      "filename": "2026-01-18_00-22-03_plop.yaml",
+      "created": "2026-01-18T00:22:03.177Z",
+      "tags": [],
+      "description": "seatrial 3",
+      "isDefault": false
+    },
+    {
+      "filename": "2026-01-18_00-23-07_tunned_2.yaml",
+      "created": "2026-01-18T00:23:07.416Z",
+      "tags": [],
+      "description": "plop3",
+      "isDefault": false
+    },
+    {
+      "filename": "2026-01-18_00-29-52_fdsf.yaml",
+      "created": "2026-01-18T00:29:52.166Z",
+      "tags": [],
+      "description": "",
+      "isDefault": false
+    },
+    {
+      "filename": "2026-01-18_00-29-59_autosave_close.yaml",
+      "created": "2026-01-18T00:29:59.238Z",
+      "tags": [
+        "auto-save",
+        "close"
+      ],
+      "description": "Auto-saved on close",
+      "isDefault": false
+    },
+    {
+      "filename": "2026-01-18_00-29-59_autosave_background.yaml",
+      "created": "2026-01-18T00:29:59.274Z",
+      "tags": [
+        "auto-save",
+        "background"
+      ],
+      "description": "Auto-saved on background",
+      "isDefault": false
+    },
+    {
+      "filename": "2026-01-18_00-30-48_before_load.yaml",
+      "created": "2026-01-18T00:30:48.213Z",
+      "tags": [
+        "auto-save",
+        "pre-load"
+      ],
+      "description": "Auto-saved before loading 2026-01-18_00-23-07_tunned_2.yaml",
+      "isDefault": false
+    },
+    {
+      "filename": "2026-01-18_00-31-29_autosave_close.yaml",
+      "created": "2026-01-18T00:31:29.566Z",
+      "tags": [
+        "auto-save",
+        "close"
+      ],
+      "description": "Auto-saved on close",
+      "isDefault": false
+    },
+    {
+      "filename": "2026-01-18_00-31-29_autosave_background.yaml",
+      "created": "2026-01-18T00:31:29.754Z",
+      "tags": [
+        "auto-save",
+        "background"
+      ],
+      "description": "Auto-saved on background",
+      "isDefault": false
+    },
+    {
+      "filename": "2026-02-11_12-58-06.yaml",
+      "created": "2026-02-11T12:58:06.492Z",
+      "tags": [],
+      "description": "",
+      "isDefault": false
+    },
+    {
+      "filename": "2026-02-11_12-58-15_qsedegvsd.yaml",
+      "created": "2026-02-11T12:58:15.597Z",
+      "tags": [],
+      "description": "",
+      "isDefault": false
+    }
+  ]
+}
