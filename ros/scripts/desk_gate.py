@@ -1,0 +1,569 @@
+"""Gate 1 of the live desk (design `2026-12-18-live-desk-design.md` section 9, gate 1; plan
+"live desk, slice 1", task 3; record `docs/validation/live_desk.md` section 3): the MiniPOC loop
+in real time with the foxglove bridge, with and without a page of the desk open in Chrome on the
+GPU. A spike: the numbers only. Task 14 runs it again on the copy in `desk/web`.
+
+    HS_STORE=<store> systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+        pixi run -e ros python ros/scripts/desk_gate.py --folder <folder> --label <label> \
+        (--without | --page-url http://127.0.0.1:<p>/ --quality low|medium|high --fps-cap 30|60)
+
+Serve the page before the run (for fcs-webgui: `npm run preview -- --port <p>` in its build
+folder). Use `127.0.0.1` in the URL, not `localhost`: the page opens `ws://<host of the page>:
+<port>`, and `localhost` can go to `::1`.
+
+One run, in this order:
+
+1. A zenoh router on a free port (`loop_gate.router`); this process and its children use only it.
+2. `foxglove_bridge` on port 8865 (`BRIDGE_PORT`, the default port of the page), address
+   127.0.0.1, in its own process group, also with `--without` (only Chrome is left out).
+3. Unless `--without`: Chrome (`/usr/bin/google-chrome`), headed, with a new profile in
+   `<folder>/profiles/<label>`, on `<page-url>?port=8865`. Before the page loads, a script of
+   the page sets the saved settings of the viewer in localStorage (`fcs-viewer-quality` =
+   `--quality`, `fcs-viewer-fps` = `--fps-cap`; the keys of fcs-webgui
+   `src/lib/sim/stores/renderQuality.ts` and `frameCap.ts`). The same script counts, for each
+   second of wall time: the animation frames, and the animation frames in which the page called
+   `GPUCanvasContext.getCurrentTexture` (a frame that the viewer drew to its canvas; the frame
+   cap of the page acts in `setAnimationLoop`, so only this count shows the cap). It also wraps
+   `WebSocket` and keeps the URL, the subprotocol, the topics that the page subscribed to and the
+   count and bytes of the messages. The run waits until the viewer draws, then `SETTLE_S`, takes
+   one screenshot (`<folder>/shots/`), then starts the loop.
+4. The gate `realtime` of `loop_gate.py` (`gate_realtime`: the MiniPOC run file, the trim
+   controller (`controller:=trim`, the default of `loop.launch.py`), factor 1, the reset after
+   the first step, `--seconds` of sim time of epoch 1), with windows of 10 s of sim time.
+5. The end: Chrome, the bridge, the loop and the router stop (process groups); only the
+   processes that this run started.
+
+Chrome is driven through the DevTools protocol over a websocket (the package `websockets` of the
+environment `ros`), so the script needs no Node package. The flags are those of the studio live
+gate (`docs/validation/studio_live.md` section 5): the GPU, WebGPU, and three flags that keep the
+animation frames of a covered window; viewport 1280 x 800 at device pixel ratio 1; focus
+emulation on (as Playwright sets it for each page; without it the page got no animation frames
+after the first on this desktop).
+
+The result (`<folder>/desk_<label>.json`):
+
+- `plant`: the result of the gate (`whole`: steps, late steps, mean step, mean publication; the
+  windows `w00_10` ... `w50_60`; the largest steps; sim and wall time of the epoch);
+- `epoch_wall`: the wall time (`time.time()`) of the reset and of the end of the epoch;
+- `gpu`: `nvidia-smi` each `GPU_EVERY_S` (memory used and free of the card, compute processes)
+  and its summary before the run and in the epoch;
+- `page` (not with `--without`): the renderer (WebGL2 renderer, WebGPU adapter), the settings
+  read back from localStorage, the view (a sky failure, the visibility), the window size, the
+  frames per s in the epoch (animation frames and drawn frames), the link to the bridge, the
+  errors of the page, the screenshot.
+
+A page run is void (`page.void` gives the reason, the exit code is 2) when the viewer drew no
+frame in the epoch, when the page shows "The 3D sky failed to load", or when the renderer is a
+software rasteriser.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import contextlib
+import json
+import math
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any, Self
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import loop_gate
+
+BRIDGE_PORT = 8865  # the default bridge port of the page (fcs-webgui `src/lib/ros/url.ts`)
+CHROME = "/usr/bin/google-chrome"
+VIEWPORT = (1280, 800)  # the window of the studio live gate (studio_live.md section 5)
+GPU_FLAGS = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=gl",
+             "--enable-unsafe-webgpu", "--enable-features=Vulkan"]
+"""The GPU and WebGPU flags of the studio live gate (`live_gate.mjs`, studio_live.md 5)."""
+AWAKE_FLAGS = ["--disable-background-timer-throttling",
+               "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"]
+"""A window that the desktop covers keeps its animation frames and its timers (as above)."""
+START_LIMIT_S = 30.0  # the longest wait for Chrome or the bridge to listen (no source)
+DRAW_LIMIT_S = 120.0  # the longest wait for the first drawn frame (no source; live_gate.mjs)
+STEADY_S = 3  # drawn frames in each of the last 3 whole seconds: the page draws (no source)
+SETTLE_S = 5.0  # the wait after the page draws, before the loop (no source; page_gate.py)
+GPU_EVERY_S = 5.0  # the time between two reads of nvidia-smi (no source; page_gate.py)
+EDGE_S = 1  # whole seconds left out at each end of the epoch for the frame rates (no source)
+GPU_FREE_MIN_MIB = 4096
+"""The least free GPU memory to start a run: 3 loop processes of 776 MiB (live_desk.md 1.2),
+the Chrome of the page (147 to 177 MiB, studio_live.md 5.4) and the 1 GB left free (the rule of
+the machine), rounded up (no source for the rounding)."""
+WINDOWS = {f"w{lo:02d}_{lo + 10:02d}": (float(lo), float(lo + 10)) for lo in range(0, 60, 10)}
+"""The windows of 10 s of sim time of the gate result (as `burst_probe.WINDOWS`)."""
+SOFTWARE = ("swiftshader", "llvmpipe", "softpipe", "software")
+"""The words of the name of a software rasteriser (as `studio/web/scripts/renderer.mjs`)."""
+SKY_FAILED = "The 3D sky failed to load"  # fcs-webgui `ViewerPanel.svelte`, view 'sky-failed'
+
+PAGE_SCRIPT = """
+(() => {
+  try {
+    localStorage.setItem('fcs-viewer-quality', %(quality)s);
+    localStorage.setItem('fcs-viewer-fps', %(fps)s);
+  } catch (e) { /* about:blank has no localStorage */ }
+  const g = window.__deskGate = {raf: {}, drawn: {}, sockets: []};
+  const bump = (table) => {
+    const s = Math.floor((performance.timeOrigin + performance.now()) / 1000);
+    table[s] = (table[s] || 0) + 1;
+  };
+  let frame = 0, counted = -1;
+  if (window.GPUCanvasContext) {
+    const get = GPUCanvasContext.prototype.getCurrentTexture;
+    GPUCanvasContext.prototype.getCurrentTexture = function (...a) {
+      if (counted !== frame) { counted = frame; bump(g.drawn); }
+      return get.apply(this, a);
+    };
+  }
+  const tick = () => { frame += 1; bump(g.raf); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  const Socket = window.WebSocket;
+  window.WebSocket = class extends Socket {
+    constructor(...given) {
+      super(...given);
+      const r = {url: String(given[0]), offered: given[1] ?? null, protocol: null,
+                 opened: false, closed: null, messages: 0, bytes: 0, channels: {},
+                 subscribed: []};
+      g.sockets.push(r);
+      this.addEventListener('open', () => { r.opened = true; r.protocol = this.protocol; });
+      this.addEventListener('close', (e) => { r.closed = e.code; });
+      this.addEventListener('message', (e) => {
+        r.messages += 1;
+        if (typeof e.data === 'string') {
+          r.bytes += e.data.length;
+          try {
+            const m = JSON.parse(e.data);
+            if (m.op === 'advertise')
+              for (const c of m.channels) r.channels[c.id] = c.topic;
+          } catch (err) { /* not JSON */ }
+        } else r.bytes += e.data.byteLength ?? e.data.size ?? 0;
+      });
+      const send = this.send.bind(this);
+      this.send = (data) => {
+        if (typeof data === 'string') {
+          try {
+            const m = JSON.parse(data);
+            if (m.op === 'subscribe')
+              for (const s of m.subscriptions) r.subscribed.push(s.channelId);
+          } catch (err) { /* not JSON */ }
+        }
+        return send(data);
+      };
+    }
+  };
+})();
+"""
+"""The script of each document of the page (module docstring, step 3)."""
+
+FACTS_SCRIPT = """
+(async () => {
+  const c = document.createElement('canvas').getContext('webgl2');
+  let renderer = null;
+  if (c !== null) {
+    const i = c.getExtension('WEBGL_debug_renderer_info');
+    renderer = c.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : c.RENDERER);
+  }
+  const adapter = await navigator.gpu?.requestAdapter();
+  const info = adapter?.info;
+  return {
+    renderer,
+    adapter: info === undefined ? null : {vendor: info.vendor, architecture: info.architecture,
+      device: info.device, description: info.description,
+      fallback: info.isFallbackAdapter ?? null},
+    settings: {quality: localStorage.getItem('fcs-viewer-quality'),
+               fps: localStorage.getItem('fcs-viewer-fps')},
+    window: [innerWidth, innerHeight, devicePixelRatio],
+    canvases: document.querySelectorAll('canvas').length,
+    userAgent: navigator.userAgent,
+  };
+})()
+"""
+
+
+def _port_free(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
+def _wait_port(port: int, process: subprocess.Popen[bytes], what: str, log: Path) -> None:
+    end = time.monotonic() + START_LIMIT_S
+    while True:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            return
+        except OSError:
+            if process.poll() is not None or time.monotonic() > end:
+                raise RuntimeError(f"{what} did not listen on {port}:\n"
+                                   f"{log.read_text()[-2000:]}") from None
+            time.sleep(0.05)
+
+
+def _end_group(process: subprocess.Popen[bytes], first: int) -> None:
+    """Signal `first` to the process group of `process`, wait, then SIGKILL the group."""
+    try:
+        os.killpg(process.pid, first)
+        process.wait(timeout=loop_gate.STOP_S)
+    except (ProcessLookupError, subprocess.TimeoutExpired):
+        pass
+    with contextlib.suppress(ProcessLookupError):  # a child can outlive the leader
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
+
+
+@contextlib.contextmanager
+def bridge(log: Path) -> Iterator[subprocess.Popen[bytes]]:
+    """`foxglove_bridge` on `BRIDGE_PORT` in its own process group (as `ros/tests/test_bridge.py`).
+    It reads the zenoh router of `loop_gate.router` through the environment."""
+    if not _port_free(BRIDGE_PORT):
+        raise RuntimeError(f"port {BRIDGE_PORT} is in use: another bridge or desk runs")
+    with log.open("w") as out:
+        process = subprocess.Popen(
+            ["ros2", "run", "foxglove_bridge", "foxglove_bridge", "--ros-args",
+             "-p", f"port:={BRIDGE_PORT}", "-p", "address:=127.0.0.1"],
+            env=os.environ.copy(), start_new_session=True, stdout=out, stderr=subprocess.STDOUT)
+    try:
+        _wait_port(BRIDGE_PORT, process, "the bridge", log)
+        yield process
+    finally:
+        _end_group(process, signal.SIGINT)
+
+
+class GpuSampler:
+    """A thread that reads `nvidia-smi` each `GPU_EVERY_S` (as `page_gate.GpuSampler`)."""
+
+    def __init__(self) -> None:
+        self.samples: list[dict[str, Any]] = []
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._read, daemon=True)
+
+    @staticmethod
+    def sample(what: str = "") -> dict[str, Any]:
+        card = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used,memory.free", "--format=csv,noheader,nounits"],
+            check=False, capture_output=True, text=True).stdout.strip()
+        apps = subprocess.run(
+            ["nvidia-smi", "--query-compute-apps=pid,process_name,used_memory",
+             "--format=csv,noheader,nounits"],
+            check=False, capture_output=True, text=True).stdout.strip()
+        used, free = (int(v) for v in card.split(",")) if card else (-1, -1)
+        return {"t": time.time(), "what": what, "used_mib": used, "free_mib": free,
+                "apps": [line.split(", ") for line in apps.splitlines() if line]}
+
+    def _read(self) -> None:
+        while not self._stop.wait(GPU_EVERY_S):
+            self.samples.append(self.sample())
+
+    def __enter__(self) -> Self:
+        self.samples.append(self.sample("start"))
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._stop.set()
+        self._thread.join(GPU_EVERY_S + 5)
+        self.samples.append(self.sample("end"))
+
+
+class Chrome:
+    """Chrome, headed, with a new profile, driven through the DevTools protocol."""
+
+    def __init__(self, profile: Path, log: Path) -> None:
+        from websockets.sync.client import connect
+
+        if profile.exists():
+            shutil.rmtree(profile)
+        profile.mkdir(parents=True)
+        self._log = log.open("w")
+        self.process = subprocess.Popen(
+            [CHROME, f"--user-data-dir={profile}", "--remote-debugging-port=0",
+             "--no-first-run", "--no-default-browser-check", "--password-store=basic",
+             f"--window-size={VIEWPORT[0]},{VIEWPORT[1]}", "--force-device-scale-factor=1",
+             *GPU_FLAGS, *AWAKE_FLAGS, "--new-window", "about:blank"],
+            start_new_session=True, stdout=self._log, stderr=subprocess.STDOUT)
+        port_file = profile / "DevToolsActivePort"
+        end = time.monotonic() + START_LIMIT_S
+        while not (port_file.exists() and port_file.read_text().count("\n") >= 1):
+            if self.process.poll() is not None or time.monotonic() > end:
+                raise RuntimeError(f"Chrome gave no DevTools port (log {log})")
+            time.sleep(0.05)
+        port = int(port_file.read_text().split()[0])
+        targets: list[dict[str, Any]] = []
+        while not targets:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list") as answer:
+                targets = [t for t in json.load(answer) if t["type"] == "page"]
+            if not targets:
+                if time.monotonic() > end:
+                    raise RuntimeError("Chrome has no page target")
+                time.sleep(0.1)
+        self._socket = connect(targets[0]["webSocketDebuggerUrl"], max_size=None,
+                               ping_interval=None, open_timeout=START_LIMIT_S)
+        self._next = 0
+        self._answers: dict[int, dict[str, Any]] = {}
+        self._ready = threading.Condition()
+        self.errors: list[dict[str, Any]] = []
+        self.console_messages = 0
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+
+    def _read(self) -> None:
+        from websockets.exceptions import ConnectionClosed
+
+        try:
+            for raw in self._socket:
+                message = json.loads(raw)
+                if "id" in message:
+                    with self._ready:
+                        self._answers[message["id"]] = message
+                        self._ready.notify_all()
+                else:
+                    self._event(message)
+        except ConnectionClosed:
+            pass
+
+    def _event(self, message: dict[str, Any]) -> None:
+        method, params = message.get("method"), message.get("params", {})
+        if method == "Runtime.exceptionThrown":
+            details = params["exceptionDetails"]
+            self.errors.append({"t": time.time(), "kind": "exception",
+                                "text": details.get("exception", {}).get("description")
+                                or details.get("text")})
+        elif method == "Runtime.consoleAPICalled":
+            self.console_messages += 1
+            if params.get("type") == "error":
+                self.errors.append({"t": time.time(), "kind": "console", "text": " ".join(
+                    str(a.get("value", a.get("description", ""))) for a in params["args"])})
+        elif method == "Log.entryAdded" and params["entry"]["level"] == "error":
+            entry = params["entry"]
+            self.errors.append({"t": time.time(), "kind": f"log {entry.get('source')}",
+                                "text": entry.get("text"), "url": entry.get("url")})
+
+    def send(self, method: str, limit_s: float = 30.0, **params: Any) -> dict[str, Any]:
+        with self._ready:
+            self._next += 1
+            ask = self._next
+        self._socket.send(json.dumps({"id": ask, "method": method, "params": params}))
+        with self._ready:
+            if not self._ready.wait_for(lambda: ask in self._answers, limit_s):
+                raise RuntimeError(f"no answer of Chrome to {method} in {limit_s} s")
+            answer = self._answers.pop(ask)
+        if "error" in answer:
+            raise RuntimeError(f"Chrome: {method}: {answer['error']}")
+        return answer["result"]
+
+    def evaluate(self, expression: str, limit_s: float = 30.0) -> Any:
+        result = self.send("Runtime.evaluate", limit_s, expression=expression,
+                           returnByValue=True, awaitPromise=True)
+        if "exceptionDetails" in result:
+            raise RuntimeError(f"page script: {result['exceptionDetails']}")
+        return result["result"].get("value")
+
+    def close(self) -> None:
+        with contextlib.suppress(Exception):
+            self.send("Browser.close", 5.0)
+        with contextlib.suppress(Exception):
+            self._socket.close()
+        try:
+            self.process.wait(timeout=10.0)  # no source
+        except subprocess.TimeoutExpired:
+            pass
+        _end_group(self.process, signal.SIGTERM)
+        self._log.close()
+
+
+def _page_url(page_url: str) -> str:
+    parts = urllib.parse.urlsplit(page_url)
+    query = urllib.parse.parse_qsl(parts.query) + [("port", str(BRIDGE_PORT))]
+    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
+
+
+def _drawn_seconds(chrome: Chrome) -> dict[int, int]:
+    table = chrome.evaluate("window.__deskGate ? window.__deskGate.drawn : {}") or {}
+    return {int(k): v for k, v in table.items()}
+
+
+@contextlib.contextmanager
+def page(a: argparse.Namespace, out: dict[str, Any]) -> Iterator[Chrome]:
+    """Chrome on the page, drawn and settled (module docstring, step 3); `out` gets its facts."""
+    chrome = Chrome(a.folder / "profiles" / a.label, a.folder / f"{a.label}.chrome.log")
+    try:
+        chrome.send("Runtime.enable")
+        chrome.send("Log.enable")
+        chrome.send("Page.enable")
+        # Without focus emulation Chrome gave the page one animation frame and then no more
+        # (measured 2026-12-18 on this desktop, KDE on Wayland); Playwright sends it for each
+        # page, so the studio live gate had it.
+        chrome.send("Emulation.setFocusEmulationEnabled", enabled=True)
+        chrome.send("Emulation.setDeviceMetricsOverride", width=VIEWPORT[0], height=VIEWPORT[1],
+                    deviceScaleFactor=1, mobile=False)
+        chrome.send("Page.addScriptToEvaluateOnNewDocument", source=PAGE_SCRIPT % {
+            "quality": json.dumps(a.quality), "fps": json.dumps(str(a.fps_cap))})
+        url = _page_url(a.page_url)
+        opened = time.time()
+        chrome.send("Page.navigate", url=url)
+        end = time.monotonic() + DRAW_LIMIT_S
+        while True:
+            now = int(time.time())
+            drawn = _drawn_seconds(chrome)
+            if all(drawn.get(s, 0) > 0 for s in range(now - STEADY_S, now)):
+                break
+            if time.monotonic() > end:
+                break  # the run goes on: the facts below show the page that did not draw
+            time.sleep(1.0)
+        out["url"] = url
+        out["drawn_after_s"] = time.time() - opened
+        out["facts"] = chrome.evaluate(FACTS_SCRIPT)
+        out["sky_failed"] = chrome.evaluate(f"document.body.innerText.includes({SKY_FAILED!r})")
+        time.sleep(SETTLE_S)
+        shot = a.folder.parent / "shots" / f"desk_gate_{a.label}.png"
+        shot.parent.mkdir(parents=True, exist_ok=True)
+        shot.write_bytes(base64.b64decode(
+            chrome.send("Page.captureScreenshot", format="png")["data"]))
+        out["screenshot"] = str(shot)
+        yield chrome
+        out["records"] = chrome.evaluate("window.__deskGate")
+        out["visibility_at_end"] = chrome.evaluate("document.visibilityState")
+        out["sky_failed_at_end"] = chrome.evaluate(
+            f"document.body.innerText.includes({SKY_FAILED!r})")
+        out["errors"] = chrome.errors
+        out["console_messages"] = chrome.console_messages
+    finally:
+        chrome.close()
+
+
+def _rates(table: dict[str, int], start: float, end: float) -> dict[str, Any]:
+    """The count per whole second of wall time in [start + EDGE_S, end - EDGE_S)."""
+    seconds = range(math.ceil(start) + EDGE_S, math.floor(end) - EDGE_S)
+    counts = [table.get(str(s), 0) for s in seconds]
+    if not counts:
+        return {"seconds": 0}
+    return {"seconds": len(counts), "mean_per_s": sum(counts) / len(counts),
+            "min_per_s": min(counts), "max_per_s": max(counts)}
+
+
+def _link(sockets: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The sockets of the page with the topics of their subscriptions."""
+    return [{**{k: v for k, v in s.items() if k not in ("channels", "subscribed")},
+             "advertised": len(s["channels"]),
+             "subscribed": sorted({s["channels"].get(str(c), f"channel {c}")
+                                   for c in s["subscribed"]})} for s in sockets]
+
+
+def _gpu_summary(samples: list[dict[str, Any]], start: float, end: float,
+                 profile: Path) -> dict[str, Any]:
+    """The card memory before, in the epoch and after; the GPU processes of the Chrome of this
+    run (its profile is in their command line; a Chrome of the person is left out): [pid, MiB]."""
+    inside = [s for s in samples if start <= s["t"] <= end]
+    chrome = [[[a[0], a[2]] for a in s["apps"] if len(a) > 2 and str(profile) in a[1]]
+              for s in inside]
+    return {"used_before_mib": samples[0]["used_mib"], "free_before_mib": samples[0]["free_mib"],
+            "used_in_epoch_mib": [min((s["used_mib"] for s in inside), default=None),
+                                  max((s["used_mib"] for s in inside), default=None)],
+            "chrome_apps_in_epoch": chrome[-1] if chrome else [],
+            "used_after_mib": samples[-1]["used_mib"]}
+
+
+def run(a: argparse.Namespace) -> dict[str, Any]:
+    out: dict[str, Any] = {"label": a.label, "without": a.without, "page_url": a.page_url,
+                           "quality": a.quality, "fps_cap": a.fps_cap, "seconds": a.seconds,
+                           "uptime": a.uptime}
+    epoch: dict[str, float] = {}
+    reset, result_of = loop_gate.Probe.reset, loop_gate._realtime_result
+
+    def stamped_reset(probe: loop_gate.Probe) -> None:
+        reset(probe)
+        epoch["reset_t"] = time.time()
+
+    def windowed(*given: Any, **keywords: Any) -> dict[str, Any]:
+        epoch["end_t"] = time.time()
+        return result_of(*given, windows=WINDOWS, **keywords)
+
+    loop_gate.Probe.reset = stamped_reset  # type: ignore[method-assign]
+    loop_gate._realtime_result = windowed
+    gate = argparse.Namespace(folder=a.folder, label=a.label, seconds=a.seconds, period=None,
+                              sea=None, change_at=None, run=loop_gate.RUN_FILE)
+    page_out: dict[str, Any] = {}
+    with (GpuSampler() as gpu, bridge(a.folder / f"{a.label}.bridge.log"),
+          contextlib.nullcontext() if a.without else page(a, page_out)):
+        out["plant"] = loop_gate.gate_realtime(gate)
+    out["epoch_wall"] = epoch
+    out["gpu"] = _gpu_summary(gpu.samples, epoch["reset_t"], epoch["end_t"],
+                              a.folder / "profiles" / a.label)
+    out["gpu_samples"] = gpu.samples
+    if not a.without:
+        records = page_out.pop("records") or {"raf": {}, "drawn": {}, "sockets": []}
+        page_out["animation_frames"] = _rates(records["raf"], epoch["reset_t"], epoch["end_t"])
+        page_out["drawn_frames"] = _rates(records["drawn"], epoch["reset_t"], epoch["end_t"])
+        page_out["link"] = _link(records["sockets"])
+        renderer = (page_out["facts"].get("renderer") or "").lower()
+        void = []
+        if page_out["drawn_frames"].get("mean_per_s", 0) == 0:
+            void.append("the viewer drew no frame in the epoch")
+        if page_out["sky_failed"] or page_out["sky_failed_at_end"]:
+            void.append("the page shows the sky failure")
+        if not renderer or any(word in renderer for word in SOFTWARE):
+            void.append(f"software or no renderer: {renderer!r}")
+        page_out["void"] = void
+        out["page"] = page_out
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    ap.add_argument("--folder", type=Path, required=True)
+    ap.add_argument("--label", required=True)
+    ap.add_argument("--seconds", type=float, default=60.0)
+    ap.add_argument("--without", action="store_true", help="no Chrome (the bridge runs)")
+    ap.add_argument("--page-url", help="the page, e.g. http://127.0.0.1:4173/")
+    ap.add_argument("--quality", choices=("low", "medium", "high"), default="medium")
+    ap.add_argument("--fps-cap", type=int, choices=(30, 60), default=60)
+    a = ap.parse_args()
+    if not a.without and not a.page_url:
+        ap.error("give --page-url or --without")
+    a.folder = a.folder.resolve()
+    a.folder.mkdir(parents=True, exist_ok=True)
+    free = GpuSampler.sample()["free_mib"]
+    if free < GPU_FREE_MIN_MIB:
+        ap.error(f"{free} MiB of GPU memory free, less than {GPU_FREE_MIN_MIB} MiB")
+    a.uptime = subprocess.run(["uptime"], check=False, capture_output=True,
+                              text=True).stdout.strip()
+    import rclpy
+
+    with loop_gate.router():
+        rclpy.init()
+        try:
+            result = run(a)
+        finally:
+            rclpy.try_shutdown()
+    (a.folder / f"desk_{a.label}.json").write_text(json.dumps(result, indent=1))
+    whole = result["plant"]["whole"]
+    shown: dict[str, Any] = {
+        "label": a.label, "late_steps": whole["late_steps"], "steps": whole["steps"],
+        "mean_step_ms": whole["mean_step_ms"], "mean_publish_ms": whole["mean_publish_ms"],
+        "windows": {k: result["plant"][k]["late_steps"] for k in WINDOWS if k in result["plant"]},
+        "gpu": result["gpu"]}
+    if "page" in result:
+        p = result["page"]
+        shown |= {"drawn_per_s": p["drawn_frames"].get("mean_per_s"),
+                  "animation_per_s": p["animation_frames"].get("mean_per_s"),
+                  "settings": p["facts"]["settings"], "renderer": p["facts"]["renderer"],
+                  "link": p["link"], "errors": len(p["errors"]), "void": p["void"]}
+    print(json.dumps(shown, indent=1))
+    return 2 if result.get("page", {}).get("void") else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

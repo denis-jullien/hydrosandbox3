@@ -342,3 +342,161 @@ of the desk must offer `foxglove.sdk.v1`.
 
 Check: `pixi run -e ros pytest -q ros/tests/test_bridge.py`: 1 passed (the bridge advertises
 `/tf` with `tf2_msgs/msg/TFMessage`).
+
+## 3. Gate 1: fcs-webgui bd78d3b beside the MiniPOC loop (Task 3)
+
+Design 9, gate 1: the page of fcs-webgui as it is, beside the HS loop, before the copy. A spike:
+the numbers only. The rule of the plan (HARD STOP 2) is applied in 3.4; it is not ruled here.
+
+### 3.1 The page and the method
+
+The page: `git -C /home/denis/chGit/fcs-webgui archive bd78d3b` in scratch, `npm ci` (262
+packages, 4.3 s, patch-package applied its 3 patches; npm audit gives 17 vulnerabilities),
+`npm run build` (vite 7.2.4, 33.9 s, no warning; client output 20 MB, the largest chunk
+3.0 MB), `npm run preview -- --port 4173 --strictPort --host 127.0.0.1`. The same preview server
+served the four page runs. The extracted tree was deleted after the runs.
+
+Script: `ros/scripts/desk_gate.py` (its docstring has the full method). One run: a zenoh
+router, `foxglove_bridge` 3.6.0 on port 8865 (also in the runs without the page), then (with
+the page) Chrome 159 headed on `http://127.0.0.1:4173/?port=8865` with a new profile, then the
+gate `realtime` of `loop_gate.py` (MiniPOC run file, `controller:=trim`, factor 1, the reset
+after the first step, 60 s of sim time of epoch 1) with windows of 10 s of sim time. Before the
+page loads, a script of the page sets `fcs-viewer-quality` and `fcs-viewer-fps` in localStorage
+(the keys of `renderQuality.ts` and `frameCap.ts` of bd78d3b); each run reads both back. The
+page opens with its default layout (3-D viewer, stats and plots). The loop starts 5 s (no
+source) after the viewer draws in each of 3 whole seconds.
+
+Chrome: the flags of the studio live gate (GPU, WebGPU, the three flags that keep a covered
+window awake), viewport 1280 x 800 at device pixel ratio 1, driven through the DevTools
+protocol from Python. Focus emulation is on: without it, Chrome gave the page one animation
+frame and then no more on this desktop (KDE on Wayland); Playwright, which the studio live gate
+used, sets it for each page.
+
+Frames: the script counts, for each second of wall time, the animation frames and the animation
+frames in which the page called `GPUCanvasContext.getCurrentTexture` ("drawn frames": the
+viewer drew to its canvas). The frame cap of the page acts inside `setAnimationLoop`, so only
+the drawn frames show the cap. The rates use the whole seconds of the epoch less 1 s at each
+end.
+
+Command of one run (raw data `~/claude-scratch/2026-12-18/live-desk/gate1/`, runner
+`gate1/run_set.sh`, log `gate1/run_set.log`, tables `gate1/tables.md`, screenshots before each
+loop in `~/claude-scratch/2026-12-18/live-desk/shots/`):
+
+```sh
+HS_STORE=~/claude-scratch/2026-12-15/ros-node/store \
+  systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+  pixi run -e ros python ros/scripts/desk_gate.py --folder <folder> --label <label> \
+  (--without | --page-url http://127.0.0.1:4173/ --quality <q> --fps-cap <c>)
+```
+
+Seven runs, one at a time, 2026-12-18 14:57 to 15:07, in one session, with no change of the
+script between them: without 1, 2, 3; low, medium, high at cap 60; low at cap 30. After each
+run no process of the run was left. The desktop, Zed, the Chrome of the person (545 MiB of GPU
+memory) and other sessions ran on the machine.
+
+The page in each page run: WebGPU adapter `nvidia`, architecture `blackwell`, not a fallback;
+WebGL2 renderer "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5060 Ti/PCIe/SSE2, OpenGL ES
+3.2)"; window 1280 x 800 at 1; visible at the end; no sky failure; 0 page errors. The viewer
+drew the sky and the sea, and "Waiting for /robot_description..." (no boat). The websocket to
+the bridge opened with the subprotocol `foxglove.sdk.v1` (the page offers
+`foxglove.websocket.v1` and `foxglove.sdk.v1`).
+
+### 3.2 The plant
+
+The numbers come from the status "timing" of the plant (window `whole` of epoch 1). A step is
+late when the step and its publication end after the end of its timer period (5 ms).
+
+| Run | Load before (1, 5, 15 min) | GPU free before, MiB | Steps | Late steps | Mean step, ms | Mean publication, ms | Largest step, ms | Largest publication, ms | Sim s / wall s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| without 1 | 5.60, 2.77, 1.60 | 10929 | 12,099 | 22 | 3.098 | 0.197 | 5.08 | 0.542 | 60.50 / 60.50 |
+| without 2 | 2.22, 2.39, 1.56 | 10929 | 12,099 | 2 | 3.096 | 0.197 | 4.79 | 0.613 | 60.50 / 60.50 |
+| without 3 | 1.46, 2.15, 1.54 | 10929 | 12,103 | 1 | 3.093 | 0.200 | 4.69 | 0.452 | 60.52 / 60.52 |
+| low, cap 60 | 3.68, 3.12, 1.96 | 10929 | 12,087 | 1200 | 3.626 | 0.273 | 309.20 | 1.683 | 60.44 / 60.84 |
+| medium, cap 60 | 2.91, 3.02, 2.02 | 10919 | 12,047 | 3255 | 3.772 | 0.271 | 86.19 | 1.387 | 60.23 / 60.52 |
+| high, cap 60 | 3.82, 3.53, 2.31 | 10909 | 12,041 | 5460 | 3.964 | 0.285 | 86.30 | 1.471 | 60.20 / 60.58 |
+| low, cap 30 | 3.61, 3.92, 2.60 | 10899 | 12,093 | 824 | 3.478 | 0.281 | 12.75 | 1.228 | 60.47 / 60.47 |
+
+Late steps and mean step, ms, in windows of 10 s of sim time:
+
+| Window, s | without 1 | without 2 | without 3 | low, 60 | medium, 60 | high, 60 | low, 30 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 to 10 | 0, 3.306 | 0, 3.323 | 0, 3.314 | 311, 3.814 | 769, 4.002 | 1090, 4.180 | 208, 3.711 |
+| 10 to 20 | 22, 3.249 | 2, 3.250 | 1, 3.245 | 222, 3.808 | 589, 3.803 | 786, 3.943 | 239, 3.569 |
+| 20 to 30 | 0, 2.997 | 0, 3.006 | 0, 3.009 | 178, 3.534 | 523, 3.711 | 875, 3.908 | 91, 3.375 |
+| 30 to 40 | 0, 3.014 | 0, 2.989 | 0, 2.998 | 159, 3.533 | 453, 3.696 | 833, 3.889 | 72, 3.392 |
+| 40 to 50 | 0, 3.040 | 0, 2.993 | 0, 2.995 | 118, 3.518 | 416, 3.651 | 844, 3.882 | 79, 3.406 |
+| 50 to 60 | 0, 3.011 | 0, 3.037 | 0, 3.019 | 195, 3.567 | 453, 3.791 | 928, 3.999 | 119, 3.434 |
+
+- Without the page: 22, 2, 1 late steps, each in 10 to 20 s of sim time: the window of
+  section 1.3 (`DragCheck._events` on the host at 12.5 to 18.3 s). The 22 of without 1 are more
+  than the 1 to 10 of the five runs of section 1.2; the load before it was 5.60 (1 min), the
+  highest of the set.
+- With the page: late steps in each window of 10 s, also at 20 to 60 s, where the runs without
+  the page have 0. The mean step in the whole epoch, against the mean of the three runs without
+  (3.096 ms): low 60 +0.530 ms, medium 60 +0.676 ms, high 60 +0.868 ms, low 30 +0.382 ms. The
+  mean publication: +0.074 to +0.087 ms.
+- Low at cap 60 had one step of 309.20 ms (at 16.8 s of sim time) and wall time 0.40 s more
+  than sim time; medium and high had steps of 86 ms. Low at cap 30: largest step 12.75 ms.
+- The late steps go up with the tier at cap 60 (1200, 3255, 5460) and down with the cap at the
+  low tier (1200 at 60, 824 at 30).
+
+### 3.3 The page and the GPU
+
+| Run | Settings read back | Drawn after, s | Animation frames per s, mean (min..max) | Drawn frames per s, mean (min..max) | Card used in epoch, MiB | Chrome GPU process of the run, MiB | Messages to the page (MB) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| without 1, 2, 3 | - | - | - | - | 7265 | - | - |
+| low, 60 | low, 60 | 4.1 | 56.1 (52..62) | 55.8 (51..57) | 7737..7787 | 408 | 148,092 (25.4) |
+| medium, 60 | medium, 60 | 7.2 | 56.5 (55..67) | 56.1 (54..57) | 7892..7906 | 518 | 147,673 (25.4) |
+| high, 60 | high, 60 | 5.1 | 56.4 (53..73) | 56.0 (52..57) | 8038..8052 | 654 | 148,111 (25.4) |
+| low, 30 | low, 30 | 4.1 | 56.4 (55..69) | 30.0 (30..30) | 7764..7791 | 382 | 148,770 (25.5) |
+
+- The card memory used before each run: 4922 to 4952 MiB; after each page run 10 MiB more than
+  before it (0 after the runs without the page). In the epoch the page adds 472 to 787 MiB to the 7265 MiB of the runs without it
+  (low 60: +522 at most, medium +641, high +787, low 30 +526).
+- At cap 60 the viewer drew 55.8 to 56.1 frames per s (the animation frames are 56.1 to 56.5
+  per s; studio live 5.3 had 55.1 to 55.3). At cap 30 it drew 30.0 per s in each second: the
+  cap of the saved settings acted.
+- The page subscribed to each of the 16 topics that the bridge advertised: `/clock`,
+  `/diagnostics`, `/fcs/actuators/command`, `/fcs/actuators/state`, `/fcs/mpc/setpoint`,
+  `/fcs/mpc/state`, `/fcs/plant/run`, `/fcs/plant/truth`, `/fcs/sea`, `/fcs/sensors/imu`,
+  `/fcs/sensors/radar_port`, `/fcs/sensors/radar_stbd`, `/joint_states`, `/parameter_events`,
+  `/rosout`, `/tf` ("every topic streams while it is open", `+page.svelte` of bd78d3b). About
+  148,000 messages and 25.4 MB in each page run, from the open of the page to its end (the
+  count includes the start of the loop before the epoch). So with the
+  page the bridge also serializes and sends each message of the plant; without the page it has
+  no subscriber.
+
+### 3.4 HARD STOP 2
+
+The rule (plan, hard stop 2): "at the lowest quality tier, the plant with the page open has more
+late steps in 60 s than the largest count of the three runs without the page of the same
+session".
+
+- The largest count of the three runs without the page: 22 (without 1).
+- The lowest tier (low), cap 60: 1200 late steps. 1200 > 22: the rule FIRES.
+- The lowest tier (low), cap 30: 824 late steps. 824 > 22: the rule FIRES.
+
+Both runs at the lowest tier give the same result. Design 9: "If no tier keeps it, stop and ask
+Denis". No tier of this set has fewer late steps than 22. This record does not rule; the
+controller reports to Denis.
+
+### 3.5 What this gate does not cover, and what it does not separate
+
+- A lower limit only (design 9, gate 1): no boat (no `/robot_description`: the page shows
+  "Waiting for /robot_description..."), no `/fcs/waves`, calm sea; the wake lift, the spray and
+  the hull effects do not run. The same measure runs again at the end of slice 2 with the boat
+  effects on.
+- At device pixel ratio 1 the three tiers have the same `dpr` (the `maxDpr` of low is 1): they
+  differ in the shadow map, the refraction, the antialias and the features of each tier
+  (`renderQuality.ts`, `renderFeatures.ts`). A screen with a larger ratio is not measured.
+- The cost of the page is not split. With the page: the render of Chrome on the shared GPU, the
+  CPU of Chrome, and the bridge that serializes the 16 topics for the page (without the page the
+  bridge has no subscriber). No run had the bridge with a reading client and no render, so the
+  part of the bridge is not known. The late steps do go up with the tier and down with the cap
+  at the same traffic (25.4 to 25.5 MB in each page run), so the render has a part.
+- One run for each tier and cap; the scatter of the page runs is not measured. The runs without
+  the page had 1 to 22 late steps here (0 to 10 in section 1.2).
+- The wall time of each step is not measured (as in section 1); the 309 ms step of low 60 has no
+  cause in this record.
+- One viewport (1280 x 800), the default layout of the page (viewer, stats, plots), one output
+  of the desktop (not recorded).
