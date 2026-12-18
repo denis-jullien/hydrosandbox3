@@ -535,6 +535,25 @@ Both runs at the lowest tier give the same result. Design 9: "If no tier keeps i
 Denis". No tier of this set has fewer late steps than 22. This record does not rule; the
 controller reports to Denis.
 
+The ruling of Denis (2026-12-18): "2, as is . the build is very intentional". The late steps
+with the page are a stated limit. The render stack of fcs-webgui stays as it is; no light tier.
+
+The stated limit (MiniPOC trim loop, 60 s of sim time, one run each; the mean step against
+3.096 ms, the mean of the three runs without the page in 3.2):
+
+| Page | Late steps in 60 s | Mean step increase, ms |
+| --- | --- | --- |
+| low, cap 60, all topics (3.2) | 1200 | +0.530 |
+| medium, cap 60, all topics (3.2) | 3255 | +0.676 |
+| high, cap 60, all topics (3.2) | 5460 | +0.868 |
+| low, cap 30, all topics (3.2) | 824 | +0.382 |
+| low, cap 60, `/tf` `/clock` (3.4, S2) | 1071 | +0.471 |
+| low, cap 30, `/tf` `/clock` (3.4, S3) | 517 | +0.354 |
+| none: the bridge with a client and no render (3.4, S1) | 0 | +0.010 |
+
+Runs that need each step on time are done with no page open. The bridge alone (S1) adds
++0.010 ms to the mean step and 0 late steps.
+
 ### 3.6 What this gate does not cover, and what it does not separate
 
 - A lower limit only (design 9, gate 1): no boat (no `/robot_description`: the page shows
