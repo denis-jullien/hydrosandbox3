@@ -23,10 +23,19 @@
 //   frames that the view drew (`__studio.frames`).
 // `headed` (default true): Chrome in a window of the desktop, with the flags that stop the
 // throttle of a window that is hidden; false: headless with the same GPU flags.
+//
+// Two options for the runs of the cause of the late steps (record section 5.5), each for one run:
+// - `gpu` "software" (default "hardware"): Chrome with no GPU (`--disable-gpu`, SwiftShader).
+//   The run then stops if the renderer is NOT a software rasteriser.
+// - `hidden` true: no flags that keep a covered window awake, and after the first draw a blank
+//   tab comes in front of the page (or, if the page is still visible, the window is minimised):
+//   Chrome then gives the page no animation frames, so the view does not draw. `ready` gives
+//   the way, the visibility of the page and `__studio.frames` at that time; `stop` gives the
+//   visibility and `__studio.frames` at the stop.
 import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { chromium } from "@playwright/test";
-import { refuseSoftware, rendererOf } from "./renderer.mjs";
+import { isSoftware, refuseSoftware, rendererOf } from "./renderer.mjs";
 
 /** The GPU flags of playwright.server.config.ts (project "webgpu"). */
 const GPU_FLAGS = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=gl"];
@@ -44,19 +53,27 @@ const args = JSON.parse(process.argv[2] ?? "{}");
 if (typeof args.url !== "string" || typeof args.out !== "string")
   throw new Error("give url and out");
 const headed = args.headed ?? true;
+const gpu = args.gpu ?? "hardware";
+const hidden = args.hidden ?? false;
+/** Chrome with no GPU: WebGL on SwiftShader, no WebGPU adapter. */
+const SOFTWARE_FLAGS = ["--disable-gpu", "--enable-unsafe-swiftshader"];
 
 const say = (answer) => process.stdout.write(`${JSON.stringify(answer)}\n`);
 
 const browser = await chromium.launch({
   channel: "chrome",
   headless: !headed,
-  args: [...GPU_FLAGS, ...WEBGPU_FLAGS, ...AWAKE_FLAGS],
+  args: [
+    ...(gpu === "software" ? SOFTWARE_FLAGS : [...GPU_FLAGS, ...WEBGPU_FLAGS]),
+    ...(hidden ? [] : AWAKE_FLAGS),
+  ],
 });
 const errors = [];
 try {
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
   });
+  const page = await context.newPage();
   page.on("console", (message) => {
     if (message.type() === "error")
       errors.push({ t: Date.now(), text: message.text() });
@@ -105,11 +122,10 @@ try {
     },
   );
   const renderer = await rendererOf(page);
-  refuseSoftware(
-    renderer,
-    "hardware",
-    "no option (the gate is on the GPU only)",
-  );
+  if (gpu === "software") {
+    if (!isSoftware(renderer))
+      throw new Error(`gpu "software" but the renderer is ${renderer}`);
+  } else refuseSoftware(renderer, "hardware", 'the option gpu "software"');
   const shown = await page.evaluate(async () => {
     const adapter = await navigator.gpu?.requestAdapter();
     const info = adapter?.info;
@@ -129,7 +145,30 @@ try {
       userAgent: navigator.userAgent,
     };
   });
-  say({ ready: true, headed, renderer, ...shown });
+  const seen = () =>
+    page.evaluate(() => ({
+      visibility: document.visibilityState,
+      frames: window.__studio.frames,
+    }));
+  let hiding = null;
+  if (hidden) {
+    const front = await context.newPage();
+    await front.bringToFront();
+    await new Promise((done) => setTimeout(done, 1000));
+    let way = "a blank tab in front";
+    if ((await seen()).visibility !== "hidden") {
+      const cdp = await context.newCDPSession(page);
+      const { windowId } = await cdp.send("Browser.getWindowForTarget");
+      await cdp.send("Browser.setWindowBounds", {
+        windowId,
+        bounds: { windowState: "minimized" },
+      });
+      await new Promise((done) => setTimeout(done, 1000));
+      way = "the window minimised";
+    }
+    hiding = { way, ...(await seen()) };
+  }
+  say({ ready: true, headed, gpu, renderer, hiding, ...shown });
 
   const lines = createInterface({ input: process.stdin });
   for await (const line of lines) {
@@ -145,8 +184,9 @@ try {
         timeOrigin: performance.timeOrigin,
         ...window.__gate,
       }));
-      writeFileSync(args.out, JSON.stringify({ ...records, errors }));
-      say({ stopped: true, errors: errors.length });
+      const atStop = await seen();
+      writeFileSync(args.out, JSON.stringify({ ...records, atStop, errors }));
+      say({ stopped: true, errors: errors.length, atStop });
       break;
     } else say({ error: `no command ${command.do}` });
   }

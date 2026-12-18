@@ -151,10 +151,12 @@ class TruthReader:
 class Browser:
     """Chrome on the GPU with one page of the studio server (`live_gate.mjs`)."""
 
-    def __init__(self, port: int, out: Path, log: Path, headed: bool) -> None:
+    def __init__(self, port: int, out: Path, log: Path, headed: bool, gpu: str = "hardware",
+                 hidden: bool = False) -> None:
         self.out = out
         self._log = log.open("w")
-        given = {"url": f"http://127.0.0.1:{port}/", "out": str(out), "headed": headed}
+        given = {"url": f"http://127.0.0.1:{port}/", "out": str(out), "headed": headed,
+                 "gpu": gpu, "hidden": hidden}
         self.process = subprocess.Popen(
             ["node", str(BROWSER_SCRIPT), json.dumps(given)], cwd=PAGE_FOLDER,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._log, text=True)
@@ -197,11 +199,11 @@ class Browser:
 
 
 @contextmanager
-def opened(port: int, folder: Path, label: str, headed: bool,
-           out: dict[str, Any]) -> Iterator[Browser]:
+def opened(port: int, folder: Path, label: str, headed: bool, out: dict[str, Any],
+           gpu: str = "hardware", hidden: bool = False) -> Iterator[Browser]:
     """The browser on the page of the server of `port`; `out` gets its facts and records."""
     browser = Browser(port, folder / f"browser_{label}.json", folder / f"{label}.browser.log",
-                      headed)
+                      headed, gpu, hidden)
     try:
         out["browser"] = browser.ready
         out["clock_start"] = browser.clock()
@@ -277,13 +279,15 @@ def _sifly_args(a: argparse.Namespace) -> argparse.Namespace:
 
 def run(a: argparse.Namespace) -> dict[str, Any]:
     out: dict[str, Any] = {"label": a.label, "loop": a.loop, "page": a.page, "truth": a.truth,
-                           "uptime": a.uptime, "headed": not a.headless}
+                           "uptime": a.uptime, "headed": not a.headless,
+                           "browser_gpu": a.browser_gpu, "hidden": a.hidden}
     truths: TruthReader | None = None
     with GpuSampler() as gpu:
         tap_out: dict[str, Any] = {"label": a.label}
         with (tap_gate.tapped(a.folder, tap_out, CRAFTS[a.loop]) if a.page
               else nullcontext(None)) as reader:
-            with ((opened(reader.port, a.folder, a.label, not a.headless, out)
+            with ((opened(reader.port, a.folder, a.label, not a.headless, out, a.browser_gpu,
+                          a.hidden)
                    if reader is not None else nullcontext()),
                   TruthReader() if a.truth else nullcontext(None) as truths):
                 if a.loop == "minipoc":
@@ -320,9 +324,13 @@ def main() -> int:
                     help="the studio server, the tap, a second page and Chrome on the page")
     ap.add_argument("--truth", action="store_true", help="the reader of /fcs/plant/truth")
     ap.add_argument("--headless", action="store_true", help="Chrome with no window")
+    ap.add_argument("--browser-gpu", choices=("hardware", "software"), default="hardware",
+                    help="software: Chrome with no GPU (SwiftShader), record section 5.5")
+    ap.add_argument("--hidden", action="store_true",
+                    help="the page hidden after its first draw (no animation frames)")
     a = ap.parse_args()
-    if a.truth and not a.page:
-        ap.error("--truth needs --page (it times the page)")
+    if (a.truth or a.hidden or a.browser_gpu != "hardware") and not a.page:
+        ap.error("--truth, --hidden and --browser-gpu need --page")
     a.folder = a.folder.resolve()
     a.folder.mkdir(parents=True, exist_ok=True)
     a.uptime = subprocess.run(["uptime"], check=False, capture_output=True,

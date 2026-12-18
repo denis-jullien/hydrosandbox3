@@ -563,7 +563,7 @@ checked-in files).
 
 Design 13 (the paragraph "A gate of slice 1"), ruling L6. No pass mark: this section gives the
 numbers only. The MiniPOC loop with `controller:=trim` in real time, and the page open in Chrome
-on the GPU. Seven runs on 699fd4b7, one at a time. The scripts: `ros/scripts/page_gate.py` (its
+on the GPU. Seven runs on 699fd4b7, one at a time (and three more for the cause, 5.5). The scripts: `ros/scripts/page_gate.py` (its
 docstring has the full method) and `studio/web/scripts/live_gate.mjs` (the browser side). The
 result files, the browser records and the logs are in
 `~/claude-scratch/2026-12-17/studio-live/gate/minipoc/` (not in the repository); the runner is
@@ -735,17 +735,98 @@ each 5 s (no source) in each run.
 The card holds about 230 MiB more with the page; the Chrome GPU process shows 147 to 177 MiB of
 it. The tap and the studio server hold no GPU memory (no process of theirs in the list).
 
-### 5.5 The tap and the reading client in the runs with Chrome
+### 5.5 The cause of the late steps: three more runs
+
+Asked after 5.1, for the cause only: no change of the page or the plant. Three runs of 60 s
+with `page_gate.py` (windows of 10 s on), one at a time, on 6821c9e7 with two options of the
+scripts added for these runs (`--browser-gpu software` and `--hidden` of `page_gate.py`; `gpu`
+and `hidden` of `live_gate.mjs`). The page was built again from the same sources. Runner
+`gate/run_cause.sh`, logs `gate/run_cause.log` and `gate/run_cause2.log`.
+
+- A, "with, CPU draw" (`--page --browser-gpu software`): the same as "with", but Chrome has
+  no GPU (`--disable-gpu --enable-unsafe-swiftshader`, no WebGPU flags). The page chose its
+  back end `webgl2` (no WebGPU adapter). Renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader
+  Device (Subzero) (0x0000C0DE)), SwiftShader driver)". No process of this Chrome was in the
+  GPU list; the card held 7414 MiB, as with the loop alone.
+- B, "with, page hidden" (`--page --hidden`): the same as "with" (Chrome on the GPU, back end
+  `webgpu`, the renderer given at the start of section 5), but with no flags that keep a covered window awake. After
+  the first draw a blank tab came in front of the page; the page still said `visible`
+  (`document.visibilityState`), so the script minimised the window (`Browser.setWindowBounds`,
+  `minimized`). The page then still said `visible`, but Chrome gave it about one animation
+  frame per second (gap 1016.5 to 1016.7 ms): the view drew 29 frames in the window of 30 s
+  (44.4 to 44.9 per s in the "with" runs of 5.3), and 59 of the 2713 poses that came to the
+  page in epoch 1. Why the page says `visible` is not checked. The page still got each message
+  of the tap (2713 poses, the samples and the diagnostics).
+- C, "without" again, last.
+- The first B stopped before its loop (a fault of `live_gate.mjs`: Playwright opens no
+  second tab in the page of `browser.newPage`; the script now makes a browser context, and B
+  ran again). A "without" ran after that first B; it is given as C1.
+  The B that ran is the second one; the C after it is C2, the last run.
+- The order: A, (B stopped), C1, B, C2. Before B the runner waited for a load average
+  (1 min) below 2.
+
+| Run | Load before (1, 5, 15 min) | GPU free before, MiB | Steps | Late steps | Mean step, ms | Mean publication, ms | Largest step, ms | Largest publication, ms | Sim s / wall s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A, CPU draw | 0.65, 2.16, 2.28 | 10792 | 12,096 | 1006 | 3.474 | 0.282 | 8.53 | 2.927 | 60.48 / 60.95 |
+| C1, without | 5.63, 4.24, 3.06 | 10786 | 12,098 | 6 | 3.106 | 0.200 | 4.78 | 0.513 | 60.49 / 60.50 |
+| B, page hidden | 1.82, 3.37, 2.86 | 10786 | 12,096 | 9 | 3.121 | 0.219 | 5.41 | 0.636 | 60.48 / 60.49 |
+| C2, without (last) | 1.75, 3.03, 2.80 | 10780 | 12,095 | 320 | 3.193 | 0.233 | 8.84 | 3.017 | 60.48 / 60.80 |
+
+Late steps and mean step, ms, in windows of 10 s of sim time (with 3 and without 3 of 5.1 for
+comparison):
+
+| Window, s | A, CPU draw | B, page hidden | C1, without | C2, without | with 3 | without 3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 to 10 | 87, 3.751 | 0, 3.325 | 0, 3.324 | 0, 3.315 | 17, 3.500 | 0, 3.302 |
+| 10 to 20 | 889, 3.912 | 9, 3.270 | 6, 3.259 | 319, 3.517 | 19, 3.414 | 0, 3.260 |
+| 20 to 30 | 5, 3.300 | 0, 3.037 | 0, 3.053 | 0, 3.119 | 4, 3.216 | 0, 3.032 |
+| 30 to 40 | 1, 3.298 | 0, 3.034 | 0, 3.029 | 1, 3.098 | 1, 3.183 | 0, 2.982 |
+| 40 to 50 | 14, 3.317 | 0, 3.044 | 0, 3.000 | 0, 3.094 | 0, 3.156 | 0, 2.986 |
+| 50 to 60 | 9, 3.308 | 0, 3.037 | 0, 2.997 | 0, 3.042 | 2, 3.170 | 0, 2.996 |
+
+The CPU time of Chrome (its systemd scope, from the start of Chrome to its end, about 73 to
+76 s of wall time; `journalctl --user`):
+
+| Run | Chrome CPU time | Mean cores |
+| --- | --- | --- |
+| with 1, with 2, latency, with 3 (GPU, drawn) | 22.6 to 23.7 s | 0.31 to 0.32 |
+| A, CPU draw | 879.9 s | 11.7 |
+| B, page hidden | 7.3 s | 0.10 |
+
+In A the page drew 1.6 animation frames per second (gap about 640 ms), 95 poses of 2740.
+
+What the runs show:
+
+- A: with Chrome off the GPU, the late steps did not go: 1006, against 22 to 43 for "with".
+  In A, Chrome used about 11.7 cores (the machine has 24 threads), about 38 times the CPU of
+  the drawing Chrome on the GPU. So a load on the CPU alone can make late steps; A does not
+  show whether the late steps of "with" come from the CPU or from the GPU, because its CPU load
+  is far from that of "with".
+- B: with the tap, the server, the reading client and the page (which got and read each
+  message) but about one view frame per second, the plant had 9 late steps, all in 10 to 20 s.
+  The mean step from 20 to 60 s is 3.034 to 3.044 ms (C1: 2.997 to 3.053; "with 3": 3.156 to
+  3.216). Chrome used 0.10 core in B and 0.31 to 0.32 in "with". B does not separate the draw
+  on the GPU from the CPU work that comes with each draw (three.js, the frame of the page).
+- C2, the last reference, has 320 late steps: 319 in the window 10 to 20 s (largest step
+  8.84 ms; the epoch took 60.80 s of wall time for 60.48 s of sim time). The other windows of
+  C2 have 0 to 1. The system journal shows no job of this session in that time (anacron at
+  09:30:42 ran 0 jobs); what ran on the machine then is not known. C1 has 6. The runs without
+  the page of this session have 0, 3, 4, 6 and 320 late steps.
+- In each run, the window 10 to 20 s has the most late steps when there are some (A, B, C1,
+  C2, with 3). Why this window is not measured.
+
+### 5.6 The tap and the reading client in the runs with Chrome
 
 The tap sent 3954 to 3984 messages in each run, 1 dropped by the link (the first `live_link`,
 as in section 2), exit code 0, 0 faults. The reading client got 2717 to 2740 `live_pose` in each
 run.
 
-### 5.6 What is not measured
+### 5.7 What is not measured
 
 - The SiFly set with the controller of fcs-sandbox2: the hard stop of 5.1 came first.
-- The cause of the late steps and of the extra step time with the page (Chrome on the CPU,
-  Chrome and the plant on one GPU, the studio server); the CPU time of each process.
+- The cause of the late steps and of the extra step time with the page: 5.5 gives three more
+  runs; the part of the CPU of Chrome and the part of the GPU shared by Chrome and the plant
+  are not separated.
 - The windows of 10 s for pairs 1 and 2.
 - A run with Chrome and without the reading client, or with the tap and without Chrome, in
   this set (the tap and the reading client alone are section 2, on another load).
