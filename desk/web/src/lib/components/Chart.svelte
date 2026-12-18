@@ -148,10 +148,9 @@
         u = new uPlot(opts, data, chartDiv);
         observe();
 
-        if (xRange) {
-            isSyncing = true;
-            u.setScale('x', { min: xRange[0], max: xRange[1] });
-        }
+        isSyncing = true;
+        const range = xRange;
+        if (range) quietly(u, (chart) => chart.setScale('x', { min: range[0], max: range[1] }));
 
         setTimeout(() => isSyncing = false, 100);
         lastSeriesJson = JSON.stringify(series);
@@ -177,15 +176,24 @@
         }
     }
 
+    /** Run `change` (a data or range update of this component, not of the person) with the guard on,
+     *  as one uPlot batch: uPlot commits and fires its hooks before the batch returns, so the setScale
+     *  hook sees the guard. Without the batch uPlot commits in a later microtask, after the guard is
+     *  off, and the hook took each update for a zoom: plotView.zoom, a new range, a new update, and so
+     *  on in one task with no end (fcs-webgui bd78d3b; it showed when the plots got rows, Task 12). */
+    function quietly(chart: uPlot, change: (chart: uPlot) => void): void {
+        const before = isSyncing;
+        isSyncing = true;
+        try { chart.batch(change); } finally { isSyncing = before; }
+    }
+
     // Update data and range without recreating
     $: if (u && data && active) {
-        u.setData(data);
+        quietly(u, (chart) => {
+            chart.setData(data);
+            if (xRange) chart.setScale('x', { min: xRange[0], max: xRange[1] });
+        });
         showLatest(u);
-        if (xRange) {
-            isSyncing = true;
-            u.setScale('x', { min: xRange[0], max: xRange[1] });
-            isSyncing = false;
-        }
     }
 </script>
 
