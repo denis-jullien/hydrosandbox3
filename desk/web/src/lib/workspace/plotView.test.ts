@@ -12,6 +12,27 @@ describe('plot view', () => {
         expect(get(v).range).toEqual([0, 5]);
     });
 
+    // One row (the first flush after a connect, a handover to another clock) gave the range [t, t];
+    // uPlot then looped with no end in its axis splits for most whole-number t (record 5: [2, 2]).
+    it('one row, or equal stamps, gives a range of nonzero width that ends at the row', () => {
+        const v = createPlotView();
+        v.follow([2]);
+        expect(get(v).range).toEqual([-28, 2]);
+        v.follow([2, 2]);
+        expect(get(v).range).toEqual([-28, 2]);
+    });
+
+    it('a pick or a zoom of zero width changes nothing', () => {
+        const v = createPlotView();
+        v.follow([0, 50]);
+        v.pick([2, 2]);
+        expect(get(v)).toMatchObject({ live: true, range: [20, 50] });
+        v.zoom([40, 40]);
+        expect(get(v)).toMatchObject({ live: true, range: [20, 50] });
+        v.pick([5, 3]);
+        expect(get(v)).toMatchObject({ live: true, range: [20, 50] });
+    });
+
     it('the window sets how much', () => {
         const v = createPlotView();
         v.setWindow(10);

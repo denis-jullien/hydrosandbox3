@@ -15,6 +15,8 @@ class FakePlot {
     cursor = { left: -10 };
     scales: { x: { min: number | null; max: number | null } } = { x: { min: null, max: null } };
     data: number[][];
+    /** Each range given to setScale (uPlot loops with no end on a zero width). */
+    scaleCalls: [number, number][] = [];
     private queued = false;
     private inBatch = false;
     private next: [number, number] | null = null;
@@ -31,6 +33,7 @@ class FakePlot {
         this.commit();
     }
     setScale(_key: string, range: { min: number; max: number }) {
+        this.scaleCalls.push([range.min, range.max]);
         this.next = [range.min, range.max];
         this.commit();
     }
@@ -63,11 +66,11 @@ const { default: Chart } = await import('./Chart.svelte');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function render() {
+function render(xRange: [number, number] = [0, 10]) {
     const onZoom = vi.fn();
     const props = $state({
         data: [[1, 2, 3], [0, 0, 0]] as [number[], ...(number | null)[][]],
-        xRange: [0, 10] as [number, number],
+        xRange,
     });
     const target = document.createElement('div');
     document.body.appendChild(target);
@@ -105,6 +108,21 @@ describe('Chart', () => {
         await settle();
         expect(t.onZoom).toHaveBeenCalledTimes(1);
         expect(t.onZoom).toHaveBeenCalledWith([2, 3]);
+        t.destroy();
+    });
+
+    it('a range of zero width (a pick, a zoom, one row) never reaches setScale', async () => {
+        const t = render([2, 2]);
+        expect(FakePlot.last!.scaleCalls).toEqual([]);
+        t.props.data = [[2], [0]];
+        t.props.xRange = [3, 3];
+        flushSync();
+        await settle();
+        expect(FakePlot.last!.scaleCalls).toEqual([]);
+        t.props.xRange = [1, 3];
+        flushSync();
+        await settle();
+        expect(FakePlot.last!.scaleCalls).toEqual([[1, 3]]);
         t.destroy();
     });
 });

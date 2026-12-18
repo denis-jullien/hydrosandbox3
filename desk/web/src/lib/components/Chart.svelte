@@ -4,6 +4,7 @@
     import 'uplot/dist/uPlot.min.css';
     import { wheelZoomPlugin } from '$lib/plugins/uplot-zoom';
     import { latestIndex, tickLabels } from './chartFormat';
+    import { validRange } from '$lib/workspace/plotView';
 
     export let data: [number[], ...(number | null)[][]];
     export let series: any[];
@@ -149,8 +150,9 @@
         observe();
 
         isSyncing = true;
+        // Only a range of nonzero width: uPlot loops with no end on a zero width (see plotView.follow).
         const range = xRange;
-        if (range) quietly(u, (chart) => chart.setScale('x', { min: range[0], max: range[1] }));
+        if (validRange(range)) quietly(u, (chart) => chart.setScale('x', { min: range[0], max: range[1] }));
 
         setTimeout(() => isSyncing = false, 100);
         lastSeriesJson = JSON.stringify(series);
@@ -191,7 +193,7 @@
     $: if (u && data && active) {
         quietly(u, (chart) => {
             chart.setData(data);
-            if (xRange) chart.setScale('x', { min: xRange[0], max: xRange[1] });
+            if (validRange(xRange)) chart.setScale('x', { min: xRange[0], max: xRange[1] });
         });
         showLatest(u);
     }
