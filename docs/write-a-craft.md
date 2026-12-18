@@ -922,7 +922,9 @@ Part of `vessels/minipoc/minipoc.py`:
 - `measure=False`: the hull is shown, not measured.
 
 A display mesh is a `.glb` file that the web desk shows (a hull). The core never reads it, and it
-is in no id of the craft. In `vessels/minipoc/minipoc.py`:
+is in no id of the craft.
+
+Part of `vessels/minipoc/minipoc.py`:
 
 ```python
         display=[hs.DisplayMesh("hull.glb", hs.Placement())],

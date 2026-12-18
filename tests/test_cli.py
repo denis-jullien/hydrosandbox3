@@ -399,6 +399,7 @@ def _minipoc_here(tmp_path, monkeypatch):
     folder.mkdir()
     (folder / "minipoc.py").write_text((ROOT / "vessels" / "minipoc" / "minipoc.py").read_text())
     (folder / "assets").symlink_to(ROOT / "vessels" / "minipoc" / "assets")
+    (folder / "hull.glb").symlink_to(ROOT / "vessels" / "minipoc" / "hull.glb")
     monkeypatch.chdir(tmp_path)
     return "minipoc/minipoc.py"
 
