@@ -621,7 +621,9 @@ windows of 10 s. New in the script: the run is void when the viewer shows "Waiti
 second screenshot at the end of the epoch; the messages of each subscription of the page in each
 second (the binary frames of op 1 of the foxglove protocol, counted at the socket).
 
-Two differences to gate 1 (section 3), so the difference of the numbers has two causes:
+Two differences to gate 1 (section 3). They are the causes read from the changes; no run
+separates them (no run with the boat and the flag, or with no boat and no flag), so the part of
+each is not measured. A third change, in 4.3: the page subscribes on use (10 topics, not 16).
 
 - The boat, the plots and the attitude widget now draw: the copy builds the craft from
   `/fcs/scene` and the HS topic names give rows to the plots and the cards. Gate 1 drew no boat
@@ -693,6 +695,8 @@ Late steps and mean step, ms, in windows of 10 s of sim time:
 - Largest steps: 13.93 ms (low, at 53.4 s), 44.81 ms (medium, at 53.2 s), 57.07 ms (high, at
   36.2 s); the runs without the page 4.79 to 4.94 ms. The page runs have large steps at 36.2 to
   36.3 s, 50.2 to 50.4 s and 53.2 to 53.4 s of sim time, as in gate 1 (3.6). No cause is claimed.
+  The step of 309.20 ms of gate 1 low (3.2) did not come again: the largest step of low here is
+  13.93 ms.
 - Wall time over sim time: 0.07 s (low) to 0.79 s (high) more than sim time.
 
 ### 4.3 The page and the GPU (MiniPOC)
@@ -808,27 +812,29 @@ Inspector pane" with "1 / 4" (its slice 1 part: an opened or dropped file). Tota
 
 | Row of design 8 | Seen | What was seen, or why not |
 | --- | --- | --- |
-| Dock, presets, saved layout, dev flags, help | seen working | the dock with its panes; panes opened from the Panels menu (Diagnostics, Sensors, Actuators); `?port=` of `hs desk`. Presets, `?layout`, `?wakeprof` and help (H, ?) not tried |
-| Plots of any topic, editor, windows, zoom | seen working | rows on the HS `stamp` clock in each plot; the page subscribed to 10 of the advertised topics only (4.3); the time axis starts again at a reset. Editor and zoom not tried |
+| Dock, presets, saved layout, dev flags, help | seen in part | the dock with its panes; panes opened from the Panels menu (Diagnostics, Sensors, Actuators); `?port=` of `hs desk`. Presets, `?layout`, `?wakeprof` and help (H, ?) not tried |
+| Plots of any topic, editor, windows, zoom | seen in part | rows on the HS `stamp` clock in each plot; the page subscribed to 10 of the advertised topics only (4.3); the time axis starts again at a reset. Editor and zoom not tried |
 | Default plots and stat cards | seen working | "Height · Range · Speed" (Height, Range radar_port, Range radar_stbd, Speed imu), "Pitch · Roll · Yaw rate", "Angle" (the six joints and flaps), "Shaft"; Stats card speed 6.01 m/s, height 0.15 m, pitch -2.80 deg at 3.7 s (`parity-loop/10`) |
-| Connection chip | seen working | "Connected", "System: ONLINE" in each shot. PARTIAL and OFFLINE not made |
+| Connection chip | seen in part | "Connected", "System: ONLINE" in each shot. PARTIAL and OFFLINE not made |
 | Map anchor and the re-anchor | not seen | no step moved the craft 15 km or onto land; the anchor was not read |
 | Attitude widget | seen working | draws the meshes of the scene: the MiniPOC with its hull, the SiFly foils and mast (`parity-loop/10`, `parity-sifly/22`) |
-| 3-D viewer, sky, sea, render, settings, frame cap | seen working | sky and calm sea in each shot; the tiers low, medium, high and the cap 60 read back and drawn (4.3). Terrain, seabed and underwater not looked at |
-| Camera rig | seen working | the default view keeps the craft in the picture (gate shots at the end of the epoch). Orbit by hand and on board not tried |
-| Boat and its articulation (frames) | seen working | step 5: the MiniPOC rudders turn about the rudder stock between yaw +10 and -10 deg (`parity-flaps-minipoc-v1-a`, `-b`: the rudder foil changes its direction; hulls, struts and pods stay). On `/tf`: yaw 0.26 rad gives 14.90 deg, yaw and rake 0.26 + 0.17 rad give 17.78 deg (both below `base_link_fsd`). Rake not driven in step 5. With no body pose on `/tf` the page holds the oldest set of each frame (Task 10 report, concern 5), so the turns of step 2 did not show |
+| 3-D viewer, sky, sea, render, settings, frame cap | seen in part | sky and calm sea in each shot; the tiers low, medium, high and the cap 60 read back and drawn (4.3). Terrain, seabed and underwater not looked at |
+| Camera rig | seen in part | the default view keeps the craft in the picture (gate shots at the end of the epoch). Orbit and zoom by hand seen in step 5 (a drag and the wheel); on board not tried |
+| Boat and its articulation (frames) | seen in part | step 5: the MiniPOC rudders turn about the rudder stock between yaw +10 and -10 deg (`parity-flaps-minipoc-v1-a`, `-b`: the rudder foil changes its direction; hulls, struts and pods stay). On `/tf`: yaw 0.26 rad gives 14.90 deg, yaw and rake 0.26 + 0.17 rad give 17.78 deg (both below `base_link_fsd`). Rake turns only on `/tf`: not driven in step 5, not seen in the picture. With no body pose on `/tf` the page holds the oldest set of each frame (Task 10 report, concern 5), so the turns of step 2 did not show |
 | Flaps and moving panels turn | seen working | step 5: the MiniPOC flap faces along the trailing edge of the front foil turn between +10 and -7 deg (the flap face seen from below changes width: `parity-flaps-minipoc-v0-a`, `-b`, `-v1-a`, `-b`); the SiFly outer elevator panels turn between +8 and -8 deg (`parity-flaps-sifly-v0-a`, `-b`, `-v1-a`, `-b`). The rest of each foil, the strut and the mast stay. That the turn axis is the hinge line is seen only as "the leading edge of the face stays on the foil"; not measured. `/tf`: MiniPOC `front_foil.flaps[0]` 14.90 deg for 0.26 rad, `flaps[1]` 6.88 deg for -0.12 rad; SiFly `elevator.flaps[0]` and `[1]` 17.19 deg for 0.3 and -0.3 rad |
 | Propellers | seen working | fixed flat discs (design row 8, CHANGED: `ScenePropeller`, `scene.ts:228-239`): the dark discs at the ends of the pods in `parity-flaps-minipoc-v0-a` and `-v1-a` and `parity-flaps-sifly-v0-a`. They do not turn (as the design gives). At the default camera distance they are too small to see |
 | Hull | seen working | `hull.glb` drawn on the MiniPOC through the `assets` capability of the bridge of `hs desk` (`parity/02`, `parity-loop/10`). With a bridge with no allowlist (step 1 bridge) the page drew the craft with no hull and the warning "Display mesh not loaded: hull.glb: Failed to retrieve asset ..." (ruling R-T10; `parity-try1/04`) |
 | Flight card | seen working | h 0.150 m, θ -2.8 deg, φ 0.3 deg, v 6.01 m/s, ψ rate 0.5 deg/s at 3.4 s of sim time (`parity-loop/10`); SiFly h 0.200, v 5.95 (gate shot) |
-| Sensors pane, range cones | seen working | the Sensors pane opened (a tab beside the Diagnostics pane; its content is not in a shot); range plots of both MiniPOC radars and both SiFly A121; green cones below the SiFly in flight (`desk_gate_sifly_low60_end.png`); `PlantRun` gave `radar_names` and half angle 0.4625 rad for each MiniPOC radar |
+| Sensors pane, range cones | seen in part | seen: the range plots and the cones; not seen: the content of the Sensors pane (it opened as a tab beside the Diagnostics pane; its content is not in a shot). The range plots of both MiniPOC radars and both SiFly A121; green cones below the SiFly in flight (`desk_gate_sifly_low60_end.png`); `PlantRun` gave `radar_names` and half angle 0.4625 rad for each MiniPOC radar |
 | Actuators pane, strip, ticks, propeller bars | seen working | the strip with a command tick and a state bar for each thing (rake 2.8 deg, props 51 rev/s; SiFly elevator -3.8 deg, shaft 37 rev/s); the Actuators pane (δ of each joint and flap) in `parity-loop/14`. With the script's `/joint_states` the SiFly strip showed 17.2 and -17.2 deg |
 | Sim reset chip | seen working | the chip "reset" of the viewer: `PlantRun.epoch` 1 to 2, the plots start again at 0 s (`parity-loop/12`) |
 | Connection states over the viewer | seen working | "Waiting for /fcs/scene…" with the bridge and no scene node (`parity/01`); the craft drawn 2 s after the scene node started |
-| Diagnostics of the plant | seen working | the chip "5 warnings" in the toolbar; the Diagnostics pane with the WARN rows `hs_plant: drag_table...` (`parity-loop/11`) |
+| Diagnostics of the plant | seen working | the chip "5 warnings" in the toolbar (`parity-loop/11`; "6 warnings" in the later `parity-loop/14`); the Diagnostics pane with the WARN rows `hs_plant: drag_table...` (`parity-loop/11`) |
 | Controller pane, Inspector pane (from a file) | not seen | no document file was opened or dropped |
 
-Seen working: 17 of 19. Not seen: 2 (map anchor, the Controller and Inspector panes).
+Of 19 rows: seen working 10; seen in part 7 (the row names parts that were not tried or not
+seen: dock, plots, connection chip, 3-D viewer, camera rig, articulation, Sensors pane); not seen 2
+(map anchor, the Controller and Inspector panes).
 
 Seen once more, not a row: in two tries, when the script published `/joint_states` with stamps 1 s
 and 2 s before the plant started (step 2, then step 3 in the same page), the Flight card and the

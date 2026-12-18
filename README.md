@@ -2946,7 +2946,12 @@ terrain and no imagery.
 Security. `foxglove_bridge` has no access check: a client of its websocket can read and write
 each topic, call each service (for example `/fcs/plant/reset`) and read and set each parameter
 of each node. By default it listens on 127.0.0.1 only (the launch argument `bridge_address` of
-`desk.launch.py`), so only the processes of this machine can connect. `hs desk` has no option for
+`desk.launch.py`), so only the processes of this machine can connect. A web page in a browser of
+this machine is such a process: the bridge does not check the `Origin` of a websocket (a probe with
+`Origin: http://evil.example` got `serverInfo`, `foxglove_bridge` 3.6.0, 2026-12-18), and it has no
+parameter that limits the origins. Thus any page open in a browser on this machine can connect to
+`ws://127.0.0.1:8865` and get the same access. Stop `hs desk` when you do not use it, and while it
+runs, do not open pages that you do not trust in a browser of this machine. `hs desk` has no option for
 the address. To open the bridge to other machines, start the launch file by hand with
 `bridge_address:=0.0.0.0` (`pixi run -e ros ros2 launch hs_scene desk.launch.py
 craft:=<craft file> bridge_address:=0.0.0.0`): then each host that reaches this port gets that

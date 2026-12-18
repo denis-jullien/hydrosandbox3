@@ -435,7 +435,9 @@ Denis). The message `ControllerStep` must be in a package that the HS environmen
 - The diagnostics rows are new page code (the rows of `studio/web` are deleted with slice 1 of
   studio live).
   Note 2026-12-18 (block 14): a chip in the toolbar shows an ERROR or WARN status with the pane closed and opens the
-  pane (ruling R-T11b); a node with no message for 3 s is STALE (no source).
+  pane (ruling R-T11b); a node with no message for 3 s is STALE (no source). Note 2026-12-18
+  (block 14): the chip does not show STALE yet; a grey STALE state is ruled for the final wave
+  (14.5, item 15).
 - Saved browser settings of WG (layout, viewer, quality, location, terrain token, plot
   settings) do not carry over: the desk has another origin.
 - Terrain, imagery and map tiles from outside services stay as in WG. Section 12, item 5.
@@ -608,8 +610,8 @@ Plan `docs/superpowers/plans/2026-12-18-live-desk-slice1.md`, 14 tasks, branch `
   1828, 4727, 6703 (mean step +0.581, +0.823, +0.984 ms against 3.101 ms); SiFly with the FS2
   contract controller 0 without, 2 at low, 73 and 38 at medium, in flight in each run. The three
   stores `vn300`, `radarReadings`, `actuators` get about 1500 `set` calls per s (record 4.4).
-- The parity check of the 19 rows of slice 1 (record 5): 17 seen working, 2 not seen (map anchor;
-  Controller and Inspector panes from a file).
+- The parity check of the 19 rows of slice 1 (record 5): 10 seen working, 7 seen in part, 2 not
+  seen (map anchor; Controller and Inspector panes from a file).
 - `loop_gate.gate_realtime` takes the count of the states before the reset call (a race that
   made 2 of 3 page runs void in the first attempt of record 4).
 - The core: `hs.export.moving_faces`, `hs.export.face_cells`, `hs.export.surface_motion`
@@ -673,7 +675,9 @@ Plan `docs/superpowers/plans/2026-12-18-live-desk-slice1.md`, 14 tasks, branch `
 | R-T12b | the page build in its own process group, stopped on a stop of the desk | `npm` and `vite` stayed after SIGTERM | one group |
 | R-T12c | no `--enable-features=Vulkan` in the gate Chrome | with it no 2-D and no WebGL canvas showed | one flag |
 
-The deferred minors of the reviews are in the ledger; the final review sorts them.
+The deferred minors of the reviews are in the ledger
+(`.superpowers/sdd/2026-12-18-live-desk-slice1/progress.md`, not in git); the final review sorts
+them.
 
 ### 14.4 Stated limits
 
@@ -688,14 +692,25 @@ The deferred minors of the reviews are in the ledger; the final review sorts the
 - A stamp that goes back clears the pose ring of the page (a reset; on a real boat a clock step
   would do the same).
 - The page draws the propellers as fixed flat discs.
-- The bridge has no access check; it listens on 127.0.0.1 by default (README, "The live desk").
+- The bridge has no access check and does not check the `Origin`; it listens on 127.0.0.1 by
+  default (README, "The live desk"), so a page in a browser of this machine can connect.
+- The scene node builds the craft with the parameters of `hs.load`, the plant with `{}`; the two
+  are equal today (Task 7).
+- In a pause the plant sends no `map` to `base_link` (item 8 of 14.5), and the repeat of R-T8
+  sends the newest set that went out: the flaps can lag the boat by up to 15 ms of sim time
+  (Task 8).
+- Each link of the scene has its origin at the body origin (14.2, item 2); the FS2 links had it at
+  the joint. Slice 2 must take this into account for `WingLoadFrames.datum_link_m` and the force
+  arrows (Task 10 review).
 
 ### 14.5 Open points for Denis
 
 1. The host read of `DragCheck._events` in the dive window (record 1): change it in the core, or
    not.
-2. The MiniPOC flap is drawn to the end of its last flap strip (R-T4b), longer than the lattice
-   flap by the tip inset (about 24 mm): keep, or cut at the hinge ends of the layout.
+2. The drawn flap is the set of faces whose cell strip is in the flap row (R-T4b), so it ends
+   where the lattice flap ends (strip 0 at the tip has no flap; the step there is the end of the
+   real flap). The premise of R-T4a (a drawn flap longer than the lattice flap by the tip inset)
+   was wrong and is dropped. Open: only a look by Denis at the flap ends in the picture.
 3. The MiniPOC hull placement: a look by Denis (the glb top and width differ from the STL).
 4. The INS card shows the VN-300 INS register (0x02, "aligned") as 2.00 in the fixed pink of WG
    (parity): show the HS status field with a colour rule, or keep.
@@ -716,10 +731,40 @@ The deferred minors of the reviews are in the ledger; the final review sorts the
 13. Plot data that starts with one row (for example two `/joint_states` of another publisher 2 s
     apart before the plant) gives the x range [t, t] (`workspace/plotView.ts:33-35`); uPlot
     throws `RangeError: Invalid array length` in `chart.batch` (`components/Chart.svelte:183-196`)
-    and after it the page shows no new values (Flight card "—" in all rows). Record 5; not
-    fixed. A real boat and a plant on one machine can give such stamps.
+    and after it the page shows no new values (Flight card "—" in all rows). Record 5. The
+    ledger rates it Important (one message stops the page) and rules a fix in the final wave (a
+    guard for a zero-width x range in `plotView.follow` or `Chart`, a test, and a check that a
+    reset gives no zero width); the controller changes this item when the fix lands. A real boat
+    and a plant on one machine can give such stamps.
 14. SiFly at medium, cap 60: one interval of 109.2 ms between fresh setpoints, above the stale
     limit of 100 ms (record 4.5; the stand-in did not go to the fallback).
+15. The diagnostics chip shows no STALE state (a node with no message for 3 s): the ledger
+    (Task 11) rules a grey STALE state of the chip when a listed node is stale, so that a dead
+    plant is seen, in the final wave.
+16. `FaceCells` (Task 4 review, M1): where two rings hold the centroid of a face (a kink: SiFly
+    `main_foil` 18 quads, kitefoil 2), the first in order wins. The ledger rules the ring with
+    the smallest distance out of the plane (a geometry rule, not an order rule) in the final wave.
+17. `hs desk` has no `--bridge-address` (README, "The live desk"); a bridge for other machines
+    starts from `desk.launch.py` by hand.
+18. The bridge does not check the `Origin` of a websocket (probe 2026-12-18:
+    `Origin: http://evil.example` got `serverInfo`) and `foxglove_bridge` 3.6.0 has no parameter
+    that limits origins (its 32 launch arguments). A page in a browser of this machine can thus
+    connect. The README says to stop the desk when not in use and to open no untrusted page while
+    it runs. Open: a check in front of the bridge (for example a proxy in `hs desk` that refuses
+    a foreign `Origin`), or keep.
+
+Facts and baselines for the final review (from the ledger):
+
+- `foxglove_bridge` 3.6 accepts only the subprotocol `foxglove.sdk.v1` (`foxglove.websocket.v1`
+  gives HTTP 400); the WG client offers both (Task 2).
+- `npm run check` of `desk/web`: 1 error, `Ranger.svelte:61`, the same before and after the copy
+  (baseline of bd78d3b). `lint-desk`: prettier reports 518 files (532 before Task 9; baseline of
+  the copy). `typecheck-ros`: the 4 errors made on this branch are fixed (19693e43); `main`
+  1b8c9843 has 46 other errors of the environment in a fresh worktree (Tasks 5 and 13).
+- The recorded studio session of the MiniPOC: its `code` digest and the `line` of `solve` moved
+  with Task 5 (the `DisplayMesh` lines of `minipoc.py`), not with protocol 7 (Task 13).
+- The deferred minors of the reviews: `.superpowers/sdd/2026-12-18-live-desk-slice1/progress.md`
+  (not in git), the lines "minor (deferred, final wave)" of each task.
 
 The whole-tier counts of the final tree:
 
