@@ -1,6 +1,6 @@
 # The live desk: fcs-webgui in this repository, fed by the plant through ROS
 
-Date: 2026-12-18. State: DRAFT, waits for Denis. It replaces the page part of
+Date: 2026-12-18. State: DRAFT, decisions D1 to D12 taken, waits for the approval of Denis. It replaces the page part of
 `2026-12-16-studio-live-design.md` (slice 1 of that design is on `main`, 40db8a1d).
 
 Words: WG = fcs-webgui at `controller-view` bd78d3b (d4365cf plus the elevator loads work, committed 2026-12-18; the recon read d4365cf). FS2 = fcs-sandbox2. HS = this repository.
@@ -38,6 +38,12 @@ HS plant through ROS. The copy does not keep compatibility with FS2.
   the craft (keyboard, gamepad) is a feature to keep. No fallback limits for the manual input.
 - D8. Outside services at run time (terrain, imagery, map tiles) stay as in WG.
 - D9. Slice 1 of studio live is removed as section 10.1 gives it.
+- D10. The sea stays a sum of components in the page, with all components of the plant. He
+  remembers a performance problem with the sea of WG ("maybe can be solved"): the cost is
+  measured (section 9) before the design of the shader is fixed.
+- D11. The controller node gives the document, the step message, the limits of the setpoints
+  and its tuning parameters. "The goal is also to expose and visualise the inner workings."
+- D12. Setpoints, manual driving, tuning and the two panes are one slice.
 
 ## 3. Goals, non-goals, anti-goals
 
@@ -289,12 +295,22 @@ publishes `/fcs/sea`. The page draws the sum of the components with the rule of 
 (`sea/sea.py:414-428`: phase sign and deep-water wavenumber). The WG rule `sea.ts:63` has the
 other phase sign; it is replaced.
 
-Two differences stay, section 12 item 10:
+Two differences of WG go (D10):
 
 - The WG shader has 64 component slots (`surface.ts:12-15`). The gate seas of HS have 225 and
-  450 components.
+  450 components. The copy puts the components in a data texture, so the count has no fixed
+  limit. Near the craft the shader uses all components. Far from the craft it can use the
+  largest ones only; the distance and the count are numbers that the measure of section 9 sets.
 - The plant takes a new table at any time and fades to it over 5 s (`plant/core.py:193-202`).
-  WG changes at once.
+  `/fcs/plant/sea` gives the table before, the table after, the start time of the fade and its
+  length. The page blends with the same rule.
+
+A test holds the page to the core: heights at fixed points and times from `Sea.height_m`, in a
+fixture file that a script of the repository writes, against the height function of the page.
+
+The cost on the GPU of 450 components is not known. Gate 3 (section 9) measures it beside the
+plant. If the plant does not keep its step, the count far from the craft goes down; the sea
+near the craft keeps all components.
 
 The Sea card of WG changes the parameters of the node `fcs_waves`. HS has no sea node (tests and
 gates publish the sea). For parity, a small node `hs_sea` holds the sea parameters (the fields
@@ -336,9 +352,24 @@ parts from the scene. The frame preview hangs below the frame group of the part.
 
 ### 7.7 Controller and Inspector panes
 
-They read `/fcs/controller/document` and `/fcs/controller/step`. The code is kept as it is. No
-HS node publishes these topics: the FS2 node `fcs_<vessel>_contract` (branch `hs3-contract`)
-does not. The panes fill when a controller publishes them. Section 12, item 4.
+They read `/fcs/controller/document` and `/fcs/controller/step`. The page code is kept as it
+is. They show the inner workings of the controller (D11): the diagram of its blocks with the
+values of each tick, the history, the forces table, the pole map, the matrices.
+
+No HS node publishes these topics today: the FS2 node `fcs_<vessel>_contract` (branch
+`hs3-contract`) reads the plant and the setpoint and writes the actuator command only. The
+controller node design left the document out (`2026-12-16-controller-node-design.md:161`); D11
+takes that back. The contract node gets what the full FS2 node `fcs_<vessel>_controller` has
+(`controller.py:82-86`):
+
+- the latched document and the step message of each tick;
+- the limits of each setpoint (for the manual input, 7.3), in the document or as parameter
+  descriptors, as the full node gives them;
+- its `tuning.*` parameters, so a tuning can change while the loop runs. Not checked: which
+  tuning the contract node can change with no new start.
+
+This work is in FS2, on the branch `hs3-contract` (local, not merged, waits for the review of
+Denis). The message `ControllerStep` must be in a package that the HS environment `ros` builds.
 
 ### 7.8 Other
 
@@ -402,7 +433,7 @@ CHANGED = the code changes; DROPPED = not in the copy. The WG features are those
 | Setpoints: Flight card targets | CHANGED | topic (7.3) | 4 |
 | Manual input: keyboard, gamepad | CHANGED | topic (7.3) | 4 |
 | Parameter sidebar: controllers (`tuning.*`) | FED | generic node parameters, when the controller has them | 4 |
-| Controller pane, Inspector pane | SAME | from an opened or dropped file: works; live: needs a publisher (7.7) | 1 / 5 |
+| Controller pane, Inspector pane | SAME | from an opened or dropped file: works; live: the contract node (7.7) | 1 / 4 |
 | Parameter sidebar: waves | FED | `hs_sea` | 3 |
 | Parameter sidebar: simulator (JSON channel) | DROPPED | only the old FS2 Python bridge sends it | — |
 | CANopen card, parameter files | DROPPED | firmware of the real boat; stays in WG | — |
@@ -421,10 +452,12 @@ what WG does with FS2, without the two DROPPED rows and without a fed Controller
    Result: numbers, and the tier at which the plant keeps its step. If no tier keeps it, stop
    and ask Denis. This gate is a lower limit only: with no boat and no `/fcs/waves`, the sea is
    calm and the wake lift, the spray and the hull effects do not run. The same measure runs
-   again at the end of slice 2 and of slice 3, with all effects on.
+   again at the end of slice 2, with the boat effects on.
+3. Gate 3, in slice 3: the sea with 225 and 450 components beside the plant: step time, late
+   steps, frame rate of the page, at each count of components far from the craft.
 2. Gate 2, in slice 2: the cost of `/fcs/view/loads` and `/fcs/view/flow` for each step where
    they are due, with a reader and with no reader, MiniPOC and SiFly.
-3. Each slice: the page tests of the copy (`pixi run test-desk`), the ROS tests of the new
+4. Each slice: the page tests of the copy (`pixi run test-desk`), the ROS tests of the new
    nodes, the core tests of the new functions. The whole tier one time at the end of a plan.
 
 ## 10. Slices
@@ -435,8 +468,9 @@ what WG does with FS2, without the two DROPPED rows and without a fed Controller
 2. Loads and flow: the two view topics with gate 2; arrows, hinge torques, paint, vortex layer,
    wake.
 3. The sea: `/fcs/sea` in the page; `hs_sea`; the Sea card.
-4. Setpoints and manual input on the topic.
-5. Controller and Inspector panes: the publisher (after the decision of 12 item 4).
+4. The controller desk (D12): setpoints and manual driving on the topic; the contract node with
+   the document, the step message, the setpoint limits and the tuning parameters (7.7); the
+   tuning cards; the Controller and Inspector panes live.
 
 ### 10.1 What becomes of studio live slice 1 (on `main`)
 
@@ -470,16 +504,13 @@ holds the parts that stay; gap 5).
    The worktree `foiler-tracking-grid` was clean.
 2. CLOSED 2026-12-18. No streamlines code exists, also not in the uncommitted work. Section 11.
 3. CLOSED 2026-12-18 (D6): display only for now.
-4. The Controller and Inspector panes need `/fcs/controller/document` and `/step`. They come
-   from the pycontrol controller of FS2. Add them to the node on the branch `hs3-contract`, or
-   leave the panes not fed.
+4. CLOSED 2026-12-18 (D11): the contract node gets them.
 5. CLOSED 2026-12-18 (D8): keep.
 6. The dropped rows of section 8 (CANopen card and parameter files; the simulator card).
 7. The name and the place: `desk/web`, the command `hs desk`, the package `hs_scene`.
 8. The copy as one commit with an origin line (6.5), or with the history of WG (`git subtree`).
 9. CLOSED 2026-12-18 (D9): yes.
-10. The sea in the page (7.4): my recommendation is in the reply of 2026-12-18 (all components
-    in the page, a check against the core, the fade data in the message). Waits for his word.
+10. CLOSED 2026-12-18 (D10).
 11. CLOSED 2026-12-18 (D7): no fallback limits; the controller gives the limits.
 12. The scene node loads the craft file with its own solve and checks the layout id against the
     plant (6.1). The other way: it loads the run file (then the desk is started with a run
