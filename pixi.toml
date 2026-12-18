@@ -195,6 +195,7 @@ ros-lyrical-ros2run = "*"
 ros-lyrical-ros2topic = "*"
 ros-lyrical-ros2launch = "*"
 ros-lyrical-launch-ros = "*"
+ros-lyrical-foxglove-bridge = "3.6.*"   # websocket bridge of the live desk
 ros-lyrical-ament-cmake = "*"
 ros-lyrical-rosidl-default-generators = "*"
 colcon-common-extensions = "*"

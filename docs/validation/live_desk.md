@@ -315,3 +315,29 @@ on the CPU, 11.7 cores) had 889 of its 1006 late steps in 10 to 20 s; that agree
 
 Not measured: the wall time of each step (the plant has no such message); Python garbage
 collection in the plant process; a run with a burst under the probe.
+
+## 2. `foxglove_bridge` in the environment `ros` (Task 2)
+
+Package: `ros-lyrical-foxglove-bridge = "3.6.*"` (robostack-lyrical), solved to 3.6.0 build
+hb0f4dca_30. The plan said "3.5.*" only because fcs-sandbox2 pins 3.5.0; the design needs no
+version (ruling of the controller). Method: `pixi list -e ros --json` before and after
+`pixi install -e ros`, compared by name, version and build.
+
+| Solve | Added | Moved (version or build) |
+| --- | --- | --- |
+| 3.5.* (3.5.0 build _27) | 12 | 152 (3 versions: libzenohc 1.10.2 to 1.10.1, zenoh-rust-abi, ros2-distro-mutex 0.22.0 to 0.21.0; the others build _30/_31/_35 to _27/_28): HARD STOP 1, reverted |
+| 3.6.* (3.6.0 build _30) | 12 | 0 |
+
+Added packages (3.6.*): rapidjson 1.1.0.post20250205, ros-lyrical-foxglove-bridge 3.6.0,
+ros2-foxglove-bridge 3.6.0, ros2-libstatistics-collector 2.1.2, ros2-rclcpp 32.0.3,
+ros2-rclcpp-components 32.0.3, ros2-resource-retriever 3.9.3, ros2-rosbag2-cpp 0.33.4,
+ros2-rosbag2-storage 0.33.4, ros2-rosx-introspection 2.3.0, ros2-statistics-msgs 2.4.5,
+ros2-yaml-cpp-vendor 9.2.1. Each of the 320 packages present before keeps its version and build.
+Environment size: 2.9 G to 3.0 G (320 to 332 packages).
+
+Protocol: the bridge 3.6 accepts only the websocket subprotocol `foxglove.sdk.v1` (a client with
+`foxglove.websocket.v1` gets HTTP 400 "Missing expected sec-websocket-protocol header"). The page
+of the desk must offer `foxglove.sdk.v1`.
+
+Check: `pixi run -e ros pytest -q ros/tests/test_bridge.py`: 1 passed (the bridge advertises
+`/tf` with `tf2_msgs/msg/TFMessage`).
