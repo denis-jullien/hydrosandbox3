@@ -11,7 +11,8 @@
 // - A foil or a strut is a lifting surface: it gets the panel paint (paint.ts), with `joint` = the
 //   signal of its frame and `flap` = its frame is a moving surface. A pod is another body.
 // - Each `SceneDisplay` (a .glb, for the eye only: the hull) comes through `fetchAsset` (the
-//   bridge's `assets` capability, its `asset_uri_allowlist`) and goes below the link of its frame
+//   bridge's `assets` capability, its `asset_uri_allowlist`); one that does not load is left out
+//   with a line in `VesselModel.warnings` (ruling R-T10). It goes below the link of its frame
 //   with the matrix of the message: a point of the glTF scene (with the turns of its own nodes)
 //   to body FSD. No other turn: for `hull.glb` the matrix is diag(1, −1, −1, 1)
 //   (ros/tests/test_scene_build.py) because its node turns glTF's y up into z up.
@@ -89,6 +90,8 @@ export interface VesselModel {
     painted: PaintedMesh[];
     /** The box of every vessel mesh at rest, body FSD, m. */
     bounds: Box3;
+    /** What did not load and is not drawn (a display mesh), one line each, for the viewer. */
+    warnings: string[];
     scene: CraftSceneMsg;
 }
 
@@ -150,15 +153,17 @@ export function meshGeometry(m: SceneMeshMsg): BufferGeometry {
     return g;
 }
 
+/** "Display mesh not loaded: <file name>: <reason>" (ruling R-T10); a reason that starts with the
+ *  uri (the bridge's fetch error) has it taken off. */
+export function displayWarning(uri: string, reason: string): string {
+    const name = uri.slice(uri.lastIndexOf('/') + 1);
+    return `Display mesh not loaded: ${name}: ${reason.startsWith(`${uri}: `) ? reason.slice(uri.length + 2) : reason}`;
+}
+
 /** A display mesh (a .glb) with the matrix of the message (row-major). */
 async function loadDisplay(d: SceneDisplayMsg, fetch: Fetch): Promise<Group> {
     if (d.matrix.length !== 16) throw new Error(`${d.uri}: matrix has ${d.matrix.length} values, not 16`);
-    let bytes: Uint8Array;
-    try {
-        bytes = await fetch(d.uri);
-    } catch (e) {
-        throw new Error(`display mesh ${d.uri}: ${(e as Error).message}`);
-    }
+    const bytes = await fetch(d.uri);
     const gltf = await new GLTFLoader().parseAsync(toBuffer(bytes), '');
     const group = new Group();
     group.matrixAutoUpdate = false;                // a placement can be a mirror: no decompose
@@ -197,6 +202,7 @@ export async function buildVessel(msg: CraftSceneMsg, fetch: Fetch): Promise<Ves
     };
 
     const painted: PaintedMesh[] = [];
+    const warnings: string[] = [];
     const built: Mesh[] = [];
     try {
         for (const m of msg.meshes) {
@@ -230,11 +236,18 @@ export async function buildVessel(msg: CraftSceneMsg, fetch: Fetch): Promise<Ves
             onVessel(disc, 'body');
             link.add(disc);
         }
+        // A display mesh is for the eye only (design D6, ruling R-T10): one that does not load
+        // leaves the vessel without it and gives a warning.
         const displays = await Promise.all(msg.displays.map(async (d) => {
-            const link = linkOf(d.frame, `display mesh ${d.uri}`);
-            return { link, group: await loadDisplay(d, fetch) };
+            try {
+                const link = linkOf(d.frame, `display mesh ${d.uri}`);
+                return { link, group: await loadDisplay(d, fetch) };
+            } catch (e) {
+                warnings.push(displayWarning(d.uri, (e as Error).message));
+                return null;
+            }
         }));
-        for (const { link, group } of displays) link.add(group);
+        for (const loaded of displays) if (loaded) loaded.link.add(loaded.group);
     } catch (e) {
         disposeTree(root);
         throw e;
@@ -253,7 +266,8 @@ export async function buildVessel(msg: CraftSceneMsg, fetch: Fetch): Promise<Ves
         bounds.union(part.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld));
     });
     root.quaternion.copy(FSD_TO_VESSEL);
-    return { root, links, painted, bounds, scene: msg };
+    for (const w of warnings) console.warn(`[vessel] ${w}`);
+    return { root, links, painted, bounds, scene: msg, warnings };
 }
 
 /** The name of the body frame of the scene (the frame of the kind "body": the scene's body FSD). */

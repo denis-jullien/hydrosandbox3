@@ -7,7 +7,7 @@
     top-right     ViewerToolbar (F / G / X / V / D / ? chips + help popover)
     bottom-left   ActuatorStrip (surface deflection vs cmd, shaft speeds)
     bottom-right  VortexLegend (the vortex layer's colour key, while on), GoogleAttribution (Google 3D tiles' logo and credits)
-    center        Connection / scene-waiting overlays
+    center        Connection / scene-waiting overlays; above the bottom: the vessel's warnings
   Setpoints live in the left sidebar, the manual-input arm chip in the FlightCard (the keyboard /
   gamepad legend in the help popover);
   startManualInputDevices() runs while the panel is mounted (the workspace mounts it once).
@@ -197,6 +197,14 @@
                     ? `Vessel scene failed: ${$vesselScene.error}`
                     : $vesselScene.building ? 'Building vessel…' : 'Waiting for /fcs/scene…'}
             </div>
+        </div>
+    {/if}
+    <!-- What of the vessel did not load (a display mesh: ruling R-T10); the vessel is drawn without it -->
+    {#if $telemetry.connected && $vesselScene.vessel?.warnings.length}
+        <div class="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 pointer-events-none space-y-1">
+            {#each $vesselScene.vessel.warnings as warning (warning)}
+                <div class="bg-amber-900/85 text-amber-50 px-3 py-1.5 rounded font-mono text-xs">{warning}</div>
+            {/each}
         </div>
     {/if}
 </div>

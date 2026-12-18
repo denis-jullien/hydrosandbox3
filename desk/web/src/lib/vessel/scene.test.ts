@@ -164,9 +164,15 @@ describe('buildVessel', () => {
         await expect(buildVessel(scene({ meshes: [square('nowhere')] }), refuse)).rejects.toThrow(/nowhere/);
     });
 
-    it('fails with the uri of a display mesh that the bridge refuses', async () => {
+    it('a refused display mesh gives a vessel with every link and one warning', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
         const display = { uri: 'file:///c/hull.glb', frame: 'body', matrix: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) };
-        await expect(buildVessel(scene({ displays: [display] }), refuse)).rejects.toThrow(/hull\.glb/);
+        const v = await buildVessel(scene({ displays: [display] }), refuse);
+        expect(Object.keys(v.links)).toEqual(['body', 'rake', 'wing.flaps[0]']);
+        expect(v.warnings).toEqual(['Display mesh not loaded: hull.glb: refused']);
+        expect(meshesOf(v.root).some((m) => m.userData.vesselPart === 'hull')).toBe(false);
+        expect(attitudeMeshes(v).map((m) => m.part)).toEqual(['surface', 'body', 'surface']);   // the vessel meshes
+        vi.restoreAllMocks();
     });
 
     it('the attitude widget draws the vessel meshes when there is no display mesh', async () => {
