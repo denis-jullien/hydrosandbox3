@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Box3, BoxGeometry, Group, Mesh, Vector3 } from 'three';
-import { ARROW_PALETTE, arrowAnchor, coneShape, createForceArrow, disposeForceArrow, lineOfAction, setForceArrow, visualCentre, wingColours } from './linkOverlays';
+import { ARROW_PALETTE, arrowAnchor, coneShape, createForceArrow, disposeForceArrow, lineOfAction, placeCone, radarBeams, setForceArrow, visualCentre, wingColours } from './linkOverlays';
 
 describe('lineOfAction', () => {
     it('is the point of the wrench line closest to the link origin', () => {
@@ -14,20 +14,46 @@ describe('lineOfAction', () => {
     });
 });
 
-describe('coneShape', () => {
-    const fov = (50 * Math.PI) / 180;
-    it('reaches the echo', () => {
-        const c = coneShape(0.8, fov, 2);
-        expect(c.echo).toBe(true);
-        expect(c.length).toBe(0.8);
-        expect(c.radius).toBeCloseTo(0.8 * Math.tan(fov / 2), 12);
-    });
-    it('reaches max range without an echo', () => {
-        for (const r of [Number.POSITIVE_INFINITY, Number.NaN]) {
-            const c = coneShape(r, fov, 2);
-            expect(c.echo).toBe(false);
-            expect(c.length).toBe(2);
-        }
+describe('range cones', () => {
+    // The MiniPOC: two A121 radars on the body frame; their beam (26.5 deg half angle, the E-plane of
+    // the datasheet: vessels/minipoc/plant.py) is in PlantRun, the place and the boresight in /fcs/scene.
+    const half = (26.5 * Math.PI) / 180;
+    const radars = [
+        { name: 'radar_port', frame: 'body', point: [1.2, -0.4, -0.1], boresight: [0, 0, 1] },
+        { name: 'radar_stbd', frame: 'body', point: [1.2, 0.4, -0.1], boresight: [0.6, 0, 0.8] },
+        { name: 'radar_aft', frame: 'body', point: [0, 0, 0], boresight: [0, 0, 1] },
+    ];
+    const run = { radar_names: ['radar_stbd', 'radar_port'], radar_half_angle_rad: [half, half / 2] };
+
+    it('range cones take the beam of PlantRun', () => {
+        const samples = new Map([
+            ['radar_port', { distance: 0.8, status: 0, reason: '' }],
+            ['radar_stbd', { distance: Number.NaN, status: 4, reason: 'no_echo' }],
+        ]);
+        const beams = radarBeams(radars, run, samples);
+        // one beam per radar of the scene that the run has, by name (not by frame: both are on body)
+        expect(beams.map((b) => b.name)).toEqual(['radar_port', 'radar_stbd']);
+        const [port, stbd] = beams;
+        expect(port.halfAngle).toBe(half / 2);
+        expect(stbd.halfAngle).toBe(half);
+        expect(port.frame).toBe('body');
+
+        // the cone: apex at the point of the scene, along the boresight, out to the distance
+        const shape = coneShape(port.distance, port.halfAngle)!;
+        expect(shape.length).toBe(0.8);
+        expect(shape.radius).toBeCloseTo(0.8 * Math.tan(half / 2), 12);
+        const cone = new Group();
+        placeCone(cone, stbd, { length: 2, radius: 1 });
+        cone.updateMatrixWorld();
+        expect(cone.position.toArray()).toEqual([1.2, 0.4, -0.1]);
+        const tip = new Vector3(1, 0, 0).applyMatrix4(cone.matrixWorld);
+        expect(tip.x).toBeCloseTo(1.2 + 2 * 0.6, 12);
+        expect(tip.z).toBeCloseTo(-0.1 + 2 * 0.8, 12);
+
+        // no distance (status INVALID: NaN): no cone; HS sends no largest range to draw it to
+        expect(coneShape(stbd.distance, stbd.halfAngle)).toBeNull();
+        // with no run (no beam angle) there is no cone
+        expect(radarBeams(radars, null, samples)).toEqual([]);
     });
 });
 

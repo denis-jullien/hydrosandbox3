@@ -16,11 +16,12 @@ export const FIXED_PANES: readonly PaneInfo[] = [
     { id: 'stats', title: 'Stats', kind: 'stats' },
     { id: 'ranger', title: 'Time window', kind: 'ranger' },
 ];
-/** The diagnostics — Actuators, Sensors, Plant — each a panel of its own, closed until opened from Panels. */
+/** The diagnostics — Actuators, Sensors, Plant, the statuses of /diagnostics — each a panel of its own, closed until opened from Panels. */
 export const DIAG_PANES: readonly PaneInfo[] = [
     { id: 'diag:actuators', title: 'Actuators', kind: 'diag' },
     { id: 'diag:sensors', title: 'Sensors', kind: 'diag' },
     { id: 'diag:plant', title: 'Plant', kind: 'diag' },
+    { id: 'diag:diagnostics', title: 'Diagnostics', kind: 'diag' },
 ];
 /** The controller's document — its diagram, and what the selected block is made of — closed until opened from Panels. */
 export const INSPECT_PANES: readonly PaneInfo[] = [

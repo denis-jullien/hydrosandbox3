@@ -1,11 +1,14 @@
 <!--
-  Sensors diagnostics tab — VN-300 (`/fcs/vn300`) + A121 radar live
-  readings. VN-300 rates and accelerations are in body FSD sensor
-  axes; velocity is NED.
+  Sensors diagnostics tab — the VN-300 and each A121 radar of the plant
+  (`/fcs/sensors/<name>`: Vn300Sample, RadarSample). VN-300 rates and
+  accelerations are in body FSD case axes; velocity is NED. A radar row:
+  its distance, the status of the sample and the health kind (reason).
 -->
 <script lang="ts">
     import { vn300 } from '$lib/vessel/vn300';
-    import { ranges } from '$lib/vessel/linkOverlays';
+    import { SENSOR_STATUS, radarReadings } from '$lib/vessel/linkOverlays';
+
+    const statusName = (code: number): string => SENSOR_STATUS[code] ?? String(code);
 
     const imu = $derived($vn300);
 
@@ -37,6 +40,8 @@
             </div>
             <div class="text-slate-600">INS status</div>
             <div class="text-right font-mono tabular-nums">{imu ? `0x${imu.insStatus.toString(16).padStart(4, '0')}` : '—'}</div>
+            <div class="text-slate-600">sample</div>
+            <div class="text-right font-mono tabular-nums">{imu ? statusName(imu.status) + (imu.reason ? ` (${imu.reason})` : '') : '—'}</div>
         </div>
         <div class="text-[10px] text-slate-600 mt-1">
             body FSD (x forward, y starboard, z down); acceleration
@@ -49,12 +54,12 @@
         <div class="text-[10px] uppercase tracking-wider text-slate-600 mb-1">A121 radars</div>
         <div class="grid grid-cols-3 gap-x-3 gap-y-0.5 text-[11px]">
             <div></div>
-            <div class="text-right text-slate-600">range [m]</div>
-            <div class="text-right text-slate-600">window</div>
-            {#each [...$ranges] as [frame, r] (frame)}
-                <div class="text-slate-600">{frame}</div>
-                <div class="text-right font-mono tabular-nums">{fmt(r.range, 3)}</div>
-                <div class="text-right font-mono tabular-nums text-slate-600">[{fmt(r.minRange, 2)}, {fmt(r.maxRange, 2)}]</div>
+            <div class="text-right text-slate-600">distance [m]</div>
+            <div class="text-right text-slate-600">sample</div>
+            {#each [...$radarReadings] as [name, r] (name)}
+                <div class="text-slate-600">{name}</div>
+                <div class="text-right font-mono tabular-nums">{fmt(r.distance, 3)}</div>
+                <div class="text-right font-mono tabular-nums text-slate-600" title={r.reason}>{statusName(r.status)}</div>
             {/each}
         </div>
     </section>

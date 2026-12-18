@@ -1,13 +1,14 @@
 // The controllers' ROS parameters (fcs-sandbox2 fcs_apps.ros.controller): the nodes named
 // fcs_<vessel>_controller, found among the parameters the bridge lists, each kept by the generic
-// node store (nodeParams: values, kinds, ranges and descriptions from the node itself) and shown by
-// the generic node card. Their setpoints — what the flight HUD and manual input read and write —
+// node store (nodeParams: values, kinds, ranges and descriptions from the node itself). The sidebar
+// does not show them (it shows the nodes of config/nodes.ts); the setpoints stay here until slice 4
+// (live desk design 7.3: a setpoint topic). Their setpoints — what the flight HUD and manual input read and write —
 // are the node's writable, un-namespaced numbers, with the ranges their descriptors give (the
 // `tuning.*` knobs are namespaced; `strategy` and `cache_dir` are read-only strings). SI, as ROS.
 
 import { readable, type Readable } from 'svelte/store';
 import { rosConnection } from '$lib/stores/ros-connection';
-import { createNodeParams, type NodeParam } from './nodeParams';
+import { nodeParamsOf, type NodeParam } from './nodeParams';
 import { relistWhileEmpty } from './paramSync';
 
 const CONTROLLER_NODE = /^\/?(fcs_[A-Za-z0-9_]+_controller)\./;
@@ -74,14 +75,6 @@ export const controllerNodes: Readable<string[]> = readable<string[]>([], (set) 
     };
 });
 
-const stores = new Map<string, ReturnType<typeof createNodeParams>>();
-
-/** A controller node's live parameters (the generic node store), one per node, made on first use. */
-export function controllerParams(node: string): ReturnType<typeof createNodeParams> {
-    let params = stores.get(node);
-    if (!params) stores.set(node, (params = createNodeParams(node)));
-    return params;
-}
 
 /** Setpoints by key over every controller node (first node wins), SI. */
 export const setpointsByKey: Readable<Map<string, Setpoint>> = readable(new Map<string, Setpoint>(), (set) => {
@@ -103,7 +96,7 @@ export const setpointsByKey: Readable<Map<string, Setpoint>> = readable(new Map<
         }
         for (const node of nodes) {
             if (offs.has(node)) continue;
-            offs.set(node, controllerParams(node).params.subscribe((rows) => {
+            offs.set(node, nodeParamsOf(node).params.subscribe((rows) => {
                 rowsOf.set(node, rows);
                 publish();
             }));
@@ -119,5 +112,5 @@ export const setpointsByKey: Readable<Map<string, Setpoint>> = readable(new Map<
 /** Writes one setpoint (SI) through its node's store: shown at once, sent throttled. */
 export function setSetpoint(name: string, value: number): void {
     const node = CONTROLLER_NODE.exec(name)?.[1];
-    if (node) controllerParams(node).set(name, value);
+    if (node) nodeParamsOf(node).set(name, value);
 }

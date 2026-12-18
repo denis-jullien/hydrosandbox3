@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Group, Matrix4, Vector3 } from 'three';
-import { SpectralWake, latestGamma, shouldClear, wakeForSpray, wakeIdle, type WakeInput } from './wake';
+import { EPOCH_TOPIC, SpectralWake, latestGamma, shouldClear, wakeForSpray, wakeIdle, watchEpoch, type WakeInput } from './wake';
 import { GpuBand } from './band';
 import { FFT, GlobalFFT } from './fft';
 import { get } from 'svelte/store';
@@ -8,8 +8,30 @@ import { activeStrut } from '$lib/sim/stores/wakeStatus';
 import { deviceWorkgroupStorage } from '$lib/sim/webgpu';
 import { BLANK_BAND, wakeBands } from '$lib/sim/effects/waterHooks';
 
-vi.mock('$lib/ros/topics', () => ({ watchTopics: () => () => {} }));
+const watched = vi.hoisted(() => [] as { match: (topic: string) => boolean; onMessage: (topic: string, m: unknown) => void }[]);
+vi.mock('$lib/ros/topics', () => ({
+    watchTopics: (match: (topic: string) => boolean, onMessage: (topic: string, m: unknown) => void) => {
+        watched.push({ match, onMessage });
+        return () => {};
+    },
+}));
 vi.mock('$lib/sim/stores/auxOutputsTracker', () => ({ auxOutputsTracker: { acquire: () => () => {}, getByKind: () => new Map() } }));
+
+describe('the epoch of the wake', () => {
+    it('the wake reset reads the epoch of /fcs/plant/truth', () => {
+        expect(EPOCH_TOPIC).toBe('/fcs/plant/truth');
+        const epochs: number[] = [];
+        watched.length = 0;
+        watchEpoch((epoch) => epochs.push(epoch));
+        const [w] = watched;
+        expect(w.match('/fcs/plant/truth')).toBe(true);
+        expect(w.match('/fcs/sample')).toBe(false);
+        w.onMessage('/fcs/plant/truth', { epoch: 3, step: 10n });
+        expect(epochs).toEqual([3]);
+        // a new epoch (a reset of the plant) clears the field
+        expect(shouldClear(false, 3, 2)).toBe(true);
+    });
+});
 
 describe('wakeForSpray (final review #1)', () => {
     it('the spray sees no wake while foam & wake is at 0: its landings would pile into a splash buffer no band drains', () => {

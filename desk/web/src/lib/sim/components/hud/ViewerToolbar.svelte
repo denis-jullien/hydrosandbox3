@@ -2,7 +2,7 @@
   ViewerToolbar — top-right chips mirroring the viewer toggles (F arrows, B vortex wake,
   G overlay, X exact surface, C camera: free / follow / on board, V graphics settings, ? help);
   clickable, highlighted when on. A reset chip first while the bridge offers the
-  simulator's /fcs/reset (one click; its reply shown on the chip). The help popover lists the camera, layer and
+  plant's /fcs/plant/reset (one click; its reply shown on the chip). The help popover lists the camera, layer and
   panel keys and the manual-input keyboard / gamepad legend.
 -->
 <script lang="ts">
@@ -46,7 +46,7 @@
     <div class="flex gap-1.5">
         {#if $simReset.available}
             <button type="button" class={resetChip($simReset.phase)} onclick={simReset.reset} disabled={$simReset.phase === 'pending'}
-                title={$simReset.message ? `Reset the simulator (/fcs/reset): ${$simReset.message}` : 'Reset the simulator (/fcs/reset)'}>
+                title={$simReset.message ? `Reset the plant (/fcs/plant/reset): ${$simReset.message}` : 'Reset the plant (/fcs/plant/reset)'}>
                 {RESET_LABEL[$simReset.phase]}
             </button>
         {/if}

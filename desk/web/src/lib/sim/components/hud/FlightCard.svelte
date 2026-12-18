@@ -1,6 +1,6 @@
 <!--
   FlightCard — top-left HUD: h, θ, φ, |v|, ψ rate as `actual → target`. Actuals
-  from /tf (height) and /fcs/vn300 (attitude, speed, yaw rate), in each row's
+  from /tf (height) and the VN-300 of /fcs/sensors/<name> (attitude, speed, yaw rate), in each row's
   unit; targets are the controller setpoints of the same key, in the unit their
   descriptors declare (radians shown as degrees: params/units), shown only when
   that is the row's unit. A row turns

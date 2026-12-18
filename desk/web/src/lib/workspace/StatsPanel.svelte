@@ -10,9 +10,11 @@
     import { vesselScene } from '$lib/vessel/scene';
     import MiniStat from '$lib/components/MiniStat.svelte';
     import { STAT_CARDS, STAT_ROLES, type StatRole } from '$lib/types';
+    import { statField } from '$lib/stores/graphFields';
 
     let { visible }: { visible: boolean } = $props();
-    const value = (role: StatRole): number | undefined => $telemetry.current[$graphConfig.stats[role]];
+    // A card's key may be a pattern (the sensor name is the craft's): the first field that it matches.
+    const value = (role: StatRole): number | undefined => $telemetry.current[statField($graphConfig.stats[role], $graphConfig.availableFields)];
 </script>
 
 <!-- Six cards in a row when the pane is wide, three per row when narrow (a container query). -->

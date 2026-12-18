@@ -1,10 +1,11 @@
-// The simulator's reset (`ros2 service call /fcs/reset std_srvs/srv/Trigger`, fcs-sandbox2's
-// simulator) over the bridge: available only while the bridge advertises the service (the boat has
-// none), one call at a time, its reply (Trigger: success, message) shown for a moment.
+// The reset of the HS plant (`ros2 service call /fcs/plant/reset std_srvs/srv/Trigger`,
+// hs_plant/plant_node.py) over the bridge: available only while the bridge advertises the service
+// (the boat has none), one call at a time, its reply (Trigger: success, message: the new epoch)
+// shown for a moment.
 import { writable } from 'svelte/store';
 import { rosConnection } from '$lib/stores/ros-connection';
 
-export const RESET_SERVICE = '/fcs/reset';
+export const RESET_SERVICE = '/fcs/plant/reset';
 /** A call unanswered this long fails (callService itself never times out). */
 export const RESET_TIMEOUT_MS = 10_000;
 /** How long the outcome stays shown before the button returns to idle. */

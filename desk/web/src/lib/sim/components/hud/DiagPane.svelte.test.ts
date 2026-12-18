@@ -5,6 +5,7 @@ import { flushSync, mount, unmount } from 'svelte';
 vi.mock('./tabs/ActuatorsTab.svelte', async () => ({ default: (await import('./testing/TabStub.svelte')).default }));
 vi.mock('./tabs/SensorsTab.svelte', async () => ({ default: (await import('./testing/TabStub.svelte')).default }));
 vi.mock('./tabs/PlantTab.svelte', async () => ({ default: (await import('./testing/TabStub.svelte')).default }));
+vi.mock('./DiagnosticsPane.svelte', async () => ({ default: (await import('./testing/TabStub.svelte')).default }));
 
 import DiagPane from './DiagPane.svelte';
 

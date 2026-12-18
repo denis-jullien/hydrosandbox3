@@ -57,7 +57,7 @@ describe('presets sized to the dock', () => {
 
     it('a plot added to a small dock joins the plots as a tab (a lone first plot too)', () => {
         const one = knownPanes([plots[0]]).filter((p) => p.kind !== 'diag');
-        const s = syncPanes(presetLayout('both', one, small), knownPanes([plots[0], { id: 7, title: 'D' }]), new Set(['diag:actuators', 'diag:sensors', 'diag:plant']), true);
+        const s = syncPanes(presetLayout('both', one, small), knownPanes([plots[0], { id: 7, title: 'D' }]), new Set(['diag:actuators', 'diag:sensors', 'diag:plant', 'diag:diagnostics']), true);
         expect(findTabsWithPane(s.main!, 'plot:7')!.panes.map((p) => p.id)).toEqual(['plot:0', 'plot:7']);
     });
 });

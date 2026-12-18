@@ -214,5 +214,12 @@ export function createNodeParams(node: string) {
     };
 }
 
-/** The wave node's parameters (the sea it publishes on /fcs/waves). */
-export const waveNode = createNodeParams('fcs_waves');
+const nodes = new Map<string, ReturnType<typeof createNodeParams>>();
+
+/** The live parameters of `node`, one store per node, made on first use (the sidebar and the
+ *  setpoints of a controller share it). */
+export function nodeParamsOf(node: string): ReturnType<typeof createNodeParams> {
+    let params = nodes.get(node);
+    if (!params) nodes.set(node, (params = createNodeParams(node)));
+    return params;
+}

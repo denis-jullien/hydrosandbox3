@@ -10,7 +10,7 @@ const wellFormed = (n: DockNode | null): boolean =>
 
 describe('workspace layout', () => {
     it('knows the viewer, the stats, the time window, a pane per plot, the diagnostics and the controller', () => {
-        expect(panes.map((p) => p.id)).toEqual(['viewer', 'stats', 'ranger', 'plot:0', 'plot:1', 'plot:2', 'diag:actuators', 'diag:sensors', 'diag:plant', 'inspect:controller', 'inspect:inspector']);
+        expect(panes.map((p) => p.id)).toEqual(['viewer', 'stats', 'ranger', 'plot:0', 'plot:1', 'plot:2', 'diag:actuators', 'diag:sensors', 'diag:plant', 'diag:diagnostics', 'inspect:controller', 'inspect:inspector']);
         expect(panes[3].title).toBe('Height · Speed');
     });
 
@@ -98,8 +98,8 @@ describe('workspace layout', () => {
 
         const only = (...open: string[]) => new Set(CLOSED_BY_DEFAULT.filter((id) => !open.includes(id)));
 
-        it('three panels (Actuators, Sensors, Plant), no tabs inside', () => {
-            expect(panes.filter((p) => p.kind === 'diag').map((p) => p.title)).toEqual(['Actuators', 'Sensors', 'Plant']);
+        it('four panels (Actuators, Sensors, Plant, Diagnostics), no tabs inside', () => {
+            expect(panes.filter((p) => p.kind === 'diag').map((p) => p.title)).toEqual(['Actuators', 'Sensors', 'Plant', 'Diagnostics']);
         });
 
         it('the first opened goes right of the viewer, 30 % of its width (the rest of the row unmoved)', () => {

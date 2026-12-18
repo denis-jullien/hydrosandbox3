@@ -7,13 +7,17 @@ const STORAGE_KEY = 'fcs-dashboard-config';
 const OLD_STORAGE_KEY = 'fcs-graph-config';
 
 // Field names are the topic and the path in its message (stores/flatten); a '*' stands for every
-// field it matches (stores/graphFields), so the defaults name no vessel's actuators, sensors or wings.
-// They follow the simulator's contract (fcs_interfaces): /tf map → base_link, /fcs/vn300 (body FSD,
-// NED), /fcs/sample (the plant as the controller reads it), /fcs/actuator_commands, /fcs/forces/<wing>.
+// field it matches (stores/graphFields), so the defaults name no craft's actuators or sensors (the
+// MiniPOC names its VN-300 "imu", the SiFly "vn300": vessels/*/plant.py). They follow the HS plant
+// (hs_plant/plant_node.py): /tf map → base_link (ENU: z up), /fcs/sensors/<name> (Vn300Sample: body
+// FSD, NED; RadarSample), /fcs/actuators/state ("<thing>.angle" rad, "<thing>.speed" rev/s).
+// Not in the defaults: the commands (/fcs/actuators/command has one list of rad and rev/s by control
+// name, so a plot of it mixes units and a band cannot pair a control with a thing by name), and "Fz
+// by part" (/fcs/view/loads comes in slice 2).
 const HEIGHT = 'tf_transforms_base_link_transform_translation_z';
-const SPEED = 'fcs_vn300_vel_body_ms_0';
-const PITCH = 'fcs_vn300_quaternion_xyzw_pitch';
-const ROLL = 'fcs_vn300_quaternion_xyzw_roll';
+const SPEED = 'fcs_sensors_*_vel_body_ms_0';
+const PITCH = 'fcs_sensors_*_quaternion_xyzw_pitch';
+const ROLL = 'fcs_sensors_*_quaternion_xyzw_roll';
 
 const DEFAULT_CONFIG: GraphConfigState = {
     plots: [
@@ -21,7 +25,7 @@ const DEFAULT_CONFIG: GraphConfigState = {
             id: 0,
             series: [
                 { key: HEIGHT, label: 'Height', units: 'm' },
-                { key: 'fcs_sample_rangefinder_distances_m_*', label: 'Range', units: 'm' },
+                { key: 'fcs_sensors_*_distance_m', label: 'Range', units: 'm' },
                 { key: SPEED, label: 'Speed', units: 'm/s' }
             ]
         },
@@ -30,29 +34,20 @@ const DEFAULT_CONFIG: GraphConfigState = {
             series: [
                 { key: PITCH, label: 'Pitch', units: 'deg' },
                 { key: ROLL, label: 'Roll', units: 'deg' },
-                { key: 'fcs_vn300_omega_rad_2', label: 'Yaw rate', units: 'rad/s' }
+                { key: 'fcs_sensors_*_omega_rad_2', label: 'Yaw rate', units: 'rad/s' }
             ]
         },
         {
             id: 2,
-            series: [
-                { key: 'fcs_sample_actuator_positions_rad_*', label: 'Position', units: 'rad', bandWith: 'fcs_actuator_commands_angle_commands_rad_*' },
-                { key: 'fcs_actuator_commands_angle_commands_rad_*', label: 'Command', units: 'rad' }
-            ]
+            series: [{ key: 'fcs_actuators_state_values_*_angle', label: 'Angle', units: 'rad' }]
         },
         {
             id: 3,
-            series: [
-                { key: 'fcs_sample_shaft_speeds_revps_*', label: 'Shaft', units: 'rev/s', bandWith: 'fcs_actuator_commands_shaft_speeds_revps_*' },
-                { key: 'fcs_actuator_commands_shaft_speeds_revps_*', label: 'Command', units: 'rev/s' }
-            ]
-        },
-        {
-            id: 4,
-            series: [{ key: 'fcs_forces_*_wrench_force_z', label: 'Fz', units: 'N' }]
+            series: [{ key: 'fcs_actuators_state_values_*_speed', label: 'Shaft', units: 'rev/s' }]
         }
     ],
-    stats: { status: 'fcs_vn300_ins_status', speed: SPEED, height: HEIGHT, target: '', pitch: PITCH, roll: ROLL },
+    // A stat card's key may be a pattern: the first field that it matches (graphFields.statField).
+    stats: { status: 'fcs_sensors_*_ins_status', speed: SPEED, height: HEIGHT, target: '', pitch: PITCH, roll: ROLL },
     availableFields: [],
     fieldLabels: {}
 };

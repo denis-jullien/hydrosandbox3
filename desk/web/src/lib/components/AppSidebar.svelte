@@ -1,7 +1,7 @@
 <script lang="ts">
     import { telemetry } from '$lib/stores/telemetry';
-    import { controllerNodes, controllerParams } from '$lib/vessel/controllerParams';
-    import { waveNode } from '$lib/vessel/nodeParams';
+    import { PARAM_NODES } from '$lib/config/nodes';
+    import { nodeParamsOf } from '$lib/vessel/nodeParams';
     import ParamCard from './ParamCard.svelte';
     import { paramFilter } from '$lib/params/view';
     import { trackedSource } from '$lib/params';
@@ -11,9 +11,8 @@
     import { Sidebar, SidebarHeader, SidebarContent } from "$lib/components/ui/sidebar";
     import { HoverCard, HoverCardTrigger, HoverCardContent } from "$lib/components/ui/hover-card";
 
-    const waves = trackedSource('node:fcs_waves', () => nodeSource('node:fcs_waves', 'Waves', waveNode));
-    const controller = (node: string) =>
-        trackedSource(`node:${node}`, () => nodeSource(`node:${node}`, node.replace(/^fcs_|_controller$/g, '') + ' controller', controllerParams(node)));
+    // One group per node of the list (config/nodes.ts), titled by its node name.
+    const group = (node: string) => trackedSource(`node:${node}`, () => nodeSource(`node:${node}`, node, nodeParamsOf(node)));
 
     // Status Logic
     $: connectionStates = Object.entries($telemetry.connections);
@@ -56,13 +55,12 @@
         <div class="px-4 pt-3">
             <Input type="search" placeholder="Filter parameters" class="h-9 text-sm" bind:value={$paramFilter} />
         </div>
-        {#each $controllerNodes as node (node)}
-            <ParamCard source={controller(node)} />
+        {#each PARAM_NODES as node (node)}
+            <ParamCard source={group(node)} />
         {/each}
-        <ParamCard source={waves} />
-        {#if $controllerNodes.length === 0}
+        {#if PARAM_NODES.length === 0}
             <div class="p-4 text-slate-500 text-sm text-center">
-                Waiting for configuration...
+                No node in the list (config/nodes.ts).
             </div>
         {/if}
     </SidebarContent>

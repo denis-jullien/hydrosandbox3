@@ -1,7 +1,8 @@
 <!--
-  LinkOverlays — force arrows (F toggles) and range-finder cones attached to the links of the vessel
-  (`vessel.links[frame_id]`, the frames of `/fcs/scene`); geometry lives in link frames, so the
-  vessel's pose and the `/tf` frames carry them. Objects are added imperatively (Threlte's <T is> would re-parent the link itself).
+  LinkOverlays — force arrows (F toggles) and the range cone of each radar attached to the links of the
+  vessel (`vessel.links[frame]`, the frames of `/fcs/scene`: origin at the body origin, body axes);
+  geometry lives in link frames, so the vessel's pose and the `/tf` frames carry them. A cone has its
+  apex at the radar point and opens along its boresight (SceneRadar), with the half angle of the run. Objects are added imperatively (Threlte's <T is> would re-parent the link itself).
   Each arrow sits on its wrench's line of action at the surface (the link's visual centre).
 -->
 <script lang="ts">
@@ -11,13 +12,13 @@
     import type { VesselModel } from '$lib/vessel/scene';
     import { OVERLAY_LAYER } from '$lib/sim/layers';
     import { viewerOptions } from '$lib/sim/stores/viewerOptions';
-    import { coneShape, createForceArrow, disposeForceArrow, ranges, setArrowColour, setForceArrow, visualCentre, wingColours, wrenches } from '$lib/vessel/linkOverlays';
+    import { coneShape, createForceArrow, disposeForceArrow, measuredNow, placeCone, radars, setArrowColour, setForceArrow, visualCentre, wingColours, wrenches } from '$lib/vessel/linkOverlays';
 
     let { vessel }: { vessel: VesselModel } = $props();
 
     const ECHO = 0x22c55e;
     const DROPOUT = 0xef4444;
-    // Unit cone, apex at the link origin, opening along +x to x = 1, radius 1.
+    // Unit cone, apex at the origin, opening along +x to x = 1, radius 1 (placeCone sets it to a beam).
     const coneGeometry = new ConeGeometry(1, 1, 24, 1, true).translate(0, -0.5, 0).rotateZ(Math.PI / 2);
     const arrows = new Map<string, Group>();
     const cones = new Map<string, Mesh<ConeGeometry, MeshBasicMaterial>>();
@@ -37,14 +38,15 @@
         return c;
     }
 
-    function attach<T extends Object3D>(frame: string, make: () => T, into: Map<string, T>): T | null {
+    /** The object of `key` below the link of `frame`, made on first use. */
+    function attach<T extends Object3D>(frame: string, make: () => T, into: Map<string, T>, key = frame): T | null {
         const link = vessel.links[frame];
         if (!link) return null;
-        let object = into.get(frame);
+        let object = into.get(key);
         if (!object) {
             object = make();
             link.add(object);
-            into.set(frame, object);
+            into.set(key, object);
         }
         return object;
     }
@@ -65,19 +67,23 @@
         }
     });
 
+    // One cone per radar, by its name (two radars can be on one frame). A sample with no distance shows
+    // no cone; a held or searched value (COASTING, ACQUIRING) is red.
     $effect(() => {
-        for (const [frame, r] of $ranges) {
+        for (const beam of $radars) {
             // On the overlay layer only: drawn by the pipeline's own overlay pass after the haze and the underwater
             // fog (over the sky, through the water from below); its depth there is the cone's, for the depth test.
-            const cone = attach(frame, () => {
+            const cone = attach(beam.frame, () => {
                 const m = new Mesh(coneGeometry, new MeshBasicMaterial({ transparent: true, opacity: 0.25, side: DoubleSide }));
                 m.layers.set(OVERLAY_LAYER);
                 return m;
-            }, cones);
+            }, cones, beam.name);
             if (!cone) continue;
-            const shape = coneShape(r.range, r.fieldOfView, r.maxRange);
-            cone.scale.set(shape.length, shape.radius, shape.radius);
-            cone.material.color.setHex(shape.echo ? ECHO : DROPOUT);
+            const shape = coneShape(beam.distance, beam.halfAngle);
+            cone.visible = shape !== null;
+            if (!shape) continue;
+            placeCone(cone, beam, shape);
+            cone.material.color.setHex(measuredNow(beam.status) ? ECHO : DROPOUT);
         }
     });
 

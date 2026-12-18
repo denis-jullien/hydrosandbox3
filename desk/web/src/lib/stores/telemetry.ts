@@ -1,16 +1,21 @@
 // src/lib/stores/telemetry.ts
-// The dashboard's telemetry over the Foxglove WebSocket: every topic, whatever its message type —
-// each number and boolean of a message is a field named after its topic and path (stores/flatten).
+// The dashboard's telemetry over the Foxglove WebSocket, whatever the message type: each number and
+// boolean of a message is a field named after its topic and path (stores/flatten). The field list
+// comes from the schema of each advertised channel (stores/schemaFields) with no subscription; a
+// topic is subscribed only while a plot, a band or a stat card uses one of its fields (live desk
+// design 6.3), and the fields of its lists come with its messages.
 import { writable } from 'svelte/store';
+import type { Channel } from '@foxglove/ws-protocol';
 import { rosConnection } from './ros-connection';
 import { graphConfig } from './graph-config';
 import { flattenMessage, topicPrefix, type FieldPath } from './flatten';
 import { distinctLabels } from './fieldLabels';
-import { usedFields } from './graphFields';
-import { appendRows, createRowClock, snapshotRow, type Row } from './telemetryRows';
-import { watchTopics } from '$lib/ros/topics';
+import { topicWanted, usedFields, wantedKeys } from './graphFields';
+import { schemaFields, type SchemaFields } from './schemaFields';
+import { appendRows, createRowClock, messageStamp, rowsKept, snapshotRow, type Row } from './telemetryRows';
+import { watchTopics, type TopicWatch } from '$lib/ros/topics';
+import { plantRun } from '$lib/vessel/plantRun';
 import { rosTimestampToSeconds } from '$lib/types';
-import type { RosTimestamp } from '$lib/types';
 
 interface TelemetryState {
     connected: boolean;
@@ -19,30 +24,67 @@ interface TelemetryState {
     data: Map<string, (number | null)[]>;
     /** The latest value of each field in use. */
     current: Record<string, number>;
+    /** The rows kept: the largest plot window at the row rate of the plant run (telemetryRows.rowsKept). */
+    maxRows: number;
 }
 
-/** Rows kept (2 min at 50 rows/s); trimmed in batches, not a shift per row. */
-const MAX_ROWS = 6000;
-const TRIM_AT = MAX_ROWS + 600;
+/** Rows are trimmed in batches, not a shift per row: past 110 % of the rows kept (WG: 6600 for 6000). */
+const trimOf = (rows: number): number => rows + Math.ceil(rows / 10);
 
 function createTelemetryStore() {
     const { subscribe, update } = writable<TelemetryState>({
         connected: false,
         connections: {},
         data: new Map([['time', []]]),
-        current: {}
+        current: {},
+        maxRows: rowsKept(undefined),
     });
 
     // Every field's latest value (sample & hold); a history only for the fields in use.
     const latestValues = new Map<string, number>();
     let inUse: readonly string[] = [];
+    let wanted: readonly string[] = [];
     let fieldsSeen = false;
+    let watch: TopicWatch | null = null;
+    let maxRows = rowsKept(undefined);
+    let trimAt = trimOf(maxRows);
     graphConfig.subscribe((config) => {
         inUse = [...usedFields(config, config.availableFields)];
+        const keys = wantedKeys(config);
+        if (keys.join('\n') === wanted.join('\n')) return;
+        wanted = keys;
+        watch?.rescan();
     });
 
     const prefixes = new Map<string, string>();
     const fieldInfo = new Map<string, { topic: string; path: FieldPath }>();
+    /** The schema fields of each channel, made once (null: its schema does not parse). */
+    const schemas = new Map<number, { channel: Channel; fields: SchemaFields | null }>();
+    function schemaOf(channel: Channel): SchemaFields | null {
+        let s = schemas.get(channel.id);
+        if (!s || s.channel !== channel) {
+            schemas.set(channel.id, (s = { channel, fields: schemaFields(topicPrefix(channel.topic), channel.schema) }));
+        }
+        return s.fields;
+    }
+    /** A channel is subscribed while a used key can name one of its fields. */
+    const used = (_topic: string, channel: Channel): boolean => {
+        const fields = schemaOf(channel);
+        return fields !== null && fields.telemetry && topicWanted(fields, wanted);
+    };
+    /** The fields of the channels advertised now and of the messages seen, with their paths. */
+    function availableFields(): { fields: string[]; info: Map<string, { topic: string; path: FieldPath }> } {
+        const info = new Map(fieldInfo);
+        const live = new Set<number>();
+        for (const channel of rosConnection.getChannels().values()) {
+            live.add(channel.id);
+            const fields = schemaOf(channel);
+            if (!fields?.telemetry) continue;
+            for (const [key, path] of fields.fields) if (!info.has(key)) info.set(key, { topic: channel.topic, path });
+        }
+        for (const id of [...schemas.keys()]) if (!live.has(id)) schemas.delete(id);
+        return { fields: [...info.keys()].sort(), info };
+    }
     const rowClock = createRowClock();
     let pendingRows: Row[] = [];
     let rafId: number | null = null;
@@ -62,14 +104,15 @@ function createTelemetryStore() {
         rafId = null;
         if (fieldsSeen) {
             fieldsSeen = false;
-            graphConfig.setAvailableFields([...latestValues.keys()].sort(), Object.fromEntries(distinctLabels(fieldInfo)));
+            const { fields, info } = availableFields();
+            graphConfig.setAvailableFields(fields, Object.fromEntries(distinctLabels(info)));
         }
         const rows = pendingRows;
         pendingRows = [];
 
         update((state) => {
             const data = state.data;
-            appendRows(data, rows, inUse, MAX_ROWS, TRIM_AT);
+            appendRows(data, rows, inUse, maxRows, trimAt);
 
             const current: Record<string, number> = {};
             for (const key of inUse) {
@@ -78,7 +121,7 @@ function createTelemetryStore() {
             }
             // A new Map each frame (the arrays are shared, pushed in place): consumers reading
             // `$telemetry.data` see a new reference.
-            return { ...state, data: rows.length ? new Map(data) : data, current };
+            return { ...state, data: rows.length ? new Map(data) : data, current, maxRows };
         });
     }
 
@@ -104,8 +147,8 @@ function createTelemetryStore() {
             flattenMessage(prefix, message, paths);
             for (const [key, path] of paths) fieldInfo.set(key, { topic, path });
         }
-        const stamp = (message as { header?: { stamp?: RosTimestamp } }).header?.stamp;
-        if (stamp && typeof stamp.sec === 'number') {
+        const stamp = messageStamp(message);
+        if (stamp) {
             const time = rosTimestampToSeconds(stamp);
             const event = rowClock.offer(topic, time, performance.now());
             if (event === 'restart') restartGraphs();
@@ -114,15 +157,38 @@ function createTelemetryStore() {
         schedule();
     }
 
-    // Topics stream only while a page shows them (the dashboard): the viewer decodes none of them.
+    /** A new row count from the step of the plant run; the rows above it go at the next append. */
+    function setRows(dtS: number | undefined) {
+        const rows = rowsKept(dtS);
+        if (rows === maxRows) return;
+        maxRows = rows;
+        trimAt = trimOf(rows);
+        update((state) => ({ ...state, maxRows }));
+    }
+
+    // Topics stream only while a page shows them (the dashboard), and only those in use.
     let streams = 0;
-    let stopTopics: (() => void) | null = null;
+    let stopStream: (() => void) | null = null;
     function stream(): () => void {
-        if (streams++ === 0) stopTopics = watchTopics(() => true, onTopicMessage);
+        if (streams++ === 0) {
+            const listed = () => { fieldsSeen = true; schedule(); };
+            const offs = [
+                rosConnection.on('advertise', listed),
+                rosConnection.on('unadvertise', listed),
+                rosConnection.subscribe(listed),
+                plantRun.subscribe((run) => setRows(run?.dt_s)),
+            ];
+            watch = watchTopics(used, onTopicMessage);
+            stopStream = () => {
+                watch?.();
+                watch = null;
+                offs.forEach((off) => off());
+            };
+        }
         return () => {
             if (--streams > 0) return;
-            stopTopics?.();
-            stopTopics = null;
+            stopStream?.();
+            stopStream = null;
         };
     }
 
@@ -144,7 +210,7 @@ function createTelemetryStore() {
 
     return {
         subscribe,
-        /** Stream every topic's fields while the returned stop is not called (the dashboard's mount). */
+        /** Stream the fields in use while the returned stop is not called (the dashboard's mount). */
         stream,
         connect: (url?: string) => {
             rosConnection.connect(url);

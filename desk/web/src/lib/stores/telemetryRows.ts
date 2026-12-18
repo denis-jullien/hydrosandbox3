@@ -1,7 +1,30 @@
 // The dashboard's graph rows (a snapshot of the latest values at one message time), paced by one
-// topic's header stamps at a time — the most frequent stamped topic: every topic is subscribed, and
-// the first to deliver could be one stamped in another clock (wall time beside sim time) or a latched
-// one, pacing the rows at its rate or restarting the graphs over and over.
+// topic's stamps at a time (`header.stamp`, or the top-level `stamp` of the HS messages) — the most
+// frequent stamped topic of those in use: one of them could be stamped in another clock (wall time
+// beside sim time) or latched, pacing the rows at its rate or restarting the graphs over and over.
+import type { RosTimestamp } from '$lib/types';
+import { WINDOWS } from '$lib/workspace/plotView';
+
+/** The stamp that paces the rows: `header.stamp`, else a top-level `stamp` (PlantTruth, ActuatorState,
+ *  Vn300Sample, RadarSample have no header: live desk design 7.2); null for none. */
+export function messageStamp(message: unknown): RosTimestamp | null {
+    const m = message as { header?: { stamp?: unknown }; stamp?: unknown };
+    for (const stamp of [m?.header?.stamp, m?.stamp]) {
+        if (stamp && typeof stamp === 'object' && typeof (stamp as RosTimestamp).sec === 'number') return stamp as RosTimestamp;
+    }
+    return null;
+}
+
+/** The rows kept before the plant run gives its step: the 6000 of WG (`telemetry.ts:27`; no source). */
+export const DEFAULT_ROWS = 6000;
+/** The largest live window of the plots (s): the rows kept cover it (design 7.8). */
+export const LARGEST_WINDOW_S = Math.max(...WINDOWS);
+
+/** The rows kept: the largest window at the row rate of the plant run, `1 / PlantRun.dt_s` (design
+ *  7.8); DEFAULT_ROWS with no usable step. */
+export function rowsKept(dtS: number | undefined): number {
+    return dtS !== undefined && Number.isFinite(dtS) && dtS > 0 ? Math.ceil(LARGEST_WINDOW_S / dtS - 1e-9) : DEFAULT_ROWS;
+}
 
 /** The shortest interval between graph rows (s of message time): 50 rows/s. */
 export const ROW_PERIOD_S = 0.02;

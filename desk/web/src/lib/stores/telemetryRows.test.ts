@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CLOCK_SILENCE_MS, HANDOVER_MESSAGES, ROW_PERIOD_S, WARMUP_MS, appendRows, createRowClock, snapshotRow } from './telemetryRows';
+import { CLOCK_SILENCE_MS, HANDOVER_MESSAGES, ROW_PERIOD_S, WARMUP_MS, appendRows, createRowClock, messageStamp, rowsKept, snapshotRow } from './telemetryRows';
+import { WINDOWS } from '$lib/workspace/plotView';
 
 // The dashboard's graph rows (a snapshot of the latest values at one message time), now that every
 // topic is subscribed: paced by one topic's stamps at a time — the most frequent stamped topic — so a
@@ -118,5 +119,29 @@ describe('a row holds the values at its own time', () => {
         const data = new Map<string, (number | null)[]>([['time', []]]);
         appendRows(data, [row], ['a', 'c'], 10);
         expect(data.get('c')).toEqual([null]);
+    });
+});
+
+describe('the row clock of HS messages', () => {
+    it('the row clock uses a top-level stamp', () => {
+        // PlantTruth, ActuatorState, Vn300Sample, RadarSample have `stamp`, no `header` (gap 3)
+        expect(messageStamp({ stamp: { sec: 3, nanosec: 5 }, epoch: 1 })).toEqual({ sec: 3, nanosec: 5 });
+        expect(messageStamp({ header: { stamp: { sec: 4, nanosec: 0 }, frame_id: '' } })).toEqual({ sec: 4, nanosec: 0 });
+        // the header first, as before
+        expect(messageStamp({ header: { stamp: { sec: 4, nanosec: 0 } }, stamp: { sec: 9, nanosec: 0 } })).toEqual({ sec: 4, nanosec: 0 });
+        expect(messageStamp({ epoch: 1 })).toBeNull();
+        expect(messageStamp({ stamp: 7 })).toBeNull();
+    });
+
+    it('rows kept cover 60 s at the plant rate', () => {
+        expect(Math.max(...WINDOWS)).toBe(60);
+        // the MiniPOC plant: dt_s = 0.005 (200 steps per s)
+        expect(rowsKept(0.005)).toBe(12000);
+        expect(rowsKept(0.01)).toBe(6000);
+        expect(rowsKept(0.003)).toBe(20000);
+        // no plant run yet, or no usable step: the 6000 rows of WG (no source)
+        expect(rowsKept(undefined)).toBe(6000);
+        expect(rowsKept(0)).toBe(6000);
+        expect(rowsKept(Number.NaN)).toBe(6000);
     });
 });

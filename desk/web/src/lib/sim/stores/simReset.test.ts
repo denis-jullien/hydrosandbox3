@@ -44,8 +44,8 @@ const advertise = () => {
 };
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
-// The viewer's reset button (`ros2 service call /fcs/reset std_srvs/srv/Trigger`): shown only while
-// the bridge offers the service (the simulator, not the boat), one click, its reply shown.
+// The viewer's reset button (`ros2 service call /fcs/plant/reset std_srvs/srv/Trigger`): shown only
+// while the bridge offers the service (the plant, not the boat), one click, its reply shown.
 describe('simReset', () => {
     beforeEach(() => {
         vi.useFakeTimers();
@@ -55,8 +55,15 @@ describe('simReset', () => {
     });
     afterEach(() => vi.useRealTimers());
 
-    it('is available only while the bridge advertises /fcs/reset', () => {
-        expect(RESET_SERVICE).toBe('/fcs/reset');
+    it('the reset chip calls /fcs/plant/reset', async () => {
+        // the service of the HS plant (hs_plant/plant_node.py: create_service(Trigger, "/fcs/plant/reset"))
+        expect(RESET_SERVICE).toBe('/fcs/plant/reset');
+        advertise();
+        await simReset.reset();
+        expect(fake.calls).toEqual(['/fcs/plant/reset']);
+    });
+
+    it('is available only while the bridge advertises /fcs/plant/reset', () => {
         expect(get(simReset).available).toBe(false);
         advertise();
         expect(get(simReset).available).toBe(true);
@@ -74,7 +81,7 @@ describe('simReset', () => {
         const done = simReset.reset();
         expect(get(simReset).phase).toBe('pending');
         await done;
-        expect(fake.calls).toEqual(['/fcs/reset']);
+        expect(fake.calls).toEqual(['/fcs/plant/reset']);
         expect(get(simReset)).toMatchObject({ phase: 'done', message: 'reset to t = 0' });
         await vi.advanceTimersByTimeAsync(RESULT_SHOWN_MS);
         expect(get(simReset)).toMatchObject({ phase: 'idle', message: '' });
@@ -85,9 +92,9 @@ describe('simReset', () => {
         fake.reply = () => Promise.resolve({ success: false, message: 'not running' });
         await simReset.reset();
         expect(get(simReset)).toMatchObject({ phase: 'failed', message: 'not running' });
-        fake.reply = () => Promise.reject(new Error('Service /fcs/reset not found'));
+        fake.reply = () => Promise.reject(new Error('Service /fcs/plant/reset not found'));
         await simReset.reset();
-        expect(get(simReset)).toMatchObject({ phase: 'failed', message: 'Service /fcs/reset not found' });
+        expect(get(simReset)).toMatchObject({ phase: 'failed', message: 'Service /fcs/plant/reset not found' });
     });
 
     it('no reply within RESET_TIMEOUT_MS: failed (the call never hangs the button)', async () => {

@@ -18,7 +18,7 @@
 
     let { portals }: { portals: Portals } = $props();
     const visible = $derived(fromStore(portals.visible));
-    const diagView = (id: string) => id.replace('diag:', '') as 'actuators' | 'sensors' | 'plant';
+    const diagView = (id: string) => id.replace('diag:', '') as 'actuators' | 'sensors' | 'plant' | 'diagnostics';
 </script>
 
 <div class="pointer-events-none invisible fixed top-0 -left-[20000px] h-[768px] w-[1024px]" aria-hidden="true">

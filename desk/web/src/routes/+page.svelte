@@ -1,7 +1,7 @@
 <!--
   / — the workspace: the toolbar, then the dock (the 3D viewer, the stats, the time window and a panel
   per plot, arranged freely and remembered per browser). ?layout=3d|plots|both applies that preset
-  once (/viewer redirects to ?layout=3d). Every topic streams while it is open. Configure Graphs and the
+  once (/viewer redirects to ?layout=3d). The topics that a plot or a stat card uses stream while it is open. Configure Graphs and the
   graphics settings open as side drawers over it.
 -->
 <script lang="ts">

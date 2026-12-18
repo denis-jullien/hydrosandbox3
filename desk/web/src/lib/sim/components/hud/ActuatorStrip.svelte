@@ -1,13 +1,15 @@
 <!--
-  ActuatorStrip — bottom-left HUD. One bar per control surface centred at 0
-  (full scale ±20°): fill = measured position (/joint_states), amber tick =
-  controller command (/fcs/actuator_commands). One bar per propeller, fill =
-  commanded shaft speed, full scale = max seen (≥ 60 rev/s).
+  ActuatorStrip — bottom-left HUD. One bar per joint or flap centred at 0
+  (full scale ±20°): fill = position of the plant (/joint_states, by thing),
+  amber tick = the command of its control (/fcs/actuators/command, paired by
+  thing through the controls of /fcs/scene). One bar per propeller, fill =
+  shaft speed of the plant (/fcs/actuators/state), amber tick = its command,
+  full scale = max seen (≥ 60 rev/s).
 -->
 <script lang="ts">
     import { Card, CardContent } from '$lib/components/ui/card';
     import { servoTracker } from '$lib/sim/stores/servoTracker';
-    import { actuatorCommands } from '$lib/vessel/actuatorCommands';
+    import { actuators } from '$lib/vessel/actuatorCommands';
 
     const SERVO_FULL_SCALE_DEG = 20;
     const PROP_MIN_FULL_SCALE = 60;
@@ -17,13 +19,13 @@
         [...$servoTracker.positions].map(([name, rad]) => ({
             name,
             actual: rad * DEG,
-            cmd: ($actuatorCommands?.angles.get(name) ?? Number.NaN) * DEG,
+            cmd: ($actuators.get(name)?.command ?? Number.NaN) * DEG,
         })),
     );
-    const props = $derived([...($actuatorCommands?.shaftSpeeds ?? new Map<string, number>())]);
+    const props = $derived([...$actuators.values()].filter((a) => a.kind === 'shaft_speed_revps'));
     let maxSeen = PROP_MIN_FULL_SCALE;
     const propScale = $derived.by(() => {
-        for (const [, v] of props) maxSeen = Math.max(maxSeen, Math.abs(v));
+        for (const p of props) for (const v of [p.state, p.command]) if (Number.isFinite(v)) maxSeen = Math.max(maxSeen, Math.abs(v));
         return maxSeen;
     });
 
@@ -57,16 +59,25 @@
                     <span class="text-right tabular-nums">{fmt(s.actual)}°</span>
                 </div>
             {/each}
-            {#each props as [name, speed], i (name)}
+            {#each props as p, i (p.thing)}
                 <div class="grid grid-cols-[4.5rem_1fr_4rem] items-center gap-2 {i === 0 ? 'pt-1.5' : ''}">
-                    <span class="text-slate-400 truncate" title={name}>{name}</span>
+                    <span class="text-slate-400 truncate" title={p.thing}>{p.thing}</span>
                     <div class="relative h-2 rounded-full bg-slate-700/60">
-                        <div
-                            class="absolute inset-y-0 left-0 rounded-full bg-emerald-400"
-                            style="width: {Math.min(100, (Math.abs(speed) / propScale) * 100)}%"
-                        ></div>
+                        {#if Number.isFinite(p.state)}
+                            <div
+                                class="absolute inset-y-0 left-0 rounded-full bg-emerald-400"
+                                style="width: {Math.min(100, (Math.abs(p.state) / propScale) * 100)}%"
+                            ></div>
+                        {/if}
+                        {#if Number.isFinite(p.command)}
+                            <div
+                                class="absolute -inset-y-0.5 w-0.5 -translate-x-1/2 bg-amber-300"
+                                style="left: {Math.min(100, (Math.abs(p.command) / propScale) * 100)}%"
+                                title="cmd {fmt(p.command, 0)} rev/s"
+                            ></div>
+                        {/if}
                     </div>
-                    <span class="text-right tabular-nums">{fmt(speed, 0)} rev/s</span>
+                    <span class="text-right tabular-nums">{fmt(p.state, 0)} rev/s</span>
                 </div>
             {/each}
         </CardContent>

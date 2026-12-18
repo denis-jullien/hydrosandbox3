@@ -22,6 +22,12 @@ const BODY_TF_FRAME = 'base_link_fsd';
 
 export const shouldClear = (jumped: boolean, epoch: number, lastEpoch: number): boolean => jumped || epoch !== lastEpoch;
 
+/** The topic whose epoch tells a reset of the plant (PlantTruth.epoch: live desk design 7.2). */
+export const EPOCH_TOPIC = '/fcs/plant/truth';
+/** Each epoch of the plant to `onEpoch`; the returned stop ends the watch. */
+export const watchEpoch = (onEpoch: (epoch: number) => void): (() => void) =>
+    watchTopics((t) => t === EPOCH_TOPIC, (_t, m: { epoch: number }) => onEpoch(Number(m.epoch)));
+
 /** What the spray sees of the wake: nothing while foam & wake is at 0 (no band drains the splash
  *  buffer then, and the hidden wake is no surface to land on) or before the bands are ready. */
 export const wakeForSpray = <T extends { ready: boolean }>(level: number, w: T | null | undefined): T | null =>
@@ -64,7 +70,7 @@ export class SpectralWake {
     private readonly pts = new Float32Array(16);
     private readonly ptsWorld: { x: number; z: number }[] = [];
     private epoch = 0;
-    private readonly stopSample: () => void;
+    private readonly stopEpoch: () => void;
     private stoppedFor = 0;
     private checkFrames = 3;
     private warnedNoGamma = false;
@@ -81,7 +87,7 @@ export class SpectralWake {
         this.renderer = renderer;
         this.build(bandsFor(quality, { workgroupStorage: get(deviceWorkgroupStorage), workgroupFFT: true }, strut), (n) => new FFT(n), false);
         this.stopPanels = watchTopics((t) => t === '/fcs/panels', (_t, m) => { this.panels = panelSetFromMessage(m); });
-        this.stopSample = watchTopics((t) => t === '/fcs/sample', (_t, m) => { this.epoch = Number(m.epoch); });
+        this.stopEpoch = watchEpoch((epoch) => { this.epoch = epoch; });
         this.releaseAux = auxOutputsTracker.acquire();
     }
 
@@ -280,7 +286,7 @@ export class SpectralWake {
         this.restoreBlanks();
         wakeBands.fineBox.value.z = -1;
         this.stopPanels();
-        this.stopSample();
+        this.stopEpoch();
         this.releaseAux();
         for (const b of this.bands) b.dispose();
     }

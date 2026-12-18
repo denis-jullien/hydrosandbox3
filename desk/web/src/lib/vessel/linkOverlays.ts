@@ -3,12 +3,17 @@
 // the line of action (p = F × M / |F|² + t·F), drawn at the surface (the point of that line nearest the
 // link's visual), 1 m per 500 N (the Studio markers' scale), with a body: a 2.5 cm shaft and a 12 cm
 // tip (three's ArrowHelper shaft is a line, 1 px in WebGPU);
-// `/fcs/sensor/<rf>` (Range in its link, +x boresight) → a cone of the field of view out to the
-// reading, or to max range when there is no echo.
+// a range cone for each radar: `/fcs/sensors/<name>` (hs_interfaces/RadarSample: the distance), its
+// place and boresight from `/fcs/scene` (SceneRadar, in the frame of the radar: the links have their
+// origin at the body origin with the body axes), its half angle from `/fcs/plant/run` (the beam is in
+// the run, not in the craft) → a cone from the radar point along the boresight out to the distance.
 
-import { readable } from 'svelte/store';
+import { derived, readable, type Readable } from 'svelte/store';
 import { Box3, ConeGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Object3D } from 'three';
-import { watchTopics } from '$lib/ros/topics';
+import { messageType, watchTopics } from '$lib/ros/topics';
+import { SENSOR_PREFIX } from './vn300';
+import { plantRun, type PlantRunMsg } from './plantRun';
+import { vesselScene } from './scene';
 
 export const NEWTONS_PER_METRE = 500;
 
@@ -97,10 +102,56 @@ export function visualCentre(link: Object3D, out = new Vector3()): Vector3 | nul
 }
 const _m = new Matrix4();
 
-export function coneShape(range: number, fieldOfView: number, maxRange: number) {
-    const echo = Number.isFinite(range);
-    const length = echo ? range : maxRange;
-    return { length, radius: length * Math.tan(fieldOfView / 2), echo };
+/** The cone of a beam: out to the distance, its radius by the half angle; null with no distance (a
+ *  sample with status INVALID has NaN: HS sends no largest range to draw a cone to). */
+export function coneShape(distance: number, halfAngle: number): { length: number; radius: number } | null {
+    if (!Number.isFinite(distance) || distance < 0) return null;
+    return { length: distance, radius: distance * Math.tan(halfAngle) };
+}
+
+export const RADAR_TYPE = 'hs_interfaces/RadarSample';
+/** The status codes of hydrosandbox.sensors Status (sensors/element.py:35-39). */
+export const SENSOR_STATUS = ['MEASURED', 'COASTING', 'ACQUIRING', 'OK', 'INVALID'] as const;
+/** A status of a value that the sensor measured now (MEASURED, OK): not a held or a searched one. */
+export const measuredNow = (status: number): boolean => status === 0 || status === 3;
+
+export interface RadarReading { distance: number; status: number; reason: string }
+export interface SceneRadarMsg { name: string; frame: string; point: ArrayLike<number>; boresight: ArrayLike<number> }
+export interface RadarBeam extends RadarReading {
+    name: string;
+    frame: string;
+    point: Vector3;
+    boresight: Vector3;
+    halfAngle: number;
+}
+
+/** A beam for each radar of the scene that the run gives a half angle (PlantRun.radar_names), in the
+ *  order of the scene; the reading NaN until its first sample. */
+export function radarBeams(radars: readonly SceneRadarMsg[], run: Pick<PlantRunMsg, 'radar_names' | 'radar_half_angle_rad'> | null,
+                           samples: ReadonlyMap<string, RadarReading>): RadarBeam[] {
+    if (!run) return [];
+    const out: RadarBeam[] = [];
+    for (const r of radars) {
+        const i = run.radar_names.indexOf(r.name);
+        if (i < 0 || i >= run.radar_half_angle_rad.length) continue;
+        const reading = samples.get(r.name) ?? { distance: Number.NaN, status: 4, reason: '' };
+        out.push({
+            name: r.name, frame: r.frame, ...reading,
+            point: new Vector3().fromArray(Array.from(r.point)),
+            boresight: new Vector3().fromArray(Array.from(r.boresight)).normalize(),
+            halfAngle: run.radar_half_angle_rad[i],
+        });
+    }
+    return out;
+}
+
+const _x = new Vector3(1, 0, 0);
+/** A unit cone along +x from its apex (radius 1 at x = 1) set to a beam: apex at the radar point,
+ *  +x to the boresight, scaled to the shape, in the frame of the radar. */
+export function placeCone(cone: Object3D, beam: Pick<RadarBeam, 'point' | 'boresight'>, shape: { length: number; radius: number }): void {
+    cone.position.copy(beam.point);
+    cone.quaternion.setFromUnitVectors(_x, beam.boresight);
+    cone.scale.set(shape.length, shape.radius, shape.radius);
 }
 
 type Xyz = { x: number; y: number; z: number };
@@ -117,17 +168,16 @@ export const wrenches = readable(new Map<string, { force: Vector3; torque: Vecto
         });
 });
 
-export const ranges = readable(
-    new Map<string, { range: number; fieldOfView: number; minRange: number; maxRange: number }>(),
-    (set) => {
-        const latest = new Map<string, { range: number; fieldOfView: number; minRange: number; maxRange: number }>();
-        return watchTopics((topic) => topic.startsWith('/fcs/sensor/'),
-            (_topic, message: { header: { frame_id: string }; range: number; field_of_view: number; min_range: number; max_range: number }) => {
-                latest.set(message.header.frame_id, {
-                    range: message.range, fieldOfView: message.field_of_view,
-                    minRange: message.min_range, maxRange: message.max_range,
-                });
-                set(new Map(latest));
-            });
-    },
-);
+/** The latest sample of each radar by its name (the topic `/fcs/sensors/<name>` of type RadarSample). */
+export const radarReadings: Readable<Map<string, RadarReading>> = readable(new Map<string, RadarReading>(), (set) => {
+    const latest = new Map<string, RadarReading>();
+    return watchTopics((topic, channel) => topic.startsWith(SENSOR_PREFIX) && messageType(channel) === RADAR_TYPE,
+        (topic, m: { distance_m: number; status: number; reason: string }) => {
+            latest.set(topic.slice(SENSOR_PREFIX.length), { distance: m.distance_m, status: m.status, reason: m.reason });
+            set(new Map(latest));
+        });
+});
+
+/** The beam of each radar: the scene, the run and the readings. */
+export const radars: Readable<RadarBeam[]> = derived([vesselScene, plantRun, radarReadings],
+    ([$scene, $run, $readings]) => radarBeams($scene.vessel?.scene.radars ?? [], $run, $readings));

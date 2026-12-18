@@ -2,6 +2,7 @@
 // no vessel's actuators, sensors or wings; the fields are whatever the topics carry), and only the
 // fields in use keep a history.
 import type { GraphConfigState, SeriesConfig } from '$lib/types';
+import type { SchemaFields } from './schemaFields';
 
 const patterns = new Map<string, RegExp>();
 function patternOf(key: string): RegExp {
@@ -42,12 +43,52 @@ export function expandSeries(series: SeriesConfig[], fields: string[]): SeriesCo
     return out;
 }
 
+/** The field a stat card shows: its key, or the first field that its pattern matches ('' for none). */
+export function statField(key: string, fields: readonly string[]): string {
+    if (!key.includes('*')) return key;
+    const re = patternOf(key);
+    return fields.find((f) => re.test(f)) ?? '';
+}
+
 /** The fields that keep a history: every plotted series (patterns expanded) and every stat card's. */
 export function usedFields(config: Pick<GraphConfigState, 'plots' | 'stats'>, fields: string[]): Set<string> {
     const used = new Set<string>();
     for (const plot of config.plots) for (const s of expandSeries(plot.series, fields)) used.add(s.key);
-    for (const key of Object.values(config.stats)) if (key) used.add(key);
+    for (const key of Object.values(config.stats)) {
+        const field = statField(key, fields);
+        if (field) used.add(field);
+    }
     return used;
+}
+
+/** The keys and patterns that the setup uses, as written (a pattern not expanded: the fields of a topic
+ *  not subscribed are not all known): each series, each band, each stat card. */
+export function wantedKeys(config: Pick<GraphConfigState, 'plots' | 'stats'>): string[] {
+    const keys = new Set<string>();
+    for (const plot of config.plots) {
+        for (const s of plot.series) {
+            keys.add(s.key);
+            if (s.bandWith) keys.add(s.bandWith);
+        }
+    }
+    for (const key of Object.values(config.stats)) if (key) keys.add(key);
+    return [...keys];
+}
+
+/** Whether a key or a pattern can name a field of a topic with these schema fields: a field of the
+ *  list, or a name under the head of one of its arrays that only the messages give. */
+export function topicWanted(schema: Pick<SchemaFields, 'fields' | 'lists'>, keys: readonly string[]): boolean {
+    for (const key of keys) {
+        if (!key.includes('*')) {
+            if (schema.fields.has(key) || schema.lists.some((head) => key.startsWith(head))) return true;
+            continue;
+        }
+        const re = patternOf(key);
+        for (const field of schema.fields.keys()) if (re.test(field)) return true;
+        const literal = key.slice(0, key.indexOf('*'));
+        if (schema.lists.some((head) => literal.startsWith(head) || head.startsWith(literal))) return true;
+    }
+    return false;
 }
 
 /** Unit tokens in a field name (the contract's names carry them: distances_m, vel_body_ms). */
