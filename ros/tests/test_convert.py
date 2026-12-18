@@ -6,6 +6,7 @@ router: pure functions. The test of the identity of the run uses the typed MiniP
 import dataclasses
 import functools
 import math
+import os
 from pathlib import Path
 from types import MappingProxyType
 
@@ -31,7 +32,7 @@ from hs_plant.convert import (
     tf_of,
     truth_msg,
 )
-from ros_minipoc import TEST_PERIOD_S, _a121, made, run, trim_command
+from ros_minipoc import TEST_PERIOD_S, a121, made, run, trim_command
 
 import hydrosandbox as hs
 from hydrosandbox.health import Kind
@@ -309,7 +310,7 @@ def _two_radars():
     """A run with two A121 on `radar_port` with other half angles, in the order (b, a): a wrong
     pairing or a wrong order of the names and the angles fails the test."""
     def radar(name, half_angle_deg):
-        return dataclasses.replace(_a121("radar_port"), name=name,
+        return dataclasses.replace(a121("radar_port"), name=name,
                                    footprint=hs.Footprint(half_angle_deg=half_angle_deg))
     suite = hs.SensorSuite((radar("b", 20.0), hs.Vn300Model("imu", "imu"), radar("a", 31.0)),
                            seed=1)
@@ -335,9 +336,11 @@ def test_plant_run_has_no_radar_when_the_run_has_no_a121():
     assert list(message.radar_names) == [] and list(message.radar_half_angle_rad) == []
 
 
+@pytest.mark.skipif(
+    "HS_STORE_SIFLY" not in os.environ,
+    reason="needs HS_STORE_SIFLY: the folder of a store with the kept drag tables of the SiFly")
 def test_plant_run_of_the_sifly_run_file_has_its_two_radars(monkeypatch):
-    store = Path("~/claude-scratch/2026-12-16/sifly/store").expanduser()
-    monkeypatch.setenv("HS_STORE", str(store))
+    monkeypatch.setenv("HS_STORE", os.environ["HS_STORE_SIFLY"])
     given = load_run(Path(__file__).resolve().parents[2] / "vessels" / "sifly" / "plant.py")
     models = [m for m in given.simulator.sensors.models if isinstance(m, hs.A121Model)]
     message = _run_message(given)

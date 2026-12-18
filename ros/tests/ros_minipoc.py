@@ -29,7 +29,7 @@ def made() -> tuple[hs.Simulator, hs.Trim]:
     project = typed_project("minipoc")
     # The place of the VN-300 has no source: the test place of tests/plant/test_core.py.
     craft = project.craft.with_parts(hs.Vn300("imu", (1.0, 0.0, -0.3)))
-    suite = hs.SensorSuite((_a121("radar_port"), hs.Vn300Model("imu", "imu")), seed=1)
+    suite = hs.SensorSuite((a121("radar_port"), hs.Vn300Model("imu", "imu")), seed=1)
     sim = hs.build(craft, hs.mesh(craft, project.solve), project.solve, sensors=suite)
     flap, yaw = craft.thing("flap_port", hs.Flap), craft.thing("yaw_port", hs.Joint)
     pins = {hs.flight.speed: project.solve.reference_speed_ms, flap.command: 0.0,
@@ -45,7 +45,7 @@ def made() -> tuple[hs.Simulator, hs.Trim]:
     return sim, solve(TrimSetup(sim, craft, pins, ties, rake)).trim
 
 
-def _a121(part: str) -> hs.A121Model:
+def a121(part: str) -> hs.A121Model:
     """An A121 on the radar part `part`, with the settings of `_model` of
     tests/sensors/test_a121.py (frame period 1/380 s, window 0.2 m + 120 x 10 mm, beam half angle
     26.5 deg, saturation 100). The noise, the echo width and the noise floor are rounded test
