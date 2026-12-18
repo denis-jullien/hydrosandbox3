@@ -15,18 +15,22 @@
 //   with the matrix of the message: a point of the glTF scene (with the turns of its own nodes)
 //   to body FSD. No other turn: for `hull.glb` the matrix is diag(1, −1, −1, 1)
 //   (ros/tests/test_scene_build.py) because its node turns glTF's y up into z up.
+// - Each `ScenePropeller` is a fixed disc (parity table: "drawn fixed, as in WG with FS2") below
+//   the link of its frame: a circle of its radius at its centre, across its axis, both faces
+//   drawn. It is a 'body': no spray, no hull.
 // - Each vessel mesh has `userData.vesselPart` ('surface', 'body' or 'hull'): the overlays hung
 //   below the links later (arrows, cones) have none, so vesselParts (parts.ts) does not see them.
 //
-// The store `vesselScene` builds the vessel of each delivered scene. A scene with the ids of the
-// current vessel (shape, mechanism, mesh: a reconnect's re-delivery) is ignored; another one
-// replaces the vessel. A failed build keeps the previous vessel and says why. The watch starts
+// The store `vesselScene` builds the vessel of each delivered scene. A scene with the key of the
+// current vessel (a reconnect's re-delivery) is ignored; another one replaces the vessel. The key
+// is the ids (shape, mechanism, mesh) and the display meshes and propellers: the ids of the core
+// do not cover those two, and a changed hull file or placement must show. A failed build keeps the previous vessel and says why. The watch starts
 // when this module loads, so the one latched delivery of a shared subscription is not missed.
 
 import { readable, type Readable } from 'svelte/store';
 import {
-    Box3, BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, type Material,
-    type MeshStandardMaterial, type Object3D,
+    Box3, BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, Group, Matrix4, Mesh,
+    Quaternion, Vector3, type Material, type MeshStandardMaterial, type Object3D,
 } from 'three';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -213,6 +217,19 @@ export async function buildVessel(msg: CraftSceneMsg, fetch: Fetch): Promise<Ves
                 painted.push({ mesh, joint: frame.signal, flap, maxPanel });
             }
         }
+        for (const p of msg.propellers) {
+            const link = linkOf(p.frame, `propeller ${p.name}`);
+            const material = new MeshPhysicalNodeMaterial({ color: FOIL_COLOUR, roughness: 0.3, metalness: 0.0, side: DoubleSide });
+            material.receivedShadowNode = cloudReceivedShadow;
+            const disc = new Mesh(new CircleGeometry(p.radius_m), material);   // segments: the three default
+            disc.name = p.name;
+            built.push(disc);
+            disc.position.set(p.centre[0], p.centre[1], p.centre[2]);
+            disc.quaternion.copy(new Quaternion().setFromUnitVectors(
+                new Vector3(0, 0, 1), new Vector3(p.axis[0], p.axis[1], p.axis[2]).normalize()));
+            onVessel(disc, 'body');
+            link.add(disc);
+        }
         const displays = await Promise.all(msg.displays.map(async (d) => {
             const link = linkOf(d.frame, `display mesh ${d.uri}`);
             return { link, group: await loadDisplay(d, fetch) };
@@ -274,8 +291,12 @@ export function disposeVessel(vessel: VesselModel): void {
     disposeTree(vessel.root);
 }
 
-/** The ids that name the shape of a vessel: a scene with the same ids draws the same vessel. */
-const vesselKey = (m: CraftSceneMsg) => `${m.shape_id}/${m.mechanism_id}/${m.mesh_id}`;
+/** What names a drawn vessel (module comment): a scene with the same key draws the same vessel. */
+const vesselKey = (m: CraftSceneMsg) => JSON.stringify([
+    m.shape_id, m.mechanism_id, m.mesh_id,
+    m.displays.map((d) => [d.uri, d.frame, Array.from(d.matrix)]),
+    m.propellers.map((p) => [p.name, p.frame, Array.from(p.centre), Array.from(p.axis), p.radius_m]),
+]);
 
 /** A deep copy of a decoded message: its typed arrays can be views on the socket's buffer. */
 function own<T>(value: T): T {

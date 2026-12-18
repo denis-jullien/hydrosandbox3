@@ -147,6 +147,19 @@ describe('buildVessel', () => {
         expect(attitudeMeshes(v).map((m) => m.part)).toEqual(['hull']);
     });
 
+    it('draws a fixed disc for each propeller at its centre, across its axis, of its radius', async () => {
+        const v = await buildVessel(scene({
+            meshes: [], propellers: [{ name: 'shaft', frame: 'rake', centre: [-0.5, 0, 0.8], axis: [1, 0, 0], radius_m: 0.1 }],
+        }), refuse);
+        const [disc] = meshesOf(v.links.rake);
+        expect(disc.name).toBe('shaft');
+        expect(disc.userData.vesselPart).toBe('body');
+        expect(v.painted).toEqual([]);
+        // the disc in the plane x = −0.5 (float32 points: 6 digits)
+        expect(v.bounds.min.toArray().map((c) => +c.toFixed(6))).toEqual([-0.5, -0.1, 0.7]);
+        expect(v.bounds.max.toArray().map((c) => +c.toFixed(6))).toEqual([-0.5, 0.1, 0.9]);
+    });
+
     it('fails with the name of a frame that the scene does not have', async () => {
         await expect(buildVessel(scene({ meshes: [square('nowhere')] }), refuse)).rejects.toThrow(/nowhere/);
     });
@@ -238,6 +251,19 @@ describe('vesselScene', () => {
         await vi.waitFor(() => expect(state.vessel).not.toBe(first));
         expect(state.vessel!.scene.shape_id).toBe('d'.repeat(16));
         expect(disposed).toHaveBeenCalledTimes(3);              // the three meshes of the first vessel
+    });
+
+    it('a new scene with another display mesh or placement replaces the vessel (the ids of the core do not cover it)', async () => {
+        const glb = new Uint8Array(await new GLTFExporter().parseAsync(new Mesh(new BoxGeometry(1, 1, 1)), { binary: true }) as ArrayBuffer);
+        const store = createVesselScene(() => Promise.resolve(glb));
+        stop = store.subscribe((s) => { state = s; });
+        const at = (x: number) => ({ uri: 'file:///c/hull.glb', frame: 'body', matrix: new Float64Array([1, 0, 0, x, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) });
+        deliver(scene({ displays: [at(0)] }));
+        await vi.waitFor(() => expect(state.vessel).not.toBeNull());
+        const first = state.vessel!;
+        deliver(scene({ displays: [at(0.5)] }));
+        await vi.waitFor(() => expect(state.vessel).not.toBe(first));
+        expect(state.vessel!.scene.displays[0].matrix[3]).toBe(0.5);
     });
 
     it('keeps the vessel and says why when a new scene fails', async () => {
