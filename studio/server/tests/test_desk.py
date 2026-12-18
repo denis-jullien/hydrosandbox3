@@ -524,6 +524,23 @@ def test_a_ros_side_that_ends_early_ends_the_desk_with_its_last_line(fake, tmp_p
     assert len(records(record)) == 1  # no second start
 
 
+def test_the_end_line_names_the_node_that_ended_first(fake, tmp_path):
+    """`desk.launch.py` ends the launch when a node ends (R-T12a); then the other node ends and
+    `ros2 launch` writes the same words for it. The line of the desk names the first."""
+    first = "[INFO] [launch]: process[scene-1] was required: shutting down launched system"
+    record = fake(lines=["[INFO] [scene-1]: process has finished cleanly [pid 1]", first,
+                         "[INFO] [foxglove_bridge-2]: Shutdown complete",
+                         ("[INFO] [launch]: process[foxglove_bridge-2] was required: shutting "
+                          "down launched system")], exit=0)
+    process = run_desk(tmp_path, "--bridge-port", str(free_port()))
+    code = process.wait(timeout=10)
+    assert process.stderr is not None
+    assert code == 1
+    assert process.stderr.read().splitlines() == [
+        f"hs desk: the ROS side ended (exit code 0): {first}"]
+    assert len(records(record)) == 1
+
+
 # The stop
 
 

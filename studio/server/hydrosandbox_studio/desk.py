@@ -250,11 +250,11 @@ class Started:
 
     def ended(self) -> tuple[int, str] | None:
         """None while the child runs; else its exit code (negative: the number of the signal
-        that ended it) and the last line of its log ("" when it has none). The child is not
-        reaped here: its id (the id of its group) cannot go to another process before
+        that ended it) and the line of its log that tells why (`end_line`; "" for none). The
+        child is not reaped here: its id (the id of its group) cannot go to another process before
         `stop`."""
         code = self._code()
-        return None if code is None else (code, last_line(self.log))
+        return None if code is None else (code, end_line(self.log))
 
     def _code(self) -> int | None:
         if self.process.returncode is not None:
@@ -306,16 +306,33 @@ def _group_alive(group: int) -> bool:
     return True
 
 
-def last_line(log: Path) -> str:
-    """The last line of the file `log` that is not empty, with no spaces at its ends; "" when
-    the file has none or cannot be read."""
+REQUIRED = "was required: shutting down launched system"
+"""The words of `ros2 launch` when a node with a shutdown on its exit ends (`desk.launch.py`)."""
+
+
+def end_line(log: Path) -> str:
+    """The line of the log that tells why the child ended: the first line of the end of the log
+    with `REQUIRED` (the node that ended first; the other node ends after it and writes the same
+    words), else the last line (`last_line`)."""
+    lines = _tail(log).splitlines()
+    first = next((line.strip() for line in lines if REQUIRED in line), None)
+    return first if first is not None else last_line(log)
+
+
+def _tail(log: Path) -> str:
     try:
         with open(log, "rb") as file:
             file.seek(0, os.SEEK_END)
             file.seek(max(0, file.tell() - TAIL_BYTES))
-            tail = file.read().decode("utf-8", errors="replace")
+            return file.read().decode("utf-8", errors="replace")
     except OSError:
         return ""
+
+
+def last_line(log: Path) -> str:
+    """The last line of the file `log` that is not empty, with no spaces at its ends; "" when
+    the file has none or cannot be read."""
+    tail = _tail(log)
     return next((line.strip() for line in reversed(tail.splitlines()) if line.strip()), "")
 
 
