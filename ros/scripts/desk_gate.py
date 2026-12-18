@@ -1,15 +1,25 @@
 """Gate 1 of the live desk (design `2026-12-18-live-desk-design.md` section 9, gate 1; plan
 "live desk, slice 1", task 3; record `docs/validation/live_desk.md` section 3): the MiniPOC loop
 in real time with the foxglove bridge, with and without a page of the desk open in Chrome on the
-GPU. A spike: the numbers only. Task 14 runs it again on the copy in `desk/web`.
+GPU. A spike: the numbers only. Task 14 runs it again on the copy in `desk/web` with the boat
+(`--desk`, record section 4).
 
     HS_STORE=<store> systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
         pixi run -e ros python ros/scripts/desk_gate.py --folder <folder> --label <label> \
-        (--without | --page-url http://127.0.0.1:<p>/ --quality low|medium|high --fps-cap 30|60)
+        [--desk <craft file> [--sifly]] \
+        (--without | --page-url http://127.0.0.1:<p>/ | (nothing with --desk)) \
+        [--quality low|medium|high --fps-cap 30|60]
 
-Serve the page before the run (for fcs-webgui: `npm run preview -- --port <p>` in its build
-folder). Use `127.0.0.1` in the URL, not `localhost`: the page opens `ws://<host of the page>:
-<port>`, and `localhost` can go to `::1`.
+With `--desk <craft file>` the page is the desk of this repository as `hs desk` serves it: the
+gate starts `hs desk <craft file> --no-open` (`hydrosandbox_studio.desk`: the scene node
+`hs_scene`, `foxglove_bridge` on `BRIDGE_PORT` and the built page `desk/web/build`; build it
+before with `pixi run -e desk build-desk`) in place of its own bridge (step 2), also with
+`--without`. It waits until the scene node built its scene, then uses the address that `hs desk`
+prints. With `--sifly` the loop is the SiFly with the controller node of fcs-sandbox2
+(`sifly_loop_gate.gate_realtime`; `FCS_SANDBOX2` and the SiFly `HS_STORE`) in place of the
+MiniPOC trim loop of step 4. Else serve the page before the run (for fcs-webgui: `npm run preview
+-- --port <p>` in its build folder). Use `127.0.0.1` in the URL, not `localhost`: the page opens
+`ws://<host of the page>:<port>`, and `localhost` can go to `::1`.
 
 One run, in this order:
 
@@ -28,8 +38,11 @@ One run, in this order:
    `GPUCanvasContext.getCurrentTexture` (a frame that the viewer drew to its canvas; the frame cap
    of the page acts in `setAnimationLoop`, so only this count shows the cap). It also wraps
    `WebSocket` and keeps the URL, the subprotocol, the topics that the page subscribed to and the
-   count and bytes of the messages. The run waits until the viewer draws, then `SETTLE_S`, takes one
-   screenshot (`<folder>/../shots/`), then starts the loop.
+   count and bytes of the messages, and the messages of each subscription in each second of wall
+   time (the binary frames of op 1 of the foxglove protocol). The run waits until the viewer
+   draws (with `--desk` also until the viewer shows none of `NO_SCENE`: the boat is drawn), then
+   `SETTLE_S`, takes one screenshot (`<folder>/../shots/`), then starts the loop. With `--desk`
+   a second screenshot at the end of the epoch.
 4. The gate `realtime` of `loop_gate.py` (`gate_realtime`: the MiniPOC run file, the trim
    controller (`controller:=trim`, the default of `loop.launch.py`), factor 1, the reset after
    the first step, `--seconds` of sim time of epoch 1), with windows of 10 s of sim time.
@@ -53,12 +66,16 @@ The result (`<folder>/desk_<label>.json`):
 - `page` (not with `--without`): the renderer (WebGL2 renderer, WebGPU adapter), the settings
   read back from localStorage, the view (a sky failure, the visibility), the window size, the
   frames per s in the epoch (animation frames and drawn frames), the link to the bridge, the
-  errors of the page, the screenshot.
+  errors of the page, the screenshot; `rates`: the messages per s of each topic in the epoch and
+  the `set` calls per s of the stores of `RATE_GROUPS`;
+- `desk` (with `--desk`): the address of the page, the log of the ROS side, the time to the
+  scene, the exit code of `hs desk`.
 
 A page run is void (`page.void` gives the reason, the exit code is 2) when the viewer drew no
 frame in the epoch, or none in `STOPPED_S` whole seconds one after the other in it; when the
 settings read back are not those asked; when no websocket of the page to the bridge opened; when
-the page shows "The 3D sky failed to load"; or when the renderer is a software rasteriser.
+the page shows "The 3D sky failed to load"; when the renderer is a software rasteriser; or (with
+`--desk`) when the viewer shows no boat before the loop or at the end.
 """
 
 from __future__ import annotations
@@ -118,6 +135,26 @@ SOFTWARE = ("swiftshader", "llvmpipe", "softpipe", "software")
 """The words of the name of a software rasteriser (as `studio/web/scripts/renderer.mjs`)."""
 SUBPROTOCOL = Subprotocol("foxglove.sdk.v1")  # the only one of bridge 3.6 (live_desk.md 2)
 SKY_FAILED = "The 3D sky failed to load"  # fcs-webgui `ViewerPanel.svelte`, view 'sky-failed'
+NO_SCENE = ("Waiting for /fcs/scene", "Building vessel")
+"""The words of the viewer before the boat is drawn (`desk/web` `ViewerPanel.svelte:199`)."""
+DESK_URL = re.compile(r"^hs desk: (http://\S+)$", re.MULTILINE)
+"""The line of `hs desk` with the address of the page (`hydrosandbox_studio.desk.SERVES`)."""
+DESK_LOG = re.compile(r"^hs desk: hs_scene and foxglove_bridge start .*\(log: (\S+)\)$",
+                      re.MULTILINE)
+"""The line of `hs desk` with the log of its ROS side (`hydrosandbox_studio.desk.STARTS`)."""
+SCENE_UP = "scene of "
+"""The words of the log line of the scene node when its scene is built (`hs_scene.scene_node`)."""
+DESK_STOP_S = 20.0
+"""The wait for `hs desk` to end after SIGTERM: its own stop takes at most 5 s for the build and
+5 s for the ROS side (`hydrosandbox_studio.desk.STOP_S`), then 10 s more (no source)."""
+RATE_GROUPS = {"vn300": ("schema", "hs_interfaces/msg/Vn300Sample"),
+               "radars": ("schema", "hs_interfaces/msg/RadarSample"),
+               "actuators": ("topic", "/fcs/actuators/command", "/fcs/actuators/state")}
+"""The channels of the page stores of record section 4: the `vn300` store takes each sensor topic
+of type `Vn300Sample` (`vessel/vn300.ts:23`), `radarReadings` each of type `RadarSample`
+(`vessel/linkOverlays.ts:184`), `actuators` the two actuator topics
+(`vessel/actuatorCommands.ts:52`). Each store calls `set` one time for each message of its
+channels (`ros/topics.ts` `watchTopics` calls the handler one time for each message)."""
 
 PAGE_SCRIPT = """
 (() => {
@@ -146,7 +183,7 @@ PAGE_SCRIPT = """
       super(...given);
       const r = {url: String(given[0]), offered: given[1] ?? null, protocol: null,
                  opened: false, closed: null, messages: 0, bytes: 0, channels: {},
-                 subscribed: []};
+                 subscribed: [], subs: {}, perSub: {}, schemas: {}};
       g.sockets.push(r);
       this.addEventListener('open', () => { r.opened = true; r.protocol = this.protocol; });
       this.addEventListener('close', (e) => { r.closed = e.code; });
@@ -157,9 +194,20 @@ PAGE_SCRIPT = """
           try {
             const m = JSON.parse(e.data);
             if (m.op === 'advertise')
-              for (const c of m.channels) r.channels[c.id] = c.topic;
+              for (const c of m.channels) {
+                r.channels[c.id] = c.topic;
+                r.schemas[c.id] = c.schemaName;
+              }
           } catch (err) { /* not JSON */ }
-        } else r.bytes += e.data.byteLength ?? e.data.size ?? 0;
+        } else {
+          r.bytes += e.data.byteLength ?? e.data.size ?? 0;
+          // A binary frame of the foxglove protocol: op 1 (message data), then the
+          // subscription id (uint32, little endian).
+          if (e.data instanceof ArrayBuffer && e.data.byteLength >= 5) {
+            const v = new DataView(e.data);
+            if (v.getUint8(0) === 1) bump(r.perSub[v.getUint32(1, true)] ??= {});
+          }
+        }
       });
       const send = this.send.bind(this);
       this.send = (data) => {
@@ -167,7 +215,10 @@ PAGE_SCRIPT = """
           try {
             const m = JSON.parse(data);
             if (m.op === 'subscribe')
-              for (const s of m.subscriptions) r.subscribed.push(s.channelId);
+              for (const s of m.subscriptions) {
+                r.subscribed.push(s.channelId);
+                r.subs[s.id] = s.channelId;
+              }
           } catch (err) { /* not JSON */ }
         }
         return send(data);
@@ -260,6 +311,54 @@ def bridge(log: Path, topics: list[str] | None = None) -> Iterator[subprocess.Po
         yield process
     finally:
         _end_group(process, signal.SIGINT)
+
+
+@contextlib.contextmanager
+def desk_side(craft: Path, log: Path, out: dict[str, Any]) -> Iterator[str]:
+    """`hs desk <craft> --no-open` (`hydrosandbox_studio.desk`: the scene node, the bridge on
+    `BRIDGE_PORT` and the built page of `desk/web`) in its own session; it reads the zenoh router
+    of `loop_gate.router` through the environment. It gives the address of the page when the
+    scene node built its scene (the log line `SCENE_UP`). At the end: SIGTERM to `hs desk` (it
+    stops its ROS group), then SIGKILL to its group after `DESK_STOP_S`."""
+    if not _port_free(BRIDGE_PORT):
+        raise RuntimeError(f"port {BRIDGE_PORT} is in use: another bridge or desk runs")
+    hs = shutil.which("hs")
+    if hs is None:
+        raise RuntimeError("no program hs on PATH")
+    started = time.monotonic()
+    url: str | None = None
+    ros_log: Path | None = None
+    with log.open("w") as handle:
+        process = subprocess.Popen(
+            [hs, "desk", str(craft), "--no-open", "--bridge-port", str(BRIDGE_PORT)],
+            env=os.environ.copy(), start_new_session=True, stdout=handle,
+            stderr=subprocess.STDOUT)
+    try:
+        end = time.monotonic() + DRAW_LIMIT_S
+        while True:
+            text = log.read_text()
+            url = url or ((m := DESK_URL.search(text)) and m[1])
+            ros_log = ros_log or ((m := DESK_LOG.search(text)) and Path(m[1]))
+            if url and ros_log and ros_log.exists() and SCENE_UP in ros_log.read_text():
+                break
+            if process.poll() is not None or time.monotonic() > end:
+                raise RuntimeError(f"hs desk gave no scene:\n{text[-2000:]}")
+            time.sleep(0.2)
+        _wait_port(BRIDGE_PORT, process, "the bridge of hs desk", log)
+        out.update({"url": url, "ros_log": str(ros_log),
+                    "scene_after_s": time.monotonic() - started})
+        yield url
+    finally:
+        try:
+            process.send_signal(signal.SIGTERM)
+            out["exit_code"] = process.wait(timeout=DESK_STOP_S)
+        except subprocess.TimeoutExpired:
+            out["exit_code"] = "killed"
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        if ros_log is not None and ros_log.exists():
+            shutil.copy(ros_log, log.with_suffix(".ros.log"))
 
 
 class BridgeClient:
@@ -474,8 +573,16 @@ class Chrome:
 
 def _page_url(page_url: str) -> str:
     parts = urllib.parse.urlsplit(page_url)
-    query = urllib.parse.parse_qsl(parts.query) + [("port", str(BRIDGE_PORT))]
+    query = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query) if k != "port"] + [
+        ("port", str(BRIDGE_PORT))]
     return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
+
+
+def _no_scene(chrome: Chrome) -> bool:
+    """True when the viewer shows one of `NO_SCENE` (no boat drawn)."""
+    return bool(chrome.evaluate(
+        "(() => { const t = document.body.innerText; return "
+        + " || ".join(f"t.includes({w!r})" for w in NO_SCENE) + "; })()"))
 
 
 def _drawn_seconds(chrome: Chrome) -> dict[int, int]:
@@ -513,6 +620,11 @@ def page(a: argparse.Namespace, out: dict[str, Any]) -> Iterator[Chrome]:
             time.sleep(1.0)
         out["url"] = url
         out["drawn_after_s"] = time.time() - opened
+        if a.desk is not None:  # the boat: the viewer no longer waits for the scene
+            while _no_scene(chrome) and time.monotonic() < end:
+                time.sleep(0.5)
+            out["boat_after_s"] = time.time() - opened
+            out["no_scene_before_loop"] = _no_scene(chrome)
         out["facts"] = chrome.evaluate(FACTS_SCRIPT)
         out["sky_failed"] = chrome.evaluate(f"document.body.innerText.includes({SKY_FAILED!r})")
         time.sleep(SETTLE_S)
@@ -526,6 +638,12 @@ def page(a: argparse.Namespace, out: dict[str, Any]) -> Iterator[Chrome]:
         out["visibility_at_end"] = chrome.evaluate("document.visibilityState")
         out["sky_failed_at_end"] = chrome.evaluate(
             f"document.body.innerText.includes({SKY_FAILED!r})")
+        if a.desk is not None:
+            out["no_scene_at_end"] = _no_scene(chrome)
+            shot = a.folder.parent / "shots" / f"desk_gate_{a.label}_end.png"
+            shot.write_bytes(base64.b64decode(
+                chrome.send("Page.captureScreenshot", format="png")["data"]))
+            out["screenshot_end"] = str(shot)
         out["errors"] = chrome.errors
         out["console_messages"] = chrome.console_messages
     finally:
@@ -546,9 +664,31 @@ def _rates(table: dict[str, int], start: float, end: float) -> dict[str, Any]:
             "min_per_s": min(counts), "max_per_s": max(counts), "longest_zero_s": longest}
 
 
+def _topic_rates(sockets: list[dict[str, Any]], start: float, end: float) -> dict[str, Any]:
+    """The messages per s of wall time that the page got for each topic in the epoch
+    (`_rates`), and the sum of each group of `RATE_GROUPS`: the `set` calls per s of the store
+    of that group."""
+    topics: dict[str, dict[str, Any]] = {}
+    groups = dict.fromkeys(RATE_GROUPS, 0.0)
+    for s in sockets:
+        for sub, table in s.get("perSub", {}).items():
+            channel = str(s["subs"].get(sub))
+            topic = s["channels"].get(channel, f"channel {channel}")
+            schema = s.get("schemas", {}).get(channel)
+            rates = _rates(table, start, end)
+            if not rates.get("seconds"):
+                continue
+            topics[topic] = {**rates, "schema": schema}
+            for name, (kind, *values) in RATE_GROUPS.items():
+                if (schema if kind == "schema" else topic) in values:
+                    groups[name] += rates["mean_per_s"]
+    return {"topics": topics, "store_sets_per_s": groups}
+
+
 def _link(sockets: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The sockets of the page with the topics of their subscriptions."""
-    return [{**{k: v for k, v in s.items() if k not in ("channels", "subscribed")},
+    return [{**{k: v for k, v in s.items()
+                if k not in ("channels", "subscribed", "subs", "perSub", "schemas")},
              "advertised": len(s["channels"]),
              "subscribed": sorted({s["channels"].get(str(c), f"channel {c}")
                                    for c in s["subscribed"]})} for s in sockets]
@@ -584,15 +724,43 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
         epoch["end_t"] = time.time()
         return result_of(*given, windows=WINDOWS, **keywords)
 
+    def sifly_windowed(*given: Any, windows: dict[str, tuple[float, float]] | None = None,
+                       **keywords: Any) -> dict[str, Any]:
+        # The SiFly gate analyses after the run: the end of the epoch is the reset and the wall
+        # time of the wait (`wall_s`, the 6th argument of `_realtime_result`).
+        epoch["end_t"] = epoch["reset_t"] + given[5]
+        return result_of(*given, windows={**WINDOWS, **(windows or {})}, **keywords)
+
     loop_gate.Probe.reset = stamped_reset  # type: ignore[method-assign]
     loop_gate._realtime_result = windowed
-    gate = argparse.Namespace(folder=a.folder, label=a.label, seconds=a.seconds, period=None,
-                              sea=None, change_at=None, run=loop_gate.RUN_FILE)
+    if a.sifly:
+        import sifly_loop_gate
+
+        sifly_loop_gate._realtime_result = sifly_windowed
+        gate = argparse.Namespace(
+            folder=a.folder, label=a.label, seconds=a.seconds, settle=sifly_loop_gate.SETTLE_S,
+            sea=None, change_at=None, run=sifly_loop_gate.RUN_FILE.resolve(), cache_dir=None,
+            agreement=None, fcs=Path(os.environ.get(
+                "FCS_SANDBOX2", str(sifly_loop_gate.FCS_SANDBOX2))).resolve())
+        realtime = sifly_loop_gate.gate_realtime
+    else:
+        gate = argparse.Namespace(folder=a.folder, label=a.label, seconds=a.seconds,
+                                  period=None, sea=None, change_at=None, run=loop_gate.RUN_FILE)
+        realtime = loop_gate.gate_realtime
     page_out: dict[str, Any] = {}
-    with (GpuSampler() as gpu, bridge(a.folder / f"{a.label}.bridge.log", a.topics),
-          contextlib.nullcontext() if a.without
-          else client(page_out) if a.client_only else page(a, page_out)):
-        out["plant"] = loop_gate.gate_realtime(gate)
+    desk_out: dict[str, Any] = {}
+    if a.desk is not None:
+        side: Any = desk_side(a.desk, a.folder / f"{a.label}.desk.log", desk_out)
+    else:
+        side = bridge(a.folder / f"{a.label}.bridge.log", a.topics)
+    with GpuSampler() as gpu, side as served:
+        if a.desk is not None:
+            a.page_url = served
+        with (contextlib.nullcontext() if a.without
+              else client(page_out) if a.client_only else page(a, page_out)):
+            out["plant"] = realtime(gate)
+    if a.desk is not None:
+        out["desk"] = desk_out
     out["epoch_wall"] = epoch
     out["gpu"] = _gpu_summary(gpu.samples, epoch["reset_t"], epoch["end_t"],
                               a.folder / "profiles" / a.label)
@@ -604,6 +772,7 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
         page_out["animation_frames"] = _rates(records["raf"], epoch["reset_t"], epoch["end_t"])
         page_out["drawn_frames"] = _rates(records["drawn"], epoch["reset_t"], epoch["end_t"])
         page_out["link"] = _link(records["sockets"])
+        page_out["rates"] = _topic_rates(records["sockets"], epoch["reset_t"], epoch["end_t"])
         renderer = (page_out["facts"].get("renderer") or "").lower()
         void = []
         if page_out["drawn_frames"].get("mean_per_s", 0) == 0:
@@ -621,6 +790,8 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
             void.append("the page shows the sky failure")
         if not renderer or any(word in renderer for word in SOFTWARE):
             void.append(f"software or no renderer: {renderer!r}")
+        if page_out.get("no_scene_before_loop") or page_out.get("no_scene_at_end"):
+            void.append("the viewer shows no boat (it waits for /fcs/scene)")
         page_out["void"] = void
         out["page"] = page_out
     return out
@@ -637,13 +808,24 @@ def main() -> int:
     ap.add_argument("--topics", nargs="+",
                     help="the bridge advertises only these topics (topic_whitelist)")
     ap.add_argument("--page-url", help="the page, e.g. http://127.0.0.1:4173/")
+    ap.add_argument("--desk", type=Path,
+                    help="a craft file: `hs desk` serves the page and starts the scene node and "
+                         "the bridge (no own bridge, no --page-url)")
+    ap.add_argument("--sifly", action="store_true",
+                    help="the SiFly loop with the FS2 contract controller "
+                         "(`sifly_loop_gate.gate_realtime`; needs FCS_SANDBOX2 and the SiFly "
+                         "HS_STORE)")
     ap.add_argument("--quality", choices=("low", "medium", "high"), default="medium")
     ap.add_argument("--fps-cap", type=int, choices=(30, 60), default=60)
     a = ap.parse_args()
     if a.without and a.client_only:
         ap.error("--without and --client-only exclude each other")
-    if not (a.without or a.client_only or a.page_url):
-        ap.error("give --page-url, --client-only or --without")
+    if a.desk is not None and (a.page_url or a.topics or a.client_only):
+        ap.error("--desk serves its own page and bridge: no --page-url, --topics, --client-only")
+    if not (a.without or a.client_only or a.page_url or a.desk):
+        ap.error("give --desk, --page-url, --client-only or --without")
+    if a.desk is not None:
+        a.desk = a.desk.resolve()
     a.folder = a.folder.resolve()
     a.folder.mkdir(parents=True, exist_ok=True)
     free = GpuSampler.sample()["free_mib"]

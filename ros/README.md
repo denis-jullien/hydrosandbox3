@@ -113,7 +113,11 @@ The topics and their QoS, for a node that subscribes (`hs_plant/plant_node.py`):
 (1) The A121 at 380 Hz and the VN-300 at 400 Hz of the MiniPOC run file. (2) Publish the sea
 with a transient-local publisher. (3) `hs_interfaces/PlantRun`: the identity of the run (the run
 file, the craft name, its shape and mechanism ids, the mode, the step, the controller period, the
-sensors with their periods, the control names), the epoch and the pause state. The plant
+sensors with their periods, the control names), the epoch and the pause state. The live desk added
+three fields (2026-12-18): `mesh_id` (the `mesh_id` of the solve of the run; the scene node checks
+it), `radar_names` (each A121 of the sensor suite, in the order of the suite) and
+`radar_half_angle_rad` (one for each radar name: the half angle of the cone of the core,
+`Footprint.half_angle_deg` in rad; the desk draws the range cones with it). The plant
 publishes it at the end of its start, after each reset and after each change of the pause; not
 for each step. A reader that starts later gets the last message (subscribe transient local).
 
@@ -321,7 +325,18 @@ default URL of the page), `bridge_address` (default 127.0.0.1, this machine only
 meshes), separated by commas; empty (default) takes the display meshes of the craft file. The
 bridge takes them as `asset_uri_allowlist` (regular expressions; each URI matches only itself).
 Checked 2026-12-18 with the MiniPOC: the bridge serves `hull.glb` (8 954 348 bytes) and refuses
-`minipoc.py`; with a craft with no display mesh it refuses all files.
+`minipoc.py`; with a craft with no display mesh it refuses all files. When the scene node or the
+bridge ends, the launch ends (ruling R-T12a).
+
+`hs desk <craft file>` (environment `studio`; `README.md`, "The live desk") starts this launch
+file with `craft` and `bridge_port` only, in a new process group, and serves the page
+`desk/web`. With its default layout and the MiniPOC loop the page subscribed through the bridge
+to `/fcs/scene`, `/tf`, `/fcs/plant/run`, `/diagnostics`, `/joint_states`, the three sensor
+topics, `/fcs/actuators/command` and `/fcs/actuators/state` (measured 2026-12-18,
+`docs/validation/live_desk.md` section 4); the reset chip calls `/fcs/plant/reset`. The page
+subscribes to a topic only while a part of the page uses it. For a bridge address other than
+127.0.0.1, start the launch file by hand with `bridge_address:=<address>` and serve
+`desk/web/build` with a file server: `hs desk` has no option for it (not tried).
 
 ## The environment `ros` and the default environment
 

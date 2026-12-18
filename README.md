@@ -2831,6 +2831,11 @@ folder. You can delete the folder at any time: the next run makes the results ag
   with a memory cap of 9 GB and no swap (with no `systemd-run` or no `XDG_RUNTIME_DIR`: no cap). It
   needs the pixi environment `studio` (guide [section
   14](docs/write-a-craft.md#14-follow-the-craft-in-zed)).
+- `hs desk <craft.py> [--port N] [--bridge-port N] [--no-open]`: show the running plant of the
+  craft file in the live desk (see "The live desk"). It needs the pixi environment `studio`; it
+  starts the scene node and `foxglove_bridge` in the environment `ros`. It gives 2 when the craft
+  file does not load, 1 when it cannot start or when its ROS side ends, 0 after Ctrl-C, or 128 +
+  the signal number after SIGTERM or SIGHUP.
 
 The rules of each command on a craft:
 
@@ -2879,8 +2884,73 @@ to install, start and use them: [section 13](docs/write-a-craft.md#13-see-the-cr
 
 ### The live desk
 
-The live desk shows a running plant: it is `hs desk` (design
-`docs/superpowers/specs/2026-12-18-live-desk-design.md`). Its text comes with the command.
+The live desk shows a running plant, or a real boat, in your browser: the craft drawn by the core
+with its frames, flaps and moving panels, the sky and the sea, the sensors, the actuators, plots
+and the diagnostics (design `docs/superpowers/specs/2026-12-18-live-desk-design.md`). The page
+`desk/web` is a copy of the page `controller-view` of fcs-webgui (commit bd78d3b). It reads ROS
+through `foxglove_bridge`. It needs the environments `ros`, `studio` and `desk` one time:
+`pixi install -e ros`, then `pixi run -e ros build-ros`, then `pixi run -e desk install-desk`.
+
+Start three things from the root of the repository, each in its own terminal, in any order:
+
+```sh
+# 1. the zenoh router
+pixi run -e ros ros2 run rmw_zenoh_cpp rmw_zenohd
+# 2. the loop: the plant, the M7 stand-in and the trim controller (the MiniPOC run file needs
+#    HS_STORE, a store with its kept tables)
+HS_STORE=<store> pixi run -e ros ros2 launch hs_plant loop.launch.py run:=vessels/minipoc/plant.py
+# 3. the desk of the craft file
+pixi run -e studio hs desk vessels/minipoc/minipoc.py
+```
+
+`hs desk <craft file> [--port N] [--bridge-port N] [--no-open]` loads the craft file, then starts
+the scene node `hs_scene` and `foxglove_bridge` (port 8865 by default) in the environment `ros`,
+builds the page when a source file of `desk/web` is newer than its build, serves it on 127.0.0.1
+and opens it in the browser. It starts no router, no plant and no controller. The terminal shows
+`hs desk: http://127.0.0.1:<port>/?port=8865`. A bridge port in use, a check that fails (pixi,
+the manifest, the environment `ros`, the built package `hs_scene`) or a failed build gives one
+line and the exit code 1, and no child is left. When the scene node or the bridge ends, `hs desk`
+ends with one line that names it, and the exit code 1. Ctrl-C ends it and its children with the
+exit code 0; SIGTERM or SIGHUP with 128 + the signal number. The section
+[The scene node](ros/README.md#the-scene-node) of `ros/README.md` gives the topics.
+
+What you see:
+
+- Before the scene node sends the craft, the 3-D viewer says "Waiting for /fcs/scene…". Then it
+  draws the craft of the craft file, with its display mesh (the MiniPOC hull) when the craft file
+  names one.
+- While the plant runs: the craft at the pose of `/tf`, each frame (rudder, rake) and each flap
+  and moving panel turned by the core; the range cones of the radars; the Flight card (height,
+  pitch, roll, speed, yaw rate from the VN-300); the Stats card with the attitude widget; the
+  plots (by default: height, radar ranges and speed; pitch, roll and yaw rate; the joint angles;
+  the shaft speeds); the actuator strip with
+  the command ticks and the state of each thing. The reset chip calls `/fcs/plant/reset`.
+- The chip of the diagnostics opens the pane of `/diagnostics` (each status of each node). It
+  shows an ERROR or a WARN with the pane closed, for example when the scene node finds that the
+  plant uses another mesh than the craft file (the ids are in the message).
+- The plant pane, the force arrows, the panel paint, the vortex layer, the sea of the plant, the
+  setpoints and the manual input are not in this slice (design 10).
+
+A stated limit: with the page open on this machine, the plant has late steps (a step that ends
+after its timer period) at each quality tier of the page; the page draws on the GPU of the plant
+(`docs/validation/live_desk.md` sections 3.5 and 4). Make the runs that need each step on time
+with no page open.
+
+The page calls outside services at run time, as fcs-webgui does: the terrain heights
+(`s3.amazonaws.com/elevation-tiles-prod`), the imagery (`wmts.geo.admin.ch`, `data.geopf.fr`,
+`tiles.maps.eox.at`) and, with a token that you give in the Graphics panel, the 3-D map tiles
+of Google (through Cesium ion or with a Google key) with the Draco decoders of `www.gstatic.com`.
+These calls send the place of the map anchor of the page. With no network the page shows no
+terrain and no imagery.
+
+Security. `foxglove_bridge` has no access check: a client of its websocket can read and write
+each topic, call each service (for example `/fcs/plant/reset`) and read and set each parameter
+of each node. By default it listens on 127.0.0.1 only (the launch argument `bridge_address` of
+`desk.launch.py`), so only the processes of this machine can connect. `hs desk` has no option for
+the address. To open the bridge to other machines, start the launch file by hand with
+`bridge_address:=0.0.0.0` (`pixi run -e ros ros2 launch hs_scene desk.launch.py
+craft:=<craft file> bridge_address:=0.0.0.0`): then each host that reaches this port gets that
+access with no password. Do it only on a network that you trust.
 
 ## Importers
 

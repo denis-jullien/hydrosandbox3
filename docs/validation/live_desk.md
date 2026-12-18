@@ -592,3 +592,239 @@ late steps.
   3, S1) have their largest steps at 12.99 to 17.66 s. No cause is claimed.
 - One viewport (1280 x 800), the default layout of the page (viewer, stats, plots), one output
   of the desktop (not recorded).
+
+## 4. Gate 1 again: the desk copy with the boat (Task 14)
+
+A record only. Denis ruled on gate 1 (3.5): the late steps with the page are a stated limit, the
+render stack stays, no light tier. So this section has no pass rule and no proposal.
+
+### 4.1 The page and the method
+
+The page: `desk/web` at the commit of this record, built with `pixi run -e desk build-desk`
+before the runs (no source file was newer than the build: `hs desk` did not build it again),
+served by `hs desk` (`hydrosandbox_studio.desk`). Script: `ros/scripts/desk_gate.py --desk
+<craft file>` (its docstring has the method). In place of its own bridge the gate starts `hs desk
+<craft file> --no-open` (in the environment `ros`, as `pixi run -e studio hs desk` but with the
+`hs` of the environment `ros`; both have `hydrosandbox_studio`): the scene node `hs_scene`,
+`foxglove_bridge` on 8865 at 127.0.0.1 and the page server. The gate waits until the scene node
+logs its scene (2.2 to 2.4 s after the start for the MiniPOC, 1.6 s for the SiFly), then opens
+the page on the address that `hs desk` prints. The runs "without" start `hs desk` too (scene node
+and bridge) and no Chrome: so, against section 3, the runs without the page now have the scene
+node, and the difference with and without the page is the page alone.
+
+The rest is as 3.1: Chrome 159 headed, a new profile, 1280 x 800 at device pixel ratio 1, focus
+emulation, the saved settings of the viewer set before the load and read back, the loop starts
+5 s after the viewer draws, the gate `realtime` of `loop_gate.py` (MiniPOC run file,
+`controller:=trim`, factor 1, the reset after the first step, 60 s of sim time of epoch 1),
+windows of 10 s. New in the script: the run is void when the viewer shows "Waiting for
+/fcs/scene" or "Building vessel" before the loop or at the end (no run was void for it); a
+second screenshot at the end of the epoch; the messages of each subscription of the page in each
+second (the binary frames of op 1 of the foxglove protocol, counted at the socket).
+
+Two differences to gate 1 (section 3), so the difference of the numbers has two causes:
+
+- The boat, the plots and the attitude widget now draw: the copy builds the craft from
+  `/fcs/scene` and the HS topic names give rows to the plots and the cards. Gate 1 drew no boat
+  ("Waiting for /robot_description...").
+- The Chrome flags have no `--enable-features=Vulkan` (ruling R-T12c). With that flag (gate 1)
+  this Chrome showed no 2-D canvas and no WebGL canvas: the plots and the attitude visualizer of
+  gate 1 did not draw.
+
+The 60 s epoch of the MiniPOC trim loop has about 7 s of flight: the craft leaves its band at
+7.08 s in each run (`in_band_until_s` of each result, as `docs/validation/plant_node.md`), then
+dives. The plant steps on to 60 s; the page shows the dive.
+
+First attempt (2026-12-18 22:44 to 22:53, folder `gate1b/attempt1/`): 2 of the 3 page runs (low
+and high) ended with "no MpcState of step 0 of the measured epoch arrived at the probe". Cause:
+`loop_gate.gate_realtime` took the count of the states after the reset call, and the probe
+spins while it waits for the answer, so the state at t_ns 0 of the new epoch was counted before.
+`loop_gate.py` now takes the count before the reset call (the first state at t_ns 0 after it is
+the start of the epoch). The whole set of six ran again with this script; the first attempt is
+not in the tables.
+
+Command of one run (raw data `~/claude-scratch/2026-12-18/live-desk/gate1b/`, runner
+`gate1b/run_set.sh`, log `gate1b/run_set.log`, table script `gate1b/tables.py`, screenshots
+`~/claude-scratch/2026-12-18/live-desk/shots/desk_gate_<label>.png` and `..._end.png`):
+
+```sh
+HS_STORE=~/claude-scratch/2026-12-15/ros-node/store \
+  systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+  pixi run -e ros python ros/scripts/desk_gate.py --folder <folder> --label <label> \
+  --desk vessels/minipoc/minipoc.py (--without | --quality <q> --fps-cap 60)
+```
+
+Six MiniPOC runs, one at a time, 2026-12-18 22:54 to 23:02, in one session, with no change of
+the script between them: without 1, 2, 3; low, medium, high at cap 60. After each run no process
+of the run was left. The desktop, Zed, the Chrome of the person and other sessions ran on the
+machine. In each page run: WebGPU adapter `nvidia`, architecture `blackwell`, not a fallback;
+WebGL2 renderer "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5060 Ti/PCIe/SSE2, OpenGL ES
+3.2)"; the boat drawn before the loop and at the end; 0 page errors; the websocket with
+`foxglove.sdk.v1`.
+
+### 4.2 The plant (MiniPOC)
+
+| Run | Load before (1, 5, 15 min) | GPU free before, MiB | Steps | Late steps | Mean step, ms | Mean publication, ms | Largest step, ms | Largest publication, ms | Sim s / wall s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| without 1 | 3.12, 3.60, 3.05 | 10589 | 12,102 | 3 | 3.105 | 0.205 | 4.92 | 0.502 | 60.52 / 60.52 |
+| without 2 | 2.23, 3.40, 3.03 | 10589 | 12,100 | 8 | 3.100 | 0.200 | 4.94 | 0.664 | 60.51 / 60.51 |
+| without 3 | 3.61, 4.07, 3.33 | 10589 | 12,098 | 5 | 3.098 | 0.206 | 4.79 | 0.617 | 60.50 / 60.50 |
+| low, cap 60 | 3.44, 4.29, 3.50 | 10589 | 12,083 | 1828 | 3.682 | 0.283 | 13.93 | 1.371 | 60.42 / 60.49 |
+| medium, cap 60 | 3.08, 3.97, 3.46 | 10579 | 12,038 | 4727 | 3.924 | 0.286 | 44.81 | 1.536 | 60.19 / 60.77 |
+| high, cap 60 | 3.58, 4.19, 3.60 | 10569 | 12,025 | 6703 | 4.085 | 0.293 | 57.07 | 1.649 | 60.13 / 60.92 |
+
+Late steps and mean step, ms, in windows of 10 s of sim time:
+
+| Window, s | without 1 | without 2 | without 3 | low, 60 | medium, 60 | high, 60 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 to 10 | 0, 3.318 | 0, 3.314 | 1, 3.329 | 536, 3.953 | 1475, 4.349 | 1609, 4.511 |
+| 10 to 20 | 3, 3.257 | 8, 3.244 | 4, 3.241 | 546, 3.798 | 788, 3.900 | 992, 3.996 |
+| 20 to 30 | 0, 3.015 | 0, 3.009 | 0, 3.027 | 168, 3.561 | 559, 3.789 | 1002, 4.003 |
+| 30 to 40 | 0, 3.018 | 0, 3.010 | 0, 3.033 | 157, 3.579 | 622, 3.825 | 975, 4.025 |
+| 40 to 50 | 0, 3.020 | 0, 3.040 | 0, 3.001 | 173, 3.598 | 593, 3.798 | 1011, 3.990 |
+| 50 to 60 | 0, 3.026 | 0, 3.011 | 0, 2.988 | 229, 3.628 | 613, 3.919 | 992, 4.021 |
+
+- Without the page (scene node and bridge up): 3, 8, 5 late steps; 15 of the 16 are in 10 to
+  20 s (the window of section 1.3), 1 in 0 to 10 s; mean step 3.098 to 3.105 ms (mean 3.101).
+- The mean step against 3.101 ms: low +0.581 ms, medium +0.823 ms, high +0.984 ms (gate 1, 3.2,
+  against its 3.096 ms: +0.530, +0.676, +0.868). The mean publication: +0.078 to +0.088 ms
+  (gate 1: +0.074 to +0.087).
+- Late steps with the page: low 1828, medium 4727, high 6703 (gate 1: 1200, 3255, 5460). The
+  0 to 10 s window has the most late steps in each page run (536, 1475, 1609).
+- Largest steps: 13.93 ms (low, at 53.4 s), 44.81 ms (medium, at 53.2 s), 57.07 ms (high, at
+  36.2 s); the runs without the page 4.79 to 4.94 ms. The page runs have large steps at 36.2 to
+  36.3 s, 50.2 to 50.4 s and 53.2 to 53.4 s of sim time, as in gate 1 (3.6). No cause is claimed.
+- Wall time over sim time: 0.07 s (low) to 0.79 s (high) more than sim time.
+
+### 4.3 The page and the GPU (MiniPOC)
+
+| Run | Settings read back | Drawn after, s | Animation frames per s, mean (min..max) | Drawn frames per s, mean (min..max) | Card used in epoch, MiB | Chrome GPU process of the run, MiB | Messages to the page (MB) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| without 1, 2, 3 | - | - | - | - | 7605 | - | - |
+| low, 60 | low, 60 | 6.0 | 55.0 (53..69) | 54.0 (53..56) | 8084..8114 | 432 | 120,524 (31.4) |
+| medium, 60 | medium, 60 | 6.3 | 55.1 (53..66) | 53.8 (52..57) | 8239..8263 | 576 | 120,581 (31.4) |
+| high, 60 | high, 60 | 5.5 | 56.0 (53..87) | 54.1 (53..58) | 8384..8405 | 703 | 120,649 (31.4) |
+
+- In the epoch the page adds 479 to 800 MiB to the 7605 MiB of the runs without it (low +509 at
+  most, medium +658, high +800; gate 1: +522, +641, +787). The card used before each run: 5262 to
+  5282 MiB; after each page run 10 MiB more than before it.
+- The viewer drew 53.8 to 54.1 frames per s at cap 60 (gate 1: 55.8 to 56.1).
+- The page subscribed to 10 of the topics that the bridge advertised: `/diagnostics`,
+  `/fcs/actuators/command`, `/fcs/actuators/state`, `/fcs/plant/run`, `/fcs/scene`,
+  `/fcs/sensors/imu`, `/fcs/sensors/radar_port`, `/fcs/sensors/radar_stbd`, `/joint_states`,
+  `/tf` (gate 1: each of 16 topics; the copy subscribes on use, 6.3). About 120,500 messages and
+  31.4 MB in each page run (gate 1: 148,000 and 25.4 MB): fewer messages, but `/fcs/scene` (the
+  shape of the craft) and the hull mesh are in the bytes.
+
+### 4.4 The store rates of the page (record only)
+
+The `set` calls per s of three stores of the page, in the epoch (seconds of wall time less 1 s
+at each end). They are the messages per s of their topics, counted at the socket of the page:
+each store calls `set` one time for each message (`vessel/vn300.ts:23`,
+`vessel/linkOverlays.ts:184`, `vessel/actuatorCommands.ts:52`; `ros/topics.ts` `watchTopics`
+calls the handler one time for each message, with no thinning). The `actuators` store is a
+`derived` of the two actuator topics: it runs for each message of either.
+
+| Run | `vn300` | `radarReadings` (two radars) | `actuators` (command + state) |
+| --- | --- | --- | --- |
+| MiniPOC low, 60 | 370.0 | 718.7 (360.1 + 358.6) | 449.4 (249.7 + 199.7) |
+| MiniPOC medium, 60 | 376.8 | 709.9 | 446.1 |
+| MiniPOC high, 60 | 372.0 | 714.6 | 444.4 |
+| SiFly low, 60 | 371.8 | 721.7 (357.5 + 364.1) | 420.0 (220.0 + 200.0) |
+
+So the three stores get about 1500 `set` calls per s, against the 200 to 400 per s of each
+topic that Task 11 named. The other topics at the socket (MiniPOC low): `/tf` 249.7 per s (the
+plant 200 and the scene node 50), `/joint_states` 199.8, `/diagnostics` 3.2. The cost of these
+calls in the page is not measured.
+
+### 4.5 The SiFly with the FS2 contract controller
+
+The FS2 worktree `~/claude-scratch/2026-12-17/controller/fcs-sandbox2` is on the branch
+`hs3-contract` (read only). `desk_gate.py --desk vessels/sifly/sifly.py --sifly` runs
+`sifly_loop_gate.gate_realtime` (the controller node `fcs_sifly_contract` as that gate starts
+it, the setpoint of the trim, `loop.launch.py mode:=realtime controller:=none`, calm water,
+60 s after the reset) in place of the MiniPOC loop, with `HS_STORE` the SiFly store and
+`FCS_SANDBOX2` that worktree. Four runs, 2026-12-18 23:02 to 23:10, one at a time. The first two
+runs were meant as "without" and "low": a fault of the shell of the runner gave no option to
+the script, so both ran with the defaults (medium, cap 60); they are kept as medium runs a and b.
+Then one run without the page and one at low, cap 60.
+
+| Run | Load before (1, 5, 15 min) | Steps | Late steps | Mean step, ms | Mean publication, ms | Largest step, ms | Sim s / wall s | In flight | Drawn frames per s | Card used in epoch, MiB |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| without | 2.40, 3.40, 3.46 | 12,070 | 0 | 1.836 | 0.216 | 2.56 | 60.40 / 60.36 | yes | - | 6874 |
+| low, 60 | 1.19, 2.74, 3.22 | 12,060 | 2 | 2.115 | 0.287 | 5.83 | 60.35 / 60.30 | yes | 54.1 (53..59) | 7341..7358 |
+| medium, 60, a | 2.74, 3.83, 3.54 | 12,051 | 73 | 2.343 | 0.293 | 35.74 | 60.28 / 60.30 | yes | 54.1 (53..58) | 7456..7480 |
+| medium, 60, b | 2.92, 3.75, 3.56 | 12,060 | 38 | 2.319 | 0.283 | 35.15 | 60.33 / 60.32 | yes | 54.3 (53..57) | 7464..7490 |
+
+- In flight in each run (the rule of `sifly_loop_gate`: no touch, no plant fault, the whole
+  epoch). The stand-in left the fallback at step 41 in each run and did not go back.
+- The mean step against the run without: low +0.279 ms, medium +0.507 and +0.483 ms. Late
+  steps: 0 without; 2 at low; 73 and 38 at medium (in each window of 10 s).
+- The answers of the controller: the largest interval between two fresh setpoints at the gate
+  was 82.4 ms (without), 91.1 ms (low), 109.2 ms (medium a, at state 979: 1 interval above the
+  stale limit of 100 ms) and 87.7 ms (medium b); the stand-in did not go to the fallback in any
+  run. Record 6 of `docs/validation/sifly_loop.md` (no page): 81.6 to 98.6 ms.
+- The page: 121,000 messages and 15.1 MB in each page run; the store rates are in 4.4.
+
+### 4.6 What this run does not cover
+
+- One run for each tier; the scatter of the page runs is not measured. The session differs from
+  the sessions of section 3 (load, other processes).
+- No sea (calm), no `/fcs/view/*` topics (slice 2): the wake lift, the spray from the loads and
+  the hull effects of slice 2 do not run. The spray and the trail of WG draw from the pose
+  (seen in the shots).
+- The MiniPOC dives after 7.08 s: most of the epoch shows a craft under the water, upside down.
+- The wall time of each step is not measured.
+
+## 5. Parity check of the rows of slice 1 (Task 14)
+
+By hand on 2026-12-18 23:10 to 23:20, with a scratch script that drives the page through the
+DevTools protocol (`~/claude-scratch/2026-12-18/live-desk/parity/parity.py`; the `Chrome` class
+and `desk_side` of `desk_gate.py`, viewport 1600 x 1000) and a ROS node that publishes
+`/joint_states` and reads `/tf` and `/fcs/plant/run`. Screenshots and the text of the page at
+each shot: `~/claude-scratch/2026-12-18/live-desk/shots/` (folders `parity/`, `parity-loop/`,
+`parity-sifly/`, and the gate shots `desk_gate_*.png` of section 4). The steps:
+
+1. A bridge alone (no scene node) and the page served as `hs desk` serves it: shot `parity/01`.
+2. `hs desk vessels/minipoc/minipoc.py`, no plant: shots `parity/02` to `04`; `/joint_states`
+   from the script, all 0, then flap_port 0.26, flap_stbd -0.12, yaw 0.26 and rake 0.17 rad.
+3. `hs desk` of the MiniPOC with the MiniPOC trim loop: the reset by the service, shots at 3.7 s
+   (`parity-loop/10`), 5.6 s (`11`, the Diagnostics pane from the Panels menu), then the reset
+   chip of the viewer and shots 2.5 s and 5.8 s after it (`12`, `14`, the Sensors and Actuators
+   panes from the Panels menu). Each shot is within 6 s of a reset (the craft in flight).
+4. `hs desk vessels/sifly/sifly.py`, no plant: `/joint_states` elevator_p 0.3 and elevator_s
+   -0.3 rad (`parity-sifly/20` to `22`); and the SiFly gate runs of 4.5 with the controller
+   (shots `desk_gate_sifly_*`).
+
+The rows of design section 8 with slice 1: 18 rows with "1", and the row "Controller pane,
+Inspector pane" with "1 / 4" (its slice 1 part: an opened or dropped file). Total 19.
+
+| Row of design 8 | Seen | What was seen, or why not |
+| --- | --- | --- |
+| Dock, presets, saved layout, dev flags, help | seen working | the dock with its panes; panes opened from the Panels menu (Diagnostics, Sensors, Actuators); `?port=` of `hs desk`. Presets, `?layout`, `?wakeprof` and help (H, ?) not tried |
+| Plots of any topic, editor, windows, zoom | seen working | rows on the HS `stamp` clock in each plot; the page subscribed to 10 of the advertised topics only (4.3); the time axis starts again at a reset. Editor and zoom not tried |
+| Default plots and stat cards | seen working | "Height · Range · Speed" (Height, Range radar_port, Range radar_stbd, Speed imu), "Pitch · Roll · Yaw rate", "Angle" (the six joints and flaps), "Shaft"; Stats card speed 6.01 m/s, height 0.15 m, pitch -2.80 deg at 3.7 s (`parity-loop/10`) |
+| Connection chip | seen working | "Connected", "System: ONLINE" in each shot. PARTIAL and OFFLINE not made |
+| Map anchor and the re-anchor | not seen | no step moved the craft 15 km or onto land; the anchor was not read |
+| Attitude widget | seen working | draws the meshes of the scene: the MiniPOC with its hull, the SiFly foils and mast (`parity-loop/10`, `parity-sifly/22`) |
+| 3-D viewer, sky, sea, render, settings, frame cap | seen working | sky and calm sea in each shot; the tiers low, medium, high and the cap 60 read back and drawn (4.3). Terrain, seabed and underwater not looked at |
+| Camera rig | seen working | the default view keeps the craft in the picture (gate shots at the end of the epoch). Orbit by hand and on board not tried |
+| Boat and its articulation (frames) | not seen in the picture | the scene node puts the turns on `/tf`: yaw 0.26 rad gives 14.90 deg, yaw and rake 0.26 + 0.17 rad give 17.78 deg (both below `base_link_fsd`); in flight rake 2.84 deg (`parity-loop`, notes). The angles are too small to read in the picture at the default camera distance; with no plant the page holds the oldest set of each frame (Task 10 report, concern 5), so the turns of step 2 do not show in the page |
+| Flaps and moving panels turn | not seen in the picture | `/tf` of the scene node: MiniPOC `front_foil.flaps[0]` 14.90 deg for 0.26 rad, `flaps[1]` 6.88 deg for -0.12 rad; SiFly `elevator.flaps[0]` and `[1]` 17.19 deg for 0.3 and -0.3 rad. The MiniPOC trim loop keeps the flaps at 0; the SiFly controller holds the elevator at -3.8 deg (actuator strip, `desk_gate_sifly_low60_end.png`) with the craft far from the camera; with no plant the page holds the oldest set (as above) |
+| Propellers | not seen | the discs are not visible at the default camera distance in any shot |
+| Hull | seen working | `hull.glb` drawn on the MiniPOC through the `assets` capability of the bridge of `hs desk` (`parity/02`, `parity-loop/10`). With a bridge with no allowlist (step 1 bridge) the page drew the craft with no hull and the warning "Display mesh not loaded: hull.glb: Failed to retrieve asset ..." (ruling R-T10; `parity-try1/04`) |
+| Flight card | seen working | h 0.150 m, θ -2.8 deg, φ 0.3 deg, v 6.01 m/s, ψ rate 0.5 deg/s at 3.4 s of sim time (`parity-loop/10`); SiFly h 0.200, v 5.95 (gate shot) |
+| Sensors pane, range cones | seen working | the Sensors pane opened (a tab beside the Diagnostics pane; its content is not in a shot); range plots of both MiniPOC radars and both SiFly A121; green cones below the SiFly in flight (`desk_gate_sifly_low60_end.png`); `PlantRun` gave `radar_names` and half angle 0.4625 rad for each MiniPOC radar |
+| Actuators pane, strip, ticks, propeller bars | seen working | the strip with a command tick and a state bar for each thing (rake 2.8 deg, props 51 rev/s; SiFly elevator -3.8 deg, shaft 37 rev/s); the Actuators pane (δ of each joint and flap) in `parity-loop/14`. With the script's `/joint_states` the SiFly strip showed 17.2 and -17.2 deg |
+| Sim reset chip | seen working | the chip "reset" of the viewer: `PlantRun.epoch` 1 to 2, the plots start again at 0 s (`parity-loop/12`) |
+| Connection states over the viewer | seen working | "Waiting for /fcs/scene…" with the bridge and no scene node (`parity/01`); the craft drawn 2 s after the scene node started |
+| Diagnostics of the plant | seen working | the chip "5 warnings" in the toolbar; the Diagnostics pane with the WARN rows `hs_plant: drag_table...` (`parity-loop/11`) |
+| Controller pane, Inspector pane (from a file) | not seen | no document file was opened or dropped |
+
+Seen working: 14 of 19. Not seen: 5 (map anchor, the articulation and the flaps in the picture,
+propellers, the Controller and Inspector panes).
+
+Seen once more, not a row: in two tries, when the script published `/joint_states` with stamps 1 s
+and 2 s before the plant started (step 2, then step 3 in the same page), the Flight card and the
+plots stayed empty for 20 s after the reset (the script stopped). In a page with no such
+messages before the plant (`parity-loop`), the Flight card had values at once. The cause was not
+looked for.

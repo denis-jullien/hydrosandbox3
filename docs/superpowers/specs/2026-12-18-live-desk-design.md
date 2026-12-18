@@ -158,17 +158,26 @@ simulator and uses no GPU.
   - propellers and radars with their frames (the scene of the core has no VN-300 record; the
     VN-300 values are in body axes and need none);
   - the shape id, the mechanism id and the layout id (see below).
+  Note 2026-12-18 (block 14): the "layout id" is built as the `mesh_id` of the solve (`solve.mesh_id`;
+  `CraftScene.mesh_id`, `PlantRun.mesh_id`); 14.2 item 1.
 - It reads `/joint_states` and publishes on `/tf` the transform from `base_link` to each frame
   of the craft (`hs.export.frame_motion`) and to each moving surface (6.2). The stamp is the
   stamp of the joint state. It publishes at most one set each 20 ms of sim time (the limit of
   `tap/thin.py`, which says "no source"). The page interpolates each frame between two sets, as
   WG does now for the pose of the boat (`poseTracker.ts`).
+  Note 2026-12-18 (block 14): the frames go below `base_link_fsd`, not `base_link`: the scene node publishes
+  `/tf_static` `base_link` (FLU) to `base_link_fsd` (FSD) and `/tf` `base_link_fsd` to
+  `hs/<name>`, the whole pose of each frame and moving surface (plan, global constraints). When
+  no set went out for 1 s of wall time, the newest set goes out again with its stamp (ruling
+  R-T8, no source). 14.2 items 2 and 3.
 - It reads `/fcs/plant/run` and compares the ids. `PlantRun` gets one new field, the layout id (a
   digest of the layout of the solve in use). Without it, a scene built with another solve
   passes the check and the paint shows wrong strips with no error. When an id differs, the node
   publishes a diagnostic status with level ERROR and the reason. The desk shows `/diagnostics`.
 - The code of `studio/server/hydrosandbox_studio/tap/posing.py` and `thin.py` moves into this
   package. It keeps its tests.
+  Note 2026-12-18 (block 14): `thin.py` moved as it is; the class `Posed` of `posing.py` is now in
+  `hs_scene/build.py`.
 
 The page reads `/tf` for all frames. So `rviz` and Foxglove also see the frames of the craft.
 
@@ -182,6 +191,11 @@ inside `pose`, on the lattice (`scene.py:587-602`, `757-771`); the drawn loft do
 draws a flap as a mesh below a joint. For parity (D5), three things are new in the core. They
 are geometry only; no load changes.
 
+Note 2026-12-18 (block 14): the three functions take the scene of the core (`hs.export.moving_faces(scene)`,
+`hs.export.face_cells(scene)`, `hs.export.surface_motion(...)`, `export/surfaces.py`), and the
+rule of the cell and of the flap faces is ruling R-T4b, not the span station and the hinge ends
+of the text below (14.2 item 4).
+
 - `hs.export.moving_faces(craft, mesh)`: for each flap, the faces of the loft of its part that
   are aft of the hinge line of the layout, between the two ends of the flap; for each moving
   panel (the SiFly elevator is two of them, `sifly.py:169-170`), the faces of its strips, with
@@ -193,6 +207,14 @@ are geometry only; no load changes.
   triangle. The ring needs a rule from the chord place of the triangle to a ring; the builder
   states it in the docstring with a test. Where no rule fits (a tip cap), the triangle has no
   ring and the paint by ring leaves it plain.
+  Note 2026-12-18 (block 14): superseded by ruling R-T4b. The first rule of the builder, "the nearest ring centre",
+  put 82 of the 1760 MiniPOC `front_foil` quads in the wrong strip beside the narrow strip 0.
+  The cell of a face is the ring whose quad holds the face centroid in its plane, else the ring
+  with the smallest in-plane distance to its quad; the strip of the face is the strip of that
+  ring. A flap face is a face whose cell strip is in the flap row, aft of the hinge line and not
+  an end face; a moving panel face is a face whose cell strip is in the panel, end faces
+  included. So the MiniPOC flap is drawn to the end of its last flap strip, not to the hinge
+  ends of the layout.
 
 Known limits: the loft has a break at the hinge line when a flap turns, as in WG. A flap over
 two elements of a part (MiniPOC, inboard and outboard) has one hinge line; the turned faces can
@@ -254,6 +276,11 @@ servers, the stale `doc/*.rst`, the JSON simulator card, the dead components, th
 dependencies, the script that copies the pycontrol fixtures. With the server routes gone, the
 page builds with `adapter-static`.
 
+Note 2026-12-18 (block 14): two of the four dependencies went (`@mcap/core`, `yaml`); `postprocessing` and
+`@internationalized/date` stay as peers that other packages need. `@sveltejs/adapter-auto` also
+went. The agent and tool files of WG went too (ruling R-T9: `CLAUDE.md`, `GEMINI.md`, `.mcp.json`,
+`.gemini/`, `.rtk/`, `docs/superpowers/`). 14.2 item 6.
+
 ### 6.6 One command
 
 `hs desk <craft file>` starts the bridge and the scene node as children in the environment `ros`
@@ -269,6 +296,10 @@ The page builds one three group for each frame of `/fcs/scene`, puts the meshes 
 below their frames, and sets each group from `/tf`. `urdf-loader` goes. The overlays hang below
 the frame groups as they hang below the URDF links now. The frame `base_link_fsd` is not needed:
 the scene is in body FSD.
+Note 2026-12-18 (block 14): the page reads the frames below `base_link_fsd` (6.1 note). Each frame of the scene has
+its origin at the body origin with FSD axes (the FS2 links had theirs at the joint): an overlay at
+a joint needs its point from the scene (the range cones use `SceneRadar`). The propellers are
+fixed discs from `ScenePropeller`.
 
 ### 7.2 Names
 
@@ -278,6 +309,10 @@ radar has its frame from `/fcs/scene`. Its beam angle is in the run, not in the 
 (`a121.py:217`), and the scene has a boresight only: `PlantRun` gets the beam angle of each
 radar, for the range cones. The row clock of
 the plots also accepts a top-level `stamp` (the HS messages have no `header`; gap 3).
+Note 2026-12-18 (block 14): the page takes the epoch from the latched `/fcs/plant/run` (the plant sends it again at
+each reset), not from `/fcs/plant/truth` (ruling R-T11c). `PlantRun` has `radar_names` and
+`radar_half_angle_rad`, one half angle for each radar: the cone of the core is round (ruling
+R-T6).
 
 ### 7.3 Setpoints and manual input
 
@@ -391,12 +426,16 @@ Denis). The message `ControllerStep` must be in a package that the HS environmen
   HS topics. The plot "Fz by part" reads `/fcs/view/loads`.
 - The plots keep 6000 rows (`telemetry.ts:27`): 30 s at the 200 per s of the HS plant. The copy
   keeps the rows of the largest window (60 s) at the row rate.
+  Note 2026-12-18 (block 14): the rows come at most each 20 ms (`ROW_PERIOD_S`), not for each step: rows kept =
+  ceil(60 x min(1 / `dt_s`, 1 / `ROW_PERIOD_S`)) = 3000 for the MiniPOC (ruling R-T11a).
 - The Plant pane of WG shows the aux signals of the FS2 plant (vent speed, Wagner and Sears
   states, hinge lag, servo torques; with unit, range and colour ramp of `AuxOutput`). HS has
   other values. The pane shows the fields of the two view topics; each field has its unit in
   the message definition. The FS2 signals with no HS value are not shown.
 - The diagnostics rows are new page code (the rows of `studio/web` are deleted with slice 1 of
   studio live).
+  Note 2026-12-18 (block 14): a chip in the toolbar shows an ERROR or WARN status with the pane closed and opens the
+  pane (ruling R-T11b); a node with no message for 3 s is STALE (no source).
 - Saved browser settings of WG (layout, viewer, quality, location, terrain token, plot
   settings) do not carry over: the desk has another origin.
 - Terrain, imagery and map tiles from outside services stay as in WG. Section 12, item 5.
@@ -418,7 +457,7 @@ CHANGED = the code changes; DROPPED = not in the copy. The WG features are those
 | Camera rig: orbit, follow, on board | CHANGED | aim from the scene (7.8) | 1 |
 | Boat and its articulation: moving frames (rudder, foil rake, each joint and mount of the craft) | CHANGED | frames of `/fcs/scene` + `/tf` (6.1, 7.1) | 1 |
 | Flaps and moving panels turn (the SiFly elevator is two moving panels) | CHANGED | moving surfaces of the core (6.2) | 1 |
-| Propellers | SAME | drawn fixed, as in WG with FS2 | 1 |
+| Propellers | SAME | drawn fixed, as in WG with FS2. Note 2026-12-18 (block 14): CHANGED: fixed discs from `ScenePropeller` | 1 |
 | Hull | FED | display mesh of the craft file (7.5) | 1 |
 | Flight card: attitude, speed, yaw rate | FED | `Vn300Sample` | 1 |
 | Sensors pane, range cones | CHANGED | `RadarSample`, radar frames of the scene, beam of `PlantRun` (7.2) | 1 |
@@ -460,6 +499,9 @@ what WG does with FS2, without the two DROPPED rows and without a fed Controller
    and ask Denis. This gate is a lower limit only: with no boat and no `/fcs/waves`, the sea is
    calm and the wake lift, the spray and the hull effects do not run. The same measure runs
    again at the end of slice 2, with the boat effects on.
+   Note 2026-12-18 (block 14): no tier kept the step (record `docs/validation/live_desk.md` 3.5). Ruling of Denis:
+   the late steps with the page are a stated limit; the render stack stays; no light tier. The
+   measure ran again at the end of slice 1 with the boat, as a record only (record section 4).
 3. Gate 3, in slice 3: the sea with 225 and 450 components beside the plant: step time, late
    steps, frame rate of the page, at each count of components far from the craft.
 2. Gate 2, in slice 2: the cost of `/fcs/view/loads` and `/fcs/view/flow` for each step where
@@ -470,7 +512,8 @@ what WG does with FS2, without the two DROPPED rows and without a fed Controller
 ## 10. Slices
 
 1. The desk with the boat: gate 1; the bridge; the copy and its removals (6.5); `CraftScene`,
-   the scene node, `flap_faces`; the boat from the scene and `/tf`; names (7.2); the hull; the
+   the scene node, `flap_faces` (note 2026-12-18: built as `moving_faces` and `face_cells`, 6.2);
+   the boat from the scene and `/tf`; names (7.2); the hull; the
    command `hs desk`; the removal of studio live slice 1 (section 10.1).
 2. Loads and flow: the two view topics with gate 2; arrows, hinge torques, paint, vortex layer,
    wake.
@@ -523,6 +566,10 @@ holds the parts that stay; gap 5).
     plant (6.1). The other way: it loads the run file (then the desk is started with a run
     file, and a real boat needs one too).
 13. The late-step bursts at 10 to 20 s (section 4): look for the cause before gate 1, or after.
+    Note 2026-12-18 (block 14): looked for before gate 1 (record `live_desk.md` section 1): the window at 10 to 20 s
+    is the host read of `DragCheck._events` while the strip Reynolds numbers leave the drag
+    table axis in the dive; the bursts of 37 and 320 late steps did not come in 5 runs. Open:
+    a change of that host read (14.5).
 
 ## 13. My calls, for Denis to check
 
@@ -534,8 +581,143 @@ holds the parts that stay; gap 5).
 - The copy keeps the versions of WG; no upgrade in the copy (6.5).
 - npm for the copy; `adapter-static` after the server routes go (6.5).
 - Gate 1 is a spike before any copy (section 9).
-- `PlantRun` gets the layout id and the beam angle of each radar (6.1, 7.2).
+- `PlantRun` gets the layout id and the beam angle of each radar (6.1, 7.2). Note 2026-12-18:
+  built as `mesh_id`, `radar_names` and `radar_half_angle_rad`.
 - The plant publishes the sea in use on `/fcs/plant/sea` (7.4).
 - The plots subscribe to a topic only on use (6.3).
 - A builder check of this text ran on 2026-12-18
   (`~/claude-scratch/2026-12-18/webgui-recon/builder-check.md`); its points are in the text.
+
+## 14. Built (slice 1, 2026-12-18)
+
+Plan `docs/superpowers/plans/2026-12-18-live-desk-slice1.md`, 14 tasks, branch `live-desk` from
+`main` 1b8c9843, run subagent-driven (approved by Denis, "ok subagent"). Ledger and reports:
+`.superpowers/sdd/2026-12-18-live-desk-slice1/` (not in git). Records:
+`docs/validation/live_desk.md` sections 1 to 5.
+
+### 14.1 What is built
+
+- The cause of the late steps at 10 to 20 s of the MiniPOC trim loop with no page (record 1,
+  `ros/scripts/burst_probe.py`): the host read of `DragCheck._events` (`sim/validity.py:281`),
+  1.05 ms for each step against 0.022 ms, while the strip Reynolds numbers leave the axis of the
+  drag tables in the dive (12.5 to 18.3 s). The bursts of 37 and 320 late steps of the studio
+  live record did not come in 5 runs.
+- `foxglove_bridge` 3.6.0 in the environment `ros` (12 packages added, 0 moved; record 2).
+- Gate 1 on fcs-webgui bd78d3b (record 3) and again on the copy with the boat, a record only
+  (record 4): MiniPOC late steps in 60 s without the page 3, 8, 5; low, medium, high at cap 60
+  1828, 4727, 6703 (mean step +0.581, +0.823, +0.984 ms against 3.101 ms); SiFly with the FS2
+  contract controller 0 without, 2 at low, 73 and 38 at medium, in flight in each run. The three
+  stores `vn300`, `radarReadings`, `actuators` get about 1500 `set` calls per s (record 4.4).
+- The parity check of the 19 rows of slice 1 (record 5): 14 seen working, 5 not seen.
+- `loop_gate.gate_realtime` takes the count of the states before the reset call (a race that
+  made 2 of 3 page runs void in the first attempt of record 4).
+- The core: `hs.export.moving_faces`, `hs.export.face_cells`, `hs.export.surface_motion`
+  (`export/surfaces.py`; geometry only, no load changes).
+- The craft file: `hs.DisplayMesh(file, placement, frame)`, display only, not in the ids; the
+  MiniPOC `hull.glb` (8.6 MB) at the identity placement (a measured fit of the keel line to the
+  STL, largest difference 1.23 mm; no stated placement in a source).
+- `PlantRun`: `mesh_id`, `radar_names`, `radar_half_angle_rad`.
+- The package `hs_scene`: the messages `CraftScene` and 7 part messages; `build` from a craft
+  file; the scene node (`/fcs/scene` latched; `/tf_static` `base_link` to `base_link_fsd`; `/tf`
+  `base_link_fsd` to `hs/<name>` for each frame and moving surface from `/joint_states`; the id
+  check against `PlantRun` as an ERROR status that names both ids; unknown names as WARN);
+  `desk.launch.py` (scene node and bridge, address 127.0.0.1, port 8865, the display meshes on the
+  asset allowlist; the launch ends when one of the two nodes ends).
+- `desk/web`: the copy of fcs-webgui `controller-view` bd78d3b (one commit, origin line), less the
+  legacy parts (6.5) and the agent files of WG; `adapter-static`. The boat from `/fcs/scene` and
+  `/tf` (the URDF path and `urdf-loader` deleted); propellers as fixed discs; the HS topic names;
+  the range cones from `SceneRadar` and `PlantRun`; plots that subscribe on use, with 60 s of
+  rows; the diagnostics pane and its chip; the fix of the zoom echo loop of `Chart.svelte` (a
+  fault of bd78d3b that froze the page when the plots got rows).
+- `hs desk <craft file>` (`hydrosandbox.cli.desk`, `hydrosandbox_studio.desk`).
+- Studio live slice 1 removed (10.1): `hs_studio`, the tap, `live.py`, `--live`, the LIVE layer
+  of `studio/web`, the recorded stream; the protocol of the studio is version 7.
+- `ros/scripts/desk_gate.py` with `--desk` (the page of `hs desk`) and `--sifly`.
+
+### 14.2 Corrections of the design text (each is marked at its place with a dated note)
+
+1. 6.1, 13: the "layout id" is the `mesh_id` of the solve.
+2. 6.1, 7.1: the frames hang below `base_link_fsd`; the scene node publishes the static link from
+   `base_link`. Each frame of the scene has its origin at the body origin.
+3. 6.1: the newest `/tf` set goes out again after 1 s of wall time with no set (R-T8).
+4. 6.2: the functions take the scene of the core; the cell of a face and the flap faces follow
+   R-T4b ("nearest ring centre" is superseded).
+5. 6.1: `posing.py` is in `hs_scene/build.py` (`Posed`).
+6. 6.5: two dependencies went, not four; `adapter-auto` and the agent files of WG also went
+   (R-T9).
+7. 7.2: the epoch comes from `/fcs/plant/run` (R-T11c); the radar fields of `PlantRun` (R-T6).
+8. 7.8: 3000 rows for the MiniPOC (R-T11a); the diagnostics chip (R-T11b).
+9. 8: the propellers are fixed discs from the scene (CHANGED, not SAME).
+10. 9, gate 1: no tier kept the step; Denis ruled it a stated limit.
+11. 10: `flap_faces` was built as `moving_faces` and `face_cells`.
+12. 12, item 13: looked for before gate 1 (record 1).
+
+### 14.3 Rulings of the run
+
+| Ruling | What | Why | If wrong |
+| --- | --- | --- | --- |
+| Pre-flight | `desk_gate.py` imports none of the studio live gate scripts; order 1-6, 13, 7-12, 14; `scene.py` in the files of Task 4 | Task 13 deletes them; Task 7 needs the tap layer gone | one import, an orphan file for some tasks |
+| Task 2 | bridge `3.6.*` (the plan named `3.5.*`) | 3.5 moved 152 packages (HARD STOP 1); 3.6 moved 0 | a version the design did not name |
+| Denis, HARD STOP 2 | late steps with the page are a stated limit; render stack as is; no light tier | "2, as is . the build is very intentional" | - |
+| R-T4b | cell = the ring whose quad holds the face centroid in its plane, else the nearest quad in its plane; flap = cell strip in the flap row, aft, not an end face; panel = cell strip in the panel, end faces included | no tolerance number; the right strip at narrow and wide borders; the paint uses the same cell | one function |
+| R-T5a | `desk/web` does not copy `minipoc.glb`; the display mesh comes from the craft file folder through `/fcs/scene` (the bridge `assets` capability serves it, 7.5) | one copy of 8.6 MB; the craft file owns its mesh | one more static file |
+| R-T6 | `radar_names` and one `radar_half_angle_rad` for each radar | the cone of the core is round (`Footprint.half_angle_deg`) | one more field |
+| R-T8 | the newest `/tf` set again after 1 s of wall time with no set (no source), stamp unchanged | a page that connects while the plant waits or is paused saw no flaps | one timer |
+| R-T9 | the agent and tool files of WG out; `adapter-auto` out | they steer later agents against the HS rules | restore from git |
+| R-T10 | a display mesh that does not load leaves the vessel without it and shows one warning | D6, display only | one branch |
+| R-T11a | rows kept = ceil(60 x min(1/`dt_s`, 1/`ROW_PERIOD_S`)) = 3000 (MiniPOC) | 60 s of the rows that the plots keep | one formula |
+| R-T11b | the diagnostics store from load; an ERROR/WARN chip opens the pane | an id mismatch must be seen | one component |
+| R-T11c | the wake epoch from `PlantRun` | no decode of `PlantTruth` at 200 per s | one store |
+| R-T12a | the launch ends when the scene node or the bridge ends | `hs desk` must not serve a page that waits for a gone node | one handler |
+| R-T12b | the page build in its own process group, stopped on a stop of the desk | `npm` and `vite` stayed after SIGTERM | one group |
+| R-T12c | no `--enable-features=Vulkan` in the gate Chrome | with it no 2-D and no WebGL canvas showed | one flag |
+
+The deferred minors of the reviews are in the ledger; the final review sorts them.
+
+### 14.4 Stated limits
+
+- The plant has late steps with the page open at each quality tier (Denis, record 3.5; again
+  with the boat in record 4). Runs that need each step on time are made with no page open.
+- The MiniPOC trim loop has no feedback: it leaves its band 7.08 s after a reset and dives
+  (`docs/validation/plant_node.md`). The page shows that state.
+- The display mesh is display only (D6); the SiFly has none. The MiniPOC hull placement is a
+  measured fit, not a stated placement.
+- The scene node thins `/tf` by sim time only: in lockstep faster than real time there is no
+  wall-time limit.
+- A stamp that goes back clears the pose ring of the page (a reset; on a real boat a clock step
+  would do the same).
+- The page draws the propellers as fixed flat discs.
+- The bridge has no access check; it listens on 127.0.0.1 by default (README, "The live desk").
+
+### 14.5 Open points for Denis
+
+1. The host read of `DragCheck._events` in the dive window (record 1): change it in the core, or
+   not.
+2. The MiniPOC flap is drawn to the end of its last flap strip (R-T4b), longer than the lattice
+   flap by the tip inset (about 24 mm): keep, or cut at the hinge ends of the layout.
+3. The MiniPOC hull placement: a look by Denis (the glb top and width differ from the STL).
+4. The INS card shows the VN-300 INS register (0x02, "aligned") as 2.00 in the fixed pink of WG
+   (parity): show the HS status field with a colour rule, or keep.
+5. A radar sample that is NaN shows no cone (WG drew a red cone to the largest range; `PlantRun`
+   has no largest range).
+6. `fcs_sifly_contract` (an FS2 node) is not in the node list of the sidebar.
+7. The trim controller of `hs_plant loop.launch.py` stays after one SIGTERM to the launch group;
+   a second SIGTERM stops it.
+8. The plant sends no `map` to `base_link` while it is paused.
+9. The POC craft does not mesh (a `step_ratio` gate fault in its craft file); outside this plan.
+10. The desk environment is 1.9 GB with nodejs 24.24 and ruff 0.17.8, newer than the other
+    environments.
+11. The open points 6, 7, 8 and 12 of section 12 stay as D13 gave them.
+12. The articulation, the flaps and the propellers were not seen in the picture (record 5): the
+    turns are on `/tf`, but the default camera is far and the trim loop keeps the flaps at 0;
+    with no plant the page holds the oldest set of each frame. A close camera or a run that
+    moves the flaps is needed to see them.
+13. After `/joint_states` from another publisher with stamps ahead of the plant, the Flight card
+    and the plots stayed empty after the reset (record 5, seen in two tries; cause not looked
+    for). A real boat and a plant on one machine can give such stamps.
+14. SiFly at medium, cap 60: one interval of 109.2 ms between fresh setpoints, above the stale
+    limit of 100 ms (record 4.5; the stand-in did not go to the fallback).
+
+The whole-tier counts of the final tree:
+
+<!-- whole-tier counts: filled by the controller -->

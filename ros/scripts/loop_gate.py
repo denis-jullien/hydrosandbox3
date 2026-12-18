@@ -362,9 +362,14 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
             first_step_s = probe.spin_until(lambda: stepped[0], START_LIMIT_S,
                                             "a step of the plant", process, log)
             probe.node.destroy_subscription(truths)
+            # The count of states before the reset call: the probe spins while it waits for the
+            # answer, so the state at t_ns 0 of the new epoch can arrive before the answer (seen
+            # 2 times in 3 runs with the desk page open, 2026-12-18). The states between this
+            # count and the reset are of epoch 0 after its first step (t_ns > 0), so the first
+            # state at t_ns 0 after the count is the start of the measured epoch.
+            reset_state_index = len(probe.got["/fcs/mpc/state"])
             probe.reset()
             reset_index = len(probe.got["/diagnostics"])
-            reset_state_index = len(probe.got["/fcs/mpc/state"])
             changed = False
 
             def done() -> bool:

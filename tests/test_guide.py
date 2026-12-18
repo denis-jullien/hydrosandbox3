@@ -83,6 +83,10 @@ PIXI_VALUES = ("-e", "--environment", "--manifest-path")
 COMMANDS = ("hs", "python", "pytest")
 """The commands that the texts run with `pixi run`, apart from the tasks: the script of the package
 and two programs of the default environment."""
+FEATURE_COMMANDS = {"ros": ("ros2",)}
+"""The programs of a feature that the texts run with `pixi run`, apart from its tasks: `ros2` of
+the packages `ros-*-ros2run` and `ros-*-ros2launch` of the feature `ros` (the live desk of the
+README starts the router and the loop with it)."""
 
 
 @dataclass(frozen=True)
@@ -515,7 +519,7 @@ def test_the_readme_points_to_the_studio_and_the_editor_link_of_the_guide():
 
 STUDIO_TASK = re.compile(
     r"\bpixi run((?:\s+(?:(?:-e|--environment|--manifest-path)\s+\S+|--?[a-z][\w-]*))*)\s+"
-    r"(?:hs\s+(?:studio|lsp)\b|(?:build-page|test-studio|test-page|e2e-page)\b)")
+    r"(?:hs\s+(?:studio|lsp|desk)\b|(?:build-page|test-studio|test-page|e2e-page)\b)")
 """A `pixi run` of a command that needs the environment `studio`, with the options before it (an
 option with a value of `PIXI_VALUES`, or any other option as a flag)."""
 ENVIRONMENT = re.compile(r"(?:^|\s)(?:-e|--environment)\s+(\S+)")
@@ -557,6 +561,7 @@ def test_each_studio_command_names_the_environment_studio():
         "pixi run hs studio a.py --no-open", "pixi run test-studio"])
     assert STUDIO_TASK.search("pixi run --manifest-path a/pixi.toml -e studio hs studio b.py")
     assert not STUDIO_TASK.search("pixi run hs status a.py")
+    assert STUDIO_TASK.search("pixi run hs desk a.py")
     assert _studio_commands("`pixi run --frozen hs studio a.py`") == (
         [], ["pixi run --frozen hs studio a.py"])
 
@@ -567,14 +572,16 @@ PIXI_RUN = re.compile(r"\bpixi run((?:\s+(?:-e|--environment|--manifest-path)\s+
 
 def _pixi_words() -> dict[str, set[str]]:
     """The words that `pixi run` takes in each environment of `pixi.toml`: the tasks of the
-    workspace and of the features of the environment, and `COMMANDS`."""
+    workspace and of the features of the environment, `COMMANDS`, and the `FEATURE_COMMANDS`
+    of the features of the environment."""
     manifest = tomllib.loads((ROOT / "pixi.toml").read_text())
     common: set[str] = set(manifest["tasks"]) | set(COMMANDS)
     found: dict[str, set[str]] = {"default": common}
     for name, features in manifest["environments"].items():
         names = features if isinstance(features, list) else features["features"]
         found[name] = common | {task for feature in names
-                                for task in manifest["feature"][feature].get("tasks", {})}
+                                for task in manifest["feature"][feature].get("tasks", {})} | {
+            command for feature in names for command in FEATURE_COMMANDS.get(feature, ())}
     return found
 
 
