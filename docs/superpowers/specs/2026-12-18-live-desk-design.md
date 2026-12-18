@@ -1,6 +1,6 @@
 # The live desk: fcs-webgui in this repository, fed by the plant through ROS
 
-Date: 2026-12-18. State: DRAFT, decisions D1 to D12 taken, waits for the approval of Denis. It replaces the page part of
+Date: 2026-12-18. State: APPROVED by Denis 2026-12-18 ("ok"), with decisions D1 to D13. Plan of slice 1: `docs/superpowers/plans/2026-12-18-live-desk-slice1.md`. It replaces the page part of
 `2026-12-16-studio-live-design.md` (slice 1 of that design is on `main`, 40db8a1d).
 
 Words: WG = fcs-webgui at `controller-view` bd78d3b (d4365cf plus the elevator loads work, committed 2026-12-18; the recon read d4365cf). FS2 = fcs-sandbox2. HS = this repository.
@@ -44,6 +44,13 @@ HS plant through ROS. The copy does not keep compatibility with FS2.
 - D11. The controller node gives the document, the step message, the limits of the setpoints
   and its tuning parameters. "The goal is also to expose and visualise the inner workings."
 - D12. Setpoints, manual driving, tuning and the two panes are one slice.
+- D13. Tuning stays on ROS parameters with the parameter cards of WG ("we still have parameter
+  right ? for tuning ?"; "ok"). The open points 6, 7, 8, 12 and 13 of section 12 go as section
+  13 and the reply of 2026-12-18 give them: the two legacy cards are dropped; the names
+  `desk/web`, `hs desk`, `hs_scene`; one copy commit with an origin line; the scene node loads
+  the craft file and checks the layout id; the cause of the late-step bursts is looked for
+  before gate 1. A store of tuning values in a file is a later feature, designed with the rule
+  that values live in the craft or run files.
 
 ## 3. Goals, non-goals, anti-goals
 
