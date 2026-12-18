@@ -232,7 +232,8 @@ def test_a_craft_file_with_an_error_is_unknown_and_the_samples_go_on(craft):
     linked(tap)
     tap.on_run(plant_run(craft), 0.0)
     run = out.last("live_run")
-    assert (run["match"], run["match_reason"]) == ("unknown", "the craft file has an error")
+    assert (run["match"], run["match_reason"]) == (
+        "unknown", "the tap could not load the craft file")
     end = flown(tap, range(30))
     assert all(pose["frames"] == [] for pose in out.of("live_pose"))
     assert all(len(f[0]) == 0 and len(f[1]) == 0 for f in out.frames_of("live_pose"))
@@ -720,7 +721,8 @@ def test_a_failed_picture_is_unknown_until_a_good_one_then_the_tap_loads_again(c
     tap.on_server({"type": "params", "picture": 2, "digest": "p1"})
     tap.on_server({"type": "picture", "picture": 2, "state": "failed"})
     run = out.last("live_run")
-    assert (run["match"], run["match_reason"]) == ("unknown", "the craft file has an error")
+    assert (run["match"], run["match_reason"]) == (
+        "unknown", "the last picture of the craft failed")
     tap.tick(1.0)
     assert out.last("live_pose")["frames"] == [] and out.last("live_pose")["step"] == 2
     assert len(out.loads) == 1
@@ -754,7 +756,7 @@ def test_a_new_session_with_a_failed_picture_held_is_unknown(craft):
     tap.on_graph(1, ALL_SERVICES, 0.0)
     tap.tick(0.0)
     tap.on_run(plant_run(craft), 0.0)
-    assert out.last("live_run")["match_reason"] == "the craft file has an error"
+    assert out.last("live_run")["match_reason"] == "the last picture of the craft failed"
 
 
 def test_the_pose_has_the_angles_outside_their_travel(craft):
@@ -813,3 +815,42 @@ def test_the_tap_imports_no_warp_no_rclpy_and_no_device_module():
     found = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                            check=True, timeout=LIMIT_S)
     assert found.stdout.strip() == "[]"
+
+
+# The final fix wave
+
+
+def test_while_a_load_of_a_changed_craft_file_is_due_the_match_is_unknown_with_no_frame(craft):
+    """B5 of the final review: from a `craft` message with a new code to the end of the load of
+    the tap, the tap does not pose the old craft as `same`."""
+    tap, out = made(craft)
+    linked(tap)
+    tap.on_run(plant_run(craft), 0.0)
+    now = flown(tap, range(10))
+    assert out.last("live_run")["match"] == "same"
+    assert out.last("live_pose")["frames"] == ["body", "rake"]
+    count = len(out.messages)
+    tap.on_server({"type": "craft", "picture": 2, "name": "small", "code": "c2"})
+    run = out.last("live_run")
+    assert (run["match"], run["match_reason"]) == (
+        "unknown", "the tap loads the changed craft file")
+    # records come before the tick that loads: each pose has no frame
+    flown(tap, range(10, 20), now_s=now + 0.1, tick=False)
+    poses = [m for m in out.messages[count:] if m["type"] == "live_pose"]
+    assert poses and all(pose["frames"] == [] for pose in poses)
+    tap.tick(now + 1.0)  # the load runs
+    assert len(out.loads) == 2
+    assert out.last("live_run")["match"] == "same"
+    assert out.last("live_pose")["frames"] == ["body", "rake"]
+
+
+def test_a_status_with_no_name_is_not_sent(craft):
+    """B6 of the final review: the server refuses a status with no name (its row id would be
+    `live/diagnostics/`), so the tap does not send it and the other statuses still go."""
+    tap, out = made(craft)
+    linked(tap)
+    tap.on_run(plant_run(craft), 0.0)
+    flown(tap, range(2))
+    tap.on_diagnostics(diagnostics(0.01, status("", 0, "x"),
+                                   status("hs_plant: timing", 0, "in time")), 0.01)
+    assert [s["name"] for s in out.last("live_diagnostics")["statuses"]] == ["hs_plant: timing"]

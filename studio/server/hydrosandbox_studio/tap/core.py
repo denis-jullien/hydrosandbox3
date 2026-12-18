@@ -20,9 +20,12 @@ the `PlantRun` record is still the old one. A late truth of a lower epoch is dro
 The craft: after the first `craft` message of the server (design 6.2: the worker loaded that
 code first), the tap loads the craft file (`session` gives its folder and name) with `load`, and
 loads it again when the `code` of `craft` or the `digest` of `params` changes. The load runs
-in `tick`, outside the lock. A `picture` with the state `failed` (the load or the shape of the
-worker failed, or the worker ended) makes the match `unknown` ("the craft file has an error",
-no frame) until a `picture` of the state `shape` or `complete`; the tap then loads again.
+in `tick`, outside the lock. From the change to the end of that load the match is `unknown`
+(`LOADING`, no frame): the frames of the old craft do not go as `same`. A load that raised gives
+`unknown` (`LOAD_ERROR`, no frame). A `picture` with the state `failed` (an error of the craft
+file, a cut that the person stopped, or a worker that ended) makes the match `unknown`
+(`PICTURE_FAILED`, no frame) until a `picture` of the state `shape` or `complete`; the tap then
+loads again.
 
 Threads: each public method can be called from any thread. A lock keeps the state and the
 order of the sends; `send` is called with the lock held, so `send` must not call the tap.
@@ -63,9 +66,17 @@ SOURCE = "plant"
 REALTIME_S = 1.0
 """The wall time of the measured real-time factor: the sim time made in the last 1 s of wall
 time / 1 s (design 12.4)."""
-LOAD_ERROR = "the craft file has an error"
-"""The reason of the match `unknown` (design 12.4) when the load of the tap raised, or when the
-newest `picture` of the server has the state `failed` (until a `picture` of `GOOD`)."""
+LOAD_ERROR = "the tap could not load the craft file"
+"""The reason of the match `unknown` (design 12.4) when the load of the tap raised (no design
+text; the node logs the error, `Tap.load_error`)."""
+PICTURE_FAILED = "the last picture of the craft failed"
+"""The reason of the match `unknown` when the newest `picture` of the server has the state
+`failed`, until a `picture` of `GOOD`. A failed picture has three causes: an error of the craft
+file, a cut that the person stopped, a worker that ended; the words are true for each (no design
+text; design 12.4 gives "the craft file has an error")."""
+LOADING = "the tap loads the changed craft file"
+"""The reason of the match `unknown` from a change of the craft code or of the params digest to
+the end of the load of the tap (no design text)."""
 NO_CALL = "the tap cannot call a service of the plant"
 """The reply of a command when the node gave no `call` (no design text)."""
 GOOD = ("shape", "complete")
@@ -361,6 +372,7 @@ class Tap:
                 self._due = None if key == self._loaded else key
             elif self._file_error:
                 self._due = None  # no load of a craft file that the worker could not load
+            self._send_run()  # a load that is due makes the match unknown at once
 
     def tick(self, now_s: float) -> None:
         """The work of the wall time `now_s`: a load that is due, the state (stale), a pose that
@@ -437,7 +449,11 @@ class Tap:
         self._send({"type": "live_link", "state": state, "note": note, "source": SOURCE}, [])
 
     def _match(self) -> tuple[str, str | None]:
-        if self._load_error is not None or self._file_error:
+        if self._file_error:
+            return "unknown", PICTURE_FAILED
+        if self._due is not None and (self._ids is not None or self._load_error is not None):
+            return "unknown", LOADING  # a load again; before the first load `match` gives NO_CRAFT
+        if self._load_error is not None:
             return "unknown", LOAD_ERROR
         assert self._run is not None
         return match(self._run, self._ids)
@@ -685,7 +701,8 @@ def _finite_truth(record: Mapping[str, Any]) -> bool:
 
 def _status(raw: Mapping[str, Any], stamp_s: float) -> dict[str, Any] | None:
     """A status of `live_diagnostics` from a `DiagnosticStatus` record; None for a level that is
-    not 0 to 3. The level is a whole number, a byte (`bytes` of length 1) or a text of one
+    not 0 to 3, or for a status with no name (the server refuses it, `protocol.tap_message`). The
+    level is a whole number, a byte (`bytes` of length 1) or a text of one
     character: `message_to_ordereddict` gives a `byte` field as a text ("\\x01")."""
     level = raw["level"]
     if isinstance(level, bytes | bytearray | str):
@@ -694,7 +711,7 @@ def _status(raw: Mapping[str, Any], stamp_s: float) -> dict[str, Any] | None:
         number = level[0] if isinstance(level, bytes | bytearray) else ord(level)
     else:
         number = int(level)
-    if not 0 <= number < len(LEVELS):
+    if not 0 <= number < len(LEVELS) or not str(raw["name"]):
         return None
     return {"name": str(raw["name"]), "hardware_id": str(raw["hardware_id"]),
             "level": LEVELS[number], "message": str(raw["message"]),

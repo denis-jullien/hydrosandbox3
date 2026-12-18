@@ -166,7 +166,7 @@ def test_hs_studio_live_starts_the_tap_after_the_server_and_sigterm_leaves_no_ta
     try:
         with hs_studio(craft, env, "--live") as (parent, port):
             [one] = wait(lambda: records(record), "the tap starts", 10.0)
-            assert one["argv"][-8:] == ["tap", "--ros-args", "-p", f"craft:={craft.resolve()}",
+            assert one["argv"][-8:] == ["tap", "--ros-args", "-p", f"craft:='{craft.resolve()}'",
                                         "-p", f"port:={port}", "-p", "follow:=true"]
             assert one["listening"], "the tap started before the server listened"
             assert [name for name in one["entries"] if name.startswith("studio-")] == [

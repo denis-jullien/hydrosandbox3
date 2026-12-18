@@ -8,6 +8,7 @@ import json
 import struct
 import threading
 import time
+from collections import deque
 
 import anyio
 import pytest
@@ -582,7 +583,8 @@ def test_a_slow_page_does_not_delay_a_second_page_or_the_craft_messages(tmp_path
         assert session._pages[0] is session.live._pages[0].send
         start = time.monotonic()
         client.portal.call(session._take, {"type": "results", "marker": 1}, [])
-        assert time.monotonic() - start < 0.5
+        # normal: one live send of the slow page, about 0.07 to 0.09 s; with no own queue: 7 s
+        assert time.monotonic() - start < 1.5
         assert until(page, lambda m: m["type"] == "results", 1.0)[-1][0]["marker"] == 1
         late = until(slow_page, lambda m: m["type"] == "results", 1.0)
         rest = until(slow_page, lambda m: m["type"] == "live_link", 10.0)
@@ -593,7 +595,7 @@ def test_a_slow_page_does_not_delay_a_second_page_or_the_craft_messages(tmp_path
     assert len(batches) < count
     assert len(batches) + sum(header["dropped"] for header in batches) == count
     poses = [header["step"] for header, _ in late + rest if header["type"] == "live_pose"]
-    assert poses[-1] == 1000 and len(poses) < 6
+    assert poses[-1] == 1000 and len(poses) < 5  # the test sends 5 poses
 
 
 def test_a_tap_that_does_not_read_does_not_delay_the_pages(tmp_path, slow, monkeypatch):
@@ -608,7 +610,8 @@ def test_a_tap_that_does_not_read_does_not_delay_the_pages(tmp_path, slow, monke
         start = time.monotonic()
         client.portal.call(session._take, {"type": "picture", "picture": 7, "state": "loading",
                                            "cause": "file", "files": []}, [])
-        assert time.monotonic() - start < 0.5
+        # with no own queue of the tap: the patched EDITOR_SEND_S, 2.0 s
+        assert time.monotonic() - start < 1.5
         assert until(page, lambda m: m["type"] == "picture", 1.0)[-1][0]["picture"] == 7
         # the tap did not read its link for 2 s: the session forgets it and closes its link
         with pytest.raises(WebSocketDisconnect) as closed, deadline(10.0, "a close"):
@@ -813,7 +816,8 @@ def test_an_error_status_marks_its_row_diagnostics_and_live_as_a_fault():
     live.take(*run())
     live.take(*diagnostics(("hs_plant: notes", "ok", ""), ("hs_plant: timing", "warn", "late")))
     found = rows(live.tree())
-    assert found["live/diagnostics"] == ("Diagnostics", "good", None, 1, None, "diagnostic",
+    # a warn status has no mark (design 8.1) and does not count
+    assert found["live/diagnostics"] == ("Diagnostics", "good", None, None, None, "diagnostic",
                                          None)
     assert found["live/diagnostics/hs_plant: timing"] == (
         "hs_plant: timing", "good", "late", None, "live.diagnostics.hs_plant: timing",
@@ -831,7 +835,7 @@ def test_an_error_status_marks_its_row_diagnostics_and_live_as_a_fault():
     assert found["live/diagnostics/hs_plant: notes"] == (
         "hs_plant: notes", "error", "faulted at step 4", None,
         "live.diagnostics.hs_plant: notes", "diagnostic", "fault")
-    assert found["live/diagnostics"][3] == 2 and found["live/diagnostics"][6] == "fault"
+    assert found["live/diagnostics"][3] == 1 and found["live/diagnostics"][6] == "fault"
     assert found["s/live"][6] == "fault"
     [(held, _)] = [item for item in live.held() if item[0]["type"] == "live_diagnostics"]
     assert [status["name"] for status in held["statuses"]] == [
@@ -996,7 +1000,9 @@ def test_a_slow_page_that_opens_with_many_held_batches_does_not_delay_the_craft_
             assert time.monotonic() - start < 2.0  # its open sends the small held set only
             start = time.monotonic()
             client.portal.call(session._take, {"type": "results", "marker": 1}, [])
-            assert time.monotonic() - start < 0.5
+            # normal: one live send of the slow page; with the held batches on the craft path:
+            # about 54 s
+            assert time.monotonic() - start < 1.5
             assert until(page, lambda m: m["type"] == "results", 1.0)[-1][0]["marker"] == 1
             got = until(slow_page, lambda m: m["type"] == "results", 2.0)
             assert 0 < len([1 for header, _ in got if header["type"] == "live_samples"]) < 100
@@ -1021,3 +1027,64 @@ def test_a_page_that_opens_while_the_tap_sends_gets_each_batch_one_time_in_order
     times = [struct.unpack("<d", frames[0])[0] for header, frames in got
              if header["type"] == "live_samples"]
     assert times == [k * 0.05 for k in range(count)]
+
+
+# The final fix wave
+
+
+@pytest.mark.anyio
+async def test_a_command_fails_at_the_reply_limit_also_while_the_tap_opens():
+    """B3 of the final review: the `open` of a tap can wait up to `READY_WAIT_S` (20 s) for the
+    worker, and the send task of its queue runs only after it. The timer of a command must not
+    wait for it."""
+    gate = Gate()
+    gate.open.set()
+    live = a_live(reply_s=0.2)
+    page = live.open_page(gate, limit_s=1.0, failed=print)
+    assert live.open_tap(_noop_send, limit_s=1.0, failed=print)  # its queue does not run
+    async with anyio.create_task_group() as group:
+        group.start_soon(page.run)
+        live.command(page, {"type": "live_command", "id": 7, "action": "reset", "steps": None})
+        with anyio.fail_after(2.0):
+            while not any(message["type"] == "live_reply" for message, _ in gate.got):
+                await anyio.sleep(0.01)
+        group.cancel_scope.cancel()
+    [answer] = [message for message, _ in gate.got if message["type"] == "live_reply"]
+    assert (answer["id"], answer["success"], answer["message"]) == (
+        7, False, NO_REPLY.format(seconds=0.2))
+
+
+def test_a_new_tap_link_drops_the_run_the_statuses_and_the_samples_and_keeps_the_pose():
+    """B4 of the final review: a late page of a new tap gets no run, no status and no sample of
+    the earlier link; the last pose stays as an old pose (design 12.5)."""
+    live = a_live()
+    assert live.open_tap(_noop_send, limit_s=1.0, failed=print)
+    live.take(*link("running"))
+    live.take(*run(epoch=3))
+    live.take(*pose(7, epoch=3))
+    live.take(*batch(epoch=3))
+    live.take(*diagnostics(("hs_plant: timing", "ok", "in time")))
+    live.close_tap()
+    assert {header["type"] for header, _ in live.held()} == {
+        "live_link", "live_run", "live_tree", "live_diagnostics", "live_pose", "live_samples"}
+    queue = live.open_page(_noop_send, limit_s=1.0, failed=print)
+    assert live.open_tap(_noop_send, limit_s=1.0, failed=print)
+    held = {header["type"]: header for header, _ in live.held()}
+    assert set(held) == {"live_link", "live_tree", "live_diagnostics", "live_pose"}
+    assert held["live_diagnostics"]["statuses"] == []
+    assert held["live_pose"]["step"] == 7
+    assert queue._slots["live_diagnostics"][1]["statuses"] == []  # an open page gets it too
+    # the new tap waits with no run of its own: no row Plots
+    live.take(*link("waiting"))
+    assert "live/plots" not in rows(live.tree())
+    # its first batch of epoch 0 is held with no drop of a lower epoch
+    live.take(*batch(epoch=0, times=(0.5,)))
+    assert held_times(live) == [(0.5,)]
+
+
+def test_the_first_tap_link_gives_no_message():
+    """B4: with nothing held, the link of a tap sends nothing to a page (the record stays)."""
+    live = a_live()
+    queue = live.open_page(_noop_send, limit_s=1.0, failed=print)
+    assert live.open_tap(_noop_send, limit_s=1.0, failed=print)
+    assert queue._items == deque()

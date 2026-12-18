@@ -31,12 +31,15 @@ with no wait.
 
 A `live_command` of a page goes to the tap with an id of the server. The reply of the tap goes
 only to the page of the command, with the id of the page; a reply of an id that is not open is
-dropped. A command with no reply in `reply_s` fails (`NO_REPLY`), a command when no tap is
+dropped. A command with no reply in `reply_s` fails (`NO_REPLY`; the timer runs in the queue of
+the page, which runs also while the `open` of the tap waits), a command when no tap is
 linked fails at once (`NO_TAP`), a command of a page with `MOST_OPEN` commands open fails at
 once (`TOO_MANY`), and when the tap link ends each open command fails (`LINK_ENDED`). A command
 that comes after the link of the tap and before its first messages (`start_tap`) waits and goes
 after them. When the tap link ends, the state is `"no tap"` again; the last pose, run,
-diagnostics and samples stay held as old data (the page marks them by the state).
+diagnostics and samples stay held as old data (the page marks them by the state). The link of a
+new tap drops the held run, statuses and samples of the earlier link (each page gets an empty
+`live_diagnostics`); the last pose stays as an old pose until the new tap sends one (12.5).
 
 The rows of the section LIVE (`tree`, design 8.1 and 8.2) are made here, in the shape of a row
 of the tree of the worker (`documents.node`), and go to each page as `live_tree` when they
@@ -121,7 +124,8 @@ MARK_OF = {"waiting": "busy", "faulted": "fault", "stale": "fault"}
 LEVEL_STATE = {"ok": "good", "warn": "good", "error": "error", "stale": "old"}
 """The `state` of the row of a diagnostics status for each level (no design text)."""
 LEVEL_MARK = {"error": "fault"}
-"""The mark of the row of a diagnostics status (design 8.1: an ERROR status is a fault)."""
+"""The mark of the row of a diagnostics status (design 8.1: an ERROR status is a fault; a WARN
+status has no mark). The count of the row Diagnostics is the count of the rows with a mark."""
 MARKS = ("fault", "busy", "unchecked", "checked")
 """The marks of a row, the worst first (`Mark` of the page, `protocol.ts`)."""
 PLANT_KNOWN = ("waiting", "running", "paused", "faulted", "stale")
@@ -321,9 +325,12 @@ class Live:
                  failed: Callable[[Exception], None]) -> bool:
         """Link a tap. False when a tap is linked already. The note of `no tap` goes (it was
         about the start of a tap): when there was one, each page gets the `live_link` with no
-        note. The state stays `no tap` until the first `live_link` of the tap."""
+        note. The held run, statuses and samples of an earlier link go (the new tap sends its
+        own); the last pose stays as an old pose (12.5). The state stays `no tap` until the first
+        `live_link` of the tap."""
         if self._tap is not None:
             return False
+        self._forget_link()
         self._tap = PageQueue(send, clock=self.clock, limit_s=limit_s, failed=failed,
                               latest=TAP_LATEST)
         self._tap_started = False
@@ -333,6 +340,17 @@ class Live:
         if noted and self._state == "no tap":
             self._link()
         return True
+
+    def _forget_link(self) -> None:
+        """Drop what the earlier tap link gave, but its last pose: the run, the statuses (each
+        page gets an empty `live_diagnostics`), the samples, and the epoch and the run file of
+        the compare. With nothing held, nothing goes to a page."""
+        self._held.pop("live_run", None)
+        if self._statuses:
+            self._statuses.clear()
+            self._diagnostics()
+        self._drop_samples()
+        self._epoch = self._run_file = None
 
     def start_tap(self, send: Send, messages: list[dict[str, Any]]) -> None:
         """The first messages of the tap `send` (`session`, then the held messages of
@@ -445,7 +463,9 @@ class Live:
             self._tap.put(command)
         else:
             self._waiting.append(command)
-        self._tap.later(self.reply_s, lambda: self._expired(number))
+        # in the queue of the page: the queue of the tap runs only after the `open` of the tap,
+        # which can wait for the worker (`session.READY_WAIT_S`)
+        queue.later(self.reply_s, lambda: self._expired(number))
 
     def _replied(self, message: dict[str, Any]) -> None:
         opened = self._open.pop(message["id"], None)
@@ -580,8 +600,8 @@ class Live:
                           note=status["message"] or None, thing=f"live.diagnostics.{name}",
                           icon="diagnostic", mark=LEVEL_MARK.get(status["level"]))
                     for name, status in self._statuses.items()]
-        not_good = sum(status["level"] != "ok" for status in self._statuses.values())
-        return _node("live/diagnostics", "Diagnostics", count=not_good or None,
+        marked = sum(row["mark"] is not None for row in statuses)
+        return _node("live/diagnostics", "Diagnostics", count=marked or None,
                      icon="diagnostic", mark=_worst(row["mark"] for row in statuses),
                      children=statuses)
 

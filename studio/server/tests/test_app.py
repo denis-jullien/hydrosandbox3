@@ -349,6 +349,7 @@ def test_a_message_of_a_tap_that_is_not_whole_is_dropped():
         _with(TAP_GOOD["live_run"], "maybe", "match"),
         _with(TAP_GOOD["live_run"], "fast", "mode"),
         _with(TAP_GOOD["live_diagnostics"], "fatal", "statuses", 1, "level"),
+        _with(TAP_GOOD["live_diagnostics"], "", "statuses", 0, "name"),  # row id live/diagnostics/
         _with(TAP_GOOD["live_reply"], "stop", "action"),
         # a number that is not finite, at each depth
         _with(TAP_GOOD["live_run"], nan, "dt_s"),

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from hydrosandbox_studio import tap_start
@@ -207,13 +208,21 @@ def test_the_command_line_of_the_design(tmp_path):
     assert tap_start.command("/bin/pixi", Path("/p/pixi.toml"), craft, 8791) == [
         "/bin/pixi", "run", "--manifest-path", "/p/pixi.toml", "--frozen", "--no-install",
         "-e", "ros", "ros2", "run", "hs_studio", "tap", "--ros-args",
-        "-p", f"craft:={craft}", "-p", "port:=8791", "-p", "follow:=true"]
+        "-p", f"craft:='{craft}'", "-p", "port:=8791", "-p", "follow:=true"]
 
 
 def test_the_command_gives_the_absolute_craft_file(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     line = tap_start.command("pixi", Path("pixi.toml"), Path("a b/craft.py"), 1)
-    assert line[line.index("-p") + 1] == f"craft:={tmp_path / 'a b' / 'craft.py'}"
+    assert line[line.index("-p") + 1] == f"craft:='{tmp_path / 'a b' / 'craft.py'}'"
+
+
+def test_the_craft_file_is_a_yaml_text_in_single_quotes():
+    """ROS reads the value of `-p name:=value` as YAML: " #" starts a comment and ": " makes a
+    map. In single quotes each character is text, and a quote is written two times."""
+    craft = Path("/w/a #b: c/it's.py")
+    line = tap_start.command("pixi", Path("/w/pixi.toml"), craft, 1)
+    assert line[line.index("-p") + 1] == "craft:='/w/a #b: c/it''s.py'"
 
 
 def test_the_child_environment_has_no_variable_of_the_environment_studio():
@@ -340,6 +349,8 @@ def test_a_tap_that_ends_early_gives_its_exit_code_and_its_last_log_line(fake, t
 def test_the_note_of_an_end_with_no_log_line_or_by_a_signal():
     assert tap_start.ended_note(0, "") == "the tap ended (exit code 0): no line in its log"
     assert tap_start.ended_note(-9, "x") == "the tap ended (signal SIGKILL): x"
+    # a real-time signal between SIGRTMIN and SIGRTMAX has no name in `signal.Signals`
+    assert tap_start.ended_note(-40, "x") == "the tap ended (signal 40): x"
 
 
 async def no_send(message, frames):
@@ -373,3 +384,71 @@ def test_the_server_process_does_not_import_the_tap_the_core_or_numpy():
     found = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                            check=True)
     assert found.stdout.strip() == "[]"
+
+
+# The final fix wave: a failed print and SIGTERM in the end
+
+
+class Broken:
+    """A standard error that cannot be written (a closed terminal)."""
+
+    def write(self, text):
+        raise OSError(5, "Input/output error")
+
+    def flush(self):
+        raise OSError(5, "Input/output error")
+
+
+class Ended:
+    """A started tap that ended at once."""
+
+    log = Path("/run/tap-1.log")
+    stopped = 0
+
+    def ended(self):
+        return (1, "the last line")
+
+    def stop(self):
+        Ended.stopped += 1
+
+
+def test_a_failed_print_of_the_watcher_does_not_end_it(monkeypatch):
+    import anyio
+    from hydrosandbox_studio import __main__ as main
+
+    monkeypatch.setattr(sys, "stderr", Broken())
+    live = Live(lambda: 0.0)
+    anyio.run(main.watch_tap, cast(Any, Ended()), live)  # no raise
+    [(held, _)] = [each for each in live.held() if each[0]["type"] == "live_link"]
+    assert held["note"] == "the tap ended (exit code 1): the last line"
+
+
+def test_the_started_tap_is_in_the_backstop_before_its_line_is_printed(monkeypatch):
+    from hydrosandbox_studio import __main__ as main
+
+    tap = Ended()
+    monkeypatch.setattr(main.tap_start, "start", lambda craft, port, folder: tap)
+    monkeypatch.setattr(main.registry, "folder", lambda: Path("/run"))
+    monkeypatch.setattr(sys, "stderr", Broken())
+    taps = []
+    assert main.started_tap(Path("/w/craft.py"), 1, taps) is tap  # no raise
+    assert taps == [tap]
+
+
+def test_sigterm_is_ignored_while_the_backstop_waits_for_the_stop_of_the_tap():
+    from hydrosandbox_studio import __main__ as main
+
+    class Slow:
+        def stop(self):
+            os.kill(os.getpid(), signal.SIGTERM)  # a second SIGTERM during the wait
+            time.sleep(0.1)
+
+    def terminate(number, frame):
+        raise main.Terminated
+
+    before = signal.signal(signal.SIGTERM, terminate)
+    try:
+        main.stop_taps([cast(Any, Slow())])  # no raise
+        assert signal.getsignal(signal.SIGTERM) is terminate  # the handler is back
+    finally:
+        signal.signal(signal.SIGTERM, before)

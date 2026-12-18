@@ -142,7 +142,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         url = f"http://{HOST}:{running.port}"
         print(f"hs studio: {url} (the server that runs already)", flush=True)
         if args.live:  # the server that runs does not own this tap: `follow` ends it
-            started_tap(craft, running.port)
+            started_tap(craft, running.port, [])
         if not args.no_open:
             webbrowser.open(url)
         return 0
@@ -226,19 +226,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def started_tap(craft: Path, port: int) -> tap_start.Started | str:
+def started_tap(craft: Path, port: int,
+                taps: list[tap_start.Started]) -> tap_start.Started | str:
     """Start the tap of the server of `craft` on `port` (`tap_start.start`, the log in the run
-    folder of the registry) and print its line: the start or the check that failed. Give the
-    tap or that line."""
+    folder of the registry), put a started tap into `taps` (the backstop of `main`), then print
+    its line: the start or the check that failed. Give the tap or that line."""
     try:
         folder = registry.folder()
     except OSError as error:
         started: tap_start.Started | str = tap_start.NOT_STARTED.format(error=error)
     else:
         started = tap_start.start(craft, port, folder)
-    line = started if isinstance(started, str) else tap_start.STARTS.format(log=started.log)
-    print(line, file=sys.stderr, flush=True)
+    if not isinstance(started, str):
+        taps.append(started)  # before the print: a print that fails cannot leave it out
+    say(started if isinstance(started, str) else tap_start.STARTS.format(log=started.log))
     return started
+
+
+def say(line: str) -> None:
+    """Print `line` to the standard error. A terminal that is closed does not stop the caller:
+    the line is lost."""
+    with contextlib.suppress(OSError, ValueError):
+        print(line, file=sys.stderr, flush=True)
 
 
 def with_tap(application: Starlette, craft: Path, port: int,
@@ -252,12 +261,11 @@ def with_tap(application: Starlette, craft: Path, port: int,
     @contextlib.asynccontextmanager
     async def lifespan(owner: Any) -> AsyncIterator[Any]:
         async with inner(owner) as state:
-            started = started_tap(craft, port)
+            started = started_tap(craft, port, taps)
             if isinstance(started, str):
                 live.note(started)
                 yield state
                 return
-            taps.append(started)
             live.note(tap_start.STARTS_NOTE.format(log=started.log))
             try:
                 async with anyio.create_task_group() as group:
@@ -273,19 +281,20 @@ def with_tap(application: Starlette, craft: Path, port: int,
 
 
 def stop_taps(taps: list[tap_start.Started]) -> None:
-    """Stop each tap of `taps`, or wait for the stop that runs. Ctrl-C is ignored during this
-    time (as `hs studio` does in its end), so that a second Ctrl-C does not stop the wait with a
-    traceback."""
+    """Stop each tap of `taps`, or wait for the stop that runs. Ctrl-C and SIGTERM are ignored
+    during this time (as `hs studio` does in its end), so that a second signal does not stop the
+    wait with a traceback and leave the tap."""
     if not taps:
         return
     main_thread = threading.current_thread() is threading.main_thread()
-    before = signal.signal(signal.SIGINT, signal.SIG_IGN) if main_thread else None
+    before = ({number: signal.signal(number, signal.SIG_IGN)
+               for number in (signal.SIGINT, signal.SIGTERM)} if main_thread else {})
     try:
         for tap in taps:
             tap.stop()
     finally:
-        if main_thread:
-            signal.signal(signal.SIGINT, _handler(before))
+        for number, handler in before.items():
+            signal.signal(number, _handler(handler))
 
 
 async def watch_tap(started: tap_start.Started, live: Live) -> None:
@@ -295,7 +304,7 @@ async def watch_tap(started: tap_start.Started, live: Live) -> None:
         await anyio.sleep(tap_start.WATCH_S)
     note = tap_start.ended_note(*found)
     live.note(note)
-    print(f"hs studio: {note}", file=sys.stderr, flush=True)
+    say(f"hs studio: {note}")
 
 
 class Terminated(Exception):

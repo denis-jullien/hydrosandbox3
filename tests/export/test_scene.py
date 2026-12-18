@@ -667,8 +667,9 @@ def test_frame_motion_equals_the_frames_of_pose(reference):
 
 
 def test_frame_motion_of_one_joint_is_the_rodrigues_turn_about_its_axis():
-    """Hand-computed: yaw_stbd turns about z (starboard) by 0.05 rad about its pivot `a`; its
-    child rake_stbd follows with the same turn; `body` and the port frames do not move."""
+    """Hand-computed: yaw_stbd (the starboard joint) turns about z (down) by 0.05 rad about its
+    pivot `a`; its child rake_stbd follows with the same turn; `body` and the port frames do not
+    move."""
     from hydrosandbox.export.scene import frame_motion
     craft = twin_elevators()[0]
     c, s_ = math.cos(0.05), math.sin(0.05)

@@ -106,11 +106,19 @@ def checks(root: Path, env: Mapping[str, str]) -> str | None:
 
 def command(pixi: str, manifest: Path, craft: Path, port: int) -> list[str]:
     """The command line of the tap (design 6.4): the environment `ros` as it is installed (no
-    solve, no install), the absolute craft file, the port of the server and `follow`."""
+    solve, no install), the absolute craft file, the port of the server and `follow`. ROS reads
+    the value of `-p name:=value` as YAML (" #" starts a comment, ": " makes a map): the craft
+    file goes as a YAML text in single quotes (`yaml_text`)."""
     return [pixi, "run", "--manifest-path", str(manifest), "--frozen", "--no-install",
             "-e", "ros", "ros2", "run", "hs_studio", "tap", "--ros-args",
-            "-p", f"craft:={Path(craft).resolve()}", "-p", f"port:={port}",
+            "-p", f"craft:={yaml_text(str(Path(craft).resolve()))}", "-p", f"port:={port}",
             "-p", "follow:=true"]
+
+
+def yaml_text(text: str) -> str:
+    """`text` as a YAML scalar in single quotes: each character is text, and a quote is written
+    two times (YAML 1.2, 7.3.2)."""
+    return "'" + text.replace("'", "''") + "'"
 
 
 def child_env(env: Mapping[str, str]) -> dict[str, str]:
@@ -132,7 +140,13 @@ def _in_studio(entry: str) -> bool:
 def ended_note(code: int, line: str) -> str:
     """The note of a tap that ended: its exit code (or the signal that ended it, for a
     negative `code`) and the last line of its log."""
-    how = (f"signal {signal.Signals(-code).name}" if code < 0 else f"exit code {code}")
+    if code >= 0:
+        how = f"exit code {code}"
+    else:
+        try:
+            how = f"signal {signal.Signals(-code).name}"
+        except ValueError:  # a signal with no name (between SIGRTMIN and SIGRTMAX)
+            how = f"signal {-code}"
     return ENDED.format(how=how, line=line or NO_LINE)
 
 

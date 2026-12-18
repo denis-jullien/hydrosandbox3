@@ -430,7 +430,7 @@ def _samples(document: Any) -> dict[str, Any]:
 
 def _diagnostics(document: Any) -> dict[str, Any]:
     return {"statuses": [
-        {"name": _text(status, "name"), "hardware_id": _text(status, "hardware_id"),
+        {"name": _label(_field(status, "name")), "hardware_id": _text(status, "hardware_id"),
          "level": _of(status, "level", LEVELS), "message": _text(status, "message"),
          "values": [{"key": _text(pair, "key"), "value": _text(pair, "value")}
                     for pair in _list(status, "values")],
