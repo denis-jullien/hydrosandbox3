@@ -10,6 +10,7 @@ from hydrosandbox.case.result import Result
 from hydrosandbox.conventions import CONVENTIONS, Conventions
 from hydrosandbox.definition.airfoil import Airfoil
 from hydrosandbox.definition.craft import Craft, CraftIds
+from hydrosandbox.definition.display_mesh import DisplayMesh
 from hydrosandbox.definition.parts import (
     Body,
     FirstOrder,
@@ -33,7 +34,6 @@ from hydrosandbox.definition.parts import (
     Vn300,
 )
 from hydrosandbox.definition.reference import reference_boat
-from hydrosandbox.definition.display_mesh import DisplayMesh
 from hydrosandbox.definition.reference_file import Reference
 from hydrosandbox.definition.reflection import reflected
 from hydrosandbox.definition.section_table import (

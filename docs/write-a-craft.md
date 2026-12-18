@@ -933,6 +933,7 @@ is in no id of the craft. In `vessels/minipoc/minipoc.py`:
   viewer loads it (after the transforms of its nodes), as for a solid file (section 4).
 - `frame`: `"body"`, or the name of a joint or a mount (`UnknownKeys` with the nearest name if
   there is none).
+- A copy of a craft file needs its `.glb` file beside it: the load checks that the file exists.
 - `craft.display` holds the meshes. They are not in the document of the craft: a craft that
   `hs.Project.load` makes from a document has none.
 
