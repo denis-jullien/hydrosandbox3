@@ -58,4 +58,25 @@ describe('DiagnosticsPane', () => {
         unmount(c);
         target.remove();
     });
+
+    it('two nodes with the same status name both show (no duplicate key)', () => {
+        fakeBridge.setConnected(true);
+        fakeBridge.advertise('/diagnostics', bridgeName(TYPE), bridgeSchema(TYPE));
+        const target = document.createElement('div');
+        document.body.appendChild(target);
+        const c = mount(DiagnosticsPane, { target });
+        flushSync();
+        // a node of a real boat or of FS2 is not under our control: it can use a name that another uses
+        const one = (node: string) => ({
+            header: { stamp: { sec: 1, nanosec: 0 }, frame_id: '' },
+            status: [{ level: 0, name: 'battery', message: node, hardware_id: node, values: [] }],
+        });
+        fakeBridge.publish('/diagnostics', one('boat_a'));
+        fakeBridge.publish('/diagnostics', one('boat_b'));
+        flushSync();
+        const rows = [...target.querySelectorAll('[data-status]')];
+        expect(rows.map((r) => r.textContent?.includes('boat_a') || r.textContent?.includes('boat_b'))).toEqual([true, true]);
+        unmount(c);
+        target.remove();
+    });
 });

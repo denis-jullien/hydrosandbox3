@@ -5,6 +5,7 @@
 // (standin_node.py) send their one status. A node is its `hardware_id` ("hs_plant", "hs_scene",
 // "hs_m7_standin"). So each message replaces all the rows of its node. A node not heard for
 // STALE_AFTER_MS shows its rows as STALE (grey), not with their last level. A disconnect clears all.
+// A node that never sent (a plant that did not start) has no row, so it is never STALE.
 // The watch runs from the load of the page, not only while the pane is open (ruling R-T11b: an ERROR
 // must be seen with the pane closed; each node sends about 1 message per s).
 import { derived, readable, type Readable } from 'svelte/store';
@@ -15,8 +16,8 @@ export const DIAGNOSTICS_TOPIC = '/diagnostics';
 /** The levels of DiagnosticStatus (OK=0, WARN=1, ERROR=2, STALE=3). */
 export const LEVELS = ['OK', 'WARN', 'ERROR', 'STALE'] as const;
 
-/** A node not heard for this long (ms of wall time) is STALE (no source; the nodes repeat each 1 s:
- *  hs_plant/diagnostics.py REPEAT_S). */
+/** A node not heard for this long (ms of wall time) is STALE (no source; the plant repeats each 1 s:
+ *  hs_plant/diagnostics.py DIAGNOSTICS_PERIOD_NS). */
 export const STALE_AFTER_MS = 3000;
 const STALE = 3;
 
@@ -46,14 +47,22 @@ function createDiagnostics(): Readable<DiagnosticRow[]> {
     let current: DiagnosticRow[] = [];
     const listeners = new Set<(rows: DiagnosticRow[]) => void>();
     /** The rows of each node (hardware_id) and the wall time (ms) of its last message. */
-    const nodes = new Map<string, { received: number; rows: DiagnosticRow[]; timer: ReturnType<typeof setTimeout> }>();
+    /** `staleRows`: the STALE copy of `rows`, made one time, so that a publish for another node does
+     *  not give new objects (and a new value of the store) for this node. */
+    const nodes = new Map<string, {
+        received: number; rows: DiagnosticRow[]; staleRows?: DiagnosticRow[]; timer: ReturnType<typeof setTimeout>;
+    }>();
 
     function publish() {
         const now = Date.now();
         const next: DiagnosticRow[] = [];
         for (const node of nodes.values()) {
-            const stale = now - node.received > STALE_AFTER_MS;
-            for (const row of node.rows) next.push(stale ? { ...row, level: STALE } : row);
+            if (now - node.received > STALE_AFTER_MS) {
+                node.staleRows ??= node.rows.map((row) => ({ ...row, level: STALE }));
+                next.push(...node.staleRows);
+            } else {
+                next.push(...node.rows);
+            }
         }
         next.sort(byLevel);
         const same = next.length === current.length && next.every((r, i) => r === current[i]);
@@ -99,8 +108,9 @@ function createDiagnostics(): Readable<DiagnosticRow[]> {
 
 export const diagnostics = createDiagnostics();
 
-/** The highest level of now: the count of ERROR and of WARN statuses. */
-export const diagnosticsAlarm: Readable<{ errors: number; warnings: number }> = derived(diagnostics, (rows) => ({
+/** The count of ERROR, STALE and WARN statuses of now (a dead plant turns STALE: it must be seen). */
+export const diagnosticsAlarm: Readable<{ errors: number; stale: number; warnings: number }> = derived(diagnostics, (rows) => ({
     errors: rows.filter((r) => r.level === 2).length,
+    stale: rows.filter((r) => r.level === STALE).length,
     warnings: rows.filter((r) => r.level === 1).length,
 }));

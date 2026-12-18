@@ -61,7 +61,7 @@ describe('DiagnosticsChip', () => {
         done();
     });
 
-    it('a node not heard for STALE_AFTER_MS is STALE (no chip); a disconnect clears every row', () => {
+    it('a node not heard for STALE_AFTER_MS is STALE (a grey chip); a disconnect clears every row', () => {
         vi.useFakeTimers();
         try {
             fakeBridge.setConnected(true);
@@ -73,12 +73,56 @@ describe('DiagnosticsChip', () => {
             vi.advanceTimersByTime(STALE_AFTER_MS + 1000);
             flushSync();
             expect(get(diagnostics).map((r) => [r.name, levelName(r.level), levelName(r.sentLevel)])).toEqual([['hs_scene', 'STALE', 'ERROR']]);
-            expect(chipOf(target)).toBeNull();
+            const chip = chipOf(target)!;
+            expect(chip.textContent?.trim()).toBe('1 stale');
+            expect(chip.className).toContain('bg-slate-100');
             send('hs_scene', [2, 'hs_scene']);
             expect(get(diagnostics)[0].level).toBe(2);
             fakeBridge.setConnected(false);
             expect(get(diagnostics)).toEqual([]);
             done();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('the chip colour is the highest of ERROR > STALE > WARN and its text gives each count', () => {
+        vi.useFakeTimers();
+        try {
+            fakeBridge.setConnected(true);
+            fakeBridge.advertise('/diagnostics', bridgeName(TYPE), bridgeSchema(TYPE));
+            const { target, done } = mountChip();
+            send('hs_plant', [0, 'hs_plant: notes'], [0, 'hs_plant: timing']);
+            vi.advanceTimersByTime(STALE_AFTER_MS + 1000);   // the plant stops: its 2 rows turn STALE
+            send('hs_scene', [1, 'hs_scene']);               // a common WARN must not hide the stale plant
+            flushSync();
+            let chip = chipOf(target)!;
+            expect(chip.textContent?.trim()).toBe('2 stale · 1 warning');
+            expect(chip.className).toContain('bg-slate-100');
+            send('hs_m7_standin', [2, 'hs_m7_standin']);
+            flushSync();
+            chip = chipOf(target)!;
+            expect(chip.textContent?.trim()).toBe('1 error · 2 stale · 1 warning');
+            expect(chip.className).toContain('bg-red-50');
+            done();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('a message of another node keeps the STALE rows of a stale node (no new objects)', () => {
+        vi.useFakeTimers();
+        try {
+            fakeBridge.setConnected(true);
+            fakeBridge.advertise('/diagnostics', bridgeName(TYPE), bridgeSchema(TYPE));
+            send('hs_plant', [0, 'hs_plant: notes']);
+            vi.advanceTimersByTime(STALE_AFTER_MS + 1000);
+            send('hs_scene', [0, 'hs_scene']);
+            const before = get(diagnostics).find((r) => r.hardwareId === 'hs_plant')!;
+            send('hs_scene', [0, 'hs_scene']);
+            const after = get(diagnostics).find((r) => r.hardwareId === 'hs_plant')!;
+            expect(after.level).toBe(3);
+            expect(after).toBe(before);
         } finally {
             vi.useRealTimers();
         }

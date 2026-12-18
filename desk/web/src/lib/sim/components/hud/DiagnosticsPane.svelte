@@ -2,6 +2,7 @@
   DiagnosticsPane — the statuses of /diagnostics (the plant, the scene node, the stand-in), one row
   each, ERROR first: the name, the level, the message and each key and value. Each message of a node
   replaces all the rows of that node; a node not heard for 3 s shows STALE (sim/stores/diagnostics).
+  The rows are keyed by their place: two nodes (of a real boat, of FS2) can send the same status name.
 -->
 <script lang="ts">
     import { diagnostics, levelName } from '$lib/sim/stores/diagnostics';
@@ -18,7 +19,7 @@
     {#if $diagnostics.length === 0}
         <div class="text-slate-600 italic">Waiting for /diagnostics…</div>
     {:else}
-        {#each $diagnostics as row (row.name)}
+        {#each $diagnostics as row, i (i)}
             {@const level = levelName(row.level)}
             <section data-status={row.name} data-level={level} class="border-b border-slate-200 pb-1.5">
                 <div class="flex items-center gap-2">
