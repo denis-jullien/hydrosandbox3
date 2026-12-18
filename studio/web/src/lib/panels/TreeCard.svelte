@@ -2,7 +2,9 @@
   // The tree card at the left (design 7 of the page redesign): the four sections and their
   // rows as the server gives them, and the fifth section LIVE after them (the shell joins it,
   // panels/tree.ts `withLive`), each row with its icon, its label and its mark; a filter
-  // box at the top. Before the first craft it says that it waits, or the error of the band. A
+  // box at the top. Before the first craft it says that it waits, or the error of the band,
+  // and the section LIVE shows below these words (design 8.1 of the live desk: a page always
+  // has LIVE). A
   // click on a row gives its id to the page: the page selects what the row holds (a thing, a
   // group, a gate). (The block Tree opens a closed row with rows below it at a click; its
   // chevron opens and closes it.) A row of SOURCES has an eye (`eyeOf`, `oneye`) and the mark ▣
@@ -20,8 +22,12 @@
   type Props = {
     /** The name of the craft, for the name of the tree. */
     craft: string;
-    /** The tree of the craft, or null before a craft. */
+    /** The rows of the tree: the tree of the craft with LIVE after it; before the first craft
+     *  the rows of LIVE alone, or null when there are none. */
     tree: TreeNode[] | null;
+    /** True before the first craft: the card says that it waits (or the fault) above the
+     *  rows. With none given: true when `tree` is null. */
+    waiting?: boolean;
     /** The line of the band for the error when there is no craft (shell.ts `bandLine`), or
      *  null. */
     fault: BandLine | null;
@@ -48,6 +54,7 @@
   let {
     craft,
     tree,
+    waiting,
     fault,
     selected,
     open,
@@ -62,6 +69,7 @@
     width = $bindable(260),
   }: Props = $props();
 
+  const noCraft = $derived(waiting ?? tree === null);
   const filtering = $derived(filter.trim() !== "");
   const shown = $derived(tree === null ? [] : filterTree(tree, filter));
   const rows = $derived(rowsOf(shown, picture, eyeOf));
@@ -83,17 +91,20 @@
         onchange={(value) => (filter = value)}
       />
     </div>
-    {#if tree === null && fault !== null}
+    {#if noCraft && fault !== null}
       <p class="tree-words">
         <span class="tree-sign" aria-hidden="true"><Mark mark="fault" /></span>
         {fault.text}
       </p>
-    {:else if tree === null}
+    {:else if noCraft}
       <p class="tree-words">
         <!-- the words beside the mark say it: a screen reader does not say it two times -->
         <span class="tree-sign" aria-hidden="true"><Mark mark="busy" /></span>
         waiting for the craft
       </p>
+    {/if}
+    {#if tree === null}
+      <!-- no rows: the words above say why -->
     {:else if rows.length === 0}
       <p class="tree-words">no row holds “{filter.trim()}”</p>
     {:else}

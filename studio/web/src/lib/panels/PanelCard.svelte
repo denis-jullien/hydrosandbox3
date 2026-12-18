@@ -64,7 +64,9 @@
     name: string | null;
     group: string | null;
     gate: string | null;
-    craft: CraftMessage;
+    /** The craft shown; null before the first good craft (then only a row of LIVE has a
+     *  subject). */
+    craft: CraftMessage | null;
     /** The checks of the solve, or null before they come. */
     solve: SolveMessage | null;
     /** The kept results of the craft shown (results.ts, `resultsOf`), or null. */
@@ -110,13 +112,15 @@
     width = $bindable(340),
   }: Props = $props();
 
-  const thing = $derived(name === null ? null : (craft.things[name] ?? null));
+  const thing = $derived(
+    name === null || craft === null ? null : (craft.things[name] ?? null),
+  );
   /** The live panel of a row of LIVE, or null. */
   const livePanel = $derived(livePanelOf(name));
   /** The kind of the row of the thing itself (a flap gives its foil): the key of the small
    *  groups. */
   const ownKind = $derived(
-    name === null ? "" : kindOf(tree, craft, name, null),
+    name === null || craft === null ? "" : kindOf(tree, craft, name, null),
   );
   /** The point masses on the frame of a part, as links (empty for another thing). */
   const masses = $derived(name === null ? [] : massOf(tree, scene, name));
@@ -128,10 +132,10 @@
    *  else its key with no prefix. */
   const labelOf = (thing: string) =>
     firstNode(tree, (n) => n.thing === thing && n.inside === null)?.label ??
-    craft.things[thing]?.label ??
+    craft?.things[thing]?.label ??
     displayName(thing);
   /** The picture of the craft shown: a solve of an earlier picture is old. */
-  const picture = $derived(craft.picture);
+  const picture = $derived(craft?.picture ?? 0);
   /** The row Mesh of the tree: its mark and its note are the state of the mesh. */
   const meshRow = $derived(firstNode(tree, (n) => n.group === GROUP.mesh));
   /** The small state of the group `id` of the card of the group Mesh. */

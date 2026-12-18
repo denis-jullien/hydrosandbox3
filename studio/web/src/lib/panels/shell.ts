@@ -69,7 +69,8 @@ export function kindOf(
  * thing) and the kind of its row (`kindOf`) as a word (`kindText`: `point_mass` gives `point
  * mass`). A place inside it that has a row (a flap) gives the label and the kind of that row
  * (`flap`). With no thing: the row of the group or of the gate (its label and the kind of the
- * row; with no row, the key and no kind). Null when nothing is selected or there is no craft.
+ * row; with no row, the key and no kind). A row of LIVE gives its own subject, also with no
+ * craft (`liveSubject`). Null when nothing is selected, or there is no craft and no LIVE key.
  */
 export function subjectOf(
   craft: CraftMessage | null,
@@ -77,9 +78,11 @@ export function subjectOf(
   selection: Selected,
   row: TreeNode | null,
 ): Subject | null {
-  if (craft === null) return null;
+  // a row of LIVE is not of the craft: it has a subject also with no craft (design 8.1: a page
+  // always has LIVE)
   const live = liveSubject(tree, selection, row);
   if (live !== null) return live;
+  if (craft === null) return null;
   const own = row?.thing ?? null;
   const thing =
     own !== null &&

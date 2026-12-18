@@ -795,3 +795,69 @@ test("the section LIVE: its rows after RESULTS, a click on Plant opens the Plant
     document.querySelector('[data-area="header"]')?.textContent,
   ).not.toContain("No message from the plant");
 });
+
+test("a page always has LIVE: with a first load that failed, the tree card has the fault and the section LIVE alone; a click on Plant opens its panel and the crumb", () => {
+  const sockets = fakeSockets();
+  link = new Link("ws://127.0.0.1:8765/ws", sockets.make);
+  const session = new Session();
+  session.connect(link);
+  const socket = sockets.made[0];
+  socket.open();
+  const tabs = new Tabs();
+  stop = $effect.root(() => takePictures(session, tabs));
+  // the session, then a first load that fails: no craft
+  socket.play([
+    recorded("small", 1)[0],
+    ...recordedStep("small", 3),
+    ...recorded("live_minipoc", liveStep("running")),
+  ]);
+  flushSync();
+  expect(session.craft).toBe(null);
+  shell = mount(Workbench, {
+    target: document.body,
+    props: {
+      session,
+      tabs,
+      scene: null,
+      ortho: false,
+      cardsShown: true,
+      grid: null,
+      onfit: () => {},
+      onpreset: () => {},
+      oncamera: () => {},
+      onfitthings: () => {},
+      oncards: () => {},
+    },
+  });
+  flushSync();
+  const card = document.querySelector('[data-panel="tree"]')!;
+  expect(card.textContent).toContain("small.py has 1 error");
+  const sections = [...card.querySelectorAll('[role="treeitem"]')]
+    .map((each) => each.getAttribute("data-row"))
+    .filter((id) => id?.startsWith("s/"));
+  expect(sections).toEqual(["s/live"]);
+  const plant = card.querySelector<HTMLElement>('[data-row="live/plant"]')!;
+  expect(plant.querySelector("[data-after]")?.textContent).toBe("running");
+  plant.click();
+  flushSync();
+  expect(tabs.craft.selection.things).toEqual(["live.plant"]);
+  const panelCard = document.querySelector('[data-panel="selection"]')!;
+  expect(panelCard.querySelector("[data-live-state]")?.textContent).toContain(
+    "running",
+  );
+  expect(
+    document.querySelector('nav[aria-label="Path of the selection"]')
+      ?.textContent,
+  ).toMatch(/Live\s*Plant/);
+  // a status row too
+  card
+    .querySelector<HTMLElement>(
+      '[data-row="live/diagnostics/hs_plant: timing"]',
+    )!
+    .click();
+  flushSync();
+  expect(
+    document.querySelector('[data-panel="selection"] [data-level]')
+      ?.textContent,
+  ).toContain("ok");
+});

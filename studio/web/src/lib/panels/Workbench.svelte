@@ -142,10 +142,14 @@
   /** The work of the craft tab: the parameters card. */
   const craftWork = $derived(tabs.craft);
   const craft = $derived(session.craft);
-  /** The tree of the picture shown with the rows of LIVE after it; null before the first
-   *  craft. */
+  /** The tree of the picture shown with the rows of LIVE after it. Before the first good craft
+   *  the rows of LIVE alone (design 8.1: a page always has LIVE), or null when there are none. */
   const tree = $derived(
-    craft === null ? null : withLive(session.tree, session.live.tree),
+    craft === null
+      ? session.live.tree.length > 0
+        ? session.live.tree
+        : null
+      : withLive(session.tree, session.live.tree),
   );
   const title = $derived(craft?.name ?? session.info?.file ?? "craft");
   /** The row of the selection in the tree. A selected kept result with no row now has the
@@ -348,7 +352,8 @@
    *  (Mesh) select nothing. */
   function pickRow(id: string) {
     const node = tree === null ? null : findNode(tree, id);
-    if (craft === null || node === null) return;
+    // with no craft the tree has the rows of LIVE only: a click on one selects it
+    if (node === null) return;
     const { things, inside, group, gate, from } = work.selection;
     beforeClick = id.startsWith("files/")
       ? {
@@ -481,6 +486,7 @@
       <TreeCard
         craft={title}
         {tree}
+        waiting={craft === null}
         fault={session.error !== null && craft === null
           ? bandLine(session.error, session.info, {
               craft: null,
@@ -501,7 +507,7 @@
       <JobCard jobs={session.jobs} onstop={(job) => session.stop(job)} />
     </div>
 
-    {#if craft !== null && tree !== null && subject !== null}
+    {#if tree !== null && subject !== null}
       <div class="panel-place">
         <PanelCard
           title={subject.title}

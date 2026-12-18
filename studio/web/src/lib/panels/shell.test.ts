@@ -506,3 +506,17 @@ test("the band reads the run only in the states of a known plant", () => {
   expect(liveBand(live)).toHaveLength(1);
   expect(reads).toBe(1);
 });
+
+test("a row of LIVE has its subject with no craft (a first load that failed): LIVE is always there", () => {
+  const live = recordedOf("live_minipoc", "live_tree", liveStep("running"));
+  const plant = { ...NOTHING, things: ["live.plant"] };
+  expect(subjectOf(null, live.nodes, plant, null)).toEqual({
+    thing: "live.plant",
+    title: "Plant",
+    kind: "plant",
+    inside: null,
+  });
+  // a thing of the craft still has none with no craft
+  const foil = { ...NOTHING, things: ["front_foil"] };
+  expect(subjectOf(null, live.nodes, foil, null)).toBe(null);
+});
