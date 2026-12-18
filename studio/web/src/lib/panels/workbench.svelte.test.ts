@@ -861,3 +861,50 @@ test("a page always has LIVE: with a first load that failed, the tree card has t
       ?.textContent,
   ).toContain("ok");
 });
+
+test("the dock of the live desk: the Flight card and the time strip while a plant is known; the close of the card, and its row shows it again", () => {
+  const sockets = fakeSockets();
+  link = new Link("ws://127.0.0.1:8765/ws", sockets.make);
+  const linked = new Session();
+  linked.connect(link);
+  sockets.made[0].open();
+  mounted(undefined, "minipoc", linked);
+  flushSync();
+  const play = (name: Parameters<typeof liveStep>[0]) => {
+    sockets.made[0].play(recordedStep("live_minipoc", liveStep(name)));
+    flushSync();
+  };
+  const dock = () => document.querySelector(".dock-place");
+  const flight = () =>
+    [...(dock()?.querySelectorAll("[data-card] h2") ?? [])].find((h) =>
+      h.textContent?.includes("Flight"),
+    ) ?? null;
+  const strip = () => dock()?.querySelector("[data-time-strip]") ?? null;
+  // no tap: an empty dock
+  expect(flight()).toBe(null);
+  expect(strip()).toBe(null);
+  play("no plant");
+  expect(strip()).toBe(null);
+  play("waiting");
+  play("running");
+  expect(flight()).not.toBe(null);
+  expect(
+    [...dock()!.querySelectorAll("[data-chart]")].map((c) =>
+      c.getAttribute("data-chart"),
+    ),
+  ).toEqual(["down", "forward", "roll", "pitch"]);
+  expect(strip()?.textContent).toContain("Pause");
+  document
+    .querySelector<HTMLButtonElement>('button[aria-label="Close Flight"]')!
+    .click();
+  flushSync();
+  expect(flight()).toBe(null);
+  expect(strip()).not.toBe(null);
+  document
+    .querySelector<HTMLElement>('[data-row="live/plots/flight"]')!
+    .click();
+  flushSync();
+  expect(flight()).not.toBe(null);
+  play("paused");
+  expect(strip()?.textContent).toContain("Resume");
+});

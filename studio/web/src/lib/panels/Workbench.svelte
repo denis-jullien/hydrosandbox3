@@ -21,7 +21,12 @@
   // view/sets.ts): the ribbon and the panel card read it. The live desk (design 8 of the live
   // desk; `session.live`, live/state.svelte.ts): the rows of LIVE come after the tree of the
   // craft (tree.ts `withLive`), a LIVE row opens its live panel in the panel card, and its
-  // states are in the band (shell.ts `liveBand`) and in the foot line (`plantWords`).
+  // states are in the band (shell.ts `liveBand`) and in the foot line (`plantWords`). At the
+  // foot, right of the tree, is the dock of the live desk (design 8.3): the Flight card above the
+  // time strip (live/TimeStrip.svelte, the commands of the plant). The Flight card shows while
+  // the tree has its row (the server gives the row while a plant is known); its close button
+  // hides it, and a click on its row shows it again. The panel card and the parameters card end
+  // above the dock.
   import { untrack } from "svelte";
   import { revealOf, selectedOf } from "#lib/link/editor.ts";
   import type { Session } from "#lib/link/session.svelte.ts";
@@ -31,6 +36,8 @@
   import type { PresetName } from "#lib/view/camera.ts";
   import { drawnPose } from "#lib/view/live_pose.ts";
   import type { CraftScene } from "#lib/view/sets.ts";
+  import PlotCard from "#lib/live/plot/PlotCard.svelte";
+  import TimeStrip from "#lib/live/TimeStrip.svelte";
   import FootLine from "./FootLine.svelte";
   import Header from "./Header.svelte";
   import JobCard from "./JobCard.svelte";
@@ -73,6 +80,9 @@
     targetOf,
     withLive,
   } from "./tree.ts";
+
+  /** The id of the row of the Flight card in the tree (design 8.1). */
+  const FLIGHT_ROW = "live/plots/flight";
 
   type Props = {
     session: Session;
@@ -136,6 +146,11 @@
   let setsOpen = $state(false);
   /** Which groups of the panel card are small, by kind: it lives while the page is open. */
   const groupState = new PanelState();
+  /** False after the close button of the Flight card; a click on its row shows it again. It
+   *  lives while the page is open. */
+  let flightOpen = $state(true);
+  /** The height of the dock of the live desk, CSS pixels (0: nothing in it). */
+  let dockHeight = $state(0);
 
   /** The work of the active tab. */
   const work = $derived(tabs.work);
@@ -260,6 +275,13 @@
       ),
     ),
   );
+  /** True while the tree has the row of the Flight card (design 8.1: the server gives it while
+   *  a plant is known) and the person did not close the card. */
+  const flightShown = $derived(
+    flightOpen && findNode(session.live.tree, FLIGHT_ROW) !== null,
+  );
+  /** The room of the dock at the foot and the gap above it, CSS pixels. */
+  const dockRoom = $derived(dockHeight > 0 ? dockHeight + GAP : 0);
   /** The right edge of the cards at the left and the gap after them, CSS pixels. */
   const freeLeft = $derived(
     2 * GAP + treeWidth + (subject === null ? 0 : panelDrawn + GAP),
@@ -364,6 +386,7 @@
         }
       : null;
     work.clicked = id;
+    if (id === FLIGHT_ROW) flightOpen = true;
     const target = targetOf(node);
     if (target !== null) work.selection.selectTarget(target, "tree");
   }
@@ -437,6 +460,7 @@
   style:--panel-left={`${2 * GAP + treeWidth}px`}
   style:--params-width={`${PARAMS_WIDTH}px`}
   style:--params-room={`${paramsRoom}px`}
+  style:--dock-room={`${dockRoom}px`}
 >
   <div class="header-place">
     <Header
@@ -561,6 +585,24 @@
       </div>
     {/if}
 
+    <!-- the dock of the live desk: the Flight card above the time strip -->
+    <div class="dock-place" bind:clientHeight={dockHeight}>
+      {#if flightShown}
+        <div class="dock-card">
+          <PlotCard
+            live={session.live}
+            visible={cardsShown}
+            onclose={() => (flightOpen = false)}
+          />
+        </div>
+      {/if}
+      <TimeStrip
+        live={session.live}
+        command={session.command}
+        lost={session.lost}
+      />
+    </div>
+
     <div class="foot-place">
       <FootLine
         name={subject?.title ?? null}
@@ -615,7 +657,7 @@
   .panel-place {
     position: fixed;
     top: var(--cards-top);
-    bottom: var(--cards-bottom);
+    bottom: calc(var(--cards-bottom) + var(--dock-room));
     left: var(--panel-left);
     display: flex;
     flex-direction: column;
@@ -634,10 +676,29 @@
   .params-place {
     position: fixed;
     top: var(--cards-top);
-    bottom: var(--cards-bottom);
+    bottom: calc(var(--cards-bottom) + var(--dock-room));
     right: var(--gap);
     display: flex;
     flex-direction: column;
     pointer-events: none;
+  }
+  /* the dock of the live desk: at the foot, right of the tree; the time strip at its centre,
+     the plot card above it with the width of the dock */
+  .dock-place {
+    position: fixed;
+    left: var(--panel-left);
+    right: var(--gap);
+    bottom: var(--cards-bottom);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--gap);
+    pointer-events: none;
+  }
+  .dock-card {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    min-width: 0;
   }
 </style>

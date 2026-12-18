@@ -685,3 +685,46 @@ test("reveal sends the file, the line and the code of a pick", () => {
       .filter((message) => message.type !== "open"),
   ).toEqual([{ type: "reveal", file: "small.py", line: 18, code: "ab" }]);
 });
+
+test("a command of the live desk goes on the link, its reply comes to the command machine, and a lost link fails it", () => {
+  const { session, socket } = connected();
+  socket.play(recorded("minipoc"));
+  expect(session.command.state).toBe("idle");
+  expect(session.command.send("step", 4)).toBe(true);
+  expect(JSON.parse(socket.sent.at(-1)!)).toEqual({
+    type: "live_command",
+    id: 1,
+    action: "step",
+    steps: 4,
+  });
+  socket.frame(
+    JSON.stringify({
+      type: "live_reply",
+      id: 1,
+      action: "step",
+      success: true,
+      message: "4 of 4 steps",
+      t_s: 0,
+    }),
+  );
+  expect(session.command.state).toBe("done");
+  expect(session.command.message).toBe("4 of 4 steps");
+  // the live state keeps the reply too
+  expect(session.live.reply?.message).toBe("4 of 4 steps");
+
+  vi.advanceTimersByTime(3000);
+  session.command.send("reset");
+  expect(session.command.state).toBe("pending");
+  socket.close();
+  // the server sends no reply to a page that closed
+  expect(session.command.state).toBe("failed");
+});
+
+test("a command while the link is not open does not go", () => {
+  const { session, socket } = connected();
+  socket.close();
+  const sent = socket.sent.length;
+  expect(session.command.send("pause")).toBe(false);
+  expect(socket.sent).toHaveLength(sent);
+  expect(session.command.state).toBe("failed");
+});
