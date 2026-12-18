@@ -283,7 +283,7 @@ def test_the_command_gives_the_absolute_craft_file(tmp_path, monkeypatch):
     assert f"craft:={tmp_path / 'a b' / 'craft.py'}" in line
 
 
-def test_desk_command_line_quotes_the_craft_path():
+def test_desk_command_line_gives_the_craft_path_with_no_quote():
     """`ros2 launch` gives the text after `craft:=` to the launch file as it is: it reads no
     YAML (a probe of 2026-12-18 with `ros2 launch` read "/w/a #b: c/it's.py" back as it was,
     and a path in YAML single quotes with its quotes). The launch file gives the text to the
@@ -327,6 +327,13 @@ def test_the_page_is_old_when_its_build_is_missing_or_older_than_a_source(tmp_pa
     os.utime(web / "build" / "index.html")
     assert not desk.stale(web)
     (web / "build" / "index.html").unlink()
+    assert desk.stale(web)
+
+
+@pytest.mark.parametrize("name", ["package.json", "tsconfig.json"])
+def test_a_newer_package_or_tsconfig_file_makes_the_page_old(tmp_path, name):
+    web = project(tmp_path / "project") / "desk" / "web"
+    (web / name).write_text("{}\n")
     assert desk.stale(web)
 
 
@@ -379,6 +386,54 @@ def test_a_stop_during_the_build_ends_the_group_of_the_build(fake, tmp_path, num
     finally:
         if process.poll() is None:
             process.kill()
+
+
+def _signal_after_popen(monkeypatch, number, when=lambda argv: True):
+    """`Popen` of the desk starts the child, then sends `number` to this process before it
+    gives the child back (when `when(argv)`): a signal in the time between the start of a child
+    and the `try` that ends it. Give the list of the children that it started (the child can
+    end before it writes its record)."""
+    real = subprocess.Popen
+    children: list[subprocess.Popen] = []
+
+    def popen(argv, *args, **items):
+        process = real(argv, *args, **items)
+        children.append(process)
+        if when(argv):
+            os.kill(os.getpid(), number)
+        return process
+
+    monkeypatch.setattr(desk.subprocess, "Popen", popen)
+    return children
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+def test_a_stop_just_after_the_build_starts_ends_the_build(fake, tmp_path, monkeypatch, number):
+    """A signal that comes before the `try` that ends the build is held, then raised in it
+    (final review Minor 3: the build group was left)."""
+    fake(build_sleep_s=60)
+    children = _signal_after_popen(monkeypatch, number)
+    before = signal.signal(signal.SIGTERM, desk._stop)
+    try:
+        with pytest.raises(desk.Stopped if number == signal.SIGTERM else KeyboardInterrupt):
+            desk.build(os.environ["PIXI_EXE"], Path(os.environ["PIXI_PROJECT_MANIFEST"]),
+                       tmp_path / "run" / "build.log")
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    [child] = children
+    assert child.poll() is not None  # ended and reaped by the stop of the group
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+
+
+def test_a_stop_just_after_the_ros_side_starts_ends_the_ros_side(fake, tmp_path, monkeypatch):
+    """The same for the start of the ROS side in `hs desk` (the page is new: no build)."""
+    fake(sleep_s=60)
+    children = _signal_after_popen(monkeypatch, signal.SIGTERM, lambda argv: "launch" in argv)
+    code = desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(free_port()),
+                      "--no-open"])
+    assert code == 128 + signal.SIGTERM
+    [child] = children
+    assert child.poll() is not None
 
 
 # The start

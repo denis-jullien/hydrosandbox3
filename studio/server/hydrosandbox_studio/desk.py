@@ -86,7 +86,8 @@ STUDIO_PARTS = (".pixi", "envs", "studio")
 it."""
 WEB = ("desk", "web")
 """The folder of the page in the project."""
-WEB_INPUTS = ("src", "static", "package-lock.json", "svelte.config.js", "vite.config.ts")
+WEB_INPUTS = ("src", "static", "package.json", "package-lock.json", "svelte.config.js",
+              "tsconfig.json", "vite.config.ts")
 """The files and folders of `desk/web` that the build reads: when one of their files is newer
 than `build/index.html`, the page is built again."""
 CRAFT_PLACE = "<craft file>"
@@ -350,16 +351,22 @@ def build(pixi: str, manifest: Path, log: Path) -> str | None:
         handle = _log_handle(log)
     except OSError as error:
         return BUILD_FAILED.format(how="no log", line=error)
+    held = _Held()
     try:
-        process = subprocess.Popen(build_command(pixi, manifest), stdin=subprocess.DEVNULL,
-                                   stdout=handle, stderr=subprocess.STDOUT,
-                                   env=child_env(os.environ), start_new_session=True)
-    except OSError as error:
-        return BUILD_FAILED.format(how="no start", line=error)
-    finally:
-        os.close(handle)
-    building = Started(process, log)
+        try:
+            process = subprocess.Popen(build_command(pixi, manifest), stdin=subprocess.DEVNULL,
+                                       stdout=handle, stderr=subprocess.STDOUT,
+                                       env=child_env(os.environ), start_new_session=True)
+        finally:
+            os.close(handle)
+        building = Started(process, log)
+    except BaseException as error:
+        held.release()  # no child: a held stop signal can come out here
+        if isinstance(error, OSError):
+            return BUILD_FAILED.format(how="no start", line=error)
+        raise
     try:
+        held.release()
         code = process.wait()
     except BaseException:
         _end(building, None)
@@ -436,6 +443,36 @@ def page_server(build_folder: Path, port: int) -> http.server.ThreadingHTTPServe
 def page_url(port: int, bridge_port: int) -> str:
     """The address of the page, with the bridge port that it connects to."""
     return f"http://{HOST}:{port}/?port={bridge_port}"
+
+
+class _Held:
+    """Hold Ctrl-C and the stop signals while a child starts: from the `Popen` of the child to
+    the `try` that ends it. A signal in that time is kept, and `release` (the first line of that
+    `try`) raises it (`KeyboardInterrupt` or `Stopped`). Without it, a signal in that time left
+    the child running (final review Minor 3). Only the main thread can set a handler; in another
+    thread this holds nothing. A child does not get the handler: `exec` sets a caught signal
+    back to its default."""
+
+    def __init__(self) -> None:
+        self.number: int | None = None
+        self._before: dict[int, object] = {}
+        if threading.current_thread() is threading.main_thread():
+            self._before = {number: signal.signal(number, self._keep)
+                            for number in (signal.SIGINT, *STOP_SIGNALS)}
+
+    def _keep(self, number: int, frame: FrameType | None) -> None:
+        if self.number is None:
+            self.number = number
+
+    def release(self) -> None:
+        """Set the handlers of before again; raise the first signal that came, if one did."""
+        before, self._before = self._before, {}
+        for number, handler in before.items():
+            signal.signal(number, handler)  # pyright: ignore[reportArgumentType]
+        if self.number == signal.SIGINT:
+            raise KeyboardInterrupt
+        if self.number is not None:
+            raise Stopped(self.number)
 
 
 class Stopped(Exception):
@@ -516,12 +553,19 @@ def _run(craft: Path, port: int, bridge_port: int, show: bool) -> int:
             if fault is not None:
                 tell(fault)
                 return 1
-        started = start(craft, bridge_port, folder)
+        held = _Held()
+        try:
+            started = start(craft, bridge_port, folder)
+        except BaseException:
+            held.release()
+            raise
         if isinstance(started, str):
+            held.release()
             tell(started)
             return 1
         serving = threading.Thread(target=page.serve_forever, name="desk-page", daemon=True)
         try:
+            held.release()
             say(STARTS.format(log=started.log))
             serving.start()
             url = page_url(page.server_address[1], bridge_port)
