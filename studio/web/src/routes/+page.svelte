@@ -178,7 +178,11 @@
         drawing?.stage.invalidate();
     });
     session.connect(link);
-    return () => link.close();
+    return () => {
+      link.close();
+      // the timer of the result of a command (live/command.svelte.ts)
+      session.command.destroy();
+    };
   });
 
   // The view. A component that is destroyed during the start sets nothing and keeps nothing.

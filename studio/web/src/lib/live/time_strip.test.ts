@@ -81,6 +81,8 @@ test("the strip shows in waiting, running, paused and faulted, and while a comma
   expect(stripShown("stale", "pending", false)).toBe(true);
   // no strip while the link to the server is lost: no command can go
   expect(stripShown("running", "idle", true)).toBe(false);
+  // but the failure of a command at the loss shows its 3 s
+  expect(stripShown("running", "failed", true)).toBe(true);
 });
 
 describe("Step N (8.4)", () => {

@@ -46,16 +46,17 @@ export function buttonsOf(
 
 /** True when the strip shows: in the states waiting, running, paused and faulted (design 8.2),
  *  and while a command is pending or its result shows (the reply "the link to the plant ended"
- *  comes with the state `no tap`). Not while the link to the server is lost: no command can go
- *  and the live state is old. */
+ *  comes with the state `no tap`; the failure of a command at the loss of the link to the
+ *  server shows too). While the link to the server is lost it shows only that line: no command
+ *  can go and the live state is old (the component shows no button then). */
 export function stripShown(
   state: LiveLinkState,
   command: CommandState,
   lost: boolean,
 ): boolean {
+  if (command !== "idle") return true;
   if (lost) return false;
   return (
-    command !== "idle" ||
     state === "waiting" ||
     state === "running" ||
     state === "paused" ||

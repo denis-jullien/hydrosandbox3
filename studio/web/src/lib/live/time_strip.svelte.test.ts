@@ -234,3 +234,19 @@ test("a pending command disables the strip and says what waits; the reply shows 
   expect(line?.textContent?.trim()).toBe("Reset: no reply in 10 s");
   expect(line?.hasAttribute("data-failed")).toBe(true);
 });
+
+test("the link to the server ends while a command is pending: the line says so, with no button", () => {
+  const { play, socket } = mounted();
+  for (const step of ["no plant", "waiting", "running"] as const) play(step);
+  button("Pause")!.click();
+  flushSync();
+  socket.close();
+  flushSync();
+  expect(names()).toEqual([]);
+  expect(
+    document.querySelector("[data-command-line]")?.textContent?.trim(),
+  ).toBe("Pause: the link to the studio server ended: no reply came");
+  vi.advanceTimersByTime(RESULT_SHOWN_MS);
+  flushSync();
+  expect(area()).toBe(null);
+});

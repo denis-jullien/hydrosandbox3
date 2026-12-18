@@ -74,6 +74,13 @@
     });
   });
 
+  // A reset (or a new plant): the plot data of the earlier epoch went (design 8.2), so a range
+  // of history in it has no meaning: the card follows again.
+  $effect(() => {
+    void live.reset;
+    untrack(() => view.resume());
+  });
+
   /** How far the range ends before the newest sample, s; 0 while live. */
   const behind = $derived.by(() => {
     for (const ring of rings) void ring?.version;

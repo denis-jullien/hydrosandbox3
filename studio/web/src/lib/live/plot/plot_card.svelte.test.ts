@@ -207,6 +207,21 @@ describe("the Flight card", () => {
     expect(chartProps().xRange[0]).toBeLessThan(0.1);
   });
 
+  it("a reset in history mode goes back to live: the range of the old epoch has no meaning", () => {
+    const { play } = render([
+      ...RUNNING,
+      "paused",
+      "step 4",
+      "resumed",
+      "running again",
+    ]);
+    chartProps().onZoom([0.5, 1.5]);
+    flushSync();
+    expect(chartProps().live).toBe(false);
+    play("reset");
+    expect(chartProps().live).toBe(true);
+  });
+
   it("its close button calls onclose", () => {
     const { target, onclose } = render(RUNNING);
     target

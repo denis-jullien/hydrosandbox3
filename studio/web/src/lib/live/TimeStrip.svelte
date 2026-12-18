@@ -35,7 +35,8 @@
   let { live, command, lost }: Props = $props();
 
   const shown = $derived(stripShown(live.state, command.state, lost));
-  const buttons = $derived(buttonsOf(live.state, live.run));
+  /** No button while the link to the server is lost: no command can go. */
+  const buttons = $derived(buttonsOf(lost ? "no tap" : live.state, live.run));
   const period = $derived(periodSteps(live.run));
   const choices = $derived(stepChoices(live.run));
   /** The count that the person chose, or null: one controller period (else 1 step). */
