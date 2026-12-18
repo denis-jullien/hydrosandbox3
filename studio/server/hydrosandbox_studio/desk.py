@@ -14,8 +14,9 @@ It starts no router, no plant and no controller. In this order:
    gives one line and exit code 1. This comes before the start of the ROS side, so that no
    child is left.
 4. When `desk/web/build/index.html` is missing or older than a file of `WEB_INPUTS`, the page
-   is built (`build_command`: `pixi run -e desk build-desk`). A failed build gives one line
-   with the last line of its log, and exit code 1.
+   is built (`build_command`: `pixi run -e desk build-desk`) in a new process group, which a
+   stop of the desk also stops. A failed build gives one line with the last line of its log,
+   and exit code 1.
 5. `ros2 launch hs_scene desk.launch.py craft:=<craft file> bridge_port:=<port>` starts in the
    environment `ros` (`command`), with the environment of this process less the variables of
    the environment `studio` (`child_env`), as the leader of a new session (so of a new process
@@ -325,20 +326,27 @@ def _log_handle(log: Path) -> int:
 
 def build(pixi: str, manifest: Path, log: Path) -> str | None:
     """Build the page (`build_command`) with its output in `log`. Give None when the build ends
-    with exit code 0, else the line of the failed build. The build is in the process group of
-    the desk: Ctrl-C in the terminal reaches it too."""
+    with exit code 0, else the line of the failed build. The build runs as the leader of a new
+    session (ruling R-T12b): a stop of the desk during the build (Ctrl-C, SIGTERM, SIGHUP) stops
+    its whole group (`pixi`, `npm`, `vite`) with the rule of `Started.stop`, then goes on."""
     try:
         handle = _log_handle(log)
     except OSError as error:
         return BUILD_FAILED.format(how="no log", line=error)
     try:
-        code = subprocess.call(build_command(pixi, manifest), stdin=subprocess.DEVNULL,
-                               stdout=handle, stderr=subprocess.STDOUT,
-                               env=child_env(os.environ))
+        process = subprocess.Popen(build_command(pixi, manifest), stdin=subprocess.DEVNULL,
+                                   stdout=handle, stderr=subprocess.STDOUT,
+                                   env=child_env(os.environ), start_new_session=True)
     except OSError as error:
         return BUILD_FAILED.format(how="no start", line=error)
     finally:
         os.close(handle)
+    building = Started(process, log)
+    try:
+        code = process.wait()
+    except BaseException:
+        _end(building, None)
+        raise
     if code == 0:
         return None
     return BUILD_FAILED.format(how=how_ended(code), line=last_line(log) or NO_LINE)

@@ -26,7 +26,8 @@ building = "build-desk" in sys.argv
 if plan.get("ignore_term") and not building:
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 grandchild = None
-if plan.get("grandchild") and not building:  # an ignored signal stays ignored through exec
+if plan.get("grandchild") and (not building or plan.get("build_grandchild")):
+    # an ignored signal stays ignored through exec
     handler = signal.SIG_IGN if plan["grandchild"] == "ignore" else signal.SIG_DFL
     grandchild = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(120)"],
@@ -38,6 +39,7 @@ with open(plan["record"], "a") as out:
 if building:
     for line in plan.get("build_lines", []):
         print(line, flush=True)
+    time.sleep(plan.get("build_sleep_s", 0))
     if plan.get("build_exit", 0) == 0:
         index = os.path.join(plan["web"], "build", "index.html")
         os.makedirs(os.path.dirname(index), exist_ok=True)
@@ -57,7 +59,8 @@ def fake_pixi(folder: Path) -> Path:
     """Write the fake `pixi` script into `folder`; give its path. It reads its plan from the
     variable `FAKE_PIXI_PLAN` (JSON: `record`, the file of its records; `web`, the page folder;
     `ignore_term`; `grandchild`: "ignore" or "obey" SIGTERM; `lines` to print; `sleep_s`;
-    `exit`; for a build (`build-desk` in its arguments): `build_lines`, `build_exit`, and a
+    `exit`; for a build (`build-desk` in its arguments): `build_lines`, `build_sleep_s`,
+    `build_grandchild` (the grandchild also in a build), `build_exit`, and a
     new `build/index.html` when the exit code is 0). Its record has its arguments, its
     environment, its process, session and group ids and the process id of the grandchild."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -354,6 +357,28 @@ def test_a_failed_build_gives_one_line_and_no_ros_side(fake, tmp_path, capsys):
                     "pixi run -e desk install-desk, then pixi run -e desk build-desk.")]
     time.sleep(0.3)
     assert [one["argv"][-1] for one in records(record)] == ["build-desk"]
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+def test_a_stop_during_the_build_ends_the_group_of_the_build(fake, tmp_path, number):
+    """Ruling R-T12b: the build runs in its own process group, and a stop of the desk during the
+    build stops that group (npm and vite under pixi), with the rule of `Started.stop`."""
+    record = fake(build_sleep_s=60, grandchild="obey", build_grandchild=True)
+    os.utime(tmp_path / "project" / "desk" / "web" / "src" / "app.ts")
+    process = run_desk(tmp_path, "--bridge-port", str(free_port()))
+    try:
+        [one] = wait(lambda: records(record), "the build starts")
+        assert one["argv"][-1] == "build-desk"
+        assert one["sid"] == one["pid"] == one["pgid"] != os.getpgid(process.pid)  # own group
+        process.send_signal(number)
+        code = process.wait(timeout=STOP_S + 5)
+        assert code == (128 + number if number == signal.SIGTERM else 0)
+        assert wait(lambda: not alive(one["pid"]), "the build ends", 2.0)
+        assert wait(lambda: not alive(one["grandchild"]), "the grandchild ends", 2.0)
+        assert len(records(record)) == 1  # no ROS side
+    finally:
+        if process.poll() is None:
+            process.kill()
 
 
 # The start
