@@ -129,7 +129,8 @@ in the first 3.2 s, 2 are later than 30 s.
 The mean step in intervals of 1 s of sim time has the same form in the five runs (the full table
 is `burst/step_profile.txt`): 3.27 to 3.36 ms from 0 to 9 s; 2.79 to 2.87 ms at 11 to 12 s;
 3.44 to 3.66 ms at 13 to 18 s (the highest of the epoch); 2.65 to 2.71 ms at 19 to 20 s; 2.97 to
-3.09 ms from 21 to 60 s.
+3.09 ms from 21 to 60 s. Why the mean step at 0 to 9 s (3.27 to 3.36 ms, also in the core alone,
+below) is higher than at 21 to 60 s is not explained: no drag events occur there.
 
 #### The step of the core alone
 
@@ -158,6 +159,13 @@ and a cProfile of the steps of 13 to 18 s and of 25 to 30 s in `burst/offline_pr
   the high step; `section_reynolds` does.
 - The core alone gives the same form as the steps of the plant node (3.41 to 3.63 ms at 13 to
   18 s against 3.44 to 3.66 ms): the higher step is in `Plant.step`, not in ROS.
+- The tail of the core alone (the largest step of each 1 s, `burst/offline_time.txt`): 3.47 to
+  3.67 ms at 12 to 18 s; 3.30 to 3.84 ms at 0 to 9 s; 2.98 to 3.19 ms at 20 to 30 s. No step of
+  the core alone is above 3.9 ms, so 0 steps of the core alone reach the 5 ms of a late step,
+  inside and outside 12.475 to 18.285 s. The host path moves the whole step up by about 0.5 ms;
+  it does not make a wider tail in the core alone. So the link between the host path and the
+  late steps is shown through the mean step and the margin only (1.3); each late step needs a
+  delay that is not in the step of the core alone.
 
 The chain (from a stack of the first step with drag events): `Plant.step`
 (`plant/core.py:217`) → `advance` (`sim/advance.py:1485`, `drag_lines`) →
@@ -169,9 +177,66 @@ fp64 (`read_strip_drag`, `solver/drag_tables.py:515`; 8000 calls of `read_branch
 `drag_tables.py:191`, in 1000 steps) and makes the events (`validity.py:330-353`). The cProfile puts
 `read_strip_drag` first in the steps of 13 to 18 s; it is not in the steps of 25 to 30 s.
 
-#### The probe in the late intervals
+#### The probe in each late interval
 
-Probe means in three windows of sim time of each run (`burst/same_window.txt`; the wall times of
+The resolution of the probe: one sample each 100 ms (`/proc`, CPU frequency, `nvidia-smi`) and
+one list of processes each 1 s. A late step needs about 1.3 ms more in one period of 5 ms (1.3).
+So a delay shorter than about 100 ms that acts on one step (one preemption, one clock change
+between two samples) is not seen and is not excluded. One involuntary switch of about 1.3 ms
+can make one step late. The tables below show what the samples show at this resolution only.
+
+The probe values in each interval with late steps (from one timing message of the plant to the
+next: about 1 s, or 0.1 to 0.5 s while the health kinds change; the counters use the samples
+in the interval and the sample before and after it) against the 10 s of wall time before the
+interval (`burst/late_intervals.md`, tool `burst/tools/late_intervals.py`). For the intervals
+at 1.11 s (r3) and 3.12 s (r2) the probe has less than 10 s of data before them; for the
+interval at 0.11 s (r1) the 10 s before hold the start of the loop processes. So these three
+have no reference.
+
+| Run | Interval end, sim s | Late | Part | SM clock min / mean, MHz | P-state | GPU use, % | CPU pressure "some", % | IO pressure "some", % | Plant switches voluntary / involuntary per s | CPU of the plant min / mean, MHz | Other process at 0.3 core or more |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| r1 | 0.11 | 2 | interval 0.10 s | 2602 / 2602 | P1 | 0.0 | 0.28 | 0.49 | 290 / 50 | 4740 / 4755 | none |
+| r1 | 14.12 | 3 | interval 1.00 s | 2700 / 2719 | P1 | 31.9 | 0.20 | 0.15 | 285 / 12 | 3823 / 4642 | none |
+| | | | 10 s before | 2790 / 2791 | P1 | 46.4 | 0.24 | 0.15 | 400 / 30 | 1731 / 4566 | none |
+| r1 | 17.14 | 1 | interval 1.01 s | 2700 / 2700 | P1 | 29.1 | 0.10 | 0.03 | 318 / 17 | 3801 / 4614 | none |
+| | | | 10 s before | 2700 / 2766 | P1 | 40.5 | 0.28 | 0.12 | 373 / 27 | 1731 / 4534 | none |
+| r2 | 3.12 | 1 | interval 1.00 s | 2790 / 2790 | P1 | 49.0 | 0.26 | 0.11 | 363 / 49 | 4700 / 4742 | none |
+| r3 | 1.11 | 2 | interval 1.00 s | 2655 / 2727 | P1 | 34.3 | 0.29 | 0.12 | 399 / 10 | 1731 / 4334 | none |
+| r4 | 14.12 | 5 | interval 1.01 s | 2700 / 2723 | P1 | 32.1 | 0.22 | 0.08 | 250 / 27 | 3799 / 4498 | none |
+| | | | 10 s before | 2782 / 2785 | P1 | 46.8 | 0.20 | 0.13 | 332 / 29 | 3400 / 4561 | claude 0.37 |
+| r4 | 16.12 | 2 | interval 1.00 s | 2692 / 2694 | P1 | 28.4 | 0.24 | 0.12 | 255 / 38 | 3780 / 4662 | none |
+| | | | 10 s before | 2700 / 2771 | P1 | 43.0 | 0.21 | 0.10 | 317 / 28 | 3406 / 4548 | claude 0.37 |
+| r4 | 17.66 | 1 | interval 0.53 s | 2692 / 2697 | P1 | 30.7 | 0.22 | 0.24 | 280 / 60 | 3644 / 4546 | chrome 0.39 |
+| | | | 10 s before | 2692 / 2753 | P1 | 38.8 | 0.20 | 0.10 | 303 / 29 | 3406 / 4580 | chrome 0.39 |
+| r4 | 38.41 | 1 | interval 1.00 s | 2790 / 2790 | P1 | 44.0 | 0.16 | 0.07 | 316 / 32 | 3387 / 4562 | none |
+| | | | 10 s before | 2790 / 2790 | P1 | 44.0 | 0.32 | 0.09 | 350 / 18 | 1731 / 4571 | none |
+| r4 | 57.49 | 1 | interval 1.01 s | 2782 / 2788 | P1 | 44.0 | 0.25 | 0.32 | 349 / 38 | 1731 / 4267 | none |
+| | | | 10 s before | 2790 / 2790 | P1 | 44.0 | 0.26 | 0.10 | 352 / 18 | 3587 / 4660 | none |
+| r5 | 15.12 | 2 | interval 1.00 s | 2700 / 2700 | P1 | 30.2 | 0.39 | 0.04 | 378 / 20 | 3820 / 4666 | none |
+| | | | 10 s before | 2700 / 2780 | P1 | 44.8 | 0.32 | 0.15 | 370 / 53 | 3740 / 4686 | chrome 0.45 |
+| r5 | 17.66 | 1 | interval 0.52 s | 2700 / 2700 | P1 | 30.3 | 0.24 | 0.14 | 343 / 20 | 4709 / 4724 | none |
+| | | | 10 s before | 2692 / 2754 | P1 | 38.5 | 0.29 | 0.14 | 377 / 43 | 3740 / 4705 | chrome 0.45 |
+
+The memory clock was 14551 MHz in each sample of each interval and each "10 s before".
+
+In each late interval against the 10 s before it, at the resolution of the probe:
+
+- GPU: no P-state change (P1). The SM clock is up to 90 MHz lower in the intervals at 14 to
+  18 s; the same drop is in r2 and r3 at that sim time with no late step (the table of windows
+  below), so it comes with the state of the craft.
+- CPU pressure 0.10 to 0.39 % (before: 0.20 to 0.32 %), IO pressure 0.03 to 0.32 % (before:
+  0.09 to 0.15 %): no rise of CPU pressure; IO pressure is higher in two intervals (r4 17.66 s
+  and 57.49 s: 0.24 and 0.32 %), and below in others.
+- Involuntary switches of the plant: 10 to 60 per s in the intervals, 18 to 53 per s before.
+  Higher than before in r4 16.12 s, 17.66 s, 38.41 s and 57.49 s; lower in r1 and r5. The
+  count does not separate the late intervals.
+- CPU frequency of the plant: a sample at 1.73 GHz in two intervals (r3 1.11 s, r4 57.49 s),
+  and also in three of the "10 s before" with no late step.
+- Another process at 0.3 core or more: only in r4 17.66 s (the Chrome of the person, 0.39 core,
+  also in the 10 s before).
+
+Probe means in three windows of sim time of each run, to compare the runs with and with no late
+steps at the same state (`burst/same_window.txt`; the wall times of
 the windows come from the arrival of the timing messages). Runs r2 and r3 have 0 late steps in
 12.5 to 18 s; r1, r4, r5 have 4, 8, 3.
 
@@ -203,12 +268,12 @@ What lines up and what does not:
   the plant uses 0.90 to 0.92 cores (0.87 at 3 to 8 s). This is the same in the runs with and
   with no late steps, so it comes with the state of the craft (more host work for each step,
   less GPU work), and it is not a cause of the late steps.
-- CPU pressure and IO pressure: 0.12 to 0.43 % and 0.04 to 0.53 % in each window, with no rise
-  in the late intervals.
+- CPU pressure and IO pressure: 0.12 to 0.43 % and 0.04 to 0.53 % in each window; the windows
+  with late steps are in the same range as those with none.
 - The frequency of the CPU of the plant: its mean is 4.43 to 4.69 GHz in each window; a sample
   at 1.73 GHz is also in windows with no late step (r3, r1 25 to 30 s).
-- The involuntary switches of the plant are not higher in the late intervals (18 to 33 per s
-  against 12 to 43 per s in the other windows).
+- The involuntary switches of the plant in the windows with late steps (18 to 33 per s) are in
+  the range of the other windows (12 to 43 per s).
 - Another process: none above 0.3 core in r1 and r5 at 12.5 to 18 s. In r4 the Chrome of the
   person used up to 0.39 core in that window (8 late steps, the most of the five). One run does
   not show a link.
@@ -228,11 +293,17 @@ Two parts.
    same command, the same statuses at the same times in the five runs), so this window is at the
    same sim time in each run of the record. 15 of the 22 late steps of the five runs are in it.
 2. Why some runs have a burst (37 late steps in record 2.2, 320 in C2 of record 5.5) and others
-   1 to 10: NOT FOUND. No run here had a burst. The data of the five runs exclude, for the small
-   counts in the window: a GPU clock or P-state change (the same in the runs with and with no
-   late steps; memory clock and P1 constant), CPU or IO pressure, a low CPU frequency of the
-   plant, more preemption of the plant, a Warp build, a sea fade, a log line, a preconditioner
-   made again. They do not show a burst, so they exclude nothing for one. C2 had a largest
+   1 to 10: NOT FOUND. No run here had a burst. For the small counts:
+   - The logs and the statuses exclude a Warp build, a sea fade, a log line and a
+     preconditioner made again.
+   - At the resolution of the probe (samples each 100 ms, the list of processes each 1 s), the
+     late intervals show no P-state or memory clock change, no rise of CPU pressure, no other
+     process at 0.3 core or more (one exception, r4 17.66 s, the Chrome of the person at
+     0.39 core, also before it), and no separation by involuntary switches or CPU frequency.
+     A delay shorter than about 100 ms on one step (one preemption, one short clock change) is
+     not excluded: one such delay of about 1.3 ms makes one step late.
+
+   The five runs do not show a burst, so they exclude nothing for one. C2 had a largest
    publication of 3.02 ms and 60.80 s of wall time for 60.48 s of sim time; here the mean
    publication in the window is 0.19 to 0.21 ms (largest 0.46 to 0.72 ms in a run), so the
    longer step alone does not give C2.

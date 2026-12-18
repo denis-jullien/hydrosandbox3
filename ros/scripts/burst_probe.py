@@ -16,8 +16,11 @@ probe records:
 - `samples`, at 10 Hz (no source: the rate of the brief): `/proc/pressure/cpu` and
   `/proc/pressure/io` (`some` and `full`, avg10 and the total in us), `/proc/loadavg`, the
   `scaling_cur_freq` (kHz) of each CPU, and of the plant node process (`/proc/<pid>/status`
-  and `/proc/<pid>/stat`): `voluntary_ctxt_switches`, `nonvoluntary_ctxt_switches`, the user
-  and system CPU time (clock ticks) and the CPU of its last run;
+  and `/proc/<pid>/stat`; the pid is that of the line "[plant-1]: process started with pid"
+  of the launch log of this run, so a plant of another session is not read; the switches are
+  those of the main thread, which makes the steps): `voluntary_ctxt_switches`,
+  `nonvoluntary_ctxt_switches`, the user and system CPU time (clock ticks) and the CPU of its
+  last run;
 - `top`, at 1 Hz (no source): the five processes of the machine with the most CPU time in the
   last second (`/proc/<pid>/stat`, user + system ticks), so that a load of another program in a
   burst has a name.
@@ -38,7 +41,10 @@ gate (`loop_gate.Probe`, `time.monotonic`):
 
 All times are on one clock: `time.monotonic_ns()` (the probe series), and `time.monotonic()` of
 `loop_gate.Probe` written as ns. The result is `burst_<label>.json` in `--folder`, beside the
-result of the gate (`realtime_<label>.json`) and the log of the launch.
+result of the gate (`realtime_<label>.json`) and the log of the launch. The probe file is
+written also when the gate fails (`gate` null, `gate_failure` the error); `errors` holds the
+exception that stopped a thread of the sampler (empty when none did), so a short series is not
+silent.
 """
 
 from __future__ import annotations
@@ -66,6 +72,8 @@ WINDOWS = {f"w{lo:02d}_{lo + 10:02d}": (float(lo), float(lo + 10)) for lo in ran
 live record, section 5.1)."""
 GPU_QUERY = ("clocks.sm,clocks.mem,power.draw,temperature.gpu,pstate,utilization.gpu")
 TICKS = os.sysconf("SC_CLK_TCK")
+SAMPLER_FAULTS = (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError)
+"""The faults of a read or a parse of the sampler that stop its thread and go in `errors`."""
 
 
 def _pressure(path: str) -> dict[str, list[float]]:
@@ -94,22 +102,26 @@ def _stat(pid: str) -> tuple[str, int, int, int] | None:
     return name, int(fields[11]), int(fields[12]), int(fields[36])
 
 
-def _plant_pid() -> str | None:
-    """The pid of the plant node process (`ros2 launch` gives it `__node:=hs_plant`)."""
-    for path in glob.glob("/proc/[0-9]*/cmdline"):
-        try:
-            cmdline = Path(path).read_bytes().split(b"\0")
-        except OSError:
-            continue
-        if b"__node:=hs_plant" in cmdline:
-            return path.split("/")[2]
-    return None
+PLANT_STARTED = re.compile(r"\[plant-1\]: process started with pid \[(\d+)\]")
+"""The line of `ros2 launch` in the launch log of the gate that gives the pid of the plant node
+process of this run (not a plant of another session on the machine)."""
+
+
+def _plant_pid(log: Path) -> str | None:
+    """The pid of the plant node process of this run, from the launch log `log`; else None."""
+    try:
+        found = PLANT_STARTED.search(log.read_text())
+    except OSError:
+        return None
+    return found.group(1) if found else None
 
 
 class Sampler:
     """The probe series of the module docstring, in two threads and one `nvidia-smi` process."""
 
-    def __init__(self) -> None:
+    def __init__(self, log: Path) -> None:
+        self._log = log
+        self.errors: list[str] = []  # an exception that stopped a thread of the sampler
         self.gpu: list[list[Any]] = []
         self.samples: list[dict[str, Any]] = []
         self.top: list[dict[str, Any]] = []
@@ -125,13 +137,16 @@ class Sampler:
             thread.start()
 
     def _read_gpu(self) -> None:
-        assert self._smi.stdout is not None
-        for line in self._smi.stdout:
-            self.gpu.append([time.monotonic_ns(), *(v.strip() for v in line.split(","))])
+        try:
+            assert self._smi.stdout is not None
+            for line in self._smi.stdout:
+                self.gpu.append([time.monotonic_ns(), *(v.strip() for v in line.split(","))])
+        except SAMPLER_FAULTS as error:  # the JSON records it (`errors`)
+            self.errors.append(f"gpu reader: {error!r}")
 
     def _plant(self) -> dict[str, Any] | None:
         if self.plant_pid is None:
-            self.plant_pid = _plant_pid()
+            self.plant_pid = _plant_pid(self._log)
             if self.plant_pid is None:
                 return None
         try:
@@ -155,6 +170,12 @@ class Sampler:
         return out
 
     def _sample(self) -> None:
+        try:
+            self._sample_loop()
+        except SAMPLER_FAULTS as error:  # the JSON records it (`errors`)
+            self.errors.append(f"sampler: {error!r}")
+
+    def _sample_loop(self) -> None:
         count = 0
         last = self._ticks()
         last_ns = time.monotonic_ns()
@@ -228,8 +249,10 @@ def main() -> int:
     loop_gate._realtime_result = realtime_result
     import rclpy
 
-    sampler = Sampler()
+    sampler = Sampler(a.folder / f"realtime_{a.label}.launch.log")
     start_ns = time.monotonic_ns()
+    result: dict[str, Any] | None = None
+    failure: str | None = None
     try:
         with loop_gate.router():
             rclpy.init()
@@ -237,14 +260,18 @@ def main() -> int:
                 result = loop_gate.gate_realtime(gate)
             finally:
                 rclpy.try_shutdown()
+    except BaseException as error:  # the probe data of a failed run are written too
+        failure = repr(error)
+        raise
     finally:
         sampler.stop()
+        out = {"label": a.label, "start_ns": start_ns, "end_ns": time.monotonic_ns(),
+               "cpus": [n for n, _ in sampler._cpus], "gpu_query": GPU_QUERY,
+               "plant_pid": sampler.plant_pid, "gate": result, "gate_failure": failure,
+               "errors": sampler.errors, **kept,
+               "gpu": sampler.gpu, "samples": sampler.samples, "top": sampler.top}
+        (a.folder / f"burst_{a.label}.json").write_text(json.dumps(out))
     (a.folder / f"realtime_{a.label}.json").write_text(json.dumps(result, indent=1))
-    out = {"label": a.label, "start_ns": start_ns, "end_ns": time.monotonic_ns(),
-           "cpus": [n for n, _ in sampler._cpus], "gpu_query": GPU_QUERY,
-           "plant_pid": sampler.plant_pid, "gate": result, **kept,
-           "gpu": sampler.gpu, "samples": sampler.samples, "top": sampler.top}
-    (a.folder / f"burst_{a.label}.json").write_text(json.dumps(out))
     print(json.dumps({k: result[k] for k in ("whole", *WINDOWS)}, indent=1))
     return 0
 
