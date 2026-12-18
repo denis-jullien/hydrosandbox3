@@ -23,10 +23,12 @@
 //   below the links later (arrows, cones) have none, so vesselParts (parts.ts) does not see them.
 //
 // The store `vesselScene` builds the vessel of each delivered scene. A scene with the key of the
-// current vessel (a reconnect's re-delivery) is ignored; another one replaces the vessel. The key
-// is the ids (shape, mechanism, mesh) and the display meshes and propellers: the ids of the core
-// do not cover those two, and a changed hull file or placement must show. A failed build keeps the previous vessel and says why. The watch starts
-// when this module loads, so the one latched delivery of a shared subscription is not missed.
+// current vessel (a reconnect's re-delivery) is ignored, unless the vessel has warnings (its
+// display meshes are fetched again); another one replaces the vessel. The key is the ids (shape,
+// mechanism, mesh) and the display meshes and propellers: the ids of the core do not cover those
+// two, and a changed hull file or placement must show. A failed build keeps the previous vessel
+// and says why. The watch starts when this module loads, so the one latched delivery of a shared
+// subscription is not missed.
 
 import { readable, type Readable } from 'svelte/store';
 import {
@@ -337,7 +339,7 @@ export function createVesselScene(fetch: Fetch): Readable<VesselSceneState> {
         requested = key;
         const mine = ++generation;
         const current = state.vessel;
-        if (current && key === vesselKey(current.scene)) {
+        if (current && key === vesselKey(current.scene) && current.warnings.length === 0) {
             set({ vessel: current, error: null, building: false });
             return;
         }
@@ -346,6 +348,9 @@ export function createVesselScene(fetch: Fetch): Readable<VesselSceneState> {
             (built) => {
                 if (mine !== generation) return disposeVessel(built);
                 const old = state.vessel;
+                // A vessel with warnings (a display mesh not loaded, maybe for a passing cause) is
+                // built again when its scene comes again (a reconnect).
+                if (built.warnings.length) requested = null;
                 set({ vessel: built, error: null, building: false });
                 if (old) disposeVessel(old);
             },

@@ -85,6 +85,14 @@ describe('FrameRings', () => {
         expect(angleOf(rings.matrixAt('wing.flaps[0]', 0.03)!)).toBeCloseTo(0.0, 9);
     });
 
+    it('a set with only some frames: the others keep their newest pose', () => {
+        const rings = new FrameRings();
+        rings.push(set(1.00, { body: { p: [0, 0, 0], q: new Quaternion() }, 'wing.flaps[0]': { p: [0, 0, 0], q: about(0, 1, 0, 0.2) } }));
+        rings.push(set(1.02, { body: { p: [0.1, 0, 0], q: new Quaternion() } }));
+        expect(angleOf(rings.matrixAt('wing.flaps[0]', 1.02)!)).toBeCloseTo(0.2, 9);
+        expect(new Vector3().setFromMatrixPosition(rings.matrixAt('body', 1.02)!).x).toBeCloseTo(0.1, 9);
+    });
+
     it('a stamp of the plant on the same topic does not clear the rings', () => {
         const rings = new FrameRings();
         rings.push(flap(1.00, 0.0));

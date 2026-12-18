@@ -31,6 +31,7 @@
     import SeaCard from '$lib/sim/components/hud/SeaCard.svelte';
     import GoogleAttribution from '$lib/sim/components/hud/GoogleAttribution.svelte';
     import VortexLegend from '$lib/vessel/VortexLegend.svelte';
+    import VesselWarnings from '$lib/vessel/VesselWarnings.svelte';
     import ActuatorStrip from '$lib/sim/components/hud/ActuatorStrip.svelte';
     import ViewerToolbar from '$lib/sim/components/hud/ViewerToolbar.svelte';
     import WastedOverlay from '$lib/sim/components/hud/WastedOverlay.svelte';
@@ -200,11 +201,7 @@
         </div>
     {/if}
     <!-- What of the vessel did not load (a display mesh: ruling R-T10); the vessel is drawn without it -->
-    {#if $telemetry.connected && $vesselScene.vessel?.warnings.length}
-        <div class="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 pointer-events-none space-y-1">
-            {#each $vesselScene.vessel.warnings as warning (warning)}
-                <div class="bg-amber-900/85 text-amber-50 px-3 py-1.5 rounded font-mono text-xs">{warning}</div>
-            {/each}
-        </div>
+    {#if $telemetry.connected && $vesselScene.vessel}
+        <VesselWarnings warnings={$vesselScene.vessel.warnings} />
     {/if}
 </div>

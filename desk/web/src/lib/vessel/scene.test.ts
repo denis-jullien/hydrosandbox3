@@ -272,6 +272,27 @@ describe('vesselScene', () => {
         expect(state.vessel!.scene.displays[0].matrix[3]).toBe(0.5);
     });
 
+    it('a vessel with a display warning is built again when the same scene comes again (a reconnect)', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const glb = new Uint8Array(await new GLTFExporter().parseAsync(new Mesh(new BoxGeometry(1, 1, 1)), { binary: true }) as ArrayBuffer);
+        let served = false;
+        const asked: string[] = [];
+        const store = createVesselScene((uri) => { asked.push(uri); return served ? Promise.resolve(glb) : refuse(uri); });
+        stop = store.subscribe((s) => { state = s; });
+        const display = { uri: 'file:///c/hull.glb', frame: 'body', matrix: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) };
+        deliver(scene({ displays: [display] }));
+        await vi.waitFor(() => expect(state.vessel?.warnings).toHaveLength(1));
+        const first = state.vessel!;
+        served = true;
+        deliver(scene({ displays: [display] }));
+        await vi.waitFor(() => expect(state.vessel).not.toBe(first));
+        expect(asked).toEqual(['file:///c/hull.glb', 'file:///c/hull.glb']);
+        expect(state.vessel!.warnings).toEqual([]);
+        deliver(scene({ displays: [display] }));            // no warning now: a re-delivery is ignored
+        await settle();
+        expect(asked).toHaveLength(2);
+    });
+
     it('keeps the vessel and says why when a new scene fails', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const store = createVesselScene(refuse);
