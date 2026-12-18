@@ -23,6 +23,7 @@ export const LARGEST_WINDOW_S = Math.max(...WINDOWS);
 /** The rows kept: the largest window at the row rate of the plant run, `1 / PlantRun.dt_s` (design
  *  7.8); DEFAULT_ROWS with no usable step. */
 export function rowsKept(dtS: number | undefined): number {
+    // 1e-9 (no source): a float quotient a little above a whole number (from the float step) gives no row more.
     return dtS !== undefined && Number.isFinite(dtS) && dtS > 0 ? Math.ceil(LARGEST_WINDOW_S / dtS - 1e-9) : DEFAULT_ROWS;
 }
 

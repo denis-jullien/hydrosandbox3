@@ -20,7 +20,7 @@ export interface DiagnosticRow {
 
 export const levelName = (level: number): string => LEVELS[level] ?? String(level);
 
-/** ERROR first, then WARN, STALE, OK; by name in a level. */
+/** ERROR first, then WARN, STALE, OK; by name in a level (an order for the eye: no source). */
 const RANK: Record<number, number> = { 2: 0, 1: 1, 3: 2, 0: 3 };
 export const byLevel = (a: DiagnosticRow, b: DiagnosticRow): number =>
     (RANK[a.level] ?? -1) - (RANK[b.level] ?? -1) || a.name.localeCompare(b.name);
