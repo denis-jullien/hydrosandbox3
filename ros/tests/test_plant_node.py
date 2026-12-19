@@ -36,6 +36,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from ros_minipoc import TEST_PERIOD_S, made, run_file, trim_command
 from rosgraph_msgs.msg import Clock
 from std_srvs.srv import SetBool, Trigger
+from tf2_msgs.msg import TFMessage
 
 import hydrosandbox as hs
 from hydrosandbox.errors import HsError
@@ -481,3 +482,62 @@ def test_diagnostics_go_out_at_most_10_times_per_second_and_the_newest_change_is
     burst = [t for t in arrivals if start <= t <= last_change]
     # The messages of the plant (the arrival can bunch them; a margin of 2 messages).
     assert len(burst) <= 10 * (last_change - start) + 2, (len(burst), last_change - start)
+
+
+def _listen_tf(lp: Loop) -> list[Any]:
+    """A subscriber of `/tf` that starts now; the list gets each `map` to `base_link`."""
+    got: list[Any] = []
+
+    def keep(message: TFMessage) -> None:
+        got.extend(t for t in message.transforms if t.child_frame_id == "base_link")
+
+    lp.node.create_subscription(TFMessage, "/tf", keep, RELIABLE)
+    return got
+
+
+def _pause(lp: Loop, paused: bool) -> None:
+    assert lp.call(SetBool, "/fcs/plant/pause", SetBool.Request(data=paused)).success
+
+
+def test_paused_plant_repeats_its_pose(loop):
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 5)
+    _pause(lp, True)
+    lp.spin_for(0.1)
+    last = lp.truths[-1]
+    late = _listen_tf(lp)  # a page that connects during the pause
+    lp.spin_for(2.5)
+    assert lp.truths[-1].step == last.step
+    assert late and {_ns(t.header.stamp) for t in late} == {_ns(last.stamp)}
+
+
+def test_paused_reset_repeats_the_new_pose(loop):
+    lp = loop(realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command()
+    lp.spin_until(lambda: lp.truths[-1].step >= 5)
+    _pause(lp, True)
+    assert lp.call(Trigger, "/fcs/plant/reset", Trigger.Request()).success
+    lp.spin_until(lambda: (lp.truths[-1].epoch, lp.truths[-1].step) == (1, 0))
+    lp.spin_for(0.1)
+    late = _listen_tf(lp)
+    lp.spin_for(2.5)
+    new = lp.plant.plant.record
+    assert late and {_ns(t.header.stamp) for t in late} == {_ns(stamp(new.time_s))}
+
+
+def test_repeat_stops_when_the_pause_ends(loop):
+    lp = loop(mode="lockstep", realtime_factor=2.0)
+    lp.spin_until(lambda: len(lp.truths) >= 1)
+    lp.command(answers_step=0)
+    lp.spin_until(lambda: "waits for the answer of step 10" in lp.notes())
+    _pause(lp, True)
+    lp.spin_for(0.1)
+    _pause(lp, False)  # the plant waits for the answer of step 10: no step follows
+    lp.spin_for(0.1)
+    seen = _listen_tf(lp)
+    steps = len(lp.truths)
+    lp.spin_for(2.5)
+    assert len(seen) == len(lp.truths) - steps == 0

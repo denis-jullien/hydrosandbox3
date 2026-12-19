@@ -24,6 +24,10 @@ Pacing:
   again at the step period (with no sensor sample), so a controller that starts later gets a
   state. The node publishes the record that `Plant.step()` gives only when `Plant.ready()` was
   True before the call: the record of a fault keeps the step number of the record before it.
+- While the plant is paused, a wall timer sends the newest `map` to `base_link` again on `/tf`
+  about each `POSE_REPEAT_S` (same stamp as the newest record), so a page that connects during a
+  pause draws the boat. After a reset while paused, it is the pose of the new record. The timer
+  sends nothing when the plant is not paused.
 - `/diagnostics`: when the health kinds or the notes of the record change, at most 10 messages
   per second (`DiagnosticsPace`, ruling P20): a change inside 0.1 s of the message before is
   held and goes out with the newest record when the 0.1 s are done (a change that lasts less
@@ -110,6 +114,9 @@ _LATCHED = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
 """The QoS of `/fcs/sea` (in) and `/fcs/plant/run` (out): a reader that starts later gets the
 last message."""
 _MODES = ("realtime", "lockstep")
+POSE_REPEAT_S = 1.0
+"""The wall time between two repeats of the pose on `/tf` while the plant is paused (no source;
+the value of R-T8 of `hs_scene`)."""
 
 
 class StartFailure(Exception):
@@ -194,6 +201,7 @@ class PlantNode(Node):
         self.get_logger().info(f"warm step: {(self._now_ns() - start_ns) / 1e6:.1f} ms")
         self._period_ns = round(self._plant.dt_s / factor * 1e9)
         self.create_timer(self._period_ns / 1e9, self._on_tick, clock=self._steady)
+        self.create_timer(POSE_REPEAT_S, self._on_pose_repeat, clock=self._steady)
         self._publish_diagnostics(self._plant.record)
         self._publish_run()
 
@@ -212,6 +220,10 @@ class PlantNode(Node):
             self._publish(plant.record, samples=False)
         if self._pace.due(self._now_ns()):
             self._publish_diagnostics(plant.record)
+
+    def _on_pose_repeat(self) -> None:
+        if self._paused:
+            self._tf.publish(TFMessage(transforms=[tf_of(self._plant.record)]))
 
     def _step_and_publish(self, deadline_ns: int | None = None) -> bool:
         """One step and its publication when `Plant.ready()`; False when the plant makes no step.
