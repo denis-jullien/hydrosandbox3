@@ -118,6 +118,22 @@ describe('createManualInputStore', () => {
         return { setpoints, connection, controller, write, store };
     }
 
+    it('manual input is off with no controller node: arm is refused and nothing is written', () => {
+        const setpoints = writable(new Map<string, Setpoint>());
+        const connection = writable({ connected: true });
+        const write = vi.fn();
+        const store = createManualInputStore({ setpoints, write, connection });
+        const off = store.start();
+        store.arm();
+        expect(get(store).armed).toBe(false);
+        // The page shows the reason from this flag (FlightCard: "No speed setpoint yet").
+        expect(get(store).refused).toBe(true);
+        store.tick(0.1, frame({ speedTap: 1, turnKey: 1 }));
+        expect(get(store).armed).toBe(false);
+        expect(write).not.toHaveBeenCalled();
+        off();
+    });
+
     it('zeroes a turn_rate left behind by a ROS drop once the controller is listed again', () => {
         const { setpoints, connection, controller, write, store } = rig();
         const stop = store.start();

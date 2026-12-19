@@ -316,6 +316,13 @@ R-T6).
 
 ### 7.3 Setpoints and manual input
 
+Note 2026-12-19: the text below that says the page publishes the topic `/fcs/controller/setpoint`
+in slice 4 is NOT true now. The approved controller desk design
+(`2026-12-19-controller-desk-design.md`, 4.3 and 4.4) keeps the parameters of the node that
+matches `fcs_*_controller`, as in fcs-webgui. The topic `/fcs/controller/setpoint` is for the
+contract node only. With no controller node, the manual input is off and the page says why (D7,
+pinned by a test in `desk/web/src/lib/vessel/manualInput.test.ts`).
+
 WG writes parameters of a node `fcs_*_controller`. HS has the topic `/fcs/controller/setpoint`
 (`TrackingSetpoint`; controller node design). The page publishes this topic through the bridge.
 The Flight card targets, the keyboard and the gamepad write the same message. This is the first
@@ -393,6 +400,10 @@ The names `elevator_P`, `elevator_C`, `elevator_S` are fixed in the tool; the co
 parts from the scene. The frame preview hangs below the frame group of the part.
 
 ### 7.7 Controller and Inspector panes
+
+Note 2026-12-19: the limits of each setpoint reach the page as the parameter descriptors of the
+node `fcs_<vessel>_controller` (controller desk design 4.3), not through the contract node. The
+documents of these panes: see the controller desk design.
 
 They read `/fcs/controller/document` and `/fcs/controller/step`. The page code is kept as it
 is. They show the inner workings of the controller (D11): the diagram of its blocks with the
@@ -478,8 +489,8 @@ CHANGED = the code changes; DROPPED = not in the copy. The WG features are those
 | Trail, spray | SAME / FED | hull from 7.5; emitters from the scene | 2 |
 | Sea surface, exact surface (key X) | CHANGED | `/fcs/plant/sea`, core rule (7.4) | 3 |
 | Sea card with parameters | FED | node `hs_sea` (7.4) | 3 |
-| Setpoints: Flight card targets | CHANGED | topic (7.3) | 4 |
-| Manual input: keyboard, gamepad | CHANGED | topic (7.3) | 4 |
+| Setpoints: Flight card targets | SAME (was CHANGED, note 2026-12-19) | parameters of the controller node (controller desk design 4.3) | 4 |
+| Manual input: keyboard, gamepad | SAME (was CHANGED, note 2026-12-19) | parameters of the controller node (controller desk design 4.3) | 4 |
 | Parameter sidebar: controllers (`tuning.*`) | FED | generic node parameters, when the controller has them | 4 |
 | Controller pane, Inspector pane | SAME | from an opened or dropped file: works; live: the contract node (7.7) | 1 / 4 |
 | Parameter sidebar: waves | FED | `hs_sea` | 3 |
@@ -577,7 +588,7 @@ holds the parts that stay; gap 5).
 
 - The frames of the craft go on `/tf`, not in a message of HS only (6.1).
 - The view topics are built only while a reader is there, at most 20 per s (6.3).
-- The page publishes the setpoint topic; no parameter path for setpoints (7.3).
+- The page publishes the setpoint topic; no parameter path for setpoints (7.3). REVERSED 2026-12-19: parameters stay (controller desk design 4.3).
 - A sea node `hs_sea` for the Sea card (7.4).
 - No load by ring; paint by strip or by ring circulation (7.6).
 - The copy keeps the versions of WG; no upgrade in the copy (6.5).
