@@ -1,12 +1,15 @@
-"""`python -m hydrosandbox_studio.desk <craft.py> [--port N] [--bridge-port N] [--no-open]`: the
+"""`python -m hydrosandbox_studio.desk <craft.py> [--port N] [--bridge-port N]
+[--bridge-address A] [--no-open]`: the
 live desk of one craft file (live desk design 6.6). `hs desk` replaces its process with this
 module after it loaded the craft file.
 
 It starts no router, no plant and no controller. In this order:
 
-1. The bridge port (`--bridge-port`, default `BRIDGE_PORT`) must be free (`port_free`): else
+1. The bridge port (`--bridge-port`, default `BRIDGE_PORT`) must be free at the bridge address
+   (`--bridge-address`, default `HOST`; `port_free`): else
    one line that names the port and `--bridge-port`, exit code 1, and no child. So a second
-   `hs desk` stops here.
+   `hs desk` stops here. An address that is not loopback (`is_loopback`) gives one line of
+   warning (`OPEN_BRIDGE`) after this check.
 2. The four checks (`checks`, in this order: pixi, the manifest, the environment `ros`, the
    built package `hs_scene`). Each takes less than 1 s and none installs or solves. A check
    that fails gives its line and exit code 1.
@@ -17,7 +20,8 @@ It starts no router, no plant and no controller. In this order:
    is built (`build_command`: `pixi run -e desk build-desk`) in a new process group, which a
    stop of the desk also stops. A failed build gives one line with the last line of its log,
    and exit code 1.
-5. `ros2 launch hs_scene desk.launch.py craft:=<craft file> bridge_port:=<port>` starts in the
+5. `ros2 launch hs_scene desk.launch.py craft:=<craft file> bridge_port:=<port>
+   bridge_address:=<address>` starts in the
    environment `ros` (`command`), with the environment of this process less the variables of
    the environment `studio` (`child_env`), as the leader of a new session (so of a new process
    group: a stop reaches `pixi`, `ros2 launch`, the scene node and the bridge). Its output goes
@@ -44,6 +48,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import http.server
+import ipaddress
 import os
 import shutil
 import signal
@@ -95,6 +100,9 @@ CRAFT_PLACE = "<craft file>"
 
 PORT_IN_USE = ("hs desk: the bridge port {port} is in use (another hs desk or bridge runs). "
                "Stop it, or give another port with --bridge-port.")
+OPEN_BRIDGE = ("hs desk: the bridge listens on {address}. It checks no Origin and lets any client "
+               "publish (/fcs/actuators/command, /tf, /fcs/scene): each host that reaches the "
+               "port has that access with no password. Use a network that you trust.")
 NO_PIXI = ("hs desk: pixi is not found. Start the ROS side by hand: pixi run -e ros ros2 launch "
            f"hs_scene desk.launch.py craft:={CRAFT_PLACE}")
 NO_MANIFEST = "hs desk: the pixi manifest is not found at {path}"
@@ -153,28 +161,42 @@ def checks(root: Path, env: Mapping[str, str]) -> str | None:
     return None
 
 
-def port_free(port: int) -> bool:
-    """True when a listener can bind `port` at `HOST`. The probe binds with SO_REUSEADDR, as
+def is_loopback(address: str) -> bool:
+    """True for `localhost` and for an IP address of the loopback range. Any other name, and
+    `0.0.0.0` or `::`, are open to other machines."""
+    if address == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(address).is_loopback
+    except ValueError:
+        return False
+
+
+def port_free(port: int, address: str = HOST) -> bool:
+    """True when a listener can bind `port` at `address`. The probe binds with SO_REUSEADDR, as
     the bridge does: a closed link of a run before (TIME_WAIT) passes, a listener does not (the
     rule of `ros/scripts/desk_gate.py`)."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            probe.bind((HOST, port))
-        except OSError:
-            return False
+    family = socket.AF_INET6 if ":" in address else socket.AF_INET
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind((address, port))
+    except OSError:
+        return False
     return True
 
 
-def command(pixi: str, manifest: Path, craft: Path, bridge_port: int) -> list[str]:
+def command(pixi: str, manifest: Path, craft: Path, bridge_port: int,
+            bridge_address: str) -> list[str]:
     """The command line of the ROS side: the environment `ros` as it is installed (no solve, no
-    install), the launch file of `hs_scene`, the absolute craft file and the bridge port.
+    install), the launch file of `hs_scene`, the absolute craft file, the bridge port and the bridge address.
     `ros2 launch` gives the text after `name:=` to the launch file as it is (it reads no YAML),
     and the launch file gives it to the scene node as a text parameter: so the craft file goes
     with no quote."""
     return [pixi, "run", "--manifest-path", str(manifest), "--frozen", "--no-install",
             "-e", "ros", "ros2", "launch", "hs_scene", "desk.launch.py",
-            f"craft:={Path(craft).resolve()}", f"bridge_port:={bridge_port}"]
+            f"craft:={Path(craft).resolve()}", f"bridge_port:={bridge_port}",
+            f"bridge_address:={bridge_address}"]
 
 
 def build_command(pixi: str, manifest: Path) -> list[str]:
@@ -376,8 +398,8 @@ def build(pixi: str, manifest: Path, log: Path) -> str | None:
     return BUILD_FAILED.format(how=how_ended(code), line=last_line(log) or NO_LINE)
 
 
-def start(craft: Path, bridge_port: int, log_folder: Path) -> Started | str:
-    """Start the ROS side of `craft` with the bridge on `bridge_port` (module docstring), with
+def start(craft: Path, bridge_port: int, bridge_address: str, log_folder: Path) -> Started | str:
+    """Start the ROS side of `craft` with the bridge on `bridge_address`:`bridge_port` (module docstring), with
     its output in `log_folder`. Give the `Started` side, or the line of the check that failed
     (with the craft file in it), or the line of a start that the system refused."""
     env = os.environ
@@ -391,7 +413,8 @@ def start(craft: Path, bridge_port: int, log_folder: Path) -> Started | str:
     except OSError as error:
         return NOT_STARTED.format(error=error)
     try:
-        process = subprocess.Popen(command(pixi, manifest_of(ROOT, env), craft, bridge_port),
+        process = subprocess.Popen(command(pixi, manifest_of(ROOT, env), craft, bridge_port,
+                                           bridge_address),
                                    stdin=subprocess.DEVNULL, stdout=handle,
                                    stderr=subprocess.STDOUT, env=child_env(env),
                                    start_new_session=True)
@@ -508,6 +531,7 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("craft", type=Path)
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--bridge-port", type=int, default=BRIDGE_PORT)
+    parser.add_argument("--bridge-address", default=HOST)
     parser.add_argument("--no-open", action="store_true")
     return parser.parse_args(argv)
 
@@ -517,7 +541,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = arguments(argv)
     before = {number: signal.signal(number, _stop) for number in STOP_SIGNALS}
     try:
-        return _run(Path(args.craft).resolve(), args.port, args.bridge_port, not args.no_open)
+        return _run(Path(args.craft).resolve(), args.port, args.bridge_port,
+                    args.bridge_address, not args.no_open)
     except KeyboardInterrupt:
         return 0
     except Stopped as signalled:
@@ -527,10 +552,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             signal.signal(number, handler)
 
 
-def _run(craft: Path, port: int, bridge_port: int, show: bool) -> int:
-    if not port_free(bridge_port):
+def _run(craft: Path, port: int, bridge_port: int, bridge_address: str, show: bool) -> int:
+    if not port_free(bridge_port, bridge_address):
         tell(PORT_IN_USE.format(port=bridge_port))
         return 1
+    if not is_loopback(bridge_address):
+        tell(OPEN_BRIDGE.format(address=bridge_address))
     env = os.environ
     fault = checks(ROOT, env)
     pixi = pixi_of(env)
@@ -555,7 +582,7 @@ def _run(craft: Path, port: int, bridge_port: int, show: bool) -> int:
                 return 1
         held = _Held()
         try:
-            started = start(craft, bridge_port, folder)
+            started = start(craft, bridge_port, bridge_address, folder)
         except BaseException:
             held.release()
             raise

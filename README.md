@@ -2960,10 +2960,10 @@ parameter that limits the origins. Thus any page open in a browser on this machi
 can do; `desk.launch.py` keeps their defaults. The default capabilities include `clientPublish`:
 any page on this machine can publish `/fcs/actuators/command`, `/tf` or `/fcs/scene` (the page of
 the desk publishes nothing yet). Stop `hs desk` when you do not use it, and while it
-runs, do not open pages that you do not trust in a browser of this machine. `hs desk` has no option for
-the address. To open the bridge to other machines, start the launch file by hand with
-`bridge_address:=0.0.0.0` (`pixi run -e ros ros2 launch hs_scene desk.launch.py
-craft:=<craft file> bridge_address:=0.0.0.0`): then each host that reaches this port gets that
+runs, do not open pages that you do not trust in a browser of this machine. To open the bridge to
+other machines, give the address: `hs desk <craft file> --bridge-address 0.0.0.0` (default
+127.0.0.1). An address that is not loopback gives one line of warning, and the port check binds
+that address. Then each host that reaches this port gets that
 access with no password. Do it only on a network that you trust.
 
 ## Importers

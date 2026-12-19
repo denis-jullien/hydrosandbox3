@@ -1649,10 +1649,21 @@ def test_hs_desk_replaces_its_process_with_the_desk_and_its_options(monkeypatch)
         main(["desk", str(craft), "--port", "8790", "--bridge-port", "8866", "--no-open"])
     assert calls == [(sys.executable, [sys.executable, "-m", "hydrosandbox_studio.desk",
                                        str(craft), "--port", "8790", "--bridge-port", "8866",
-                                       "--no-open"])]
+                                       "--bridge-address", "127.0.0.1", "--no-open"])]
     with pytest.raises(_Replaced):
         main(["desk", str(craft)])
-    assert calls[1][1][3:] == [str(craft), "--port", "0", "--bridge-port", "8865"]
+    assert calls[1][1][3:] == [str(craft), "--port", "0", "--bridge-port", "8865",
+                                "--bridge-address", "127.0.0.1"]
+
+
+def test_hs_desk_passes_the_bridge_address_and_the_help_names_it(monkeypatch, capsys):
+    calls = _desk(monkeypatch)
+    craft = (Path(__file__).parents[1] / "vessels" / "minipoc" / "minipoc.py").resolve()
+    with pytest.raises(_Replaced):
+        main(["desk", str(craft), "--bridge-address", "0.0.0.0", "--no-open"])
+    assert calls[0][1][-3:] == ["--bridge-address", "0.0.0.0", "--no-open"]
+    assert main(["desk", "--help"]) == 0
+    assert "--bridge-address" in capsys.readouterr().out
 
 
 def test_hs_desk_gives_the_absolute_craft_file(monkeypatch):

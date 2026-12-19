@@ -1,4 +1,5 @@
-"""`hs desk <craft.py> [--port N] [--bridge-port N] [--no-open]`: the live desk of a craft file
+"""`hs desk <craft.py> [--port N] [--bridge-port N] [--bridge-address A]
+[--no-open]`: the live desk of a craft file
 (live desk design 6.6). It loads the craft file (`hs.load`), then replaces this process with the
 module `desk` of the studio server package (`python -m`), which serves the page `desk/web`
 and starts the scene node and `foxglove_bridge` in the environment `ros`.
@@ -25,6 +26,8 @@ DESK = f"{SERVER}.desk"
 BRIDGE_PORT = 8865
 """The default port of the bridge: the default of `desk.launch.py` and of the page (fcs-webgui
 `url.ts:6`). The desk module has the same default."""
+BRIDGE_ADDRESS = "127.0.0.1"
+"""The default address of the bridge: this machine only (the default of `desk.launch.py`)."""
 
 
 def run_desk(args: argparse.Namespace) -> int:
@@ -46,7 +49,8 @@ def run_desk(args: argparse.Namespace) -> int:
         print(f"hs desk: {error}", file=sys.stderr)
         return ERROR
     command = [sys.executable, "-m", DESK, str(craft), "--port", str(args.port),
-               "--bridge-port", str(args.bridge_port)]
+               "--bridge-port", str(args.bridge_port),
+               "--bridge-address", args.bridge_address]
     if args.no_open:
         command.append("--no-open")
     sys.stdout.flush()

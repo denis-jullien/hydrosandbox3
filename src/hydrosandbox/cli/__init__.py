@@ -95,7 +95,8 @@ Commands:
   editor (it gets `FILE:LINE:COLUMN`); `--alone-s` is the time after the last page and editor at
   which a studio server that it started ends (default 10). Outside the environment `studio`, it
   says so (exit 2). `hs lsp` takes no `--json`.
-- `hs desk <craft.py> [--port N] [--bridge-port N] [--no-open]`: the live desk of the craft
+- `hs desk <craft.py> [--port N] [--bridge-port N] [--bridge-address A]
+  [--no-open]`: the live desk of the craft
   file (environment `studio` of pixi). It loads the craft file (a file that does not load is
   refused with the words of `hs.load`, exit 2), then replaces its process with the desk of the
   package of `studio/server`. The desk starts the scene node `hs_scene` and `foxglove_bridge`
@@ -103,7 +104,9 @@ Commands:
   the page `desk/web` when its build is missing or older than its sources (`pixi run -e desk
   build-desk`), serves the page at `http://127.0.0.1:<port>/?port=<bridge port>` and opens it
   in the browser. `--port` is the port of the page (default 0: a free port); `--bridge-port` is
-  the port of the bridge (default 8865). It starts no router, no plant and no controller: start
+  the port of the bridge (default 8865); `--bridge-address` is the address that the bridge
+  listens on (default 127.0.0.1; any other address that is not loopback gives one line of
+  warning: no Origin check, any client can publish). It starts no router, no plant and no controller: start
   them before or after it (ros/README.md). A bridge port in use (a second `hs desk`), a failed
   check of pixi or of the environment `ros`, a page port that cannot be bound, a failed build or
   a ROS side that ends gives one line and exit code 1, and no child is left. Ctrl-C ends it
@@ -163,7 +166,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from hydrosandbox.cli.craft import run_check, run_mesh
-from hydrosandbox.cli.desk import BRIDGE_PORT, run_desk
+from hydrosandbox.cli.desk import BRIDGE_ADDRESS, BRIDGE_PORT, run_desk
 from hydrosandbox.cli.export import EXPORT_RHINO_HELP, run_export_rhino
 from hydrosandbox.cli.kept import add_kept
 from hydrosandbox.cli.motion import POSE_HELP, SET_HELP, run_pose
@@ -390,6 +393,9 @@ def _parser() -> argparse.ArgumentParser:
                       help="the port of the page (default 0: a free port)")
     live.add_argument("--bridge-port", type=int, default=BRIDGE_PORT,
                       help=f"the port of foxglove_bridge (default {BRIDGE_PORT})")
+    live.add_argument("--bridge-address", default=BRIDGE_ADDRESS,
+                      help=f"the address that foxglove_bridge listens on (default "
+                           f"{BRIDGE_ADDRESS}); an address that is not loopback gives a warning")
     live.add_argument("--no-open", action="store_true", help="do not open the browser")
     live.set_defaults(run=run_desk)
 

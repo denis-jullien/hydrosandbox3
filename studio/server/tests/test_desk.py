@@ -266,20 +266,86 @@ def test_bridge_port_in_use_gives_one_line_and_no_child(fake, tmp_path, capsys):
     assert not (tmp_path / "run" / f"desk-{os.getpid()}.log").exists()
 
 
+def test_the_port_check_binds_the_bridge_address():
+    assert desk.port_free(free_port(), "127.0.0.1")
+    assert desk.port_free(free_port(), "0.0.0.0")
+    assert desk.port_free(free_port(), "localhost")
+    assert desk.port_free(free_port(), "::1") in (True, False)  # no IPv6 on a host: no error
+
+
+def test_port_check_uses_the_bridge_address():
+    """A listener on 127.0.0.1:P also blocks the bind of 0.0.0.0:P (Review Focus 5)."""
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        assert not desk.port_free(port, "127.0.0.1")
+        assert not desk.port_free(port, "0.0.0.0")
+
+
+def test_port_check_uses_the_bridge_address_in_main(fake, tmp_path, capsys):
+    record = fake(sleep_s=60)
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        code = desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(port),
+                          "--bridge-address", "0.0.0.0", "--no-open"])
+    assert code == 1
+    [line] = capsys.readouterr().err.splitlines()
+    assert str(port) in line and "--bridge-port" in line
+    time.sleep(0.3)
+    assert records(record) == []
+
+
+def test_bridge_address_reaches_the_launch(fake, tmp_path, capsys):
+    record = fake(sleep_s=0)
+    desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(free_port()),
+               "--bridge-address", "0.0.0.0", "--no-open"])
+    [launch] = [r for r in records(record) if "launch" in r["argv"]]
+    assert "bridge_address:=0.0.0.0" in launch["argv"]
+    desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(free_port()), "--no-open"])
+    launches = [r for r in records(record) if "launch" in r["argv"]]
+    assert "bridge_address:=127.0.0.1" in launches[-1]["argv"]
+
+
+def test_not_loopback_address_gives_one_warning(fake, tmp_path, capsys):
+    fake(sleep_s=0)
+    desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(free_port()),
+               "--bridge-address", "0.0.0.0", "--no-open"])
+    lines = [line for line in capsys.readouterr().err.splitlines() if "Origin" in line]
+    assert len(lines) == 1 and "0.0.0.0" in lines[0] and "publish" in lines[0]
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "localhost", "127.0.0.2", "::1"])
+def test_loopback_address_gives_no_warning(address, fake, tmp_path, capsys):
+    fake(sleep_s=0)
+    desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(free_port()),
+               "--bridge-address", address, "--no-open"])
+    assert "Origin" not in capsys.readouterr().err
+
+
+def test_which_addresses_are_loopback():
+    assert [desk.is_loopback(a) for a in ("127.0.0.1", "localhost", "::1", "0.0.0.0",
+                                          "192.168.1.5", "my-host", "::")] == [
+        True, True, True, False, False, False, False]
+
+
 # The command and the environment of the child
 
 
 def test_the_command_line_of_the_design(tmp_path):
     craft = tmp_path / "craft.py"
-    assert desk.command("/bin/pixi", Path("/p/pixi.toml"), craft, 8865) == [
+    assert desk.command("/bin/pixi", Path("/p/pixi.toml"), craft, 8865, "127.0.0.1") == [
         "/bin/pixi", "run", "--manifest-path", "/p/pixi.toml", "--frozen", "--no-install",
         "-e", "ros", "ros2", "launch", "hs_scene", "desk.launch.py", f"craft:={craft}",
-        "bridge_port:=8865"]
+        "bridge_port:=8865", "bridge_address:=127.0.0.1"]
 
 
 def test_the_command_gives_the_absolute_craft_file(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    line = desk.command("pixi", Path("pixi.toml"), Path("a b/craft.py"), 1)
+    line = desk.command("pixi", Path("pixi.toml"), Path("a b/craft.py"), 1, "127.0.0.1")
     assert f"craft:={tmp_path / 'a b' / 'craft.py'}" in line
 
 
@@ -289,8 +355,9 @@ def test_desk_command_line_gives_the_craft_path_with_no_quote():
     and a path in YAML single quotes with its quotes). The launch file gives the text to the
     scene node as a text parameter. So the path is one argument with no quote: " #", ": " and
     "'" stay as they are."""
-    line = desk.command("pixi", Path("/w/pixi.toml"), Path("/w/a #b: c/it's.py"), 1)
-    assert line[-2] == "craft:=/w/a #b: c/it's.py"
+    line = desk.command("pixi", Path("/w/pixi.toml"), Path("/w/a #b: c/it's.py"), 1,
+                        "127.0.0.1")
+    assert line[-3] == "craft:=/w/a #b: c/it's.py"
 
 
 def test_the_build_command_is_the_task_of_the_environment_desk():
@@ -444,7 +511,7 @@ def test_start_runs_the_command_in_a_new_session_with_its_output_in_the_log(fake
     record = fake(lines=["a fake launch"], sleep_s=60)
     monkeypatch.setenv("PIXI_IN_SHELL", "1")
     craft = tmp_path / "craft.py"
-    started = desk.start(craft, 8865, tmp_path / "run")
+    started = desk.start(craft, 8865, "127.0.0.1", tmp_path / "run")
     assert isinstance(started, desk.Started)
     try:
         assert started.log == tmp_path / "run" / f"desk-{os.getpid()}.log"
@@ -452,7 +519,7 @@ def test_start_runs_the_command_in_a_new_session_with_its_output_in_the_log(fake
         [one] = wait(lambda: records(record), "the fake starts")
         assert one["argv"] == desk.command(os.environ["PIXI_EXE"],
                                            Path(os.environ["PIXI_PROJECT_MANIFEST"]),
-                                           craft, 8865)[1:]
+                                           craft, 8865, "127.0.0.1")[1:]
         assert one["sid"] == one["pid"] == one["pgid"] == started.pid  # a new session
         assert "PIXI_IN_SHELL" not in one["env"]
         assert one["env"]["PIXI_EXE"] == os.environ["PIXI_EXE"]
@@ -469,7 +536,7 @@ def test_a_failed_check_gives_its_line_with_the_craft_file_and_starts_nothing(fa
     monkeypatch.delenv("PIXI_EXE")
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     craft = tmp_path / "craft.py"
-    line = desk.start(craft, 8865, tmp_path / "run")
+    line = desk.start(craft, 8865, "127.0.0.1", tmp_path / "run")
     assert line == ("hs desk: pixi is not found. Start the ROS side by hand: pixi run -e ros "
                     f"ros2 launch hs_scene desk.launch.py craft:={craft}")
     time.sleep(0.3)
@@ -601,7 +668,7 @@ def test_the_end_line_names_the_node_that_ended_first(fake, tmp_path):
 
 def test_the_stop_ends_the_group_in_5_s_when_the_child_ignores_sigterm(fake, tmp_path):
     record = fake(ignore_term=True, grandchild="ignore", sleep_s=60)
-    started = desk.start(tmp_path / "craft.py", 1, tmp_path / "run")
+    started = desk.start(tmp_path / "craft.py", 1, "127.0.0.1", tmp_path / "run")
     assert isinstance(started, desk.Started)
     [one] = wait(lambda: records(record), "the fake starts")
     begin = time.monotonic()
@@ -615,7 +682,7 @@ def test_the_stop_ends_the_group_in_5_s_when_the_child_ignores_sigterm(fake, tmp
 
 def test_the_stop_waits_for_the_group_and_not_only_for_pixi(fake, tmp_path):
     record = fake(grandchild="ignore", sleep_s=60)
-    started = desk.start(tmp_path / "craft.py", 1, tmp_path / "run")
+    started = desk.start(tmp_path / "craft.py", 1, "127.0.0.1", tmp_path / "run")
     assert isinstance(started, desk.Started)
     [one] = wait(lambda: records(record), "the fake starts")
     begin = time.monotonic()
@@ -627,7 +694,7 @@ def test_the_stop_waits_for_the_group_and_not_only_for_pixi(fake, tmp_path):
 
 def test_the_stop_is_quick_when_the_child_ends_on_sigterm(fake, tmp_path):
     record = fake(grandchild="obey", sleep_s=60)
-    started = desk.start(tmp_path / "craft.py", 1, tmp_path / "run")
+    started = desk.start(tmp_path / "craft.py", 1, "127.0.0.1", tmp_path / "run")
     assert isinstance(started, desk.Started)
     [one] = wait(lambda: records(record), "the fake starts")
     begin = time.monotonic()
