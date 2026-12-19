@@ -872,3 +872,71 @@ The environment `desk` has `no-default-feature = true`: it holds Node.js only, n
 `du -sh .pixi/envs/desk`: 1.9G before, 178M after. `pixi.lock` moves only the `desk` environment
 (and drops the orphan ruff 0.17.8 entry that only it used). `install-desk`, `build-desk`,
 `test-desk` (1208 passed) and `check-desk` (1 baseline error, `Ranger.svelte:61`) pass.
+
+## 6. The host read of the drag check in the dive (design 14.5 item 1, 2026-12-19)
+
+Question: do the late steps in the dive come from the host read of `DragCheck._events`
+(section 1.3)? Main f2b1802c, no change to the repository. A hook on `PYTHONPATH`
+(`sitecustomize.py`) wraps `read_strip_drag` as `sim/validity.py` sees it, in each process that
+loads it. There are two arms:
+- control: the read passes through.
+- cut: the first result is kept and given again, so there is no host read after the first call.
+
+The decision rule was written before the runs:
+- The read matters if control has 8 late steps or more in the dive in sum, and cut has at most
+  one third of control.
+- Else item 1 closes as "keep".
+
+Raw data, the hook and the tools are in `~/claude-scratch/2026-12-19/drag-read/`.
+
+### 6.1 The core alone
+
+The run file of the MiniPOC with the command of the trim, 30 s, 6000 steps (`offline.py`):
+- The truth of every step is bit-equal in the two arms.
+- The health kinds of every step are equal in the two arms. There are 1163 steps with
+  `section_reynolds` in each arm.
+- The mean step at 12.475 to 18.285 s: 3.495 ms (control), 2.492 ms (cut).
+- The largest step in that window: 4.06 ms (control), 3.57 ms (cut).
+
+So the cut arm changes the cost of the step only.
+
+### 6.2 The loop
+
+The setup: the gate `realtime` of `loop_gate.py` (MiniPOC, 60 s, no page), called through
+`loop_run.py`. That wrapper adds windows of 1 s, the dive window 12.4 to 18.4 s and the count of
+`/diagnostics` arrays of the plant. There were 16 runs, one at a time, with the arms in turns, 8
+of each, under the memory limit of 16 G. The load before each run (1 min) was 1.18 to 2.86. The
+free GPU memory before each run was 10426 to 10431 MiB.
+
+The checks:
+- In each run, the hook in the plant process got 1163 calls. Control made 1163 real reads and
+  cut made 1.
+- Each run sent 9 `/diagnostics` arrays of the plant in the dive, in the two arms.
+
+| Arm | Late steps in the dive, per run | Sum, dive | Sum, whole run | Mean step in the dive, ms | Largest step in the dive, ms (median, max) |
+| --- | --- | --- | --- | --- | --- |
+| control | 0, 0, 2, 17, 3, 1, 0, 3 | 26 | 42 | 3.463 | 4.66, 4.94 |
+| cut | 0, 0, 0, 0, 1, 0, 0, 0 | 1 | 4 | 2.591 | 3.65, 4.14 |
+
+- The rule is met: 26 late steps against 1. So the host read gives most of the ordinary late
+  steps in the dive.
+- Most of the late steps outside the dive are in the first 3 s of the epoch, where the hook does
+  nothing (control_1 had 8 at 0 to 1 s). The difference there between the arms is not explained
+  by the hook.
+- Limit: no burst of the size of 37 or 320 late steps came in the 16 runs. This measurement
+  does not give the cause of those bursts.
+
+### 6.3 Where the cost of the read is
+
+These checks are on the core alone, with the inputs of the 1163 reads of the dive (`subset_probe.py`,
+`one_read_check.py`).
+- 1 to 60 of the 84 strips are outside the short test (mean 47). There is no coupled lift and no
+  stall test from the graph.
+- A read of the outside strips only is bit-equal on those strips. It takes 0.85 ms against
+  0.86 ms (medians), so the count of strips is not the cost.
+- `read_strip_drag` calls `read_branch` for each table of each column (4 tables, so 8 calls), and
+  each call is about 40 small numpy operations.
+- A read of the two columns of all strips in one pass (`one_read.py`, scratch) is bit-equal on
+  3163 input sets of the MiniPOC tables. It takes 0.19 ms against 0.88 ms (medians).
+
+The design of the change: `docs/superpowers/specs/2026-12-19-drag-check-read-design.md`.
