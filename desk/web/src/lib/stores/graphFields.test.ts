@@ -87,4 +87,10 @@ describe('the INS status card field', () => {
         const f = ['fcs_sensors_imu_ins_status', 'fcs_sensors_imu_status', 'fcs_sensors_radar_port_status'];
         expect(statField('fcs_sensors_*_status', f)).toBe('fcs_sensors_imu_status');
     });
+    it('a radar topic listed before the VN-300 topic does not take the card; no VN-300: no field', () => {
+        const radar = ['fcs_sensors_radar_port_distance_m', 'fcs_sensors_radar_port_status'];
+        const imu = ['fcs_sensors_imu_ins_status', 'fcs_sensors_imu_status'];
+        expect(statField('fcs_sensors_*_status', [...radar, ...imu])).toBe('fcs_sensors_imu_status');
+        expect(statField('fcs_sensors_*_status', radar)).toBe('');
+    });
 });

@@ -47,9 +47,10 @@ export function expandSeries(series: SeriesConfig[], fields: string[]): SeriesCo
 export function statField(key: string, fields: readonly string[]): string {
     if (!key.includes('*')) return key;
     const re = patternOf(key);
-    // 'fcs_sensors_*_status' also matches the VN-300 register 'fcs_sensors_x_ins_status': it is not a sample status.
-    const registerField = key.endsWith('_status') && !key.endsWith('_ins_status');
-    return fields.find((f) => re.test(f) && !(registerField && f.endsWith('_ins_status'))) ?? '';
+    // A pattern that ends '_status' names the status of a VN-300 sample only: the topic of the field has
+    // the VN-300 register '<prefix>_ins_status' too (a radar has no such field; the register itself has no sibling).
+    const vn300Only = key.endsWith('_status');
+    return fields.find((f) => re.test(f) && (!vn300Only || fields.includes(f.replace(/status$/, 'ins_status')))) ?? '';
 }
 
 /** The fields that keep a history: every plotted series (patterns expanded) and every stat card's. */
