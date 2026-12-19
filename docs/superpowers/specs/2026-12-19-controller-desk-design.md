@@ -1,6 +1,6 @@
 # The controller desk (live desk slice 4): a controller at the plant topics
 
-Date: 2026-12-19. Status: written for Denis; not approved yet.
+Date: 2026-12-19. Status: APPROVED by Denis 2026-12-19 ("yes").
 It replaces sections 7.3 and 7.7 of `2026-12-18-live-desk-design.md` for slice 4 (D7, D11, D12,
 D13 stay). Facts: `~/claude-scratch/2026-12-19/desk-controller/io-mapping.md` (field by field,
 with file and line; read from the code, not from a run).
