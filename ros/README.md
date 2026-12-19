@@ -421,6 +421,15 @@ pixi run -e ros python ros/scripts/sifly_loop_gate.py compare <a.json> <b.json> 
 pixi run -e ros python ros/scripts/sifly_loop_gate.py realtime-again <raw.json> --folder <folder>
 ```
 
+With `--loop direct` the gates `first-loop` and `realtime` fly the direct loop: no stand-in,
+`loop.launch.py controller:=direct`, and the FS2 full node `fcs_sifly_controller` with
+`--strategy tracking` (default) or `lqi`, and the setpoint of the trim as its parameters. The node
+has no status on `/diagnostics`: the gate reads `PlantTruth`, `ActuatorCommand` and
+`ControllerStep` (the module docstring has the rules). `first-loop --loop direct --raise-at-step N`
+starts the FS2 test entry point `packages/fcs-apps/tests/ros/raise_once.py` in place of the node:
+its strategy raises at the first tick of step N. The results of 2026-12-19 are in
+`docs/validation/live_desk.md` section 7.
+
 The folder must be outside the repository: the result holds the observer estimates of the
 controller, which are values of the reduced model. The results of 2026-12-17 are in
 `docs/validation/sifly_loop.md`, sections 5 (first loop) and 6 (real time and start).

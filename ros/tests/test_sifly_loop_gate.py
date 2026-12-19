@@ -71,6 +71,38 @@ def test_a_message_goes_to_plain_data_and_back():
     assert (gate._level(back), back.name, gate._values(back)) == (1, "n", {"k": "v"})
 
 
+def test_the_parser_takes_the_direct_loop_and_a_strategy():
+    a = gate.parser().parse_args(["first-loop", "--folder", "/x", "--loop", "direct",
+                                  "--strategy", "lqi"])
+    assert (a.loop, a.strategy) == ("direct", "lqi")
+    a = gate.parser().parse_args(["first-loop", "--folder", "/x"])
+    assert (a.loop, a.strategy, a.raise_at_step) == ("contract", "tracking", None)
+
+
+def test_the_launch_of_the_direct_loop_starts_the_plant_only():
+    run = Path("/r/plant.py")
+    assert gate.launch_arguments("direct", run, "lockstep") == [
+        "run:=/r/plant.py", "mode:=lockstep", "controller:=direct"]
+    assert gate.launch_arguments("contract", run, "realtime", "realtime_factor:=1.0") == [
+        "run:=/r/plant.py", "mode:=realtime", "realtime_factor:=1.0", "controller:=none"]
+
+
+def test_the_direct_node_gets_the_strategy_and_the_setpoint_of_the_trim():
+    a = argparse.Namespace(loop="direct", strategy="lqi", raise_at_step=None, cache_dir=None)
+    command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 5.99})
+    assert command[:4] == ["ros2", "run", "fcs_controller_node", "sifly"]
+    assert command[4:] == ["--ros-args", "-p", "strategy:=lqi", "-p", "height:=0.2",
+                           "-p", "speed:=5.99", "-p", "turn_rate:=0.0"]
+
+
+def test_a_raise_runs_the_test_entry_point_of_fs2():
+    a = argparse.Namespace(loop="direct", strategy="tracking", raise_at_step=400,
+                           cache_dir=None)
+    command = gate.node_command(a, {"height_m": 0.2, "surge_ms": 5.99})
+    assert command[:3] == ["python", str(gate.RAISE_ENTRY), "400"]
+    assert "strategy:=tracking" in command
+
+
 @pytest.mark.parametrize(("ended_by", "touch", "missing", "faults", "expected"), [
     ("sim time", None, [], [], True),
     ("sim time", 3.0, [], [], False),

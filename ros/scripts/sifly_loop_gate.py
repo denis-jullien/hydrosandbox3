@@ -13,6 +13,10 @@
         --folder <folder>
     pixi run -e ros python ros/scripts/sifly_loop_gate.py realtime-again <raw.json> \
         --folder <folder>
+    (the same prefix) ... sifly_loop_gate.py first-loop --loop direct --folder <folder> \
+        [--strategy tracking|lqi] [--raise-at-step N] [--label L] [--settle 5] [--seconds 60]
+    (the same prefix) ... sifly_loop_gate.py realtime --loop direct --folder <folder> \
+        [--strategy tracking|lqi] [--label L] [--seconds 60] [--sea gate450] [--change-at 20]
 
 The gate runs the plant and the M7 stand-in of hydrosandbox3 (`loop.launch.py controller:=none`)
 with the controller node of fcs-sandbox2 (FS2), `fcs_sifly_contract`. It needs the FS2 checkout
@@ -163,6 +167,39 @@ to "ready" at the probe; from `ros2 launch` to the first step of the plant (the 
 "setpoints used" of the stand-in. The trim facts of step 1 load the run file first, so the store
 has the kept trim and the Warp kernel cache has the kernels: the HS side is warm (the "warm" row
 of `loop_gate.gate_start`).
+
+The direct loop (`--loop direct`; controller desk design 4.2 item 3 and 5): no stand-in and no
+contract node. `loop.launch.py controller:=direct` starts the plant node only, and the FS2 full
+node `fcs_sifly_controller` (`ros2 run fcs_controller_node sifly`, `node_command`) reads the plant
+topics and writes `/fcs/actuators/command` itself. The node gets the strategy `--strategy` and the
+setpoint of the trim of the run file as parameters (`height`, `speed` = the trim surge,
+`turn_rate` 0). Its "ready" is its latched document on `/fcs/controller/document` (it sends it
+after the build of the strategy, before it subscribes to the plant). The node has no status on
+`/diagnostics`, so items 2 to 5 of design 8.3 and the stand-in modes are not taken. The measures
+come from `PlantTruth`, `ActuatorCommand` and `ControllerStep` (each has its epoch):
+
+- `first-loop --loop direct` (lockstep): the node, its document, the launch, the first step of
+  epoch 0 (the time from the launch: the plant waits at step 0 for the first command), the copies
+  of the command of step 0 and the lines "command refused" of the plant, the reset after step
+  `period + 1`, then `--settle` + `--seconds` of epoch 1. Measured: height and pitch at the
+  controller instants of the span (`_flight`: height within `BAND_M` of the trim height, pitch
+  within `PITCH_BAND_DEG` of its mean, the verdict; the offset from the trim pitch beside it), the
+  instants with no command or no tick, the ticks with `no_command`, the sources and statuses of
+  the ticks, `solve_time`, the copies. `holds`: the flight passes, each step has its truth, each
+  instant has its command and its tick, and no tick has `no_command`. With `--raise-at-step N`
+  the node is the FS2 test entry point `RAISE_ENTRY` (its strategy raises at the first tick of
+  step N): `holds` asks then that the tick of step N has `no_command`, that its command has the
+  values of the command before it, that the plant reaches the last step, and that no other tick
+  has `no_command`. The JSON keeps each true state and each command of epoch 1 (`series`,
+  `digests`; `compare` reads both kinds).
+- `realtime --loop direct`: as the gate `realtime` (the node first, the launch at factor 1, a
+  step of epoch 0 after 2 periods, the reset, `--seconds` of sim time, the same ends). The probe
+  keeps the true states at the controller instants only. `_direct_realtime_result` gives the
+  late steps of the plant from the reset (the plant waits at step 0 of epoch 1 for the first
+  command, so its counts start at the first accepted command), the intervals between two fresh
+  commands at the probe from the first command (largest, above one period, above the stale
+  limit), the answer of each instant (the arrival of its command minus that of its true state),
+  the ticks, the health of the plant, height and pitch, and "in flight" (`in_flight_of`).
 """
 
 from __future__ import annotations
@@ -236,6 +273,16 @@ HIDDEN = ("model_values", "series", "digests", "processes", "environment", "gpu"
 """The keys of a result that the printed summary leaves out (model values, long lists)."""
 RATIO_WARN = re.compile(r"the [A-Z] estimate is at ")
 """The start of the WARN text of an estimate at its limit (`fcs_apps.ros.contract.Window`)."""
+CONTROLLER = {"contract": "controller:=none", "direct": "controller:=direct"}
+"""The argument `controller` of `loop.launch.py` for each loop: the contract loop has the
+stand-in, the direct loop has the plant node only (controller desk design 4.2 item 1)."""
+DIRECT_NAME = "fcs_sifly_controller"
+"""The name of the FS2 full node of the SiFly (`fcs_apps.ros.controller`)."""
+RAISE_ENTRY = Path("packages/fcs-apps/tests/ros/raise_once.py")
+"""The test entry point of the FS2 test tree (from the root of `FCS_SANDBOX2`): the full node,
+whose strategy raises at the first tick of one step (`--raise-at-step`)."""
+DOCUMENT_TOPIC = "/fcs/controller/document"  # latched: the full node sends it after its build
+STEP_TOPIC = "/fcs/controller/step"  # one `fcs_interfaces/ControllerStep` for each tick
 
 _FACTS = """
 import json, sys
@@ -286,20 +333,61 @@ def adapter_environment() -> tuple[dict[str, str], dict[str, list[str]]]:
     return {**base, **added}, names
 
 
+def launch_arguments(loop: str, run: Path, mode: str, *more: str) -> list[str]:
+    """The arguments of `loop.launch.py` for the loop `loop` (`CONTROLLER`)."""
+    return [f"run:={run}", f"mode:={mode}", *more, CONTROLLER[loop]]
+
+
+def node_command(a: argparse.Namespace, facts: dict[str, Any]) -> list[str]:
+    """The command of the FS2 node in its environment.
+
+    - The contract loop: `fcs_sifly_contract` (its setpoint comes on its topic).
+    - The direct loop: the full node `sifly` with the parameter `strategy` (`--strategy`) and
+      the setpoint of the trim of the run file as parameters: `height` = the trim height,
+      `speed` = the trim surge (as the setpoint of the contract loop, section 5.1 of
+      `docs/validation/sifly_loop.md`), `turn_rate` = 0. With `--raise-at-step N`: the test
+      entry point `RAISE_ENTRY` of FS2 with the same parameters.
+    - With `--cache-dir`: the parameter `cache_dir` of the node."""
+    cache = [] if a.cache_dir is None else ["-p", f"cache_dir:={a.cache_dir}"]
+    if a.loop == "contract":
+        return ["ros2", "run", "fcs_controller_node", "sifly_contract",
+                *(["--ros-args", *cache] if cache else [])]
+    ros_args = ["--ros-args", "-p", f"strategy:={a.strategy}", "-p",
+                f"height:={facts['height_m']!r}", "-p", f"speed:={facts['surge_ms']!r}",
+                "-p", "turn_rate:=0.0", *cache]
+    if a.raise_at_step is not None:
+        return ["python", str(RAISE_ENTRY), str(a.raise_at_step), *ros_args]
+    return ["ros2", "run", "fcs_controller_node", "sifly", *ros_args]
+
+
+def _node_environment(a: argparse.Namespace, facts: dict[str, Any], node_log: Path
+                      ) -> tuple[dict[str, str], dict[str, list[str]], list[str]]:
+    """The environment of the node, the names of its variables and its command, written at the
+    top of the log of the node."""
+    env, names = adapter_environment()
+    command = node_command(a, facts)
+    node_log.write_text(
+        f"FCS_SANDBOX2 {a.fcs}\nvariables removed: {' '.join(names['removed'])}\n"
+        f"variables changed (the value of the login shell): {' '.join(names['changed'])}\n"
+        f"variables added: {' '.join(names['added'])}\ncommand: {' '.join(command)}\n\n")
+    print(f"FCS_SANDBOX2 {a.fcs}; {len(names['removed'])} variables removed, "
+          f"{len(names['changed'])} changed (list in {node_log})", flush=True)
+    return env, names, command
+
+
 @contextmanager
-def adapter(log: Path, fcs: Path, env: dict[str, str], *arguments: str
+def adapter(log: Path, fcs: Path, env: dict[str, str], command: list[str]
             ) -> Iterator[subprocess.Popen[bytes]]:
-    """The FS2 node `fcs_sifly_contract` in a new process group, in the folder `fcs`, with the
-    command line `arguments` after the name of the node (for example `--ros-args -p
-    cache_dir:=<folder>`). At the end: SIGINT to the group, SIGKILL to the group after
-    `STOP_S`."""
+    """An FS2 node (`command`, from `node_command`) in the FS2 environment `ros`, in a new
+    process group, in the folder `fcs`. At the end: SIGINT to the group, SIGKILL to the group
+    after `STOP_S`."""
     pixi = shutil.which("pixi", path=env.get("PATH"))
     if pixi is None:
         raise RuntimeError("no pixi on the PATH of the login shell")
     with log.open("a") as out:
         process = subprocess.Popen(
             [pixi, "run", "--manifest-path", str(fcs / "pixi.toml"), "--locked", "-e", "ros",
-             "ros2", "run", "fcs_controller_node", "sifly_contract", *arguments],
+             *command],
             cwd=fcs, env=env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
     try:
         yield process
@@ -347,7 +435,7 @@ def _processes() -> dict[str, Any]:
         ["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader"],
         check=False, capture_output=True, text=True).stdout
     found = subprocess.run(
-        ["pgrep", "-f", "hs_plant|hs_m7_standin|sifly_contract|rmw_zenohd"],
+        ["pgrep", "-f", "hs_plant|hs_m7_standin|fcs_controller_node|raise_once|rmw_zenohd"],
         check=False, capture_output=True, text=True).stdout.split()
     pids = sorted({int(p) for p in found} | {os.getpid()})
     rows = {}
@@ -529,23 +617,17 @@ def _ready(got: dict[str, list[tuple[float, Any]]]) -> bool:
 
 
 @contextmanager
-def controller_up(a: argparse.Namespace, probe: Probe, node_log: Path, facts: dict[str, Any],
-                  *arguments: str) -> Iterator[tuple[subprocess.Popen[bytes], dict[str, Any]]]:
-    """Steps 3 to 5 of the module docstring: the setpoint, the node (with the command line
-    `arguments`), "ready", the log line of the setpoint. `probe` must keep `/diagnostics`. Gives
+def controller_up(a: argparse.Namespace, probe: Probe, node_log: Path, facts: dict[str, Any]
+                  ) -> Iterator[tuple[subprocess.Popen[bytes], dict[str, Any]]]:
+    """Steps 3 to 5 of the module docstring: the setpoint, the node (`node_command`), "ready",
+    the log line of the setpoint. `probe` must keep `/diagnostics`. Gives
     the node process and `info` (`fcs_sandbox2`, `environment`, `setpoint_taken`,
     `ready_after_s`: from the start of the node to "ready" at the probe; `started`: the steady
     time of the start of the node). The node stops at the end (`adapter`)."""
     from hs_interfaces.msg import TrackingSetpoint
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
-    env, names = adapter_environment()
-    node_log.write_text(
-        f"FCS_SANDBOX2 {a.fcs}\nvariables removed: {' '.join(names['removed'])}\n"
-        f"variables changed (the value of the login shell): {' '.join(names['changed'])}\n"
-        f"variables added: {' '.join(names['added'])}\narguments: {' '.join(arguments)}\n\n")
-    print(f"FCS_SANDBOX2 {a.fcs}; {len(names['removed'])} variables removed, "
-          f"{len(names['changed'])} changed (list in {node_log})", flush=True)
+    env, names, command = _node_environment(a, facts, node_log)
     publisher = probe.node.create_publisher(  # it stays for the whole run (module docstring)
         TrackingSetpoint, "/fcs/controller/setpoint",
         QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
@@ -558,7 +640,7 @@ def controller_up(a: argparse.Namespace, probe: Probe, node_log: Path, facts: di
                                        surge_ms=wanted["speed"]))
     started = time.monotonic()
     try:
-        with adapter(node_log, a.fcs, env, *arguments) as node:
+        with adapter(node_log, a.fcs, env, command) as node:
             ready_s = probe.spin_until(_guarded(lambda: _ready(probe.got), node, node_log),
                                        READY_LIMIT_S, f"'{STATUS_NAME}' ready")
             probe.spin_until(_guarded(lambda: _taken(node_log) is not None, node, node_log),
@@ -600,8 +682,8 @@ def gate_first_loop(a: argparse.Namespace) -> dict[str, Any]:
 
     try:
         with (controller_up(a, probe, node_log, facts) as (node, info),
-              launched(launch_log, f"run:={a.run}", "mode:=lockstep",
-                       "controller:=none") as process):
+              launched(launch_log, *launch_arguments("contract", a.run, "lockstep")
+                       ) as process):
             first_step_s = probe.spin_until(
                 _guarded(lambda: at(0, period_steps + 1), node, node_log), START_LIMIT_S,
                 f"a step of epoch 0 after step {period_steps}", process, launch_log)
@@ -642,6 +724,15 @@ def _log_counts(log: Path) -> tuple[int, int]:
     """The count of ERROR lines and of WARN lines of the ROS log in the log of the node."""
     lines = log.read_text().splitlines()
     return sum("[ERROR]" in line for line in lines), sum("[WARN]" in line for line in lines)
+
+
+def _truth_row(step: int, m: Any) -> list[Any]:
+    """The fields of one `PlantTruth` as a row of `series["truth"]` (the digest is of this
+    row)."""
+    return [step, [float(v) for v in m.position_ned_m], [float(v) for v in m.quaternion_wxyz],
+            [float(v) for v in m.velocity_body_ms], [float(v) for v in m.rate_body_rads],
+            [float(v) for v in m.command_values], m.stamp.sec * 10**9 + m.stamp.nanosec,
+            int(m.epoch), int(m.command_active), list(m.command_names)]
 
 
 def _first_loop_result(a: argparse.Namespace, facts: dict[str, Any],
@@ -762,12 +853,7 @@ def _first_loop_result(a: argparse.Namespace, facts: dict[str, Any],
         "setpoint": [[seq, int(m.status), int(m.solve_time_us), [float(v) for v in m.u],
                       int(m.t_ns), int(m.n_u)]
                      for seq, m in sorted(setpoint_by_seq.items())],
-        "truth": [[s, [float(v) for v in m.position_ned_m], [float(v) for v in m.quaternion_wxyz],
-                   [float(v) for v in m.velocity_body_ms], [float(v) for v in m.rate_body_rads],
-                   [float(v) for v in m.command_values],
-                   m.stamp.sec * 10**9 + m.stamp.nanosec, int(m.epoch), int(m.command_active),
-                   list(m.command_names)]
-                  for s, m in sorted(truth_by_step.items())],
+        "truth": [_truth_row(s, m) for s, m in sorted(truth_by_step.items())],
     }
     # `solve_time_us` (index 2) is wall time: out of the digest of a setpoint.
     digests = {"truth": [_digest(row) for row in series["truth"]],
@@ -821,7 +907,9 @@ def _role(argv: list[bytes], ppid: int, pgrp: int, launch: int, node: int) -> st
     if ppid == os.getpid() and argv[0].endswith(b"rmw_zenohd"):
         return "router"
     names = {b"/lib/hs_plant/plant": "plant", b"/lib/hs_plant/standin": "stand-in",
-             b"/lib/fcs_controller_node/sifly_contract": "controller"}
+             b"/lib/fcs_controller_node/sifly_contract": "controller",
+             b"/lib/fcs_controller_node/sifly": "controller",
+             str(RAISE_ENTRY).encode(): "controller"}
     for arg in argv[:2]:
         for tail, role in names.items():
             if arg.endswith(tail):
@@ -937,8 +1025,8 @@ def gate_realtime(a: argparse.Namespace) -> dict[str, Any]:
     run: dict[str, Any] = {"change_wall": None, "reset_at": math.nan, "ended_by": "sim time"}
     try:
         with (controller_up(a, probe, node_log, facts) as (node, info),
-              launched(launch_log, f"run:={path}", "mode:=realtime", "realtime_factor:=1.0",
-                       "controller:=none") as process):
+              launched(launch_log, *launch_arguments("contract", path, "realtime",
+                                                       "realtime_factor:=1.0")) as process):
             # A step of epoch 0 after the second controller instant before the reset (module
             # docstring, gate `realtime`): the first step of the plant process is out of the
             # measured epoch, the state at t_ns 0 of epoch 1 is a new start for the node, and
@@ -1035,6 +1123,8 @@ def gate_realtime_again(a: argparse.Namespace) -> dict[str, Any]:
     args = argparse.Namespace(**{**raw["args"], "run": Path(raw["args"]["run"])})
     probe = Probe.__new__(Probe)  # no ROS node: the analysis reads `got` only
     probe.got = {topic: [(t, _object(m)) for t, m in items] for topic, items in raw["got"].items()}
+    if raw["args"].get("loop") == "direct":
+        return _direct_realtime_result(args, raw, probe)
     ended_by = raw.get("ended_by")
     if ended_by is None:
         reached = plant_time(probe.got["/diagnostics"][raw["reset_index"]:raw["end_index"]])
@@ -1244,12 +1334,10 @@ def gate_start(a: argparse.Namespace) -> dict[str, Any]:
 
     machine_before = _machine()
     facts = _facts(a.run)
-    arguments: tuple[str, ...] = ()
     entries_before = None
     if a.cache_dir is not None:
         a.cache_dir.mkdir(parents=True, exist_ok=True)
         entries_before = len(list(a.cache_dir.iterdir()))
-        arguments = ("--ros-args", "-p", f"cache_dir:={a.cache_dir}")
     node_log = a.folder / f"start_{a.label}.node.log"
     launch_log = a.folder / f"start_{a.label}.launch.log"
     deep = QoSProfile(depth=DEEP_DEPTH, reliability=ReliabilityPolicy.RELIABLE)
@@ -1262,10 +1350,10 @@ def gate_start(a: argparse.Namespace) -> dict[str, Any]:
                    for _, array in got["/diagnostics"] for st in array.status)
 
     try:
-        with controller_up(a, probe, node_log, facts, *arguments) as (node, info):
+        with controller_up(a, probe, node_log, facts) as (node, info):
             launch_at = time.monotonic()
-            with launched(launch_log, f"run:={a.run}", "mode:=lockstep",
-                          "controller:=none") as process:
+            with launched(launch_log, *launch_arguments("contract", a.run, "lockstep")
+                          ) as process:
                 # As `loop_gate.gate_start`: from `ros2 launch` (lockstep) to the first step.
                 probe.spin_until(_guarded(lambda: any(m.step > 0 for _, m in
                                                       got["/fcs/plant/truth"]), node, node_log),
@@ -1294,23 +1382,498 @@ def gate_start(a: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+# --- the direct loop (controller desk design 4.2 item 3, 5) -----------------------------------
+
+
+def _document(got: dict[str, list[tuple[float, Any]]]) -> bool:
+    """True when the latched document of the full node arrived (the node sends it after the
+    build of its strategy, before it subscribes to the plant: its "ready")."""
+    return bool(got[DOCUMENT_TOPIC])
+
+
+@contextmanager
+def direct_up(a: argparse.Namespace, probe: Probe, node_log: Path, facts: dict[str, Any]
+              ) -> Iterator[tuple[subprocess.Popen[bytes], dict[str, Any]]]:
+    """The full node of the direct loop (`node_command`), and the wait for its document (at most
+    `READY_LIMIT_S`). `probe` must keep `DOCUMENT_TOPIC`. Gives the node process and `info`
+    (`fcs_sandbox2`, `environment`, `command`, `ready_after_s`: from the start of the node to
+    its document at the probe; `started`; `document_bytes`). The node stops at the end."""
+    env, names, command = _node_environment(a, facts, node_log)
+    started = time.monotonic()
+    with adapter(node_log, a.fcs, env, command) as node:
+        ready_s = probe.spin_until(_guarded(lambda: _document(probe.got), node, node_log),
+                                   READY_LIMIT_S, f"the document of {DIRECT_NAME}")
+        document = probe.got[DOCUMENT_TOPIC][-1][1].data
+        yield node, {"fcs_sandbox2": str(a.fcs), "environment": names, "command": command,
+                     "ready_after_s": ready_s, "started": started,
+                     "document_bytes": len(document),
+                     "document_id": json.loads(document).get("id")}
+
+
+def _direct_probe(depth: int, truth_every: int | None = None) -> Probe:
+    """The probe of the direct loop: `/diagnostics`, the commands, the steps of the node and
+    its latched document; the true states, all of them or (with `truth_every`) only the steps
+    that are a multiple of `truth_every` (the controller instants: a light probe in real
+    time)."""
+    from diagnostic_msgs.msg import DiagnosticArray
+    from fcs_interfaces.msg import ControllerStep
+    from hs_interfaces.msg import ActuatorCommand, PlantTruth
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+    from std_msgs.msg import String
+
+    deep = QoSProfile(depth=depth, reliability=ReliabilityPolicy.RELIABLE)
+    latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                         durability=DurabilityPolicy.TRANSIENT_LOCAL)
+    topics: dict[str, tuple[type, Any]] = {
+        "/diagnostics": (DiagnosticArray, deep), "/fcs/actuators/command": (ActuatorCommand, deep),
+        STEP_TOPIC: (ControllerStep, deep), DOCUMENT_TOPIC: (String, latched)}
+    if truth_every is None:
+        topics["/fcs/plant/truth"] = (PlantTruth, deep)
+    probe = Probe(topics)
+    if truth_every is not None:
+        kept: list[tuple[float, Any]] = []
+        probe.got["/fcs/plant/truth"] = kept
+
+        def keep(message: Any) -> None:
+            if message.step % truth_every == 0:
+                kept.append((time.monotonic(), message))
+
+        probe.node.create_subscription(PlantTruth, "/fcs/plant/truth", keep, deep)
+    return probe
+
+
+def _refused_lines(log: Path) -> int:
+    """The count of the lines "command refused" of the plant in the log of the launch (the
+    plant refuses a copy of a command that it has, by its sequence)."""
+    return sum("command refused" in line for line in log.read_text().splitlines())
+
+
+def _ticks(steps: list[Any], last_step: int, period_steps: int) -> dict[str, Any]:
+    """The `ControllerStep` messages of one epoch (each with the field `step`) up to
+    `last_step`: the first of each step, the controller instants with none, the ticks with no
+    command of their own (`no_command`) and the counts of `source` and `status`."""
+    first, copies = _first_by([m for m in steps if int(m.step) <= last_step],
+                              lambda m: int(m.step))
+    instants = range(0, last_step + 1, period_steps)
+    no_command = [[s, m.no_command] for s, m in sorted(first.items()) if m.no_command]
+    solve = [float(m.solve_time) * 1e3 for s, m in sorted(first.items()) if not m.no_command]
+    later = [float(m.solve_time) * 1e3 for s, m in sorted(first.items())
+             if s > 0 and not m.no_command]
+    sources: dict[str, int] = {}
+    statuses: dict[str, int] = {}
+    for m in first.values():
+        sources[m.source] = sources.get(m.source, 0) + 1
+        statuses[str(int(m.status))] = statuses.get(str(int(m.status)), 0) + 1
+    return {"ticks": len(first), "copies": copies,
+            "instants_with_no_tick": [s for s in instants if s not in first][:20],
+            "instants_with_no_tick_count": sum(s not in first for s in instants),
+            "no_command": no_command[:20], "no_command_count": len(no_command),
+            "not_accepted": sum(not bool(m.accepted) for m in first.values()),
+            "sources": sources, "statuses": statuses,
+            "solve_ms": _stats(solve), "solve_ms_after_step0": _stats(later),
+            "solve_ms_median": _median(solve)}
+
+
+def _commands(commands: list[Any], last_step: int, period_steps: int) -> dict[str, Any]:
+    """The `ActuatorCommand` messages of one epoch up to `last_step`: the first of each
+    `answers_step`, the copies, the controller instants with no command, and the commands that
+    answer a step that is not a controller instant."""
+    first, copies = _first_by([m for m in commands if int(m.answers_step) <= last_step],
+                              lambda m: int(m.answers_step))
+    instants = range(0, last_step + 1, period_steps)
+    sequences = [int(first[s].sequence) for s in sorted(first)]
+    return {"commands": len(first), "copies": copies,
+            "instants_with_no_command": [s for s in instants if s not in first][:20],
+            "instants_with_no_command_count": sum(s not in first for s in instants),
+            "not_at_an_instant": sorted(s for s in first if s % period_steps)[:20],
+            "sequence_grows_by_1": all(b == a_ + 1 for a_, b in itertools.pairwise(sequences)),
+            "first_sequence": sequences[0] if sequences else None}
+
+
+def _flight(truths: dict[int, Any], facts: dict[str, Any], first_step: int, last_step: int,
+            period_steps: int) -> dict[str, Any]:
+    """Height and pitch of the true states at the controller instants from `first_step` to
+    `last_step`: the height (`-position_ned_m[2]`) within `BAND_M` of the trim height, and the
+    pitch within `PITCH_BAND_DEG` of its mean (the rule of `docs/validation/sifly_loop.md`
+    5.3, the verdict) and of the trim pitch (the words of the brief of the controller desk plan,
+    task 7: recorded beside it)."""
+    instants = range(first_step, last_step + 1, period_steps)
+    rows = [truths[s] for s in instants if s in truths]
+    heights = [-float(m.position_ned_m[2]) for m in rows]
+    pitches = [math.degrees(_pitch_rad(m.quaternion_wxyz)) for m in rows]
+    mean = sum(pitches) / len(pitches) if pitches else math.nan
+    trim_deg = math.degrees(facts["pitch_rad"])
+    height_off = max((abs(h - facts["height_m"]) for h in heights), default=math.nan)
+    pitch_off = max((abs(p - mean) for p in pitches), default=math.nan)
+    pitch_trim_off = max((abs(p - trim_deg) for p in pitches), default=math.nan)
+    out: dict[str, Any] = {
+        "states": len(rows), "states_missing": len(instants) - len(rows),
+        "height_m": _stats(heights), "height_largest_offset_m": height_off, "band_m": BAND_M,
+        "pitch_deg": _stats(pitches), "pitch_largest_offset_from_mean_deg": pitch_off,
+        "trim_pitch_deg": trim_deg, "pitch_largest_offset_from_trim_deg": pitch_trim_off,
+        "pitch_band_deg": PITCH_BAND_DEG,
+        "first_out_of_band_s": next((round(_seconds(m.stamp), 6) for m, h in
+                                     zip(rows, heights, strict=True)
+                                     if abs(h - facts["height_m"]) > BAND_M), None),
+    }
+    out["verdict"] = ("pass" if rows and len(rows) == len(instants) and height_off <= BAND_M
+                      and pitch_off <= PITCH_BAND_DEG else "fail")
+    out["pitch_within_band_of_trim"] = bool(pitch_trim_off <= PITCH_BAND_DEG)
+    return out
+
+
+def gate_direct_first_loop(a: argparse.Namespace) -> dict[str, Any]:
+    """The lockstep gate of the direct loop (module docstring, "The direct loop")."""
+    facts = _facts(a.run)
+    dt_s, period_s = facts["dt_s"], facts["period_s"]
+    period_steps = round(period_s / dt_s)
+    total_s = a.settle + a.seconds
+    steps = round(total_s / dt_s)
+    node_log = a.folder / f"first_loop_{a.label}.node.log"
+    launch_log = a.folder / f"first_loop_{a.label}.launch.log"
+    probe = _direct_probe(DEEP_DEPTH)
+    got = probe.got
+    truths = got["/fcs/plant/truth"]
+
+    def at(epoch: int, step: int) -> bool:  # the last truth only: they arrive in order
+        return bool(truths) and truths[-1][1].epoch == epoch and truths[-1][1].step >= step
+
+    try:
+        with direct_up(a, probe, node_log, facts) as (node, info):
+            launch_at = time.monotonic()
+            with launched(launch_log, *launch_arguments("direct", a.run, "lockstep")) as process:
+                first_step_s = probe.spin_until(
+                    _guarded(lambda: at(0, 1), node, node_log), START_LIMIT_S,
+                    "the first step of epoch 0", process, launch_log)
+                started_s = time.monotonic() - launch_at
+                probe.spin_until(_guarded(lambda: at(0, period_steps + 1), node, node_log),
+                                 SERVICE_WAIT_S, f"a step of epoch 0 after step {period_steps}",
+                                 process, launch_log)
+                epoch0 = {
+                    "truth_step": int(truths[-1][1].step),
+                    "commands_answering_step0": sum(
+                        int(m.epoch) == 0 and int(m.answers_step) == 0
+                        for _, m in got["/fcs/actuators/command"]),
+                    "truths_of_step0": sum(int(m.epoch) == 0 and int(m.step) == 0
+                                           for _, m in truths)}
+                probe.reset()
+                marks = {topic: len(items) for topic, items in got.items()}
+                probe.spin_until(_guarded(lambda: at(1, 1), node, node_log),
+                                 2 * SERVICE_WAIT_S, "step 1 of epoch 1", process, launch_log)
+                # No source: ten times the sim time and one minute (as `loop_gate`).
+                wall_s = probe.spin_until(_guarded(lambda: at(1, steps), node, node_log),
+                                          total_s * 10 + 60, f"{steps} steps of epoch 1",
+                                          process, launch_log)
+                end = time.monotonic() + 2.0  # the messages of the last steps (no source)
+                while time.monotonic() < end:
+                    probe.executor.spin_once(timeout_sec=0.01)
+                processes = _processes()
+        gate_wall_s = time.monotonic() - info["started"]
+    finally:
+        probe.close()
+
+    log_errors, log_warnings = _log_counts(node_log)
+    epoch_truths = [(t, m) for t, m in truths[marks["/fcs/plant/truth"]:]
+                    if m.epoch == 1 and m.step <= steps]
+    arrivals: dict[int, float] = {}
+    for t, m in epoch_truths:
+        arrivals.setdefault(int(m.step), t)
+    truth_by_step, truth_copies = _first_by([m for _, m in epoch_truths], lambda m: int(m.step))
+    # The plant goes on after step `steps` until the launch stops: only the instants of the
+    # measured epoch.
+    commands = [m for _, m in got["/fcs/actuators/command"][marks["/fcs/actuators/command"]:]
+                if int(m.epoch) == 1 and int(m.answers_step) <= steps]
+    ticks = [m for _, m in got[STEP_TOPIC][marks[STEP_TOPIC]:]
+             if int(m.epoch) == 1 and int(m.step) <= steps]
+    command_by_step, _ = _first_by(commands, lambda m: int(m.answers_step))
+    flight = _flight(truth_by_step, facts, round(a.settle / dt_s), steps, period_steps)
+    command_info = _commands(commands, steps, period_steps)
+    tick_info = _ticks(ticks, steps, period_steps)
+    missing = [s for s in range(steps + 1) if s not in truth_by_step]
+    raised: dict[str, Any] | None = None
+    if a.raise_at_step is not None:
+        k = a.raise_at_step
+        tick = next((m for m in ticks if int(m.step) == k), None)
+        here, before = command_by_step.get(k), command_by_step.get(k - period_steps)
+        raised = {
+            "step": k, "no_command": None if tick is None else tick.no_command,
+            "command_is_the_last_command": (here is not None and before is not None
+                                            and list(here.values) == list(before.values)),
+            "plant_reached_the_end": not missing,
+            "other_ticks_with_no_command": [s for s, _ in tick_info["no_command"] if s != k]}
+        raised["verdict"] = ("pass" if raised["no_command"] and raised[
+            "command_is_the_last_command"] and raised["plant_reached_the_end"]
+            and not raised["other_ticks_with_no_command"] else "fail")
+    series = {"truth": [_truth_row(s, m) for s, m in sorted(truth_by_step.items())],
+              "command": [[s, int(m.sequence), list(m.names), [float(v) for v in m.values]]
+                          for s, m in sorted(command_by_step.items())]}
+    digests = {kind: [_digest(row) for row in rows] for kind, rows in series.items()}
+    sim_s = (steps - 1) * dt_s
+    walls = (arrivals[steps] - arrivals[1] if 1 in arrivals and steps in arrivals else math.nan)
+    whole = command_info["instants_with_no_command_count"] == 0 \
+        and tick_info["instants_with_no_tick_count"] == 0 and not missing
+    holds = flight["verdict"] == "pass" and whole and (
+        tick_info["no_command_count"] == 0 if raised is None else raised["verdict"] == "pass")
+    return {
+        "loop": "direct", "strategy": a.strategy, "run": str(a.run), "label": a.label,
+        "settle_s": a.settle, "seconds": a.seconds, "dt_s": dt_s, "period_s": period_s,
+        "steps": steps,
+        "setpoint": {"height": facts["height_m"], "speed": facts["surge_ms"], "turn_rate": 0.0},
+        "start": {"ready_after_s": info["ready_after_s"],
+                  "launch_to_first_step_s": started_s, "first_step_wait_s": first_step_s,
+                  "epoch0": epoch0, "plant_refused_lines": _refused_lines(launch_log)},
+        "flight": flight, "commands": command_info, "ticks": tick_info, "raise": raised,
+        "missing_truth_steps": missing[:20], "truth_copies": truth_copies,
+        "holds": holds,
+        "wall_s_per_sim_s": walls / sim_s if sim_s > 0 else math.nan,
+        "wall_s_from_step1": wall_s, "gate_wall_s": gate_wall_s,
+        "summary_5s": [_flight(truth_by_step, facts, round(lo / dt_s),
+                               round((lo + SUMMARY_S) / dt_s), period_steps)
+                       for lo in range(0, round(total_s), round(SUMMARY_S))],
+        "node_log_errors": log_errors, "node_log_warnings": log_warnings,
+        "fcs_sandbox2": info["fcs_sandbox2"], "environment": info["environment"],
+        "command": info["command"], "document_bytes": info["document_bytes"],
+        "document_id": info["document_id"],
+        **processes,
+        "series": series, "digests": digests,
+    }
+
+
+def gate_direct_realtime(a: argparse.Namespace) -> dict[str, Any]:
+    """The realtime gate of the direct loop (module docstring, "The direct loop")."""
+    from hs_interfaces.msg import SeaTable
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+
+    machine_before = _machine()
+    facts = _facts(a.run)
+    period_steps = round(facts["period_s"] / facts["dt_s"])
+    path = run_file(a.folder, f"run_{a.label}", a.run, sea=a.sea)
+    node_log = a.folder / f"realtime_{a.label}.node.log"
+    launch_log = a.folder / f"realtime_{a.label}.launch.log"
+    probe = _direct_probe(DEPTH, truth_every=period_steps)
+    got = probe.got
+    seas_pub = probe.node.create_publisher(
+        SeaTable, "/fcs/sea", QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                                         durability=DurabilityPolicy.TRANSIENT_LOCAL))
+    fade = sea_message(SimpleNamespace(**{k: np.asarray(v)
+                                          for k, v in facts["fade_sea"].items()}))
+    run: dict[str, Any] = {"change_wall": None, "reset_at": math.nan, "ended_by": "sim time"}
+    truths = got["/fcs/plant/truth"]
+    try:
+        with direct_up(a, probe, node_log, facts) as (node, info):
+            launch_at = time.monotonic()
+            with launched(launch_log, *launch_arguments("direct", path, "realtime",
+                                                        "realtime_factor:=1.0")) as process:
+                first_step_s = probe.spin_until(
+                    _guarded(lambda: bool(truths) and truths[-1][1].epoch == 0
+                             and truths[-1][1].step > 2 * period_steps, node, node_log),
+                    START_LIMIT_S, f"a step of epoch 0 after step {2 * period_steps}", process,
+                    launch_log)
+                started_s = time.monotonic() - launch_at
+                marks = {topic: len(items) for topic, items in got.items()}
+                probe.reset()
+                reset_index = len(got["/diagnostics"])
+                run["reset_at"] = time.monotonic()
+                cpu_before = _cpu(process.pid, node.pid)
+                seen = [reset_index, 0.0, time.monotonic()]
+
+                def done() -> bool:  # as `gate_realtime`
+                    arrays = got["/diagnostics"]
+                    for _, array in arrays[seen[0]:]:
+                        for st in array.status:
+                            if st.name.startswith("hs_plant: ") and _level(st) == ERROR:
+                                run["ended_by"] = f"plant fault: {st.name}"
+                            if (st.name == "hs_plant: timing"
+                                    and _seconds(array.header.stamp) > seen[1]):
+                                seen[1], seen[2] = _seconds(array.header.stamp), time.monotonic()
+                    seen[0] = len(arrays)
+                    if (a.change_at is not None and run["change_wall"] is None
+                            and seen[1] >= a.change_at):
+                        seas_pub.publish(fade)
+                        run["change_wall"] = time.monotonic()
+                    if time.monotonic() - seen[2] > STALL_S:
+                        run["ended_by"] = f"no new sim time in {STALL_S} s"
+                    return seen[1] >= a.seconds or run["ended_by"] != "sim time"
+
+                try:
+                    wall_s = probe.spin_until(_guarded(done, node, node_log), a.seconds * 4 + 60,
+                                              f"{a.seconds} s of sim time", process, launch_log)
+                except RuntimeError as error:
+                    run["ended_by"] = f"error: {str(error).splitlines()[0]}"
+                    wall_s = time.monotonic() - run["reset_at"]
+                end_index = len(got["/diagnostics"])
+                cpu_after = _cpu(process.pid, node.pid)
+                end = time.monotonic() + 1.0  # the answers of the last states (no source)
+                while time.monotonic() < end:
+                    probe.executor.spin_once(timeout_sec=0.01)
+                processes = _processes()
+        gate_wall_s = time.monotonic() - info["started"]
+    finally:
+        probe.close()
+    log_errors, log_warnings = _log_counts(node_log)
+    kept = {topic: items for topic, items in got.items() if topic != DOCUMENT_TOPIC}
+    raw = {"args": {"loop": "direct", "strategy": a.strategy, "label": a.label,
+                    "run": str(a.run), "seconds": a.seconds, "settle": a.settle, "sea": a.sea,
+                    "change_at": a.change_at},
+           "facts": facts, "marks": marks, "reset_index": reset_index, "end_index": end_index,
+           "first_step_s": first_step_s, "wall_s": wall_s, "gpu": processes["gpu"],
+           "log_errors": log_errors, "ended_by": run["ended_by"],
+           "launch_to_step_s": started_s, "refused_lines": _refused_lines(launch_log),
+           "got": {topic: [[t, _plain(m)] for t, m in items] for topic, items in kept.items()}}
+    (a.folder / f"realtime_{a.label}.raw.json").write_text(json.dumps(raw))
+    probe.got = {topic: [(t, _object(m)) for t, m in items]
+                 for topic, items in raw["got"].items()}
+    result = _direct_realtime_result(a, raw, probe)
+    result.update({
+        "fcs_sandbox2": info["fcs_sandbox2"], "environment": info["environment"],
+        "command": info["command"], "ready_after_s": info["ready_after_s"],
+        "document_bytes": info["document_bytes"], "gate_wall_s": gate_wall_s,
+        "node_log_errors": log_errors, "node_log_warnings": log_warnings,
+        "cpu": _cpu_use(cpu_before, cpu_after),
+        "machine_before": machine_before, "machine_after": _machine(),
+        "fade_published_after_reset_wall_s": None if run["change_wall"] is None
+        else run["change_wall"] - run["reset_at"],
+        "processes": processes["processes"],
+    })
+    return result
+
+
+def _direct_realtime_result(a: argparse.Namespace, raw: dict[str, Any], probe: Probe
+                            ) -> dict[str, Any]:
+    """The analysis of a realtime run of the direct loop from its raw messages (`probe.got`).
+
+    - The steps of the plant: `loop_gate._realtime_result` on `/diagnostics` from the reset,
+      with the true states at the controller instants of epoch 1 as its states (the down
+      position of the body origin is `x[2]`, as in `MpcState`). The plant waits at step 0 of
+      epoch 1 for the first command (lockstep start), so its counts start at the first
+      accepted command.
+    - The commands of epoch 1 at the probe: the interval between two fresh commands (a newer
+      `answers_step` than each one before), from the first command; the answer of each instant
+      (the arrival of its command minus the arrival of its true state); the instants with no
+      command.
+    - The ticks of the node (`ControllerStep`), the health of the plant, height and pitch, and
+      "in flight" (`in_flight_of`) as the contract loop."""
+    got, facts = probe.got, raw["facts"]
+    reset_index, end_index = raw["reset_index"], raw["end_index"]
+    period_s, dt_s = facts["period_s"], facts["dt_s"]
+    period_steps = round(period_s / dt_s)
+    stale_s = facts["stale_periods"] * period_s
+    last_step = round(a.seconds / dt_s)
+    truths = [(t, m) for t, m in got["/fcs/plant/truth"][raw["marks"]["/fcs/plant/truth"]:]
+              if int(m.epoch) == 1 and int(m.step) <= last_step]
+    first_truth: dict[int, tuple[float, Any]] = {}
+    for t, m in truths:
+        first_truth.setdefault(int(m.step), (t, m))
+    states = [(t, SimpleNamespace(t_ns=int(m.stamp.sec) * 10**9 + int(m.stamp.nanosec),
+                                  x=[0.0, 0.0, float(m.position_ned_m[2])]))
+              for s, (t, m) in sorted(first_truth.items())]
+    touch_s = next((s.t_ns / 1e9 for _, s in states if -s.x[2] <= 0.0), None)
+    timing_probe = Probe.__new__(Probe)  # no ROS node: `_realtime_result` reads `got` only
+    timing_probe.got = {"/diagnostics": got["/diagnostics"][:end_index], "/fcs/mpc/state": states}
+    timing_end = plant_time(got["/diagnostics"][reset_index:end_index])
+    windows: dict[str, tuple[float, float]] = {}
+    if touch_s is not None:
+        windows["in_flight"] = (0.0, touch_s)
+        if touch_s < timing_end:
+            windows["not_in_flight"] = (touch_s, timing_end)
+    if a.change_at is not None and a.change_at + FADE_S < timing_end:
+        windows["after_fade_to_end"] = (a.change_at + FADE_S, timing_end)
+    base = _realtime_result(
+        argparse.Namespace(label=a.label, period=period_s, sea=a.sea, change_at=a.change_at),
+        timing_probe, reset_index, 0, raw["first_step_s"], raw["wall_s"], raw["gpu"],
+        trim_down_m=-facts["height_m"], windows=windows)
+    base.pop("stand_in_modes", None)  # no stand-in in the direct loop
+
+    commands = [(t, m) for t, m in got["/fcs/actuators/command"]
+                [raw["marks"]["/fcs/actuators/command"]:]
+                if int(m.epoch) == 1 and int(m.answers_step) <= last_step]
+    fresh: list[tuple[float, int]] = []
+    newest = -1
+    for t, m in commands:
+        if int(m.answers_step) > newest:
+            newest = int(m.answers_step)
+            fresh.append((t, newest))
+    gaps = [((t2 - t1) * 1e3, s2) for (t1, _), (t2, s2) in itertools.pairwise(fresh)]
+    largest_gap = max(gaps, default=(math.nan, None))
+    first_command: dict[int, float] = {}
+    for t, m in commands:
+        first_command.setdefault(int(m.answers_step), t)
+    answers = {s: (first_command[s] - first_truth[s][0]) * 1e3 for s in first_truth
+               if s in first_command}
+    later = {s: v for s, v in answers.items() if s > 0}
+    largest_later = max(later.items(), key=lambda kv: kv[1], default=(None, math.nan))
+    last_instant = max(first_truth, default=0)
+    command_info = _commands([m for _, m in commands], last_instant, period_steps)
+    ticks = [m for _, m in got[STEP_TOPIC][raw["marks"][STEP_TOPIC]:]
+             if int(m.epoch) == 1 and int(m.step) <= last_step]
+    tick_info = _ticks(ticks, last_instant, period_steps)
+
+    health: dict[str, dict[str, Any]] = {}
+    for _, array in got["/diagnostics"][reset_index:end_index]:
+        for st in array.status:
+            if (st.name.startswith("hs_plant: ")
+                    and st.name not in ("hs_plant: notes", "hs_plant: timing")):
+                row = health.setdefault(f"{st.name} [{_level(st)}] {st.message}", {
+                    "first_s": round(_seconds(array.header.stamp), 3), "messages": 0,
+                    "level": _level(st)})
+                row["messages"] += 1
+    faults = sorted({key for key, row in health.items() if row["level"] == ERROR})
+    missing = [s for s in range(0, last_step + 1, period_steps) if s not in first_truth]
+    by_step = {s: m for s, (_, m) in first_truth.items()}
+    return {
+        **base, "loop": "direct", "strategy": a.strategy,
+        "run": str(a.run), "seconds": a.seconds, "settle_s": a.settle, "dt_s": dt_s,
+        "stale_limit_s": stale_s, "ended_by": raw["ended_by"],
+        "launch_to_step_s": raw.get("launch_to_step_s"),
+        "plant_refused_lines": raw.get("refused_lines"),
+        "states": len(first_truth), "states_missing": missing[:20],
+        "touches_water_at_s": touch_s,
+        "in_flight": in_flight_of(raw["ended_by"], touch_s, missing, faults),
+        "flight_epoch": _flight(by_step, facts, 0, last_step, period_steps),
+        "flight_span": _flight(by_step, facts, round(a.settle / dt_s), last_step, period_steps),
+        "commands": {
+            **command_info,
+            "largest_interval_ms": largest_gap[0], "largest_interval_at_step": largest_gap[1],
+            "intervals_above_period": sum(g > period_s * 1e3 for g, _ in gaps),
+            "intervals_above_stale_limit": sum(g > stale_s * 1e3 for g, _ in gaps),
+            "answer_step0_ms": answers.get(0, math.nan),
+            "largest_answer_after_step0_ms": largest_later[1],
+            "largest_answer_after_step0_at_step": largest_later[0],
+            "median_answer_after_step0_ms": _median(list(later.values())),
+            "answers_above_period_after_step0": sum(v > period_s * 1e3 for v in later.values()),
+        },
+        "ticks": tick_info,
+        "plant_health": health, "plant_faults": faults,
+        "series": {"command": [[s, round(t - fresh[0][0], 6)] for t, s in fresh]
+                   if fresh else []},
+    }
+
+
+COMPARED = {
+    "truth": ("position_m", "quaternion", "velocity_ms", "rate_rads", "command", "stamp_ns",
+              "epoch", "command_active", "command_names"),
+    "setpoint": ("status", "solve_time_us", "u", "t_ns", "n_u"),
+    "command": ("sequence", "names", "values"),
+}
+"""The fields after the key of each row of `series`, for each kind that `compare` reads: the
+setpoints of the contract loop, the commands of the direct loop, the true states of both."""
+
+
 def gate_compare(a: argparse.Namespace) -> dict[str, Any]:
-    """The true states and the setpoints of two results of `first-loop` (module docstring)."""
+    """The true states, and the setpoints (contract loop) or the commands (direct loop), of two
+    results of `first-loop` (module docstring)."""
     first, second = (json.loads(Path(p).read_text()) for p in a.results)
     out: dict[str, Any] = {"results": [str(p) for p in a.results]}
-    for kind in ("truth", "setpoint"):
+    for kind in (k for k in COMPARED if k in first["digests"] and k in second["digests"]):
         d1, d2 = first["digests"][kind], second["digests"][kind]
         differ = [i for i, (x, y) in enumerate(zip(d1, d2, strict=False)) if x != y]
         rows1, rows2 = first["series"][kind], second["series"][kind]
         largest: dict[str, float] = {}
         for r1, r2 in zip(rows1, rows2, strict=False):
-            fields = (("position_m", "quaternion", "velocity_ms", "rate_rads", "command",
-                       "stamp_ns", "epoch", "command_active", "command_names")
-                      if kind == "truth" else ("status", "solve_time_us", "u", "t_ns", "n_u"))
-            for name, v1, v2 in zip(fields, r1[1:], r2[1:], strict=True):
+            for name, v1, v2 in zip(COMPARED[kind], r1[1:], r2[1:], strict=True):
                 if kind == "setpoint" and name == "solve_time_us":
                     continue  # wall time
-                if name == "command_names":
+                if name in ("command_names", "names"):
                     largest[name] = max(largest.get(name, 0.0), float(v1 != v2))
                     continue
                 values = zip(v1, v2, strict=True) if isinstance(v1, list) else [(v1, v2)]
@@ -1350,8 +1913,8 @@ def _stop(signum: int, frame: Any) -> None:
     raise KeyboardInterrupt(f"signal {signum}")
 
 
-def main() -> int:
-    signal.signal(signal.SIGTERM, _stop)
+def parser() -> argparse.ArgumentParser:
+    """The command line of the gates (module docstring)."""
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("gate", choices=("first-loop", "realtime", "start", "compare", "reevaluate",
                                      "realtime-again"))
@@ -1370,8 +1933,29 @@ def main() -> int:
     ap.add_argument("--change-at", type=float, default=None,
                     help="realtime: the sim time of the fade to the sea other450")
     ap.add_argument("--cache-dir", type=Path, default=None,
-                    help="start: the cache_dir of the node (an empty folder: no terminal set)")
+                    help="the cache_dir of the node (start: an empty folder: no terminal set)")
+    ap.add_argument("--loop", choices=tuple(CONTROLLER), default="contract",
+                    help="contract: the stand-in and fcs_sifly_contract; direct: the plant only "
+                         "and the FS2 full node (first-loop and realtime)")
+    ap.add_argument("--strategy", default="tracking",
+                    help="direct: the strategy of the full node (tracking or lqi)")
+    ap.add_argument("--raise-at-step", type=int, default=None,
+                    help="direct, first-loop: the strategy raises at the first tick of this "
+                         "step (the FS2 test entry point)")
+    return ap
+
+
+def main() -> int:
+    signal.signal(signal.SIGTERM, _stop)
+    ap = parser()
     a = ap.parse_args()
+    if a.loop == "contract" and (a.strategy != "tracking" or a.raise_at_step is not None):
+        ap.error("--strategy and --raise-at-step are for --loop direct")
+    if a.loop == "direct" and a.gate not in ("first-loop", "realtime", "realtime-again",
+                                             "compare"):
+        ap.error("--loop direct has the gates first-loop, realtime, realtime-again, compare")
+    if a.raise_at_step is not None and a.gate != "first-loop":
+        ap.error("--raise-at-step is for first-loop")
     a.folder = a.folder.resolve()
     if a.folder.is_relative_to(ROOT):
         ap.error("the folder of the results must be outside the repository (values of the "
@@ -1407,7 +1991,9 @@ def main() -> int:
         a.cache_dir = a.cache_dir.resolve()
     import rclpy
 
-    gates = {"first-loop": gate_first_loop, "realtime": gate_realtime, "start": gate_start}
+    gates = ({"first-loop": gate_first_loop, "realtime": gate_realtime, "start": gate_start}
+             if a.loop == "contract" else
+             {"first-loop": gate_direct_first_loop, "realtime": gate_direct_realtime})
     with router():
         rclpy.init()
         try:
