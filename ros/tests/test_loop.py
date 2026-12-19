@@ -753,3 +753,66 @@ def test_a_controller_value_that_is_not_trim_or_none_stops_the_launch_with_the_r
     text = log.read_text()
     assert "controller='nope'" in text and "trim" in text and "none" in text, text
     assert _started(text) == []
+
+
+GROUP_END_S = 5.0
+"""The longest wait for each process of the loop group after one signal (desk follow-ups design,
+item 7: "one SIGTERM ends every process of the loop group in 5 s")."""
+
+
+def _group(pgid: int) -> list[str]:
+    """The processes of the process group `pgid` (`ps` lines), the zombies too."""
+    done = subprocess.run(["ps", "-o", "pid=,stat=,args=", "-g", str(pgid)], check=False,
+                          capture_output=True, text=True)
+    return done.stdout.splitlines()
+
+
+def _one_signal_ends_the_loop_group(tmp_path: Path, signum: int) -> None:
+    """Start the launch file in a new process group, wait until the loop flies in lockstep (the
+    trim controller answers, so its signal handlers are set), send one `signum` to the group, then
+    no process of the group stays after `GROUP_END_S`. At the end: SIGKILL to the group in each
+    case."""
+    log = tmp_path / "launch.log"
+    node = Node("hs_launch_test")
+    truths: list[PlantTruth] = []
+    node.create_subscription(PlantTruth, "/fcs/plant/truth", truths.append, RELIABLE)
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    with log.open("w") as out:
+        launch = subprocess.Popen(
+            ["ros2", "launch", "hs_plant", "loop.launch.py", f"run:={run_file(tmp_path)}",
+             "mode:=lockstep"], env=os.environ, stdout=out, stderr=subprocess.STDOUT,
+            start_new_session=True)
+    try:
+        end = time.monotonic() + LAUNCH_TIMEOUT_S
+        while not any(t.step >= 30 for t in truths):  # three answered controller instants
+            assert launch.poll() is None, log.read_text()
+            assert time.monotonic() < end, log.read_text()
+            executor.spin_once(timeout_sec=0.05)
+        assert sorted(_started(log.read_text())) == ["plant", "standin", "trim_controller"]
+        os.killpg(launch.pid, signum)
+        gone_by = time.monotonic() + GROUP_END_S
+        try:
+            launch.wait(timeout=GROUP_END_S)  # reap the leader: its zombie is not a process left
+        except subprocess.TimeoutExpired:
+            pass
+        while _group(launch.pid) and time.monotonic() < gone_by:
+            time.sleep(0.1)
+        left = _group(launch.pid)
+        assert not left, "\n".join(left) + "\n" + log.read_text()
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        try:
+            os.killpg(launch.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        launch.wait()
+
+
+def test_one_sigterm_ends_the_loop_group(tmp_path):
+    _one_signal_ends_the_loop_group(tmp_path, signal.SIGTERM)
+
+
+def test_one_sigint_ends_the_loop_group(tmp_path):
+    _one_signal_ends_the_loop_group(tmp_path, signal.SIGINT)

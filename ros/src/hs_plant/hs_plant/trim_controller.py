@@ -39,6 +39,7 @@ The restart rules (`ros/README.md`):
   controller is up.
 """
 
+import signal
 from typing import Any
 
 import numpy as np
@@ -93,7 +94,17 @@ class TrimController(Node):
 
 
 def main(args: list[str] | None = None) -> int:
-    """The entry point `trim_controller`: 0 after a normal stop, 1 when the node stops at start."""
+    """The entry point `trim_controller`: 0 after a normal stop, 1 when the node stops at start.
+
+    SIGTERM stops the node as SIGINT does. The rclpy signal handler (rclpy 10.0,
+    `signal_handler.cpp`) first triggers the guard condition of the executor, then shuts the
+    context down, in a second thread. The wait can wake between the two, see a context that is
+    still ok and wait again. After that, only a timer or a new message wakes it, and this node has
+    no timer. For SIGINT, the rclpy handler also calls the Python handler, so the wait that wakes
+    raises KeyboardInterrupt. For SIGTERM there is no Python handler (SIG_DFL), so the node stayed
+    until a second SIGTERM. The Python handler is set before `rclpy.init`; the rclpy handler
+    calls it before it triggers the guard condition."""
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     rclpy.init(args=args)
     try:
         try:
