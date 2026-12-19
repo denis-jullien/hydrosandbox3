@@ -294,7 +294,7 @@ def test_port_check_uses_the_bridge_address():
     assert fault is not None and fault.errno == errno.EADDRNOTAVAIL
 
 
-@pytest.mark.parametrize("address", ["192.0.2.1", "no-such-host.invalid", "not an address", ""])
+@pytest.mark.parametrize("address", ["no-such-host.invalid", "not an address", ""])
 def test_a_bad_bridge_address_gives_one_line_naming_the_address_and_no_child(
         address, fake, tmp_path, capsys):
     record = fake(sleep_s=60)
@@ -341,7 +341,7 @@ def test_not_loopback_address_gives_one_warning(fake, tmp_path, capsys):
     assert len(lines) == 1 and "0.0.0.0" in lines[0] and "publish" in lines[0]
 
 
-@pytest.mark.parametrize("address", ["127.0.0.1", "localhost", "127.0.0.2", "127.1"])
+@pytest.mark.parametrize("address", ["127.0.0.1", "localhost", "127.1"])
 def test_loopback_address_gives_no_warning(address, fake, tmp_path, capsys):
     fake(sleep_s=0)
     desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(free_port()),
@@ -349,8 +349,17 @@ def test_loopback_address_gives_no_warning(address, fake, tmp_path, capsys):
     assert "Origin" not in capsys.readouterr().err
 
 
-def test_a_zone_id_does_not_raise_in_the_loopback_test():
-    assert desk.is_loopback("::1%lo") and not desk.is_loopback("fe80::1%lo")
+@pytest.mark.parametrize("address", ["127.0.0.2", "::1", "192.168.1.5"])
+def test_another_bridge_address_is_refused_with_one_line_and_no_child(
+        address, fake, tmp_path, capsys):
+    record = fake(sleep_s=60)
+    code = desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(free_port()),
+                      "--bridge-address", address, "--no-open"])
+    assert code == 1
+    [line] = capsys.readouterr().err.splitlines()
+    assert "127.0.0.1 or 0.0.0.0" in line and address in line
+    time.sleep(0.3)
+    assert records(record) == []
 
 
 def test_localhost_gives_127_0_0_1_to_the_launch(fake, tmp_path):
@@ -359,12 +368,6 @@ def test_localhost_gives_127_0_0_1_to_the_launch(fake, tmp_path):
                "--bridge-address", "localhost", "--no-open"])
     [launch] = [r for r in records(record) if "launch" in r["argv"]]
     assert "bridge_address:=127.0.0.1" in launch["argv"]
-
-
-def test_which_addresses_are_loopback():
-    assert [desk.is_loopback(a) for a in ("127.0.0.1", "127.0.0.2", "::1", "0.0.0.0",
-                                          "192.168.1.5", "::")] == [
-        True, True, True, False, False, False]
 
 
 # The command and the environment of the child

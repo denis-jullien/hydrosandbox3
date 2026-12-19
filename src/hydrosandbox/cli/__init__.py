@@ -95,22 +95,21 @@ Commands:
   editor (it gets `FILE:LINE:COLUMN`); `--alone-s` is the time after the last page and editor at
   which a studio server that it started ends (default 10). Outside the environment `studio`, it
   says so (exit 2). `hs lsp` takes no `--json`.
-- `hs desk <craft.py> [--port N] [--bridge-port N]
-  [--bridge-address A] [--no-open]`: the live desk of the craft
-  file (environment `studio` of pixi). It loads the craft file (a file that does not load is
-  refused with the words of `hs.load`, exit 2), then replaces its process with the desk of the
-  package of `studio/server`. The desk starts the scene node `hs_scene` and `foxglove_bridge`
+- `hs desk <craft.py> [--port N] [--bridge-port N] [--bridge-address A] [--no-open]`: the live
+  desk of the craft file (environment `studio` of pixi). It loads the craft file (a file that
+  does not load is refused with the words of `hs.load`, exit 2), then replaces its process with
+  the desk of the package of `studio/server`. The desk starts the scene node `hs_scene` and `foxglove_bridge`
   (`ros2 launch hs_scene desk.launch.py`, environment `ros`) as one new process group, builds
   the page `desk/web` when its build is missing or older than its sources (`pixi run -e desk
   build-desk`), serves the page at `http://127.0.0.1:<port>/?port=<bridge port>` and opens it
   in the browser. `--port` is the port of the page (default 0: a free port); `--bridge-port` is
   the port of the bridge (default 8865); `--bridge-address` is the address that the bridge
-  listens on (default 127.0.0.1; any other address that is not loopback gives one line of
-  warning: no Origin check, any client can publish). It starts no router, no plant and no
-  controller: start them before or after it (ros/README.md). A bridge port in use (a second
-  `hs desk`), a bridge address that cannot be used, a failed
-  check of pixi or of the environment `ros`, a page port that cannot be bound, a failed build or
-  a ROS side that ends gives one line and exit code 1, and no child is left. Ctrl-C ends it
+  listens on: 127.0.0.1 (default) or 0.0.0.0 (one line of warning: no Origin check, any client
+  can publish; the page of `hs desk` stays at 127.0.0.1). Any other address is refused (one
+  line, exit 1). It starts no router, no plant and no controller: start them before or after it
+  (ros/README.md). A bridge port in use (a second `hs desk`), a bridge address that cannot be
+  used, a failed check of pixi or of the environment `ros`, a page port that cannot be bound, a
+  failed build or a ROS side that ends gives one line and exit code 1, and no child is left. Ctrl-C ends it
   (exit 0) and stops the group (SIGTERM, then SIGKILL after 5 s); SIGTERM or SIGHUP gives
   128 + the signal number. Outside the environment `studio`, it says so (exit 2). `hs desk`
   takes no `--json`.
@@ -395,8 +394,8 @@ def _parser() -> argparse.ArgumentParser:
     live.add_argument("--bridge-port", type=int, default=BRIDGE_PORT,
                       help=f"the port of foxglove_bridge (default {BRIDGE_PORT})")
     live.add_argument("--bridge-address", default=BRIDGE_ADDRESS,
-                      help=f"the address that foxglove_bridge listens on (default "
-                           f"{BRIDGE_ADDRESS}); an address that is not loopback gives a warning")
+                      help=f"the address that foxglove_bridge listens on: 127.0.0.1 (default "
+                           f"{BRIDGE_ADDRESS}) or 0.0.0.0 (each interface, with a warning)")
     live.add_argument("--no-open", action="store_true", help="do not open the browser")
     live.set_defaults(run=run_desk)
 

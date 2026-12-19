@@ -1,14 +1,13 @@
-"""`python -m hydrosandbox_studio.desk <craft.py> [--port N] [--bridge-port N]
-[--bridge-address A] [--no-open]`: the
-live desk of one craft file (live desk design 6.6). `hs desk` replaces its process with this
-module after it loaded the craft file.
+"""`python -m hydrosandbox_studio.desk <craft.py> [--port N] [--bridge-port N] [--bridge-address A]
+[--no-open]`: the live desk of one craft file (live desk design 6.6). `hs desk` replaces its process
+with this module after it loaded the craft file.
 
 It starts no router, no plant and no controller. In this order:
 
 1. The bridge port (`--bridge-port`, default `BRIDGE_PORT`) must be free at the bridge address
-   (`--bridge-address`, default `HOST`, as `resolve` and `bind_fault` read it): else
+   (`--bridge-address`, default `HOST`; only `HOST` or `ALL_INTERFACES` after `resolve`): else
    one line that names the port and `--bridge-port`, exit code 1, and no child. So a second
-   `hs desk` stops here. An address that is not loopback (`is_loopback`) gives one line of
+   `hs desk` stops here. The address `ALL_INTERFACES` gives one line of
    warning (`OPEN_BRIDGE`) just before the start of the ROS side. An address that cannot be
    bound gives one line (`BAD_ADDRESS`), exit code 1, and no child.
 2. The four checks (`checks`, in this order: pixi, the manifest, the environment `ros`, the
@@ -22,12 +21,11 @@ It starts no router, no plant and no controller. In this order:
    stop of the desk also stops. A failed build gives one line with the last line of its log,
    and exit code 1.
 5. `ros2 launch hs_scene desk.launch.py craft:=<craft file> bridge_port:=<port>
-   bridge_address:=<address>` starts in the
-   environment `ros` (`command`), with the environment of this process less the variables of
-   the environment `studio` (`child_env`), as the leader of a new session (so of a new process
-   group: a stop reaches `pixi`, `ros2 launch`, the scene node and the bridge). Its output goes
-   to the file `desk-<pid of this process>.log` in the run folder of the studio
-   (`registry.folder`).
+   bridge_address:=<address>` starts in the environment `ros` (`command`), with the environment of
+   this process less the variables of the environment `studio` (`child_env`), as the leader of a new
+   session (so of a new process group: a stop reaches `pixi`, `ros2 launch`, the scene node and the
+   bridge). Its output goes to the file `desk-<pid of this process>.log` in the run folder of the
+   studio (`registry.folder`).
 6. It serves `desk/web/build` and prints `hs desk: http://127.0.0.1:<port>/?port=<bridge
    port>`, then it opens that page in the browser (not with `--no-open`). The page connects to
    the bridge at the host of the page and the port of `?port=` (`desk/web/src/lib/ros/url.ts`).
@@ -50,7 +48,6 @@ import argparse
 import contextlib
 import errno
 import http.server
-import ipaddress
 import os
 import shutil
 import signal
@@ -72,6 +69,8 @@ ROOT = Path(__file__).resolve().parents[3]
 HOST = "127.0.0.1"
 """The address of the page server: this machine only (as the studio server and the default
 address of the bridge in `desk.launch.py`). The page connects to the bridge at this host."""
+ALL_INTERFACES = "0.0.0.0"
+"""The one other address that `--bridge-address` takes: the bridge listens on each interface."""
 BRIDGE_PORT = 8865
 """The default port of the bridge: the default of `desk.launch.py` and of the page (fcs-webgui
 `url.ts:6`)."""
@@ -102,6 +101,9 @@ CRAFT_PLACE = "<craft file>"
 
 PORT_IN_USE = ("hs desk: the bridge port {port} is in use (another hs desk or bridge runs). "
                "Stop it, or give another port with --bridge-port.")
+ONLY_TWO = ("hs desk: the bridge address {address} ({ip}) is refused: the page of hs desk is "
+            "served on 127.0.0.1 and connects to the bridge there, so the bridge must listen on "
+            "127.0.0.1 or 0.0.0.0. Give one of them with --bridge-address.")
 BAD_ADDRESS = ("hs desk: the bridge address {address} cannot be used ({error}). Give another "
                "address with --bridge-address.")
 OPEN_BRIDGE = ("hs desk: the bridge listens on {address}. It checks no Origin and lets any "
@@ -163,15 +165,6 @@ def checks(root: Path, env: Mapping[str, str]) -> str | None:
     if not (project / ".cache" / "ros" / "install" / "hs_scene").is_dir():
         return NOT_BUILT
     return None
-
-
-def is_loopback(ip: str) -> bool:
-    """True when the IP address `ip` (text of `resolve`) is in the loopback range. `0.0.0.0` and
-    `::` are open to other machines."""
-    try:
-        return ipaddress.ip_address(ip.partition("%")[0]).is_loopback  # no zone id
-    except ValueError:
-        return False
 
 
 def resolve(address: str) -> tuple[socket.AddressFamily, str]:
@@ -577,6 +570,9 @@ def _run(craft: Path, port: int, bridge_port: int, bridge_address: str, show: bo
     except OSError as error:
         tell(BAD_ADDRESS.format(address=bridge_address, error=error.strerror or error))
         return 1
+    if ip not in (HOST, ALL_INTERFACES):
+        tell(ONLY_TWO.format(address=bridge_address, ip=ip))
+        return 1
     refused = bind_fault(bridge_port, family, ip)
     if refused is not None:
         if refused.errno in (errno.EADDRINUSE, errno.EACCES):
@@ -608,7 +604,7 @@ def _run(craft: Path, port: int, bridge_port: int, bridge_address: str, show: bo
                 return 1
         held = _Held()
         try:
-            if not is_loopback(ip):
+            if ip == ALL_INTERFACES:
                 tell(OPEN_BRIDGE.format(address=ip))
             started = start(craft, bridge_port, ip, folder)
         except BaseException:

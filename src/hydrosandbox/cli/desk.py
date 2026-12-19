@@ -1,8 +1,7 @@
-"""`hs desk <craft.py> [--port N] [--bridge-port N] [--bridge-address A]
-[--no-open]`: the live desk of a craft file
-(live desk design 6.6). It loads the craft file (`hs.load`), then replaces this process with the
-module `desk` of the studio server package (`python -m`), which serves the page `desk/web`
-and starts the scene node and `foxglove_bridge` in the environment `ros`.
+"""`hs desk <craft.py> [--port N] [--bridge-port N] [--bridge-address A] [--no-open]`: the live
+desk of a craft file (live desk design 6.6). It loads the craft file (`hs.load`), then replaces
+this process with the module `desk` of the studio server package (`python -m`), which serves the
+page `desk/web` and starts the scene node and `foxglove_bridge` in the environment `ros`.
 
 The core does not import the server package: this module takes its name as a text from
 `cli/studio.py` (`SERVER`), for `find_spec` and `python -m`. The server package is in the

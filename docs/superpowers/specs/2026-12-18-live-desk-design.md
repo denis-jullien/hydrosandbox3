@@ -775,7 +775,8 @@ them.
     Done 2026-12-19: `hs desk --bridge-address ADDRESS` (default 127.0.0.1) gives
     `bridge_address:=ADDRESS` to the launch and binds ADDRESS in the port check (a listener on
     127.0.0.1 also blocks 0.0.0.0). An address that is not loopback gives one line of warning
-    (item 18). Commit: "hs desk --bridge-address" (git log).
+    (item 18). Only 127.0.0.1 and 0.0.0.0 are accepted: the page of `hs desk` connects to the
+    bridge at 127.0.0.1. Commit: "hs desk --bridge-address" (git log).
 18. The bridge does not check the `Origin` of a websocket (probe 2026-12-18:
     `Origin: http://evil.example` got `serverInfo`) and `foxglove_bridge` 3.6.0 has no parameter
     that limits origins (its 32 launch arguments). A page in a browser of this machine can thus
