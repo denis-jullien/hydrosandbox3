@@ -272,7 +272,7 @@ def test_resolve_reads_literals_short_forms_and_names():
     assert desk.resolve("0.0.0.0") == (socket.AF_INET, "0.0.0.0")
     assert desk.resolve("127.1") == (socket.AF_INET, "127.0.0.1")
     assert desk.resolve("::1") == (socket.AF_INET6, "::1")
-    assert desk.resolve("localhost")[1] in ("127.0.0.1", "::1")
+    assert desk.resolve("localhost") == (socket.AF_INET, "127.0.0.1")
     for bad in ("", "not an address", "a\0b", "no-such-host.invalid"):
         with pytest.raises(OSError):
             desk.resolve(bad)
@@ -347,6 +347,18 @@ def test_loopback_address_gives_no_warning(address, fake, tmp_path, capsys):
     desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(free_port()),
                "--bridge-address", address, "--no-open"])
     assert "Origin" not in capsys.readouterr().err
+
+
+def test_a_zone_id_does_not_raise_in_the_loopback_test():
+    assert desk.is_loopback("::1%lo") and not desk.is_loopback("fe80::1%lo")
+
+
+def test_localhost_gives_127_0_0_1_to_the_launch(fake, tmp_path):
+    record = fake(sleep_s=0)
+    desk.main([str(tmp_path / "craft.py"), "--bridge-port", str(free_port()),
+               "--bridge-address", "localhost", "--no-open"])
+    [launch] = [r for r in records(record) if "launch" in r["argv"]]
+    assert "bridge_address:=127.0.0.1" in launch["argv"]
 
 
 def test_which_addresses_are_loopback():

@@ -168,7 +168,10 @@ def checks(root: Path, env: Mapping[str, str]) -> str | None:
 def is_loopback(ip: str) -> bool:
     """True when the IP address `ip` (text of `resolve`) is in the loopback range. `0.0.0.0` and
     `::` are open to other machines."""
-    return ipaddress.ip_address(ip).is_loopback
+    try:
+        return ipaddress.ip_address(ip.partition("%")[0]).is_loopback  # no zone id
+    except ValueError:
+        return False
 
 
 def resolve(address: str) -> tuple[socket.AddressFamily, str]:
@@ -178,10 +181,11 @@ def resolve(address: str) -> tuple[socket.AddressFamily, str]:
     if not address:
         raise OSError("the address is empty")
     try:
-        family, _, _, _, found = socket.getaddrinfo(
-            address, None, type=socket.SOCK_STREAM)[0]
+        results = socket.getaddrinfo(address, None, type=socket.SOCK_STREAM)
     except ValueError as error:
         raise OSError(str(error)) from error
+    # the first IPv4 result: the page is at 127.0.0.1, and `localhost` may give `::1` first
+    family, _, _, _, found = next((r for r in results if r[0] == socket.AF_INET), results[0])
     return family, str(found[0])
 
 
