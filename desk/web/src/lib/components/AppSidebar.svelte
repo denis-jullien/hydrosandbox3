@@ -2,6 +2,7 @@
     import { telemetry } from '$lib/stores/telemetry';
     import { PARAM_NODES } from '$lib/config/nodes';
     import { nodeParamsOf } from '$lib/vessel/nodeParams';
+    import { controllerNodes } from '$lib/vessel/controllerParams';
     import ParamCard from './ParamCard.svelte';
     import { paramFilter } from '$lib/params/view';
     import { trackedSource } from '$lib/params';
@@ -11,7 +12,9 @@
     import { Sidebar, SidebarHeader, SidebarContent } from "$lib/components/ui/sidebar";
     import { HoverCard, HoverCardTrigger, HoverCardContent } from "$lib/components/ui/hover-card";
 
-    // One group per node of the list (config/nodes.ts), titled by its node name.
+    // One group per controller node that the bridge lists (fcs_<vessel>_controller: its setpoints
+    // and tuning.* knobs, as fcs-webgui; controller desk design 4.3 item 2), then one per node of
+    // the list (config/nodes.ts), each titled by its node name.
     const group = (node: string) => trackedSource(`node:${node}`, () => nodeSource(`node:${node}`, node, nodeParamsOf(node)));
 
     // Status Logic
@@ -55,10 +58,13 @@
         <div class="px-4 pt-3">
             <Input type="search" placeholder="Filter parameters" class="h-9 text-sm" bind:value={$paramFilter} />
         </div>
+        {#each $controllerNodes as node (node)}
+            <ParamCard source={group(node)} />
+        {/each}
         {#each PARAM_NODES as node (node)}
             <ParamCard source={group(node)} />
         {/each}
-        {#if PARAM_NODES.length === 0}
+        {#if PARAM_NODES.length === 0 && $controllerNodes.length === 0}
             <div class="p-4 text-slate-500 text-sm text-center">
                 No node in the list (config/nodes.ts).
             </div>

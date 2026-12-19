@@ -17,7 +17,7 @@ const { fakeBridge } = await import('$lib/ros/testing/fakeBridge');
 const AppSidebar = (await import('./AppSidebar.svelte')).default;
 
 describe('AppSidebar', () => {
-    it('the sidebar shows only the listed nodes', () => {
+    it('the sidebar shows each controller node that the bridge lists, then the listed nodes', () => {
         fakeBridge.reset();
         fakeBridge.setConnected(true);
         const target = document.createElement('div');
@@ -25,6 +25,7 @@ describe('AppSidebar', () => {
         const c = mount(AppSidebar, { target });
         // the bridge lists the parameters of other nodes too: an FS2 controller and the FS2 wave node
         fakeBridge.emitEvent('parameterValues', {
+            id: 'viewer-controller-nodes', // the request of `controllerNodes`
             parameters: [
                 { name: '/hs_scene.craft', value: '/x/minipoc.py' },
                 { name: '/fcs_mpc_controller.tuning.q_z', value: 1 },
@@ -33,7 +34,9 @@ describe('AppSidebar', () => {
         });
         flushSync();
         const cards = [...target.querySelectorAll('[data-testid="param-card"]')].map((e) => e.getAttribute('data-source'));
-        expect(cards).toEqual(['node:hs_scene', 'node:hs_other']);
+        // fcs_<vessel>_controller as fcs-webgui (its tuning.* knobs and setpoints, controller desk
+        // design 4.3 item 2); not fcs_waves
+        expect(cards).toEqual(['node:fcs_mpc_controller', 'node:hs_scene', 'node:hs_other']);
         unmount(c);
         target.remove();
     });
