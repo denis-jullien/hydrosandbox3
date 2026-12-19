@@ -1,7 +1,7 @@
 // The controllers' ROS parameters (fcs-sandbox2 fcs_apps.ros.controller): the nodes named
 // fcs_<vessel>_controller, found among the parameters the bridge lists, each kept by the generic
 // node store (nodeParams: values, kinds, ranges and descriptions from the node itself). The sidebar
-// does not show them (it shows the nodes of config/nodes.ts); the setpoints stay here as parameters
+// shows a card for each of them before the nodes of config/nodes.ts; the setpoints stay parameters
 // (controller desk design 4.3: parameters stay, no setpoint topic on this path). Their setpoints — what the flight HUD and manual input read and write —
 // are the node's writable, un-namespaced numbers, with the ranges their descriptors give (the
 // `tuning.*` knobs are namespaced; `strategy` and `cache_dir` are read-only strings). SI, as ROS.

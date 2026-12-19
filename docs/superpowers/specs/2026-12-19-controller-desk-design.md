@@ -245,9 +245,11 @@ Task 7:
 2. The default of `FCS_APPS_INTERFACES_SRC` is a scratch path (the FS2 worktree); point it at
    the FS2 checkout when the branch lands.
 3. R2 (`Plan.applied`) differs from the text of 4.1 item 4.
-4. The copy of the first command (R3) was never needed in 10 starts, so it is not proven in a
-   real loop. It is off whenever another node subscribes to `/fcs/actuators/command` (the desk
-   page and the gate probe do), because the count is of all subscriptions, not of the plant.
+4. The copy of the first command (R3): the plant started in 15 of 15 starts (5 of them with no
+   other subscriber, so with the rule active); a lost first command was never seen, so a start
+   saved by the copy is not shown. The copy is off whenever another node subscribes to
+   `/fcs/actuators/command` (the desk page and the gate probe do): the count is of all
+   subscriptions, not of the plant.
 5. The Stats pane shows TARGET "-" with the controller up (it does not read the height setpoint
    of the node).
 6. Deferred minors of the ledger: task 1 (a wrong-length vector gives no tick with no error; two

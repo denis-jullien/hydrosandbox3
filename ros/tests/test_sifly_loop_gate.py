@@ -95,6 +95,14 @@ def test_the_direct_node_gets_the_strategy_and_the_setpoint_of_the_trim():
                            "-p", "speed:=5.99", "-p", "turn_rate:=0.0"]
 
 
+def test_the_contract_node_gets_its_cache_dir_only():
+    a = argparse.Namespace(loop="contract", strategy="tracking", raise_at_step=None,
+                           cache_dir=None)
+    assert gate.node_command(a, {}) == ["ros2", "run", "fcs_controller_node", "sifly_contract"]
+    a.cache_dir = Path("/c")
+    assert gate.node_command(a, {})[4:] == ["--ros-args", "-p", "cache_dir:=/c"]
+
+
 def test_a_raise_runs_the_test_entry_point_of_fs2():
     a = argparse.Namespace(loop="direct", strategy="tracking", raise_at_step=400,
                            cache_dir=None)

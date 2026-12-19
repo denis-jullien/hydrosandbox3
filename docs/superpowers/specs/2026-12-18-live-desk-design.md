@@ -740,6 +740,9 @@ them.
 5. A radar sample that is NaN shows no cone (WG drew a red cone to the largest range; `PlantRun`
    has no largest range).
 6. `fcs_sifly_contract` (an FS2 node) is not in the node list of the sidebar.
+   Note 2026-12-19 (controller desk, 4b2857fb): the sidebar shows a card for each
+   `fcs_<vessel>_controller` that the bridge lists (the row "Parameter sidebar: controllers"); the
+   contract node keeps no card (its name does not match).
 7. The trim controller of `hs_plant loop.launch.py` stays after one SIGTERM to the launch group;
    a second SIGTERM stops it.
    Done 2026-12-19 (commits "loop launch: one SIGTERM or SIGINT ends trim_controller" and

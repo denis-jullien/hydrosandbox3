@@ -1038,8 +1038,9 @@ The measured span is the controller instants from 5 s to 65 s (1201 states, none
   up to step 4000 and differ from step 4001; the largest difference is 3.0e-6 m of position.
 - The start: the launch to the first step of epoch 0 took 2.61 to 2.75 s. One command answered
   step 0 in each run (no copy). The plant sent the record of step 0 12 times (`tracking`) or 1
-  time (`lqi`) while it waited. The launch log of each run has 1 line "command refused (old
-  epoch)": the answer of epoch 0 to step 20, which came after the reset of the gate.
+  time (`lqi`) while it waited. The launch log of each gate run (lockstep and real time, 9 logs)
+  has 1 line "command refused (old epoch)": an answer of epoch 0 (sequence 2 or 3) that came after
+  the reset of the gate.
 
 ### 7.2 Real time, 60 s, `tracking`
 
@@ -1107,9 +1108,14 @@ folder (`look-01` to `look-04`).
 ### 7.4 What these runs do not show
 
 - The copy of the first command (FS2 node, a1930eef) is sent only while no subscription of
-  `/fcs/actuators/command` has matched. In 10 starts (9 gate runs, 1 look) the first command was
-  never lost, so the copy was not used. The gate probe and the desk page subscribe to that
-  topic, so with them the copy cannot happen.
+  `/fcs/actuators/command` has matched. The gate probe and the desk page subscribe to that topic,
+  so with them the copy cannot happen; in those 10 starts (9 gate runs, 1 look) the plant started
+  each time. Five more lockstep `lqi` starts with no other subscriber of that topic (the rule
+  active; `look/starts.sh`: 3 with the node first, 2 with the plant first; the step read from
+  `/fcs/plant/truth` only): the plant passed step 0 in each (step 561 to 985 at the read), 0 lines
+  "command refused" in the plant logs, 0 ERROR or WARN lines of the node (logs
+  `look/logs/start_*`). A lost first command was not seen, so a copy that saves a start is still
+  not shown.
 - One strategy raise at one tick; a strategy that raises at each tick or a stopped node were not
   flown (stated limit: no fallback, the plant flies the last command).
 - Calm water only; no sea runs of the direct loop. No desk page during the real time gates.
