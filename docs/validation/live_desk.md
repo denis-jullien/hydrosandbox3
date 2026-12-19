@@ -969,3 +969,147 @@ the plant in the dive.
   with the read before).
 - Limit: these 8 runs came after the 16 runs of 6.2, not in turns with them.
 - Limit: no burst of 37 or 320 late steps came. The cause of those bursts is still open.
+
+## 7. The direct loop: the FS2 full node on the plant (controller desk task 7, 2026-12-19)
+
+The setup:
+- HS: branch `controller-desk`, gate script of 2b3e65d9 (`ros/scripts/sifly_loop_gate.py
+  --loop direct`; the runs used this code before its docstring and README text were written).
+- FS2: worktree `~/claude-scratch/2026-12-17/controller/fcs-sandbox2`, branch `hs3-contract`:
+  the node of a1930eef and the test entry point of 871f0890 (`tests/ros/raise_once.py`).
+- The run file `vessels/sifly/plant.py` (5 ms step, controller period 50 ms, stale limit 2
+  periods = 100 ms, trim height 0.20 m, trim pitch 1.35253 deg). Store
+  `~/claude-scratch/2026-12-16/sifly/store` (`HS_STORE`). Calm water.
+- The node: `ros2 run fcs_controller_node sifly` with the parameters `strategy`, `height` 0.2,
+  `speed` 5.9983283423714875 (the trim surge, as the setpoint of the contract loop,
+  `sifly_loop.md` 5.1) and `turn_rate` 0. The MPC cache is the default `cache_dir` of the node in
+  the FS2 worktree (the kept cache of `sifly_loop.md` 5 and 6): "ready" (the document of the
+  node at the gate) after 16.1 to 16.4 s for `tracking`, 6.7 s for `lqi`. No build.
+- One run at a time, each from the HS worktree, under `systemd-run --user --scope -p
+  MemoryMax=16G -p MemorySwapMax=0`. The scripts and the outputs are in
+  `~/claude-scratch/2026-12-19/controller-desk/runs/` (`lockstep.sh`, `realtime.sh`,
+  `rt_summary.py`; one folder for each label with the JSON, the logs of the node and of the
+  launch, and for real time the raw messages). Each number below comes from the JSON of its
+  label in that folder.
+- Bands (from `sifly_loop.md` 5.3): height within 0.05 m of the trim height (`BAND_M`, no
+  source); pitch within 1 deg of its mean (`PITCH_BAND_DEG`, no source). The brief of the task
+  says "pitch within 1 deg of the trim": the JSON gives that offset too, and the verdict uses the
+  rule of `sifly_loop.md`. Each run passes both.
+
+```
+FCS_SANDBOX2=~/claude-scratch/2026-12-17/controller/fcs-sandbox2 \
+HS_STORE=~/claude-scratch/2026-12-16/sifly/store \
+  systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 \
+  pixi run -e ros python ros/scripts/sifly_loop_gate.py first-loop --loop direct \
+  --settle 5 --seconds 60 --strategy <tracking|lqi> [--raise-at-step 4000] \
+  --folder <runs>/<label> --label <label>
+# the same prefix, then:
+  ... sifly_loop_gate.py realtime --loop direct --strategy tracking --seconds 60 \
+  --folder <runs>/<label> --label <label>
+pixi run -e ros python ros/scripts/sifly_loop_gate.py compare <a.json> <b.json> --folder <folder>
+```
+
+### 7.1 Lockstep, 65 s (5 s settle + 60 s)
+
+The measured span is the controller instants from 5 s to 65 s (1201 states, none missing).
+
+| Label | Strategy | Height, m (min, max) | Largest height offset, m | Pitch, deg (min, max, mean) | Pitch offset from mean / from trim, deg | Ticks / commands of epoch 1 | Wall s per sim s |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `lock_tracking_A` | tracking | 0.199226, 0.200000 | 0.00077 | 1.35253, 1.35648, 1.35262 | 0.0039 / 0.0040 | 1301 / 1301 | 0.501 |
+| `lock_tracking_B` | tracking | 0.199226, 0.200000 | 0.00077 | 1.35253, 1.35648, 1.35262 | 0.0039 / 0.0040 | 1301 / 1301 | 0.501 |
+| `lock_lqi` | lqi | 0.200000, 0.200001 | 0.000001 | 1.35385, 1.35386, 1.35385 | 0.0000 / 0.0013 | 1301 / 1301 | 0.404 |
+| `lock_raise` | tracking, raise at step 4000 | 0.199226, 0.200000 | 0.00077 | 1.35253, 1.35648, 1.35262 | 0.0039 / 0.0040 | 1301 / 1301 | 0.503 |
+
+- Each run: `holds` true; each of the 13001 steps of epoch 1 has its true state; each of the
+  1301 instants has one tick and one command (0 copies); the sequence grows by 1 from 0.
+- `tracking`: each tick from the source `plan` with status 0, 0 not accepted; `solve_time` of
+  the ticks 3.3 to 6.7 ms, median 4.46 ms (A) and 4.50 ms (B). The heights and the pitches are
+  the numbers of the contract loop (`sifly_loop.md` 5.3: 0.199226 to 0.200000 m, 0.00077 m;
+  1.35253 to 1.35648 deg).
+- The same run two times (`compare_tracking/compare_AB.json`): the 13001 true states are bit
+  equal, and the 1301 commands are bit equal.
+- `lqi` holds flight on the HS plant: height within 1e-6 m of 0.2 m in the span. Each tick has
+  the source "" (the LQI has no MPC result) and status 0.
+- The raise (`lock_raise`): the tick of step 4000 (20 s) has `no_command` = "tracking raised
+  RuntimeError('the test entry point raises at this tick')"; its command has the values of the
+  command of step 3990 (the last command of the epoch); no other tick has `no_command`; the
+  plant went on to step 13000. The log of the node has 1 ERROR line and 1 WARN line, both for
+  this tick. Against run A (`compare_raise/compare_A_raise.json`): the true states are bit equal
+  up to step 4000 and differ from step 4001; the largest difference is 3.0e-6 m of position.
+- The start: the launch to the first step of epoch 0 took 2.61 to 2.75 s. One command answered
+  step 0 in each run (no copy). The plant sent the record of step 0 12 times (`tracking`) or 1
+  time (`lqi`) while it waited. The launch log of each run has 1 line "command refused (old
+  epoch)": the answer of epoch 0 to step 20, which came after the reset of the gate.
+
+### 7.2 Real time, 60 s, `tracking`
+
+The gate resets the plant after a step of epoch 0 after step 20. In epoch 1 the plant waits at
+step 0 for the first command, so the counts start at the first accepted command.
+
+| Label | Load (1 min) before | Steps | Late steps | Step + publication, ms (mean) | Largest step / publication, ms | Height, m (epoch: min, max) | Height, m (5 to 60 s) | Largest interval between two commands, ms (at step) | Intervals above 100 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `rt_tracking_1` | 1.09 | 12,095 | 0 | 1.860 + 0.221 | 2.72 / 0.52 | 0.1804, 0.2001 | 0.1992, 0.2000 | 53.8 (10) | 0 |
+| `rt_tracking_2` | 1.39 | 12,092 | 0 | 1.865 + 0.231 | 2.86 / 0.51 | 0.1804, 0.2001 | 0.1992, 0.2000 | 56.2 (10) | 0 |
+| `rt_tracking_3` | 1.25 | 12,092 | 0 | 1.867 + 0.228 | 2.79 / 0.59 | 0.1804, 0.2001 | 0.1992, 0.2000 | 55.7 (10) | 0 |
+
+- In flight in each run (the rule of `sifly_loop_gate`: the end by sim time, no touch, no state
+  missing, no plant fault); in the 0.05 m band for the whole epoch. Pitch in 5 to 60 s 1.3525 to
+  1.3565 deg.
+- Each of the 1201 instants has one command and one tick; 0 instants with no command. Each tick
+  from `plan`, status 0; `solve_time` largest 6.59, 7.02, 6.72 ms, median 4.63 to 4.67 ms.
+- The answer of an instant (its command minus its true state, at the gate): step 0 (the new
+  start of the strategy) 57.5, 55.6, 59.8 ms; after step 0 the largest 7.6, 7.5, 7.5 ms, median
+  5.26 to 5.29 ms, 0 above one period. The largest interval between two commands is the first
+  one (after the slow answer of step 0). The contract loop had 81.6 to 98.6 ms (`sifly_loop.md`
+  6.1 gate a): its path has the stand-in between the plant and the node.
+- The height minimum 0.1804 m is at 0.65 s (step 130): the start of the strategy from the trim
+  state at a new epoch. The lockstep runs have it too (0.1807 m in 0 to 5 s, before the span).
+- The notes of the plant: "waits for the first command" at 0 s, then "no note" at 0.1 s; no
+  "command stale". The health lines are 4 warnings, the same kinds in each run
+  (`viscous_setting`, `drag_table_open_sweep`, `wave_part_unsteady`, `radar_acquiring`); no fault.
+- CPU (from the reset to the end, 1.00 = one CPU): the plant 0.50, the node 0.19, the gate 0.09.
+  Free GPU memory 9685 MiB before and after each run.
+
+### 7.3 The live look (the desk page)
+
+The setup: a zenoh router on port 17448, `hs desk vessels/sifly/sifly.py --no-open`, the page in
+Chrome (chrome-devtools tools), then the node (`tracking`), then `loop.launch.py
+controller:=direct` in real time. The script is
+`~/claude-scratch/2026-12-19/controller-desk/look/live.sh`, the logs and the shots are in that
+folder (`look-01` to `look-04`).
+
+- The plant started with the page open: the page subscribes to `/fcs/actuators/command`
+  (`ActuatorStrip`) before the plant starts. Step 603 at the first read; 0 lines "command
+  refused" in the plant log of the session; 0 ERROR and 0 WARN lines of the node.
+- The Controller pane drew the live document (`sifly/tracking`, id `582066a299e10f1c`) with the
+  values of each tick (`live`, source `plan`, solve 4 to 5 ms, "0 fallbacks"): `look-01`.
+- Fault found: the side bar showed no controller node, so the page could not set `height` or a
+  `tuning.*` knob. Slice 1 (8098dd87) had replaced the `fcs_*_controller` groups of fcs-webgui
+  with the fixed list `config/nodes.ts`; the row "Parameter sidebar: controllers" of the live
+  desk design puts them back in slice 4, and no task of this plan did it. Fix 4b2857fb: the side
+  bar adds a card for each `fcs_<vessel>_controller` that the bridge lists (test first). The look
+  below is on the page after the fix.
+- The page was opened again 3 min after the node started: the latched document came to this late
+  page through the bridge (`look-04`), and the steps came at once.
+- Height setpoint: 0.2 to 0.25 m in the controller card. `ros2 param get /fcs_sifly_controller
+  height`: 0.25. The flight went to 0.25 m (h 0.250 in the flight card; the plots step at about
+  189 s; the elevators and the shaft move and settle): `look-02`.
+- Knob: `tuning.observer.time_constant` 1 to 2 s. `ros2 param get`: 2.0; the node log "Tuned
+  observer.time_constant = 2"; the `tuning` of a live `ControllerStep`: 2.0.
+- Manual input: armed (the flight card shows ARMED); three key taps of `ArrowUp` wrote `speed`
+  6.298 m/s (`ros2 param get`), and the boat flew 6.31 m/s: `look-03`. The limits are the
+  ranges of the parameter descriptors, shown in the card: speed 4 to 15 m/s, turn rate ±1.571
+  rad/s (±90.01 deg/s); `manualInput.limitsOf` reads them.
+- Console of the page: 0 errors, 1 warning (TilesRenderer version).
+- Not seen: the Stats pane shows TARGET "-" with the controller node up (it does not read the
+  height setpoint of the node).
+
+### 7.4 What these runs do not show
+
+- The copy of the first command (FS2 node, a1930eef) is sent only while no subscription of
+  `/fcs/actuators/command` has matched. In 10 starts (9 gate runs, 1 look) the first command was
+  never lost, so the copy was not used. The gate probe and the desk page subscribe to that
+  topic, so with them the copy cannot happen.
+- One strategy raise at one tick; a strategy that raises at each tick or a stopped node were not
+  flown (stated limit: no fallback, the plant flies the last command).
+- Calm water only; no sea runs of the direct loop. No desk page during the real time gates.

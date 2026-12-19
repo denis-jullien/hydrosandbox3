@@ -167,3 +167,97 @@ The names of the new class and files in `fcs_apps`; the name of the path variabl
 `fcs_interfaces`; how the fixtures at version 9 are made (the pycontrol toy documents and the
 two SiFly ones); the form of the sequence number; how a test makes a strategy raise. Repeats
 of one (epoch, step) on the truth topic (the plant repeats step 0) give one tick only.
+
+## 9. Built (2026-12-19)
+
+Branches: HS `controller-desk` (base f174bd0b), FS2 `hs3-contract` (base 5ffccafe, local, not
+pushed). Record: `docs/validation/live_desk.md` section 7. Run outputs:
+`~/claude-scratch/2026-12-19/controller-desk/runs/` and `.../look/`.
+
+### 9.1 Results
+
+| Gate (section 5) | Result |
+| --- | --- |
+| Lockstep, 60 s, `tracking`, two runs | in flight: height 0.199226 to 0.200000 m (largest offset 0.00077 m), pitch 1.35253 to 1.35648 deg (0.0039 deg from its mean, 0.0040 deg from the trim); 1301 ticks and 1301 commands, each from `plan`; the 13001 true states and the 1301 commands bit equal in the two runs |
+| Lockstep, `lqi` | in flight: height within 1e-6 m of 0.2 m, pitch 1.35385 deg; the LQI holds the SiFly on the HS plant |
+| Lockstep, a strategy that raises at step 4000 | the plant went on to step 13000; that tick has `no_command` and the last command again; truth bit equal to the run with no raise up to step 4000, 3.0e-6 m apart after it |
+| Real time, 60 s, `tracking`, three runs | in flight; 0 late steps of 12,092 to 12,095; each of the 1201 instants answered; largest interval between two commands 53.8, 56.2, 55.7 ms (the first one; 0 above the stale limit 100 ms); answers after step 0 at most 7.6 ms |
+| Page | parser at version 9 (task 5); live look: the Controller pane with tick values, height 0.2 to 0.25 m seen in the flight, `tuning.observer.time_constant` set to 2, manual input armed (speed 6.298 m/s written, limits 4 to 15 m/s and ±1.571 rad/s from the descriptors) |
+| Start | "ready" 16.1 to 16.4 s (`tracking`, kept cache), 6.7 s (`lqi`); the launch to the first step 2.6 to 2.9 s; the plant started in each of 10 starts, one command for step 0 each time |
+
+### 9.2 Rulings of this run
+
+From the ledger (tasks 1 to 6):
+- R1 (task 1): `Facts.control_names` are HS control names; `Command.values` map back to FS2
+  names. Tick x keeps "down" only (north and east 0). A record with a missing key or a value
+  that is not finite gives no tick. A truth with a smaller (epoch, stamp) clears the link state;
+  the actuator record of that same instant is kept.
+- R2 (task 2): `Plan.applied`, a second build of a plan for the applied command, in place of a
+  change of the `build` of `tracking` and `lqi`. Section 4.1 item 4 as written broke each
+  in-process fcs-sim SiFly flight through `RadarAdapter`. The user-facing result is the same
+  (`tracking` and `lqi` at the HS plant, `tracking_contract` gone, one change in the contract
+  node). Cost if wrong: one more member on `Plan`. This differs from the text of 4.1 item 4.
+- R3 (task 3): the node sends its command again on a repeated answered step only while that
+  command went out with no subscription matched (`get_subscription_count() == 0`).
+- R4 (task 3): the FS2 simulator ROS surface that cannot run with this node is not deleted
+  (README note); open point 1 below.
+- R5 (task 3): a later `PlantRun` keeps the link (a reset or a pause also sends it); different
+  facts give an error and need a restart of the node.
+- R6 (task 4): `controller:=direct` is a third value of the one argument; `build-ros` builds
+  `fcs_interfaces` from `FCS_APPS_INTERFACES_SRC`.
+- R7 (task 5): the viewer reads version 9 strictly; a failed analysis carries `error` and `kind`.
+- R8 (task 6): no code change for the manual input with no controller (the copied code already
+  refuses); a pin test.
+
+Task 7:
+- R9: the direct gates read `PlantTruth`, `ActuatorCommand` and `ControllerStep`; "ready" of the
+  node is its latched document. Items 2 to 5 of the contract rule and the stand-in modes are not
+  taken (no stand-in, no node status on `/diagnostics`).
+- R10: the node gets the setpoint of the trim as parameters at start (`speed` = the trim surge
+  5.99833 m/s, as the contract loop), not its default 6.0 m/s.
+- R11: the pitch verdict uses the band of `sifly_loop.md` (1 deg of the mean of the span); the
+  offset from the trim pitch is in the JSON beside it. Both pass in each run.
+- R12: the raise is a test entry point in the FS2 test tree (`tests/ros/raise_once.py`, wraps
+  `strategy.step`); the production node has no fault switch.
+- R13: the real time probe keeps the true states at the controller instants only.
+- R14: `--cache-dir` goes to the node in every gate of the script (before: `start` only).
+- R15: fault of this slice found in the live look and fixed (4b2857fb): the side bar had no card
+  for `fcs_<vessel>_controller` (slice 1 dropped the groups of fcs-webgui; the live desk design
+  gives them back in slice 4), so the page could not set a setpoint or a knob.
+
+### 9.3 Stated limits
+
+- No fallback: when the controller stops, the plant flies its last command ("command stale"
+  after 0.2 s of sim time).
+- The controller sees the true state: no sensor noise, no estimator.
+- Two environments (HS and FS2) on one zenoh router; "ready" of the MPC 16 to 104 s (kept cache
+  or a build).
+- `hs_m7_standin: mode` is not in `/diagnostics` in the direct loop; the node has no status
+  there.
+- Calm water only for the direct loop; no sea runs; no page during the real time gates.
+
+### 9.4 Open points for Denis
+
+1. The FS2 simulator ROS surface that no longer runs with this node (console scripts
+   `reference`, `minipoc`, `poc`, `poc_hull`, `minipoc_hull`; pixi tasks `ros-controller`,
+   `ros-view`, `ros-check`; `view.launch.py`, `check_loop.py`, `run_check.sh`, `view_check.py`;
+   README sections): delete it, or keep it until the merge of the branch?
+2. The default of `FCS_APPS_INTERFACES_SRC` is a scratch path (the FS2 worktree); point it at
+   the FS2 checkout when the branch lands.
+3. R2 (`Plan.applied`) differs from the text of 4.1 item 4.
+4. The copy of the first command (R3) was never needed in 10 starts, so it is not proven in a
+   real loop. It is off whenever another node subscribes to `/fcs/actuators/command` (the desk
+   page and the gate probe do), because the count is of all subscriptions, not of the plant.
+5. The Stats pane shows TARGET "-" with the controller up (it does not read the height setpoint
+   of the node).
+6. Deferred minors of the ledger: task 1 (a wrong-length vector gives no tick with no error; two
+   blank lines in the test file; the `feed` helper hides the tick order); task 2 (the
+   `hs.trim` test recomputes the expression of the code; `applied=tracking_mpc` checked by
+   identity only; comment style); task 3 (the unknown-strategy message lists
+   `composition.strategies`; the `plan.applied is None` branch has no own test; the refusal after
+   `super().__init__` leaves the node; stale `fcs/sample` text in `tests/ros/test_parameters.py:34`;
+   `inspect.signature` on each tick; `test_controller_boundary.py` (slow) not run before the
+   whole tier; `test_poc_hull_thrust.py` deleted); task 4 (the launch docstring usage line lacks
+   `direct`; README "or ... or"; the helper `_launch_node_names` returns executables); task 6
+   (a long header line in `controllerParams.ts:5`; the old body of 7.3 and the slice 1 review
+   note of the live desk design still name the setpoint topic).
