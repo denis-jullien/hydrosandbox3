@@ -715,6 +715,7 @@ them.
    not.
    Measured 2026-12-19 (record section 6): the read gives most of the ordinary late steps in the
    dive (26 against 1 in 8 runs per arm). Change proposed: `2026-12-19-drag-check-read-design.md`.
+   Done 2026-12-19: one-pass read (record 6.4), 1 late step in the dive in 8 runs (26 before).
 2. The drawn flap is the set of faces whose cell strip is in the flap row (R-T4b), so it ends
    where the lattice flap ends (strip 0 at the tip has no flap; the step there is the end of the
    real flap). The premise of R-T4a (a drawn flap longer than the lattice flap by the tip inset)

@@ -940,3 +940,32 @@ These checks are on the core alone, with the inputs of the 1163 reads of the div
   3163 input sets of the MiniPOC tables. It takes 0.19 ms against 0.88 ms (medians).
 
 The design of the change: `docs/superpowers/specs/2026-12-19-drag-check-read-design.md`.
+
+### 6.4 The one-pass read
+
+The change: `read_strip_drag` reads the two tables of all strips in one pass (branch `drag-read`).
+It is bit-equal to the rule before: `tests/solver/test_drag_tables.py` checks it on synthetic
+tables and on the kept tables of the MiniPOC and the SiFly.
+
+The core alone (`offline.py`, the control hook):
+- The truth of each step and the health kinds of each step are the same as in 6.1 (the same
+  hashes).
+- The read takes 0.213 ms per call (1163 calls), against 0.94 ms before.
+- The mean step at 12.475 to 18.285 s: 2.759 ms (3.495 ms before, 2.492 ms in the cut arm).
+- The largest step in that window: 3.04 ms (4.06 ms before).
+
+The loop: 8 runs with the gate and the windows of 6.2, one at a time, with no page, and with the
+control hook (the read passes through). The load before each run (1 min) was 1.46 to 4.20. The
+free GPU memory before each run was 10428 to 10431 MiB. Each run sent 9 `/diagnostics` arrays of
+the plant in the dive.
+
+| Arm | Late steps in the dive, per run | Sum, dive | Sum, whole run | Mean step in the dive, ms | Largest step in the dive, ms (median, max) |
+| --- | --- | --- | --- | --- | --- |
+| control (6.2) | 0, 0, 2, 17, 3, 1, 0, 3 | 26 | 42 | 3.463 | 4.66, 4.94 |
+| cut (6.2) | 0, 0, 0, 0, 1, 0, 0, 0 | 1 | 4 | 2.591 | 3.65, 4.14 |
+| one-pass | 1, 0, 0, 0, 0, 0, 0, 0 | 1 | 1 | 2.792 | 3.47, 4.89 |
+
+- The one-pass read gives the same count of late steps in the dive as the cut arm (1 against 26
+  with the read before).
+- Limit: these 8 runs came after the 16 runs of 6.2, not in turns with them.
+- Limit: no burst of 37 or 320 late steps came. The cause of those bursts is still open.
