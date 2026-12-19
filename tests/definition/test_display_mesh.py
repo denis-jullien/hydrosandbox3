@@ -22,7 +22,7 @@ def _glb(folder, name="hull.glb"):
 
 
 def _craft(*display, mount=False):
-    parts = [hs.Foil("foil", sections=SEC)]
+    parts: list[hs.Part] = [hs.Foil("foil", sections=SEC)]
     if mount:
         parts.append(
             hs.Strut(
