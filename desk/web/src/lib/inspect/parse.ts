@@ -203,7 +203,7 @@ const controller = record(
 	}
 );
 
-const failure = record({ error: string });
+const failure = record({ error: string, kind: string });
 const breakdown = record({
 	axes: sized(AXES.length, string),
 	units: sized(AXES.length, string),

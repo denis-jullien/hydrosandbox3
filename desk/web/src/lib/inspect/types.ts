@@ -169,7 +169,7 @@ export interface Quantity {
 }
 
 /** An analysis at a point, or why there is none. */
-export type Failed = { error: string };
+export type Failed = { error: string; kind: string };
 
 export interface Breakdown {
 	axes: string[];

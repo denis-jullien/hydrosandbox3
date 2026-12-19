@@ -209,7 +209,14 @@ describe('a controller document', () => {
 
 	it('keeps an analysis that failed at a point as its reason', () => {
 		const failed = craft();
-		failed.points[0].linear = { error: 'not finite at this state' };
-		expect(parse(failed).points[0].linear).toEqual({ error: 'not finite at this state' });
+		const why = { error: 'not finite at this state: x', kind: 'not finite' };
+		failed.points[0].linear = why;
+		expect(parse(failed).points[0].linear).toEqual(why);
+		failed.points[0].breakdown = { error: 'singular', kind: 'ValueError' };
+		expect(parse(failed).points[0].breakdown).toEqual({ error: 'singular', kind: 'ValueError' });
+		failed.points[0].linear = { ...why, zzz: 1 };
+		expect(() => parse(failed)).toThrow(
+			'document.points[0].linear.zzz: a key this viewer does not know'
+		);
 	});
 });

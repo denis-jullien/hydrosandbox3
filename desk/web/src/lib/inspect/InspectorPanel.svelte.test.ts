@@ -304,8 +304,8 @@ describe('InspectorPanel', () => {
 	it('for the craft, says why an analysis has no result at the point, the rest still drawn', () => {
 		const target = on(null);
 		const refused = JSON.parse(text('sifly-tracking'));
-		refused.points[0].breakdown = { error: 'not finite at this state' };
-		refused.points[0].linear = { error: 'the Jacobian is singular here' };
+		refused.points[0].breakdown = { error: 'not finite at this state', kind: 'not finite' };
+		refused.points[0].linear = { error: 'the Jacobian is singular here', kind: 'ValueError' };
 		shownDocument.set({ document: refused, source: { kind: 'topic' } });
 		selection.set(CRAFT);
 		flushSync();
