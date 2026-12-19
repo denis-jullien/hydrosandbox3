@@ -874,7 +874,8 @@ def test_run_node_gives_0_with_no_traceback_for_an_interrupt_while_the_node_is_m
 
 
 def _launch_node_names(controller: str) -> list[str]:
-    """The executables of the nodes `loop.launch.py` makes for `controller` (no process is started)."""
+    """The executables of the nodes `loop.launch.py` makes for `controller` (no process is
+    started)."""
     import importlib.util
 
     from launch import LaunchContext
