@@ -59,14 +59,12 @@ const keyed =
 			seen.add(item[key]);
 		});
 	};
-const either =
-	(a: Check, b: Check): Check =>
+/** `failure` when the value has an `error`, else `result`: a fault is then named in the right one. */
+const failedOr =
+	(failure: Check, result: Check): Check =>
 	(v, at) => {
-		try {
-			a(v, at);
-		} catch {
-			b(v, at);
-		}
+		const failed = typeof v === 'object' && v !== null && Object.hasOwn(v, 'error');
+		(failed ? failure : result)(v, at);
 	};
 /** An object with exactly these keys: `required` all present, `optional` maybe, no other. */
 const record =
@@ -236,8 +234,8 @@ const point = record(
 		u: numbers,
 		parameters: string,
 		flight: keyed(quantity),
-		breakdown: either(failure, breakdown),
-		linear: either(failure, linear)
+		breakdown: failedOr(failure, breakdown),
+		linear: failedOr(failure, linear)
 	},
 	{
 		trim: record({
