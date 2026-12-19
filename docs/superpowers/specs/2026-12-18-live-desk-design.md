@@ -796,4 +796,20 @@ Facts and baselines for the final review (from the ledger):
 
 The whole-tier counts of the final tree:
 
-<!-- whole-tier counts: filled by the controller -->
+Run once on 2026-12-19 (tree 2d33dcfd; c2906105 changes one type annotation in a test only):
+
+| Tier | Result |
+|---|---|
+| `lint` | all checks passed |
+| `typecheck` | 0 errors (after c2906105; 1 error at `tests/definition/test_display_mesh.py:28` before) |
+| `typecheck-studio`, `typecheck-ros` | 0 errors each |
+| `test-all` | 4556 passed, 23 skipped, 24 xfailed (798 s) |
+| `test-reference` | 19 passed (1006 s) |
+| `test-studio` | 295 passed |
+| `test-ros` | 127 passed, 2 skipped |
+| `test-desk` | 1195 passed (190 files) |
+| `check-desk` | 1 error, the baseline `Ranger.svelte:61` of bd78d3b |
+| `lint-desk` | prettier reports 496 files (baseline of bd78d3b) |
+
+Denis, 2026-12-19, on the bridge capabilities (item 18): keep the default capabilities as designed
+(6.4), with the README warning.
