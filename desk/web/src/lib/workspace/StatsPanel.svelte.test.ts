@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
+import type { Writable } from 'svelte/store';
 
 // The stores that the panel reads, as plain writables; the WebGL scene is not drawn (visible=false).
 vi.mock('$lib/stores/telemetry', async () => {
@@ -18,7 +19,9 @@ vi.mock('$lib/vessel/scene', async () => {
     return { vesselScene: writable({ vessel: null }) };
 });
 vi.mock('$lib/components/BoatScene.svelte', () => ({ default: () => {} }));
-const { telemetry } = await import('$lib/stores/telemetry');
+const { telemetry: realTelemetry } = await import('$lib/stores/telemetry');
+// The mock above is a writable; the real store type has no `set`.
+const telemetry = realTelemetry as unknown as Writable<{ current: Record<string, number> }>;
 const StatsPanel = (await import('./StatsPanel.svelte')).default;
 
 describe('StatsPanel', () => {
@@ -29,11 +32,14 @@ describe('StatsPanel', () => {
         flushSync();
         expect(target.textContent).toContain('ACQUIRING');
         expect(target.textContent).not.toContain('2.00');
-        expect(target.querySelector('.text-amber-600')).not.toBeNull();
-        telemetry.set({ current: { imu_status: 4, imu_ins_status: 1 } } as never);
+        // the first card is the status card (the roll card is always amber)
+        const card = () => target.querySelector('.flex-col.justify-center')!;
+        expect(card().textContent).toContain('ACQUIRING');
+        expect(card().querySelector('.text-amber-600')).not.toBeNull();
+        telemetry.set({ current: { imu_status: 4, imu_ins_status: 1 } });
         flushSync();
         expect(target.textContent).toContain('INVALID');
-        expect(target.querySelector('.text-red-600')).not.toBeNull();
+        expect(card().querySelector('.text-red-600')).not.toBeNull();
         unmount(c);
         target.remove();
     });

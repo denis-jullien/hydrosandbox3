@@ -871,4 +871,4 @@ not show it.
 The environment `desk` has `no-default-feature = true`: it holds Node.js only, not the Python core.
 `du -sh .pixi/envs/desk`: 1.9G before, 178M after. `pixi.lock` moves only the `desk` environment
 (and drops the orphan ruff 0.17.8 entry that only it used). `install-desk`, `build-desk`,
-`test-desk` (1207 passed) and `check-desk` (1 baseline error, `Ranger.svelte:61`) pass.
+`test-desk` (1208 passed) and `check-desk` (1 baseline error, `Ranger.svelte:61`) pass.
