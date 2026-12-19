@@ -49,14 +49,11 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-import rclpy
 from diagnostic_msgs.msg import DiagnosticArray
 from hs_interfaces.msg import ActuatorCommand, ActuatorState, PlantRun, PlantTruth, SeaTable
 from hs_interfaces.srv import Step
 from rclpy.clock import Clock as SteadyClock
 from rclpy.clock_type import ClockType
-from rclpy.executors import ExternalShutdownException
-from rclpy.logging import get_logger
 from rclpy.node import Node
 from rclpy.publisher import Publisher
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
@@ -81,6 +78,7 @@ from hs_plant.convert import (
     truth_msg,
 )
 from hs_plant.diagnostics import DiagnosticsPace
+from hs_plant.entry import run_node
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import Plant, StepRecord, load_run
 
@@ -379,20 +377,6 @@ def _diagnostics_key(record: StepRecord) -> object:
 
 
 def main(args: list[str] | None = None) -> int:
-    """The entry point `plant`: 0 after a normal stop, 1 when the node stops at start."""
-    rclpy.init(args=args)
-    try:
-        try:
-            node = PlantNode()
-        except (HsError, StartFailure) as error:
-            get_logger("hs_plant").fatal(f"the plant node stops at start: {error}")
-            return 1
-        try:
-            rclpy.spin(node)
-        except (KeyboardInterrupt, ExternalShutdownException):
-            pass
-        finally:
-            node.destroy_node()
-        return 0
-    finally:
-        rclpy.try_shutdown()
+    """The entry point `plant`: 0 after a normal stop, 1 when the node stops at start
+    (`hs_plant.entry.run_node`)."""
+    return run_node(PlantNode, "hs_plant", "the plant node", (HsError, StartFailure), args)

@@ -19,11 +19,17 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import hs_plant.plant_node
+import hs_plant.standin_node
+import hs_plant.trim_controller
+import hs_scene.scene_node
 import numpy as np
 import pytest
+import rclpy
 from diagnostic_msgs.msg import DiagnosticArray
 from hs_interfaces.msg import ActuatorCommand, PlantTruth, RadarSample, Vn300Sample
 from hs_plant.convert import seconds
+from hs_plant.entry import run_node
 from hs_plant.plant_node import COMMAND_QOS, PlantNode
 from hs_plant.standin_node import StandInNode
 from hs_plant.trim_controller import TrimController
@@ -816,3 +822,52 @@ def test_one_sigterm_ends_the_loop_group(tmp_path):
 
 def test_one_sigint_ends_the_loop_group(tmp_path):
     _one_signal_ends_the_loop_group(tmp_path, signal.SIGINT)
+
+
+class _Stop(Exception):
+    """Raised by the stand-in of `rclpy.init` of the tests of the entry points."""
+
+
+@pytest.fixture
+def sigterm_kept() -> Iterator[None]:
+    """The SIGTERM handler of the test process, set again at the end."""
+    before = signal.getsignal(signal.SIGTERM)
+    yield
+    signal.signal(signal.SIGTERM, before)
+
+
+@pytest.mark.parametrize("main", [hs_plant.plant_node.main, hs_plant.standin_node.main,
+                                  hs_plant.trim_controller.main, hs_scene.scene_node.main],
+                         ids=["plant", "standin", "trim_controller", "scene"])
+def test_each_node_main_makes_sigterm_an_interrupt_before_rclpy_init(main, monkeypatch,
+                                                                     sigterm_kept):
+    # Desk follow-ups item 7: the rclpy SIGTERM handler calls the handler that was set before
+    # `rclpy.init` (hs_plant.entry.sigterm_as_interrupt).
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    at_init: list[Any] = []
+
+    def init(args: Any = None) -> None:
+        at_init.append(signal.getsignal(signal.SIGTERM))
+        raise _Stop
+
+    monkeypatch.setattr(rclpy, "init", init)
+    with pytest.raises(_Stop):
+        main([])
+    assert at_init == [signal.default_int_handler]
+
+
+def test_run_node_gives_0_with_no_traceback_for_an_interrupt_while_the_node_is_made(
+        monkeypatch, sigterm_kept):
+    shutdowns: list[bool] = []
+    monkeypatch.setattr(rclpy, "init", lambda args=None: None)
+    monkeypatch.setattr(rclpy, "try_shutdown", lambda: shutdowns.append(True))
+
+    def interrupted() -> Node:
+        raise KeyboardInterrupt
+
+    def refused() -> Node:
+        raise ValueError("no run")
+
+    assert run_node(interrupted, "hs_test", "the test node", (ValueError,)) == 0
+    assert run_node(refused, "hs_test", "the test node", (ValueError,)) == 1
+    assert shutdowns == [True, True]

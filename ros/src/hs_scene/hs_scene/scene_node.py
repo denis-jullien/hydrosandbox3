@@ -62,16 +62,14 @@ from __future__ import annotations
 import time
 from typing import Any
 
-import rclpy
 from builtin_interfaces.msg import Time
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import TransformStamped
 from hs_interfaces.msg import CraftScene, PlantRun
 from hs_plant.diagnostics import DiagnosticsPace
+from hs_plant.entry import run_node
 from rclpy.clock import Clock as SteadyClock
 from rclpy.clock_type import ClockType
-from rclpy.executors import ExternalShutdownException
-from rclpy.logging import get_logger
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
@@ -321,20 +319,6 @@ def _flu_to_fsd(stamp: Time) -> TransformStamped:
 
 
 def main(args: list[str] | None = None) -> int:
-    """The entry point `scene`: 0 after a normal stop, 1 when the node stops at start."""
-    rclpy.init(args=args)
-    try:
-        try:
-            node = SceneNode()
-        except (HsError, StartFailure) as error:
-            get_logger(STATUS_NAME).fatal(f"the scene node stops at start: {error}")
-            return 1
-        try:
-            rclpy.spin(node)
-        except (KeyboardInterrupt, ExternalShutdownException):
-            pass
-        finally:
-            node.destroy_node()
-        return 0
-    finally:
-        rclpy.try_shutdown()
+    """The entry point `scene`: 0 after a normal stop, 1 when the node stops at start
+    (`hs_plant.entry.run_node`)."""
+    return run_node(SceneNode, STATUS_NAME, "the scene node", (HsError, StartFailure), args)

@@ -57,19 +57,17 @@ QoS of the command subscription of the plant node (`COMMAND_QOS`).
 from collections import deque
 from typing import Any
 
-import rclpy
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from hs_interfaces.msg import ActuatorCommand, ActuatorState, PlantTruth
 from product_interfaces.msg import MpcSetpoint, MpcState
 from rclpy.clock import Clock as SteadyClock
 from rclpy.clock_type import ClockType
-from rclpy.executors import ExternalShutdownException
-from rclpy.logging import get_logger
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 
 from hs_plant.convert import command_msg, mpc_state_msg, nanoseconds, record_of, stamp
 from hs_plant.diagnostics import DiagnosticsPace
+from hs_plant.entry import run_node
 from hs_plant.plant_node import COMMAND_QOS, RELIABLE_QOS, StartFailure
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import StandIn, StepRecord, load_run
@@ -252,20 +250,7 @@ class StandInNode(Node):
 
 
 def main(args: list[str] | None = None) -> int:
-    """The entry point `standin`: 0 after a normal stop, 1 when the node stops at start."""
-    rclpy.init(args=args)
-    try:
-        try:
-            node = StandInNode()
-        except (HsError, StartFailure) as error:
-            get_logger("hs_m7_standin").fatal(f"the stand-in node stops at start: {error}")
-            return 1
-        try:
-            rclpy.spin(node)
-        except (KeyboardInterrupt, ExternalShutdownException):
-            pass
-        finally:
-            node.destroy_node()
-        return 0
-    finally:
-        rclpy.try_shutdown()
+    """The entry point `standin`: 0 after a normal stop, 1 when the node stops at start
+    (`hs_plant.entry.run_node`)."""
+    return run_node(StandInNode, "hs_m7_standin", "the stand-in node", (HsError, StartFailure),
+                    args)

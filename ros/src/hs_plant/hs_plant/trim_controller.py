@@ -39,16 +39,13 @@ The restart rules (`ros/README.md`):
   controller is up.
 """
 
-import signal
 from typing import Any
 
 import numpy as np
-import rclpy
 from product_interfaces.msg import MpcSetpoint, MpcState
-from rclpy.executors import ExternalShutdownException
-from rclpy.logging import get_logger
 from rclpy.node import Node
 
+from hs_plant.entry import run_node
 from hs_plant.plant_node import RELIABLE_QOS, StartFailure
 from hydrosandbox.errors import HsError
 from hydrosandbox.plant import MAX_CONTROLS, Run, load_run
@@ -94,30 +91,7 @@ class TrimController(Node):
 
 
 def main(args: list[str] | None = None) -> int:
-    """The entry point `trim_controller`: 0 after a normal stop, 1 when the node stops at start.
-
-    SIGTERM stops the node as SIGINT does. The rclpy signal handler (rclpy 10.0,
-    `signal_handler.cpp`) first triggers the guard condition of the executor, then shuts the
-    context down, in a second thread. The wait can wake between the two, see a context that is
-    still ok and wait again. After that, only a timer or a new message wakes it, and this node has
-    no timer. For SIGINT, the rclpy handler also calls the Python handler, so the wait that wakes
-    raises KeyboardInterrupt. For SIGTERM there is no Python handler (SIG_DFL), so the node stayed
-    until a second SIGTERM. The Python handler is set before `rclpy.init`; the rclpy handler
-    calls it before it triggers the guard condition."""
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
-    rclpy.init(args=args)
-    try:
-        try:
-            node = TrimController()
-        except (HsError, StartFailure) as error:
-            get_logger("hs_trim_controller").fatal(f"the trim controller stops at start: {error}")
-            return 1
-        try:
-            rclpy.spin(node)
-        except (KeyboardInterrupt, ExternalShutdownException):
-            pass
-        finally:
-            node.destroy_node()
-        return 0
-    finally:
-        rclpy.try_shutdown()
+    """The entry point `trim_controller`: 0 after a normal stop, 1 when the node stops at start
+    (`hs_plant.entry.run_node`)."""
+    return run_node(TrimController, "hs_trim_controller", "the trim controller",
+                    (HsError, StartFailure), args)
