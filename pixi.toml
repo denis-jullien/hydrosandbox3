@@ -244,4 +244,4 @@ crosscheck = ["crosscheck"]
 tables = ["tables"]
 cfd = ["tables", "cfd"]
 studio = ["studio", "studio-server"]
-desk = ["desk"]
+desk = { features = ["desk"], no-default-feature = true }

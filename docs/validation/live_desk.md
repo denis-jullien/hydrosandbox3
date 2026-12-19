@@ -865,3 +865,10 @@ exception no store change reached the page (the exception is in a Svelte effect 
 boundary). The [2, 2] range is read from the code, not measured in the page. Any first plot data
 with one row can do this: a plant gives two rows or more in the first frame, so the loop runs did
 not show it.
+
+## Size of the desk environment (2026-12-19)
+
+The environment `desk` has `no-default-feature = true`: it holds Node.js only, not the Python core.
+`du -sh .pixi/envs/desk`: 1.9G before, 178M after. `pixi.lock` moves only the `desk` environment
+(and drops the orphan ruff 0.17.8 entry that only it used). `install-desk`, `build-desk`,
+`test-desk` (1207 passed) and `check-desk` (1 baseline error, `Ranger.svelte:61`) pass.
